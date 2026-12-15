@@ -15,6 +15,9 @@ public interface IStyled
     /// </summary>
     internal ref Style Declare(Declared properties) => ref StyleRef;
 
+    /// <summary>Gets whether the element reads from right to left, so that its start is its right edge.</summary>
+    internal bool IsRightToLeft => false;
+
     /// <summary>Makes the element a grid with these column or row tracks, or as many of the one as fit.</summary>
     internal void SetTracks(bool columns, ReadOnlySpan<GridTrack> tracks, bool fill) => GridTracks.Set(ref StyleRef, null, columns, tracks, fill);
 }
@@ -522,14 +525,30 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="v">The padding, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Pl<T>(this T e, float v) where T : IStyled { e.Declare(Declared.PaddingLeft).Padding.Left = v; return e; }
+    public static T Pl<T>(this T e, float v) where T : IStyled { ref var s = ref e.Declare(Declared.PaddingLeft); s.Padding.Left = v; s.Reading &= ~ReadingEdges.Padding; return e; }
 
     /// <summary>Sets the padding on the right.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The padding, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Pr<T>(this T e, float v) where T : IStyled { e.Declare(Declared.PaddingRight).Padding.Right = v; return e; }
+    public static T Pr<T>(this T e, float v) where T : IStyled { ref var s = ref e.Declare(Declared.PaddingRight); s.Padding.Right = v; s.Reading &= ~ReadingEdges.Padding; return e; }
+
+    /// <summary>Sets the padding where reading starts.</summary>
+    /// <remarks>The left, or the right where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The padding, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Ps<T>(this T e, float v) where T : IStyled { SetPadding(e, true, v); return e; }
+
+    /// <summary>Sets the padding where reading ends.</summary>
+    /// <remarks>The right, or the left where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The padding, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Pe<T>(this T e, float v) where T : IStyled { SetPadding(e, false, v); return e; }
 
     /// <summary>Sets the same margin on every side.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -551,6 +570,22 @@ public static class StyledExtensions
     /// <param name="v">The margin, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
     public static T My<T>(this T e, float v) where T : IStyled { ref var m = ref e.Declare(Declared.MarginY).Margin; m.Top = v; m.Bottom = v; return e; }
+
+    /// <summary>Sets the margin where reading starts.</summary>
+    /// <remarks>The left, or the right where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The margin, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Ms<T>(this T e, float v) where T : IStyled { SetMargin(e, true, v); return e; }
+
+    /// <summary>Sets the margin where reading ends.</summary>
+    /// <remarks>The right, or the left where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The margin, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Me<T>(this T e, float v) where T : IStyled { SetMargin(e, false, v); return e; }
 
     /// <summary>Places the element at its insets from its container's padding box, out of its container's layout.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -583,14 +618,30 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="v">The distance, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Left<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Left = v; return e; }
+    public static T Left<T>(this T e, float v) where T : IStyled { ref var s = ref e.StyleRef; s.Inset.Left = v; s.Reading &= ~ReadingEdges.Inset; return e; }
 
     /// <summary>Sets the element's distance from the right edge of what it is placed against.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The distance, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Right<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Right = v; return e; }
+    public static T Right<T>(this T e, float v) where T : IStyled { ref var s = ref e.StyleRef; s.Inset.Right = v; s.Reading &= ~ReadingEdges.Inset; return e; }
+
+    /// <summary>Sets the element's distance from the edge where reading starts, of what it is placed against.</summary>
+    /// <remarks>The left, or the right where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The distance, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Start<T>(this T e, float v) where T : IStyled { SetInset(e, true, v); return e; }
+
+    /// <summary>Sets the element's distance from the edge where reading ends, of what it is placed against.</summary>
+    /// <remarks>The right, or the left where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The distance, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T End<T>(this T e, float v) where T : IStyled { SetInset(e, false, v); return e; }
 
     /// <summary>Sets the element's distance from the bottom edge of what it is placed against.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -693,14 +744,72 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="w">The width, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T BorderL<T>(this T e, float w = 1) where T : IStyled { e.StyleRef.BorderWidths.Left = w; return e; }
+    public static T BorderL<T>(this T e, float w = 1) where T : IStyled { ref var s = ref e.StyleRef; s.BorderWidths.Left = w; s.Reading &= ~ReadingEdges.Border; return e; }
 
     /// <summary>Sets the border width on the right.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="w">The width, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T BorderR<T>(this T e, float w = 1) where T : IStyled { e.StyleRef.BorderWidths.Right = w; return e; }
+    public static T BorderR<T>(this T e, float w = 1) where T : IStyled { ref var s = ref e.StyleRef; s.BorderWidths.Right = w; s.Reading &= ~ReadingEdges.Border; return e; }
+
+    /// <summary>Sets the border width where reading starts.</summary>
+    /// <remarks>The left, or the right where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="w">The width, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T BorderS<T>(this T e, float w = 1) where T : IStyled { SetBorder(e, true, w); return e; }
+
+    /// <summary>Sets the border width where reading ends.</summary>
+    /// <remarks>The right, or the left where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="w">The width, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T BorderE<T>(this T e, float w = 1) where T : IStyled { SetBorder(e, false, w); return e; }
+
+    static void SetSide(ref Edges edges, bool left, float v)
+    {
+        if (left)
+        {
+            edges.Left = v;
+        }
+        else
+        {
+            edges.Right = v;
+        }
+    }
+
+    static void SetPadding<T>(T e, bool start, float v) where T : IStyled
+    {
+        bool left = start != e.IsRightToLeft;
+        ref var s = ref e.Declare(left ? Declared.PaddingLeft : Declared.PaddingRight);
+        SetSide(ref s.Padding, left, v);
+        s.Reading |= ReadingEdges.Padding;
+    }
+
+    static void SetMargin<T>(T e, bool start, float v) where T : IStyled
+    {
+        bool left = start != e.IsRightToLeft;
+        ref var s = ref e.Declare(left ? Declared.MarginLeft : Declared.MarginRight);
+        SetSide(ref s.Margin, left, v);
+        s.Reading |= ReadingEdges.Margin;
+    }
+
+    static void SetInset<T>(T e, bool start, float v) where T : IStyled
+    {
+        ref var s = ref e.StyleRef;
+        SetSide(ref s.Inset, start != e.IsRightToLeft, v);
+        s.Reading |= ReadingEdges.Inset;
+    }
+
+    static void SetBorder<T>(T e, bool start, float w) where T : IStyled
+    {
+        ref var s = ref e.StyleRef;
+        SetSide(ref s.BorderWidths, start != e.IsRightToLeft, w);
+        s.Reading |= ReadingEdges.Border;
+    }
 
     /// <summary>Sets the border color.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>

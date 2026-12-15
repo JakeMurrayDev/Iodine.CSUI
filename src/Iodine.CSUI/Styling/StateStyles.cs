@@ -147,6 +147,11 @@ public sealed class StyleScope : IStyled
 
     ref Style IStyled.Declare(Declared properties) => ref Value;
 
+    /// <summary>Whether the node being styled reads from right to left.</summary>
+    internal bool RightToLeft;
+
+    bool IStyled.IsRightToLeft => RightToLeft;
+
     /// <summary>The styles of the store whose state styles these are, which its lists of grid tracks belong to.</summary>
     internal StyleTable? Lists;
 
@@ -444,6 +449,7 @@ internal sealed partial class UiStore
     void Resolve(int id, StateStyles ss)
     {
         var scope = Scope;
+        scope.RightToLeft = Tree.IsRightToLeft(id);
         if (!ss.Probed)
         {
             ss.Probed = true;

@@ -14,3 +14,11 @@ Iodine.CSUI.PlatformWindow.IsActive.get -> bool
 Iodine.CSUI.Rendering.GpuContext.Recovered -> System.Action?
 Iodine.CSUI.ScrollWheelEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.ScrollWheelEvent.LocalPosition.init -> void
+static Iodine.CSUI.StyledExtensions.BorderE<T>(this T e, float w = 1) -> T
+static Iodine.CSUI.StyledExtensions.BorderS<T>(this T e, float w = 1) -> T
+static Iodine.CSUI.StyledExtensions.End<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Me<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Ms<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Pe<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Ps<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Start<T>(this T e, float v) -> T

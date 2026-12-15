@@ -124,10 +124,11 @@ internal enum MoveMarks : byte
 internal sealed class LayoutTree
 {
     [Flags]
-    internal enum RecordFlags : byte
+    internal enum RecordFlags : ushort
     {
         Live = 1, Leaf = 2, SizeValid = 4, LayoutValid = 8,
         Changed = 16, ChangedBelow = 32, States = 64, StatesWithin = 128,
+        RightToLeft = 256, OwnDirection = 512,
     }
 
     /// <summary>
@@ -247,6 +248,9 @@ internal sealed class LayoutTree
 
     /// <summary>Represents what measures the tree's leaves, or <see langword="null"/> for none.</summary>
     public ILeafMeasure? Measurer;
+
+    /// <summary>Told of each node that reads the other way than it did, once its style has followed.</summary>
+    internal Action<int>? Turned;
 
     /// <summary>Initializes a new instance of the <see cref="LayoutTree"/> class.</summary>
     /// <remarks>The new tree is empty, with only the default style.</remarks>
@@ -485,6 +489,75 @@ internal sealed class LayoutTree
 
         p.LastChild = child;
         p.ChildCount++;
+        if (((p.Flags ^ c.Flags) & RecordFlags.RightToLeft) != 0 && (c.Flags & RecordFlags.OwnDirection) == 0)
+        {
+            Turn(child);
+        }
+    }
+
+    /// <summary>Determines whether what a node holds starts at the right: its rows, its grid's columns, and a narrow child of its column.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns><see langword="true"/> if it reads from right to left; otherwise, <see langword="false"/>.</returns>
+    public bool IsRightToLeft(int id) => (Nodes[id].Flags & RecordFlags.RightToLeft) != 0;
+
+    /// <summary>The nearest offset a view can scroll to.</summary>
+    /// <remarks>
+    /// A view starts at 0. Down and to the right are more, so a view that reads from right to left, which starts at its
+    /// right edge, scrolls sideways from 0 down to minus what doesn't fit.
+    /// </remarks>
+    /// <param name="id">The view's id.</param>
+    /// <param name="offset">The offset wanted.</param>
+    /// <returns>The offset, held to the view's content.</returns>
+    public Point ClampScroll(int id, Point offset)
+    {
+        ref readonly var box = ref Box(id);
+        var content = ContentSize(id);
+        float x = MathF.Max(0, content.Width - box.Width), y = MathF.Max(0, content.Height - box.Height);
+        return new Point(IsRightToLeft(id) ? Math.Clamp(offset.X, -x, 0) : Math.Clamp(offset.X, 0, x), Math.Clamp(offset.Y, 0, y));
+    }
+
+    /// <summary>Makes a new node, with no parent or children yet, read from right to left until it is linked.</summary>
+    /// <param name="id">The node's id.</param>
+    internal void StartRightToLeft(int id) => Nodes[id].Flags |= RecordFlags.RightToLeft;
+
+    /// <summary>Gives a node a direction of its own, which everything in it takes, down to a node with another.</summary>
+    /// <remarks>A node given one before keeps it: where two start at one node, the first came from further in.</remarks>
+    /// <param name="id">The node's id.</param>
+    /// <param name="rightToLeft">Whether it reads from right to left.</param>
+    public void SetDirection(int id, bool rightToLeft)
+    {
+        if ((Nodes[id].Flags & RecordFlags.OwnDirection) != 0)
+        {
+            return;
+        }
+
+        Nodes[id].Flags |= RecordFlags.OwnDirection;
+        if (IsRightToLeft(id) != rightToLeft)
+        {
+            Turn(id);
+            MarkDirty(id);
+        }
+    }
+
+    /// <summary>Turns a node round, and everything in it that has no direction of its own: that has its parent's, always.</summary>
+    void Turn(int id)
+    {
+        ref var n = ref Nodes[id];
+        n.Flags = (n.Flags ^ RecordFlags.RightToLeft) & ~(RecordFlags.SizeValid | RecordFlags.LayoutValid);
+        if (StyleOf(id).Reading != ReadingEdges.None)
+        {
+            MutableStyle(id).Turn();
+            ShareStyle(id);
+        }
+
+        Turned?.Invoke(id);
+        for (int c = n.FirstChild; c != 0; c = Nodes[c].NextSibling)
+        {
+            if ((Nodes[c].Flags & RecordFlags.OwnDirection) == 0)
+            {
+                Turn(c);
+            }
+        }
     }
 
     /// <summary>Empties a node's child list, and marks each child it held as having no parent.</summary>
@@ -621,6 +694,11 @@ internal sealed class LayoutTree
                 if ((Nodes[c].Flags & RecordFlags.Live) == 0 || Nodes[c].Parent != id)
                 {
                     Fail($"node {c}, a child of node {id}, is not live or names another parent");
+                }
+
+                if ((Nodes[c].Flags & RecordFlags.OwnDirection) == 0 && IsRightToLeft(c) != IsRightToLeft(id))
+                {
+                    Fail($"node {c} has no direction of its own, but reads another way than node {id}, its parent");
                 }
             }
             if (count != n.ChildCount || last != n.LastChild)
@@ -1354,6 +1432,7 @@ internal static class FlexLayout
         ref readonly var st = ref t.StyleOf(id);
         bool row = st.Direction == FlexDirection.Row;
         bool wrap = st.Wrap != FlexWrap.NoWrap;
+        bool rtl = (nodes[id].Flags & LayoutTree.RecordFlags.RightToLeft) != 0;
 
         OwnSize(st, kw, kh, aw, ah, useRatio, out float w, out float h);
         if (useRatio && st.AspectRatio > 0 && float.IsNaN(w) && float.IsNaN(h))
@@ -1433,6 +1512,11 @@ internal static class FlexLayout
                 ref var it = ref items[ni++];
                 it.Node = c;
                 var m = cs.Margin;
+                if (rtl)
+                {
+                    (m.Left, m.Right) = (m.Right, m.Left);
+                }
+
                 it.MarginMainStart = row ? m.Left : m.Top;
                 it.MarginMainEnd = row ? m.Right : m.Bottom;
                 it.MarginCrossStart = row ? m.Top : m.Left;
@@ -1656,8 +1740,9 @@ internal static class FlexLayout
                 }
             }
 
-            float mainStart = row ? pad.Left + bor.Left : pad.Top + bor.Top;
-            float crossStart = row ? pad.Top + bor.Top : pad.Left + bor.Left;
+            float startX = rtl ? pad.Right + bor.Right : pad.Left + bor.Left, endX = pbW - startX;
+            float mainStart = row ? startX : pad.Top + bor.Top;
+            float crossStart = row ? pad.Top + bor.Top : startX;
             float contentMain = 0, contentCross = 0;
             var inks = t.Ink;
             bool gather = inks != null && !st.ClipsContent;
@@ -1696,11 +1781,11 @@ internal static class FlexLayout
                     float cpos = crossStart + line.Offset + it.MarginCrossStart + crossOff;
                     if (row)
                     {
-                        Move(t, nodes, it.Node, pos, cpos);
+                        Move(t, nodes, it.Node, rtl ? outW - pos - nodes[it.Node].Box.Width : pos, cpos);
                     }
                     else
                     {
-                        Move(t, nodes, it.Node, cpos, pos);
+                        Move(t, nodes, it.Node, rtl ? outW - cpos - nodes[it.Node].Box.Width : cpos, pos);
                     }
 
                     if (gather) { ref readonly var ib = ref nodes[it.Node].Box; ink = ink.Union(inks![it.Node].Offset(new Point(ib.X, ib.Y))); }
@@ -1711,8 +1796,8 @@ internal static class FlexLayout
                 }
             }
 
-            float endMain = row ? pad.Right + bor.Right : pad.Bottom + bor.Bottom;
-            float endCross = row ? pad.Bottom + bor.Bottom : pad.Right + bor.Right;
+            float endMain = row ? endX : pad.Bottom + bor.Bottom;
+            float endCross = row ? pad.Bottom + bor.Bottom : endX;
             if (LayoutTree.KeepsContent(st))
             {
                 t.SetContentSize(id, row
@@ -1838,6 +1923,7 @@ internal static class FlexLayout
     internal static void PlaceAbsolute(LayoutTree t, int id, in Style st, float outW, float outH, bool gather, ref Bounds ink)
     {
         var nodes = t.Nodes;
+        bool rtl = (nodes[id].Flags & LayoutTree.RecordFlags.RightToLeft) != 0;
         var bor = st.BorderWidths;
         var pad = st.Padding;
         for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
@@ -1850,7 +1936,7 @@ internal static class FlexLayout
 
             if (cs.Position == Position.Fixed)
             {
-                PlaceFixed(t, c, in cs);
+                PlaceFixed(t, c, in cs, rtl);
                 if (gather)
                 {
                     ink = Bounds.Infinite;
@@ -1872,7 +1958,9 @@ internal static class FlexLayout
             }
 
             var (rw, rh) = Layout(t, c, cw, ch, pbBoxW, pbBoxH, true);
-            float rx = !float.IsNaN(ins.Left) ? bor.Left + ins.Left : !float.IsNaN(ins.Right) ? outW - bor.Right - ins.Right - rw : bor.Left + pad.Left;
+            float rx = !float.IsNaN(ins.Left) && !(rtl && !float.IsNaN(ins.Right)) ? bor.Left + ins.Left
+                : !float.IsNaN(ins.Right) ? outW - bor.Right - ins.Right - rw
+                : rtl ? outW - bor.Right - pad.Right - rw : bor.Left + pad.Left;
             float ry = !float.IsNaN(ins.Top) ? bor.Top + ins.Top : !float.IsNaN(ins.Bottom) ? outH - bor.Bottom - ins.Bottom - rh : bor.Top + pad.Top;
             Place(t, nodes, c, rx, ry, rw, rh);
             if (gather && t.Ink is { } inks)
@@ -1884,7 +1972,7 @@ internal static class FlexLayout
 
     /// <summary>A fixed box: laid out against the window and placed at its insets from the window's edges.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static void PlaceFixed(LayoutTree t, int c, in Style cs)
+    static void PlaceFixed(LayoutTree t, int c, in Style cs, bool rtl)
     {
         t.NoteFixed(c);
         float vw = t.Viewport.Width, vh = t.Viewport.Height;
@@ -1901,7 +1989,8 @@ internal static class FlexLayout
         }
 
         var (rw, rh) = Layout(t, c, cw, ch, vw, vh, true);
-        float rx = !float.IsNaN(ins.Left) ? ins.Left : !float.IsNaN(ins.Right) ? vw - ins.Right - rw : 0;
+        float rx = !float.IsNaN(ins.Left) && !(rtl && !float.IsNaN(ins.Right)) ? ins.Left
+            : !float.IsNaN(ins.Right) ? vw - ins.Right - rw : rtl ? vw - rw : 0;
         float ry = !float.IsNaN(ins.Top) ? ins.Top : !float.IsNaN(ins.Bottom) ? vh - ins.Bottom - rh : 0;
         Place(t, t.Nodes, c, rx, ry, rw, rh);
     }

@@ -205,6 +205,17 @@ public readonly record struct Outline(float Width, float Offset, Rgba Color)
     public bool IsNone => Width <= 0;
 }
 
+/// <summary>The pairs of a style's edges that follow the reading direction.</summary>
+[Flags]
+internal enum ReadingEdges : byte
+{
+    None = 0,
+    Padding = 1,
+    Margin = 2,
+    Inset = 4,
+    Border = 8,
+}
+
 /// <summary>Represents everything a box can say about how it is laid out and painted.</summary>
 /// <remarks>
 /// Layout follows a subset of flexbox and grid, with border-box sizing. A box is a column that stretches its children,
@@ -342,6 +353,12 @@ public record struct Style
     /// <summary>Represents how the box, as a grid, places items that don't say where they go.</summary>
     public GridAutoFlow AutoFlow;
 
+    /// <summary>
+    /// The pairs of edges declared from where reading starts and ends. They are kept as left and right, as everything
+    /// that reads them needs, and swap when the node turns out to read the other way.
+    /// </summary>
+    internal ReadingEdges Reading;
+
     /// <summary>Represents the background color.</summary>
     public Rgba Background;
 
@@ -423,6 +440,23 @@ public record struct Style
     int _fontSize, _lineHeight, _family, _maxLines;
     ushort _weight;
     byte _alignSelf, _justifySelf, _italic, _textAlign, _textWrap, _textOverflow;
+
+    /// <summary>Follow a node that now reads the other way: the pairs declared by start and end change sides.</summary>
+    internal void Turn()
+    {
+        Swap(ref Padding, ReadingEdges.Padding);
+        Swap(ref Margin, ReadingEdges.Margin);
+        Swap(ref Inset, ReadingEdges.Inset);
+        Swap(ref BorderWidths, ReadingEdges.Border);
+    }
+
+    readonly void Swap(ref Edges edges, ReadingEdges pair)
+    {
+        if ((Reading & pair) != 0)
+        {
+            (edges.Left, edges.Right) = (edges.Right, edges.Left);
+        }
+    }
 
     /// <summary>Whether the style sets any text property: most do not, and text styles pass through them unchanged.</summary>
     internal readonly bool SetsText =>

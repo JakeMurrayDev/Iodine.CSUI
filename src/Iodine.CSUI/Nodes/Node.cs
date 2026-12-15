@@ -22,6 +22,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 
     ref Style IStyled.Declare(Declared properties) => ref Store.DeclareStyle(this, properties);
 
+    bool IStyled.IsRightToLeft => Store.Tree.IsRightToLeft(Store.Check(this));
+
     void IStyled.SetTracks(bool columns, ReadOnlySpan<GridTrack> tracks, bool fill) => Store.SetTracks(this, columns, tracks, fill);
 
     /// <summary>The store the node lives in. A default handle has none, and using it throws as a freed one does.</summary>

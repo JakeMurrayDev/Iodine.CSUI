@@ -34,6 +34,19 @@ Div().GridCols(GridTrack.Auto, GridTrack.Fr()).GapX(12).Children(               
 - **Subgrids.** A grid item that is a grid with `GridTracks.Subgrid` columns or rows takes those tracks from its parent. Its items are placed in its own cells and then size the parent's tracks they land in, as the parent's own items do, so the labels of every row decide one label column. The subgrid's margin, border and padding push in the items at its edges. Each axis is shared or not on its own: cards with `GridRows(GridTracks.Subgrid).RowSpan(3)` line up their titles, bodies and footers across a row of cards while keeping their own columns. Subgrids nest. A subgrid uses its parent's gaps.
 - **Alignment.** Items stretch to their cells unless `JustifyItems`/`JustifySelf` (across) or `AlignItems`/`AlignSelf` (down) say otherwise. `JustifyContent` places the columns in spare width, and `AlignContent` the rows in spare height, where `Stretch` grows auto rows to fill it.
 
+**Right to left.** A part of the tree built under `Provide(ReadingDirection, TextDirection.RightToLeft, …)` is laid out as the mirror image of itself.
+- **What mirrors.** Rows and wrapped lines, grid columns, `ItemsStart` and `JustifyItems` across a column, and where an absolute box with no insets would sit. Children keep their order, so Tab and reading order don't change.
+- **Edges.** `Ps`, `Pe`, `Ms`, `Me`, `Start`, `End`, `BorderS` and `BorderE` set the edge where reading starts or ends. `Pl`, `Pr`, `Left`, `Right`, `BorderL` and `BorderR` stay left and right. Don't mix the two for one pair of edges on one node: the last one set says which kind the pair is.
+- **Scrolling sideways.** A view starts at its right edge and its offset goes from 0 down, as on the web, so a position in the content less the offset is still the position in the view. `ScrollState.RightToLeft` says which way a view reads. A sideways virtual list starts at the right.
+- **What doesn't.** Text lines up by its own paragraph's direction, and a drawing, an image or a transform is as the app made it: mirror an arrow with `Transform.Scale(-1, 1)`. A part that starts in a row and is moved by a translation, such as a switch's knob, starts at the right, so it has to move left: turn the translation's sign round where `ReadingDirection.Value` is right to left.
+
+> **Decisions for right to left**
+> - *Chosen: a bit on the node, not in the style.* Equal styles are then shared whichever way they read, and layout reads the bit it has beside it. A child without a direction of its own always has its parent's, which the tree's checks confirm.
+> - *Chosen: styles keep left and right.* Thirty readers of edges need no direction. Where an edge is set by start, the style marks the pair, and the node's direction picks the side there and then.
+> - *Chosen: a node takes its direction when it is made.* It is looked up in what is provided around it, once any direction has been provided. Content built outside and put in turns round as it is linked: its marked pairs swap, in the style under its state styles and in the bindings that set them too.
+> - *Chosen: grids work from where reading starts.* Their tracks, spans and subgrids are worked out that way, and only the boxes placed at the end turn round.
+> - *Rejected: `FlexDirection.RowReverse`.* It would mirror one row and leave every edge, column and nested row to be mirrored by hand.
+
 **Virtual lists.** `UI.VirtualList(items, itemSize, row => …)` scrolls through any number of items and makes rows only for those in view, plus `overscan` (4) either side:
 
 ```csharp

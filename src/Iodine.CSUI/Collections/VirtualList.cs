@@ -343,7 +343,7 @@ internal interface IVirtualList
 /// stays still. A list whose rows are all <c>rowHeight</c> tall keeps no heights at all.</para>
 /// <para>The list's own node is the scroll view: size it with its style (<c>.H(…)</c>, <c>.FlexGrow()</c>). Its gap is
 /// not used; space rows with their own padding or margins.</para>
-/// <para>A <see cref="Orientation.Horizontal"/> list runs its items left to right and scrolls sideways; all of the
+/// <para>A <see cref="Orientation.Horizontal"/> list runs its items the way the tree reads and scrolls sideways; all of the
 /// above holds with widths for heights.</para>
 /// <para>A row with focus on it or inside it is kept when it scrolls out of view, where its item lies, and drawn
 /// nowhere. Typing goes on reaching its item, assistive technology keeps its place, and the arrow keys step on from it.
@@ -441,6 +441,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     ref Style IStyled.Declare(Declared properties) => ref _node.Store.DeclareStyle(_node, properties);
 
+    bool IStyled.IsRightToLeft => _node.Store.Tree.IsRightToLeft(_node.Store.Check(_node));
+
     /// <summary>Converts a virtual list to its scroll view's node.</summary>
     /// <param name="list">The list.</param>
     /// <returns>The scroll view holding the rows.</returns>
@@ -484,11 +486,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     }
 
     /// <inheritdoc />
-    /// <remarks>The offset is from the top, or sideways the left, of the list's content.</remarks>
+    /// <remarks>The offset is from the top of the list's content, or sideways from where it starts.</remarks>
     public float OffsetOf(int index) => (float)Offset(Math.Clamp(index, 0, _count));
 
     /// <inheritdoc />
-    /// <remarks>The offset is from the top, or sideways the left, of the list's content.</remarks>
+    /// <remarks>The offset is from the top of the list's content, or sideways from where it starts.</remarks>
     public int IndexAtOffset(float offset) => IndexAt(offset);
 
     /// <inheritdoc />
@@ -643,14 +645,14 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             : tree.Box(_node.Id).Height - st.Padding.Vertical - st.BorderWidths.Vertical;
     }
 
-    /// <summary>How far the view is scrolled along the list.</summary>
-    float Along(Point scroll) => _horizontal ? scroll.X : scroll.Y;
+    /// <summary>How far the view is scrolled along the list, from where the list starts.</summary>
+    float Along(Point scroll) => !_horizontal ? scroll.Y : _node.Store.Tree.IsRightToLeft(_node.Id) ? -scroll.X : scroll.X;
 
     /// <summary>Scroll the view to <paramref name="at"/> along the list, keeping the other axis.</summary>
     void ScrollAlong(UiStore store, float at)
     {
         ref var scroll = ref store.ScrollRef(_node.Id);
-        var to = _horizontal ? new Point(at, scroll.Y) : new Point(scroll.X, at);
+        var to = !_horizontal ? new Point(scroll.X, at) : new Point(store.Tree.IsRightToLeft(_node.Id) ? -at : at, scroll.Y);
         if (to == scroll)
         {
             return;

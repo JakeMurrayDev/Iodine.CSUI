@@ -42,7 +42,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Content-based and font-relative lengths | Missing | | `layout.lengths` | | High | layout | decline |
 | Aspect ratio | Complete | `Aspect` | `LayoutTests` | | Medium | layout | – |
 | Baseline alignment | Missing | Nudge by hand | `layout.baseline` | A label beside larger text can't line up | High | layout | P1 |
-| Logical edges, mirrored rows | Missing | Build children in the other order | `layout.rtl.mirror`, `layout.rtl.composed` | Keys, popups and text follow direction; rows don't | High | layout | P1, decide now |
+| Logical edges, mirrored rows | Complete (built since) | | `layout.rtl.mirror`, `layout.rtl.composed` | Text lines up by its own paragraph | High | layout | – |
 | Nested flex, wrapping, automatic minimums | Partial | | `LayoutTests`, `LayoutTreeTests` | Nested `min-content` is approximated (limits) | Medium | layout | – |
 | Grid: fractions, auto-fill, areas, subgrid | Partial | `GridCols`, `GridColsFill`, `GridAreas` | `layout.subgrid`, `LayoutTests` | No column flow, auto columns or negative lines (limits) | High | layout | defer |
 | Grid tracks that move | Complete | `n.GridCols(GridTrack.Px(width), …)` in a binding | `layout.tracks.animated` | Built since the audit: 0 B a frame | High | layout | – |
@@ -106,7 +106,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Names, roles, values, relations | Partial | | `people.alt.recycled`, `pad.keys` | A range holds one number | High | accessibility | P1 |
 | A real screen reader | Unverified | | limits | VoiceOver hasn't been run by hand; UI Automation and AT-SPI are untried | – | accessibility | audit |
 | Target size, dragging alternatives | Unverified | Deck uses 48 and 64 px | screenshots | Nothing checks [WCAG 2.5.7 and 2.5.8](https://www.w3.org/TR/WCAG22/) | Low | testing | P2 |
-| Localization | Partial | Cultures in `NumberField` | `HeadlessInputTests` | Rows don't mirror | Medium | layout | P1 |
+| Localization | Partial | Cultures in `NumberField` | `HeadlessInputTests` | Rows mirror since; nothing else was tried | Medium | layout | – |
 
 ## Developer and agent experience
 

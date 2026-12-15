@@ -413,11 +413,8 @@ public sealed partial class SignalWindow
         {
             if (scroller)
             {
-                var content = tree.ContentSize(id);
                 ref var s = ref _store.ScrollRef(id);
-                var held = new Point(
-                    Math.Clamp(s.X, 0, MathF.Max(0, content.Width - box.Width)),
-                    Math.Clamp(s.Y, 0, MathF.Max(0, content.Height - box.Height)));
+                var held = tree.ClampScroll(id, s);
                 if (held != s)
                 {
                     s = held;

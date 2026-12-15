@@ -208,12 +208,13 @@ public static partial class Mac
     static Node Sweep(Node track, float height)
     {
         var phase = Signal(0f);
+        int onward = Mirrored ? -1 : 1;
         EveryFrame(dt => phase.Value = (phase.Peek() + (float)dt.TotalSeconds / 1.4f) % 1f);
-        return Div().Absolute().Left(0).Top(0).W(Length.Percent(0.3f)).H(height).Rounded(height / 2).Bg(static t => t.Accent)
+        return Div().Absolute().Start(0).Top(0).W(Length.Percent(0.3f)).H(height).Rounded(height / 2).Bg(static t => t.Accent)
             .Transform(() =>
             {
                 float width = track.BoundsIn().Width;
-                return Transform.Translate(phase.Value * width * 1.3f - width * 0.3f, 0);
+                return Transform.Translate((phase.Value * width * 1.3f - width * 0.3f) * onward, 0);
             });
     }
 }

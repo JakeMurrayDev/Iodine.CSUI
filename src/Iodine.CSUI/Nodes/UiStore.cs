@@ -65,6 +65,7 @@ internal sealed partial class UiStore : ILeafMeasure
         Graph.Ui = this;
         HotReload.Register(this);
         Tree.Measurer = this;
+        Tree.Turned = Turned;
         Tree.TrackInk = true;
         int n = Tree.Capacity;
         Ui = new UiRecord[n];
@@ -84,6 +85,11 @@ internal sealed partial class UiStore : ILeafMeasure
 
         var node = new Node(this, id, Tree.Generation(id));
         _creationLog?.Add((id, node.Gen));
+        if (_directed && UI.ReadingDirection.Value == TextDirection.RightToLeft)
+        {
+            Tree.StartRightToLeft(id);
+        }
+
         return node;
     }
 

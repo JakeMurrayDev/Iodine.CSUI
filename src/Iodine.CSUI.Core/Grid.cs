@@ -510,6 +510,7 @@ public static class GridLayout
         public int Col, ColSpan, Row, RowSpan;
         public int Owner;
         public int OwnCols;
+        /// <summary>The margins: L is the one before the item in reading order, which is the right one in a right-to-left grid.</summary>
         public float MarginL, MarginR, MarginT, MarginB;
         public float KnownW;
         public Align AlignX, AlignY;
@@ -580,6 +581,8 @@ public static class GridLayout
 
         var pad = st.Padding;
         var bor = st.BorderWidths;
+        bool rtl = t.IsRightToLeft(id);
+        var (lead, trail) = InlineEdges(st, rtl);
         float pbW = subCols ? 0 : pad.Horizontal + bor.Horizontal, pbH = subRows ? 0 : pad.Vertical + bor.Vertical;
         float innerW = float.IsNaN(w) ? float.NaN : MathF.Max(0, w - pbW);
         float innerH = float.IsNaN(h) ? float.NaN : MathF.Max(0, h - pbH);
@@ -703,7 +706,7 @@ public static class GridLayout
             }
             else
             {
-                PlaceTracks(cols, colCount, colGap, outW - pbW - sumCols, pad.Left + bor.Left, st.JustifyContent switch
+                PlaceTracks(cols, colCount, colGap, outW - pbW - sumCols, lead, st.JustifyContent switch
                 {
                     Justify.Center => AlignContent.Center,
                     Justify.End => AlignContent.End,
@@ -747,19 +750,20 @@ public static class GridLayout
                 var (cw, ch) = LayoutItem(t, ref it, kw, kh, MathF.Max(0, aW - mx), MathF.Max(0, aH - my), true, colAxis, rowAxis, ax + it.MarginL, ay + it.MarginT);
                 float bx = ax + it.MarginL + (fillX ? 0 : it.AlignX switch { Align.Center => (aW - mx - cw) / 2, Align.End => aW - mx - cw, _ => 0 });
                 float by = ay + it.MarginT + (fillY ? 0 : it.AlignY switch { Align.Center => (aH - my - ch) / 2, Align.End => aH - my - ch, _ => 0 });
-                FlexLayout.Place(t, nodes, it.Node, bx, by, cw, ch);
+                float x = rtl ? outW - bx - cw : bx;
+                FlexLayout.Place(t, nodes, it.Node, x, by, cw, ch);
                 if (gather)
                 {
-                    ink = ink.Union(inks![it.Node].Offset(new Point(bx, by)));
+                    ink = ink.Union(inks![it.Node].Offset(new Point(x, by)));
                 }
 
                 contentR = MathF.Max(contentR, bx + cw + it.MarginR);
                 contentB = MathF.Max(contentB, by + ch + it.MarginB);
             }
-            if (real == 0) { contentR = pad.Left + bor.Left; contentB = pad.Top + bor.Top; }
+            if (real == 0) { contentR = lead; contentB = pad.Top + bor.Top; }
             if (LayoutTree.KeepsContent(st))
             {
-                t.SetContentSize(id, new Size(contentR + pad.Right + bor.Right, contentB + pad.Bottom + bor.Bottom));
+                t.SetContentSize(id, new Size(contentR + trail, contentB + pad.Bottom + bor.Bottom));
             }
 
             FlexLayout.PlaceAbsolute(t, id, st, outW, outH, gather, ref ink);
@@ -775,6 +779,16 @@ public static class GridLayout
             t.GridItemTop = itemTop;
             t.GridTrackTop = trackTop;
         }
+    }
+
+    /// <summary>
+    /// The border and padding before a grid's first column and after its last. Columns count from where the grid's reading
+    /// starts, as everything in it is worked out, and only the boxes placed at the end are turned to the left.
+    /// </summary>
+    static (float Lead, float Trail) InlineEdges(in Style st, bool rtl)
+    {
+        float left = st.Padding.Left + st.BorderWidths.Left, right = st.Padding.Right + st.BorderWidths.Right;
+        return rtl ? (right, left) : (left, right);
     }
 
     /// <summary>The columns a grid lists: its tracks, as many of its fill track as fit, or its areas' width.</summary>
@@ -837,6 +851,7 @@ public static class GridLayout
     {
         subgrids = 0;
         var nodes = t.Nodes;
+        bool rtl = t.IsRightToLeft(container);
         var colNames = st.Columns.Names;
         var rowNames = st.Rows.Names;
         var areas = st.Areas;
@@ -868,7 +883,7 @@ public static class GridLayout
                     it.Row = Math.Min(it.Row, rowLimit - it.RowSpan);
                 }
             }
-            it.MarginL = cs.Margin.Left; it.MarginR = cs.Margin.Right;
+            (it.MarginL, it.MarginR) = rtl ? (cs.Margin.Right, cs.Margin.Left) : (cs.Margin.Left, cs.Margin.Right);
             it.MarginT = cs.Margin.Top; it.MarginB = cs.Margin.Bottom;
             it.AlignX = cs.JustifySelf ?? st.JustifyItems;
             it.AlignY = cs.AlignSelf ?? st.AlignItems;
@@ -1102,13 +1117,14 @@ public static class GridLayout
         o.OwnCols = lCols;
         var pad = ss.Padding;
         var bor = ss.BorderWidths;
+        var (lead, trail) = InlineEdges(ss, t.IsRightToLeft(o.Node));
         for (int k = first; k < ni; k++)
         {
             ref var v = ref items[k];
             v.Through = via;
             if (shareCols)
             {
-                Inset(ref v.MarginL, ref v.MarginR, v.Col, v.ColSpan, lCols, o.MarginL + pad.Left + bor.Left, o.MarginR + pad.Right + bor.Right);
+                Inset(ref v.MarginL, ref v.MarginR, v.Col, v.ColSpan, lCols, o.MarginL + lead, o.MarginR + trail);
                 v.Col += o.Col;
             }
             if (shareRows)
@@ -1539,8 +1555,9 @@ public static class GridLayout
         Hand(ref f.RowSize, ref f.RowPos, f.Rows, it.Row, (it.Through & RowAxis) != 0 ? rows : default, perform ? y : float.NaN);
         f.ColGap = !cols.Tracks.IsEmpty ? cols.Gap : ss.ColumnGap;
         f.RowGap = !rows.Tracks.IsEmpty ? rows.Gap : ss.RowGap;
-        f.ColLead = it.MarginL + ss.Padding.Left + ss.BorderWidths.Left;
-        f.ColTrail = it.MarginR + ss.Padding.Right + ss.BorderWidths.Right;
+        var (lead, trail) = InlineEdges(ss, t.IsRightToLeft(it.Node));
+        f.ColLead = it.MarginL + lead;
+        f.ColTrail = it.MarginR + trail;
         f.RowLead = it.MarginT + ss.Padding.Top + ss.BorderWidths.Top;
         f.RowTrail = it.MarginB + ss.Padding.Bottom + ss.BorderWidths.Bottom;
         t.Nodes[it.Node].Flags &= ~(LayoutTree.RecordFlags.SizeValid | LayoutTree.RecordFlags.LayoutValid);

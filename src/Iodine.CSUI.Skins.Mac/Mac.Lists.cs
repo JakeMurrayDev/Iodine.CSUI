@@ -63,18 +63,19 @@ public static partial class Mac
     {
         open ??= Signal(false);
         var shown = open;
+        float closed = Mirrored ? 180 : 0;
         var collapsible = new HL.Collapsible(open);
         return collapsible.Root(Div().FlexCol().Children(
             collapsible.Trigger(Div().FlexRow().ItemsCenter().Gap(4).H(22).Rounded(5)
                 .Children(
                     Svg(Glyphs.Right).Size(14).TextColor(MacColors.SecondaryLabel)
-                        .Transform(() => Transform.Rotate(shown.Value ? 90 : 0))
+                        .Transform(() => Transform.Rotate(shown.Value ? 90 : closed))
                         .Transition(StyleProps.Transform, 150, Easing.EaseOut),
                     Text(title))),
             collapsible.Panel(Div().FlexCol().OverflowHidden().Transition(StyleProps.Height, 200, Easing.EaseInOut)
                 .When(NodeStates.Starting, static s => s.H(0))
                 .When(NodeStates.Ending, static s => s.H(0)),
-                () => Div().Pl(18).Pt(6).Child(content()))));
+                () => Div().Ps(18).Pt(6).Child(content()))));
     }
 
     /// <summary>Builds a list of selectable rows over a keyed collection, in AppKit's inset style.</summary>

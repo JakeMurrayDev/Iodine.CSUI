@@ -352,6 +352,8 @@ public class MacSkinTests
         var content = w.GetByText("Popover content").Bounds;
         content.Y.Should().BeGreaterThan(trigger.Y + trigger.Height);
         (content.X + content.Width / 2).Should().BeApproximately(trigger.X + trigger.Width / 2, 40);
+        var arrow = w.GetByText("Popover content").Node.Parent.FirstChild.WindowBounds().Box;
+        (arrow.X + arrow.Width / 2).Should().BeApproximately(trigger.X + trigger.Width / 2, 0.01f);
     });
 
     [Fact]

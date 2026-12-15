@@ -508,7 +508,7 @@ public sealed class TestWindow : IDisposable
     /// <summary>Scrolls over a target, as a trackpad's precise delta.</summary>
     /// <param name="target">Where the pointer goes.</param>
     /// <param name="dy">How far to scroll down, in logical pixels: toward the end when positive.</param>
-    /// <param name="dx">How far to scroll across, in logical pixels: toward the end when positive.</param>
+    /// <param name="dx">How far to scroll across, in logical pixels: to the right when positive, whichever way the view reads.</param>
     /// <returns>This test window.</returns>
     public TestWindow Wheel(Target target, float dy, float dx = 0)
     {

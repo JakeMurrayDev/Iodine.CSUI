@@ -1,0 +1,60 @@
+namespace Iodine.CSUI;
+
+internal sealed partial class UiStore
+{
+    /// <summary>Whether a reading direction was ever provided: until then, no node made looks for one.</summary>
+    bool _directed;
+
+    /// <summary>Build content that reads a way of its own. What it makes reads that way from the start, so its edges go where they belong as they are set.</summary>
+    internal Node BuildDirected(Owner owner, TextDirection direction, Func<Node> content)
+    {
+        _directed = true;
+        var node = Reactive.RunWithOwner(owner, content);
+        Tree.SetDirection(Check(node), direction == TextDirection.RightToLeft);
+        return node;
+    }
+
+    /// <summary>The property on the side where reading starts or ends at a node, from its left one.</summary>
+    Declared SideOf(int id, Declared left, bool start) =>
+        start != Tree.IsRightToLeft(id) ? left : left == Declared.PaddingLeft ? Declared.PaddingRight : Declared.MarginRight;
+
+    /// <summary>Declare the padding or margin, named by its left side, where reading starts or ends, as a binding.</summary>
+    internal void DeclareReading(Node n, Declared left, bool start, Func<float> compute, Action<Node, float> apply) =>
+        Declare(n, SideOf(Check(n), left, start), compute, apply);
+
+    /// <summary>A bound padding or margin where reading starts or ends has a new value.</summary>
+    internal void SetReading(Node n, Declared left, bool start, float v) =>
+        SetSpacing(n, SideOf(Check(n), left, start), v, left == Declared.PaddingLeft ? ReadingEdges.Padding : ReadingEdges.Margin);
+
+    /// <summary>
+    /// A node was put where the tree reads the other way than where it was made. Its style has followed; so must the
+    /// style under its state styles, and the bindings that set its left or right edges by where reading starts.
+    /// </summary>
+    void Turned(int id)
+    {
+        var reading = Tree.StyleOf(id).Reading;
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
+        {
+            ref var style = ref BaseStyle(id);
+            style.Turn();
+            reading = style.Reading;
+        }
+
+        for (int entry = FirstDeclaration(id); entry != 0; entry = _declarations[entry].Next)
+        {
+            ref var properties = ref _declarations[entry].Properties;
+            if ((reading & ReadingEdges.Padding) != 0)
+            {
+                properties = Swap(properties, Declared.PaddingLeft, Declared.PaddingRight);
+            }
+
+            if ((reading & ReadingEdges.Margin) != 0)
+            {
+                properties = Swap(properties, Declared.MarginLeft, Declared.MarginRight);
+            }
+        }
+
+        static Declared Swap(Declared p, Declared left, Declared right) =>
+            (p & ~(left | right)) | ((p & left) != 0 ? right : 0) | ((p & right) != 0 ? left : 0);
+    }
+}

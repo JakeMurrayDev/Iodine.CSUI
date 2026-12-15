@@ -237,16 +237,18 @@ internal sealed partial class UiStore
     }
 
     /// <summary>A bound padding, margin or gap has a new value.</summary>
-    internal void SetSpacing(Node n, Declared properties, float v)
+    internal void SetSpacing(Node n, Declared properties, float v, ReadingEdges reading = ReadingEdges.None)
     {
         int id = Check(n);
         properties = Kept(id, properties);
-        if (!Writes(id) && Holds(in Tree.StyleOf(id), properties, v))
+        var pairs = PairsOf(properties);
+        if (!Writes(id) && Holds(in Tree.StyleOf(id), properties, v) && (Tree.StyleOf(id).Reading & pairs) == reading)
         {
             return;
         }
 
         ref var st = ref MutableStyle(id);
+        st.Reading = (st.Reading & ~pairs) | reading;
         st.Padding = Sides(st.Padding, Declared.PaddingTop);
         st.Margin = Sides(st.Margin, Declared.MarginTop);
         st.RowGap = Put(st.RowGap, Declared.RowGap);
@@ -258,6 +260,10 @@ internal sealed partial class UiStore
         Edges Sides(Edges was, Declared top) => new(
             Put(was.Top, top), Put(was.Right, (Declared)((ulong)top << 1)), Put(was.Bottom, (Declared)((ulong)top << 2)), Put(was.Left, (Declared)((ulong)top << 3)));
     }
+
+    /// <summary>The pairs of edges a write of these properties sets a side of.</summary>
+    static ReadingEdges PairsOf(Declared p) =>
+        ((p & Declared.PaddingX) != 0 ? ReadingEdges.Padding : 0) | ((p & Declared.MarginX) != 0 ? ReadingEdges.Margin : 0);
 
     /// <summary>Whether a write must go through even if it changes nothing: a base under state styles isn't the style shown, and to a transition any write is a target.</summary>
     bool Writes(int id) => (Ui[id].Flags & (UiFlags.StateStyled | UiFlags.Transitions)) != 0;
