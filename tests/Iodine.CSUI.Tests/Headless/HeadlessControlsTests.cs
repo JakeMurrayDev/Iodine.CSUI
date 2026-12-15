@@ -389,7 +389,7 @@ public class HeadlessControlsTests
             var heard = new List<ImageLoadingStatus>();
             var avatar = new Avatar();
             using var w = new TestWindow(() => avatar.Root(Div().W(32).H(32)
-                .Child(avatar.Image(Div().SizeFull(), () => path.Value, alt: "Ada", onStatusChange: heard.Add))
+                .Child(avatar.Image(Div().SizeFull(), () => path.Value, alt: static () => "Ada", onStatusChange: heard.Add))
                 .Child(avatar.Fallback(Div().SizeFull(), () => Text("AL")))));
             avatar.Status.Should().Be(ImageLoadingStatus.Loading);
             w.GetByText("AL").Name.Should().Be("AL");
@@ -412,6 +412,76 @@ public class HeadlessControlsTests
             avatar.Status.Should().Be(ImageLoadingStatus.Error);
         }
         finally { dir.Delete(recursive: true); }
+    });
+
+    [Fact]
+    public void An_avatar_loads_through_the_app_and_its_name_follows_the_person() => TestWindow.Run(() =>
+    {
+        var person = Signal("ada");
+        var asked = new Dictionary<string, (TaskCompletionSource<ImageData> Load, CancellationToken Cancel)>();
+        var avatar = new Avatar();
+        using var w = new TestWindow(() => avatar.Root(Div().W(32).H(32)
+            .Child(avatar.Image(Div().SizeFull(), () => person.Value, alt: () => person.Value.ToUpperInvariant(), load: (key, cancel) =>
+            {
+                var load = new TaskCompletionSource<ImageData>();
+                asked[key] = (load, cancel);
+                return load.Task;
+            }))));
+        asked["ada"].Load.SetResult(ImageData.FromRgba(2, 2, new byte[16], premultiplied: true));
+        WaitForPosted(w);
+        w.Query(Role.Image, "ADA").Should().NotBeNull();
+
+        person.Value = "grace";
+        person.Value = "joan";
+        asked["grace"].Cancel.IsCancellationRequested.Should().BeTrue();
+        asked["joan"].Load.SetResult(ImageData.FromRgba(2, 2, new byte[16], premultiplied: true));
+        asked["grace"].Load.SetException(new IOException("gone"));
+        WaitForPosted(w);
+        avatar.Status.Should().Be(ImageLoadingStatus.Loaded);
+        w.Query(Role.Image, "JOAN").Should().NotBeNull();
+        w.Tree.QueryAll(Role.Image).Should().ContainSingle();
+    });
+
+    [Fact]
+    public void An_avatar_shows_an_image_the_app_has_and_its_fallback_while_there_is_none() => TestWindow.Run(() =>
+    {
+        var photo = Signal<ImageData?>(null);
+        var avatar = new Avatar();
+        using var w = new TestWindow(() => avatar.Root(Div().W(32).H(32)
+            .Child(avatar.ImageFrom(Div().SizeFull(), () => photo.Value, alt: static () => "Ada"))
+            .Child(avatar.Fallback(Div().SizeFull(), () => Text("AL")))));
+        avatar.Status.Should().Be(ImageLoadingStatus.Idle);
+        w.GetByText("AL").Name.Should().Be("AL");
+
+        photo.Value = ImageData.FromRgba(2, 2, new byte[16], premultiplied: true);
+        w.Draw();
+        avatar.Status.Should().Be(ImageLoadingStatus.Loaded);
+        w.Query(Role.Image, "Ada").Should().NotBeNull();
+
+        photo.Value = null;
+        w.Draw();
+        avatar.Status.Should().Be(ImageLoadingStatus.Idle);
+        w.GetByText("AL").Name.Should().Be("AL");
+        w.Advance(TimeSpan.FromMilliseconds(50));
+        w.Query(Role.Image, "Ada").Should().BeNull();
+    });
+
+    [Fact]
+    public void A_picture_whose_text_is_empty_is_decoration_until_it_has_some() => TestWindow.Run(() =>
+    {
+        var name = Signal<string?>(null);
+        var photo = ImageData.FromRgba(2, 2, new byte[16], premultiplied: true);
+        var avatar = new Avatar();
+        using var w = new TestWindow(() => avatar.Root(Div().W(32).H(32).Child(avatar.ImageFrom(Div().SizeFull(), () => photo, alt: () => name.Value))));
+        w.Tree.QueryAll(Role.Image).Should().BeEmpty();
+
+        name.Value = "Ada";
+        w.Draw();
+        w.Query(Role.Image, "Ada").Should().NotBeNull();
+
+        name.Value = "";
+        w.Draw();
+        w.Tree.QueryAll(Role.Image).Should().BeEmpty();
     });
 
     [Fact]

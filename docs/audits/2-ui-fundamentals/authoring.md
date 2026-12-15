@@ -61,11 +61,11 @@ One `Selection` and one `ListCollection` back a virtual list and a card grid.
 | A load landing after its row was recycled isn't shown on the new row | holds, `people.image.delayed` |
 | A missing file shows the fallback | holds, `people.image.failed` |
 | A virtual list's rows read the theme provided around the list | holds since it was [fixed](#1-nodes-built-during-a-frame-lose-their-place-in-the-tree), `context.virtual-rows` (pictured before) |
-| A recycled row's picture is named for the person it shows | **fails**: 25 of 29 rows name two people, such as "Keeper 24 Keeper 116 Dock 0", `people.alt.recycled` |
+| A recycled row's picture is named for the person it shows | holds since it was [fixed](#7-a-recycled-avatar-keeps-the-last-persons-name), `people.alt.recycled`. Before, 25 of 29 rows named two people, such as "Keeper 24 Keeper 116 Dock 0" |
 | Down in the grid moves to the card below | **fails**: it moves one card along, `people.keys.grid` |
 | A grid of 5,000 cards builds only what shows | **fails**: 187 nodes as a list, 35,009 as a grid, `people.grid.virtual` |
-| Avatar takes an image in memory or an app's loader | **fails**: a path only, `people.image.source` |
-| Loading never blocks the caller | **fails** while the file opens, which a network or cloud folder can draw out, `image.load.open` |
+| Avatar takes an image in memory or an app's loader | holds since it was built, `people.image.source`. At the audited revision, a path only |
+| Loading never blocks the caller | holds since files are opened on the thread pool, `image.load.open`. Before, it blocked while the file opened, which a network or cloud folder can draw out |
 
 ![The touch treatment's list: the header is Deck's, but the rows use the framework's own blue, its small text and 28 px rows](../../assets/audit-2-people-list-deck.png)
 
@@ -154,7 +154,7 @@ Resetting or removing a state style isn't possible; a later one merges over it. 
 
 ## Confirmed defects
 
-Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 1 to 6 have been fixed since.
+Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 1 to 7 have been fixed since.
 
 ### 1. Nodes built during a frame lose their place in the tree
 
@@ -210,8 +210,10 @@ Each had a failing probe at the audited revision, and a named permanent guard. T
 
 ### 7. A recycled avatar keeps the last person's name
 
+**Fixed after the audit.** The alternative text is a function, like the path. A fixed string no longer compiles.
+
 - **Cause.** [`Avatar.Image`](../../../src/Iodine.Headless.CSUI/Avatar.cs#L63) takes the path as a function and the alternative text as a fixed string.
-- **Probe.** `people.alt.recycled`. **Workaround.** Pass `alt: null` and let the row's text name it. **Guard.** An analyzer rule or policy test: a headless part that takes a `Func` for its content takes one for its name.
+- **Probe.** `people.alt.recycled`. **Workaround.** Pass `alt: null` and let the row's text name it. **Guard.** `An_avatar_loads_through_the_app_and_its_name_follows_the_person`, and the parameter's type.
 
 ### 8. Every distinct track list is kept for the life of the process
 

@@ -164,7 +164,7 @@ static class Primitives_
         #region avatar
         var avatar = new Avatar();
         return avatar.Root(Div().W(32).H(32).Rounded(16).Bg(t => t.Border).ItemsCenter().JustifyCenter()
-            .Child(avatar.Image(Div().SizeFull(), () => photo.Value, alt: "Ada Lovelace"))
+            .Child(avatar.Image(Div().SizeFull(), () => photo.Value, alt: static () => "Ada Lovelace"))
             .Child(avatar.Fallback(Div(), () => Text("AL"), delay: TimeSpan.FromMilliseconds(600))));
         #endregion
     }

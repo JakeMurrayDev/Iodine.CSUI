@@ -73,8 +73,8 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Rounded clips, opacity groups, transforms, backdrop blur | Complete | | `DrawingTests`, `BackdropTests` | A backdrop costs 0.07–0.09 ms of GPU time (limits) | Medium | drawing | – |
 | Masks, blend modes | Missing | | API | New GPU passes | High | renderer | P3 |
 | Image fit, corners, crop | Complete | `Image`, `ImageFit` | `DrawingTests` | | Medium | drawing | – |
-| Sharing one file between images | Composable | [SharedImages.cs](../../../eng/audit-2/Harbor/SharedImages.cs) | `image.shared.consumer`, `measure avatars` | Avatar can't use it | High | images | P1 |
-| Large photos | Awkward | Decode at display size first | `measure large` | First draw of 4K takes 32 ms on the UI thread | High | images | P1 |
+| Sharing one file between images | Complete | `ImageData.LoadAsync` | `measure avatars` | Built since the audit | High | images | – |
+| Large photos | Complete | `ImageData.LoadAsync` | `measure large` | Built since the audit: smaller levels are made as the image is decoded | High | images | – |
 | Colour profiles, wide gamut | Partial | Read on load | `ColorTests` | Output is sRGB (limits) | Medium | renderer | P4 |
 | SVG and paths | Partial | `Svg`, `Canvas` | `DrawingTests` | A subset (limits). `currentColor` tints | Medium | drawing | – |
 | Fonts from files or bytes, fallback, weights | Complete | `Fonts.Register` | `FontRegistryTests`, `TextTests` | Windows and Linux discovery untried (limits) | Medium | text | – |
@@ -103,7 +103,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Forms, validation, first bad field | Complete | `Form`, `FormField` | `booking.invalid`, `FormTests` | | High | forms | – |
 | Error summary, field groups | Missing | | `booking.field.error-summary` | Limits | High | forms | P2 |
 | Input methods | Partial | | `booking.ime.*`, `TextEditingFuzzTests` | Issue 27 is fixed. No real input method tried (limits) | High | text | audit |
-| Names, roles, values, relations | Partial | | `people.alt.recycled`, `pad.keys` | Recycled avatars misname; a range holds one number | High | accessibility | P1 |
+| Names, roles, values, relations | Partial | | `people.alt.recycled`, `pad.keys` | A range holds one number | High | accessibility | P1 |
 | A real screen reader | Unverified | | limits | VoiceOver hasn't been run by hand; UI Automation and AT-SPI are untried | – | accessibility | audit |
 | Target size, dragging alternatives | Unverified | Deck uses 48 and 64 px | screenshots | Nothing checks [WCAG 2.5.7 and 2.5.8](https://www.w3.org/TR/WCAG22/) | Low | testing | P2 |
 | Localization | Partial | Cultures in `NumberField` | `HeadlessInputTests` | Rows don't mirror | Medium | layout | P1 |
@@ -126,7 +126,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 |---|---|---|
 | `ProvideTheme` | `VirtualList` | Rows used the app's theme, until fixed |
 | `ErrorBoundary` | `VirtualList` | The exception left the window's frame, until fixed |
-| `Avatar` | Recycling | The wrong person's name |
+| `Avatar` | Recycling | The wrong person's name, until it was [fixed](authoring.md#7-a-recycled-avatar-keeps-the-last-persons-name) |
 | `Slider` | A scaled parent | The wrong value |
 | `DragScroll` | A control that drags | Both move |
 | A bound `Bg` | `Hover` | Who won changed, until fixed |

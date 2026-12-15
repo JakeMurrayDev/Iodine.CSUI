@@ -69,22 +69,25 @@ public static class Kit
     }
 
     /// <summary>A solid 24-bit BMP, written by hand so the probes need no asset files.</summary>
-    public static byte[] Bmp(int side, byte r, byte g, byte b)
+    public static byte[] Bmp(int side, byte r, byte g, byte b) => Bmp(side, side, r, g, b);
+
+    /// <summary>The same, of any shape.</summary>
+    public static byte[] Bmp(int width, int height, byte r, byte g, byte b)
     {
-        int row = (side * 3 + 3) / 4 * 4, size = 54 + row * side;
+        int row = (width * 3 + 3) / 4 * 4, size = 54 + row * height;
         var d = new byte[size];
         d[0] = (byte)'B';
         d[1] = (byte)'M';
         BitConverter.TryWriteBytes(d.AsSpan(2), size);
         BitConverter.TryWriteBytes(d.AsSpan(10), 54);
         BitConverter.TryWriteBytes(d.AsSpan(14), 40);
-        BitConverter.TryWriteBytes(d.AsSpan(18), side);
-        BitConverter.TryWriteBytes(d.AsSpan(22), side);
+        BitConverter.TryWriteBytes(d.AsSpan(18), width);
+        BitConverter.TryWriteBytes(d.AsSpan(22), height);
         BitConverter.TryWriteBytes(d.AsSpan(26), (short)1);
         BitConverter.TryWriteBytes(d.AsSpan(28), (short)24);
-        for (int y = 0; y < side; y++)
+        for (int y = 0; y < height; y++)
         {
-            for (int x = 0; x < side; x++)
+            for (int x = 0; x < width; x++)
             {
                 int at = 54 + y * row + x * 3;
                 (d[at], d[at + 1], d[at + 2]) = (b, g, r);

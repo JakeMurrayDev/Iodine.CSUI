@@ -128,7 +128,7 @@ static class DisplaysPage
             var avatar = new Avatar();
             return avatar.Root(Div().Size(size).Rounded(size / 2).OverflowHidden().Flex().ItemsCenter().JustifyCenter()
                 .Bg(static t => t.SurfaceRaised).Border(2).BorderColor(static t => t.Border).Children(
-                    avatar.Image(Div().SizeFull(), () => source.Value, alt: "A colourful picture"),
+                    avatar.Image(Div().SizeFull(), () => source.Value, alt: static () => "A colourful picture"),
                     avatar.Fallback(Div(), () => Text("AL").TextSize(size * 0.36f).SemiBold(), delay: TimeSpan.FromMilliseconds(ms))));
         }
         return Kit.Section("Avatar",

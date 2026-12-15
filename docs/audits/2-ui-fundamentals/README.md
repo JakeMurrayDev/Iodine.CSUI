@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled: GitHub found no Mac runner for it. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 7 were built: 61 hold, 31 fail |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 10 were built: 64 hold, 28 fail |
 
 ## Roadmap
 
@@ -38,9 +38,9 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | # | Problem | Recommendation | Alternative, and why not | Owner, effort | Done when |
 |---|---|---|---|---|---|
 | 7 | Every design system writes the same token bridge | **Built:** one typed slot, `theme.With(tokens)` and `theme.Get<Tokens>()`. Like [Flutter's `ThemeExtension`](https://api.flutter.dev/flutter/material/ThemeExtension-class.html) without the interpolation | Unseal `Theme`: ties tokens to its 17 colours. A context: state styles can't read one today | styling, S | Harbor deletes its table; `tokens.typed` |
-| 8 | 100 avatars over ten files decode 100 times; opening a file blocks the UI | Share a load in flight by path and file time; open on the pool | Each app writes 73 lines, and `Avatar` can't use them | images, M | At most 10 decodes and 1 MB; `image.load.open` |
-| 9 | A 4K photo stalls the UI thread for 32 ms | Build smaller levels in `LoadAsync` | GPU levels: a new pass. Integer averages: still 8 ms | images, S–M | A 4K first frame under 8.3 ms on the same machine |
-| 10 | `Avatar` takes only a path, and recycled ones misname people | Take an image or loader; alternative text as a function | `alt: null` and rely on the row | headless, S | `people.image.source`, `people.alt.recycled` |
+| 8 | 100 avatars over ten files decode 100 times; opening a file blocks the UI | **Built:** one load a file, by path, time and length, opened on the pool | Each app writes 73 lines, and `Avatar` can't use them | images, M | At most 10 decodes and 1 MB; `image.load.open` |
+| 9 | A 4K photo stalls the UI thread for 32 ms | **Built:** smaller levels are made as an image is decoded | GPU levels: a new pass. Integer averages: still 8 ms | images, S–M | A 4K first frame under 8.3 ms on the same machine |
+| 10 | `Avatar` takes only a path, and recycled ones misname people | **Built:** it takes an image or a loader, and its alternative text is a function | `alt: null` and rely on the row | headless, S | `people.image.source`, `people.alt.recycled` |
 | 11 | A big card grid builds everything; arrows know one axis | A grid layout for `VirtualList`, and two-way keys in `SelectableList` | `IListLayout` is public, so an app could write one | collections, M–L | 5,000 cards in under 300 nodes; `people.keys.grid` |
 | 12 | The app can't know about reduced motion, contrast, transparency or text size | Four signals, read from the OS. The framework's own motion obeys the first | App-made settings, which the person has already set elsewhere | platform, M | `motion.reduced`, on macOS first |
 | 13 | Right-to-left rows don't mirror | Rows mirror ([decided](#decided-rows-mirror-right-to-left)); build that, with `start` and `end` | Build children in reverse: breaks Tab and reading order | layout, M | `layout.rtl.*` |

@@ -20,7 +20,7 @@
 <snippet name="images"/>
 
 <ul>
-  <li><code>Image(path)</code> reads and decodes the file on the thread pool. The box is empty, at the size its style gives it, until the image arrives.</li>
+  <li><code>Image(path)</code> reads and decodes the file on the thread pool, once however many nodes show it. The box is empty, at the size its style gives it, until the image arrives.</li>
   <li><code>Image(imageData)</code> draws an image already decoded. <code>Image(() => …)</code> follows a computation, and shows nothing while it returns null.</li>
   <li>Without a size in its style, an image's box takes the image's natural size. <code>ImageFit</code> places it in a box of another shape: <code>Contain</code> (whole, letterboxed), <code>Cover</code> (filled, cropped), <code>Fill</code> (stretched), <code>None</code> and <code>ScaleDown</code>.</li>
   <li>Rounded corners clip the image, so <code>RoundedFull()</code> makes a round avatar.</li>
@@ -28,7 +28,7 @@
 
 <snippet name="image-data"/>
 
-<p>Images decode once, are uploaded to the GPU when first drawn, and small ones share texture pages, so a hundred avatars from ten images draw in one call. An image made for high-density displays says so:</p>
+<p>Decode large images off the UI thread. <code>ImageData.LoadAsync</code> does, and hands out the same image while a file is loading or in use. Images are uploaded to the GPU when first drawn, and small ones share texture pages, so a hundred avatars from ten images draw in one call. An image made for high-density displays says so:</p>
 
 <snippet name="pixel-scale"/>
 

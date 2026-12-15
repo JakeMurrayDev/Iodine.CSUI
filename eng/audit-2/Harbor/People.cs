@@ -13,7 +13,6 @@ public sealed class People
     public Signal<bool> AsGrid { get; } = Signal(false);
     public SelectableList<int>? List { get; private set; }
     public VirtualList<Berth>? Rows { get; private set; }
-    public bool BoundAlt { get; init; }
 
     public Node Build()
     {
@@ -51,8 +50,7 @@ public sealed class People
     public Node Picture(Func<Berth> berth)
     {
         var avatar = new Avatar();
-        string alt = Untrack(() => berth().Name);
-        var image = avatar.Image(Div().Absolute().SizeFull(), () => berth().Photo, BoundAlt ? null : alt);
+        var image = avatar.Image(Div().Absolute().SizeFull(), () => berth().Photo, () => berth().Name);
         return avatar.Root(Div().Relative().FlexNone().OverflowHidden().Set(static t => t.RowHeight, static (n, h) => n.Size(h * 0.7f).Rounded(h * 0.35f)).Bg(static t => t.Selection))
             .Children(image, avatar.Fallback(Div().Absolute().SizeFull().Flex().ItemsCenter().JustifyCenter(), () => Text(() => berth().Name[^1..]).Soft()));
     }

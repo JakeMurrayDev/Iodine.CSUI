@@ -80,7 +80,7 @@
 
 <h2>Avatars</h2>
 
-<p>An avatar shows a picture once it has loaded, and its fallback (initials, an icon) until then, or if it fails. The image is read and decoded off the UI thread; a new path loads anew, and a load overtaken by another is dropped. The fallback can wait, so a quick load shows no flash of it.</p>
+<p>An avatar shows a picture once it has loaded, and its fallback (initials, an icon) until then, or if it fails. The image is read and decoded off the UI thread, once for a file however many avatars show it; a new path loads anew, and a load overtaken by another is dropped. Pass <code>load</code> to fetch the picture some other way, such as from a server, or call <code>ImageFrom</code> with an <code>ImageData</code> the app already has. The fallback can wait, so a quick load shows no flash of it.</p>
 
 <snippet name="avatar"/>
 
