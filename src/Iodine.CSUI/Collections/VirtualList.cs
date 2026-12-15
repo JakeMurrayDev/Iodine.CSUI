@@ -433,7 +433,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <inheritdoc />
     public ref Style StyleRef => ref _node.StyleRef;
 
-    void IStyled.DropBackground() => _node.Store.DropBackground(_node);
+    ref Style IStyled.Declare(Declared properties) => ref _node.Store.DeclareStyle(_node, properties);
 
     /// <summary>Converts a virtual list to its scroll view's node.</summary>
     /// <param name="list">The list.</param>

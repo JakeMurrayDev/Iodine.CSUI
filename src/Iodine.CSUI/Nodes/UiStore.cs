@@ -23,8 +23,8 @@ internal sealed partial class UiStore : ILeafMeasure
 
     Rgba[] _backgrounds = new Rgba[64];
 
-    /// <summary>For a slot in <see cref="_backgrounds"/> that is a node's background, the graph record of the binding that sets it, or 0.</summary>
-    int[] _backgroundBindings = new int[64];
+    /// <summary>For a slot in <see cref="_backgrounds"/> that is a node's background, the node's first declaration, or 0.</summary>
+    int[] _slotDeclarations = new int[64];
     int[] _freeBackgrounds = new int[64];
     int _backgroundTop, _freeBackgroundCount, _liveBackgrounds;
 
@@ -263,7 +263,8 @@ internal sealed partial class UiStore : ILeafMeasure
         Tree.ReservedBytes + Arena.ReservedBytes + Glyphs.ReservedBytes + Lines.ReservedBytes
         + (long)Ui.Length * Unsafe.SizeOf<UiRecord>() + (long)Clicks.Length * IntPtr.Size
         + (long)Runs.Length * Unsafe.SizeOf<TextRun>()
-        + (long)_backgrounds.Length * (Unsafe.SizeOf<Rgba>() + 4) + _freeBackgrounds.Length * 4L;
+        + (long)_backgrounds.Length * (Unsafe.SizeOf<Rgba>() + 4) + _freeBackgrounds.Length * 4L
+        + (long)_declarations.Length * Unsafe.SizeOf<Declaration>();
 
     void Grow()
     {
@@ -342,7 +343,7 @@ internal sealed partial class UiStore : ILeafMeasure
         if (Math.Max(64, _backgroundTop) < _backgrounds.Length)
         {
             Array.Resize(ref _backgrounds, Math.Max(64, _backgroundTop));
-            Array.Resize(ref _backgroundBindings, _backgrounds.Length);
+            Array.Resize(ref _slotDeclarations, _backgrounds.Length);
         }
 
         if (Math.Max(64, _freeBackgroundCount) < _freeBackgrounds.Length)
@@ -350,6 +351,7 @@ internal sealed partial class UiStore : ILeafMeasure
             Array.Resize(ref _freeBackgrounds, Math.Max(64, _freeBackgroundCount));
         }
 
+        TrimDeclarations();
         if (_scratchLength == 0 && _scratch.Length > 256)
         {
             _scratch = new char[256];
@@ -421,6 +423,11 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Plan) != 0)
             {
                 _plans.Remove(id);
+            }
+
+            if (ui.Background != 0 || (f & UiFlags.OwnBackground) != 0)
+            {
+                FreeDeclarations(id);
             }
 
             if ((f & UiFlags.OwnBackground) != 0)

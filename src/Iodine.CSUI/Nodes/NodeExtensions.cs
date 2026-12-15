@@ -2,6 +2,13 @@ namespace Iodine.CSUI;
 
 public static partial class NodeExtensions
 {
+    /// <summary>Declare properties as a binding, in place of what was declared for them before.</summary>
+    internal static Node Declare<T>(this Node node, Declared properties, Func<T> compute, Action<Node, T> apply)
+    {
+        node.Store.Declare(node, properties, compute, apply);
+        return node;
+    }
+
     /// <summary>
     /// Binds any property: <paramref name="apply"/> runs now and whenever <paramref name="compute"/>'s inputs change.
     /// </summary>
@@ -43,7 +50,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static T Bg<T>(this T node, Func<Rgba> color) where T : IStyledNode
     {
-        node.Node.Store.BindBackground(node.Node, color);
+        node.Node.Store.Declare(node.Node, Declared.Background, color, static (n, c) => n.SetBackground(c));
         return node;
     }
 
@@ -58,7 +65,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static T Bg<T>(this T node, Signal<Rgba> color) where T : IStyledNode
     {
-        node.Node.Store.BindBackground(node.Node, color);
+        node.Node.Store.Declare(node.Node, Declared.Background, color, static (n, c) => n.SetBackground(c));
         return node;
     }
 
@@ -70,7 +77,7 @@ public static partial class NodeExtensions
     /// <remarks>A bound text colour lives on the node, so changing it never copies a shared style.</remarks>
     public static T TextColor<T>(this T node, Func<Rgba> color) where T : IStyledNode
     {
-        node.Node.Bind(color, static (n, c) => n.SetTextColor(c));
+        node.Node.Store.Declare(node.Node, Declared.TextColor, color, static (n, c) => n.SetTextColor(c));
         return node;
     }
 
@@ -81,7 +88,7 @@ public static partial class NodeExtensions
     /// <returns>The node.</returns>
     public static T BorderColor<T>(this T node, Func<Rgba> color) where T : IStyledNode
     {
-        node.Node.Bind(color, static (n, c) => n.SetBorderColor(c));
+        node.Node.Store.Declare(node.Node, Declared.BorderColor, color, static (n, c) => n.SetBorderColor(c));
         return node;
     }
 
@@ -95,7 +102,7 @@ public static partial class NodeExtensions
     /// <returns>The node.</returns>
     public static T Hidden<T>(this T node, Func<bool> hidden) where T : IStyledNode
     {
-        node.Node.Bind(hidden, static (n, h) => n.SetHidden(h));
+        node.Node.Store.Declare(node.Node, Declared.Hidden, hidden, static (n, h) => n.SetHidden(h));
         return node;
     }
 
@@ -109,7 +116,7 @@ public static partial class NodeExtensions
     /// <returns>The node.</returns>
     public static T Hidden<T>(this T node, Signal<bool> hidden) where T : IStyledNode
     {
-        node.Node.Bind(hidden, static (n, h) => n.SetHidden(h));
+        node.Node.Store.Declare(node.Node, Declared.Hidden, hidden, static (n, h) => n.SetHidden(h));
         return node;
     }
 

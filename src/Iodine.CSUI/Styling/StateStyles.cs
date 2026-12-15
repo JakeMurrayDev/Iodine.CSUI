@@ -145,7 +145,7 @@ public sealed class StyleScope : IStyled
     /// <inheritdoc />
     public ref Style StyleRef => ref Value;
 
-    void IStyled.DropBackground() { }
+    ref Style IStyled.Declare(Declared properties) => ref Value;
 
     /// <summary>
     /// Gets the theme of the node being styled: the one provided above where it was built, else the app's.
@@ -264,7 +264,7 @@ internal sealed partial class UiStore
         }
 
         var ss = new StateStyles { Base = Tree.StyleOf(id), Theme = Themes.Provided.Value };
-        int binding = BackgroundBinding(id);
+        int declarations = FirstDeclaration(id);
         bool moved = (ui.Flags & (UiFlags.OwnBackground | UiFlags.OwnTextColor)) != 0;
         if ((ui.Flags & UiFlags.OwnBackground) != 0)
         {
@@ -272,7 +272,7 @@ internal sealed partial class UiStore
             FreeBackground(ui.Background);
             ui.Flags &= ~UiFlags.OwnBackground;
         }
-        ui.Background = binding;
+        ui.Background = declarations;
         if ((ui.Flags & UiFlags.OwnTextColor) != 0)
         {
             ss.Base.TextColor = _backgrounds[ui.TextColor];
@@ -708,7 +708,7 @@ public static partial class NodeExtensions
             node.When(NodeStates.Disabled, style);
         }
 
-        return node.Bind(disabled, static (n, d) => n.Store.SetDisabled(n, d));
+        return node.Declare(Declared.Disabled, disabled, static (n, d) => n.Store.SetDisabled(n, d));
     }
 
     /// <summary>
@@ -725,6 +725,7 @@ public static partial class NodeExtensions
             node.When(NodeStates.Disabled, style);
         }
 
+        node.Store.Declare(node, Declared.Disabled);
         node.Store.SetDisabled(node, disabled);
         return node;
     }

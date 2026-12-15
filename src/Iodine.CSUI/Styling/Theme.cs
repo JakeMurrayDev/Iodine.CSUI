@@ -394,7 +394,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static T Bg<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
     {
-        node.Node.Store.BindBackground(node.Node, () => token(Themes.Current));
+        node.Node.Declare(Declared.Background, () => token(Themes.Current), static (n, c) => n.SetBackground(c));
         return node;
     }
 
@@ -408,7 +408,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static T TextColor<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
     {
-        node.Node.Bind(() => token(Themes.Current), static (n, c) => n.SetTextColor(c));
+        node.Node.Declare(Declared.TextColor, () => token(Themes.Current), static (n, c) => n.SetTextColor(c));
         return node;
     }
 
@@ -422,7 +422,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static T BorderColor<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
     {
-        node.Node.Bind(() => token(Themes.Current), static (n, c) => n.SetBorderColor(c));
+        node.Node.Declare(Declared.BorderColor, () => token(Themes.Current), static (n, c) => n.SetBorderColor(c));
         return node;
     }
 

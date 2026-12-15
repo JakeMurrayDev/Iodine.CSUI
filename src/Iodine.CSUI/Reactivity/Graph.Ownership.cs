@@ -162,8 +162,10 @@ internal sealed partial class Graph
             n.Marks |= NodeMarks.Apply;
         }
         n.Slot = slot; n.Aux = aux;
-        int gen = n.Gen;
-        Update(id);
+        int gen = n.Gen, starting = Starting;
+        Starting = id;
+        try { Update(id); }
+        finally { Starting = starting; }
         FlushQueued();
         return new Effect(id, gen);
     }

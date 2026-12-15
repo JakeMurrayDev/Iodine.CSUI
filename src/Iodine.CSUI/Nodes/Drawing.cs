@@ -531,6 +531,7 @@ public static class NodeDrawing
     /// <returns><paramref name="n"/>, for chaining.</returns>
     public static Node Opacity(this Node n, float opacity)
     {
+        n.Store.Declare(n, Declared.Opacity);
         n.Store.SetOpacity(n, opacity, bound: false);
         return n;
     }
@@ -545,7 +546,7 @@ public static class NodeDrawing
     /// <returns><paramref name="n"/>, for chaining.</returns>
     public static Node Opacity(this Node n, Func<float> opacity)
     {
-        Reactive.Bind(n, opacity, static (node, v) => node.Store.SetOpacity(node, v, bound: true));
+        n.Store.Declare(n, Declared.Opacity, opacity, static (node, v) => node.Store.SetOpacity(node, v, bound: true));
         return n;
     }
 
@@ -559,6 +560,7 @@ public static class NodeDrawing
     /// <returns><paramref name="n"/>, for chaining.</returns>
     public static Node Transform(this Node n, Transform transform)
     {
+        n.Store.Declare(n, Declared.Transform);
         n.Store.SetTransform(n, transform);
         return n;
     }
@@ -611,6 +613,7 @@ public static class NodeDrawing
     /// <returns><paramref name="n"/>, for chaining.</returns>
     public static Node BackdropBlur(this Node n, float radius)
     {
+        n.Store.Declare(n, Declared.BackdropBlur);
         n.Store.SetBackdrop(n, radius);
         return n;
     }
@@ -622,7 +625,7 @@ public static class NodeDrawing
     /// <returns><paramref name="n"/>, for chaining.</returns>
     public static Node BackdropBlur(this Node n, Func<float> radius)
     {
-        Reactive.Bind(n, radius, static (node, v) => node.Store.SetBackdrop(node, v));
+        n.Store.Declare(n, Declared.BackdropBlur, radius, static (node, v) => node.Store.SetBackdrop(node, v));
         return n;
     }
 
@@ -636,7 +639,7 @@ public static class NodeDrawing
     /// <returns><paramref name="n"/>, for chaining.</returns>
     public static Node Transform(this Node n, Func<Transform> transform)
     {
-        Reactive.Bind(n, transform, static (node, v) => node.Store.SetTransform(node, v));
+        n.Store.Declare(n, Declared.Transform, transform, static (node, v) => node.Store.SetTransform(node, v));
         return n;
     }
 
@@ -650,6 +653,7 @@ public static class NodeDrawing
     /// <returns><paramref name="n"/>, for chaining.</returns>
     public static Node PointerPassThrough(this Node n, bool on = true)
     {
+        n.Store.Declare(n, Declared.PointerPassThrough);
         n.Store.SetPassThrough(n, on);
         return n;
     }
@@ -660,7 +664,7 @@ public static class NodeDrawing
     /// <returns><paramref name="n"/>, for chaining.</returns>
     public static Node PointerPassThrough(this Node n, Func<bool> on)
     {
-        Reactive.Bind(n, on, static (node, v) => node.Store.SetPassThrough(node, v));
+        n.Store.Declare(n, Declared.PointerPassThrough, on, static (node, v) => node.Store.SetPassThrough(node, v));
         return n;
     }
 

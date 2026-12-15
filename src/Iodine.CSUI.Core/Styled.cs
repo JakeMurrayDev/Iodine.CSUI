@@ -11,15 +11,15 @@ public interface IStyled
     ref Style StyleRef { get; }
 
     /// <summary>
-    /// A background is about to be declared: what the element had for one goes, with the binding that set it.
+    /// Gets the element's style to declare properties in: what it had for them goes, with the bindings that set them.
     /// </summary>
-    internal void DropBackground() { }
+    internal ref Style Declare(Declared properties) => ref StyleRef;
 }
 
 /// <summary>Provides the fluent methods that set an element's style.</summary>
 /// <remarks>
 /// Each method sets part of <see cref="IStyled.StyleRef"/> and returns the element, so calls chain:
-/// <c>Div().Flex().ItemsCenter().H(28).Px(16)</c>.
+/// <c>Div().Flex().ItemsCenter().H(28).Px(16)</c>. Where two set the same property, the later one replaces the earlier.
 /// </remarks>
 public static class StyledExtensions
 {
@@ -80,21 +80,21 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="gap">The space, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Gap<T>(this T e, float gap) where T : IStyled { e.StyleRef.RowGap = gap; e.StyleRef.ColumnGap = gap; return e; }
+    public static T Gap<T>(this T e, float gap) where T : IStyled { ref var s = ref e.Declare(Declared.Gap); s.RowGap = gap; s.ColumnGap = gap; return e; }
 
     /// <summary>Sets the space between columns.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="gap">The space, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T GapX<T>(this T e, float gap) where T : IStyled { e.StyleRef.ColumnGap = gap; return e; }
+    public static T GapX<T>(this T e, float gap) where T : IStyled { e.Declare(Declared.ColumnGap).ColumnGap = gap; return e; }
 
     /// <summary>Sets the space between rows.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="gap">The space, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T GapY<T>(this T e, float gap) where T : IStyled { e.StyleRef.RowGap = gap; return e; }
+    public static T GapY<T>(this T e, float gap) where T : IStyled { e.Declare(Declared.RowGap).RowGap = gap; return e; }
 
     /// <summary>Makes the flex container start a new line when the next item doesn't fit.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -410,137 +410,137 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="w">The width.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T W<T>(this T e, Length w) where T : IStyled { e.StyleRef.Width = w; return e; }
+    public static T W<T>(this T e, Length w) where T : IStyled { e.Declare(Declared.Width).Width = w; return e; }
 
     /// <summary>Sets the element's height.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="h">The height.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T H<T>(this T e, Length h) where T : IStyled { e.StyleRef.Height = h; return e; }
+    public static T H<T>(this T e, Length h) where T : IStyled { e.Declare(Declared.Height).Height = h; return e; }
 
     /// <summary>Sets the element's width and height to the same length.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="s">The width and the height.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Size<T>(this T e, Length s) where T : IStyled { e.StyleRef.Width = s; e.StyleRef.Height = s; return e; }
+    public static T Size<T>(this T e, Length s) where T : IStyled { ref var style = ref e.Declare(Declared.Size); style.Width = s; style.Height = s; return e; }
 
     /// <summary>Makes the element as wide as its container's inner width.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T WFull<T>(this T e) where T : IStyled { e.StyleRef.Width = Length.Full; return e; }
+    public static T WFull<T>(this T e) where T : IStyled { e.Declare(Declared.Width).Width = Length.Full; return e; }
 
     /// <summary>Makes the element as tall as its container's inner height.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T HFull<T>(this T e) where T : IStyled { e.StyleRef.Height = Length.Full; return e; }
+    public static T HFull<T>(this T e) where T : IStyled { e.Declare(Declared.Height).Height = Length.Full; return e; }
 
     /// <summary>Makes the element as wide and as tall as its container's inside.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T SizeFull<T>(this T e) where T : IStyled { e.StyleRef.Width = Length.Full; e.StyleRef.Height = Length.Full; return e; }
+    public static T SizeFull<T>(this T e) where T : IStyled { ref var style = ref e.Declare(Declared.Size); style.Width = Length.Full; style.Height = Length.Full; return e; }
 
     /// <summary>Sets the element's smallest width.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The smallest width.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T MinW<T>(this T e, Length v) where T : IStyled { e.StyleRef.MinWidth = v; return e; }
+    public static T MinW<T>(this T e, Length v) where T : IStyled { e.Declare(Declared.MinWidth).MinWidth = v; return e; }
 
     /// <summary>Sets the element's smallest height.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The smallest height.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T MinH<T>(this T e, Length v) where T : IStyled { e.StyleRef.MinHeight = v; return e; }
+    public static T MinH<T>(this T e, Length v) where T : IStyled { e.Declare(Declared.MinHeight).MinHeight = v; return e; }
 
     /// <summary>Sets the element's largest width.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The largest width.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T MaxW<T>(this T e, Length v) where T : IStyled { e.StyleRef.MaxWidth = v; return e; }
+    public static T MaxW<T>(this T e, Length v) where T : IStyled { e.Declare(Declared.MaxWidth).MaxWidth = v; return e; }
 
     /// <summary>Sets the element's largest height.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The largest height.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T MaxH<T>(this T e, Length v) where T : IStyled { e.StyleRef.MaxHeight = v; return e; }
+    public static T MaxH<T>(this T e, Length v) where T : IStyled { e.Declare(Declared.MaxHeight).MaxHeight = v; return e; }
 
     /// <summary>Sets the same padding on every side.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The padding, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T P<T>(this T e, float v) where T : IStyled { e.StyleRef.Padding = Edges.All(v); return e; }
+    public static T P<T>(this T e, float v) where T : IStyled { e.Declare(Declared.Padding).Padding = Edges.All(v); return e; }
 
     /// <summary>Sets the padding on the left and the right.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The padding, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Px<T>(this T e, float v) where T : IStyled { ref var p = ref e.StyleRef.Padding; p.Left = v; p.Right = v; return e; }
+    public static T Px<T>(this T e, float v) where T : IStyled { ref var p = ref e.Declare(Declared.PaddingX).Padding; p.Left = v; p.Right = v; return e; }
 
     /// <summary>Sets the padding on the top and the bottom.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The padding, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Py<T>(this T e, float v) where T : IStyled { ref var p = ref e.StyleRef.Padding; p.Top = v; p.Bottom = v; return e; }
+    public static T Py<T>(this T e, float v) where T : IStyled { ref var p = ref e.Declare(Declared.PaddingY).Padding; p.Top = v; p.Bottom = v; return e; }
 
     /// <summary>Sets the padding on the top.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The padding, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Pt<T>(this T e, float v) where T : IStyled { e.StyleRef.Padding.Top = v; return e; }
+    public static T Pt<T>(this T e, float v) where T : IStyled { e.Declare(Declared.PaddingTop).Padding.Top = v; return e; }
 
     /// <summary>Sets the padding on the bottom.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The padding, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Pb<T>(this T e, float v) where T : IStyled { e.StyleRef.Padding.Bottom = v; return e; }
+    public static T Pb<T>(this T e, float v) where T : IStyled { e.Declare(Declared.PaddingBottom).Padding.Bottom = v; return e; }
 
     /// <summary>Sets the padding on the left.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The padding, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Pl<T>(this T e, float v) where T : IStyled { e.StyleRef.Padding.Left = v; return e; }
+    public static T Pl<T>(this T e, float v) where T : IStyled { e.Declare(Declared.PaddingLeft).Padding.Left = v; return e; }
 
     /// <summary>Sets the padding on the right.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The padding, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Pr<T>(this T e, float v) where T : IStyled { e.StyleRef.Padding.Right = v; return e; }
+    public static T Pr<T>(this T e, float v) where T : IStyled { e.Declare(Declared.PaddingRight).Padding.Right = v; return e; }
 
     /// <summary>Sets the same margin on every side.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The margin, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T M<T>(this T e, float v) where T : IStyled { e.StyleRef.Margin = Edges.All(v); return e; }
+    public static T M<T>(this T e, float v) where T : IStyled { e.Declare(Declared.Margin).Margin = Edges.All(v); return e; }
 
     /// <summary>Sets the margin on the left and the right.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The margin, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Mx<T>(this T e, float v) where T : IStyled { ref var m = ref e.StyleRef.Margin; m.Left = v; m.Right = v; return e; }
+    public static T Mx<T>(this T e, float v) where T : IStyled { ref var m = ref e.Declare(Declared.MarginX).Margin; m.Left = v; m.Right = v; return e; }
 
     /// <summary>Sets the margin on the top and the bottom.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The margin, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T My<T>(this T e, float v) where T : IStyled { ref var m = ref e.StyleRef.Margin; m.Top = v; m.Bottom = v; return e; }
+    public static T My<T>(this T e, float v) where T : IStyled { ref var m = ref e.Declare(Declared.MarginY).Margin; m.Top = v; m.Bottom = v; return e; }
 
     /// <summary>Places the element at its insets from its container's padding box, out of its container's layout.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -626,7 +626,7 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="hidden"><see langword="true"/> to hide the element; <see langword="false"/> to show it.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Hidden<T>(this T e, bool hidden = true) where T : IStyled { e.StyleRef.Hidden = hidden; return e; }
+    public static T Hidden<T>(this T e, bool hidden = true) where T : IStyled { e.Declare(Declared.Hidden).Hidden = hidden; return e; }
 
     /// <summary>Sets the background color.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -634,7 +634,7 @@ public static class StyledExtensions
     /// <param name="c">The color.</param>
     /// <returns>The same element, for chaining.</returns>
     /// <remarks>It replaces the background color declared before it, and a binding that set one never runs again.</remarks>
-    public static T Bg<T>(this T e, Rgba c) where T : IStyled { e.DropBackground(); e.StyleRef.Background = c; return e; }
+    public static T Bg<T>(this T e, Rgba c) where T : IStyled { e.Declare(Declared.Background).Background = c; return e; }
 
     /// <summary>Fills the background with a gradient.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -697,7 +697,7 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="c">The color.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T BorderColor<T>(this T e, Rgba c) where T : IStyled { e.StyleRef.BorderColor = c; return e; }
+    public static T BorderColor<T>(this T e, Rgba c) where T : IStyled { e.Declare(Declared.BorderColor).BorderColor = c; return e; }
 
     /// <summary>Rounds every corner by the same radius.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -753,7 +753,7 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="c">The color.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T TextColor<T>(this T e, Rgba c) where T : IStyled { e.StyleRef.TextColor = c; return e; }
+    public static T TextColor<T>(this T e, Rgba c) where T : IStyled { e.Declare(Declared.TextColor).TextColor = c; return e; }
 
     /// <summary>Sets the font size of text in the element.</summary>
     /// <remarks>Text inside the element inherits it unless it sets its own.</remarks>

@@ -20,7 +20,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 
     Node IStyledNode.Node => this;
 
-    void IStyled.DropBackground() => Store.DropBackground(this);
+    ref Style IStyled.Declare(Declared properties) => ref Store.DeclareStyle(this, properties);
 
     /// <summary>The store the node lives in. A default handle has none, and using it throws as a freed one does.</summary>
     internal UiStore Store

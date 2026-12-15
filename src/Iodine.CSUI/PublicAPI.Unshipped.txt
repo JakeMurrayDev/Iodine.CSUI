@@ -2,3 +2,23 @@
 Iodine.CSUI.LateStart
 Iodine.CSUI.LateStart.Ensure() -> void
 Iodine.CSUI.LateStart.LateStart(System.Action! start) -> void
+static Iodine.CSUI.NodeExtensions.Gap<T>(this T node, System.Func<float>! gap) -> T
+static Iodine.CSUI.NodeExtensions.GapX<T>(this T node, System.Func<float>! gap) -> T
+static Iodine.CSUI.NodeExtensions.GapY<T>(this T node, System.Func<float>! gap) -> T
+static Iodine.CSUI.NodeExtensions.H<T>(this T node, System.Func<Iodine.CSUI.Length>! height) -> T
+static Iodine.CSUI.NodeExtensions.M<T>(this T node, System.Func<float>! margin) -> T
+static Iodine.CSUI.NodeExtensions.MaxH<T>(this T node, System.Func<Iodine.CSUI.Length>! height) -> T
+static Iodine.CSUI.NodeExtensions.MaxW<T>(this T node, System.Func<Iodine.CSUI.Length>! width) -> T
+static Iodine.CSUI.NodeExtensions.MinH<T>(this T node, System.Func<Iodine.CSUI.Length>! height) -> T
+static Iodine.CSUI.NodeExtensions.MinW<T>(this T node, System.Func<Iodine.CSUI.Length>! width) -> T
+static Iodine.CSUI.NodeExtensions.Mx<T>(this T node, System.Func<float>! margin) -> T
+static Iodine.CSUI.NodeExtensions.My<T>(this T node, System.Func<float>! margin) -> T
+static Iodine.CSUI.NodeExtensions.P<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.Pb<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.Pl<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.Pr<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.Pt<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.Px<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.Py<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.Size<T>(this T node, System.Func<Iodine.CSUI.Length>! size) -> T
+static Iodine.CSUI.NodeExtensions.W<T>(this T node, System.Func<Iodine.CSUI.Length>! width) -> T
