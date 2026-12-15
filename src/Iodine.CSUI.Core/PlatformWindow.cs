@@ -99,6 +99,32 @@ public static unsafe class Platform
     /// <remarks>It is read each time, and needs no window.</remarks>
     public static Rgba? AccentColor => SystemAccent.Read();
 
+    /// <summary>Occurs when the person changes an accessibility display setting, on the UI thread.</summary>
+    /// <remarks>It is raised on macOS, when <c>NSWorkspace</c> says its display options changed; elsewhere, never yet.</remarks>
+    public static event Action? PreferencesChanged
+    {
+        add
+        {
+            if (value is not null)
+            {
+                SystemDisplay.Add(value);
+            }
+        }
+
+        remove
+        {
+            if (value is not null)
+            {
+                SystemDisplay.Remove(value);
+            }
+        }
+    }
+
+    /// <summary>Gets what the person asks of every app: less motion, more contrast, opaque surfaces, larger text.</summary>
+    /// <value>The OS's settings now; <see cref="SystemPreferences.None"/> where they aren't read, which is Windows and Linux for now.</value>
+    /// <remarks>They are read each time, and need no window.</remarks>
+    public static SystemPreferences Preferences => SystemDisplay.Read();
+
     /// <summary>Windows that share a GPU device: the first window's, unless a window was given its own.</summary>
     internal static GpuContext? SharedGpu { get => s_gpu; set => s_gpu = value; }
 

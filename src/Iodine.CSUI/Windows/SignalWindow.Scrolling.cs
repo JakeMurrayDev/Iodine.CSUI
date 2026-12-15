@@ -792,7 +792,8 @@ public sealed partial class SignalWindow
     /// <summary>
     /// The window's moving scroll views: glides (wheel notches, paging, animated scrolls into view) ease out
     /// over a fixed time toward a target that later notches push further; flings coast, slowing exponentially,
-    /// until slow or at an end. Ticked by the animator at the start of each frame.
+    /// until slow or at an end. Ticked by the animator at the start of each frame. A person who asks for less motion gets
+    /// a glide's end at its first tick; a fling goes on from their own finger, and coasts.
     /// </summary>
     sealed class ScrollMotion(SignalWindow window) : IAnimation
     {
@@ -847,7 +848,7 @@ public sealed partial class SignalWindow
         {
             Stop(n.Id);
             long now = window.Now;
-            _items.Add(new Item { Id = n.Id, Gen = n.Gen, From = window._store.ScrollOf(n.Id), To = to, Start = now, Duration = Ticks(seconds), ByUser = byUser });
+            _items.Add(new Item { Id = n.Id, Gen = n.Gen, From = window._store.ScrollOf(n.Id), To = to, Start = now, Duration = Preferences.Still ? 0 : Ticks(seconds), ByUser = byUser });
             Run();
         }
 

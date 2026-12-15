@@ -67,6 +67,10 @@ This is a prototype.
 - **Building blocks:**
   - **Conventions.** The Windows and Linux presets are written from those platforms' guidelines and untried there. iOS and Android are presets for touch, for later. macOS's Keyboard Navigation setting is read once, at start.
   - **Forms** have no fieldset or form-wide error summary part yet, and a field joins the form it is built in, so a field moved to another form keeps the first.
+- **What the person asks for:**
+  - **macOS only.** Less motion, more contrast and opaque surfaces aren't read on Windows or Linux yet, where `Preferences` keeps its defaults unless the app sets it.
+  - **Text size** isn't read anywhere yet. macOS has no setting for every app; Windows and GNOME do. `Preferences.TextScale` is 1 until the app sets it.
+  - **Nothing but motion is automatic.** The built-in themes have no high-contrast pair, window materials stay see-through, and the Mac skin's text keeps AppKit's sizes.
 - **The Mac skin:**
   - **Not every control yet.** There is no Mac secure text field yet, though the framework now has `SecureField`, nor a menu bar drawn in the window, which a Mac app gets from the OS (`NativeMenuBar`).
   - **Glass and materials.** Menus are drawn flat in AppKit's fallback colours, without the glass macOS 27 draws them with, and the sidebar's translucent materials aren't drawn. Menus open and close at once, without AppKit's fade.

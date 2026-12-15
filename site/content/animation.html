@@ -93,6 +93,8 @@
 
 <p>Colours, opacity and turns reach the screen the way a colour animation does: rectangles and layers rewritten in place, with nothing painted again. The transitions of every node on a thread are kept in one table and moved once a frame, after state styles are worked out, so forty buttons fading together cost 1.4 µs a frame and allocate nothing.</p>
 
+<p>Where the person has asked their system for less motion, colours, opacity, corners and shadows still fade, and what would move or resize jumps (<a href="services.html#preferences">What the person asks for</a>).</p>
+
 <div class="note">
   <p>A transition moves between matrices, so a full turn is the same as none: spin with an animated value or <code>EveryFrame</code>, as above.</p>
 </div>

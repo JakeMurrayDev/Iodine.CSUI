@@ -893,31 +893,31 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="px">The font size, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T TextSize<T>(this T e, float px) where T : IStyled { e.StyleRef.FontSize = px; return e; }
+    public static T TextSize<T>(this T e, float px) where T : IStyled { e.Declare(Declared.FontSize).FontSize = px; return e; }
 
     /// <summary>Sets the font size of text in the element to 11 logical pixels.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T TextXs<T>(this T e) where T : IStyled { e.StyleRef.FontSize = 11; return e; }
+    public static T TextXs<T>(this T e) where T : IStyled { e.Declare(Declared.FontSize).FontSize = 11; return e; }
 
     /// <summary>Sets the font size of text in the element to 13 logical pixels.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T TextSm<T>(this T e) where T : IStyled { e.StyleRef.FontSize = 13; return e; }
+    public static T TextSm<T>(this T e) where T : IStyled { e.Declare(Declared.FontSize).FontSize = 13; return e; }
 
     /// <summary>Sets the font size of text in the element to 18 logical pixels.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T TextLg<T>(this T e) where T : IStyled { e.StyleRef.FontSize = 18; return e; }
+    public static T TextLg<T>(this T e) where T : IStyled { e.Declare(Declared.FontSize).FontSize = 18; return e; }
 
     /// <summary>Sets the font size of text in the element to 22 logical pixels.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T TextXl<T>(this T e) where T : IStyled { e.StyleRef.FontSize = 22; return e; }
+    public static T TextXl<T>(this T e) where T : IStyled { e.Declare(Declared.FontSize).FontSize = 22; return e; }
 
     /// <summary>Sets the font family of text in the element.</summary>
     /// <remarks>Text inside the element inherits it unless it sets its own.</remarks>

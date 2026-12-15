@@ -195,6 +195,7 @@ public sealed partial class SignalWindow : IDisposable
         if (host is PlatformWindow)
         {
             Themes.FollowSystem();
+            Preferences.FollowSystem();
         }
 
         Clipboard = host as IClipboard ?? new LocalClipboard();

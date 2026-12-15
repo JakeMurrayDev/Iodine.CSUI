@@ -9,17 +9,13 @@ namespace Iodine.CSUI;
 /// </summary>
 internal static unsafe partial class SystemAccent
 {
-    const string Runtime = "/usr/lib/libobjc.A.dylib";
-    static IntPtr s_observer;
+    const string Changed = "NSSystemColorsDidChangeNotification";
+    static bool s_observing;
     static Action? s_changed;
-    static bool? s_appKit;
-
-    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")]
-    private static partial double GetDouble(IntPtr receiver, IntPtr selector);
 
     public static Rgba? Read()
     {
-        if (!OperatingSystem.IsMacOS() || !LoadAppKit())
+        if (!OperatingSystem.IsMacOS() || !ObjC.LoadAppKit())
         {
             return null;
         }
@@ -35,8 +31,8 @@ internal static unsafe partial class SystemAccent
                 return null;
             }
 
-            return new Rgba((float)GetDouble(srgb, ObjC.Selector("redComponent")), (float)GetDouble(srgb, ObjC.Selector("greenComponent")),
-                (float)GetDouble(srgb, ObjC.Selector("blueComponent")), (float)GetDouble(srgb, ObjC.Selector("alphaComponent")));
+            return new Rgba((float)ObjC.GetDouble(srgb, ObjC.Selector("redComponent")), (float)ObjC.GetDouble(srgb, ObjC.Selector("greenComponent")),
+                (float)ObjC.GetDouble(srgb, ObjC.Selector("blueComponent")), (float)ObjC.GetDouble(srgb, ObjC.Selector("alphaComponent")));
         }
         finally
         {
@@ -47,36 +43,26 @@ internal static unsafe partial class SystemAccent
     public static void Add(Action handler)
     {
         s_changed += handler;
-        if (s_observer != 0 || !OperatingSystem.IsMacOS() || !LoadAppKit())
+        if (s_observing || !OperatingSystem.IsMacOS() || !ObjC.LoadAppKit())
         {
             return;
         }
 
-        var cls = ObjC.DefineClass("NSObject", "IodineAccentObserver", c =>
-            ObjC.AddMethod(c, "colorsChanged:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&ColorsChanged, "v@:@"));
-        s_observer = ObjC.Send(ObjC.Send(cls, ObjC.Selector("alloc")), ObjC.Selector("init"));
-        var center = ObjC.Send(ObjC.Class("NSNotificationCenter"), ObjC.Selector("defaultCenter"));
-        var name = ObjC.NewString("NSSystemColorsDidChangeNotification");
-        ObjC.Send(center, ObjC.Selector("addObserver:selector:name:object:"), s_observer, ObjC.Selector("colorsChanged:"), name, 0);
-        ObjC.Release(name);
+        s_observing = true;
+        ObjC.Observe(Center(), Changed, "IodineAccentObserver", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&ColorsChanged);
     }
 
     public static void Remove(Action handler) => s_changed -= handler;
 
     public static void Post()
     {
-        if (!OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsMacOS())
         {
-            return;
+            ObjC.Post(Center(), Changed);
         }
-
-        var center = ObjC.Send(ObjC.Class("NSNotificationCenter"), ObjC.Selector("defaultCenter"));
-        var name = ObjC.NewString("NSSystemColorsDidChangeNotification");
-        ObjC.Send(center, ObjC.Selector("postNotificationName:object:"), name, 0);
-        ObjC.Release(name);
     }
 
-    static bool LoadAppKit() => s_appKit ??= NativeLibrary.TryLoad("/System/Library/Frameworks/AppKit.framework/AppKit", out _);
+    static IntPtr Center() => ObjC.Send(ObjC.Class("NSNotificationCenter"), ObjC.Selector("defaultCenter"));
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void ColorsChanged(IntPtr self, IntPtr cmd, IntPtr notification)

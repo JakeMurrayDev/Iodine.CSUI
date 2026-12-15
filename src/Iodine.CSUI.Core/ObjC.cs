@@ -12,6 +12,8 @@ internal static unsafe partial class ObjC
 {
     const string Runtime = "/usr/lib/libobjc.A.dylib";
 
+    static bool? s_appKit;
+
     [LibraryImport(Runtime, EntryPoint = "objc_getClass")] private static partial IntPtr GetClass(byte* name);
     [LibraryImport(Runtime, EntryPoint = "objc_allocateClassPair")] private static partial IntPtr AllocateClassPair(IntPtr superclass, byte* name, nuint extraBytes);
     [LibraryImport(Runtime, EntryPoint = "objc_registerClassPair")] public static partial void RegisterClassPair(IntPtr cls);
@@ -33,6 +35,7 @@ internal static unsafe partial class ObjC
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial nint GetInt(IntPtr receiver, IntPtr selector);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial nint GetInt(IntPtr receiver, IntPtr selector, nint a);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial byte GetBool(IntPtr receiver, IntPtr selector);
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial double GetDouble(IntPtr receiver, IntPtr selector);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial nint SendIntInt(IntPtr receiver, IntPtr selector, nint a, nint b);
 
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")]
@@ -110,6 +113,29 @@ internal static unsafe partial class ObjC
         {
             return SendUtf8(Send(Class("NSString"), Selector("alloc")), Selector("initWithUTF8String:"), p);
         }
+    }
+
+    /// <summary>AppKit, which a process that opens no window hasn't loaded.</summary>
+    public static bool LoadAppKit() => s_appKit ??= NativeLibrary.TryLoad("/System/Library/Frameworks/AppKit.framework/AppKit", out _);
+
+    /// <summary>
+    /// Has <paramref name="heard"/> (a method taking the notification) called for a notification, for the life of the
+    /// process, by one object of a class made for it.
+    /// </summary>
+    public static void Observe(IntPtr center, string notification, string className, IntPtr heard)
+    {
+        var cls = DefineClass("NSObject", className, c => AddMethod(c, "heard:", heard, "v@:@"));
+        var observer = Send(Send(cls, Selector("alloc")), Selector("init"));
+        var name = NewString(notification);
+        Send(center, Selector("addObserver:selector:name:object:"), observer, Selector("heard:"), name, 0);
+        Release(name);
+    }
+
+    public static void Post(IntPtr center, string notification)
+    {
+        var name = NewString(notification);
+        Send(center, Selector("postNotificationName:object:"), name, 0);
+        Release(name);
     }
 
     public static void Release(IntPtr obj)

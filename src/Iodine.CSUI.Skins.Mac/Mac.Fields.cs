@@ -156,7 +156,7 @@ public static partial class Mac
         return slider.Root(root);
     }
 
-    /// <summary>Builds a progress bar, as AppKit draws one: a share of a track filled with the accent color, or a sweep while there is no value.</summary>
+    /// <summary>Builds a progress bar, as AppKit draws one: a share of a track filled with the accent color, or a sweep while there is no value (a bar that fades in and out, where the person asks for less motion).</summary>
     /// <param name="value">A function that gives the progress, read as a signal, or <see langword="null"/> while it is not known.</param>
     /// <param name="min">The value at which nothing is done.</param>
     /// <param name="max">The value at which everything is done.</param>
@@ -210,9 +210,15 @@ public static partial class Mac
         var phase = Signal(0f);
         int onward = Mirrored ? -1 : 1;
         EveryFrame(dt => phase.Value = (phase.Peek() + (float)dt.TotalSeconds / 1.4f) % 1f);
-        return Div().Absolute().Start(0).Top(0).W(Length.Percent(0.3f)).H(height).Rounded(height / 2).Bg(static t => t.Accent)
+        return Div().Absolute().Start(0).Top(0).W(() => Length.Percent(Preferences.ReduceMotion ? 1 : 0.3f)).H(height).Rounded(height / 2).Bg(static t => t.Accent)
+            .Opacity(() => Preferences.ReduceMotion ? 0.65f + 0.35f * MathF.Cos(phase.Value * MathF.Tau) : 1)
             .Transform(() =>
             {
+                if (Preferences.ReduceMotion)
+                {
+                    return Transform.Identity;
+                }
+
                 float width = track.BoundsIn().Width;
                 return Transform.Translate((phase.Value * width * 1.3f - width * 0.3f) * onward, 0);
             });

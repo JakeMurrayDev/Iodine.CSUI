@@ -49,6 +49,7 @@ internal enum Declared : ulong
     AccessValue = 1UL << 38,
     AccessibilityModal = 1UL << 39,
     AccessibilityHidden = 1UL << 40,
+    FontSize = 1UL << 41,
 
     Size = Width | Height,
     PaddingX = PaddingLeft | PaddingRight,

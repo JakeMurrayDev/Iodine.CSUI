@@ -143,6 +143,17 @@ static class Theming
     static Node Page() => Div().Bg(t => t.Get<Brand>().Canvas).Gap(() => Themes.Current.Get<Brand>().Gap);
     #endregion
 
+    static Node Reading(string body)
+    {
+        #region preferences
+        return Div().P(20).Border()
+            .TextSize(() => 14 * Preferences.TextScale)          // the text inside inherits it
+            .BorderColor(t => Preferences.IncreaseContrast ? t.BorderStrong : t.Border)
+            .Bg(t => Preferences.ReduceTransparency ? t.Surface : t.Surface.WithAlpha(0.85f))
+            .Child(Text(body));
+        #endregion
+    }
+
     static Node StateStyle()
     {
         #region theme-state
