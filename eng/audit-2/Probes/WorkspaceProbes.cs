@@ -132,7 +132,7 @@ public static class WorkspaceProbes
             return new(seen == shown, $"first frame laid out {shown:0}, the rule last saw {seen:0}, after {runs} runs, dirty={dirty}; the next frame lays out {s_panel.Layout.Width:0}. It ends, silently");
         }));
 
-        Runner.Add("workspace.adapt.allocates", Outcome.Fails, "Crossing the breakpoint allocates nothing once warm (Release)", () =>
+        Runner.Add("workspace.adapt.allocates", Outcome.Holds, "Crossing the breakpoint allocates nothing once warm (Release)", () =>
         {
             var app = new Workspace();
             return Kit.Window(app.Build, w =>

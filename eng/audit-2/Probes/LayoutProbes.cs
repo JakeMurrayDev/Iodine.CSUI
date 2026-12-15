@@ -23,7 +23,7 @@ public static class LayoutProbes
         Runner.Add("layout.field.width", Outcome.Fails, "A text area in a column narrower than itself fits the column, as a plain box does", () => Kit.Bare(() => Div().Flex().Child(Div().W(200).FlexCol().Children(s_a = TextArea(""), s_b = Div().H(10))), static w =>
             new(s_a.Layout.Width <= 200, $"in a 200 px column the area is {s_a.Layout.Width:0} px and a box is {s_b.Layout.Width:0} px: fields start with a fixed width (240, areas 320), which WFull() replaces")));
 
-        Runner.Add("layout.tracks.animated", Outcome.Fails, "A grid track that follows a drag allocates nothing a frame, as a width does (Release)", () =>
+        Runner.Add("layout.tracks.animated", Outcome.Holds, "A grid track that follows a drag allocates nothing a frame, as a width does (Release)", () =>
         {
             var width = Signal(100f);
             return Kit.Bare(() => Div().SizeFull().Bind(() => width.Value, static (n, v) => n.GridCols(GridTrack.Px(v), GridTrack.Fr(1))).Children(Div().H(10), Div().H(10)), w =>
@@ -42,7 +42,7 @@ public static class LayoutProbes
                 }
 
                 long bytes = (GC.GetAllocatedBytesForCurrentThread() - start) / 200;
-                return new(bytes == 0, $"{bytes:n0} B a frame, and more each time: every distinct track list is kept for the life of the process");
+                return new(bytes == 0, $"{bytes:n0} B a frame");
             });
         });
 

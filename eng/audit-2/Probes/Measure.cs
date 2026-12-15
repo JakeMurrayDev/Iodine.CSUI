@@ -49,6 +49,13 @@ public static class Measure
         return (Get<int>("ImageCount"), Get<int>("PageCount"), Get<long>("Bytes"));
     }
 
+    /// <summary>How many images the window's scene draws, read by reflection as <see cref="Pages"/> is.</summary>
+    static int Shown(SignalWindow window)
+    {
+        object scene = typeof(SignalWindow).GetProperty("Scene", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+        return (int)scene.GetType().GetProperty("ImageCount")!.GetValue(scene)!;
+    }
+
     static void Avatars()
     {
         string dir = Kit.Folder();
@@ -61,16 +68,16 @@ public static class Measure
         Console.WriteLine("\n100 images over ten 64×64 BMP files, from mount to every image drawn (3 warm-ups, 25 samples)");
         Console.WriteLine($"{"how",-34} {"median",8} {"p95",8} {"worst",11} {"allocated",12}  images  pages");
         var blank = ImageData.FromRgba(64, 64, new byte[64 * 64 * 4], premultiplied: true);
-        Row("no loading, one decoded image", _ => Image(blank), static () => 1);
-        Row("LoadAsync each", i => Loading(ct => ImageData.LoadAsync(files[i % 10], ct)), static () => 100);
-        Row("UI.Image(path) each", i => Image(files[i % 10]), static () => 100);
-        Row("headless Avatar each", i => new Avatar().Image(Div().Size(16), () => files[i % 10]), static () => 100);
+        Row("no loading, one decoded image", _ => Image(blank));
+        Row("LoadAsync each", i => Loading(ct => ImageData.LoadAsync(files[i % 10], ct)));
+        Row("UI.Image(path) each", i => Image(files[i % 10]));
+        Row("headless Avatar each", i => new Avatar().Image(Div().Size(16), () => files[i % 10]));
         SharedImages? shared = null;
         Row("consumer's shared loader", i =>
         {
             shared = i == 0 ? new SharedImages() : shared;
             return Loading(ct => shared!.Get(files[i % 10], ct));
-        }, static () => 10);
+        });
 
         static Node Loading(Func<CancellationToken, Task<ImageData>> load)
         {
@@ -82,7 +89,7 @@ public static class Measure
             return Image(() => image.Value);
         }
 
-        static void Row(string name, Func<int, Node> one, Func<int> distinct)
+        static void Row(string name, Func<int, Node> one)
         {
             var ms = new List<double>();
             long bytes = 0;
@@ -98,8 +105,7 @@ public static class Measure
                 using (var window = SignalWindow.Mount(host, () => Div().SizeFull().Flex().FlexWrap().Children([.. Enumerable.Range(0, 100).Select(i => Div().Size(32).FlexNone().Child(one(i).Size(32)))])))
                 {
                     window.Draw();
-                    int want = distinct();
-                    while (Pages(text).Images < want)
+                    while (Shown(window) < 100)
                     {
                         Dispatcher.Current.RunDue();
                         window.Draw();
@@ -121,19 +127,20 @@ public static class Measure
 
     static void Large()
     {
-        Console.WriteLine("\nFirst frame that shows a decoded, premultiplied still image (fresh image each time; 3 warm-ups, 25 samples; real GPU, waited for)");
-        Console.WriteLine($"{"image",-12} {"what",-30} {"median",8} {"p95",8} {"worst",11}  allocated in Draw");
+        Console.WriteLine("\nFirst frame that shows a still image, made from its pixels and decoded from a file's bytes (fresh image each time; 3 warm-ups, 25 samples; real GPU, waited for)");
+        Console.WriteLine($"{"image",-14} {"what",-30} {"median",8} {"p95",8} {"worst",11}  allocated in Draw");
         using var gpu = GpuContext.CreateHeadless();
         var noise = new Random(1);
-        foreach (var (w, h) in new[] { (64, 64), (256, 256), (257, 257), (512, 512), (1920, 1080), (3840, 2160) })
+        foreach (var (w, h, decoded) in new[] { (64, 64, false), (256, 256, false), (257, 257, false), (512, 512, false), (1920, 1080, false), (3840, 2160, false), (1920, 1080, true), (3840, 2160, true) })
         {
+            byte[] file = decoded ? Kit.Bmp(w, h, 40, 90, 160) : [];
             var (whole, paint, encode, wait, next, plain, pool) = (new List<double>(), new List<double>(), new List<double>(), new List<double>(), new List<double>(), new List<double>(), new List<double>());
             long bytes = 0;
             for (int sample = -3; sample < 25; sample++)
             {
                 var pixels = new byte[w * h * 4];
                 noise.NextBytes(pixels.AsSpan(0, Math.Min(pixels.Length, 4096)));
-                var image = ImageData.FromRgba(w, h, pixels, premultiplied: true);
+                var image = decoded ? ImageData.Decode(file) : ImageData.FromRgba(w, h, pixels, premultiplied: true);
                 using var text = TextSystem.CreateDefault();
                 using var host = new HeadlessHost(gpu, text, new Size(800, 600), 2) { WaitForGpu = true };
                 var shown = Signal<ImageData?>(null);
@@ -168,13 +175,13 @@ public static class Measure
                 bytes += allocated;
             }
 
-            string name = $"{w}×{h}";
-            Console.WriteLine($"{name,-12} {"whole frame",-30} {Spread(whole)}  {bytes / 25.0 / 1024,10:n0} KB");
-            Console.WriteLine($"{"",-12} {"  of it: paint on the UI thread",-30} {Spread(paint)}");
-            Console.WriteLine($"{"",-12} {"  of it: upload and encode",-30} {Spread(encode)}");
-            Console.WriteLine($"{"",-12} {"  of it: waiting for the GPU",-30} {Spread(wait)}");
-            Console.WriteLine($"{"",-12} {"next repaint",-30} {Spread(next)}");
-            Console.WriteLine($"{"",-12} {"same chain, integer 2×2 mean",-30} {Spread(plain)}  (a control, off any frame)");
+            string name = decoded ? $"{w}×{h} file" : $"{w}×{h}";
+            Console.WriteLine($"{name,-14} {"whole frame",-30} {Spread(whole)}  {bytes / 25.0 / 1024,10:n0} KB");
+            Console.WriteLine($"{"",-14} {"  of it: paint on the UI thread",-30} {Spread(paint)}");
+            Console.WriteLine($"{"",-14} {"  of it: upload and encode",-30} {Spread(encode)}");
+            Console.WriteLine($"{"",-14} {"  of it: waiting for the GPU",-30} {Spread(wait)}");
+            Console.WriteLine($"{"",-14} {"next repaint",-30} {Spread(next)}");
+            Console.WriteLine($"{"",-14} {"same chain, integer 2×2 mean",-30} {Spread(plain)}  (a control, off any frame)");
         }
     }
 

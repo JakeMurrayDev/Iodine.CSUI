@@ -957,7 +957,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         if ((flags & UiFlags.Content) != 0)
         {
-            return info?.Label != null ? Role.Image : Role.Generic;
+            return info?.Label is { Length: > 0 } ? Role.Image : Role.Generic;
         }
 
         if (store.Clicks[id] != null)

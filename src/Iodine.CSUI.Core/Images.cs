@@ -27,6 +27,7 @@ public sealed class ImageData
     /// <value>Premultiplied RGBA, rows top to bottom: <see cref="Width"/> × <see cref="Height"/> × 4 bytes.</value>
     public ReadOnlyMemory<byte> Pixels => _pixels;
     internal readonly byte[] _pixels;
+    byte[][]? _levels;
 
     ImageData(int width, int height, byte[] pixels)
     {
@@ -52,7 +53,9 @@ public sealed class ImageData
     /// <remarks>
     /// Pixels in a color space other than sRGB (a PNG's or JPEG's ICC profile of the matrix and curve kind, or a PNG's
     /// gamma and primaries) are converted to sRGB. Every frame of an animated GIF is decoded, each composed as it
-    /// shows, into <see cref="Animation"/>.
+    /// shows, into <see cref="Animation"/>. A still image over 256 pixels a side also gets the smaller versions it is
+    /// drawn from when it is shown small, a third more memory, so decode large images off the UI thread and drawing one
+    /// for the first time holds nothing up.
     /// </remarks>
     public static ImageData Decode(ReadOnlySpan<byte> encoded)
     {
@@ -73,7 +76,41 @@ public sealed class ImageData
             }
         }
         ColorProfile.Of(encoded)?.ToSrgb(r.Data.AsSpan(0, r.Width * r.Height * 4));
-        return FromRgba(r.Width, r.Height, r.Data, premultiplied: false);
+        var image = FromRgba(r.Width, r.Height, r.Data, premultiplied: false);
+        if (image.IsLarge)
+        {
+            image.Levels();
+        }
+
+        return image;
+    }
+
+    /// <summary>Whether the image gets a page of its own, with mipmaps, rather than sharing one.</summary>
+    internal bool IsLarge => Width > ImagePages.SmallSide || Height > ImagePages.SmallSide;
+
+    /// <summary>
+    /// The image at half its size, a quarter and so on down to one pixel, each side rounded down. Made once: by whoever
+    /// decodes it, or by the first draw of one made from pixels.
+    /// </summary>
+    internal byte[][] Levels()
+    {
+        if (_levels is { } made)
+        {
+            return made;
+        }
+
+        int w = Width, h = Height;
+        var levels = new byte[(int)MathF.Floor(MathF.Log2(Math.Max(w, h)))][];
+        var src = _pixels;
+        for (int i = 0; i < levels.Length; i++)
+        {
+            int lw = Math.Max(1, w >> 1), lh = Math.Max(1, h >> 1);
+            var dst = new byte[lw * lh * 4];
+            Downsample(src, w, h, dst, lw, lh);
+            (src, w, h) = (levels[i] = dst, lw, lh);
+        }
+
+        return _levels = levels;
     }
 
     /// <summary>Reads and decodes an image file.</summary>
@@ -81,16 +118,15 @@ public sealed class ImageData
     /// <returns>The decoded image, as <see cref="Decode"/> makes it.</returns>
     public static ImageData Load(string path) => Decode(File.ReadAllBytes(path));
 
-    /// <summary>Reads an image file and decodes it on the thread pool.</summary>
+    /// <summary>Opens, reads and decodes an image file on the thread pool.</summary>
     /// <param name="path">The path of the file.</param>
-    /// <param name="cancel">A token that cancels the read and the decoding.</param>
+    /// <param name="cancel">A token that gives up waiting for the image. The load itself stops once everyone waiting for it has given up.</param>
     /// <returns>A task that completes with the decoded image, as <see cref="Decode"/> makes it.</returns>
-    public static async Task<ImageData> LoadAsync(string path, CancellationToken cancel = default)
-    {
-        var bytes = await File.ReadAllBytesAsync(path, cancel).ConfigureAwait(false);
-        cancel.ThrowIfCancellationRequested();
-        return await Task.Run(() => Decode(bytes), cancel).ConfigureAwait(false);
-    }
+    /// <remarks>
+    /// A file asked for again while it loads, or while its image is still in use, isn't read again: every caller gets
+    /// the same image. One that changed since, by its time or its length, is.
+    /// </remarks>
+    public static Task<ImageData> LoadAsync(string path, CancellationToken cancel = default) => ImageLoads.Get(path, cancel);
 
     /// <summary>Makes an image from RGBA pixels, eight bits a channel, rows top to bottom.</summary>
     /// <param name="width">The width in pixels.</param>
@@ -327,7 +363,7 @@ internal sealed class ImagePages
             return e.Slot;
         }
         var slot = image.Animation is not null ? PlaceAnimated(image)
-            : image.Width <= SmallSide && image.Height <= SmallSide ? PlaceSmall(image) : PlaceLarge(image);
+            : image.IsLarge ? PlaceLarge(image) : PlaceSmall(image);
         _placed[image] = new Entry { Slot = slot, LastFrame = _frame };
         return slot;
     }
@@ -369,18 +405,15 @@ internal sealed class ImagePages
     ImageSlot PlaceLarge(ImageData image)
     {
         int w = image.Width, h = image.Height;
-        int levels = 1 + (int)MathF.Floor(MathF.Log2(Math.Max(w, h)));
-        var page = AddPage(w, h, levels, shelves: false);
+        var levels = image.Levels();
+        var page = AddPage(w, h, 1 + levels.Length, shelves: false);
         page.Uploads.Add((0, 0, 0, 0, w, h, image._pixels));
-        byte[] src = image._pixels;
-        for (int level = 1; level < levels; level++)
+        for (int i = 0; i < levels.Length; i++)
         {
-            int lw = Math.Max(1, w >> 1), lh = Math.Max(1, h >> 1);
-            var dst = new byte[lw * lh * 4];
-            ImageData.Downsample(src, w, h, dst, lw, lh);
-            page.Uploads.Add((level, 0, 0, 0, lw, lh, dst));
-            (src, w, h) = (dst, lw, lh);
+            (w, h) = (Math.Max(1, w >> 1), Math.Max(1, h >> 1));
+            page.Uploads.Add((i + 1, 0, 0, 0, w, h, levels[i]));
         }
+
         page.Live = 1;
         return new ImageSlot(page.Id, 0, 0, image.Width, image.Height);
     }

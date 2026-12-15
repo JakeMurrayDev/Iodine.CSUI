@@ -24,21 +24,21 @@ All use one design system in two treatments, made from public APIs. Each is an o
 
 | What | How, automatically | Exists today |
 |---|---|---|
-| **Appearance** | `HeadlessHost` at 1×, 1.25× and 2×, light, dark and touch, compared with a committed picture. Compare on one machine type and font set, allow a small difference on edges, and save both pictures and their difference on failure | `ReadPixels`, `SavePng`. Comparison: no |
+| **Appearance** | `HeadlessHost` at 1×, 1.25× and 2×, light, dark and touch, compared with a committed picture. Compare on one machine type and font set, allow a small difference on edges, and save both pictures and their difference on failure | Yes, since the audit: `TestWindow.Picture().ShouldMatch(path)` |
 | **Interaction** | `TestWindow`: pointer, keys, wheel, drag, composition. Assert on signals, focus and the access tree | Yes |
 | **Resizing** | Sweep the width from 320 to 1,600 and back, one frame a step. Invariants hold; focus, selection and scroll survive; both directions agree at each width | Yes |
 | **Theme switching** | Switch while hovered, mid-transition and while scrolled. Then check that no pixel keeps a colour only the old treatment has | Yes. This one would have caught the virtual rows |
-| **Accessibility** | The tree as text, compared with a committed file. Every control has a name; no name appears twice in a row; text contrast is at least 4.5:1; targets are at least 24 px, with [WCAG's exceptions](https://www.w3.org/TR/WCAG22/#target-size-minimum) listed | Tree: yes. Text dump and rules: no |
+| **Accessibility** | The tree as text, compared with a committed file. Every control has a name; no name appears twice in a row; text contrast is at least 4.5:1; targets are at least 24 px, with [WCAG's exceptions](https://www.w3.org/TR/WCAG22/#target-size-minimum) listed | `Snapshot()`, and since the audit `CheckContrast()`. Rules for names and target sizes: no |
 | **Allocation** | The scripted interaction, 0 B a steady frame | Yes |
 | **Pace** | Reported, never gated, on one machine: CPU and GPU per frame, worst of 600 | Yes |
 
 ## What it needs first
 
-1. `TestWindow.AccessSnapshot()`, a stable text form of the tree.
-2. A picture comparison in `Iodine.CSUI.Testing`.
-3. A contrast rule that reads painted pixels, since a bound background isn't in `node.Style`.
+1. A stable text form of the tree. This was already there when the audit said it wasn't: `TestWindow.Snapshot()`.
+2. A picture comparison in `Iodine.CSUI.Testing`. **Built:** `TestWindow.Picture()`.
+3. A contrast rule that reads painted pixels, since a bound background isn't in `node.Style`. **Built:** `TestWindow.CheckContrast()`.
 
-Those three are P2, and small. Start with **Bridge**: it holds three of the pairs that failed, and the probes for them are written.
+Start with **Bridge**: it holds three of the pairs that failed, and the probes for them are written.
 
 ## A pass/fail list for "the fundamentals are done"
 

@@ -66,6 +66,7 @@ public sealed partial class SignalWindow
         }
 
         _store.FlushTextWrites();
+        _store.SweepTrackLists();
         if (_store.TransitionsQueued && _store.StartTransitions(_dispatcher.Now))
         {
             _windowHost?.RequestFrame();

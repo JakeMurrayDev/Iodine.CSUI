@@ -14,6 +14,9 @@ public interface IStyled
     /// Gets the element's style to declare properties in: what it had for them goes, with the bindings that set them.
     /// </summary>
     internal ref Style Declare(Declared properties) => ref StyleRef;
+
+    /// <summary>Makes the element a grid with these column or row tracks, or as many of the one as fit.</summary>
+    internal void SetTracks(bool columns, ReadOnlySpan<GridTrack> tracks, bool fill) => GridTracks.Set(ref StyleRef, null, columns, tracks, fill);
 }
 
 /// <summary>Provides the fluent methods that set an element's style.</summary>
@@ -243,7 +246,7 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="count">The number of columns.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T GridCols<T>(this T e, int count) where T : IStyled { e.StyleRef.Display = Display.Grid; e.StyleRef.Columns = GridTracks.Repeat(count, GridTrack.Fr(1)); return e; }
+    public static T GridCols<T>(this T e, int count) where T : IStyled { Repeat(e, columns: true, count); return e; }
 
     /// <summary>Makes the element a grid with the given column tracks.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -257,14 +260,14 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="columns">The column tracks, in order.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T GridCols<T>(this T e, params ReadOnlySpan<GridTrack> columns) where T : IStyled { e.StyleRef.Display = Display.Grid; e.StyleRef.Columns = GridTracks.Of(columns); return e; }
+    public static T GridCols<T>(this T e, params ReadOnlySpan<GridTrack> columns) where T : IStyled { e.SetTracks(columns: true, columns, fill: false); return e; }
 
     /// <summary>Makes the element a grid of as many equal columns as fit, each at least a given width.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="minWidth">The narrowest a column may be, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T GridColsFill<T>(this T e, float minWidth) where T : IStyled { e.StyleRef.Display = Display.Grid; e.StyleRef.Columns = GridTracks.Fill(minWidth); return e; }
+    public static T GridColsFill<T>(this T e, float minWidth) where T : IStyled { e.SetTracks(columns: true, [GridTrack.MinMax(GridTrack.Px(minWidth), GridTrack.Fr(1))], fill: true); return e; }
 
     /// <summary>Makes the element a grid of equal rows.</summary>
     /// <remarks>Each row is <c>minmax(0, 1fr)</c>, so the rows stay equal however tall their content is.</remarks>
@@ -272,7 +275,14 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="count">The number of rows.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T GridRows<T>(this T e, int count) where T : IStyled { e.StyleRef.Display = Display.Grid; e.StyleRef.Rows = GridTracks.Repeat(count, GridTrack.Fr(1)); return e; }
+    public static T GridRows<T>(this T e, int count) where T : IStyled { Repeat(e, columns: false, count); return e; }
+
+    static void Repeat<T>(T e, bool columns, int count) where T : IStyled
+    {
+        Span<GridTrack> tracks = count <= 64 ? stackalloc GridTrack[count] : new GridTrack[count];
+        tracks.Fill(GridTrack.Fr(1));
+        e.SetTracks(columns, tracks, fill: false);
+    }
 
     /// <summary>Makes the element a grid with the given row tracks.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -286,7 +296,7 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="rows">The row tracks, in order.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T GridRows<T>(this T e, params ReadOnlySpan<GridTrack> rows) where T : IStyled { e.StyleRef.Display = Display.Grid; e.StyleRef.Rows = GridTracks.Of(rows); return e; }
+    public static T GridRows<T>(this T e, params ReadOnlySpan<GridTrack> rows) where T : IStyled { e.SetTracks(columns: false, rows, fill: false); return e; }
 
     /// <summary>Sets the size of the rows a grid adds past those it lists.</summary>
     /// <remarks>They are auto-sized unless set.</remarks>

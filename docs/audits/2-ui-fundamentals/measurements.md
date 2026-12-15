@@ -22,6 +22,15 @@ All use one atlas page and one draw of it. A queued upload is a copy into that p
 
 The shared loader is [73 lines of consumer code](../../../eng/audit-2/Harbor/SharedImages.cs). `image.shared.consumer` shows that one caller's cancel leaves the others, a failure is retried, and a changed file loads again. Recycled rows are covered by `people.image.delayed`.
 
+**Since [item 8](README.md) was built** (16 December 2026, JIT, the same program, on a machine busy with other work, so the times are upper bounds):
+
+| Path | Time, ms | Managed allocation | Queued uploads |
+|---|---|---|---|
+| A consumer's shared loader | 6.05 / 12.40 / 43.56 | 0.23 MB | 10 |
+| `UI.Image(path)` | 3.22 / 3.53 / 3.65 | 0.19 MB | 10 |
+| `ImageData.LoadAsync` each | 3.76 / 4.19 / 7.53 | 0.22 MB | 10 |
+| Headless `Avatar` | 3.36 / 7.47 / 8.44 | 0.51 MB | 10 |
+
 **Eviction.** 24 images of 2,048 px, one shown a frame: pages hold at 256 MB and 12 images, the budget. Showing an evicted one again takes 18 ms, because its smaller levels are built again.
 
 ### 2. First placement of a large image: confirmed, and on the UI thread
@@ -49,6 +58,17 @@ A 1080p photo misses a 120 Hz frame (8.3 ms). A 4K photo misses one frame at 60 
 | Decode at the size shown | about 0 | sharp at that size, blurred if it grows | smallest | everywhere; needs the size first |
 | Build levels on the GPU | not measured | depends on the filter | none on the CPU | a new render or compute pass |
 
+**Since [item 9](README.md) was built** (the same day and conditions), an image decoded from a file's bytes has its levels when it is first drawn:
+
+| Size | First frame, median | …of which paint | Upload and encode | Waiting for the GPU | Allocated in `Draw` |
+|---|---|---|---|---|---|
+| 1920×1080, from its pixels | 11.8 | 7.2 | 1.7 | 2.6 | 2.8 MB |
+| 1920×1080, decoded | 4.4 | 0.01 | 1.8 | 2.6 | 51 KB |
+| 3840×2160, from its pixels | 37.3 | 27.9 | 5.2 | 3.8 | 10.9 MB |
+| 3840×2160, decoded | 9.5 | 0.02 | 5.5 | 3.9 | 51 KB |
+
+A 4K photo now holds the UI thread for about 5.5 ms, the upload, which fits a 120 Hz frame. The whole first frame with the wait for the GPU, which a window doesn't sit out, is still over 8.3 ms.
+
 **Recommendation.** Build levels in `LoadAsync`, from an option on by default. It is the smallest change, and every loader gets it. Keep the paint path for images made by `FromRgba`.
 
 ## What allocates today
@@ -60,6 +80,7 @@ The steady-frame gates pass: about 60 scenarios in [`AllocationTests`](../../../
 | Pointer, keys, typing, scrolling, bound styles, theme switch (10,000 states) | framework | UI | 0 | steady |
 | Crossing a breakpoint with `GridCols(int)` | framework | UI | 344 | steady, **no gate** |
 | A dragged grid track | framework | UI | 37–373 KB a frame, kept | steady, **no gate** |
+| Both, since [item 15](README.md) was built | framework | UI | 0 | steady, gated |
 | `dispatcher.Post(static cb, state)` | framework | caller | 0 | steady |
 | `dispatcher.Post(() => captured)` | app closure | caller | 96 (AOT 80) | app code |
 | `dispatcher.InvokeAsync` | framework and .NET task | caller | 224 (AOT 208) | async |
@@ -79,7 +100,7 @@ From [the article](https://benbowen.blog/post/advanced-csharp-used-to-make-tinyf
 |---|---|---|
 | Zero-GC as a design goal | **Already covered**, with a narrower promise | Steady interaction frames allocate 0 B, by test. A renderer can promise "no GC pauses, ever". A UI framework runs an app's callbacks and can't |
 | Pooled lists, maps and sets instead of `List` and `Dictionary` | **Reject** as a rule | CSUI's stores are arrays that grow and are kept, and 0 B once warm. `ArrayPool` was slower in the one place tried: 90.6 against 65.3 µs |
-| Pooled string-keyed map over spans | **Measure now**, for grid tracks only | `GridTracks.Intern` builds a string per lookup. A span-keyed lookup brought it from 344 B to 0 |
+| Pooled string-keyed map over spans | **Measure now**, for grid tracks only | `GridTracks.Intern` builds a string per lookup. A span-keyed lookup brought it from 344 B to 0, and was built: `GridTrackLists` |
 | Slab allocator with delayed release, for uploads in flight | **Host-specific**, defer | It answers uploads that outlive a call. `QueueWriteTexture` copies before it returns, so no CSUI buffer does. Look again if a host needs its own staging memory |
 | Spans in and out of the API | **Already covered** | `GridTracks.Of(params ReadOnlySpan)`, `ImageData.Decode(ReadOnlySpan<byte>)` |
 | Pooled parallel loops | **Defer** | No frame work is wide enough. Image levels are the one candidate, and moving them off the thread comes first |
@@ -175,8 +196,8 @@ All are scenarios in the existing allocation tests, so there is no new tool and 
 
 | Operation | Budget | Analyzer | Runtime check | Failure says | Left uncertain |
 |---|---|---|---|---|---|
-| **Crossing a breakpoint with `GridCols(int)`** (the first to add) | 0 B after both sides were seen | would name Grid.cs:293, 314 | `AllocationTests`, 1,000 crossings, least of three takes | `GridCols crossing, JIT: 344 B a crossing, budget 0` | AOT is a local run |
-| A grid track dragged | 0 B a frame; bytes kept don't grow | no: growth | the same, plus kept bytes after 10,000 widths | workload, bytes a frame, bytes kept | – |
+| **Crossing a breakpoint with `GridCols(int)`** (the first to add; built as `layout grid columns`) | 0 B after both sides were seen | would name Grid.cs:293, 314 | `AllocationTests`, 1,000 crossings, least of three takes | `GridCols crossing, JIT: 344 B a crossing, budget 0` | AOT is a local run |
+| A grid track dragged (built as `layout grid dragged`) | 0 B a frame; bytes kept don't grow | no: growth | the same, plus kept bytes after 10,000 widths | workload, bytes a frame, bytes kept | – |
 | 100 avatars over ten files | 10 decodes, at most 1 MB | no: async | process-wide, to the last completion | decodes and bytes against the budget | file system |
 | A 4K image's first paint | at most 64 KB in `Draw` | would flag the level arrays | one mount, GPU runner | bytes and paint time | time isn't gated |
 | `Post(static, state)` | 0 B, 4 threads | names captures at the call | exists; add four threads | thread and bytes | contention is timing |

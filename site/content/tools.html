@@ -89,6 +89,14 @@
 
 <snippet name="test-snapshot"/>
 
+<h3>Pictures and contrast</h3>
+
+<p>Two checks look at the window as drawn, so they need a GPU. <code>Picture()</code> draws the window and reads it back, to compare with a picture you keep with your tests. <code>CheckContrast()</code> fails if any text is hard to tell from what is behind it, and names the text and both colors:</p>
+
+<snippet name="test-pictures"/>
+
+<p>The first time, and whenever the pictures differ, what was drawn is saved beside the kept picture, with a second file that marks what changed in red. Run the test once with <code>IODINE_UPDATE_PICTURES=1</code> to keep what is drawn now. Fonts differ between platforms, so keep a picture for each one your tests run on.</p>
+
 <p>An app that builds its own <code>SignalWindow</code> can be attached instead:</p>
 
 <snippet name="test-attach"/>

@@ -13,10 +13,9 @@ public static class PeopleProbes
 {
     static readonly (byte R, byte G, byte B)[] Colors = [(220, 30, 30), (30, 170, 60), (40, 70, 220), (230, 170, 20)];
 
-    static People Make(int count, Func<int, string?>? photo = null, bool boundAlt = false) => new()
+    static People Make(int count, Func<int, string?>? photo = null) => new()
     {
         Items = Signal<IReadOnlyList<Berth>>([.. Enumerable.Range(0, count).Select(i => new Berth(i, "Keeper " + i, "Dock " + i % 4, photo?.Invoke(i)))]),
-        BoundAlt = boundAlt,
     };
 
     static AccessNode Person(TestWindow w, int i) =>
@@ -84,11 +83,11 @@ public static class PeopleProbes
             });
         });
 
-        Runner.Add("people.alt.recycled", Outcome.Fails, "A recycled row's picture is named for the person it now shows", () => Alt(boundAlt: false));
+        Runner.Add("people.alt.recycled", Outcome.Holds, "A recycled row's picture is named for the person it now shows", Alt);
 
         Runner.Add("people.image.delayed", Outcome.Holds, "A load that lands after its row was recycled is not shown on the new row", Delayed);
 
-        Runner.Add("image.load.open", Outcome.Fails, "Loading an image never blocks the caller, even while the file opens", OpenBlocks);
+        Runner.Add("image.load.open", Outcome.Holds, "Loading an image never blocks the caller, even while the file opens", OpenBlocks);
 
         Runner.Add("image.shared.consumer", Outcome.Holds, "A consumer can share loads: one caller's cancel leaves the others, a failure is retried, a changed file loads again", Shared);
 
@@ -102,10 +101,22 @@ public static class PeopleProbes
             });
         });
 
-        Runner.Add("people.image.source", Outcome.Fails, "Avatar can take an image already in memory, or an app's own loader", () =>
+        Runner.Add("people.image.source", Outcome.Holds, "Avatar can take an image already in memory, or an app's own loader", () =>
         {
-            var takes = typeof(Avatar).GetMethods().Where(static m => m.Name == "Image").Select(static m => string.Join(", ", m.GetParameters().Select(static p => p.ParameterType.Name + " " + p.Name)));
-            return new(takes.Any(static t => t.Contains("ImageData", StringComparison.Ordinal)), "Avatar.Image(" + string.Join(") | (", takes) + ")");
+            var picture = ImageData.FromRgba(2, 2, new byte[16], premultiplied: true);
+            Avatar held = new(), fetched = new();
+            return Kit.Bare(() => Div().Children(
+                held.Root(Div().Size(32).Child(held.ImageFrom(Div().SizeFull(), () => picture))),
+                fetched.Root(Div().Size(32).Child(fetched.Image(Div().SizeFull(), static () => "berth/7", load: (_, _) => Task.FromResult(picture))))), w =>
+            {
+                for (int i = 0; i < 100 && fetched.Status != ImageLoadingStatus.Loaded; i++)
+                {
+                    Thread.Sleep(5);
+                    w.Advance(TimeSpan.FromMilliseconds(5));
+                }
+
+                return new(held.Status == ImageLoadingStatus.Loaded && fetched.Status == ImageLoadingStatus.Loaded, $"an image in memory is {held.Status}, one from the app's loader {fetched.Status}");
+            });
         });
 
         Runner.Add("people.grid.virtual", Outcome.Fails, "A grid of 5,000 cards builds only what shows", () =>
@@ -123,12 +134,12 @@ public static class PeopleProbes
         });
     }
 
-    static Finding Alt(bool boundAlt)
+    static Finding Alt()
     {
         string dir = Kit.Folder();
         string file = Path.Combine(dir, "a.bmp");
         File.WriteAllBytes(file, Kit.Bmp(16, 200, 0, 0));
-        var app = Make(200, _ => file, boundAlt);
+        var app = Make(200, _ => file);
         return Kit.Window(app.Build, w =>
         {
             Kit.Until(() => Person(w, 0).Name.StartsWith("Keeper", StringComparison.Ordinal), () => w.Draw());
@@ -187,7 +198,7 @@ public static class PeopleProbes
         }
 
         caller.Join(2000);
-        return new(returned, $"LoadAsync returned to its caller within 300 ms={returned} on a file that is slow to open; it returned once the file opened={load is not null}. File.ReadAllBytesAsync opens before its first await, on the UI thread for Avatar and UI.Image(path)");
+        return new(returned, $"LoadAsync returned to its caller within 300 ms={returned} on a file that is slow to open; it returned once the file opened={load is not null}");
     }
 
     static Finding Delayed()

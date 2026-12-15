@@ -25,10 +25,56 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     public TextSystem Text => text;
 
     /// <inheritdoc />
-    /// <remarks>Nothing is drawn: the frame was laid out and painted into the scene on the CPU.</remarks>
-    internal GpuFrameStats Present(Scene scene) => default;
+    /// <remarks>Nothing is drawn: the frame was laid out and painted into the scene on the CPU. <see cref="TestWindow.Picture"/> draws it.</remarks>
+    internal GpuFrameStats Present(Scene scene)
+    {
+        Scene = scene;
+        return default;
+    }
 
-    GpuFrameStats IRenderHost.Present(Scene scene) => default;
+    GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
+
+    void IRenderHost.SetBackground(Rgba color) => _background = color;
+
+    static readonly Lock s_gate = new();
+    static GpuContext? s_gpu;
+
+    Rgba? _background;
+    HeadlessHost? _drawn;
+
+    /// <summary>The last frame the window painted.</summary>
+    internal Scene? Scene { get; private set; }
+
+    /// <summary>Draws the last frame on the GPU. Tests on every thread share one GPU context, a picture at a time.</summary>
+    internal Picture Draw()
+    {
+        lock (s_gate)
+        {
+            if (_drawn is null)
+            {
+                try { s_gpu ??= GpuContext.CreateHeadless(); }
+                catch (Exception e) { throw new InvalidOperationException("Iodine: There is no GPU to draw a picture with: " + e.Message, e); }
+                _drawn = new HeadlessHost(s_gpu, text, size, scale);
+            }
+
+            if (_background is { } color)
+            {
+                ((IRenderHost)_drawn).SetBackground(color);
+            }
+
+            _drawn.Present(Scene!);
+            return new Picture((int)(size.Width * scale), (int)(size.Height * scale), _drawn.ReadPixels(), scale);
+        }
+    }
+
+    internal void Close()
+    {
+        lock (s_gate)
+        {
+            _drawn?.Dispose();
+            _drawn = null;
+        }
+    }
 
     /// <summary>Gets the pointer's shape the window last asked for.</summary>
     /// <value>The cursor. The default is <see cref="CursorStyle.Auto"/>.</value>
@@ -343,6 +389,47 @@ public sealed class TestWindow : IDisposable
     /// <returns>The tree as text.</returns>
     public string Snapshot() => Tree.Dump();
 
+    /// <summary>Draws the window on the GPU and reads the picture back.</summary>
+    /// <returns>The window as it looks now.</returns>
+    /// <exception cref="InvalidOperationException">The machine has no GPU to draw with.</exception>
+    /// <remarks>A frame is painted first if anything changed. Nothing else a test window does needs a GPU.</remarks>
+    public Picture Picture()
+    {
+        Draw();
+        return Host.Draw();
+    }
+
+    /// <summary>Measures how well each node's text stands out from what is drawn behind it.</summary>
+    /// <returns>The contrast of every node with text showing, where it is least, in tree order.</returns>
+    /// <exception cref="InvalidOperationException">The machine has no GPU to draw with.</exception>
+    /// <remarks>
+    /// It reads what is drawn, so a background that comes from a binding, a state, a gradient or a picture counts as it
+    /// looks. Placeholders and the text of disabled controls are measured too; icons aren't.
+    /// </remarks>
+    public IReadOnlyList<TextContrast> TextContrasts()
+    {
+        var tree = Tree;
+        return TextContrast.Measure(tree, Host.Scene!, Host.Draw);
+    }
+
+    /// <summary>Checks that all the text showing stands out from what is behind it, and throws naming what doesn't.</summary>
+    /// <param name="minimum">The least contrast to accept. WCAG 2.2 asks 4.5, or 3 for text of 24 px and more.</param>
+    /// <returns>This test window.</returns>
+    /// <exception cref="InvalidOperationException">Some text has less contrast, or the machine has no GPU to draw with.</exception>
+    /// <remarks>Disabled controls are let off, as in WCAG. For other exceptions, filter <see cref="TextContrasts"/>.</remarks>
+    public TestWindow CheckContrast(double minimum = 4.5)
+    {
+        static bool Enabled(AccessNode? node) => node is null || ((node.States & AccessStates.Disabled) == 0 && Enabled(node.Parent));
+
+        var faint = TextContrasts().Where(t => t.Ratio < minimum && Enabled(t.Node)).ToList();
+        if (faint.Count > 0)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant($"Iodine: The text of {faint.Count} nodes has a contrast below {minimum}:1.\n") + string.Join('\n', faint));
+        }
+
+        return this;
+    }
+
     /// <summary>Moves the pointer to a target, as a hover.</summary>
     /// <param name="target">Where the pointer goes.</param>
     /// <param name="modifiers">The modifier keys held.</param>
@@ -556,6 +643,7 @@ public sealed class TestWindow : IDisposable
     public void Dispose()
     {
         Window.Dispose();
+        Host.Close();
         if (_borrowed is { } text) { _borrowed = null; SpareText.Add(text); }
     }
 }

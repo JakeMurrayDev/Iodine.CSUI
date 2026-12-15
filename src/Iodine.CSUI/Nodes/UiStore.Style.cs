@@ -29,6 +29,34 @@ internal sealed partial class UiStore
         return ref style;
     }
 
+    /// <summary>Make a node a grid with these column or row tracks.</summary>
+    internal void SetTracks(Node n, bool columns, ReadOnlySpan<GridTrack> tracks, bool fill) =>
+        GridTracks.Set(ref MutableStyle(n), Tree.Styles, columns, tracks, fill);
+
+    /// <summary>Let go of the lists of grid tracks no style here uses any more, once enough were made to be worth looking.</summary>
+    internal void SweepTrackLists()
+    {
+        var styles = Tree.Styles;
+        if (styles.TrackLists < styles.SweepTrackListsAt)
+        {
+            return;
+        }
+
+        var sweep = new GridTrackLists.Sweep(styles);
+        try
+        {
+            styles.UseTrackLists(ref sweep);
+            foreach (var (_, state) in _states)
+            {
+                sweep.Use(in state.Base);
+            }
+        }
+        finally
+        {
+            sweep.Dispose();
+        }
+    }
+
     readonly List<(int Id, int Gen, TextShapeKey Was)> _textWrites = new(16);
 
     /// <summary>Shape and measure again the text below every node whose write changed what shaping reads (before layout).</summary>
