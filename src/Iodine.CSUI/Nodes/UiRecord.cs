@@ -72,6 +72,11 @@ internal struct UiRecord
 {
     public int PaintStamp;
     public int Quad;
+
+    /// <summary>
+    /// With <see cref="UiFlags.OwnBackground"/>, the slot of the node's own background, which also holds the node's first
+    /// declaration. Without, that declaration itself, or 0 for a node with none.
+    /// </summary>
     public int Background;
     public int TextColor;
     public UiFlags Flags;

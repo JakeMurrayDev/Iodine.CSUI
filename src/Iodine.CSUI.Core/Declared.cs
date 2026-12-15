@@ -1,0 +1,61 @@
+namespace Iodine.CSUI;
+
+/// <summary>
+/// The properties a declaration on an element sets, such as the left and right padding for <c>.Px(8)</c>. The last
+/// declaration of a property replaces the one before it.
+/// </summary>
+[Flags]
+internal enum Declared : ulong
+{
+    None = 0,
+    Background = 1UL << 0,
+    TextColor = 1UL << 1,
+    BorderColor = 1UL << 2,
+    Hidden = 1UL << 3,
+    Width = 1UL << 4,
+    Height = 1UL << 5,
+    MinWidth = 1UL << 6,
+    MinHeight = 1UL << 7,
+    MaxWidth = 1UL << 8,
+    MaxHeight = 1UL << 9,
+    PaddingTop = 1UL << 10,
+    PaddingRight = 1UL << 11,
+    PaddingBottom = 1UL << 12,
+    PaddingLeft = 1UL << 13,
+    MarginTop = 1UL << 14,
+    MarginRight = 1UL << 15,
+    MarginBottom = 1UL << 16,
+    MarginLeft = 1UL << 17,
+    RowGap = 1UL << 18,
+    ColumnGap = 1UL << 19,
+    Opacity = 1UL << 20,
+    Transform = 1UL << 21,
+    BackdropBlur = 1UL << 22,
+    PointerPassThrough = 1UL << 23,
+    Inert = 1UL << 24,
+    Disabled = 1UL << 25,
+    Modal = 1UL << 26,
+    ReadOnly = 1UL << 27,
+    Revealed = 1UL << 28,
+    Label = 1UL << 29,
+    Description = 1UL << 30,
+    ActiveDescendant = 1UL << 31,
+    Current = 1UL << 32,
+    Checked = 1UL << 33,
+    Expanded = 1UL << 34,
+    Selected = 1UL << 35,
+    Range = 1UL << 36,
+    AccessLevel = 1UL << 37,
+    AccessValue = 1UL << 38,
+    AccessibilityModal = 1UL << 39,
+    AccessibilityHidden = 1UL << 40,
+
+    Size = Width | Height,
+    PaddingX = PaddingLeft | PaddingRight,
+    PaddingY = PaddingTop | PaddingBottom,
+    Padding = PaddingX | PaddingY,
+    MarginX = MarginLeft | MarginRight,
+    MarginY = MarginTop | MarginBottom,
+    Margin = MarginX | MarginY,
+    Gap = RowGap | ColumnGap,
+}

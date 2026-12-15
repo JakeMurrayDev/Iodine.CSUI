@@ -215,6 +215,7 @@ public static class WindowInput
     /// </remarks>
     public static Node Inert(this Node node, bool on = true)
     {
+        node.Store.Declare(node, Declared.Inert);
         node.Store.SetInert(node, on);
         return node;
     }
@@ -227,7 +228,7 @@ public static class WindowInput
     /// <returns>The node.</returns>
     public static Node Inert(this Node node, Func<bool> on)
     {
-        Reactive.Bind(node, on, static (n, v) => n.Store.SetInert(n, v));
+        node.Store.Declare(node, Declared.Inert, on, static (n, v) => n.Store.SetInert(n, v));
         return node;
     }
 

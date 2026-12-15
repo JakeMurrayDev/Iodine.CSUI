@@ -5,9 +5,10 @@ namespace Iodine.CSUI;
 
 internal sealed partial class UiStore
 {
-    internal ref Style MutableStyle(Node n)
+    internal ref Style MutableStyle(Node n) => ref MutableStyle(Check(n));
+
+    ref Style MutableStyle(int id)
     {
-        int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
         {
             return ref BaseStyle(id);
@@ -97,7 +98,9 @@ internal sealed partial class UiStore
         ref var ui = ref Ui[id];
         if ((ui.Flags & UiFlags.OwnBackground) == 0)
         {
+            int declarations = ui.Background;
             ui.Background = AllocBackground();
+            _slotDeclarations[ui.Background] = declarations;
             ui.Flags |= UiFlags.OwnBackground;
         }
         _backgrounds[ui.Background] = c;
@@ -123,6 +126,7 @@ internal sealed partial class UiStore
         if (_backgroundTop == _backgrounds.Length)
         {
             Array.Resize(ref _backgrounds, _backgrounds.Length + _backgrounds.Length / 2);
+            Array.Resize(ref _slotDeclarations, _backgrounds.Length);
         }
 
         return _backgroundTop++;
@@ -299,6 +303,7 @@ internal sealed partial class UiStore
         Tree.Validate();
         ValidateEditors();
         ValidateWatches();
+        ValidateDeclarations();
         foreach (var list in VirtualLists)
         {
             if (list.ParkedInTree() is { IsAlive: true } parked)

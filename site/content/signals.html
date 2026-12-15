@@ -50,6 +50,10 @@
 
 <p>The same holds for every bound property: <code>.Bg(color)</code> sets a colour once, <code>.Bg(() => color)</code> follows it. Overloads that take a <code>Signal&lt;T&gt;</code> directly, such as <code>Text(label)</code> and <code>.Bg(accent)</code>, bind with no closure at all.</p>
 
+<p>Sizes and spacing bind the same way: <code>.W(() => wide.Value ? 320 : 48)</code>. Any other property goes through <code>.Bind</code>, with a function that writes it.</p>
+
+<p>Declare a property twice and the last one wins: <code>.Bg(() => accent.Value).Bg(red)</code> is red, and stays red when <code>accent</code> changes. The binding it replaced is gone. A later declaration takes only what it sets, so <code>.P(() => pad.Value).Px(4)</code> fixes the left and right and keeps the top and bottom bound. A state style such as <code>.Hover(s => s.Bg(blue))</code> is a layer on top, so it replaces nothing.</p>
+
 <h2>Memos</h2>
 
 <p>A memo works a value out from signals and keeps it. Anything that reads the memo depends on it, and through it on the signals it read.</p>

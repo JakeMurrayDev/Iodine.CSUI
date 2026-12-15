@@ -100,7 +100,9 @@ public static partial class UI
     public static Node ReadOnly(this Node field, bool readOnly = true)
     {
         var store = field.Store;
-        store.SetReadOnly(EditorId(field, "is read-only"), readOnly);
+        int id = EditorId(field, "is read-only");
+        store.Declare(field, Declared.ReadOnly);
+        store.SetReadOnly(id, readOnly);
         return field;
     }
 
@@ -113,7 +115,7 @@ public static partial class UI
     public static Node ReadOnly(this Node field, Func<bool> readOnly)
     {
         EditorId(field, "is read-only");
-        Reactive.Bind(field, readOnly, static (n, v) => n.Store.SetReadOnly(n.Id, v));
+        field.Store.Declare(field, Declared.ReadOnly, readOnly, static (n, v) => n.Store.SetReadOnly(n.Id, v));
         return field;
     }
 
@@ -141,7 +143,9 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a password field.</exception>
     public static Node Revealed(this Node field, bool revealed)
     {
-        field.Store.RevealSecret(SecretId(field), revealed);
+        int id = SecretId(field);
+        field.Store.Declare(field, Declared.Revealed);
+        field.Store.RevealSecret(id, revealed);
         return field;
     }
 
@@ -154,7 +158,7 @@ public static partial class UI
     public static Node Revealed(this Node field, Func<bool> revealed)
     {
         SecretId(field);
-        Reactive.Bind(field, revealed, static (n, v) => n.Store.RevealSecret(n.Id, v));
+        field.Store.Declare(field, Declared.Revealed, revealed, static (n, v) => n.Store.RevealSecret(n.Id, v));
         return field;
     }
 

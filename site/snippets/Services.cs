@@ -32,7 +32,7 @@ static class Contexts
     static readonly Context<Func<float>> Density = new(() => 1f);
 
     static Node Row(string label) =>
-        Div().Bind(() => Density.Value(), static (n, d) => n.StyleRef.Height = 28 * d)
+        Div().H(() => 28 * Density.Value())
             .Child(Text(label));
     #endregion
 

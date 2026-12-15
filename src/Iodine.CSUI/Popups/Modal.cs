@@ -62,11 +62,11 @@ public static class ModalLayers
         node.Store.Check(node);
         if (reachable is null)
         {
-            node.Bind(mode, static (n, m) => n.Store.SetModal(n, m, default));
+            node.Declare(Declared.Modal, mode, static (n, m) => n.Store.SetModal(n, m, default));
         }
         else
         {
-            node.Bind(() => (mode(), reachable()), static (n, v) => n.Store.SetModal(n, v.Item1, v.Item2));
+            node.Declare(Declared.Modal, () => (mode(), reachable()), static (n, v) => n.Store.SetModal(n, v.Item1, v.Item2));
         }
 
         return node;

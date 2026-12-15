@@ -268,24 +268,14 @@ public sealed class ScrollArea
         if (down)
         {
             _thumbY = node;
+            node.H(() => ThumbLength(true)).Transform(() => Transform.Translate(0, ThumbOffset(true)));
         }
         else
         {
             _thumbX = node;
+            node.W(() => ThumbLength(false)).Transform(() => Transform.Translate(ThumbOffset(false), 0));
         }
 
-        node.Bind(() => ThumbLength(down), (n, length) =>
-        {
-            if (down)
-            {
-                n.H(length);
-            }
-            else
-            {
-                n.W(length);
-            }
-        });
-        node.Bind(() => ThumbOffset(down), (n, at) => n.Transform(down ? Transform.Translate(0, at) : Transform.Translate(at, 0)));
         node.State(NodeStates.Scrolling | NodeStates.Dragging, () =>
             ((down ? IsScrollingY : IsScrollingX) ? NodeStates.Scrolling : 0)
             | (_dragging.Value == (down ? 2 : 1) ? NodeStates.Dragging : 0));

@@ -37,6 +37,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static Node Label(this Node node, string label)
     {
+        node.Store.Declare(node, Declared.Label);
         node.Store.AccessRef(node).Label = label;
         return node;
     }
@@ -48,7 +49,7 @@ public static partial class NodeExtensions
     /// <param name="label">The function that gives the name.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node Label(this Node node, Func<string> label) =>
-        node.Bind(label, static (n, v) => n.Store.AccessRef(n).Label = v);
+        node.Declare(Declared.Label, label, static (n, v) => n.Store.AccessRef(n).Label = v);
 
     /// <summary>
     /// Sets a description of the node from a function read as a signal, which a screen reader says after its name.
@@ -57,7 +58,7 @@ public static partial class NodeExtensions
     /// <param name="description">The function that gives the description; an empty string for none.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node Description(this Node node, Func<string> description) =>
-        node.Bind(description, static (n, v) => n.Store.AccessRef(n).Description = v.Length == 0 ? null : v);
+        node.Declare(Declared.Description, description, static (n, v) => n.Store.AccessRef(n).Description = v.Length == 0 ? null : v);
 
     /// <summary>
     /// Sets a description of the node, which a screen reader says after its name.
@@ -67,6 +68,7 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node Description(this Node node, string description)
     {
+        node.Store.Declare(node, Declared.Description);
         node.Store.AccessRef(node).Description = description;
         return node;
     }
@@ -133,7 +135,7 @@ public static partial class NodeExtensions
     /// this on the node it is given.
     /// </remarks>
     public static Node ActiveDescendant(this Node node, Func<Node> highlighted) =>
-        node.Bind(highlighted, static (n, to) => n.Store.SetActiveDescendant(n, to));
+        node.Declare(Declared.ActiveDescendant, highlighted, static (n, to) => n.Store.SetActiveDescendant(n, to));
 
     /// <summary>
     /// Tells assistive technology which way the node is laid out: a separator, a slider, a tab list, a toolbar.
@@ -269,7 +271,7 @@ public static partial class NodeExtensions
     /// Assistive technology says so as it reads the node.
     /// </remarks>
     public static Node Current(this Node node, Func<bool> isCurrent) =>
-        node.Bind(isCurrent, static (n, v) => n.Store.AccessRef(n).Current = v);
+        node.Declare(Declared.Current, isCurrent, static (n, v) => n.Store.AccessRef(n).Current = v);
 
     /// <summary>
     /// Says whether several of a list box's options can be chosen at once, not one.
@@ -301,7 +303,7 @@ public static partial class NodeExtensions
     /// The node's <see cref="NodeStates.Checked"/> and <see cref="NodeStates.Indeterminate"/> states follow, for its styles.
     /// </remarks>
     public static Node Checked(this Node node, Func<bool?> isChecked) =>
-        node.Bind(isChecked, static (n, v) =>
+        node.Declare(Declared.Checked, isChecked, static (n, v) =>
         {
             var store = n.Store;
             store.AccessRef(n).Checked = (sbyte)(v == null ? 2 : v.Value ? 1 : 0);
@@ -319,7 +321,7 @@ public static partial class NodeExtensions
     /// The node's <see cref="NodeStates.Open"/> state follows, for its styles.
     /// </remarks>
     public static Node Expanded(this Node node, Func<bool> isExpanded) =>
-        node.Bind(isExpanded, static (n, v) =>
+        node.Declare(Declared.Expanded, isExpanded, static (n, v) =>
         {
             n.Store.AccessRef(n).Expanded = (sbyte)(v ? 1 : 0);
             n.Store.SetComponentStates(n, NodeStates.Open, v ? NodeStates.Open : NodeStates.None);
@@ -337,7 +339,7 @@ public static partial class NodeExtensions
     /// The node's <see cref="NodeStates.Open"/> state follows, for its styles.
     /// </remarks>
     public static Node Expandable(this Node node, Func<bool?> isExpanded) =>
-        node.Bind(isExpanded, static (n, v) => SetExpanded(n, v));
+        node.Declare(Declared.Expanded, isExpanded, static (n, v) => SetExpanded(n, v));
 
     /// <summary>
     /// Sets whether the node is selected in its list, table, tab list or group.
@@ -349,7 +351,7 @@ public static partial class NodeExtensions
     /// The node's <see cref="NodeStates.Selected"/> state follows, for its styles.
     /// </remarks>
     public static Node Selected(this Node node, Func<bool> isSelected) =>
-        node.Bind(isSelected, static (n, v) => SetSelected(n, v));
+        node.Declare(Declared.Selected, isSelected, static (n, v) => SetSelected(n, v));
 
     /// <summary>
     /// Gives the node a value in a range, for sliders, progress bars and meters.
@@ -363,7 +365,7 @@ public static partial class NodeExtensions
     /// <param name="max">The greatest value of the range.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node Range(this Node node, Func<double> value, double min, double max) =>
-        node.Bind(value, (n, v) => n.Store.AccessRef(n).Range = new AccessRange(v, min, max));
+        node.Declare(Declared.Range, value, (n, v) => n.Store.AccessRef(n).Range = new AccessRange(v, min, max));
 
     /// <summary>
     /// Gives the node a level, such as a tree item's depth.
@@ -372,7 +374,7 @@ public static partial class NodeExtensions
     /// <param name="level">A function read as a signal that gives the level, from 1 at the top.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node AccessLevel(this Node node, Func<int> level) =>
-        node.Bind(level, static (n, v) => n.Store.AccessRef(n).Level = v);
+        node.Declare(Declared.AccessLevel, level, static (n, v) => n.Store.AccessRef(n).Level = v);
 
     internal static void SetExpanded(Node n, bool? v)
     {
@@ -396,7 +398,7 @@ public static partial class NodeExtensions
     /// A text field's value is its text and needs none.
     /// </remarks>
     public static Node AccessValue(this Node node, Func<string> value) =>
-        node.Bind(value, static (n, v) => n.Store.AccessRef(n).Value = v);
+        node.Declare(Declared.AccessValue, value, static (n, v) => n.Store.AccessRef(n).Value = v);
 
     /// <summary>
     /// Has changes to the node's text announced as they happen.
@@ -426,7 +428,7 @@ public static partial class NodeExtensions
     /// <see cref="ModalLayers.Modal"/> layer.
     /// </remarks>
     public static Node AccessibilityModal(this Node node, Func<bool> isModal) =>
-        node.Bind(isModal, static (n, v) => n.Store.AccessRef(n).Modal = v);
+        node.Declare(Declared.AccessibilityModal, isModal, static (n, v) => n.Store.AccessRef(n).Modal = v);
 
     /// <summary>
     /// Leaves the node and everything in it out of the accessibility tree, as for decoration or a duplicate.
@@ -436,6 +438,7 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node AccessibilityHidden(this Node node, bool hidden = true)
     {
+        node.Store.Declare(node, Declared.AccessibilityHidden);
         node.Store.AccessRef(node).Hidden = hidden;
         return node;
     }
@@ -451,7 +454,7 @@ public static partial class NodeExtensions
     /// button takes focus.
     /// </remarks>
     public static Node AccessibilityHidden(this Node node, Func<bool> hidden) =>
-        node.Bind(hidden, static (n, v) => { if ((n.Store.AccessOf(n.Id)?.Hidden ?? false) != v) { n.Store.AccessRef(n).Hidden = v; } });
+        node.Declare(Declared.AccessibilityHidden, hidden, static (n, v) => { if ((n.Store.AccessOf(n.Id)?.Hidden ?? false) != v) { n.Store.AccessRef(n).Hidden = v; } });
 
     /// <summary>
     /// Has a screen reader read a message through the node's window, as <see cref="SignalWindow.Announce"/> does.

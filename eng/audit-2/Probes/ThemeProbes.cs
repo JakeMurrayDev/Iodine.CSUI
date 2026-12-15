@@ -33,9 +33,9 @@ public static class ThemeProbes
     {
         Runner.Add("cascade.last-setter", Outcome.Holds, "Of two plain setters the later call wins", () => Box(static n => n.Bg(Red).Bg(Green), static (_, b) => Is(Green, b)));
 
-        Runner.Add("cascade.setter-over-binding", Outcome.Fails, "A plain setter written after a binding wins, as it does over another setter", () => Painted(static n => n.Bg(static t => Blue).Bg(Red), static (_, read) => new(read() == "#FF0000", $"painted {read()}: the bound colour, whichever came first")));
+        Runner.Add("cascade.setter-over-binding", Outcome.Holds, "A plain setter written after a binding wins, as it does over another setter", () => Painted(static n => n.Bg(static t => Blue).Bg(Red), static (_, read) => new(read() == "#FF0000", $"painted {read()}")));
 
-        Runner.Add("cascade.setter-later.hover", Outcome.Fails, "A plain setter on a mounted node acts the same whether or not the node has a hover style", () =>
+        Runner.Add("cascade.setter-later.hover", Outcome.Holds, "A plain setter on a mounted node acts the same whether or not the node has a hover style", () =>
         {
             string without = "", with = "";
             Painted(static n => n.Bg(static t => Blue), (box, read) => { box.Bg(Red); without = read(); return default; });
@@ -43,7 +43,7 @@ public static class ThemeProbes
             return new(without == with, $"node.Bg(red) over a bound blue paints {without} without a hover style and {with} with one");
         });
 
-        Runner.Add("cascade.setter-over-binding.width", Outcome.Holds, "For a property kept in the style, a width here, whichever of a setter and a binding wrote last wins", () =>
+        Runner.Add("cascade.setter-over-binding.width", Outcome.Holds, "A general Bind only writes: a setter over the width it wrote holds until its signal changes", () =>
         {
             var from = Signal(100f);
             return Box(n => n.Bind(() => from.Value, static (b, v) => b.W(v)), (w, b) =>
@@ -59,7 +59,7 @@ public static class ThemeProbes
             });
         });
 
-        Runner.Add("cascade.replaced", Outcome.Fails, "The last declaration of a property replaces the one before it, as a later prop does in React or a later spread in Svelte", () =>
+        Runner.Add("cascade.replaced", Outcome.Holds, "The last declaration of a property replaces the one before it, as a later prop does in React or a later spread in Svelte", () =>
         {
             string border = "", width = "", two = "", background = "";
             string Read(Node b) => Kit.Near(b.Style.BorderColor, Red) ? "red" : Kit.Near(b.Style.BorderColor, Blue) ? "blue" : Kit.Near(b.Style.BorderColor, Green) ? "green" : "?";
@@ -70,7 +70,7 @@ public static class ThemeProbes
             }
 
             Run(static (n, on) => n.Border().BorderColor(() => on.Value ? Green : Blue).BorderColor(Red), b => border += Read(b) + " ");
-            Run(static (n, on) => n.Bind(() => on.Value ? 80f : 100f, static (b, v) => b.W(v)).W(30), b => width += b.WindowBounds().Box.Width + " ");
+            Run(static (n, on) => n.W(() => on.Value ? 80 : 100).W(30), b => width += b.WindowBounds().Box.Width + " ");
             Run(static (n, on) => n.Border().BorderColor(() => on.Value ? Green : Blue).BorderColor(static () => Red), b => two += Read(b) + " ");
             Signal<bool> bg = null!;
             Painted(n => { bg = Signal(false); return n.Bg(() => bg.Value ? Green : Blue).Bg(Red); }, (_, read) => { background = read() + " "; bg.Value = true; background += read(); return default; });
@@ -91,7 +91,7 @@ public static class ThemeProbes
             return new(kept && hover && Kit.Near(b.Style.Background, Red), $"after the switch override={kept}, hover over it={hover}, back to {Kit.Hex(b.Style.Background)}");
         }));
 
-        Runner.Add("cascade.two-bindings", Outcome.Fails, "Of two bindings to one property the later one always wins", () =>
+        Runner.Add("cascade.two-bindings", Outcome.Holds, "Of two bindings to one property the later one always wins", () =>
         {
             var first = Signal(Red);
             var second = Signal(Green);
@@ -100,7 +100,7 @@ public static class ThemeProbes
                 string start = read();
                 first.Value = Blue;
                 string then = read();
-                return new(start == "#00FF00" && then == "#00FF00", $"painted {start} at first, {then} after the first binding's signal changed: whichever ran last wins");
+                return new(start == "#00FF00" && then == "#00FF00", $"painted {start} at first, {then} after the first binding's signal changed");
             });
         });
 

@@ -2,7 +2,7 @@
 
 [Audit 2](README.md) · **Authoring** · [Capabilities](capabilities.md) · [Measurements](measurements.md) · [Hosts](hosts.md) · [Visual suite](visual-suite.md)
 
-Harbor is a small design system made for this audit. It sees the packages as any app does: no `InternalsVisibleTo`, no Mac skin. It has one set of recipes and three token sets: **Desk** (compact, 28 px rows), **Desk night**, and **Deck** (touch, 64 px rows). The library is [545 lines](../../../eng/audit-2/Harbor), and [91 probes](../../../eng/audit-2/Probes) drive it. Each probe states a claim and records whether it held at the audited revision: 46 hold, 45 fail, the same on .NET 10 and 11.
+Harbor is a small design system made for this audit. It sees the packages as any app does: no `InternalsVisibleTo`, no Mac skin. It has one set of recipes and three token sets: **Desk** (compact, 28 px rows), **Desk night**, and **Deck** (touch, 64 px rows). The library is [545 lines](../../../eng/audit-2/Harbor), and [91 probes](../../../eng/audit-2/Probes) drive it. Each probe states a claim and records whether it held at the audited revision: 46 hold, 45 fail, the same on .NET 10 and 11. A probe whose defect has been fixed since records that it holds.
 
 | Desk | Deck |
 |---|---|
@@ -136,10 +136,11 @@ Derived from the `cascade.*`, `state.*` and `tokens.*` probes. Painted pixels we
 |---|---|---|---|
 | Two plain setters | The later call | `cascade.last-setter` | yes |
 | Two recipes | The later one, where they clash; both still run | `cascade.recipe-twice` | yes |
-| A plain setter and a binding, most properties | Whichever wrote last, so the binding returns when its signal changes | `cascade.setter-over-binding.width`, `cascade.replaced` | **no** |
-| A plain setter and a bound **background**, no state style on the node | The binding, always | `cascade.setter-over-binding` | **no** |
-| The same, once the node has any state style | Whichever wrote last | `cascade.setter-later.hover` | **no**: adding `.Hover(…)` changes who wins |
-| Two bindings to one property | Whichever ran last, so it changes as signals do | `cascade.two-bindings`, `cascade.replaced` | **no** |
+| A plain setter and a binding, most properties | Was whichever wrote last, so the binding returned when its signal changed. Now the later declaration | `cascade.replaced` | fixed |
+| A plain setter and a bound **background**, no state style on the node | Was the binding, always. Now the later declaration | `cascade.setter-over-binding` | fixed |
+| The same, once the node has any state style | Was whichever wrote last, so adding `.Hover(…)` changed who won. Now the later declaration | `cascade.setter-later.hover` | fixed |
+| Two bindings to one property | Was whichever ran last. Now the later declaration | `cascade.two-bindings`, `cascade.replaced` | fixed |
+| A general `Bind` and a later setter | Whichever wrote last: what its function writes isn't known | `cascade.setter-over-binding.width` | documented in [limitations](../../limitations.md) |
 | Base and an active state | The state. A base written meanwhile shows when the state ends | `cascade.base-under-state` | yes |
 | Two active states | The higher bit in `NodeStates`, whatever order they were written in | `cascade.state-order` | yes, undocumented |
 | Two styles for one state | Merged, the later winning | `cascade.same-state` | yes |
@@ -153,7 +154,7 @@ Resetting or removing a state style isn't possible; a later one merges over it. 
 
 ## Confirmed defects
 
-Each has a failing probe today and a named permanent guard. No product code was changed.
+Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 5 has been fixed since.
 
 ### 1. Nodes built during a frame lose their place in the tree
 
@@ -183,6 +184,8 @@ Each has a failing probe today and a named permanent guard. No product code was 
 - **Guard.** One theory that runs every pointer-driven headless part under a scale and a turn, and then a banned-symbol entry for `Node.WindowPosition` inside `Iodine.Headless.CSUI`.
 
 ### 5. Who wins depends on an unrelated hover style
+
+**Fixed after the audit**, but for reading a bound background back through `node.Style`. How it works: [architecture](../../design/architecture.md).
 
 - **Problem.** `node.Bg(red)` over a bound blue paints blue. Add any state style to the node and it paints red. `node.Style` reads back no background at all in the first case.
 - **Cause.** A bound background is kept beside the style, unless the node has state styles ([`UiStore.Style.cs:87`](../../../src/Iodine.CSUI/Nodes/UiStore.Style.cs#L87)).

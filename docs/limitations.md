@@ -21,6 +21,7 @@ This is a prototype.
   - **Threads.** A handle (an owner, effect or memo) used on another thread that has a UI of its own is read against that thread's graph, not caught: only a thread with no UI, such as a pool thread, throws. Signals are caught on every thread.
 - **Services:**
   - **State styles.** Their functions are not bindings (see [state styles](design/services.md)): a signal one reads does not restyle the node, though a theme switch, the app's or a provided one, works them out again.
+  - **A property declared twice.** The last declaration wins, except over a general `Bind`: what its function writes isn't known, so it writes again when its signal changes. Use the property's bound form, such as `.W(() => …)`, where it has one.
   - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.
   - **Drag and drop.** A drag held over the window from another app lights a node that takes files or text whatever its filter says, since the OS says what it holds only as it drops. Dragging out works on macOS and Windows, not on Linux, and has been tried on macOS only by its parts (see [the decisions](design/shell.md)); the dragged image is the system's icon, not the app's preview.
 - **Timing:**

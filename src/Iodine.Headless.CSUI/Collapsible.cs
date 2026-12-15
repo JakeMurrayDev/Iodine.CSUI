@@ -210,7 +210,7 @@ sealed class PanelMotion
             }
             if (node.Style.Height.Kind == LengthKind.Auto)
             {
-                node.Bind(() => _held.Value.Height, static (n, h) => n.StyleRef.Height = float.IsNaN(h) ? Length.Auto : Length.Px(h));
+                node.H(() => _held.Value.Height is var h && float.IsNaN(h) ? Length.Auto : Length.Px(h));
             }
 
             node.State(NodeStates.Open, () => _open() ? NodeStates.Open : NodeStates.None);

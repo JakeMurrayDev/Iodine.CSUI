@@ -82,7 +82,7 @@ public static partial class Mac
                 .Child(Svg(Glyphs.Down).Size(m.FontSize + 1).AccessibilityHidden())));
         return Div().FlexCol().W(200).Children(
             combo.InputGroup(group),
-            combo.Popover(() => MenuSurface(default).Bind(() => group.BoundsIn().Width, static (n, width) => n.W(width))
+            combo.Popover(() => MenuSurface(default).W(() => group.BoundsIn().Width)
                 .For(() => keys.Value, key => combo.Item(MenuRow(TitleOf(items, key), default, default, lead: 2), key)),
                 new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 }));
     }

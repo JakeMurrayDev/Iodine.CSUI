@@ -40,7 +40,7 @@ static class AccessibilityPage
                 if (k.Key == Key.Left || k.Key == Key.Down) { volume.Value = Math.Max(0, volume.Peek() - 1); return true; }
                 return false;
             })
-            .Child(Div().H(18).Rounded(9).Bg(static t => t.Accent).Bind(() => volume.Value * 19.8f, static (n, w) => n.StyleRef.Width = w));
+            .Child(Div().H(18).Rounded(9).Bg(static t => t.Accent).W(() => volume.Value * 19.8f));
 
         return Kit.Section("What an app says",
             "Roles, names, values and states an app adds where nodes can't say them: a heading, a check box, a slider " +

@@ -57,7 +57,7 @@ static class TextPage
             .TextColor(() => useColor.Value ? color.Value : Themes.Current.Text);
 
         var box = Div().P(12).Rounded(6).Border(1).BorderColor(static t => t.Accent).OverflowHidden()
-            .Bind(() => (float)width.Value, static (n, w) => n.StyleRef.Width = w)
+            .W(() => (float)width.Value)
             .Child(paragraph);
 
         return Kit.Section("A paragraph to play with",

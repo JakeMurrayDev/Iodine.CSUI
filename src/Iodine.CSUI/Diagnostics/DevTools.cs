@@ -340,7 +340,7 @@ public sealed class DevTools : IDisposable
             return Live(row.Item) ? Hint(row.Item.Id) : "";
         }).TextColor(Dim).NoWrap().Truncate().MinW(0).FlexShrink();
         return Div().FlexRow().ItemsCenter().H(RowHeight).Gap(4).Cursor(CursorStyle.Pointer)
-            .Bind(() => row.Item.Depth, static (n, d) => n.StyleRef.Padding = new Edges(0, 6, 0, 6 + d * 14))
+            .Pr(6).Pl(() => 6 + row.Item.Depth * 14)
             .Bg(() => IsSelected(row.Item) ? SelectedBack : Rgba.Transparent)
             .Hover(s => s.Bg(HoverBack))
             .OnHover(on => _target.Highlight(on && Live(row.Item) ? _store.NodeOf(row.Item.Id) : default))

@@ -103,6 +103,9 @@ internal sealed partial class Graph
     internal UiStore? Ui;
     internal int Listener;
     internal int CurrentOwner;
+
+    /// <summary>The effect on its first run, which is part of declaring it, or 0.</summary>
+    internal int Starting;
     internal int BatchDepth;
     internal Action? AfterBatch;
     bool _flushing;

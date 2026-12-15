@@ -123,7 +123,7 @@ public static partial class Mac
             .TextSize(13).TextColor(static t => t.Text).Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 8), 24, 0));
         if (trigger.IsAlive)
         {
-            surface.Bind(() => trigger.BoundsIn().Width, static (n, width) => n.MinW(Math.Max(120, width)));
+            surface.MinW(() => Math.Max(120, trigger.BoundsIn().Width));
         }
 
         return surface;
