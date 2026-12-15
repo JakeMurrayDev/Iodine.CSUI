@@ -89,4 +89,18 @@
 
 <p><code>Get</code> works wherever a token does, state styles included, and the tokens follow the theme they were added to. A theme holds one value of each type.</p>
 
+<h2 id="preferences">What the person asks for</h2>
+
+<p>People tell their computer, once, that they want less motion, more contrast, opaque surfaces or larger text. <code>Preferences</code> holds those four settings as signals, so a binding or a state style that reads one follows it:</p>
+
+<snippet name="preferences"/>
+
+<ul>
+  <li><strong>Motion is done for you.</strong> With <code>ReduceMotion</code>, transitions still fade colours and opacity but jump where they would move or resize something, and views scroll at once where they would glide. Your own <code>Animated</code> values and frame callbacks go on, so read the setting where you start them. A view still follows a finger, and coasts after it.</li>
+  <li><strong>The rest is yours.</strong> Contrast, transparency and text size change nothing until something reads them: the framework can't tell which of your colours should be stronger.</li>
+  <li><strong>They follow the system</strong> on macOS, from when the first window opens. Text size is the exception: macOS has none for every app, so <code>TextScale</code> is 1 until your app sets it. On Windows and Linux all four keep their defaults for now. An app with settings of its own can set them, and so can a test: <code>Preferences.ReduceMotion = true</code>.</li>
+</ul>
+
+<h2>What themes cost</h2>
+
 <p>A theme switch costs what its bindings do, and allocates nothing. Bound backgrounds, borders and text colours change in place, with nothing laid out: under 1,000 rows that bind a background token, a switch takes about 40 µs, and about 69 µs when they bind a text colour too.</p>

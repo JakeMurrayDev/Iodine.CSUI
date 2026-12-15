@@ -85,7 +85,7 @@ public static class PadProbes
             });
         });
 
-        Runner.Add("pad.touch-scroll", Outcome.Fails, "A touch drag on the pad inside a drag-scrolled view moves the pad alone", () =>
+        Runner.Add("pad.touch-scroll", Outcome.Holds, "A touch drag on the pad inside a drag-scrolled view moves the pad alone", () =>
         {
             var pad = new WindPad();
             return Kit.Window(() => s_view = Div().H(300).OverflowYScroll().DragScroll().Children(Div().FlexNone().Child(pad.Build()), Div().H(900).FlexNone()), w =>
@@ -101,15 +101,36 @@ public static class PadProbes
                 w.Window.Dispatch(new MouseUpEvent(new Point(c.X, c.Y - 60), MouseButton.Left, Modifiers.None, PointerKind.Touch));
                 w.Draw();
                 var v = pad.Value.Peek();
-                return new(s_view.ScrollOffset.Y == 0 && v.Force > 0.7f, $"the view scrolled {s_view.ScrollOffset.Y:0} px while the pad went to {v.Bearing:0}° at {v.Force:0.00}: neither claims the gesture");
+                return new(s_view.ScrollOffset.Y == 0 && v.Force > 0.7f, $"the view scrolled {s_view.ScrollOffset.Y:0} px while the pad went to {v.Bearing:0}° at {v.Force:0.00}");
             });
         });
 
-        Runner.Add("gesture.long-press", Outcome.Fails, "A long press, or any gesture with a threshold and cancellation, is a public building block", () =>
+        Runner.Add("gesture.long-press", Outcome.Holds, "A long press, or any gesture with a threshold and cancellation, is a public building block", () =>
         {
-            var names = new[] { typeof(Node).Assembly, typeof(Slider).Assembly }.SelectMany(static a => a.GetExportedTypes()).SelectMany(static t => t.GetMembers().Select(m => t.Name + "." + m.Name))
-                .Where(static n => n.Contains("LongPress", StringComparison.Ordinal) || n.Contains("Gesture", StringComparison.Ordinal) || n.Contains("OnPan", StringComparison.Ordinal) || n.Contains("Capture", StringComparison.Ordinal)).Distinct().ToList();
-            return new(names.Count > 0, names.Count == 0 ? "no member names a long press, pan, gesture or capture; OnPinch and DragScroll are the only gestures" : string.Join(", ", names));
+            int holds = 0, clicks = 0, canceled = 0;
+            Node card = default;
+            return Kit.Window(() => s_view = Div().H(300).OverflowYScroll().DragScroll().Children(
+                card = Div().Size(100).FlexNone().OnLongPress(_ => ++holds > 0).OnClick(_ => clicks++).OnMouseUp(e => canceled += e.IsCanceled ? 1 : 0), Div().H(900).FlexNone()), w =>
+            {
+                var c = card.ToWindow(new Point(50, 50));
+                void Press(Point to, int ms)
+                {
+                    w.Window.Dispatch(new MouseDownEvent(c, MouseButton.Left, Modifiers.None, 1, PointerKind.Touch));
+                    w.Window.Dispatch(new MouseMoveEvent(to, Modifiers.None, PointerKind.Touch));
+                    w.Advance(TimeSpan.FromMilliseconds(ms));
+                    w.Window.Dispatch(new MouseUpEvent(to, MouseButton.Left, Modifiers.None, PointerKind.Touch));
+                    w.Draw();
+                }
+
+                Press(c, 600);
+                var held = (holds, clicks, canceled);
+                Press(new Point(c.X, c.Y - 20), 600);
+                var scrolled = (holds, clicks, canceled);
+                Press(c, 100);
+                var tapped = (holds, clicks, canceled);
+                return new(held == (1, 0, 0) && scrolled == (1, 0, 1) && tapped == (1, 1, 1),
+                    $"held: {held}; scrolled instead: {scrolled}; tapped: {tapped} (long presses, clicks, presses canceled)");
+            });
         });
     }
 }

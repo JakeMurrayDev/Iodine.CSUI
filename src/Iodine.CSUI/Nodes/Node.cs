@@ -138,8 +138,9 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <param name="handler">The handler, given the release.</param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// It ends a press or a drag that began here (see <see cref="OnMouseMove"/>). Pressed nodes hear it innermost
-    /// first, before any click. Handlers add up, the one added last running first.
+    /// Every press ends with one, so it ends what <see cref="OnMouseDown"/> began. <see cref="MouseUpEvent.IsCanceled"/>
+    /// says the press became something else first, such as a scroll by touch. Pressed nodes hear it innermost first,
+    /// before any click. Handlers add up, the one added last running first.
     /// </remarks>
     public Node OnMouseUp(Action<MouseUpEvent> handler) { Store.SetMouseUp(this, handler); return this; }
 
@@ -166,6 +167,35 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </remarks>
     public Node OnPinch(Func<PinchEvent, bool> handler) { Store.SetPinch(this, handler); return this; }
 
+    /// <summary>Adds a handler that takes drags: a slider's, a splitter's, a card swiped away.</summary>
+    /// <param name="handler">The handler, given the pan. As the pan begins, it returns <see langword="true"/> to take the
+    /// drag, or <see langword="false"/> to leave it to the nodes around it; while none takes it, it is asked again with
+    /// each move. What it returns after that is not looked at.</param>
+    /// <param name="along">The way the node is dragged, or <see langword="null"/> for either way. A drag mostly the other
+    /// way goes to a node around it that wants it, so a page can scroll under a finger that began on a slider.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <para>A drag has one owner. Once the pointer has moved 4 pixels, the innermost node the press went through that is
+    /// dragged that way is asked first: one that pans, one that can be picked up (<c>Draggable</c>), or a view that
+    /// scrolls by dragging (<c>DragScroll</c>) and isn't already at that end. Where one node alone wants the drag and
+    /// nothing wants a click or a long press, its pan begins with the first move.</para>
+    /// <para>The owner hears every move until the button comes up, wherever the pointer goes, and then
+    /// <see cref="PanPhase.Ended"/>, or <see cref="PanPhase.Canceled"/>. The other nodes hear <see cref="OnMouseUp"/>,
+    /// canceled, and nothing is clicked. Handlers add up, the one added last asked first.</para>
+    /// </remarks>
+    public Node OnPan(Func<PanEvent, bool> handler, Orientation? along = null) { Store.SetPan(this, handler, along); return this; }
+
+    /// <summary>Adds a handler called when the primary button is held on the node for half a second, within 10 pixels of where it went down.</summary>
+    /// <param name="handler">The handler, given the long press. It returns <see langword="true"/> to take the press, or
+    /// <see langword="false"/> to leave it to the nodes around it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The innermost node whose handler takes it has the press: it can't become a drag or a click, and the other nodes
+    /// hear <see cref="OnMouseUp"/>, canceled. Nothing shows that a node can be held, and a keyboard can't hold it, so
+    /// offer what it does somewhere else too. Handlers add up, the one added last asked first.
+    /// </remarks>
+    public Node OnLongPress(Func<LongPressEvent, bool> handler) { Store.SetLongPress(this, handler); return this; }
+
     /// <summary>
     /// Adds a handler called when the pointer moves over the node, and wherever it moves while a press that began on
     /// the node is held.
@@ -173,8 +203,9 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <param name="handler">The handler, given the move.</param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// A press on the node captures the pointer until the button is released. Handlers add up, the one added last
-    /// running first.
+    /// A press on the node captures the pointer until the button is released, or until the drag becomes something
+    /// else's: a view around the node that scrolls by dragging takes it, and <see cref="OnMouseUp"/> says so. A node that
+    /// is dragged takes drags with <see cref="OnPan"/>. Handlers add up, the one added last running first.
     /// </remarks>
     public Node OnMouseMove(Action<MouseMoveEvent> handler)
     {

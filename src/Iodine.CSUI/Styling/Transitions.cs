@@ -295,6 +295,7 @@ internal sealed partial class UiStore
         }
 
         bool started = false;
+        var jumping = Preferences.Still ? Preferences.Moving : StyleProps.None;
         for (int i = 0; i < _transitionQueue.Count; i++)
         {
             int id = _transitionQueue[i];
@@ -321,7 +322,7 @@ internal sealed partial class UiStore
                 }
                 if (Same(prop, v, absent, s.Now, s.NowAbsent)) { Settle(ref s, v, absent); continue; }
                 var (duration, delay, easing) = t.SpecFor(prop);
-                if (!painted || instant || duration <= 0 || !Movable(prop, s.Now, s.NowAbsent, v, absent))
+                if (!painted || instant || (prop & jumping) != 0 || duration <= 0 || !Movable(prop, s.Now, s.NowAbsent, v, absent))
                 {
                     Settle(ref s, v, absent);
                     continue;

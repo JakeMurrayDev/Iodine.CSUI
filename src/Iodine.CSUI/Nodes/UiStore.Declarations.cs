@@ -236,7 +236,7 @@ internal sealed partial class UiStore
         }
     }
 
-    /// <summary>A bound padding, margin or gap has a new value.</summary>
+    /// <summary>A bound padding, margin, gap or text size has a new value.</summary>
     internal void SetSpacing(Node n, Declared properties, float v, ReadingEdges reading = ReadingEdges.None)
     {
         int id = Check(n);
@@ -253,6 +253,11 @@ internal sealed partial class UiStore
         st.Margin = Sides(st.Margin, Declared.MarginTop);
         st.RowGap = Put(st.RowGap, Declared.RowGap);
         st.ColumnGap = Put(st.ColumnGap, Declared.ColumnGap);
+        if ((properties & Declared.FontSize) != 0)
+        {
+            st.FontSize = v;
+        }
+
         Reshare(id);
 
         float Put(float was, Declared property) => (properties & property) != 0 ? v : was;
@@ -286,7 +291,8 @@ internal sealed partial class UiStore
         && ((p & Declared.PaddingBottom) == 0 || s.Padding.Bottom == v) && ((p & Declared.PaddingLeft) == 0 || s.Padding.Left == v)
         && ((p & Declared.MarginTop) == 0 || s.Margin.Top == v) && ((p & Declared.MarginRight) == 0 || s.Margin.Right == v)
         && ((p & Declared.MarginBottom) == 0 || s.Margin.Bottom == v) && ((p & Declared.MarginLeft) == 0 || s.Margin.Left == v)
-        && ((p & Declared.RowGap) == 0 || s.RowGap == v) && ((p & Declared.ColumnGap) == 0 || s.ColumnGap == v);
+        && ((p & Declared.RowGap) == 0 || s.RowGap == v) && ((p & Declared.ColumnGap) == 0 || s.ColumnGap == v)
+        && ((p & Declared.FontSize) == 0 || s.FontSize == v);
 
     /// <summary>Give back the entries above the last one in use (part of <see cref="TrimExcess"/>).</summary>
     void TrimDeclarations()

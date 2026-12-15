@@ -1375,6 +1375,7 @@ public sealed class Toasts
         node.AccessibilityHidden(() => t.Priority == ToastPriority.High && !_focused.Value);
         node.State(NodeStates.Open | NodeStates.Dragging | NodeStates.Instant,
             () => (Expanded ? NodeStates.Open : 0) | (t.Swiping ? NodeStates.Dragging | NodeStates.Instant : 0));
+        node.OnPan(_ => _swiped == t);
         node.OnKeyDown(k =>
         {
             if (k.Key != Key.Escape || k.Modifiers != Modifiers.None)

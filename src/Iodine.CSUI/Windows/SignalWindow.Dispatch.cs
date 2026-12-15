@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 
 namespace Iodine.CSUI;
 
@@ -27,15 +28,21 @@ public sealed partial class SignalWindow
         try { return DispatchEvent(e); }
         catch (Exception error)
         {
-            var from = _handlerNode;
-            _handlerNode = default;
-            if (!_store.RouteHandlerError(from, error))
+            if (!Routed(error))
             {
                 throw;
             }
 
             return true;
         }
+    }
+
+    /// <summary>Whether a boundary around the node whose handler threw took the error.</summary>
+    bool Routed(Exception error)
+    {
+        var from = _handlerNode;
+        _handlerNode = default;
+        return _store.RouteHandlerError(from, error);
     }
 
     /// <summary>The node whose handler runs now, for routing its error to a boundary.</summary>
@@ -182,25 +189,34 @@ public sealed partial class SignalWindow
             _store.WindowActive(this, f.Focused);
         }
         if (Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0) { _repaint = true; ResetBlink(); }
-        if (!f.Focused) { ClearPressed(); _spaceHeld = default; CancelDrag(); }
-        if (!f.Focused && _capture.IsAlive)
+        if (!f.Focused)
         {
-            ReleaseTextDrag(_capture.Id);
-            _capture = default;
-            UpdateCursor();
+            _spaceHeld = default;
+            AbandonPress(_mouse, Modifiers.None);
+            ClearPressed();
         }
+
         return false;
     }
 
     bool OnMouseMove(in MouseMoveEvent m)
     {
         _mouse = m.Position;
-        if (BarMouseMove(m) || DndMouseMove(m) || DragMouseMove(m))
+        if (BarMouseMove(m))
         {
             return true;
         }
 
-        UpdateHover(fireHandlers: true);
+        if (_contest is not { Owner.Kind: DragKind.Scroll or DragKind.Source })
+        {
+            UpdateHover(fireHandlers: true);
+        }
+
+        if (DragMoved(m))
+        {
+            return true;
+        }
+
         if (_capture.IsAlive)
         {
             int id = _capture.Id;
@@ -242,10 +258,18 @@ public sealed partial class SignalWindow
     {
         _mouse = d.Position;
         _focus.FromKeyboard = false;
+        AbandonPress(d.Position, d.Modifiers);
         if (BarMouseDown(d)) { bar = true; return true; }
         HitTest(d.Position, _path);
         _downPath.Clear();
-        _downPath.AddRange(_path);
+        foreach (var (id, gen) in _path)
+        {
+            if (_store.Tree.IsLive(id, gen) && !_store.IsDisabled(id))
+            {
+                _downPath.Add((id, gen));
+            }
+        }
+
         _downClicks = Math.Max(1, d.ClickCount);
         _downButton = d.Button;
         if (d.Button == MouseButton.Left)
@@ -302,8 +326,7 @@ public sealed partial class SignalWindow
                 if (MouseMoveHandler(n.Id) != null) { _capture = n; break; }
             }
         }
-        DragMouseDown(d);
-        DndMouseDown(d);
+        Contend(d);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
@@ -315,20 +338,56 @@ public sealed partial class SignalWindow
     bool OnMouseUp(in MouseUpEvent u)
     {
         _mouse = u.Position;
-        if (u.Button == _downButton)
+        Contender drag = default;
+        List<Exception>? errors = null;
+        bool pressed = u.Button == _downButton;
+        if (pressed)
         {
+            if (_contest is { } c)
+            {
+                drag = c.Owner;
+                c.Sample(Now, u.Position);
+                c.Clear();
+            }
+
             _downButton = NoButton;
-            Released(u);
+            Released(u, ref errors);
         }
+
+        bool took = true;
+        try { took = LetGo(u, drag, pressed); }
+        catch (Exception error) when (errors != null)
+        {
+            if (!Routed(error))
+            {
+                errors.Add(error);
+            }
+        }
+
+        Rethrow(errors);
+        return took;
+    }
+
+    /// <summary>What a button coming up does once the nodes it pressed have heard it: end a drag, or click.</summary>
+    bool LetGo(in MouseUpEvent u, in Contender drag, bool pressed)
+    {
         if (u.Button == MouseButton.Left)
         {
             ClearPressed();
         }
 
-        if (u.Button == MouseButton.Left && (BarMouseUp() || DndMouseUp(u) || DragMouseUp(u)))
+        if (drag.Kind != DragKind.None)
         {
             _capture = default;
             _downPath.Clear();
+            UpdateCursor();
+        }
+
+        if (u.Button == MouseButton.Left && (BarMouseUp() || DragReleased(drag, u)))
+        {
+            _capture = default;
+            _downPath.Clear();
+            UpdateCursor();
             return true;
         }
         if (u.Button == MouseButton.Left)
@@ -355,7 +414,7 @@ public sealed partial class SignalWindow
             }
 
             var click = _store.Clicks[n.Id];
-            if (click != null && _downClicks > 0 && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
+            if (click != null && pressed && u.Button == MouseButton.Left && _downClicks > 0 && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
             {
                 _handlerNode = n;
                 click(new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks, u.Pointer) { LocalPosition = LocalAt(n.Id, u.Position) });
@@ -369,12 +428,54 @@ public sealed partial class SignalWindow
     /// The button that pressed comes up: the nodes the press went through hear it, innermost first, wherever the
     /// pointer is now. One disabled since still hears it, so a drag it began can end.
     /// </summary>
-    void Released(in MouseUpEvent u)
+    void Released(in MouseUpEvent u, ref List<Exception>? errors)
     {
         for (int i = _downPath.Count - 1; i >= 0; i--)
         {
-            var n = At(_downPath, i);
-            if (n.IsAlive && _store.MouseUpHandler(n.Id) is { } up) { _handlerNode = n; up(u with { LocalPosition = LocalAt(n.Id, u.Position) }); }
+            if (i < _downPath.Count)
+            {
+                PressEnded(At(_downPath, i), u, ref errors);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tell a node that a press on it ended. An error is kept from the nodes still to be told: it goes to the boundary
+    /// around the node, or with <paramref name="errors"/> to <see cref="Rethrow"/>. Nothing is clicked after one.
+    /// </summary>
+    void PressEnded(Node n, in MouseUpEvent u, ref List<Exception>? errors)
+    {
+        if (!n.IsAlive || _store.MouseUpHandler(n.Id) is not { } up)
+        {
+            return;
+        }
+
+        _handlerNode = n;
+        try { up(u with { LocalPosition = LocalAt(n.Id, u.Position) }); }
+        catch (Exception error)
+        {
+            _downClicks = 0;
+            if (!Routed(error))
+            {
+                (errors ??= new()).Add(error);
+            }
+        }
+    }
+
+    void Rethrow(List<Exception>? errors)
+    {
+        if (errors != null)
+        {
+            _handlerNode = default;
+        }
+
+        if (errors is [var only])
+        {
+            ExceptionDispatchInfo.Throw(only);
+        }
+        else if (errors != null)
+        {
+            throw new AggregateException("Iodine: more than one handler threw as a press ended.", errors);
         }
     }
 

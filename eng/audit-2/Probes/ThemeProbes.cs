@@ -353,20 +353,34 @@ public static class ThemeProbes
             return new Finding(presses == 1 && large.Width > small.Width && found == button, $"{small.Width:0}×{small.Height:0} became {large.Width:0}×{large.Height:0}; a press at its new right edge, outside the old box={large.X + large.Width - 4 > small.X + small.Width}, pressed it {presses}×; still the button named Dock={found == button}");
         }));
 
-        Runner.Add("motion.reduced", Outcome.Fails, "The framework reports the person's reduced-motion, contrast, transparency or text-size preference", () =>
+        Runner.Add("motion.reduced", Outcome.Holds, "The framework reports the person's reduced-motion, contrast and transparency preferences, beside a text scale the app sets, and its own motion obeys the first", () => TestWindow.Run(() =>
         {
-            string[] words = ["Motion", "Contrast", "Transparency", "TextScale", "FontScale"];
-            var types = new[] { typeof(Node).Assembly, typeof(Rgba).Assembly }.SelectMany(static a => a.GetExportedTypes());
-            var found = types.SelectMany(static t => t.GetMembers().Select(m => t.Name + "." + m.Name)).Where(m => words.Any(v => m.Contains(v, StringComparison.OrdinalIgnoreCase))).Distinct().ToList();
-            return new(found.Count > 0, found.Count == 0 ? "no public member names any of them" : string.Join(", ", found));
-        });
+            Node box = default, view = default, text = default;
+            using var w = new TestWindow(() => Div().SizeFull().FlexCol().Children(
+                box = Div().Size(50).FlexNone().Bg(Rgba.Black).Transition(StyleProps.All, 200),
+                text = Text("Larger").TextSize(() => (Preferences.IncreaseContrast ? 12 : 10) * Preferences.TextScale * (Preferences.ReduceTransparency ? 2 : 1)),
+                view = Div().Flex1().MinH(0).OverflowYScroll().Child(Div().H(3000).FlexNone())), new Size(400, 300));
+            w.Advance(TimeSpan.FromSeconds(1));
+            (Preferences.ReduceMotion, Preferences.IncreaseContrast, Preferences.ReduceTransparency, Preferences.TextScale) = (true, true, true, 1.5f);
+            box.W(150);
+            w.Hover(view).Window.Dispatch(new ScrollWheelEvent(new Point(200, 200), new Point(0, -1), Precise: false));
+            w.Advance(TimeSpan.FromMilliseconds(16)).Advance(TimeSpan.FromMilliseconds(16));
+            bool jumps = !box.IsTransitioning();
+            float at = view.ScrollOffset.Y;
+            w.Advance(TimeSpan.FromSeconds(1));
+            bool lands = at > 0 && at == view.ScrollOffset.Y;
+            box.Bg(Rgba.White);
+            w.Draw();
+            bool fades = box.IsTransitioning();
+            return new Finding(jumps && lands && fades && text.Style.FontSize == 36, $"a width jumps={jumps}, a wheel notch lands by the second frame={lands}, a colour still fades={fades}; text bound to the other three is {text.Style.FontSize} px, not 10");
+        }));
 
         Runner.Add("motion.reduced.composed", Outcome.Holds, "A consumer can zero its own transitions through a token", () => TestWindow.Run(() =>
         {
             Node button = default;
             using var w = new TestWindow(() => HarborUI.Provide(static () => s_still, () => Div().P(20).Child(button = Recipes.Button("Dock", static () => { }, Tone.Brand))), new Size(400, 300));
             w.Hover(button);
-            return new Finding(!button.IsTransitioning() && Kit.Near(button.Style.Background, s_still.BrandDeep), $"hover lands at once={!button.IsTransitioning()}; the framework's own scroll glide, springs and drawers are out of reach");
+            return new Finding(!button.IsTransitioning() && Kit.Near(button.Style.Background, s_still.BrandDeep), $"hover lands at once={!button.IsTransitioning()}");
         }));
     }
 

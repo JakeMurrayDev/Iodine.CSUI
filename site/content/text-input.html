@@ -218,7 +218,7 @@
 
 <p>The keymap is one per window, set by the app. A file can only name actions registered in code.</p>
 
-<h2>Drag and drop</h2>
+<h2 id="drag-and-drop">Drag and drop</h2>
 
 <p>A node made <code>Draggable</code> hands over a payload, any value, when pressed and moved 4 pixels. A node with <code>OnDrop</code> for that payload's type takes it when it is let go there. The payload is typed, so a column for cards ignores anything else dragged over it.</p>
 
@@ -229,7 +229,7 @@
   <li>The preview, if given, is a node built for the drag and drawn under the pointer at 85% opacity, above everything. It is freed when the drag ends.</li>
   <li>The drop target is the innermost node under the pointer that takes the payload's type and accepts it. It is in the <code>DragOver</code> state meanwhile, so it can light up.</li>
   <li><kbd>Esc</kbd>, or the window losing focus, cancels the drag.</li>
-  <li>A press that starts a drag is not a click, and does not scroll the list it began in.</li>
+  <li>A press that starts a drag is not a click, and does not scroll the list it began in. In a list that scrolls by dragging, a finger picks a node up by holding it for half a second.</li>
 </ul>
 
 <p>Files and text dragged from other apps arrive as <code>DroppedFile</code> and <code>DroppedText</code>, through the same <code>OnDrop</code>:</p>

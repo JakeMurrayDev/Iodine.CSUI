@@ -430,6 +430,11 @@ public readonly record struct MouseUpEvent(Point Position, MouseButton Button, M
     /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
     public Point LocalPosition { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether the press ended without the button coming up on it.</summary>
+    /// <value><see langword="true"/> if the press became something else: a view scrolled, another node panned or took a long press, something was picked up, another button went down, or the window lost focus; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
+    /// <remarks>End what the press began, and do none of what letting go would do.</remarks>
+    public bool IsCanceled { get; init; }
 }
 
 /// <summary>Represents the wheel or the trackpad scrolling.</summary>
@@ -556,6 +561,52 @@ public readonly record struct DropHoverEvent(Point Position, bool Ended = false)
 /// <param name="ClickCount">1 for a single click, 2 for the second click of a double click, and so on.</param>
 /// <param name="Pointer">What pressed: the mouse, a finger, a pen, or <see cref="PointerKind.Keyboard"/> for a key or an assistive technology.</param>
 public readonly record struct ClickEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1, PointerKind Pointer = PointerKind.Mouse)
+{
+    /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
+    /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
+    public Point LocalPosition { get; init; }
+}
+
+/// <summary>Represents a drag a node has taken, from where it takes it until the button comes up.</summary>
+/// <param name="Position">The pointer's position, in logical pixels.</param>
+/// <param name="Phase">Where in the pan the event comes.</param>
+/// <param name="Modifiers">The modifier keys held.</param>
+/// <param name="Pointer">What drags: the mouse, a finger or a pen.</param>
+public readonly record struct PanEvent(Point Position, PanPhase Phase, Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse)
+{
+    /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
+    /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
+    public Point LocalPosition { get; init; }
+
+    /// <summary>Gets or initializes how far the pointer has moved since the press.</summary>
+    /// <value>The distance, in the node's own logical pixels: a node shown at half size moves twice as far to stay under the pointer. It stays the pointer's even when the node moves with it. The default is <see cref="Point.Zero"/>.</value>
+    public Point Moved { get; init; }
+
+    /// <summary>Gets or initializes how fast the pointer is moving.</summary>
+    /// <value>The speed over the last 80 ms, in the node's own logical pixels a second. The default is <see cref="Point.Zero"/>, as it is for a pointer that rested before it let go.</value>
+    public Point Velocity { get; init; }
+}
+
+/// <summary>Specifies where in a pan an event comes.</summary>
+public enum PanPhase : byte
+{
+    /// <summary>Specifies the pointer having moved far enough to drag.</summary>
+    Began,
+
+    /// <summary>Specifies the pointer moving.</summary>
+    Changed,
+
+    /// <summary>Specifies the button coming up.</summary>
+    Ended,
+
+    /// <summary>Specifies the pan ending without the button coming up: the window lost focus, another button went down, or the node was disabled.</summary>
+    Canceled,
+}
+
+/// <summary>Represents the button held down on a node for half a second without moving.</summary>
+/// <param name="Position">The pointer's position, in logical pixels.</param>
+/// <param name="Pointer">What presses: the mouse, a finger or a pen.</param>
+public readonly record struct LongPressEvent(Point Position, PointerKind Pointer = PointerKind.Mouse)
 {
     /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>

@@ -22,6 +22,9 @@ Iodine.CSUI.Testing.PictureDifference.Where.get -> Iodine.CSUI.Bounds
 Iodine.CSUI.Testing.PictureDifference.Where.init -> void
 Iodine.CSUI.Testing.TestWindow.CheckContrast(double minimum = 4.5) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Picture() -> Iodine.CSUI.Testing.Picture!
+Iodine.CSUI.Testing.TestWindow.PointerKind.get -> Iodine.CSUI.PointerKind
+Iodine.CSUI.Testing.TestWindow.PointerKind.set -> void
+Iodine.CSUI.Testing.TestWindow.Resize(Iodine.CSUI.Size size) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.TextContrasts() -> System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Testing.TextContrast>!
 Iodine.CSUI.Testing.TextContrast
 Iodine.CSUI.Testing.TextContrast.Background.get -> Iodine.CSUI.Rgba

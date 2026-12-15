@@ -2,6 +2,19 @@
 
 ## Framework
 
+**Against the branch below, for one drag with one owner** (a press notes what could take a drag, the innermost that goes the pointer's way has it, and the rest hear that their press ended): `bench run`, `bench services` and `bench components` were run four times a side under JIT, the two sides alternating. Every row of `run` allocates what the base does. In `services`, mounting and closing allocate 192 B less.
+- **Time needed a control.** In that set every row of `run` read slower, by 3% to 35%. So `run` was repeated nine times with a third side, a copy of the base. The base differs from its own copy by up to 33%, and this branch's medians are within 0.4% of the two together or faster in every row.
+- **The runs found one cost, in drags.** Each move worked out the node's place in the window three times, each a walk to the root: for where the pointer is, how far it went and how fast. One walk now answers all three. In a harness of eight rows that lay apart or share their code, run eight times a side, medians of each run's fastest batch:
+
+| | Base | Its copy | Three walks | One walk |
+|---|---:|---:|---:|---:|
+| a toast swiped 30 px, ten moves | 4.14 µs | 4.15 | 5.50 | 4.80 |
+| a drawer swiped 80 px, ten moves | 10.1 µs | 9.9 | 12.5 | 10.6 |
+| a slider's thumb dragged, one move | 1.52 µs | 1.34 | 1.38 | 1.52 |
+
+- **What is left** is about 0.05 µs a move, for a drag that has an owner to tell. Typing a character, the arrow to the next tab, hovering a row, hovering a button that grows, and switching 1,000 rows between light and dark don't differ from the base by more than its copy does.
+- Other work held the machine at load averages of 15 to 48. AOT wasn't run.
+
 **Against the branch below, for virtual grids** (a virtual list counts in lines and honours its gap, watched places are told again after a list moves its own offset, and a node can ask for focus before it is shown): `bench run`, `bench services` and `bench layout` were run five times a side under JIT, the two sides alternating. Every row overlaps. Every row allocates what the base does but one: mounting a virtual list allocates 32 B more, for its columns, gap and kept place. Memory held with 1,000 and 10,000 rows mounted is the same. Other work held the machine at load averages of 19 to 40, and timings within a side differ by up to three times, so these runs can rule out a change in allocation but only a large one in time. AOT wasn't run.
 
 **Against the branch below, for lists that keep their place, baselines and fields that fill their column** (a virtual list moves its offset with the items above what shows, a row can line its items up on their first line of text, and a text field's width gives way to its container's): `bench run`, `bench services` and `bench layout` were run five times a side under JIT, the two sides alternating, and `run` six times more.

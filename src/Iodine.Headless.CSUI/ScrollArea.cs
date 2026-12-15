@@ -248,7 +248,7 @@ public sealed class ScrollArea
 
         node.State(NodeStates.Scrolling, () => down ? IsScrollingY : IsScrollingX);
         node.OnMouseDown(e => TrackPress(e, down));
-        node.OnMouseMove(m => DragTo(m.Position));
+        node.OnPan(e => DragTo(e.Position));
         node.OnMouseUp(_ => EndDrag());
         node.OnWheel(e => Wheel(e, down));
         return node;
@@ -417,12 +417,12 @@ public sealed class ScrollArea
         _dragging.Set(down ? (byte)2 : (byte)1);
     }
 
-    void DragTo(Point at)
+    bool DragTo(Point at)
     {
         byte axis = _dragging.Peek();
         if (axis == 0 || !_viewport.IsAlive)
         {
-            return;
+            return false;
         }
 
         bool down = axis == 2;
@@ -430,7 +430,7 @@ public sealed class ScrollArea
         float maxOffset = MaxThumbOffset(down);
         if (maxOffset <= 0 || !track.IsAlive)
         {
-            return;
+            return true;
         }
 
         var range = _viewport.Peek().Range;
@@ -438,6 +438,7 @@ public sealed class ScrollArea
         at = track.ToLocal(at);
         float delta = down ? at.Y - from.Y : at.X - from.X;
         ScrollTo(down, (down ? _dragScroll.Y : _dragScroll.X) + delta / maxOffset * (down ? range.Height : range.Width));
+        return true;
     }
 
     void EndDrag()

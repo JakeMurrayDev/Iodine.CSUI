@@ -30,6 +30,20 @@ public class InputHooksTests
     });
 
     [Fact]
+    public void Only_the_primary_button_clicks() => TestWindow.Run(() =>
+    {
+        int clicks = 0, ups = 0;
+        Node button = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(button = Div().W(50).H(50).OnMouseUp(_ => ups++).OnClick(_ => clicks++)));
+        w.Click(button, MouseButton.Right).Click(button, MouseButton.Middle);
+        (clicks, ups).Should().Be((0, 2));
+        w.Click(button);
+        clicks.Should().Be(1);
+        w.Press(button).Press(button, MouseButton.Right).Release(MouseButton.Left).Release(MouseButton.Right);
+        clicks.Should().Be(1, "the second button ended the first one's press");
+    });
+
+    [Fact]
     public void A_press_that_became_disabled_still_hears_its_release() => TestWindow.Run(() =>
     {
         var off = Signal(false);

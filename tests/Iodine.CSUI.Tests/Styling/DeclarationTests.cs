@@ -84,6 +84,8 @@ public class DeclarationTests
         new("Gap", static (n, on) => n.Gap(() => on() ? 30 : 60), static (n, on) => n.Gap(on ? 30 : 60), static n => (n.Style.RowGap, n.Style.ColumnGap)),
         new("GapX", static (n, on) => n.GapX(() => on() ? 30 : 60), static (n, on) => n.GapX(on ? 30 : 60), static n => (n.Style.RowGap, n.Style.ColumnGap)),
         new("GapY", static (n, on) => n.GapY(() => on() ? 30 : 60), static (n, on) => n.GapY(on ? 30 : 60), static n => (n.Style.RowGap, n.Style.ColumnGap)),
+        new("TextSize", static (n, on) => n.TextSize(() => on() ? 30 : 60), static (n, on) => n.TextSize(on ? 30 : 60), static n => n.Style.FontSize),
+        new("TextSize, then a named size", static (n, on) => n.TextSize(() => on() ? 22 : 60), static (n, _) => n.TextXl(), static n => n.Style.FontSize),
         new("ActiveDescendant", static (n, on) => n.ActiveDescendant(() => ChildOf(n, on() ? 0 : 1)), null,
             static n => n.Store.ActiveDescendantOf(n.Id) == ChildOf(n, 0), static () => Div().Focusable().Children(Div().Role(Role.Option), Div().Role(Role.Option))),
         new("Expanded, then Expandable", static (n, on) => n.Expandable(() => on()), static (n, on) => n.Expanded(() => on), static n => (n.Store.AccessOf(n.Id)!.Expanded, n.Store.StatesNow(n.Id))),

@@ -27,7 +27,7 @@ Priorities match the [roadmap](README.md#roadmap). "–" means nothing to do.
 | Context inside a state style | Awkward | Go through `s.Theme` | `tokens.context-in-state` | Silently reads the default | High | styling | P1 |
 | Spacing, type, motion, density, breakpoint tokens | Composable | App tokens | [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | Framework `Theme` has colour, radius and focus ring only | High | app | – |
 | Runtime switch leaves others untouched | Complete | | `theme.trace` | Bindings: yes. State-holding nodes elsewhere recompute, 0 B | High | styling | P3 |
-| High contrast | Composable | Another token set | `tokens.by-theme` | The app can't learn that the person asked for it | High | platform | P1 |
+| High contrast | Composable | Another token set, chosen by `Preferences.IncreaseContrast` | `tokens.by-theme`, `motion.reduced` | The setting is read since the audit, on macOS; no built-in high-contrast theme | High | platform | P3 |
 | Named parts, style isolation | Complete | Parts are nodes the app makes | [component decisions](../../decisions/components.md) | | Medium | headless | – |
 | Readable default text | Complete | | `theme.default-text` | Built since the audit | High | text | – |
 | One behaviour, several looks | Complete | Headless classes take your nodes | Desk and Deck, plus the Mac skin | Fields start at a fixed 240 or 320 px | High | headless | P1 |
@@ -52,9 +52,9 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Container adaptation by swapping | Complete | `Show` | `workspace.adapt.freed-focus` | Focus moves on since the audit | High | windows | – |
 | Cycles | Awkward | Stops after 3 passes | `workspace.adapt.oscillates` | Ends inconsistent, silently | High | layout | P2 |
 | Transformed coordinates | Complete | `LocalPosition`, `ToLocal`, `ToWindow` | `slider.scaled`, `pad.scaled`, `booking.popup.scaled` | Built since the audit; bounds sent to assistive technology don't follow yet | High | input | – |
-| Text size, insets, orientation, pointer precision | Missing | | `motion.reduced`, [hosts](hosts.md) | No public member | High | platform | P1 |
+| Insets, orientation, pointer precision | Missing | | [hosts](hosts.md) | No public member | High | platform | P1 |
 | Nested scrolling | Complete | | `scroll.nested` | | High | scrolling | – |
-| Gesture ownership | Missing | | `pad.touch-scroll` | Both the view and the pad move | High | input | P1 |
+| Gesture ownership | Complete | `OnPan` | `pad.touch-scroll`, `DragTests` | Built since the audit: one node has a drag. Both the view and the pad moved | High | input | – |
 | Scroll anchoring | Partial | `VirtualList` | `scroll.anchor.list`, `.virtual` | Built for virtual lists since the audit; a plain scrolled list jumps by what arrives above. [Browsers hold it by default](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_anchoring/Overview) | High | scrolling | P1 |
 | Virtual lists, variable heights, scroll to index | Complete | `VirtualList`, `IListLayout` | `people.keys.list`, `VirtualListTests`, `VirtualListPropertyTests` | Except the theme | High | collections | – |
 | Virtual grid | Complete | `VirtualList` with `GridColsFill` or other columns | `people.grid.virtual`, `VirtualGridTests` | Built since the audit: 306 nodes for 5,000 cards, from 35,009. A card takes one cell | High | collections | – |
@@ -81,12 +81,12 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Letter spacing, underline, OpenType features, mixed runs in static text | Missing | `RichTextArea` for underline and runs | `type.details` | A link in a sentence is three nodes that can't wrap together | High | text | P2 |
 | Wrapping, truncation, line clamp, selection | Complete | `Truncate`, `LineClamp` | `TextTests` | | Medium | text | – |
 | Bidirectional text, mixed scripts | Complete | | `UnicodeConformanceTests`, `TextTests` | A long right-to-left word overflows (limits) | Medium | text | – |
-| Enlarged system text | Missing | Multiply the app's own tokens | `motion.reduced` | The system's setting isn't exposed | High | platform | P1 |
+| Enlarged system text | Composable | `TextSize(() => 14 * Preferences.TextScale)` | `motion.reduced` | The signal is there since the audit; macOS has no such setting for every app, and Windows and Linux aren't read yet | High | platform | P3 |
 | Transitions, interruption, reversal | Complete | `Transition` | `motion.interrupt`, `motion.token-change`, `TransitionTests` | | High | styling | – |
 | Springs, per-frame values | Complete | `Spring`, `Animated`, `EveryFrame` | `TimingTests` | | Medium | reactivity | – |
 | Keyframes | Composable | `Tween` or `Animated` steps | API | No keyframe list; no second use seen | Low | reactivity | defer |
 | Enter, exit, measured height | Complete | `Presence`, `MeasureContent` | `HeadlessDisclosureTests` | | Medium | headless | – |
-| Reduced motion | Partial | App tokens | `motion.reduced.composed` | Framework glides, springs and drawers ignore it | High | platform | P1 |
+| Reduced motion | Complete | `Preferences.ReduceMotion` | `motion.reduced`, `PreferencesTests` | Built since the audit: the framework's transitions and glides obey it. Read on macOS only for now | High | platform | – |
 
 ## Behaviour, accessibility and composition
 
@@ -98,7 +98,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Selection shared by views | Complete | `Selection`, `ListCollection` | `people.selection.shared` | | High | collections | – |
 | Several behaviours on one node | Complete | Handlers add up | `pad.*`, [component decisions](../../decisions/components.md) | | High | headless | – |
 | Controlled, uncontrolled, refusable changes | Complete | A signal and `OnChange` | `HeadlessControlsTests` | | Medium | headless | – |
-| Long press, pan with a threshold, cancellation | Missing | `OnPinch`, `DragScroll` only | `gesture.long-press` | [React Aria cancels a press on scroll](https://react-aria.adobe.com/usePress) | High | input | P1 |
+| Long press, pan with a threshold, cancellation | Complete | `OnPan`, `OnLongPress`, `MouseUpEvent.IsCanceled` | `gesture.long-press`, `DragTests` | [React Aria cancels a press on scroll](https://react-aria.adobe.com/usePress) | High | input | P1 |
 | Relations across ancestors, siblings, groups | Composable | A signal read by both | `booking.focus-within` | | High | app | – |
 | Forms, validation, first bad field | Complete | `Form`, `FormField` | `booking.invalid`, `FormTests` | | High | forms | – |
 | Error summary, field groups | Missing | | `booking.field.error-summary` | Limits | High | forms | P2 |

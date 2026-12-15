@@ -5,8 +5,11 @@ Iodine.CSUI.IListLayout.Columns.get -> int
 Iodine.CSUI.LateStart
 Iodine.CSUI.LateStart.Ensure() -> void
 Iodine.CSUI.LateStart.LateStart(System.Action! start) -> void
+Iodine.CSUI.Node.OnLongPress(System.Func<Iodine.CSUI.LongPressEvent, bool>! handler) -> Iodine.CSUI.Node
+Iodine.CSUI.Node.OnPan(System.Func<Iodine.CSUI.PanEvent, bool>! handler, Iodine.CSUI.Orientation? along = null) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.ToLocal(Iodine.CSUI.Point window) -> Iodine.CSUI.Point
 Iodine.CSUI.Node.ToWindow(Iodine.CSUI.Point local) -> Iodine.CSUI.Point
+Iodine.CSUI.Preferences
 Iodine.CSUI.ScrollState.Deconstruct(out Iodine.CSUI.Point Offset, out Iodine.CSUI.Size Content, out Iodine.CSUI.Size View, out bool ByUser, out bool RightToLeft) -> void
 Iodine.CSUI.ScrollState.RightToLeft.get -> bool
 Iodine.CSUI.ScrollState.RightToLeft.init -> void
@@ -40,4 +43,14 @@ static Iodine.CSUI.NodeExtensions.Pt<T>(this T node, System.Func<float>! padding
 static Iodine.CSUI.NodeExtensions.Px<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Py<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Size<T>(this T node, System.Func<Iodine.CSUI.Length>! size) -> T
+static Iodine.CSUI.NodeExtensions.TextSize<T>(this T node, System.Func<float>! px) -> T
 static Iodine.CSUI.NodeExtensions.W<T>(this T node, System.Func<Iodine.CSUI.Length>! width) -> T
+static Iodine.CSUI.Preferences.FollowSystem() -> void
+static Iodine.CSUI.Preferences.IncreaseContrast.get -> bool
+static Iodine.CSUI.Preferences.IncreaseContrast.set -> void
+static Iodine.CSUI.Preferences.ReduceMotion.get -> bool
+static Iodine.CSUI.Preferences.ReduceMotion.set -> void
+static Iodine.CSUI.Preferences.ReduceTransparency.get -> bool
+static Iodine.CSUI.Preferences.ReduceTransparency.set -> void
+static Iodine.CSUI.Preferences.TextScale.get -> float
+static Iodine.CSUI.Preferences.TextScale.set -> void

@@ -70,6 +70,22 @@ public class HeadlessSelectTests
             a.After = Div().W(60).H(30).Focusable().Label("After")));
     }
 
+    [Fact]
+    public void Dragging_from_the_trigger_into_the_list_chooses_on_a_page_that_scrolls_by_dragging() => TestWindow.Run(() =>
+    {
+        var select = new Select<string>(Options()) { AlignItemWithTrigger = false };
+        Node page = default, trigger = default;
+        var options = new Dictionary<string, Node>();
+        using var w = new TestWindow(() => page = Div().SizeFull().FlexCol().ItemsStart().OverflowYScroll().DragScroll().Children(
+            select.Trigger(trigger = Div().W(160).H(30).FlexNone().Child(select.ValueText(Div()))),
+            select.Popover(() => Div().W(180).Child(select.List(Div().FlexCol().Children([.. Fruits.Select(f => options[f] = select.Item(Div().H(24).Child(Text(f)), f))])))),
+            Div().H(3000).FlexNone()));
+        w.Press(trigger);
+        select.Open.Should().BeTrue();
+        w.Hover(options["Cherry"]).Advance(TimeSpan.FromMilliseconds(500)).Release();
+        (Value(select), page.ScrollOffset.Y).Should().Be(("Cherry", 0));
+    });
+
     static float CenterY(Node n) => n.WindowPosition.Y + n.BoundsIn().Height / 2;
 
     [Fact]

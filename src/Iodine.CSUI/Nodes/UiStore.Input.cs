@@ -53,6 +53,31 @@ internal sealed partial class UiStore
     internal Func<PinchEvent, bool>? PinchHandler(int id) =>
         _pinch is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
 
+    /// <summary>A node's pan handlers, the one added last first. Each has its own direction, so each is asked on its own.</summary>
+    internal sealed record PanHandler(Func<PanEvent, bool> Handler, Orientation? Along, PanHandler? Earlier);
+
+    internal void SetPan(Node n, Func<PanEvent, bool> handler, Orientation? along)
+    {
+        int id = Check(n);
+        var table = _pan ??= new();
+        table[id] = new(handler, along, table.GetValueOrDefault(id));
+        GainHandler(id, UiFlags.Input);
+    }
+
+    internal PanHandler? PanHandlerOf(int id) =>
+        _pan is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 ? table.GetValueOrDefault(id) : null;
+
+    internal void SetLongPress(Node n, Func<LongPressEvent, bool> handler)
+    {
+        int id = Check(n);
+        var table = _longPress ??= new();
+        table[id] = table.TryGetValue(id, out var earlier) ? Node.Before(handler, earlier) : handler;
+        GainHandler(id, UiFlags.Input);
+    }
+
+    internal Func<LongPressEvent, bool>? LongPressHandler(int id) =>
+        _longPress is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 ? table.GetValueOrDefault(id) : null;
+
     internal void SetHover(Node n, Action<bool> handler)
     {
         int id = Check(n);

@@ -20,6 +20,10 @@
 
 **Frames.** A window moves every running animation at the start of `Draw`, in one batch, then draws if anything changed. While any still moves, it asks the host for another frame; once all stop, it goes back to drawing only on change, and the loop sleeps. A colour animation reaches the screen through the restyle path: each frame rewrites the quads whose colour moved, with nothing walked, laid out or sorted. The form example's button eases to its hover colour this way.
 
+**Less motion.** Where the person asks for less motion, `Preferences.ReduceMotion` is true, and the framework's own motion obeys it: a transition of a transform, a size, a spacing or a border's width jumps to its value, while colours, opacity, corners and shadows still fade, and a scroll that would glide (a wheel notch, a key, a press on a scrollbar's track, `ScrollIntoView(animate: true)`) lands on the next frame. The Mac skin's sweeping progress bar fades in and out in place. See [What the person asks for](services.md#framework-services-context-error-and-loading-boundaries-state-styles-transitions-focus-rings-actions-drag-and-drop-themes).
+- **What stays.** A view follows a finger and coasts after it, and a trackpad's elastic end springs back: the person's own hand moves them. A spinner turns, since it says that work goes on.
+- **What is the app's.** `Animated<T>`, `Tween`, `Spring` and `EveryFrame` go on as before. The framework can't know whether a value is a moving panel or a meter, so the app reads the setting where it starts the motion.
+
 **Resources.** `UI.Resource(() => source, (source, ct) => fetchAsync(…))` loads data asynchronously as signals: `Value`, `Latest`, `Loading`, `Error` and `State` (`Unresolved`, `Pending`, `Ready`, `Refreshing`, `Errored`).
 - **Reloading.** It loads when made and again whenever the source changes. A `null` source waits.
 - **Overtaken loads.** A newer load cancels the one under way through its token, and a load that was overtaken never lands, even if it finishes. A load whose own task is cancelled, by a timeout of its own say, is an error (a `TaskCanceledException`), not a load with no value.

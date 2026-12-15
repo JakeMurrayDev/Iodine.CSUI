@@ -25,14 +25,12 @@ public sealed class WindPad
             .OnAccessAction(AccessAction.Increment, _ => Turn(5))
             .OnAccessAction(AccessAction.Decrement, _ => Turn(-5))
             .OnMouseDown(e => Aim(e.LocalPosition))
-            .OnMouseMove(e =>
+            .OnPan(e =>
             {
-                if (Pad.States().HasFlag(NodeStates.Active))
-                {
-                    Aim(e.LocalPosition);
-                }
+                Aim(e.LocalPosition);
+                return true;
             })
-            .OnMouseUp(_ => Commits++)
+            .OnMouseUp(e => Commits += e.IsCanceled ? 0 : 1)
             .OnKeyDown(Key)
             .Active(static s => s.Cursor(CursorStyle.Grabbing))
             .Children(

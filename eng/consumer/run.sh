@@ -3,7 +3,9 @@
 # eng/consumer/run.sh <feed folder> <rid> [extra source]
 #
 # The app is copied out of the repository so none of its build files apply, restores Iodine.CSUI from the feed
-# (and its dependencies from nuget.org, or the extra source), publishes with Native AOT for the RID, and runs.
+# (and its dependencies from nuget.org, or the extra source), publishes with Native AOT for the RID, and runs. Then the
+# Bridge sample, whose design system is its own, is built the same way.
+# NuGet gets a folder of its own for packages: the user's keeps an earlier build of the same version and would win.
 # On Windows (Git Bash) the feed's path is written as Windows spells it, since NuGet reads it from the config.
 set -euo pipefail
 feed="$(cd "${1:?usage: run.sh <feed> <rid> [extra source]}" && { pwd -W 2>/dev/null || pwd; })"
@@ -14,6 +16,7 @@ version="$(ls "$feed" | sed -nE 's/^Iodine\.CSUI\.([0-9].*)\.nupkg$/\1/p' | head
 test -n "$version" || { echo "no Iodine.CSUI package in $feed"; exit 1; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+export NUGET_PACKAGES="$work/packages"
 sed "s/@VERSION@/$version/" "$here/Consumer.csproj.in" > "$work/Consumer.csproj"
 cp "$here/Program.cs" "$work/"
 cat > "$work/NuGet.config" <<XML
@@ -42,3 +45,7 @@ ls -la "$work/out"
 app="$work/out/Consumer"
 [ -f "$app" ] || app="$work/out/Consumer.exe"
 "$app"
+mkdir "$work/bridge"
+cp "$here"/../../samples/Iodine.CSUI.Bridge/*.cs "$work/bridge/"
+sed -e "s/@VERSION@/$version/" -e 's/Iodine\.CSUI\.Testing/Iodine.Headless.CSUI/' "$here/Consumer.csproj.in" > "$work/bridge/Bridge.csproj"
+dotnet build "$work/bridge/Bridge.csproj" -c Release -warnaserror

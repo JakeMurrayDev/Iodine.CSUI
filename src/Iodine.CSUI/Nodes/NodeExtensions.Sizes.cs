@@ -268,4 +268,16 @@ public static partial class NodeExtensions
         node.Node.Declare(Declared.RowGap, gap, static (n, v) => n.Store.SetSpacing(n, Declared.RowGap, v));
         return node;
     }
+
+    /// <summary>Binds the font size of text in the node to <paramref name="px"/>.</summary>
+    /// <remarks>Text inside the node inherits it unless it sets its own.</remarks>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="px">Computes the font size in logical pixels; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T TextSize<T>(this T node, Func<float> px) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.FontSize, px, static (n, v) => n.Store.SetSpacing(n, Declared.FontSize, v));
+        return node;
+    }
 }

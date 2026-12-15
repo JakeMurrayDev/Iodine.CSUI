@@ -22,14 +22,14 @@ namespace Iodine.Headless.CSUI;
 /// </remarks>
 public abstract class Menu
 {
-    static readonly TimeSpan ArmAfter = TimeSpan.FromMilliseconds(200), LongPress = TimeSpan.FromMilliseconds(500),
+    static readonly TimeSpan ArmAfter = TimeSpan.FromMilliseconds(200),
         ReleaseWindow = TimeSpan.FromMilliseconds(500);
-    const float LongPressSlop = 10, ReleaseSlop = 1;
+    const float ReleaseSlop = 1;
 
     private protected readonly Popup _store;
     private protected readonly bool _context;
     readonly List<Menu> _submenus = new();
-    readonly Ticker _armTimer, _lateTimer, _pressTimer, _graceTimer;
+    readonly Ticker _armTimer, _lateTimer, _graceTimer;
     Menu? _parent;
     Menubar? _bar;
     Node _trigger, _region;
@@ -38,8 +38,8 @@ public abstract class Menu
     bool _openLast;
     bool _dragging, _dragStart, _armed, _clickCloses;
 
-    Point _at, _pressAt;
-    bool _releaseArmed, _late, _pressing;
+    Point _at;
+    bool _releaseArmed, _late;
     [ThreadStatic] static bool s_contextTaken;
 
     private protected Menu(Signal<bool> open, bool context)
@@ -69,7 +69,6 @@ public abstract class Menu
         }
         _armTimer = Ticker(() => _armed = true);
         _lateTimer = Ticker(() => _late = true);
-        _pressTimer = Ticker(LongPressed);
         _graceTimer = Ticker(() => _store.IgnoreOutsidePress = false);
     }
 
@@ -289,7 +288,7 @@ public abstract class Menu
         }
 
         node.Role(_bar is null ? Role.Button : Role.MenuItem).HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t));
-        node.OnMouseDown(d => TriggerDown(t, in d));
+        node.OnMouseDown(d => TriggerDown(t, in d)).OnPan(_ => _dragging);
         node.OnClick(e => TriggerClick(t, in e));
         node.OnKeyDown(k => TriggerKey(t, k));
         node.OnTextInput(text => _store.OpenOnNow(t) && TypeFromTrigger(in text));
@@ -868,11 +867,6 @@ public abstract class Menu
 
                 break;
             case PointerPhase.Move:
-                if (_pressing && (MathF.Abs(e.Position.X - _pressAt.X) > LongPressSlop || MathF.Abs(e.Position.Y - _pressAt.Y) > LongPressSlop))
-                {
-                    CancelLongPress();
-                }
-
                 Hover(in e);
                 if (_bar is { } bar && _parent is null)
                 {
@@ -882,7 +876,6 @@ public abstract class Menu
                 break;
             case PointerPhase.Up:
                 s_contextTaken = false;
-                CancelLongPress();
                 if (_context && !_graceTimer.IsRunning)
                 {
                     _store.IgnoreOutsidePress = false;
@@ -957,17 +950,11 @@ public abstract class Menu
             {
                 s_contextTaken = ContextOpen(d.Position, d.Pointer, d.Modifiers, press: true);
             }
-            else if (d.Button == MouseButton.Left && d.Pointer == PointerKind.Touch && !AreaDisabled)
-            {
-                s_contextTaken = true;
-                _pressing = true;
-                _pressAt = d.Position;
-                _pressTimer.Start(LongPress);
-            }
         });
+        node.OnLongPress(LongPressed);
         node.OnMouseUp(u =>
         {
-            if (s_contextTaken || u.Button != MouseButton.Right || !PlatformConventions.Current.ContextMenuOnRelease)
+            if (s_contextTaken || u.IsCanceled || u.Button != MouseButton.Right || !PlatformConventions.Current.ContextMenuOnRelease)
             {
                 return;
             }
@@ -1031,31 +1018,20 @@ public abstract class Menu
         return _store.Request(true, ref d, again: true);
     }
 
-    void LongPressed()
+    bool LongPressed(LongPressEvent e)
     {
-        if (!_pressing)
+        if (e.Pointer != PointerKind.Touch || AreaDisabled)
         {
-            return;
+            return false;
         }
 
-        _pressing = false;
-        if (!ContextOpen(_pressAt, PointerKind.Touch, Modifiers.None, press: false, box: new Bounds(_pressAt.X, _pressAt.Y, 10, 10)))
+        if (ContextOpen(e.Position, PointerKind.Touch, Modifiers.None, press: false, box: new Bounds(e.Position.X, e.Position.Y, 10, 10)))
         {
-            return;
-        }
-        _store.IgnoreOutsidePress = true;
-        _graceTimer.Start(ReleaseWindow);
-    }
-
-    void CancelLongPress()
-    {
-        if (!_pressing)
-        {
-            return;
+            _store.IgnoreOutsidePress = true;
+            _graceTimer.Start(ReleaseWindow);
         }
 
-        _pressing = false;
-        _pressTimer.Stop();
+        return true;
     }
 
     void ContextRelease(in WindowPointerEvent e)

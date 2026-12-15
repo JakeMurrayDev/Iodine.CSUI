@@ -163,7 +163,7 @@ Column(n).OnDrop<Card>((card, at) => Move(card, n), accept: card => card.Column 
 Div().OnDrop<DroppedFile>((file, at) => Import(file.Path))     // files dropped from the system
 ```
 
-- **Starting.** A press on a draggable node that then moves 4 px picks up its payload. The press is then not a click, and not a drag-scroll of the list it began in.
+- **Starting.** A press on a draggable node that then moves 4 px picks up its payload. The press is then not a click, and not a drag-scroll of the list it began in. A finger in a view that scrolls by dragging picks it up by a long press (500 ms) instead, since its drag scrolls. A press on a text field or selectable text inside the node selects.
 - **Targets.** While dragging, the drop target is the innermost node under the pointer that takes the payload's type and accepts it. It is in the `DragOver` state, and letting go drops there. Escape, or the window losing focus, cancels.
 - **If making the payload or the preview throws,** there is no drag, and the error goes to the boundary around the source.
 - **The preview** is a node built for the drag, laid out at its own size and drawn under the pointer where it was grabbed, above everything, at 85 % opacity (`SignalWindow.DragPreviewOpacity`). It is never hit, and it is freed when the drag ends.
@@ -190,6 +190,19 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
 - **An app's own tokens.** `theme.With(new Brand(…))` adds a value of any class, one of each type, and `t.Get<Brand>()` reads it wherever a token can be read: `.Bg(t => t.Get<Brand>().Canvas)`, in state styles too. They go with the theme, so `ProvideTheme` scopes them and a switch follows them. Reading a type the theme doesn't have throws, and says how to add it; `TryGet` asks first. `with` keeps them.
 - **Following the OS.** A window on the platform reads the OS's mode when it opens and listens for it to change. Headless hosts and tests set `Themes.System` themselves.
 - **One dependency.** The app's theme is a single memo of the mode, the OS's mode and the two themes, so each token binding depends on that one value. A switch under 1,000 rows went from 1.58 to 1.24 ms when bindings stopped depending on all four.
+
+**What the person asks for.** `Preferences` holds four settings people make for every app in the OS's accessibility settings, as signals: `ReduceMotion`, `IncreaseContrast`, `ReduceTransparency` and `TextScale` (1 for the usual size, and 1 on macOS, which has no such setting for every app). A binding or a state style that reads one follows it.
+
+```csharp
+Div().TextSize(() => 14 * Preferences.TextScale)                                        // what is inside inherits it
+    .BorderColor(t => Preferences.IncreaseContrast ? t.BorderStrong : t.Border)
+```
+
+- **What the framework does with them.** Its own motion obeys `ReduceMotion` ([Less motion](animation.md)). The other three change nothing by themselves: which theme has more contrast, which surface is see-through and which text may grow are the app's to say.
+- **Following the OS.** As with the theme's mode, a window on the platform reads them when it opens and listens for changes; headless hosts and tests set them. They are read on macOS only, for now.
+- **An app's own setting.** An app may set one, from a switch in its own settings say. A change in the OS writes only the setting that changed, so turning up contrast there doesn't undo a choice about motion made here.
+
+> **Decision: the framework's motion obeys, and colours still fade.** The other choices were to report the setting and leave every app to act on it, which no app could do for a wheel's glide or a skin's drawer, or to stop every transition. Less motion is asked for by people whom movement makes ill, and a fade moves nothing. So what jumps is what moves or resizes something, worked out in the one place each kind of motion starts (a transition taking up a target, and a glide), and a control or a skin has nothing to remember. A test opens, flips, pages and swipes each kind of moving thing both ways, and checks that each moves without the setting and is in its place two frames later with it.
 
 **What it costs**, measured by `bench services` on one thread after warm-up (Apple M5 Pro, .NET 10). Frames run through a window with real text on a host with no GPU, except the last:
 

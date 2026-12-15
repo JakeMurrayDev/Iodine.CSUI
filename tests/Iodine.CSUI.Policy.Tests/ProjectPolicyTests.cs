@@ -15,6 +15,7 @@ public sealed partial class ProjectPolicyTests
             .Where(f => !Repository.Relative(f).Contains("/bin/", StringComparison.Ordinal) && !Repository.Relative(f).Contains("/obj/", StringComparison.Ordinal))
             .ToList();
         programs.Select(Repository.Relative).Should().Contain([
+            "samples/Iodine.CSUI.Bridge/Program.cs",
             "samples/Iodine.CSUI.Playground/Program.cs",
             "samples/Iodine.CSUI.Tracker/Program.cs",
             "bench/Iodine.CSUI.Bench/Program.cs",

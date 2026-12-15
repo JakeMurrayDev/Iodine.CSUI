@@ -43,6 +43,8 @@ internal sealed partial class UiStore : ILeafMeasure
     Dictionary<int, Action<MouseUpEvent>>? _mouseUp;
     Dictionary<int, Func<ScrollWheelEvent, bool>>? _wheel;
     Dictionary<int, Func<PinchEvent, bool>>? _pinch;
+    Dictionary<int, PanHandler>? _pan;
+    Dictionary<int, Func<LongPressEvent, bool>>? _longPress;
     readonly Dictionary<int, Action<bool>> _hover = new();
     readonly Dictionary<int, InputHandlers> _input = new();
     readonly Dictionary<int, ChildPlan> _plans = new();
@@ -414,6 +416,8 @@ internal sealed partial class UiStore : ILeafMeasure
                 _mouseUp?.Remove(id);
                 _wheel?.Remove(id);
                 _pinch?.Remove(id);
+                _pan?.Remove(id);
+                _longPress?.Remove(id);
             }
             if ((f & UiFlags.Editor) != 0 && _editors.Remove(id, out var editor))
             {

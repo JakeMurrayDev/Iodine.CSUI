@@ -103,6 +103,21 @@ static class Elements
         #endregion
     }
 
+    static Node Splitter(Signal<float> width, Action menu)
+    {
+        #region pan
+        float start = 0;
+        return Div().W(6).HFull().Cursor(CursorStyle.ResizeEW)
+            .OnPan(pan =>
+            {
+                start = pan.Phase == PanPhase.Began ? width.Peek() : start;
+                width.Value = Math.Clamp(start + pan.Moved.X, 160, 480);
+                return true;
+            }, Orientation.Horizontal)
+            .OnLongPress(_ => { menu(); return true; });
+        #endregion
+    }
+
     #region component
     static Node Button(string label, Action click) =>
         Div().Px(12).Py(6).Rounded(6).Border().Cursor(CursorStyle.Pointer)
