@@ -255,6 +255,10 @@ public static partial class UI
     /// leaves alone (Enter, Escape, Tab) go on to the box's own <c>OnKeyDown</c> and its ancestors'.
     /// </para>
     /// <para>
+    /// It fills the width of a column, as any box does. Where nothing gives it a width, as in a row, it is 240 px wide, or
+    /// narrower if there is less room, whatever it holds.
+    /// </para>
+    /// <para>
     /// Its colors come from the theme where it is built (<see cref="TextFieldColors.FromTheme"/>) and follow it, a
     /// provided one included. Pass <paramref name="colors"/> to fix them instead.
     /// </para>
@@ -298,7 +302,8 @@ public static partial class UI
     /// <remarks>
     /// <para>
     /// Its text wraps at the area's width, and the area scrolls, with the wheel and to keep the caret in view.
-    /// <paramref name="rows"/> sets its height in lines of the default text size; <c>.H(…)</c> overrides it.
+    /// <paramref name="rows"/> sets its height in lines of the default text size; <c>.H(…)</c> overrides it. It fills the
+    /// width of a column, as any box does, and is 320 px wide where nothing gives it a width.
     /// </para>
     /// <para>
     /// Besides what a <see cref="TextField(Signal{string}, string?, TextFieldColors?)"/> does, Enter starts a new line,

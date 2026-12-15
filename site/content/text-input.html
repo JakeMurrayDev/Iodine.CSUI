@@ -57,6 +57,8 @@
 
 <p>A field is a focusable box holding a text, so it is sized and styled like any other node. It does what a native field does: moving and deleting by character and word, selecting with <kbd>Shift</kbd>, the pointer, a double or triple press, cut, copy and paste, undo and redo, and input methods for languages that compose characters. A text area adds line moves and <kbd>Enter</kbd> for a new line.</p>
 
+<p>A field is as wide as its column or grid cell, like any box. In a row, where nothing gives it a width, a field is 240 px and an area 320; give it <code>Flex1()</code> to take the rest of the row, or <code>W(…)</code>.</p>
+
 <h3>Without a string per keystroke</h3>
 
 <p>A bound field makes one string per edit, for its signal. When the app only needs to look at the text, the other form reports each edit as a span of the field's own characters:</p>

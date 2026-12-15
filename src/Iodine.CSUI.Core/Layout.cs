@@ -28,6 +28,11 @@ internal interface ILeafMeasure
     /// <returns>The content's size.</returns>
     Size Measure(LayoutTree tree, int node, int payload, float availableWidth);
 
+    /// <summary>Gets how wide a container marked by <see cref="LayoutTree.UseNaturalWidth"/> is when nothing else says.</summary>
+    /// <param name="node">The container's id.</param>
+    /// <returns>The width of its border box.</returns>
+    float NaturalWidth(int node) => 0;
+
     /// <summary>Gets how far down a leaf of a given size its first line of text has its baseline.</summary>
     /// <param name="tree">The tree the leaf is in.</param>
     /// <param name="node">The leaf's id.</param>
@@ -137,6 +142,7 @@ internal sealed class LayoutTree
         Live = 1, Leaf = 2, SizeValid = 4, LayoutValid = 8,
         Changed = 16, ChangedBelow = 32, States = 64, StatesWithin = 128,
         RightToLeft = 256, OwnDirection = 512,
+        NaturalWidth = 1024,
     }
 
     /// <summary>
@@ -525,6 +531,17 @@ internal sealed class LayoutTree
         var content = ContentSize(id);
         float x = MathF.Max(0, content.Width - box.Width), y = MathF.Max(0, content.Height - box.Height);
         return new Point(IsRightToLeft(id) ? Math.Clamp(offset.X, -x, 0) : Math.Clamp(offset.X, 0, x), Math.Clamp(offset.Y, 0, y));
+    }
+
+    /// <summary>
+    /// Makes a flex container with no width of its own as wide as <see cref="ILeafMeasure.NaturalWidth"/> says, or as the room
+    /// there is for it if that is less, rather than as wide as what is in it. Whatever stretches it still does.
+    /// </summary>
+    /// <param name="id">The container's id.</param>
+    internal void UseNaturalWidth(int id)
+    {
+        Nodes[id].Flags |= RecordFlags.NaturalWidth;
+        MarkDirty(id);
     }
 
     /// <summary>Makes a new node, with no parent or children yet, read from right to left until it is linked.</summary>
@@ -1490,6 +1507,12 @@ internal static class FlexLayout
             (w, _) = LayoutFlex(t, id, kw, kh, aw, ah, perform: false, useRatio: false);
             h = w / st.AspectRatio;
         }
+
+        if (float.IsNaN(w) && (nodes[id].Flags & LayoutTree.RecordFlags.NaturalWidth) != 0)
+        {
+            w = MathF.Min(t.Measurer!.NaturalWidth(id), MathF.Max(0, aw));
+        }
+
         float minW = ResolveOr(st.MinWidth, aw, 0), maxW = ResolveOr(st.MaxWidth, aw, float.PositiveInfinity);
         float minH = ResolveOr(st.MinHeight, ah, 0), maxH = ResolveOr(st.MaxHeight, ah, float.PositiveInfinity);
         if (!float.IsNaN(w))

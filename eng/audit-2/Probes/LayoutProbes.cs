@@ -20,8 +20,8 @@ public static class LayoutProbes
         Runner.Add("layout.clamp", Outcome.Holds, "Width, MinW and MaxW in percent and pixels together clamp a box", () => Kit.Bare(() => Div().SizeFull().Child(s_a = Div().H(10).W(Length.Percent(0.5f)).MinW(120).MaxW(160)), static w =>
             new(s_a.Layout.Width == 160, $"50% of 400 clamped to 120–160 is {s_a.Layout.Width}")));
 
-        Runner.Add("layout.field.width", Outcome.Fails, "A text area in a column narrower than itself fits the column, as a plain box does", () => Kit.Bare(() => Div().Flex().Child(Div().W(200).FlexCol().Children(s_a = TextArea(""), s_b = Div().H(10))), static w =>
-            new(s_a.Layout.Width <= 200, $"in a 200 px column the area is {s_a.Layout.Width:0} px and a box is {s_b.Layout.Width:0} px: fields start with a fixed width (240, areas 320), which WFull() replaces")));
+        Runner.Add("layout.field.width", Outcome.Holds, "A text area in a column narrower than itself fits the column, as a plain box does", () => Kit.Bare(() => Div().Flex().Child(Div().W(200).FlexCol().Children(s_a = TextArea(""), s_b = Div().H(10))), static w =>
+            new(s_a.Layout.Width <= 200, $"in a 200 px column the area is {s_a.Layout.Width:0} px and a box is {s_b.Layout.Width:0} px")));
 
         Runner.Add("layout.tracks.animated", Outcome.Holds, "A grid track that follows a drag allocates nothing a frame, as a width does (Release)", () =>
         {

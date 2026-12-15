@@ -722,6 +722,9 @@ internal sealed partial class UiStore
         return new Size(run.LineCount == 1 && !run.Truncated ? run.Width : run.Widest, TextHeight(ref run));
     }
 
+    /// <summary>A text field is 240 px wide, and an area 320, where nothing gives it a width: what it holds doesn't.</summary>
+    public float NaturalWidth(int node) => EditorRef(node).Multiline ? 320 : 240;
+
     /// <summary>The first line's baseline, where <see cref="PaintText"/> draws it. Images and canvases have none.</summary>
     public float Baseline(LayoutTree tree, int node, int payload, float width)
     {

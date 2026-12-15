@@ -46,7 +46,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Nested flex, wrapping, automatic minimums | Partial | | `LayoutTests`, `LayoutTreeTests` | Nested `min-content` is approximated (limits) | Medium | layout | – |
 | Grid: fractions, auto-fill, areas, subgrid | Partial | `GridCols`, `GridColsFill`, `GridAreas` | `layout.subgrid`, `LayoutTests` | No column flow, auto columns or negative lines (limits) | High | layout | defer |
 | Grid tracks that move | Complete | `n.GridCols(GridTrack.Px(width), …)` in a binding | `layout.tracks.animated` | Built since the audit: 0 B a frame | High | layout | – |
-| Fields that fit their column | Awkward | `WFull()` | `layout.field.width` | 320 px in a 200 px column | High | text | P1 |
+| Fields that fit their column | Complete | | `layout.field.width` | Built since the audit | High | text | P1 |
 | Sticky, fixed, overlays | Partial | `Relative`, `Fixed`, popups | `StickyTests`, `PopupTests` | Access tree gives a sticky box's layout place (limits) | Medium | layout | – |
 | Container adaptation by restyling | Complete | `BoundsIn` and a memo | `workspace.adapt.style`, `.same-frame` | 0 B, across the breakpoint too since track lists were fixed | High | layout | – |
 | Container adaptation by swapping | Complete | `Show` | `workspace.adapt.freed-focus` | Focus moves on since the audit | High | windows | – |
