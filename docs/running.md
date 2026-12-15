@@ -88,6 +88,19 @@ What was saved is kept as a journal of changes over a seeded store, in the user'
 - `--smoke` drives the app in a real window through the same input a person gives, checks what it should and quits with 0 if everything held. On macOS it also checks what VoiceOver is given.
 - `--soak MINUTES` opens, uses and closes it offscreen until the time is up, and fails unless managed memory, the live counts of graph records and nodes, and GPU memory stay flat.
 
+## Bridge
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Bridge
+```
+
+Bridge is a dense workspace from public API alone: a table of 10,000 ships to filter, sort and pick from, the one picked beside it, and every command by name.
+- **Three looks**, Desk, Night and Deck, come from one set of recipes and a token type of the app's own. Pick one in the commands.
+- **⌘K** (Ctrl+K elsewhere) opens the commands, and **⌘F** goes to the filter.
+- **The panes** are sized by dragging the strips between them, or with the arrow keys on a strip, and stack below 760 px.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/BridgeTests.cs) are where features meet: each look, width, direction and setting with the others. What they check, and what they found, is in [the visual suite](audits/2-ui-fundamentals/visual-suite.md).
+
 ## Checks and benchmarks
 
 ```bash

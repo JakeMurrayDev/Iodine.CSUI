@@ -15,8 +15,10 @@ namespace Iodine.CSUI.Testing;
 /// <param name="scale">The number of device pixels to a logical pixel.</param>
 public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderHost, IWindowHost, IClipboard
 {
+    Size _size = size;
+
     /// <inheritdoc />
-    public Size LogicalSize => size;
+    public Size LogicalSize => _size;
 
     /// <inheritdoc />
     public float ScaleFactor => scale;
@@ -54,7 +56,7 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
             {
                 try { s_gpu ??= GpuContext.CreateHeadless(); }
                 catch (Exception e) { throw new InvalidOperationException("Iodine: There is no GPU to draw a picture with: " + e.Message, e); }
-                _drawn = new HeadlessHost(s_gpu, text, size, scale);
+                _drawn = new HeadlessHost(s_gpu, text, _size, scale);
             }
 
             if (_background is { } color)
@@ -63,7 +65,16 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
             }
 
             _drawn.Present(Scene!);
-            return new Picture((int)(size.Width * scale), (int)(size.Height * scale), _drawn.ReadPixels(), scale);
+            return new Picture((int)(_size.Width * scale), (int)(_size.Height * scale), _drawn.ReadPixels(), scale);
+        }
+    }
+
+    internal void Resize(Size to)
+    {
+        if (to != _size)
+        {
+            Close();
+            _size = to;
         }
     }
 
@@ -313,6 +324,19 @@ public sealed class TestWindow : IDisposable
         Window.Draw();
         Check();
         return this;
+    }
+
+    /// <summary>Gives the window another size and draws a frame, as when a person drags its edge.</summary>
+    /// <param name="size">The window's size, in logical pixels.</param>
+    /// <returns>This test window.</returns>
+    /// <remarks>
+    /// To check a layout at every width, and that focus, scrolling and what is selected last through each:
+    /// <c>for (int x = 1200; x >= 320; x -= 8) { w.Resize(new Size(x, 800)); … }</c>.
+    /// </remarks>
+    public TestWindow Resize(Size size)
+    {
+        Host.Resize(size);
+        return Draw();
     }
 
     /// <summary>

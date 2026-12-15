@@ -67,7 +67,7 @@
   <li><code>Get</code> finds exactly one node by role and name, and fails with a list of what is there otherwise. <code>Query</code> finds one or none, <code>QueryAll</code> all of them, and <code>GetByText</code> finds by name alone.</li>
 </ul>
 
-<p>The examples use xUnit's <code>[Fact]</code> and <code>Assert</code>, as the repository's own tests do; the package depends on no test framework.</p>
+<p>The examples use xUnit's <code>[Fact]</code> and <code>Assert</code>; the package depends on no test framework.</p>
 
 <h3>Input</h3>
 
@@ -76,6 +76,8 @@
 <snippet name="test-input"/>
 
 <p>Key text is written as keymaps take it, so <code>"secondary-k secondary-t"</code> is a sequence, pressed with <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> elsewhere. <code>Type</code> sends one text event per character.</p>
+
+<p><code>Resize</code> gives the window another size and draws a frame. Step through the widths your app supports, and check at each that what had focus, the selection and the scroll position are still there.</p>
 
 <h3>Time</h3>
 

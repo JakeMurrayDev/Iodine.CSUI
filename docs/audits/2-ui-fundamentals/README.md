@@ -54,7 +54,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 | | What | Why here |
 |---|---|---|
-| **P2** | **Built:** picture comparison and a contrast rule in `Iodine.CSUI.Testing`. The text dump was there already, as `Snapshot()`. Next, the [Bridge example](visual-suite.md) | It would have caught three of the six P0s: 1, 2 and 3 |
+| **P2** | **Built:** picture comparison and a contrast rule in `Iodine.CSUI.Testing`. The text dump was there already, as `Snapshot()`. So is the [Bridge example](visual-suite.md#what-bridge-found), which found six more defects. Next, the other six examples | It would have caught three of the six P0s: 1, 2 and 3 |
 | **P2** | Debug messages for: a layout rule that never settles, a signal or context read in a state style | Three silent mistakes |
 | **P2** | Document the precedence table and `When(NodeStates.None, …)` | Already true, only unwritten |
 | **P2** | Letter spacing, underline and mixed runs in static text; side colours; several and inset shadows; a form error summary | Each is common and has a workaround |
