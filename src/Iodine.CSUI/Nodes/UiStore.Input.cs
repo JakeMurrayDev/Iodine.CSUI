@@ -214,6 +214,16 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>
+    /// Gives a node focus in the next frame, or this one while it draws, once its bindings have run: a row that is about to
+    /// show another item may still be disabled, as its last one was.
+    /// </summary>
+    internal void FocusInFrame(Node n)
+    {
+        InvalidatePaint(Check(n));
+        PendingFocus = n;
+    }
+
     void GainHandler(int id, UiFlags handler)
     {
         ref var ui = ref Ui[id];

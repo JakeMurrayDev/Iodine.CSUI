@@ -400,4 +400,49 @@ public class FocusTests
         w.Host.TextInput.Should().BeFalse();
         text.Value.Should().BeEmpty();
     });
+
+    [Fact]
+    public void A_node_that_asks_for_focus_as_it_is_built_has_it_in_the_frame_that_shows_it() => Iodine.CSUI.Testing.TestWindow.Run(() =>
+    {
+        var renaming = Signal(false);
+        var name = Signal("Draft");
+        Node button = default, field = default;
+        using var w = new Iodine.CSUI.Testing.TestWindow(() => Div().FlexCol().Children(
+            button = Div().H(20).OnClick(_ => renaming.Value = true).Focusable(),
+            Div().Show(() => renaming.Value, () =>
+            {
+                field = TextField(name, "Name");
+                field.Focus();
+                return Div().P(4).Child(field);
+            })));
+        w.Click(button);
+        w.Draw();
+        w.Focused.Should().Be(field);
+        w.Host.TextInput.Should().BeTrue();
+        w.Type("s");
+        name.Value.Should().Contain("s");
+
+        renaming.Value = false;
+        w.Draw();
+        w.Click(button);
+        w.Draw();
+        w.Focused.Should().Be(field, "the field made the second time asked too");
+    });
+
+    [Fact]
+    public void A_node_that_asks_for_focus_and_is_never_shown_takes_none() => Iodine.CSUI.Testing.TestWindow.Run(() =>
+    {
+        Node button = default;
+        using var w = new Iodine.CSUI.Testing.TestWindow(() => Div().Child(button = Div().H(20).Focusable()));
+        button.Focus();
+        var aside = Div().Focusable();
+        aside.Focus();
+        w.Draw();
+        w.Focused.Should().Be(button);
+        aside.IsFocused.Should().BeFalse();
+        aside.Store.FreeSubtree(aside.Id);
+        button.Bg(Rgba.Hex(0xFF0000));
+        w.Draw();
+        w.Focused.Should().Be(button);
+    });
 }
