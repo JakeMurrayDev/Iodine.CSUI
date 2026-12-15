@@ -400,7 +400,12 @@ public enum PointerKind : byte
 /// <param name="Position">The pointer's position, in logical pixels.</param>
 /// <param name="Modifiers">The modifier keys held.</param>
 /// <param name="Pointer">What moved: the mouse, or a finger or pen the platform reports as a pointer.</param>
-public readonly record struct MouseMoveEvent(Point Position, Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse);
+public readonly record struct MouseMoveEvent(Point Position, Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse)
+{
+    /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
+    /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
+    public Point LocalPosition { get; init; }
+}
 
 /// <summary>Represents a button pressed over the window.</summary>
 /// <param name="Position">The pointer's position, in logical pixels.</param>
@@ -408,14 +413,24 @@ public readonly record struct MouseMoveEvent(Point Position, Modifiers Modifiers
 /// <param name="Modifiers">The modifier keys held.</param>
 /// <param name="ClickCount">1 for a single press, 2 for the second press of a double click, and so on.</param>
 /// <param name="Pointer">What pressed: the mouse, a finger or a pen.</param>
-public readonly record struct MouseDownEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1, PointerKind Pointer = PointerKind.Mouse);
+public readonly record struct MouseDownEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1, PointerKind Pointer = PointerKind.Mouse)
+{
+    /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
+    /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
+    public Point LocalPosition { get; init; }
+}
 
 /// <summary>Represents a button let go.</summary>
 /// <param name="Position">The pointer's position, in logical pixels.</param>
 /// <param name="Button">The button let go.</param>
 /// <param name="Modifiers">The modifier keys held.</param>
 /// <param name="Pointer">What let go: the mouse, a finger or a pen.</param>
-public readonly record struct MouseUpEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse);
+public readonly record struct MouseUpEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, PointerKind Pointer = PointerKind.Mouse)
+{
+    /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
+    /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
+    public Point LocalPosition { get; init; }
+}
 
 /// <summary>Represents the wheel or the trackpad scrolling.</summary>
 /// <remarks>
@@ -431,6 +446,10 @@ public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modi
     /// <summary>Gets or initializes where in a trackpad gesture the scroll comes, where the platform says.</summary>
     /// <value>The phase: fingers on the trackpad, the momentum after they lift, or <see cref="ScrollPhase.None"/> where the platform doesn't say.</value>
     public ScrollPhase Phase { get; init; }
+
+    /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
+    /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
+    public Point LocalPosition { get; init; }
 }
 
 /// <summary>Specifies where in a trackpad gesture a scroll comes.</summary>
@@ -456,7 +475,12 @@ public enum ScrollPhase : byte
 /// <param name="Scale">The factor since the last event: above 1 as the fingers spread, below 1 as they pinch; 1 as the pinch begins and ends.</param>
 /// <param name="Phase">Whether the pinch begins, goes on or ends.</param>
 /// <param name="Modifiers">The modifier keys held.</param>
-public readonly record struct PinchEvent(Point Position, float Scale, PinchPhase Phase, Modifiers Modifiers = Modifiers.None);
+public readonly record struct PinchEvent(Point Position, float Scale, PinchPhase Phase, Modifiers Modifiers = Modifiers.None)
+{
+    /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
+    /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
+    public Point LocalPosition { get; init; }
+}
 
 /// <summary>Specifies where in a pinch an event comes.</summary>
 public enum PinchPhase : byte
@@ -531,7 +555,12 @@ public readonly record struct DropHoverEvent(Point Position, bool Ended = false)
 /// <param name="Modifiers">The modifier keys held.</param>
 /// <param name="ClickCount">1 for a single click, 2 for the second click of a double click, and so on.</param>
 /// <param name="Pointer">What pressed: the mouse, a finger, a pen, or <see cref="PointerKind.Keyboard"/> for a key or an assistive technology.</param>
-public readonly record struct ClickEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1, PointerKind Pointer = PointerKind.Mouse);
+public readonly record struct ClickEvent(Point Position, MouseButton Button, Modifiers Modifiers = Modifiers.None, int ClickCount = 1, PointerKind Pointer = PointerKind.Mouse)
+{
+    /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
+    /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
+    public Point LocalPosition { get; init; }
+}
 
 /// <summary>Specifies which case an <see cref="InputEvent"/> holds.</summary>
 public enum InputKind : byte

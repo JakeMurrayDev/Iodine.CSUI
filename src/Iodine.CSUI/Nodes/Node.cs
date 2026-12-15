@@ -449,10 +449,35 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     public TextFormatting Formatting => new(this);
 
     /// <summary>
-    /// Gets the node's border-box origin in its window, from the last layout and the current scroll offsets.
+    /// Gets where the node's top-left corner is drawn in its window, from the last layout, the current scroll offsets and
+    /// the transforms on the node and around it.
     /// </summary>
-    /// <value>The origin, in logical pixels.</value>
-    public Point WindowPosition => Store.WindowOrigin(Store.Check(this));
+    /// <value>The corner, in logical pixels.</value>
+    /// <remarks>
+    /// To find where in the node the pointer is, read <see cref="MouseDownEvent.LocalPosition"/> or call
+    /// <see cref="ToLocal"/>: subtracting this from a window position is wrong once something around the node is scaled
+    /// or turned.
+    /// </remarks>
+    public Point WindowPosition => ToWindow(Point.Zero);
+
+    /// <summary>Converts a position in the window to one in the node.</summary>
+    /// <param name="window">The position, in logical pixels from the window's top-left corner.</param>
+    /// <returns>
+    /// The position, in logical pixels from the top-left corner of the node's border box, before any transform on the
+    /// node or around it.
+    /// </returns>
+    /// <remarks>
+    /// It goes back through scrolling and transforms as of the last layout, and isn't tracked. A pointer event already
+    /// holds its position in the node that hears it, as <see cref="MouseDownEvent.LocalPosition"/>; this finds it in
+    /// another node, such as a slider's track from a handler on its thumb.
+    /// </remarks>
+    public Point ToLocal(Point window) => Store.PlaceOf(Store.Check(this)).ToLocal(window);
+
+    /// <summary>Converts a position in the node to where it is drawn in the window.</summary>
+    /// <param name="local">The position, in logical pixels from the top-left corner of the node's border box.</param>
+    /// <returns>The position, in logical pixels from the window's top-left corner.</returns>
+    /// <remarks>It is the way back from <see cref="ToLocal"/>, and isn't tracked.</remarks>
+    public Point ToWindow(Point local) => Store.PlaceOf(Store.Check(this)).ToWindow(local);
 
     /// <summary>Gets or sets the text of a text node or a text field.</summary>
     /// <value>The text.</value>

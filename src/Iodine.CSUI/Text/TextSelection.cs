@@ -84,9 +84,9 @@ internal sealed partial class UiStore
         Wrap(ref run, boxWidth);
         TextLine single = default;
         var view = Paragraph(ref run, ref single);
-        var origin = WindowOrigin(id);
-        float x = at.X - origin.X - st.Padding.Left - st.BorderWidths.Left;
-        float y = at.Y - origin.Y - st.Padding.Top - st.BorderWidths.Top;
+        at = PlaceOf(id).ToLocal(at);
+        float x = at.X - st.Padding.Left - st.BorderWidths.Left;
+        float y = at.Y - st.Padding.Top - st.BorderWidths.Top;
         if (y < 0)
         {
             return 0;

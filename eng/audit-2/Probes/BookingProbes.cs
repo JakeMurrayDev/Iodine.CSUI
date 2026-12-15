@@ -133,21 +133,12 @@ public static class BookingProbes
             }, 380, 230);
         });
 
-        Runner.Add("booking.popup.scaled", Outcome.Fails, "Inside a scaled ancestor the popup opens beside the trigger as drawn", () =>
+        Runner.Add("booking.popup.scaled", Outcome.Holds, "Inside a scaled ancestor the popup opens beside the trigger as drawn", () =>
         {
             var app = new Booking { Around = Transform.Scale(1.4f) };
             return Kit.Window(app.Build, w =>
             {
-                var card = app.Composite.Parent.Parent;
-                while (card.Style.Width.Value != 340)
-                {
-                    card = card.Parent;
-                }
-
-                var c = card.WindowBounds().Box;
-                var t = app.Trigger.WindowBounds().Box;
-                float cx = c.X + c.Width / 2, cy = c.Y + c.Height / 2;
-                var drawn = new Bounds(cx + (t.X - cx) * 1.4f, cy + (t.Y - cy) * 1.4f, t.Width * 1.4f, t.Height * 1.4f);
+                var drawn = app.Trigger.WindowBounds().Box;
                 w.Click(new Point(drawn.X + drawn.Width / 2, drawn.Y + drawn.Height / 2)).Advance(TimeSpan.FromMilliseconds(100));
                 if (!app.Open.Peek())
                 {
@@ -156,7 +147,7 @@ public static class BookingProbes
 
                 var p = app.Positioner.WindowBounds().Box;
                 float gap = p.Y - drawn.Bottom;
-                return new(MathF.Abs(gap - 4) < 2, $"the click lands on the drawn trigger, which ends at y={drawn.Bottom:0}; the popup is placed at y={p.Y:0}, {-gap:0} px inside it");
+                return new(MathF.Abs(gap - 4) < 2, $"the click lands on the drawn trigger, which ends at y={drawn.Bottom:0}; the popup is placed at y={p.Y:0}, {gap:0} px below it");
             });
         });
 

@@ -45,7 +45,7 @@ public sealed partial class SignalWindow
                 }
 
                 _handlerNode = n;
-                if (pinch(e))
+                if (pinch(e with { LocalPosition = LocalAt(n.Id, e.Position) }))
                 {
                     (Gestures.PinchId, Gestures.PinchGen) = (n.Id, n.Gen);
                     return true;
@@ -72,7 +72,7 @@ public sealed partial class SignalWindow
         }
 
         _handlerNode = held;
-        return handler(e);
+        return handler(e with { LocalPosition = LocalAt(held.Id, e.Position) });
     }
 
     /// <summary>

@@ -250,7 +250,7 @@ public sealed class NumberField
     {
         node.Role(Role.Generic);
         node.OnMouseDown(e => ScrubStart(e));
-        node.OnMouseMove(m => ScrubMove(m, direction == Orientation.Vertical, pixelSensitivity));
+        node.OnMouseMove(m => ScrubMove(node, m, direction == Orientation.Vertical, pixelSensitivity));
         node.OnMouseUp(_ => ScrubEnd());
         node.State(NodeStates.Dragging, () => _scrubbing.Value);
         return Mirror(node);
@@ -841,13 +841,15 @@ public sealed class NumberField
         _scrubbing.Set(true);
     }
 
-    void ScrubMove(in MouseMoveEvent m, bool vertical, float sensitivity)
+    void ScrubMove(Node area, in MouseMoveEvent m, bool vertical, float sensitivity)
     {
         if (!_scrubbing.Peek())
         {
             return;
         }
-        float moved = vertical ? _scrubAt.Y - m.Position.Y : m.Position.X - _scrubAt.X;
+
+        var from = area.ToLocal(_scrubAt);
+        float moved = vertical ? from.Y - m.LocalPosition.Y : m.LocalPosition.X - from.X;
         _scrubAt = m.Position;
         _scrubbed += moved;
         if (Math.Abs(_scrubbed) < Math.Max(sensitivity, 0.001f) || Inert())

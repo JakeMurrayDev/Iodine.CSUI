@@ -51,7 +51,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Container adaptation by restyling | Complete | `BoundsIn` and a memo | `workspace.adapt.style`, `.same-frame` | 0 B off the breakpoint, 344 B across it | High | layout | – |
 | Container adaptation by swapping | Complete | `Show` | `workspace.adapt.freed-focus` | Focus moves on since the audit | High | windows | – |
 | Cycles | Awkward | Stops after 3 passes | `workspace.adapt.oscillates` | Ends inconsistent, silently | High | layout | P2 |
-| Transformed coordinates | Partial | Hit testing follows | `slider.scaled`, `pad.scaled`, `booking.popup.scaled` | Event positions and popups don't | High | input | **P0** |
+| Transformed coordinates | Complete | `LocalPosition`, `ToLocal`, `ToWindow` | `slider.scaled`, `pad.scaled`, `booking.popup.scaled` | Built since the audit; bounds sent to assistive technology don't follow yet | High | input | – |
 | Text size, insets, orientation, pointer precision | Missing | | `motion.reduced`, [hosts](hosts.md) | No public member | High | platform | P1 |
 | Nested scrolling | Complete | | `scroll.nested` | | High | scrolling | – |
 | Gesture ownership | Missing | | `pad.touch-scroll` | Both the view and the pad move | High | input | P1 |

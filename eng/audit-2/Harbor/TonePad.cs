@@ -24,12 +24,12 @@ public sealed class WindPad
             .AccessValue(() => Describe(Value.Value))
             .OnAccessAction(AccessAction.Increment, _ => Turn(5))
             .OnAccessAction(AccessAction.Decrement, _ => Turn(-5))
-            .OnMouseDown(e => Aim(e.Position))
+            .OnMouseDown(e => Aim(e.LocalPosition))
             .OnMouseMove(e =>
             {
                 if (Pad.States().HasFlag(NodeStates.Active))
                 {
-                    Aim(e.Position);
+                    Aim(e.LocalPosition);
                 }
             })
             .OnMouseUp(_ => Commits++)
@@ -55,10 +55,9 @@ public sealed class WindPad
 
     void Turn(float by) => Value.Value = Value.Peek() with { Bearing = (Value.Peek().Bearing + by + 360) % 360 };
 
-    void Aim(Point window)
+    void Aim(Point at)
     {
-        var at = Pad.WindowPosition;
-        float x = window.X - at.X - 80, y = window.Y - at.Y - 80;
+        float x = at.X - 80, y = at.Y - 80;
         float bearing = (MathF.Atan2(x, -y) * 180 / MathF.PI + 360) % 360;
         Value.Value = new Wind(bearing, Math.Clamp(MathF.Sqrt(x * x + y * y) / 72, 0, 1));
     }

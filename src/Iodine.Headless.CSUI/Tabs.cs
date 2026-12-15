@@ -491,8 +491,8 @@ public sealed class Tabs<T>
             return ActivationDirection.None;
         }
 
-        var pa = a.WindowPosition;
-        var pb = b.WindowPosition;
+        var pa = _list.ToLocal(a.ToWindow(Point.Zero));
+        var pb = _list.ToLocal(b.ToWindow(Point.Zero));
         if (Orientation == Iodine.CSUI.Orientation.Vertical)
         {
             return pb.Y < pa.Y ? ActivationDirection.Up : pb.Y > pa.Y ? ActivationDirection.Down : ActivationDirection.None;

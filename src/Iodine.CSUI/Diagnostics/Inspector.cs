@@ -201,9 +201,9 @@ public sealed partial class SignalWindow
                 return 0;
             }
 
-            var at = _store.WindowOrigin(id);
+            var at = _store.PlaceOf(id).ToLocal(p);
             ref readonly var box = ref tree.Box(id);
-            bool inside = p.X >= at.X && p.Y >= at.Y && p.X < at.X + box.Width && p.Y < at.Y + box.Height;
+            bool inside = at.X >= 0 && at.Y >= 0 && at.X < box.Width && at.Y < box.Height;
             if (!inside && st.ClipsContent)
             {
                 return 0;
@@ -255,18 +255,21 @@ public sealed partial class SignalWindow
     {
         var tree = _store.Tree;
         ref readonly var st = ref tree.StyleOf(id);
-        var at = _store.WindowOrigin(id);
+        var place = _store.PlaceOf(id);
         ref readonly var b = ref tree.Box(id);
-        var border = new Bounds(at.X, at.Y, b.Width, b.Height);
+        var border = place.Box;
         var margin = Grow(border, st.Margin);
         var padding = Shrink(border, st.BorderWidths);
         var content = Shrink(padding, st.Padding);
+        _scene.PushLayer(new Transform(place.Transform, 0, 0).ToDevice(default, scale), 1);
         Ring(margin, border, MarginTint);
         Ring(border, padding, BorderTint);
         Ring(padding, content, PaddingTint);
         Fill(content, ContentTint, 0);
         Painter.PaintBox(_scene, new Style { BorderColor = Outline, BorderWidths = Edges.All(1) }, border, window, scale, false);
+        _scene.PopLayer();
 
+        border = place.Drawn;
         string tag = $"{KindOf(id)}  {Num(b.Width)} × {Num(b.Height)}";
         var line = _host.Text.Shape(tag, FontSize);
         float w = line.Width + 12, h = LineHeight + 4;
@@ -334,7 +337,7 @@ public sealed partial class SignalWindow
             var flags = _store.Ui[id].Flags;
             ref readonly var st = ref tree.StyleOf(id);
             ref readonly var b = ref tree.Box(id);
-            var at = _store.WindowOrigin(id);
+            var at = _store.PlaceOf(id).Drawn;
 
             var path = new List<string>();
             for (int n = id; n != 0 && path.Count < 7; n = tree.Parent(n))

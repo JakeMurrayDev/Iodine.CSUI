@@ -213,8 +213,7 @@ public sealed partial class SignalWindow
 
             _dndSource = n;
             _dndStart = d.Position;
-            var at = n.WindowPosition;
-            _dndGrab = new Point(d.Position.X - at.X, d.Position.Y - at.Y);
+            _dndGrab = n.ToLocal(d.Position);
             return true;
         }
         return false;

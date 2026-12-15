@@ -124,20 +124,19 @@ public readonly record struct Target(Point Point)
     /// <returns>The target at the point.</returns>
     public static implicit operator Target(Point p) => new(p);
 
-    /// <summary>Converts a node to a target at the center of its laid-out box.</summary>
+    /// <summary>Converts a node to a target at its center, where it is drawn.</summary>
     /// <param name="n">The node.</param>
     /// <returns>The target at the node's center.</returns>
     public static implicit operator Target(Node n)
     {
-        var at = n.WindowPosition;
         var box = n.Layout;
-        return new(new Point(at.X + box.Width / 2, at.Y + box.Height / 2));
+        return new(n.ToWindow(new Point(box.Width / 2, box.Height / 2)));
     }
 
-    /// <summary>Converts an accessibility node to a target at the center of its bounds.</summary>
+    /// <summary>Converts an accessibility node to a target at its center, where it is drawn.</summary>
     /// <param name="n">The accessibility node.</param>
     /// <returns>The target at the node's center.</returns>
-    public static implicit operator Target(AccessNode n) => new(new Point(n.Bounds.X + n.Bounds.Width / 2, n.Bounds.Y + n.Bounds.Height / 2));
+    public static implicit operator Target(AccessNode n) => n.Node.IsAlive ? n.Node : new Target(new Point(n.Bounds.X + n.Bounds.Width / 2, n.Bounds.Y + n.Bounds.Height / 2));
 }
 
 /// <summary>

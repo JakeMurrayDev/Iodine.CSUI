@@ -1,4 +1,16 @@
 #nullable enable
+Iodine.CSUI.ClickEvent.LocalPosition.get -> Iodine.CSUI.Point
+Iodine.CSUI.ClickEvent.LocalPosition.init -> void
+Iodine.CSUI.MouseDownEvent.LocalPosition.get -> Iodine.CSUI.Point
+Iodine.CSUI.MouseDownEvent.LocalPosition.init -> void
+Iodine.CSUI.MouseMoveEvent.LocalPosition.get -> Iodine.CSUI.Point
+Iodine.CSUI.MouseMoveEvent.LocalPosition.init -> void
+Iodine.CSUI.MouseUpEvent.LocalPosition.get -> Iodine.CSUI.Point
+Iodine.CSUI.MouseUpEvent.LocalPosition.init -> void
+Iodine.CSUI.PinchEvent.LocalPosition.get -> Iodine.CSUI.Point
+Iodine.CSUI.PinchEvent.LocalPosition.init -> void
 Iodine.CSUI.PlatformWindow.Activate() -> void
 Iodine.CSUI.PlatformWindow.IsActive.get -> bool
 Iodine.CSUI.Rendering.GpuContext.Recovered -> System.Action?
+Iodine.CSUI.ScrollWheelEvent.LocalPosition.get -> Iodine.CSUI.Point
+Iodine.CSUI.ScrollWheelEvent.LocalPosition.init -> void

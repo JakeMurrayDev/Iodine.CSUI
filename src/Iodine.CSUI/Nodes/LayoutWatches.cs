@@ -49,47 +49,32 @@ internal sealed partial class UiStore
         return w.Bounds.Value;
     }
 
-    /// <summary>Where the node is drawn in its window, after scrolling, and the part of the window it can show in.</summary>
+    /// <summary>Where the node is drawn in its window, after scrolling and through the transforms around it, and the part of the window it can show in.</summary>
     internal WindowBounds WindowBoundsOf(int id)
     {
-        var clip = Bounds.Infinite;
-        var window = default(Size);
-        var at = OriginIn(id, ref clip, ref window);
-        ref readonly var box = ref Tree.Box(id);
-        return new WindowBounds(new Bounds(at.X, at.Y, box.Width, box.Height), clip, window);
+        var place = PlaceOf(id);
+        return new WindowBounds(place.Drawn, place.Clip, place.Window);
     }
 
-    Point OriginIn(int id, ref Bounds clip, ref Size window)
+    /// <summary>
+    /// Transforms changed with nothing laid out, which moves what they hold: tell the bindings watching where nodes are
+    /// drawn. Returns whether any were told.
+    /// </summary>
+    internal bool UpdateTransformed()
     {
-        ref readonly var box = ref Tree.Box(id);
-        int p = Tree.Parent(id);
-        if (p == 0)
+        if (!TransformsMoved)
         {
-            window = new Size(box.Width, box.Height);
-            clip = new Bounds(0, 0, box.Width, box.Height);
-            return new Point(box.X, box.Y);
-        }
-        var parent = OriginIn(p, ref clip, ref window);
-        ref readonly var st = ref Tree.StyleOf(id);
-        bool overlay = (Ui[id].Flags & UiFlags.Effects) != 0 && EffectsOf(id).Overlay;
-        if (st.Position == Position.Fixed || overlay)
-        {
-            clip = new Bounds(0, 0, window.Width, window.Height);
+            return false;
         }
 
-        if (st.Position == Position.Fixed)
+        TransformsMoved = false;
+        if (_windowWatchList.Count == 0)
         {
-            return new Point(box.X, box.Y);
+            return false;
         }
 
-        ref readonly var ps = ref Tree.StyleOf(p);
-        if (ps.ClipsContent)
-        {
-            ref readonly var pb = ref Tree.Box(p);
-            clip = clip.Intersect(Painter.Inner(ps, new Bounds(parent.X, parent.Y, pb.Width, pb.Height)));
-        }
-        var shift = ScrollShift(p);
-        return new Point(parent.X - shift.X + box.X, parent.Y - shift.Y + box.Y);
+        UpdateWindowWatches();
+        return true;
     }
 
     /// <summary>A view scrolled: what it holds moved in the window, so tell the bindings watching where nodes are drawn.</summary>
@@ -312,11 +297,15 @@ public static class NodeLayout
     /// <returns>The view's scroll state.</returns>
     public static ScrollState ScrollState(this Node view) => view.Store.WatchScroll(view);
 
-    /// <summary>Returns where a node is drawn in its window after the views around it have scrolled, read as a signal.</summary>
+    /// <summary>
+    /// Returns where a node is drawn in its window, after the views around it have scrolled and through the transforms on
+    /// it and around it, read as a signal.
+    /// </summary>
     /// <remarks>
+    /// A turned or skewed node gives the upright box around it.
     /// The result also holds the part of the window that the boxes around the node that clip (scroll views, boxes hiding
-    /// their overflow) let it show in, and the window's size. A binding that reads it runs again when a layout or a
-    /// scroll moves the node, or the window resizes, in the same frame, as with <see cref="BoundsIn"/>. A popup is
+    /// their overflow) let it show in, and the window's size. A binding that reads it runs again when a layout, a
+    /// scroll or a transform moves the node, or the window resizes, in the same frame, as with <see cref="BoundsIn"/>. A popup is
     /// placed beside its trigger with this.
     /// </remarks>
     /// <param name="node">The node.</param>
@@ -328,8 +317,7 @@ public static class NodeLayout
 /// Represents where a node is drawn in its window, as <see cref="NodeLayout.WindowBounds"/> reads it, in window
 /// coordinates (logical pixels).
 /// </summary>
-/// <remarks>Transforms around the node are not applied.</remarks>
-/// <param name="Box">The node's border box after scrolling.</param>
+/// <param name="Box">The box around the node's border box as drawn, after scrolling and transforms.</param>
 /// <param name="Clip">The part of the window the boxes around the node let it show in.</param>
 /// <param name="Window">The window's size.</param>
 public readonly record struct WindowBounds(Bounds Box, Bounds Clip, Size Window)

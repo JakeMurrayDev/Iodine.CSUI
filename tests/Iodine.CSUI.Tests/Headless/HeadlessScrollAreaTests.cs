@@ -31,13 +31,6 @@ public class HeadlessScrollAreaTests
         return (w, a);
     }
 
-    static Point Drawn(Node n)
-    {
-        var at = n.WindowPosition;
-        var t = n.Store.EffectsRef(n.Id).Transform;
-        return t is { } m ? new Point(at.X + m.Matrix.Translation.X, at.Y + m.Matrix.Translation.Y) : at;
-    }
-
     [Fact]
     public void Scrollbars_and_a_corner_made_before_the_view_still_follow_it() => TestWindow.Run(() =>
     {
@@ -71,7 +64,7 @@ public class HeadlessScrollAreaTests
         a.Corner.Style.Hidden.Should().BeTrue();
         a.View.ScrollOffset = new Point(0, 150);
         w.Draw();
-        (Drawn(a.Thumb) - a.Bar.WindowPosition - new Point(2, 2)).Should().Be(new Point(0, 36));
+        (a.Thumb.WindowPosition - a.Bar.WindowPosition - new Point(2, 2)).Should().Be(new Point(0, 36));
         a.A.Overflow.Should().Be(new ScrollEdges(0, 0, 150, 150));
         a.A.IsScrolling.Should().BeFalse();
     });
@@ -101,7 +94,7 @@ public class HeadlessScrollAreaTests
         var (w, a) = Make(new ScrollArea());
         using var _ = w;
         w.Draw();
-        var t = Drawn(a.Thumb);
+        var t = a.Thumb.WindowPosition;
         w.Press(new Point(t.X + 3, t.Y + 10));
         a.Thumb.States.HasFlag(NodeStates.Dragging).Should().BeTrue();
         w.Hover(new Point(t.X + 3, t.Y + 10 + 36));

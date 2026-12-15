@@ -287,9 +287,7 @@ public sealed partial class SignalWindow
             _windowHost.StopTextInput();
             return;
         }
-        var at = _store.WindowOrigin(target);
-        var box = tree.Box(target);
-        _imeArea = new Bounds(at.X, at.Y, box.Width, box.Height);
+        _imeArea = _store.PlaceOf(target).Drawn;
         _imeCursor = 0;
         _textInputKind = (_store.Ui[target].Flags & UiFlags.Editor) != 0 && _store.EditorRef(target).Secret != null ? TextInputKind.Password : TextInputKind.Text;
         _windowHost.StartTextInput(_imeArea, 0, _textInputKind);

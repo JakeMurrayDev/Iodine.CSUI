@@ -527,7 +527,7 @@ public sealed class DevTools : IDisposable
 
     string BoxText(int id)
     {
-        var at = _store.WindowOrigin(id);
+        var at = _store.PlaceOf(id).Drawn;
         ref readonly var b = ref _store.Tree.Box(id);
         return $"at {SignalWindow.Num(at.X)}, {SignalWindow.Num(at.Y)}   size {SignalWindow.Num(b.Width)} × {SignalWindow.Num(b.Height)}";
     }

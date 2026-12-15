@@ -518,7 +518,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             {
                 if (n == 0)
                 {
-                    var o = store.WindowOrigin(c);
+                    var o = store.PlaceOf(c).Box;
                     (cx, cy, depth) = (o.X, o.Y, 0);
                     break;
                 }

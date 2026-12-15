@@ -99,7 +99,7 @@ static class Elements
             .OnClick(click => Console.WriteLine($"clicked at {click.Position}, {click.ClickCount}×"))
             .OnHover(over => hovered.Value = over)
             .OnMouseDown(down => Console.WriteLine(down.Button))
-            .OnMouseMove(move => Console.WriteLine(move.Position));
+            .OnMouseMove(move => Console.WriteLine(move.LocalPosition));
         #endregion
     }
 

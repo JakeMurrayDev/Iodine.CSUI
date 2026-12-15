@@ -107,6 +107,11 @@ public sealed partial class SignalWindow
             _store.TickTransitions(_dispatcher.Now);
         }
 
+        if (_store.UpdateTransformed())
+        {
+            ResolveQueued();
+        }
+
         if (!Changed && !_host.NeedsPresent)
         {
             return false;

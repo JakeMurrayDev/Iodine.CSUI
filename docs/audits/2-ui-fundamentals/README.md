@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled: GitHub found no Mac runner for it. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1, 2, 3, 5, 6 and 7 were built: 58 hold, 34 fail |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 7 were built: 61 hold, 31 fail |
 
 ## Roadmap
 
@@ -27,7 +27,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | 1 | Virtual rows and drag previews ignore the theme, contexts and error boundary around them | **Built:** they are made as the owner of the list or the source | None needed | nodes, S | none: one owner either way | [defect 1](authoring.md#1-nodes-built-during-a-frame-lose-their-place-in-the-tree) |
 | 2 | Focus rests on a freed node after a container swap; Debug throws | **Built:** focus settles again after layout | None needed | windows, S | one check a frame that lays out | [defect 2](authoring.md#2-focus-can-rest-on-a-freed-node) |
 | 3 | Unstyled text and fields are 1.2:1 in light mode | **Built:** default text and the window's background follow the theme | None needed | text, S–M | one binding a window and a provided theme | [defect 3](authoring.md#3-default-text-is-unreadable-in-a-light-window) |
-| 4 | Sliders, popups and custom pads go wrong under a scale or turn | A local position on pointer events; `Slider` and popups use it | None for an app: no public conversion | input, M | one matrix multiply for a transformed target | [defect 4](authoring.md#4-pointer-positions-ignore-transforms) |
+| 4 | Sliders, popups and custom pads go wrong under a scale or turn | **Built:** a local position on pointer events, `ToLocal` and `ToWindow`; every control uses them | None needed | input, M | a walk to the root for each handler that runs | [defect 4](authoring.md#4-pointer-positions-ignore-transforms) |
 | 5 | Adding a hover style changes which background wins | **Built:** [the last declaration replaces the earlier one](#decided-the-last-declaration-wins) | None needed | styling, S | [measured](../../archive/ab-runs.md#framework) | [defect 5](authoring.md#5-who-wins-depends-on-an-unrelated-hover-style) |
 | 6 | A screen reader keeps an old value after a composing field is set | **Built:** the value is marked changed | None needed | text, S | none | [defect 6](authoring.md#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27) |
 
@@ -64,7 +64,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 ## Six questions, answered
 
-**1. What is ready, and where does a consumer still fight?** Ready: signals and bindings, recipes, scoped themes, state styles, transitions with interruption, container adaptation by restyling, focus, popups, forms, selection, virtual lists, shaped text, and 0 B steady frames. A consumer fights when features meet ([the pairs](capabilities.md#features-that-work-alone-and-fail-together)), when a control sits under a transform, with large or repeated images, right to left, under touch, and on what wins.
+**1. What is ready, and where does a consumer still fight?** Ready: signals and bindings, recipes, scoped themes, state styles, transitions with interruption, container adaptation by restyling, focus, popups, forms, selection, virtual lists, shaped text, and 0 B steady frames. A consumer fights when features meet ([the pairs](capabilities.md#features-that-work-alone-and-fail-together)), with large or repeated images, right to left, under touch, and on what wins.
 
 **2. What to adopt, what C# already has, what to leave out?**
 

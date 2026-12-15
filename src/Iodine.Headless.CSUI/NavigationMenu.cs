@@ -649,13 +649,13 @@ public sealed class NavigationMenu
         var a = from.TriggerNode;
         var b = to.TriggerNode;
         var now = _direction.Peek();
-        if (!a.IsAlive || !b.IsAlive)
+        if (!a.IsAlive || !b.IsAlive || !_root.IsAlive)
         {
             return now;
         }
 
-        var pa = a.WindowPosition;
-        var pb = b.WindowPosition;
+        var pa = _root.ToLocal(a.ToWindow(Point.Zero));
+        var pb = _root.ToLocal(b.ToWindow(Point.Zero));
         if (Orientation == Iodine.CSUI.Orientation.Vertical)
         {
             return pb.Y < pa.Y ? ActivationDirection.Up : pb.Y > pa.Y ? ActivationDirection.Down : now;
