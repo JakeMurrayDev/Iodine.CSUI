@@ -13,8 +13,10 @@ public sealed record DroppedFile(string Path);
 public sealed record DroppedText(string Text);
 
 /// <summary>What a draggable node hands over, and how it shows while dragged.</summary>
-internal sealed class DragSource(int type, Func<object> payload, Func<object, Node>? preview)
+internal sealed class DragSource(int type, Func<object> payload, Func<object, Node>? preview, Owner home)
 {
+    /// <summary>What owned the code that made the node draggable: the payload and preview are made as if inside it.</summary>
+    public readonly Owner Home = home;
     public readonly int Type = type;
     public readonly Func<object> Payload = payload;
     public readonly Func<object, Node>? Preview = preview;
@@ -114,7 +116,7 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node Draggable<T>(this Node node, Func<T> payload, Func<T, Node>? preview = null) where T : class
     {
-        node.Store.SetDragSource(node, new DragSource(TypeKey<T>.Id, payload, preview == null ? null : o => preview((T)o)));
+        node.Store.SetDragSource(node, new DragSource(TypeKey<T>.Id, payload, preview == null ? null : o => preview((T)o), node.Store.Graph.CurrentOwnerHandle));
         return node;
     }
 
@@ -233,6 +235,10 @@ public sealed partial class SignalWindow
             }
 
             StartDnd();
+            if (!_dndActive)
+            {
+                return true;
+            }
         }
         if (LeavingApp(m.Position))
         {
@@ -364,21 +370,37 @@ public sealed partial class SignalWindow
     void StartDnd()
     {
         var source = _store.DragSourceOf(_dndSource.Id)!;
-        _dndActive = true;
         _dndOutTried = false;
         _downPath.Clear();
         _capture = default;
         _dragNode = default;
         _handlerNode = _dndSource;
+        try { _store.Graph.RunAs(source.Home, static a => a.Window.PickUp(a.Source), (Window: this, Source: source)); }
+        finally
+        {
+            if (!_dndActive)
+            {
+                _dndSource = default;
+                _dndPayload = null;
+            }
+        }
+
+        UpdateCursor();
+    }
+
+    /// <summary>Make what a drag carries and shows. The drag is on only once both are made: if either throws, there is none.</summary>
+    void PickUp(DragSource source)
+    {
         _dndPayload = source.Payload();
         _dndType = source.Type;
         if (source.Preview != null)
         {
-            _dndOwner = Reactive.CreateOwner();
-            _dndPreview = Reactive.RunWithOwner(_dndOwner, (source, _dndPayload), static s => s.source.Preview!(s.Item2));
+            _dndOwner = source.Home.Id == 0 ? _store.Graph.CreateRoot() : _store.Graph.CreateBranch();
+            _dndPreview = _store.Build(_dndOwner, (source, _dndPayload), static s => s.source.Preview!(s.Item2));
             _store.Share(_dndPreview);
         }
-        UpdateCursor();
+
+        _dndActive = true;
     }
 
     void EndDnd()

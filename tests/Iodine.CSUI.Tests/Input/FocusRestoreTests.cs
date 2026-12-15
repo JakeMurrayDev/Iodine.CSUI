@@ -189,4 +189,29 @@ public class FocusRestoreTests
         tree.KeyAt(0).Should().Be("a");
         tree.KeyAt(1).Should().Be("b");
     });
+
+    [Fact]
+    public void Focus_moves_on_when_a_layout_watch_removes_its_node() => TestWindow.Run(() =>
+    {
+        var width = Signal(100f);
+        Node inside = default, group = default;
+        int focused = 0;
+        using var w = new TestWindow(() =>
+        {
+            var panel = group = Div().H(50).W(() => width.Value).Focusable().OnFocus(on => focused += on ? 1 : 0);
+            return Div().Flex().Child(panel.Show(() => panel.BoundsIn(panel).Width >= 200,
+                static () => Div().Size(10), () => inside = Div().Size(10).Focusable()));
+        });
+        inside.Focus();
+        w.Draw();
+        w.Focused.Should().Be(inside);
+
+        width.Value = 300;
+        w.Window.Draw();
+
+        w.Window.CheckInvariants();
+        inside.IsAlive.Should().BeFalse("the panel swaps its content in the frame that widens it");
+        w.Focused.Should().Be(group, "the nearest node around what was removed takes focus, in that same frame");
+        focused.Should().Be(1);
+    });
 }

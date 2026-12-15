@@ -31,6 +31,18 @@ internal sealed partial class Graph
         return new Owner(id, n.Gen);
     }
 
+    /// <summary>
+    /// An owner for part of a tree that comes and goes by itself: a list's row, a branch, a boundary's content, a drag's
+    /// preview. It sees the context and the error boundary of what runs now, so something has to: code the frame loop or
+    /// an event calls runs as the owner that asked for the part (<see cref="RunAs"/>).
+    /// </summary>
+    internal Owner CreateBranch() => CurrentOwner != 0
+        ? CreateOwner(parent: 0)
+        : throw new InvalidOperationException("Iodine: part of a tree was built with no owner running, so it would see no context and no error boundary.");
+
+    /// <summary>An owner for what nothing need be around: a window's tree, or a tray icon's menu.</summary>
+    internal Owner CreateRoot() => CreateOwner(parent: 0);
+
     /// <summary>The context values seen from <paramref name="node"/>: those of the nearest owner at or above it.</summary>
     internal ContextFrame? FrameAt(int node)
     {

@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Iodine.CSUI;
 
 /// <summary>Represents one row of a <see cref="VirtualList{T}"/>: which item it shows.</summary>
@@ -313,7 +315,7 @@ internal interface IVirtualList
 
     /// <summary>
     /// After layout: record the rows' heights. Returns whether the list needs laying out again: a row's height
-    /// differed from what was assumed, or the view was just sized for the first time.
+    /// differed from what was assumed, the view was just sized for the first time, or it grew past its rows.
     /// </summary>
     bool Measure();
 
@@ -361,6 +363,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     sealed class Rows : Segment;
 
     readonly Func<VirtualRow<T>, Node> _build;
+
+    /// <summary>What owned the code that made the list. Rows are made by frames, later, as if inside it.</summary>
+    readonly Owner _home;
     readonly float _estimate;
     readonly int _overscan;
     readonly bool _horizontal;
@@ -389,6 +394,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         _horizontal = orientation == Orientation.Horizontal;
         _build = build;
         var store = UiStore.Current;
+        _home = store.Graph.CurrentOwnerHandle;
         _node = UI.Div();
         ref var st = ref store.MutableStyle(_node);
         st.OverflowX = _horizontal ? Overflow.Scroll : Overflow.Hidden;
@@ -654,6 +660,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         store.Tree.MarkMoved(_node.Id, MoveMarks.Scrolled);
     }
 
+    /// <summary>The items [From, To) that a view <paramref name="view"/> tall at <paramref name="y"/> shows.</summary>
+    (int From, int To) Needed(double y, float view) => (IndexAt(y), _count == 0 ? 0 : IndexAt(y + view) + 1);
+
+    /// <summary>Whether there is a row for each of the items [<paramref name="from"/>, <paramref name="to"/>).</summary>
+    bool Covers(int from, int to) => _first <= from && _first + _active.Count >= to;
+
     bool IVirtualList.Update()
     {
         if (!_node.IsAlive)
@@ -675,18 +687,22 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             y = max;
             ScrollAlong(store, (float)max);
         }
-        int from = IndexAt(y), to = _count == 0 ? 0 : IndexAt(y + view) + 1;
-        if (!_stale && _first <= from && _first + _active.Count >= to)
+        var (from, to) = Needed(y, view);
+        if (!_stale && Covers(from, to))
         {
             return false;
         }
 
         _stale = false;
-        Assign(Math.Max(0, from - _overscan), Math.Min(_count, to + _overscan));
+        store.Graph.RunAs(_home, static a => a.List.Assign(a.First, a.Last),
+            (List: this, First: Math.Max(0, from - _overscan), Last: Math.Min(_count, to + _overscan)));
         return true;
     }
 
-    /// <summary>Give rows to items [first, last): rows already showing one of them keep it, the rest are reused or made.</summary>
+    /// <summary>
+    /// Give rows to items [first, last): rows already showing one of them keep it, the rest are reused or made. If
+    /// building a row throws, the list shows the rows before it, so it is whole when the error goes on.
+    /// </summary>
     void Assign(int first, int last)
     {
         var store = _node.Store;
@@ -719,6 +735,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             _spare.Push(leaving);
         }
         _next.Clear();
+        ExceptionDispatchInfo? failed = null;
         using (Reactive.BatchScope())
         {
             for (int i = first; i < last; i++)
@@ -742,7 +759,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 }
                 else
                 {
-                    slot = Make(i);
+                    try { slot = Make(i); }
+                    catch (Exception error)
+                    {
+                        failed = ExceptionDispatchInfo.Capture(error);
+                        break;
+                    }
                 }
 
                 slot.Row.ItemSignal.Set(_items[i]);
@@ -775,6 +797,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             store.RebuildChildren(_node.Id);
             Spacers();
         }
+
+        failed?.Throw();
     }
 
     /// <summary>The row that focus is on or inside, as the list's child, or 0: one walk up from the focused node.</summary>
@@ -830,9 +854,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         slot.Row.List = this;
         slot.Row.IndexSignal.Set(i);
         slot.Row.ItemSignal.Set(_items[i]);
-        slot.Owner = Reactive.CreateOwner();
-        slot.Node = Reactive.RunWithOwner(slot.Owner, (this, slot), static s => s.Item1._build(s.Item2.Row));
         var store = _node.Store;
+        slot.Owner = _home.Id == 0 ? store.Graph.CreateRoot() : store.Graph.CreateBranch();
+        slot.Node = store.Build(slot.Owner, (this, slot), static s => s.Item1._build(s.Item2.Row));
         store.Share(slot.Node);
         store.MutableStyle(slot.Node).FlexShrink = 0;
         return slot;
@@ -918,7 +942,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
         if (!changed)
         {
-            return false;
+            float view = Viewport();
+            var (from, to) = Needed(y, view);
+            return view > 0 && !Covers(from, to);
         }
 
         if (y > 0)

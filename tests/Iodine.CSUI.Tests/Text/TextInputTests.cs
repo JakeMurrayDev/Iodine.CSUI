@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
 
@@ -562,4 +563,22 @@ public class TextInputTests
         host.TextArea.Y.Should().BeApproximately(top + TextStyle.Default.LineBoxHeight, MathF.Pow(10, -1));
         w.Dispose();
     }
+
+    [Fact]
+    public void Setting_a_field_to_just_what_is_being_composed_tells_assistive_technology() => TestWindow.Run(() =>
+    {
+        Node field = default;
+        var value = Signal("");
+        using var w = new TestWindow(() => Div().Child(field = TextField(value, "").Label("Name")));
+        field.Focus();
+        w.Window.Dispatch(new CompositionEvent("かな"));
+        w.Draw();
+        w.Get(Role.TextField).Value.Should().BeNullOrEmpty("text in progress isn't the field's yet");
+
+        value.Value = "かな";
+        w.Draw();
+
+        field.Text.Should().Be("かな");
+        w.Get(Role.TextField).Value.Should().Be("かな");
+    });
 }

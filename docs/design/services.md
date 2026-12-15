@@ -9,7 +9,7 @@ UI.Provide(CurrentUser, signedIn, () => Shell())       // everything Shell build
 Text(() => CurrentUser.Value.Value.Name)                // the nearest value provided above, or the default
 ```
 
-- **How it is found.** Each owner points at the chain of values provided above where it was made, set once when it is created: a provider adds a link, and every other owner shares its parent's chain. A read walks up from the running code to the nearest owner, then along that chain. So the branches of `Show`, the rows of `For` and `VirtualList`, bindings and effects all see what was provided above where they were made, even when they run much later.
+- **How it is found.** Each owner points at the chain of values provided above where it was made, set once when it is created: a provider adds a link, and every other owner shares its parent's chain. A read walks up from the running code to the nearest owner, then along that chain. So the branches of `Show`, the rows of `For` and `VirtualList`, a drag's payload and preview, bindings and effects all see what was provided above where they were made, even when they run much later. What a frame or an event builds later (a virtual list's rows, a drag's preview) is built as the owner that made the list or the source, through `Graph.RunAs`.
 - **Change.** The value itself is fixed for the subtree. Provide a signal, or a `Func<T>`, when it should change; bindings that read through it follow it.
 - **Cost.** A binding that reads a context provided ten owners up re-runs as fast as one that reads none: the walk is a few pointer hops.
 
@@ -21,7 +21,7 @@ Div().ErrorBoundary(
     (error, retry) => Div().Children(Text(error.Message), Button("Retry", retry)))
 ```
 
-- **What it catches.** An exception while the content is built; one from a binding or effect inside it when that runs later; one from an event handler (click, key, action, drop) on a node inside it; and one from a timer or frame callback made inside it, which runs later with no node of its own. A failed `Resource` load is caught where its `Value` is read. An exception in a memo goes to whatever read it, so it is caught where it is used, and to everything that reads it until its sources change.
+- **What it catches.** An exception while the content is built; one from a binding or effect inside it when that runs later; one from an event handler (click, key, action, drop) on a node inside it; one from a timer or frame callback made inside it, which runs later with no node of its own; and one from a `VirtualList` row or a drag's payload or preview, built long after the content. A failed `Resource` load is caught where its `Value` is read. An exception in a memo goes to whatever read it, so it is caught where it is used, and to everything that reads it until its sources change.
 - **Nothing leaks.** When the content fails part way through being built, everything it had made is freed: nodes, bindings and owners. The tests count them.
 - **Several at once.** When bindings inside it throw in the same write, the boundary shows its fallback once, for the first, and keeps the rest from going further out.
 - **Retrying.** `retry` builds the content again from scratch. An exception in the fallback itself goes to the next boundary out, so a broken fallback cannot loop.
@@ -165,6 +165,7 @@ Div().OnDrop<DroppedFile>((file, at) => Import(file.Path))     // files dropped 
 
 - **Starting.** A press on a draggable node that then moves 4 px picks up its payload. The press is then not a click, and not a drag-scroll of the list it began in.
 - **Targets.** While dragging, the drop target is the innermost node under the pointer that takes the payload's type and accepts it. It is in the `DragOver` state, and letting go drops there. Escape, or the window losing focus, cancels.
+- **If making the payload or the preview throws,** there is no drag, and the error goes to the boundary around the source.
 - **The preview** is a node built for the drag, laid out at its own size and drawn under the pointer where it was grabbed, above everything, at 85 % opacity (`SignalWindow.DragPreviewOpacity`). It is never hit, and it is freed when the drag ends.
 - **Files** dropped from the system arrive as `DroppedFile`, through the same `OnDrop`.
 

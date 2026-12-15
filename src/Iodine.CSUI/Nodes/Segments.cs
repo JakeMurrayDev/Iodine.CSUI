@@ -153,7 +153,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
 
     (Node, Owner) Create(T item)
     {
-        var owner = _store.Graph.CreateOwner(parent: 0);
+        var owner = _store.Graph.CreateBranch();
         var node = _store.Build(owner, (this, item), static s => s.Item1._map(s.Item2));
         _store.Share(node);
         return (node, owner);
@@ -360,7 +360,7 @@ internal sealed class ShowSegment : Segment
             var build = cond ? _then : _otherwise;
             if (build != null)
             {
-                _branch = store.Graph.CreateOwner(parent: 0);
+                _branch = store.Graph.CreateBranch();
                 var node = store.Build(_branch, build, static b => b());
                 store.Share(node);
                 Nodes.Add((node.Id, node.Gen));

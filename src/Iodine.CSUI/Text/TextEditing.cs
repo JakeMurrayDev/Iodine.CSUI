@@ -323,7 +323,11 @@ internal sealed partial class UiStore
         return Arena.Chars.AsSpan(run.Offset, run.Length);
     }
 
-    /// <summary>Set an editor's text from outside (code or a binding): the caret goes to the end, and the history starts over. Edits are not reported back.</summary>
+    /// <summary>
+    /// Set an editor's text from outside (code or a binding): the caret goes to the end, and the history starts over. Edits
+    /// are not reported back. The accessible value leaves out text being composed, so setting the field to just what is
+    /// being composed changes that value though no character changes.
+    /// </summary>
     void SetFieldText(int box, ReadOnlySpan<char> value)
     {
         ref var ed = ref EditorRef(box);
@@ -336,6 +340,11 @@ internal sealed partial class UiStore
         if (LineChars(ed.Line).SequenceEqual(value) && !ed.Composing)
         {
             return;
+        }
+
+        if (ed.Composing)
+        {
+            Tree.MarkChanged(box);
         }
 
         ed.ComposeStart = -1;

@@ -91,7 +91,7 @@ public static class BookingProbes
             }
         }));
 
-        Runner.Add("booking.ime.signal.same", Outcome.Fails, "An app setting a composing field to the text being composed reaches accessibility", () => Same(static (_, value) => value.Value = "かな"));
+        Runner.Add("booking.ime.signal.same", Outcome.Holds, "An app setting a composing field to the text being composed reaches accessibility", () => Same(static (_, value) => value.Value = "かな"));
 
         Runner.Add("booking.ime.signal", Outcome.Holds, "A bound signal holds only committed text while an input method composes", () =>
         {
@@ -120,7 +120,7 @@ public static class BookingProbes
             });
         });
 
-        Runner.Add("booking.ime.password-manager", Outcome.Fails, "Setting a value by accessibility while composing leaves field, signal and tree agreeing (issue 27)", () => ComposeThenSet());
+        Runner.Add("booking.ime.password-manager", Outcome.Holds, "Setting a value by accessibility while composing leaves field, signal and tree agreeing (issue 27)", () => ComposeThenSet());
 
         Runner.Add("booking.viewport", Outcome.Holds, "In a 380×230 window the popup stays inside the window", () =>
         {

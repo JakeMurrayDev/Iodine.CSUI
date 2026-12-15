@@ -211,14 +211,14 @@ public sealed partial class SignalWindow : IDisposable
     /// </summary>
     void Build()
     {
-        var owner = Reactive.CreateOwner();
+        var owner = _store.Graph.CreateRoot();
         Install(owner, _store.Build(owner, _app, static app => app()));
     }
 
     /// <summary>Show a failed rebuild's error in the window, so the window stays whole until the next rebuild.</summary>
     void BuildFailed(Exception error)
     {
-        var owner = Reactive.CreateOwner();
+        var owner = _store.Graph.CreateRoot();
         Install(owner, _store.Build(owner, error, static e => UI.Div().SizeFull().P(16).Bg(new Rgba(0.35f, 0.05f, 0.05f, 1))
             .Child(UI.Text("The window's root function threw while hot reload rebuilt it:\n" + e.Message)
                 .TextColor(Rgba.White))));
