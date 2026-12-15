@@ -43,7 +43,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | 10 | `Avatar` takes only a path, and recycled ones misname people | Take an image or loader; alternative text as a function | `alt: null` and rely on the row | headless, S | `people.image.source`, `people.alt.recycled` |
 | 11 | A big card grid builds everything; arrows know one axis | A grid layout for `VirtualList`, and two-way keys in `SelectableList` | `IListLayout` is public, so an app could write one | collections, M–L | 5,000 cards in under 300 nodes; `people.keys.grid` |
 | 12 | The app can't know about reduced motion, contrast, transparency or text size | Four signals, read from the OS. The framework's own motion obeys the first | App-made settings, which the person has already set elsewhere | platform, M | `motion.reduced`, on macOS first |
-| 13 | Right-to-left rows don't mirror | Decide the rule now, then build `start` and `end` | Build children in reverse: breaks Tab and reading order | layout, M | `layout.rtl.*` |
+| 13 | Right-to-left rows don't mirror | Rows mirror ([decided](#decided-rows-mirror-right-to-left)); build that, with `start` and `end` | Build children in reverse: breaks Tab and reading order | layout, M | `layout.rtl.*` |
 | 14 | Two controls fight over one drag; no long press | Let a node claim a drag after a threshold, and tell the other | Ad hoc flags between controls that don't know each other | input, M | `pad.touch-scroll`, `gesture.long-press` |
 | 15 | `GridCols(int)` allocates; a dragged track leaks | Look up by span; count uses, so unused entries go | Bind `W`; works, if you know | layout, M | [The first two budgets](measurements.md#proposed-enforcement) |
 | 16 | A label can't share a baseline with larger text | `Align.Baseline` in flex rows | Margins by hand, for each font | layout, S–M | `layout.baseline` |
@@ -77,7 +77,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 **3. The three changes worth most before more controls?** (a) *The tree holds everywhere*: 1, 2 and 4. (b) *Styling has one rule and one home for tokens*: 3, 5 and 7. (c) *Images load once and off the UI thread*: 8 to 10. I would decline a styling DSL, execution profiles, the analyzer and a universal backend, for the reasons above. I would defer negated states, keyframe lists and grid column flow until a second example needs them.
 
-**4. What to decide before the API is stable?** Whether rows mirror right to left, whether default text follows the theme, and what wins when a property is declared twice ([decided](#decided-the-last-declaration-wins)). Each changes the meaning of code already written. [The host boundary can wait](hosts.md#decide-now-or-wait): nobody outside can implement it yet, so changing it later breaks nobody.
+**4. What to decide before the API is stable?** Whether rows mirror right to left ([they do](#decided-rows-mirror-right-to-left)), whether default text follows the theme, and what wins when a property is declared twice ([decided](#decided-the-last-declaration-wins)). Each changes the meaning of code already written. [The host boundary can wait](hosts.md#decide-now-or-wait): nobody outside can implement it yet, so changing it later breaks nobody.
 
 **5. What would prove the fundamentals complete?** [A twelve-line pass/fail list](visual-suite.md#a-passfail-list-for-the-fundamentals-are-done), all automatic.
 
@@ -121,9 +121,11 @@ What it needs:
 
 Options turned down: a binding always wins (an override would need its own layer), and keeping both rules (the answer depends on an unrelated `.Hover(…)`).
 
-**The smallest experiment that could change how it's built:** do it for `Bg` alone in a branch, then run the table benchmark's bound-background rows and `AllocationTests`. It should cost only when a node is built. The cost isn't measured.
+**Built since,** first for `Bg` alone, then for every property that can be bound. It costs about 5 ns a bound property, when a node is built, and allocates nothing more. How it works: [architecture](../../design/architecture.md); what it measured: [A/B runs](../../archive/ab-runs.md#framework).
 
-**The next decision to make** is whether rows mirror right to left (item 13), for the same reason: it changes the meaning of code already written.
+## Decided: rows mirror right to left
+
+Settled on 15 December 2026. In a part of the tree that reads right to left (`ReadingDirection`), **a row starts at the right**, as in CSS, Flutter, SwiftUI and Compose. Children keep their order, so Tab and reading order don't change. `start` and `end` edges follow the direction; left and right stay where they are. Not built yet: item 13.
 
 ## What is still unknown
 

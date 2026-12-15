@@ -2,6 +2,11 @@
 
 ## Framework
 
+**Against main, for the last declaration of a property winning** (each node keeps a list of the bindings it declared, and sizes and spacing can be bound, against main at the second audit's decision): `bench run`, `bench services` and `bench components` were run five times a side under JIT, the two sides alternating. Every row allocates what main does. AOT wasn't run.
+- **`run` and `services`** overlap in every row. With 10,000 rows mounted, `run` holds 33.4 MB against 33.2: 20 B a bound property.
+- **`components`** has three of 86 rows apart: building and removing 100 radios 64.1–65.6 µs against 60.9–63.1, 100 toggles 46.7–50.8 against 44.9–46.7, and the pointer moving along a menubar 4.08–4.41 against 3.99–4.06.
+- **What it costs.** In a separate run of 1,000 small elements, a bound property costs about 5 ns more to declare and a plain value about 2 ns more once its node has a binding. Replacing a binding takes 20–25 ns, to dispose it. A node with no bindings costs the same.
+
 **Against main, for the reactive core's errors and disposal** (memos that keep their error, a flush that runs every effect before it rethrows, disposal put off while a computation runs, and the invariant checkers, against main at the README's landing page): `bench run --models signals` and `bench services` were run five times a side under JIT, the two sides alternating, three of the rounds at different environment sizes. Every row allocates what main does.
 - **Replacing 1,000 rows** took 1.32–1.42 ms against 1.10–1.37. Run alone with a longer warm-up, the rows that make, replace and clear 1,000 rows take the same on both sides (replace 1.32–1.33 against 1.32), and an earlier A/B below saw environment size move this row as far.
 - **Re-theming 1,000 rows** is 3–4% slower: 44.8–46.8 µs against 43.5–44.3 with 1,001 bindings, 74.8–80.0 against 73.3–75.9 with 2,001, and 94.1–98.0 against 90.8–93.3 with labels, about 1.5 ns a binding run. A binding checks its node again after computing, since what it computes can close its window, and a run marks its record as running and checks its generation after its cleanups and after it runs. Checking the binding's own record instead of its node's, which is in cache, moved nothing measurable.
