@@ -2,6 +2,8 @@
 
 ## Framework
 
+**Against the branch below, for virtual grids** (a virtual list counts in lines and honours its gap, watched places are told again after a list moves its own offset, and a node can ask for focus before it is shown): `bench run`, `bench services` and `bench layout` were run five times a side under JIT, the two sides alternating. Every row overlaps. Every row allocates what the base does but one: mounting a virtual list allocates 32 B more, for its columns, gap and kept place. Memory held with 1,000 and 10,000 rows mounted is the same. Other work held the machine at load averages of 19 to 40, and timings within a side differ by up to three times, so these runs can rule out a change in allocation but only a large one in time. AOT wasn't run.
+
 **Against the branch below, for lists that keep their place, baselines and fields that fill their column** (a virtual list moves its offset with the items above what shows, a row can line its items up on their first line of text, and a text field's width gives way to its container's): `bench run`, `bench services` and `bench layout` were run five times a side under JIT, the two sides alternating, and `run` six times more.
 - **Every row overlaps** in both sets, and allocates what the base does but one: mounting a virtual list allocates 240 B more, for the size each row keeps and the list's new fields.
 - **Memory** with 10,000 rows mounted is 33.5 MB against 33.4, and with 1,000 the same. Layout keeps a scratch record for each item of its longest row or column, which is 4 B wider for the item's baseline.
