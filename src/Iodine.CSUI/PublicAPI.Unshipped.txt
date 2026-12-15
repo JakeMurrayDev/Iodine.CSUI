@@ -1,6 +1,7 @@
 #nullable enable
 *REMOVED*Iodine.CSUI.ScrollState.Deconstruct(out Iodine.CSUI.Point Offset, out Iodine.CSUI.Size Content, out Iodine.CSUI.Size View, out bool ByUser) -> void
 *REMOVED*Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size Content, Iodine.CSUI.Size View, bool ByUser) -> void
+Iodine.CSUI.IListLayout.Columns.get -> int
 Iodine.CSUI.LateStart
 Iodine.CSUI.LateStart.Ensure() -> void
 Iodine.CSUI.LateStart.LateStart(System.Action! start) -> void
@@ -15,6 +16,7 @@ Iodine.CSUI.TextFieldColors.Text.init -> void
 Iodine.CSUI.Theme.Get<T>() -> T!
 Iodine.CSUI.Theme.TryGet<T>(out T? tokens) -> bool
 Iodine.CSUI.Theme.With<T>(T! tokens) -> Iodine.CSUI.Theme!
+Iodine.CSUI.VirtualList<T>.Columns.get -> int
 static Iodine.CSUI.NodeExtensions.Gap<T>(this T node, System.Func<float>! gap) -> T
 static Iodine.CSUI.NodeExtensions.GapX<T>(this T node, System.Func<float>! gap) -> T
 static Iodine.CSUI.NodeExtensions.GapY<T>(this T node, System.Func<float>! gap) -> T

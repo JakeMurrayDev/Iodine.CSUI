@@ -25,7 +25,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw pinch",
-        "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
+        "layout virtual", "layout virtual heights", "layout virtual sideways", "layout virtual grid", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
         "services hover styles", "services actions", "services drag", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
         "services slider", "services slider transformed",
@@ -656,6 +656,50 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         window.Dispatch(new ScrollWheelEvent(at, new Point(i % 240 < 120 ? -60 : 60, 0), Precise: true));
                         window.Draw();
                     };
+                }
+            case "layout virtual grid":
+                {
+                    var labels = new string[100_000];
+                    for (int i = 0; i < labels.Length; i++)
+                    {
+                        labels[i] = "Card " + i;
+                    }
+
+                    Iodine.CSUI.VirtualList<string> list = null!;
+                    var keys = new SelectableList<string>(new ListCollection<string, string>(() => labels, static s => s, static s => s));
+                    var width = Iodine.CSUI.UI.Signal(600f);
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        list = Iodine.CSUI.UI.VirtualList<string>(() => labels, 80, r => keys.Row(Iodine.CSUI.UI.Div().P(8)
+                            .Bind(() => 60f + r.Index % 3 * 12, static (n, h) => n.StyleRef.Height = h).Child(Iodine.CSUI.UI.Text(() => r.Item)), r, static s => s));
+                        keys.Layout = list;
+                        return Iodine.CSUI.UI.Div().SizeFull().ItemsStart().Child(
+                            keys.Root(list.Node.GridColsFill(120).Gap(8).P(6).H(600).Bind(() => width.Value, static (n, w) => n.StyleRef.Width = w)));
+                    });
+                    app = window;
+                    window.Draw();
+                    var at = new Point(300, 300);
+                    void Step(int i)
+                    {
+                        if (i % 60 == 0)
+                        {
+                            width.Value = i % 120 == 0 ? 400 : 600;
+                        }
+                        else if (i % 5 == 0)
+                        {
+                            window.Dispatch(new KeyDownEvent(i % 240 < 120 ? Key.Down : Key.Up));
+                        }
+                        else
+                        {
+                            window.Dispatch(new ScrollWheelEvent(at, new Point(0, i % 240 < 120 ? -40 : 40), Precise: true));
+                        }
+
+                        window.Draw();
+                    }
+
+                    window.Dispatch(new KeyDownEvent(Key.Tab));
+                    for (int k = 0; k < 960; k++) { Step(k); }
+                    return Step;
                 }
             case "layout grid":
                 {

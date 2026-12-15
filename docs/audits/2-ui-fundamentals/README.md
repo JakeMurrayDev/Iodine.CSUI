@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled: GitHub found no Mac runner for it. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 10, 13 and 15 to 18 were built: 71 hold, 21 fail |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 11, 13 and 15 to 18 were built: 73 hold, 19 fail |
 
 ## Roadmap
 
@@ -41,7 +41,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | 8 | 100 avatars over ten files decode 100 times; opening a file blocks the UI | **Built:** one load a file, by path, time and length, opened on the pool | Each app writes 73 lines, and `Avatar` can't use them | images, M | At most 10 decodes and 1 MB; `image.load.open` |
 | 9 | A 4K photo stalls the UI thread for 32 ms | **Built:** smaller levels are made as an image is decoded, so it holds the UI thread for 5.5 ms, the upload | GPU levels: a new pass. Integer averages: still 8 ms | images, S–M | A 4K first frame under 8.3 ms on the same machine |
 | 10 | `Avatar` takes only a path, and recycled ones misname people | **Built:** it takes an image or a loader, and its alternative text is a function | `alt: null` and rely on the row | headless, S | `people.image.source`, `people.alt.recycled` |
-| 11 | A big card grid builds everything; arrows know one axis | A grid layout for `VirtualList`, and two-way keys in `SelectableList` | `IListLayout` is public, so an app could write one | collections, M–L | 5,000 cards in under 300 nodes; `people.keys.grid` |
+| 11 | A big card grid builds everything; arrows know one axis | **Built:** a `VirtualList` with grid columns makes only the cards in view, and the arrows go where they point | None needed | collections, M–L | `people.grid.virtual`, at 306 nodes for 5,000 cards (the aim was 300: six lines show and one is spare, at seven nodes a card); `people.keys.grid` |
 | 12 | The app can't know about reduced motion, contrast, transparency or text size | Four signals, read from the OS. The framework's own motion obeys the first | App-made settings, which the person has already set elsewhere | platform, M | `motion.reduced`, on macOS first |
 | 13 | Right-to-left rows don't mirror. **Built since** | Rows mirror ([decided](#decided-rows-mirror-right-to-left)), with `start` and `end` edges | Build children in reverse: breaks Tab and reading order | layout, M | `layout.rtl.*` |
 | 14 | Two controls fight over one drag; no long press | Let a node claim a drag after a threshold, and tell the other | Ad hoc flags between controls that don't know each other | input, M | `pad.touch-scroll`, `gesture.long-press` |

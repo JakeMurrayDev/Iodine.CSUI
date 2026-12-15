@@ -9,6 +9,11 @@ namespace Iodine.CSUI;
 /// and go, as a virtual list's do: everything is kept by key.
 /// </summary>
 /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+/// <remarks>
+/// Where items lie side by side, in a grid of cards or a row that wraps, the arrow keys go where they point: Up and Down to
+/// the nearest item in the line above or below, Left and Right to the one beside it and on through the lines as they read.
+/// Nothing has to be set for it. A virtual list says how many columns it has, and other rows are read as they lie.
+/// </remarks>
 public sealed class SelectableList<TKey> : IKeyedSource
     where TKey : notnull
 {
@@ -391,14 +396,9 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
 
         int current = FocusedIndex;
-        bool vertical = Orientation == Orientation.Vertical;
-        bool rtl = Direction == TextDirection.RightToLeft;
         int target = k.Key switch
         {
-            Key.Down when vertical => Step(current, 1),
-            Key.Up when vertical => Step(current, -1),
-            Key.Right when !vertical => Step(current, rtl ? -1 : 1),
-            Key.Left when !vertical => Step(current, rtl ? 1 : -1),
+            Key.Down or Key.Up or Key.Left or Key.Right => Arrow(k.Key, current),
             Key.Home => Edge(first: true),
             Key.End => Edge(first: false),
             Key.PageDown => Page(current, down: true),
@@ -730,6 +730,185 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
     }
 
+    /// <summary>The item an arrow key moves to, -1 where there is none that way, or -2 for a key that isn't the list's.</summary>
+    int Arrow(Key key, int current)
+    {
+        bool sideways = key is Key.Left or Key.Right, along = sideways == (Orientation == Orientation.Horizontal);
+        int by = key == Key.Down || key == (Direction == TextDirection.RightToLeft ? Key.Left : Key.Right) ? 1 : -1;
+        if (!along && !IsTiled(current))
+        {
+            return -2;
+        }
+
+        if (sideways || current < 0 || !IsTiled(current))
+        {
+            return Step(current, by);
+        }
+
+        int to = NextLine(current, by, Loop);
+        return to < 0 && !along ? -2 : to;
+    }
+
+    /// <summary>Whether items lie side by side about <paramref name="current"/>, so that up and down isn't next and before.</summary>
+    bool IsTiled(int current)
+    {
+        if (Layout is { } layout)
+        {
+            return layout.Columns > 1;
+        }
+
+        int count = Collection.Count, at = Math.Max(0, current);
+        if (count < 2 || !CanTile(RowOf(Collection.KeyAt(Math.Min(at, count - 1)))))
+        {
+            return false;
+        }
+
+        for (int i = Math.Max(0, at - 2); i <= at + 1 && i + 1 < count; i++)
+        {
+            Bounds a = BoxOf(i), b = BoxOf(i + 1);
+            if (SameLine(a, b) && (a.Right <= b.X + 0.5f || b.Right <= a.X + 0.5f))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether anything between the list and a row lays out more than a column, which spares a plain list the measuring.</summary>
+    bool CanTile(Node row)
+    {
+        if (!row.IsAlive)
+        {
+            return false;
+        }
+
+        var tree = row.Store.Tree;
+        for (int p = tree.Parent(row.Id); p != 0; p = tree.Parent(p))
+        {
+            ref readonly var st = ref tree.StyleOf(p);
+            if (st.Display == Display.Grid ? GridLayout.ColumnsOf(tree, p) > 1 : st.Direction != FlexDirection.Column || st.Wrap != FlexWrap.NoWrap)
+            {
+                return true;
+            }
+
+            if (p == _root.Id)
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The item in the next line that has one to focus which lies over or under the middle of <paramref name="current"/>, or
+    /// the nearest to it, the first of two as near; or -1.
+    /// </summary>
+    int NextLine(int current, int by, bool loop)
+    {
+        var c = Collection;
+        int count = c.Count;
+        if (Layout is { Columns: var columns })
+        {
+            int lines = (count + columns - 1) / columns, column = current % columns;
+            for (int n = 1; n < lines; n++)
+            {
+                int line = (current / columns) + (by * n), best = -1;
+                if (line < 0 || line >= lines)
+                {
+                    if (!loop)
+                    {
+                        return -1;
+                    }
+
+                    line = ((line % lines) + lines) % lines;
+                }
+
+                for (int i = line * columns; i < Math.Min(count, (line + 1) * columns); i++)
+                {
+                    if (!c.IsDisabled(i) && (best < 0 || Math.Abs((i % columns) - column) < Math.Abs((best % columns) - column)))
+                    {
+                        best = i;
+                    }
+                }
+
+                if (best >= 0)
+                {
+                    return best;
+                }
+            }
+
+            return -1;
+        }
+
+        var from = BoxOf(current);
+        var at = from;
+        bool left = false, wrapped = false;
+        int found = -1;
+        float nearest = float.PositiveInfinity;
+        for (int n = 1; n < count; n++)
+        {
+            int i = current + (by * n);
+            if (i < 0 || i >= count)
+            {
+                if (!loop || (found >= 0 && !wrapped))
+                {
+                    break;
+                }
+
+                wrapped = true;
+                i = ((i % count) + count) % count;
+            }
+
+            var box = BoxOf(i);
+            if (box.Height <= 0)
+            {
+                continue;
+            }
+
+            if (!SameLine(at, box))
+            {
+                if (found >= 0 || (left && SameLine(from, box)))
+                {
+                    break;
+                }
+
+                (at, left) = (box, true);
+            }
+
+            float middle = from.X + (from.Width / 2), away = Math.Max(0, Math.Max(box.X - middle, middle - box.Right));
+            if (left && !c.IsDisabled(i) && (away < nearest - 0.5f || (by < 0 && away < nearest + 0.5f)))
+            {
+                (found, nearest) = (i, away);
+            }
+        }
+
+        return found;
+    }
+
+    static bool SameLine(in Bounds a, in Bounds b) =>
+        Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y) > Math.Min(a.Height, b.Height) / 2;
+
+    /// <summary>Where an item's row lies in the list, or nothing for one with no row.</summary>
+    Bounds BoxOf(int index)
+    {
+        var row = RowOf(Collection.KeyAt(index));
+        if (!row.IsAlive)
+        {
+            return default;
+        }
+
+        var tree = row.Store.Tree;
+        var box = tree.Box(row.Id).Local;
+        for (int p = tree.Parent(row.Id); p != 0 && p != _root.Id; p = tree.Parent(p))
+        {
+            box = box.Offset(new Point(tree.Box(p).X, tree.Box(p).Y));
+        }
+
+        return box;
+    }
+
     int Step(int current, int by)
     {
         var c = Collection;
@@ -793,7 +972,17 @@ public sealed class SelectableList<TKey> : IKeyedSource
         if (Layout is { } layout)
         {
             float at = layout.OffsetOf(current), view = layout.ViewportSize;
-            target = layout.IndexAtOffset(down ? at + view : at - view);
+            target = layout.IndexAtOffset(down ? at + view : at - view) + (current % layout.Columns);
+        }
+        else if (Orientation == Orientation.Vertical && _root.IsAlive && IsTiled(current))
+        {
+            target = current;
+            float top = BoxOf(current).Y, view = Size(_root);
+            for (int next = NextLine(current, down ? 1 : -1, loop: false); next >= 0 && (target == current || Math.Abs(BoxOf(next).Y - top) <= view);
+                next = NextLine(next, down ? 1 : -1, loop: false))
+            {
+                target = next;
+            }
         }
         else
         {
@@ -975,6 +1164,12 @@ public sealed class SelectableList<TKey> : IKeyedSource
                 return;
             }
 
+            if (node.Store.PendingFocus == node)
+            {
+                node.Store.PendingFocus = default;
+                _pendingFocus = _hasFocused && Eq.Equals(_focused, old);
+            }
+
             _rows.Remove(old);
             RowsChanged(old);
         }
@@ -989,7 +1184,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
         if (_pendingFocus && _hasFocused && Eq.Equals(_focused, key))
         {
             _pendingFocus = false;
-            node.Focus();
+            node.Store.FocusInFrame(node);
         }
     }
 

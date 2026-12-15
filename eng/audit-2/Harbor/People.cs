@@ -40,11 +40,11 @@ public sealed class People
     Node Grid(Memo<IReadOnlyList<Berth>> shown)
     {
         var list = Select(shown);
-        Rows = null;
-        return list.Root(Div().Flex1().OverflowYScroll().GridColsFill(150).Set(static t => t.Unit, static (n, u) => n.Gap(u * 2))).Label("Keepers")
-            .For(() => shown.Value, b => list.Row(Div().PanelBox().ItemsCenter().Border(2)
-                .When(NodeStates.Selected, static s => s.BorderColor(static t => t.Accent))
-                .Children(Picture(() => b), Text(b.Name).Body(), Text(b.Owner).Soft()), b.Id));
+        Rows = VirtualList<Berth>(() => shown.Value, 120, row => list.Row(Div().PanelBox().ItemsCenter().Border(2)
+            .When(NodeStates.Selected, static s => s.BorderColor(static t => t.Accent))
+            .Children(Picture(() => row.Item), Text(() => row.Item.Name).Body(), Text(() => row.Item.Owner).Soft()), row, static b => b.Id));
+        list.Layout = Rows;
+        return list.Root(Rows.Node).Flex1().GridColsFill(150).Set(static t => t.Unit, static (n, u) => n.Gap(u * 2)).Label("Keepers");
     }
 
     public Node Picture(Func<Berth> berth)

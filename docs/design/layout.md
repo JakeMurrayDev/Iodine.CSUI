@@ -72,7 +72,12 @@ UI.VirtualList<Message>(() => inbox.Value, 56, row =>
   - Items are told apart by equality, read from the rows rather than the old list, which the app may have changed in place. An item that is replaced by one that isn't equal to it counts as another item.
   - Finding where the items went looks first at the same place and at the same distance from the end, then outwards from there. Items added or removed at either end cost a few comparisons. Sorting a scrolled list compares three items with the whole list: 2 to 3 ms for 100,000.
   - A list of a different length forgets measured heights but for the rows it goes on showing; the same length keeps them.
-- **Its view.** The list's own node is the scroll view: give it a height or let flex size it. Rows are made only once the view has a size, so the first frame makes just what fits. A view that grows is filled in the frame that grows it. Its gap is not used; space rows with their own padding or margins.
+- **Its view.** The list's own node is the scroll view: give it a height or let flex size it. Rows are made only once the view has a size, so the first frame makes just what fits. A view that grows is filled in the frame that grows it. Its gap spaces the rows, and rows show in its padding as they scroll through it.
+- **Grids of cards.** Give the list columns and it is a grid that makes only the cards in view: `.GridColsFill(160).Gap(12)`, or any other columns. The list then counts in lines, and everything here holds for lines as it does for rows. 5,000 cards of seven nodes keep 306 nodes, where a grid made with `For` keeps 35,009.
+  - A line is as tall as its tallest card, which `itemSize` estimates. `Columns` says how many fit the list's width now. `overscan` still counts items, made up to whole lines.
+  - When the number of columns changes, the first card in view stays in the top line. The list remembers that card until something else moves the view, so a window made narrow and wide again shows what it did.
+  - Each item takes one cell, in reading order. Row tracks (`GridRows`, `GridAutoRows`) and dense placement are set aside, a card can't span, and a sideways list with columns throws.
+  - *Chosen: the style a grid already has, not a second factory.* A `VirtualGrid` would have repeated every column method as an argument. Reading the columns from the style means they can be bound, themed and changed like any grid's.
 - **Where rows belong.** A row reads the contexts and the theme around its list, and an error in building one goes to the error boundary around it, as `For` does. With no boundary the list shows the rows before the one that failed, and the error leaves the frame.
 - **Sideways.** `orientation: Orientation.Horizontal` runs items left to right and scrolls sideways: a strip of cards or a timeline. Everything above holds with widths for heights, `ScrollToIndex` included.
 - **Sticky boxes.** `.Sticky(top: 0)` keeps a box the given distance from the edges of the view that scrolls it while the box holding it is in view, as CSS's `position: sticky` does: a table's header row, a list's section headings, a column of row names. It never leaves the box holding it, so a section's heading is pushed away by the end of its section, and it is drawn after the boxes beside it, so the rows it sits over stay under it. Without a view that scrolls it, the window's edges count. It is worked out as the window paints, so a scroll lays nothing out.
@@ -121,6 +126,8 @@ UI.VirtualList<Message>(() => inbox.Value, 56, row =>
 | frame: the same as the first, each row keeping a value per item (`RowState`) | 6.3–6.6 | 7.6–7.8 | 0 B | saved and loaded as rows are reused |
 | frame: horizontal virtual list scrolls 7 px | 1.8–1.9 | 2.2–2.3 | 0 B | items 80 px wide, reused every 11 or 12 frames |
 | frame: virtual list jumps to an index (`ScrollToIndex`) | 35 | 38 | 0 B | every row rebound |
+| frame: virtual grid of 100,000 cards scrolls 7 px | 8.8–11.4 | – | 0 B | 4 cards a line; run on a busy machine, where the list above took 6.6–7.7 |
+| frame: the same, its width crossing a column | 18.5–19.6 | – | 0 B | from 4 columns to 3 and back, on the same busy machine |
 | frame: 10,000 rows made with `For` scroll 7 px | 34–35 | 38–39 | 0 B | a repaint, no layout |
 | frame: 1,000 rows in 50 sections scroll 7 px | 4.7–5.0 | 5.4 | 0 B | for comparison |
 | frame: the same, each section's heading sticky | 5.2–5.3 | 5.9 | 0 B | the heading in view moved as it paints |

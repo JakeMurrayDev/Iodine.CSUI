@@ -62,8 +62,8 @@ One `Selection` and one `ListCollection` back a virtual list and a card grid.
 | A missing file shows the fallback | holds, `people.image.failed` |
 | A virtual list's rows read the theme provided around the list | holds since it was [fixed](#1-nodes-built-during-a-frame-lose-their-place-in-the-tree), `context.virtual-rows` (pictured before) |
 | A recycled row's picture is named for the person it shows | holds since it was [fixed](#7-a-recycled-avatar-keeps-the-last-persons-name), `people.alt.recycled`. Before, 25 of 29 rows named two people, such as "Keeper 24 Keeper 116 Dock 0" |
-| Down in the grid moves to the card below | **fails**: it moves one card along, `people.keys.grid` |
-| A grid of 5,000 cards builds only what shows | **fails**: 187 nodes as a list, 35,009 as a grid, `people.grid.virtual` |
+| Down in the grid moves to the card below | holds since item 11, `people.keys.grid`; it moved one card along |
+| A grid of 5,000 cards builds only what shows | holds since item 11: 187 nodes as a list, 306 as a grid, `people.grid.virtual`; the grid had 35,009 |
 | Avatar takes an image in memory or an app's loader | holds since it was built, `people.image.source`. At the audited revision, a path only |
 | Loading never blocks the caller | holds since files are opened on the thread pool, `image.load.open`. Before, it blocked while the file opened, which a network or cloud folder can draw out |
 

@@ -815,6 +815,22 @@ public static class GridLayout
         return Math.Max(listed, st.Areas.Columns);
     }
 
+    /// <summary>How many items lie side by side in a laid-out container whose items each take one cell: 1 for one that isn't a grid.</summary>
+    /// <param name="t">The tree.</param>
+    /// <param name="id">The container's id.</param>
+    /// <returns>The number of columns that fit its box.</returns>
+    internal static int ColumnsOf(LayoutTree t, int id)
+    {
+        ref readonly var st = ref t.StyleOf(id);
+        if (st.Display != Display.Grid)
+        {
+            return 1;
+        }
+
+        float inner = MathF.Max(0, t.Box(id).Width - st.Padding.Horizontal - st.BorderWidths.Horizontal);
+        return Math.Max(1, ExplicitColumns(st, inner, inner, st.ColumnGap));
+    }
+
     static int ExplicitRows(in Style st) => Math.Max(st.Rows.IsSubgrid ? 0 : st.Rows.Tracks.Length, st.Areas.Rows);
 
     /// <summary>A grid's items, and its subgrids' (and theirs), to size an array for.</summary>
