@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled: GitHub found no Mac runner for it. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 10, 13, 15 and 17 were built: 69 hold, 23 fail |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 10, 13 and 15 to 17 were built: 70 hold, 22 fail |
 
 ## Roadmap
 
@@ -46,7 +46,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | 13 | Right-to-left rows don't mirror. **Built since** | Rows mirror ([decided](#decided-rows-mirror-right-to-left)), with `start` and `end` edges | Build children in reverse: breaks Tab and reading order | layout, M | `layout.rtl.*` |
 | 14 | Two controls fight over one drag; no long press | Let a node claim a drag after a threshold, and tell the other | Ad hoc flags between controls that don't know each other | input, M | `pad.touch-scroll`, `gesture.long-press` |
 | 15 | `GridCols(int)` allocates; a dragged track leaks | **Built:** looked up by the tracks themselves, and a list only nodes use goes when the last one stops | Bind `W`; works, if you know | layout, M | [The first two budgets](measurements.md#proposed-enforcement) |
-| 16 | A label can't share a baseline with larger text | `Align.Baseline` in flex rows | Margins by hand, for each font | layout, S–M | `layout.baseline` |
+| 16 | A label can't share a baseline with larger text | **Built:** `ItemsBaseline()` and `SelfBaseline()` in flex rows | Margins by hand, for each font | layout, S–M | `layout.baseline` |
 | 17 | Content jumps when items arrive above | **Built** for `VirtualList`: what shows stays, in the rows that showed it, and a glide goes on. A plain scrolled list still jumps | The app adjusts the offset, a frame late | scrolling, M | `scroll.anchor.virtual` |
 | 18 | Fields are 240 or 320 px whatever their column | Fill the parent's width, as a box does | `WFull()` on each | text, S, changes looks | `layout.field.width` |
 

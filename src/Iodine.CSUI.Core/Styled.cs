@@ -176,6 +176,13 @@ public static class StyledExtensions
     /// <returns>The same element, for chaining.</returns>
     public static T ItemsEnd<T>(this T e) where T : IStyled { e.StyleRef.AlignItems = Align.End; return e; }
 
+    /// <summary>Places the children of a row with their first lines of text on one baseline, whatever their sizes.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <returns>The same element, for chaining.</returns>
+    /// <remarks>See <see cref="Align.Baseline"/> for children with no text, columns and grids.</remarks>
+    public static T ItemsBaseline<T>(this T e) where T : IStyled { e.StyleRef.AlignItems = Align.Baseline; return e; }
+
     /// <summary>Stretches the element's children across the cross axis.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
@@ -199,6 +206,12 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
     public static T SelfEnd<T>(this T e) where T : IStyled { e.StyleRef.AlignSelf = Align.End; return e; }
+
+    /// <summary>Places the element on the baseline of its row, with whatever else is on it, whatever the row's own alignment.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T SelfBaseline<T>(this T e) where T : IStyled { e.StyleRef.AlignSelf = Align.Baseline; return e; }
 
     /// <summary>Stretches the element across its container's cross axis, whatever the container's own alignment.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>

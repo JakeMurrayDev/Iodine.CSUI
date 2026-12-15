@@ -28,6 +28,14 @@ internal interface ILeafMeasure
     /// <returns>The content's size.</returns>
     Size Measure(LayoutTree tree, int node, int payload, float availableWidth);
 
+    /// <summary>Gets how far down a leaf of a given size its first line of text has its baseline.</summary>
+    /// <param name="tree">The tree the leaf is in.</param>
+    /// <param name="node">The leaf's id.</param>
+    /// <param name="payload">What the tree's owner stored with <see cref="LayoutTree.SetLeaf"/>.</param>
+    /// <param name="width">The width of the leaf's border box.</param>
+    /// <returns>The distance from the border box's top, or NaN for a leaf with no text.</returns>
+    float Baseline(LayoutTree tree, int node, int payload, float width) => float.NaN;
+
     /// <summary>Gets where a leaf draws, now that its border box has its final size.</summary>
     /// <remarks>
     /// It is asked once per final layout pass, and only by a tree that tracks ink. The default is the measured content at
@@ -260,6 +268,9 @@ internal sealed class LayoutTree
 
     internal FlexLayout.Item[] FlexItems = new FlexLayout.Item[64];
     internal int FlexItemTop;
+
+    /// <summary>What the last <see cref="FlexLayout"/> pass that looked for a container's first baseline found, or NaN.</summary>
+    internal float FoundBaseline;
 
     internal GridLayout.SubgridFrame[] SubgridFrames = [];
     internal int SubgridDepth;
@@ -1236,15 +1247,18 @@ internal static class FlexLayout
         public float Basis, Min, Max, Main, Cross, KnownCross;
         public float Grow, Shrink;
         public float MarginMainStart, MarginMainEnd, MarginCrossStart, MarginCrossEnd;
+
+        /// <summary>For an item on its line's baseline, how far down its margin box that is.</summary>
+        public float Baseline;
         public Align Align;
         public bool DeferredStretch;
     }
 
-    /// <summary>A flex line: items [Start, End), its cross size and its offset from the content box's cross start.</summary>
+    /// <summary>A flex line: items [Start, End), its cross size, its offset from the content box's cross start and how far down it its baseline is.</summary>
     struct Line
     {
         public int Start, End;
-        public float Cross, Offset;
+        public float Cross, Offset, Baseline;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1439,7 +1453,30 @@ internal static class FlexLayout
         return (w, h);
     }
 
-    static (float, float) LayoutFlex(LayoutTree t, int id, float kw, float kh, float aw, float ah, bool perform, bool useRatio)
+    /// <summary>
+    /// How far down a box of this size its first line of text has its baseline: that of its first child that has a place in it,
+    /// or of the first one on a row's baseline. A box with no text has it at its bottom edge, and so does a grid. It moves
+    /// nothing, so a container can ask while it is only being measured.
+    /// </summary>
+    static float Baseline(LayoutTree t, int id, float w, float h)
+    {
+        ref readonly var n = ref t.Nodes[id];
+        float found = float.NaN;
+        if ((n.Flags & LayoutTree.RecordFlags.Leaf) != 0)
+        {
+            found = t.Measurer!.Baseline(t, id, n.Payload, w);
+        }
+        else if (t.StyleOf(id).Display != Display.Grid)
+        {
+            t.FoundBaseline = float.NaN;
+            LayoutFlex(t, id, w, h, w, h, perform: false, useRatio: true, baseline: true);
+            found = t.FoundBaseline;
+        }
+
+        return float.IsNaN(found) ? h : found;
+    }
+
+    static (float, float) LayoutFlex(LayoutTree t, int id, float kw, float kh, float aw, float ah, bool perform, bool useRatio, bool baseline = false)
     {
         var nodes = t.Nodes;
         ref readonly var st = ref t.StyleOf(id);
@@ -1465,7 +1502,7 @@ internal static class FlexLayout
             h = Clamp(h, minH, maxH);
         }
 
-        if (!perform && !float.IsNaN(w) && !float.IsNaN(h))
+        if (!perform && !baseline && !float.IsNaN(w) && !float.IsNaN(h))
         {
             return (w, h);
         }
@@ -1639,7 +1676,7 @@ internal static class FlexLayout
             for (int l = 0; l < lineCount; l++)
             {
                 ref var line = ref lines[l];
-                float maxCross = 0;
+                float maxCross = 0, above = 0, below = 0;
                 for (int i = line.Start; i < line.End; i++)
                 {
                     ref var it = ref items[i];
@@ -1655,9 +1692,17 @@ internal static class FlexLayout
                         Resize(t, nodes, c, cw, ch);
                     }
 
+                    if (row && it.Align == Align.Baseline)
+                    {
+                        it.Baseline = it.MarginCrossStart + Baseline(t, c, cw, ch);
+                        above = MathF.Max(above, it.Baseline);
+                        below = MathF.Max(below, it.Cross + marginCross - it.Baseline);
+                    }
+
                     maxCross = MathF.Max(maxCross, it.Cross + marginCross);
                 }
-                line.Cross = maxCross;
+                line.Baseline = above;
+                line.Cross = MathF.Max(maxCross, above + below);
             }
 
             if (float.IsNaN(innerCross))
@@ -1685,7 +1730,7 @@ internal static class FlexLayout
                 outH = h;
             }
 
-            if (!perform)
+            if (!perform && !baseline)
             {
                 return (outW, outH);
             }
@@ -1747,9 +1792,12 @@ internal static class FlexLayout
 
                     var c = it.Node;
                     float cross = MathF.Max(0, line.Cross - it.MarginCrossStart - it.MarginCrossEnd);
-                    var (cw, ch) = Layout(t, c, row ? it.Main : cross, row ? cross : it.Main, row ? it.Main : cross, row ? cross : it.Main, true);
-                    Resize(t, nodes, c, cw, ch);
+                    var (cw, ch) = Layout(t, c, row ? it.Main : cross, row ? cross : it.Main, row ? it.Main : cross, row ? cross : it.Main, perform);
                     it.Cross = row ? ch : cw;
+                    if (perform)
+                    {
+                        Resize(t, nodes, c, cw, ch);
+                    }
                 }
             }
 
@@ -1789,9 +1837,28 @@ internal static class FlexLayout
                     {
                         Align.Center => crossFree / 2,
                         Align.End => crossFree,
+                        Align.Baseline when row => line.Baseline - it.Baseline,
                         _ => 0,
                     };
                     float cpos = crossStart + line.Offset + it.MarginCrossStart + crossOff;
+                    if (baseline)
+                    {
+                        bool shared = row && it.Align == Align.Baseline;
+                        if (shared || i == 0)
+                        {
+                            float top = row ? cpos : pos;
+                            t.FoundBaseline = top + (shared ? it.Baseline - it.MarginCrossStart : Baseline(t, it.Node, row ? it.Main : it.Cross, row ? it.Cross : it.Main));
+                        }
+
+                        if (shared || !row || i == line.End - 1)
+                        {
+                            return (outW, outH);
+                        }
+
+                        pos += it.Main + it.MarginMainEnd + mainGap + extra;
+                        continue;
+                    }
+
                     if (row)
                     {
                         Move(t, nodes, it.Node, rtl ? outW - pos - nodes[it.Node].Box.Width : pos, cpos);

@@ -5,6 +5,12 @@
 - **Lines across.** A line is as tall as its tallest item. A single line fills the container. Several share whatever space is left by `AlignContent`: `Stretch` (the default, as in CSS), `Start`, `Center`, `End`, `SpaceBetween`, `SpaceAround`. `AlignItems` and `AlignSelf` then place items within their line.
 - **Gaps.** `.Gap(n)` sets both gaps. `.GapX(n)` is the gap between columns and `.GapY(n)` the gap between rows, so in a wrapping row `GapX` separates items and `GapY` separates lines.
 
+**Baselines.** `.ItemsBaseline()` puts the items of a row with their first lines of text on one baseline, so a label lines up with the larger text beside it. `.SelfBaseline()` puts one item there, with any others that ask, while the rest follow the row.
+- **Where an item's baseline is.** A text's is its first line's, where it is drawn, so its font, its line height and its padding count. A box's is that of the first thing in it: in a column the first child, in a row the items on that row's own baseline or else the first. A box with no text, an image, a canvas and a grid stand on their bottom edge, as an image does in a line of text.
+- **How tall the line is.** A line is as tall as the most any item reaches above the baseline plus the most any reaches below it, so it can be taller than its tallest item. Each line of a wrapped row has a baseline of its own.
+- **Columns and grids** take it as `Start`.
+- **What it costs.** Only a row that asks looks for baselines. A box in it that holds others is laid out once more to find its first line, moving nothing, and keeps no record of it.
+
 **Aspect ratio.** `.Aspect(w / h)`, `.AspectSquare()`, `.AspectVideo()` (16:9). The ratio is of the border box. When one side is known, from the style, a stretch or a grid cell, it gives the other. When neither is known, the box takes its content's width and its height follows. A flex item with a ratio may shrink below its content, so a row of square cards narrows rather than overflows.
 
 **Grids.** `.Grid()` with `.GridCols(…)` and `.GridRows(…)`, or the shorthands `.GridCols(3)` (three equal columns) and `.GridColsFill(160)` (as many columns at least 160 px wide as fit):

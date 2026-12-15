@@ -41,7 +41,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Min, max, clamp, percent sizes | Complete | `W`, `MinW`, `MaxW` | `layout.clamp`, `LayoutTests` | Padding, margin, gap and inset are pixels only | High | layout | – |
 | Content-based and font-relative lengths | Missing | | `layout.lengths` | | High | layout | decline |
 | Aspect ratio | Complete | `Aspect` | `LayoutTests` | | Medium | layout | – |
-| Baseline alignment | Missing | Nudge by hand | `layout.baseline` | A label beside larger text can't line up | High | layout | P1 |
+| Baseline alignment | Complete | `ItemsBaseline`, `SelfBaseline` | `layout.baseline` | Built since the audit, in rows; a grid's rows don't have baselines | High | layout | P1 |
 | Logical edges, mirrored rows | Complete (built since) | | `layout.rtl.mirror`, `layout.rtl.composed` | Text lines up by its own paragraph | High | layout | – |
 | Nested flex, wrapping, automatic minimums | Partial | | `LayoutTests`, `LayoutTreeTests` | Nested `min-content` is approximated (limits) | Medium | layout | – |
 | Grid: fractions, auto-fill, areas, subgrid | Partial | `GridCols`, `GridColsFill`, `GridAreas` | `layout.subgrid`, `LayoutTests` | No column flow, auto columns or negative lines (limits) | High | layout | defer |

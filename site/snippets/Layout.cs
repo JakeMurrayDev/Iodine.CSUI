@@ -46,6 +46,7 @@ static class Flex
         Div().Flex().ItemsCenter();    // across: ItemsStart, ItemsCenter, ItemsEnd, ItemsStretch
         Div().Flex().JustifyEnd();     // along: JustifyStart, …Center, …End, …Between, …Around
         Div().SelfEnd();               // one item, across: SelfStart, SelfCenter, SelfEnd, SelfStretch
+        Div().Flex().ItemsBaseline();  // a row's texts on one line, whatever their sizes; SelfBaseline
         Div().Flex().Gap(8);           // between items; GapX and GapY set one direction
         #endregion
         return Div();

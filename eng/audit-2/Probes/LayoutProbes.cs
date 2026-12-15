@@ -11,8 +11,8 @@ public static class LayoutProbes
 
     public static void Register()
     {
-        Runner.Add("layout.baseline", Outcome.Fails, "Text of two sizes in a row can sit on one baseline", () =>
-            new(Enum.GetNames<Align>().Contains("Baseline"), "Align has " + string.Join(", ", Enum.GetNames<Align>())));
+        Runner.Add("layout.baseline", Outcome.Holds, "Text of two sizes in a row can sit on one baseline", () => Kit.Bare(() => Div().Flex().ItemsBaseline().Bg(Rgba.Hex(0xFFFFFF)).TextColor(Rgba.Hex(0x000000)).Children(s_a = Text("H").TextSize(12), s_b = Text("H").TextSize(40)), static w =>
+            new(Foot(w, s_a) == Foot(w, s_b), $"a 12 px H stands at y={Foot(w, s_a):0.#} and a 40 px H beside it at y={Foot(w, s_b):0.#}")));
 
         Runner.Add("layout.lengths", Outcome.Fails, "Lengths cover content-based and font-relative sizes, and percent padding and gaps", () =>
             new(Enum.GetNames<LengthKind>().Length > 3, "LengthKind has " + string.Join(", ", Enum.GetNames<LengthKind>()) + "; padding, margin, gap and inset are floats in pixels"));
@@ -87,6 +87,25 @@ public static class LayoutProbes
             var have = typeof(StyledExtensions).GetMethods().Concat(typeof(TextBuilder).GetMethods()).Select(static m => m.Name).Concat(typeof(Style).GetFields().Select(static f => f.Name)).Distinct().Where(m => wanted.Any(m.Contains)).ToList();
             return new(have.Count > 0, have.Count == 0 ? "none of them on Style, the fluent methods or TextBuilder; underline and mixed runs exist only in RichTextArea" : string.Join(", ", have));
         });
+    }
+
+    /// <summary>Where the last dark row of pixels in a node's box ends, in the window.</summary>
+    static float Foot(TestWindow w, Node text)
+    {
+        var picture = w.Picture();
+        var box = text.WindowBounds().Box;
+        for (int y = (int)(box.Bottom * picture.Scale) - 1; y >= box.Y * picture.Scale; y--)
+        {
+            for (int x = (int)(box.X * picture.Scale); x < box.Right * picture.Scale; x++)
+            {
+                if (picture.Pixels.Span[(y * picture.Width + x) * 4] < 110)
+                {
+                    return (y + 1) / picture.Scale;
+                }
+            }
+        }
+
+        return float.NaN;
     }
 
     static Finding Anchor(bool virtualList)

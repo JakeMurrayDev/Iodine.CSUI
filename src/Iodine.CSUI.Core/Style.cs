@@ -29,6 +29,12 @@ public enum Align : byte
 
     /// <summary>Specifies that items sit at the end.</summary>
     End,
+
+    /// <summary>
+    /// Specifies that the items of a flex row sit with their first lines of text on one baseline, whatever their sizes. An item
+    /// with no text, such as an image, sits with its bottom edge there. In a column or a grid it is <see cref="Start"/>.
+    /// </summary>
+    Baseline,
 }
 
 /// <summary>Specifies how a flex container places its items along its main axis when they don't fill it.</summary>
