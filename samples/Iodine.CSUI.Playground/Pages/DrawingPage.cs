@@ -263,7 +263,6 @@ static class DrawingPage
         var version = Signal(0);
         var width = Signal(6.0);
         var color = Signal(Kit.Palette[0]);
-        bool drawing = false;
         Node pad = default;
 
         pad = Canvas(() => version.Value, (c, _) =>
@@ -293,21 +292,15 @@ static class DrawingPage
             .H(280).Rounded(8).Border(1).BorderColor(static t => t.Border).Cursor(CursorStyle.Crosshair)
             .OnMouseDown(e =>
             {
-                drawing = true;
                 strokes.Add(([e.LocalPosition], color.Peek(), (float)width.Peek()));
                 version.Value++;
             })
-            .OnMouseMove(e =>
+            .OnPan(e =>
             {
-                if (!drawing)
-                {
-                    return;
-                }
-
                 strokes[^1].Points.Add(e.LocalPosition);
                 version.Value++;
-            })
-            .OnMouseUp(_ => drawing = false);
+                return true;
+            });
 
         var wave = Signal(0f);
         var running = Signal(false);

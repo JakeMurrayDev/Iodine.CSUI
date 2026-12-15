@@ -49,7 +49,7 @@ public enum SwipeDirection : byte
 /// </remarks>
 public sealed class Drawer
 {
-    const float Slop = 6, Bias = 2, ReverseCancel = 10, FlickSpeed = 0.5f, PullSpeed = 0.1f, PullFallback = 40,
+    const float ReverseCancel = 10, FlickSpeed = 0.5f, PullSpeed = 0.1f, PullFallback = 40,
         NestedSwipe = 10, MaxProjectedSpeed = 4, Projection = 300, MinSampleMs = 4, MinGestureMs = 50, FreshSampleMs = 80;
 
     static readonly Context<Drawer?> ParentDrawer = new(null);
@@ -155,6 +155,7 @@ public sealed class Drawer
     public bool SnapToSequentialPoints { get; init; }
 
     bool Vertical => SwipeDirection is SwipeDirection.Down or SwipeDirection.Up;
+    Orientation Axis => Vertical ? Orientation.Vertical : Orientation.Horizontal;
     bool Snaps => _points.Length > 0 && Vertical;
 
     float Sign => SwipeDirection is SwipeDirection.Down or SwipeDirection.Right ? 1 : -1;
@@ -281,14 +282,16 @@ public sealed class Drawer
     /// <returns>The node.</returns>
     /// <remarks>
     /// A mouse or pen swipes it only from a part of it that takes no presses of its own (not a button, field or text, nor
-    /// its <see cref="Content"/>); a finger, from anywhere, once it has moved 6 px, mostly along the axis. It holds Open,
-    /// Starting, Ending, Nested, NestedOpen, and Dragging and Instant while swiped.
+    /// its <see cref="Content"/>); a finger, from anywhere, once it has moved 4 px, mostly along the axis. A view in it that scrolls
+    /// by dragging scrolls first, and the finger swipes the drawer once that is at its end. It holds Open, Starting,
+    /// Ending, Nested, NestedOpen, and Dragging and Instant while swiped.
     /// </remarks>
     public Node Popup(Node node)
     {
         _popup = node;
         _store.InitialFocusTo ??= _ => _popup;
         var part = _store.Surface(node, Role.Dialog);
+        node.OnPan(e => Swipe(e, fromArea: false), Axis);
         node.Bind(Offset, (n, offset) =>
         {
             float d = offset * Sign;
@@ -340,6 +343,7 @@ public sealed class Drawer
     {
         _swipeArea = node;
         node.AccessibilityHidden();
+        node.OnPan(e => Swipe(e, fromArea: true), Axis);
         node.State(NodeStates.Open | NodeStates.Dragging, () =>
             (Open ? NodeStates.Open : 0) | (_pulled.Value >= 0 ? NodeStates.Dragging : 0));
         return node;
@@ -461,10 +465,26 @@ public sealed class Drawer
         switch (e.Phase)
         {
             case PointerPhase.Down: Down(in e); break;
-            case PointerPhase.Move when _tracking: Move(in e); break;
-            case PointerPhase.Up when _tracking: Up(in e); break;
-            case PointerPhase.Leave when _tracking: Cancel(); break;
+            case PointerPhase.Up: _tracking = false; break;
         }
+    }
+
+    bool Swipe(PanEvent e, bool fromArea)
+    {
+        if (!_tracking || fromArea != _fromArea)
+        {
+            return false;
+        }
+
+        switch (e.Phase)
+        {
+            case PanPhase.Began when !StartSwipe(in e): return false;
+            case PanPhase.Began or PanPhase.Changed: Move(in e); break;
+            case PanPhase.Ended: Up(in e); break;
+            default: Cancel(); break;
+        }
+
+        return true;
     }
 
     void Down(in WindowPointerEvent e)
@@ -536,22 +556,16 @@ public sealed class Drawer
     }
 
     float Along(Point p) => (Vertical ? p.Y - _start.Y : p.X - _start.X) * Sign;
-    float Across(Point p) => Vertical ? p.X - _start.X : p.Y - _start.Y;
 
     static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
 
-    void Move(in WindowPointerEvent e)
+    void Move(in PanEvent e)
     {
         float along = Along(e.Position);
         long now = Dispatcher.Current.Now;
         _velocity = (along - _lastAlong) / (float)Math.Max(Ms(now - _lastAt), MinSampleMs);
         _lastAlong = along;
         _lastAt = now;
-        if (!_store.Dragging && !StartSwipe(in e, along))
-        {
-            return;
-        }
-
         if (_fromArea)
         {
             _pulled.Value = MathF.Max(0, -along);
@@ -576,30 +590,11 @@ public sealed class Drawer
         }
     }
 
-    bool StartSwipe(in WindowPointerEvent e, float along)
+    bool StartSwipe(in PanEvent e)
     {
-        float dx = e.Position.X - _start.X, dy = e.Position.Y - _start.Y;
-        if (_pointer == PointerKind.Touch)
-        {
-            if (dx * dx + dy * dy < Slop * Slop)
-            {
-                return false;
-            }
-
-            if (MathF.Abs(along) + Bias < MathF.Abs(Across(e.Position)))
-            {
-                _tracking = false;
-                return false;
-            }
-        }
-        else if (dx == 0 && dy == 0)
-        {
-            return false;
-        }
-
         if (_fromArea)
         {
-            if (-along < 1)
+            if (-Along(e.Position) < 1)
             {
                 return false;
             }
@@ -611,26 +606,15 @@ public sealed class Drawer
                 _tracking = false;
                 return false;
             }
-            _swipeArea.CancelClick();
-        }
-        else
-        {
-            _popup.CancelClick();
         }
 
         _store.Dragging = true;
         return true;
     }
 
-    void Up(in WindowPointerEvent e)
+    void Up(in PanEvent e)
     {
-        bool swiping = _store.Dragging;
         _tracking = false;
-        if (!swiping)
-        {
-            return;
-        }
-
         float along = Along(e.Position);
         long now = Dispatcher.Current.Now;
         float speed = Ms(now - _lastAt) <= FreshSampleMs ? _velocity : 0;
@@ -667,7 +651,7 @@ public sealed class Drawer
         }
     }
 
-    void Released(float along, float speed, float size, in WindowPointerEvent e)
+    void Released(float along, float speed, float size, in PanEvent e)
     {
         bool close = !_reversed && speed >= FlickSpeed || along > MathF.Max(0.5f * size, 10);
         if (close && Close(size - along, speed, in e))
@@ -678,7 +662,7 @@ public sealed class Drawer
         _move.Value = 0;
     }
 
-    void Pulled(float pulled, float speed, float size, in WindowPointerEvent e)
+    void Pulled(float pulled, float speed, float size, in PanEvent e)
     {
         _pulled.Value = -1;
         bool keep = pulled >= (size > 0 ? 0.5f * size : PullFallback) || speed >= PullSpeed;
@@ -688,7 +672,7 @@ public sealed class Drawer
         }
     }
 
-    void Snap(float along, float speed, float size, in WindowPointerEvent e)
+    void Snap(float along, float speed, float size, in PanEvent e)
     {
         float window;
         using (UntrackScope())
@@ -782,7 +766,7 @@ public sealed class Drawer
         return true;
     }
 
-    bool Close(float remaining, float speed, in WindowPointerEvent e)
+    bool Close(float remaining, float speed, in PanEvent e)
     {
         float strength = speed <= 0.2f ? 1 : 0.1f + 0.9f * (Math.Clamp(MathF.Max(remaining, 0) / speed, 80, 360) - 80) / 280;
         _strength.Value = strength;

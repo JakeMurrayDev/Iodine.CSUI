@@ -40,11 +40,23 @@
 
 <h2>Events</h2>
 
-<p>Handlers are set the same way. A click needs the press and the release on the same node; <code>OnMouseDown</code> hears the press alone.</p>
+<p>Handlers are set the same way. A click needs the press and the release on the same node; <code>OnMouseDown</code> hears the press alone. Only the primary button clicks.</p>
 
 <snippet name="events"/>
 
 <p>A pointer event's <code>Position</code> is in the window, and its <code>LocalPosition</code> is in the node whose handler hears it, from the node's top-left corner. Use the local one to work out where in a node the pointer is: it stays right when the node, or something around it, is scrolled, scaled or turned.</p>
+
+<h3 id="drags">Drags and long presses</h3>
+
+<p><code>OnPan</code> takes a drag: a splitter's, a slider's, a card swiped away. It is asked once the pointer has moved 4 pixels, and returns <code>true</code> to take the drag. It then hears every move until the button comes up, wherever the pointer goes. <code>OnLongPress</code> hears a press held for half a second.</p>
+
+<snippet name="pan"/>
+
+<p>A drag has one owner. When several nodes under the pointer want it (one that pans, one that is <a href="text-input.html#drag-and-drop"><code>Draggable</code></a>, a view with <a href="drawing.html#scroll-views"><code>DragScroll</code></a>), the innermost that is dragged the way the pointer went has it. Give <code>OnPan</code> an orientation and a drag the other way goes to what is around the node, so a page still scrolls under a finger that started on a slider. A view already scrolled to that end passes the drag on too.</p>
+
+<p>Every node a press went through hears <code>OnMouseUp</code> once. If the press became another node's drag, or the window lost focus, that comes early, with <code>IsCanceled</code>: stop what the press started, and do nothing that letting go would do.</p>
+
+<p>A node can't be held with the keyboard, and nothing shows that it can be held at all. Offer what a long press does in some other way too.</p>
 
 <p>Handlers run in a batch, so a handler that writes several signals updates the screen once. Keyboard events, focus and text input are on the <a href="text-input.html#focus-and-keys">Text and input</a> page.</p>
 

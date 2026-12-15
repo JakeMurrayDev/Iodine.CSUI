@@ -54,7 +54,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Transformed coordinates | Complete | `LocalPosition`, `ToLocal`, `ToWindow` | `slider.scaled`, `pad.scaled`, `booking.popup.scaled` | Built since the audit; bounds sent to assistive technology don't follow yet | High | input | – |
 | Text size, insets, orientation, pointer precision | Missing | | `motion.reduced`, [hosts](hosts.md) | No public member | High | platform | P1 |
 | Nested scrolling | Complete | | `scroll.nested` | | High | scrolling | – |
-| Gesture ownership | Missing | | `pad.touch-scroll` | Both the view and the pad move | High | input | P1 |
+| Gesture ownership | Complete | `OnPan` | `pad.touch-scroll`, `DragTests` | Built since the audit: one node has a drag. Both the view and the pad moved | High | input | – |
 | Scroll anchoring | Partial | `VirtualList` | `scroll.anchor.list`, `.virtual` | Built for virtual lists since the audit; a plain scrolled list jumps by what arrives above. [Browsers hold it by default](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_anchoring/Overview) | High | scrolling | P1 |
 | Virtual lists, variable heights, scroll to index | Complete | `VirtualList`, `IListLayout` | `people.keys.list`, `VirtualListTests`, `VirtualListPropertyTests` | Except the theme | High | collections | – |
 | Virtual grid | Complete | `VirtualList` with `GridColsFill` or other columns | `people.grid.virtual`, `VirtualGridTests` | Built since the audit: 306 nodes for 5,000 cards, from 35,009. A card takes one cell | High | collections | – |
@@ -98,7 +98,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Selection shared by views | Complete | `Selection`, `ListCollection` | `people.selection.shared` | | High | collections | – |
 | Several behaviours on one node | Complete | Handlers add up | `pad.*`, [component decisions](../../decisions/components.md) | | High | headless | – |
 | Controlled, uncontrolled, refusable changes | Complete | A signal and `OnChange` | `HeadlessControlsTests` | | Medium | headless | – |
-| Long press, pan with a threshold, cancellation | Missing | `OnPinch`, `DragScroll` only | `gesture.long-press` | [React Aria cancels a press on scroll](https://react-aria.adobe.com/usePress) | High | input | P1 |
+| Long press, pan with a threshold, cancellation | Complete | `OnPan`, `OnLongPress`, `MouseUpEvent.IsCanceled` | `gesture.long-press`, `DragTests` | [React Aria cancels a press on scroll](https://react-aria.adobe.com/usePress) | High | input | P1 |
 | Relations across ancestors, siblings, groups | Composable | A signal read by both | `booking.focus-within` | | High | app | – |
 | Forms, validation, first bad field | Complete | `Form`, `FormField` | `booking.invalid`, `FormTests` | | High | forms | – |
 | Error summary, field groups | Missing | | `booking.field.error-summary` | Limits | High | forms | P2 |

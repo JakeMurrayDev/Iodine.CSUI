@@ -65,6 +65,7 @@ public sealed class Slider
 
     int _pressed = -1;
     int _pressedThumb = -1;
+    MouseDownEvent? _touched;
     float _grab;
     bool _changed;
     ChangeReason _lastReason;
@@ -272,9 +273,29 @@ public sealed class Slider
             _frame.Set(node);
         }
 
-        node.OnMouseDown(e => Press(e));
-        node.OnMouseMove(m => Drag(m));
-        node.OnMouseUp(_ => Release());
+        node.OnMouseDown(e =>
+        {
+            if (e.Pointer == PointerKind.Touch)
+            {
+                _touched = e;
+            }
+            else
+            {
+                Press(e);
+            }
+        });
+        node.OnPan(Pan, Orientation);
+        node.OnMouseUp(u =>
+        {
+            if (u.IsCanceled)
+            {
+                _touched = null;
+                _pressedThumb = -1;
+            }
+
+            Touched();
+            Release();
+        });
         return Mirror(node);
     }
 
@@ -786,13 +807,38 @@ public sealed class Slider
         Move(pressed, ChangeReason.TrackPress, e.Pointer, e.Modifiers);
     }
 
-    void Drag(in MouseMoveEvent m)
+    /// <summary>A finger's press waits until it is let go or drags along the slider: it may yet scroll what is around it.</summary>
+    void Touched()
     {
-        if (_pressed < 0)
+        if (_touched is { } press)
         {
-            return;
+            _touched = null;
+            Press(press);
+        }
+    }
+
+    bool Pan(PanEvent m)
+    {
+        if (m.Phase == PanPhase.Began)
+        {
+            Touched();
         }
 
+        if (_pressed < 0)
+        {
+            return false;
+        }
+
+        if (m.Phase is PanPhase.Began or PanPhase.Changed)
+        {
+            Drag(m);
+        }
+
+        return true;
+    }
+
+    void Drag(in PanEvent m)
+    {
         if (IsDisabled()) { Drop(); return; }
         double value = ValueAt(m.Position, ThumbSize(_pressed));
         if (!double.IsNaN(value))

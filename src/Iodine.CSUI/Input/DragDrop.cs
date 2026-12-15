@@ -176,7 +176,7 @@ public sealed partial class SignalWindow
     public static float DragPreviewOpacity { get; set; } = 0.85f;
 
     Node _dndSource, _dndTarget, _dndPreview;
-    Point _dndStart, _dndGrab;
+    Point _dndGrab;
     bool _dndActive, _noHits, _dndOutTried;
     object? _dndPayload;
     int _dndType;
@@ -194,57 +194,20 @@ public sealed partial class SignalWindow
     /// <value>The drop target under the pointer, or the default node when there is none.</value>
     public Node DropTarget => _dndTarget.IsAlive ? _dndTarget : default;
 
-    /// <summary>A press may begin a drag: note the innermost draggable node pressed.</summary>
-    bool DndMouseDown(in MouseDownEvent d)
+    /// <summary>The pointer moved with something carried; <see langword="false"/> once nothing is.</summary>
+    bool DndMoved(Point at)
     {
-        _dndSource = default;
-        if (d.Button != MouseButton.Left)
+        if (!_dndActive)
         {
             return false;
         }
 
-        for (int i = _path.Count - 1; i >= 0; i--)
-        {
-            var n = At(_path, i);
-            if (!n.IsAlive || (_store.Ui[n.Id].Flags & UiFlags.Draggable) == 0 || _store.IsDisabled(n.Id))
-            {
-                continue;
-            }
-
-            _dndSource = n;
-            _dndStart = d.Position;
-            _dndGrab = n.ToLocal(d.Position);
-            return true;
-        }
-        return false;
-    }
-
-    bool DndMouseMove(in MouseMoveEvent m)
-    {
-        if (!_dndActive)
-        {
-            if (!_dndSource.IsAlive)
-            {
-                return false;
-            }
-
-            if (MathF.Abs(m.Position.X - _dndStart.X) + MathF.Abs(m.Position.Y - _dndStart.Y) < DragSlop)
-            {
-                return false;
-            }
-
-            StartDnd();
-            if (!_dndActive)
-            {
-                return true;
-            }
-        }
-        if (LeavingApp(m.Position))
+        if (LeavingApp(at))
         {
             return true;
         }
 
-        SetDropTarget(DropTargetAt(m.Position));
+        SetDropTarget(DropTargetAt(at));
         if (_dndPreview.IsAlive)
         {
             _repaint = true;
@@ -273,17 +236,14 @@ public sealed partial class SignalWindow
             return false;
         }
 
-        EndDnd();
-        ClearPressed();
-        _downPath.Clear();
+        AbandonPress(p, Modifiers.None);
         return true;
     }
 
-    bool DndMouseUp(in MouseUpEvent u)
+    bool DndReleased(in MouseUpEvent u)
     {
         if (!_dndActive)
         {
-            _dndSource = default;
             return false;
         }
         var target = DropTargetAt(u.Position);
@@ -366,14 +326,13 @@ public sealed partial class SignalWindow
         _dndSource = default;
     }
 
-    void StartDnd()
+    void StartDnd(Node from, Point pressed)
     {
-        var source = _store.DragSourceOf(_dndSource.Id)!;
+        var source = _store.DragSourceOf(from.Id)!;
+        _dndSource = from;
+        _dndGrab = from.ToLocal(pressed);
         _dndOutTried = false;
-        _downPath.Clear();
-        _capture = default;
-        _dragNode = default;
-        _handlerNode = _dndSource;
+        _handlerNode = from;
         try { _store.Graph.RunAs(source.Home, static a => a.Window.PickUp(a.Source), (Window: this, Source: source)); }
         finally
         {

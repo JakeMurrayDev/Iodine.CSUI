@@ -292,7 +292,7 @@ public sealed class Select<TKey>
             node.LabelledBy(_label);
         }
 
-        node.OnMouseDown(TriggerDown).OnClick(TriggerClick).OnKeyDown(TriggerKey).OnTextInput(TriggerText).OnFocus(TriggerFocus);
+        node.OnMouseDown(TriggerDown).OnPan(_ => _pressing).OnClick(TriggerClick).OnKeyDown(TriggerKey).OnTextInput(TriggerText).OnFocus(TriggerFocus);
         return Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
     }
 

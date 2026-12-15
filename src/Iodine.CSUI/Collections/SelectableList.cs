@@ -35,6 +35,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
     TKey _focused = default!;
     TKey _tab = default!;
     bool _hasFocused, _hasTab, _pendingFocus, _following, _focusIn, _windowActive = true;
+    (RowEntry Row, TKey Key, MouseDownEvent Press)? _touched;
     int _focusedAt = -1;
     Effect _followTab;
     Node _root;
@@ -301,7 +302,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
         node.Focusable();
         node.OnKeyDown(HandleKey);
-        node.OnMouseDown(PressedIn);
+        node.OnMouseDown(PressedIn).OnMouseUp(ReleasedIn);
         if (TypeToSelect)
         {
             node.OnTextInput(t => _typeahead.Text(in t));
@@ -542,9 +543,42 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     void PressedIn(MouseDownEvent e)
     {
-        if (e.Button != MouseButton.Left || !_root.IsAlive)
+        _touched = null;
+        if (e.Button != MouseButton.Left || PressedRow() is not { } entry)
         {
             return;
+        }
+
+        if (e.Pointer == PointerKind.Touch)
+        {
+            _touched = (entry, entry.Key, e);
+        }
+        else
+        {
+            entry.Pressed(e);
+        }
+    }
+
+    /// <summary>A finger chooses as it lifts, from the item it pressed: until then it may be scrolling the list.</summary>
+    void ReleasedIn(MouseUpEvent e)
+    {
+        if (_touched is not var (entry, key, press))
+        {
+            return;
+        }
+
+        _touched = null;
+        if (!e.IsCanceled && PressedRow() == entry && Eq.Equals(entry.Key, key))
+        {
+            entry.Pressed(press);
+        }
+    }
+
+    RowEntry? PressedRow()
+    {
+        if (!_root.IsAlive)
+        {
+            return null;
         }
 
         var store = _root.Store;
@@ -552,14 +586,11 @@ public sealed class SelectableList<TKey> : IKeyedSource
         {
             if (TryGetEntry(n, out var entry))
             {
-                if (!store.IsDisabled(n.Id))
-                {
-                    entry.Pressed(e);
-                }
-
-                return;
+                return store.IsDisabled(n.Id) ? null : entry;
             }
         }
+
+        return null;
     }
 
     void FocusMoved(Node now)

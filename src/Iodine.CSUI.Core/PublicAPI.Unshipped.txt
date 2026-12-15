@@ -2,12 +2,49 @@
 Iodine.CSUI.Align.Baseline = 4 -> Iodine.CSUI.Align
 Iodine.CSUI.ClickEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.ClickEvent.LocalPosition.init -> void
+Iodine.CSUI.LongPressEvent
+Iodine.CSUI.LongPressEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.PointerKind Pointer) -> void
+Iodine.CSUI.LongPressEvent.Equals(Iodine.CSUI.LongPressEvent other) -> bool
+Iodine.CSUI.LongPressEvent.LocalPosition.get -> Iodine.CSUI.Point
+Iodine.CSUI.LongPressEvent.LocalPosition.init -> void
+Iodine.CSUI.LongPressEvent.LongPressEvent() -> void
+Iodine.CSUI.LongPressEvent.LongPressEvent(Iodine.CSUI.Point Position, Iodine.CSUI.PointerKind Pointer = Iodine.CSUI.PointerKind.Mouse) -> void
+Iodine.CSUI.LongPressEvent.Pointer.get -> Iodine.CSUI.PointerKind
+Iodine.CSUI.LongPressEvent.Pointer.init -> void
+Iodine.CSUI.LongPressEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.LongPressEvent.Position.init -> void
 Iodine.CSUI.MouseDownEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.MouseDownEvent.LocalPosition.init -> void
 Iodine.CSUI.MouseMoveEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.MouseMoveEvent.LocalPosition.init -> void
+Iodine.CSUI.MouseUpEvent.IsCanceled.get -> bool
+Iodine.CSUI.MouseUpEvent.IsCanceled.init -> void
 Iodine.CSUI.MouseUpEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.MouseUpEvent.LocalPosition.init -> void
+Iodine.CSUI.PanEvent
+Iodine.CSUI.PanEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.PanPhase Phase, out Iodine.CSUI.Modifiers Modifiers, out Iodine.CSUI.PointerKind Pointer) -> void
+Iodine.CSUI.PanEvent.Equals(Iodine.CSUI.PanEvent other) -> bool
+Iodine.CSUI.PanEvent.LocalPosition.get -> Iodine.CSUI.Point
+Iodine.CSUI.PanEvent.LocalPosition.init -> void
+Iodine.CSUI.PanEvent.Modifiers.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.PanEvent.Modifiers.init -> void
+Iodine.CSUI.PanEvent.Moved.get -> Iodine.CSUI.Point
+Iodine.CSUI.PanEvent.Moved.init -> void
+Iodine.CSUI.PanEvent.PanEvent() -> void
+Iodine.CSUI.PanEvent.PanEvent(Iodine.CSUI.Point Position, Iodine.CSUI.PanPhase Phase, Iodine.CSUI.Modifiers Modifiers = Iodine.CSUI.Modifiers.None, Iodine.CSUI.PointerKind Pointer = Iodine.CSUI.PointerKind.Mouse) -> void
+Iodine.CSUI.PanEvent.Phase.get -> Iodine.CSUI.PanPhase
+Iodine.CSUI.PanEvent.Phase.init -> void
+Iodine.CSUI.PanEvent.Pointer.get -> Iodine.CSUI.PointerKind
+Iodine.CSUI.PanEvent.Pointer.init -> void
+Iodine.CSUI.PanEvent.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.PanEvent.Position.init -> void
+Iodine.CSUI.PanEvent.Velocity.get -> Iodine.CSUI.Point
+Iodine.CSUI.PanEvent.Velocity.init -> void
+Iodine.CSUI.PanPhase
+Iodine.CSUI.PanPhase.Began = 0 -> Iodine.CSUI.PanPhase
+Iodine.CSUI.PanPhase.Canceled = 3 -> Iodine.CSUI.PanPhase
+Iodine.CSUI.PanPhase.Changed = 1 -> Iodine.CSUI.PanPhase
+Iodine.CSUI.PanPhase.Ended = 2 -> Iodine.CSUI.PanPhase
 Iodine.CSUI.PinchEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.PinchEvent.LocalPosition.init -> void
 Iodine.CSUI.PlatformWindow.Activate() -> void
@@ -15,6 +52,12 @@ Iodine.CSUI.PlatformWindow.IsActive.get -> bool
 Iodine.CSUI.Rendering.GpuContext.Recovered -> System.Action?
 Iodine.CSUI.ScrollWheelEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.ScrollWheelEvent.LocalPosition.init -> void
+override Iodine.CSUI.LongPressEvent.GetHashCode() -> int
+override Iodine.CSUI.PanEvent.GetHashCode() -> int
+static Iodine.CSUI.LongPressEvent.operator !=(Iodine.CSUI.LongPressEvent left, Iodine.CSUI.LongPressEvent right) -> bool
+static Iodine.CSUI.LongPressEvent.operator ==(Iodine.CSUI.LongPressEvent left, Iodine.CSUI.LongPressEvent right) -> bool
+static Iodine.CSUI.PanEvent.operator !=(Iodine.CSUI.PanEvent left, Iodine.CSUI.PanEvent right) -> bool
+static Iodine.CSUI.PanEvent.operator ==(Iodine.CSUI.PanEvent left, Iodine.CSUI.PanEvent right) -> bool
 static Iodine.CSUI.StyledExtensions.BorderE<T>(this T e, float w = 1) -> T
 static Iodine.CSUI.StyledExtensions.BorderS<T>(this T e, float w = 1) -> T
 static Iodine.CSUI.StyledExtensions.End<T>(this T e, float v) -> T
@@ -25,3 +68,7 @@ static Iodine.CSUI.StyledExtensions.Pe<T>(this T e, float v) -> T
 static Iodine.CSUI.StyledExtensions.Ps<T>(this T e, float v) -> T
 static Iodine.CSUI.StyledExtensions.SelfBaseline<T>(this T e) -> T
 static Iodine.CSUI.StyledExtensions.Start<T>(this T e, float v) -> T
+~override Iodine.CSUI.LongPressEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.LongPressEvent.ToString() -> string
+~override Iodine.CSUI.PanEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.PanEvent.ToString() -> string

@@ -299,6 +299,12 @@ public sealed class TestWindow : IDisposable
     /// <value>The pointer's position in the window, in logical pixels; (-1, -1) before any pointer input.</value>
     public Point Pointer => _pointer;
 
+    /// <summary>Gets or sets what points: the mouse, a finger or a pen.</summary>
+    /// <value>The kind of pointer each press, move and release says it is. The default is <see cref="PointerKind.Mouse"/>.</value>
+    /// <remarks>A finger scrolls what it drags and picks things up by a long press:
+    /// <c>w.Press(card).Advance(TimeSpan.FromMilliseconds(500))</c>.</remarks>
+    public PointerKind PointerKind { get; set; }
+
     /// <summary>Draws a frame if anything changed.</summary>
     /// <returns>This test window.</returns>
     /// <remarks>Input and <see cref="Advance"/> do this already.</remarks>
@@ -438,7 +444,7 @@ public sealed class TestWindow : IDisposable
     public TestWindow Hover(Target target, Modifiers modifiers = Modifiers.None)
     {
         _pointer = target.Point;
-        Window.Dispatch(new MouseMoveEvent(_pointer, modifiers));
+        Window.Dispatch(new MouseMoveEvent(_pointer, modifiers, PointerKind));
         return Draw();
     }
 
@@ -453,8 +459,8 @@ public sealed class TestWindow : IDisposable
         Hover(target, modifiers);
         for (int i = 1; i <= count; i++)
         {
-            Window.Dispatch(new MouseDownEvent(_pointer, button, modifiers, i));
-            Window.Dispatch(new MouseUpEvent(_pointer, button, modifiers));
+            Window.Dispatch(new MouseDownEvent(_pointer, button, modifiers, i, PointerKind));
+            Window.Dispatch(new MouseUpEvent(_pointer, button, modifiers, PointerKind));
         }
         return Draw();
     }
@@ -472,7 +478,7 @@ public sealed class TestWindow : IDisposable
     public TestWindow Press(Target target, MouseButton button = MouseButton.Left, Modifiers modifiers = Modifiers.None)
     {
         Hover(target, modifiers);
-        Window.Dispatch(new MouseDownEvent(_pointer, button, modifiers));
+        Window.Dispatch(new MouseDownEvent(_pointer, button, modifiers, Pointer: PointerKind));
         return Draw();
     }
 
@@ -482,7 +488,7 @@ public sealed class TestWindow : IDisposable
     /// <returns>This test window.</returns>
     public TestWindow Release(MouseButton button = MouseButton.Left, Modifiers modifiers = Modifiers.None)
     {
-        Window.Dispatch(new MouseUpEvent(_pointer, button, modifiers));
+        Window.Dispatch(new MouseUpEvent(_pointer, button, modifiers, PointerKind));
         return Draw();
     }
 
@@ -500,7 +506,7 @@ public sealed class TestWindow : IDisposable
         {
             float t = i / (float)steps;
             _pointer = new Point(a.X + (to.Point.X - a.X) * t, a.Y + (to.Point.Y - a.Y) * t);
-            Window.Dispatch(new MouseMoveEvent(_pointer, modifiers));
+            Window.Dispatch(new MouseMoveEvent(_pointer, modifiers, PointerKind));
             Draw();
         }
         return Release(modifiers: modifiers);

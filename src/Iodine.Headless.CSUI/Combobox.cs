@@ -1018,7 +1018,7 @@ public abstract class ComboboxBase<TKey>
 
     void TriggerDown(MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || IsDisabled)
+        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch || IsDisabled)
         {
             return;
         }
@@ -1028,9 +1028,9 @@ public abstract class ComboboxBase<TKey>
 
     void TriggerClick(ClickEvent click)
     {
-        if (click.Pointer == PointerKind.Keyboard && !IsDisabled)
+        if (click.Pointer is PointerKind.Keyboard or PointerKind.Touch && !IsDisabled)
         {
-            Toggle(PointerKind.Keyboard, click.Modifiers);
+            Toggle(click.Pointer, click.Modifiers);
         }
     }
 

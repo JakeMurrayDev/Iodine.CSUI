@@ -51,7 +51,7 @@ public sealed class NumberField
     Node _holdButton;
 
     float _scrubbed;
-    Point _scrubAt;
+    float _scrubAt;
     double _wheeled;
 
     /// <summary>Initializes a new instance of the <see cref="NumberField"/> class.</summary>
@@ -250,8 +250,8 @@ public sealed class NumberField
     {
         node.Role(Role.Generic);
         node.OnMouseDown(e => ScrubStart(e));
-        node.OnMouseMove(m => ScrubMove(node, m, direction == Orientation.Vertical, pixelSensitivity));
-        node.OnMouseUp(_ => ScrubEnd());
+        node.OnPan(e => ScrubMove(e, direction == Orientation.Vertical, pixelSensitivity), direction);
+        node.OnMouseUp(e => ScrubEnd(e.IsCanceled));
         node.State(NodeStates.Dragging, () => _scrubbing.Value);
         return Mirror(node);
     }
@@ -835,34 +835,34 @@ public sealed class NumberField
 
             _input.Select(int.MaxValue, int.MaxValue);
         }
-        _scrubAt = e.Position;
+        _scrubAt = 0;
         _scrubbed = 0;
         _lastChanged = null;
         _scrubbing.Set(true);
     }
 
-    void ScrubMove(Node area, in MouseMoveEvent m, bool vertical, float sensitivity)
+    bool ScrubMove(in PanEvent m, bool vertical, float sensitivity)
     {
         if (!_scrubbing.Peek())
         {
-            return;
+            return false;
         }
 
-        var from = area.ToLocal(_scrubAt);
-        float moved = vertical ? from.Y - m.LocalPosition.Y : m.LocalPosition.X - from.X;
-        _scrubAt = m.Position;
-        _scrubbed += moved;
+        float at = vertical ? -m.Moved.Y : m.Moved.X;
+        _scrubbed += at - _scrubAt;
+        _scrubAt = at;
         if (Math.Abs(_scrubbed) < Math.Max(sensitivity, 0.001f) || Inert())
         {
-            return;
+            return true;
         }
 
         double steps = _scrubbed;
         _scrubbed = 0;
         StepBy(steps, m.Modifiers, ChangeReason.Scrub, m.Pointer);
+        return true;
     }
 
-    void ScrubEnd()
+    void ScrubEnd(bool canceled)
     {
         if (!_scrubbing.Peek())
         {
@@ -870,6 +870,11 @@ public sealed class NumberField
         }
 
         _scrubbing.Set(false);
+        if (canceled && _lastChanged is null)
+        {
+            return;
+        }
+
         Commit(ChangeReason.Scrub, _lastChanged ?? _value.Peek(), PointerKind.Mouse);
     }
 }

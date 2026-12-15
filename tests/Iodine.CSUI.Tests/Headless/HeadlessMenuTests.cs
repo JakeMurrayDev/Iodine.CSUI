@@ -250,6 +250,20 @@ public class HeadlessMenuTests
     });
 
     [Fact]
+    public void Dragging_from_the_trigger_into_the_menu_chooses_on_a_page_that_scrolls_by_dragging() => TestWindow.Run(() =>
+    {
+        var chosen = new List<string>();
+        var menu = new Menu<string>(new ListCollection<string, string>(static () => ["Cut", "Copy"], static s => s, static s => s)) { OnAction = (key, _) => chosen.Add(key) };
+        Node page = default, trigger = default, copy = default;
+        using var w = new TestWindow(() => page = Div().SizeFull().FlexCol().ItemsStart().OverflowYScroll().DragScroll().Children(
+            menu.Trigger(trigger = Div().W(80).H(30).FlexNone().Label("Edit")),
+            menu.Popover(() => menu.List(Div().W(100).FlexCol().Children(menu.Item(Div().H(24), "Cut"), copy = menu.Item(Div().H(24), "Copy")))),
+            Div().H(3000).FlexNone()));
+        w.Press(trigger).Advance(Ms(250)).Hover(copy).Release();
+        (string.Join(',', chosen), menu.Open, page.ScrollOffset.Y).Should().Be(("Copy", false, 0));
+    });
+
+    [Fact]
     public void Let_go_over_an_item_too_soon_it_is_a_click_on_the_trigger_and_chooses_nothing() => TestWindow.Run(() =>
     {
         var a = new MenuApp();

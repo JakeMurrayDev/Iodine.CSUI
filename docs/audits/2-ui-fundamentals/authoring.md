@@ -110,7 +110,7 @@ Rendered at 1×, 1.25× and 2×, and the form also under a 120% transform. Nothi
 | …bypass accessibility | Partly: a range holds one number, so force is only in the value's text, `pad.keys` |
 | …reach into internals | No |
 | …draw ordinary controls by hand | No: chips reuse `Composite` for their one Tab stop and arrows, `pad.presets`. A canvas draws the dial, which is the custom part |
-| …arbitrate gestures | Can't: inside a drag-scrolled view a touch drag moves both, `pad.touch-scroll` |
+| …arbitrate gestures | `OnPan` since item 14: the pad moves and the view doesn't, `pad.touch-scroll`; both moved |
 
 ## One theme change, traced
 

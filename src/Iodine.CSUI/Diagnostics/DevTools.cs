@@ -52,7 +52,6 @@ public sealed class DevTools : IDisposable
     TimerHandle _refreshTimer, _flashTimer;
     bool _refreshQueued, _disposed;
 
-    (Node Label, StyleField Field, Node Input, float X, string From)? _drag;
 
     internal DevTools(SignalWindow target, IRenderHost host, PlatformWindow? ownHost)
     {
@@ -572,30 +571,30 @@ public sealed class DevTools : IDisposable
             .TextColor(() => IsDefault(f) ? Dim : Ink);
         if (info.Kind is not (StyleEdit.Kind.Color or StyleEdit.Kind.OptionalColor))
         {
+            string from = "";
             label.Cursor(CursorStyle.ResizeEW)
-                .OnMouseDown(d => _drag = (label, f, input, d.Position.X, input.Text))
-                .OnMouseMove(m =>
-                {
-                    if (_drag is not { } drag || drag.Label != label || _window.Captured != label)
+                .OnPan(
+                    e =>
                     {
-                        if (_drag?.Label == label)
+                        if (e.Phase == PanPhase.Began)
                         {
-                            _drag = null;
+                            from = input.Text;
                         }
 
-                        return;
-                    }
-                    float steps = MathF.Round((m.Position.X - drag.X) / 2);
-                    if ((m.Modifiers & Modifiers.Shift) != 0)
-                    {
-                        steps *= 10;
-                    }
+                        float steps = MathF.Round(e.Moved.X / 2);
+                        if ((e.Modifiers & Modifiers.Shift) != 0)
+                        {
+                            steps *= 10;
+                        }
 
-                    if (StyleEdit.Step(f, drag.From, steps, AutoSize(f)) is { } next && next != input.Text)
-                    {
-                        Commit(input, f, next);
-                    }
-                });
+                        if (StyleEdit.Step(f, from, steps, AutoSize(f)) is { } next && next != input.Text)
+                        {
+                            Commit(input, f, next);
+                        }
+
+                        return true;
+                    },
+                    Orientation.Horizontal);
         }
         var swatch = info.Kind is StyleEdit.Kind.Color or StyleEdit.Kind.OptionalColor
             ? Div().W(14).H(14).Rounded(3).Border(1).BorderColor(Line).Bg(() => SwatchOf(f))

@@ -422,6 +422,7 @@ public sealed partial class SignalWindow : IDisposable
             _capture = default;
             _focus.Reset();
             _blinkTimer.Cancel();
+            _contest?.Clear();
             _animationTimer.Cancel();
             _barTimer.Cancel();
             _motion.StopAll();

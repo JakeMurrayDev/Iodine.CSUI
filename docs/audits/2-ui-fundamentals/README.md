@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled: GitHub found no Mac runner for it. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 11, 13 and 15 to 18 were built: 73 hold, 19 fail |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 11 and 13 to 18 were built: 75 hold, 17 fail |
 
 ## Roadmap
 
@@ -44,7 +44,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | 11 | A big card grid builds everything; arrows know one axis | **Built:** a `VirtualList` with grid columns makes only the cards in view, and the arrows go where they point | None needed | collections, M–L | `people.grid.virtual`, at 306 nodes for 5,000 cards (the aim was 300: six lines show and one is spare, at seven nodes a card); `people.keys.grid` |
 | 12 | The app can't know about reduced motion, contrast, transparency or text size | Four signals, read from the OS. The framework's own motion obeys the first | App-made settings, which the person has already set elsewhere | platform, M | `motion.reduced`, on macOS first |
 | 13 | Right-to-left rows don't mirror. **Built since** | Rows mirror ([decided](#decided-rows-mirror-right-to-left)), with `start` and `end` edges | Build children in reverse: breaks Tab and reading order | layout, M | `layout.rtl.*` |
-| 14 | Two controls fight over one drag; no long press | Let a node claim a drag after a threshold, and tell the other | Ad hoc flags between controls that don't know each other | input, M | `pad.touch-scroll`, `gesture.long-press` |
+| 14 | Two controls fight over one drag; no long press | **Built:** `OnPan` takes a drag after 4 px, `OnLongPress` a press held, and everything else the press went through is told it ended | Ad hoc flags between controls that don't know each other | input, M | `pad.touch-scroll`, `gesture.long-press` |
 | 15 | `GridCols(int)` allocates; a dragged track leaks | **Built:** looked up by the tracks themselves, and a list only nodes use goes when the last one stops | Bind `W`; works, if you know | layout, M | [The first two budgets](measurements.md#proposed-enforcement) |
 | 16 | A label can't share a baseline with larger text | **Built:** `ItemsBaseline()` and `SelfBaseline()` in flex rows | Margins by hand, for each font | layout, S–M | `layout.baseline` |
 | 17 | Content jumps when items arrive above | **Built** for `VirtualList`: what shows stays, in the rows that showed it, and a glide goes on. A plain scrolled list still jumps | The app adjusts the offset, a frame late | scrolling, M | `scroll.anchor.virtual` |
@@ -73,7 +73,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | Baselines, start and end edges, scroll anchoring, user preferences (CSS) | Variants: arguments. Group and peer styles: a shared signal. Utility classes: methods. Design tokens: a record. Slots and `asChild`: parts are your own nodes | A CSS parser, selectors, specificity, layers, `!important` |
 | Press cancelled by a scroll, grid keyboards (React Aria) | Parts and states without data attributes (Base UI, Radix, Ark) | A markup language or required DSL |
 | Local pointer position, typed theme extension (Flutter) | Container queries: a memo over `BoundsIn` | `em`, `rem` and viewport units: multiply a token |
-| Claiming a gesture ([Compose's consumption](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures)) | Scoped values: `Context` | A skin API shared by all looks |
+| Claiming a gesture, since built as `OnPan` ([Compose's consumption](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures)) | Scoped values: `Context` | A skin API shared by all looks |
 
 **3. The three changes worth most before more controls?** (a) *The tree holds everywhere*: 1, 2 and 4. (b) *Styling has one rule and one home for tokens*: 3, 5 and 7. (c) *Images load once and off the UI thread*: 8 to 10. I would decline a styling DSL, execution profiles, the analyzer and a universal backend, for the reasons above. I would defer negated states, keyframe lists and grid column flow until a second example needs them.
 

@@ -38,18 +38,18 @@ public sealed class Workspace
 
     Node MakeHandle()
     {
-        float startX = 0, startWidth = 0;
+        float startWidth = 0;
         Handle = Div().W(8).FlexNone().Rounded(4).Cursor(CursorStyle.ResizeEW).Focusable().Role(Role.Slider).Label("Inspector width")
             .Range(() => InspectorWidth.Value, 200, 700)
             .Hover(static s => s.Bg(static t => t.Accent))
-            .OnMouseDown(e => (startX, startWidth) = (e.Position.X, InspectorWidth.Peek()))
-            .OnMouseMove(e =>
-            {
-                if (Handle.States().HasFlag(NodeStates.Active))
+            .OnPan(
+                e =>
                 {
-                    InspectorWidth.Value = Math.Clamp(startWidth + startX - e.Position.X, 200, 700);
-                }
-            })
+                    startWidth = e.Phase == PanPhase.Began ? InspectorWidth.Peek() : startWidth;
+                    InspectorWidth.Value = Math.Clamp(startWidth - e.Moved.X, 200, 700);
+                    return true;
+                },
+                Orientation.Horizontal)
             .OnKeyDown(k =>
             {
                 float step = k.Key switch { Key.Left => 20, Key.Right => -20, _ => 0 };

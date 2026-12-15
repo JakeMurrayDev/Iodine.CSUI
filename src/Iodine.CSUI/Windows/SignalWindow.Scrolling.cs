@@ -36,7 +36,6 @@ public sealed partial class SignalWindow
 
     /// <summary>A fling's speed falls by e every this many seconds (as iOS lists coast).</summary>
     const float FlingDecay = 0.325f;
-    const float DragSlop = 4;
 
     sealed class Bar
     {
@@ -59,12 +58,6 @@ public sealed partial class SignalWindow
     Bar? _barDrag;
     bool _barDragVertical;
     float _barGrab;
-
-    Node _dragNode;
-    Point _dragStart, _dragScrollStart;
-    bool _dragging;
-    readonly (long T, Point P)[] _dragSamples = new (long, Point)[8];
-    int _dragSampleCount;
 
     readonly List<(Node Node, ScrollAlign Align, bool Animate, bool ByUser)> _scrollRequests = new();
     ScrollMotion? _motionField;
@@ -652,150 +645,6 @@ public sealed partial class SignalWindow
             return true;
         }
         return false;
-    }
-
-    /// <summary>A press on a drag-scroll view (not on a field) may become a drag: note where it began.</summary>
-    void DragMouseDown(in MouseDownEvent d)
-    {
-        _dragNode = default;
-        _dragging = false;
-        if (d.Button != MouseButton.Left)
-        {
-            return;
-        }
-
-        for (int i = _path.Count - 1; i >= 0; i--)
-        {
-            var n = At(_path, i);
-            if (!n.IsAlive)
-            {
-                continue;
-            }
-
-            var flags = _store.Ui[n.Id].Flags;
-            if ((flags & (UiFlags.Editor | UiFlags.Selectable)) != 0)
-            {
-                return;
-            }
-
-            if ((flags & UiFlags.Effects) == 0 || !_store.EffectsOf(n.Id).DragScroll)
-            {
-                continue;
-            }
-
-            if (!LayoutTree.IsScrollContainer(_store.Tree.StyleOf(n.Id)))
-            {
-                continue;
-            }
-
-            _dragNode = n;
-            _dragStart = d.Position;
-            _dragScrollStart = _store.ScrollOf(n.Id);
-            _dragSampleCount = 0;
-            Sample(d.Position);
-            _motion.Stop(n.Id);
-            return;
-        }
-    }
-
-    void Sample(Point p)
-    {
-        if (_dragSampleCount == _dragSamples.Length)
-        {
-            Array.Copy(_dragSamples, 1, _dragSamples, 0, _dragSamples.Length - 1);
-            _dragSampleCount--;
-        }
-        _dragSamples[_dragSampleCount++] = (Now, p);
-    }
-
-    /// <summary>How far the pointer moved over a node, before the transforms around it: a view at half size scrolls twice as far to keep up.</summary>
-    Point Moved(int id, Point from, Point to)
-    {
-        if (!_store.HasTransforms)
-        {
-            return to - from;
-        }
-
-        var place = _store.PlaceOf(id);
-        return place.ToLocal(to) - place.ToLocal(from);
-    }
-
-    bool DragMouseMove(in MouseMoveEvent m)
-    {
-        if (!_dragNode.IsAlive)
-        {
-            return false;
-        }
-
-        var delta = new Point(m.Position.X - _dragStart.X, m.Position.Y - _dragStart.Y);
-        if (!_dragging && MathF.Abs(delta.X) + MathF.Abs(delta.Y) < DragSlop)
-        {
-            return false;
-        }
-
-        if (!_dragging)
-        {
-            _dragging = true;
-            _downPath.Clear();
-            _capture = default;
-        }
-        Sample(m.Position);
-        delta = Moved(_dragNode.Id, _dragStart, m.Position);
-        ref readonly var st = ref _store.Tree.StyleOf(_dragNode.Id);
-        var s = new Point(
-            st.OverflowX == Overflow.Scroll ? _dragScrollStart.X - delta.X : _dragScrollStart.X,
-            st.OverflowY == Overflow.Scroll ? _dragScrollStart.Y - delta.Y : _dragScrollStart.Y);
-        SetScroll(_dragNode.Id, Clamp(_dragNode.Id, s));
-        return true;
-    }
-
-    /// <summary>Let go of a drag: moving fast enough over the last ~80 ms, it coasts.</summary>
-    bool DragMouseUp(in MouseUpEvent u)
-    {
-        var node = _dragNode;
-        bool dragging = _dragging;
-        _dragNode = default;
-        _dragging = false;
-        if (!dragging || !node.IsAlive)
-        {
-            return false;
-        }
-
-        Sample(u.Position);
-        long now = Now, window = Ticks(0.08);
-        int first = _dragSampleCount - 1;
-        while (first > 0 && now - _dragSamples[first - 1].T <= window)
-        {
-            first--;
-        }
-
-        var (t0, p0) = _dragSamples[first];
-        var (t1, p1) = _dragSamples[_dragSampleCount - 1];
-        double dt = (t1 - t0) / (double)Stopwatch.Frequency;
-        if (dt <= 0.004)
-        {
-            return true;
-        }
-
-        var moved = Moved(node.Id, p0, p1);
-        var v = new Point(-(float)(moved.X / dt), -(float)(moved.Y / dt));
-        ref readonly var st = ref _store.Tree.StyleOf(node.Id);
-        if (st.OverflowX != Overflow.Scroll)
-        {
-            v = new Point(0, v.Y);
-        }
-
-        if (st.OverflowY != Overflow.Scroll)
-        {
-            v = new Point(v.X, 0);
-        }
-
-        if (MathF.Abs(v.X) + MathF.Abs(v.Y) > 60)
-        {
-            _motion.Fling(node, v);
-        }
-
-        return true;
     }
 
     /// <summary>

@@ -163,7 +163,7 @@ Column(n).OnDrop<Card>((card, at) => Move(card, n), accept: card => card.Column 
 Div().OnDrop<DroppedFile>((file, at) => Import(file.Path))     // files dropped from the system
 ```
 
-- **Starting.** A press on a draggable node that then moves 4 px picks up its payload. The press is then not a click, and not a drag-scroll of the list it began in.
+- **Starting.** A press on a draggable node that then moves 4 px picks up its payload. The press is then not a click, and not a drag-scroll of the list it began in. A finger in a view that scrolls by dragging picks it up by a long press (500 ms) instead, since its drag scrolls. A press on a text field or selectable text inside the node selects.
 - **Targets.** While dragging, the drop target is the innermost node under the pointer that takes the payload's type and accepts it. It is in the `DragOver` state, and letting go drops there. Escape, or the window losing focus, cancels.
 - **If making the payload or the preview throws,** there is no drag, and the error goes to the boundary around the source.
 - **The preview** is a node built for the drag, laid out at its own size and drawn under the pointer where it was grabbed, above everything, at 85 % opacity (`SignalWindow.DragPreviewOpacity`). It is never hit, and it is freed when the drag ends.

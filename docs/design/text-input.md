@@ -35,7 +35,24 @@ The cases are the pointer (move, down, up, wheel, and a trackpad's pinch), keys 
 
 **Pinches.** `.OnPinch(p => …)` hears two fingers pinching or spreading on a trackpad. The innermost node under the pointer whose handler takes the pinch as it begins hears the rest of it, wherever the pointer goes, until the fingers lift; each event's `Scale` is the factor since the last, so their product is the zoom. A pinch's `PinchEvent` and a scroll's `Phase` (fingers, or the momentum after they lift, where the platform says) ride in fields the union already has, so it is still 40 bytes.
 
-**Pointer capture.** A press on a text field, or on a node with `.OnMouseMove`, captures the pointer until release, so a drag keeps reaching it outside its bounds.
+**Pointer capture.** A press on a text field, or on a node with `.OnMouseMove`, captures the pointer until release, so a drag keeps reaching it outside its bounds. `.OnMouseMove` only follows the pointer: it doesn't own the drag, and a view around the node may scroll under it. The framework's own libraries may not use it (a banned API); they take drags with `.OnPan`.
+
+**A press ends once.** Every node a press goes through hears `.OnMouseDown`, and then `.OnMouseUp` once: as the button comes up, or earlier, with `IsCanceled`, when the press became something that isn't the node's. That is a view scrolling, another node's pan or long press, something picked up, a second button going down, or the window losing focus. A handler that started something on the press stops it there, and does what letting go would do only when the press wasn't canceled. A press that was canceled is no click, and only the primary button clicks.
+
+**Drags have one owner.** Three things can want a drag: a node with `.OnPan`, one that can be picked up (`.Draggable`), and a view that scrolls by dragging (`.DragScroll()`). A press notes the ones it went through, up to a text field or selectable text, which keeps its drags for selecting. Nobody has the drag until the pointer has moved 4 px. It then goes to the innermost that is dragged the way the pointer mostly went, judged in the node's own turned space:
+- `.OnPan(handler, along)` is asked with `PanPhase.Began` and returns true to take it, as `.OnPinch` does. One that returns false is asked again with each move while nothing else takes it. `along` limits it to one axis, so a page scrolls under a finger that started on a slider. `PanEvent` has how far the pointer moved and how fast, in the node's own pixels.
+- A view already at its end that way is passed over while something else goes that way, so a list at its top hands the drag to the drawer around it. The choice is made once: a drag isn't handed over midway.
+- Where one pan alone wants the drag, and nothing the press went through wants a click or a long press, it begins with the first move, with no 4 px to make up.
+
+The owner hears every move until the button comes up, wherever the pointer is, then `Ended`, or `Canceled` if the press was cut short.
+
+**Long presses.** `.OnLongPress(handler)` is called when the button has been down for 500 ms within 10 px of where it went down. The innermost whose handler returns true has the press: no drag, no click. A `.Draggable` node inside a view that scrolls by dragging is picked up by a finger this way, since dragging it scrolls; a mouse picks it up by dragging, as ever.
+
+> **Drags: how they were decided.**
+> - *Chosen: the window decides, from what the press went through.* Each control used to hear the press and the moves and decide for itself, and a view that scrolls didn't know of any of them. A finger that scrolled a page from a slider changed its value (50 to 75) and left it following a mouse with no button held; from a number field's stepper, it left it stepping after the finger lifted (7 to 41 in two seconds). Flags between controls would need each to know the others.
+> - *Chosen: a handler returns true to take the drag*, as a pinch's does, over an object with `Claim()` and `Reject()`. A control that can't say yet refuses, and is asked again.
+> - *Chosen: `OnMouseUp` with `IsCanceled`, over a new event.* A handler that forgets to look still stops what the press began. Forgetting a second event would leave a button stepping for good, which is the mistake above.
+> - *Rejected: handing a drag over midway,* as nested scrolling does in browsers. Each owner would have to give back a drag it has acted on.
 
 **Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string.
 - The caret moves by grapheme cluster, so an accent and its letter, a surrogate pair or a joined emoji family is one step and one deletion (`TextBoundaries`, from the runtime's grapheme data).

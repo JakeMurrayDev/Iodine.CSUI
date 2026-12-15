@@ -26,7 +26,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw pinch",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout virtual grid", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
-        "services hover styles", "services actions", "services drag", "services theme",
+        "services hover styles", "services actions", "services drag", "services gestures", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
         "services slider", "services slider transformed",
     ];
@@ -229,8 +229,9 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
     /// <summary>
     /// Framework services: a sweep over forty buttons with hover and press styles; a key binding dispatching an
-    /// action to a handler on the focus path; a card dragged with a preview over drop targets that restyle; and the
-    /// theme switching between light and dark under a hundred token-bound rows.
+    /// action to a handler on the focus path; a card dragged with a preview over drop targets that restyle; whole
+    /// gestures by finger, a press, its moves and its release each frame, that pan a card, then scroll the page around it,
+    /// then hold it; and the theme switching between light and dark under a hundred token-bound rows.
     /// </summary>
     static Action<int> ServicesScenario(string name, IRenderHost host, out IDisposable app)
     {
@@ -536,6 +537,46 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     {
                         window.Dispatch(new MouseMoveEvent(new Point(140 + i * 7 % 640, 50)));
                         window.Draw();
+                    };
+                }
+            case "services gestures":
+                {
+                    var d = Dispatcher.Current;
+                    d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
+                    Node page = default;
+                    int pans = 0, holds = 0;
+                    var window = SignalWindow.Mount(host, () => page = U().SizeFull().FlexCol().OverflowYScroll().DragScroll().Children(
+                        U().Size(200).FlexNone().OnMouseUp(static _ => { }).OnClick(static _ => { })
+                            .OnPan(e => { pans += e.Phase == PanPhase.Ended ? 1 : 0; return true; }, Orientation.Horizontal)
+                            .OnLongPress(_ => { holds++; return true; }),
+                        U().H(4000).FlexNone()));
+                    app = new Restoring(window, d.UseRealTime);
+                    window.Draw();
+                    return i =>
+                    {
+                        int taken = pans + holds;
+                        page.ScrollOffset = default;
+                        window.Draw();
+                        bool across = i % 3 == 0, down = i % 3 == 1;
+                        window.Dispatch(new MouseDownEvent(new Point(100, 100), MouseButton.Left, Modifiers.None, 1, PointerKind.Touch));
+                        for (int step = 1; step <= 4; step++)
+                        {
+                            window.Dispatch(new MouseMoveEvent(new Point(across ? 100 + 10 * step : 100, down ? 100 - 10 * step : 100), Modifiers.None, PointerKind.Touch));
+                            window.Draw();
+                        }
+
+                        if (!across && !down)
+                        {
+                            d.AdvanceTime(TimeSpan.FromMilliseconds(500));
+                        }
+
+                        float scrolled = page.ScrollOffset.Y;
+                        window.Dispatch(new MouseUpEvent(new Point(across ? 140 : 100, down ? 60 : 100), MouseButton.Left, Modifiers.None, PointerKind.Touch));
+                        window.Draw();
+                        if (scrolled != (down ? 40 : 0) || pans + holds != taken + (down ? 0 : 1))
+                        {
+                            throw new InvalidOperationException($"frame {i}: scrolled {scrolled}, {pans} pans and {holds} long presses after {taken}");
+                        }
                     };
                 }
             default:
