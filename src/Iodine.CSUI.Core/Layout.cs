@@ -865,6 +865,19 @@ internal sealed class LayoutTree
 
     internal void SetContentSize(int id, Size size) => _content[id] = size;
 
+    /// <summary>
+    /// Counts a scroll container's content as longer, or shorter, before the layout that will find it so: the view can then be
+    /// scrolled to what was just added.
+    /// </summary>
+    /// <param name="id">The node's id.</param>
+    /// <param name="sideways">Whether the content is longer along x, rather than y.</param>
+    /// <param name="by">How much longer.</param>
+    internal void GrowContent(int id, bool sideways, float by)
+    {
+        var size = ContentSize(id);
+        SetContentSize(id, sideways ? new Size(MathF.Max(0, size.Width + by), size.Height) : new Size(size.Width, MathF.Max(0, size.Height + by)));
+    }
+
     /// <summary>Whether layout keeps the node's content extent: a scroll container, or a node that measures its content.</summary>
     internal static bool KeepsContent(in Style st) => (((int)st.OverflowX | (int)st.OverflowY | (st.MeasureContent ? 2 : 0)) & 2) != 0;
 

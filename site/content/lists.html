@@ -87,6 +87,12 @@
 
 <snippet name="virtual-func"/>
 
+<h3>Items that come and go</h3>
+
+<p>When items arrive or leave above what is on screen, what is on screen stays where it is: messages can load at the top of a conversation while someone reads further down. The rows go on showing their items and keep their focus. A list at its very start stays there instead, so a new item at the top shows.</p>
+
+<p>The list finds its items in the new list by equality: the same object, or a record with the same values. An item replaced by one with other values counts as a new item, so the list follows another item in view instead.</p>
+
 <h3>Sideways</h3>
 
 <p>With <code>Orientation.Horizontal</code> the list runs left to right and scrolls sideways, for a strip of photos or a timeline. The number is then an estimate of each item's width, and everything else works the same way along x.</p>

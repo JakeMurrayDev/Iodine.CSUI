@@ -55,7 +55,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Text size, insets, orientation, pointer precision | Missing | | `motion.reduced`, [hosts](hosts.md) | No public member | High | platform | P1 |
 | Nested scrolling | Complete | | `scroll.nested` | | High | scrolling | – |
 | Gesture ownership | Missing | | `pad.touch-scroll` | Both the view and the pad move | High | input | P1 |
-| Scroll anchoring | Missing | | `scroll.anchor.list`, `.virtual` | Content jumps by what arrives above. [Browsers hold it by default](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_anchoring/Overview) | High | scrolling | P1 |
+| Scroll anchoring | Partial | `VirtualList` | `scroll.anchor.list`, `.virtual` | Built for virtual lists since the audit; a plain scrolled list jumps by what arrives above. [Browsers hold it by default](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_anchoring/Overview) | High | scrolling | P1 |
 | Virtual lists, variable heights, scroll to index | Complete | `VirtualList`, `IListLayout` | `people.keys.list`, `VirtualListTests`, `VirtualListPropertyTests` | Except the theme | High | collections | – |
 | Virtual grid | Missing | | `people.grid.virtual` | 35,009 nodes for 5,000 cards | High | collections | P1 |
 

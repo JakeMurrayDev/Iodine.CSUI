@@ -53,7 +53,7 @@ public static class LayoutProbes
             new(s_a.Style.Padding.Right == 4 && s_a.Layout.Local.X - (s_b.Layout.Local.X + 20) == 6, $"a start padding of 4 is {s_a.Style.Padding.Right:0} on the right, and an end margin of 6 leaves {s_a.Layout.Local.X - s_b.Layout.Local.X - 20:0} on the left")));
 
         Runner.Add("scroll.anchor.list", Outcome.Fails, "Adding an item above the view keeps a plain scrolled list's content where it was", () => Anchor(virtualList: false));
-        Runner.Add("scroll.anchor.virtual", Outcome.Fails, "Adding an item above the view keeps a virtual list's content where it was", () => Anchor(virtualList: true));
+        Runner.Add("scroll.anchor.virtual", Outcome.Holds, "Adding an item above the view keeps a virtual list's content where it was", () => Anchor(virtualList: true));
 
         Runner.Add("scroll.nested", Outcome.Holds, "The wheel moves the inner view first, then the outer one once the inner is at its end", () => Kit.Bare(() => s_view = Div().SizeFull().OverflowYScroll().Children(
             s_a = Div().H(120).FlexNone().OverflowYScroll().Child(Div().H(200).FlexNone()), Div().H(900).FlexNone()), static w =>

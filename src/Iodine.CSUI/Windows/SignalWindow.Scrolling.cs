@@ -859,6 +859,10 @@ public sealed partial class SignalWindow
         return again;
     }
 
+    internal Point? GlideTarget(int id) => _motion.TargetOf(id);
+
+    internal void MoveGlide(int id, Point to) => _motion.Move(id, to);
+
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate, bool byUser = false)
     {
         _scrollRequests.Add((n, align, animate, byUser));
@@ -949,6 +953,9 @@ public sealed partial class SignalWindow
             public bool Fling, ByUser;
             public Point From, To, Velocity;
             public long Start, Duration, Last;
+
+            /// <summary>The share of a glide's way covered at its last tick.</summary>
+            public float Eased;
         }
 
         readonly List<Item> _items = new();
@@ -965,6 +972,26 @@ public sealed partial class SignalWindow
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// A glide's view was put somewhere else, with its content: it goes on from there to <paramref name="to"/>, covering
+        /// what is left of the way in what is left of the time.
+        /// </summary>
+        public void Move(int id, Point to)
+        {
+            var now = window._store.ScrollOf(id);
+            for (int i = 0; i < _items.Count; i++)
+            {
+                var it = _items[i];
+                if (it.Id == id && !it.Fling)
+                {
+                    float left = MathF.Max(1e-3f, 1 - it.Eased);
+                    it.From = new Point(to.X + (now.X - to.X) / left, to.Y + (now.Y - to.Y) / left);
+                    it.To = to;
+                    _items[i] = it;
+                }
+            }
         }
 
         public void GlideTo(Node n, Point to, double seconds, bool byUser = true)
@@ -1027,6 +1054,8 @@ public sealed partial class SignalWindow
                     float e = 1 - (float)Math.Pow(1 - t, 3);
                     at = new Point(it.From.X + (it.To.X - it.From.X) * e, it.From.Y + (it.To.Y - it.From.Y) * e);
                     done = t >= 1;
+                    it.Eased = e;
+                    _items[i] = it;
                 }
                 else
                 {
