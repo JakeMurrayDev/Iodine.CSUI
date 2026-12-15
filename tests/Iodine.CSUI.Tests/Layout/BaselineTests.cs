@@ -9,7 +9,7 @@ using static Iodine.CSUI.UI;
 namespace Iodine.CSUI.Tests;
 
 /// <summary>Rows whose items share a baseline, told by where their letters are drawn.</summary>
-public class BaselineTests
+public class BaselineTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 {
     /// <summary>Where a text draws its first line's baseline in the window: the bottom of an H, which stands on it.</summary>
     static float BaselineOf(TestWindow w, Node text)
@@ -39,12 +39,20 @@ public class BaselineTests
 
     static Node Letter(float size) => Text("H").TextSize(size).TextColor(Rgba.Hex(0x000000));
 
-    static void Draw(Func<Node> root, Action<TestWindow> test) => TestWindow.Run(() =>
+    void Draw(Func<Node> root, Action<TestWindow> test)
     {
-        using var w = new TestWindow(() => Div().SizeFull().Bg(Rgba.Hex(0xFFFFFF)).Child(root()), new Size(400, 300), 2);
-        w.Draw();
-        test(w);
-    });
+        if (gpu.Gpu is null)
+        {
+            throw gpu.Missing();
+        }
+
+        TestWindow.Run(() =>
+        {
+            using var w = new TestWindow(() => Div().SizeFull().Bg(Rgba.Hex(0xFFFFFF)).Child(root()), new Size(400, 300), 2);
+            w.Draw();
+            test(w);
+        });
+    }
 
     [Fact]
     public void Text_of_any_size_in_a_row_stands_on_one_line()
