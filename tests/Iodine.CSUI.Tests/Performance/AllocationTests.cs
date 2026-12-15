@@ -25,7 +25,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw pinch",
-        "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid areas", "layout wrap", "layout sticky",
+        "layout virtual", "layout virtual heights", "layout virtual sideways", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
         "services hover styles", "services actions", "services drag", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
         "services slider", "services slider transformed",
@@ -684,6 +684,32 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                             width.AnimateTo(i % 60 == 0 ? 1000 : 400, TimeSpan.FromMilliseconds(40));
                         }
 
+                        window.Draw();
+                    };
+                }
+            case "layout grid dragged":
+            case "layout grid columns":
+                {
+                    var width = Iodine.CSUI.UI.Signal(100f);
+                    bool dragged = name == "layout grid dragged";
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        var grid = Iodine.CSUI.UI.Div().SizeFull();
+                        Reactive.Bind(grid, () => width.Value, dragged
+                            ? static (n, w) => n.GridCols(GridTrack.Px(w), GridTrack.Fr(1), GridTrack.Px(400 - w))
+                            : static (n, w) => n.GridCols((int)(w * 4) % 5 + 1));
+                        for (int i = 0; i < 12; i++)
+                        {
+                            grid.Child(Iodine.CSUI.UI.Div().H(20).Bg(blue));
+                        }
+
+                        return grid;
+                    });
+                    app = window;
+                    window.Draw();
+                    return _ =>
+                    {
+                        width.Value += 0.25f;
                         window.Draw();
                     };
                 }

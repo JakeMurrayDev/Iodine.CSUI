@@ -37,6 +37,32 @@ internal sealed class StyleTable
     int[] _buckets = new int[64];
     int _top = DefaultId + 1, _free, _live, _interned;
 
+    /// <summary>The fewest lists of grid tracks worth looking through for ones no style uses.</summary>
+    internal const int FirstTrackListSweep = 64;
+
+    static int s_numbers;
+
+    /// <summary>A number no other table has, which its lists of grid tracks are marked with.</summary>
+    internal readonly int Number = Interlocked.Increment(ref s_numbers);
+
+    /// <summary>How many lists of grid tracks belong to this table's styles, as of the last sweep and those added since.</summary>
+    internal int TrackLists;
+
+    /// <summary>The number of lists at which to sweep next.</summary>
+    internal int SweepTrackListsAt = FirstTrackListSweep;
+
+    /// <summary>Names the lists of grid tracks the styles here use.</summary>
+    internal void UseTrackLists(ref GridTrackLists.Sweep sweep)
+    {
+        for (int id = DefaultId; id < _top; id++)
+        {
+            if (_meta[id].Refs > 0)
+            {
+                sweep.Use(in _styles[id]);
+            }
+        }
+    }
+
     /// <summary>Initializes a new instance of the <see cref="StyleTable"/> class.</summary>
     /// <remarks>It holds the default style, at <see cref="DefaultId"/>.</remarks>
     public StyleTable()

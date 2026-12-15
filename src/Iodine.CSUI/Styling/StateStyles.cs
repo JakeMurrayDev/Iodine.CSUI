@@ -147,6 +147,11 @@ public sealed class StyleScope : IStyled
 
     ref Style IStyled.Declare(Declared properties) => ref Value;
 
+    /// <summary>The styles of the store whose state styles these are, which its lists of grid tracks belong to.</summary>
+    internal StyleTable? Lists;
+
+    void IStyled.SetTracks(bool columns, ReadOnlySpan<GridTrack> tracks, bool fill) => GridTracks.Set(ref Value, Lists, columns, tracks, fill);
+
     /// <summary>
     /// Gets the theme of the node being styled: the one provided above where it was built, else the app's.
     /// </summary>
@@ -240,7 +245,7 @@ internal sealed partial class UiStore
     readonly Dictionary<int, StateStyles> _states = new();
     Dictionary<int, StateEffects>? _stateEffects;
     readonly List<(int Id, int Gen)> _stateQueue = new();
-    readonly StyleScope _scope = new();
+    StyleScope Scope => field ??= new StyleScope { Lists = Tree.Styles };
     int _disabled;
 
     internal bool StatesQueued => _stateQueue.Count > 0;
@@ -416,7 +421,7 @@ internal sealed partial class UiStore
         {
             return;
         }
-        Themes.Styling = _scope;
+        Themes.Styling = Scope;
         try
         {
             for (int i = 0; i < _stateQueue.Count; i++)
@@ -438,7 +443,7 @@ internal sealed partial class UiStore
 
     void Resolve(int id, StateStyles ss)
     {
-        var scope = _scope;
+        var scope = Scope;
         if (!ss.Probed)
         {
             ss.Probed = true;

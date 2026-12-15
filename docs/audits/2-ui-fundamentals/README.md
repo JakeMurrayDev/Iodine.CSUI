@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled: GitHub found no Mac runner for it. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 10 were built: 64 hold, 28 fail |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 10 and 15 were built: 66 hold, 26 fail |
 
 ## Roadmap
 
@@ -45,7 +45,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | 12 | The app can't know about reduced motion, contrast, transparency or text size | Four signals, read from the OS. The framework's own motion obeys the first | App-made settings, which the person has already set elsewhere | platform, M | `motion.reduced`, on macOS first |
 | 13 | Right-to-left rows don't mirror | Rows mirror ([decided](#decided-rows-mirror-right-to-left)); build that, with `start` and `end` | Build children in reverse: breaks Tab and reading order | layout, M | `layout.rtl.*` |
 | 14 | Two controls fight over one drag; no long press | Let a node claim a drag after a threshold, and tell the other | Ad hoc flags between controls that don't know each other | input, M | `pad.touch-scroll`, `gesture.long-press` |
-| 15 | `GridCols(int)` allocates; a dragged track leaks | Look up by span; count uses, so unused entries go | Bind `W`; works, if you know | layout, M | [The first two budgets](measurements.md#proposed-enforcement) |
+| 15 | `GridCols(int)` allocates; a dragged track leaks | **Built:** looked up by the tracks themselves, and a list only nodes use goes when the last one stops | Bind `W`; works, if you know | layout, M | [The first two budgets](measurements.md#proposed-enforcement) |
 | 16 | A label can't share a baseline with larger text | `Align.Baseline` in flex rows | Margins by hand, for each font | layout, S–M | `layout.baseline` |
 | 17 | Content jumps when items arrive above | Keep the first visible item in place, in `VirtualList` first | The app adjusts the offset, a frame late | scrolling, M | `scroll.anchor.virtual` |
 | 18 | Fields are 240 or 320 px whatever their column | Fill the parent's width, as a box does | `WFull()` on each | text, S, changes looks | `layout.field.width` |
@@ -81,7 +81,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 **5. What would prove the fundamentals complete?** [A twelve-line pass/fail list](visual-suite.md#a-passfail-list-for-the-fundamentals-are-done), all automatic.
 
-**6. Which zero-allocation guarantees can we defend?** "Once warm, the framework allocates 0 bytes in the steady interactions its tests list, under the JIT, and under AOT for those its AOT check runs." Not "no GC pauses", and not loading, construction or the first frame after a trim. No alternative implementation earns its place: [the current ones won or tied](measurements.md#two-workloads-three-ways), and the bounded ones lose work at their limit. The default stays the only choice. The first contract to add: **crossing a breakpoint with `GridCols(int)` allocates 0 B**, as one more scenario in `AllocationTests`. It fails today at 344 B.
+**6. Which zero-allocation guarantees can we defend?** "Once warm, the framework allocates 0 bytes in the steady interactions its tests list, under the JIT, and under AOT for those its AOT check runs." Not "no GC pauses", and not loading, construction or the first frame after a trim. No alternative implementation earns its place: [the current ones won or tied](measurements.md#two-workloads-three-ways), and the bounded ones lose work at their limit. The default stays the only choice. The first contract to add: **crossing a breakpoint with `GridCols(int)` allocates 0 B**, as one more scenario in `AllocationTests`. It failed at 344 B, and holds since item 15 was built (`layout grid columns`).
 
 ## Recommended sequence
 

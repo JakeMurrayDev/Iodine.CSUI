@@ -47,7 +47,7 @@ return panel.Child(Details(1).Bind(() => wide.Value ? 2 : 1, static (n, columns)
 | Swapping content with `Show` at the breakpoint keeps them | **fails**: focus, edit selection and scroll are lost; the selection model survives, `workspace.adapt.show` |
 | Swapping content while focus is inside leaves the window consistent | holds since it was [fixed](#2-focus-can-rest-on-a-freed-node), `workspace.adapt.freed-focus` |
 | A rule that undoes its own condition settles | **fails**: it stops after 4 runs, laid out at 100 when the rule last saw 300, and says nothing, `workspace.adapt.oscillates` |
-| Crossing allocates nothing | **fails**: 344 B in `GridCols(int)`; a resize that doesn't cross allocates 0 B, `workspace.adapt.allocates` |
+| Crossing allocates nothing | holds since it was [fixed](#8-every-distinct-track-list-is-kept-for-the-life-of-the-process), `workspace.adapt.allocates`. Before, `GridCols(int)` took 344 B |
 
 Losing state in a `Show` swap is what replacing nodes means, in any framework. It is a documentation gap: the guide should say *restyle at a breakpoint; don't swap*.
 
@@ -154,7 +154,7 @@ Resetting or removing a state style isn't possible; a later one merges over it. 
 
 ## Confirmed defects
 
-Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; 1 to 7 have been fixed since.
+Each had a failing probe at the audited revision, and a named permanent guard. The audit changed no product code; all but the carried one have been fixed since.
 
 ### 1. Nodes built during a frame lose their place in the tree
 
@@ -217,9 +217,11 @@ Each had a failing probe at the audited revision, and a named permanent guard. T
 
 ### 8. Every distinct track list is kept for the life of the process
 
+**Fixed after the audit.** A list is found by its tracks rather than by a string made from them, and one that only nodes use goes once none does. How it works: [grids](../../design/layout.md).
+
 - **Problem.** A column dragged through `GridCols(Px(width), Fr(1))` allocates 37 KB a frame at first and 373 KB a frame after 20,000 widths, and keeps 8.5 MB. `GridCols(int)` allocates 344 B a call.
 - **Cause.** [`GridTracks.Intern`](../../../src/Iodine.CSUI.Core/Grid.cs#L286) builds a string key each call and copies a table that never shrinks. CSUI [rejected the same design for gradients](../../archive/optimizations.md) for the same reason.
-- **Probes.** `workspace.adapt.allocates`, `layout.tracks.animated`, `measure tracks`. **Workaround.** Bind `W` on the column: 0 B. **Guard.** Two scenarios in `AllocationTests`: a crossing and a dragged track.
+- **Probes.** `workspace.adapt.allocates`, `layout.tracks.animated`, `measure tracks`. **Workaround.** Bind `W` on the column: 0 B. **Guard.** `layout grid dragged` and `layout grid columns` in `AllocationTests`, and `GridTrackListTests`.
 
 ### Carried from Audit 1
 

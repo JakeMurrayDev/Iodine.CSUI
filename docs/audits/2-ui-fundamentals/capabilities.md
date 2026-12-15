@@ -45,10 +45,10 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Logical edges, mirrored rows | Missing | Build children in the other order | `layout.rtl.mirror`, `layout.rtl.composed` | Keys, popups and text follow direction; rows don't | High | layout | P1, decide now |
 | Nested flex, wrapping, automatic minimums | Partial | | `LayoutTests`, `LayoutTreeTests` | Nested `min-content` is approximated (limits) | Medium | layout | – |
 | Grid: fractions, auto-fill, areas, subgrid | Partial | `GridCols`, `GridColsFill`, `GridAreas` | `layout.subgrid`, `LayoutTests` | No column flow, auto columns or negative lines (limits) | High | layout | defer |
-| Grid tracks that move | Awkward | Bind `W` instead | `layout.tracks.animated` | 37–373 KB a frame, kept for good | High | layout | P1 |
+| Grid tracks that move | Complete | `n.GridCols(GridTrack.Px(width), …)` in a binding | `layout.tracks.animated` | Built since the audit: 0 B a frame | High | layout | – |
 | Fields that fit their column | Awkward | `WFull()` | `layout.field.width` | 320 px in a 200 px column | High | text | P1 |
 | Sticky, fixed, overlays | Partial | `Relative`, `Fixed`, popups | `StickyTests`, `PopupTests` | Access tree gives a sticky box's layout place (limits) | Medium | layout | – |
-| Container adaptation by restyling | Complete | `BoundsIn` and a memo | `workspace.adapt.style`, `.same-frame` | 0 B off the breakpoint, 344 B across it | High | layout | – |
+| Container adaptation by restyling | Complete | `BoundsIn` and a memo | `workspace.adapt.style`, `.same-frame` | 0 B, across the breakpoint too since track lists were fixed | High | layout | – |
 | Container adaptation by swapping | Complete | `Show` | `workspace.adapt.freed-focus` | Focus moves on since the audit | High | windows | – |
 | Cycles | Awkward | Stops after 3 passes | `workspace.adapt.oscillates` | Ends inconsistent, silently | High | layout | P2 |
 | Transformed coordinates | Complete | `LocalPosition`, `ToLocal`, `ToWindow` | `slider.scaled`, `pad.scaled`, `booking.popup.scaled` | Built since the audit; bounds sent to assistive technology don't follow yet | High | input | – |

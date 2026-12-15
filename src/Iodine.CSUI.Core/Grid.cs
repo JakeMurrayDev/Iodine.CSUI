@@ -168,7 +168,9 @@ internal static class GridNames
 /// <summary>Represents a grid's list of column or row tracks.</summary>
 /// <remarks>
 /// Lists are stored once per process and a style holds only a number naming one, so styles stay free of references and
-/// equal lists compare equal.
+/// equal lists compare equal. A list made as a value is kept for the life of the process. For tracks that change as the
+/// app runs, such as one that follows a drag, give a node the tracks themselves,
+/// <c>node.GridCols(GridTrack.Px(width), GridTrack.Fr(1))</c>: a list only nodes use goes when the last one stops.
 /// </remarks>
 public readonly struct GridTracks : IEquatable<GridTracks>
 {
@@ -266,59 +268,33 @@ public readonly struct GridTracks : IEquatable<GridTracks>
 
     /// <summary>Gets a value indicating whether the list repeats its one track as many times as fit.</summary>
     /// <value><see langword="true"/> for a list made by <see cref="Fill(GridTrack)"/>; otherwise, <see langword="false"/>.</value>
-    public bool IsFill => s_entries[_id].Fill;
+    public bool IsFill => GridTrackLists.At(_id).Fill;
 
     /// <summary>Gets a value indicating whether this axis takes its tracks from the grid around.</summary>
     /// <value><see langword="true"/> for <see cref="Subgrid"/>; otherwise, <see langword="false"/>.</value>
-    public bool IsSubgrid => s_entries[_id].Subgrid;
+    public bool IsSubgrid => GridTrackLists.At(_id).Subgrid;
 
     /// <summary>Gets the tracks of the list.</summary>
     /// <value>The tracks, in order.</value>
-    public ReadOnlySpan<GridTrack> Tracks => s_entries[_id].Tracks;
-    internal ReadOnlySpan<GridLineName> Names => s_entries[_id].Names;
+    public ReadOnlySpan<GridTrack> Tracks => GridTrackLists.At(_id).Tracks;
+    internal ReadOnlySpan<GridLineName> Names => GridTrackLists.At(_id).Names;
 
-    readonly record struct Entry(GridTrack[] Tracks, GridLineName[] Names, bool Fill, bool Subgrid);
+    internal static GridTracks Intern(ReadOnlySpan<GridTrack> tracks, ReadOnlySpan<GridLineName> names, bool fill, bool subgrid) =>
+        new(GridTrackLists.Find(tracks, names, fill, subgrid, owner: null));
 
-    static volatile Entry[] s_entries = [new Entry([], [], false, false)];
-    static readonly Dictionary<string, int> s_ids = new();
-    static readonly GridTracks s_subgrid = Intern([], [], fill: false, subgrid: true);
-
-    static GridTracks Intern(ReadOnlySpan<GridTrack> tracks, ReadOnlySpan<GridLineName> names, bool fill, bool subgrid)
+    /// <summary>
+    /// Makes a style a grid with these column or row tracks. The list belongs to <paramref name="owner"/>, the table the
+    /// style is kept in, which may let it go once no style there uses it; with no owner it stays.
+    /// </summary>
+    internal static void Set(ref Style style, StyleTable? owner, bool columns, ReadOnlySpan<GridTrack> tracks, bool fill)
     {
-        if (tracks.Length == 0 && names.Length == 0 && !fill && !subgrid)
-        {
-            return None;
-        }
-
-        var key = new System.Text.StringBuilder(tracks.Length * 12).Append(subgrid ? 'S' : fill ? 'F' : 'L');
-        foreach (var t in tracks)
-        {
-            key.Append((int)t.MinKind).Append(':').Append(BitConverter.SingleToInt32Bits(t.Min)).Append(':')
-               .Append((int)t.MaxKind).Append(':').Append(BitConverter.SingleToInt32Bits(t.Max)).Append(';');
-        }
-
-        foreach (var n in names)
-        {
-            key.Append('[').Append(n.Line).Append(':').Append(n.Name);
-        }
-
-        string k = key.ToString();
-        lock (s_ids)
-        {
-            if (s_ids.TryGetValue(k, out int id))
-            {
-                return new GridTracks(id);
-            }
-
-            var old = s_entries;
-            var grown = new Entry[old.Length + 1];
-            old.CopyTo(grown, 0);
-            grown[old.Length] = new Entry(tracks.ToArray(), names.ToArray(), fill, subgrid);
-            s_entries = grown;
-            s_ids[k] = old.Length;
-            return new GridTracks(old.Length);
-        }
+        style.Display = Display.Grid;
+        (columns ? ref style.Columns : ref style.Rows) = new GridTracks(GridTrackLists.Find(tracks, [], fill, subgrid: false, owner));
     }
+
+    internal int Id => _id;
+
+    static readonly GridTracks s_subgrid = Intern([], [], fill: false, subgrid: true);
 }
 
 /// <summary>Represents a grid's named areas, drawn as rows of cells: CSS's <c>grid-template-areas</c>.</summary>

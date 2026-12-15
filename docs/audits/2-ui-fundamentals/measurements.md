@@ -60,6 +60,7 @@ The steady-frame gates pass: about 60 scenarios in [`AllocationTests`](../../../
 | Pointer, keys, typing, scrolling, bound styles, theme switch (10,000 states) | framework | UI | 0 | steady |
 | Crossing a breakpoint with `GridCols(int)` | framework | UI | 344 | steady, **no gate** |
 | A dragged grid track | framework | UI | 37–373 KB a frame, kept | steady, **no gate** |
+| Both, since [item 15](README.md) was built | framework | UI | 0 | steady, gated |
 | `dispatcher.Post(static cb, state)` | framework | caller | 0 | steady |
 | `dispatcher.Post(() => captured)` | app closure | caller | 96 (AOT 80) | app code |
 | `dispatcher.InvokeAsync` | framework and .NET task | caller | 224 (AOT 208) | async |
@@ -79,7 +80,7 @@ From [the article](https://benbowen.blog/post/advanced-csharp-used-to-make-tinyf
 |---|---|---|
 | Zero-GC as a design goal | **Already covered**, with a narrower promise | Steady interaction frames allocate 0 B, by test. A renderer can promise "no GC pauses, ever". A UI framework runs an app's callbacks and can't |
 | Pooled lists, maps and sets instead of `List` and `Dictionary` | **Reject** as a rule | CSUI's stores are arrays that grow and are kept, and 0 B once warm. `ArrayPool` was slower in the one place tried: 90.6 against 65.3 µs |
-| Pooled string-keyed map over spans | **Measure now**, for grid tracks only | `GridTracks.Intern` builds a string per lookup. A span-keyed lookup brought it from 344 B to 0 |
+| Pooled string-keyed map over spans | **Measure now**, for grid tracks only | `GridTracks.Intern` builds a string per lookup. A span-keyed lookup brought it from 344 B to 0, and was built: `GridTrackLists` |
 | Slab allocator with delayed release, for uploads in flight | **Host-specific**, defer | It answers uploads that outlive a call. `QueueWriteTexture` copies before it returns, so no CSUI buffer does. Look again if a host needs its own staging memory |
 | Spans in and out of the API | **Already covered** | `GridTracks.Of(params ReadOnlySpan)`, `ImageData.Decode(ReadOnlySpan<byte>)` |
 | Pooled parallel loops | **Defer** | No frame work is wide enough. Image levels are the one candidate, and moving them off the thread comes first |
@@ -175,8 +176,8 @@ All are scenarios in the existing allocation tests, so there is no new tool and 
 
 | Operation | Budget | Analyzer | Runtime check | Failure says | Left uncertain |
 |---|---|---|---|---|---|
-| **Crossing a breakpoint with `GridCols(int)`** (the first to add) | 0 B after both sides were seen | would name Grid.cs:293, 314 | `AllocationTests`, 1,000 crossings, least of three takes | `GridCols crossing, JIT: 344 B a crossing, budget 0` | AOT is a local run |
-| A grid track dragged | 0 B a frame; bytes kept don't grow | no: growth | the same, plus kept bytes after 10,000 widths | workload, bytes a frame, bytes kept | – |
+| **Crossing a breakpoint with `GridCols(int)`** (the first to add; built as `layout grid columns`) | 0 B after both sides were seen | would name Grid.cs:293, 314 | `AllocationTests`, 1,000 crossings, least of three takes | `GridCols crossing, JIT: 344 B a crossing, budget 0` | AOT is a local run |
+| A grid track dragged (built as `layout grid dragged`) | 0 B a frame; bytes kept don't grow | no: growth | the same, plus kept bytes after 10,000 widths | workload, bytes a frame, bytes kept | – |
 | 100 avatars over ten files | 10 decodes, at most 1 MB | no: async | process-wide, to the last completion | decodes and bytes against the budget | file system |
 | A 4K image's first paint | at most 64 KB in `Draw` | would flag the level arrays | one mount, GPU runner | bytes and paint time | time isn't gated |
 | `Post(static, state)` | 0 B, 4 threads | names captures at the call | exists; add four threads | thread and bytes | contention is timing |
