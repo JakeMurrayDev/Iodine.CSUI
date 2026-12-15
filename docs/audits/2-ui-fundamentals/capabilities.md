@@ -1,0 +1,136 @@
+# Capability matrix
+
+[Audit 2](README.md) · [Authoring](authoring.md) · **Capabilities** · [Measurements](measurements.md) · [Hosts](hosts.md) · [Visual suite](visual-suite.md)
+
+**Ratings.** *Complete*: works, with no finding. *Composable*: no dedicated member, but ordinary public code does it. *Partial*: some of it. *Awkward*: possible, with a trap or too much ceremony. *Missing*. *Excluded*: left out on purpose. *Unverified*: not enough evidence.
+
+**Evidence.** A name like `layout.clamp` is a [probe](../../../eng/audit-2/Probes) run for this audit. A name like `LayoutTests` is an existing test file under [tests](../../../tests/Iodine.CSUI.Tests); those passed in the baseline run but weren't re-derived. *Limits* means [limitations.md](../../limitations.md) already says so.
+
+**Confidence.** High: a probe or test shows it. Medium: existing tests or docs, read but not re-probed. Low: source only.
+
+Priorities match the [roadmap](README.md#roadmap). "–" means nothing to do.
+
+## Styling, composition and tokens
+
+| Use case | Rating | How | Evidence | Limit | Conf. | Layer | Pri. |
+|---|---|---|---|---|---|---|---|
+| Recipes, variants, compound variants | Complete | Extension methods and arguments | `cascade.recipe-twice`, [Recipes.cs](../../../eng/audit-2/Harbor/Recipes.cs) | A second recipe overrides; both run | High | app | – |
+| Base, binding and state precedence | Awkward | `Bg`, `Bind`, `When` | `cascade.*` | A bound background follows a different rule | High | styling | P0 |
+| Local overrides over any recipe | Composable | `When(NodeStates.None, …)` | `cascade.override-by-none` | Undocumented | High | docs | P2 |
+| Combined states | Complete | `When(A \| B, …)` | `cascade.combined` | | High | styling | – |
+| Negated states | Awkward | Off style as the base | `cascade.negated` | No "not"; matters when three states meet | High | styling | defer |
+| Reset a state style | Missing | A later style merges | `cascade.same-state` | | High | styling | defer |
+| Signal inside a state style | Awkward | Bind the condition instead | `state.signal-read` | Stale while the state holds. Documented; nothing warns | High | styling | P2 |
+| Scoped, nested, switching themes | Complete | `ProvideTheme` | `tokens.by-theme`, `theme.trace.input` | | High | styling | – |
+| …inside a virtual list or drag preview | Missing | | `context.virtual-rows`, `context.drag-preview` | Rows read the app's theme | High | nodes | **P0** |
+| App-defined typed tokens | Composable | A table keyed by `Theme` | `tokens.typed`, [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | About 30 lines of bridge in every design system | High | styling | P1 |
+| Context inside a state style | Awkward | Go through `s.Theme` | `tokens.context-in-state` | Silently reads the default | High | styling | P1 |
+| Spacing, type, motion, density, breakpoint tokens | Composable | App tokens | [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | Framework `Theme` has colour, radius and focus ring only | High | app | – |
+| Runtime switch leaves others untouched | Complete | | `theme.trace` | Bindings: yes. State-holding nodes elsewhere recompute, 0 B | High | styling | P3 |
+| High contrast | Composable | Another token set | `tokens.by-theme` | The app can't learn that the person asked for it | High | platform | P1 |
+| Named parts, style isolation | Complete | Parts are nodes the app makes | [component decisions](../../decisions/components.md) | | Medium | headless | – |
+| Readable default text | Missing | Set a root `TextColor` | `theme.default-text` | 1.2:1 in light mode | High | text | **P0** |
+| One behaviour, several looks | Complete | Headless classes take your nodes | Desk and Deck, plus the Mac skin | Fields start at a fixed 240 or 320 px | High | headless | P1 |
+
+Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and-other-states) (`group-*`, `peer-*`, `has-*`, `not-*`) and [Base UI's data attributes](https://base-ui.com/react/handbook/styling): those exist because CSS selects from outside. In C# the code that builds the group already holds the signal, so a relation is a variable. Only "has focus within" needed the framework, and it exists.
+
+## Layout, responsive design and scrolling
+
+| Use case | Rating | How | Evidence | Limit | Conf. | Layer | Pri. |
+|---|---|---|---|---|---|---|---|
+| Min, max, clamp, percent sizes | Complete | `W`, `MinW`, `MaxW` | `layout.clamp`, `LayoutTests` | Padding, margin, gap and inset are pixels only | High | layout | – |
+| Content-based and font-relative lengths | Missing | | `layout.lengths` | | High | layout | decline |
+| Aspect ratio | Complete | `Aspect` | `LayoutTests` | | Medium | layout | – |
+| Baseline alignment | Missing | Nudge by hand | `layout.baseline` | A label beside larger text can't line up | High | layout | P1 |
+| Logical edges, mirrored rows | Missing | Build children in the other order | `layout.rtl.mirror`, `layout.rtl.composed` | Keys, popups and text follow direction; rows don't | High | layout | P1, decide now |
+| Nested flex, wrapping, automatic minimums | Partial | | `LayoutTests`, `LayoutTreeTests` | Nested `min-content` is approximated (limits) | Medium | layout | – |
+| Grid: fractions, auto-fill, areas, subgrid | Partial | `GridCols`, `GridColsFill`, `GridAreas` | `layout.subgrid`, `LayoutTests` | No column flow, auto columns or negative lines (limits) | High | layout | defer |
+| Grid tracks that move | Awkward | Bind `W` instead | `layout.tracks.animated` | 37–373 KB a frame, kept for good | High | layout | P1 |
+| Fields that fit their column | Awkward | `WFull()` | `layout.field.width` | 320 px in a 200 px column | High | text | P1 |
+| Sticky, fixed, overlays | Partial | `Relative`, `Fixed`, popups | `StickyTests`, `PopupTests` | Access tree gives a sticky box's layout place (limits) | Medium | layout | – |
+| Container adaptation by restyling | Complete | `BoundsIn` and a memo | `workspace.adapt.style`, `.same-frame` | 0 B off the breakpoint, 344 B across it | High | layout | – |
+| Container adaptation by swapping | Partial | `Show` | `workspace.adapt.freed-focus` | Can leave focus on a freed node | High | windows | **P0** |
+| Cycles | Awkward | Stops after 3 passes | `workspace.adapt.oscillates` | Ends inconsistent, silently | High | layout | P2 |
+| Transformed coordinates | Partial | Hit testing follows | `slider.scaled`, `pad.scaled`, `booking.popup.scaled` | Event positions and popups don't | High | input | **P0** |
+| Text size, insets, orientation, pointer precision | Missing | | `motion.reduced`, [hosts](hosts.md) | No public member | High | platform | P1 |
+| Nested scrolling | Complete | | `scroll.nested` | | High | scrolling | – |
+| Gesture ownership | Missing | | `pad.touch-scroll` | Both the view and the pad move | High | input | P1 |
+| Scroll anchoring | Missing | | `scroll.anchor.list`, `.virtual` | Content jumps by what arrives above. [Browsers hold it by default](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Scroll_anchoring/Overview) | High | scrolling | P1 |
+| Virtual lists, variable heights, scroll to index | Complete | `VirtualList`, `IListLayout` | `people.keys.list`, `VirtualListTests`, `VirtualListPropertyTests` | Except the theme | High | collections | – |
+| Virtual grid | Missing | | `people.grid.virtual` | 35,009 nodes for 5,000 cards | High | collections | P1 |
+
+Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-interface/styling/container-queries) can't style the container or its ancestors, which rules cycles out by construction. CSS gets the same from [containment](https://www.w3.org/TR/css-conditional-5/). CSUI allows the cycle and stops counting, which is more flexible. It should say when it gives up.
+
+## Painting, typography and motion
+
+| Use case | Rating | How | Evidence | Limit | Conf. | Layer | Pri. |
+|---|---|---|---|---|---|---|---|
+| Solid, linear gradient | Complete | `Bg` | `DrawingTests`, `ColorTests` | One background a box | Medium | drawing | – |
+| Layered backgrounds, several or inset shadows | Partial | Wrapper boxes | `style.shadows`, `.composed` | Outer shadows compose. An inset one needs a canvas | High | drawing | P2 |
+| Independent side widths | Complete | `BorderT`… | API | | High | drawing | – |
+| Independent side colours, corner radii | Partial | Corners through `StyleRef`; colours not at all | `style.border-colors` | A coloured left edge needs an extra box | High | drawing | P2 |
+| Outline, focus ring | Complete | `Outline`, `FocusRing` | `FocusRingTests` | | Medium | styling | – |
+| Rounded clips, opacity groups, transforms, backdrop blur | Complete | | `DrawingTests`, `BackdropTests` | A backdrop costs 0.07–0.09 ms of GPU time (limits) | Medium | drawing | – |
+| Masks, blend modes | Missing | | API | New GPU passes | High | renderer | P3 |
+| Image fit, corners, crop | Complete | `Image`, `ImageFit` | `DrawingTests` | | Medium | drawing | – |
+| Sharing one file between images | Composable | [SharedImages.cs](../../../eng/audit-2/Harbor/SharedImages.cs) | `image.shared.consumer`, `measure avatars` | Avatar can't use it | High | images | P1 |
+| Large photos | Awkward | Decode at display size first | `measure large` | First draw of 4K takes 32 ms on the UI thread | High | images | P1 |
+| Colour profiles, wide gamut | Partial | Read on load | `ColorTests` | Output is sRGB (limits) | Medium | renderer | P4 |
+| SVG and paths | Partial | `Svg`, `Canvas` | `DrawingTests` | A subset (limits). `currentColor` tints | Medium | drawing | – |
+| Fonts from files or bytes, fallback, weights | Complete | `Fonts.Register` | `FontRegistryTests`, `TextTests` | Windows and Linux discovery untried (limits) | Medium | text | – |
+| Letter spacing, underline, OpenType features, mixed runs in static text | Missing | `RichTextArea` for underline and runs | `type.details` | A link in a sentence is three nodes that can't wrap together | High | text | P2 |
+| Wrapping, truncation, line clamp, selection | Complete | `Truncate`, `LineClamp` | `TextTests` | | Medium | text | – |
+| Bidirectional text, mixed scripts | Complete | | `UnicodeConformanceTests`, `TextTests` | A long right-to-left word overflows (limits) | Medium | text | – |
+| Enlarged system text | Missing | Multiply the app's own tokens | `motion.reduced` | The system's setting isn't exposed | High | platform | P1 |
+| Transitions, interruption, reversal | Complete | `Transition` | `motion.interrupt`, `motion.token-change`, `TransitionTests` | | High | styling | – |
+| Springs, per-frame values | Complete | `Spring`, `Animated`, `EveryFrame` | `TimingTests` | | Medium | reactivity | – |
+| Keyframes | Composable | `Tween` or `Animated` steps | API | No keyframe list; no second use seen | Low | reactivity | defer |
+| Enter, exit, measured height | Complete | `Presence`, `MeasureContent` | `HeadlessDisclosureTests` | | Medium | headless | – |
+| Reduced motion | Partial | App tokens | `motion.reduced.composed` | Framework glides, springs and drawers ignore it | High | platform | P1 |
+
+## Behaviour, accessibility and composition
+
+| Use case | Rating | How | Evidence | Limit | Conf. | Layer | Pri. |
+|---|---|---|---|---|---|---|---|
+| Press, hover, focus visible, focus within | Complete | | `cascade.disabled`, `booking.focus-within`, `FocusTests` | | High | input | – |
+| Focus restoration, traps, modality, outside press | Complete | `Popover`, `Dialog` | `booking.popup.*`, `HeadlessDialogTests` | | High | headless | – |
+| Roving focus, typeahead | Complete | `Composite`, `SelectableList` | `pad.presets`, `people.keys.list` | One axis | High | headless | P1 with the grid |
+| Selection shared by views | Complete | `Selection`, `ListCollection` | `people.selection.shared` | | High | collections | – |
+| Several behaviours on one node | Complete | Handlers add up | `pad.*`, [component decisions](../../decisions/components.md) | | High | headless | – |
+| Controlled, uncontrolled, refusable changes | Complete | A signal and `OnChange` | `HeadlessControlsTests` | | Medium | headless | – |
+| Long press, pan with a threshold, cancellation | Missing | `OnPinch`, `DragScroll` only | `gesture.long-press` | [React Aria cancels a press on scroll](https://react-aria.adobe.com/usePress) | High | input | P1 |
+| Relations across ancestors, siblings, groups | Composable | A signal read by both | `booking.focus-within` | | High | app | – |
+| Forms, validation, first bad field | Complete | `Form`, `FormField` | `booking.invalid`, `FormTests` | | High | forms | – |
+| Error summary, field groups | Missing | | `booking.field.error-summary` | Limits | High | forms | P2 |
+| Input methods | Partial | | `booking.ime.*`, `TextEditingFuzzTests` | Issue 27. No real input method tried (limits) | High | text | **P0** |
+| Names, roles, values, relations | Partial | | `people.alt.recycled`, `pad.keys` | Recycled avatars misname; a range holds one number | High | accessibility | P1 |
+| A real screen reader | Unverified | | limits | VoiceOver hasn't been run by hand; UI Automation and AT-SPI are untried | – | accessibility | audit |
+| Target size, dragging alternatives | Unverified | Deck uses 48 and 64 px | screenshots | Nothing checks [WCAG 2.5.7 and 2.5.8](https://www.w3.org/TR/WCAG22/) | Low | testing | P2 |
+| Localization | Partial | Cultures in `NumberField` | `HeadlessInputTests` | Rows don't mirror | Medium | layout | P1 |
+
+## Developer and agent experience
+
+| Use case | Rating | Evidence | Limit | Pri. |
+|---|---|---|---|---|
+| Finding members by guessing | Partial | [Working as an agent](authoring.md#working-as-an-agent) | Eight guesses failed, all at compile time | P2, docs |
+| Driving a window from a test | Complete | Every probe | | – |
+| Reading computed style | Partial | `cascade.style-reads` | A bound background reads as transparent | P0, with the rule |
+| Access tree as a snapshot | Composable | `TestWindow.Get`, `AccessNode` | No text dump to compare | P2 |
+| Comparing pixels | Composable | `HeadlessHost.ReadPixels`, `SavePng` | No reference comparison in the testing package | P2 |
+| Inspecting layout and signals | Complete | [tools.md](../../design/tools.md), read, not re-tested | | – |
+| Silent failures | Awkward | `workspace.adapt.oscillates`, `state.signal-read`, `tokens.context-in-state` | Three mistakes with no message | P2 |
+
+## Features that work alone and fail together
+
+| A | B | Together |
+|---|---|---|
+| `ProvideTheme` | `VirtualList` | Rows use the app's theme |
+| `ErrorBoundary` | `VirtualList` | The exception leaves the window's frame |
+| `Avatar` | Recycling | The wrong person's name |
+| `Slider` | A scaled parent | The wrong value |
+| `DragScroll` | A control that drags | Both move |
+| A bound `Bg` | `Hover` | Who wins changes |
+| `Show` | A container breakpoint | Focus on a freed node |
+| `GridCols` | A drag | Memory kept for good |
+
+Each half has good tests. None of these pairs had one. That is the most useful pattern in this audit: the next tests to write are for pairs.

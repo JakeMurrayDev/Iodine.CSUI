@@ -43,6 +43,22 @@ public static class ThemeProbes
             return new(without == with, $"node.Bg(red) over a bound blue paints {without} without a hover style and {with} with one");
         });
 
+        Runner.Add("cascade.setter-over-binding.width", Outcome.Holds, "For a property kept in the style, a width here, whichever of a setter and a binding wrote last wins", () =>
+        {
+            var from = Signal(100f);
+            return Box(n => n.Bind(() => from.Value, static (b, v) => b.W(v)), (w, b) =>
+            {
+                float bound = b.WindowBounds().Box.Width;
+                b.W(30);
+                w.Draw();
+                float set = b.WindowBounds().Box.Width;
+                from.Value = 80;
+                w.Draw();
+                float again = b.WindowBounds().Box.Width;
+                return new(bound == 100 && set == 30 && again == 80, $"bound {bound}, set over it {set}, after the signal changes {again}");
+            });
+        });
+
         Runner.Add("cascade.style-reads", Outcome.Fails, "node.Style reads back a bound background", () => Painted(static n => n.Bg(static () => Blue), static (box, read) =>
             new(Kit.Near(box.Style.Background, Blue), $"painted {read()}, Style.Background reads {Kit.Hex(box.Style.Background)}; with a state style on the node it reads the colour")));
 
@@ -296,6 +312,22 @@ public static class ThemeProbes
             tokens.Value = Tokens.Deck;
             w.Draw();
             return new Finding(runs[2] == 0 && runs[3] == 0, $"under the changed provider: binding {runs[0]}×, state style {runs[1]}×; under the other: binding {runs[2]}×, state style {runs[3]}×. Bindings are tracked; every node holding a state on the thread is queued again");
+        }));
+
+        Runner.Add("theme.trace.input", Outcome.Holds, "After a switch to the other treatment a press lands on the control as now drawn, and its role and name stay", () => TestWindow.Run(() =>
+        {
+            var tokens = Signal(Tokens.Desk);
+            int presses = 0;
+            Node button = default;
+            using var w = new TestWindow(() => HarborUI.Provide(() => tokens.Value, () => Div().P(20).ItemsStart().FlexCol().Child(button = Recipes.Button("Dock", () => presses++, Tone.Brand))), new Size(400, 300));
+            var small = button.WindowBounds().Box;
+            tokens.Value = Tokens.Deck;
+            w.Advance(TimeSpan.FromSeconds(1));
+            w.Draw();
+            var large = button.WindowBounds().Box;
+            w.Click(new Point(large.X + large.Width - 4, large.Y + large.Height / 2));
+            var found = w.Get(Role.Button, "Dock").Node;
+            return new Finding(presses == 1 && large.Width > small.Width && found == button, $"{small.Width:0}×{small.Height:0} became {large.Width:0}×{large.Height:0}; a press at its new right edge, outside the old box={large.X + large.Width - 4 > small.X + small.Width}, pressed it {presses}×; still the button named Dock={found == button}");
         }));
 
         Runner.Add("motion.reduced", Outcome.Fails, "The framework reports the person's reduced-motion, contrast, transparency or text-size preference", () =>

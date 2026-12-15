@@ -139,7 +139,71 @@ public static class Profiles
 
     // ---- Posts from other threads -------------------------------------------------------------------------------
 
+    /// <summary>Takes a run of a random length, lets random ones inside it come, go and throw, then checks its own.</summary>
+    static bool Replayed(IScratch scratch, Random random, int depth)
+    {
+        var run = scratch.Take(random.Next(1, 64), out int mark);
+        try
+        {
+            int key = random.Next();
+            for (int i = 0; i < run.Length; i++) { run[i] = new Item { Node = key + i }; }
+            for (int inside = depth == 6 ? 0 : random.Next(0, 4); inside > 0; inside--)
+            {
+                try
+                {
+                    if (!Replayed(scratch, random, depth + 1)) { return false; }
+                }
+                catch (FormatException) { }
+            }
+
+            for (int i = 0; i < run.Length; i++)
+            {
+                if (run[i].Node != key + i) { return false; }
+            }
+
+            return depth == 0 || random.Next(10) > 0 ? true : throw new FormatException();
+        }
+        finally { scratch.Give(mark); }
+    }
+
     readonly record struct Work(SendOrPostCallback Callback, object? State);
+
+    /// <summary>Posts, posts made by posts, and passes, in a random order, against a list that does the same in plain sight.</summary>
+    static bool Replayed(IQueue queue, Random random)
+    {
+        List<int> ran = [], expected = [];
+        var model = new Queue<(int Id, int Children)>();
+        int next = 0;
+        void Post(int children)
+        {
+            int id = next++;
+            queue.Post(_ => { ran.Add(id); for (int i = 0; i < children; i++) { Post(0); } }, null);
+        }
+
+        int modelNext = 0;
+        void Pass()
+        {
+            queue.Drain();
+            for (int n = model.Count; n > 0; n--)
+            {
+                var (id, children) = model.Dequeue();
+                expected.Add(id);
+                for (int i = 0; i < children; i++) { model.Enqueue((modelNext++, 0)); }
+            }
+        }
+
+        for (int step = 0; step < 200; step++)
+        {
+            if (random.Next(5) == 0) { Pass(); continue; }
+            int children = random.Next(4) == 0 ? random.Next(1, 4) : 0;
+            Post(children);
+            model.Enqueue((modelNext++, children));
+        }
+
+        Pass();
+        Pass();
+        return model.Count == 0 && ran.SequenceEqual(expected);
+    }
 
     interface IQueue
     {
@@ -267,6 +331,16 @@ public static class Profiles
 
                 return Nested(s, 4);
             });
+            Check(name, "1,000 seeded trees of takes, returns and throws leave every run's values alone", () =>
+            {
+                for (int seed = 0; seed < 1000; seed++)
+                {
+                    using var s = make();
+                    if (!Replayed(s, new Random(seed), 0)) { Console.WriteLine($"       seed {seed}"); return false; }
+                }
+
+                return true;
+            });
             Check(name, "a window of any size lays out", () => { using var s = make(); return Nested(s, 100_000); });
         }
 
@@ -283,6 +357,15 @@ public static class Profiles
                 int first = ran;
                 q.Drain();
                 return first == 1 && ran == 2;
+            });
+            Check(name, "500 seeded runs of posts, nested posts and passes match a plain list", () =>
+            {
+                for (int seed = 0; seed < 500; seed++)
+                {
+                    if (!Replayed(make(), new Random(seed))) { Console.WriteLine($"       seed {seed}"); return false; }
+                }
+
+                return true;
             });
             Check(name, "a burst with the window busy is kept whole without the caller checking", () => Ordered(make(), threads: 1, posts: 50_000, retry: false));
         }
