@@ -22,6 +22,9 @@ internal sealed partial class UiStore : ILeafMeasure
     internal UiRecord[] Ui;
 
     Rgba[] _backgrounds = new Rgba[64];
+
+    /// <summary>For a slot in <see cref="_backgrounds"/> that is a node's background, the graph record of the binding that sets it, or 0.</summary>
+    int[] _backgroundBindings = new int[64];
     int[] _freeBackgrounds = new int[64];
     int _backgroundTop, _freeBackgroundCount, _liveBackgrounds;
 
@@ -260,7 +263,7 @@ internal sealed partial class UiStore : ILeafMeasure
         Tree.ReservedBytes + Arena.ReservedBytes + Glyphs.ReservedBytes + Lines.ReservedBytes
         + (long)Ui.Length * Unsafe.SizeOf<UiRecord>() + (long)Clicks.Length * IntPtr.Size
         + (long)Runs.Length * Unsafe.SizeOf<TextRun>()
-        + (long)_backgrounds.Length * Unsafe.SizeOf<Rgba>() + _freeBackgrounds.Length * 4L;
+        + (long)_backgrounds.Length * (Unsafe.SizeOf<Rgba>() + 4) + _freeBackgrounds.Length * 4L;
 
     void Grow()
     {
@@ -339,6 +342,7 @@ internal sealed partial class UiStore : ILeafMeasure
         if (Math.Max(64, _backgroundTop) < _backgrounds.Length)
         {
             Array.Resize(ref _backgrounds, Math.Max(64, _backgroundTop));
+            Array.Resize(ref _backgroundBindings, _backgrounds.Length);
         }
 
         if (Math.Max(64, _freeBackgroundCount) < _freeBackgrounds.Length)

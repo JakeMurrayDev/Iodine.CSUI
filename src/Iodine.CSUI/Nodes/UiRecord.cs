@@ -72,6 +72,12 @@ internal struct UiRecord
 {
     public int PaintStamp;
     public int Quad;
+
+    /// <summary>
+    /// With <see cref="UiFlags.OwnBackground"/>, the slot of the node's own background. Without, the graph record of the
+    /// binding that sets its background, or 0: a bound background equal to the style's takes no slot, nor does a node
+    /// with state styles, whose base holds its colour.
+    /// </summary>
     public int Background;
     public int TextColor;
     public UiFlags Flags;

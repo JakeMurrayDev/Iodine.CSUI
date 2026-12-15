@@ -14,6 +14,19 @@ internal sealed partial class Graph
     }
 
     /// <summary>
+    /// Dispose the binding at <paramref name="id"/> if it is the one that gives a UI node its value through
+    /// <paramref name="apply"/>. A record kept without its generation may have been freed since, and used again.
+    /// </summary>
+    internal void DisposeNodeBinding(int id, int node, int nodeGen, object apply)
+    {
+        if ((uint)id < (uint)Nodes.Length && Nodes[id] is { Kind: NodeKind.Effect, Ops.BindsNode: true } n
+            && n.Slot == node && n.Aux == nodeGen && ReferenceEquals(n.Target, apply))
+        {
+            DisposeNode(id, detach: true);
+        }
+    }
+
+    /// <summary>
     /// Dispose everything an owner owns (newest first), then run its cleanups (newest first). One that throws doesn't
     /// stop the rest: the whole teardown runs, then the error is thrown, or an <see cref="AggregateException"/> when
     /// more than one threw.

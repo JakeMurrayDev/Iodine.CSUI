@@ -20,6 +20,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 
     Node IStyledNode.Node => this;
 
+    void IStyled.DropBackground() => Store.DropBackground(this);
+
     /// <summary>The store the node lives in. A default handle has none, and using it throws as a freed one does.</summary>
     internal UiStore Store
     {
@@ -476,7 +478,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <param name="c">The background colour.</param>
     /// <remarks>
     /// Bindings such as <c>.Bg(() => …)</c> use this: a bound background lives on the node, so changing it never copies
-    /// a shared style.
+    /// a shared style. It replaces no binding, which writes again when its inputs change; <c>.Bg(color)</c> does.
     /// </remarks>
     public void SetBackground(Rgba c) => Store.SetBackground(this, c);
 

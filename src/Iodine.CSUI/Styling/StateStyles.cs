@@ -145,6 +145,8 @@ public sealed class StyleScope : IStyled
     /// <inheritdoc />
     public ref Style StyleRef => ref Value;
 
+    void IStyled.DropBackground() { }
+
     /// <summary>
     /// Gets the theme of the node being styled: the one provided above where it was built, else the app's.
     /// </summary>
@@ -262,6 +264,7 @@ internal sealed partial class UiStore
         }
 
         var ss = new StateStyles { Base = Tree.StyleOf(id), Theme = Themes.Provided.Value };
+        int binding = BackgroundBinding(id);
         bool moved = (ui.Flags & (UiFlags.OwnBackground | UiFlags.OwnTextColor)) != 0;
         if ((ui.Flags & UiFlags.OwnBackground) != 0)
         {
@@ -269,6 +272,7 @@ internal sealed partial class UiStore
             FreeBackground(ui.Background);
             ui.Flags &= ~UiFlags.OwnBackground;
         }
+        ui.Background = binding;
         if ((ui.Flags & UiFlags.OwnTextColor) != 0)
         {
             ss.Base.TextColor = _backgrounds[ui.TextColor];

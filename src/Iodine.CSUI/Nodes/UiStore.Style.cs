@@ -97,11 +97,80 @@ internal sealed partial class UiStore
         ref var ui = ref Ui[id];
         if ((ui.Flags & UiFlags.OwnBackground) == 0)
         {
+            int binding = ui.Background;
             ui.Background = AllocBackground();
+            _backgroundBindings[ui.Background] = binding;
             ui.Flags |= UiFlags.OwnBackground;
         }
         _backgrounds[ui.Background] = c;
         InvalidateBox(id);
+    }
+
+    static readonly Action<Node, Rgba> ApplyBackground = static (n, c) => n.SetBackground(c);
+
+    /// <summary>Bind a node's background, in place of what was declared for it before.</summary>
+    internal void BindBackground(Node n, Func<Rgba> color)
+    {
+        ReleaseBackgroundBinding(Check(n));
+        KeepBackgroundBinding(n, Reactive.Bind(n, color, ApplyBackground));
+    }
+
+    /// <inheritdoc cref="BindBackground(Node, Func{Rgba})"/>
+    internal void BindBackground(Node n, Signal<Rgba> color)
+    {
+        ReleaseBackgroundBinding(Check(n));
+        KeepBackgroundBinding(n, Reactive.Bind(n, color, ApplyBackground));
+    }
+
+    /// <summary>
+    /// A plain background is about to be written to the node's style: its own colour goes, and the binding that set one.
+    /// </summary>
+    internal void DropBackground(Node n)
+    {
+        int id = Check(n);
+        if (Ui[id].Background == 0 && (Ui[id].Flags & UiFlags.OwnBackground) == 0)
+        {
+            return;
+        }
+
+        ReleaseBackgroundBinding(id);
+        ref var ui = ref Ui[id];
+        if ((ui.Flags & UiFlags.OwnBackground) != 0)
+        {
+            FreeBackground(ui.Background);
+            ui.Background = 0;
+            ui.Flags &= ~UiFlags.OwnBackground;
+        }
+    }
+
+    /// <summary>
+    /// The graph record of the binding that sets a node's background, or 0. The record may since have been freed, and
+    /// given to something else: see <see cref="ReleaseBackgroundBinding"/>.
+    /// </summary>
+    ref int BackgroundBinding(int id)
+    {
+        ref var ui = ref Ui[id];
+        return ref (ui.Flags & UiFlags.OwnBackground) != 0 ? ref _backgroundBindings[ui.Background] : ref ui.Background;
+    }
+
+    void KeepBackgroundBinding(Node n, Effect binding)
+    {
+        if (Tree.IsLive(n.Id, n.Gen) && Graph.IsLive(binding.Id, binding.Gen))
+        {
+            BackgroundBinding(n.Id) = binding.Id;
+        }
+    }
+
+    /// <summary>Dispose the binding that sets a node's background, if its record still is that binding.</summary>
+    void ReleaseBackgroundBinding(int id)
+    {
+        ref int kept = ref BackgroundBinding(id);
+        int binding = kept;
+        kept = 0;
+        if (binding != 0)
+        {
+            Graph.DisposeNodeBinding(binding, id, Tree.Generation(id), ApplyBackground);
+        }
     }
 
     internal Rgba BackgroundOf(int id) =>
@@ -123,6 +192,7 @@ internal sealed partial class UiStore
         if (_backgroundTop == _backgrounds.Length)
         {
             Array.Resize(ref _backgrounds, _backgrounds.Length + _backgrounds.Length / 2);
+            Array.Resize(ref _backgroundBindings, _backgrounds.Length);
         }
 
         return _backgroundTop++;

@@ -9,6 +9,11 @@ public interface IStyled
     /// <summary>Gets a reference to the element's style.</summary>
     /// <value>The style the element is laid out and painted with.</value>
     ref Style StyleRef { get; }
+
+    /// <summary>
+    /// A background is about to be declared: what the element had for one goes, with the binding that set it.
+    /// </summary>
+    internal void DropBackground() { }
 }
 
 /// <summary>Provides the fluent methods that set an element's style.</summary>
@@ -628,7 +633,8 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="c">The color.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Bg<T>(this T e, Rgba c) where T : IStyled { e.StyleRef.Background = c; return e; }
+    /// <remarks>It replaces the background color declared before it, and a binding that set one never runs again.</remarks>
+    public static T Bg<T>(this T e, Rgba c) where T : IStyled { e.DropBackground(); e.StyleRef.Background = c; return e; }
 
     /// <summary>Fills the background with a gradient.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>

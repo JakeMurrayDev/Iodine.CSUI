@@ -37,10 +37,13 @@ public static partial class NodeExtensions
     /// <param name="node">The node to style.</param>
     /// <param name="color">Computes the background colour.</param>
     /// <returns>The node.</returns>
-    /// <remarks>A bound background lives on the node, so changing it never copies a shared style.</remarks>
+    /// <remarks>
+    /// A bound background lives on the node, so changing it never copies a shared style. It replaces the background
+    /// declared before it, and a binding that set one never runs again.
+    /// </remarks>
     public static T Bg<T>(this T node, Func<Rgba> color) where T : IStyledNode
     {
-        node.Node.Bind(color, static (n, c) => n.SetBackground(c));
+        node.Node.Store.BindBackground(node.Node, color);
         return node;
     }
 
@@ -49,10 +52,13 @@ public static partial class NodeExtensions
     /// <param name="node">The node to style.</param>
     /// <param name="color">The signal holding the background colour.</param>
     /// <returns>The node.</returns>
-    /// <remarks>A bound background lives on the node, so changing it never copies a shared style.</remarks>
+    /// <remarks>
+    /// A bound background lives on the node, so changing it never copies a shared style. It replaces the background
+    /// declared before it, and a binding that set one never runs again.
+    /// </remarks>
     public static T Bg<T>(this T node, Signal<Rgba> color) where T : IStyledNode
     {
-        node.Node.Bind(color, static (n, c) => n.SetBackground(c));
+        node.Node.Store.BindBackground(node.Node, color);
         return node;
     }
 

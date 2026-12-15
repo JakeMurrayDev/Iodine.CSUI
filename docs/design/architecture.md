@@ -130,6 +130,9 @@ A binding such as `.Bg(() => …)` or `Text(() => …)` is an effect that calls 
 - `Reactive.Bind(node, state, static (node, state) => …)` hands its lambda an object the caller already has, such as the record of a list's row, so the bindings that share it need no closure at all.
 - `Text(signal)`, `Bg(signal)` and `For(signal, map)` bind a signal directly, with no closure at all.
 - **A value styles, a function binds.** A style method given a value sets the style once: `.Bg(red)`, `.Hidden(true)`. Its twin given a function or a signal binds it: `.Bg(() => …)`, `.Hidden(() => …)`, `.Bg(t => t.Surface)` for a theme token. The twins work on any styled node, a `VirtualList` included (`IStyledNode`).
+- **The last background declared wins.** `.Bg(…)` replaces the background declared before it on the node, value or binding, and the replaced binding is disposed. So a recipe's `.Bg(() => …)` followed by `.Bg(red)` is red and stays red. A state style is a layer over the declaration, not a second one. `SetBackground`, and a general `Bind` that calls it, only write: they replace no binding. The other bound properties don't follow this rule yet.
+  - *How a node finds its binding.* It keeps the binding's graph record: beside its colour when it has one of its own, and otherwise in the field that would hold that colour's slot. So the rule adds nothing to a node, and 4 B to a colour of its own. The record's generation isn't kept, so the record is checked first: it must still be a binding of this node that sets its background.
+  - *How a plain colour says so.* `Bg(Rgba)` is in `Iodine.CSUI.Core`, which knows nothing of bindings, so it calls an internal member of `IStyled` before it writes the style.
 
 A setter marks the window dirty in one of three ways:
 - *Layout dirty*, for text, size or visibility changes. Layout caches are invalidated from the node up to the root.
