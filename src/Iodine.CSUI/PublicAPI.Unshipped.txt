@@ -66,6 +66,7 @@ override Iodine.CSUI.TextPart.GetHashCode() -> int
 static Iodine.CSUI.FormError.operator !=(Iodine.CSUI.FormError left, Iodine.CSUI.FormError right) -> bool
 static Iodine.CSUI.FormError.operator ==(Iodine.CSUI.FormError left, Iodine.CSUI.FormError right) -> bool
 static Iodine.CSUI.FormGroup.Current.get -> Iodine.CSUI.FormGroup?
+static Iodine.CSUI.NodeExtensions.AccessValue(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.TextBuilder>! write) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.BorderBColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
 static Iodine.CSUI.NodeExtensions.BorderBColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
 static Iodine.CSUI.NodeExtensions.BorderBColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T

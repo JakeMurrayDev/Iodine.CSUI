@@ -60,6 +60,13 @@ internal sealed partial class UiStore
         Keep(n, properties, Reactive.Bind(n, source, apply));
     }
 
+    /// <summary>Declare properties as a binding that reads what it writes from <paramref name="state"/>.</summary>
+    internal void Declare<TState>(Node n, Declared properties, TState state, Action<Node, TState> apply) where TState : class
+    {
+        Replace(n, properties);
+        Keep(n, properties, Reactive.Bind(n, state, apply));
+    }
+
     /// <summary>A plain value is about to go in the style: a colour kept beside the style would hide it.</summary>
     void ReplaceStyle(Node n, Declared properties)
     {
