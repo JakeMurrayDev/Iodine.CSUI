@@ -15,8 +15,8 @@ static class Shaders
 struct Globals { viewport: vec2<f32>, _pad: vec2<f32> };
 @group(0) @binding(0) var<uniform> globals: Globals;
 
-struct Quad { bounds: vec4<f32>, mask: vec4<f32>, bg: vec4<f32>, border_color: vec4<f32>, border: vec4<f32>, radii: vec4<f32>, layer: u32, gradient: u32, _p0: u32, _p1: u32 };
-struct Shadow { bounds: vec4<f32>, mask: vec4<f32>, radii: vec4<f32>, color: vec4<f32>, blur: f32, layer: u32, _p0: u32, _p1: u32 };
+struct Quad { bounds: vec4<f32>, mask: vec4<f32>, bg: vec4<f32>, border_color: vec4<f32>, border: vec4<f32>, radii: vec4<f32>, layer: u32, gradient: u32, sides: u32, _p0: u32 };
+struct Shadow { bounds: vec4<f32>, mask: vec4<f32>, radii: vec4<f32>, color: vec4<f32>, blur: f32, layer: u32, inset: u32, inset_spread: u32 };
 struct Sprite { bounds: vec4<f32>, mask: vec4<f32>, color: vec4<f32>, uv_origin: u32, uv_size: u32, layer: u32, texture: u32 };
 struct Layer { m: vec4<f32>, t: vec2<f32>, opacity: f32, clip: u32 };
 struct Clip { bounds: vec4<f32>, radii: vec4<f32>, inv: vec4<f32>, inv_t: vec2<f32>, parent: u32, scale: f32 };
@@ -173,6 +173,29 @@ struct QuadOut {
     return o;
 }
 
+// The colour of the side of a border that p lies on. Two sides meet along the line from the box's outer corner to its
+// inner one: how far in p is from each side, as a part of that side's width, says which side of the line p is on.
+fn side_color(q: Quad, p: vec2<f32>, s: f32) -> vec4<f32> {
+    let far = q.bounds.xy + q.bounds.zw - p;
+    let near = p - q.bounds.xy;
+    let d = vec4<f32>(near.y, far.x, far.y, near.x);
+    var first = 4u;
+    var second = 4u;
+    var d1 = 1e9;
+    var d2 = 1e9;
+    for (var k = 0u; k < 4u; k = k + 1u) {
+        if (q.border[k] <= 0.0) { continue; }
+        let part = d[k] / q.border[k];
+        if (part < d1) { second = first; d2 = d1; first = k; d1 = part; }
+        else if (part < d2) { second = k; d2 = part; }
+    }
+    if (first == 4u) { return vec4<f32>(0.0); }
+    let c = premul(stops[q.sides - 1u + first].color);
+    if (second == 4u) { return c; }
+    let slope = length(vec2<f32>(1.0 / q.border[first], 1.0 / q.border[second]));
+    return mix(premul(stops[q.sides - 1u + second].color), c, saturate(0.5 + (d2 - d1) / slope * s));
+}
+
 @fragment fn fs_quad(i: QuadOut) -> @location(0) vec4<f32> {
     let q = quads[i.id];
     let l = layers[q.layer];
@@ -183,7 +206,7 @@ struct QuadOut {
     let r = min(pick_radius(rel, q.radii), min(half_size.x, half_size.y));
     let outer_a = saturate(0.5 - rrect_sdf(rel, half_size, r) * s);
     var color = premul(q.bg);
-    if (q.gradient != 0u) { color = gradient_color(gradients[q.gradient], i.p, i.pos.xy); }
+    if (q.gradient != 0u && q.gradient < 0x80000000u) { color = gradient_color(gradients[q.gradient], i.p, i.pos.xy); }
     let b = q.border; // top, right, bottom, left
     if (b.x > 0.0 || b.y > 0.0 || b.z > 0.0 || b.w > 0.0) {
         let inner_min = q.bounds.xy + vec2<f32>(b.w, b.x);
@@ -192,7 +215,9 @@ struct QuadOut {
         let inner_center = (inner_min + inner_max) * 0.5;
         let ir = max(0.0, r - max(max(b.x, b.y), max(b.z, b.w)));
         let inner_a = saturate(0.5 - rrect_sdf(i.p - inner_center, inner_half, ir) * s);
-        color = mix(premul(q.border_color), color, inner_a);
+        var edge = premul(q.border_color);
+        if (q.sides != 0u) { edge = side_color(q, i.p, s); }
+        color = mix(edge + color * (1.0 - edge.a), color, inner_a);
     }
     return color * (outer_a * layer_alpha(l, i.w, q.mask));
 }
@@ -223,7 +248,8 @@ struct ShadowOut {
 @vertex fn vs_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> ShadowOut {
     let s = shadows[iid];
     let l = layers[s.layer];
-    let margin = 3.0 * s.blur;
+    var margin = 3.0 * s.blur + 1.0;
+    if (s.inset_spread >= 0x10000u) { margin = layer_pad(s.layer, l); }
     let origin = s.bounds.xy - vec2<f32>(margin, margin);
     let size = s.bounds.zw + vec2<f32>(2.0 * margin, 2.0 * margin);
     let p = origin + unit_vertex(vid) * size;
@@ -255,14 +281,11 @@ fn blur_along_x(x: f32, y: f32, sigma: f32, corner: f32, half_size: vec2<f32>) -
     return integral.y - integral.x;
 }
 
-@fragment fn fs_shadow(i: ShadowOut) -> @location(0) vec4<f32> {
-    let s = shadows[i.id];
-    let l = layers[s.layer];
-    let half_size = s.bounds.zw * 0.5;
-    let center = s.bounds.xy + half_size;
-    let pt = i.p - center;
-    let corner = min(pick_radius(pt, s.radii), min(half_size.x, half_size.y));
-    let sigma = max(s.blur * 0.5, 0.001);
+// How much of a blurred rounded box covers a point, from 0 to 1. With next to no blur, its edge is antialiased instead.
+fn box_shadow(pt: vec2<f32>, half_size: vec2<f32>, corner: f32, blur: f32, scale: f32) -> f32 {
+    if (half_size.x <= 0.0 || half_size.y <= 0.0) { return 0.0; }
+    if (blur * scale < 0.5) { return saturate(0.5 - rrect_sdf(pt, half_size, corner) * scale); }
+    let sigma = blur * 0.5;
     let low = pt.y - half_size.y;
     let high = pt.y + half_size.y;
     let start = clamp(-3.0 * sigma, low, high);
@@ -273,6 +296,28 @@ fn blur_along_x(x: f32, y: f32, sigma: f32, corner: f32, half_size: vec2<f32>) -
     for (var k = 0; k < 4; k = k + 1) {
         alpha = alpha + blur_along_x(pt.x, pt.y - y, sigma, corner, half_size) * gaussian(y, sigma) * step;
         y = y + step;
+    }
+    return alpha;
+}
+
+@fragment fn fs_shadow(i: ShadowOut) -> @location(0) vec4<f32> {
+    let s = shadows[i.id];
+    let l = layers[s.layer];
+    let scale = layer_scale(l);
+    let half_size = s.bounds.zw * 0.5;
+    let pt = i.p - (s.bounds.xy + half_size);
+    let edge = min(half_size.x, half_size.y);
+    var alpha = 0.0;
+    if (s.inset_spread >= 0x10000u) {
+        let spread = unpack2x16float(s.inset_spread).x;
+        let hole = half_size - vec2<f32>(spread, spread);
+        let at = pt - unpack2x16float(s.inset);
+        var corner = pick_radius(at, s.radii);
+        if (corner > 0.0) { corner = max(corner - spread, 0.0); }
+        alpha = saturate(0.5 - rrect_sdf(pt, half_size, min(pick_radius(pt, s.radii), edge)) * scale)
+            * (1.0 - box_shadow(at, hole, min(corner, min(hole.x, hole.y)), s.blur, scale));
+    } else {
+        alpha = box_shadow(pt, half_size, min(pick_radius(pt, s.radii), edge), s.blur, scale);
     }
     return premul(s.color) * (alpha * layer_alpha(l, i.w, s.mask));
 }

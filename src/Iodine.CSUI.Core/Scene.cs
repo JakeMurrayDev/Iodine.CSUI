@@ -34,10 +34,19 @@ internal record struct QuadPrim
     /// <remarks>The scene sets it as the quad is inserted.</remarks>
     public uint Layer;
 
-    /// <summary>Represents the scene gradient that fills the quad, or 0 to fill it with <see cref="Background"/>.</summary>
+    /// <summary>
+    /// Represents the scene gradient that fills the quad, or 0 to fill it with <see cref="Background"/>, as it is also
+    /// while <see cref="GradientCovered"/> is set.
+    /// </summary>
     public uint Gradient;
 
-    readonly uint _pad0, _pad1;
+    /// <summary>Represents the colors of the border's sides from <see cref="Scene.AddSideColors"/>, or 0 to draw them all in <see cref="BorderColor"/>.</summary>
+    public uint SideColors;
+
+    readonly uint _pad;
+
+    /// <summary>Represents the bit of <see cref="Gradient"/> that fills the quad with <see cref="Background"/> and keeps the gradient for later.</summary>
+    public const uint GradientCovered = 0x8000_0000;
 }
 
 /// <summary>
@@ -55,7 +64,7 @@ internal record struct BackdropPrim
     public float Radius;
 }
 
-/// <summary>Represents a blurred rounded rectangle as the GPU reads it: a box's shadow.</summary>
+/// <summary>Represents a blurred rounded rectangle as the GPU reads it: a box's shadow, or with <see cref="Inset"/>, the shadow inside one.</summary>
 /// <remarks>
 /// Its layout mirrors the shader's. Its bounds and corners are in device pixels in the space of its layer; its content
 /// mask is in the window's device pixels.
@@ -63,7 +72,10 @@ internal record struct BackdropPrim
 [StructLayout(LayoutKind.Sequential)]
 internal record struct ShadowPrim
 {
-    /// <summary>Represents the shadow's rectangle before it is blurred, in device pixels in its layer's space.</summary>
+    /// <summary>
+    /// Represents the shadow's rectangle before it is blurred, in device pixels in its layer's space; for an inset shadow,
+    /// the box inside the border, which it is drawn in.
+    /// </summary>
     public Bounds Bounds;
 
     /// <summary>Represents the area of the window the shadow is clipped to, in device pixels.</summary>
@@ -82,7 +94,18 @@ internal record struct ShadowPrim
     /// <remarks>The scene sets it as the shadow is inserted.</remarks>
     public uint Layer;
 
-    readonly uint _pad0, _pad1;
+    Half _insetX, _insetY, _insetSpread;
+    ushort _inset;
+
+    /// <summary>Gets a value indicating whether the shadow is drawn inside <see cref="Bounds"/>, around a hole.</summary>
+    /// <value><see langword="true"/> if <see cref="SetInset"/> was called; otherwise, <see langword="false"/>.</value>
+    public readonly bool Inset => _inset != 0;
+
+    /// <summary>Makes the shadow an inset one: drawn inside <see cref="Bounds"/>, around a hole of the same shape.</summary>
+    /// <param name="offset">How far the hole is moved, in device pixels.</param>
+    /// <param name="spread">How much smaller the hole is than the bounds on every side, in device pixels.</param>
+    public void SetInset(Point offset, float spread) =>
+        (_insetX, _insetY, _insetSpread, _inset) = ((Half)offset.X, (Half)offset.Y, (Half)spread, 1);
 }
 
 /// <summary>Represents a textured rectangle as the GPU reads it: a glyph, a color glyph, a path's coverage or an image.</summary>
@@ -250,6 +273,19 @@ internal record struct GradientPrim
     }
 }
 
+/// <summary>Represents a color for each side of a border.</summary>
+/// <param name="Top">The color of the top side.</param>
+/// <param name="Right">The color of the right side.</param>
+/// <param name="Bottom">The color of the bottom side.</param>
+/// <param name="Left">The color of the left side.</param>
+internal readonly record struct SideColors(Rgba Top, Rgba Right, Rgba Bottom, Rgba Left)
+{
+    /// <summary>Copies the colors to four places of a scene's stop table.</summary>
+    /// <param name="stops">The places, for the top, right, bottom and left colors.</param>
+    public void CopyTo(Span<GradientStop> stops) =>
+        (stops[0], stops[1], stops[2], stops[3]) = (new(Top, 0), new(Right, 0), new(Bottom, 0), new(Left, 0));
+}
+
 /// <summary>Represents a color along a gradient as the GPU reads it.</summary>
 /// <param name="Color">The color at the stop, straight rather than premultiplied.</param>
 /// <param name="Offset">Where the stop lies along the gradient, from 0 to 1.</param>
@@ -368,7 +404,7 @@ internal sealed class Scene
     int[] _layerEnd = new int[16];
     bool[] _layerLive = new bool[16];
     int _layerCount, _layer, _liveDepth;
-    bool _transformed, _axisAligned = true, _layersEdited, _clipsEdited;
+    bool _transformed, _axisAligned = true, _layersEdited, _clipsEdited, _fillsEdited;
 
     /// <summary>Represents the exact clip table the GPU reads, the empty clip at index 0 included.</summary>
     /// <remarks>Only the first <see cref="ClipCount"/> entries are the scene's.</remarks>
@@ -798,18 +834,76 @@ internal sealed class Scene
             Array.Resize(ref Gradients, _gradientCount * 2);
         }
 
-        if (_stopCount + count > GradientStops.Length)
-        {
-            Array.Resize(ref GradientStops, Math.Max(GradientStops.Length * 2, _stopCount + count));
-        }
-
+        int first = AddStops(count);
         ref var slot = ref Gradients[_gradientCount];
         slot = g;
-        slot.FirstStop = (uint)_stopCount;
+        slot.FirstStop = (uint)first;
         slot.StopCount = (uint)count;
-        stops = GradientStops.AsSpan(_stopCount, count);
-        _stopCount += count;
+        stops = GradientStops.AsSpan(first, count);
         return (uint)_gradientCount++;
+    }
+
+    int AddStops(int count)
+    {
+        int first = _stopCount;
+        if (first + count > GradientStops.Length)
+        {
+            Array.Resize(ref GradientStops, Math.Max(GradientStops.Length * 2, first + count));
+        }
+
+        _stopCount += count;
+        return first;
+    }
+
+    /// <summary>Puts another gradient in the place of one, in a finished scene.</summary>
+    /// <param name="index">The gradient's index, as <see cref="AddGradient(in GradientPrim, ReadOnlySpan{GradientStop})"/> returned it.</param>
+    /// <param name="g">The new gradient's geometry, spread and kind.</param>
+    /// <param name="stops">The new gradient's stops, as many as the one it replaces has.</param>
+    /// <remarks>Every quad and path the gradient fills draws with the new one. One that is the same leaves nothing to upload.</remarks>
+    public void ChangeGradient(uint index, in GradientPrim g, ReadOnlySpan<GradientStop> stops)
+    {
+        ref var slot = ref Gradients[index];
+        var next = g;
+        next.FirstStop = slot.FirstStop;
+        next.StopCount = slot.StopCount;
+        if (next != slot)
+        {
+            slot = next;
+            _fillsEdited = true;
+        }
+
+        ChangeStops((int)slot.FirstStop, stops);
+    }
+
+    void ChangeStops(int first, ReadOnlySpan<GradientStop> stops)
+    {
+        var held = GradientStops.AsSpan(first, stops.Length);
+        if (!stops.SequenceEqual(held))
+        {
+            stops.CopyTo(held);
+            _fillsEdited = true;
+        }
+    }
+
+    /// <summary>Adds a color for each side of a quad's border.</summary>
+    /// <param name="sides">The colors of the top, right, bottom and left sides.</param>
+    /// <returns>What <see cref="QuadPrim.SideColors"/> holds to draw them.</returns>
+    /// <remarks>They sit in the gradients' stop table, where the shader can read them by index.</remarks>
+    public uint AddSideColors(in SideColors sides)
+    {
+        int first = AddStops(4);
+        sides.CopyTo(GradientStops.AsSpan(first, 4));
+        return (uint)first + 1;
+    }
+
+    /// <summary>Gives a quad's border other side colors, in a finished scene.</summary>
+    /// <param name="index">What <see cref="AddSideColors"/> returned.</param>
+    /// <param name="sides">The new colors of the top, right, bottom and left sides.</param>
+    public void ChangeSideColors(uint index, in SideColors sides)
+    {
+        Span<GradientStop> stops = stackalloc GradientStop[4];
+        sides.CopyTo(stops);
+        ChangeStops((int)index - 1, stops);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -988,6 +1082,10 @@ internal sealed class Scene
     /// <value><see langword="true"/> if a live layer holding clips moved; otherwise, <see langword="false"/>.</value>
     public bool ClipsEdited => _clipsEdited;
 
+    /// <summary>Gets a value indicating whether the gradient or stop table changed since <see cref="ClearEdits"/>.</summary>
+    /// <value><see langword="true"/> if a gradient or a border's side colors changed in place; otherwise, <see langword="false"/>.</value>
+    public bool FillsEdited => _fillsEdited;
+
     /// <summary>Gets the range of sorted quads edited since <see cref="ClearEdits"/>.</summary>
     /// <param name="start">When this method returns, the index of the first edited quad in <see cref="SortedQuads"/>.</param>
     /// <param name="count">When this method returns, the number of quads from <paramref name="start"/> that hold every edit.</param>
@@ -1000,14 +1098,14 @@ internal sealed class Scene
     }
 
     /// <summary>Forgets the edits made to the finished scene, once a renderer has uploaded them.</summary>
-    public void ClearEdits() { _dirtyLo = int.MaxValue; _dirtyHi = -1; _spriteDirtyLo = int.MaxValue; _spriteDirtyHi = -1; _layersEdited = false; _clipsEdited = false; }
+    public void ClearEdits() { _dirtyLo = int.MaxValue; _dirtyHi = -1; _spriteDirtyLo = int.MaxValue; _spriteDirtyHi = -1; _layersEdited = false; _clipsEdited = false; _fillsEdited = false; }
 
     /// <summary>Adds a shadow to the current layer.</summary>
     /// <param name="s">The shadow. The scene sets its <see cref="ShadowPrim.Layer"/>.</param>
     /// <remarks>A shadow clipped away is dropped.</remarks>
     public void InsertShadow(in ShadowPrim s)
     {
-        var expanded = s.Bounds.Dilate(s.Blur * 3);
+        var expanded = s.Inset ? s.Bounds : s.Bounds.Dilate(s.Blur * 3 + 1);
         if (!Visible(expanded, s.ContentMask, out var c))
         {
             return;

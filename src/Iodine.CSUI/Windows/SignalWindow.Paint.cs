@@ -98,7 +98,11 @@ public sealed partial class SignalWindow
             if (ui.Quad >= 0)
             {
                 var q = _scene.Quad(ui.Quad);
-                Painter.Fill(ref q, st, background, scale, hovered);
+                if (!Painter.TryRestyle(_scene, ref q, st, background, scale, hovered))
+                {
+                    return false;
+                }
+
                 _scene.RestyleQuad(ui.Quad, q);
             }
             else if (ui.Quad == Painter.NoQuad && Painter.HasQuad(st, background, hovered))

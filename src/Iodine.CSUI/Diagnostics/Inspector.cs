@@ -686,7 +686,16 @@ public sealed partial class SignalWindow
 
         if (!st.BorderWidths.IsZero)
         {
-            yield return $"border {EdgesText(st.BorderWidths)} {Hex(st.BorderColor)}";
+            var all = st.BorderColor;
+            yield return st.HasSideColors()
+                ? $"border {EdgesText(st.BorderWidths)} {Hex(st.BorderTopColor ?? all)} {Hex(st.BorderRightColor ?? all)} {Hex(st.BorderBottomColor ?? all)} {Hex(st.BorderLeftColor ?? all)}"
+                : $"border {EdgesText(st.BorderWidths)} {Hex(all)}";
+        }
+
+        for (int i = 0; i < st.Shadows.Count; i++)
+        {
+            var sh = st.Shadows[i];
+            yield return $"shadow {Num(sh.Offset.X)} {Num(sh.Offset.Y)} {Num(sh.Blur)} {Num(sh.Spread)} {Hex(sh.Color)}{(sh.Inset ? " inset" : "")}";
         }
 
         if (st.CornerRadii != d.CornerRadii)

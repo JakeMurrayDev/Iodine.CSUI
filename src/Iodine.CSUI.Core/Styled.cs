@@ -824,12 +824,81 @@ public static class StyledExtensions
         s.Reading |= ReadingEdges.Border;
     }
 
-    /// <summary>Sets the border color.</summary>
+    static void SetBorderColor<T>(T e, bool start, Rgba c) where T : IStyled
+    {
+        bool left = start != e.IsRightToLeft;
+        ref var s = ref e.Declare(left ? Declared.BorderLeftColor : Declared.BorderRightColor);
+        if (left)
+        {
+            s.BorderLeftColor = c;
+        }
+        else
+        {
+            s.BorderRightColor = c;
+        }
+
+        s.Reading |= ReadingEdges.BorderColors;
+    }
+
+    /// <summary>Sets the border color on every side.</summary>
+    /// <remarks>It replaces a color given to one side before it. One given after it, as with <see cref="BorderBColor{T}"/>, replaces it on that side.</remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="c">The color.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T BorderColor<T>(this T e, Rgba c) where T : IStyled { e.Declare(Declared.BorderColor).BorderColor = c; return e; }
+    public static T BorderColor<T>(this T e, Rgba c) where T : IStyled
+    {
+        ref var s = ref e.Declare(Declared.BorderColors);
+        s.BorderColor = c;
+        s.ClearSideColors(BoxSides.All);
+        return e;
+    }
+
+    /// <summary>Sets the color of the border's top side.</summary>
+    /// <remarks>Two sides of different colors meet along the line from the box's outer corner to its inner one.</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="c">The color.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T BorderTColor<T>(this T e, Rgba c) where T : IStyled { e.Declare(Declared.BorderTopColor).BorderTopColor = c; return e; }
+
+    /// <summary>Sets the color of the border's right side.</summary>
+    /// <remarks>Two sides of different colors meet along the line from the box's outer corner to its inner one.</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="c">The color.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T BorderRColor<T>(this T e, Rgba c) where T : IStyled { e.Declare(Declared.BorderRightColor).BorderRightColor = c; return e; }
+
+    /// <summary>Sets the color of the border's bottom side.</summary>
+    /// <remarks>Two sides of different colors meet along the line from the box's outer corner to its inner one.</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="c">The color.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T BorderBColor<T>(this T e, Rgba c) where T : IStyled { e.Declare(Declared.BorderBottomColor).BorderBottomColor = c; return e; }
+
+    /// <summary>Sets the color of the border's left side.</summary>
+    /// <remarks>Two sides of different colors meet along the line from the box's outer corner to its inner one.</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="c">The color.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T BorderLColor<T>(this T e, Rgba c) where T : IStyled { e.Declare(Declared.BorderLeftColor).BorderLeftColor = c; return e; }
+
+    /// <summary>Sets the color of the border's side where reading starts: the left, or the right where the tree reads from right to left.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="c">The color.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T BorderSColor<T>(this T e, Rgba c) where T : IStyled { SetBorderColor(e, true, c); return e; }
+
+    /// <summary>Sets the color of the border's side where reading ends: the right, or the left where the tree reads from right to left.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="c">The color.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T BorderEColor<T>(this T e, Rgba c) where T : IStyled { SetBorderColor(e, false, c); return e; }
 
     /// <summary>Rounds every corner by the same radius.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -838,18 +907,40 @@ public static class StyledExtensions
     /// <returns>The same element, for chaining.</returns>
     public static T Rounded<T>(this T e, float r) where T : IStyled { e.StyleRef.CornerRadii = Corners.All(r); return e; }
 
+    /// <summary>Rounds each corner by a radius of its own.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="r">The radius of each corner, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Rounded<T>(this T e, Corners r) where T : IStyled { e.StyleRef.CornerRadii = r; return e; }
+
     /// <summary>Rounds the corners fully, into a pill or a circle.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
     public static T RoundedFull<T>(this T e) where T : IStyled { e.StyleRef.CornerRadii = Corners.All(9999); return e; }
 
-    /// <summary>Draws a shadow under the element.</summary>
+    /// <summary>Draws a shadow under the element, or inside it.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
-    /// <param name="s">The shadow.</param>
+    /// <param name="s">The shadow, in place of any the element had.</param>
     /// <returns>The same element, for chaining.</returns>
     public static T Shadow<T>(this T e, BoxShadow s) where T : IStyled { e.StyleRef.Shadow = s; return e; }
+
+    /// <summary>Draws several shadows under the element and inside it, or none.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="shadows">Up to <see cref="BoxShadows.MaxCount"/> shadows, the one drawn on top first, in place of any the element had.</param>
+    /// <returns>The same element, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="shadows"/> holds more than <see cref="BoxShadows.MaxCount"/> shadows.</exception>
+    public static T Shadow<T>(this T e, params ReadOnlySpan<BoxShadow> shadows) where T : IStyled { e.StyleRef.Shadows = new(shadows); return e; }
+
+    /// <summary>Draws a set of shadows kept together, such as a design system's elevation, under the element and inside it.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="shadows">The shadows, in place of any the element had.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Shadow<T>(this T e, BoxShadows shadows) where T : IStyled { e.StyleRef.Shadows = shadows; return e; }
 
     /// <summary>Draws a line around the outside of the element, away from its border.</summary>
     /// <remarks>See <see cref="Iodine.CSUI.Outline"/>.</remarks>

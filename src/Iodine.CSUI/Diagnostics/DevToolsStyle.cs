@@ -22,7 +22,7 @@ internal enum StyleField : byte
 /// </summary>
 internal static class StyleEdit
 {
-    internal enum Kind : byte { Number, OptionalNumber, Length, Edges, Corners, Color, OptionalColor, Choice }
+    internal enum Kind : byte { Number, OptionalNumber, Length, Edges, Corners, Color, SideColors, OptionalColor, Choice }
 
     internal readonly record struct Info(string Name, Kind Kind, string[]? Choices = null);
 
@@ -44,7 +44,7 @@ internal static class StyleEdit
         new("row gap", Kind.Number), new("column gap", Kind.Number), new("grow", Kind.Number), new("shrink", Kind.Number),
         new("basis", Kind.Length),
         new("padding", Kind.Edges), new("margin", Kind.Edges), new("position", Kind.Choice, Positions),
-        new("background", Kind.Color), new("border", Kind.Edges), new("border colour", Kind.Color), new("radius", Kind.Corners),
+        new("background", Kind.Color), new("border", Kind.Edges), new("border colour", Kind.SideColors), new("radius", Kind.Corners),
         new("text colour", Kind.OptionalColor), new("font size", Kind.OptionalNumber), new("weight", Kind.Choice, Weights),
         new("line height", Kind.OptionalNumber),
         new("cursor", Kind.Choice, Cursors), new("hidden", Kind.Choice, Booleans),
@@ -94,7 +94,7 @@ internal static class StyleEdit
         StyleField.Margin => Edges(st.Margin),
         StyleField.Position => Positions[(int)st.Position],
         StyleField.BorderWidths => Edges(st.BorderWidths),
-        StyleField.BorderColor => Color(st.BorderColor),
+        StyleField.BorderColor => SideColors(st),
         StyleField.Radius => Corners(st.CornerRadii),
         StyleField.FontSize => st.FontSize is { } fs ? Num(fs) : "inherit",
         StyleField.Weight => st.FontWeight is { } w ? WeightName(w) : "inherit",
@@ -213,13 +213,21 @@ internal static class StyleEdit
                         return false;
                     }
 
-                    if (f == StyleField.Background)
+                    store.SetBackground(node, c);
+                    return true;
+                }
+            case Kind.SideColors:
+                {
+                    if (!TrySideColors(text, out var sides))
                     {
-                        store.SetBackground(node, c);
+                        return false;
                     }
-                    else
+
+                    store.SetBorderColor(node, sides.Top);
+                    if (!sides.AreEqual)
                     {
-                        store.SetBorderColor(node, c);
+                        ref var st = ref node.StyleRef;
+                        (st.BorderTopColor, st.BorderRightColor, st.BorderBottomColor, st.BorderLeftColor) = (sides.Top, sides.Right, sides.Bottom, sides.Left);
                     }
 
                     return true;
@@ -430,7 +438,17 @@ internal static class StyleEdit
                     return $"// radius: new Corners({Float(e.Top)}, {Float(e.Right)}, {Float(e.Bottom)}, {Float(e.Left)})";
                 }
             case StyleField.Background: return $".Bg({ColorCode(text)})";
-            case StyleField.BorderColor: return $".BorderColor({ColorCode(text)})";
+            case StyleField.BorderColor:
+                {
+                    if (!TrySideColors(text, out var sides))
+                    {
+                        return "";
+                    }
+
+                    return sides.AreEqual
+                        ? $".BorderColor({ColorCode(sides.Top)})"
+                        : $".BorderTColor({ColorCode(sides.Top)}).BorderRColor({ColorCode(sides.Right)}).BorderBColor({ColorCode(sides.Bottom)}).BorderLColor({ColorCode(sides.Left)})";
+                }
             case StyleField.TextColor: return IsInherit(text) ? "// text colour: inherited" : $".TextColor({ColorCode(text)})";
             case StyleField.FontSize: return IsInherit(text) ? "// font size: inherited" : $".TextSize({Float(text)})";
             case StyleField.LineHeight: return IsInherit(text) ? "// line height: inherited" : $".Leading({Float(text)})";
@@ -462,13 +480,10 @@ internal static class StyleEdit
         };
     }
 
-    static string ColorCode(string text)
-    {
-        if (!TryColor(text, out var c))
-        {
-            return "Rgba.Transparent";
-        }
+    static string ColorCode(string text) => ColorCode(TryColor(text, out var c) ? c : Rgba.Transparent);
 
+    static string ColorCode(Rgba c)
+    {
         if (c.IsTransparent)
         {
             return "Rgba.Transparent";
@@ -532,6 +547,20 @@ internal static class StyleEdit
         }
 
         return sb.ToString();
+    }
+
+    readonly record struct BorderSides(Rgba Top, Rgba Right, Rgba Bottom, Rgba Left)
+    {
+        public bool AreEqual => Top == Right && Right == Bottom && Bottom == Left;
+    }
+
+    /// <summary>One colour for a border that has one, else the top, right, bottom and left sides' colours.</summary>
+    static string SideColors(in Style st)
+    {
+        var all = st.BorderColor;
+        return st.HasSideColors()
+            ? $"{Color(st.BorderTopColor ?? all)} {Color(st.BorderRightColor ?? all)} {Color(st.BorderBottomColor ?? all)} {Color(st.BorderLeftColor ?? all)}"
+            : Color(all);
     }
 
     static string WeightName(FontWeight w)
@@ -634,6 +663,29 @@ internal static class StyleEdit
             3 => new Edges(v[0], v[1], v[2], v[1]),
             4 => new Edges(v[0], v[1], v[2], v[3]),
             _ => default,
+        };
+        return n > 0;
+    }
+
+    static bool TrySideColors(string text, out BorderSides sides)
+    {
+        sides = default;
+        Span<Rgba> c = stackalloc Rgba[4];
+        int n = 0;
+        foreach (var part in text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (n == 4 || !TryColor(part, out c[n++]))
+            {
+                return false;
+            }
+        }
+
+        sides = n switch
+        {
+            1 => new(c[0], c[0], c[0], c[0]),
+            2 => new(c[0], c[1], c[0], c[1]),
+            3 => new(c[0], c[1], c[2], c[1]),
+            _ => new(c[0], c[1], c[2], c[3]),
         };
         return n > 0;
     }

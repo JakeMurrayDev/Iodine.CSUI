@@ -21,7 +21,7 @@ public enum StyleProps : uint
     /// <summary>Specifies the background colour.</summary>
     /// <remarks>Colours move with premultiplied alpha, so a fade to transparent keeps its hue.</remarks>
     Background = 1 << 0,
-    /// <summary>Specifies the border colour.</summary>
+    /// <summary>Specifies the border colour, with that of each side that has its own.</summary>
     BorderColor = 1 << 1,
     /// <summary>Specifies the text colour.</summary>
     /// <remarks>A text colour inherited at either end jumps: it has no colour of its own to move from or to.</remarks>
@@ -36,7 +36,11 @@ public enum StyleProps : uint
     Transform = 1 << 4,
     /// <summary>Specifies the corner radii.</summary>
     CornerRadii = 1 << 5,
-    /// <summary>Specifies the shadow; no shadow moves as a clear one.</summary>
+    /// <summary>Specifies the shadows.</summary>
+    /// <remarks>
+    /// Each moves to the one in its place in the new list. No shadow moves as a clear one, and one under the box jumps
+    /// to one inside it.
+    /// </remarks>
     Shadow = 1 << 6,
     /// <summary>Specifies the border widths, laid out again each frame.</summary>
     BorderWidths = 1 << 7,
@@ -106,6 +110,7 @@ internal sealed class NodeTransitions
 
     public (long Duration, long Delay, Easing Easing) SpecFor(StyleProps prop)
     {
+        prop = (prop & UiStore.BorderSides) != 0 ? StyleProps.BorderColor : (prop & UiStore.MoreShadows) != 0 ? StyleProps.Shadow : prop;
         for (int i = SpecCount - 1; i >= 0; i--)
         {
             if ((Specs[i].Props & prop) != 0)
@@ -126,12 +131,29 @@ internal sealed class NodeTransitions
         }
 
         Specs[SpecCount++] = (props, duration, delay, easing);
-        var mask = Mask | props;
-        if (mask == Mask)
+        if ((Mask | props) == Mask)
         {
             return false;
         }
 
+        MakeRoom(Mask | props);
+        Known = false;
+        return true;
+    }
+
+    /// <summary>Start following <paramref name="props"/>, parts of a property followed already, from what that shows.</summary>
+    public void Widen(StyleProps props, in PropState from)
+    {
+        var start = from;
+        MakeRoom(Mask | props);
+        for (uint bits = (uint)props; bits != 0; bits &= bits - 1)
+        {
+            States[BitOperations.PopCount((uint)Mask & ((bits & (uint)-(int)bits) - 1))] = start;
+        }
+    }
+
+    void MakeRoom(StyleProps mask)
+    {
         int need = BitOperations.PopCount((uint)mask);
         if (States.Length < need)
         {
@@ -146,8 +168,6 @@ internal sealed class NodeTransitions
             States[to] = (Mask & prop) != 0 ? States[BitOperations.PopCount((uint)Mask & ((uint)prop - 1))] : default;
         }
         Mask = mask;
-        Known = false;
-        return true;
     }
 
     public void Reset()
@@ -169,6 +189,15 @@ internal sealed partial class UiStore
     long _transitionTick = long.MinValue;
 
     internal int TransitionsRunning => _transitioning.Count;
+
+    /// <summary>
+    /// The colours of the border's top, right, bottom and left sides, parts of <see cref="StyleProps.BorderColor"/>, and the
+    /// shadows after the first, parts of <see cref="StyleProps.Shadow"/>. A node follows them from when its style first has one.
+    /// </summary>
+    internal const StyleProps BorderSides = TopColor | RightColor | BottomColor | LeftColor, MoreShadows = Shadow2 | Shadow3 | Shadow4;
+
+    const StyleProps TopColor = (StyleProps)(1u << 16), RightColor = (StyleProps)(1u << 17), BottomColor = (StyleProps)(1u << 18), LeftColor = (StyleProps)(1u << 19),
+        Shadow2 = (StyleProps)(1u << 20), Shadow3 = (StyleProps)(1u << 21), Shadow4 = (StyleProps)(1u << 22);
 
     /// <summary>Whether a transition on the node moves now, or has a write waiting to start at the next frame.</summary>
     internal bool IsTransitioning(int id) =>
@@ -229,7 +258,7 @@ internal sealed partial class UiStore
     StyleProps InStyle(int id)
     {
         var f = Ui[id].Flags;
-        var p = StyleProps.All & ~(StyleProps.Opacity | StyleProps.Transform);
+        var p = (StyleProps.All | BorderSides | MoreShadows) & ~(StyleProps.Opacity | StyleProps.Transform);
         if ((f & UiFlags.OwnBackground) != 0)
         {
             p &= ~StyleProps.Background;
@@ -285,7 +314,9 @@ internal sealed partial class UiStore
     /// <summary>
     /// For each property written since the last look (what it holds now is what was asked for): a value other than
     /// its target is a new target. It moves there from where it shows, and shows there until it moves. Runs each
-    /// frame before the transitions move, so a move never writes over a value just given. Returns whether any started.
+    /// frame before the transitions move, so a move never writes over a value just given. What was asked for is read
+    /// from a copy, since a side of a border with no colour of its own asks for the border's, which may move first.
+    /// Returns whether any started.
     /// </summary>
     internal bool StartTransitions(long now)
     {
@@ -305,15 +336,17 @@ internal sealed partial class UiStore
             }
 
             t.Queued = false;
+            Widen(id, t);
             var props = t.Known ? t.Written : t.Mask;
             t.Written = 0;
             bool painted = Ui[id].PaintStamp != 0 || (t.Known && t.KnownAt < SignalWindow.FramesDrawn && !Tree.StyleOf(id).Hidden);
             bool instant = (StatesNow(id) & NodeStates.Instant) != 0;
+            var asked = Tree.StyleOf(id);
             for (uint bits = (uint)props; bits != 0; bits &= bits - 1)
             {
                 var prop = (StyleProps)(bits & (uint)-(int)bits);
                 ref var s = ref t.States[Slot(t.Mask, prop)];
-                Read(id, prop, out var v, out bool absent);
+                Read(id, in asked, prop, out var v, out bool absent);
                 if (!t.Known) { Settle(ref s, v, absent); continue; }
                 if (s.Running && Same(prop, v, absent, s.To, s.ToAbsent))
                 {
@@ -337,6 +370,11 @@ internal sealed partial class UiStore
                 s.FromAbsent = s.NowAbsent;
                 s.To = v;
                 s.ToAbsent = absent;
+                if (IsShadow(prop))
+                {
+                    MatchInset(ref s);
+                }
+
                 s.Start = now + (long)(delay * shortening);
                 s.Length = (long)(duration * shortening);
                 s.Easing = easing;
@@ -364,6 +402,45 @@ internal sealed partial class UiStore
         }
 
         return started;
+    }
+
+    /// <summary>The node's style may have its first side colour, or second shadow: follow those too, from what they showed until now.</summary>
+    void Widen(int id, NodeTransitions t)
+    {
+        ref readonly var st = ref Tree.StyleOf(id);
+        if ((t.Mask & (StyleProps.BorderColor | BorderSides)) == StyleProps.BorderColor && st.HasSideColors())
+        {
+            var shown = t.States[Slot(t.Mask, StyleProps.BorderColor)];
+            Settle(ref shown, shown.Now, absent: true);
+            t.Widen(BorderSides, in shown);
+            t.Written |= BorderSides;
+        }
+
+        if ((t.Mask & (StyleProps.Shadow | MoreShadows)) == StyleProps.Shadow && st.Shadows.Count > 1)
+        {
+            var none = default(PropState);
+            Settle(ref none, default, absent: true);
+            t.Widen(MoreShadows, in none);
+            t.Written |= MoreShadows;
+        }
+    }
+
+    static bool IsShadow(StyleProps prop) => (prop & (StyleProps.Shadow | MoreShadows)) != 0;
+
+    /// <summary>Which shadow of the list a property is.</summary>
+    static int ShadowOf(StyleProps prop) => prop == StyleProps.Shadow ? 0 : prop == Shadow2 ? 1 : prop == Shadow3 ? 2 : 3;
+
+    /// <summary>A shadow that comes or goes moves from or to a clear one on its own side of the box's edge.</summary>
+    static void MatchInset(ref PropState s)
+    {
+        if (s.FromAbsent && s.To[6] < 0)
+        {
+            s.From[6] = -1;
+        }
+        else if (s.ToAbsent && s.From[6] < 0)
+        {
+            s.To[6] = -1;
+        }
     }
 
     static void Settle(ref PropState s, in PropValue v, bool absent)
@@ -459,12 +536,11 @@ internal sealed partial class UiStore
         _transitionPool.Push(t);
     }
 
-    /// <summary>What <paramref name="prop"/> holds on the node now.</summary>
-    void Read(int id, StyleProps prop, out PropValue v, out bool absent)
+    /// <summary>What <paramref name="prop"/> holds on the node, whose style is <paramref name="st"/>.</summary>
+    void Read(int id, in Style st, StyleProps prop, out PropValue v, out bool absent)
     {
         v = default;
         absent = false;
-        ref readonly var st = ref Tree.StyleOf(id);
         switch (prop)
         {
             case StyleProps.Background: Color(BackgroundOf(id), ref v); break;
@@ -492,19 +568,38 @@ internal sealed partial class UiStore
                 (v[0], v[1], v[2], v[3]) = (c.TopLeft, c.TopRight, c.BottomRight, c.BottomLeft);
                 break;
             case StyleProps.Shadow:
-                if (st.Shadow is { } sh) { Color(sh.Color, ref v); (v[4], v[5], v[6], v[7]) = (sh.Offset.X, sh.Offset.Y, sh.Blur, sh.Spread); }
+            case Shadow2:
+            case Shadow3:
+            case Shadow4:
+                int at = ShadowOf(prop);
+                if (at < st.Shadows.Count)
+                {
+                    var sh = st.Shadows[at];
+                    Color(sh.Color, ref v);
+                    (v[4], v[5], v[6], v[7]) = (sh.Offset.X, sh.Offset.Y, sh.Inset ? -1 - sh.Blur : sh.Blur, sh.Spread);
+                }
                 else
                 {
                     absent = true;
                 }
 
                 break;
+            case TopColor: Side(st.BorderTopColor, st.BorderColor, ref v, ref absent); break;
+            case RightColor: Side(st.BorderRightColor, st.BorderColor, ref v, ref absent); break;
+            case BottomColor: Side(st.BorderBottomColor, st.BorderColor, ref v, ref absent); break;
+            case LeftColor: Side(st.BorderLeftColor, st.BorderColor, ref v, ref absent); break;
             case StyleProps.BorderWidths: Edges(st.BorderWidths, ref v); break;
             case StyleProps.Width: (v[0], v[1]) = (st.Width.Value, (float)st.Width.Kind); break;
             case StyleProps.Height: (v[0], v[1]) = (st.Height.Value, (float)st.Height.Kind); break;
             case StyleProps.Padding: Edges(st.Padding, ref v); break;
             case StyleProps.Margin: Edges(st.Margin, ref v); break;
             case StyleProps.Gap: (v[0], v[1]) = (st.RowGap, st.ColumnGap); break;
+        }
+
+        static void Side(Rgba? own, Rgba all, ref PropValue v, ref bool absent)
+        {
+            Color(own ?? all, ref v);
+            absent = own is null;
         }
     }
 
@@ -541,12 +636,16 @@ internal sealed partial class UiStore
             case StyleProps.Opacity: ShowOpacity(id, v[0], keepLayer: true); break;
             case StyleProps.Transform: ShowTransform(id, Recompose(v)); break;
             case StyleProps.BorderColor:
+            case TopColor:
+            case RightColor:
+            case BottomColor:
+            case LeftColor:
                 Put(ref Tree.MutableStyle(id), prop, v, absent);
                 InvalidateBox(id);
                 break;
             case StyleProps.CornerRadii:
                 Put(ref Tree.MutableStyle(id), prop, v, absent);
-                if (Tree.StyleOf(id).ClipsContent || (ui.Flags & UiFlags.Content) != 0)
+                if (Tree.StyleOf(id).ClipsContent || !Tree.StyleOf(id).Shadows.IsNone || (ui.Flags & UiFlags.Content) != 0)
                 {
                     InvalidatePaint(id);
                 }
@@ -557,6 +656,9 @@ internal sealed partial class UiStore
 
                 break;
             case StyleProps.Shadow:
+            case Shadow2:
+            case Shadow3:
+            case Shadow4:
                 Put(ref Tree.MutableStyle(id), prop, v, absent);
                 InvalidatePaint(id);
                 break;
@@ -576,7 +678,17 @@ internal sealed partial class UiStore
             case StyleProps.TextColor: st.TextColor = absent ? null : ToColor(v); break;
             case StyleProps.BorderColor: st.BorderColor = ToColor(v); break;
             case StyleProps.CornerRadii: st.CornerRadii = new Corners(v[0], v[1], v[2], v[3]); break;
-            case StyleProps.Shadow: st.Shadow = absent ? null : new BoxShadow(ToColor(v), new Point(v[4], v[5]), v[6], v[7]); break;
+            case StyleProps.Shadow:
+            case Shadow2:
+            case Shadow3:
+            case Shadow4:
+                st.Shadows = absent ? st.Shadows.First(ShadowOf(prop))
+                    : st.Shadows.With(ShadowOf(prop), new BoxShadow(ToColor(v), new Point(v[4], v[5]), v[6] < 0 ? MathF.Max(0, -1 - v[6]) : v[6], v[7], v[6] < 0));
+                break;
+            case TopColor: st.BorderTopColor = absent ? null : ToColor(v); break;
+            case RightColor: st.BorderRightColor = absent ? null : ToColor(v); break;
+            case BottomColor: st.BorderBottomColor = absent ? null : ToColor(v); break;
+            case LeftColor: st.BorderLeftColor = absent ? null : ToColor(v); break;
             case StyleProps.BorderWidths: st.BorderWidths = ToEdges(v); break;
             case StyleProps.Width: st.Width = new Length((LengthKind)(int)v[1], v[0]); break;
             case StyleProps.Height: st.Height = new Length((LengthKind)(int)v[1], v[0]); break;
@@ -592,7 +704,11 @@ internal sealed partial class UiStore
         switch (prop)
         {
             case StyleProps.TextColor: return !aAbsent && !bAbsent;
-            case StyleProps.Shadow: return true;
+            case StyleProps.Shadow:
+            case Shadow2:
+            case Shadow3:
+            case Shadow4:
+                return aAbsent || bAbsent || a[6] < 0 == b[6] < 0;
             case StyleProps.Width:
             case StyleProps.Height:
                 return a[1] == b[1] && a[1] != (float)LengthKind.Auto;
@@ -616,6 +732,12 @@ internal sealed partial class UiStore
         {
             return false;
         }
+
+        if (aAbsent && IsShadow(prop))
+        {
+            return true;
+        }
+
         float tolerance = prop == StyleProps.Transform ? 1e-5f : 0;
         for (int i = 0; i < 8; i++)
         {
@@ -640,8 +762,8 @@ internal sealed partial class UiStore
             StyleProps.Opacity => 1,
             StyleProps.Width or StyleProps.Height => 1,
             StyleProps.Gap => 2,
-            StyleProps.Transform or StyleProps.Shadow => 8,
-            _ => 4,
+            StyleProps.Transform => 8,
+            _ => IsShadow(prop) ? 8 : 4,
         };
         for (int i = 0; i < n; i++)
         {

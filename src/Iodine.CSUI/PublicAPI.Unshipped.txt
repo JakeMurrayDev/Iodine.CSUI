@@ -21,6 +21,24 @@ Iodine.CSUI.Theme.Get<T>() -> T!
 Iodine.CSUI.Theme.TryGet<T>(out T? tokens) -> bool
 Iodine.CSUI.Theme.With<T>(T! tokens) -> Iodine.CSUI.Theme!
 Iodine.CSUI.VirtualList<T>.Columns.get -> int
+static Iodine.CSUI.NodeExtensions.BorderBColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderBColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderBColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderEColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderEColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderEColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderLColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderLColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderLColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderRColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderRColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderRColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderSColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderSColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderSColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderTColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderTColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderTColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
 static Iodine.CSUI.NodeExtensions.Gap<T>(this T node, System.Func<float>! gap) -> T
 static Iodine.CSUI.NodeExtensions.GapX<T>(this T node, System.Func<float>! gap) -> T
 static Iodine.CSUI.NodeExtensions.GapY<T>(this T node, System.Func<float>! gap) -> T

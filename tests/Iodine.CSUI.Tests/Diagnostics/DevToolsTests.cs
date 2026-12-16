@@ -270,6 +270,28 @@ public class DevToolsTests
     });
 
     [Fact]
+    public void A_border_shows_one_colour_or_one_for_each_side() => TestWindow.Run(() =>
+    {
+        Rgba red = Rgba.Hex(0xFF0000), blue = Rgba.Hex(0x0000FF);
+        Node box = default;
+        using var w = new TestWindow(() => box = Div().Size(40).Border().BorderColor(red).BorderBColor(blue));
+        w.Draw();
+        string Now() => StyleEdit.Read(UiStore.Current, box.Id, StyleField.BorderColor);
+        Now().Should().Be("#FF0000 #FF0000 #0000FF #FF0000");
+
+        StyleEdit.Write(box, StyleField.BorderColor, "#00ff00").Should().BeTrue();
+        (Now(), box.Style.BorderBottomColor).Should().Be(("#00FF00", null));
+        StyleEdit.Write(box, StyleField.BorderColor, "#f00 #00f").Should().BeTrue();
+        (Now(), box.Style.BorderLeftColor).Should().Be(("#FF0000 #0000FF #FF0000 #0000FF", blue));
+        StyleEdit.Write(box, StyleField.BorderColor, "#f00 none").Should().BeFalse();
+        Now().Should().Be("#FF0000 #0000FF #FF0000 #0000FF", "text that doesn't parse writes nothing");
+
+        StyleEdit.Code(StyleField.BorderColor, "#f00").Should().Be(".BorderColor(Rgba.Hex(0xFF0000))");
+        StyleEdit.Code(StyleField.BorderColor, "#f00 #00f").Should()
+            .Be(".BorderTColor(Rgba.Hex(0xFF0000)).BorderRColor(Rgba.Hex(0x0000FF)).BorderBColor(Rgba.Hex(0xFF0000)).BorderLColor(Rgba.Hex(0x0000FF))");
+    });
+
+    [Fact]
     public void Style_values_parse_step_and_write_out() => TestWindow.Run(() =>
     {
         StyleEdit.Step(StyleField.Width, "50", 1).Should().Be("51");

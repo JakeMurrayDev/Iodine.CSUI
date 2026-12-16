@@ -553,7 +553,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </remarks>
     public void SetTextColor(Rgba c) => Store.SetTextColor(this, c);
 
-    /// <summary>Sets the colour of the node's border.</summary>
+    /// <summary>Sets the colour of the node's border, on every side.</summary>
     /// <param name="c">The border colour.</param>
     /// <remarks>Only the node's box is restyled; nothing is laid out again.</remarks>
     public void SetBorderColor(Rgba c) => Store.SetBorderColor(this, c);

@@ -14,13 +14,17 @@ internal sealed partial class UiStore
         return node;
     }
 
-    /// <summary>The property on the side where reading starts or ends at a node, from its left one.</summary>
+    /// <summary>The property on the side where reading starts or ends at a node, from its left one: the right one is declared two before it.</summary>
     Declared SideOf(int id, Declared left, bool start) =>
-        start != Tree.IsRightToLeft(id) ? left : left == Declared.PaddingLeft ? Declared.PaddingRight : Declared.MarginRight;
+        start != Tree.IsRightToLeft(id) ? left : (Declared)((ulong)left >> 2);
 
-    /// <summary>Declare the padding or margin, named by its left side, where reading starts or ends, as a binding.</summary>
-    internal void DeclareReading(Node n, Declared left, bool start, Func<float> compute, Action<Node, float> apply) =>
+    /// <summary>Declare the padding, margin or border colour, named by its left side, where reading starts or ends, as a binding.</summary>
+    internal void DeclareReading<T>(Node n, Declared left, bool start, Func<T> compute, Action<Node, T> apply) =>
         Declare(n, SideOf(Check(n), left, start), compute, apply);
+
+    /// <summary>A bound border colour where reading starts or ends has a new value.</summary>
+    internal void SetReadingColor(Node n, bool start, Rgba c) =>
+        SetBorderColor(n, SideOf(Check(n), Declared.BorderLeftColor, start), c, ReadingEdges.BorderColors);
 
     /// <summary>A bound padding or margin where reading starts or ends has a new value.</summary>
     internal void SetReading(Node n, Declared left, bool start, float v) =>
@@ -28,7 +32,7 @@ internal sealed partial class UiStore
 
     /// <summary>
     /// A node was put where the tree reads the other way than where it was made. Its style has followed; so must the
-    /// style under its state styles, and the bindings that set its left or right edges by where reading starts.
+    /// style under its state styles, and the bindings that set its left or right by where reading starts.
     /// </summary>
     void Turned(int id)
     {
@@ -51,6 +55,11 @@ internal sealed partial class UiStore
             if ((reading & ReadingEdges.Margin) != 0)
             {
                 properties = Swap(properties, Declared.MarginLeft, Declared.MarginRight);
+            }
+
+            if ((reading & ReadingEdges.BorderColors) != 0)
+            {
+                properties = Swap(properties, Declared.BorderLeftColor, Declared.BorderRightColor);
             }
         }
 

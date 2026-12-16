@@ -596,7 +596,7 @@ public sealed class DevTools : IDisposable
                     },
                     Orientation.Horizontal);
         }
-        var swatch = info.Kind is StyleEdit.Kind.Color or StyleEdit.Kind.OptionalColor
+        var swatch = info.Kind is StyleEdit.Kind.Color or StyleEdit.Kind.SideColors or StyleEdit.Kind.OptionalColor
             ? Div().W(14).H(14).Rounded(3).Border(1).BorderColor(Line).Bg(() => SwatchOf(f))
             : Div().W(14);
         var mark = Text("●").TextColor(Edited).W(12).Label($"{info.Name} edited").Hidden(() => !IsEdited(f));
@@ -624,7 +624,7 @@ public sealed class DevTools : IDisposable
         return f switch
         {
             StyleField.Background => _store.BackgroundOf(n.Id),
-            StyleField.BorderColor => _store.Tree.StyleOf(n.Id).BorderColor,
+            StyleField.BorderColor => _store.Tree.StyleOf(n.Id).BorderTopColor ?? _store.Tree.StyleOf(n.Id).BorderColor,
             _ => _store.TextColorOf(n.Id) ?? Rgba.Transparent,
         };
     }

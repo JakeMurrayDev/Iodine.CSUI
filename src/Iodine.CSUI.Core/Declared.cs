@@ -50,6 +50,10 @@ internal enum Declared : ulong
     AccessibilityModal = 1UL << 39,
     AccessibilityHidden = 1UL << 40,
     FontSize = 1UL << 41,
+    BorderTopColor = 1UL << 42,
+    BorderRightColor = 1UL << 43,
+    BorderBottomColor = 1UL << 44,
+    BorderLeftColor = 1UL << 45,
 
     Size = Width | Height,
     PaddingX = PaddingLeft | PaddingRight,
@@ -59,4 +63,6 @@ internal enum Declared : ulong
     MarginY = MarginTop | MarginBottom,
     Margin = MarginX | MarginY,
     Gap = RowGap | ColumnGap,
+    BorderSideColors = BorderTopColor | BorderRightColor | BorderBottomColor | BorderLeftColor,
+    BorderColors = BorderColor | BorderSideColors,
 }

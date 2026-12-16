@@ -1,5 +1,18 @@
 #nullable enable
+*REMOVED*Iodine.CSUI.BoxShadow.BoxShadow(Iodine.CSUI.Rgba Color, Iodine.CSUI.Point Offset, float Blur, float Spread) -> void
+*REMOVED*Iodine.CSUI.BoxShadow.Deconstruct(out Iodine.CSUI.Rgba Color, out Iodine.CSUI.Point Offset, out float Blur, out float Spread) -> void
 Iodine.CSUI.Align.Baseline = 4 -> Iodine.CSUI.Align
+Iodine.CSUI.BoxShadow.BoxShadow(Iodine.CSUI.Rgba Color, Iodine.CSUI.Point Offset, float Blur, float Spread, bool Inset = false) -> void
+Iodine.CSUI.BoxShadow.Deconstruct(out Iodine.CSUI.Rgba Color, out Iodine.CSUI.Point Offset, out float Blur, out float Spread, out bool Inset) -> void
+Iodine.CSUI.BoxShadow.Inset.get -> bool
+Iodine.CSUI.BoxShadow.Inset.init -> void
+Iodine.CSUI.BoxShadows
+Iodine.CSUI.BoxShadows.BoxShadows() -> void
+Iodine.CSUI.BoxShadows.BoxShadows(params System.ReadOnlySpan<Iodine.CSUI.BoxShadow> shadows) -> void
+Iodine.CSUI.BoxShadows.Count.get -> int
+Iodine.CSUI.BoxShadows.Equals(Iodine.CSUI.BoxShadows other) -> bool
+Iodine.CSUI.BoxShadows.IsNone.get -> bool
+Iodine.CSUI.BoxShadows.this[int i].get -> Iodine.CSUI.BoxShadow
 Iodine.CSUI.ClickEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.ClickEvent.LocalPosition.init -> void
 Iodine.CSUI.DiagnosticOrigin.Layout = 4 -> Iodine.CSUI.DiagnosticOrigin
@@ -53,6 +66,15 @@ Iodine.CSUI.PlatformWindow.IsActive.get -> bool
 Iodine.CSUI.Rendering.GpuContext.Recovered -> System.Action?
 Iodine.CSUI.ScrollWheelEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.ScrollWheelEvent.LocalPosition.init -> void
+Iodine.CSUI.Style.BorderBottomColor.get -> Iodine.CSUI.Rgba?
+Iodine.CSUI.Style.BorderBottomColor.set -> void
+Iodine.CSUI.Style.BorderLeftColor.get -> Iodine.CSUI.Rgba?
+Iodine.CSUI.Style.BorderLeftColor.set -> void
+Iodine.CSUI.Style.BorderRightColor.get -> Iodine.CSUI.Rgba?
+Iodine.CSUI.Style.BorderRightColor.set -> void
+Iodine.CSUI.Style.BorderTopColor.get -> Iodine.CSUI.Rgba?
+Iodine.CSUI.Style.BorderTopColor.set -> void
+Iodine.CSUI.Style.Shadows -> Iodine.CSUI.BoxShadows
 Iodine.CSUI.SystemPreferences
 Iodine.CSUI.SystemPreferences.<Clone>$() -> Iodine.CSUI.SystemPreferences!
 Iodine.CSUI.SystemPreferences.Equals(Iodine.CSUI.SystemPreferences? other) -> bool
@@ -65,30 +87,45 @@ Iodine.CSUI.SystemPreferences.ReduceTransparency.init -> void
 Iodine.CSUI.SystemPreferences.SystemPreferences() -> void
 Iodine.CSUI.SystemPreferences.TextScale.get -> float
 Iodine.CSUI.SystemPreferences.TextScale.init -> void
+const Iodine.CSUI.BoxShadows.MaxCount = 4 -> int
+override Iodine.CSUI.BoxShadows.GetHashCode() -> int
 override Iodine.CSUI.LongPressEvent.GetHashCode() -> int
 override Iodine.CSUI.PanEvent.GetHashCode() -> int
 override Iodine.CSUI.SystemPreferences.Equals(object? obj) -> bool
 override Iodine.CSUI.SystemPreferences.GetHashCode() -> int
 override Iodine.CSUI.SystemPreferences.ToString() -> string!
+static Iodine.CSUI.BoxShadows.operator !=(Iodine.CSUI.BoxShadows left, Iodine.CSUI.BoxShadows right) -> bool
+static Iodine.CSUI.BoxShadows.operator ==(Iodine.CSUI.BoxShadows left, Iodine.CSUI.BoxShadows right) -> bool
 static Iodine.CSUI.LongPressEvent.operator !=(Iodine.CSUI.LongPressEvent left, Iodine.CSUI.LongPressEvent right) -> bool
 static Iodine.CSUI.LongPressEvent.operator ==(Iodine.CSUI.LongPressEvent left, Iodine.CSUI.LongPressEvent right) -> bool
 static Iodine.CSUI.PanEvent.operator !=(Iodine.CSUI.PanEvent left, Iodine.CSUI.PanEvent right) -> bool
 static Iodine.CSUI.PanEvent.operator ==(Iodine.CSUI.PanEvent left, Iodine.CSUI.PanEvent right) -> bool
 static Iodine.CSUI.Platform.Preferences.get -> Iodine.CSUI.SystemPreferences!
 static Iodine.CSUI.Platform.PreferencesChanged -> System.Action?
+static Iodine.CSUI.StyledExtensions.BorderBColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
 static Iodine.CSUI.StyledExtensions.BorderE<T>(this T e, float w = 1) -> T
+static Iodine.CSUI.StyledExtensions.BorderEColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
+static Iodine.CSUI.StyledExtensions.BorderLColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
+static Iodine.CSUI.StyledExtensions.BorderRColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
 static Iodine.CSUI.StyledExtensions.BorderS<T>(this T e, float w = 1) -> T
+static Iodine.CSUI.StyledExtensions.BorderSColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
+static Iodine.CSUI.StyledExtensions.BorderTColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
 static Iodine.CSUI.StyledExtensions.End<T>(this T e, float v) -> T
 static Iodine.CSUI.StyledExtensions.ItemsBaseline<T>(this T e) -> T
 static Iodine.CSUI.StyledExtensions.Me<T>(this T e, float v) -> T
 static Iodine.CSUI.StyledExtensions.Ms<T>(this T e, float v) -> T
 static Iodine.CSUI.StyledExtensions.Pe<T>(this T e, float v) -> T
 static Iodine.CSUI.StyledExtensions.Ps<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Rounded<T>(this T e, Iodine.CSUI.Corners r) -> T
 static Iodine.CSUI.StyledExtensions.SelfBaseline<T>(this T e) -> T
+static Iodine.CSUI.StyledExtensions.Shadow<T>(this T e, Iodine.CSUI.BoxShadows shadows) -> T
+static Iodine.CSUI.StyledExtensions.Shadow<T>(this T e, params System.ReadOnlySpan<Iodine.CSUI.BoxShadow> shadows) -> T
 static Iodine.CSUI.StyledExtensions.Start<T>(this T e, float v) -> T
 static Iodine.CSUI.SystemPreferences.None.get -> Iodine.CSUI.SystemPreferences!
 static Iodine.CSUI.SystemPreferences.operator !=(Iodine.CSUI.SystemPreferences? left, Iodine.CSUI.SystemPreferences? right) -> bool
 static Iodine.CSUI.SystemPreferences.operator ==(Iodine.CSUI.SystemPreferences? left, Iodine.CSUI.SystemPreferences? right) -> bool
+~override Iodine.CSUI.BoxShadows.Equals(object obj) -> bool
+~override Iodine.CSUI.BoxShadows.ToString() -> string
 ~override Iodine.CSUI.LongPressEvent.Equals(object obj) -> bool
 ~override Iodine.CSUI.LongPressEvent.ToString() -> string
 ~override Iodine.CSUI.PanEvent.Equals(object obj) -> bool

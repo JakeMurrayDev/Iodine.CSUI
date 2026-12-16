@@ -1409,16 +1409,21 @@ internal static class FlexLayout
         n.Earlier = (byte)(at + 1);
     }
 
-    /// <summary>A node's own box and shadow, relative to its border box.</summary>
+    /// <summary>A node's own box and the shadows under it, relative to its border box.</summary>
     internal static Bounds OwnInk(in Style st, float w, float h)
     {
         var own = new Bounds(0, 0, w, h);
-        if (st.Shadow is not BoxShadow sh)
+        var ink = own;
+        for (int i = 0; i < st.Shadows.Count; i++)
         {
-            return own;
+            var sh = st.Shadows[i];
+            if (!sh.Inset)
+            {
+                ink = ink.Union(own.Offset(sh.Offset).Dilate(sh.Spread + sh.Blur * 3));
+            }
         }
 
-        return own.Union(own.Offset(sh.Offset).Dilate(sh.Spread + sh.Blur * 3));
+        return ink;
     }
 
     /// <summary>
