@@ -179,6 +179,7 @@ dotnet test --project tests/Iodine.CSUI.Policy.Tests -c Release
   - **Names.** Each control has one and room to be pressed, and a reused row says the ship it shows.
   - **Less motion.** What stands 32 ms after each act is what stands a second later.
   - **Allocation.** Pointing, scrolling, dragging panes across breakpoints, resizing the window across one and switching looks: 0 B.
+  - **Nothing kept.** Looks switched 4,200 times leave nothing behind, here and in each example below. The check for steady use can't tell: a table that doubles as it fills allocates ever more seldom.
 - **Charter** (`CharterTests`), a long form, where validation meets the rest.
   - **The whole form by keyboard**, from the first field to the last, sends what was typed.
   - **Errors.** From every section closed, in two looks and two window sizes, each link in the summary opens its field's section, and the field has focus, in view, and says its error.

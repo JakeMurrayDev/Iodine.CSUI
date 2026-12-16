@@ -51,6 +51,8 @@ It was built first, since it holds three of the pairs that failed. Six more defe
 | Dragged track × other grids | A frame now and then allocated, when grids with other numbers of tracks changed too |
 | Contrast check × popups | Covered text was credited with the letters over it, and text under a popup's shadow failed |
 
+A seventh turned up later, once the examples switched looks by the thousand: a transition whose duration comes from the theme was kept beside all those before it, 1.4 KB a switch in Bridge.
+
 ## What Charter found
 
 A booking form in five sections that open and close. Seven more defects, each now fixed with a test of its own:
