@@ -130,6 +130,20 @@ Channel 16 is a chat between boats and a harbour, from public API alone. The oth
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/Channel16Tests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-channel-16-found).
 
+## Tide board
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.TideBoard
+```
+
+Tide board shows a made-up harbour at a glance, from public API alone. A minute passes there each second, in ten steps.
+- **The plots** show the last 1, 6 or 24 hours, with the limits that each gauge is held to. Point at one, or use the arrow keys (Shift for bigger steps, Home, End), to read any minute; Escape goes back to now.
+- **Limits** that are crossed are named above the plots, and said once to a screen reader.
+- **Figures** writes the readings out as a table. **Pause** stops the time.
+- **Two looks:** an office, and a wall to be read from across the room, which fits 1920 × 1080 without scrolling.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/TideBoardTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-tide-board-found).
+
 ## Checks and benchmarks
 
 ```bash
