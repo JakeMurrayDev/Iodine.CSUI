@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -274,6 +273,10 @@ internal sealed class LayoutTree
 
     internal FlexLayout.Item[] FlexItems = new FlexLayout.Item[64];
     internal int FlexItemTop;
+
+    /// <summary>The lines of the containers being laid out that wrap. The shared pool would let them go at a collection, and a later frame allocate.</summary>
+    internal FlexLayout.Line[] FlexLines = [];
+    internal int FlexLineTop;
 
     /// <summary>What the last <see cref="FlexLayout"/> pass that looked for a container's first baseline found, or NaN.</summary>
     internal float FoundBaseline;
@@ -1274,7 +1277,7 @@ internal static class FlexLayout
     }
 
     /// <summary>A flex line: items [Start, End), its cross size, its offset from the content box's cross start and how far down it its baseline is.</summary>
-    struct Line
+    internal struct Line
     {
         public int Start, End;
         public float Cross, Offset, Baseline;
@@ -1578,7 +1581,7 @@ internal static class FlexLayout
 
         Span<Item> items = t.FlexItems.AsSpan(itemTop, count);
         t.FlexItemTop = itemTop + count;
-        Line[]? rentedLines = null;
+        int lineTop = t.FlexLineTop;
         int ni = 0;
         try
         {
@@ -1657,7 +1660,7 @@ internal static class FlexLayout
                 : row ? MathF.Min(maxW - pbW, availMain) : MathF.Min(maxH - pbH, availMain);
             int lineCount = 1;
             var single = new Line { Start = 0, End = ni };
-            Span<Line> lines = wrap && ni > 1 ? (rentedLines = ArrayPool<Line>.Shared.Rent(ni)) : new Span<Line>(ref single);
+            Span<Line> lines = wrap && ni > 1 ? LinesFor(t, ni) : new Span<Line>(ref single);
             lines[0] = single;
             if (wrap && ni > 1 && float.IsFinite(lineLimit))
             {
@@ -1944,12 +1947,21 @@ internal static class FlexLayout
         }
         finally
         {
-            t.FlexItemTop = itemTop;
-            if (rentedLines != null)
-            {
-                ArrayPool<Line>.Shared.Return(rentedLines);
-            }
+            (t.FlexItemTop, t.FlexLineTop) = (itemTop, lineTop);
         }
+    }
+
+    /// <summary>Room for <paramref name="count"/> lines, until the container being laid out is done.</summary>
+    static Span<Line> LinesFor(LayoutTree t, int count)
+    {
+        int top = t.FlexLineTop;
+        if (top + count > t.FlexLines.Length)
+        {
+            Array.Resize(ref t.FlexLines, Math.Max(top + count, Math.Max(16, t.FlexLines.Length * 2)));
+        }
+
+        t.FlexLineTop = top + count;
+        return t.FlexLines.AsSpan(top, count);
     }
 
     /// <summary>

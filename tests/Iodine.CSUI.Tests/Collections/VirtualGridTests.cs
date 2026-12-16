@@ -251,6 +251,61 @@ public class VirtualGridTests
         }
     });
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    [InlineData(31)]
+    public void A_grid_switched_between_two_looks_stays_where_its_reader_is_wherever_they_went_in_between(int down) => TestWindow.Run(() =>
+    {
+        var large = Signal(false);
+        VirtualList<int>? list = null;
+        int[] items = [.. Enumerable.Range(0, 1000)];
+        using var w = new TestWindow(() =>
+        {
+            var keys = new SelectableList<int>(new ListCollection<int, int>(() => items, static i => i, static i => "Card " + i));
+            list = VirtualList(() => items, 200, row =>
+            {
+                var card = Div().Bind(() => large.Value, static (n, big) => n.H(big ? 310 : 240));
+                keys.Row(card, row, static i => i);
+                return card;
+            });
+            keys.Layout = list;
+            return Div().Child(keys.Root(list.Node).H(700).W(600).Bind(() => large.Value, static (n, big) => n.GridCols(big ? 2 : 3).Gap(big ? 25 : 20)));
+        }, new Size(640, 720), 1);
+        list!.ScrollToIndex(60, ScrollAlign.Start);
+        w.Draw().Draw();
+        w.Window.Dispatch(new ScrollWheelEvent(new Point(50, 50), new Point(0, -90), Precise: true));
+        w.Draw();
+        Switch();
+        Switch();
+        list.IndexAtOffset(list.Node.ScrollOffset.Y).Should().Be(60);
+        list.Node.Focus();
+        for (int i = 0; i < down; i++)
+        {
+            w.Key(Key.Down);
+        }
+
+        w.Advance(TimeSpan.FromSeconds(1)).Draw();
+        Switch();
+        Switch();
+        var (index, offset) = (list.IndexAtOffset(list.Node.ScrollOffset.Y), list.Node.ScrollOffset.Y);
+        for (int i = 0; i < 10; i++)
+        {
+            Switch();
+            (list.IndexAtOffset(list.Node.ScrollOffset.Y) / 6).Should().Be(index / 6, $"after {i + 1} more switches");
+            if (i % 2 == 1)
+            {
+                list.Node.ScrollOffset.Y.Should().BeApproximately(offset, 0.5f, $"after {i + 1} more switches");
+            }
+        }
+
+        void Switch()
+        {
+            large.Value = !large.Peek();
+            w.Draw();
+        }
+    });
+
     [Fact]
     public void Cards_that_arrive_above_leave_what_shows_where_it_is_by_whole_lines() => TestWindow.Run(() =>
     {

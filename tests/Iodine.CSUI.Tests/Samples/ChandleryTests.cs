@@ -681,7 +681,7 @@ public sealed class ChandleryTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Steady("scrolling through photos that are kept", i => window.Dispatch(new ScrollWheelEvent(middle, new Point(0, i % 60 < 30 ? 40 : -40), Precise: true)));
         s.Showing()[0].Card.Node.Focus();
         Steady("the arrows", i => s.W.Key(i % 8 < 4 ? Key.Down : Key.Up));
-        Steady("the window crossing the width where the filters leave", i => s.W.Resize(new Size(700 + i % 2 * 12, 780)));
+        Steady("the window going wider and narrower", i => s.W.Resize(new Size(700 + i % 2 * 12, 780)));
         for (int i = 0; i < 4; i++)
         {
             s.App.Treatment.Value = Treatments.All[i % 2];

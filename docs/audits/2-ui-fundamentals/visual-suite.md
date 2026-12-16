@@ -95,11 +95,13 @@ Three things were missing:
 
 ## What Chandlery found
 
-Five thousand photos, of which only the cards in view exist, each used again for other wares. Cards never showed another ware's name or photo, and the arrows went where they point. Three more defects, each now fixed with a test of its own:
+Five thousand photos, of which only the cards in view exist, each used again for other wares. Cards never showed another ware's name or photo, and the arrows went where they point. Five more defects, each now fixed with a test of its own:
 
 | Pair | What went wrong |
 |---|---|
 | Virtual grid × pictures as wide as their cards | As the window narrowed, the line at the top went out of view, a line at a time, and didn't come back |
+| Virtual grid × a look with other columns × the arrows | Once the arrows had scrolled on, every switch of the look moved the grid a line or more further down |
+| Rows that wrap × a garbage collection | The next frame allocated 344 bytes, its buffer having gone back to a pool that lets go of them |
 | A `Resource` × rows used again | With nothing to fetch, it still allocated 504 bytes each time its source changed |
 | A photo made from pixels × its first draw | Its smaller versions were made on the UI thread, even when the photo had been made off it |
 

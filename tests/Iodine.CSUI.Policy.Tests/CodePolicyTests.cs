@@ -28,6 +28,28 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void Nothing_a_frame_runs_takes_buffers_from_the_shared_pool()
+    {
+        string[] outsideFrames = ["src/Iodine.CSUI.Core/AccessKit.cs", "src/Iodine.CSUI.Core/PlatformWindow.cs", "src/Iodine.CSUI/Collections/TextFilter.cs", "src/Iodine.CSUI/Text/RichHtml.cs", "src/Iodine.Headless.CSUI/OtpField.cs"];
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            string relative = Repository.Relative(path);
+            if (!relative.StartsWith("src/", StringComparison.Ordinal) || outsideFrames.Contains(relative, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var name in root.DescendantNodes().OfType<GenericNameSyntax>().Where(static n => n.Identifier.Text == "ArrayPool"))
+            {
+                violations.Add(Location(path, name.GetLocation()), "ArrayPool. It lets its buffers go at a garbage collection, so a later frame allocates: keep one with what uses it.");
+            }
+        }
+
+        violations.AssertNone("Frames allocate nothing, after a garbage collection too");
+    }
+
+    [Fact]
     public void Code_has_no_warning_suppressions()
     {
         var violations = new Violations();

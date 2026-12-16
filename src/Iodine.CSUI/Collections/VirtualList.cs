@@ -444,6 +444,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <summary>The size of the list across the way it runs, when its rows were last measured.</summary>
     float _across;
 
+    /// <summary>Whether the columns or the space between lines have changed since the rows were last measured.</summary>
+    bool _rearranged;
+
     /// <summary>Whether the last layout found every row as tall as the list had it.</summary>
     bool _settled = true;
 
@@ -997,7 +1000,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         var store = _node.Store;
         float y = Along(store.ScrollOf(_node.Id));
         bool follows = y > 0 && _count > 0;
-        var view = !follows ? default : _pinned is { } p && p.At == y ? new Place(p.Index, y - Offset(LineOf(p.Index))) : PlaceAt(y);
+        var view = !follows ? default : _pinned is { } p && p.At == y && Tops(p.Index, y) ? new Place(p.Index, y - Offset(LineOf(p.Index))) : PlaceAt(y);
         var glide = follows ? Gliding() : null;
         double extent = Extent, height = follows ? Height(LineOf(view.Index)) : 0;
         if (columns != _columns)
@@ -1006,13 +1009,24 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             store.MutableStyle(_top).GridColumn = store.MutableStyle(_bottom).GridColumn = store.MutableStyle(_gap).GridColumn = new GridPlacement(1, (short)columns);
         }
 
-        (_columns, _between, _stale) = (columns, between, true);
+        (_columns, _between, _stale, _rearranged) = (columns, between, true, true);
         if (follows)
         {
             store.Tree.GrowContent(_node.Id, _horizontal, (float)(Extent - extent));
             Return(Resized(view, height), glide);
             _pinned = (view.Index, Along(store.ScrollOf(_node.Id)));
         }
+    }
+
+    /// <summary>
+    /// Whether item <paramref name="index"/> is in the line that the view's top cuts through. One kept at the top isn't
+    /// any more once a key has scrolled on.
+    /// </summary>
+    bool Tops(int index, double y)
+    {
+        int line = LineOf(index);
+        double into = y - Offset(line);
+        return into > -0.5 && into < Height(line) + _between;
     }
 
     /// <summary>
@@ -1490,7 +1504,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         double cut = Height(LineOf(place.Index));
         ref readonly var box = ref store.Tree.Box(_node.Id);
         float across = _horizontal ? box.Height : box.Width;
-        bool resized = _across > 0 && across != _across && _markCount == 0;
+        bool resized = (_rearranged || (_across > 0 && across != _across)) && _markCount == 0;
+        _rearranged = false;
         _across = across;
         Place? glide = null;
         bool changed = false;
