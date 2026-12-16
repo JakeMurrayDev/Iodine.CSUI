@@ -110,6 +110,32 @@ public sealed class TideBoardTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         s.W.ShouldKeepNothing(i => s.App.Treatment.Value = Treatments.All[i % 2]);
     });
 
+    /// <summary>
+    /// Three days, in which each limit is crossed again and again, once every list has grown to what it holds. How far a
+    /// check warms up depends on the machine, so one over a short stretch meets a crossing in some runs only.
+    /// </summary>
+    [Fact]
+    public void Crossing_limits_makes_nothing() => TestWindow.Run(() =>
+    {
+        using var s = new Session(hours: 24);
+        s.Said.EnsureCapacity(1000);
+        Days(3);
+        s.Said.Clear();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Days(3);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        s.Said.Should().HaveCountGreaterThan(30);
+
+        void Days(int days)
+        {
+            for (int minute = 0; minute < days * Harbour.Day; minute++)
+            {
+                s.Harbour.Pass(1);
+                s.W.Window.Draw();
+            }
+        }
+    });
+
     /// <summary>Ten steps a second, in which every chart, number and trace changes.</summary>
     [Fact]
     public void Time_passing_allocates_nothing_and_leaves_the_letters_in_the_atlas() => TestWindow.Run(() =>

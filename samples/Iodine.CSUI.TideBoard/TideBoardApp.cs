@@ -76,17 +76,19 @@ public sealed class TideBoardApp
 
     /// <summary>
     /// Say a limit's name when it is crossed: at once if something has to be done, and when there is a pause otherwise.
-    /// What gets better is on the board and isn't worth an interruption.
+    /// What gets better is on the board and isn't worth an interruption. What it says is written once, as limits are
+    /// crossed for as long as the board hangs there.
     /// </summary>
     void Say(Gauge gauge)
     {
+        var said = gauge.Limits.ToDictionary(static limit => limit, limit => $"{gauge.Name}: {limit.Name}");
         var was = Untrack(() => gauge.Standing);
         Effect(() =>
         {
             var now = gauge.Standing;
             if (now > was)
             {
-                _window.Announce($"{gauge.Name}: {gauge.Over!.Name}", now == Standing.Act ? LiveRegion.Assertive : LiveRegion.Polite);
+                _window.Announce(said[gauge.Over!], now == Standing.Act ? LiveRegion.Assertive : LiveRegion.Polite);
             }
 
             was = now;
