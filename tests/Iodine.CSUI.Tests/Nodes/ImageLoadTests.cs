@@ -138,7 +138,7 @@ public sealed class ImageLoadTests : IDisposable
     }
 
     [Fact]
-    public void A_decoded_image_is_ready_to_place_and_the_same_as_one_made_from_its_pixels()
+    public void An_image_decoded_or_made_from_pixels_is_ready_to_place()
     {
         var decoded = ImageData.Load(File("photo.png", 1500));
         var made = ImageData.FromRgba(decoded.Width, decoded.Height, decoded.Pixels.ToArray(), premultiplied: true);
@@ -148,9 +148,12 @@ public sealed class ImageLoadTests : IDisposable
         long before = GC.GetAllocatedBytesForCurrentThread();
         var slot = pages.Place(decoded);
         long placed = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        var other = pages.Place(made);
+        long placedMade = GC.GetAllocatedBytesForCurrentThread() - before;
 
         placed.Should().BeLessThan(64 << 10, "its smaller versions were made as it was decoded");
-        var other = pages.Place(made);
+        placedMade.Should().BeLessThan(64 << 10, "its smaller versions were made with it");
         var a = Page(pages, slot).Uploads;
         var b = Page(pages, other).Uploads;
         a.Should().HaveCount(11).And.HaveSameCount(b);

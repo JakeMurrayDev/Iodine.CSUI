@@ -214,7 +214,7 @@ public sealed class ImageAnimation
                 {
                     foreach (var f in ImageResult.AnimatedGifFramesFromStream(stream, ColorComponents.RedGreenBlueAlpha))
                     {
-                        frames.Add(ImageData.FromRgba(f.Width, f.Height, f.Data, premultiplied: false));
+                        frames.Add(ImageData.WithoutLevels(f.Width, f.Height, f.Data, premultiplied: false));
                         delays.Add(f.DelayInMs);
                     }
                 }
