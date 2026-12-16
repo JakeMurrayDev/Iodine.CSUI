@@ -397,6 +397,34 @@ public sealed class TextPartsTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void A_sentence_says_a_parts_label_and_not_what_is_kept_from_assistive_technology()
+    {
+        Node name = default;
+        Show(() => Text("The harbour", Text(" ★★★★").Label(", four stars"), Text(" →").AccessibilityHidden(), Text(" (", Text("open").Label("open now"), ")")), w =>
+            w.GetByText("The harbour, four stars (open now)").Children.Should().BeEmpty());
+        Show(() => Text(Text("→").AccessibilityHidden()), w => w.QueryAll(Role.Label).Should().BeEmpty());
+        Show(() => Div().Children(name = Text("Notes ", Text("★").AccessibilityHidden()), Div().Size(10).Role(Role.Button).LabelledBy(name)), w => w.Get(Role.Button, "Notes"));
+    }
+
+    [Fact]
+    public void Text_set_around_a_sentence_reaches_its_parts()
+    {
+        Node box = default, parts = default, link = default;
+        Show(() => box = Div().Child(parts = Text("The ", link = Text("harbour wall"), " is closed.")), w =>
+        {
+            float was = link.Layout.Width, x = link.Layout.X;
+            box.TextSize(28);
+            w.Draw();
+            link.Layout.Width.Should().BeGreaterThan(was * 1.5f);
+            link.Layout.X.Should().BeGreaterThan(x * 1.5f);
+            parts.TextSize(14);
+            w.Draw();
+            link.Layout.Width.Should().Be(was);
+            link.Layout.X.Should().Be(x);
+        });
+    }
+
+    [Fact]
     public void Text_becomes_more_than_words_when_a_part_does()
     {
         Node part = default;

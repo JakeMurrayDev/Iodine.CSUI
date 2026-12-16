@@ -7,11 +7,11 @@ public readonly record struct TextPart
     readonly string? _text;
     readonly Node _node;
 
-    /// <summary>Initializes a new instance of the <see cref="TextPart"/> struct that looks like the text around it.</summary>
-    /// <param name="text">The text.</param>
+    /// <summary>Initializes a new instance of the <see cref="TextPart"/> record.</summary>
+    /// <param name="text">The text. It looks like the text around it.</param>
     public TextPart(string text) => _text = text ?? throw new ArgumentNullException(nameof(text));
 
-    /// <summary>Initializes a new instance of the <see cref="TextPart"/> struct from a text node.</summary>
+    /// <summary>Initializes a new instance of the <see cref="TextPart"/> record.</summary>
     /// <param name="node">The text node. It has no parent yet.</param>
     public TextPart(Node node) => _node = node;
 

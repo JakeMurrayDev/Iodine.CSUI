@@ -215,7 +215,7 @@ public readonly record struct BoxShadows
     readonly PackedShadow _0, _1, _2, _3;
     const int InsetShift = 4;
 
-    /// <summary>Initializes a new instance of the <see cref="BoxShadows"/> struct.</summary>
+    /// <summary>Initializes a new instance of the <see cref="BoxShadows"/> record.</summary>
     /// <param name="shadows">Up to <see cref="MaxCount"/> shadows, the one drawn on top first.</param>
     /// <exception cref="ArgumentException"><paramref name="shadows"/> holds more than <see cref="MaxCount"/> shadows.</exception>
     public BoxShadows(params ReadOnlySpan<BoxShadow> shadows)

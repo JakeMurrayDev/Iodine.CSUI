@@ -833,7 +833,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             {
                 int by = label.Id;
                 bool isValue = store.AccessOf(by)?.Role == Role.ComboBox;
-                var named = isValue ? "" : Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
+                var named = isValue ? "" : Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? Said(by) : TextWithin(by, everything: true));
                 if (named.Length == 0 && store.AccessOf(by)?.Label is { Length: > 0 } own)
                 {
                     named = own;
@@ -858,7 +858,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             if (store.AnyLabels && store.DescribedByOf(id) is { IsAlive: true } describer)
             {
                 int by = describer.Id;
-                var text = Name(r.Description, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
+                var text = Name(r.Description, (store.Ui[by].Flags & UiFlags.Text) != 0 ? Said(by) : TextWithin(by, everything: true));
                 if (text.Length > 0)
                 {
                     description = text;
@@ -879,7 +879,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         {
             if ((flags & UiFlags.Text) != 0)
             {
-                name = store.ReadInParts(id, role) ? "" : Name(r.Name, store.TextChars(id));
+                name = store.ReadInParts(id, role) ? "" : Name(r.Name, Said(id));
             }
             else if (SignalWindow.NamedByContent(role))
             {
@@ -971,7 +971,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         if ((flags & UiFlags.Text) != 0)
         {
-            return store.TextChars(id).IsWhiteSpace() ? Role.Generic : HasPartToReach(id) ? Role.Group : Role.Label;
+            return Said(id).IsWhiteSpace() ? Role.Generic : HasPartToReach(id) ? Role.Group : Role.Label;
         }
 
         if ((flags & UiFlags.Content) != 0)
@@ -1042,7 +1042,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 }
                 else if ((f & UiFlags.Text) != 0)
                 {
-                    Append(store.TextChars(c));
+                    Append(Said(c));
                 }
                 else if ((f & UiFlags.Editor) == 0)
                 {
@@ -1062,6 +1062,61 @@ internal sealed class AccessRecords(UiStore store, Node root)
             part.CopyTo(_name.AsSpan(length));
             length += part.Length;
         }
+    }
+
+    char[] _said = [];
+
+    /// <summary>What text says: its characters, but for parts that are not heard or that have a label of their own.</summary>
+    ReadOnlySpan<char> Said(int id)
+    {
+        if (store.InlineOf(id) == null || !SaysOtherwise(id))
+        {
+            return store.TextChars(id);
+        }
+
+        int length = 0;
+        Say(id);
+        return _said.AsSpan(0, length);
+
+        void Say(int n)
+        {
+            for (int c = store.Tree.FirstChild(n); c != 0; c = store.Tree.NextSibling(c))
+            {
+                var info = store.AccessOf(c);
+                if (store.Tree.StyleOf(c).Hidden || info is { Unheard: true })
+                {
+                    continue;
+                }
+
+                if (info?.Label == null && store.InlineOf(c) != null)
+                {
+                    Say(c);
+                    continue;
+                }
+
+                var words = info?.Label is { } label ? label : store.TextChars(c);
+                if (length + words.Length > _said.Length)
+                {
+                    Array.Resize(ref _said, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + words.Length)));
+                }
+
+                words.CopyTo(_said.AsSpan(length));
+                length += words.Length;
+            }
+        }
+    }
+
+    bool SaysOtherwise(int id)
+    {
+        for (int c = store.Tree.FirstChild(id); c != 0; c = store.Tree.NextSibling(c))
+        {
+            if (store.AccessOf(c) is { } info && (info.Unheard || info.Label != null) || SaysOtherwise(c))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary><paramref name="raw"/> as a name, whitespace collapsed and trimmed: <paramref name="was"/> if it is the same.</summary>

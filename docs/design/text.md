@@ -85,6 +85,9 @@ A change to a box's size, line height, letter spacing, family, weight, italics, 
 | paint the paragraph wrapped at 300 px (641 glyphs, @2x) | 8.64 | 0.013 µs/glyph | 0 B |
 | paint a COLR version 1 glyph at 32 px, first sight (9 kinds in turn) | 6.5–7.7 | | 0 B |
 | &nbsp;&nbsp;rasterize an outline glyph at 32 px, for comparison | 1.7–1.8 | | 0 B |
+| a bound part of a five-part sentence changes, frame included | 4.5–6.0 | | 0 B |
+| the pointer enters or leaves a link in that sentence, frame included | 2.2–2.8 | | 0 B |
+| build, draw and remove that sentence | 7.1–9.4 | | 4,184 B |
 
 Under the JIT, shaping the mixed-script line now measures 7–19 µs from run to run, mostly 7–9, against about 7 before. Plain text no longer runs through itemizing and the line breaker, so those methods are compiled with a different profile by the time the mixed line is timed. Shaped alone, or with tiered compilation off, the line takes the same time as before, and Native AOT does not tier.
 
