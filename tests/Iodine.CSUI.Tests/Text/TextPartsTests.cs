@@ -122,8 +122,8 @@ public sealed class TextPartsTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             first.Layout.X.Should().Be(5);
             second.Layout.X.Should().BeApproximately(5 + before.Layout.Width, 0.01f);
             second.WindowPosition.X.Should().BeApproximately(15 + before.Layout.Width, 0.01f);
-            second.Layout.Y.Should().BeGreaterThan(5).And.BeLessThan(12);
-            second.Layout.Height.Should().BeInRange(20, 28);
+            second.Layout.Height.Should().BeInRange(20, 30, "it is as tall as its font's letters reach, which can be more than a line");
+            (second.Layout.Y + second.Layout.Height / 2).Should().BeApproximately(5 + LineHeight(20) / 2, 1);
             parts.P(8);
             w.Draw();
             first.Layout.X.Should().Be(8);
