@@ -312,6 +312,31 @@ public class LayoutTests
             .Select(static b => FormattableString.Invariant($"{b.X:0.##},{b.Y:0.##},{b.Width:0.##},{b.Height:0.##}")).Should().Equal(expected, because: what);
     }
 
+    /// <summary>Where Chrome puts the same boxes with <c>flex: 1 1 0%</c>, but for the last two: it gives each as much as it holds.</summary>
+    [Fact]
+    public void A_box_as_long_as_its_content_counts_that_of_an_item_that_takes_a_share()
+    {
+        var share = new Style { FlexGrow = 1, FlexBasis = 0 };
+        var column = new Style { Direction = FlexDirection.Column, Width = 300 };
+        var row = new Style { Direction = FlexDirection.Row };
+        int Keeps(float w, float h) => Box(new Style { Width = w, Height = h, FlexShrink = 0 });
+
+        Hugs("the rest of a card", column, [Box(share, Keeps(20, 50)), Keeps(300, 60)], "0,0,300,110", "0,0,300,50", "0,50,300,60");
+        Hugs("the rest of a row", row, [Box(share, Keeps(80, 10)), Keeps(40, 10)], "0,0,120,10", "0,0,80,10", "80,0,40,10");
+        Hugs("a list in a popup of at most 100", column with { MaxHeight = 100 }, [Keeps(300, 30), Box(share with { OverflowY = Overflow.Scroll }, Keeps(20, 200))], "0,0,300,100", "0,0,300,30", "0,30,300,70");
+        Hugs("a card of at least 200", column with { MinHeight = 200 }, [Box(share, Keeps(20, 50)), Keeps(300, 60)], "0,0,300,200", "0,0,300,140", "0,140,300,60");
+        Hugs("two in a column", column, [Box(share, Keeps(20, 10)), Box(share, Keeps(20, 50))], "0,0,300,60", "0,0,300,30", "0,30,300,30");
+        Hugs("two in a row", row, [Box(share, Keeps(10, 10)), Box(share, Keeps(50, 10))], "0,0,60,10", "0,0,30,10", "30,0,30,10");
+
+        void Hugs(string what, Style around, int[] items, params string[] expected)
+        {
+            int box = Box(around, items);
+            Layout(Box(new Style { AlignItems = Align.Start }, box), 400, 400);
+            new[] { box }.Concat(items).Select(At)
+                .Select(static b => FormattableString.Invariant($"{b.X:0.##},{b.Y:0.##},{b.Width:0.##},{b.Height:0.##}")).Should().Equal(expected, because: what);
+        }
+    }
+
     [Fact]
     public void Wrapped_text_items_shrink_to_fit_a_line_before_breaking_it()
     {

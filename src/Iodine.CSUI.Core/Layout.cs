@@ -1191,7 +1191,8 @@ internal sealed class LayoutTree
 /// <para>
 /// Its simplifications are deliberate: the automatic minimum size is the content size for auto-sized items (0 otherwise,
 /// and 0 for an item with an aspect ratio), and growing and shrinking are resolved in a single pass without freezing
-/// items again.
+/// items again. A growing item with a basis of 0 takes a share of the room there is. A container as long as its content
+/// counts that item's content too, as a browser does, and then divides what that comes to.
 /// </para>
 /// </remarks>
 internal static class FlexLayout
@@ -1582,7 +1583,7 @@ internal static class FlexLayout
         try
         {
             float hypothetical = 0;
-            bool shares = false, hugs = float.IsNaN(innerMain);
+            bool shares = false, hugs = float.IsNaN(innerMain), parts = false;
             for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
             {
                 ref readonly var cs = ref t.StyleOf(c);
@@ -1616,7 +1617,8 @@ internal static class FlexLayout
                 float basisDef = cs.FlexBasis.Resolve(innerMain);
                 bool contentBased = false;
                 float basis;
-                if (!float.IsNaN(basisDef))
+                bool part = hugs && !wrap && basisDef == 0 && cs.FlexGrow > 0;
+                if (!float.IsNaN(basisDef) && !part)
                 {
                     basis = basisDef;
                 }
@@ -1630,7 +1632,7 @@ internal static class FlexLayout
                     float cAvailH = (row ? availCross : availMain) - (row ? marginCross : it.MarginMainStart + it.MarginMainEnd);
                     var (cw, ch) = Layout(t, c, row ? float.NaN : it.KnownCross, row ? it.KnownCross : float.NaN, cAvailW, cAvailH, false);
                     basis = row ? cw : ch;
-                    contentBased = true;
+                    contentBased = !part;
                 }
 
                 var minL = row ? cs.MinWidth : cs.MinHeight;
@@ -1639,6 +1641,7 @@ internal static class FlexLayout
                 var maxL = row ? cs.MaxWidth : cs.MaxHeight;
                 it.Max = ResolveOr(maxL, innerMain, float.PositiveInfinity);
                 shares |= maxL.Kind == LengthKind.Percent;
+                parts |= part;
                 it.Basis = basis;
                 it.Main = Clamp(basis, it.Min, it.Max);
                 it.Grow = cs.FlexGrow;
@@ -1696,6 +1699,12 @@ internal static class FlexLayout
                 if (shares && row)
                 {
                     hypothetical = LimitToShares(t, items[..ni], innerMain) + (ni > 1 ? mainGap * (ni - 1) : 0);
+                }
+
+                if (parts)
+                {
+                    StartShares(t, items[..ni]);
+                    hypothetical = HypotheticalMain(items, lines[0], mainGap);
                 }
             }
 
@@ -2000,6 +2009,20 @@ internal static class FlexLayout
         }
 
         return sum;
+    }
+
+    /// <summary>Starts the items that share their container's room from nothing, once their content has had its say in how long it is.</summary>
+    static void StartShares(LayoutTree t, Span<Item> items)
+    {
+        foreach (ref var it in items)
+        {
+            ref readonly var s = ref t.StyleOf(it.Node);
+            if (s.FlexGrow > 0 && s.FlexBasis.Resolve(float.NaN) == 0)
+            {
+                it.Basis = 0;
+                it.Main = Clamp(0, it.Min, it.Max);
+            }
+        }
     }
 
     /// <summary>A line's items at their hypothetical main sizes, with margins and gaps.</summary>

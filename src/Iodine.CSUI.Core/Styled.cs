@@ -76,6 +76,7 @@ public static class StyledExtensions
     public static T FlexBasis<T>(this T e, Length basis) where T : IStyled { e.StyleRef.FlexBasis = basis; return e; }
 
     /// <summary>Makes the element grow and shrink from a basis of zero, so it shares its container's main-axis space equally with siblings that do the same.</summary>
+    /// <remarks>A container as long as its content makes room for the element's content too, and then shares it out equally.</remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>

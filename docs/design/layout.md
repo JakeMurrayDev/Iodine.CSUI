@@ -11,6 +11,8 @@
 - **Columns and grids** take it as `Start`.
 - **What it costs.** Only a row that asks looks for baselines. A box in it that holds others is laid out once more to find its first line, moving nothing, and keeps no record of it.
 
+**Equal shares.** `.Flex1()` starts an item from nothing and gives it an equal share of what the fixed items leave. A box as long as its content has nothing to leave, so it counts what such an item holds too, as a browser does, and then shares that out.
+
 **Aspect ratio.** `.Aspect(w / h)`, `.AspectSquare()`, `.AspectVideo()` (16:9). The ratio is of the border box. When one side is known, from the style, a stretch or a grid cell, it gives the other, within its limits: a picture as wide as its column but at most 320 px is as tall as 320 px makes it. When neither is known, the box takes its content's width and its height follows. A flex item with a ratio may shrink below its content, so a row of square cards narrows rather than overflows.
 
 **Grids.** `.Grid()` with `.GridCols(…)` and `.GridRows(…)`, or the shorthands `.GridCols(3)` (three equal columns) and `.GridColsFill(160)` (as many columns at least 160 px wide as fit):
