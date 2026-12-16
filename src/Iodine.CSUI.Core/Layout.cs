@@ -1428,7 +1428,7 @@ internal static class FlexLayout
 
     /// <summary>
     /// A box's own border-box size from its constraints and style, NaN where it depends on content: a known
-    /// size wins, then the style's, then one worked out from the other through the aspect ratio.
+    /// size wins, then the style's, then one worked out from the other, within its limits, through the aspect ratio.
     /// </summary>
     internal static void OwnSize(in Style st, float kw, float kh, float aw, float ah, bool useRatio, out float w, out float h)
     {
@@ -1438,10 +1438,12 @@ internal static class FlexLayout
         {
             if (float.IsNaN(h) && !float.IsNaN(w))
             {
+                w = Clamp(w, ResolveOr(st.MinWidth, aw, 0), ResolveOr(st.MaxWidth, aw, float.PositiveInfinity));
                 h = w / st.AspectRatio;
             }
             else if (float.IsNaN(w) && !float.IsNaN(h))
             {
+                h = Clamp(h, ResolveOr(st.MinHeight, ah, 0), ResolveOr(st.MaxHeight, ah, float.PositiveInfinity));
                 w = h * st.AspectRatio;
             }
         }
@@ -1458,7 +1460,7 @@ internal static class FlexLayout
             var m = t.Measurer!.Measure(t, id, t.Nodes[id].Payload, float.IsNaN(w) ? aw - padW : w - padW);
             if (float.IsNaN(w))
             {
-                w = m.Width + padW;
+                w = Clamp(m.Width + padW, ResolveOr(st.MinWidth, aw, 0), ResolveOr(st.MaxWidth, aw, float.PositiveInfinity));
             }
 
             if (float.IsNaN(h))
@@ -1492,7 +1494,7 @@ internal static class FlexLayout
         else if (t.StyleOf(id).Display != Display.Grid)
         {
             t.FoundBaseline = float.NaN;
-            LayoutFlex(t, id, w, h, w, h, perform: false, useRatio: true, baseline: true);
+            LayoutFlex(t, id, w, h, float.NaN, float.NaN, perform: false, useRatio: true, baseline: true);
             found = t.FoundBaseline;
         }
 
@@ -1580,6 +1582,7 @@ internal static class FlexLayout
         try
         {
             float hypothetical = 0;
+            bool shares = false, hugs = float.IsNaN(innerMain);
             for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
             {
                 ref readonly var cs = ref t.StyleOf(c);
@@ -1633,7 +1636,9 @@ internal static class FlexLayout
                 var minL = row ? cs.MinWidth : cs.MinHeight;
                 bool visibleMain = (row ? cs.OverflowX : cs.OverflowY) == Overflow.Visible;
                 it.Min = minL.IsAuto ? (contentBased && visibleMain && cs.AspectRatio <= 0 ? basis : 0) : ResolveOr(minL, innerMain, 0);
-                it.Max = ResolveOr(row ? cs.MaxWidth : cs.MaxHeight, innerMain, float.PositiveInfinity);
+                var maxL = row ? cs.MaxWidth : cs.MaxHeight;
+                it.Max = ResolveOr(maxL, innerMain, float.PositiveInfinity);
+                shares |= maxL.Kind == LengthKind.Percent;
                 it.Basis = basis;
                 it.Main = Clamp(basis, it.Min, it.Max);
                 it.Grow = cs.FlexGrow;
@@ -1688,8 +1693,13 @@ internal static class FlexLayout
 
                 float min = row ? minW - pbW : minH - pbH, max = row ? maxW - pbW : maxH - pbH;
                 innerMain = Clamp(longest, MathF.Max(0, min), max);
+                if (shares && row)
+                {
+                    hypothetical = LimitToShares(t, items[..ni], innerMain) + (ni > 1 ? mainGap * (ni - 1) : 0);
+                }
             }
 
+            float share = hugs && !row ? float.NaN : innerMain;
             if (lineCount == 1)
             {
                 Flex(items, lines[0], innerMain - hypothetical, scrollMain);
@@ -1711,8 +1721,9 @@ internal static class FlexLayout
                     ref var it = ref items[i];
                     var c = it.Node;
                     float marginCross = it.MarginCrossStart + it.MarginCrossEnd;
-                    float cAvailW = row ? it.Main : availCross - marginCross;
-                    float cAvailH = row ? availCross - marginCross : it.Main;
+                    float cAvailCross = float.IsNaN(it.KnownCross) || float.IsNaN(innerCross) ? availCross - marginCross : innerCross;
+                    float cAvailW = row ? share : cAvailCross;
+                    float cAvailH = row ? cAvailCross : share;
                     bool final = perform && !it.DeferredStretch;
                     var (cw, ch) = Layout(t, c, row ? it.Main : it.KnownCross, row ? it.KnownCross : it.Main, cAvailW, cAvailH, final);
                     it.Cross = row ? ch : cw;
@@ -1821,7 +1832,7 @@ internal static class FlexLayout
 
                     var c = it.Node;
                     float cross = MathF.Max(0, line.Cross - it.MarginCrossStart - it.MarginCrossEnd);
-                    var (cw, ch) = Layout(t, c, row ? it.Main : cross, row ? cross : it.Main, row ? it.Main : cross, row ? cross : it.Main, perform);
+                    var (cw, ch) = Layout(t, c, row ? it.Main : cross, row ? cross : it.Main, row ? share : cross, row ? cross : share, perform);
                     it.Cross = row ? ch : cw;
                     if (perform)
                     {
@@ -1972,6 +1983,23 @@ internal static class FlexLayout
         }
 
         return (outW, outH);
+    }
+
+    /// <summary>
+    /// Holds the items of a row that is as wide as they are to the limits they have in percent of it, once it has a width.
+    /// Returns what they take then, their margins included.
+    /// </summary>
+    static float LimitToShares(LayoutTree t, Span<Item> items, float width)
+    {
+        float sum = 0;
+        foreach (ref var it in items)
+        {
+            it.Max = ResolveOr(t.StyleOf(it.Node).MaxWidth, width, float.PositiveInfinity);
+            it.Main = Clamp(MathF.Min(it.Main, it.Max), it.Min <= it.Max ? it.Min : 0, it.Max);
+            sum += it.Main + it.MarginMainStart + it.MarginMainEnd;
+        }
+
+        return sum;
     }
 
     /// <summary>A line's items at their hypothetical main sizes, with margins and gaps.</summary>

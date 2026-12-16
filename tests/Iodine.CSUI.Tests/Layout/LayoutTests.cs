@@ -255,6 +255,63 @@ public class LayoutTests
         At(col).Width.Should().Be(88);
     }
 
+    /// <summary>Where Chrome puts the same boxes. A share of the room is of the room there is, once, and a ratio is of a size within its limits.</summary>
+    [Fact]
+    public void Limits_in_percent_and_ratios_agree_with_a_browser()
+    {
+        var row = new Style { Direction = FlexDirection.Row, AlignItems = Align.Start };
+        var column = new Style { Direction = FlexDirection.Column };
+        var most = Length.Percent(0.8f);
+        var half = Length.Percent(0.5f);
+
+        Chrome("a short item keeps its width", row, [Text(2, new Style { MaxWidth = most })], "0,0,65,10");
+        Chrome("and stands at the end", row with { JustifyContent = Justify.End }, [Text(2, new Style { MaxWidth = most })], "235,0,65,10");
+        Chrome("a long one takes its share", row, [Text(8, new Style { MaxWidth = most })], "0,0,240,20");
+        Chrome("two with half each", row, [Text(3, new Style { MaxWidth = half }), Text(6, new Style { MaxWidth = half })], "0,0,100,10", "100,0,150,20");
+        Chrome("a box of them", row, [Box(new Style { MaxWidth = most, Direction = FlexDirection.Column }, Text(2), Text(1))], "0,0,65,20");
+
+        Hugs("a row as wide as its item, which takes half of that", row, [Text(3, new Style { MaxWidth = half })], "0,0,100,30", "0,0,50,30");
+        Hugs("and one beside it", row, [Text(4, new Style { MaxWidth = half }), Text(1)], "0,0,165,20", "0,0,82.5,20", "82.5,0,30,10");
+
+        int tall;
+        Chrome("half of a height that is set", column, [tall = Box(column with { Height = 40 }, Text(32, new Style { MaxHeight = half }))], "0,0,300,40");
+        At(_t.FirstChild(tall)).Should().Be(new Bounds(0, 0, 300, 20));
+        Chrome("across a row too", row with { AlignItems = Align.Stretch, Height = 100 }, [Box(new Style { Width = 30, MaxHeight = half })], "0,0,30,50");
+
+        foreach (bool grid in new[] { false, true })
+        {
+            var down = grid ? new Style { Display = Display.Grid, Columns = GridTracks.Of(GridTrack.Fr(1)), AlignContent = AlignContent.Start } : column;
+            foreach (bool leaf in new[] { false, true })
+            {
+                int One(Style s) => leaf ? Text(1, s) : Box(s);
+                string of = $"grid {grid}, leaf {leaf}";
+                Chrome($"a width of all, at most 200, and a ratio of 1: {of}", down, [One(new Style { Width = Length.Full, MaxWidth = 200, AspectRatio = 1 })], "0,0,200,200");
+                Chrome($"a stretched one at most 200, and a ratio of 2: {of}", down, [One(new Style { MaxWidth = 200, AspectRatio = 2 })], "0,0,200,100");
+                Chrome($"at least 100 wide: {of}", row, [One(new Style { Width = 50, MinWidth = 100, AspectRatio = 1 })], "0,0,100,100");
+                Chrome($"at most 100 tall: {of}", row, [One(new Style { Height = 200, MaxHeight = 100, AspectRatio = 2 })], "0,0,200,100");
+                Chrome($"words in a square: {of}", row, [leaf ? Text(4, new Style { MaxWidth = 65, AspectRatio = 1 }) : Box(new Style { MaxWidth = 65, AspectRatio = 1 }, Text(4))], "0,0,65,65");
+            }
+        }
+
+        void Chrome(string what, Style around, int[] items, params string[] expected)
+        {
+            around.Width = 300;
+            int root = Box(new Style { AlignItems = Align.Start }, Box(around, items));
+            Layout(root, 300, 400);
+            Landed(what, items, expected);
+        }
+
+        void Hugs(string what, Style around, int[] items, params string[] expected)
+        {
+            int box = Box(around, items);
+            Layout(Box(new Style { AlignItems = Align.Start }, box), 300, 400);
+            Landed(what, [box, .. items], expected);
+        }
+
+        void Landed(string what, int[] nodes, string[] expected) => nodes.Select(At)
+            .Select(static b => FormattableString.Invariant($"{b.X:0.##},{b.Y:0.##},{b.Width:0.##},{b.Height:0.##}")).Should().Equal(expected, because: what);
+    }
+
     [Fact]
     public void Wrapped_text_items_shrink_to_fit_a_line_before_breaking_it()
     {
