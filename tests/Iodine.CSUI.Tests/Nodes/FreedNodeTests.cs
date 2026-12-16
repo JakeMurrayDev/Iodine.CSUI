@@ -11,6 +11,23 @@ public sealed class FreedNodeTests
     static bool Hovered(Node node) => (node.States & NodeStates.Hover) != 0;
 
     [Fact]
+    public void A_node_says_what_it_is() => TestWindow.Run(() =>
+    {
+        Node words = default, named = default, longer = default, button = default, box = default, gone = default;
+        var shown = Signal(true);
+        using var w = new TestWindow(() => box = Div().Children(
+            words = Text("Copied."),
+            named = Text("12").Label("Twelve"),
+            longer = Text("We are a quarter of a mile south of the breakwater."),
+            button = Div().Role(Role.Button).Label("Send")).Show(() => shown.Value, () => gone = Div()), new Size(300, 300));
+        new[] { words, named, longer, button, box, default }.Select(static n => $"{n}").Should().Equal(
+            "text \"Copied.\"", "text \"Twelve\"", "text \"We are a quarter of a mile south of the…\"", "Button \"Send\"", "box", "no node");
+        shown.Value = false;
+        w.Draw();
+        $"{gone}".Should().Be("a freed node");
+    });
+
+    [Fact]
     public void Focus_watches_only_the_node_that_has_it_and_lets_go_when_that_node_is_freed() => TestWindow.Run(() =>
     {
         var items = Signal(Enumerable.Range(0, 20).ToArray());

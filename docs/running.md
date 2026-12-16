@@ -116,6 +116,20 @@ Charter books a boat with one long form in five sections, from public API alone.
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/CharterTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-charter-found).
 
+## Channel 16
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Channel16
+```
+
+Channel 16 is a chat between boats and a harbour, from public API alone. The other boats are made up, and write now and then.
+- **It opens at the latest message** and stays there as more come. Scroll up and it stays where you are reading, with a button that counts what has come since.
+- **Earlier messages and pictures** are fetched as you get near them, and go above what you are reading.
+- **Enter** sends and **Shift+Enter** starts a new line. Each channel keeps what you were writing.
+- **Two looks:** a handset, and a wheelhouse at night.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/Channel16Tests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-channel-16-found).
+
 ## Checks and benchmarks
 
 ```bash

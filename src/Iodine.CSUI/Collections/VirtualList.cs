@@ -385,6 +385,20 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <summary>A place in the content that stays with an item: so many pixels past where it starts.</summary>
     readonly record struct Place(int Index, double Into);
 
+    /// <summary>A node in a row, and how far past the row's start it is.</summary>
+    readonly record struct Mark(Node Node, float At);
+
+    /// <summary>
+    /// What shows first in the row at the top of the view, as it was before a layout. If some of it goes, the rest still
+    /// tells how far the row's content has moved.
+    /// </summary>
+    [System.Runtime.CompilerServices.InlineArray(Capacity)]
+    struct Marks
+    {
+        public const int Capacity = 4;
+        Mark _first;
+    }
+
     sealed class Rows : Segment;
 
     readonly Func<VirtualRow<T>, Node> _build;
@@ -421,6 +435,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     /// <summary>The item the view was sent to, and where the view was put for it, until what shows there has been measured.</summary>
     (int Index, ScrollAlign Align, float At)? _landing;
+
+    /// <summary>What shows first in a row that the view's top cuts through, and the row.</summary>
+    Marks _marks;
+    int _markCount;
+    Slot? _marked;
 
     /// <summary>Whether the last layout found every row as tall as the list had it.</summary>
     bool _settled = true;
@@ -536,6 +555,14 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         return default;
     }
+
+    /// <summary>Scrolls to the list's end, which one that stays at its end then keeps in view.</summary>
+    /// <param name="animate">Whether the view glides there.</param>
+    /// <remarks>
+    /// The end is that of the next frame, with whatever has been added to the items by then. <see cref="Count"/> still says
+    /// how many there were until the handler that added one has returned.
+    /// </remarks>
+    public void ScrollToEnd(bool animate = false) => ScrollToIndex(int.MaxValue, ScrollAlign.End, animate);
 
     /// <summary>Keeps the list at its end while the view is there, as a chat or a log does. It opens at its end too.</summary>
     /// <param name="stays">Whether the list does so.</param>
@@ -774,14 +801,92 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         double end = y + Viewport();
         for (int i = Math.Max(IndexAt(y), _first); i < _first + _active.Count && Offset(LineOf(i)) is var at && at < end; i++)
         {
-            if (_active[i - _first].Size > 0)
+            if (_active[i - _first] is { Size: > 0 } slot)
             {
-                return new Place(i, y - at);
+                return new Place(i, y - at + MovedWithin(slot));
             }
         }
 
         return PlaceAt(y);
     }
+
+    /// <summary>
+    /// Before a layout: note what shows first in the row that the view's top cuts through. A picture that comes above it in
+    /// that row then goes up out of view, rather than pushing down what is being read.
+    /// </summary>
+    void NoteMarks(double y)
+    {
+        (_marked, _markCount) = (null, 0);
+        int i = IndexAt(y);
+        if (y <= 0 || _columns > 1 || i < _first || i >= _first + _active.Count || _active[i - _first] is not { Size: > 0 } slot)
+        {
+            return;
+        }
+
+        _marked = slot;
+        Look(_node.Store.Tree, slot.Node.Id, 0, (float)(y - Offset(i)));
+
+        void Look(LayoutTree tree, int parent, float at, float top)
+        {
+            for (int c = tree.FirstChild(parent); c != 0 && _markCount < Marks.Capacity; c = tree.NextSibling(c))
+            {
+                ref readonly var st = ref tree.StyleOf(c);
+                if (st.Hidden || st.Position != Position.Relative)
+                {
+                    continue;
+                }
+
+                ref readonly var box = ref tree.Box(c);
+                float size = _horizontal ? box.Width : box.Height, start = at + (_horizontal ? Leading(tree, parent, c) : box.Y);
+                if (size <= 0 || start + size <= top)
+                {
+                    continue;
+                }
+
+                if (tree.FirstChild(c) != 0)
+                {
+                    Look(tree, c, start, top);
+                }
+                else if (start >= top)
+                {
+                    _marks[_markCount++] = new Mark(_node.Store.NodeOf(c), start);
+                }
+            }
+        }
+    }
+
+    /// <summary>How far what shows first in the row at the top of the view has moved within it since it was noted.</summary>
+    float MovedWithin(Slot slot)
+    {
+        if (slot != _marked)
+        {
+            return 0;
+        }
+
+        var tree = _node.Store.Tree;
+        for (int k = 0; k < _markCount; k++)
+        {
+            float at = 0;
+            int n = _marks[k].Node.IsAlive ? _marks[k].Node.Id : 0;
+            while (n != 0 && n != slot.Node.Id && !tree.StyleOf(n).Hidden)
+            {
+                int parent = tree.Parent(n);
+                at += _horizontal && parent != 0 ? Leading(tree, parent, n) : tree.Box(n).Y;
+                n = parent;
+            }
+
+            if (n == slot.Node.Id)
+            {
+                return at - _marks[k].At;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>How far a box in a row of a sideways list is from where the box around it starts.</summary>
+    float Leading(LayoutTree tree, int parent, int child) =>
+        tree.IsRightToLeft(_node.Id) ? tree.Box(parent).Width - tree.Box(child).X - tree.Box(child).Width : tree.Box(child).X;
 
     /// <summary>Where a scroll under way is going, as a place that stays with an item.</summary>
     Place? Gliding() => _node.Store.GlideTarget(_node.Id) is { } target ? PlaceAt(Along(target)) : null;
@@ -1117,6 +1222,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             y = max;
             ScrollAlong(store, (float)max);
         }
+        NoteMarks(y);
         var (from, to) = Needed(y, view);
         if (!_stale && Covers(from, to))
         {

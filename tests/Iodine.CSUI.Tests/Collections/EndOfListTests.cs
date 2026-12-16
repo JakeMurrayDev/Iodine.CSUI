@@ -171,6 +171,32 @@ public sealed class EndOfListTests
         }
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Going_to_the_end_goes_to_what_was_just_added(bool animate) => TestWindow.Run(() =>
+    {
+        using var log = new Log(300);
+        log.Offset = 200;
+        using (Reactive.BatchScope())
+        {
+            log.Lines.Value = [.. log.Lines.Peek(), log.Make(300), log.Make(301)];
+            log.List.ScrollToEnd(animate);
+        }
+
+        log.W.Draw();
+        if (animate)
+        {
+            log.W.Advance(TimeSpan.FromMilliseconds(60)).Draw();
+            log.After(302);
+            log.W.Advance(TimeSpan.FromSeconds(1)).Draw();
+        }
+
+        ShouldBeAtEnd(log, "it was sent there");
+        log.After(303);
+        ShouldBeAtEnd(log, "and stays there");
+    });
+
     [Fact]
     public void Earlier_lines_that_load_at_the_top_go_above_what_shows() => TestWindow.Run(() =>
     {
@@ -203,6 +229,53 @@ public sealed class EndOfListTests
         }
 
         log.Offset.Should().BeGreaterThan(400);
+    });
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void What_is_seen_first_stays_as_the_row_it_is_in_grows_above_it(bool sideways, bool rightToLeft) => TestWindow.Run(() =>
+    {
+        IReadOnlyList<int> items = [.. Enumerable.Range(0, 60)];
+        var picture = Signal(0f);
+        var more = Signal(0f);
+        var waits = Signal(true);
+        Dictionary<VirtualRow<int>, (Node Words, Node Row)> made = [];
+        VirtualList<int> list = null!;
+        Node Part(Func<float> size) => sideways ? Div().HFull().FlexNone().W(() => size()) : Div().FlexNone().H(() => size());
+        Node Content() => Div().SizeFull().Children((list = VirtualList(() => items, 100, row =>
+        {
+            var words = Part(() => 60);
+            var all = Div().Children(
+                Part(() => row.Item == 20 ? picture.Value : 0),
+                Part(() => 20).Hidden(() => row.Item != 20 || !waits.Value),
+                words,
+                Part(() => 40 + (row.Item == 20 ? more.Value : 0)));
+            made[row] = (words, all);
+            return sideways ? all.FlexRow().HFull() : all.FlexCol();
+        }, orientation: sideways ? Orientation.Horizontal : Orientation.Vertical)).Flex1());
+        using var w = new TestWindow(() => rightToLeft ? Provide(ReadingDirection, TextDirection.RightToLeft, Content) : Content(), new Size(300, 300));
+        float Words() => made.Single(static x => x.Key.Index == 20).Value.Words.WindowBounds().Box is var b ? sideways ? b.X : b.Y : 0;
+
+        w.Draw();
+        list.ScrollToIndex(20, ScrollAlign.Start);
+        w.Draw();
+        var view = list.Node;
+        Point By(float by) => !sideways ? new Point(0, by) : new Point(rightToLeft ? -by : by, 0);
+        view.ScrollOffset = view.ScrollOffset is var at ? new Point(at.X + By(10).X, at.Y + By(10).Y) : default;
+        w.Draw();
+        float before = Words();
+        (picture.Value, waits.Value) = (150, false);
+        w.Draw();
+        Words().Should().BeApproximately(before, 0.1f, "the picture came above the words, at the edge of the view");
+        more.Value = 90;
+        w.Draw();
+        Words().Should().BeApproximately(before, 0.1f, "what comes after them pushes down what follows");
+        picture.Value = 30;
+        w.Draw();
+        Words().Should().BeApproximately(before, 0.1f);
     });
 
     [Theory]

@@ -645,6 +645,26 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Id, Gen);
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// It says what the node is, for a debugger, a log or a failing test: its role and label, or its text, such as
+    /// <c>Button "Send"</c>, <c>text "Copied."</c> or <c>box</c>. Either is cut short after 40 characters.
+    /// </remarks>
+    public override string ToString()
+    {
+        if (!IsAlive)
+        {
+            return Id == 0 ? "no node" : "a freed node";
+        }
+
+        var store = Store;
+        var info = store.AccessOf(Id);
+        bool text = (store.Ui[Id].Flags & UiFlags.Text) != 0;
+        string what = info is { Role: not Role.Unknown } ? info.Role.ToString() : text ? "text" : "box";
+        string? words = info?.Label ?? (text ? store.GetText(this) : null);
+        return words is null ? what : $"{what} \"{(words.Length > 40 ? string.Concat(words.AsSpan(0, 39), "…") : words)}\"";
+    }
+
     /// <summary>Returns whether two handles name the same node.</summary>
     /// <param name="a">The first handle.</param>
     /// <param name="b">The second handle.</param>

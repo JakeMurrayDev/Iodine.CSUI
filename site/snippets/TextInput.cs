@@ -97,6 +97,24 @@ static class Fields
         #endregion
     }
 
+    static Node Grows(Signal<string> draft, Action send)
+    {
+        #region field-grows
+        return TextArea(draft, "Say something", rows: 1).H(Length.Auto).MaxH(160)
+            .PassKeys((in KeyDownEvent k, int _, int _, int _) => k is { Key: Key.Enter, Modifiers: Modifiers.None })
+            .OnKeyDown(k =>
+            {
+                if (k is not { Key: Key.Enter, Modifiers: Modifiers.None })
+                {
+                    return false;
+                }
+
+                send();
+                return true;
+            });
+        #endregion
+    }
+
     static Node InPlace()
     {
         #region field-changed

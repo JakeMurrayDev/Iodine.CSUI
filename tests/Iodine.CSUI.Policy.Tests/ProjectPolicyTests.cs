@@ -16,6 +16,7 @@ public sealed partial class ProjectPolicyTests
             .ToList();
         programs.Select(Repository.Relative).Should().Contain([
             "samples/Iodine.CSUI.Bridge/Program.cs",
+            "samples/Iodine.CSUI.Channel16/Program.cs",
             "samples/Iodine.CSUI.Charter/Program.cs",
             "samples/Iodine.CSUI.Playground/Program.cs",
             "samples/Iodine.CSUI.Tracker/Program.cs",

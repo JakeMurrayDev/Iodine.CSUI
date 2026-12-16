@@ -54,7 +54,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 
 | | What | Why here |
 |---|---|---|
-| **P2** | **Built:** picture comparison and a contrast rule in `Iodine.CSUI.Testing`. The text dump was there already, as `Snapshot()`. So is the [Bridge example](visual-suite.md#what-bridge-found), which found six more defects, and the [Charter example](visual-suite.md#what-charter-found), which found seven. Next, the other five examples | It would have caught three of the six P0s: 1, 2 and 3 |
+| **P2** | **Built:** picture comparison and a contrast rule in `Iodine.CSUI.Testing`. The text dump was there already, as `Snapshot()`. So is the [Bridge example](visual-suite.md#what-bridge-found), which found six more defects, the [Charter example](visual-suite.md#what-charter-found), which found seven, and the [Channel 16 example](visual-suite.md#what-channel-16-found), which found five. Next, the other four examples | It would have caught three of the six P0s: 1, 2 and 3 |
 | **P2** | **Built:** a layout rule that never settles is reported, and fails a `TestWindow` test. A signal or context read in a state style now works, so it needs no message | Three silent mistakes |
 | **P2** | **Built:** [the guide](../../../site/content/nodes.html) says which style wins, `When(NodeStates.None, …)` included | Already true, only unwritten |
 | **P2** | **Built:** letter spacing, underline and mixed runs in static text; side colours; several and inset shadows; a form's error summary and field groups. Open: OpenType features | Each is common and has a workaround |

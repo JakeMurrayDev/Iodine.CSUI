@@ -56,8 +56,10 @@ Iodine.CSUI.Theme.Get<T>() -> T!
 Iodine.CSUI.Theme.TryGet<T>(out T? tokens) -> bool
 Iodine.CSUI.Theme.With<T>(T! tokens) -> Iodine.CSUI.Theme!
 Iodine.CSUI.VirtualList<T>.Columns.get -> int
+Iodine.CSUI.VirtualList<T>.ScrollToEnd(bool animate = false) -> void
 Iodine.CSUI.VirtualList<T>.StayAtEnd(bool stays = true) -> Iodine.CSUI.VirtualList<T>!
 override Iodine.CSUI.FormError.GetHashCode() -> int
+override Iodine.CSUI.Node.ToString() -> string!
 override Iodine.CSUI.TextPart.GetHashCode() -> int
 static Iodine.CSUI.FormError.operator !=(Iodine.CSUI.FormError left, Iodine.CSUI.FormError right) -> bool
 static Iodine.CSUI.FormError.operator ==(Iodine.CSUI.FormError left, Iodine.CSUI.FormError right) -> bool
