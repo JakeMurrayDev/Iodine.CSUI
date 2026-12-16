@@ -82,6 +82,26 @@ public sealed class Canvas
     public void Stroke(VectorPath path, StrokeStyle stroke, Rgba color) =>
         Text.Paths.Paint(Scene, path, ToDevice, color, Mask, stroke: stroke);
 
+    /// <summary>Draws a line through points, with round corners and ends, such as a chart's.</summary>
+    /// <param name="points">The points, in logical px from the canvas's top-left. They are read before this returns.</param>
+    /// <param name="width">The line's width, in logical px.</param>
+    /// <param name="color">The line's color.</param>
+    /// <remarks>
+    /// Unlike <see cref="Stroke"/> it makes no path and keeps none: the GPU draws the line from its points. So use it
+    /// for a line that changes often, such as one that follows live data, where a path would be rasterized anew each time.
+    /// </remarks>
+    public void StrokeLine(ReadOnlySpan<Point> points, float width, Rgba color) => Scene.InsertLine(points, Origin, Scale, width, color, Mask);
+
+    /// <summary>Fills the area between a line through points and a level, such as the one under a chart's line.</summary>
+    /// <param name="points">
+    /// The points, in logical px from the canvas's top-left, in order from left to right or from right to left. They are
+    /// read before this returns.
+    /// </param>
+    /// <param name="level">How far below the canvas's top the level is, in logical px.</param>
+    /// <param name="color">The fill color. One that is see-through comes out even.</param>
+    /// <remarks>The GPU draws it from its points, as <see cref="StrokeLine"/> does a line. It may lie on both sides of the level.</remarks>
+    public void FillArea(ReadOnlySpan<Point> points, float level, Rgba color) => Scene.InsertArea(points, level, Origin, Scale, color, Mask);
+
     /// <summary>Fills a rectangle, with rounded corners and a border if given.</summary>
     /// <remarks>It draws the same quad a box draws.</remarks>
     /// <param name="rect">The rectangle, in logical px from the canvas's top-left.</param>

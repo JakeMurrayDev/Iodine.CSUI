@@ -155,6 +155,23 @@ static class Vectors
 
     public static Node UseMeter(Signal<float> level) => Meter(level);
 
+    static Node Live(Signal<int> read, float[] readings)
+    {
+        #region canvas-live
+        var points = new Point[readings.Length];      // kept, so that drawing makes nothing
+        return Canvas(() => read.Value, (c, _) =>
+        {
+            for (int i = 0; i < points.Length; i++)
+            {
+                points[i] = new Point(i * c.Size.Width / (points.Length - 1), c.Size.Height * (1 - readings[i]));
+            }
+
+            c.FillArea(points, level: c.Size.Height, Rgba.Hex(0x3D8BFD, 0.1f));
+            c.StrokeLine(points, width: 2, Rgba.Hex(0x3D8BFD));
+        }).W(320).H(120);
+        #endregion
+    }
+
     static void Paths()
     {
         #region paths

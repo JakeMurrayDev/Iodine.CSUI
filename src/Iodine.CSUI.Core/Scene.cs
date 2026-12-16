@@ -43,10 +43,33 @@ internal record struct QuadPrim
     /// <summary>Represents the colors of the border's sides from <see cref="Scene.AddSideColors"/>, or 0 to draw them all in <see cref="BorderColor"/>.</summary>
     public uint SideColors;
 
-    readonly uint _pad;
+    /// <summary>
+    /// Represents what the quad draws: a box, or one of a canvas's shapes, which <see cref="Scene.InsertLine"/> and
+    /// <see cref="Scene.InsertArea"/> describe with the fields a box has for its border and corners.
+    /// </summary>
+    public QuadShape Shape;
 
     /// <summary>Represents the bit of <see cref="Gradient"/> that fills the quad with <see cref="Background"/> and keeps the gradient for later.</summary>
     public const uint GradientCovered = 0x8000_0000;
+}
+
+/// <summary>Specifies what a <see cref="QuadPrim"/> draws inside its bounds. The values are the shader's.</summary>
+internal enum QuadShape : uint
+{
+    /// <summary>Specifies a rounded rectangle with its border.</summary>
+    Box,
+
+    /// <summary>
+    /// Specifies a piece of a line: its ends are the border widths, the points before and after it are the corner radii,
+    /// and half its width is the border color's red.
+    /// </summary>
+    LinePiece,
+
+    /// <summary>
+    /// Specifies the area between a piece of a line and a level: the piece's ends are the border widths, left one first,
+    /// and the corner radii are the level, then whether nothing is to its left, then to its right.
+    /// </summary>
+    AreaPiece,
 }
 
 /// <summary>
@@ -944,6 +967,137 @@ internal sealed class Scene
         _quads.Add(q, order);
         _quads.Items[index].Layer = (uint)_layer;
         return index;
+    }
+
+    /// <summary>Adds a line through points, with round joins and ends, a quad for each piece between two of them.</summary>
+    /// <param name="points">The points, in logical pixels.</param>
+    /// <param name="origin">Where the points are from, in logical pixels.</param>
+    /// <param name="scale">The device pixels in a logical one.</param>
+    /// <param name="width">The line's width, in logical pixels.</param>
+    /// <param name="color">The line's color.</param>
+    /// <param name="mask">The content mask, in device pixels.</param>
+    /// <remarks>
+    /// A pixel that two pieces meeting at a point both cover is drawn by the nearer one alone, so a see-through line is
+    /// no darker where it bends. The pieces take one draw order, as a line of glyphs does.
+    /// </remarks>
+    public void InsertLine(ReadOnlySpan<Point> points, Point origin, float scale, float width, Rgba color, in Bounds mask)
+    {
+        float wide = width * scale;
+        if (points.IsEmpty || !(wide > 0) || color.IsTransparent)
+        {
+            return;
+        }
+
+        if (wide < 1)
+        {
+            (color, wide) = (color.WithAlpha(color.A * wide), 1);
+        }
+
+        float reach = wide / 2 + 1;
+        var box = BoxOf(points).Offset(origin).Scale(scale);
+        box = new Bounds(box.X - reach, box.Y - reach, box.Width + 2 * reach, box.Height + 2 * reach);
+        if (!Visible(box, mask, out var clipped))
+        {
+            return;
+        }
+
+        uint order = _grid.Insert(clipped);
+        var quad = new QuadPrim { ContentMask = mask, Background = color, BorderColor = new Rgba(wide / 2, 0, 0, 0), Shape = QuadShape.LinePiece };
+        Point before = At(points, 0), from = before;
+        int next = After(points, 0, from);
+        var to = next < points.Length ? At(points, next) : from;
+        while (true)
+        {
+            next = After(points, next, to);
+            bool last = next >= points.Length;
+            var after = last ? to : At(points, next);
+            quad.Bounds = new Bounds(MathF.Min(from.X, to.X) - reach, MathF.Min(from.Y, to.Y) - reach, MathF.Abs(to.X - from.X) + 2 * reach, MathF.Abs(to.Y - from.Y) + 2 * reach);
+            quad.BorderWidths = new Edges(from.X, from.Y, to.X, to.Y);
+            quad.CornerRadii = new Corners(before.X, before.Y, after.X, after.Y);
+            AddAt(quad, order);
+            if (last)
+            {
+                return;
+            }
+
+            (before, from, to) = (from, to, after);
+        }
+
+        Point At(ReadOnlySpan<Point> all, int i) => new((all[i].X + origin.X) * scale, (all[i].Y + origin.Y) * scale);
+
+        int After(ReadOnlySpan<Point> all, int i, Point here)
+        {
+            while (++i < all.Length && At(all, i) == here)
+            {
+            }
+
+            return i;
+        }
+    }
+
+    /// <summary>Fills the area between a line through points and a level, a quad for each piece between two of them.</summary>
+    /// <param name="points">The points, each further along than the one before, in logical pixels.</param>
+    /// <param name="level">The level's distance from the top, in logical pixels.</param>
+    /// <param name="origin">Where the points and the level are from, in logical pixels.</param>
+    /// <param name="scale">The device pixels in a logical one.</param>
+    /// <param name="color">The area's color.</param>
+    /// <param name="mask">The content mask, in device pixels.</param>
+    public void InsertArea(ReadOnlySpan<Point> points, float level, Point origin, float scale, Rgba color, in Bounds mask)
+    {
+        if (points.Length < 2 || color.IsTransparent)
+        {
+            return;
+        }
+
+        float at = (level + origin.Y) * scale;
+        var box = BoxOf(points).Offset(origin).Scale(scale);
+        box = new Bounds(box.X - 1, MathF.Min(box.Y, at) - 1, box.Width + 2, MathF.Max(box.Bottom, at) - MathF.Min(box.Y, at) + 2);
+        if (!Visible(box, mask, out var clipped))
+        {
+            return;
+        }
+
+        uint order = _grid.Insert(clipped);
+        bool leftwards = points[^1].X < points[0].X;
+        var quad = new QuadPrim { ContentMask = mask, Background = color, Shape = QuadShape.AreaPiece };
+        for (int i = 1; i < points.Length; i++)
+        {
+            var (left, right) = leftwards ? (points[i], points[i - 1]) : (points[i - 1], points[i]);
+            if (!(right.X > left.X))
+            {
+                continue;
+            }
+
+            bool first = i == (leftwards ? points.Length - 1 : 1), last = i == (leftwards ? 1 : points.Length - 1);
+            left = new Point((left.X + origin.X) * scale, (left.Y + origin.Y) * scale);
+            right = new Point((right.X + origin.X) * scale, (right.Y + origin.Y) * scale);
+            float top = MathF.Min(at, MathF.Min(left.Y, right.Y)) - 1, bottom = MathF.Max(at, MathF.Max(left.Y, right.Y)) + 1;
+            quad.Bounds = new Bounds(left.X - 1, top, right.X - left.X + 2, bottom - top);
+            quad.BorderWidths = new Edges(left.X, left.Y, right.X, right.Y);
+            quad.CornerRadii = new Corners(at, first ? 1 : 0, last ? 1 : 0, 0);
+            AddAt(quad, order);
+        }
+    }
+
+    void AddAt(in QuadPrim quad, uint order)
+    {
+        if (Visible(quad.Bounds, quad.ContentMask, out _))
+        {
+            int index = _quads.Count;
+            _quads.Add(quad, order);
+            _quads.Items[index].Layer = (uint)_layer;
+        }
+    }
+
+    static Bounds BoxOf(ReadOnlySpan<Point> points)
+    {
+        var (left, top, right, bottom) = (points[0].X, points[0].Y, points[0].X, points[0].Y);
+        foreach (var p in points)
+        {
+            (left, top, right, bottom) = (MathF.Min(left, p.X), MathF.Min(top, p.Y), MathF.Max(right, p.X), MathF.Max(bottom, p.Y));
+        }
+
+        return new Bounds(left, top, right - left, bottom - top);
     }
 
     /// <summary>Adds a quad that may later move anywhere inside an area, such as a text field's caret.</summary>
