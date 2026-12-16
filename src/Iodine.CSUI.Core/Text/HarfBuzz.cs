@@ -27,6 +27,10 @@ internal static unsafe partial class HB
     [StructLayout(LayoutKind.Sequential)]
     public struct Variation { public uint Tag; public float Value; }
 
+    /// <summary>An OpenType feature turned on (1) or off (0) for a whole buffer.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Feature(uint tag, uint value) { public uint Tag = tag, Value = value, Start = 0, End = uint.MaxValue; }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct FontExtents { public int Ascender, Descender, LineGap, R1, R2, R3, R4, R5, R6, R7, R8, R9; }
 
@@ -81,7 +85,7 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_buffer_get_length")] public static partial uint BufferGetLength(IntPtr buffer);
     [LibraryImport(Lib, EntryPoint = "hb_buffer_get_glyph_infos")] public static partial GlyphInfo* BufferGetGlyphInfos(IntPtr buffer, out uint length);
     [LibraryImport(Lib, EntryPoint = "hb_buffer_get_glyph_positions")] public static partial GlyphPosition* BufferGetGlyphPositions(IntPtr buffer, out uint length);
-    [LibraryImport(Lib, EntryPoint = "hb_shape")] public static partial void Shape(IntPtr font, IntPtr buffer, void* features, uint featureCount);
+    [LibraryImport(Lib, EntryPoint = "hb_shape")] public static partial void Shape(IntPtr font, IntPtr buffer, Feature* features, uint featureCount);
     [LibraryImport(Lib, EntryPoint = "hb_language_from_string")] public static partial IntPtr LanguageFromString(byte* str, int length);
 
     [LibraryImport(Lib, EntryPoint = "hb_draw_funcs_create")] public static partial IntPtr DrawFuncsCreate();

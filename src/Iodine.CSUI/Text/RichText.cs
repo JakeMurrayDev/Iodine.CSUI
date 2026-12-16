@@ -64,16 +64,9 @@ internal readonly record struct FormatChange(
 /// two arrays (where each starts, and its format's number), so an edit rewrites a few numbers and makes no
 /// objects. Formats are numbered in a table the editor keeps: number 0 is its own text style. Neighbouring
 /// runs always differ; an empty text has none.
-/// <para>For the editor's current text style it also keeps, per format, the font and size it shapes in and
-/// what it needs from a line (above and below the baseline), and per line of the text, where the line sits.</para>
 /// </summary>
-internal sealed class RichText
+internal sealed class RichText : MixedText
 {
-    public int[] Starts = new int[4];
-    public int[] Formats = new int[4];
-    public int Count;
-    public int Length;
-
     /// <summary>The format the next typed text takes, set by a command with nothing selected; -1 to take it from the text at the caret.</summary>
     public int Typing = -1;
 
@@ -81,28 +74,18 @@ internal sealed class RichText
     int _tableCount = 1;
     readonly Dictionary<TextFormat, int> _numbers = new() { [default] = 0 };
 
-    TextFont[] _fonts = new TextFont[4];
-    float[] _sizes = new float[4];
-    float[] _above = new float[4], _below = new float[4];
-    RunPaint[] _paints = new RunPaint[4];
     int _resolved;
     TextSystem? _text;
     TextStyle _style;
     bool _hasStyle;
 
-    LineBox[] _boxes = new LineBox[4];
-    int _boxCount;
-    public bool BoxesStale = true;
-
     int[] _starts2 = new int[4], _formats2 = new int[4];
-    FontRun[] _fontRuns = new FontRun[4];
     public FormatSpan[] Before = new FormatSpan[4], After = new FormatSpan[4];
 
     public RichText(int length) => Reset(length);
 
     public int FormatCount => _tableCount;
     public TextFormat FormatOf(int number) => _table[number];
-    public float MaxSize { get; private set; }
 
     /// <summary>All the text in the editor's own format.</summary>
     public void Reset(int length)
@@ -126,7 +109,7 @@ internal sealed class RichText
         n = _tableCount++;
         if (n == _table.Length)
         {
-            Grow(n * 2);
+            Array.Resize(ref _table, n * 2);
         }
 
         _table[n] = format;
@@ -138,28 +121,6 @@ internal sealed class RichText
 
         return n;
     }
-
-    void Grow(int size)
-    {
-        Array.Resize(ref _table, size);
-        Array.Resize(ref _fonts, size);
-        Array.Resize(ref _sizes, size);
-        Array.Resize(ref _above, size);
-        Array.Resize(ref _below, size);
-        Array.Resize(ref _paints, size);
-    }
-
-    /// <summary>The run holding character <paramref name="index"/> (the last run for the text's end).</summary>
-    public int RunAt(int index)
-    {
-        int at = Starts.AsSpan(0, Count).BinarySearch(index);
-        return at >= 0 ? at : Math.Max(0, ~at - 1);
-    }
-
-    public int End(int run) => run + 1 < Count ? Starts[run + 1] : Length;
-
-    /// <summary>The format number of character <paramref name="index"/>; 0 in an empty text.</summary>
-    public int FormatAt(int index) => Count == 0 ? 0 : Formats[RunAt(index)];
 
     /// <summary>
     /// The format text typed over [<paramref name="start"/>, <paramref name="end"/>) takes: the one a command
@@ -321,14 +282,13 @@ internal sealed class RichText
         return (before, after);
     }
 
-    /// <summary>
-    /// Resolve every format against the editor's text style. Returns whether the style changed in a way that
-    /// shapes the text differently, so all of it must be shaped again.
-    /// </summary>
-    public bool Resolve(in TextStyle style, TextSystem text)
+    /// <inheritdoc />
+    /// <remarks>It resolves every format against the editor's text style.</remarks>
+    public override bool Resolve(in TextStyle style, TextSystem text)
     {
         bool reshape = !_hasStyle || _text != text || style.Family != _style.Family || style.Weight != _style.Weight
-            || style.Italic != _style.Italic || style.FontSize != _style.FontSize || style.LineHeight != _style.LineHeight;
+            || style.Italic != _style.Italic || style.FontSize != _style.FontSize || style.LineHeight != _style.LineHeight
+            || style.LetterSpacing != _style.LetterSpacing;
         if (!reshape && _resolved == _tableCount)
         {
             return false;
@@ -350,110 +310,29 @@ internal sealed class RichText
     {
         var f = _table[n];
         var weight = f.Has(FormatFlags.Bold) ? (FontWeight)Math.Max((int)_style.Weight, (int)FontWeight.Bold) : _style.Weight;
-        var font = new TextFont(f.Family ?? _style.Family, weight, _style.Italic || f.Has(FormatFlags.Italic));
-        float size = f.Size > 0 ? f.Size : _style.FontSize;
-        float box = MathF.Round(size * _style.LineHeight);
-        byte slot = _text!.Fonts.Resolve(font.Family, font.Weight, font.Italic, size);
-        float above = _text.Metrics(slot, size, 0, box).Ascent;
-        var d = _text.DecorationMetrics(slot, size);
-        _fonts[n] = font;
-        _sizes[n] = size;
-        _above[n] = above;
-        _below[n] = box - above;
-        _paints[n] = new RunPaint(size, default, f.Has(FormatFlags.Underline), f.Has(FormatFlags.Strikethrough),
-            d.UnderlineOffset, d.UnderlineThickness, d.StrikeOffset, d.StrikeThickness);
-        MaxSize = MathF.Max(MaxSize, size);
-        BoxesStale = true;
+        Put(n, _text!, _style with
+        {
+            Family = f.Family ?? _style.Family,
+            Weight = weight,
+            Italic = _style.Italic || f.Has(FormatFlags.Italic),
+            FontSize = f.Size > 0 ? f.Size : _style.FontSize,
+        });
         _resolved = Math.Max(_resolved, n + 1);
     }
 
-    /// <summary>The fonts and sizes to shape [<paramref name="from"/>, <paramref name="to"/>) in, with ends from <paramref name="from"/>.</summary>
-    public ReadOnlySpan<FontRun> FontRuns(int from, int to)
-    {
-        int n = 0;
-        if (Count == 0 || to <= from)
-        {
-            int f = Typing >= 0 ? Typing : 0;
-            _fontRuns[0] = new FontRun(to - from, _fonts[f], _sizes[f]);
-            return _fontRuns.AsSpan(0, 1);
-        }
-        for (int k = RunAt(from); k < Count && Starts[k] < to; k++)
-        {
-            int f = Formats[k], end = Math.Min(End(k), to) - from;
-            if (n > 0 && _fontRuns[n - 1].Font == _fonts[f] && _fontRuns[n - 1].Size == _sizes[f])
-            {
-                _fontRuns[n - 1] = _fontRuns[n - 1] with { End = end };
-                continue;
-            }
-            if (n == _fontRuns.Length)
-            {
-                Array.Resize(ref _fontRuns, n * 2);
-            }
+    /// <inheritdoc />
+    protected override int EmptyFormat(int index) => Typing >= 0 ? Typing : index > 0 ? FormatAt(index - 1) : 0;
 
-            _fontRuns[n++] = new FontRun(end, _fonts[f], _sizes[f]);
-        }
-        return _fontRuns.AsSpan(0, n);
-    }
-
-    /// <summary>Each format's paint, its colour (or <paramref name="color"/>, the editor's) filled in.</summary>
-    public ReadOnlySpan<RunPaint> Paints(Rgba color)
+    /// <inheritdoc />
+    public override ReadOnlySpan<RunPaint> Paints(in TextStyle style)
     {
         for (int n = 0; n < _resolved; n++)
         {
-            _paints[n] = _paints[n] with { Color = _table[n].Color ?? color };
+            Paint(n, _table[n].Color ?? style.Color, style.Underline || _table[n].Has(FormatFlags.Underline),
+                style.Strikethrough || _table[n].Has(FormatFlags.Strikethrough));
         }
 
-        return _paints.AsSpan(0, _resolved);
-    }
-
-    /// <summary>
-    /// Where each of <paramref name="lines"/> sits: as tall as its formats need above the baseline plus what
-    /// they need below it, one under the other. A line's closing line break counts only when it is all the
-    /// line holds (an empty paragraph keeps the height of its own format).
-    /// </summary>
-    public ReadOnlySpan<LineBox> Boxes(ReadOnlySpan<TextLine> lines, ReadOnlySpan<char> text)
-    {
-        if (!BoxesStale && _boxCount == lines.Length)
-        {
-            return _boxes.AsSpan(0, _boxCount);
-        }
-
-        if (_boxes.Length < lines.Length)
-        {
-            _boxes = new LineBox[Math.Max(lines.Length, _boxes.Length * 2)];
-        }
-
-        float top = 0;
-        for (int i = 0; i < lines.Length; i++)
-        {
-            int a = lines[i].TextStart, b = lines[i].TextEnd;
-            if (b - a > 1 && TextLayout.IsHardBreak(text[b - 1]))
-            {
-                b--;
-            }
-
-            float above = 0, below = 0;
-            if (b > a && Count > 0)
-            {
-                for (int k = RunAt(a); k < Count && Starts[k] < b; k++)
-                {
-                    int f = Formats[k];
-                    above = MathF.Max(above, _above[f]);
-                    below = MathF.Max(below, _below[f]);
-                }
-            }
-            else
-            {
-                int f = Typing >= 0 ? Typing : a > 0 ? FormatAt(a - 1) : 0;
-                above = _above[f];
-                below = _below[f];
-            }
-            _boxes[i] = new LineBox(top, above + below, above);
-            top += above + below;
-        }
-        _boxCount = lines.Length;
-        BoxesStale = false;
-        return _boxes.AsSpan(0, _boxCount);
+        return Painted(_resolved);
     }
 }
 

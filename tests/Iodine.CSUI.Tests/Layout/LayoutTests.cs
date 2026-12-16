@@ -104,7 +104,7 @@ public class LayoutTests
         measures.Should().Be(some);
         measures.Should().BeInRange(shallow, 20);
         System.Runtime.CompilerServices.Unsafe.SizeOf<LayoutTree.Record>().Should().Be(92);
-        System.Runtime.CompilerServices.Unsafe.SizeOf<Style>().Should().Be(412, "every node with state styles keeps a copy");
+        System.Runtime.CompilerServices.Unsafe.SizeOf<Style>().Should().Be(452, "every node with state styles keeps a copy");
     }
 
     [Fact]

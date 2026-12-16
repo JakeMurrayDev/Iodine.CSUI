@@ -18,13 +18,13 @@ A window builds its tree of nodes once. A binding reads one or more signals and 
 **Rendering**
 
 - Painting produces a `Scene`: flat lists of primitives in device pixels. There are six kinds:
-  - quads: rounded rectangles with per-side borders, rendered as an SDF in the fragment shader, filled with a colour or a gradient
-  - shadows: blurred rounded rectangles using Evan Wallace's closed-form Gaussian approximation
+  - quads: rounded rectangles with a border of its own width and colour on each side, rendered as an SDF in the fragment shader, filled with a colour or a gradient
+  - shadows: blurred rounded rectangles, outside a box or inside it, using Evan Wallace's closed-form Gaussian approximation
   - glyph sprites: coverage sampled from an R8 atlas and tinted with the text colour (rasterized paths draw this way too)
   - colour glyph sprites (emoji): premultiplied colour sampled from an RGBA atlas
   - images: premultiplied texels sampled, with mipmaps, from image pages
   - backdrops: what was drawn under a rounded rectangle, blurred and drawn back inside it (see [Drawing](drawing.md#drawing-layers-clips-images-paths-and-scrolling))
-- Three small tables sit beside the primitives: layers (a transform and an opacity), clips (rounded rectangles) and gradients. A primitive names its layer and, if a quad, its gradient. See [Drawing](drawing.md#drawing-layers-clips-images-paths-and-scrolling).
+- Four small tables sit beside the primitives: layers (a transform and an opacity), clips (rounded rectangles), gradients, and the colours of borders whose sides differ. A primitive names its layer and, if a quad, its gradient and its sides. See [Drawing](drawing.md#drawing-layers-clips-images-paths-and-scrolling).
 - Primitives of each kind are sorted by draw order. The sorted lists are cut into the longest runs that don't interleave with another kind.
 - Each run is one instanced draw of a 4-vertex strip. The vertex shader reads its instance from a storage buffer.
 - Each kind's buffer doubles to fit a frame, but never past the largest buffer the device binds; the device is asked for the adapter's own limits, not WebGPU's 128 MiB default. After 120 frames in a row that needed a quarter of it or less, it shrinks to twice what they need. A frame with more of one kind than the largest buffer holds is not drawn, and `GpuContext.Error` says so (see [Tools](tools.md)). Before this, one frame over 128 MiB doubled a buffer past what the device would bind, and since buffers never shrank the window stayed blank.

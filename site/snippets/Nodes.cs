@@ -69,10 +69,10 @@ static class Elements
         Div().Bg(Rgba.Hex(0x3B6FF5));                     // a colour
         Div().Bg(Rgba.Hsl(0.6f, 0.5f, 0.45f));            // hue, saturation, lightness
         Div().Border().BorderColor(Rgba.Hex(0xE3E5E8));   // 1 px on every side
-        Div().BorderB(2);                                 // one side
+        Div().BorderB(2).BorderBColor(Rgba.Hex(0x3B6FF5)); // one side, in a colour of its own
         Div().Rounded(6);                                 // every corner
         Div().RoundedFull();                              // a pill, or a circle when square
-        Div().ShadowSm();                                // ShadowMd, ShadowLg, or Shadow(new BoxShadow(…))
+        Div().ShadowSm();                                // ShadowMd, ShadowLg, or Shadow(…) with up to four
         Div().Cursor(CursorStyle.Pointer);
         #endregion
         return Div();

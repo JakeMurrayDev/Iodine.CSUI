@@ -151,7 +151,7 @@ public static class BookingProbes
             });
         });
 
-        Runner.Add("booking.field.error-summary", Outcome.Fails, "The form offers a summary or group part that names every error", () =>
+        Runner.Add("booking.field.error-summary", Outcome.Holds, "The form offers a summary or group part that names every error", () =>
         {
             var parts = typeof(Form).GetMethods().Concat(typeof(FormField).GetMethods()).Where(static m => m.ReturnType == typeof(Node)).Select(static m => m.DeclaringType!.Name + "." + m.Name).Distinct();
             return new(parts.Any(static p => p.Contains("Summary", StringComparison.Ordinal) || p.Contains("Group", StringComparison.Ordinal)), "parts: " + string.Join(", ", parts));

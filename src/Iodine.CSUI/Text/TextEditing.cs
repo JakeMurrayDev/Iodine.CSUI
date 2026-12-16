@@ -269,7 +269,7 @@ internal sealed partial class UiStore
         var border = (Ui[box].Flags & UiFlags.StateStyled) != 0 ? _states[box].Base.BorderColor : Tree.StyleOf(box).BorderColor;
         if (border == (focused ? was.FocusBorder : was.Border))
         {
-            SetBorderColor(node, focused ? next.FocusBorder : next.Border);
+            SetBorderColor(node, Declared.BorderColor, focused ? next.FocusBorder : next.Border);
         }
 
         if (placeholder != 0)
@@ -1321,7 +1321,7 @@ internal sealed partial class UiStore
             ed.History?.Close();
             ed.FollowCaret = true;
             var border = focused ? ed.Colors.FocusBorder : ed.Colors.Border;
-            SetBorderColor(NodeOf(id), border);
+            SetBorderColor(NodeOf(id), Declared.BorderColor, border);
             InvalidatePaint(id);
         }
         if ((ui.Flags & UiFlags.Selectable) != 0)

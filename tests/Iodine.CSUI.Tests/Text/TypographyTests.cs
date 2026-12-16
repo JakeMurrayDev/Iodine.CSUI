@@ -255,7 +255,7 @@ public class TypographyTests
         using var cache = new WordCache();
         Span<HB.GlyphInfo> infos = [new() { Codepoint = 36, Cluster = 0 }, new() { Codepoint = 0, Cluster = 1 }, new() { Codepoint = 0, Cluster = 2 }];
         Span<HB.GlyphPosition> positions = [new() { XAdvance = 600 }, new() { XAdvance = 0 }, new() { XAdvance = 500 }];
-        int entry = cache.Add("a\u0300\u4E00", 0, 0, false, infos, positions);
+        int entry = cache.Add("a\u0300\u4E00", 0, 0, WordForm.None, infos, positions);
         var glyphs = cache.GlyphsOf(entry);
         glyphs[0].Id.Should().Be(36);
         glyphs[1].Id.Should().Be(ushort.MaxValue);
@@ -480,11 +480,14 @@ public class TypographyTests
     /// two before shaping) must leave exactly the glyphs shaping the whole text gives, and the lines that
     /// breaking all of it gives.
     /// </summary>
-    [Fact]
-    public void An_edit_reshapes_its_paragraphs_to_what_shaping_the_whole_text_gives()
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.08f)]
+    [InlineData(-0.7f)]
+    public void An_edit_reshapes_its_paragraphs_to_what_shaping_the_whole_text_gives(float tracking)
     {
         Node text = default;
-        var w = SignalWindow.Mount(Host, () => Div().SizeFull().Child(text = UI.Text("")));
+        var w = SignalWindow.Mount(Host, () => Div().SizeFull().Child(text = UI.Text("").Tracking(tracking)));
         w.Draw();
         var store = Iodine.CSUI.UiStore.Current;
         string[] pieces = ["word ", "AV ", "office ", "مرحبا بالعالم ", "שלום ", "123 ", "4.5 ", "\n", "\r\n", "\r", "\u2029", "\u2028",
@@ -514,7 +517,8 @@ public class TypographyTests
             }
             var made = store.ShapedGlyphs(text, out float width, out byte level).ToArray();
             reshapes++;
-            var whole = Host.Text.Shaper.Shape(sb.ToString(), TextStyle.Default.Font, TextStyle.Default.FontSize);
+            var whole = Host.Text.Shaper.Shape(sb.ToString(), TextStyle.Default.Font, TextStyle.Default.FontSize,
+                spacing: tracking * TextStyle.Default.FontSize);
             var expected = Host.Text.Shaper.Glyphs.AsSpan(0, Host.Text.Shaper.GlyphCount).ToArray();
             string at = $"step {step}: \"{Escape(sb.ToString())}\"";
             (expected.Length == made.Length).Should().BeTrue($"{at}: {made.Length} glyphs, expected {expected.Length}");
@@ -545,7 +549,7 @@ public class TypographyTests
             }
         }
         (reshapes > 0).Should().BeTrue();
-        (rewrapped > 1000).Should().BeTrue($"{rewrapped}");
+        (rewrapped > (tracking < 0 ? 100 : 1000)).Should().BeTrue($"{rewrapped}");
         w.Dispose();
 
         static int Snap(System.Text.StringBuilder sb, int i) => i > 0 && i < sb.Length && char.IsLowSurrogate(sb[i]) ? i - 1 : i;

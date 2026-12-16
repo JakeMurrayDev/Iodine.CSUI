@@ -524,6 +524,7 @@ internal sealed partial class UiStore
         else
         {
             Tree.MarkDirty(id);
+            PartMayHaveChanged(id);
         }
 
         if (reshape)
@@ -730,7 +731,7 @@ internal sealed partial class UiStore
         t.Background = b.Background;
         t.BackgroundGradient = b.BackgroundGradient;
         t.HoverBackground = b.HoverBackground;
-        t.BorderColor = b.BorderColor;
+        t.SetBorderColors(in b);
         t.Outline = t.Outline with { Color = b.Outline.Color };
         if (Style.SameBytes(in t, in b))
         {
@@ -745,8 +746,10 @@ internal sealed partial class UiStore
 
         t.Outline = b.Outline;
         t.CornerRadii = b.CornerRadii;
-        t.Shadow = b.Shadow;
+        t.Shadows = b.Shadows;
         t.Cursor = b.Cursor;
+        t.Underline = b.Underline;
+        t.Strikethrough = b.Strikethrough;
         return Style.SameBytes(in t, in b) ? 2 : 3;
     }
 

@@ -33,12 +33,24 @@ public class DeclarationTests
 
     static Func<Node, object?> Effect(Func<NodeEffects, object?> read) => n => read(n.Store.EffectsRef(n.Id));
 
+    static object? SideColors(Node n) =>
+        (n.Style.BorderColor, n.Style.BorderTopColor, n.Style.BorderRightColor, n.Style.BorderBottomColor, n.Style.BorderLeftColor);
+
     static readonly Property[] All =
     [
         new("TextColor", static (n, on) => n.TextColor(() => Color(on())), static (n, on) => n.TextColor(Color(on)), static n => n.Store.TextColorOf(n.Id)),
         new("TextColor token", static (n, on) => n.TextColor(_ => Color(on())), static (n, on) => n.TextColor(Color(on)), static n => n.Store.TextColorOf(n.Id)),
         new("BorderColor", static (n, on) => n.BorderColor(() => Color(on())), static (n, on) => n.BorderColor(Color(on)), static n => n.Style.BorderColor),
         new("BorderColor token", static (n, on) => n.BorderColor(_ => Color(on())), static (n, on) => n.BorderColor(Color(on)), static n => n.Style.BorderColor),
+        new("BorderTColor", static (n, on) => n.BorderTColor(() => Color(on())), static (n, on) => n.BorderTColor(Color(on)), SideColors),
+        new("BorderRColor", static (n, on) => n.BorderRColor(() => Color(on())), static (n, on) => n.BorderRColor(Color(on)), SideColors),
+        new("BorderBColor", static (n, on) => n.BorderBColor(() => Color(on())), static (n, on) => n.BorderBColor(Color(on)), SideColors),
+        new("BorderLColor", static (n, on) => n.BorderLColor(() => Color(on())), static (n, on) => n.BorderLColor(Color(on)), SideColors),
+        new("BorderSColor", static (n, on) => n.BorderSColor(() => Color(on())), static (n, on) => n.BorderSColor(Color(on)), SideColors),
+        new("BorderEColor", static (n, on) => n.BorderEColor(() => Color(on())), static (n, on) => n.BorderEColor(Color(on)), SideColors),
+        new("BorderTColor token", static (n, on) => n.BorderTColor(_ => Color(on())), static (n, on) => n.BorderTColor(Color(on)), SideColors),
+        new("BorderSColor token", static (n, on) => n.BorderSColor(_ => Color(on())), static (n, on) => n.BorderSColor(Color(on)), SideColors),
+        new("BorderTColor, then BorderColor", static (n, on) => n.BorderTColor(() => Color(on())), static (n, on) => n.BorderColor(Color(on)), SideColors),
         new("Hidden", static (n, on) => n.Hidden(on), static (n, on) => n.Hidden(on), static n => n.Style.Hidden),
         new("Opacity", static (n, on) => n.Opacity(() => on() ? 0.5f : 0.25f), static (n, on) => n.Opacity(on ? 0.5f : 0.25f), Effect(static e => e.Opacity)),
         new("Transform", static (n, on) => n.Transform(() => CSUI.Transform.Scale(on() ? 2 : 3)), static (n, on) => n.Transform(CSUI.Transform.Scale(on ? 2 : 3)), Effect(static e => e.Transform)),

@@ -66,21 +66,11 @@ public readonly struct Gradient : IEquatable<Gradient>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="i"/> is negative, or not less than <see cref="Count"/>.</exception>
     public ColorStop this[int i] => (uint)i >= (uint)Count ? throw new ArgumentOutOfRangeException(nameof(i)) : i switch
     {
-        0 => new(Unpack(_c0), _p0),
-        1 => new(Unpack(_c1), _p1),
-        2 => new(Unpack(_c2), _p2),
-        _ => new(Unpack(_c3), _p3),
+        0 => new(Rgba.Unpack(_c0), _p0),
+        1 => new(Rgba.Unpack(_c1), _p1),
+        2 => new(Rgba.Unpack(_c2), _p2),
+        _ => new(Rgba.Unpack(_c3), _p3),
     };
-
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    static uint Pack(Rgba c) =>
-            Byte(c.R) | (uint)Byte(c.G) << 8 | (uint)Byte(c.B) << 16 | (uint)Byte(c.A) << 24;
-
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    static byte Byte(float v) => (byte)MathF.Round(Math.Clamp(float.IsNaN(v) ? 0 : v, 0, 1) * 255);
-
-    static Rgba Unpack(uint c) =>
-        new((c & 0xFF) / 255f, (c >> 8 & 0xFF) / 255f, (c >> 16 & 0xFF) / 255f, (c >> 24) / 255f);
 
     Gradient(GradientKind kind, float angle, Point center, ReadOnlySpan<ColorStop> stops)
     {
@@ -104,10 +94,10 @@ public readonly struct Gradient : IEquatable<Gradient>
         var last = stops[^1];
         var s2 = stops.Length > 2 ? stops[2] : last;
         var s3 = stops.Length > 3 ? stops[3] : last;
-        (_c0, _p0) = (Pack(stops[0].Color), stops[0].Position);
-        (_c1, _p1) = (Pack(stops[1].Color), stops[1].Position);
-        (_c2, _p2) = (Pack(s2.Color), s2.Position);
-        (_c3, _p3) = (Pack(s3.Color), s3.Position);
+        (_c0, _p0) = (stops[0].Color.Pack(), stops[0].Position);
+        (_c1, _p1) = (stops[1].Color.Pack(), stops[1].Position);
+        (_c2, _p2) = (s2.Color.Pack(), s2.Position);
+        (_c3, _p3) = (s3.Color.Pack(), s3.Position);
     }
 
     /// <summary>Creates a linear gradient at an angle through the given stops.</summary>
@@ -156,22 +146,31 @@ public readonly struct Gradient : IEquatable<Gradient>
     /// <param name="scene">The scene to add the gradient and its stops to.</param>
     /// <param name="box">The box the gradient fills, in device pixels.</param>
     /// <returns>The gradient's index in the scene, for <see cref="QuadPrim.Gradient"/>.</returns>
+    /// <remarks>It takes room for <see cref="MaxStops"/> stops, so <see cref="Change"/> can put any other gradient in its place.</remarks>
     internal uint AddTo(Scene scene, in Bounds box)
     {
-        uint index = scene.AddGradient(ToPrim(box), Count, out var stops);
-        stops[0] = new GradientStop(Unpack(_c0), _p0);
-        stops[1] = new GradientStop(Unpack(_c1), _p1);
-        if (Count > 2)
-        {
-            stops[2] = new GradientStop(Unpack(_c2), _p2);
-        }
+        Span<GradientStop> stops = stackalloc GradientStop[MaxStops];
+        WriteStops(stops);
+        return scene.AddGradient(ToPrim(box), stops);
+    }
 
-        if (Count > 3)
-        {
-            stops[3] = new GradientStop(Unpack(_c3), _p3);
-        }
+    /// <summary>Puts this gradient where <see cref="AddTo"/> added another for the same box, in a finished scene.</summary>
+    /// <param name="scene">The scene.</param>
+    /// <param name="index">The other gradient's index in the scene.</param>
+    /// <param name="box">The box, in device pixels.</param>
+    internal void Change(Scene scene, uint index, in Bounds box)
+    {
+        Span<GradientStop> stops = stackalloc GradientStop[MaxStops];
+        WriteStops(stops);
+        scene.ChangeGradient(index, ToPrim(box), stops);
+    }
 
-        return index;
+    void WriteStops(Span<GradientStop> stops)
+    {
+        stops[0] = new GradientStop(Rgba.Unpack(_c0), _p0);
+        stops[1] = new GradientStop(Rgba.Unpack(_c1), _p1);
+        stops[2] = new GradientStop(Rgba.Unpack(_c2), _p2);
+        stops[3] = new GradientStop(Rgba.Unpack(_c3), _p3);
     }
 
     GradientPrim ToPrim(in Bounds box)

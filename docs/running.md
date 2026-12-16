@@ -101,6 +101,21 @@ Bridge is a dense workspace from public API alone: a table of 10,000 ships to fi
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/BridgeTests.cs) are where features meet: each look, width, direction and setting with the others. What they check, and what they found, is in [the visual suite](audits/2-ui-fundamentals/visual-suite.md).
 
+## Charter
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Charter
+```
+
+Charter books a boat with one long form in five sections, from public API alone.
+- **Fields hang on others.** Harbour needs no second harbour, a crew needs berths, and an expedition needs a certificate, a life raft and a satellite phone.
+- **Book** with something missing lists what is left to put right. Each line goes to its field and opens its section.
+- **What you fill in is kept** as a draft in the user's local app data, under `Iodine Charter`, and is there the next time. `--data DIR` keeps it elsewhere.
+- **The office** is made up: it takes a moment to answer, and refuses the Kittiwake in August.
+- **Two looks:** day, and a red one that keeps eyes used to the dark.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/CharterTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-charter-found).
+
 ## Checks and benchmarks
 
 ```bash

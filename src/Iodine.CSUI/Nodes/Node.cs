@@ -26,7 +26,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 
     void IStyled.SetTracks(bool columns, ReadOnlySpan<GridTrack> tracks, bool fill) => Store.SetTracks(this, columns, tracks, fill);
 
-    /// <summary>The store the node lives in. A default handle has none, and using it throws as a freed one does.</summary>
+    /// <summary>The store the node lives in. A default handle has none, and using it throws.</summary>
     internal UiStore Store
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -35,7 +35,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
             var s = _store;
             if (s is null)
             {
-                UiStore.ThrowFreed();
+                UiStore.ThrowFreed(this);
             }
 
             return s;
@@ -495,6 +495,9 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </remarks>
     public Point WindowPosition => ToWindow(Point.Zero);
 
+    /// <summary>The middle of the node in the window, where it is drawn: of its first line, for part of some text, as the middle of its box may be between its lines.</summary>
+    internal Point MiddleInWindow => Store.MiddleOf(this);
+
     /// <summary>Converts a position in the window to one in the node.</summary>
     /// <param name="window">The position, in logical pixels from the window's top-left corner.</param>
     /// <returns>
@@ -553,7 +556,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </remarks>
     public void SetTextColor(Rgba c) => Store.SetTextColor(this, c);
 
-    /// <summary>Sets the colour of the node's border.</summary>
+    /// <summary>Sets the colour of the node's border, on every side.</summary>
     /// <param name="c">The border colour.</param>
     /// <remarks>Only the node's box is restyled; nothing is laid out again.</remarks>
     public void SetBorderColor(Rgba c) => Store.SetBorderColor(this, c);

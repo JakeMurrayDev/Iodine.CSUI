@@ -301,6 +301,7 @@ public sealed partial class SignalWindow : IDisposable
         _downPath.Clear();
         _hovered.Clear();
         _scrollRequests.Clear();
+        _waitingScrolls = 0;
         _inspected = default;
         _picking = _inspecting;
         try { Build(); }

@@ -508,7 +508,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static T BorderColor<T>(this T node, Func<Theme, Rgba> token) where T : IStyledNode
     {
-        node.Node.Declare(Declared.BorderColor, () => token(Themes.Current), static (n, c) => n.SetBorderColor(c));
+        node.Node.Declare(Declared.BorderColors, () => token(Themes.Current), static (n, c) => n.SetBorderColor(c));
         return node;
     }
 
@@ -550,8 +550,7 @@ public static partial class NodeExtensions
     /// <remarks>A theme switch, the app's or a provided one, works it out again.</remarks>
     public static StyleScope BorderColor(this StyleScope scope, Func<Theme, Rgba> token)
     {
-        scope.Value.BorderColor = token(scope.Theme);
-        return scope;
+        return StyledExtensions.BorderColor(scope, token(scope.Theme));
     }
 
     /// <summary>Sets, in a state style, an outline in a colour from the node's theme.</summary>

@@ -66,9 +66,10 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Use case | Rating | How | Evidence | Limit | Conf. | Layer | Pri. |
 |---|---|---|---|---|---|---|---|
 | Solid, linear gradient | Complete | `Bg` | `DrawingTests`, `ColorTests` | One background a box | Medium | drawing | – |
-| Layered backgrounds, several or inset shadows | Partial | Wrapper boxes | `style.shadows`, `.composed` | Outer shadows compose. An inset one needs a canvas | High | drawing | P2 |
+| Several or inset shadows | Complete | `Shadow(a, b)`, `Inset: true` | `style.shadows`, `BoxPaintTests` | Built since the audit: up to four a box | High | drawing | – |
+| Layered backgrounds | Partial | Wrapper boxes | `style.shadows.composed` | One background a box | High | drawing | P3 |
 | Independent side widths | Complete | `BorderT`… | API | | High | drawing | – |
-| Independent side colours, corner radii | Partial | Corners through `StyleRef`; colours not at all | `style.border-colors` | A coloured left edge needs an extra box | High | drawing | P2 |
+| Independent side colours, corner radii | Complete | `BorderBColor`…; corners through `StyleRef` | `style.border-colors`, `BoxPaintTests` | Colours built since the audit | High | drawing | – |
 | Outline, focus ring | Complete | `Outline`, `FocusRing` | `FocusRingTests` | | Medium | styling | – |
 | Rounded clips, opacity groups, transforms, backdrop blur | Complete | | `DrawingTests`, `BackdropTests` | A backdrop costs 0.07–0.09 ms of GPU time (limits) | Medium | drawing | – |
 | Masks, blend modes | Missing | | API | New GPU passes | High | renderer | P3 |
@@ -78,7 +79,8 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Colour profiles, wide gamut | Partial | Read on load | `ColorTests` | Output is sRGB (limits) | Medium | renderer | P4 |
 | SVG and paths | Partial | `Svg`, `Canvas` | `DrawingTests` | A subset (limits). `currentColor` tints | Medium | drawing | – |
 | Fonts from files or bytes, fallback, weights | Complete | `Fonts.Register` | `FontRegistryTests`, `TextTests` | Windows and Linux discovery untried (limits) | Medium | text | – |
-| Letter spacing, underline, OpenType features, mixed runs in static text | Missing | `RichTextArea` for underline and runs | `type.details` | A link in a sentence is three nodes that can't wrap together | High | text | P2 |
+| Letter spacing, underline, mixed runs and links in static text | Complete | `Tracking`, `Underline`, `Text("…", Text("…"))` | `type.details`, `TextPartsTests` | Built since the audit. Only text goes inside text | High | text | – |
+| OpenType features | Missing | | `type.features` | No tabular figures or small capitals | High | text | P3 |
 | Wrapping, truncation, line clamp, selection | Complete | `Truncate`, `LineClamp` | `TextTests` | | Medium | text | – |
 | Bidirectional text, mixed scripts | Complete | | `UnicodeConformanceTests`, `TextTests` | A long right-to-left word overflows (limits) | Medium | text | – |
 | Enlarged system text | Composable | `TextSize(() => 14 * Preferences.TextScale)` | `motion.reduced` | The signal is there since the audit; macOS has no such setting for every app, and Windows and Linux aren't read yet | High | platform | P3 |
@@ -101,7 +103,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Long press, pan with a threshold, cancellation | Complete | `OnPan`, `OnLongPress`, `MouseUpEvent.IsCanceled` | `gesture.long-press`, `DragTests` | [React Aria cancels a press on scroll](https://react-aria.adobe.com/usePress) | High | input | P1 |
 | Relations across ancestors, siblings, groups | Composable | A signal read by both | `booking.focus-within` | | High | app | – |
 | Forms, validation, first bad field | Complete | `Form`, `FormField` | `booking.invalid`, `FormTests` | | High | forms | – |
-| Error summary, field groups | Missing | | `booking.field.error-summary` | Limits | High | forms | P2 |
+| Error summary, field groups | Complete | `Form.ErrorSummary`, `FormGroup` | `booking.field.error-summary`, `ErrorSummaryTests`, `CharterTests` | Built since the audit | High | forms | – |
 | Input methods | Partial | | `booking.ime.*`, `TextEditingFuzzTests` | Issue 27 is fixed. No real input method tried (limits) | High | text | audit |
 | Names, roles, values, relations | Partial | | `people.alt.recycled`, `pad.keys` | A range holds one number | High | accessibility | P1 |
 | A real screen reader | Unverified | | limits | VoiceOver hasn't been run by hand; UI Automation and AT-SPI are untried | – | accessibility | audit |

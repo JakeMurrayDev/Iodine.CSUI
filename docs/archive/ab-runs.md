@@ -2,6 +2,24 @@
 
 ## Framework
 
+**Against main, for side colours, several shadows, letter spacing, lines under and through text, and text made of other text**: `bench run`, `text`, `services` and `drawing` were run five times a side under JIT with a copy of main as the control, in turn. `text`, `services` and `drawing` were then run six times more against main alone. The fastest run of each:
+
+| | Main | Its copy | This change | Main again | This change again |
+|---|---:|---:|---:|---:|---:|
+| the pointer moves to the next of 40 buttons with a hover style | 0.358 µs | 0.366 | 0.385 | 0.362 | 0.375 |
+| the pointer on each button for 4 frames, with a transition | 0.307 µs | 0.311 | 0.331 | 0.318 | 0.338 |
+| 100 cards fade together | 4.32 µs | 4.33 | 4.46 | 4.32 | 4.57 |
+| 20 boxes turn, their layers moved in place | 1.40 µs | 1.41 | 1.68 | 1.42 | 1.63 |
+| a bound part of a five-part sentence changes, frame included | | | | | 4.50 |
+| the pointer enters or leaves a link in that sentence, frame included | | | | | 2.18 |
+| build, draw and remove that sentence | | | | | 7.06 |
+
+- **What it costs** is 0.01 to 0.02 µs for a box restyled or turned in place. The runs overlap, but the fastest of each side agree in both sets. The style grew from 412 to 452 bytes and the path that restyles in place has a few more checks; which of them it is wasn't worked out.
+- **Allocation** is what main's is in every row of `run`, and nothing for the first two sentence rows; building one allocates 4,184 B. Mounting a node with a hover style allocates 40 B more (152,376 B against 150,776 for 40 buttons), since it keeps a copy of its style.
+- **The bench itself misled once.** Painting a paragraph read 13.3 µs at best against main's 9.6. The old bench on the new framework took what main does. The three sentence rows were in the method that times painting, and what they captured changed how the JIT compiled it. They have a method of their own now, and painting reads 9.97 against 9.70 at best.
+- GPU frames of avatars and icons read 9% slower at best, and main differs from its copy by as much. Typing in a formatted text area read 3% and 8% slower at best.
+- Other work held the machine at load averages of 4 to 59. AOT wasn't run.
+
 **Against main, for state styles that follow what they read** (they run in their node's place in the tree with their reads kept, boxes are told together, and Select's arrows read its own measure): the drag harness, with three rows added, was run eight times a side under JIT with a copy of main as the control, in turn. Every row allocates what main does. Medians of each run's fastest batch:
 
 | | Main | Its copy | This change |

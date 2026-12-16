@@ -33,7 +33,7 @@ internal static class Painter
     public static int PaintBox(Scene scene, in Style s, Rgba background, in Bounds logical, in Bounds maskDevice, float scale, bool hovered, bool reserve = false)
         => PaintBox(scene, in s, background, in logical, in maskDevice, scale, hovered, reserve, backdrop: 0);
 
-    /// <summary>Paints a box: its shadow, a backdrop blur, then its background and border as a quad.</summary>
+    /// <summary>Paints a box: the shadows under it, a backdrop blur, its background and border as a quad, then the shadows inside it.</summary>
     /// <param name="scene">The scene to add the primitives to.</param>
     /// <param name="s">The box's style.</param>
     /// <param name="background">The color the box is filled with.</param>
@@ -47,16 +47,9 @@ internal static class Painter
     public static int PaintBox(Scene scene, in Style s, Rgba background, in Bounds logical, in Bounds maskDevice, float scale, bool hovered, bool reserve, float backdrop)
     {
         var db = logical.Scale(scale);
-        if (s.Shadow is BoxShadow sh)
+        if (!s.Shadows.IsNone)
         {
-            scene.InsertShadow(new ShadowPrim
-            {
-                Bounds = db.Offset(sh.Offset * scale).Dilate(sh.Spread * scale),
-                ContentMask = maskDevice,
-                CornerRadii = s.CornerRadii.Scale(scale),
-                Color = sh.Color,
-                Blur = sh.Blur * scale,
-            });
+            PaintShadows(scene, in s, in logical, in maskDevice, scale, inset: false);
         }
 
         if (backdrop > 0)
@@ -67,20 +60,73 @@ internal static class Painter
                 Radius = backdrop * scale,
             });
         }
-        if (!reserve && !HasQuad(s, background, hovered))
+        int index = NoQuad;
+        if (reserve || HasQuad(s, background, hovered))
         {
-            return NoQuad;
+            var q = new QuadPrim { Bounds = db, ContentMask = maskDevice };
+            if (!s.BackgroundGradient.IsNone)
+            {
+                q.Gradient = s.BackgroundGradient.AddTo(scene, db);
+            }
+
+            if (s.BorderPaint(out _) == BorderPaint.Sides)
+            {
+                q.SideColors = scene.AddSideColors(SidesOf(s));
+            }
+
+            Fill(ref q, s, background, scale, hovered);
+            index = scene.InsertQuad(q);
+            if (index < 0)
+            {
+                index = ClippedQuad;
+            }
         }
 
-        var q = new QuadPrim { Bounds = db, ContentMask = maskDevice };
-        Fill(ref q, s, background, scale, hovered);
-        if (!s.BackgroundGradient.IsNone && !(hovered && s.HoverBackground.HasValue))
+        if (!s.Shadows.IsNone)
         {
-            q.Gradient = s.BackgroundGradient.AddTo(scene, db);
+            PaintShadows(scene, in s, in logical, in maskDevice, scale, inset: true);
         }
 
-        int index = scene.InsertQuad(q);
-        return index < 0 ? ClippedQuad : index;
+        return index;
+    }
+
+    /// <summary>Paints a box's shadows under it, or those inside it, the last first.</summary>
+    static void PaintShadows(Scene scene, in Style s, in Bounds logical, in Bounds maskDevice, float scale, bool inset)
+    {
+        for (int i = s.Shadows.Count - 1; i >= 0; i--)
+        {
+            var sh = s.Shadows[i];
+            if (sh.Inset != inset)
+            {
+                continue;
+            }
+
+            var p = new ShadowPrim { ContentMask = maskDevice, Color = sh.Color, Blur = sh.Blur * scale };
+            if (inset)
+            {
+                p.Bounds = Inner(s, logical).Scale(scale);
+                p.CornerRadii = InnerRadii(s).Scale(scale);
+                p.SetInset(sh.Offset * scale, sh.Spread * scale);
+            }
+            else
+            {
+                p.Bounds = logical.Scale(scale).Offset(sh.Offset * scale).Dilate(sh.Spread * scale);
+                p.CornerRadii = Grown(s.CornerRadii, sh.Spread).Scale(scale);
+            }
+
+            scene.InsertShadow(p);
+        }
+    }
+
+    static SideColors SidesOf(in Style s) =>
+        new(s.BorderTopColor ?? s.BorderColor, s.BorderRightColor ?? s.BorderColor, s.BorderBottomColor ?? s.BorderColor, s.BorderLeftColor ?? s.BorderColor);
+
+    /// <summary>The corners of a shape <paramref name="by"/> larger on every side: round ones grow with it, square ones stay square.</summary>
+    static Corners Grown(Corners r, float by)
+    {
+        return new Corners(One(r.TopLeft, by), One(r.TopRight, by), One(r.BottomRight, by), One(r.BottomLeft, by));
+
+        static float One(float r, float by) => r > 0 ? MathF.Max(0, r + by) : 0;
     }
 
     /// <summary>Paints an outline around a box, as a quad that draws only its border.</summary>
@@ -113,11 +159,10 @@ internal static class Painter
     public static void FillOutline(ref QuadPrim q, in Outline o, Corners radii, float scale)
     {
         float grow = o.Offset + o.Width;
-        static float Round(float r, float grow) => r > 0 ? MathF.Max(0, r + grow) : 0;
         q.Background = default;
         q.BorderColor = o.Color;
         q.BorderWidths = Edges.All(o.Width * scale);
-        q.CornerRadii = new Corners(Round(radii.TopLeft, grow), Round(radii.TopRight, grow), Round(radii.BottomRight, grow), Round(radii.BottomLeft, grow)).Scale(scale);
+        q.CornerRadii = Grown(radii, grow).Scale(scale);
     }
 
     /// <summary>Determines whether a box with a style and background draws a quad at all.</summary>
@@ -128,22 +173,68 @@ internal static class Painter
     public static bool HasQuad(in Style s, Rgba background, bool hovered)
     {
         var bg = hovered && s.HoverBackground is Rgba hb ? hb : background;
-        return !bg.IsTransparent || !s.BackgroundGradient.IsNone || (!s.BorderWidths.IsZero && !s.BorderColor.IsTransparent);
+        return !bg.IsTransparent || !s.BackgroundGradient.IsNone || s.BorderPaint(out _) != BorderPaint.None;
     }
 
-    /// <summary>Sets a painted quad's colors, border and corners again, keeping its bounds, mask, layer and gradient.</summary>
-    /// <param name="q">The quad to fill.</param>
+    /// <summary>Changes a painted quad in a finished scene to what its box draws now: its colors, gradient, border and corners.</summary>
+    /// <param name="scene">The finished scene the quad is in.</param>
+    /// <param name="q">The quad, to give to <see cref="Scene.RestyleQuad"/> after.</param>
     /// <param name="s">The box's style.</param>
     /// <param name="background">The box's background.</param>
     /// <param name="scale">The number of device pixels per logical pixel.</param>
     /// <param name="hovered"><see langword="true"/> if the box is hovered, so its style's hover background, if any, replaces <paramref name="background"/>.</param>
-    /// <remarks>A gradient that changes, or a hover over one, needs a repaint.</remarks>
+    /// <returns>
+    /// <see langword="false"/> if the box needs a repaint instead: it was painted with no gradient, or with a border of one
+    /// color, and now has a gradient, or a color a side, which the scene has no room for.
+    /// </returns>
+    public static bool TryRestyle(Scene scene, ref QuadPrim q, in Style s, Rgba background, float scale, bool hovered)
+    {
+        if (!s.BackgroundGradient.IsNone)
+        {
+            if (q.Gradient == 0)
+            {
+                return false;
+            }
+
+            s.BackgroundGradient.Change(scene, q.Gradient & ~QuadPrim.GradientCovered, q.Bounds);
+        }
+
+        if (s.BorderPaint(out _) == BorderPaint.Sides)
+        {
+            if (q.SideColors == 0)
+            {
+                return false;
+            }
+
+            scene.ChangeSideColors(q.SideColors, SidesOf(s));
+        }
+        else if (q.SideColors != 0)
+        {
+            s.BorderPaint(out var one);
+            scene.ChangeSideColors(q.SideColors, new(one, one, one, one));
+        }
+
+        Fill(ref q, s, background, scale, hovered);
+        return true;
+    }
+
+    /// <summary>Sets a painted quad's colors, border and corners again, keeping its bounds, mask, layer, gradient and side colors.</summary>
+    /// <param name="q">The quad to fill.</param>
+    /// <param name="s">The box's style, with the gradient and side colors it was painted with.</param>
+    /// <param name="background">The box's background.</param>
+    /// <param name="scale">The number of device pixels per logical pixel.</param>
+    /// <param name="hovered"><see langword="true"/> if the box is hovered, so its style's hover background, if any, replaces <paramref name="background"/> and the gradient.</param>
     public static void Fill(ref QuadPrim q, in Style s, Rgba background, float scale, bool hovered)
     {
-        bool border = !s.BorderWidths.IsZero && !s.BorderColor.IsTransparent;
-        q.Background = hovered && s.HoverBackground is Rgba hb ? hb : background;
-        q.BorderColor = s.BorderColor;
-        q.BorderWidths = border ? s.BorderWidths.Scale(scale) : default;
+        bool covered = hovered && s.HoverBackground.HasValue;
+        q.Background = covered ? s.HoverBackground!.Value : background;
+        if (q.Gradient != 0)
+        {
+            q.Gradient = covered || s.BackgroundGradient.IsNone ? q.Gradient | QuadPrim.GradientCovered : q.Gradient & ~QuadPrim.GradientCovered;
+        }
+
+        q.BorderWidths = s.BorderPaint(out var border) != BorderPaint.None ? s.BorderWidths.Scale(scale) : default;
+        q.BorderColor = border;
         q.CornerRadii = s.CornerRadii.Scale(scale);
     }
 

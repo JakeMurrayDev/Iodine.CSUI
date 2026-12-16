@@ -37,6 +37,20 @@ public sealed class FreedNodeTests
     });
 
     [Fact]
+    public void A_default_node_says_it_was_never_made_and_a_freed_one_that_it_is_gone() => TestWindow.Run(() =>
+    {
+        Node made = default;
+        using (var w = new TestWindow(() => Div().Child(made = Div())))
+        {
+            Node none = default;
+            FluentActions.Invoking(() => none.P(1)).Should().ThrowExactly<InvalidOperationException>().WithMessage("*never made*");
+            FluentActions.Invoking(() => Div().Children(Div(), none)).Should().ThrowExactly<InvalidOperationException>().WithMessage("*leave an optional child out*");
+        }
+
+        FluentActions.Invoking(() => made.P(1)).Should().ThrowExactly<ObjectDisposedException>();
+    });
+
+    [Fact]
     public void A_modal_layer_freed_while_on_is_taken_off_and_the_pointer_reaches_the_rest() => TestWindow.Run(() =>
     {
         var shown = Signal(true);

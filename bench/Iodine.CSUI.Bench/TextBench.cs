@@ -260,6 +260,8 @@ static class TextBench
         Add($"keystroke mid-way along a {longLine.Length}-character field, frame included", Micro.Time(FieldKeystroke, 2000), 0, "");
         fieldWindow.Dispose();
 
+        Sentences(host, Add);
+
         var (words, hits, misses) = shaper.CacheStats;
         var md = new System.Text.StringBuilder();
         md.AppendLine($"Text · {Path.GetFileName(text.PrimaryFontPath)} · .NET {Environment.Version} · word cache after the run: {words:N0} words, {hits:N0} hits, {misses:N0} misses");
@@ -279,5 +281,32 @@ static class TextBench
 
         void Add(string name, (double Us, long Bytes) t, int units, string unit) =>
             rows.Add((name, t.Us, units > 0 ? t.Us / units : 0, unit, t.Bytes));
+    }
+
+    /// <summary>The rows for text made of other text.</summary>
+    /// <remarks>They have a method of their own so that what they capture doesn't change how the other rows are compiled, and so timed.</remarks>
+    static void Sentences(Micro.CpuHost host, Action<string, (double Us, long Bytes), int, string> Add)
+    {
+        string[] boats = ["2 boats", "12 boats", "a few boats", "no boats"];
+        var moored = new Signal<int>(0);
+        Node link = default;
+        bool inside = false;
+        Node Sentence() => Iodine.CSUI.UI.Text(
+            "The harbour has ", Iodine.CSUI.UI.Text(() => boats[moored.Value]).Bold(), " moored. Read ",
+            link = Iodine.CSUI.UI.Text("the harbour master's notes").TextColor(new Rgba(0.2f, 0.4f, 1, 1)).OnClick(static _ => { }).Hover(static s => s.Underline()),
+            " before you go out.").W(220);
+        using (var sentences = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().P(20).ItemsStart().Child(Sentence())))
+        {
+            sentences.Draw();
+            Add("a bound part of a five-part sentence changes, frame included", Micro.Time(() => { moored.Value = (moored.Value + 1) & 3; sentences.Draw(); }, 2000), 0, "");
+            var over = link.MiddleInWindow;
+            Add("the pointer enters or leaves a link in the sentence, frame included", Micro.Time(() => { sentences.Dispatch(new MouseMoveEvent((inside = !inside) ? over : new Point(900, 600))); sentences.Draw(); }, 2000), 0, "");
+        }
+
+        var shown = new Signal<bool>(false);
+        using (var mounts = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Show(() => shown.Value, Sentence)))
+        {
+            Add("build, draw and remove the five-part sentence", Micro.Time(() => { shown.Value = true; mounts.Draw(); shown.Value = false; mounts.Draw(); }, 1000), 0, "");
+        }
     }
 }

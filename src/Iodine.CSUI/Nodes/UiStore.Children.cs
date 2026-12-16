@@ -12,6 +12,13 @@ internal sealed partial class UiStore
             throw new InvalidOperationException("Iodine: This node already has a parent.");
         }
 
+        if ((Ui[p].Flags & UiFlags.Text) != 0)
+        {
+            JoinText(c);
+            MakeInline(p).Stale = true;
+            PartChanged(p);
+        }
+
         Tree.ShareStyle(c);
         if ((Ui[p].Flags & UiFlags.Plan) != 0)
         {
@@ -26,6 +33,11 @@ internal sealed partial class UiStore
     internal void AddSegment(Node parent, Segment segment)
     {
         int p = Check(parent);
+        if ((Ui[p].Flags & UiFlags.Text) != 0)
+        {
+            MakeInline(p);
+        }
+
         if ((Ui[p].Flags & UiFlags.Plan) == 0)
         {
             var plan = new ChildPlan();
@@ -70,6 +82,17 @@ internal sealed partial class UiStore
                 Tree.AppendChild(parent, nodes[i].Id);
             }
         }
+
+        ChildrenRelinked(parent);
+    }
+
+    void ChildrenRelinked(int parent)
+    {
+        if ((Ui[parent].Flags & UiFlags.Text) != 0)
+        {
+            PartsRelinked(parent);
+        }
+
         Tree.MarkDirty(parent);
     }
 
@@ -91,7 +114,8 @@ internal sealed partial class UiStore
                 Link(parent, nodes[i].Id);
             }
         }
-        Tree.MarkDirty(parent);
+
+        ChildrenRelinked(parent);
 
         void Link(int parent, int child)
         {

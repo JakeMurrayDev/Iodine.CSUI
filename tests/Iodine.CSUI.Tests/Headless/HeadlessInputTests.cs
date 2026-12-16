@@ -510,6 +510,18 @@ public class HeadlessInputTests
         text.Text.Should().Be("20 – 80,5");
     });
 
+    [Fact]
+    public void Steppers_keep_the_names_an_app_gives_them() => TestWindow.Run(() =>
+    {
+        var number = new NumberField(Signal<double?>(3));
+        using var w = new TestWindow(() => Div().Children(
+            number.Root(Div()).Children(
+                number.Decrement(Div().Label("One day less").Child(Text("−"))),
+                number.Input(TextField()),
+                number.Increment(Div().Child(Text("+"))))));
+        w.QueryAll(Role.Button).Select(static b => b.Name).Should().Equal("One day less", "Increase");
+    });
+
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {

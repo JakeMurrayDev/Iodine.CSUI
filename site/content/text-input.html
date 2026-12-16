@@ -19,7 +19,7 @@
 
 <h3>Styling text</h3>
 
-<p>Text styles are inherited. Set them on a box and every text inside takes them, unless something nearer sets its own. Changing a box's size, line height, font, weight, italics, wrapping or line clamp later, directly, through a binding or from a state style, shapes and measures the texts inside again; colour and alignment are applied when painting and reshape nothing.</p>
+<p>Text styles are inherited. Set them on a box and every text inside takes them, unless something nearer sets its own. Changing a box's size, line height, letter spacing, font, weight, italics, wrapping or line clamp later, directly, through a binding or from a state style, shapes and measures the texts inside again; colour, alignment and underlines are applied when painting and reshape nothing.</p>
 
 <snippet name="text-style"/>
 
@@ -36,6 +36,25 @@
 <p>Colour fonts draw in colour on every platform: bitmap emoji, layered (COLR version 0) glyphs, and COLR version 1 glyphs with their gradients, clips and blend modes. Parts a colour glyph paints in the text colour follow the text's colour.</p>
 
 <p>On Windows with ClearType on, text is drawn with LCD sub-pixel antialiasing, in the stripe order the system reports. macOS draws greyscale text, as the system does, and Linux does too unless <code>IODINE_SUBPIXEL</code> is <code>rgb</code> or <code>bgr</code>. Text that is turned or skewed, or over a translucent window, is always greyscale.</p>
+
+<p><code>Tracking</code> spaces letters out, or closes them up, by a multiple of the font size, so one setting suits a small label and a large title alike. Underlines and strikethroughs sit where the font puts them:</p>
+
+<snippet name="text-details"/>
+
+<h3 id="text-parts">Mixed styles and links in a sentence</h3>
+
+<p>Text can be made of other text. The parts run on one after the other and wrap together as one paragraph, and each is a text node like any other: it has the style around it and its own on top, and it can be bound, take clicks and focus, and have a role.</p>
+
+<snippet name="text-parts"/>
+
+<ul>
+  <li>A background, corners, a border and an outline follow the part over each line it covers, so a link's focus ring and a <code>FontMono()</code> word's background wrap with the words.</li>
+  <li>Parts can hold parts, and come and go with <code>For</code> and <code>Show</code>.</li>
+  <li>Size, padding, margin, alignment, wrapping and a line limit belong to the whole: set them on the outer text. So does <code>Selectable()</code>, which selects and copies across the parts.</li>
+  <li>Text of only words is read out as one sentence. Once a part has a role, such as a link, the words around it and the link are read in order, and the link can be reached by itself.</li>
+</ul>
+
+<p>Only text goes inside text; putting anything else there throws.</p>
 
 <h3>Wrapping and truncating</h3>
 

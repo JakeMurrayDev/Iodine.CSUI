@@ -10,7 +10,7 @@ internal enum StyleField : byte
     Display, Direction, Wrap, AlignItems, Justify, RowGap, ColumnGap, Grow, Shrink, Basis,
     Padding, Margin, Position,
     Background, BorderWidths, BorderColor, Radius,
-    TextColor, FontSize, Weight, LineHeight,
+    TextColor, FontSize, Weight, LineHeight, LetterSpacing, Underline, Strikethrough,
     Cursor, Hidden,
 }
 
@@ -22,7 +22,7 @@ internal enum StyleField : byte
 /// </summary>
 internal static class StyleEdit
 {
-    internal enum Kind : byte { Number, OptionalNumber, Length, Edges, Corners, Color, OptionalColor, Choice }
+    internal enum Kind : byte { Number, OptionalNumber, Length, Edges, Corners, Color, SideColors, OptionalColor, Choice }
 
     internal readonly record struct Info(string Name, Kind Kind, string[]? Choices = null);
 
@@ -33,6 +33,7 @@ internal static class StyleEdit
     static readonly string[] Displays = Choices<Display>(), Directions = Choices<FlexDirection>(), Wraps = Choices<FlexWrap>(),
         Aligns = Choices<Align>(), Justifies = Choices<Justify>(), Positions = Choices<Position>(), Cursors = Choices<CursorStyle>(),
         Booleans = ["false", "true"],
+        Lines = ["inherit", .. Booleans],
         Weights = ["inherit", .. Choices<FontWeight>()];
 
     internal static readonly Info[] Fields =
@@ -44,9 +45,10 @@ internal static class StyleEdit
         new("row gap", Kind.Number), new("column gap", Kind.Number), new("grow", Kind.Number), new("shrink", Kind.Number),
         new("basis", Kind.Length),
         new("padding", Kind.Edges), new("margin", Kind.Edges), new("position", Kind.Choice, Positions),
-        new("background", Kind.Color), new("border", Kind.Edges), new("border colour", Kind.Color), new("radius", Kind.Corners),
+        new("background", Kind.Color), new("border", Kind.Edges), new("border colour", Kind.SideColors), new("radius", Kind.Corners),
         new("text colour", Kind.OptionalColor), new("font size", Kind.OptionalNumber), new("weight", Kind.Choice, Weights),
-        new("line height", Kind.OptionalNumber),
+        new("line height", Kind.OptionalNumber), new("letter spacing", Kind.OptionalNumber),
+        new("underline", Kind.Choice, Lines), new("strikethrough", Kind.Choice, Lines),
         new("cursor", Kind.Choice, Cursors), new("hidden", Kind.Choice, Booleans),
     ];
 
@@ -94,15 +96,22 @@ internal static class StyleEdit
         StyleField.Margin => Edges(st.Margin),
         StyleField.Position => Positions[(int)st.Position],
         StyleField.BorderWidths => Edges(st.BorderWidths),
-        StyleField.BorderColor => Color(st.BorderColor),
+        StyleField.BorderColor => SideColors(st),
         StyleField.Radius => Corners(st.CornerRadii),
         StyleField.FontSize => st.FontSize is { } fs ? Num(fs) : "inherit",
         StyleField.Weight => st.FontWeight is { } w ? WeightName(w) : "inherit",
-        StyleField.LineHeight => st.LineHeight is { } lh ? Num(lh) : "inherit",
+        StyleField.LineHeight => st.LineHeight is { } lh ? Num(lh, 3) : "inherit",
+        StyleField.LetterSpacing => st.LetterSpacing is { } ls ? Num(ls, 3) : "inherit",
+        StyleField.Underline => Line(st.Underline),
+        StyleField.Strikethrough => Line(st.Strikethrough),
         StyleField.Cursor => (int)st.Cursor < Cursors.Length ? Cursors[(int)st.Cursor] : st.Cursor.ToString().ToLowerInvariant(),
         StyleField.Hidden => st.Hidden ? "true" : "false",
         _ => "",
     };
+
+    static string Line(bool? on) => on switch { null => "inherit", true => "true", _ => "false" };
+
+    static bool? LineOf(int choice) => choice == 0 ? null : choice == 2;
 
     /// <summary>Parse <paramref name="text"/> as the property's value and write it to the live node. False, and nothing written, if it doesn't parse.</summary>
     internal static bool Write(Node node, StyleField f, string text)
@@ -154,7 +163,7 @@ internal static class StyleEdit
                     float? v = null;
                     if (!IsInherit(text))
                     {
-                        if (!TryNumber(text, out float n) || n <= 0)
+                        if (!TryNumber(text, out float n) || n <= 0 && f != StyleField.LetterSpacing)
                         {
                             return false;
                         }
@@ -162,15 +171,12 @@ internal static class StyleEdit
                         v = n;
                     }
                     ref var st = ref node.StyleRef;
-                    if (f == StyleField.FontSize)
+                    switch (f)
                     {
-                        st.FontSize = v;
+                        case StyleField.FontSize: st.FontSize = v; break;
+                        case StyleField.LineHeight: st.LineHeight = v; break;
+                        case StyleField.LetterSpacing: st.LetterSpacing = v; break;
                     }
-                    else
-                    {
-                        st.LineHeight = v;
-                    }
-
                     return true;
                 }
             case Kind.Edges:
@@ -213,13 +219,21 @@ internal static class StyleEdit
                         return false;
                     }
 
-                    if (f == StyleField.Background)
+                    store.SetBackground(node, c);
+                    return true;
+                }
+            case Kind.SideColors:
+                {
+                    if (!TrySideColors(text, out var sides))
                     {
-                        store.SetBackground(node, c);
+                        return false;
                     }
-                    else
+
+                    store.SetBorderColor(node, sides.Top);
+                    if (!sides.AreEqual)
                     {
-                        store.SetBorderColor(node, c);
+                        ref var st = ref node.StyleRef;
+                        (st.BorderTopColor, st.BorderRightColor, st.BorderBottomColor, st.BorderLeftColor) = (sides.Top, sides.Right, sides.Bottom, sides.Left);
                     }
 
                     return true;
@@ -257,6 +271,8 @@ internal static class StyleEdit
                         case StyleField.Justify: st.JustifyContent = (Justify)i; break;
                         case StyleField.Position: st.Position = (Position)i; break;
                         case StyleField.Weight: st.FontWeight = i == 0 ? null : WeightValues[i - 1]; break;
+                        case StyleField.Underline: st.Underline = LineOf(i); break;
+                        case StyleField.Strikethrough: st.Strikethrough = LineOf(i); break;
                         case StyleField.Cursor: st.Cursor = (CursorStyle)i; break;
                         case StyleField.Hidden: st.Hidden = i == 1; break;
                     }
@@ -282,13 +298,14 @@ internal static class StyleEdit
                 return TryNumber(text, out float v) ? Num(Math.Max(0, v + delta)) : null;
             case Kind.OptionalNumber:
                 {
-                    float from = IsInherit(text) ? (f == StyleField.FontSize ? 14 : 1.25f) : TryNumber(text, out float n) ? n : float.NaN;
-                    if (float.IsNaN(from))
+                    var (start, by, least) = f switch
                     {
-                        return null;
-                    }
-                    float step = f == StyleField.LineHeight ? delta / 10 : delta;
-                    return Num(Math.Max(f == StyleField.LineHeight ? 0.1f : 1, from + step), 2);
+                        StyleField.LineHeight => (1.25f, delta / 10, 0.1f),
+                        StyleField.LetterSpacing => (0, delta / 100, float.NegativeInfinity),
+                        _ => (14, delta, 1),
+                    };
+                    float from = IsInherit(text) ? start : TryNumber(text, out float n) ? n : float.NaN;
+                    return float.IsNaN(from) ? null : Num(Math.Max(least, from + by), 2);
                 }
             case Kind.Length:
                 {
@@ -430,10 +447,23 @@ internal static class StyleEdit
                     return $"// radius: new Corners({Float(e.Top)}, {Float(e.Right)}, {Float(e.Bottom)}, {Float(e.Left)})";
                 }
             case StyleField.Background: return $".Bg({ColorCode(text)})";
-            case StyleField.BorderColor: return $".BorderColor({ColorCode(text)})";
+            case StyleField.BorderColor:
+                {
+                    if (!TrySideColors(text, out var sides))
+                    {
+                        return "";
+                    }
+
+                    return sides.AreEqual
+                        ? $".BorderColor({ColorCode(sides.Top)})"
+                        : $".BorderTColor({ColorCode(sides.Top)}).BorderRColor({ColorCode(sides.Right)}).BorderBColor({ColorCode(sides.Bottom)}).BorderLColor({ColorCode(sides.Left)})";
+                }
             case StyleField.TextColor: return IsInherit(text) ? "// text colour: inherited" : $".TextColor({ColorCode(text)})";
             case StyleField.FontSize: return IsInherit(text) ? "// font size: inherited" : $".TextSize({Float(text)})";
             case StyleField.LineHeight: return IsInherit(text) ? "// line height: inherited" : $".Leading({Float(text)})";
+            case StyleField.LetterSpacing: return IsInherit(text) ? "// letter spacing: inherited" : $".Tracking({Float(text)})";
+            case StyleField.Underline: return LineCode("Underline", text);
+            case StyleField.Strikethrough: return LineCode("Strikethrough", text);
             case StyleField.Weight:
                 return IsInherit(text) ? "// weight: inherited" : $".Weight(FontWeight.{WeightName(text)})";
             case StyleField.Cursor:
@@ -445,6 +475,9 @@ internal static class StyleEdit
         }
         return "";
     }
+
+    static string LineCode(string method, string text) =>
+        IsInherit(text) ? $"// {method.ToLowerInvariant()}: inherited" : text == "true" ? $".{method}()" : $".{method}(false)";
 
     static string LengthCode(string method, string text, string? full)
     {
@@ -462,13 +495,10 @@ internal static class StyleEdit
         };
     }
 
-    static string ColorCode(string text)
-    {
-        if (!TryColor(text, out var c))
-        {
-            return "Rgba.Transparent";
-        }
+    static string ColorCode(string text) => ColorCode(TryColor(text, out var c) ? c : Rgba.Transparent);
 
+    static string ColorCode(Rgba c)
+    {
         if (c.IsTransparent)
         {
             return "Rgba.Transparent";
@@ -532,6 +562,20 @@ internal static class StyleEdit
         }
 
         return sb.ToString();
+    }
+
+    readonly record struct BorderSides(Rgba Top, Rgba Right, Rgba Bottom, Rgba Left)
+    {
+        public bool AreEqual => Top == Right && Right == Bottom && Bottom == Left;
+    }
+
+    /// <summary>One colour for a border that has one, else the top, right, bottom and left sides' colours.</summary>
+    static string SideColors(in Style st)
+    {
+        var all = st.BorderColor;
+        return st.HasSideColors()
+            ? $"{Color(st.BorderTopColor ?? all)} {Color(st.BorderRightColor ?? all)} {Color(st.BorderBottomColor ?? all)} {Color(st.BorderLeftColor ?? all)}"
+            : Color(all);
     }
 
     static string WeightName(FontWeight w)
@@ -634,6 +678,29 @@ internal static class StyleEdit
             3 => new Edges(v[0], v[1], v[2], v[1]),
             4 => new Edges(v[0], v[1], v[2], v[3]),
             _ => default,
+        };
+        return n > 0;
+    }
+
+    static bool TrySideColors(string text, out BorderSides sides)
+    {
+        sides = default;
+        Span<Rgba> c = stackalloc Rgba[4];
+        int n = 0;
+        foreach (var part in text.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (n == 4 || !TryColor(part, out c[n++]))
+            {
+                return false;
+            }
+        }
+
+        sides = n switch
+        {
+            1 => new(c[0], c[0], c[0], c[0]),
+            2 => new(c[0], c[1], c[0], c[1]),
+            3 => new(c[0], c[1], c[2], c[1]),
+            _ => new(c[0], c[1], c[2], c[3]),
         };
         return n > 0;
     }

@@ -24,6 +24,33 @@ public sealed class AccessTextTests
     }
 
     [Fact]
+    public void A_name_a_library_gives_gives_way_to_the_apps_whichever_comes_first() => TestWindow.Run(() =>
+    {
+        Node words = default;
+        using var w = new TestWindow(() => Div().Children(
+            words = Text("By its words"),
+            Div().Role(Role.Button).DefaultLabel("Library").Child(Text("+")),
+            Div().Role(Role.Button).Label("App first").DefaultLabel("Library").Child(Text("+")),
+            Div().Role(Role.Button).DefaultLabel("Library").Label("App second").Child(Text("+")),
+            Div().Role(Role.Button).LabelledBy(words).DefaultLabel("Library").Child(Text("+")),
+            Div().Role(Role.Button).DefaultLabel("Library").LabelledBy(words).Child(Text("+"))));
+        w.QueryAll(Role.Button).Select(static b => b.Name).Should().Equal("Library", "App first", "App second", "By its words", "By its words");
+    });
+
+    [Fact]
+    public void A_box_named_or_described_by_another_node_is_a_group_as_one_with_a_name_of_its_own_is() => TestWindow.Run(() =>
+    {
+        Node label = default, hint = default;
+        using var w = new TestWindow(() => Div().Children(
+            label = Text("First day"), hint = Text("Such as 1 5 2027"),
+            Div().Label("First day").Child(Div().Size(10)),
+            Div().LabelledBy(label).Child(Div().Size(10)),
+            Div().DescribedBy(hint).Child(Div().Size(10))));
+        w.QueryAll(Role.Group, "First day").Should().HaveCount(2);
+        w.QueryAll(Role.Group).Should().Contain(static n => n.Description == "Such as 1 5 2027");
+    });
+
+    [Fact]
     public void A_text_areas_lines_reach_the_platform_as_text_runs_with_the_selection_in_them()
     {
         NeedsAccessKit();

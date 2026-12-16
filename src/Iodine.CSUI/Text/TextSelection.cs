@@ -34,6 +34,11 @@ internal sealed partial class UiStore
             ThrowNotText();
         }
 
+        if (Runs[Tree.Payload(id)].Part)
+        {
+            ThrowPartSelectable();
+        }
+
         _selections[id] = new SelectionState { Color = color };
         Ui[id].Flags |= UiFlags.Selectable;
         GainHandler(id, UiFlags.Focusable);
@@ -56,7 +61,7 @@ internal sealed partial class UiStore
             return;
         }
 
-        var text = Arena.Chars.AsSpan(Runs[Tree.Payload(id)].Offset, Runs[Tree.Payload(id)].Length);
+        var text = TextChars(id);
         s.Anchor = TextBoundaries.Floor(text, Math.Clamp(anchor, 0, text.Length));
         s.Caret = TextBoundaries.Floor(text, Math.Clamp(caret, 0, text.Length));
         InvalidatePaint(id);
@@ -189,7 +194,7 @@ internal sealed partial class UiStore
     internal bool SelectableCommand(int id, EditCommand command, IClipboard clipboard, bool run)
     {
         ref var s = ref SelectionRef(id);
-        ref readonly var text = ref Runs[Tree.Payload(id)];
+        ref readonly var text = ref Fresh(id);
         switch (command)
         {
             case EditCommand.SelectAll when text.Length > 0:

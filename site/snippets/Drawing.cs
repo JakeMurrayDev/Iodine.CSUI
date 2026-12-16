@@ -27,6 +27,36 @@ static class Fills
     }
 }
 
+static class Edges
+{
+    static Node Borders()
+    {
+        #region borders
+        // A quiet box with a coloured edge where reading starts.
+        Div().Border().BorderColor(Rgba.Hex(0xE3E5E8)).BorderL(3).BorderLColor(Rgba.Hex(0x3B6FF5));
+
+        // A tab: the line under it takes the accent while it is selected.
+        Div().BorderB(2).BorderBColor(Rgba.Transparent).When(NodeStates.Selected, s => s.BorderBColor(Rgba.Hex(0x3B6FF5)));
+        #endregion
+        return Div();
+    }
+
+    static Node Shadows()
+    {
+        #region shadows
+        // Close and dark, then wide and soft.
+        Div().Bg(Rgba.White).Rounded(8).Shadow(
+            new BoxShadow(Rgba.Black.WithAlpha(0.2f), new Point(0, 1), 2, 0),
+            new BoxShadow(Rgba.Black.WithAlpha(0.12f), new Point(0, 8), 24, 0));
+
+        // A well, pressed into the page.
+        Div().Bg(Rgba.Hex(0xEEF0F2)).Rounded(8).Shadow(
+            new BoxShadow(Rgba.Black.WithAlpha(0.2f), new Point(0, 1), 3, 0, Inset: true));
+        #endregion
+        return Div();
+    }
+}
+
 static class Pictures
 {
     static readonly ImageData[] Photos = new ImageData[3];

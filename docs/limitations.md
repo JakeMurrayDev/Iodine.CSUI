@@ -4,7 +4,9 @@ This is a prototype.
 - **Text:**
   - **Colour fonts.** COLR version 1 clips are coverage masks multiplied together, so where two clip edges fall on the same pixel the edge comes out lighter than exact: on the test font at 37 px, one pixel per edge by up to 28 levels of 255. (Chrome is lighter still there.) Painted glyphs larger than 2,048 px are cut to that size.
   - **Font files.** A registered font file is tried in fallback before the system's fonts, but a family named in a style must be one of its faces' names: a registered face isn't matched by its PostScript name or a family's localized names.
-  - **Fonts.** Font tracking tables (`trak`) are not applied.
+  - **Fonts.** Font tracking tables (`trak`) are not applied. OpenType features, such as figures of one width (`tnum`) or small capitals, can't be chosen.
+  - **Letter spacing** leaves words of joined scripts, such as Arabic, as they are, with the spaces between them: a gap inside one would break it. Nothing stretches their strokes instead.
+  - **Text made of text.** Only text goes inside text: an icon or an image in a sentence needs a row, which doesn't wrap with the words. A change to how one part looks repaints the window, where that of a whole text is recoloured in place. A part is outlined and filled line by line with all its corners, rather than as one shape cut at the line's end.
   - **Windows and Linux** font lookup and fallback are written but untried.
   - **Faces drawn by the platform** (PingFang UI on macOS 26) are grey coverage only, and bold through CoreText's bold trait rather than the exact weight asked for. Elsewhere such a face is passed over.
   - **Wrapping.** A long word in right-to-left text overflows rather than splitting.
@@ -14,6 +16,7 @@ This is a prototype.
   - **LCD antialiasing** takes three draws where one would do with dual-source blending, which the bundled wgpu lacks. It is off on Linux unless `IODINE_SUBPIXEL` turns it on, and it has been checked on Windows only through its tests, not by eye yet.
 - **Text input:**
   - **Rich text** has character formats only: no paragraph formats (alignment, lists, indents), links or images. Text pasted from other apps comes in plain, HTML or not, though a copy gives them HTML. A format change inside a right-to-left word allows a line break there. `RichTextArea` takes no bound signal: read formats from `Formatting.Runs`. Page Up and Page Down move by rows of the area's own text size, whatever sizes the lines hold.
+  - **Alignment.** Text in a field or an area starts where reading starts. `TextAlign` does nothing there.
   - **Input methods.** A real input method has not been tried by hand, only through composition events. The caret's affinity is not kept through the input method's own cursor moves.
   - **Selection.** A selection across a direction change in a text area highlights one span per line, as in selectable text.
   - **Caret moves** repaint the visible lines (about 110 µs at 30 lines) where moving the caret's quad would do.
@@ -65,7 +68,7 @@ This is a prototype.
   - **Filterable submenus.** Only a menu at the top can have a filter field; a submenu of a filtered menu is a plain one.
 - **Building blocks:**
   - **Conventions.** The Windows and Linux presets are written from those platforms' guidelines and untried there. iOS and Android are presets for touch, for later. macOS's Keyboard Navigation setting is read once, at start.
-  - **Forms** have no fieldset or form-wide error summary part yet, and a field joins the form it is built in, so a field moved to another form keeps the first.
+  - **Forms.** A field joins the form it is built in, so a field moved to another form keeps the first. `Required` marks a field and checks nothing: say what is missing in `Validate` or a validator. A `Validate` function follows the other fields it reads, but a validator asked about one field says nothing new about the others until they are asked about or the form is submitted.
 - **What the person asks for:**
   - **macOS only.** Less motion, more contrast and opaque surfaces aren't read on Windows or Linux yet, where `Preferences` keeps its defaults unless the app sets it.
   - **Text size** isn't read anywhere yet. macOS has no setting for every app; Windows and GNOME do. `Preferences.TextScale` is 1 until the app sets it.

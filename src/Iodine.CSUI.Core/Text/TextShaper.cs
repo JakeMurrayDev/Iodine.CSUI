@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Iodine.CSUI.Typography;
 
 /// <summary>Represents the font text asks for: a family, a weight and whether it is italic.</summary>
-/// <remarks>The size is given separately, to <see cref="TextShaper.Shape(ReadOnlySpan{char}, in TextFont, float, TextDirection)"/> or in a <see cref="FontRun"/>.</remarks>
+/// <remarks>The size is given separately, to <see cref="TextShaper.Shape(ReadOnlySpan{char}, in TextFont, float, TextDirection, float)"/> or in a <see cref="FontRun"/>.</remarks>
 /// <param name="Family">The font family.</param>
 /// <param name="Weight">The weight.</param>
 /// <param name="Italic"><see langword="true"/> for an italic face; otherwise, <see langword="false"/>.</param>
@@ -19,7 +19,8 @@ public readonly record struct TextFont(FontFamily Family, FontWeight Weight = Fo
 /// <param name="End">The text index where the run ends.</param>
 /// <param name="Font">The font the run is shaped in.</param>
 /// <param name="Size">The font size in logical pixels.</param>
-internal readonly record struct FontRun(int End, TextFont Font, float Size);
+/// <param name="Spacing">The space added after each letter, in logical pixels.</param>
+internal readonly record struct FontRun(int End, TextFont Font, float Size, float Spacing = 0);
 
 /// <summary>Represents a glyph of a shaped paragraph.</summary>
 /// <remarks>
@@ -102,6 +103,7 @@ internal sealed unsafe class TextShaper : IDisposable
     float _lastSize = float.NaN;
     FontFace? _lastFace;
     byte _lastSlot;
+    float _spacing;
     static readonly byte s_latin = (byte)UnicodeData.Script(UnicodeData.Props('a'));
 
     /// <summary>Off in tests, to check <see cref="ShapePlain"/> against the general path.</summary>
@@ -147,9 +149,11 @@ internal sealed unsafe class TextShaper : IDisposable
     /// <param name="font">The font to shape in; clusters it lacks take a fallback font.</param>
     /// <param name="size">The font size in logical pixels.</param>
     /// <param name="direction">The text's direction, or <see cref="TextDirection.Auto"/> to take each paragraph's from its text.</param>
+    /// <param name="spacing">The space added after each letter, in logical pixels.</param>
     /// <returns>What shaping found out about the text. The glyphs are the first <see cref="GlyphCount"/> of <see cref="Glyphs"/>.</returns>
-    public ShapedParagraph Shape(ReadOnlySpan<char> text, in TextFont font, float size, TextDirection direction = TextDirection.Auto)
+    public ShapedParagraph Shape(ReadOnlySpan<char> text, in TextFont font, float size, TextDirection direction = TextDirection.Auto, float spacing = 0)
     {
+        _spacing = spacing;
         int n = text.Length;
         FontFace primaryFace;
         byte primary;
@@ -231,7 +235,7 @@ internal sealed unsafe class TextShaper : IDisposable
 
         if (runs.Length == 1)
         {
-            return Shape(text, runs[0].Font, runs[0].Size, direction);
+            return Shape(text, runs[0].Font, runs[0].Size, direction, runs[0].Spacing);
         }
 
         int n = text.Length;
@@ -284,6 +288,7 @@ internal sealed unsafe class TextShaper : IDisposable
                 end++;
             }
             bool joins = w == runStart && w > 0 && _breaks[w] == LineBreakKind.None && (level & 1) == 0 && _levels[w - 1] == level;
+            _spacing = runs[run].Spacing;
             pen = AddWord(text, w, end, slot, script, level, runs[run].Size, pen, !joins);
             w = end;
         }
@@ -611,11 +616,17 @@ internal sealed unsafe class TextShaper : IDisposable
 
         var instance = _fonts.Slots[slot];
         var word = text[start..end];
-        bool rtl = (level & 1) != 0;
-        int entry = _cache.Find(word, slot, script, rtl);
+        var form = (level & 1) != 0 ? WordForm.RightToLeft : WordForm.None;
+        bool spaced = _spacing != 0 && !IsCursive(script);
+        if (spaced)
+        {
+            form |= WordForm.NoLigatures;
+        }
+
+        int entry = _cache.Find(word, slot, script, form);
         if (entry < 0)
         {
-            entry = ShapeWord(word, instance, slot, script, rtl);
+            entry = ShapeWord(word, instance, slot, script, form);
         }
 
         float scale = instance.Scale(size);
@@ -625,7 +636,7 @@ internal sealed unsafe class TextShaper : IDisposable
             Array.Resize(ref Glyphs, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(GlyphCount + glyphs.Length)));
         }
 
-        int units = 0;
+        int units = 0, first = GlyphCount;
         byte bits = startsWord ? (byte)(level | 0x80) : level;
         float offsetScale = scale * 64f;
         for (int g = 0; g < glyphs.Length; g++)
@@ -642,7 +653,61 @@ internal sealed unsafe class TextShaper : IDisposable
             bits = level;
             units += cg.Advance;
         }
-        return pen + units * scale;
+
+        pen += units * scale;
+        return spaced ? pen + Space(Glyphs.AsSpan(first, glyphs.Length), glyphs, scale, form) : pen;
+    }
+
+    /// <summary>
+    /// Put the spacing after each cluster of a word's glyphs and return how much wider it made the word. After a cluster
+    /// read from right to left is at its left, so its glyphs move in from the pen. A cluster never gets narrower than
+    /// nothing, so pen positions only ever go up.
+    /// </summary>
+    float Space(Span<ShapedGlyph> glyphs, ReadOnlySpan<WordCache.Glyph> advances, float scale, WordForm form)
+    {
+        bool rtl = (form & WordForm.RightToLeft) != 0;
+        float shift = 0;
+        for (int g = 0; g < glyphs.Length;)
+        {
+            int next = g, units = 0;
+            do
+            {
+                units += advances[next++].Advance;
+            }
+            while (next < glyphs.Length && glyphs[next].Cluster == glyphs[g].Cluster);
+
+            float add = MathF.Max(_spacing, -units * scale);
+            foreach (ref var glyph in glyphs[g..next])
+            {
+                glyph.X += shift;
+                if (rtl)
+                {
+                    glyph.Dx = ClampShort(glyph.Dx + add * 64);
+                }
+            }
+
+            shift += add;
+            g = next;
+        }
+
+        return shift;
+    }
+
+    static readonly bool[] s_cursive = CursiveScripts();
+
+    /// <summary>Whether a script's letters join up, so that space between them would break their strokes.</summary>
+    static bool IsCursive(byte script) => s_cursive[script];
+
+    static bool[] CursiveScripts()
+    {
+        string[] tags = ["Adlm", "Arab", "Mand", "Mani", "Mong", "Nkoo", "Ougr", "Phag", "Phlp", "Rohg", "Sogd", "Syrc"];
+        var cursive = new bool[256];
+        for (int i = 0; i < UnicodeData.ScriptCount; i++)
+        {
+            cursive[i] = Array.Exists(tags, t => HB.Tag(t) == UnicodeData.ScriptTag(i));
+        }
+
+        return cursive;
     }
 
     static short ClampShort(float v) => (short)Math.Clamp(MathF.Round(v), short.MinValue, short.MaxValue);
@@ -673,7 +738,7 @@ internal sealed unsafe class TextShaper : IDisposable
         return pen;
     }
 
-    int ShapeWord(ReadOnlySpan<char> word, FontInstance instance, byte slot, byte script, bool rtl)
+    int ShapeWord(ReadOnlySpan<char> word, FontInstance instance, byte slot, byte script, WordForm form)
     {
         HB.BufferClearContents(_buffer);
         fixed (char* p = word)
@@ -681,13 +746,22 @@ internal sealed unsafe class TextShaper : IDisposable
             HB.BufferAddUtf16(_buffer, p, word.Length, 0, word.Length);
         }
 
-        HB.BufferSetDirection(_buffer, rtl ? HB.DirectionRtl : HB.DirectionLtr);
+        HB.BufferSetDirection(_buffer, (form & WordForm.RightToLeft) != 0 ? HB.DirectionRtl : HB.DirectionLtr);
         HB.BufferSetScript(_buffer, UnicodeData.ScriptTag(script));
         HB.BufferSetLanguage(_buffer, _language);
-        HB.Shape(instance.Font, _buffer, null, 0);
+        if ((form & WordForm.NoLigatures) != 0)
+        {
+            var off = stackalloc HB.Feature[] { new(HB.Tag("liga"), 0), new(HB.Tag("clig"), 0) };
+            HB.Shape(instance.Font, _buffer, off, 2);
+        }
+        else
+        {
+            HB.Shape(instance.Font, _buffer, null, 0);
+        }
+
         var infos = HB.BufferGetGlyphInfos(_buffer, out uint count);
         var positions = HB.BufferGetGlyphPositions(_buffer, out _);
-        return _cache.Add(word, slot, script, rtl, new ReadOnlySpan<HB.GlyphInfo>(infos, (int)count), new ReadOnlySpan<HB.GlyphPosition>(positions, (int)count));
+        return _cache.Add(word, slot, script, form, new ReadOnlySpan<HB.GlyphInfo>(infos, (int)count), new ReadOnlySpan<HB.GlyphPosition>(positions, (int)count));
     }
 
     /// <inheritdoc />
@@ -698,8 +772,17 @@ internal sealed unsafe class TextShaper : IDisposable
     }
 }
 
+/// <summary>What else a word is shaped by than its text, font and script.</summary>
+[Flags]
+internal enum WordForm : byte
+{
+    None = 0,
+    RightToLeft = 1,
+    NoLigatures = 2,
+}
+
 /// <summary>
-/// Shaped words, found by their text, font slot, script and direction without allocating: an open hash
+/// Shaped words, found by their text, font slot, script and form without allocating: an open hash
 /// table over flat arrays of characters and glyphs (in font units, so a word serves every size its font
 /// instance is drawn at). When it fills up, it empties and refills from what is shaped next.
 /// <para>The arrays are native memory. They hold no references, and text that keeps bringing new words
@@ -721,7 +804,7 @@ internal sealed unsafe class WordCache : IDisposable
         public int CharStart, GlyphStart;
         public ushort CharLength, GlyphCount;
         public byte Slot, Script;
-        public bool Rtl;
+        public WordForm Form;
     }
 
     const int MaxWordLength = 256;
@@ -741,8 +824,8 @@ internal sealed unsafe class WordCache : IDisposable
     /// <summary>Bytes of native memory the cache holds.</summary>
     public long ReservedBytes => _chars.Bytes + _glyphs.Bytes + _entries.Bytes + _buckets.Bytes;
 
-    static int HashOf(ReadOnlySpan<char> word, byte slot, byte script, bool rtl) =>
-        string.GetHashCode(word) ^ (slot << 8 | script << 16 | (rtl ? 1 << 24 : 0)) * 16777619;
+    static int HashOf(ReadOnlySpan<char> word, byte slot, byte script, WordForm form) =>
+        string.GetHashCode(word) ^ (slot << 8 | script << 16 | (int)form << 24) * 16777619;
 
     public bool Private;
 
@@ -752,17 +835,17 @@ internal sealed unsafe class WordCache : IDisposable
         _scratchCount = 0;
     }
 
-    public int Find(ReadOnlySpan<char> word, byte slot, byte script, bool rtl)
+    public int Find(ReadOnlySpan<char> word, byte slot, byte script, WordForm form)
     {
         if (Private) { return -1; }
         if (word.Length > MaxWordLength) { Misses++; return -1; }
-        int hash = HashOf(word, slot, script, rtl);
+        int hash = HashOf(word, slot, script, form);
         var entries = _entries.Span;
         var chars = _chars.Span;
         for (int e = _buckets.Span[hash & (_buckets.Length - 1)] - 1; e >= 0; e = entries[e].Next - 1)
         {
             ref readonly var x = ref entries[e];
-            if (x.Hash == hash && x.Slot == slot && x.Script == script && x.Rtl == rtl
+            if (x.Hash == hash && x.Slot == slot && x.Script == script && x.Form == form
                 && word.SequenceEqual(chars.Slice(x.CharStart, x.CharLength)))
             {
                 Hits++;
@@ -787,7 +870,7 @@ internal sealed unsafe class WordCache : IDisposable
     Glyph[] _scratch = new Glyph[256];
     int _scratchCount;
 
-    public int Add(ReadOnlySpan<char> word, byte slot, byte script, bool rtl, ReadOnlySpan<HB.GlyphInfo> infos, ReadOnlySpan<HB.GlyphPosition> positions)
+    public int Add(ReadOnlySpan<char> word, byte slot, byte script, WordForm form, ReadOnlySpan<HB.GlyphInfo> infos, ReadOnlySpan<HB.GlyphPosition> positions)
     {
         int n = infos.Length;
         Span<Glyph> dst;
@@ -847,7 +930,7 @@ internal sealed unsafe class WordCache : IDisposable
             Rehash(_buckets.Length * 2);
         }
 
-        int hash = HashOf(word, slot, script, rtl);
+        int hash = HashOf(word, slot, script, form);
         int e = _count++;
         word.CopyTo(_chars.Span.Slice(_charTop));
         ref int bucket = ref _buckets.Span[hash & (_buckets.Length - 1)];
@@ -861,7 +944,7 @@ internal sealed unsafe class WordCache : IDisposable
             GlyphCount = (ushort)n,
             Slot = slot,
             Script = script,
-            Rtl = rtl,
+            Form = form,
         };
         bucket = e + 1;
         _charTop += word.Length;

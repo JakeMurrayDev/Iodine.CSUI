@@ -40,6 +40,8 @@ internal static partial class UnicodeData
     public static bool IsPictographic(uint props) => (props & PictographicFlag) != 0;
     public static bool IsEmojiPresentation(uint props) => (props & EmojiPresentationFlag) != 0;
 
+    public static int ScriptCount => ScriptTags.Length;
+
     /// <summary>A script number's ISO 15924 tag, as HarfBuzz's <c>hb_script_t</c>.</summary>
     public static uint ScriptTag(int script) => ScriptTags[script];
 

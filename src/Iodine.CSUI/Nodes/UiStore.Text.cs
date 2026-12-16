@@ -13,7 +13,7 @@ internal sealed partial class UiStore
             ThrowNotText();
         }
 
-        ref readonly var run = ref Runs[Tree.Payload(id)];
+        ref readonly var run = ref Fresh(id);
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
         if (id != node && EditorRef(node) is { Composing: true } ed)
         {
@@ -27,6 +27,11 @@ internal sealed partial class UiStore
     {
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.Editor) != 0) { SetFieldText(id, value); return; }
+        if (InlineOf(id) != null)
+        {
+            ThrowMadeOfParts();
+        }
+
         SetTextOf(id, value);
     }
 
@@ -47,16 +52,29 @@ internal sealed partial class UiStore
             return;
         }
 
+        StoreText(id, ref run, value);
+        Tree.MarkDirty(id);
+        PartChanged(id);
+    }
+
+    /// <summary>
+    /// Give a run other characters, noting which changed. Of those that are the same, no more than
+    /// <paramref name="keepStart"/> at the start and <paramref name="keepEnd"/> at the end count as unchanged.
+    /// </summary>
+    void StoreText(int id, ref TextRun run, ReadOnlySpan<char> value, int keepStart = int.MaxValue, int keepEnd = int.MaxValue)
+    {
+        var old = Arena.Chars.AsSpan(run.Offset, run.Length);
         bool editorLine = IsEditorLine(id);
         if (run.GlyphCount >= 0 || editorLine)
         {
             int prefix = old.CommonPrefixLength(value);
-            int room = Math.Min(old.Length, value.Length) - prefix, suffix = 0;
+            int room = Math.Min(Math.Min(old.Length, value.Length) - prefix, keepEnd), suffix = 0;
             while (suffix < room && old[^(suffix + 1)] == value[^(suffix + 1)])
             {
                 suffix++;
             }
 
+            prefix = Math.Min(prefix, keepStart);
             if (run.GlyphCount >= 0)
             {
                 NoteEdit(ref run, prefix, old.Length - suffix, value.Length - suffix);
@@ -80,8 +98,6 @@ internal sealed partial class UiStore
         {
             ClampSelection(id, value.Length);
         }
-
-        Tree.MarkDirty(id);
     }
 
     static void ThrowNotText() => throw new InvalidOperationException("Iodine: Not a text node.");
@@ -109,25 +125,35 @@ internal sealed partial class UiStore
     ref TextRun Shaped(int id, int r)
     {
         ref var run = ref Runs[r];
-        if (run.GlyphCount >= 0 && !run.Edited)
+        var rich = run.Rich != 0 ? _richTexts[run.Rich - 1] : null;
+        var inline = rich as InlineText;
+        if (inline is { Stale: true })
+        {
+            Gather(id, ref run, inline);
+        }
+
+        if (run.GlyphCount >= 0 && !run.Edited && inline is not { Restyled: true })
         {
             return ref run;
         }
 
         var ts = ResolveTextStyle(id);
         var text = Text!;
-        var rich = run.Rich != 0 ? _richTexts[run.Rich - 1] : null;
         bool restyled = rich != null && rich.Resolve(ts, text);
         bool secret = IsPrivateLine(id);
-        if (run.Edited && run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled && !secret)
+        if (run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled && !secret)
         {
-            Reshape(ref run, ts);
+            if (run.Edited)
+            {
+                Reshape(ref run, ts);
+            }
+
             return ref run;
         }
         run.Edited = false;
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
         text.Shaper.Private = secret;
-        var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length), TextDirection.Auto) : text.Shaper.Shape(chars, ts.Font, ts.FontSize);
+        var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length), TextDirection.Auto) : text.Shaper.Shape(chars, ts.Font, ts.FontSize, spacing: ts.SpacingPx);
         text.Shaper.Private = false;
         int n = text.Shaper.GlyphCount;
         if (run.GlyphClass != TextRun.NoSlot)
@@ -216,7 +242,7 @@ internal sealed partial class UiStore
 
         var p = run.Rich != 0
             ? shaper.Shape(chars[p0..p1], _richTexts[run.Rich - 1]!.FontRuns(p0, p1), TextDirection.Auto)
-            : shaper.Shape(chars[p0..p1], ts.Font, ts.FontSize);
+            : shaper.Shape(chars[p0..p1], ts.Font, ts.FontSize, spacing: ts.SpacingPx);
         int m = shaper.GlyphCount, count = run.GlyphCount, after = count - g1;
         int n = g0 + m + after;
         float shift = startPen + p.Width - endPen;
@@ -511,11 +537,11 @@ internal sealed partial class UiStore
         if (run.LineClass != TextRun.NoSlot)
         {
             var lines = Lines.Items.AsSpan(run.LineOffset, run.LineCount);
-            return new(chars, glyphs, lines, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(lines, chars) : run.Tall ? TallBoxes(ref run, lines, glyphs) : default);
+            return new(chars, glyphs, lines, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(lines, chars, glyphs) : run.Tall ? TallBoxes(ref run, lines, glyphs) : default);
         }
         single = TextLayout.SingleLine(chars, glyphs, run.Width);
         var one = new ReadOnlySpan<TextLine>(in single);
-        return new(chars, glyphs, one, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(one, chars) : run.Tall ? TallBoxes(ref run, one, glyphs) : default);
+        return new(chars, glyphs, one, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(one, chars, glyphs) : run.Tall ? TallBoxes(ref run, one, glyphs) : default);
     }
 
     /// <summary>How tall a text node's wrapped lines stand together.</summary>
@@ -551,20 +577,24 @@ internal sealed partial class UiStore
         {
             var rich = _richTexts[run.Rich - 1]!;
             rich.Resolve(ts, text);
-            var rp = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont, ts.Align, boxWidth);
+            var rp = PaintOf(in run, ts, boxWidth);
+            if (rich is RichText)
+            {
+                rp = rp with { Ellipsis = false };
+            }
+
             text.PaintRichLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, rich.Starts.AsSpan(0, rich.Count),
-                rich.Formats.AsSpan(0, rich.Count), rich.Paints(ts.Color), rp, content, mask, scale);
+                rich.Formats.AsSpan(0, rich.Count), rich.Paints(ts), rp, content, mask, scale);
             run.SpriteFirst = first;
             run.SpriteCount = scene.SpriteCount - first;
-            run.ColorGlyphs = true;
+            run.OneColor = false;
             return;
         }
-        var p = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont,
-            ts.Align, boxWidth, ts.Overflow == TextOverflow.Ellipsis, run.Truncated);
+        var p = PaintOf(in run, ts, boxWidth);
         text.PaintLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, p, content, ts.Color, mask, scale);
         run.SpriteFirst = first;
         run.SpriteCount = scene.SpriteCount - first;
-        run.ColorGlyphs = scene.ColorSpriteCount != colorFirst;
+        run.OneColor = scene.ColorSpriteCount == colorFirst && !ts.Underline && !ts.Strikethrough;
     }
 
     /// <summary>
@@ -590,12 +620,13 @@ internal sealed partial class UiStore
 
     /// <summary>
     /// Recolour a text node's glyphs in the scene its window painted last; it paints all of them in one colour.
-    /// False if it drew colour glyphs: their tiles can hold the text colour, so the text is painted again.
+    /// False if it drew more than that: colour glyphs, whose tiles can hold the text colour, or lines under or through
+    /// the text. Then the text is painted again.
     /// </summary>
     internal bool RecolorText(int id, Scene scene)
     {
         ref var run = ref Runs[Tree.Payload(id)];
-        if (run.ColorGlyphs)
+        if (!run.OneColor)
         {
             return false;
         }
@@ -694,16 +725,18 @@ internal sealed partial class UiStore
     TextStyle WalkTextStyle(int id)
     {
         Rgba? color = null; float? size = null; FontFamily? family = null; FontWeight? weight = null; bool? italic = null;
-        float? lineHeight = null; TextAlign? align = null; TextWrap? wrap = null; int? maxLines = null; TextOverflow? overflow = null;
+        float? lineHeight = null, spacing = null; bool? underline = null, strikethrough = null; TextAlign? align = null; TextWrap? wrap = null; int? maxLines = null; TextOverflow? overflow = null;
         for (int n = id; n != 0; n = Tree.Parent(n))
         {
             ref readonly var st = ref Tree.StyleOf(n);
             color ??= st.TextColor; size ??= st.FontSize; family ??= st.FontFamily; weight ??= st.FontWeight; italic ??= st.Italic;
             lineHeight ??= st.LineHeight; align ??= st.TextAlign; wrap ??= st.TextWrap; maxLines ??= st.MaxLines; overflow ??= st.TextOverflow;
+            spacing ??= st.LetterSpacing; underline ??= st.Underline; strikethrough ??= st.Strikethrough;
         }
         var d = TextStyle.Default;
         return new TextStyle(color ?? d.Color, size ?? d.FontSize, family ?? d.Family, weight ?? d.Weight, italic ?? d.Italic,
-            lineHeight ?? d.LineHeight, align ?? d.Align, wrap ?? d.Wrap, maxLines ?? d.MaxLines, overflow ?? d.Overflow);
+            lineHeight ?? d.LineHeight, align ?? d.Align, wrap ?? d.Wrap, maxLines ?? d.MaxLines, overflow ?? d.Overflow,
+            spacing ?? d.LetterSpacing, underline ?? d.Underline, strikethrough ?? d.Strikethrough);
     }
 
     /// <summary>
@@ -760,7 +793,15 @@ internal sealed partial class UiStore
 
         ref readonly var st = ref tree.StyleOf(node);
         ref var run = ref Shaped(node, payload);
-        Wrap(ref run, width - st.Padding.Horizontal - st.BorderWidths.Horizontal);
+        if (run.Rich != 0 && _richTexts[run.Rich - 1] is InlineText inline)
+        {
+            PlaceParts(node, ref run, inline, width, ResolveTextStyle(node));
+        }
+        else
+        {
+            Wrap(ref run, width - st.Padding.Horizontal - st.BorderWidths.Horizontal);
+        }
+
         float fs = run.Rich != 0 ? MathF.Max(run.FontSize, _richTexts[run.Rich - 1]!.MaxSize) : run.FontSize;
         float w = MathF.Max(run.Width, run.Widest);
         float left = st.Padding.Left + st.BorderWidths.Left - fs, top = st.Padding.Top + st.BorderWidths.Top - fs;

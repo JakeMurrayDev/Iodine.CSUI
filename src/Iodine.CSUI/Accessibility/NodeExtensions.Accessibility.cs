@@ -52,6 +52,22 @@ public static partial class NodeExtensions
         node.Declare(Declared.Label, label, static (n, v) => n.Store.AccessRef(n).Label = v);
 
     /// <summary>
+    /// Gives the node a name for when the app gives it none, as a library does for a part that has no words of its own.
+    /// </summary>
+    /// <param name="node">The node to name.</param>
+    /// <param name="label">The name.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// <see cref="Label(Node, string)"/> and <see cref="LabelledBy"/> win over it, whether they come before it or after. It
+    /// wins over the node's text, so a button that shows only a sign is still named in words.
+    /// </remarks>
+    public static Node DefaultLabel(this Node node, string label)
+    {
+        node.Store.AccessRef(node).DefaultLabel = label;
+        return node;
+    }
+
+    /// <summary>
     /// Sets a description of the node from a function read as a signal, which a screen reader says after its name.
     /// </summary>
     /// <param name="node">The node to describe.</param>
@@ -116,9 +132,22 @@ public static partial class NodeExtensions
     /// <remarks>
     /// The description follows that text as it changes, and wins over <see cref="Description(Node, string)"/>.
     /// </remarks>
-    public static Node DescribedBy(this Node node, Node description)
+    public static Node DescribedBy(this Node node, Node description) => node.DescribedBy([description]);
+
+    /// <summary>
+    /// Describes the node by the text in several other nodes, read after its name in the order given: a field by its hint and
+    /// then by its error.
+    /// </summary>
+    /// <param name="node">The node to describe.</param>
+    /// <param name="descriptions">The nodes whose text describes <paramref name="node"/>, or none to describe it by no other
+    /// node.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// The description follows those texts as they change. They take the place of the nodes an earlier call gave.
+    /// </remarks>
+    public static Node DescribedBy(this Node node, params ReadOnlySpan<Node> descriptions)
     {
-        node.Store.LinkDescription(node, description);
+        node.Store.LinkDescriptions(node, descriptions);
         return node;
     }
 

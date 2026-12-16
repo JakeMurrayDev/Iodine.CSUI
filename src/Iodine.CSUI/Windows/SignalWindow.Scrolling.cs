@@ -60,6 +60,9 @@ public sealed partial class SignalWindow
     float _barGrab;
 
     readonly List<(Node Node, ScrollAlign Align, bool Animate, bool ByUser)> _scrollRequests = new();
+
+    /// <summary>How many of the requests, the first ones, wait for what holds their node to finish opening.</summary>
+    int _waitingScrolls;
     ScrollMotion? _motionField;
     ScrollMotion _motion => _motionField ??= new ScrollMotion(this);
 
@@ -460,6 +463,11 @@ public sealed partial class SignalWindow
             return false;
         }
 
+        if (byUser)
+        {
+            DropWaitingScrolls();
+        }
+
         cur = s;
         _store.Tree.MarkMoved(id, MoveMarks.Scrolled);
         _repaint = true;
@@ -714,17 +722,32 @@ public sealed partial class SignalWindow
 
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate, bool byUser = false)
     {
+        DropWaitingScrolls();
         _scrollRequests.Add((n, align, animate, byUser));
         _windowHost?.RequestFrame();
     }
 
-    /// <summary>Scroll each view around each requested node so the node shows. Runs after layout. Returns whether anything moved.</summary>
+    /// <summary>The person scrolled, or something newer is to be shown: what waited no longer moves the views.</summary>
+    void DropWaitingScrolls()
+    {
+        _scrollRequests.RemoveRange(0, _waitingScrolls);
+        _waitingScrolls = 0;
+    }
+
+    /// <summary>
+    /// Scroll each view around each requested node so the node shows. Runs after layout. Returns whether anything moved.
+    /// A node a view can't scroll to yet, since a part around it or inside it is still sliding open, is asked for again in
+    /// the next frame.
+    /// </summary>
     bool ScrollRequested()
     {
         bool moved = false;
+        int waiting = 0;
+        _waitingScrolls = 0;
         var tree = _store.Tree;
-        foreach (var (n, align, animate, byUser) in _scrollRequests)
+        for (int i = 0; i < _scrollRequests.Count; i++)
         {
+            var (n, align, animate, byUser) = _scrollRequests[i];
             if (!n.IsAlive || !Contains(n.Id))
             {
                 continue;
@@ -732,12 +755,15 @@ public sealed partial class SignalWindow
 
             ref readonly var nb = ref tree.Box(n.Id);
             var r = new Bounds(0, 0, nb.Width, nb.Height);
+            bool opening = false, early = false;
             for (int c = n.Id, p = tree.Parent(c); p != 0; c = p, p = tree.Parent(p))
             {
                 if (tree.StyleOf(c).Position == Position.Fixed)
                 {
                     break;
                 }
+
+                opening |= Opening(c);
 
                 ref readonly var cb = ref tree.Box(c);
                 r = r.Offset(new Point(cb.X, cb.Y));
@@ -752,7 +778,8 @@ public sealed partial class SignalWindow
                 var s = _motion.TargetOf(p) ?? _store.ScrollOf(p);
                 float x = st.OverflowX == Overflow.Scroll ? Along(r.X, r.Width, view.X, view.Width, s.X, Sideways(p, align)) : s.X;
                 float y = st.OverflowY == Overflow.Scroll ? Along(r.Y, r.Height, view.Y, view.Height, s.Y, align) : s.Y;
-                var to = Clamp(p, new Point(x, y));
+                var wanted = new Point(x, y);
+                var to = Clamp(p, wanted);
                 var node = _store.NodeOf(p);
                 if (to != s)
                 {
@@ -762,11 +789,35 @@ public sealed partial class SignalWindow
                     }
                     else { _motion.Stop(p); moved |= SetScroll(p, to, byUser); }
                 }
+
+                early |= to != wanted && (opening || OpeningWithin(n.Id));
                 r = r.Offset(new Point(-to.X, -to.Y));
             }
+
+            if (early)
+            {
+                _scrollRequests[waiting++] = _scrollRequests[i];
+            }
         }
-        _scrollRequests.Clear();
+
+        _scrollRequests.RemoveRange(waiting, _scrollRequests.Count - waiting);
+        _waitingScrolls = waiting;
         return moved;
+    }
+
+    bool Opening(int id) => _store.IsTransitioning(id) || (_store.StatesNow(id) & NodeStates.Starting) != 0;
+
+    bool OpeningWithin(int id)
+    {
+        for (int c = _store.Tree.FirstChild(id); c != 0; c = _store.Tree.NextSibling(c))
+        {
+            if (Opening(c) || OpeningWithin(c))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>An alignment across a view, as one counted from the left.</summary>

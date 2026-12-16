@@ -1,6 +1,36 @@
 #nullable enable
 *REMOVED*Iodine.CSUI.ScrollState.Deconstruct(out Iodine.CSUI.Point Offset, out Iodine.CSUI.Size Content, out Iodine.CSUI.Size View, out bool ByUser) -> void
 *REMOVED*Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size Content, Iodine.CSUI.Size View, bool ByUser) -> void
+Iodine.CSUI.Form.ErrorFocus.get -> Iodine.CSUI.FormErrorFocus
+Iodine.CSUI.Form.ErrorFocus.init -> void
+Iodine.CSUI.Form.ErrorLink(Iodine.CSUI.Node node, Iodine.CSUI.FormError error) -> Iodine.CSUI.Node
+Iodine.CSUI.Form.ErrorSummary(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.CSUI.Form.ErrorSummaryTitle(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.CSUI.Form.Errors.get -> System.Collections.Immutable.ImmutableArray<Iodine.CSUI.FormError>
+Iodine.CSUI.Form.Report(Iodine.CSUI.FormValidationResult! result) -> void
+Iodine.CSUI.FormError
+Iodine.CSUI.FormError.Deconstruct(out Iodine.CSUI.FormField? Field, out string! Text) -> void
+Iodine.CSUI.FormError.Equals(Iodine.CSUI.FormError other) -> bool
+Iodine.CSUI.FormError.Field.get -> Iodine.CSUI.FormField?
+Iodine.CSUI.FormError.Field.init -> void
+Iodine.CSUI.FormError.FormError() -> void
+Iodine.CSUI.FormError.FormError(Iodine.CSUI.FormField? Field, string! Text) -> void
+Iodine.CSUI.FormError.Text.get -> string!
+Iodine.CSUI.FormError.Text.init -> void
+Iodine.CSUI.FormErrorFocus
+Iodine.CSUI.FormErrorFocus.FirstInvalid = 1 -> Iodine.CSUI.FormErrorFocus
+Iodine.CSUI.FormErrorFocus.Summary = 0 -> Iodine.CSUI.FormErrorFocus
+Iodine.CSUI.FormField.Focus() -> bool
+Iodine.CSUI.FormField.Group.get -> Iodine.CSUI.FormGroup?
+Iodine.CSUI.FormGroup
+Iodine.CSUI.FormGroup.Description(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.CSUI.FormGroup.Errors.get -> System.Collections.Immutable.ImmutableArray<Iodine.CSUI.FormError>
+Iodine.CSUI.FormGroup.FormGroup() -> void
+Iodine.CSUI.FormGroup.IsInvalid.get -> bool
+Iodine.CSUI.FormGroup.Legend(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.CSUI.FormGroup.Reveal.get -> System.Action?
+Iodine.CSUI.FormGroup.Reveal.init -> void
+Iodine.CSUI.FormGroup.Root(Iodine.CSUI.Node node, System.Func<Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
 Iodine.CSUI.IListLayout.Columns.get -> int
 Iodine.CSUI.LateStart
 Iodine.CSUI.LateStart.Ensure() -> void
@@ -17,10 +47,40 @@ Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size C
 Iodine.CSUI.SignalWindow.LayoutProblem.get -> string?
 Iodine.CSUI.TextFieldColors.Text.get -> Iodine.CSUI.Rgba
 Iodine.CSUI.TextFieldColors.Text.init -> void
+Iodine.CSUI.TextPart
+Iodine.CSUI.TextPart.Equals(Iodine.CSUI.TextPart other) -> bool
+Iodine.CSUI.TextPart.TextPart() -> void
+Iodine.CSUI.TextPart.TextPart(Iodine.CSUI.Node node) -> void
+Iodine.CSUI.TextPart.TextPart(string! text) -> void
 Iodine.CSUI.Theme.Get<T>() -> T!
 Iodine.CSUI.Theme.TryGet<T>(out T? tokens) -> bool
 Iodine.CSUI.Theme.With<T>(T! tokens) -> Iodine.CSUI.Theme!
 Iodine.CSUI.VirtualList<T>.Columns.get -> int
+override Iodine.CSUI.FormError.GetHashCode() -> int
+override Iodine.CSUI.TextPart.GetHashCode() -> int
+static Iodine.CSUI.FormError.operator !=(Iodine.CSUI.FormError left, Iodine.CSUI.FormError right) -> bool
+static Iodine.CSUI.FormError.operator ==(Iodine.CSUI.FormError left, Iodine.CSUI.FormError right) -> bool
+static Iodine.CSUI.FormGroup.Current.get -> Iodine.CSUI.FormGroup?
+static Iodine.CSUI.NodeExtensions.BorderBColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderBColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderBColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderEColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderEColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderEColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderLColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderLColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderLColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderRColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderRColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderRColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderSColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderSColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderSColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.BorderTColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
+static Iodine.CSUI.NodeExtensions.BorderTColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
+static Iodine.CSUI.NodeExtensions.BorderTColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.DefaultLabel(this Iodine.CSUI.Node node, string! label) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.DescribedBy(this Iodine.CSUI.Node node, params System.ReadOnlySpan<Iodine.CSUI.Node> descriptions) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Gap<T>(this T node, System.Func<float>! gap) -> T
 static Iodine.CSUI.NodeExtensions.GapX<T>(this T node, System.Func<float>! gap) -> T
 static Iodine.CSUI.NodeExtensions.GapY<T>(this T node, System.Func<float>! gap) -> T
@@ -55,3 +115,12 @@ static Iodine.CSUI.Preferences.ReduceTransparency.get -> bool
 static Iodine.CSUI.Preferences.ReduceTransparency.set -> void
 static Iodine.CSUI.Preferences.TextScale.get -> float
 static Iodine.CSUI.Preferences.TextScale.set -> void
+static Iodine.CSUI.TextPart.implicit operator Iodine.CSUI.TextPart(Iodine.CSUI.Node node) -> Iodine.CSUI.TextPart
+static Iodine.CSUI.TextPart.implicit operator Iodine.CSUI.TextPart(string! text) -> Iodine.CSUI.TextPart
+static Iodine.CSUI.TextPart.operator !=(Iodine.CSUI.TextPart left, Iodine.CSUI.TextPart right) -> bool
+static Iodine.CSUI.TextPart.operator ==(Iodine.CSUI.TextPart left, Iodine.CSUI.TextPart right) -> bool
+static Iodine.CSUI.UI.Text(params System.ReadOnlySpan<Iodine.CSUI.TextPart> parts) -> Iodine.CSUI.Node
+~override Iodine.CSUI.FormError.Equals(object obj) -> bool
+~override Iodine.CSUI.FormError.ToString() -> string
+~override Iodine.CSUI.TextPart.Equals(object obj) -> bool
+~override Iodine.CSUI.TextPart.ToString() -> string

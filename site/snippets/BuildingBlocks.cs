@@ -160,7 +160,7 @@ static class BuildingBlocks_
             Timing = FormValidationTiming.OnBlur,          // messages show once a field is left
             OnSubmit = ct => ValueTask.CompletedTask,      // called only when every validator passed
         };
-        var email = new FormField("Email") { Required = true };
+        var email = new FormField("Email") { Required = true, Validate = () => address.Value.Length == 0 ? "Enter your email address" : null };
         return form.Root(Div().FlexCol().Gap(12), () => Div().FlexCol().Gap(4).Children(
             email.Label(Text("Email")),
             email.Control(TextField(address, "ada@example.org")
@@ -168,6 +168,54 @@ static class BuildingBlocks_
             email.ErrorText(Div().TextColor(t => t.Danger)),
             form.SubmitButton(Div().Child(Text("Create account")))));
         #endregion
+    }
+
+    static Node Trip(Signal<string> name, Signal<double?> guests, Signal<double?> beds, Signal<bool> open)
+    {
+        #region form-summary
+        var form = new Form();
+        return form.Root(Div().FlexCol().Gap(12), () => Div().FlexCol().Gap(12).Children(
+            form.ErrorSummary(Div().FlexCol()).Children(
+                form.ErrorSummaryTitle(Text(() => $"{form.Errors.Length} left to put right")),
+                Div().FlexCol().For(() => form.Errors, error => form.ErrorLink(Text(error.Text).Underline(), error))),
+            Who(),
+            form.SubmitButton(Div().Child(Text("Book")))));
+
+        Node Who()
+        {
+            var group = new FormGroup { Reveal = () => open.Value = true };     // a link to a field in here opens it
+            var party = new FormField("guests")
+            {
+                Validate = () => guests.Value > beds.Value ? "More guests than beds" : null,     // follows both
+            };
+            return group.Root(Div().FlexCol(), () => Div().FlexCol().Children(
+                group.Legend(Text("Who is coming?").OnClick(_ => open.Value = !open.Peek())),
+                Div().FlexCol().Hidden(() => !open.Value).Children(
+                    party.Label(Text("Guests")),
+                    party.Control(new NumberField(guests).Input(TextField()), () => guests.Value),
+                    party.ErrorText(Div()))));
+        }
+        #endregion
+    }
+
+    static Form Sending(Func<CancellationToken, ValueTask<string?>> book)
+    {
+        #region form-report
+        Form form = null!;
+        form = new Form
+        {
+            OnSubmit = async ct =>
+            {
+                if (await book(ct) is { } refusal)
+                {
+                    var said = new FormValidationResult();
+                    said.Add("guests", refusal);                // AddFormMessage for the form as a whole
+                    form.Report(said);
+                }
+            },
+        };
+        #endregion
+        return form;
     }
 
     static void Validate(Form form, Signal<string> address, Signal<string> age)

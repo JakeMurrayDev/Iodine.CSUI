@@ -26,6 +26,7 @@ internal sealed partial class UiStore
         }
 
         Tree.MarkDirty(id);
+        PartMayHaveChanged(id);
         return ref style;
     }
 
@@ -265,19 +266,88 @@ internal sealed partial class UiStore
     }
     readonly List<int> _walkStack = new();
 
-    internal void SetBorderColor(Node n, Rgba c)
+    internal void SetBorderColor(Node n, Rgba c) => SetBorderColor(n, Declared.BorderColors, c);
+
+    /// <summary>The border has a new colour on the sides <paramref name="properties"/> name; <see cref="Declared.BorderColor"/> is that of the sides with none of their own.</summary>
+    internal void SetBorderColor(Node n, Declared properties, Rgba c, ReadingEdges reading = ReadingEdges.None)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).BorderColor = c; return; }
-        TransitionWritten(id, StyleProps.BorderColor);
-        if (Tree.StyleOf(id).BorderColor == c)
+        properties = Kept(id, properties);
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
+        {
+            PutBorderColor(ref BaseStyle(id), properties, c, reading);
+            return;
+        }
+
+        if ((Ui[id].Flags & UiFlags.Transitions) != 0)
+        {
+            BeforeStyleWrite(id);
+        }
+        else if (HoldsBorderColor(in Tree.StyleOf(id), properties, c, reading))
         {
             return;
         }
 
-        Tree.MutableStyle(id).BorderColor = c;
+        PutBorderColor(ref Tree.MutableStyle(id), properties, c, reading);
         Tree.ReshareStyle(id);
         InvalidateBox(id);
+    }
+
+    static void PutBorderColor(ref Style st, Declared properties, Rgba c, ReadingEdges reading)
+    {
+        if ((properties & (Declared.BorderLeftColor | Declared.BorderRightColor)) != 0)
+        {
+            st.Reading = (st.Reading & ~ReadingEdges.BorderColors) | reading;
+        }
+
+        if ((properties & Declared.BorderColor) != 0)
+        {
+            st.BorderColor = c;
+            st.ClearSideColors(SidesOf(properties));
+            return;
+        }
+
+        if ((properties & Declared.BorderTopColor) != 0)
+        {
+            st.BorderTopColor = c;
+        }
+
+        if ((properties & Declared.BorderRightColor) != 0)
+        {
+            st.BorderRightColor = c;
+        }
+
+        if ((properties & Declared.BorderBottomColor) != 0)
+        {
+            st.BorderBottomColor = c;
+        }
+
+        if ((properties & Declared.BorderLeftColor) != 0)
+        {
+            st.BorderLeftColor = c;
+        }
+    }
+
+    static BoxSides SidesOf(Declared p) =>
+        (BoxSides)((ulong)(p & Declared.BorderSideColors) / (ulong)Declared.BorderTopColor);
+
+    static bool HoldsBorderColor(in Style st, Declared p, Rgba c, ReadingEdges reading)
+    {
+        if ((p & (Declared.BorderLeftColor | Declared.BorderRightColor)) != 0 && (st.Reading & ReadingEdges.BorderColors) != reading)
+        {
+            return false;
+        }
+
+        if ((p & Declared.BorderColor) != 0)
+        {
+            return st.BorderColor == c && !st.HasSideColors(SidesOf(p));
+        }
+
+        uint packed = c.Pack();
+        return ((p & Declared.BorderTopColor) == 0 || st.BorderTopColor?.Pack() == packed)
+            && ((p & Declared.BorderRightColor) == 0 || st.BorderRightColor?.Pack() == packed)
+            && ((p & Declared.BorderBottomColor) == 0 || st.BorderBottomColor?.Pack() == packed)
+            && ((p & Declared.BorderLeftColor) == 0 || st.BorderLeftColor?.Pack() == packed);
     }
 
     internal void SetHidden(Node n, bool hidden)
@@ -292,6 +362,7 @@ internal sealed partial class UiStore
         Tree.MutableStyle(id).Hidden = hidden;
         Tree.ReshareStyle(id);
         Tree.MarkDirty(id);
+        PartMayHaveChanged(id);
     }
 
     /// <summary>Flag the root above <paramref name="id"/> for repaint.</summary>

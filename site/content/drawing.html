@@ -15,6 +15,18 @@
 
 <p>A linear gradient's angle is in degrees, measured as CSS measures it. Stops blend with premultiplied alpha, so a stop fading to transparent keeps its hue instead of passing through grey.</p>
 
+<h2>Borders and shadows</h2>
+
+<p>Each side of a border has its own width and its own colour. <code>BorderColor</code> sets every side, and a side's colour given after it replaces it there:</p>
+
+<snippet name="borders"/>
+
+<p>A box takes up to four shadows, the first drawn on top. An inset one is drawn inside the border, over the background, as if the box were cut into the page:</p>
+
+<snippet name="shadows"/>
+
+<p>Side colours and shadows take part in state styles and transitions as any other style does: each side moves to its new colour, and each shadow to the one in its place.</p>
+
 <h2>Images</h2>
 
 <snippet name="images"/>

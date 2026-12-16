@@ -22,13 +22,14 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "field type", "field caret", "field drag", "field blink",
         "area type", "area undo", "area compose", "area lines", "area scroll",
         "rich type", "rich undo", "rich format", "rich colour",
-        "text rewrap", "text select", "text long bidi line",
+        "text rewrap", "text select", "text long bidi line", "text parts", "text parts hover",
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw pinch",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout virtual grid", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
         "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
+        "services hover details", "services side transitions",
         "services slider", "services slider transformed",
     ];
 
@@ -268,6 +269,37 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                             window.Dispatch(new MouseUpEvent(p, MouseButton.Left));
                         }
 
+                        window.Draw();
+                    };
+                }
+            case "services hover details":
+            case "services side transitions":
+                {
+                    var d = Dispatcher.Current;
+                    d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
+                    bool fades = name == "services side transitions";
+                    Rgba grey = Rgba.Hex(0x444444), blue = Rgba.Hex(0x4C8DFF), black = Rgba.Hex(0x000000, 0.4f);
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                        for (int i = 0; i < 40; i++)
+                        {
+                            var box = U().W(80).H(30).Border(1).BorderColor(grey).Bg(Gradient.Linear(180, grey, blue))
+                                .Shadow(new BoxShadow(black, new Point(0, 1), 4, 0), new BoxShadow(black, new Point(0, 4), 12, 0))
+                                .Hover(static s => s.BorderBColor(Rgba.Hex(0x7AA7FF)).Bg(Gradient.Linear(180, Rgba.Hex(0x4C8DFF), Rgba.Hex(0x2752C4)))
+                                    .Underline().Tracking(0.02f).Shadow(new BoxShadow(Rgba.Hex(0x000000, 0.4f), new Point(0, 1), 4, 0, Inset: true)));
+                            root.Child((fades ? box.Transition(StyleProps.Colors, 120) : box).Child(Iodine.CSUI.UI.Text("Button")));
+                        }
+
+                        return root;
+                    });
+                    app = new Timed(window, d);
+                    window.Draw();
+                    long step = System.Diagnostics.Stopwatch.Frequency / 1000 * 16;
+                    return i =>
+                    {
+                        d.UseManualTime(d.Now + step);
+                        window.Dispatch(new MouseMoveEvent(new Point(12 + i / 4 * 84 % 700, 12 + i / 50 % 3 * 34)));
                         window.Draw();
                     };
                 }
@@ -631,6 +663,40 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     };
                 }
         }
+    }
+
+    /// <summary>Text made of parts: one of them bound to a number, and links that a pointer moves across.</summary>
+    static Action<int> TextParts(bool hover, IRenderHost host, out IDisposable app)
+    {
+        var said = new string[7];
+        for (int i = 0; i < said.Length; i++)
+        {
+            said[i] = new string('x', i * 3) + " boats";
+        }
+
+        var boats = new Signal<int>(0);
+        Node link = default, text = default;
+        var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().ItemsStart().P(20).Child(text = Iodine.CSUI.UI.Text(
+            "The harbour has ", Iodine.CSUI.UI.Text(() => said[boats.Value]).Bold(), " moored. Read ",
+            link = Iodine.CSUI.UI.Text("the harbour master's notes").TextColor(Rgba.Hex(0x4C8DFF)).Bg(Rgba.Hex(0x222222)).Rounded(3)
+                .Focusable().OnClick(static _ => { }).Hover(static s => s.Underline().Bg(Rgba.Hex(0x333333))),
+            " before you go out, and ", Iodine.CSUI.UI.Text("مرحبا 你好 😀").Italic(), ".").W(220)));
+        window.Draw();
+        app = window;
+        var over = link.MiddleInWindow;
+        return hover
+            ? i =>
+            {
+                window.Dispatch(new MouseMoveEvent(i % 2 == 0 ? over : new Point(600, 400)));
+                if (i % 10 == 0)
+                {
+                    window.Dispatch(new MouseDownEvent(over, MouseButton.Left));
+                    window.Dispatch(new MouseUpEvent(over, MouseButton.Left));
+                }
+
+                window.Draw();
+            }
+            : i => { boats.Value = i % said.Length; window.Draw(); };
     }
 
     sealed class Timed(SignalWindow window, Dispatcher dispatcher) : IDisposable
@@ -1461,6 +1527,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             if (name == "text long bidi line")
             {
                 return LongBidiLine(host, out app);
+            }
+
+            if (name.StartsWith("text parts"))
+            {
+                return TextParts(name == "text parts hover", host, out app);
             }
 
             const string paragraph = "Wrapped text keeps its glyphs, and breaking it into lines again for a new width "

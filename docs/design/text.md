@@ -5,10 +5,12 @@
 - `.FontMono()`, `.FontSerif()`, `.Font(FontFamily.Named("…"))`
 - `.Weight(w)`, `.Medium()`, `.SemiBold()`, `.Bold()`, `.Italic()`
 - `.Leading(1.5f)` (line height as a multiple of the size)
+- `.Tracking(0.05f)` (space added after each letter, as a multiple of the size)
+- `.Underline()`, `.Strikethrough()`
 - `.TextAlign(…)`, `.TextCenter()`, `.TextEnd()`
 - `.NoWrap()`, `.LineClamp(n)` (n lines, then "…"), `.Truncate()` (one line ending in "…")
 
-A change to a box's size, line height, family, weight, italics, wrapping or line clamp, set directly, bound or from a state style, shapes and measures the texts under it again. Colour and alignment are applied when painting, so changing them reshapes nothing.
+A change to a box's size, line height, letter spacing, family, weight, italics, wrapping or line clamp, set directly, bound or from a state style, shapes and measures the texts under it again. Colour, alignment and the two lines are applied when painting, so changing them reshapes nothing.
 
 **Shaping.** HarfBuzz 15, called through `LibraryImport`; its calls are blittable, so Native AOT needs nothing generated at run time.
 - **Words.** Text is cut into words at line-break opportunities and wherever the font, script or direction changes. Each word is shaped once, at the font's design size, and cached by its characters, font, script and direction. A paragraph of known words costs a hash lookup and a copy per word.
@@ -40,6 +42,21 @@ A change to a box's size, line height, family, weight, italics, wrapping or line
 - **A trailing line break** ends the text on an empty line, as in native text views and editors, so text that ends in `\n` is a line taller than it was.
 - **Measuring.** A wrapped text is as wide as its widest line.
 
+**Letter spacing** is added by the shaper after each grapheme cluster, the last one included, as browsers do.
+- **Ligatures.** Spaced text turns optional ligatures off (`liga`, `clig`), so "fi" opens up into its letters. Letters that join, as in Arabic, are left alone: a gap would break the word.
+- **The word cache.** A word is cached once for spaced text and once for other text; the space itself is added as the word is copied, so any amount shares one entry.
+
+**Underlines and strikethroughs** sit where the font says and are as thick, at least one device pixel. One runs unbroken under pieces of one look, stops where the visible text of the line does (not under the spaces a line broke at), and runs on under an ellipsis. It isn't cut where a letter's tail crosses it. They are inherited apart, so `.Underline(false)` inside underlined text takes one away.
+
+**Text made of text.** `Text("Agree to the ", Text("terms").Underline().Role(Role.Link).OnClick(Open), ".")` is one paragraph whose parts are ordinary text nodes.
+- **One paragraph.** The parts' characters are put together in the outer node, which is shaped, broken into lines, cut short, selected and drawn as one. A line is as tall as the tallest text on it.
+- **The parts are nodes.** Each has the style around it and its own on top, its own bindings, states, handlers, focus and role. Its box is what it covers of all the lines together; the pointer, its background and its outline use the stretches of line it covers.
+- **What changes.** A part's new text reshapes the paragraph (between hard breaks) it is in; a part's new size or weight reshapes the whole text; a colour or a line repaints. A part with `For` or `Show` works as in any node.
+- **What parts don't have:** what lays a box out (size, padding, margin, alignment, wrapping, a line limit) or a transform. Set those on the outer text.
+- **Assistive technology** reads text of only words as one sentence. Once a part has a role or takes focus, the text is a group of its parts in order, with the link a node of its own.
+
+> **Decision: parts are text nodes, not a list of styled ranges.** A span type would need its own handlers, states, focus, role, binding and inspector support, each a second way to do what a node does. Nodes cost more memory a part (a node record and a run), and text has few parts. The rich text area keeps its ranges, since there the person makes them.
+
 **Rendering.**
 - **Rasterizing.** HarfBuzz walks each glyph's outline with the font's variations applied, and a rasterizer accumulates exact area coverage.
 - **Sub-pixel positions.** Each glyph is rasterized at 4 horizontal sub-pixel positions as it is first drawn, so glyphs sit where shaping put them, not on whole pixels.
@@ -68,6 +85,9 @@ A change to a box's size, line height, family, weight, italics, wrapping or line
 | paint the paragraph wrapped at 300 px (641 glyphs, @2x) | 8.64 | 0.013 µs/glyph | 0 B |
 | paint a COLR version 1 glyph at 32 px, first sight (9 kinds in turn) | 6.5–7.7 | | 0 B |
 | &nbsp;&nbsp;rasterize an outline glyph at 32 px, for comparison | 1.7–1.8 | | 0 B |
+| a bound part of a five-part sentence changes, frame included | 4.5–6.0 | | 0 B |
+| the pointer enters or leaves a link in that sentence, frame included | 2.2–2.8 | | 0 B |
+| build, draw and remove that sentence | 7.1–9.4 | | 4,184 B |
 
 Under the JIT, shaping the mixed-script line now measures 7–19 µs from run to run, mostly 7–9, against about 7 before. Plain text no longer runs through itemizing and the line breaker, so those methods are compiled with a different profile by the time the mixed line is timed. Shaped alone, or with tiered compilation off, the line takes the same time as before, and Native AOT does not tier.
 

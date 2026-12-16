@@ -81,14 +81,14 @@ public static partial class NodeExtensions
         return node;
     }
 
-    /// <summary>Binds the node's border colour to <paramref name="color"/>.</summary>
+    /// <summary>Binds the node's border colour, on every side, to <paramref name="color"/>.</summary>
     /// <typeparam name="T">The type of the styled node.</typeparam>
     /// <param name="node">The node to style.</param>
     /// <param name="color">Computes the border colour.</param>
     /// <returns>The node.</returns>
     public static T BorderColor<T>(this T node, Func<Rgba> color) where T : IStyledNode
     {
-        node.Node.Store.Declare(node.Node, Declared.BorderColor, color, static (n, c) => n.SetBorderColor(c));
+        node.Node.Store.Declare(node.Node, Declared.BorderColors, color, static (n, c) => n.SetBorderColor(c));
         return node;
     }
 

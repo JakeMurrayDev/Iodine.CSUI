@@ -63,6 +63,8 @@ public sealed partial class Popup
         var host = Div().Fixed();
         _host = host;
         host.OnWindowPointer(Pointer).OnWindowKeyDown(Key).OnWindowFocus(Focus);
+        host.Store.HoldPopup(host, this);
+        OnCleanup(() => host.Store.DropPopup(host));
         if (Disabled is not null)
         {
             Effect(FollowDisabled);

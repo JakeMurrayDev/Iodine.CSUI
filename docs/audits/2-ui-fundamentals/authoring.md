@@ -82,7 +82,7 @@ A draught field and a unit picker share one border. `FocusWithin` lights the bor
 | Composed text stays out of the signal until it is committed | holds, `booking.ime.*` (five probes, through composition events, not a real input method) |
 | Setting a composing field to the text being composed reaches accessibility | holds since it was [fixed](#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27), `booking.ime.signal.same`. This was [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
 | Under a scaled ancestor the popup opens beside the trigger as drawn | holds since it was [fixed](#4-pointer-positions-ignore-transforms), `booking.popup.scaled`. It opened 9 px inside it, as in the picture |
-| A form-wide error summary or group part exists | **fails**, `booking.field.error-summary`. Listed in limitations |
+| A form-wide error summary or group part exists | holds since it was built, `booking.field.error-summary`. The audit found neither |
 
 ![A booking form at 120%, with its unit popup overlapping the trigger it belongs to](../../assets/audit-2-booking-scaled-deck.png)
 

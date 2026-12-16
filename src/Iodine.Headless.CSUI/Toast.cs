@@ -1308,7 +1308,7 @@ public sealed class Toasts
         _viewport.Announce(message, t.PriorityValue.Peek() == ToastPriority.High && !_focused.Peek() ? LiveRegion.Assertive : LiveRegion.Polite);
     }
 
-    /// <summary>Makes a node the region the toasts show in: a landmark named "Notifications" that F6 reaches.</summary>
+    /// <summary>Makes a node the region the toasts show in: a landmark that F6 reaches, named "Notifications" unless the app names it.</summary>
     /// <param name="node">The region.</param>
     /// <param name="toast">The function that makes a node for each toast: a <see cref="Root"/>, or a <see cref="Positioner"/> holding one.</param>
     /// <returns>The node.</returns>
@@ -1317,7 +1317,7 @@ public sealed class Toasts
     public Node Viewport(Node node, Func<Toast, Node> toast)
     {
         _viewport = node;
-        node.Role(Role.Region).Label("Notifications").Focusable().TabStop(false);
+        node.Role(Role.Region).DefaultLabel("Notifications").Focusable().TabStop(false);
         node.State(NodeStates.Open, () => Expanded);
         node.OnHover(on =>
         {

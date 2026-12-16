@@ -833,7 +833,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             {
                 int by = label.Id;
                 bool isValue = store.AccessOf(by)?.Role == Role.ComboBox;
-                var named = isValue ? "" : Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
+                var named = isValue ? "" : Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? Said(by) : TextWithin(by, everything: true));
                 if (named.Length == 0 && store.AccessOf(by)?.Label is { Length: > 0 } own)
                 {
                     named = own;
@@ -855,15 +855,15 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
 
             description = info.Description;
-            if (store.AnyLabels && store.DescribedByOf(id) is { IsAlive: true } describer)
+            if (store.AnyLabels && store.DescribedByOf(id) is { IsEmpty: false } describers)
             {
-                int by = describer.Id;
-                var text = Name(r.Description, (store.Ui[by].Flags & UiFlags.Text) != 0 ? store.TextChars(by) : TextWithin(by, everything: true));
+                var text = Name(r.Description, Told(describers));
                 if (text.Length > 0)
                 {
                     description = text;
                 }
             }
+
             level = info.Level;
             popup = info.Popup;
             current = info.Current;
@@ -879,7 +879,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         {
             if ((flags & UiFlags.Text) != 0)
             {
-                name = Name(r.Name, store.TextChars(id));
+                name = store.ReadInParts(id, role) ? "" : Name(r.Name, Said(id));
             }
             else if (SignalWindow.NamedByContent(role))
             {
@@ -940,6 +940,26 @@ internal sealed class AccessRecords(UiStore store, Node root)
     bool IsPlainText(int id, Role role, AccessInfo? info) =>
         role == Role.Label && (store.Ui[id].Flags & UiFlags.Text) != 0 && info is null or { Live: LiveRegion.Off };
 
+    /// <summary>Whether text has a part that is more than words, such as a link, and so has to be a node of its own.</summary>
+    bool HasPartToReach(int id)
+    {
+        var tree = store.Tree;
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+        {
+            if (tree.StyleOf(c).Hidden || store.AccessOf(c) is { Unheard: true })
+            {
+                continue;
+            }
+
+            if ((store.Ui[c].Flags & UiFlags.Focusable) != 0 || RoleOf(c, store.AccessOf(c)) is not (Role.Label or Role.Generic))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     Role Derive(int id, AccessInfo? info)
     {
         var flags = store.Ui[id].Flags;
@@ -951,7 +971,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         if ((flags & UiFlags.Text) != 0)
         {
-            return store.TextChars(id).IsWhiteSpace() ? Role.Generic : Role.Label;
+            return Said(id).IsWhiteSpace() ? Role.Generic : HasPartToReach(id) ? Role.Group : Role.Label;
         }
 
         if ((flags & UiFlags.Content) != 0)
@@ -970,7 +990,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
 
         if ((flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { Checked: >= 0 }
-            or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off })
+            or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off }
+            || store.AnyLabels && (store.LabelledByOf(id).IsAlive || store.DescribedByOf(id).Length > 0))
         {
             return Role.Group;
         }
@@ -1010,7 +1031,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 if (!everything)
                 {
                     var role = RoleOf(c, info);
-                    if (role == Role.Generic) { Gather(c); continue; }
+                    if (role == Role.Generic || store.ReadInParts(c, role)) { Gather(c); continue; }
                     if (SignalWindow.NamedByContent(role) || SignalWindow.Leaf(role) && !IsPlainText(c, role, info))
                     {
                         continue;
@@ -1022,7 +1043,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 }
                 else if ((f & UiFlags.Text) != 0)
                 {
-                    Append(store.TextChars(c));
+                    Append(Said(c));
                 }
                 else if ((f & UiFlags.Editor) == 0)
                 {
@@ -1042,6 +1063,94 @@ internal sealed class AccessRecords(UiStore store, Node root)
             part.CopyTo(_name.AsSpan(length));
             length += part.Length;
         }
+    }
+
+    char[] _told = [];
+
+    /// <summary>What the nodes that describe another say, one after the other.</summary>
+    ReadOnlySpan<char> Told(ReadOnlySpan<Node> describers)
+    {
+        int length = 0;
+        foreach (var describer in describers)
+        {
+            if (!describer.IsAlive)
+            {
+                continue;
+            }
+
+            int by = describer.Id;
+            var text = (store.Ui[by].Flags & UiFlags.Text) != 0 ? Said(by) : TextWithin(by, everything: true);
+            if (describers.Length == 1)
+            {
+                return text;
+            }
+
+            if (length + 1 + text.Length > _told.Length)
+            {
+                Array.Resize(ref _told, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + 1 + text.Length)));
+            }
+
+            _told[length++] = ' ';
+            text.CopyTo(_told.AsSpan(length));
+            length += text.Length;
+        }
+
+        return _told.AsSpan(0, length);
+    }
+
+    char[] _said = [];
+
+    /// <summary>What text says: its characters, but for parts that are not heard or that have a label of their own.</summary>
+    ReadOnlySpan<char> Said(int id)
+    {
+        if (store.InlineOf(id) == null || !SaysOtherwise(id))
+        {
+            return store.TextChars(id);
+        }
+
+        int length = 0;
+        Say(id);
+        return _said.AsSpan(0, length);
+
+        void Say(int n)
+        {
+            for (int c = store.Tree.FirstChild(n); c != 0; c = store.Tree.NextSibling(c))
+            {
+                var info = store.AccessOf(c);
+                if (store.Tree.StyleOf(c).Hidden || info is { Unheard: true })
+                {
+                    continue;
+                }
+
+                if (info?.Label == null && store.InlineOf(c) != null)
+                {
+                    Say(c);
+                    continue;
+                }
+
+                var words = info?.Label is { } label ? label : store.TextChars(c);
+                if (length + words.Length > _said.Length)
+                {
+                    Array.Resize(ref _said, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + words.Length)));
+                }
+
+                words.CopyTo(_said.AsSpan(length));
+                length += words.Length;
+            }
+        }
+    }
+
+    bool SaysOtherwise(int id)
+    {
+        for (int c = store.Tree.FirstChild(id); c != 0; c = store.Tree.NextSibling(c))
+        {
+            if (store.AccessOf(c) is { } info && (info.Unheard || info.Label != null) || SaysOtherwise(c))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary><paramref name="raw"/> as a name, whitespace collapsed and trimmed: <paramref name="was"/> if it is the same.</summary>

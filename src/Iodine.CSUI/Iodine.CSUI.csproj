@@ -10,6 +10,7 @@
     <Compile Include="../Shared/UnionPolyfill.cs" Link="UnionPolyfill.cs" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Iodine.CSUI.Testing" />
     <InternalsVisibleTo Include="Iodine.CSUI.Tests" />
     <InternalsVisibleTo Include="Iodine.CSUI.Bench" />
     <InternalsVisibleTo Include="Iodine.CSUI.Playground" />

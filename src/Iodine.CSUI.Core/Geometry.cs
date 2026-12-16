@@ -288,4 +288,15 @@ public readonly record struct Rgba(float R, float G, float B, float A)
     /// <summary>Gets a value indicating whether the color is fully transparent.</summary>
     /// <value><see langword="true"/> if the alpha is zero or less; otherwise, <see langword="false"/>.</value>
     public bool IsTransparent => A <= 0;
+
+    /// <summary>The color at 8 bits a channel, red in the lowest byte.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal uint Pack() => Byte(R) | (uint)Byte(G) << 8 | (uint)Byte(B) << 16 | (uint)Byte(A) << 24;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static byte Byte(float v) => (byte)MathF.Round(Math.Clamp(float.IsNaN(v) ? 0 : v, 0, 1) * 255);
+
+    /// <summary>The color <see cref="Pack"/> made <paramref name="c"/> from.</summary>
+    internal static Rgba Unpack(uint c) =>
+        new((c & 0xFF) / 255f, (c >> 8 & 0xFF) / 255f, (c >> 16 & 0xFF) / 255f, (c >> 24) / 255f);
 }

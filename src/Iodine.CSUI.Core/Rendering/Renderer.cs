@@ -1142,6 +1142,25 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
     int _heldScene, _heldVersion = -1;
 
+    /// <summary>Write the scene's gradients and their stops, side colours among them, and say how many bytes that was.</summary>
+    long UploadFills(Scene scene)
+    {
+        fixed (GradientPrim* p = scene.Gradients)
+        {
+            _api.QueueWriteBuffer(_gpu.Queue, _gradients.Buffer, 0, p, (nuint)(scene.GradientCount * sizeof(GradientPrim)));
+        }
+
+        if (scene.GradientStopCount > 0)
+        {
+            fixed (GradientStop* p = scene.GradientStops)
+            {
+                _api.QueueWriteBuffer(_gpu.Queue, _stops.Buffer, 0, p, (nuint)(scene.GradientStopCount * sizeof(GradientStop)));
+            }
+        }
+
+        return (long)scene.GradientCount * sizeof(GradientPrim) + (long)scene.GradientStopCount * sizeof(GradientStop);
+    }
+
     void UploadAtlas()
     {
         Upload(_atlas, _atlasTex, ref _uploadedTiles, ref _atlasGeneration);
@@ -1292,25 +1311,13 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 _api.QueueWriteBuffer(_gpu.Queue, _clips.Buffer, 0, p, (nuint)(scene.ClipCount * sizeof(ClipPrim)));
             }
 
-            fixed (GradientPrim* p = scene.Gradients)
-            {
-                _api.QueueWriteBuffer(_gpu.Queue, _gradients.Buffer, 0, p, (nuint)(scene.GradientCount * sizeof(GradientPrim)));
-            }
-
-            if (scene.GradientStopCount > 0)
-            {
-                fixed (GradientStop* p = scene.GradientStops)
-                {
-                    _api.QueueWriteBuffer(_gpu.Queue, _stops.Buffer, 0, p, (nuint)(scene.GradientStopCount * sizeof(GradientStop)));
-                }
-            }
+            long fills = UploadFills(scene);
 
             _heldScene = scene.Id;
             _heldVersion = scene.Version;
             stats.UploadedBytes = (long)scene.QuadCount * sizeof(QuadPrim) + (long)scene.ShadowCount * sizeof(ShadowPrim)
                 + (long)(scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * sizeof(SpritePrim)
-                + (long)scene.LayerCount * sizeof(LayerPrim) + (long)scene.ClipCount * sizeof(ClipPrim)
-                + (long)scene.GradientCount * sizeof(GradientPrim) + (long)scene.GradientStopCount * sizeof(GradientStop);
+                + (long)scene.LayerCount * sizeof(LayerPrim) + (long)scene.ClipCount * sizeof(ClipPrim) + fills;
         }
         else
         {
@@ -1349,6 +1356,10 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 }
 
                 stats.UploadedBytes += (long)scene.ClipCount * sizeof(ClipPrim);
+            }
+            if (scene.FillsEdited)
+            {
+                stats.UploadedBytes += UploadFills(scene);
             }
         }
         scene.ClearEdits();

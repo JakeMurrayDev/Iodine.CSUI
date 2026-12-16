@@ -138,6 +138,21 @@ public sealed class FormValidationResult
 /// <param name="Severity">How much the message counts against its field.</param>
 public readonly record struct FormMessage(string? FieldName, string Text, MessageSeverity Severity);
 
+/// <summary>Represents one thing that keeps a form from being submitted, as a summary of them lists it.</summary>
+/// <param name="Field">The field to put right, or <see langword="null"/> for an error of the form as a whole.</param>
+/// <param name="Text">The error's text, the same the field shows.</param>
+public readonly record struct FormError(FormField? Field, string Text);
+
+/// <summary>Specifies where focus goes when a form is submitted and something reports an error.</summary>
+public enum FormErrorFocus : byte
+{
+    /// <summary>Specifies the error summary, or the first invalid field when the form shows no summary.</summary>
+    Summary,
+
+    /// <summary>Specifies the first invalid field, even when the form shows a summary.</summary>
+    FirstInvalid,
+}
+
 /// <summary>
 /// Represents a form: its fields by name, what they hold to the person filling them in (dirty, touched, filled), what
 /// its validators report, and submitting and resetting it.
@@ -154,8 +169,10 @@ public sealed class Form : IFormValidationHost
     readonly Signal<ImmutableArray<FormMessage>> _formMessages = new(ImmutableArray<FormMessage>.Empty);
     readonly Signal<bool> _submitting = new(false);
     readonly Signal<bool> _submitted = new(false);
+    readonly Signal<int> _membership = new(0);
     CancellationTokenSource? _whole, _submit;
-    bool _callingSubmit;
+    Node _summary, _summaryTitle;
+    bool _callingSubmit, _refused;
     int _sequence, _wholeLatest, _edits;
 
     /// <summary>Initializes a new instance of the <see cref="Form"/> class.</summary>
@@ -172,8 +189,13 @@ public sealed class Form : IFormValidationHost
     /// <value>The validation timing; <see cref="FormValidationTiming.OnSubmit"/> by default.</value>
     public FormValidationTiming Timing { get; init; } = FormValidationTiming.OnSubmit;
 
+    /// <summary>Gets or initializes where focus goes when a submit finds an error.</summary>
+    /// <value>Where focus goes; <see cref="FormErrorFocus.Summary"/> by default.</value>
+    public FormErrorFocus ErrorFocus { get; init; } = FormErrorFocus.Summary;
+
     /// <summary>Gets or initializes what submitting does once nothing reports an error.</summary>
     /// <value>The submit action, or <see langword="null"/> for none.</value>
+    /// <remarks>Where it can be refused, as by a server, it calls <see cref="Report"/> with what was wrong.</remarks>
     public Func<CancellationToken, ValueTask>? OnSubmit { get; init; }
 
     /// <summary>Gets or initializes what resetting does after the fields are clean again.</summary>
@@ -198,6 +220,7 @@ public sealed class Form : IFormValidationHost
     {
         get
         {
+            _ = _membership.Value;
             foreach (var m in _formMessages.Value)
             {
                 if (m.Severity == MessageSeverity.Error)
@@ -216,6 +239,66 @@ public sealed class Form : IFormValidationHost
 
             return true;
         }
+    }
+
+    /// <summary>Gets what is wrong with the form now: its own errors, then each field's first in the order the fields have on the page.</summary>
+    /// <value>The errors, read as a signal. A field's is the one its <see cref="FormField.ErrorText"/> shows.</value>
+    public ImmutableArray<FormError> Errors => ErrorsWithin(null);
+
+    internal ImmutableArray<FormError> ErrorsWithin(FormGroup? group)
+    {
+        _ = _membership.Value;
+        ImmutableArray<FormError>.Builder? errors = null;
+        if (group is null)
+        {
+            foreach (var m in _formMessages.Value)
+            {
+                var error = new FormError(null, m.Text);
+                if (m.Severity == MessageSeverity.Error && errors?.Contains(error) != true)
+                {
+                    (errors ??= ImmutableArray.CreateBuilder<FormError>()).Add(error);
+                }
+            }
+        }
+
+        List<FormField>? invalid = null;
+        foreach (var field in _fields.Values)
+        {
+            if (field.Error is not null && (group is null || group.Holds(field)))
+            {
+                (invalid ??= []).Add(field);
+            }
+        }
+
+        if (invalid is not null)
+        {
+            SortByPage(invalid);
+            errors ??= ImmutableArray.CreateBuilder<FormError>(invalid.Count);
+            foreach (var field in invalid)
+            {
+                errors.Add(new FormError(field, field.Error!));
+            }
+        }
+
+        return errors is null ? ImmutableArray<FormError>.Empty : errors.ToImmutable();
+    }
+
+    /// <summary>Put fields in the order their controls have in the tree, those with none last.</summary>
+    static void SortByPage(List<FormField> fields)
+    {
+        for (int i = 1; i < fields.Count; i++)
+        {
+            var field = fields[i];
+            int at = i;
+            for (; at > 0 && Before(field.ControlNode, fields[at - 1].ControlNode); at--)
+            {
+                fields[at] = fields[at - 1];
+            }
+
+            fields[at] = field;
+        }
+
+        static bool Before(Node a, Node b) => a.IsAlive && (!b.IsAlive || a.Store.Precedes(a.Id, b.Id));
     }
 
     /// <summary>Returns a field of the form.</summary>
@@ -243,6 +326,48 @@ public sealed class Form : IFormValidationHost
         return node.DefaultButton().OnClick(_ => Observe(SubmitAsync(), owner));
     }
 
+    /// <summary>Makes a node the form's error summary: hidden until a submit finds an error, and while there is none.</summary>
+    /// <param name="node">The node, which holds a title and a list of <see cref="Errors"/>.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// <para>A failed submit moves focus to it, so that a person hears and sees how much there is to put right before going
+    /// to a field; <see cref="ErrorFocus"/> keeps focus on the fields instead. Tab doesn't stop at it.</para>
+    /// <para>It is a group to assistive technology, named by its <see cref="ErrorSummaryTitle"/>, and follows the fields as
+    /// they are put right. Set apart from what scrolls, it takes no room from the field being edited.</para>
+    /// </remarks>
+    public Node ErrorSummary(Node node)
+    {
+        _summary = node;
+        NameSummary();
+        return node.Role(Role.Group).Focusable().TabStop(false).Hidden(() => !_submitted.Value || Errors.IsEmpty);
+    }
+
+    /// <summary>Makes a node the title of the form's error summary, naming it.</summary>
+    /// <param name="node">The title.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    public Node ErrorSummaryTitle(Node node)
+    {
+        _summaryTitle = node;
+        NameSummary();
+        return node;
+    }
+
+    void NameSummary()
+    {
+        if (_summary.IsAlive && _summaryTitle.IsAlive)
+        {
+            _summary.LabelledBy(_summaryTitle);
+        }
+    }
+
+    /// <summary>Makes a node the link from an error to the field it is about: pressing it, or Enter, focuses the field.</summary>
+    /// <param name="node">The node, which holds the error's text.</param>
+    /// <param name="error">The error, from <see cref="Errors"/>.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>An error of the form as a whole has no field to go to, so its node is left as it is.</remarks>
+    public Node ErrorLink(Node node, FormError error) =>
+        error.Field is { } field ? node.Role(Role.Link).OnClick(_ => field.Focus()) : node;
+
     /// <inheritdoc />
     public IDisposable AddValidator(IFormValidator validator)
     {
@@ -254,7 +379,7 @@ public sealed class Form : IFormValidationHost
     /// <summary>Submits the form, running <see cref="OnSubmit"/> once no validator reports an error.</summary>
     /// <remarks>
     /// <para>Every field is touched, and every validator is asked about the whole form. When an error is reported, focus
-    /// moves to the first invalid field. A call while a submit is running does nothing and returns
+    /// moves to the error summary or the first invalid field on the page, as <see cref="ErrorFocus"/> says. A call while a submit is running does nothing and returns
     /// <see langword="false"/>.</para>
     /// <para>The form is submitted only on a validation of what it holds now: when a field's value changes while the
     /// validators are asked, or another validation of the whole form overtakes the submit's, they are asked again.
@@ -300,7 +425,7 @@ public sealed class Form : IFormValidationHost
 
                 if (errors || !IsValid)
                 {
-                    FocusFirstInvalid();
+                    FocusErrors();
                     return false;
                 }
 
@@ -310,6 +435,7 @@ public sealed class Form : IFormValidationHost
             if (OnSubmit is { } submit)
             {
                 _callingSubmit = true;
+                _refused = false;
                 try
                 {
                     await submit(source.Token);
@@ -321,6 +447,12 @@ public sealed class Form : IFormValidationHost
                 finally
                 {
                     _callingSubmit = false;
+                }
+
+                if (_refused && !source.IsCancellationRequested)
+                {
+                    FocusErrors();
+                    return false;
                 }
             }
 
@@ -336,6 +468,31 @@ public sealed class Form : IFormValidationHost
 
             source.Dispose();
         }
+    }
+
+    /// <summary>Shows what something other than a validator found, such as a server that was sent the form.</summary>
+    /// <param name="result">What was found. It takes the place of every message shown before, but not of the fields' own checks.</param>
+    /// <remarks>
+    /// <para>A field's messages stay until the field changes, and the form's until it is submitted again, which asks
+    /// <see cref="OnSubmit"/> again.</para>
+    /// <para>Called by <see cref="OnSubmit"/> with an error, it makes the submit one that failed: focus goes to what is
+    /// wrong, and <see cref="SubmitAsync"/> returns <see langword="false"/>. Once a reset has cancelled that submit, it
+    /// does nothing.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="result"/> is <see langword="null"/>.</exception>
+    public void Report(FormValidationResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (_callingSubmit && _submit is { IsCancellationRequested: true })
+        {
+            return;
+        }
+
+        int sequence = ++_sequence;
+        Cancel(Supersede(sequence));
+        List<FormMessage> found = [.. result.Messages];
+        Apply(sequence, null, found);
+        _refused |= _callingSubmit && HasError(found);
     }
 
     /// <summary>Makes every field clean and untouched, clears every message, and runs <see cref="OnReset"/>.</summary>
@@ -566,13 +723,20 @@ public sealed class Form : IFormValidationHost
 
     internal void Edited() => _edits++;
 
-    internal void Join(FormField field) => _fields[field.Name] = field;
+    internal void Join(FormField field)
+    {
+        _fields[field.Name] = field;
+        MembersChanged();
+    }
+
+    void MembersChanged() => _membership.Value = _membership.Peek() + 1;
 
     internal void Leave(FormField field)
     {
         if (_fields.TryGetValue(field.Name, out var held) && ReferenceEquals(held, field))
         {
             _fields.Remove(field.Name);
+            MembersChanged();
         }
     }
 
@@ -613,13 +777,19 @@ public sealed class Form : IFormValidationHost
         }
     }
 
-    void FocusFirstInvalid()
+    void FocusErrors()
     {
-        foreach (var field in _fields.Values)
+        if (ErrorFocus == FormErrorFocus.Summary && _summary.IsAlive && _summary.Store.IsShown(_summary.Parent.Id))
         {
-            if (field.IsInvalid && field.ControlNode.IsAlive)
+            _summary.Focus();
+            _summary.ScrollIntoView();
+            return;
+        }
+
+        foreach (var error in Errors)
+        {
+            if (error.Field?.Focus() == true)
             {
-                field.ControlNode.Focus();
                 return;
             }
         }
@@ -643,15 +813,19 @@ public sealed class FormField
     readonly Signal<bool> _touched = new(false);
     readonly Signal<bool> _filled = new(false);
     readonly Signal<ImmutableArray<FormMessage>> _messages = new(ImmutableArray<FormMessage>.Empty);
-    readonly Signal<string?> _own = new(null);
+    readonly Signal<int> _checks = new(0);
+    readonly Memo<string?> _own;
     readonly Owner _owner;
+    readonly FormGroup? _group;
+    Node _label, _description, _error;
     Action? _rebase;
+    bool _within;
     CancellationTokenSource? _pending;
 
     /// <summary>Initializes a new instance of the <see cref="FormField"/> class.</summary>
     /// <remarks>
-    /// The field joins the form being built around it (<see cref="Form.Current"/>), and leaves it when its owner is
-    /// disposed.
+    /// The field joins the form being built around it (<see cref="Form.Current"/>) and the group
+    /// (<see cref="FormGroup.Current"/>), and leaves them when its owner is disposed.
     /// </remarks>
     /// <param name="name">The field's name, as validators report messages for it.</param>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty.</exception>
@@ -661,7 +835,9 @@ public sealed class FormField
         ArgumentException.ThrowIfNullOrEmpty(name);
         Name = name;
         _form = Form.Current;
+        _group = FormGroup.Current;
         _owner = Graph.Current.CurrentOwnerHandle;
+        _own = Reactive.Memo(() => _checks.Value == 0 ? null : Validate?.Invoke());
         _form?.Join(this);
         UI.OnCleanup(Leave);
     }
@@ -675,6 +851,10 @@ public sealed class FormField
     /// A function that returns an error's text, or <see langword="null"/> when the value is valid; or
     /// <see langword="null"/> for no check of its own.
     /// </value>
+    /// <remarks>
+    /// The form's timing says when it first runs. From then on it runs again when a signal it reads changes, so a check
+    /// that reads another field follows that field too, until the form is reset.
+    /// </remarks>
     public Func<string?>? Validate { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether the field must be filled in.</summary>
@@ -701,7 +881,7 @@ public sealed class FormField
         get
         {
             var reported = _messages.Value;
-            return _own.Value is { } own ? reported.Insert(0, new FormMessage(Name, own, MessageSeverity.Error)) : reported;
+            return Own is { } own ? reported.Insert(0, new FormMessage(Name, own, MessageSeverity.Error)) : reported;
         }
     }
 
@@ -711,7 +891,7 @@ public sealed class FormField
     {
         get
         {
-            if (_own.Value is not null)
+            if (Own is not null)
             {
                 return true;
             }
@@ -734,7 +914,7 @@ public sealed class FormField
     {
         get
         {
-            if (_own.Value is { } own)
+            if (Own is { } own)
             {
                 return own;
             }
@@ -751,6 +931,10 @@ public sealed class FormField
         }
     }
 
+    /// <summary>Gets the group the field was built in.</summary>
+    /// <value>The innermost group, or <see langword="null"/> for a field in none.</value>
+    public FormGroup? Group => _group;
+
     internal Node ControlNode { get; private set; }
 
     /// <summary>Gets the sequence number of the newest validation asked for that covers the field.</summary>
@@ -758,8 +942,10 @@ public sealed class FormField
 
     /// <summary>Makes a node the field's control, following the value it edits.</summary>
     /// <remarks>
-    /// The value's changes make the field dirty and filled and validate it as the form's timing says, and focus leaving
-    /// the node touches it. The node's states and its invalid and required flags follow the field.
+    /// <para>The value's changes make the field dirty and filled and validate it as the form's timing says, and focus
+    /// leaving the node touches it. The node's states and its invalid and required flags follow the field.</para>
+    /// <para>The control can be a group, such as a set of radio buttons: focus moving between its parts, or into a list one of
+    /// them opened, hasn't left it.</para>
     /// </remarks>
     /// <typeparam name="T">The type of the value.</typeparam>
     /// <param name="node">The control.</param>
@@ -768,6 +954,8 @@ public sealed class FormField
     public Node Control<T>(Node node, Func<T> value)
     {
         ControlNode = node;
+        Connect();
+        _within = false;
         var first = Reactive.Untrack(value);
         bool started = false;
         _rebase = () => first = Reactive.Untrack(value);
@@ -789,9 +977,11 @@ public sealed class FormField
                 started = true;
             }
         });
-        node.OnFocus(f =>
+        node.OnWindowFocus(now =>
         {
-            if (!f)
+            bool was = _within;
+            _within = now.IsAlive && node.Store.BelongsTo(now.Id, node.Id);
+            if (was && !_within)
             {
                 Touch();
                 Changed(FormValidationTrigger.Blur);
@@ -801,17 +991,101 @@ public sealed class FormField
         return node;
     }
 
-    /// <summary>Makes a node the field's label, naming its control.</summary>
-    /// <param name="node">The label.</param>
-    /// <returns><paramref name="node"/>, for chaining.</returns>
-    public Node Label(Node node)
+    /// <summary>Moves focus to the field's control and scrolls it into view, its label and error with it.</summary>
+    /// <returns><see langword="true"/> if the control, or the first part of it that Tab reaches, took focus, or will as
+    /// soon as a group around the field has shown it; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>The groups around the field are asked to show it first (<see cref="FormGroup.Reveal"/>).</remarks>
+    public bool Focus()
     {
-        if (ControlNode.IsAlive)
+        if (!ControlNode.IsAlive)
         {
-            ControlNode.LabelledBy(node);
+            return false;
         }
 
-        return node.State(NodeStates.Invalid, () => IsInvalid);
+        bool asked = _group?.ShowContent() ?? false;
+        if (asked && !ControlNode.Store.IsShown(ControlNode.Id))
+        {
+            Dispatcher.Current.Post(() => FocusNow());
+            return true;
+        }
+
+        return FocusNow();
+    }
+
+    bool FocusNow()
+    {
+        if (!ControlNode.IsAlive || !ControlNode.Store.IsShown(ControlNode.Id))
+        {
+            return false;
+        }
+
+        if (ControlNode.CanFocus)
+        {
+            ControlNode.Focus();
+        }
+        else if (!ControlNode.FocusFirst())
+        {
+            return false;
+        }
+
+        if (_error.IsAlive)
+        {
+            _error.ScrollIntoView();
+        }
+
+        if (_label.IsAlive)
+        {
+            _label.ScrollIntoView();
+        }
+
+        ControlNode.ScrollIntoView();
+        return true;
+    }
+
+    /// <summary>Tie the parts there are to the control, whichever of them was built first.</summary>
+    void Connect()
+    {
+        if (!ControlNode.IsAlive)
+        {
+            return;
+        }
+
+        if (_label.IsAlive)
+        {
+            ControlNode.LabelledBy(_label);
+        }
+
+        if (_description.IsAlive && _error.IsAlive)
+        {
+            ControlNode.DescribedBy(_description, _error);
+        }
+        else if (_description.IsAlive || _error.IsAlive)
+        {
+            ControlNode.DescribedBy(_description.IsAlive ? _description : _error);
+        }
+    }
+
+    /// <summary>Makes a node the field's label: it names the control, and pressing it focuses the control.</summary>
+    /// <param name="node">The label.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>The parts can be built in any order.</remarks>
+    public Node Label(Node node)
+    {
+        _label = node;
+        Connect();
+        bool named = node.Store.AccessOf(node.Id) is { Role: not Role.Unknown };
+        if (!named)
+        {
+            node.Role((node.Store.Ui[node.Id].Flags & UiFlags.Text) != 0 ? Role.Label : Role.Generic);
+        }
+
+        return node.Focusable(false).KeepsFocus().OnClick(_ =>
+        {
+            if (ControlNode.IsAlive && ControlNode.CanFocus)
+            {
+                ControlNode.Focus();
+            }
+        }).State(NodeStates.Invalid, () => IsInvalid);
     }
 
     /// <summary>Makes a node the field's description, describing its control.</summary>
@@ -819,25 +1093,19 @@ public sealed class FormField
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node Description(Node node)
     {
-        if (ControlNode.IsAlive)
-        {
-            ControlNode.DescribedBy(node);
-        }
-
+        _description = node;
+        Connect();
         return node;
     }
 
     /// <summary>Makes a node show the field's first error, hidden while there is none.</summary>
-    /// <remarks>The node also describes the field's control.</remarks>
+    /// <remarks>The node also describes the field's control, after its description.</remarks>
     /// <param name="node">The node, which holds the text.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node ErrorText(Node node)
     {
-        if (ControlNode.IsAlive)
-        {
-            ControlNode.DescribedBy(node);
-        }
-
+        _error = node;
+        Connect();
         return node.Hidden(() => Error is null).Child(UI.Text(() => Error ?? ""));
     }
 
@@ -848,7 +1116,7 @@ public sealed class FormField
         _dirty.Value = false;
         _touched.Value = false;
         _messages.Value = ImmutableArray<FormMessage>.Empty;
-        _own.Value = null;
+        _checks.Value = 0;
     }
 
     internal void Rebase() => _rebase?.Invoke();
@@ -872,8 +1140,14 @@ public sealed class FormField
             _messages.Value = mine is null ? ImmutableArray<FormMessage>.Empty : mine.ToImmutable();
         }
 
-        _own.Value = Validate?.Invoke();
+        Check();
     }
+
+    /// <summary>What the field's own check says, once it has run; nothing for a field that has left its form.</summary>
+    string? Own => _own.IsDisposed ? null : _own.Value;
+
+    /// <summary>Run the field's own check, and keep it following what it reads from now on.</summary>
+    void Check() => _checks.Value = _checks.Peek() + 1;
 
     /// <summary>A validation of the field alone starts: it overtakes the one before, whose source is handed back to cancel.</summary>
     internal CancellationTokenSource Begin(int sequence, out CancellationTokenSource? before)
@@ -954,13 +1228,13 @@ public sealed class FormField
     {
         if (_form is null)
         {
-            _own.Value = Validate?.Invoke();
+            Check();
             return;
         }
 
         if (_form.ValidatesOn(trigger, this))
         {
-            _own.Value = Validate?.Invoke();
+            Check();
             Form.Observe(_form.ValidateAsync(trigger, Name), _owner);
         }
     }

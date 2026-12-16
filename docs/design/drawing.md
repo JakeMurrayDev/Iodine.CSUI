@@ -38,6 +38,13 @@ Div().Rounded(16).P(16).BackdropBlur(20).Bg(Rgba.White.WithAlpha(0.25f)).Child(T
 
 **Gradients.** `.Bg(Gradient.Linear(135, a, b))` and `Gradient.Radial(center, stops)` take two to four stops. A gradient is a plain value of 48 bytes: its stops are held inline, so a style holds it as it holds a colour and styles with equal gradients are shared. Stop colours are kept at 8 bits a channel, as the screen shows them: a colour from `Rgba.Hex` comes back exactly, any other to the nearest 1/255. Stops blend in premultiplied alpha, so a stop fading to transparent keeps its hue, and the shader adds a little noise so slow gradients do not band.
 
+**Borders.** A border has a width and a colour on each side: `BorderT(2)`, `BorderBColor(c)` and so on. `BorderColor` sets every side and takes away a colour given to one before it, so the last call wins, as everywhere. Two sides of different colours meet on the line from the box's outer corner to its inner one. The border is drawn over the box's own background, as CSS draws it, so a translucent one shows that background and not what is behind the box. A border of one colour takes nothing extra; one whose sides differ names an entry in the scene's table of sides, rewritten in place when a side changes colour.
+
+**Shadows.** `.Shadow(a, b, …)` takes up to four, the first drawn on top; `Shadows` in the theme or a design system can hold them as one `BoxShadows` value.
+- **Outside and inside.** A shadow lies under its box, and one with `Inset: true` inside its border, over the background and under what the box holds.
+- **Corners.** A shadow's round corners grow with its spread, and an inset one's shrink, so a shadow spread into a ring keeps an even width. A square corner stays square.
+- **Size.** The style keeps them packed, in 12 bytes each: colours at 8 bits a channel, offsets, blur and spread as half floats. A box with one shadow draws one primitive, as before.
+
 **Images.** `UI.Image(imageData)`, `UI.Image(path)` (opened, read and decoded on the thread pool, shown when ready; a file that cannot be read or decoded leaves the box empty and says why through `Diagnostics.Message`) or `UI.Image(() => current)`. An image's natural size (at `pixelScale` image pixels per logical pixel) sizes its box unless the style does, and narrowed it keeps its shape. `ImageFit` places it: `Contain`, `Cover`, `Fill`, `None`, `ScaleDown`.
 - **Decoding.** StbImageSharp (PNG, JPEG, BMP, GIF, TGA, PSD, HDR), premultiplied once. A side larger than 8,192 px is halved until it fits.
 - **Colour.** Everything is drawn in sRGB, and an image in another colour space is converted to sRGB as it is decoded. The framework reads the colour space itself, because stb_image does not expose it:

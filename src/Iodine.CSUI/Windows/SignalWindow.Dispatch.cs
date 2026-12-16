@@ -319,6 +319,11 @@ public sealed partial class SignalWindow
                 }
                 if ((_store.Ui[n.Id].Flags & UiFlags.Selectable) != 0)
                 {
+                    if (focus.IsAlive && focus != n)
+                    {
+                        continue;
+                    }
+
                     _capture = n;
                     _store.SelectablePointerDown(n.Id, d.Position, d.ClickCount, extend: (d.Modifiers & Modifiers.Shift) != 0);
                     break;
