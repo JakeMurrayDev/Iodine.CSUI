@@ -84,9 +84,12 @@ public sealed class Dialog
     /// <summary>Gets or initializes the function that says where focus goes as the dialog closes.</summary>
     /// <value>
     /// A function given what closed the dialog (<see langword="null"/> for code) that returns the node to focus, or
-    /// <c>default</c> to leave focus where it is; or <see langword="null"/> for the default.
+    /// <c>default</c> when it has moved focus itself; or <see langword="null"/> for the default.
     /// </value>
-    /// <remarks>By default focus goes back to the dialog's trigger, else to what held focus before it opened.</remarks>
+    /// <remarks>
+    /// By default focus goes back to the dialog's trigger, else to what held focus before it opened. If the node returned
+    /// can't take focus, or there is none and focus is still in the dialog, what had focus last outside it gets it.
+    /// </remarks>
     public Func<PointerKind?, Node>? FinalFocus { get => _store.FinalFocusTo; init => _store.FinalFocusTo = value; }
 
     /// <summary>Gets or initializes the dialog's draw order among overlays.</summary>
