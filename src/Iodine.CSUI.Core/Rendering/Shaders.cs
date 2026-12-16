@@ -426,15 +426,24 @@ fn flat_coverage(t: vec4<f32>) -> f32 {
     return t.r;
 }
 
+// Where to read a tile of an atlas. A transformed sprite's quad is larger than its tile: past the tile it reads the
+// middle of the empty texel that is left around each one, and never the tile next to it.
+fn tile_uv(i: SpriteOut, dims: vec2<u32>) -> vec2<f32> {
+    let s = sprites[i.id];
+    let lo = texels(s.uv_origin) - vec2<f32>(0.5, 0.5);
+    let hi = texels(s.uv_origin) + texels(s.uv_size) + vec2<f32>(0.5, 0.5);
+    return clamp(i.uv, lo / vec2<f32>(dims), hi / vec2<f32>(dims));
+}
+
 @fragment fn fs_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
-    return sprite_fragment(i, flat_coverage(textureSampleLevel(atlas_tex, atlas_sampler, i.uv, 0.0)));
+    return sprite_fragment(i, flat_coverage(textureSampleLevel(atlas_tex, atlas_sampler, tile_uv(i, textureDimensions(atlas_tex)), 0.0)));
 }
 
 // Subpixel text is drawn in three passes, each writing one colour channel of the target and blending it by that
 // channel's coverage, so each subpixel gets its own antialiasing (paths, grey in all three, come out as in one
 // pass). A turned or skewed glyph's subpixels no longer line up with the display's, so it is drawn in grey.
 fn subpixel_coverage(i: SpriteOut) -> vec3<f32> {
-    let t = textureSampleLevel(atlas_tex, atlas_sampler, i.uv, 0.0);
+    let t = textureSampleLevel(atlas_tex, atlas_sampler, tile_uv(i, textureDimensions(atlas_tex)), 0.0);
     let m = layers[sprites[i.id].layer].m;
     if (abs(m.y) > 1e-4 || abs(m.z) > 1e-4) { return vec3<f32>(flat_coverage(t)); }
     return t.rgb;
@@ -464,7 +473,7 @@ fn sprite_fragment(i: SpriteOut, coverage: f32) -> vec4<f32> {
 
 @fragment fn fs_color_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
     let s = sprites[i.id];
-    let texel = textureSampleLevel(color_atlas_tex, atlas_sampler, i.uv, 0.0);   // premultiplied
+    let texel = textureSampleLevel(color_atlas_tex, atlas_sampler, tile_uv(i, textureDimensions(color_atlas_tex)), 0.0);   // premultiplied
     return texel * (s.color.a * layer_alpha(layers[s.layer], i.w, s.mask));
 }
 

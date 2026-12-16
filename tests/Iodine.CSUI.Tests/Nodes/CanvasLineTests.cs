@@ -249,4 +249,42 @@ public sealed class CanvasLineTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         w.Window.Text.AtlasGeneration.Should().Be(emptied);
         w.Window.Text.Paths.TileCount.Should().Be(kept);
     });
+
+    [Theory]
+    [InlineData(0.3f, 0, SubpixelOrder.None)]
+    [InlineData(0.8f, 0, SubpixelOrder.None)]
+    [InlineData(0.8f, 7, SubpixelOrder.None)]
+    [InlineData(0.55f, 45, SubpixelOrder.Rgb)]
+    [InlineData(0.8f, 0, SubpixelOrder.Rgb)]
+    [InlineData(1.7f, 20, SubpixelOrder.None)]
+    public void Letters_and_paths_on_a_scaled_or_turned_layer_show_nothing_of_what_lies_beside_them_in_the_atlas(float scale, float turn, SubpixelOrder order)
+    {
+        if (gpu.Gpu is null)
+        {
+            throw gpu.Missing();
+        }
+
+        TestWindow.Run(() =>
+        {
+            var round = VectorPath.Parse("M2 2H30V30H2Z");
+            Picture Shown(string beside)
+            {
+                Node Turned(int at, Node node) => Div().Absolute().Left(20 + at * 46).Top(90).Transform(Transform.Scale(scale).Then(Transform.Rotate(turn))).TextColor(Rgba.Black).Child(node);
+                using var w = new TestWindow(() => Div().SizeFull().Bg(Rgba.White).Children(
+                    [.. "O f . 6 \U0001F7E5 -".Split(' ').SelectMany((letter, at) => new[]
+                        {
+                            Text(beside).TextSize(12 + at).Absolute().Left(4).Top(4),
+                            Turned(at, Text(letter).TextSize(20)),
+                            Text(beside).TextSize(20 + at).Absolute().Left(4).Top(4),
+                        }),
+                        Turned(6, Canvas(c => c.Fill(round, Rgba.Black)).Size(32)),
+                        Text(beside).TextSize(30).Absolute().Left(4).Top(4),
+                        Div().Absolute().Left(0).Top(0).W(360).H(50).Bg(Rgba.White)]), new Size(360, 200), 1, new TextSystem(subpixel: order));
+                return w.Draw().Picture();
+            }
+
+            var difference = Shown("\u2588\U0001F7E6").DifferenceFrom(Shown(" "), tolerance: 2);
+            difference.Pixels.Should().Be(0, $"what differs is at {difference.Where}, by {difference.Largest}");
+        });
+    }
 }
