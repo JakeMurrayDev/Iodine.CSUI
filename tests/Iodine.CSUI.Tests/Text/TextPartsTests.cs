@@ -511,9 +511,11 @@ public sealed class TextPartsTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     /// find a line that stays as it is but is another part's now.
     /// </summary>
     [Theory]
-    [InlineData("|a|x\n|x\ny|word |two words\n|\n\n|שלום|مرحبا |fi|😀 |z")]
-    [InlineData("|x\n|x\nx\n|x|\n")]
-    public void Edited_parts_look_as_if_they_had_been_made_that_way(string pieces)
+    [InlineData("|a|x\n|x\ny|word |two words\n|\n\n|שלום|مرحبا |fi|😀 |z", 12)]
+    [InlineData("|a|x\n|x\ny|word |two words\n|\n\n|שלום|مرحبا |fi|😀 |z", 12.3f)]
+    [InlineData("|x\n|x\nx\n|x|\n", 12)]
+    [InlineData("|x\n|x\nx\n|x|\n", 12.3f)]
+    public void Edited_parts_look_as_if_they_had_been_made_that_way(string pieces, float size)
     {
         string[] texts = pieces.Split('|');
         var rng = new Random(5);
@@ -548,7 +550,8 @@ public sealed class TextPartsTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 other.Draw();
                 string what = $"step {step}: {string.Join("|", parts.Select(p => p.Text.Replace("\n", "\\n")))}";
                 made.Text.Should().Be(fresh.Text, what);
-                made.Layout.Should().Be(fresh.Layout, what);
+                made.Layout.Height.Should().Be(fresh.Layout.Height, what);
+                made.Layout.Width.Should().BeApproximately(fresh.Layout.Width, 0.01f, what);
                 var got = made.Store.ShapedGlyphs(made, out float width, out _).ToArray();
                 var expected = made.Store.ShapedGlyphs(fresh, out float freshWidth, out _).ToArray();
                 width.Should().BeApproximately(freshWidth, 0.01f, what);
@@ -562,11 +565,11 @@ public sealed class TextPartsTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             }
         });
 
-        static Node Make(Node[] parts, Node[]? like = null)
+        Node Make(Node[] parts, Node[]? like = null)
         {
             for (int i = 0; i < parts.Length; i++)
             {
-                parts[i] = Text(like is null ? "start " : like[i].Text).TextSize(12 + i * 3);
+                parts[i] = Text(like is null ? "start " : like[i].Text).TextSize(size + i * 3);
                 if (i % 2 == 1)
                 {
                     parts[i].Bold();
