@@ -122,9 +122,22 @@ internal sealed class NodeTransitions
         return default;
     }
 
-    /// <summary>Ask for <paramref name="props"/> too; returns whether a property was added.</summary>
+    /// <summary>
+    /// Ask for <paramref name="props"/> too; returns whether a property was added. What was asked of them before is let
+    /// go, so a binding that asks again each time the theme changes keeps one.
+    /// </summary>
     public bool Add(StyleProps props, long duration, long delay, Easing easing)
     {
+        int kept = 0;
+        for (int i = 0; i < SpecCount; i++)
+        {
+            if ((Specs[i].Props & ~props) is not 0 and var left)
+            {
+                Specs[kept++] = Specs[i] with { Props = left };
+            }
+        }
+
+        SpecCount = kept;
         if (SpecCount == Specs.Length)
         {
             Array.Resize(ref Specs, SpecCount * 2);

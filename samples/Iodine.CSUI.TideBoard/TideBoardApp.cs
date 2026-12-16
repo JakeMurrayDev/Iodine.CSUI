@@ -107,7 +107,7 @@ public sealed class TideBoardApp
                     new Toggle(Figures).Root(Div().ButtonLook()).Child(Text("Figures")),
                     new Toggle(Paused).Root(Div().ButtonLook()).Child(Text("Pause")),
                     Div().ButtonLook().Role(Role.Button).Focusable()
-                        .Label(() => $"Look: {Treatment.Value.Name}")
+                        .Label(() => Treatment.Value == Treatments.Office ? "Look: Office" : "Look: Wall")
                         .OnClick(_ => Treatment.Value = Treatment.Peek() == Treatments.Office ? Treatments.Wall : Treatments.Office)
                         .Child(Text(() => Treatment.Value.Name))));
     }

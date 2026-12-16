@@ -35,6 +35,29 @@ static class SampleChecks
         }
     }
 
+    /// <summary>
+    /// Something done thousands of times leaves nothing behind. A table given one more entry each time doubles on the
+    /// way, which the check for steady use lets pass, since that happens ever more seldom.
+    /// </summary>
+    public static void ShouldKeepNothing(this TestWindow w, Action<int> step)
+    {
+        const int Before = 104, Steps = 4096;
+        for (int i = 0; i < Before; i++)
+        {
+            step(i);
+            w.Window.Draw();
+        }
+
+        long from = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = Before; i < Before + Steps; i++)
+        {
+            step(i);
+            w.Window.Draw();
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - from).Should().BeLessThan(Steps * 8, $"{Steps} steps that kept a word each would allocate more");
+    }
+
     /// <summary>Two windows' boxes lie in the same places.</summary>
     public static void ShouldStandAs(this List<(string Node, Bounds Box)> now, List<(string Node, Bounds Box)> then, string because, float within = 0.01f)
     {

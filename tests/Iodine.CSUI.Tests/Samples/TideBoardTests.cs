@@ -103,6 +103,13 @@ public sealed class TideBoardTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             .ConvertAll(static x => ("", x.Box));
     });
 
+    [Fact]
+    public void Switching_the_look_for_hours_keeps_nothing() => TestWindow.Run(() =>
+    {
+        using var s = new Session();
+        s.W.ShouldKeepNothing(i => s.App.Treatment.Value = Treatments.All[i % 2]);
+    });
+
     /// <summary>Ten steps a second, in which every chart, number and trace changes.</summary>
     [Fact]
     public void Time_passing_allocates_nothing_and_leaves_the_letters_in_the_atlas() => TestWindow.Run(() =>

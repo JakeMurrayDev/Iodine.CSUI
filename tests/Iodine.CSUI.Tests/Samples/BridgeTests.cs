@@ -334,6 +334,13 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     });
 
     [Fact]
+    public void Switching_the_look_for_hours_keeps_nothing() => TestWindow.Run(() =>
+    {
+        using var s = new Session();
+        s.W.ShouldKeepNothing(i => s.App.Treatment.Value = Treatments.All[i % 2]);
+    });
+
+    [Fact]
     public void Steady_use_allocates_nothing() => TestWindow.Run(() =>
     {
         using var s = new Session();
