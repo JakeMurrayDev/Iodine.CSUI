@@ -287,7 +287,9 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </summary>
     /// <param name="keeps"><see langword="true"/> to leave focus where it is; <see langword="false"/> to stop.</param>
     /// <returns>The node.</returns>
-    /// <remarks>A number field's stepper buttons keep the caret in their field this way.</remarks>
+    /// <remarks>A number field's stepper buttons keep the caret in their field this way. A focusable node takes focus by
+    /// Tab and from code still: a button that formats what is selected in a text is pressed without leaving the text, and
+    /// reached by key.</remarks>
     public Node KeepsFocus(bool keeps = true)
     {
         if (keeps)

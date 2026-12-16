@@ -115,6 +115,12 @@ public sealed class Signal<T> : IDescribedSource
         }
     }
 
+    /// <summary>Whether a computation reads the signal, so a write would run something: its record goes with the last.</summary>
+    internal bool HasReaders => _graph is { } g && g.IsLive(Node, NodeGen);
+
+    /// <summary>Takes a value while nothing reads the signal, so there is nothing to tell.</summary>
+    internal void Renew(T value) => _value = value;
+
     static InvalidOperationException OtherThread() => new(
         $"Iodine: a Signal<{GraphNotes.TypeName<T>()}> was used on a thread other than the one whose UI reads it. Write it on that thread: Dispatcher.Post, or await InvokeAsync, from the thread doing the work.");
 

@@ -23,6 +23,9 @@ internal sealed partial class UiStore
 
         /// <summary>How many times the characters or formats changed since a binding first read them.</summary>
         public int Changes;
+
+        /// <summary>Whether a binding reads any of it. What none does isn't kept up.</summary>
+        public bool HasReaders => Said.HasReaders || Moved.HasReaders;
     }
 
     Dictionary<int, TextWatch>? _textWatches;
@@ -41,10 +44,14 @@ internal sealed partial class UiStore
             }
 
             w = new TextWatch(node);
-            w.LastSaid = SaidBy(w);
-            w.LastPlace = PlaceOfText(w);
             _textWatches[id] = w;
             _textWatchList.Add(w);
+        }
+
+        if (!w.HasReaders)
+        {
+            w.LastSaid = SaidBy(w);
+            w.LastPlace = PlaceOfText(w);
         }
 
         return w;
@@ -126,6 +133,11 @@ internal sealed partial class UiStore
                 }
 
                 _textWatchList.RemoveAt(i);
+                continue;
+            }
+
+            if (!w.HasReaders)
+            {
                 continue;
             }
 

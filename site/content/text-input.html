@@ -154,7 +154,7 @@
 
 <h2>Focus and keys</h2>
 
-<p>A window has at most one focused node. A field takes focus when pressed, and so does any node with a click handler or marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus.</p>
+<p>A window has at most one focused node. A field takes focus when pressed, and so does any node with a click handler or marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus. Pressing a node marked <code>KeepsFocus()</code> leaves focus where it is, as a toolbar's buttons should: <kbd>Tab</kbd> still reaches them.</p>
 
 <p><code>node.Focus()</code> moves focus from code. A field can call it as it is built, and has focus in the frame that shows it.</p>
 

@@ -1,5 +1,9 @@
 namespace Iodine.CSUI;
 
+/// <summary>
+/// What bindings were told of where nodes are. A box that nothing reads any more, or that was read once from an event
+/// handler, isn't kept up: it costs a layout nothing, and is looked at afresh when something reads it again.
+/// </summary>
 internal sealed partial class UiStore
 {
     sealed class LayoutWatch(Node node, Node ancestor, Bounds now)
@@ -35,17 +39,30 @@ internal sealed partial class UiStore
     internal WindowBounds WatchWindow(Node node)
     {
         int id = Check(node);
-        if (!(_windowWatches ??= new()).TryGetValue(id, out var w) || w.Node != node)
+        if (_windowWatches is not null && _windowWatches.TryGetValue(id, out var w) && w.Node == node && w.Bounds.HasReaders)
+        {
+            return w.Bounds.Value;
+        }
+
+        var now = WindowBoundsOf(id);
+        if (Graph.Listener == 0)
+        {
+            return now;
+        }
+
+        if (!(_windowWatches ??= new()).TryGetValue(id, out w) || w.Node != node)
         {
             if (w is not null)
             {
                 _windowWatchList.Remove(w);
             }
 
-            w = new WindowWatch(node, WindowBoundsOf(id));
+            w = new WindowWatch(node, now);
             _windowWatches[id] = w;
             _windowWatchList.Add(w);
         }
+
+        w.Bounds.Renew(now);
         return w.Bounds.Value;
     }
 
@@ -94,8 +111,7 @@ internal sealed partial class UiStore
                 _windowWatchList.RemoveAt(i);
                 continue;
             }
-            var now = WindowBoundsOf(w.Node.Id);
-            if (now != w.Bounds.Peek())
+            if (w.Bounds.HasReaders && WindowBoundsOf(w.Node.Id) is var now && now != w.Bounds.Peek())
             {
                 w.Bounds.Value = now;
             }
@@ -119,7 +135,7 @@ internal sealed partial class UiStore
     {
         foreach (var w in _watchList)
         {
-            if (Here(w.Node) && (w.Ancestor == default || w.Ancestor.IsAlive)
+            if (w.Bounds.HasReaders && Here(w.Node) && (w.Ancestor == default || w.Ancestor.IsAlive)
                 && Differs(w.Node, "box", w.Bounds.Peek(), BoundsWithin(w.Node.Id, w.Ancestor.IsAlive ? w.Ancestor.Id : 0)) is { } box)
             {
                 return box;
@@ -128,7 +144,7 @@ internal sealed partial class UiStore
 
         foreach (var w in _windowWatchList)
         {
-            if (Here(w.Node) && Differs(w.Node, "place in the window", w.Bounds.Peek(), WindowBoundsOf(w.Node.Id)) is { } place)
+            if (w.Bounds.HasReaders && Here(w.Node) && Differs(w.Node, "place in the window", w.Bounds.Peek(), WindowBoundsOf(w.Node.Id)) is { } place)
             {
                 return place;
             }
@@ -136,7 +152,7 @@ internal sealed partial class UiStore
 
         foreach (var w in _scrollWatchList)
         {
-            if (Here(w.Node))
+            if (w.State.HasReaders && Here(w.Node))
             {
                 var now = ScrollStateOf(w.Node.Id, byUser: false);
                 var told = w.State.Peek();
@@ -172,17 +188,30 @@ internal sealed partial class UiStore
     internal ScrollState WatchScroll(Node node)
     {
         int id = Check(node);
-        if (!(_scrollWatches ??= new()).TryGetValue(id, out var w) || w.Node != node)
+        if (_scrollWatches is not null && _scrollWatches.TryGetValue(id, out var w) && w.Node == node && w.State.HasReaders)
+        {
+            return w.State.Value;
+        }
+
+        var now = ScrollStateOf(id, byUser: false);
+        if (Graph.Listener == 0)
+        {
+            return now;
+        }
+
+        if (!(_scrollWatches ??= new()).TryGetValue(id, out w) || w.Node != node)
         {
             if (w is not null)
             {
                 _scrollWatchList.Remove(w);
             }
 
-            w = new ScrollWatch(node, ScrollStateOf(id, byUser: false));
+            w = new ScrollWatch(node, now);
             _scrollWatches[id] = w;
             _scrollWatchList.Add(w);
         }
+
+        w.State.Renew(now);
         return w.State.Value;
     }
 
@@ -205,7 +234,7 @@ internal sealed partial class UiStore
             UpdateWindowWatches();
         }
 
-        if (_scrollWatches is null || !_scrollWatches.TryGetValue(id, out var w) || !w.Node.IsAlive || w.Node.Id != id
+        if (_scrollWatches is null || !_scrollWatches.TryGetValue(id, out var w) || !w.Node.IsAlive || w.Node.Id != id || !w.State.HasReaders
             || !byUser && !Tree.IsLayoutValid(id))
         {
             return;
@@ -239,12 +268,25 @@ internal sealed partial class UiStore
     internal Bounds WatchBounds(Node node, Node ancestor)
     {
         var key = (node, ancestor);
-        if (!(_watches ??= new()).TryGetValue(key, out var w))
+        if (_watches is not null && _watches.TryGetValue(key, out var w) && w.Bounds.HasReaders)
         {
-            w = new LayoutWatch(node, ancestor, BoundsWithin(Check(node), ancestor.IsAlive ? Check(ancestor) : 0));
+            return w.Bounds.Value;
+        }
+
+        var now = BoundsWithin(Check(node), ancestor.IsAlive ? Check(ancestor) : 0);
+        if (Graph.Listener == 0)
+        {
+            return now;
+        }
+
+        if (!(_watches ??= new()).TryGetValue(key, out w))
+        {
+            w = new LayoutWatch(node, ancestor, now);
             _watches[key] = w;
             _watchList.Add(w);
         }
+
+        w.Bounds.Renew(now);
         return w.Bounds.Value;
     }
 
@@ -283,6 +325,11 @@ internal sealed partial class UiStore
                 _watchList.RemoveAt(i);
                 continue;
             }
+            if (!w.Bounds.HasReaders)
+            {
+                continue;
+            }
+
             var now = BoundsWithin(w.Node.Id, w.Ancestor.IsAlive ? w.Ancestor.Id : 0);
             if (now == w.Bounds.Peek())
             {
@@ -305,6 +352,11 @@ internal sealed partial class UiStore
                 _windowWatchList.RemoveAt(i);
                 continue;
             }
+            if (!w.Bounds.HasReaders)
+            {
+                continue;
+            }
+
             var now = WindowBoundsOf(w.Node.Id);
             if (now == w.Bounds.Peek())
             {
@@ -327,6 +379,11 @@ internal sealed partial class UiStore
                 _scrollWatchList.RemoveAt(i);
                 continue;
             }
+            if (!w.State.HasReaders)
+            {
+                continue;
+            }
+
             var now = ScrollStateOf(w.Node.Id, byUser: false);
             var was = w.State.Peek();
             if (now.Offset == was.Offset && now.Content == was.Content && now.View == was.View)
