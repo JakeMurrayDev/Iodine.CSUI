@@ -343,11 +343,14 @@ internal sealed class RichText : MixedText
 public ref struct FormatRunEnumerator
 {
     readonly RichText _rich;
+    readonly int _composeStart, _composeLength;
     int _at;
 
-    internal FormatRunEnumerator(RichText rich)
+    internal FormatRunEnumerator(RichText rich, int composeStart, int composeLength)
     {
         _rich = rich;
+        _composeStart = composeStart;
+        _composeLength = composeLength;
         _at = -1;
     }
 
@@ -357,14 +360,28 @@ public ref struct FormatRunEnumerator
     {
         get
         {
-            int start = _rich.Starts[_at];
-            return new FormatRun(start, _rich.End(_at) - start, _rich.FormatOf(_rich.Formats[_at]));
+            int start = Told(_rich.Starts[_at]);
+            return new FormatRun(start, Told(_rich.End(_at)) - start, _rich.FormatOf(_rich.Formats[_at]));
         }
     }
 
     /// <summary>Moves to the next run.</summary>
     /// <returns><see langword="true"/> if there is another run; <see langword="false"/> past the last.</returns>
-    public bool MoveNext() => ++_at < _rich.Count;
+    public bool MoveNext()
+    {
+        while (++_at < _rich.Count)
+        {
+            if (_composeLength == 0 || Told(_rich.End(_at)) > Told(_rich.Starts[_at]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>An offset into the characters the editor shows, as one into its text.</summary>
+    readonly int Told(int index) => index <= _composeStart ? index : Math.Max(_composeStart, index - _composeLength);
 
     /// <summary>
     /// Returns the enumerator itself, so that it can be used in a <see langword="foreach"/> statement.
@@ -415,7 +432,10 @@ public readonly record struct TextFormatting(Node Editor)
     /// <param name="flags">The marks to test.</param>
     /// <returns><see langword="true"/> if all of the selection carries <paramref name="flags"/>; otherwise,
     /// <see langword="false"/>.</returns>
-    /// <remarks>A toolbar reads it for the state of its buttons.</remarks>
+    /// <remarks>
+    /// A toolbar reads it for the state of its buttons: a binding that reads a format runs again when the selection, the
+    /// text or the formats change.
+    /// </remarks>
     public bool Has(FormatFlags flags) => Editor.Store.SelectionHasFormat(Editor, flags);
 
     /// <summary>Returns the format of character <paramref name="index"/>.</summary>
@@ -429,7 +449,8 @@ public readonly record struct TextFormatting(Node Editor)
 
     /// <summary>Gets the runs of text in one format, in order.</summary>
     /// <value>An enumerator over the runs. Read them before the next edit.</value>
-    public FormatRunEnumerator Runs => new(Editor.Store.RichOf(Editor));
+    /// <remarks>They cover the area's text, without what an input method is composing in it.</remarks>
+    public FormatRunEnumerator Runs => Editor.Store.RunsOf(Editor);
 
     /// <inheritdoc />
     /// <remarks>

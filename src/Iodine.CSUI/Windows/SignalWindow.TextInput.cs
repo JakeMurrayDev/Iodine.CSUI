@@ -13,9 +13,8 @@ public sealed partial class SignalWindow
         ref var ed = ref _store.EditorRef(id);
         int line = ed.Line;
         var lineBox = tree.Box(line);
-        float caretWidth = 1f;
-        float visibleWidth = box.Width - lineBox.X - st.Padding.Right - st.BorderWidths.Right;
-        float visibleHeight = box.Height - lineBox.Y - st.Padding.Bottom - st.BorderWidths.Bottom;
+        const float caretWidth = UiStore.CaretWidth;
+        var (visibleWidth, visibleHeight) = _store.EditorView(id);
         var g = _store.LayoutEditor(id, visibleWidth, visibleHeight, caretWidth);
         ed = ref _store.EditorRef(id);
         var colors = ed.Colors;
@@ -114,7 +113,7 @@ public sealed partial class SignalWindow
             return false;
         }
 
-        const float caretWidth = 1f;
+        const float caretWidth = UiStore.CaretWidth;
         var g = _store.LayoutEditor(box, _caretVisibleWidth, _caretVisibleHeight, caretWidth);
         if (g.ScrollX != _caretScrollX || g.ScrollY != _caretScrollY)
         {

@@ -465,8 +465,21 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 
     /// <summary>Gets a text field's or selectable text's selection, as UTF-16 offsets into its text.</summary>
     /// <value><c>Anchor</c> where the selection began and <c>Caret</c> where it ends, where a field's caret blinks.
-    /// They are equal when nothing is selected.</value>
-    public (int Anchor, int Caret) Selection => Store.SelectionOf(this);
+    /// They are equal when nothing is selected, and while an input method composes: its text isn't the field's yet, so
+    /// both are where it will go.</value>
+    /// <remarks>
+    /// A binding that reads it runs again when the selection or the text changes, in the same frame. To follow the
+    /// selection on the screen, ask <see cref="NodeLayout.TextBounds"/> for its box.
+    /// </remarks>
+    public (int Anchor, int Caret) Selection
+    {
+        get
+        {
+            var store = Store;
+            store.ReadsText(this);
+            return store.SelectionOf(this);
+        }
+    }
 
     /// <summary>
     /// Selects the text from <paramref name="anchor"/> to <paramref name="caret"/> in a text field or selectable text.

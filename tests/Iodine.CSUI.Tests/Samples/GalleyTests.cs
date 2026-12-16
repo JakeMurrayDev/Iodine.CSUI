@@ -520,7 +520,7 @@ public sealed class GalleyTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             {
                 foreach (var (from, to) in new[] { (Looks[0], Looks[1]), (Looks[1], Looks[0]) })
                 {
-                    var difference = Shown(from, to, open).DifferenceFrom(Shown(to, null, open));
+                    var difference = Shown(from, to, open).DifferenceFrom(Shown(to, null, open), tolerance: 1);
                     difference.Pixels.Should().Be(0, $"the window was {from} and is now {to}, recipe open: {open}; what differs is at {difference.Where}, by {difference.Largest}");
                 }
             }

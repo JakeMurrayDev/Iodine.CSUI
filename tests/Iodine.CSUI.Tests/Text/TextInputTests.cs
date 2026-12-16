@@ -221,7 +221,7 @@ public class TextInputTests
         LineText(field).Should().Be("aかnb");
         field.Text.Should().Be("ab");
         value.Value.Should().Be("ab");
-        field.Selection.Should().Be((3, 3));
+        field.Selection.Should().Be((1, 1), "it counts characters of Text, where the composed ones will go");
         Press(w, Key.Backspace).Should().BeTrue();
         Press(w, Key.Enter).Should().BeTrue();
         heard.Should().BeEmpty();

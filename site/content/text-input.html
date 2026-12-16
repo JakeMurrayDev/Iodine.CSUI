@@ -142,6 +142,14 @@
 
 <snippet name="rich-text-save"/>
 
+<h3>Beside the text</h3>
+
+<p><code>Selection</code> and everything <code>Formatting</code> says are read as signals, so a toolbar follows the caret by itself. <code>node.TextBounds(start, length, ancestor)</code> is where a stretch of the text is, for what goes with some words: a toolbar over the selection, a comment in the margin, a mark behind them. Offsets are yours to move as the text is edited: <code>FilterEdits</code> hears each edit, undoing too, before it is made.</p>
+
+<snippet name="text-places"/>
+
+<p>An area with a height of <code>Length.Auto</code> is as tall as its text, for a page that scrolls as a whole. The page then keeps the caret in view.</p>
+
 <p>Typing in a rich text area allocates nothing, as in a plain one. The formats are two arrays beside the characters, and a change of font or size reshapes only the paragraphs it touches; a colour or a line only repaints.</p>
 
 <h2>Focus and keys</h2>

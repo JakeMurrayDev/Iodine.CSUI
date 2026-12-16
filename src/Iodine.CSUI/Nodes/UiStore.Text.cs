@@ -65,6 +65,7 @@ internal sealed partial class UiStore
     {
         var old = Arena.Chars.AsSpan(run.Offset, run.Length);
         bool editorLine = IsEditorLine(id);
+        TextTouched(id);
         if (run.GlyphCount >= 0 || editorLine)
         {
             int prefix = old.CommonPrefixLength(value);

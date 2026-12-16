@@ -30,7 +30,7 @@ internal sealed partial class UiStore
     Dictionary<int, WindowWatch>? _windowWatches;
     readonly List<WindowWatch> _windowWatchList = new();
 
-    internal bool HasLayoutWatches => _watchList.Count != 0 || _scrollWatchList.Count != 0 || _windowWatchList.Count != 0;
+    internal bool HasLayoutWatches => _watchList.Count != 0 || _scrollWatchList.Count != 0 || _windowWatchList.Count != 0 || _textWatchList.Count != 0;
 
     internal WindowBounds WatchWindow(Node node)
     {
@@ -273,7 +273,7 @@ internal sealed partial class UiStore
     internal bool UpdateLayoutWatches()
     {
         using var _ = Reactive.BatchScope();
-        bool changed = false;
+        bool changed = UpdateTextWatches();
         for (int i = _watchList.Count - 1; i >= 0; i--)
         {
             var w = _watchList[i];
@@ -363,6 +363,27 @@ public static class NodeLayout
     /// <param name="ancestor">The ancestor, or <see langword="default"/> for the window.</param>
     /// <returns>The node's border box, relative to the ancestor's border box.</returns>
     public static Bounds BoundsIn(this Node node, Node ancestor = default) => node.Store.WatchBounds(node, ancestor);
+
+    /// <summary>Returns where a stretch of a node's text is, relative to an ancestor's border box, read as a signal.</summary>
+    /// <remarks>
+    /// <para>
+    /// For what belongs with some words and isn't text: a toolbar over the selection, a comment in the margin, a mark behind
+    /// them. A binding that reads it runs again when an edit, a format, a layout or the field's own scrolling moves the
+    /// words, in the same frame, as with <see cref="BoundsIn"/>. Scrolling a view around the node doesn't move them.
+    /// </para>
+    /// <para>
+    /// The box holds every line the stretch touches. Text an input method is composing isn't the field's yet, so offsets
+    /// don't count it, but words after it are where they show. The offsets don't move with edits: keep them up to date with
+    /// <see cref="UI.FilterEdits"/>, which hears each edit.
+    /// </para>
+    /// </remarks>
+    /// <param name="node">A text node, or a text field or area.</param>
+    /// <param name="start">The UTF-16 offset of the first character.</param>
+    /// <param name="length">How many UTF-16 code units; 0 for the caret's place before the first.</param>
+    /// <param name="ancestor">The ancestor, or <see langword="default"/> for the window.</param>
+    /// <returns>The box, with no width for an empty stretch, and no size before the node is laid out.</returns>
+    /// <exception cref="InvalidOperationException">The node holds no text.</exception>
+    public static Bounds TextBounds(this Node node, int start, int length, Node ancestor = default) => node.Store.BoundsOfText(node, start, length, ancestor);
 
     /// <summary>Returns a scroll view's offset, its content's size and its own, read as a signal.</summary>
     /// <remarks>

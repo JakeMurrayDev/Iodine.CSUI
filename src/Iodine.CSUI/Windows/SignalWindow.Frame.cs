@@ -196,6 +196,11 @@ public sealed partial class SignalWindow
             ResolveQueued();
         }
 
+        if (_store.HasTextWatches && _store.UpdateTextWatches())
+        {
+            ResolveQueued();
+        }
+
         bool repaint = NeedsRepaint || NeedsLayout || vp != _lastViewport || scale != _lastScale || AtlasStale || _ringsReserved != RingShowsHere();
         long t0 = Clock.Now, t1;
         _store.BeginTextPass();
@@ -243,6 +248,11 @@ public sealed partial class SignalWindow
                 }
                 repaint = NeedsRepaint || NeedsLayout;
             }
+            if (_focus.Focused is { IsAlive: true } field && _store.TakeCaretToShow(field.Id) && ShowCaret(field))
+            {
+                repaint = true;
+            }
+
             if (_scrollRequests.Count > 0 && ScrollRequested())
             {
                 repaint = true;

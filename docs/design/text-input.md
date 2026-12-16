@@ -57,7 +57,7 @@ The owner hears every move until the button comes up, wherever the pointer is, t
 **Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string.
 - The caret moves by grapheme cluster, so an accent and its letter, a surrogate pair or a joined emoji family is one step and one deletion (`TextBoundaries`, from the runtime's grapheme data).
 - Word moves and deletes: **⌥** on macOS, **Ctrl** elsewhere. Line moves: **⌘←/⌘→** on macOS, **Home/End** everywhere.
-- Selection by **Shift** with any move, by dragging, a double click (word) or a triple click (line). `node.Selection` reads it, `node.Select(anchor, caret)` sets it.
+- Selection by **Shift** with any move, by dragging, a double click (word) or a triple click (line). `node.Selection` reads it, `node.Select(anchor, caret)` sets it. A binding that reads it runs again in each frame in which it changed.
 - Cut, copy, paste and select all with **⌘** on macOS, **Ctrl** elsewhere, through the host's clipboard (or the window's own, `SignalWindow.Clipboard`). Pasted line breaks and tabs become spaces.
 - Undo with **⌘Z**, redo with **⌘⇧Z** (**Ctrl+Z**, **Ctrl+Shift+Z** and **Ctrl+Y** elsewhere).
 - **Its width** is its column's or its grid cell's, as a box's is. Where nothing gives it one, as in a row, it is 240 px wide (an area 320), or narrower where there is less room. What it holds never changes that, so a field doesn't grow as it is typed in.
@@ -102,7 +102,14 @@ Div().FlexRow().Gap(6).Children(
 - **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.
 - **Committing.** The result arrives as typed text, which replaces the text in progress and is one undo step. Losing focus while composing keeps what was composed. An empty composition cancels.
 - **A value set from outside cancels it.** A screen reader, Voice Control or an autofill tool setting the value through accessibility ends the composition first, as typed text does, so the new value replaces the text without it. Before, the editor kept offsets into the longer text, and reading the text, the next accessibility update and blurring all threw.
+- **Offsets.** `Text`, `Selection` and `Formatting` all leave the text in progress out, so an offset means the same in each: `Selection` is where the result will go.
 - **Placement.** The input method's candidate window opens under the caret's line, at the caret, and follows it across lines.
+
+**What goes with words.** `node.TextBounds(start, length, ancestor)` is the box around a stretch of a field's, an area's or a text node's characters, read as a signal: for a toolbar over the selection, a comment in the margin, a mark behind a match. It moves with edits, formats, wrapping and the field's own scrolling, in the same frame as the text.
+- An offset is a number, so the app moves its own: `FilterEdits` hears each edit, undoing and redoing too, before it is made. Text an input method is composing moves what comes after it without counting in the offsets.
+- *Rejected: marks the framework keeps.* Where a mark goes when its words are cut, when text is put in at its edge, and when that is undone are the app's decisions, and few apps make the same ones.
+
+**A long text in a scrolling page.** An area with a height of `Length.Auto` is as tall as its text, and the view around it scrolls. Moving the caret, typing, undoing and composing scroll that view to the caret's line, as they do the area's own. Before, the caret went on out of sight. An app that calls `Select` says itself what to show. Tab into a text taller than its view shows the line the caret is on, not the text's start.
 
 **The caret** blinks every 530 ms (`SignalWindow.CaretBlinkInterval`; zero keeps it solid), shows solid again after any key, click or edit, and shows only while the window is active.
 - **Blinking redraws one quad.** The caret is a quad in the kept scene, and a blink restyles it in place, so the GPU receives 96 bytes and nothing is walked or laid out.
@@ -136,6 +143,7 @@ foreach (var run in doc.Formatting.Runs) Save(run.Start, run.Length, run.Format)
 - **Formats are differences.** A `TextFormat` holds only what a stretch changes from the area's text style: flags, and a size, colour and family that are unset by default. Text with none follows the area's style and theme as plain text does.
 - **Typing** takes the format of the character before the caret; at the start of a paragraph, of the paragraph's first. A command with nothing selected sets the format of what is typed next, until the caret moves. Typing over a selection takes its first character's format.
 - **Commands.** `Toggle`, `Set`, `SetSize`, `SetColor`, `SetFamily` and `Clear` act on the selection; **Primary+B**, **I** and **U** toggle bold, italic and underline. `Has(flags)` says whether all of the selection has them, for a toolbar's state. Pressing a toolbar button takes focus from the area, but the area keeps its selection, so the button applies its command and calls `Focus()` on the area to give focus back.
+- **Bindings.** `Has`, `At`, `Typing` and `Runs` are read as signals, like `Selection`: a toolbar's button bound to `Has(FormatFlags.Bold)` is pressed while the caret is in bold text. They are told once a frame, before the layout, and only when a binding reads them: an editor nobody watches pays for a lookup an edit.
 - **Undo.** A command is one step. An edit's step keeps the formats of what it removed, so undoing a deletion puts the text back as it was.
 - **Copy and paste** within the app keep formats. A copy also puts HTML on the clipboard, each run a styled `span` and each paragraph a `p`, so a word processor, mail or a browser pastes it formatted. Text from other apps comes in plain, in the format typing would take.
 - **Lines** are as tall as their largest text needs above and below the baseline, and the caret, clicks, selections and scrolling follow each line's own height. A word whose format changes partway is shaped in parts in each part's font, but a line still breaks only where the text allows.

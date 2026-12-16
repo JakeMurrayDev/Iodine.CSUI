@@ -56,6 +56,7 @@ internal struct EditorState
     public FieldEditFilter? Filter;
     public bool Upstream;
     public bool FollowCaret;
+    public bool ShowCaret;
     public int ComposeStart;
     public int ComposeLength;
     public int ComposeMarkStart, ComposeMarkLength;
@@ -331,7 +332,9 @@ internal sealed partial class UiStore
         }
 
         ref var ed = ref FieldOf(box);
-        return (ed.Anchor, ed.Caret);
+        return !ed.Composing ? (ed.Anchor, ed.Caret)
+            : ed.HeldLength > 0 ? (ed.HeldStart, ed.HeldStart + ed.HeldLength)
+            : (ed.ComposeStart, ed.ComposeStart);
     }
 
     internal void SetSelection(Node box, int anchor, int caret)
@@ -341,6 +344,7 @@ internal sealed partial class UiStore
         var text = LineChars(ed.Line);
         ed.History?.Close();
         Placed(ref ed, TextBoundaries.Floor(text, Math.Clamp(caret, 0, text.Length)), TextBoundaries.Floor(text, Math.Clamp(anchor, 0, text.Length)));
+        ed.ShowCaret = false;
         InvalidatePaint(box.Id);
     }
 
@@ -387,6 +391,7 @@ internal sealed partial class UiStore
             NoteFormats(ed.Line, 0, value.Length, reshape: true);
         }
         Placed(ref ed, value.Length, value.Length);
+        ed.ShowCaret = false;
         var signal = ed.Value;
         int placeholder = ed.Placeholder;
         if (placeholder != 0)
@@ -499,7 +504,7 @@ internal sealed partial class UiStore
         ed.Anchor = anchor;
         ed.Upstream = upstream;
         ed.GoalX = float.NaN;
-        ed.FollowCaret = true;
+        ed.FollowCaret = ed.ShowCaret = true;
     }
 
     /// <summary>After an edit: show or hide the placeholder, repaint, and tell the editor's listeners.</summary>
@@ -542,7 +547,7 @@ internal sealed partial class UiStore
 
         ed.Upstream = upstream;
         ed.GoalX = goalX;
-        ed.FollowCaret = true;
+        ed.FollowCaret = ed.ShowCaret = true;
         if (bare)
         {
             CaretMoved(box);

@@ -186,6 +186,32 @@ static class Fields
         return Div().Gap(8).Children(toolbar, doc);
     }
 
+    static Node Beside(string text, int found, int length)
+    {
+        #region text-places
+        var at = Signal(found);          // where the words are now
+        Node page = default, doc = default;
+        page = Div().Relative().Children(
+            Div().Absolute().Bg(t => t.Selection).Bind(() => doc.TextBounds(at.Value, length, page),
+                static (mark, box) => mark.Left(box.X).Top(box.Y).W(box.Width).H(box.Height)),
+            doc = RichTextArea(text).H(Length.Auto).FilterEdits((text, start, end, insert, source) =>
+            {
+                if (end <= at.Value)
+                {
+                    at.Value += insert.Length - (end - start);     // an edit before them moves them
+                }
+
+                return true;
+            }));
+
+        var bold = Div().P(6).Child(Text("B")).KeepsFocus()        // the caret stays in the text
+            .State(NodeStates.Checked, () => doc.Formatting.Has(FormatFlags.Bold))
+            .When(NodeStates.Checked, s => s.Bg(t => t.Selection))
+            .OnClick(_ => doc.Formatting.Toggle(FormatFlags.Bold));
+        #endregion
+        return Div().Children(bold, page);
+    }
+
     static void Selection(Node field)
     {
         #region field-selection
