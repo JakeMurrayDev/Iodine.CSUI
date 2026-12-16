@@ -77,6 +77,9 @@ public sealed partial class SignalWindow
         }
     }
 
+    /// <summary>How often virtual lists may have a window laid out again in one frame. One is enough as a list scrolls.</summary>
+    const int ListPasses = 5;
+
     /// <summary>
     /// Lay the window out, and again for as long as a virtual list finds its rows of another height than it assumed, or
     /// its view showing more than it made rows for.
@@ -84,7 +87,7 @@ public sealed partial class SignalWindow
     void LayOut(Size vp)
     {
         FlexLayout.Compute(_store.Tree, _root.Id, vp);
-        for (int pass = 0; pass < 3 && _store.VirtualLists.Count > 0 && MeasureVirtualLists(); pass++)
+        for (int pass = 0; pass < ListPasses && _store.VirtualLists.Count > 0 && MeasureVirtualLists(); pass++)
         {
             _store.BeginTextPass();
             UpdateVirtualLists(vp);

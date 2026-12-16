@@ -671,26 +671,20 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            if (list.TakeRequest() is { } r)
+            var s = _motion.TargetOf(node.Id) ?? _store.ScrollOf(node.Id);
+            if (list.TakeRequest(s) is { } r && r.To != s)
             {
-                var tree = _store.Tree;
-                ref readonly var st = ref tree.StyleOf(node.Id);
-                ref readonly var box = ref tree.Box(node.Id);
-                var view = Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
-                var s = _motion.TargetOf(node.Id) ?? _store.ScrollOf(node.Id);
-                float start = tree.IsRightToLeft(node.Id) ? view.Right - r.Start - r.Size : r.Start + view.X;
-                var to = Clamp(node.Id, list.Horizontal
-                    ? new Point(Along(start, r.Size, view.X, view.Width, s.X, Sideways(node.Id, r.Align)), s.Y)
-                    : new Point(s.X, Along(r.Start + view.Y, r.Size, view.Y, view.Height, s.Y, r.Align)));
-                if (to != s)
+                if (r.Animate)
                 {
-                    if (r.Animate)
-                    {
-                        _motion.GlideTo(node, to, WheelGlideSeconds * 2.5, byUser: false);
-                    }
-                    else { _motion.Stop(node.Id); SetScroll(node.Id, to, byUser: false); }
+                    _motion.GlideTo(node, r.To, WheelGlideSeconds * 2.5, byUser: false);
+                }
+                else
+                {
+                    _motion.Stop(node.Id);
+                    SetScroll(node.Id, r.To, byUser: false);
                 }
             }
+
             int count = lists.Count;
             list.Update();
             if (lists.Count < count)
