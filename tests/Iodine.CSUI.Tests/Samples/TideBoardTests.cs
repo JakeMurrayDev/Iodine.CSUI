@@ -119,21 +119,8 @@ public sealed class TideBoardTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         using var s = new Session(hours: 24);
         s.Said.EnsureCapacity(1000);
-        Days(3);
-        s.Said.Clear();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Days(3);
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
-        s.Said.Should().HaveCountGreaterThan(30);
-
-        void Days(int days)
-        {
-            for (int minute = 0; minute < days * Harbour.Day; minute++)
-            {
-                s.Harbour.Pass(1);
-                s.W.Window.Draw();
-            }
-        }
+        s.W.CheckAllocations(_ => s.Harbour.Pass(1), steps: 3 * Harbour.Day);
+        s.Said.Should().HaveCountGreaterThan(60, "three days to warm up and three or more to measure cross a limit dozens of times each");
     });
 
     /// <summary>Ten steps a second, in which every chart, number and trace changes.</summary>
