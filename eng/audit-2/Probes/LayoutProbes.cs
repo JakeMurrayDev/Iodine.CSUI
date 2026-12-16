@@ -7,7 +7,7 @@ namespace Harbor.Probes;
 
 public static class LayoutProbes
 {
-    [ThreadStatic] static Node s_a, s_b, s_view;
+    [ThreadStatic] static Node s_a, s_b, s_c, s_d, s_view;
 
     public static void Register()
     {
@@ -72,20 +72,40 @@ public static class LayoutProbes
             Div().GridCols(GridTracks.Subgrid).ColSpan(2).Children(Text("A"), s_a = Div().H(10)), Div().GridCols(GridTracks.Subgrid).ColSpan(2).Children(Text("A much longer label"), s_b = Div().H(10))), static w =>
             new(s_a.WindowPosition.X == s_b.WindowPosition.X, $"fields start at {s_a.WindowPosition.X:0} and {s_b.WindowPosition.X:0}")));
 
-        Runner.Add("style.shadows", Outcome.Fails, "A box can hold more than one shadow, or an inset one", () =>
-            new(typeof(Style).GetProperty("Shadow")!.PropertyType != typeof(BoxShadow?), "Style.Shadow is one " + typeof(BoxShadow).Name + "(" + string.Join(", ", typeof(BoxShadow).GetProperties().Select(static p => p.Name)) + "); wrappers add outer ones, nothing draws an inset one"));
+        Runner.Add("style.shadows", Outcome.Holds, "A box can hold more than one shadow, or an inset one", () => Kit.Bare(() => Div().P(40).Bg(Rgba.White).Child(s_a = Div().Size(60).Bg(Rgba.White)
+            .Shadow(new BoxShadow(Rgba.Black, default, 2, 0), new BoxShadow(Rgba.Black, new Point(0, 8), 24, 0), new BoxShadow(Rgba.Black, default, 8, 0, Inset: true))), static w =>
+        {
+            var at = s_a.WindowPosition;
+            var picture = w.Picture();
+            float edge = picture.ColorAt(new Point(at.X + 1, at.Y + 30)).R, middle = picture.ColorAt(new Point(at.X + 30, at.Y + 30)).R;
+            return new(w.Window.LastStats.Shadows == 3 && edge < middle - 0.1f && middle > 0.95f, $"{w.Window.LastStats.Shadows} shadows drawn; inside the box, {edge:0.00} at its edge and {middle:0.00} in its middle");
+        }));
 
         Runner.Add("style.shadows.composed", Outcome.Holds, "A wrapper box adds a second outer shadow without a canvas", () => Kit.Bare(() => Div().P(40).Child(s_a = Div().Rounded(8).Shadow(new BoxShadow(Rgba.Black, default, 2, 0)).Child(s_b = Div().Size(60).Rounded(8).Shadow(new BoxShadow(Rgba.Black, new Point(0, 8), 24, 0)))), static w =>
             new(s_a.Layout.Width >= 60 && w.Window.LastStats.Shadows == 2, $"{w.Window.LastStats.Shadows} shadows drawn")));
 
-        Runner.Add("style.border-colors", Outcome.Fails, "Each side of a border can have its own colour", () =>
-            new(typeof(Style).GetField("BorderColor")!.FieldType != typeof(Rgba), "Style.BorderColor is one Rgba for four widths"));
-
-        Runner.Add("type.details", Outcome.Fails, "Static text can be letter-spaced, underlined, given OpenType features or mixed styles", () =>
+        Runner.Add("style.border-colors", Outcome.Holds, "Each side of a border can have its own colour", () => Kit.Bare(() => Div().P(10).Child(s_a = Div().Size(60).Border(4).BorderColor(Rgba.Black).BorderLColor(Rgba.Hex(0xFF0000))), static w =>
         {
-            string[] wanted = ["LetterSpacing", "Tracking", "Underline", "Decoration", "Features", "Spans", "Runs"];
-            var have = typeof(StyledExtensions).GetMethods().Concat(typeof(TextBuilder).GetMethods()).Select(static m => m.Name).Concat(typeof(Style).GetFields().Select(static f => f.Name)).Distinct().Where(m => wanted.Any(m.Contains)).ToList();
-            return new(have.Count > 0, have.Count == 0 ? "none of them on Style, the fluent methods or TextBuilder; underline and mixed runs exist only in RichTextArea" : string.Join(", ", have));
+            var at = s_a.WindowPosition;
+            var picture = w.Picture();
+            Rgba left = picture.ColorAt(new Point(at.X + 2, at.Y + 30)), top = picture.ColorAt(new Point(at.X + 30, at.Y + 2));
+            return new(left == Rgba.Hex(0xFF0000) && top == Rgba.Black, $"the left side is drawn ({left.R:0}, {left.G:0}, {left.B:0}) and the top ({top.R:0}, {top.G:0}, {top.B:0})");
+        }));
+
+        Runner.Add("type.details", Outcome.Holds, "Static text can be letter-spaced, underlined and of mixed styles, and a link in a sentence wraps with it", () => Kit.Bare(() => Div().FlexCol().ItemsStart().Children(
+            s_a = Text("Agree to the terms of the harbour and its mill.").W(120),
+            s_b = Text("Agree to the ", s_view = Text("terms of the harbour").Underline().Role(Role.Link).OnClick(static _ => { }), " and its mill.").W(120),
+            s_c = Text("Harbour"), s_d = Text("Harbour").Tracking(0.1f)), static w =>
+        {
+            float spaced = s_d.Layout.Width - s_c.Layout.Width;
+            return new(s_b.Layout.Height == s_a.Layout.Height && s_view.Layout.Height > 25 && spaced > 8 && w.Query(Role.Link, "terms of the harbour") is not null,
+                $"{s_b.Layout.Height:0} px tall as one text, {s_a.Layout.Height:0} px with a link over {(s_view.Layout.Height > 25 ? "two lines" : "one line")}; spacing adds {spaced:0.0} px to seven letters");
+        }));
+
+        Runner.Add("type.features", Outcome.Fails, "Static text can be given OpenType features, such as figures of one width", () =>
+        {
+            var have = typeof(StyledExtensions).GetMethods().Select(static m => m.Name).Concat(typeof(Style).GetProperties().Select(static f => f.Name)).Distinct().Where(static m => m.Contains("Feature") || m.Contains("Figures") || m.Contains("Tabular")).ToList();
+            return new(have.Count > 0, have.Count == 0 ? "nothing on Style or the fluent methods" : string.Join(", ", have));
         });
     }
 

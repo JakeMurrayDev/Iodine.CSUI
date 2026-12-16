@@ -176,6 +176,24 @@ public sealed class TextPartsTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void A_part_is_filled_only_while_its_hover_style_says()
+    {
+        Node link = default;
+        Show(() => Text("Agree to the ", link = Text("terms").Hover(static s => s.Bg(Red).Outline(1, 1, Blue)), "."), w =>
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                Quads(w, Red).Should().BeEmpty();
+                Quads(w, Blue).Should().BeEmpty();
+                w.Hover(link);
+                Quads(w, Red).Should().ContainSingle();
+                Quads(w, Blue).Should().ContainSingle();
+                w.Hover(new Point(5, 250));
+            }
+        });
+    }
+
+    [Fact]
     public void A_hover_style_that_is_bolder_wraps_the_text_again()
     {
         Node parts = default, link = default;

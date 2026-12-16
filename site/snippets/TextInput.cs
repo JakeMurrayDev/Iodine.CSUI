@@ -33,6 +33,27 @@ static class Texts
         #endregion
     }
 
+    static Node Details()
+    {
+        #region text-details
+        return Div().Children(
+            Text("HARBOUR NOTICE").TextXs().Tracking(0.08f),        // 8% of the font size after each letter
+            Text("Moorings").TextSize(40).Tracking(-0.02f),         // large text reads better a little closer
+            Text("£42").Strikethrough(),
+            Text("£35").Bold());
+        #endregion
+    }
+
+    static Node Parts(Signal<int> boats, Action openTerms)
+    {
+        #region text-parts
+        return Text(
+            "There are ", Text(() => $"{boats.Value} boats").Bold(), " in the harbour. Read the ",
+            Text("mooring terms").TextColor(t => t.Accent).Underline().Role(Role.Link).Focusable().OnClick(_ => openTerms()),
+            " before you tie up.");
+        #endregion
+    }
+
     static Node Named()
     {
         #region font-named
