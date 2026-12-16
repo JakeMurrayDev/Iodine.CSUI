@@ -20,6 +20,7 @@ Iodine.CSUI.Testing.PictureDifference.Pixels.get -> int
 Iodine.CSUI.Testing.PictureDifference.Pixels.init -> void
 Iodine.CSUI.Testing.PictureDifference.Where.get -> Iodine.CSUI.Bounds
 Iodine.CSUI.Testing.PictureDifference.Where.init -> void
+Iodine.CSUI.Testing.TestWindow.CheckAllocations(System.Action<int>! step, long budget = 0, int steps = 60) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.CheckContrast(double minimum = 4.5) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Picture() -> Iodine.CSUI.Testing.Picture!
 Iodine.CSUI.Testing.TestWindow.PointerKind.get -> Iodine.CSUI.PointerKind

@@ -22,8 +22,9 @@ public static class Diagnostics
     public static event EventHandler<UnhandledErrorEventArgs>? UnhandledError;
 
     /// <summary>
-    /// Occurs when part of the system outside the app's code reports a problem: a GPU validation error, an
-    /// accessibility adapter that failed or is missing.
+    /// Occurs when part of the system outside the app's code reports a problem (a GPU validation error, an
+    /// accessibility adapter that failed or is missing), or the framework finds a mistake of the app's that shows only as
+    /// a wrong picture: a layout rule that never settles.
     /// </summary>
     /// <remarks>It may be raised on a thread other than the UI thread, as the accessibility adapter's own.</remarks>
     public static event Action<DiagnosticMessage>? Message;
@@ -83,7 +84,7 @@ public sealed class UnhandledErrorEventArgs : EventArgs
     public bool Handled { get; set; }
 }
 
-/// <summary>Represents a problem reported by part of the system outside the app's code.</summary>
+/// <summary>Represents a problem that no call of the app's could have thrown to it.</summary>
 public sealed class DiagnosticMessage
 {
     internal DiagnosticMessage(DiagnosticOrigin origin, string text, Exception? error)
@@ -123,4 +124,7 @@ public enum DiagnosticOrigin
 
     /// <summary>Represents an image file that could not be read or decoded.</summary>
     Image,
+
+    /// <summary>Represents a rule of the app's that reads the layout and keeps changing what it read.</summary>
+    Layout,
 }

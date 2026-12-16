@@ -401,13 +401,6 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Steady("the window crossing the width where the panes stack", i => s.W.Resize(new Size(700 + i % 2 * 120, 760)));
         Steady("switching the look", i => s.App.Treatment.Value = i % 2 == 0 ? Treatments.Night : Treatments.Desk);
 
-        void Steady(string what, Action<int> act) => Allocation.Steady(
-            i =>
-            {
-                act(i);
-                window.Draw();
-            },
-            400,
-            200).Should().Be(0, what);
+        void Steady(string what, Action<int> act) => s.W.Invoking(w => w.CheckAllocations(act, steps: 200)).Should().NotThrow(what);
     });
 }

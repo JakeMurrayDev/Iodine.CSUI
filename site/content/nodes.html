@@ -93,14 +93,31 @@
 
 <snippet name="component-state"/>
 
-<p>When several states hold, their styles apply in that order, so a pressed button looks pressed while hovered, and a disabled one looks disabled whatever else holds. A state's style wins over the node's own style, bound values included, until the state ends. <code>When</code> styles a combination:</p>
+<p><code>When</code> styles a combination, for while all of its states hold:</p>
 
 <snippet name="when"/>
 <snippet name="focus-within"/>
 
-<div class="note caution">
-  <p>A state's style function is not a binding. It runs when the node's style is worked out, so a signal it reads does not restyle the node by itself; bind the condition instead, as <code>Disabled(() => …)</code> does. Theme tokens are the exception: a theme switch works every state style out again. Read them through the scope, as above: <code>s.Bg(t => t.Border)</code> takes the node's own theme, a provided one included.</p>
-</div>
+<p>A state's style follows what it reads, as a binding does. While the state holds, a change to a signal, a context or a theme it read restyles the node; once the state ends it follows nothing. Read theme tokens through the scope, as above: <code>s.Bg(t => t.Border)</code> takes the node's own theme, a provided one included.</p>
+
+<snippet name="state-signal"/>
+
+<h3 id="which-style-wins">Which style wins</h3>
+
+<p>Each property of a node is worked out by itself. From the weakest to the strongest:</p>
+
+<ol>
+  <li><strong>What it inherits.</strong> Text properties such as colour, size and weight come from the node around it, and at the top from the theme.</li>
+  <li><strong>What you declare on it.</strong> Of two declarations of one property <a href="signals.html">the later wins</a>, value or binding.</li>
+  <li><strong><code>When(NodeStates.None, …)</code></strong>, a style that always holds.</li>
+  <li><strong>The states that hold</strong>, in this order: <code>Hover</code>, <code>FocusWithin</code>, <code>Focused</code>, <code>FocusVisible</code>, <code>Active</code>, <code>DragOver</code>, then the states of controls in the order listed above, then <code>Disabled</code>. So a pressed button looks pressed while hovered, and a disabled one looks disabled whatever else holds. The order you write them in makes no difference, except between two styles for the same state, where the later wins.</li>
+</ol>
+
+<p>A combination ranks with the strongest of its states. A style takes only what it sets, so a hover background leaves a pressed border alone.</p>
+
+<p>The third is for changing a look from outside, when you don't know what it binds. Here the alarm stays red when <code>busy</code> changes, and still fades while hovered:</p>
+
+<snippet name="when-none"/>
 
 <p>A state style that changes only box colours restyles in place, like a bound background. One that changes padding, size or border width lays the window out again. Opacity, scale and transforms draw the node through its layer while the state lasts, and the node's own come back when it ends. To ease between a state's style and the node's own, give the node a <a href="animation.html#transitions">transition</a>; opacity and transforms then move in place, with nothing painted again:</p>
 

@@ -14,6 +14,7 @@ Iodine.CSUI.ScrollState.Deconstruct(out Iodine.CSUI.Point Offset, out Iodine.CSU
 Iodine.CSUI.ScrollState.RightToLeft.get -> bool
 Iodine.CSUI.ScrollState.RightToLeft.init -> void
 Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size Content, Iodine.CSUI.Size View, bool ByUser, bool RightToLeft = false) -> void
+Iodine.CSUI.SignalWindow.LayoutProblem.get -> string?
 Iodine.CSUI.TextFieldColors.Text.get -> Iodine.CSUI.Rgba
 Iodine.CSUI.TextFieldColors.Text.init -> void
 Iodine.CSUI.Theme.Get<T>() -> T!

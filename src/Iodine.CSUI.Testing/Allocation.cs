@@ -1,14 +1,14 @@
 using System.Diagnostics;
 
-namespace Iodine.CSUI.Tests;
+namespace Iodine.CSUI.Testing;
 
 /// <summary>
-/// What steady steps allocate on the thread running them, for the allocation tests: warmed up first, then measured
-/// over a window of steps.
+/// What steady steps allocate on the thread running them, for <see cref="TestWindow.CheckAllocations"/> and the
+/// framework's own allocation tests: warmed up first, then measured over a window of steps.
 /// </summary>
 /// <remarks>
 /// <see cref="GC.GetAllocatedBytesForCurrentThread"/> is exact for a thread working alone, but not while other threads
-/// make large arrays, as the tests running beside these do (10,000-row windows, decoded images). Now and then it
+/// make large arrays, as the framework's tests running side by side do (10,000-row windows, decoded images). Now and then it
 /// counts a step up to the 8 KB the GC hands a thread at a time, though the step allocated nothing more. A probe with
 /// one thread making 24-byte strings and sixteen others making arrays found steps counted over, with no collection
 /// during them, only while the others made large ones (up to 2 MB): by 40 B, and in some runs by over 7 KB. With the
@@ -17,7 +17,7 @@ namespace Iodine.CSUI.Tests;
 /// steps over its budget is therefore measured again, up to twice, and the least is kept: a step that allocates goes
 /// over in every window, and the miscount, rare, doesn't come back in the next.
 /// </remarks>
-static class Allocation
+internal static class Allocation
 {
     static readonly TimeSpan WarmUpTime = TimeSpan.FromMilliseconds(400);
 

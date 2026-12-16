@@ -1,6 +1,7 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Examples;
 using Iodine.CSUI.Rendering;
+using Iodine.CSUI.Testing;
 
 namespace Iodine.CSUI.Tests;
 
@@ -26,7 +27,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw pinch",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout virtual grid", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
-        "services hover styles", "services actions", "services drag", "services gestures", "services theme",
+        "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
         "services slider", "services slider transformed",
     ];
@@ -270,6 +271,31 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         window.Draw();
                     };
                 }
+            case "services state signals":
+                {
+                    var tint = Iodine.CSUI.UI.Signal(0);
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        var root = U().SizeFull().Flex().FlexWrap().Gap(4).P(8);
+                        for (int i = 0; i < 40; i++)
+                        {
+                            root.Child(U().W(80).H(30).Bg(Rgba.Hex(0x333333))
+                                .Hover(s => s.Bg(Rgba.Hex(tint.Value % 2 == 0 ? 0x4C8DFFu : 0x2752C4u))));
+                        }
+
+                        return root;
+                    });
+                    app = window;
+                    window.Draw();
+                    return i =>
+                    {
+                        window.Dispatch(new MouseMoveEvent(new Point(12 + i * 13 % 700, 12 + i / 50 % 3 * 34)));
+                        window.Draw();
+                        tint.Value = i;
+                        window.Draw();
+                    };
+                }
+
             case "services focus ring":
                 {
                     var window = SignalWindow.Mount(host, () =>

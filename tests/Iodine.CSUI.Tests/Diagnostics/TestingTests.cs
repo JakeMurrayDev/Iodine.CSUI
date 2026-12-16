@@ -554,5 +554,38 @@ public class TestingTests
         w.Tree.All.Should().NotContain(n => n.Name == "Inspector");
     });
 
+    [Fact]
+    public void Steps_that_allocate_nothing_pass_the_allocation_check_and_others_fail_saying_how_much() => TestWindow.Run(() =>
+    {
+        var count = Signal(0);
+        Node a = default, b = default;
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            a = Div().W(100).H(30).Hover(static s => s.Bg(Grey)),
+            b = Div().W(100).H(30).Hover(static s => s.Bg(Grey)).Opacity(() => count.Value % 2 == 0 ? 1f : 0.5f)));
+        object? kept = null;
+        w.CheckAllocations(i => w.Hover(i % 2 == 0 ? a : b)).Should().BeSameAs(w);
+        w.CheckAllocations(_ => count.Value++);
+        w.CheckAllocations(_ => kept = new byte[1000], budget: 1100);
+        w.Invoking(x => x.CheckAllocations(_ => kept = new byte[1000], steps: 10)).Should()
+            .Throw<InvalidOperationException>().WithMessage("Iodine: 10 steps allocated 10,240 bytes, 1,024 each, where 0 were allowed.");
+        kept.Should().NotBeNull();
+    });
+
+    [Fact]
+    public void The_allocation_check_draws_what_each_step_changed_and_then_checks_the_window() => TestWindow.Run(() =>
+    {
+        var wide = Signal(0);
+        Node box = default;
+        using var w = new TestWindow(() => Div().Child(box = Div().H(20).W(() => wide.Value % 50)));
+        int undrawn = 0;
+        w.CheckAllocations(i =>
+        {
+            undrawn += box.BoundsIn().Width == wide.Peek() % 50 ? 0 : 1;
+            wide.Value = i + 1;
+        });
+        undrawn.Should().Be(0);
+        w.Window.IsDirty.Should().BeFalse();
+    });
+
     static TestWindow Mount(Func<IRenderHost, ISignalsPage> make) => TestWindow.Attach(h => make(h).Window);
 }

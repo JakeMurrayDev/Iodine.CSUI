@@ -14,7 +14,7 @@ The styling *model* needs little: one rule for what wins, and one typed place fo
 | Local changes | None to product code, public API, versions, gates or policies. This audit adds `docs/audits`, `eng/audit-2` and four pictures |
 | Baseline | Build: 0 warnings. Tests: 1,438 pass on .NET 10. On .NET 11, 1,437 pass and one failed once, then passed in three reruns (`ShellTests`, notification layout) |
 | CI at that revision | Windows, Linux and macOS tests pass. The macOS AOT job was cancelled: GitHub found no Mac runner for it. Nightly is red: [issue 27](https://github.com/JakeMurrayDev/Iodine.CSUI/issues/27) |
-| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 18 were built: 76 hold, 16 fail |
+| Probes | 92: 46 claims hold, 46 fail, the same on .NET 10 and 11. Since items 1 to 18 and the silent mistakes were built: 80 hold, 12 fail |
 
 ## Roadmap
 
@@ -31,7 +31,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | 5 | Adding a hover style changes which background wins | **Built:** [the last declaration replaces the earlier one](#decided-the-last-declaration-wins) | None needed | styling, S | [measured](../../archive/ab-runs.md#framework) | [defect 5](authoring.md#5-who-wins-depends-on-an-unrelated-hover-style) |
 | 6 | A screen reader keeps an old value after a composing field is set | **Built:** the value is marked changed | None needed | text, S | none | [defect 6](authoring.md#6-accessibility-keeps-an-old-value-after-a-composing-field-is-set-issue-27) |
 
-**Urgent to look into, not confirmed as a defect:** the `ShellTests` notification test that failed once on .NET 11, probably shared state between tests.
+**Looked into since:** the `ShellTests` notification test that failed once on .NET 11. The test raised a static event that a window in another test was listening to. It now tests the reading of the event alone.
 
 ### P1: the smallest additions that unlock the most
 
@@ -55,10 +55,10 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | | What | Why here |
 |---|---|---|
 | **P2** | **Built:** picture comparison and a contrast rule in `Iodine.CSUI.Testing`. The text dump was there already, as `Snapshot()`. So is the [Bridge example](visual-suite.md#what-bridge-found), which found six more defects. Next, the other six examples | It would have caught three of the six P0s: 1, 2 and 3 |
-| **P2** | Debug messages for: a layout rule that never settles, a signal or context read in a state style | Three silent mistakes |
-| **P2** | Document the precedence table and `When(NodeStates.None, …)` | Already true, only unwritten |
+| **P2** | **Built:** a layout rule that never settles is reported, and fails a `TestWindow` test. A signal or context read in a state style now works, so it needs no message | Three silent mistakes |
+| **P2** | **Built:** [the guide](../../../site/content/nodes.html) says which style wins, `When(NodeStates.None, …)` included | Already true, only unwritten |
 | **P2** | Letter spacing, underline and mixed runs in static text; side colours; several and inset shadows; a form error summary | Each is common and has a workaround |
-| **P2** | A public "this allocated nothing" assertion for apps; resizable `HeadlessHost` with cursor and caret reports | Small, additive |
+| **P2** | **Built:** `TestWindow.CheckAllocations`, and `TestWindow.Resize` in place of a resizable host. Cursor and caret reports are open | Small, additive |
 | **P3** | Masks, blend modes, levels built on the GPU, narrower restyling on a theme change | Narrow demand, or no measured cost |
 | **P4** | Analyzer for allocations, execution profiles, host ports, GPU texture sharing, wide gamut | Nothing measured calls for them |
 

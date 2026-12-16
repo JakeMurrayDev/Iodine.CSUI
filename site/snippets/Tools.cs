@@ -144,6 +144,16 @@ static class Tests
         #endregion
     }
 
+    static void Allocations(TestWindow w, Node list, Signal<int> count)
+    {
+        #region test-allocations
+        var rows = w.QueryAll(Role.ListItem).Select(row => row.Node).ToArray();
+        w.CheckAllocations(i => w.Hover(rows[i % rows.Length]));
+        w.CheckAllocations(i => w.Wheel(list, i % 200 < 100 ? 24 : -24));
+        w.CheckAllocations(_ => count.Value++, budget: 64);   // the label's new text
+        #endregion
+    }
+
     static void Time(TestWindow w)
     {
         #region test-time

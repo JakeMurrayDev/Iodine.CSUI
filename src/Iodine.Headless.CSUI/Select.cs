@@ -1161,12 +1161,21 @@ public sealed class Select<TKey>
         return node;
     }
 
+    /// <summary>
+    /// Whether there is more of the list that way. Over the trigger that is worked out with the list's size, which an
+    /// arrow showing or hiding changes: waiting for the layout to say it would take one more layout.
+    /// </summary>
     bool CanScroll(int way)
     {
         var view = _scroller.Value;
         if (!view.IsAlive || !_store.Mounted || _store.OpenMethod == PointerKind.Touch)
         {
             return false;
+        }
+
+        if (Aligns.Value is { On: true } over)
+        {
+            return way < 0 ? over.Scroll > 1 : over.Scroll < over.Content - over.View - 1;
         }
 
         var s = view.ScrollState();

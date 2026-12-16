@@ -341,18 +341,60 @@ public sealed class TestWindow : IDisposable
 
     /// <summary>
     /// Gets or sets a value indicating whether each step ends by checking the framework's own bookkeeping, as
-    /// <see cref="SignalWindow.CheckInvariants"/> does.
+    /// <see cref="SignalWindow.CheckInvariants"/> does, and that the app's layout rules settled
+    /// (<see cref="SignalWindow.LayoutProblem"/>).
     /// </summary>
     /// <value><see langword="true"/>, the default, to check after every frame a step draws; <see langword="false"/> for a
     /// benchmark, where the check, which reads every record, would be most of what is timed.</value>
     public static bool ChecksInvariants { get; set; } = true;
 
+    bool _measuring;
+
     void Check()
     {
-        if (ChecksInvariants)
+        if (ChecksInvariants && !_measuring)
         {
             Window.CheckInvariants();
+            if (Window.LayoutProblem is { } problem)
+            {
+                throw new InvalidOperationException("Iodine: " + problem);
+            }
         }
+    }
+
+    /// <summary>
+    /// Checks that a step repeated until it is warm allocates no more than <paramref name="budget"/> bytes on the UI
+    /// thread, drawing included, and throws saying how much it did.
+    /// </summary>
+    /// <param name="step">What to repeat, given the number of times it ran before: a hover, a scroll, a write to a signal.
+    /// Let it do something each time, such as <c>i => w.Hover(rows[i % 2])</c>.</param>
+    /// <param name="budget">The most bytes one step may allocate, on average.</param>
+    /// <param name="steps">How many steps to measure, after at least as many, and 400 ms of them, to warm up.</param>
+    /// <returns>This test window.</returns>
+    /// <remarks>
+    /// <para>A frame is drawn after each step if anything changed. Find nodes before the check, not in the step:
+    /// <see cref="Get"/> and <see cref="Tree"/> make the accessibility tree, and <see cref="Key(string)"/> reads its
+    /// text.</para>
+    /// <para>The step is compiled as your tests are, and a Debug build can allocate where a Release build doesn't. Steps
+    /// over the budget are measured again, up to twice, since other threads can be counted in now and then.</para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The steps allocated more.</exception>
+    public TestWindow CheckAllocations(Action<int> step, long budget = 0, int steps = 60)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentOutOfRangeException.ThrowIfNegative(budget);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(steps);
+        long bytes;
+        _measuring = true;
+        try
+        {
+            bytes = Allocation.Steady(i => { step(i); Window.Draw(); }, steps, steps, budget * steps);
+        }
+        finally { _measuring = false; }
+
+        Check();
+        return bytes <= budget * steps ? this : throw new InvalidOperationException(FormattableString.Invariant(
+            $"Iodine: {steps} steps allocated {bytes:N0} bytes, {bytes / (double)steps:N0} each, where {budget:N0} were allowed."));
     }
 
     /// <summary>Moves time on in frames of 1/60 s: due timers run, animations step, and each frame is drawn, as on a display.</summary>

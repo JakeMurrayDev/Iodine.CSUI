@@ -2,6 +2,21 @@
 
 ## Framework
 
+**Against main, for state styles that follow what they read** (they run in their node's place in the tree with their reads kept, boxes are told together, and Select's arrows read its own measure): the drag harness, with three rows added, was run eight times a side under JIT with a copy of main as the control, in turn. Every row allocates what main does. Medians of each run's fastest batch:
+
+| | Main | Its copy | This change |
+|---|---:|---:|---:|
+| hover the next of 30 rows | 0.328 µs | 0.328 | 0.351 |
+| the same, with the hover colour a theme token | 0.342 µs | 0.335 | 0.360 |
+| hover the next of 40 buttons that pad | 11.2 µs | 11.1 | 11.3 |
+| light and dark under 1,000 rows | 50.2 µs | 49.2 | 51.3 |
+| light and dark under 1,000 selected rows, each with a token in its style | 137 µs | 135 | 166 |
+| a select wheeled as it grows over its trigger | 14.3 µs | 13.6 | 13.8 |
+
+- **What tracking costs** is about 0.02 µs for a hover step and 0.03 µs a node when a theme switch restyles it. Main kept no record of who read what, and worked out every node holding a state instead. In return, a switch of a provided theme leaves the nodes outside it alone.
+- Dragging a slider's thumb, typing a character and the arrow to the next tab don't differ from main by more than its copy does. Swiping a toast and a drawer match in their fastest runs (3.64 against 3.67 µs, 8.42 against 8.27), and read slower in the medians as the load rose.
+- Other work held the machine at load averages of 20 to 48. AOT wasn't run.
+
 **Against the branch below, for one drag with one owner** (a press notes what could take a drag, the innermost that goes the pointer's way has it, and the rest hear that their press ended): `bench run`, `bench services` and `bench components` were run four times a side under JIT, the two sides alternating. Every row of `run` allocates what the base does. In `services`, mounting and closing allocate 192 B less.
 - **Time needed a control.** In that set every row of `run` read slower, by 3% to 35%. So `run` was repeated nine times with a third side, a copy of the base. The base differs from its own copy by up to 33%, and this branch's medians are within 0.4% of the two together or faster in every row.
 - **The runs found one cost, in drags.** Each move worked out the node's place in the window three times, each a walk to the root: for where the pointer is, how far it went and how fast. One walk now answers all three. In a harness of eight rows that lay apart or share their code, run eight times a side, medians of each run's fastest batch:

@@ -5,6 +5,9 @@
     <Description>Test Iodine apps without a GPU or an OS window: real input by role and name, manual time, accessibility snapshots.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Iodine.CSUI.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Iodine.CSUI/Iodine.CSUI.csproj" />
   </ItemGroup>
 </Project>

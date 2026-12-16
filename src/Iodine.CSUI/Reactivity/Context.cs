@@ -29,8 +29,8 @@ public sealed class Context<T>(T defaultValue = default!)
 
     /// <summary>Gets the value the nearest provider above the running code gives, or <see cref="Default"/>.</summary>
     /// <remarks>
-    /// Read it while building, or inside a binding or an effect, where the code knows its place in the tree. An event
-    /// handler runs outside the tree: read the value while building and keep it.
+    /// Read it while building, or inside a binding, an effect or a state's style, where the code knows its place in the
+    /// tree. An event handler runs outside the tree: read the value while building and keep it.
     /// </remarks>
     /// <value>The nearest provided value, or <see cref="Default"/> when none is provided above.</value>
     public T Value => Graph.Current.FindContext(Id) is Provided<T> p ? p.Value : Default;

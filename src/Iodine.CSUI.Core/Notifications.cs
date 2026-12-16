@@ -267,15 +267,26 @@ public static unsafe partial class Notifications
     /// <summary>The platform loop's handler: whether <paramref name="e"/> was a notification's response.</summary>
     internal static bool Handle(SDL_Event* e)
     {
-        if (e->type != ActionInvokedEvent)
+        if (Read(e) is not { } response)
         {
             return false;
         }
+
+        Responded?.Invoke(response);
+        return true;
+    }
+
+    /// <summary>The response <paramref name="e"/> holds, as SDL lays it out, or null when it is another event.</summary>
+    internal static NotificationResponse? Read(SDL_Event* e)
+    {
+        if (e->type != ActionInvokedEvent)
+        {
+            return null;
+        }
+
         var raw = (byte*)e;
         uint which = *(uint*)(raw + 16);
-        var action = Marshal.PtrToStringUTF8(*(IntPtr*)(raw + 24)) ?? NotificationResponse.Default;
-        Responded?.Invoke(new NotificationResponse(which, action));
-        return true;
+        return new NotificationResponse(which, Marshal.PtrToStringUTF8(*(IntPtr*)(raw + 24)) ?? NotificationResponse.Default);
     }
 
     /// <summary>For the shell's checks: a response as the OS would send it, through SDL's queue.</summary>

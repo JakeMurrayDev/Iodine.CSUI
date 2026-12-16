@@ -133,7 +133,6 @@ public sealed class StyleScope : IStyled
     internal Style Value;
     internal float? OpacityValue;
     internal Transform? TransformValue;
-    Memo<Theme>? _provided;
     Theme? _theme;
 
     /// <summary>Initializes a new instance of the <see cref="StyleScope"/> class.</summary>
@@ -161,7 +160,7 @@ public sealed class StyleScope : IStyled
     /// Gets the theme of the node being styled: the one provided above where it was built, else the app's.
     /// </summary>
     /// <value>The node's theme. Reading <see cref="Themes.Current"/> in a state style gives the same.</value>
-    public Theme Theme => _theme ??= _provided is { } m && !m.IsDisposed ? m.Peek() : Themes.AppNow;
+    public Theme Theme => _theme ??= Themes.Here;
 
     /// <summary>Draws the node and what it holds at an opacity while the state lasts, through its layer.</summary>
     /// <param name="opacity">The opacity, from 0 (invisible) to 1.</param>
@@ -195,12 +194,11 @@ public sealed class StyleScope : IStyled
     /// <returns>The scope.</returns>
     public StyleScope Scale(float scale) => Transform(Iodine.CSUI.Transform.Scale(scale));
 
-    internal void Begin(in Style style, Memo<Theme>? provided)
+    internal void Begin(in Style style)
     {
         Value = style;
         OpacityValue = null;
         TransformValue = null;
-        _provided = provided;
         _theme = null;
     }
 }
@@ -226,8 +224,11 @@ internal sealed class StateStyles
     public bool Probed;
     public bool Effects;
 
-    /// <summary>The theme provided where the node was built, or null for the app's.</summary>
-    public Memo<Theme>? Theme;
+    /// <summary>The owner the node was built in: its variants run as if inside, so they see its contexts and its theme.</summary>
+    public Owner Owner;
+
+    /// <summary>The computation that keeps what the variants now on read, or 0 when they read nothing that can change.</summary>
+    public int Watch, WatchGen;
     public readonly List<(NodeStates When, Action<StyleScope> Apply)> Variants = new(2);
 
     public void Add(NodeStates when, Action<StyleScope> apply)
@@ -245,9 +246,27 @@ internal sealed class StateStyles
     static int Rank(NodeStates s) => s == 0 ? 0 : 32 - BitOperations.LeadingZeroCount((uint)s);
 }
 
+/// <summary>Something a node's state styles read changed: they are worked out again at the next frame, which reads it anew.</summary>
+internal sealed class StateStyleOps : ComputeOps
+{
+    public static readonly StateStyleOps Instance = new();
+    public override string Kind => "state style";
+    public override bool BindsNode => true;
+    public override bool Execute(Graph g, int node)
+    {
+        g.EffectRuns++;
+        ref var n = ref g.Nodes[node];
+        g.Ui!.StateStyleStale(n.Slot, n.Aux);
+        return false;
+    }
+}
+
 internal sealed partial class UiStore
 {
     readonly Dictionary<int, StateStyles> _states = new();
+
+    /// <summary>A computation for the next node whose variants run, given to it if they read something that can change. 0 between frames.</summary>
+    int _spareWatch;
     Dictionary<int, StateEffects>? _stateEffects;
     readonly List<(int Id, int Gen)> _stateQueue = new();
     StyleScope Scope => field ??= new StyleScope { Lists = Tree.Styles };
@@ -273,7 +292,7 @@ internal sealed partial class UiStore
             return _states[id];
         }
 
-        var ss = new StateStyles { Base = Tree.StyleOf(id), Theme = Themes.Provided.Value };
+        var ss = new StateStyles { Base = Tree.StyleOf(id), Owner = Graph.NearestOwner() };
         int declarations = FirstDeclaration(id);
         bool moved = (ui.Flags & (UiFlags.OwnBackground | UiFlags.OwnTextColor)) != 0;
         if ((ui.Flags & UiFlags.OwnBackground) != 0)
@@ -427,10 +446,17 @@ internal sealed partial class UiStore
             return;
         }
         Themes.Styling = Scope;
+        int most = _stateQueue.Count + Graph.MaxRounds;
         try
         {
             for (int i = 0; i < _stateQueue.Count; i++)
             {
+                if (i == most)
+                {
+                    _stateQueue.Clear();
+                    throw new InvalidOperationException($"Iodine: state styles went on changing what they read for {Graph.MaxRounds} rounds in one frame; one probably writes a value it reads every time it runs.");
+                }
+
                 var (id, gen) = _stateQueue[i];
                 if (!Tree.IsLive(id, gen) || (Ui[id].Flags & UiFlags.StateStyled) == 0)
                 {
@@ -442,7 +468,15 @@ internal sealed partial class UiStore
                 Resolve(id, ss);
             }
         }
-        finally { Themes.Styling = null; }
+        finally
+        {
+            Themes.Styling = null;
+            if (_spareWatch != 0)
+            {
+                Graph.Dispose(_spareWatch, Graph.Nodes[_spareWatch].Gen);
+                _spareWatch = 0;
+            }
+        }
         _stateQueue.Clear();
     }
 
@@ -453,26 +487,10 @@ internal sealed partial class UiStore
         if (!ss.Probed)
         {
             ss.Probed = true;
-            foreach (var (when, apply) in ss.Variants)
-            {
-                if ((when & (NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin)) == 0)
-                {
-                    continue;
-                }
-
-                scope.Begin(ss.Base, ss.Theme);
-                apply(scope);
-                if (scope.Value.Outline != ss.Base.Outline) { Ui[id].Flags |= UiFlags.NoFocusRing; break; }
-            }
+            ProbeFocusStyles(id, ss, scope);
         }
-        scope.Begin(ss.Base, ss.Theme);
-        foreach (var (when, apply) in ss.Variants)
-        {
-            if ((ss.On & when) == when)
-            {
-                apply(scope);
-            }
-        }
+        scope.Begin(ss.Base);
+        ApplyVariants(id, ss, scope);
 
         if (ss.Effects || scope.OpacityValue != null || scope.TransformValue != null)
         {
@@ -511,6 +529,124 @@ internal sealed partial class UiStore
         if (reshape)
         {
             ReshapeBelow(id);
+        }
+    }
+
+    /// <summary>See whether a focus state gives the node an outline, which takes the place of its focus ring.</summary>
+    void ProbeFocusStyles(int id, StateStyles ss, StyleScope scope)
+    {
+        var before = Graph.BeginWatch(0, ss.Owner);
+        try
+        {
+            foreach (var (when, apply) in ss.Variants)
+            {
+                if ((when & (NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin)) == 0)
+                {
+                    continue;
+                }
+
+                scope.Begin(ss.Base);
+                apply(scope);
+                if (scope.Value.Outline != ss.Base.Outline) { Ui[id].Flags |= UiFlags.NoFocusRing; break; }
+            }
+        }
+        finally { Graph.EndWatch(0, before); }
+        Graph.FlushQueued();
+    }
+
+    /// <summary>
+    /// Run the variants whose states are on, as if where the node was built, and keep what they read: a change to it
+    /// works them out again. Only a node whose variants read something has a computation for it.
+    /// </summary>
+    void ApplyVariants(int id, StateStyles ss, StyleScope scope)
+    {
+        int watch = ss.Watch;
+        bool running = false;
+        (int, int) before = default;
+        try
+        {
+            foreach (var (when, apply) in ss.Variants)
+            {
+                if ((ss.On & when) != when)
+                {
+                    continue;
+                }
+
+                if (!running)
+                {
+                    if (watch == 0)
+                    {
+                        watch = _spareWatch != 0 ? _spareWatch : _spareWatch = Graph.CreateWatch(StateStyleOps.Instance);
+                    }
+
+                    before = Graph.BeginWatch(watch, ss.Owner);
+                    running = true;
+                }
+
+                apply(scope);
+            }
+        }
+        finally
+        {
+            KeepWatch(id, ss, watch, running && Graph.EndWatch(watch, before));
+        }
+
+        if (running)
+        {
+            Graph.FlushQueued();
+        }
+    }
+
+    /// <summary>Give the node the computation its variants ran in if they <paramref name="read"/> anything, and take its own away if not.</summary>
+    void KeepWatch(int id, StateStyles ss, int watch, bool read)
+    {
+        if (read == (ss.Watch != 0))
+        {
+            return;
+        }
+
+        if (!read)
+        {
+            Graph.Dispose(ss.Watch, ss.WatchGen);
+            ss.Watch = 0;
+            return;
+        }
+
+        ref var n = ref Graph.Nodes[watch];
+        n.Slot = id;
+        n.Aux = Tree.Generation(id);
+        (ss.Watch, ss.WatchGen) = (watch, n.Gen);
+        _spareWatch = 0;
+    }
+
+    /// <summary>Something the node's variants read changed.</summary>
+    internal void StateStyleStale(int id, int gen)
+    {
+        if (Tree.IsLive(id, gen) && _states.TryGetValue(id, out var ss))
+        {
+            QueueState(id, ss);
+        }
+    }
+
+    /// <summary>For a frame's checks: a node keeps a computation exactly while its variants read something, and it is the node's.</summary>
+    void ValidateStates()
+    {
+        if (_spareWatch != 0)
+        {
+            throw new InvalidOperationException("Iodine: a spare computation for state styles was kept past its frame.");
+        }
+
+        foreach (var (id, ss) in _states)
+        {
+            if (ss.Watch == 0)
+            {
+                continue;
+            }
+
+            if (!Graph.IsLive(ss.Watch, ss.WatchGen) || Graph.Nodes[ss.Watch] is var n && (n.Slot != id || n.Aux != Tree.Generation(id) || n.DepsHead == 0 && !ss.Queued))
+            {
+                throw new InvalidOperationException($"Iodine: node {id}'s state styles are watched by computation {ss.Watch}, which is freed, another node's or reads nothing.");
+            }
         }
     }
 
@@ -614,22 +750,19 @@ internal sealed partial class UiStore
         return Style.SameBytes(in t, in b) ? 2 : 3;
     }
 
-    /// <summary>Work out every state-styled node again (its variants may read the theme, which changed).</summary>
-    internal void RequeueStates()
-    {
-        foreach (var (id, ss) in _states)
-        {
-            QueueState(id, ss);
-        }
-
-        RestyleRings();
-    }
-
     void FreeStates(int id, UiFlags f)
     {
-        if ((f & UiFlags.StateStyled) != 0 && _states.Remove(id, out var ss) && ss.Effects)
+        if ((f & UiFlags.StateStyled) != 0 && _states.Remove(id, out var ss))
         {
-            _stateEffects!.Remove(id);
+            if (ss.Effects)
+            {
+                _stateEffects!.Remove(id);
+            }
+
+            if (ss.Watch != 0)
+            {
+                Graph.Dispose(ss.Watch, ss.WatchGen);
+            }
         }
 
         if ((f & UiFlags.Disabled) != 0)
@@ -646,14 +779,16 @@ public static partial class NodeExtensions
     /// <c>.When(NodeStates.Hover | NodeStates.Focused, s => s.Bg(c))</c>.
     /// </summary>
     /// <param name="node">The node to restyle.</param>
-    /// <param name="states">The states that must all be on.</param>
+    /// <param name="states">The states that must all be on. <see cref="NodeStates.None"/> always holds, which puts a style
+    /// over the node's own and under every state's.</param>
     /// <param name="style">Writes the variant's style. What it sets wins over the node's own style, bound values
     /// included, until a state goes off.</param>
     /// <returns>The node.</returns>
     /// <remarks>
     /// Variants apply in the order of <see cref="NodeStates"/>, so a pressed style wins over a hovered one; variants
-    /// for the same states apply in the order written. The function is not a binding: it runs each time the node's
-    /// style is worked out, and a signal it reads does not by itself restyle the node.
+    /// for the same states apply in the order written. The function runs where the node was built, each time the node's
+    /// style is worked out, and while the states are on it runs again when a signal, a context or a theme it read
+    /// changes.
     /// </remarks>
     public static Node When(this Node node, NodeStates states, Action<StyleScope> style)
     {

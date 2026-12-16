@@ -177,7 +177,7 @@ public static class ThemeProbes
             return new(Kit.Near(s_node.Style.Background, Tokens.Desk.Bad), $"hovered background {Kit.Hex(s_node.Style.Background)}: the second recipe's, though both recipes' functions still run");
         }));
 
-        Runner.Add("state.signal-read", Outcome.Fails, "A signal read inside a state style restyles the node while the state holds", () =>
+        Runner.Add("state.signal-read", Outcome.Holds, "A signal read inside a state style restyles the node while the state holds", () =>
         {
             var tint = Signal(Green);
             return Box(n => n.Bg(Red).Hover(s => s.Bg(tint.Value)), (w, b) =>
@@ -187,7 +187,7 @@ public static class ThemeProbes
                 w.Draw().Draw();
                 string still = Kit.Hex(b.Style.Background);
                 w.Hover(new Point(390, 290)).Hover(b);
-                return new(still == Kit.Hex(Blue), $"stayed {still} while hovered; hovering again gives {Kit.Hex(b.Style.Background)}");
+                return new(still == Kit.Hex(Blue), $"{still} while still hovered; hovering again gives {Kit.Hex(b.Style.Background)}");
             });
         });
 
@@ -199,15 +199,15 @@ public static class ThemeProbes
                 w.Hover(b);
                 tint.Value = Blue;
                 w.Draw();
-                return Is(Blue, b, "; works because any StyleRef access queues the node's states, which no document says");
+                return Is(Blue, b, "; needed before state styles followed what they read");
             });
         });
 
-        Runner.Add("tokens.context-in-state", Outcome.Fails, "A context read inside a state style gives the value provided above the node", () => Kit.Bare(() => Provide(Tokens.Plain, Signal(Tokens.Deck), () => Div().P(20).Child(s_node = Div().Size(60).Bg(Red)
+        Runner.Add("tokens.context-in-state", Outcome.Holds, "A context read inside a state style gives the value provided above the node", () => Kit.Bare(() => Provide(Tokens.Plain, Signal(Tokens.Deck), () => Div().P(20).Child(s_node = Div().Size(60).Bg(Red)
             .Hover(static s => s.Bg(Tokens.Plain.Value?.Value.Brand ?? Gold)))), w =>
         {
             w.Hover(s_node);
-            return Is(Tokens.Deck.Brand, s_node, "; the state style runs outside the tree, so the context gives its default");
+            return Is(Tokens.Deck.Brand, s_node, "; the state style runs in its node's place in the tree");
         }));
 
         Runner.Add("tokens.by-theme", Outcome.Holds, "Tokens keyed by a provided Theme reach bindings and state styles, and switch while hovered", () =>
@@ -325,7 +325,7 @@ public static class ThemeProbes
             return new Finding(running && jump < 24 && end == (0x5B, 0x2A, 0x86), $"rest {rest}, half-way {half}, first frame after the change {after} (a step of {jump} levels), settled {end}");
         });
 
-        Runner.Add("theme.trace", Outcome.Fails, "A provided theme's change re-runs only the styles under that provider", () => TestWindow.Run(() =>
+        Runner.Add("theme.trace", Outcome.Holds, "A provided theme's change re-runs only the styles under that provider", () => TestWindow.Run(() =>
         {
             var tokens = Signal(Tokens.Desk);
             int[] runs = new int[4];
@@ -334,7 +334,7 @@ public static class ThemeProbes
             Array.Clear(runs);
             tokens.Value = Tokens.Deck;
             w.Draw();
-            return new Finding(runs[2] == 0 && runs[3] == 0, $"under the changed provider: binding {runs[0]}×, state style {runs[1]}×; under the other: binding {runs[2]}×, state style {runs[3]}×. Bindings are tracked; every node holding a state on the thread is queued again");
+            return new Finding(runs[2] == 0 && runs[3] == 0, $"under the changed provider: binding {runs[0]}×, state style {runs[1]}×; under the other: binding {runs[2]}×, state style {runs[3]}×");
         }));
 
         Runner.Add("theme.trace.input", Outcome.Holds, "After a switch to the other treatment a press lands on the control as now drawn, and its role and name stay", () => TestWindow.Run(() =>

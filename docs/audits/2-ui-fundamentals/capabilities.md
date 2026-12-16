@@ -16,17 +16,17 @@ Priorities match the [roadmap](README.md#roadmap). "–" means nothing to do.
 |---|---|---|---|---|---|---|---|
 | Recipes, variants, compound variants | Complete | Extension methods and arguments | `cascade.recipe-twice`, [Recipes.cs](../../../eng/audit-2/Harbor/Recipes.cs) | A second recipe overrides; both run | High | app | – |
 | Base, binding and state precedence | Complete | `Bg`, `Bind`, `When` | `cascade.*` | One rule since the audit. `node.Style` doesn't read back a bound background | High | styling | P2 |
-| Local overrides over any recipe | Composable | `When(NodeStates.None, …)` | `cascade.override-by-none` | Undocumented | High | docs | P2 |
+| Local overrides over any recipe | Complete | `When(NodeStates.None, …)` | `cascade.override-by-none` | In the guide since the audit | High | docs | – |
 | Combined states | Complete | `When(A \| B, …)` | `cascade.combined` | | High | styling | – |
 | Negated states | Awkward | Off style as the base | `cascade.negated` | No "not"; matters when three states meet | High | styling | defer |
 | Reset a state style | Missing | A later style merges | `cascade.same-state` | | High | styling | defer |
-| Signal inside a state style | Awkward | Bind the condition instead | `state.signal-read` | Stale while the state holds. Documented; nothing warns | High | styling | P2 |
+| Signal inside a state style | Complete | Read it there | `state.signal-read` | Built since the audit: the style follows what it read while the state holds | High | styling | – |
 | Scoped, nested, switching themes | Complete | `ProvideTheme` | `tokens.by-theme`, `theme.trace.input` | | High | styling | – |
 | …inside a virtual list or drag preview | Complete | | `context.virtual-rows`, `context.drag-preview` | Built since the audit | High | nodes | – |
 | App-defined typed tokens | Complete | `theme.With(tokens)`, `t.Get<Tokens>()` | `tokens.typed`, [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | Built since the audit; Harbor's table is gone | High | styling | – |
-| Context inside a state style | Awkward | Go through `s.Theme` | `tokens.context-in-state` | Silently reads the default | High | styling | P1 |
+| Context inside a state style | Complete | Read it there | `tokens.context-in-state` | Built since the audit: the style runs in its node's place in the tree | High | styling | – |
 | Spacing, type, motion, density, breakpoint tokens | Composable | App tokens | [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | Framework `Theme` has colour, radius and focus ring only | High | app | – |
-| Runtime switch leaves others untouched | Complete | | `theme.trace` | Bindings: yes. State-holding nodes elsewhere recompute, 0 B | High | styling | P3 |
+| Runtime switch leaves others untouched | Complete | | `theme.trace` | State styles too, since the audit | High | styling | – |
 | High contrast | Composable | Another token set, chosen by `Preferences.IncreaseContrast` | `tokens.by-theme`, `motion.reduced` | The setting is read since the audit, on macOS; no built-in high-contrast theme | High | platform | P3 |
 | Named parts, style isolation | Complete | Parts are nodes the app makes | [component decisions](../../decisions/components.md) | | Medium | headless | – |
 | Readable default text | Complete | | `theme.default-text` | Built since the audit | High | text | – |
@@ -50,7 +50,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Sticky, fixed, overlays | Partial | `Relative`, `Fixed`, popups | `StickyTests`, `PopupTests` | Access tree gives a sticky box's layout place (limits) | Medium | layout | – |
 | Container adaptation by restyling | Complete | `BoundsIn` and a memo | `workspace.adapt.style`, `.same-frame` | 0 B, across the breakpoint too since track lists were fixed | High | layout | – |
 | Container adaptation by swapping | Complete | `Show` | `workspace.adapt.freed-focus` | Focus moves on since the audit | High | windows | – |
-| Cycles | Awkward | Stops after 3 passes | `workspace.adapt.oscillates` | Ends inconsistent, silently | High | layout | P2 |
+| Cycles | Complete | Stops after 3 passes and says which box | `workspace.adapt.oscillates` | Built since the audit: `LayoutProblem`, `Diagnostics.Message`, and a failing `TestWindow` | High | layout | – |
 | Transformed coordinates | Complete | `LocalPosition`, `ToLocal`, `ToWindow` | `slider.scaled`, `pad.scaled`, `booking.popup.scaled` | Built since the audit; bounds sent to assistive technology don't follow yet | High | input | – |
 | Insets, orientation, pointer precision | Missing | | [hosts](hosts.md) | No public member | High | platform | P1 |
 | Nested scrolling | Complete | | `scroll.nested` | | High | scrolling | – |
@@ -118,7 +118,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Access tree as a snapshot | Composable | `TestWindow.Get`, `AccessNode` | No text dump to compare | P2 |
 | Comparing pixels | Composable | `HeadlessHost.ReadPixels`, `SavePng` | No reference comparison in the testing package | P2 |
 | Inspecting layout and signals | Complete | [tools.md](../../design/tools.md), read, not re-tested | | – |
-| Silent failures | Awkward | `workspace.adapt.oscillates`, `state.signal-read`, `tokens.context-in-state` | Three mistakes with no message | P2 |
+| Silent failures | Complete | `workspace.adapt.oscillates`, `state.signal-read`, `tokens.context-in-state` | Of the three, two now work and the first is reported | – |
 
 ## Features that work alone and fail together
 

@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 
+using Iodine.CSUI.Testing;
+
 namespace Iodine.CSUI.Tests;
 
 /// <summary>

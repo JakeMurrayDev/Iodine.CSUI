@@ -34,7 +34,7 @@ public static class Preferences
     public static bool ReduceMotion
     {
         get => S.ReduceMotion.Value;
-        set => Set(S.ReduceMotion, value);
+        set => S.ReduceMotion.Value = value;
     }
 
     /// <summary>Gets or sets a value indicating whether text, borders and controls should stand out more.</summary>
@@ -42,7 +42,7 @@ public static class Preferences
     public static bool IncreaseContrast
     {
         get => S.IncreaseContrast.Value;
-        set => Set(S.IncreaseContrast, value);
+        set => S.IncreaseContrast.Value = value;
     }
 
     /// <summary>Gets or sets a value indicating whether surfaces should be opaque.</summary>
@@ -50,7 +50,7 @@ public static class Preferences
     public static bool ReduceTransparency
     {
         get => S.ReduceTransparency.Value;
-        set => Set(S.ReduceTransparency, value);
+        set => S.ReduceTransparency.Value = value;
     }
 
     /// <summary>Gets or sets how large text should be, beside its usual size.</summary>
@@ -66,7 +66,7 @@ public static class Preferences
                 throw new ArgumentOutOfRangeException(nameof(value), "Iodine: a text scale is a positive number, 1 for the usual size.");
             }
 
-            Set(S.TextScale, value);
+            S.TextScale.Value = value;
         }
     }
 
@@ -113,16 +113,6 @@ public static class Preferences
         if (now.TextScale != before.TextScale)
         {
             TextScale = now.TextScale;
-        }
-    }
-
-    /// <summary>State styles read these when they are worked out, not in a binding: work them out again.</summary>
-    static void Set<T>(Signal<T> signal, T value)
-    {
-        if (!EqualityComparer<T>.Default.Equals(signal.Peek(), value))
-        {
-            signal.Value = value;
-            UiStore.Current.RequeueStates();
         }
     }
 }

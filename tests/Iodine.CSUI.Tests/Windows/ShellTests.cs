@@ -26,29 +26,22 @@ public unsafe class ShellTests
     [Fact]
     public void A_notification_response_is_read_from_the_event_as_SDL_lays_it_out()
     {
-        var responses = new List<NotificationResponse>();
-        Notifications.Responded += responses.Add;
-        try
+        var id = "open\0"u8.ToArray();
+        fixed (byte* action = id)
         {
-            var id = "open\0"u8.ToArray();
-            fixed (byte* action = id)
-            {
-                SDL_Event e = default;
-                var raw = (byte*)&e;
-                *(uint*)raw = 0x1500;
-                *(ulong*)(raw + 8) = 12345;
-                *(uint*)(raw + 16) = 42;
-                *(IntPtr*)(raw + 24) = (IntPtr)action;
-                Notifications.Handle(&e).Should().BeTrue();
-                *(IntPtr*)(raw + 24) = 0;
-                Notifications.Handle(&e).Should().BeTrue();
-                *(uint*)raw = (uint)SDL_EventType.SDL_EVENT_KEY_DOWN;
-                Notifications.Handle(&e).Should().BeFalse();
-            }
-            responses.Should().Equal([new NotificationResponse(42, "open"), new NotificationResponse(42, NotificationResponse.Default)]);
-            (sizeof(SDL_Event) >= 32).Should().BeTrue();
+            SDL_Event e = default;
+            var raw = (byte*)&e;
+            *(uint*)raw = 0x1500;
+            *(ulong*)(raw + 8) = 12345;
+            *(uint*)(raw + 16) = 42;
+            *(IntPtr*)(raw + 24) = (IntPtr)action;
+            Notifications.Read(&e).Should().Be(new NotificationResponse(42, "open"));
+            *(IntPtr*)(raw + 24) = 0;
+            Notifications.Read(&e).Should().Be(new NotificationResponse(42, NotificationResponse.Default));
+            *(uint*)raw = (uint)SDL_EventType.SDL_EVENT_KEY_DOWN;
+            Notifications.Read(&e).Should().BeNull();
         }
-        finally { Notifications.Responded -= responses.Add; }
+        (sizeof(SDL_Event) >= 32).Should().BeTrue();
     }
 
     [Fact]

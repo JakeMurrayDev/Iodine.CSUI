@@ -16,7 +16,7 @@ internal sealed partial class Graph
     /// Run what a computation's writes queued, once no computation is running: a run is a batch, so what it writes
     /// takes effect after it ends, and a computation that changes what it read runs again then.
     /// </summary>
-    void FlushQueued()
+    internal void FlushQueued()
     {
         if (_queueCount != 0 && BatchDepth == 0 && !_flushing)
         {

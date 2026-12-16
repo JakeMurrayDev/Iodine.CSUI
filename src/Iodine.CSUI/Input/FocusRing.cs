@@ -95,7 +95,7 @@ internal sealed partial class UiStore
         }
     }
 
-    void RestyleRings()
+    internal void RestyleRings()
     {
         for (int i = _ringsShown.Count - 1; i >= 0; i--)
         {

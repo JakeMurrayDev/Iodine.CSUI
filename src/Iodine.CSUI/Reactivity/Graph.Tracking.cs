@@ -73,6 +73,66 @@ internal sealed partial class Graph
         Nodes[dep].SubsTail = l;
     }
 
+    /// <summary>
+    /// A computation for code the frame loop runs when it is ready to, such as a node's state styles: it keeps what the
+    /// code read (<see cref="BeginWatch"/>), and a change runs <paramref name="ops"/>, which only asks for the code to
+    /// run again.
+    /// </summary>
+    internal int CreateWatch(ComputeOps ops)
+    {
+        int id = AllocNode(NodeKind.Effect, parent: 0);
+        Nodes[id].Ops = ops;
+        return id;
+    }
+
+    /// <summary>
+    /// Run what follows as if inside <paramref name="owner"/>, with what it reads kept by <paramref name="watch"/>, or
+    /// not tracked when that is 0. It is a batch: what it writes takes effect after <see cref="EndWatch"/>. Returns what
+    /// ran before, for that.
+    /// </summary>
+    internal (int Listener, int Owner) BeginWatch(int watch, Owner owner)
+    {
+        var before = (Listener, CurrentOwner);
+        Listener = watch;
+        CurrentOwner = IsLive(owner.Id, owner.Gen) ? owner.Id : 0;
+        if (watch != 0)
+        {
+            ref var n = ref Nodes[watch];
+            n.DepsTail = 0;
+            n.Marks |= NodeMarks.Running;
+        }
+
+        BatchDepth++;
+        return before;
+    }
+
+    /// <summary>End what <see cref="BeginWatch"/> began. Returns whether the code read anything that can change.</summary>
+    internal bool EndWatch(int watch, (int Listener, int Owner) before)
+    {
+        BatchDepth--;
+        (Listener, CurrentOwner) = before;
+        if (watch == 0)
+        {
+            return false;
+        }
+
+        Nodes[watch].Marks &= ~NodeMarks.Running;
+        EndTracking(watch);
+        return Nodes[watch].DepsHead != 0;
+    }
+
+    /// <summary>The nearest owner around what runs now, not the computation that runs; default when none.</summary>
+    internal Owner NearestOwner()
+    {
+        int id = CurrentOwner;
+        while (id != 0 && Nodes[id].Kind != NodeKind.Owner)
+        {
+            id = Nodes[id].Parent;
+        }
+
+        return id == 0 ? default : new Owner(id, Nodes[id].Gen);
+    }
+
     int AllocLink()
     {
         int l;

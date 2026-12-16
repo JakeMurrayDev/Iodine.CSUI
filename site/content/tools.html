@@ -99,7 +99,17 @@
 
 <p>The first time, and whenever the pictures differ, what was drawn is saved beside the kept picture, with a second file that marks what changed in red. Run the test once with <code>IODINE_UPDATE_PICTURES=1</code> to keep what is drawn now. Fonts differ between platforms, so keep a picture for each one your tests run on.</p>
 
-<p>An app that builds its own <code>SignalWindow</code> can be attached instead:</p>
+<h3>Allocation</h3>
+
+<p>The framework allocates nothing while a warm window is pointed at, scrolled or animated. To hold your own code to that, give <code>CheckAllocations</code> a step to repeat. It runs the step until it is warm, then measures, drawing included, and fails with how many bytes a step took:</p>
+
+<snippet name="test-allocations"/>
+
+<p>Find nodes before the check, not in the step: looking one up makes the accessibility tree. A step that has to allocate, such as one that writes new text, can be given a <code>budget</code> in bytes.</p>
+
+<h3>Your own windows</h3>
+
+<p>An app that builds its own <code>SignalWindow</code> can be attached:</p>
 
 <snippet name="test-attach"/>
 
