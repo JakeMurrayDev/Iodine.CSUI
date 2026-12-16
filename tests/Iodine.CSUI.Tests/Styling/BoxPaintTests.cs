@@ -273,6 +273,49 @@ public sealed class BoxPaintTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         });
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25f)]
+    [InlineData(2)]
+    public void A_side_with_no_border_shows_none_where_its_edge_lies_between_pixels(float scale)
+    {
+        for (float off = 0; off < 1; off += 0.1f)
+        {
+            Show(() => Div().Absolute().Left(20 + off).Top(20 + off).W(60.3f).H(40.7f).Bg(White).BorderL(3).BorderColor(Black), w =>
+            {
+                var picture = w.Picture();
+                for (float y = 18; y < 64; y += 0.5f)
+                {
+                    for (float x = 25; x < 84; x += 0.5f)
+                    {
+                        picture.ColorAt(new Point(x, y)).Should().Be(White, "{0}, {1} is past the border on the left of a box at {2}", x, y, 20 + off);
+                    }
+                }
+
+                picture.ColorAt(new Point(21.9f + off, 40)).Should().Be(Black);
+            }, scale);
+        }
+    }
+
+    [Fact]
+    public void A_thin_border_weighs_the_same_on_a_pixels_edge_and_inside_it()
+    {
+        foreach (float off in new[] { 0, 0.1f, 0.25f, 0.4f, 0.5f })
+        {
+            Show(() => Div().Absolute().Left(20).Top(20 + off).W(60).H(40).Bg(White).Border(0.5f).BorderColor(Black), w =>
+            {
+                var picture = w.Picture();
+                float ink = 0;
+                for (int y = 18; y < 24; y++)
+                {
+                    ink += 1 - picture.ColorAt(new Point(50, y + 0.5f)).R;
+                }
+
+                ink.Should().BeApproximately(0.5f, 0.02f, "a half-pixel line is half a pixel of ink at {0}", 20 + off);
+            }, scale: 1);
+        }
+    }
+
     [Fact]
     public void A_box_takes_four_shadows_and_says_so()
     {

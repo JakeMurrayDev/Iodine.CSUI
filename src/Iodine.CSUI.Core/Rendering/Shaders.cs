@@ -205,6 +205,7 @@ fn side_color(q: Quad, p: vec2<f32>, s: f32) -> vec4<f32> {
     let rel = i.p - center;
     let r = min(pick_radius(rel, q.radii), min(half_size.x, half_size.y));
     let outer_a = saturate(0.5 - rrect_sdf(rel, half_size, r) * s);
+    let shown = layer_alpha(l, i.w, q.mask);
     var color = premul(q.bg);
     if (q.gradient != 0u && q.gradient < 0x80000000u) { color = gradient_color(gradients[q.gradient], i.p, i.pos.xy); }
     let b = q.border; // top, right, bottom, left
@@ -217,9 +218,12 @@ fn side_color(q: Quad, p: vec2<f32>, s: f32) -> vec4<f32> {
         let inner_a = saturate(0.5 - rrect_sdf(i.p - inner_center, inner_half, ir) * s);
         var edge = premul(q.border_color);
         if (q.sides != 0u) { edge = side_color(q, i.p, s); }
-        color = mix(edge + color * (1.0 - edge.a), color, inner_a);
+        // The border has what the box covers of the pixel and its inside doesn't. A side with none has nothing, even where
+        // the box's edge cuts through the pixel.
+        let inside = min(inner_a, outer_a);
+        return (color * inside + (edge + color * (1.0 - edge.a)) * (outer_a - inside)) * shown;
     }
-    return color * (outer_a * layer_alpha(l, i.w, q.mask));
+    return color * (outer_a * shown);
 }
 
 // ---------------------------------------------------------------- backdrops
