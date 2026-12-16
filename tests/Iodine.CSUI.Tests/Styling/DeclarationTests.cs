@@ -65,6 +65,7 @@ public class DeclarationTests
         new("AccessibilityHidden", static (n, on) => n.AccessibilityHidden(on), static (n, on) => n.AccessibilityHidden(on), static n => n.Store.AccessOf(n.Id)?.Hidden ?? false),
         new("AccessibilityModal", static (n, on) => n.AccessibilityModal(on), null, Access(static a => a.Modal)),
         new("AccessValue", static (n, on) => n.AccessValue(() => Words(on())), null, Access(static a => a.Value)),
+        new("AccessValue written", static (n, on) => n.AccessValue(t => t.Append(Words(on()))), null, Access(static a => a.Value)),
         new("AccessLevel", static (n, on) => n.AccessLevel(() => on() ? 1 : 2), null, Access(static a => a.Level)),
         new("Range", static (n, on) => n.Range(() => on() ? 1 : 2, 0, 9), null, Access(static a => a.Range)),
         new("Current", static (n, on) => n.Current(on), null, Access(static a => a.Current)),

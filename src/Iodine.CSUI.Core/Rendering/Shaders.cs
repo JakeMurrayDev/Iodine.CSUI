@@ -15,7 +15,7 @@ static class Shaders
 struct Globals { viewport: vec2<f32>, _pad: vec2<f32> };
 @group(0) @binding(0) var<uniform> globals: Globals;
 
-struct Quad { bounds: vec4<f32>, mask: vec4<f32>, bg: vec4<f32>, border_color: vec4<f32>, border: vec4<f32>, radii: vec4<f32>, layer: u32, gradient: u32, sides: u32, _p0: u32 };
+struct Quad { bounds: vec4<f32>, mask: vec4<f32>, bg: vec4<f32>, border_color: vec4<f32>, border: vec4<f32>, radii: vec4<f32>, layer: u32, gradient: u32, sides: u32, shape: u32 };
 struct Shadow { bounds: vec4<f32>, mask: vec4<f32>, radii: vec4<f32>, color: vec4<f32>, blur: f32, layer: u32, inset: u32, inset_spread: u32 };
 struct Sprite { bounds: vec4<f32>, mask: vec4<f32>, color: vec4<f32>, uv_origin: u32, uv_size: u32, layer: u32, texture: u32 };
 struct Layer { m: vec4<f32>, t: vec2<f32>, opacity: f32, clip: u32 };
@@ -53,6 +53,13 @@ fn in_mask(p: vec2<f32>, m: vec4<f32>) -> f32 {
 // A layer's transform, from its space to the window's.
 fn layer_point(l: Layer, p: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(p.x * l.m.x + p.y * l.m.z + l.t.x, p.x * l.m.y + p.y * l.m.w + l.t.y);
+}
+
+// The middle of a window pixel in a layer's space. A position interpolated across a quad is off by as much as the GPU rounded
+// the quad's corners; this is the same in every quad, so two that meet agree which of them a pixel belongs to.
+fn pixel_in_layer(l: Layer, pixel: vec2<f32>) -> vec2<f32> {
+    let r = pixel - l.t;
+    return vec2<f32>(r.x * l.m.w - r.y * l.m.z, r.y * l.m.x - r.x * l.m.y) / (l.m.x * l.m.w - l.m.y * l.m.z);
 }
 
 // Window px per layer unit, for antialiasing edges measured in the layer's space.
@@ -196,10 +203,48 @@ fn side_color(q: Quad, p: vec2<f32>, s: f32) -> vec4<f32> {
     return mix(premul(stops[q.sides - 1u + second].color), c, saturate(0.5 + (d2 - d1) / slope * s));
 }
 
+// How far p is from the piece of a line between a and b.
+fn piece_distance(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let d = b - a;
+    return distance(p, a + d * saturate(dot(p - a, d) / max(dot(d, d), 1e-12)));
+}
+
+// Whether p belongs to the first of two pieces that meet at b: the nearer one, or where both are as near, as round the
+// outside of a bend, the one on p's side of it. Both pieces ask this the same way, so one of them draws the pixel.
+fn first_of_two(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>, first: f32, second: f32) -> bool {
+    if (abs(first - second) > 0.001) { return first < second; }
+    return dot(p - b, normalize(b - a) + normalize(c - b)) < 0.0;
+}
+
+// How much of the pixel at p a shape other than a box covers.
+fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
+    let a = q.border.xy;
+    let b = q.border.zw;
+    if (q.shape == 1u) {
+        let before = q.radii.xy;
+        let after = q.radii.zw;
+        let d = piece_distance(p, a, b);
+        if (any(before != a) && first_of_two(p, before, a, b, piece_distance(p, before, a), d)) { return 0.0; }
+        if (any(after != b) && !first_of_two(p, a, b, after, d, piece_distance(p, b, after))) { return 0.0; }
+        return saturate(0.5 + (q.border_color.x - d) * s);
+    }
+    // Two pieces of an area share a side: a pixel is in the one that holds its centre, and only the ends are smoothed.
+    let level = q.radii.x;
+    let left = select(step(a.x, p.x), saturate(0.5 + (p.x - a.x) * s), q.radii.y != 0.0);
+    let right = select(1.0 - step(b.x, p.x), saturate(0.5 + (b.x - p.x) * s), q.radii.z != 0.0);
+    let d = b - a;
+    let y = a.y + d.y * saturate((p.x - a.x) / d.x);
+    let up = select(-1.0, 1.0, y <= level);
+    let edge = saturate(0.5 + (p.y - y) * up * d.x / length(d) * s);
+    let foot = saturate(0.5 + (level - p.y) * up * s);
+    return left * right * max(edge + foot - 1.0, 0.0);
+}
+
 @fragment fn fs_quad(i: QuadOut) -> @location(0) vec4<f32> {
     let q = quads[i.id];
     let l = layers[q.layer];
     let s = layer_scale(l);
+    if (q.shape != 0u) { return premul(q.bg) * (shape_coverage(q, pixel_in_layer(l, i.pos.xy), s) * layer_alpha(l, i.w, q.mask)); }
     let half_size = q.bounds.zw * 0.5;
     let center = q.bounds.xy + half_size;
     let rel = i.p - center;
@@ -381,15 +426,24 @@ fn flat_coverage(t: vec4<f32>) -> f32 {
     return t.r;
 }
 
+// Where to read a tile of an atlas. A transformed sprite's quad is larger than its tile: past the tile it reads the
+// middle of the empty texel that is left around each one, and never the tile next to it.
+fn tile_uv(i: SpriteOut, dims: vec2<u32>) -> vec2<f32> {
+    let s = sprites[i.id];
+    let lo = texels(s.uv_origin) - vec2<f32>(0.5, 0.5);
+    let hi = texels(s.uv_origin) + texels(s.uv_size) + vec2<f32>(0.5, 0.5);
+    return clamp(i.uv, lo / vec2<f32>(dims), hi / vec2<f32>(dims));
+}
+
 @fragment fn fs_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
-    return sprite_fragment(i, flat_coverage(textureSampleLevel(atlas_tex, atlas_sampler, i.uv, 0.0)));
+    return sprite_fragment(i, flat_coverage(textureSampleLevel(atlas_tex, atlas_sampler, tile_uv(i, textureDimensions(atlas_tex)), 0.0)));
 }
 
 // Subpixel text is drawn in three passes, each writing one colour channel of the target and blending it by that
 // channel's coverage, so each subpixel gets its own antialiasing (paths, grey in all three, come out as in one
 // pass). A turned or skewed glyph's subpixels no longer line up with the display's, so it is drawn in grey.
 fn subpixel_coverage(i: SpriteOut) -> vec3<f32> {
-    let t = textureSampleLevel(atlas_tex, atlas_sampler, i.uv, 0.0);
+    let t = textureSampleLevel(atlas_tex, atlas_sampler, tile_uv(i, textureDimensions(atlas_tex)), 0.0);
     let m = layers[sprites[i.id].layer].m;
     if (abs(m.y) > 1e-4 || abs(m.z) > 1e-4) { return vec3<f32>(flat_coverage(t)); }
     return t.rgb;
@@ -419,7 +473,7 @@ fn sprite_fragment(i: SpriteOut, coverage: f32) -> vec4<f32> {
 
 @fragment fn fs_color_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
     let s = sprites[i.id];
-    let texel = textureSampleLevel(color_atlas_tex, atlas_sampler, i.uv, 0.0);   // premultiplied
+    let texel = textureSampleLevel(color_atlas_tex, atlas_sampler, tile_uv(i, textureDimensions(color_atlas_tex)), 0.0);   // premultiplied
     return texel * (s.color.a * layer_alpha(layers[s.layer], i.w, s.mask));
 }
 

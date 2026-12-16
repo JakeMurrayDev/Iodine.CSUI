@@ -221,7 +221,7 @@ public class TextInputTests
         LineText(field).Should().Be("aかnb");
         field.Text.Should().Be("ab");
         value.Value.Should().Be("ab");
-        field.Selection.Should().Be((3, 3));
+        field.Selection.Should().Be((1, 1), "it counts characters of Text, where the composed ones will go");
         Press(w, Key.Backspace).Should().BeTrue();
         Press(w, Key.Enter).Should().BeTrue();
         heard.Should().BeEmpty();
@@ -381,6 +381,31 @@ public class TextInputTests
         area.Selection.Should().Be((13, 18));
         w.Dispose();
     }
+
+    [Fact]
+    public void A_text_area_of_no_set_height_grows_with_its_text_up_to_its_limit() => TestWindow.Run(() =>
+    {
+        var text = Signal("one");
+        Node area = default;
+        using var w = new TestWindow(() => Div().SizeFull().FlexRow().ItemsEnd().Child(area = TextArea(text, rows: 1).H(Length.Auto).MaxH(100).W(200)), new Size(300, 300));
+        float one = area.Layout.Height;
+        area.Focus();
+        w.Key(Key.End).Key(Key.Enter).Type("two");
+        float line = area.Layout.Height - one;
+        line.Should().BeGreaterThan(10);
+        w.Type(" and more words than a line of this width has room for");
+        area.Layout.Height.Should().BeApproximately(one + 3 * line, 0.1f, "what wraps counts");
+        text.Value = string.Join('\n', Enumerable.Range(0, 20));
+        w.Draw();
+        area.Layout.Height.Should().Be(100);
+        area.WindowBounds().Box.Bottom.Should().Be(300, "it grows upwards from where it stands");
+        w.Wheel(area, 5000);
+        UiStore.Current.EditorRef(area.Id).ScrollY.Should().BeGreaterThan(0, "past its limit it scrolls");
+        text.Value = "one";
+        w.Draw();
+        area.Layout.Height.Should().Be(one);
+        UiStore.Current.EditorRef(area.Id).ScrollY.Should().Be(0);
+    });
 
     [Fact]
     public void The_wheel_scrolls_a_text_area_and_typing_brings_the_caret_back_into_view()

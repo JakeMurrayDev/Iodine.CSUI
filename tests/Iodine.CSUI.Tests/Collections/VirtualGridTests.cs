@@ -225,6 +225,87 @@ public class VirtualGridTests
         few.Shown().Keys.First().Should().Be(first);
     });
 
+    [Theory]
+    [InlineData(1, 0.9f)]
+    [InlineData(4, 0.9f)]
+    [InlineData(4, 0.3f)]
+    public void A_line_of_pictures_at_the_top_stays_there_however_low_a_narrower_list_makes_it(int columns, float above) => TestWindow.Run(() =>
+    {
+        var width = Signal(900f);
+        VirtualList<int>? list = null;
+        using var w = new TestWindow(() => Div().Child((list = VirtualList(() => Enumerable.Range(0, 1000).ToArray(), 60, static row => Div().Aspect(1.5f).Label(() => $"Picture {row.Item}")))
+            .Node.H(500).W(() => width.Value).GridCols(columns).Gap(8)), new Size(1000, 520), 1);
+        list!.ScrollToIndex(400, ScrollAlign.Start);
+        w.Draw().Draw();
+        float tall = list.OffsetOf(400 + columns) - list.OffsetOf(400) - 8;
+        w.Window.Dispatch(new ScrollWheelEvent(new Point(50, 50), new Point(0, -tall * above), Precise: true));
+        w.Draw();
+        list.IndexAtOffset(list.Node.ScrollOffset.Y).Should().Be(400);
+        for (int step = 0; step <= 120; step++)
+        {
+            width.Value = 900 - ((60 - Math.Abs(step - 60)) * 12);
+            w.Draw();
+            float y = list.Node.ScrollOffset.Y, height = list.OffsetOf(400 + columns) - list.OffsetOf(400) - 8;
+            list.IndexAtOffset(y).Should().Be(400, $"{width.Value} wide");
+            ((y - list.OffsetOf(400)) / height).Should().BeApproximately(above, 0.02f, $"{width.Value} wide");
+        }
+    });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    [InlineData(31)]
+    public void A_grid_switched_between_two_looks_stays_where_its_reader_is_wherever_they_went_in_between(int down) => TestWindow.Run(() =>
+    {
+        var large = Signal(false);
+        VirtualList<int>? list = null;
+        int[] items = [.. Enumerable.Range(0, 1000)];
+        using var w = new TestWindow(() =>
+        {
+            var keys = new SelectableList<int>(new ListCollection<int, int>(() => items, static i => i, static i => "Card " + i));
+            list = VirtualList(() => items, 200, row =>
+            {
+                var card = Div().Bind(() => large.Value, static (n, big) => n.H(big ? 310 : 240));
+                keys.Row(card, row, static i => i);
+                return card;
+            });
+            keys.Layout = list;
+            return Div().Child(keys.Root(list.Node).H(700).W(600).Bind(() => large.Value, static (n, big) => n.GridCols(big ? 2 : 3).Gap(big ? 25 : 20)));
+        }, new Size(640, 720), 1);
+        list!.ScrollToIndex(60, ScrollAlign.Start);
+        w.Draw().Draw();
+        w.Window.Dispatch(new ScrollWheelEvent(new Point(50, 50), new Point(0, -90), Precise: true));
+        w.Draw();
+        Switch();
+        Switch();
+        list.IndexAtOffset(list.Node.ScrollOffset.Y).Should().Be(60);
+        list.Node.Focus();
+        for (int i = 0; i < down; i++)
+        {
+            w.Key(Key.Down);
+        }
+
+        w.Advance(TimeSpan.FromSeconds(1)).Draw();
+        Switch();
+        Switch();
+        var (index, offset) = (list.IndexAtOffset(list.Node.ScrollOffset.Y), list.Node.ScrollOffset.Y);
+        for (int i = 0; i < 10; i++)
+        {
+            Switch();
+            (list.IndexAtOffset(list.Node.ScrollOffset.Y) / 6).Should().Be(index / 6, $"after {i + 1} more switches");
+            if (i % 2 == 1)
+            {
+                list.Node.ScrollOffset.Y.Should().BeApproximately(offset, 0.5f, $"after {i + 1} more switches");
+            }
+        }
+
+        void Switch()
+        {
+            large.Value = !large.Peek();
+            w.Draw();
+        }
+    });
+
     [Fact]
     public void Cards_that_arrive_above_leave_what_shows_where_it_is_by_whole_lines() => TestWindow.Run(() =>
     {

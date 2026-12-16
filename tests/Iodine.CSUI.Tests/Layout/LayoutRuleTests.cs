@@ -72,6 +72,57 @@ public class LayoutRuleTests
         sums.Should().OnlyContain(sum => sum == 400, "the two boxes are always of one layout");
     });
 
+    [Theory]
+    [InlineData("an event handler")]
+    [InlineData("a rule that is gone")]
+    public void A_box_nothing_reads_any_more_is_no_rule(string reader) => TestWindow.Run(() =>
+    {
+        var width = Signal(100f);
+        var boxes = new Node[4];
+        using var w = new TestWindow(() =>
+        {
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                boxes[i] = Div().H(20);
+            }
+
+            boxes[0].W(() => width.Value);
+            for (int i = 1; i < boxes.Length; i++)
+            {
+                var before = boxes[i - 1];
+                boxes[i].W(() => before.BoundsIn(before).Width + 1);
+            }
+
+            return Div().Flex().OverflowXScroll().Children(boxes);
+        }, new Size(300, 100));
+        w.Draw();
+        var last = boxes[^1];
+        if (reader == "an event handler")
+        {
+            Read();
+        }
+        else
+        {
+            var owner = Root(o => { Effect(Read); return o; });
+            w.Draw();
+            owner.Dispose();
+        }
+
+        width.Value = 150;
+        w.Draw();
+        w.Window.LayoutProblem.Should().BeNull("the chain took the three layouts a chain may, and nothing waits for the last box");
+        (last.BoundsIn(last).Width, last.WindowBounds().Box.Width).Should().Be((153, 153), "a plain read says what is there now");
+        var told = new List<float>();
+        boxes[0].H(() => last.BoundsIn(last).Height);
+        last.Bind(() => last.BoundsIn(last).Height, (_, v) => told.Add(v));
+        last.H(30);
+        w.Draw();
+        told.Should().Equal([20, 30], "a rule that starts reading it again is told from then on");
+        boxes[0].BoundsIn(boxes[0]).Height.Should().Be(30);
+
+        void Read() => _ = (last.BoundsIn(last), last.BoundsIn(), last.WindowBounds(), last.Parent.ScrollState());
+    });
+
     [Fact]
     public void A_rule_that_settles_is_no_problem() => TestWindow.Run(() =>
     {

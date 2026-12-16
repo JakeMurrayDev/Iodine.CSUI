@@ -542,7 +542,7 @@ public sealed class Resource<T>
         }
 
         _load = load;
-        int version = ++_version;
+        _version++;
         _cancel?.Cancel();
         _cancel?.Dispose();
         _cancel = null;
@@ -555,6 +555,14 @@ public sealed class Resource<T>
             }
             return;
         }
+
+        Begin(load);
+    }
+
+    /// <summary>Apart from what calls it, so that a resource with nothing to load makes no closure.</summary>
+    void Begin(Func<CancellationToken, Task<T>> load)
+    {
+        int version = _version;
         var cancel = _cancel = new CancellationTokenSource();
         Task<T> task;
         using (Reactive.BatchScope())
@@ -786,10 +794,17 @@ public static partial class UI
     public static Resource<T> Resource<TSource, T>(Func<TSource?> source, Func<TSource, CancellationToken, Task<T>> fetch, T? initial = default)
     {
         var r = new Resource<T>(initial);
+        Action wait = () => r.Load(null);
         Reactive.Effect(() =>
         {
-            var s = source();
-            Reactive.Untrack(() => r.Load(s is null ? null : ct => fetch(s, ct)));
+            if (source() is { } s)
+            {
+                LoadFrom(r, s, fetch);
+            }
+            else
+            {
+                Reactive.Untrack(wait);
+            }
         });
         if (Graph.Current.CurrentOwner != 0)
         {
@@ -798,6 +813,10 @@ public static partial class UI
 
         return r;
     }
+
+    /// <summary>Apart from the effect that calls it, so that one whose source gives nothing makes no closure.</summary>
+    static void LoadFrom<TSource, T>(Resource<T> r, TSource s, Func<TSource, CancellationToken, Task<T>> fetch) =>
+        Reactive.Untrack(() => r.Load(ct => fetch(s, ct)));
 
     /// <summary>Loads data asynchronously once, when made; <see cref="Resource{T}.Refetch"/> loads it again.</summary>
     /// <typeparam name="T">The type of the data.</typeparam>

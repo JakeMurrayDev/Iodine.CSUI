@@ -44,6 +44,16 @@ static class Texts
         #endregion
     }
 
+    static Node Features(Signal<string> clock)
+    {
+        #region text-features
+        return Div().Children(
+            Text(clock).TabularNums(),      // nothing moves as the time changes
+            Text("Harbour office").FontFeatures(FontFeatures.SmallCapitals),
+            Text("BERTH 0O7").FontFeatures(FontFeatures.SlashedZero | FontFeatures.TabularFigures));
+        #endregion
+    }
+
     static Node Parts(Signal<int> boats, Action openTerms)
     {
         #region text-parts
@@ -94,6 +104,24 @@ static class Fields
             TextField(name, "Ada Lovelace").W(280),                          // one line, bound both ways
             TextArea(about, "About them, on as many lines as you like", rows: 4).W(420),
             Text(() => $"Hello, {name.Value}"));
+        #endregion
+    }
+
+    static Node Grows(Signal<string> draft, Action send)
+    {
+        #region field-grows
+        return TextArea(draft, "Say something", rows: 1).H(Length.Auto).MaxH(160)
+            .PassKeys((in KeyDownEvent k, int _, int _, int _) => k is { Key: Key.Enter, Modifiers: Modifiers.None })
+            .OnKeyDown(k =>
+            {
+                if (k is not { Key: Key.Enter, Modifiers: Modifiers.None })
+                {
+                    return false;
+                }
+
+                send();
+                return true;
+            });
         #endregion
     }
 
@@ -156,6 +184,32 @@ static class Fields
         }
         #endregion
         return Div().Gap(8).Children(toolbar, doc);
+    }
+
+    static Node Beside(string text, int found, int length)
+    {
+        #region text-places
+        var at = Signal(found);          // where the words are now
+        Node page = default, doc = default;
+        page = Div().Relative().Children(
+            Div().Absolute().Bg(t => t.Selection).Bind(() => doc.TextBounds(at.Value, length, page),
+                static (mark, box) => mark.Left(box.X).Top(box.Y).W(box.Width).H(box.Height)),
+            doc = RichTextArea(text).H(Length.Auto).FilterEdits((text, start, end, insert, source) =>
+            {
+                if (end <= at.Value)
+                {
+                    at.Value += insert.Length - (end - start);     // an edit before them moves them
+                }
+
+                return true;
+            }));
+
+        var bold = Div().P(6).Child(Text("B")).KeepsFocus()        // the caret stays in the text
+            .State(NodeStates.Checked, () => doc.Formatting.Has(FormatFlags.Bold))
+            .When(NodeStates.Checked, s => s.Bg(t => t.Selection))
+            .OnClick(_ => doc.Formatting.Toggle(FormatFlags.Bold));
+        #endregion
+        return Div().Children(bold, page);
     }
 
     static void Selection(Node field)

@@ -179,17 +179,23 @@ public class InputHooksTests
     [Fact]
     public void Pressing_a_node_that_keeps_focus_leaves_it_where_it_was() => TestWindow.Run(() =>
     {
-        Node field = default, keeps = default, plain = default;
+        Node field = default, keeps = default, plain = default, button = default;
+        int pressed = 0;
         using var w = new TestWindow(() => Div().SizeFull().FlexRow().Children(
             field = TextField().W(100).H(24),
             keeps = Div().W(24).H(24).KeepsFocus().Child(Div().W(10).H(10)),
-            plain = Div().W(24).H(24)));
+            plain = Div().W(24).H(24),
+            button = Div().W(24).H(24).KeepsFocus().OnClick(_ => pressed++).Child(Div().W(10).H(10))));
         w.Click(field);
         field.IsFocused.Should().BeTrue();
         w.Click(keeps);
         field.IsFocused.Should().BeTrue();
+        w.Click(button);
+        (pressed, field.IsFocused).Should().Be((1, true), "a button that takes focus by key leaves it to a press");
+        w.Tab();
+        button.IsFocused.Should().BeTrue();
         w.Click(plain);
-        field.IsFocused.Should().BeFalse();
+        button.IsFocused.Should().BeFalse();
     });
 
     [Fact]

@@ -336,13 +336,12 @@ public sealed class Drawer
     /// <returns>The node.</returns>
     /// <remarks>
     /// Let go past half the drawer's size (40 px before the drawer has a size), or flicked, the drawer stays open. Place
-    /// the strip at that edge yourself. It is hidden from assistive technology, which opens the drawer by its trigger. It
-    /// holds Open, and Dragging while it pulls.
+    /// the strip at that edge yourself. Assistive technology opens the drawer by its trigger, which may stand in the
+    /// strip. The strip holds Open, and Dragging while it pulls.
     /// </remarks>
     public Node SwipeArea(Node node)
     {
         _swipeArea = node;
-        node.AccessibilityHidden();
         node.OnPan(e => Swipe(e, fromArea: true), Axis);
         node.State(NodeStates.Open | NodeStates.Dragging, () =>
             (Open ? NodeStates.Open : 0) | (_pulled.Value >= 0 ? NodeStates.Dragging : 0));

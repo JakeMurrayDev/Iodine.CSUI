@@ -2,7 +2,11 @@
 *REMOVED*Iodine.CSUI.BoxShadow.BoxShadow(Iodine.CSUI.Rgba Color, Iodine.CSUI.Point Offset, float Blur, float Spread) -> void
 *REMOVED*Iodine.CSUI.BoxShadow.Deconstruct(out Iodine.CSUI.Rgba Color, out Iodine.CSUI.Point Offset, out float Blur, out float Spread) -> void
 *REMOVED*Iodine.CSUI.TextStyle.Deconstruct(out Iodine.CSUI.Rgba Color, out float FontSize, out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out float LineHeight, out Iodine.CSUI.TextAlign Align, out Iodine.CSUI.TextWrap Wrap, out int MaxLines, out Iodine.CSUI.TextOverflow Overflow) -> void
+*REMOVED*Iodine.CSUI.TextStyle.Deconstruct(out Iodine.CSUI.Rgba Color, out float FontSize, out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out float LineHeight, out Iodine.CSUI.TextAlign Align, out Iodine.CSUI.TextWrap Wrap, out int MaxLines, out Iodine.CSUI.TextOverflow Overflow, out float LetterSpacing, out bool Underline, out bool Strikethrough) -> void
 *REMOVED*Iodine.CSUI.TextStyle.TextStyle(Iodine.CSUI.Rgba Color, float FontSize, Iodine.CSUI.FontFamily Family = default(Iodine.CSUI.FontFamily), Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, float LineHeight = 1.3, Iodine.CSUI.TextAlign Align = Iodine.CSUI.TextAlign.Start, Iodine.CSUI.TextWrap Wrap = Iodine.CSUI.TextWrap.Wrap, int MaxLines = 0, Iodine.CSUI.TextOverflow Overflow = Iodine.CSUI.TextOverflow.Clip) -> void
+*REMOVED*Iodine.CSUI.TextStyle.TextStyle(Iodine.CSUI.Rgba Color, float FontSize, Iodine.CSUI.FontFamily Family = default(Iodine.CSUI.FontFamily), Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, float LineHeight = 1.3, Iodine.CSUI.TextAlign Align = Iodine.CSUI.TextAlign.Start, Iodine.CSUI.TextWrap Wrap = Iodine.CSUI.TextWrap.Wrap, int MaxLines = 0, Iodine.CSUI.TextOverflow Overflow = Iodine.CSUI.TextOverflow.Clip, float LetterSpacing = 0, bool Underline = false, bool Strikethrough = false) -> void
+*REMOVED*Iodine.CSUI.Typography.TextFont.Deconstruct(out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic) -> void
+*REMOVED*Iodine.CSUI.Typography.TextFont.TextFont(Iodine.CSUI.FontFamily Family, Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false) -> void
 Iodine.CSUI.Align.Baseline = 4 -> Iodine.CSUI.Align
 Iodine.CSUI.BoxShadow.BoxShadow(Iodine.CSUI.Rgba Color, Iodine.CSUI.Point Offset, float Blur, float Spread, bool Inset = false) -> void
 Iodine.CSUI.BoxShadow.Deconstruct(out Iodine.CSUI.Rgba Color, out Iodine.CSUI.Point Offset, out float Blur, out float Spread, out bool Inset) -> void
@@ -18,6 +22,15 @@ Iodine.CSUI.BoxShadows.this[int i].get -> Iodine.CSUI.BoxShadow
 Iodine.CSUI.ClickEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.ClickEvent.LocalPosition.init -> void
 Iodine.CSUI.DiagnosticOrigin.Layout = 4 -> Iodine.CSUI.DiagnosticOrigin
+Iodine.CSUI.FontFeatures
+Iodine.CSUI.FontFeatures.LiningFigures = 4 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.FontFeatures.NoLigatures = 64 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.FontFeatures.None = 0 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.FontFeatures.OldStyleFigures = 8 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.FontFeatures.ProportionalFigures = 2 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.FontFeatures.SlashedZero = 16 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.FontFeatures.SmallCapitals = 32 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.FontFeatures.TabularFigures = 1 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.LongPressEvent
 Iodine.CSUI.LongPressEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.PointerKind Pointer) -> void
 Iodine.CSUI.LongPressEvent.Equals(Iodine.CSUI.LongPressEvent other) -> bool
@@ -76,6 +89,8 @@ Iodine.CSUI.Style.BorderRightColor.get -> Iodine.CSUI.Rgba?
 Iodine.CSUI.Style.BorderRightColor.set -> void
 Iodine.CSUI.Style.BorderTopColor.get -> Iodine.CSUI.Rgba?
 Iodine.CSUI.Style.BorderTopColor.set -> void
+Iodine.CSUI.Style.FontFeatures.get -> Iodine.CSUI.FontFeatures?
+Iodine.CSUI.Style.FontFeatures.set -> void
 Iodine.CSUI.Style.LetterSpacing.get -> float?
 Iodine.CSUI.Style.LetterSpacing.set -> void
 Iodine.CSUI.Style.Shadows -> Iodine.CSUI.BoxShadows
@@ -96,13 +111,21 @@ Iodine.CSUI.SystemPreferences.SystemPreferences() -> void
 Iodine.CSUI.SystemPreferences.TextScale.get -> float
 Iodine.CSUI.SystemPreferences.TextScale.init -> void
 Iodine.CSUI.TextStyle.Deconstruct(out Iodine.CSUI.Rgba Color, out float FontSize, out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out float LineHeight, out Iodine.CSUI.TextAlign Align, out Iodine.CSUI.TextWrap Wrap, out int MaxLines, out Iodine.CSUI.TextOverflow Overflow, out float LetterSpacing, out bool Underline, out bool Strikethrough) -> void
+Iodine.CSUI.TextStyle.Deconstruct(out Iodine.CSUI.Rgba Color, out float FontSize, out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out float LineHeight, out Iodine.CSUI.TextAlign Align, out Iodine.CSUI.TextWrap Wrap, out int MaxLines, out Iodine.CSUI.TextOverflow Overflow, out float LetterSpacing, out bool Underline, out bool Strikethrough, out Iodine.CSUI.FontFeatures Features) -> void
+Iodine.CSUI.TextStyle.Features.get -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.TextStyle.Features.init -> void
 Iodine.CSUI.TextStyle.LetterSpacing.get -> float
 Iodine.CSUI.TextStyle.LetterSpacing.init -> void
 Iodine.CSUI.TextStyle.Strikethrough.get -> bool
 Iodine.CSUI.TextStyle.Strikethrough.init -> void
 Iodine.CSUI.TextStyle.TextStyle(Iodine.CSUI.Rgba Color, float FontSize, Iodine.CSUI.FontFamily Family = default(Iodine.CSUI.FontFamily), Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, float LineHeight = 1.3, Iodine.CSUI.TextAlign Align = Iodine.CSUI.TextAlign.Start, Iodine.CSUI.TextWrap Wrap = Iodine.CSUI.TextWrap.Wrap, int MaxLines = 0, Iodine.CSUI.TextOverflow Overflow = Iodine.CSUI.TextOverflow.Clip, float LetterSpacing = 0, bool Underline = false, bool Strikethrough = false) -> void
+Iodine.CSUI.TextStyle.TextStyle(Iodine.CSUI.Rgba Color, float FontSize, Iodine.CSUI.FontFamily Family = default(Iodine.CSUI.FontFamily), Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, float LineHeight = 1.3, Iodine.CSUI.TextAlign Align = Iodine.CSUI.TextAlign.Start, Iodine.CSUI.TextWrap Wrap = Iodine.CSUI.TextWrap.Wrap, int MaxLines = 0, Iodine.CSUI.TextOverflow Overflow = Iodine.CSUI.TextOverflow.Clip, float LetterSpacing = 0, bool Underline = false, bool Strikethrough = false, Iodine.CSUI.FontFeatures Features = Iodine.CSUI.FontFeatures.None) -> void
 Iodine.CSUI.TextStyle.Underline.get -> bool
 Iodine.CSUI.TextStyle.Underline.init -> void
+Iodine.CSUI.Typography.TextFont.Deconstruct(out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out Iodine.CSUI.FontFeatures Features) -> void
+Iodine.CSUI.Typography.TextFont.Features.get -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.Typography.TextFont.Features.init -> void
+Iodine.CSUI.Typography.TextFont.TextFont(Iodine.CSUI.FontFamily Family, Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, Iodine.CSUI.FontFeatures Features = Iodine.CSUI.FontFeatures.None) -> void
 const Iodine.CSUI.BoxShadows.MaxCount = 4 -> int
 override Iodine.CSUI.BoxShadows.GetHashCode() -> int
 override Iodine.CSUI.LongPressEvent.GetHashCode() -> int
@@ -127,6 +150,7 @@ static Iodine.CSUI.StyledExtensions.BorderS<T>(this T e, float w = 1) -> T
 static Iodine.CSUI.StyledExtensions.BorderSColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
 static Iodine.CSUI.StyledExtensions.BorderTColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
 static Iodine.CSUI.StyledExtensions.End<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.FontFeatures<T>(this T e, Iodine.CSUI.FontFeatures features) -> T
 static Iodine.CSUI.StyledExtensions.ItemsBaseline<T>(this T e) -> T
 static Iodine.CSUI.StyledExtensions.Me<T>(this T e, float v) -> T
 static Iodine.CSUI.StyledExtensions.Ms<T>(this T e, float v) -> T
@@ -138,6 +162,7 @@ static Iodine.CSUI.StyledExtensions.Shadow<T>(this T e, Iodine.CSUI.BoxShadows s
 static Iodine.CSUI.StyledExtensions.Shadow<T>(this T e, params System.ReadOnlySpan<Iodine.CSUI.BoxShadow> shadows) -> T
 static Iodine.CSUI.StyledExtensions.Start<T>(this T e, float v) -> T
 static Iodine.CSUI.StyledExtensions.Strikethrough<T>(this T e, bool strikethrough = true) -> T
+static Iodine.CSUI.StyledExtensions.TabularNums<T>(this T e) -> T
 static Iodine.CSUI.StyledExtensions.Tracking<T>(this T e, float letterSpacing) -> T
 static Iodine.CSUI.StyledExtensions.Underline<T>(this T e, bool underline = true) -> T
 static Iodine.CSUI.SystemPreferences.None.get -> Iodine.CSUI.SystemPreferences!

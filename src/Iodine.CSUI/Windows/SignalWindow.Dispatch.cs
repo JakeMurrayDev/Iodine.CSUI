@@ -285,8 +285,8 @@ public sealed partial class SignalWindow
                 }
 
                 var flags = _store.Ui[n.Id].Flags;
-                if ((flags & UiFlags.Focusable) != 0) { focus = n; break; }
                 if ((flags & UiFlags.KeepsFocus) != 0) { keep = true; break; }
+                if ((flags & UiFlags.Focusable) != 0) { focus = n; break; }
             }
             if (!keep)
             {

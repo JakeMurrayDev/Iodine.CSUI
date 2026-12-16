@@ -287,7 +287,9 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </summary>
     /// <param name="keeps"><see langword="true"/> to leave focus where it is; <see langword="false"/> to stop.</param>
     /// <returns>The node.</returns>
-    /// <remarks>A number field's stepper buttons keep the caret in their field this way.</remarks>
+    /// <remarks>A number field's stepper buttons keep the caret in their field this way. A focusable node takes focus by
+    /// Tab and from code still: a button that formats what is selected in a text is pressed without leaving the text, and
+    /// reached by key.</remarks>
     public Node KeepsFocus(bool keeps = true)
     {
         if (keeps)
@@ -465,8 +467,21 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 
     /// <summary>Gets a text field's or selectable text's selection, as UTF-16 offsets into its text.</summary>
     /// <value><c>Anchor</c> where the selection began and <c>Caret</c> where it ends, where a field's caret blinks.
-    /// They are equal when nothing is selected.</value>
-    public (int Anchor, int Caret) Selection => Store.SelectionOf(this);
+    /// They are equal when nothing is selected, and while an input method composes: its text isn't the field's yet, so
+    /// both are where it will go.</value>
+    /// <remarks>
+    /// A binding that reads it runs again when the selection or the text changes, in the same frame. To follow the
+    /// selection on the screen, ask <see cref="NodeLayout.TextBounds"/> for its box.
+    /// </remarks>
+    public (int Anchor, int Caret) Selection
+    {
+        get
+        {
+            var store = Store;
+            store.ReadsText(this);
+            return store.SelectionOf(this);
+        }
+    }
 
     /// <summary>
     /// Selects the text from <paramref name="anchor"/> to <paramref name="caret"/> in a text field or selectable text.
@@ -644,6 +659,26 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Id, Gen);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// It says what the node is, for a debugger, a log or a failing test: its role and label, or its text, such as
+    /// <c>Button "Send"</c>, <c>text "Copied."</c> or <c>box</c>. Either is cut short after 40 characters.
+    /// </remarks>
+    public override string ToString()
+    {
+        if (!IsAlive)
+        {
+            return Id == 0 ? "no node" : "a freed node";
+        }
+
+        var store = Store;
+        var info = store.AccessOf(Id);
+        bool text = (store.Ui[Id].Flags & UiFlags.Text) != 0;
+        string what = info is { Role: not Role.Unknown } ? info.Role.ToString() : text ? "text" : "box";
+        string? words = info?.Label ?? (text ? store.GetText(this) : null);
+        return words is null ? what : $"{what} \"{(words.Length > 40 ? string.Concat(words.AsSpan(0, 39), "…") : words)}\"";
+    }
 
     /// <summary>Returns whether two handles name the same node.</summary>
     /// <param name="a">The first handle.</param>

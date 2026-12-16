@@ -163,6 +163,46 @@ public class TransitionTests
     });
 
     [Fact]
+    public void A_transition_asked_for_again_takes_the_place_of_the_one_before() => Run(d =>
+    {
+        var speed = Signal(100);
+        var on = Signal(false);
+        Node box = default;
+        var host = NewHost();
+        using var w = SignalWindow.Mount(host, () => Div().SizeFull().Child(box = Div().W(50).H(50)
+            .Transition(StyleProps.Colors | StyleProps.Opacity, 400)
+            .Bind(() => speed.Value, static (n, ms) => n.Transition(StyleProps.Background, ms))
+            .Bg(() => on.Value ? Blue : Red).Opacity(() => on.Value ? 0 : 1)));
+        w.Draw();
+        w.Draw();
+        for (int i = 0; i < 200; i++)
+        {
+            speed.Value = 100 + i % 2;
+            w.Draw();
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 4096; i++)
+        {
+            speed.Value = 100 + i % 2;
+            w.Draw();
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(4096 * 8, "none of those before is kept");
+        speed.Value = 200;
+        w.Draw();
+        on.Value = true;
+        w.Draw();
+        Advance(d, 200);
+        w.Draw();
+        Near(Blue, Drawn(w));
+        box.IsTransitioning().Should().BeTrue("its opacity takes the time asked for first");
+        Advance(d, 200);
+        w.Draw();
+        box.IsTransitioning().Should().BeFalse();
+    });
+
+    [Fact]
     public void Leaving_during_the_delay_never_moves() => Run(d =>
     {
         var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(

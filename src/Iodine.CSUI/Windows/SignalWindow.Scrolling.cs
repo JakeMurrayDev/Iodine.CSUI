@@ -350,10 +350,13 @@ public sealed partial class SignalWindow
     /// <summary>A point in the window where a bar's track and thumb are kept: before the transforms around its view.</summary>
     Point OnBar(Bar bar, Point p) => _store.HasTransforms ? _store.PlaceOf(bar.Id).Untransformed(p) : p;
 
-    /// <summary>A press on a scrollbar: on the thumb it drags; on the track it pages toward the press.</summary>
+    /// <summary>
+    /// A press on a scrollbar: on the thumb it drags; on the track it pages toward the press. A finger's goes to what
+    /// lies under the bar, which it scrolls by moving.
+    /// </summary>
     bool BarMouseDown(in MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left)
+        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch)
         {
             return false;
         }
@@ -387,7 +390,7 @@ public sealed partial class SignalWindow
 
     bool BarMouseMove(in MouseMoveEvent m)
     {
-        var hover = BarAt(m.Position, out _);
+        var hover = m.Pointer == PointerKind.Touch ? null : BarAt(m.Position, out _);
         foreach (var bar in _bars.Values)
         {
             bool h = bar == hover;
@@ -671,26 +674,20 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            if (list.TakeRequest() is { } r)
+            var s = _motion.TargetOf(node.Id) ?? _store.ScrollOf(node.Id);
+            if (list.TakeRequest(s) is { } r && r.To != s)
             {
-                var tree = _store.Tree;
-                ref readonly var st = ref tree.StyleOf(node.Id);
-                ref readonly var box = ref tree.Box(node.Id);
-                var view = Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
-                var s = _motion.TargetOf(node.Id) ?? _store.ScrollOf(node.Id);
-                float start = tree.IsRightToLeft(node.Id) ? view.Right - r.Start - r.Size : r.Start + view.X;
-                var to = Clamp(node.Id, list.Horizontal
-                    ? new Point(Along(start, r.Size, view.X, view.Width, s.X, Sideways(node.Id, r.Align)), s.Y)
-                    : new Point(s.X, Along(r.Start + view.Y, r.Size, view.Y, view.Height, s.Y, r.Align)));
-                if (to != s)
+                if (r.Animate)
                 {
-                    if (r.Animate)
-                    {
-                        _motion.GlideTo(node, to, WheelGlideSeconds * 2.5, byUser: false);
-                    }
-                    else { _motion.Stop(node.Id); SetScroll(node.Id, to, byUser: false); }
+                    _motion.GlideTo(node, r.To, WheelGlideSeconds * 2.5, byUser: false);
+                }
+                else
+                {
+                    _motion.Stop(node.Id);
+                    SetScroll(node.Id, r.To, byUser: false);
                 }
             }
+
             int count = lists.Count;
             list.Update();
             if (lists.Count < count)
@@ -754,46 +751,8 @@ public sealed partial class SignalWindow
             }
 
             ref readonly var nb = ref tree.Box(n.Id);
-            var r = new Bounds(0, 0, nb.Width, nb.Height);
-            bool opening = false, early = false;
-            for (int c = n.Id, p = tree.Parent(c); p != 0; c = p, p = tree.Parent(p))
-            {
-                if (tree.StyleOf(c).Position == Position.Fixed)
-                {
-                    break;
-                }
-
-                opening |= Opening(c);
-
-                ref readonly var cb = ref tree.Box(c);
-                r = r.Offset(new Point(cb.X, cb.Y));
-                ref readonly var st = ref tree.StyleOf(p);
-                if (!LayoutTree.IsScrollContainer(st))
-                {
-                    continue;
-                }
-
-                ref readonly var pb = ref tree.Box(p);
-                var view = Painter.Inner(st, new Bounds(0, 0, pb.Width, pb.Height));
-                var s = _motion.TargetOf(p) ?? _store.ScrollOf(p);
-                float x = st.OverflowX == Overflow.Scroll ? Along(r.X, r.Width, view.X, view.Width, s.X, Sideways(p, align)) : s.X;
-                float y = st.OverflowY == Overflow.Scroll ? Along(r.Y, r.Height, view.Y, view.Height, s.Y, align) : s.Y;
-                var wanted = new Point(x, y);
-                var to = Clamp(p, wanted);
-                var node = _store.NodeOf(p);
-                if (to != s)
-                {
-                    if (animate)
-                    {
-                        _motion.GlideTo(node, to, WheelGlideSeconds * 2.5, byUser);
-                    }
-                    else { _motion.Stop(p); moved |= SetScroll(p, to, byUser); }
-                }
-
-                early |= to != wanted && (opening || OpeningWithin(n.Id));
-                r = r.Offset(new Point(-to.X, -to.Y));
-            }
-
+            bool editor = align == ScrollAlign.Nearest && (_store.Ui[n.Id].Flags & UiFlags.Editor) != 0;
+            moved |= Show(n.Id, new Bounds(0, 0, nb.Width, nb.Height), editor ? _store.CaretBox(n.Id) : null, align, animate, byUser, out bool early);
             if (early)
             {
                 _scrollRequests[waiting++] = _scrollRequests[i];
@@ -804,6 +763,70 @@ public sealed partial class SignalWindow
         _waitingScrolls = waiting;
         return moved;
     }
+
+    /// <summary>
+    /// Scroll each view around a node so the box <paramref name="r"/> in it shows. A view the box doesn't fit in shows
+    /// <paramref name="caret"/> of it instead, when there is one: a long text whose reader is somewhere in it stays there.
+    /// Returns whether anything moved; <paramref name="early"/> when a view can't show it yet.
+    /// </summary>
+    bool Show(int id, Bounds r, Bounds? caret, ScrollAlign align, bool animate, bool byUser, out bool early)
+    {
+        var tree = _store.Tree;
+        bool moved = false, opening = false;
+        early = false;
+        for (int c = id, p = tree.Parent(c); p != 0; c = p, p = tree.Parent(p))
+        {
+            if (tree.StyleOf(c).Position == Position.Fixed)
+            {
+                break;
+            }
+
+            opening |= Opening(c);
+
+            ref readonly var cb = ref tree.Box(c);
+            var by = new Point(cb.X, cb.Y);
+            r = r.Offset(by);
+            caret = caret?.Offset(by);
+            ref readonly var st = ref tree.StyleOf(p);
+            if (!LayoutTree.IsScrollContainer(st))
+            {
+                continue;
+            }
+
+            ref readonly var pb = ref tree.Box(p);
+            var view = Painter.Inner(st, new Bounds(0, 0, pb.Width, pb.Height));
+            if (caret is { } at && (st.OverflowY == Overflow.Scroll && r.Height > view.Height || st.OverflowX == Overflow.Scroll && r.Width > view.Width))
+            {
+                (r, caret) = (at, null);
+            }
+
+            var s = _motion.TargetOf(p) ?? _store.ScrollOf(p);
+            float x = st.OverflowX == Overflow.Scroll ? Along(r.X, r.Width, view.X, view.Width, s.X, Sideways(p, align)) : s.X;
+            float y = st.OverflowY == Overflow.Scroll ? Along(r.Y, r.Height, view.Y, view.Height, s.Y, align) : s.Y;
+            var wanted = new Point(x, y);
+            var to = Clamp(p, wanted);
+            var node = _store.NodeOf(p);
+            if (to != s)
+            {
+                if (animate)
+                {
+                    _motion.GlideTo(node, to, WheelGlideSeconds * 2.5, byUser);
+                }
+                else { _motion.Stop(p); moved |= SetScroll(p, to, byUser); }
+            }
+
+            early |= to != wanted && (opening || OpeningWithin(id));
+            by = new Point(-to.X, -to.Y);
+            r = r.Offset(by);
+            caret = caret?.Offset(by);
+        }
+
+        return moved;
+    }
+
+    /// <summary>The user moved a field's caret, or wrote at it: scroll the views around the field so its line shows.</summary>
+    bool ShowCaret(Node field) =>
+        Contains(field.Id) && _store.Tree.IsLayoutValid(field.Id) && Show(field.Id, _store.CaretBox(field.Id), caret: null, ScrollAlign.Nearest, animate: false, byUser: true, out _);
 
     bool Opening(int id) => _store.IsTransitioning(id) || (_store.StatesNow(id) & NodeStates.Starting) != 0;
 

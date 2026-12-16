@@ -116,6 +116,79 @@ Charter books a boat with one long form in five sections, from public API alone.
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/CharterTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-charter-found).
 
+## Channel 16
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Channel16
+```
+
+Channel 16 is a chat between boats and a harbour, from public API alone. The other boats are made up, and write now and then.
+- **It opens at the latest message** and stays there as more come. Scroll up and it stays where you are reading, with a button that counts what has come since.
+- **Earlier messages and pictures** are fetched as you get near them, and go above what you are reading.
+- **Enter** sends and **Shift+Enter** starts a new line. Each channel keeps what you were writing.
+- **Two looks:** a handset, and a wheelhouse at night.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/Channel16Tests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-channel-16-found).
+
+## Tide board
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.TideBoard
+```
+
+Tide board shows a made-up harbour at a glance, from public API alone. A minute passes there each second, in ten steps.
+- **The plots** show the last 1, 6 or 24 hours, with the limits that each gauge is held to. Point at one, or use the arrow keys (Shift for bigger steps, Home, End), to read any minute; Escape goes back to now.
+- **Limits** that are crossed are named above the plots, and said once to a screen reader.
+- **Figures** writes the readings out as a table. **Pause** stops the time.
+- **Two looks:** an office, and a wall to be read from across the room, which fits 1920 × 1080 without scrolling.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/TideBoardTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-tide-board-found).
+
+## Chandlery
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Chandlery
+```
+
+Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in view are made, and the photos seen last are kept.
+
+- The filters stand beside the cards, or in a popup in a window under 720 px.
+- Press a card, or Enter on it, for its photo over the whole window. The left and right arrows go on from there, and Escape goes back to the card of the last one.
+- The button at the end of the header switches between its two looks, Daylight and Lamplight.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/ChandleryTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-chandlery-found).
+
+## Galley
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Galley
+```
+
+Galley is a ship's cook's tablet, made to be worked by a finger, from public API alone. A mouse drags as a finger does.
+
+- The stove hangs as a ship's does, so its knobs are scaled and lean. "Hang free" holds it straight.
+- Push a row of the store aside: one way uses one up, the other puts it on the list to buy. The buttons do the same.
+- Pull the bar at the foot up for the recipe, or press "Recipe". It stops half way and all the way.
+- The three "A" buttons change the size of the words, up to twice. The button beside them switches between its two looks, Enamel and Iron.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/GalleyTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-galley-found).
+
+## Logbook
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Logbook
+```
+
+Logbook is a document editor, from public API alone: ten days at sea in one long text.
+
+- Select some words and the tools come up beside them: bold, italic, underline, strikethrough, a heading, or a comment. Alt+F10 goes to them from the text, and Escape puts them away.
+- The comments stand level with their words, and stay with them as you type. Press one's quote to go to its words, or "Resolve" when it is dealt with.
+- The outline says which heading you are under, and goes to the one you press.
+- In a window under 1,120 px the outline is in a popup, and under 800 px the comments are too.
+- The button at the end of the header switches between its two looks, Fair copy and Night watch.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/LogbookTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-logbook-found).
+
 ## Checks and benchmarks
 
 ```bash

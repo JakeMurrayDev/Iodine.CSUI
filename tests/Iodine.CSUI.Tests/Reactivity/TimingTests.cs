@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 
 using Iodine.CSUI;
+using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
 
@@ -377,6 +378,25 @@ public class TimingTests
         elapsed.Count.Should().Be(4);
         Animator.Current.Count.Should().Be(0);
         w.Dispose();
+    });
+
+    [Fact]
+    public void A_resource_whose_source_gives_nothing_allocates_nothing_as_it_changes() => TestWindow.Run(() =>
+    {
+        var at = Signal(0);
+        int loads = 0;
+        Resource<int> r = null!;
+        using var w = new TestWindow(() =>
+        {
+            r = Resource(() => at.Value < 0 ? "a name" : null, (_, _) => Task.FromResult(++loads));
+            return Div().H(() => 10 + at.Value % 2);
+        });
+        w.CheckAllocations(i => at.Value = i);
+        r.State.Should().Be(ResourceState.Unresolved);
+        at.Value = -1;
+        r.Value.Should().Be(1);
+        at.Value = 1;
+        (r.State, r.Latest, loads).Should().Be((ResourceState.Unresolved, 1, 1));
     });
 
     [Fact]

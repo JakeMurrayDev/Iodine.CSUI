@@ -2,6 +2,22 @@
 
 ## Framework
 
+**Against main, for the five example apps and what they found**: `bench layout` and `text` were run six times a side, `drawing` four and `components` three, in turn, all compiled ahead of time. The fastest run of each:
+
+| | Main | This change |
+|---|---:|---:|
+| 16 boxes nested in each other | 5.59 µs | 5.72 |
+| 200 tags rewrap as their width changes | 99.2 µs | 101.9 |
+| a column of 1,000 rows of 5 | 218.9 µs | 231.7 |
+| caret up or down a line in a text area, frame included | 0.34 µs | 0.45 |
+| build and remove a group of 100 toggles | 67.1 µs | 68.0 |
+| stroke a 48 px circle, not cached | 25.8 µs | 16.0 |
+
+The middle row of each mode's table is within 1.1% of main's. The caret costs more since the views around a field now scroll to show it. A control takes 8 B more to build, for a spoken value that is written only when asked for; using one allocates what it did.
+
+- **Found this way:** every flex item was laid out against its container's size, since limits in percent were put right, so it missed the layout cache whenever that changed. 16 nested boxes took 28% longer and 200 tags 26%. Bisected over four commits; only items with such a limit are now.
+- **Only under JIT:** shaping a 100-word paragraph from cached words took 2.87 µs against 2.44, two thirds of it for reading the font features once a word. Compiled ahead of time it is 2.97 against 2.93.
+
 **Against main, for side colours, several shadows, letter spacing, lines under and through text, and text made of other text**: `bench run`, `text`, `services` and `drawing` were run five times a side under JIT with a copy of main as the control, in turn. `text`, `services` and `drawing` were then run six times more against main alone. The fastest run of each:
 
 | | Main | Its copy | This change | Main again | This change again |

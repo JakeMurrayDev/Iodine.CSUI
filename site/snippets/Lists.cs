@@ -137,6 +137,15 @@ static class Virtual
         #endregion
     }
 
+    static Node Log(Signal<IReadOnlyList<string>> lines)
+    {
+        #region virtual-end
+        return VirtualList(lines, itemSize: 20, row => Text(() => row.Item))
+            .StayAtEnd()
+            .Flex1();
+        #endregion
+    }
+
     static void Report(VirtualList<Message> list)
     {
         #region virtual-report

@@ -6,11 +6,12 @@
 - `.Weight(w)`, `.Medium()`, `.SemiBold()`, `.Bold()`, `.Italic()`
 - `.Leading(1.5f)` (line height as a multiple of the size)
 - `.Tracking(0.05f)` (space added after each letter, as a multiple of the size)
+- `.TabularNums()`, `.FontFeatures(FontFeatures.SmallCapitals | …)` (the font's alternative shapes)
 - `.Underline()`, `.Strikethrough()`
 - `.TextAlign(…)`, `.TextCenter()`, `.TextEnd()`
 - `.NoWrap()`, `.LineClamp(n)` (n lines, then "…"), `.Truncate()` (one line ending in "…")
 
-A change to a box's size, line height, letter spacing, family, weight, italics, wrapping or line clamp, set directly, bound or from a state style, shapes and measures the texts under it again. Colour, alignment and the two lines are applied when painting, so changing them reshapes nothing.
+A change to a box's size, line height, letter spacing, family, weight, italics, font features, wrapping or line clamp, set directly, bound or from a state style, shapes and measures the texts under it again. Colour, alignment and the two lines are applied when painting, so changing them reshapes nothing.
 
 **Shaping.** HarfBuzz 15, called through `LibraryImport`; its calls are blittable, so Native AOT needs nothing generated at run time.
 - **Words.** Text is cut into words at line-break opportunities and wherever the font, script or direction changes. Each word is shaped once, at the font's design size, and cached by its characters, font, script and direction. A paragraph of known words costs a hash lookup and a copy per word.
@@ -45,6 +46,12 @@ A change to a box's size, line height, letter spacing, family, weight, italics, 
 **Letter spacing** is added by the shaper after each grapheme cluster, the last one included, as browsers do.
 - **Ligatures.** Spaced text turns optional ligatures off (`liga`, `clig`), so "fi" opens up into its letters. Letters that join, as in Arabic, are left alone: a gap would break the word.
 - **The word cache.** A word is cached once for spaced text and once for other text; the space itself is added as the word is copied, so any amount shares one entry.
+
+**Font features** choose among the shapes a font has for a letter: figures of one width, each of its own, as tall as capitals or rising and falling; a zero with a stroke; small capitals; and no ligatures. They are OpenType's `tnum`, `pnum`, `lnum`, `onum`, `zero`, `smcp` and `liga`.
+- **A font draws what it has.** San Francisco has tabular figures and small capitals, but no slashed zero and, in italics, no small capitals. A feature it lacks changes nothing, and nothing is drawn in its place.
+- **The nearest setting replaces the rest**, as with any text style, so a box that sets `SlashedZero` inside one with `TabularFigures` has only the zero. Combine them with `|`.
+- **The word cache** keeps a word once for each set of features it is drawn with.
+- **Fonts with Apple's own tables** (`morx`) are shaped with those, so a feature that only their OpenType tables have does nothing, as in Trattatello.
 
 **Underlines and strikethroughs** sit where the font says and are as thick, at least one device pixel. One runs unbroken under pieces of one look, stops where the visible text of the line does (not under the spaces a line broke at), and runs on under an ellipsis. It isn't cut where a letter's tail crosses it. They are inherited apart, so `.Underline(false)` inside underlined text takes one away.
 

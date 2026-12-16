@@ -45,10 +45,12 @@ internal sealed partial class UiStore
         return ref ed;
     }
 
-    internal RichText RichOf(Node editor)
+    /// <summary>A rich text area's runs, over its text without what an input method is composing in it.</summary>
+    internal FormatRunEnumerator RunsOf(Node editor)
     {
-        RichEditor(editor, out var rich);
-        return rich;
+        ref var ed = ref RichEditor(editor, out var rich);
+        ReadsText(editor);
+        return new FormatRunEnumerator(rich, ed.Composing ? ed.ComposeStart : 0, ed.Composing ? ed.ComposeLength : 0);
     }
 
     /// <summary>The caret moved: a format chosen for typing at the old place is dropped.</summary>
@@ -61,6 +63,7 @@ internal sealed partial class UiStore
 
         rich.Typing = -1;
         rich.BoxesStale = true;
+        TextTouched(ed.Line);
         Tree.MarkDirty(ed.Line);
     }
 
@@ -71,6 +74,7 @@ internal sealed partial class UiStore
     void NoteFormats(int line, int start, int end, bool reshape)
     {
         ref var run = ref Runs[Tree.Payload(line)];
+        TextTouched(line);
         if (run.Rich != 0)
         {
             _richTexts[run.Rich - 1]!.BoxesStale = true;
@@ -190,6 +194,7 @@ internal sealed partial class UiStore
     internal bool SelectionHasFormat(Node editor, FormatFlags flags)
     {
         ref var ed = ref RichEditor(editor, out var rich);
+        ReadsText(editor);
         int lo = ed.SelectionStart, hi = ed.SelectionEnd;
         if (lo == hi)
         {
@@ -210,12 +215,14 @@ internal sealed partial class UiStore
     internal TextFormat FormatAt(Node editor, int index)
     {
         RichEditor(editor, out var rich);
-        return rich.FormatOf(rich.FormatAt(Math.Clamp(index, 0, Math.Max(0, rich.Length - 1))));
+        ReadsText(editor);
+        return rich.FormatOf(rich.FormatAt(Math.Clamp(Shown(editor.Id, index, starts: true), 0, Math.Max(0, rich.Length - 1))));
     }
 
     internal TextFormat TypingFormat(Node editor)
     {
         ref var ed = ref RichEditor(editor, out var rich);
+        ReadsText(editor);
         return rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), ed.SelectionStart, ed.SelectionEnd));
     }
 

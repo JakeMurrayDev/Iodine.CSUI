@@ -431,6 +431,23 @@ public static partial class NodeExtensions
         node.Declare(Declared.AccessValue, value, static (n, v) => n.Store.AccessRef(n).Value = v);
 
     /// <summary>
+    /// Sets the value a screen reader reads, written by <paramref name="write"/>, now and whenever anything it reads changes:
+    /// <c>.AccessValue(t => t.Append(speed.Value, "0").Append(" knots"))</c>.
+    /// </summary>
+    /// <param name="node">The node to describe.</param>
+    /// <param name="write">Writes the value into the builder it is given.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// For a value that changes often. A change makes no string until a screen reader asks for it, and a value that comes
+    /// out the same changes nothing.
+    /// </remarks>
+    public static Node AccessValue(this Node node, Action<TextBuilder> write)
+    {
+        node.Store.Declare(node, Declared.AccessValue, write, static (n, w) => n.Store.WriteAccessValue(n, w));
+        return node;
+    }
+
+    /// <summary>
     /// Has changes to the node's text announced as they happen.
     /// </summary>
     /// <param name="node">The node whose changes are announced.</param>

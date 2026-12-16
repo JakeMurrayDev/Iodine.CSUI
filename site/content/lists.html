@@ -79,13 +79,19 @@
 
 <snippet name="virtual-use"/>
 
-<p>The list is its own scroll view. It needs a bounded height: a fixed one, or a share of a flex line as here. <code>ScrollToIndex</code> scrolls to an item whether or not it has a row yet, eased if asked.</p>
+<p>The list is its own scroll view. It needs a bounded height: a fixed one, or a share of a flex line as here. <code>ScrollToIndex</code> scrolls to an item whether or not it has a row yet, eased if asked. <code>ScrollToEnd</code> goes to the end, with whatever the same handler has just added.</p>
 
 <snippet name="virtual-report"/>
 
 <p>A virtual list also takes a function returning the items:</p>
 
 <snippet name="virtual-func"/>
+
+<h3>A list that stays at its end</h3>
+
+<snippet name="virtual-end"/>
+
+<p>A chat or a log opens at its end and follows what comes, and <code>StayAtEnd</code> makes a list do so. It stays there as items are added, as a row grows and as the window is resized. Once someone scrolls up to read, what they are reading stays where it is, also as earlier items are added above it. Back at the end, the list follows again.</p>
 
 <h3>Items that come and go</h3>
 

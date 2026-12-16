@@ -95,6 +95,10 @@
 
 <p>Paths are rasterized once and kept, keyed by their content, so a canvas that builds the same path on every paint draws it from the cache.</p>
 
+<p>A line that changes many times a second, such as a live chart's, would be rasterized each time. Give its points to <code>StrokeLine</code> and <code>FillArea</code> instead: they make no path, and the GPU draws from the points.</p>
+
+<snippet name="canvas-live"/>
+
 <h2>Opacity and transforms</h2>
 
 <p>Opacity and transforms apply to a node and everything inside it, as one.</p>
@@ -158,6 +162,6 @@
 
 <snippet name="scroll-state"/>
 
-<p>Scrollbars are thumbs drawn over the content. They show while the view scrolls and fade afterwards; a thumb can be dragged, and a press on the track pages. The window sets how they look:</p>
+<p>Scrollbars are thumbs drawn over the content. They show while the view scrolls and fade afterwards; a thumb can be dragged with a mouse, and a press on the track pages. A finger scrolls the content under them instead. The window sets how they look:</p>
 
 <snippet name="scrollbars"/>

@@ -42,6 +42,30 @@ public class TestingTests
     });
 
     [Fact]
+    public void A_value_that_is_written_makes_its_words_when_they_are_asked_for() => TestWindow.Run(() =>
+    {
+        var (speed, calm) = (UI.Signal(12.04), UI.Signal(false));
+        using var w = new TestWindow(() => UI.Div().Child(UI.Div().Role(Role.Meter).Label("Wind").Size(20)
+            .AccessValue(t => _ = calm.Value ? t : t.Append(speed.Value, "0.0").Append(" knots"))));
+        w.Draw();
+        w.CheckAllocations(i => speed.Value = 10 + i % 90 * 0.5, steps: 200);
+        speed.Value = 12.04;
+        var gauge = w.Get(Role.Meter, "Wind");
+        gauge.Value.Should().Be("12.0 knots");
+        var tree = w.Window.Accessibility();
+        speed.Value = 12.01;
+        w.Window.Accessibility().ChangedSince(tree).Should().BeEmpty("it reads the same");
+        speed.Value = 112.5;
+        w.Window.Accessibility().ChangedSince(tree).Should().ContainSingle().Which.Value.Should().Be("112.5 knots");
+        w.Get(Role.Meter, "Wind").Value.Should().BeSameAs(w.Get(Role.Meter, "Wind").Value);
+        calm.Value = true;
+        w.Get(Role.Meter, "Wind").Value.Should().BeEmpty();
+        gauge.Node.AccessValue(static () => "given");
+        speed.Value = 3;
+        w.Get(Role.Meter, "Wind").Value.Should().Be("given", "the last declaration wins");
+    });
+
+    [Fact]
     public void Actions_click_focus_and_set_values_as_a_screen_reader_asks_and_a_disabled_node_refuses() => TestWindow.Run(() =>
     {
         int saved = 0;

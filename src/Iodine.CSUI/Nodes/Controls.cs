@@ -302,8 +302,9 @@ public static partial class UI
     /// <remarks>
     /// <para>
     /// Its text wraps at the area's width, and the area scrolls, with the wheel and to keep the caret in view.
-    /// <paramref name="rows"/> sets its height in lines of the default text size; <c>.H(…)</c> overrides it. It fills the
-    /// width of a column, as any box does, and is 320 px wide where nothing gives it a width.
+    /// <paramref name="rows"/> sets its height in lines of the default text size; <c>.H(…)</c> overrides it. With
+    /// <c>.H(Length.Auto).MaxH(…)</c> it grows with its text up to that height, then scrolls. It fills the width of a
+    /// column, as any box does, and is 320 px wide where nothing gives it a width.
     /// </para>
     /// <para>
     /// Besides what a <see cref="TextField(Signal{string}, string?, TextFieldColors?)"/> does, Enter starts a new line,

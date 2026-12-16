@@ -207,9 +207,14 @@ public sealed class SelectableList<TKey> : IKeyedSource
     public Node RowOf(TKey key) =>
         _rows.TryGetValue(key, out var row) && row.IsAlive && !(_entries.TryGetValue(row, out var entry) && entry.Parked) ? row : default;
 
-    /// <summary>Moves focus to an item, bringing it into view unless told not to.</summary>
+    /// <summary>Makes an item the list's current one, with focus if focus is in the list, and brings it into view unless told not to.</summary>
     /// <param name="key">The item's key.</param>
     /// <param name="reveal">Whether to bring the item into view, scrolling a virtual list to it before its row is made.</param>
+    /// <remarks>
+    /// Focus that is elsewhere stays there, and Tab comes to the item. To bring it here, focus the item's row
+    /// (<see cref="RowOf"/>) or, while a virtual list has no row for it, the list's own node: the list passes focus on to the
+    /// row once it is made.
+    /// </remarks>
     public void FocusKey(TKey key, bool reveal = true)
     {
         int i = Collection.IndexOf(key);

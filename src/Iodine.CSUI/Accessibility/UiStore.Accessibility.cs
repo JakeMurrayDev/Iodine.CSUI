@@ -5,14 +5,38 @@ namespace Iodine.CSUI;
 /// <summary>What an app said about a node for assistive technology; everything else is worked out from the node.</summary>
 internal sealed class AccessInfo
 {
-    string? _label;
+    string? _label, _value;
+    char[]? _written;
+    int _writtenLength;
 
     public Role Role;
 
     /// <summary>The name a library gave the node, for when the app gives none.</summary>
     public string? DefaultLabel;
 
-    public string? Description, Value;
+    public string? Description;
+
+    /// <summary>The node's value in words. One that was written makes its string when it is first asked for.</summary>
+    public string? Value
+    {
+        get => _value ??= _written is { } chars ? new string(chars, 0, _writtenLength) : null;
+        set => (_value, _written) = (value, null);
+    }
+
+    /// <summary>Whether the value was written, and as these characters.</summary>
+    public bool Wrote(ReadOnlySpan<char> value) => _written is { } chars && value.SequenceEqual(chars.AsSpan(0, _writtenLength));
+
+    /// <summary>Keeps a value that was written, without making a string of it.</summary>
+    public void Write(ReadOnlySpan<char> value)
+    {
+        if (_written is null || _written.Length < value.Length)
+        {
+            _written = new char[Math.Max(16, System.Numerics.BitOperations.RoundUpToPowerOf2((uint)value.Length))];
+        }
+
+        value.CopyTo(_written);
+        (_value, _writtenLength) = (null, value.Length);
+    }
 
     /// <summary>The name the node was given: the app's, or else its library's.</summary>
     public string? Label
@@ -114,6 +138,21 @@ internal sealed partial class UiStore
 
         Ui[id].Flags |= UiFlags.Access;
         return _access[id] = new AccessInfo();
+    }
+
+    /// <summary>Run <paramref name="write"/> into the scratch buffer, then keep what it wrote as the node's value.</summary>
+    internal void WriteAccessValue(Node n, Action<TextBuilder> write)
+    {
+        int start = _scratchLength;
+        try
+        {
+            write(new TextBuilder(this));
+            if (Tree.IsLive(n.Id, n.Gen) && _scratch.AsSpan(start, _scratchLength - start) is var value && AccessOf(n.Id)?.Wrote(value) != true)
+            {
+                AccessRef(n).Write(value);
+            }
+        }
+        finally { _scratchLength = start; }
     }
 
     internal AccessInfo? AccessOf(int id) => (Ui[id].Flags & UiFlags.Access) != 0 ? _access[id] : null;

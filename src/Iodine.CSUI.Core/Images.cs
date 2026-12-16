@@ -76,21 +76,15 @@ public sealed class ImageData
             }
         }
         ColorProfile.Of(encoded)?.ToSrgb(r.Data.AsSpan(0, r.Width * r.Height * 4));
-        var image = FromRgba(r.Width, r.Height, r.Data, premultiplied: false);
-        if (image.IsLarge)
-        {
-            image.Levels();
-        }
-
-        return image;
+        return FromRgba(r.Width, r.Height, r.Data, premultiplied: false);
     }
 
     /// <summary>Whether the image gets a page of its own, with mipmaps, rather than sharing one.</summary>
     internal bool IsLarge => Width > ImagePages.SmallSide || Height > ImagePages.SmallSide;
 
     /// <summary>
-    /// The image at half its size, a quarter and so on down to one pixel, each side rounded down. Made once: by whoever
-    /// decodes it, or by the first draw of one made from pixels.
+    /// The image at half its size, a quarter and so on down to one pixel, each side rounded down. Made once: with the
+    /// image, or by the first draw of an animation's frame, as most of those aren't shown yet.
     /// </summary>
     internal byte[][] Levels()
     {
@@ -136,8 +130,24 @@ public sealed class ImageData
     /// <returns>The image, scaled down to fit <see cref="MaxSide"/> if a side is longer.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not positive.</exception>
     /// <exception cref="ArgumentException"><paramref name="rgba"/> holds too few bytes for the size.</exception>
-    /// <remarks>The array is copied when it is premultiplied or scaled, and kept as the image's pixels otherwise, so don't change it afterwards.</remarks>
+    /// <remarks>
+    /// The array is copied when it is premultiplied or scaled, and kept as the image's pixels otherwise, so don't change it
+    /// afterwards. An image over 256 pixels a side also gets its smaller versions here, as one that is decoded does, so make
+    /// large images off the UI thread and drawing one for the first time holds nothing up.
+    /// </remarks>
     public static ImageData FromRgba(int width, int height, byte[] rgba, bool premultiplied)
+    {
+        var image = WithoutLevels(width, height, rgba, premultiplied);
+        if (image.IsLarge)
+        {
+            image.Levels();
+        }
+
+        return image;
+    }
+
+    /// <summary>The same, with its smaller versions left to whoever draws it first.</summary>
+    internal static ImageData WithoutLevels(int width, int height, byte[] rgba, bool premultiplied)
     {
         if (width <= 0 || height <= 0)
         {

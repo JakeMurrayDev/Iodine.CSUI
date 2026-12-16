@@ -88,6 +88,21 @@ public class HeadlessComboboxTests
     });
 
     [Fact]
+    public void Pressing_the_lists_own_edge_leaves_the_field_focused_and_the_list_open() => TestWindow.Run(() =>
+    {
+        var box = Make();
+        using var w = Window(box, out var a);
+        w.Click(a.Input);
+        w.Type("a").Draw();
+        box.Open.Should().BeTrue();
+        var edge = a.Popup.WindowBounds().Box;
+        w.Click(new Point(edge.X + 2, edge.Y + 2)).Draw();
+        (box.Open, w.Window.Focused == a.Input).Should().Be((true, true));
+        w.Type("p").Draw();
+        box.InputValue.Should().Be("ap");
+    });
+
+    [Fact]
     public void Typing_opens_the_list_narrowed_to_the_matches_focus_staying_in_the_field() => TestWindow.Run(() =>
     {
         var box = Make();

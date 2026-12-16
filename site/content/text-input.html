@@ -41,6 +41,10 @@
 
 <snippet name="text-details"/>
 
+<p>Most fonts draw a 1 narrower than an 8, so a number that changes shifts whatever follows it. <code>TabularNums</code> makes every figure as wide as the next: use it for clocks, counters and columns of numbers. <code>FontFeatures</code> chooses more of a font's alternative shapes, such as small capitals or a zero with a stroke. A font that lacks one draws the text as usual.</p>
+
+<snippet name="text-features"/>
+
 <h3 id="text-parts">Mixed styles and links in a sentence</h3>
 
 <p>Text can be made of other text. The parts run on one after the other and wrap together as one paragraph, and each is a text node like any other: it has the style around it and its own on top, and it can be bound, take clicks and focus, and have a role.</p>
@@ -73,6 +77,10 @@
 <p><code>TextField</code> is one line; <code>TextArea</code> is many, wrapping at its width and scrolling. Both bind both ways to a <code>Signal&lt;string&gt;</code>: typing sets the signal, and setting the signal replaces the text.</p>
 
 <snippet name="field-bound"/>
+
+<p>An area is as tall as its <code>rows</code>. For one that grows as it is written in, as a chat's does, let its height follow its text up to a limit. <code>PassKeys</code> leaves the keys it picks to <code>OnKeyDown</code>, so here <kbd>Enter</kbd> sends and <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a line:</p>
+
+<snippet name="field-grows"/>
 
 <p>A field is a focusable box holding a text, so it is sized and styled like any other node. It does what a native field does: moving and deleting by character and word, selecting with <kbd>Shift</kbd>, the pointer, a double or triple press, cut, copy and paste, undo and redo, and input methods for languages that compose characters. A text area adds line moves and <kbd>Enter</kbd> for a new line.</p>
 
@@ -134,11 +142,19 @@
 
 <snippet name="rich-text-save"/>
 
+<h3>Beside the text</h3>
+
+<p><code>Selection</code> and everything <code>Formatting</code> says are read as signals, so a toolbar follows the caret by itself. <code>node.TextBounds(start, length, ancestor)</code> is where a stretch of the text is, for what goes with some words: a toolbar over the selection, a comment in the margin, a mark behind them. Offsets are yours to move as the text is edited: <code>FilterEdits</code> hears each edit, undoing too, before it is made.</p>
+
+<snippet name="text-places"/>
+
+<p>An area with a height of <code>Length.Auto</code> is as tall as its text, for a page that scrolls as a whole. The page then keeps the caret in view.</p>
+
 <p>Typing in a rich text area allocates nothing, as in a plain one. The formats are two arrays beside the characters, and a change of font or size reshapes only the paragraphs it touches; a colour or a line only repaints.</p>
 
 <h2>Focus and keys</h2>
 
-<p>A window has at most one focused node. A field takes focus when pressed, and so does any node with a click handler or marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus.</p>
+<p>A window has at most one focused node. A field takes focus when pressed, and so does any node with a click handler or marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus. Pressing a node marked <code>KeepsFocus()</code> leaves focus where it is, as a toolbar's buttons should: <kbd>Tab</kbd> still reaches them.</p>
 
 <p><code>node.Focus()</code> moves focus from code. A field can call it as it is built, and has focus in the frame that shows it.</p>
 

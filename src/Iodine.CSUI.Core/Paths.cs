@@ -1130,7 +1130,25 @@ internal sealed class PathCache
                 var a = _flat[start + i];
                 var b = _flat[start + (i + 1) % count];
                 var n = Normal(a, b) * h;
-                Polygon(a + n, b + n, b - n, a - n);
+                Vector2 a0 = a + n, a1 = a - n, b0 = b + n, b1 = b - n;
+                _poly.Clear();
+                if ((closed || i > 0) && Meet(_flat[start + (i - 1 + count) % count], a, b, h) is { } before)
+                {
+                    _ = Vector2.Dot(before - a, n) > 0 ? a0 = before : a1 = before;
+                    _poly.Add(a);
+                }
+
+                _poly.Add(a0);
+                _poly.Add(b0);
+                if ((closed || i < segments - 1) && Meet(a, b, _flat[start + (i + 2) % count], h) is { } after)
+                {
+                    _ = Vector2.Dot(after - b, n) > 0 ? _poly[^1] = after : b1 = after;
+                    _poly.Add(b);
+                }
+
+                _poly.Add(b1);
+                _poly.Add(a1);
+                EmitPolygon();
             }
             int firstJoin = closed ? 0 : 1, lastJoin = closed ? count : count - 1;
             for (int i = firstJoin; i < lastJoin; i++)
@@ -1146,6 +1164,24 @@ internal sealed class PathCache
                 Cap(_flat[start + count - 2], _flat[start + count - 1], h, s.Cap);
             }
         }
+    }
+
+    /// <summary>
+    /// Where the inner sides of two segments that meet at <paramref name="p"/> cross, or nothing if they go straight on or
+    /// are too short to reach it. Cut there, the two don't overlap: coverage adds up, so a pixel on the edge that both had a
+    /// part of would come out too dark.
+    /// </summary>
+    static Vector2? Meet(Vector2 prev, Vector2 p, Vector2 next, float h)
+    {
+        Vector2 n0 = Normal(prev, p), n1 = Normal(p, next), middle = n0 + n1;
+        float cross = n0.X * n1.Y - n0.Y * n1.X, length = middle.Length();
+        if (MathF.Abs(cross) < 1e-6f || length < 1e-3f)
+        {
+            return null;
+        }
+
+        float reach = h * MathF.Abs(cross) / (1 + Vector2.Dot(n0, n1));
+        return reach * 2 > MathF.Min(Vector2.Distance(prev, p), Vector2.Distance(p, next)) ? null : p + middle * (2 * h / (length * length) * (cross > 0 ? 1 : -1));
     }
 
     static Vector2 Normal(Vector2 a, Vector2 b)
@@ -1165,8 +1201,14 @@ internal sealed class PathCache
             return;
         }
 
-        if (s.Join == LineJoin.Round) { Disc(p, h); return; }
         float side = cross > 0 ? -1 : 1;
+        if (s.Join == LineJoin.Round)
+        {
+            float turn = MathF.Atan2(cross, Vector2.Dot(p - prev, next - p));
+            Sector(p, n0 * h * side, cross > 0 ? turn : -MathF.Abs(turn));
+            return;
+        }
+
         var a = p + n0 * h * side;
         var b = p + n1 * h * side;
         if (s.Join == LineJoin.Miter)
@@ -1190,7 +1232,7 @@ internal sealed class PathCache
             return;
         }
 
-        if (cap == LineCap.Round) { Disc(end, h); return; }
+        if (cap == LineCap.Round) { Sector(end, Normal(from, end) * h, -MathF.PI); return; }
         var d = end - from;
         float len = d.Length();
         if (len < 1e-6f)
@@ -1204,9 +1246,30 @@ internal sealed class PathCache
         Polygon(end + n, end + n + e, end - n + e, end - n);
     }
 
+    /// <summary>
+    /// Adds the part of a disc that a radius sweeps through, turning by an angle. A round join or end is only the part that
+    /// the segments leave open: a whole disc's soft edge would add to theirs, and a curve of many points come out beaded.
+    /// </summary>
+    void Sector(Vector2 c, Vector2 radius, float turn)
+    {
+        int n = (int)MathF.Ceiling(MathF.Abs(turn) / (2 * MathF.PI) * Sides(radius.Length()));
+        _poly.Clear();
+        _poly.Add(c);
+        for (int i = 0; i <= n; i++)
+        {
+            var (sin, cos) = MathF.SinCos(turn * i / MathF.Max(n, 1));
+            _poly.Add(c + new Vector2(radius.X * cos - radius.Y * sin, radius.X * sin + radius.Y * cos));
+        }
+
+        EmitPolygon();
+    }
+
+    /// <summary>How many sides a polygon needs to pass for a circle of a radius, in device pixels.</summary>
+    static int Sides(float r) => Math.Clamp((int)MathF.Ceiling(MathF.PI / MathF.Acos(MathF.Max(-1, 1 - 0.05f / MathF.Max(r, 0.05f)))), 8, 256);
+
     void Disc(Vector2 c, float r)
     {
-        int n = Math.Clamp((int)MathF.Ceiling(MathF.PI / MathF.Acos(MathF.Max(-1, 1 - 0.05f / MathF.Max(r, 0.05f)))), 8, 256);
+        int n = Sides(r);
         _poly.Clear();
         for (int i = 0; i < n; i++)
         {

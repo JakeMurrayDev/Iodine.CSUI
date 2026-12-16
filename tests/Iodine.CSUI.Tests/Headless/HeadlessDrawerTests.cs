@@ -292,6 +292,19 @@ public class HeadlessDrawerTests
     });
 
     [Fact]
+    public void What_stands_in_the_swipe_area_is_read_out() => TestWindow.Run(() =>
+    {
+        var d = new Drawer();
+        using var w = new TestWindow(() => Div().SizeFull().Child(d.SwipeArea(Div().Fixed().Left(0).Right(0).Bottom(0).H(60)).Children(
+            Text("Now playing"),
+            d.Trigger(Div().Size(44)).Child(Text("Queue")),
+            d.Portal(() => d.Popup(Div().Size(200))))));
+        w.GetByText("Now playing");
+        w.Click(w.Get(Role.Button, "Queue"));
+        d.Open.Should().BeTrue();
+    });
+
+    [Fact]
     public void The_swipe_area_pulls_it_open_under_the_pointer() => TestWindow.Run(() =>
     {
         var d = new Drawer();

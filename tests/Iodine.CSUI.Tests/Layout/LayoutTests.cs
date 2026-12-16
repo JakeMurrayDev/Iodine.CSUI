@@ -62,6 +62,30 @@ public class LayoutTests
         }
     }
 
+    /// <summary>A box is laid out again when it is given other constraints than those its layout is kept by.</summary>
+    [Theory]
+    [InlineData(FlexWrap.Wrap)]
+    [InlineData(FlexWrap.NoWrap)]
+    public void A_row_that_changes_width_gives_what_keeps_its_own_the_same_constraints(FlexWrap wrap)
+    {
+        var style = new Style { Direction = FlexDirection.Row, Wrap = wrap, AlignItems = Align.Start };
+        int tag = Box(new Style { Padding = Edges.All(4) }, Text(2)), limited = Box(new Style { MaxWidth = Length.Percent(50) }, Text(2));
+        int row = Box(style, tag, limited);
+        int root = Box(new Style { AlignItems = Align.Start }, row);
+        var (before, limitedBefore) = KeysAt(500);
+        var (after, limitedAfter) = KeysAt(499);
+        (before.KnownW, before.KnownH, before.AvailW, before.AvailH).Should().Be((after.KnownW, after.KnownH, after.AvailW, after.AvailH), "its layout stands");
+        (limitedBefore.AvailW, limitedAfter.AvailW).Should().Be((500f, 499f), "its limit is a share of the row");
+
+        (LayoutTree.CacheKey Tag, LayoutTree.CacheKey Limited) KeysAt(float width)
+        {
+            _t.SetStyle(row, style with { Width = width });
+            _t.MarkDirty(row);
+            Layout(root, 600, 400);
+            return (_t.Nodes[tag].LayoutKey, _t.Nodes[limited].LayoutKey);
+        }
+    }
+
     [Theory]
     [InlineData("row")]
     [InlineData("column")]
@@ -253,6 +277,88 @@ public class LayoutTests
         At(items[1]).Should().Be(new Bounds(0, 50, 40, 50));
         At(items[2]).Should().Be(new Bounds(48, 0, 40, 50));
         At(col).Width.Should().Be(88);
+    }
+
+    /// <summary>Where Chrome puts the same boxes. A share of the room is of the room there is, once, and a ratio is of a size within its limits.</summary>
+    [Fact]
+    public void Limits_in_percent_and_ratios_agree_with_a_browser()
+    {
+        var row = new Style { Direction = FlexDirection.Row, AlignItems = Align.Start };
+        var column = new Style { Direction = FlexDirection.Column };
+        var most = Length.Percent(0.8f);
+        var half = Length.Percent(0.5f);
+
+        Chrome("a short item keeps its width", row, [Text(2, new Style { MaxWidth = most })], "0,0,65,10");
+        Chrome("and stands at the end", row with { JustifyContent = Justify.End }, [Text(2, new Style { MaxWidth = most })], "235,0,65,10");
+        Chrome("a long one takes its share", row, [Text(8, new Style { MaxWidth = most })], "0,0,240,20");
+        Chrome("two with half each", row, [Text(3, new Style { MaxWidth = half }), Text(6, new Style { MaxWidth = half })], "0,0,100,10", "100,0,150,20");
+        Chrome("a box of them", row, [Box(new Style { MaxWidth = most, Direction = FlexDirection.Column }, Text(2), Text(1))], "0,0,65,20");
+
+        Hugs("a row as wide as its item, which takes half of that", row, [Text(3, new Style { MaxWidth = half })], "0,0,100,30", "0,0,50,30");
+        Hugs("and one beside it", row, [Text(4, new Style { MaxWidth = half }), Text(1)], "0,0,165,20", "0,0,82.5,20", "82.5,0,30,10");
+
+        int tall;
+        Chrome("half of a height that is set", column, [tall = Box(column with { Height = 40 }, Text(32, new Style { MaxHeight = half }))], "0,0,300,40");
+        At(_t.FirstChild(tall)).Should().Be(new Bounds(0, 0, 300, 20));
+        Chrome("across a row too", row with { AlignItems = Align.Stretch, Height = 100 }, [Box(new Style { Width = 30, MaxHeight = half })], "0,0,30,50");
+
+        foreach (bool grid in new[] { false, true })
+        {
+            var down = grid ? new Style { Display = Display.Grid, Columns = GridTracks.Of(GridTrack.Fr(1)), AlignContent = AlignContent.Start } : column;
+            foreach (bool leaf in new[] { false, true })
+            {
+                int One(Style s) => leaf ? Text(1, s) : Box(s);
+                string of = $"grid {grid}, leaf {leaf}";
+                Chrome($"a width of all, at most 200, and a ratio of 1: {of}", down, [One(new Style { Width = Length.Full, MaxWidth = 200, AspectRatio = 1 })], "0,0,200,200");
+                Chrome($"a stretched one at most 200, and a ratio of 2: {of}", down, [One(new Style { MaxWidth = 200, AspectRatio = 2 })], "0,0,200,100");
+                Chrome($"at least 100 wide: {of}", row, [One(new Style { Width = 50, MinWidth = 100, AspectRatio = 1 })], "0,0,100,100");
+                Chrome($"at most 100 tall: {of}", row, [One(new Style { Height = 200, MaxHeight = 100, AspectRatio = 2 })], "0,0,200,100");
+                Chrome($"words in a square: {of}", row, [leaf ? Text(4, new Style { MaxWidth = 65, AspectRatio = 1 }) : Box(new Style { MaxWidth = 65, AspectRatio = 1 }, Text(4))], "0,0,65,65");
+            }
+        }
+
+        void Chrome(string what, Style around, int[] items, params string[] expected)
+        {
+            around.Width = 300;
+            int root = Box(new Style { AlignItems = Align.Start }, Box(around, items));
+            Layout(root, 300, 400);
+            Landed(what, items, expected);
+        }
+
+        void Hugs(string what, Style around, int[] items, params string[] expected)
+        {
+            int box = Box(around, items);
+            Layout(Box(new Style { AlignItems = Align.Start }, box), 300, 400);
+            Landed(what, [box, .. items], expected);
+        }
+
+        void Landed(string what, int[] nodes, string[] expected) => nodes.Select(At)
+            .Select(static b => FormattableString.Invariant($"{b.X:0.##},{b.Y:0.##},{b.Width:0.##},{b.Height:0.##}")).Should().Equal(expected, because: what);
+    }
+
+    /// <summary>Where Chrome puts the same boxes with <c>flex: 1 1 0%</c>, but for the last two: it gives each as much as it holds.</summary>
+    [Fact]
+    public void A_box_as_long_as_its_content_counts_that_of_an_item_that_takes_a_share()
+    {
+        var share = new Style { FlexGrow = 1, FlexBasis = 0 };
+        var column = new Style { Direction = FlexDirection.Column, Width = 300 };
+        var row = new Style { Direction = FlexDirection.Row };
+        int Keeps(float w, float h) => Box(new Style { Width = w, Height = h, FlexShrink = 0 });
+
+        Hugs("the rest of a card", column, [Box(share, Keeps(20, 50)), Keeps(300, 60)], "0,0,300,110", "0,0,300,50", "0,50,300,60");
+        Hugs("the rest of a row", row, [Box(share, Keeps(80, 10)), Keeps(40, 10)], "0,0,120,10", "0,0,80,10", "80,0,40,10");
+        Hugs("a list in a popup of at most 100", column with { MaxHeight = 100 }, [Keeps(300, 30), Box(share with { OverflowY = Overflow.Scroll }, Keeps(20, 200))], "0,0,300,100", "0,0,300,30", "0,30,300,70");
+        Hugs("a card of at least 200", column with { MinHeight = 200 }, [Box(share, Keeps(20, 50)), Keeps(300, 60)], "0,0,300,200", "0,0,300,140", "0,140,300,60");
+        Hugs("two in a column", column, [Box(share, Keeps(20, 10)), Box(share, Keeps(20, 50))], "0,0,300,60", "0,0,300,30", "0,30,300,30");
+        Hugs("two in a row", row, [Box(share, Keeps(10, 10)), Box(share, Keeps(50, 10))], "0,0,60,10", "0,0,30,10", "30,0,30,10");
+
+        void Hugs(string what, Style around, int[] items, params string[] expected)
+        {
+            int box = Box(around, items);
+            Layout(Box(new Style { AlignItems = Align.Start }, box), 400, 400);
+            new[] { box }.Concat(items).Select(At)
+                .Select(static b => FormattableString.Invariant($"{b.X:0.##},{b.Y:0.##},{b.Width:0.##},{b.Height:0.##}")).Should().Equal(expected, because: what);
+        }
     }
 
     [Fact]
