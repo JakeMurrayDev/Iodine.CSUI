@@ -350,10 +350,13 @@ public sealed partial class SignalWindow
     /// <summary>A point in the window where a bar's track and thumb are kept: before the transforms around its view.</summary>
     Point OnBar(Bar bar, Point p) => _store.HasTransforms ? _store.PlaceOf(bar.Id).Untransformed(p) : p;
 
-    /// <summary>A press on a scrollbar: on the thumb it drags; on the track it pages toward the press.</summary>
+    /// <summary>
+    /// A press on a scrollbar: on the thumb it drags; on the track it pages toward the press. A finger's goes to what
+    /// lies under the bar, which it scrolls by moving.
+    /// </summary>
     bool BarMouseDown(in MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left)
+        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch)
         {
             return false;
         }
@@ -387,7 +390,7 @@ public sealed partial class SignalWindow
 
     bool BarMouseMove(in MouseMoveEvent m)
     {
-        var hover = BarAt(m.Position, out _);
+        var hover = m.Pointer == PointerKind.Touch ? null : BarAt(m.Position, out _);
         foreach (var bar in _bars.Values)
         {
             bool h = bar == hover;

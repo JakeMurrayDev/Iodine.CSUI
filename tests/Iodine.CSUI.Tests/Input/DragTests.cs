@@ -52,6 +52,28 @@ public class DragTests
         commits.Should().Be(2);
     });
 
+    [Fact]
+    public void A_finger_on_a_scrollbar_still_shown_scrolls_the_page_and_a_mouse_there_pages_or_drags() => TestWindow.Run(() =>
+    {
+        Node page = default;
+        using var w = new TestWindow(() => Page(out page, Div().Size(40).FlexNone())) { PointerKind = PointerKind.Touch };
+        var edge = new Point(page.WindowBounds().Box.Right - 5, page.WindowBounds().Box.Bottom - 20);
+        foreach (float y in new[] { edge.Y, page.WindowBounds().Box.Y + 70 })
+        {
+            page.ScrollOffset = default;
+            w.Wheel(page, 10).Draw();
+            w.Drag(new Point(edge.X, y), new Point(edge.X, y - 60));
+            w.Advance(TimeSpan.FromSeconds(1));
+            page.ScrollOffset.Y.Should().BeApproximately(70, 1, "a finger moves what it lies on");
+        }
+
+        page.ScrollOffset = default;
+        w.PointerKind = PointerKind.Mouse;
+        w.Wheel(page, 10).Draw();
+        w.Click(edge).Advance(TimeSpan.FromSeconds(1));
+        page.ScrollOffset.Y.Should().BeGreaterThan(70, "a press under the thumb goes a page down");
+    });
+
     /// <summary>
     /// Every control that answers a press, with what a scroll that starts on it must leave as it was, and a tap must change.
     /// </summary>
