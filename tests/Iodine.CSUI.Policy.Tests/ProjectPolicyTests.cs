@@ -22,6 +22,7 @@ public sealed partial class ProjectPolicyTests
             "samples/Iodine.CSUI.TideBoard/Program.cs",
             "samples/Iodine.CSUI.Chandlery/Program.cs",
             "samples/Iodine.CSUI.Galley/Program.cs",
+            "samples/Iodine.CSUI.Logbook/Program.cs",
             "samples/Iodine.CSUI.Tracker/Program.cs",
             "bench/Iodine.CSUI.Bench/Program.cs",
             Repository.Relative(Path.Combine(Repository.TemplateContent("iodine-app"), "src", "IodineApp", "Program.cs")),

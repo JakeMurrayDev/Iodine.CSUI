@@ -2,7 +2,7 @@
 
 [Audit 2](README.md) · [Authoring](authoring.md) · [Capabilities](capabilities.md) · [Measurements](measurements.md) · [Hosts](hosts.md) · **Visual suite**
 
-Harbor's five situations exist and run, and so do Bridge, Charter, Channel 16, Tide board, Chandlery and Galley, six of the seven examples below. The last is a plan.
+Harbor's five situations exist and run, and so do all seven examples below.
 
 Each example has one job: fail when two features stop working together. Every defect this audit found in a shipped feature was in such a pair, so each example names the pairs it holds.
 
@@ -10,7 +10,7 @@ Each example has one job: fail when two features stop working together. Every de
 
 | Example | What is in it | Pairs it would catch | Starts from |
 |---|---|---|---|
-| **Logbook**, a document editor | Rich text, a floating toolbar, comments in the margin, an outline that follows the scroll | Input method × accessibility value; popup × scrolled text; anchoring × edits above | `booking.ime.*` |
+| **Logbook**, a document editor | Rich text, a floating toolbar, comments in the margin, an outline that follows the scroll | Input method × accessibility value; popup × scrolled text; anchoring × edits above | **Built:** [the sample](../../../samples/Iodine.CSUI.Logbook), [its tests](../../../tests/Iodine.CSUI.Tests/Samples/LogbookTests.cs) |
 | **Bridge**, a dense workspace | Three resizable panes, 10,000-row table, inspector, command palette | Container breakpoint × focus; virtual rows × theme; grid tracks × drag | **Built:** [the sample](../../../samples/Iodine.CSUI.Bridge), [its tests](../../../tests/Iodine.CSUI.Tests/Samples/BridgeTests.cs) |
 | **Chandlery**, a photo catalogue | 5,000 cards, filters, a full-screen photo | Recycling × names and images; virtual grid × two-way arrows; first paint of a photo | **Built:** [the sample](../../../samples/Iodine.CSUI.Chandlery), [its tests](../../../tests/Iodine.CSUI.Tests/Samples/ChandleryTests.cs) |
 | **Channel 16**, a chat | Bubbles of different heights, history loading above, pictures, typing notice | Anchoring × virtual heights; announcements × recycling; right-to-left × rows | **Built:** [the sample](../../../samples/Iodine.CSUI.Channel16), [its tests](../../../tests/Iodine.CSUI.Tests/Samples/Channel16Tests.cs) |
@@ -119,23 +119,37 @@ A finger put down anywhere moved one thing, and knobs stayed under it on a stove
 
 One rule was only half written down: in an event handler, `Themes.Current` gives the app's theme, not one provided around the node, as any context gives its default there. It says so now.
 
+## What Logbook found
+
+One long text, with tools beside what is selected, comments level with their words and an outline that follows the scroll. Composing through an input method never moved a comment off its words. Five more defects, each now fixed with a test of its own:
+
+| Pair | What went wrong |
+|---|---|
+| A text area as tall as its text × the page around it | The caret went out of view as one typed or moved it |
+| A selection, or its formats × a binding | A toolbar that read them was not told when they changed |
+| Text being composed × a selection | `Selection` and the formats' places counted it, where `Text` didn't, so offsets were off by its length |
+| A button that leaves focus alone × Tab | One that Tab reaches took the caret from the text when pressed, and so did the edge of a combo box's list |
+| A box read once × rules that read the layout | It was looked at after every layout from then on, and could be reported as a rule that never settles |
+
+One thing was missing: where a stretch of text is. `node.TextBounds(start, length, ancestor)` says, as a signal, so a mark, a comment or a toolbar stays with its words through edits, wrapping and looks.
+
 ## A pass/fail list for "the fundamentals are done"
 
-A new design system passes when all of these are true. Each is automatic. The examples built so far are held to them by [their tests](../../../tests/Iodine.CSUI.Tests/Samples).
+A new design system passes when all of these are true. Each is automatic. The examples are held to them by [their tests](../../../tests/Iodine.CSUI.Tests/Samples).
 
-| | Bridge | Charter | Channel 16 | Tide board | Chandlery | Galley |
-|---|---|---|---|---|---|---|
-| It builds outside the repository, from the packages, with no `InternalsVisibleTo`, no reference to the Mac skin and no reflection | Yes, in [the consumer check](../../../eng/consumer/run.sh) | Yes, there too | Yes, there too | Yes, there too | Yes, there too | Yes, there too |
-| Its tokens are its own type. No table keyed by `Theme`, no parallel context | Yes | Yes | Yes | Yes | Yes | Yes |
-| Two treatments render from the same recipes. Switching leaves no pixel in the old treatment, in virtual rows, popups and drag previews too | Yes, for three looks, all six switches, with the commands open. It has no drag preview | Yes, both ways between two looks, with fields in error and a list open | Yes, both ways between two looks, at the end of a conversation with pictures | Yes, both ways between two looks, as time passes, with a plot pointed at | Yes, both ways between two looks, after scrolling, with a photo open and closed | Yes, both ways between two looks, with the stove leaning and the recipe up and down |
-| Text with no colour set has a contrast of at least 4.5:1 in both modes | Yes, at two widths, with the commands open and closed | Yes, at two widths, with fields in error and a list open | Yes, in both looks at two widths | Yes, in both looks at two widths, with the plots and the table | Yes, in both looks at two widths, with a photo open and closed | Yes, in both looks at two widths, with the recipe up and down |
-| Each property gives one answer for plain against bound, with and without a hover style | Not here: [the framework's tests](../../design/tests.md) | Not here | Not here | Not here | Not here | Not here |
-| Every pointer control gives the right value under a scale and a turn | Not here: the framework's tests | Not here | Not here | Not here | Not here | Yes: its four knobs, at five widths and leans, in both directions |
-| A sweep across every breakpoint keeps focus, selection and scroll, with invariants checked each frame | Yes, from 1,600 px to 320 px and back, 8 px a frame | Yes, from 1,400 px, with what is wrong kept too | Yes, from 1,400 px to 380 and back, 12 px a frame, reading far from the end with part of a draft selected | Yes, from 1,400 px to 340, with what is read of a plot kept | Yes, from 1,400 px to 332 and back, with the first card in view kept | It has one breakpoint, and words that grow: from 1,200 px to 320, at three sizes, nothing is cut |
-| Every control has a name that stays right after recycling | Yes | Yes. It recycles nothing, but its crew are renumbered as one leaves | Yes. Rows used again say their own message, and keep its mark | Yes. It recycles nothing | Yes. Cards used again say their own ware, and show its photo or none | Yes. It recycles nothing |
-| The same app mirrors in a right-to-left part, by the rule chosen | Yes, box for box | Yes, box for box | Yes, box for box | Yes, box for box, with the plots and the table | Yes, box for box, with a photo open too | Yes, box for box, with the recipe up too |
-| With reduced motion on, nothing moves, the framework's own motion included | Yes | Yes | Yes | The plots move once a minute, not ten times a second | Yes | Yes |
-| A slider in a scrolling view moves alone under a finger | Not here: the framework's tests | Not here | Not here | Not here | Not here | Yes: a finger from anywhere on the page, every knob included |
-| Steady interaction allocates 0 B, breakpoint crossings and dragged tracks included | Yes. Picking a ship builds its form anew, for about 21 KB | Yes: pointing, scrolling, resizing, switching looks and going from field to field | Yes: scrolling, the notice that someone writes, the width where the channels leave, and switching looks | Yes: time passing and a plot read with the pointer. An announcement makes its words | Yes: scrolling through photos that are kept, the arrows, the width where the filters leave, switching looks and going from photo to photo. Fetching a photo allocates | Yes: knobs, the strip, rows, the page and the drawer under a finger, the stove leaning, words growing, switching looks and the breakpoint |
+| | Bridge | Charter | Channel 16 | Tide board | Chandlery | Galley | Logbook |
+|---|---|---|---|---|---|---|---|
+| It builds outside the repository, from the packages, with no `InternalsVisibleTo`, no reference to the Mac skin and no reflection | Yes, in [the consumer check](../../../eng/consumer/run.sh) | Yes, there too | Yes, there too | Yes, there too | Yes, there too | Yes, there too | Yes, there too |
+| Its tokens are its own type. No table keyed by `Theme`, no parallel context | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Two treatments render from the same recipes. Switching leaves no pixel in the old treatment, in virtual rows, popups and drag previews too | Yes, for three looks, all six switches, with the commands open. It has no drag preview | Yes, both ways between two looks, with fields in error and a list open | Yes, both ways between two looks, at the end of a conversation with pictures | Yes, both ways between two looks, as time passes, with a plot pointed at | Yes, both ways between two looks, after scrolling, with a photo open and closed | Yes, both ways between two looks, with the stove leaning and the recipe up and down | Yes, both ways between two looks, with the tools out and a comment being written |
+| Text with no colour set has a contrast of at least 4.5:1 in both modes | Yes, at two widths, with the commands open and closed | Yes, at two widths, with fields in error and a list open | Yes, in both looks at two widths | Yes, in both looks at two widths, with the plots and the table | Yes, in both looks at two widths, with a photo open and closed | Yes, in both looks at two widths, with the recipe up and down | Yes, in both looks at two widths, with the tools out, a comment being written and each popup open |
+| Each property gives one answer for plain against bound, with and without a hover style | Not here: [the framework's tests](../../design/tests.md) | Not here | Not here | Not here | Not here | Not here | Not here |
+| Every pointer control gives the right value under a scale and a turn | Not here: the framework's tests | Not here | Not here | Not here | Not here | Yes: its four knobs, at five widths and leans, in both directions | Not here |
+| A sweep across every breakpoint keeps focus, selection and scroll, with invariants checked each frame | Yes, from 1,600 px to 320 px and back, 8 px a frame | Yes, from 1,400 px, with what is wrong kept too | Yes, from 1,400 px to 380 and back, 12 px a frame, reading far from the end with part of a draft selected | Yes, from 1,400 px to 340, with what is read of a plot kept | Yes, from 1,400 px to 332 and back, with the first card in view kept | It has one breakpoint, and words that grow: from 1,200 px to 320, at three sizes, nothing is cut | Yes, from 1,240 px to 340 and back, with the words selected kept and every comment level with its own |
+| Every control has a name that stays right after recycling | Yes | Yes. It recycles nothing, but its crew are renumbered as one leaves | Yes. Rows used again say their own message, and keep its mark | Yes. It recycles nothing | Yes. Cards used again say their own ware, and show its photo or none | Yes. It recycles nothing | Yes. It recycles nothing |
+| The same app mirrors in a right-to-left part, by the rule chosen | Yes, box for box | Yes, box for box | Yes, box for box | Yes, box for box, with the plots and the table | Yes, box for box, with a photo open too | Yes, box for box, with the recipe up too | Yes, box for box. Marks stay with their words, which are English either way |
+| With reduced motion on, nothing moves, the framework's own motion included | Yes | Yes | Yes | The plots move once a minute, not ten times a second | Yes | Yes | Yes |
+| A slider in a scrolling view moves alone under a finger | Not here: the framework's tests | Not here | Not here | Not here | Not here | Yes: a finger from anywhere on the page, every knob included | Not here |
+| Steady interaction allocates 0 B, breakpoint crossings and dragged tracks included | Yes. Picking a ship builds its form anew, for about 21 KB | Yes: pointing, scrolling, resizing, switching looks and going from field to field | Yes: scrolling, the notice that someone writes, the width where the channels leave, and switching looks | Yes: time passing and a plot read with the pointer. An announcement makes its words | Yes: scrolling through photos that are kept, the arrows, the width where the filters leave, switching looks and going from photo to photo. Fetching a photo allocates | Yes: knobs, the strip, rows, the page and the drawer under a finger, the stove leaning, words growing, switching looks and the breakpoint | Yes: typing, composing, the arrows, selecting, scrolling with the tools out, bold, switching looks and the width where the outline leaves |
 
 Harbor passed none of these in full when the audit ended. It came close on the first (no internals, but by project reference, where [the consumer check](../../../eng/consumer) uses packages) and the seventh (it held when restyling, not when swapping).

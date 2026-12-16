@@ -173,6 +173,22 @@ Galley is a ship's cook's tablet, made to be worked by a finger, from public API
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/GalleyTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-galley-found).
 
+## Logbook
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Logbook
+```
+
+Logbook is a document editor, from public API alone: ten days at sea in one long text.
+
+- Select some words and the tools come up beside them: bold, italic, underline, strikethrough, a heading, or a comment. Alt+F10 goes to them from the text, and Escape puts them away.
+- The comments stand level with their words, and stay with them as you type. Press one's quote to go to its words, or "Resolve" when it is dealt with.
+- The outline says which heading you are under, and goes to the one you press.
+- In a window under 1,120 px the outline is in a popup, and under 800 px the comments are too.
+- The button at the end of the header switches between its two looks, Fair copy and Night watch.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/LogbookTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-logbook-found).
+
 ## Checks and benchmarks
 
 ```bash
