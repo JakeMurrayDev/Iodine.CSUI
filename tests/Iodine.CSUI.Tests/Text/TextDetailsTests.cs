@@ -252,4 +252,135 @@ public class TextDetailsTests
             return width;
         }
     }
+    static float WidthOf(TextSystem system, string text, FontFeatures features, float spacing = 0) =>
+        system.Shaper.Shape(text, TextFont.Default with { Features = features }, 20, spacing: spacing).Width;
+
+    static ushort[] Ids(TextSystem system, string text, FontFeatures features, FontFamily family = default)
+    {
+        system.Shaper.Shape(text, new TextFont(family, Features: features), 20);
+        return [.. system.Shaper.Glyphs.AsSpan(0, system.Shaper.GlyphCount).ToArray().Select(static g => g.Id)];
+    }
+
+    [Fact]
+    public void Tabular_figures_are_all_equally_wide_and_the_word_cache_keeps_them_apart_from_others() => Shaping(system =>
+    {
+        for (int round = 0; round < 2; round++)
+        {
+            float own = WidthOf(system, "11:11", FontFeatures.None), tabular = WidthOf(system, "11:11", FontFeatures.TabularFigures);
+            WidthOf(system, "08:48", FontFeatures.TabularFigures).Should().BeApproximately(tabular, 0.001f);
+            for (char figure = '0'; figure <= '9'; figure++)
+            {
+                WidthOf(system, new string(figure, 4), FontFeatures.TabularFigures).Should().BeApproximately(WidthOf(system, "0000", FontFeatures.TabularFigures), 0.001f);
+            }
+
+            if (OperatingSystem.IsMacOS())
+            {
+                tabular.Should().BeGreaterThan(own + 4, "the system font's 1 is narrow unless it is asked not to be");
+                WidthOf(system, "11:11", FontFeatures.TabularFigures, spacing: 1).Should().BeApproximately(tabular + 5, 0.001f, "spacing keeps the features");
+            }
+        }
+    });
+
+    [Fact]
+    public void Features_choose_other_shapes_and_one_a_font_lacks_changes_nothing() => Shaping(system =>
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            var plain = Ids(system, "0abc", FontFeatures.None);
+            var small = Ids(system, "0abc", FontFeatures.SmallCapitals);
+            small[0].Should().Be(plain[0]);
+            small.Zip(plain).Skip(1).Should().OnlyContain(static g => g.First != g.Second);
+            Ids(system, "0abc", FontFeatures.SlashedZero).Should().Equal(plain, "San Francisco has no such zero");
+        }
+
+        Ids(system, "שלום", FontFeatures.SmallCapitals).Should().Equal(Ids(system, "שלום", FontFeatures.None));
+    });
+
+    [Theory]
+    [InlineData("Seravek", FontFeatures.TabularFigures, "11", true)]
+    [InlineData("STIX Two Text", FontFeatures.ProportionalFigures, "11", true)]
+    [InlineData("Hoefler Text", FontFeatures.LiningFigures, "34", true)]
+    [InlineData("Seravek", FontFeatures.OldStyleFigures, "34", true)]
+    [InlineData("Hiragino Sans", FontFeatures.SlashedZero, "0", true)]
+    [InlineData("Hiragino Sans", FontFeatures.SlashedZero, "1", false)]
+    [InlineData("Seravek", FontFeatures.SmallCapitals, "ab", true)]
+    [InlineData("Seravek", FontFeatures.NoLigatures, "fi", true)]
+    [InlineData("Seravek", FontFeatures.OldStyleFigures | FontFeatures.SmallCapitals, "3", true)]
+    [InlineData("Seravek", FontFeatures.OldStyleFigures | FontFeatures.SmallCapitals, "a", true)]
+    public void A_font_that_has_a_feature_draws_other_glyphs_for_it(string family, FontFeatures features, string text, bool others)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Only macOS is sure to come with fonts that have these");
+        }
+
+        Shaping(system => Ids(system, text, features, FontFamily.Named(family)).SequenceEqual(Ids(system, text, FontFeatures.None, FontFamily.Named(family))).Should().Be(!others));
+    }
+
+    [Fact]
+    public void Features_are_inherited_replaced_taken_away_and_changed_by_a_state()
+    {
+        Node plain = default, columns = default, own = default, back = default, part = default, area = default, state = default, bound = default;
+        var on = new Signal<bool>[1];
+        Show(() =>
+        {
+            on[0] = Signal(false);
+            return Div().FlexCol().ItemsStart().TextSize(20).Children(
+                plain = Text("1111"),
+                Div().TabularNums().FlexCol().ItemsStart().Children(
+                    columns = Text("1111"),
+                    own = Text("1111").FontFeatures(FontFeatures.SlashedZero),
+                    back = Text("1111").FontFeatures(FontFeatures.None),
+                    part = Text("", Text("1111"), Text("1111").FontFeatures(FontFeatures.None)),
+                    area = RichTextArea("1111", rows: 2).W(200)),
+                state = Text("1111").Hover(static s => s.TabularNums()),
+                bound = Text("1111").Bind(() => on[0].Value ? FontFeatures.TabularFigures : FontFeatures.None, static (n, features) => n.FontFeatures(features)));
+        }, w =>
+        {
+            w.Draw();
+            float narrow = plain.Layout.Width, wide = columns.Layout.Width;
+            if (OperatingSystem.IsMacOS())
+            {
+                wide.Should().BeGreaterThan(narrow + 4);
+            }
+
+            own.Layout.Width.Should().Be(narrow);
+            back.Layout.Width.Should().Be(narrow);
+            part.Layout.Width.Should().BeApproximately(narrow + wide, 0.01f);
+            area.Store.ShapedGlyphs(area.Store.NodeOf(area.Store.EditorRef(area.Id).Line), out float typed, out _);
+            typed.Should().BeApproximately(wide, 0.01f);
+
+            (state.Layout.Width, bound.Layout.Width).Should().Be((narrow, narrow));
+            w.Hover(state);
+            on[0].Value = true;
+            w.Draw();
+            (state.Layout.Width, bound.Layout.Width).Should().Be((wide, wide));
+        });
+    }
+
+    [Fact]
+    public void A_style_keeps_wrapping_overflow_and_features_apart()
+    {
+        TextWrap?[] wraps = [null, .. Enum.GetValues<TextWrap>()];
+        TextOverflow?[] overflows = [null, .. Enum.GetValues<TextOverflow>()];
+        FontFeatures?[] features = [null, FontFeatures.None, FontFeatures.NoLigatures, (FontFeatures)127];
+        foreach (var wrap in wraps)
+        {
+            foreach (var overflow in overflows)
+            {
+                foreach (var feature in features)
+                {
+                    var style = new Style { TextOverflow = overflow, FontFeatures = feature, TextWrap = wrap };
+                    (style.TextWrap, style.TextOverflow, style.FontFeatures).Should().Be((wrap, overflow, feature));
+                    style.SetsText.Should().Be(wrap is not null || overflow is not null || feature is not null);
+                    var text = TextStyle.Default.Refine(style);
+                    (text.Wrap, text.Overflow, text.Features).Should().Be((wrap ?? TextWrap.Wrap, overflow ?? TextOverflow.Clip, feature ?? FontFeatures.None));
+                    style.TextOverflow = null;
+                    style.TextWrap.Should().Be(wrap);
+                }
+            }
+        }
+
+        new Style { FontFeatures = (FontFeatures)255 }.FontFeatures.Should().Be((FontFeatures)127, "a flag that means nothing is dropped");
+    }
 }

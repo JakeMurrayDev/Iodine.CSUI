@@ -1090,6 +1090,24 @@ public static class StyledExtensions
     /// <returns>The same element, for chaining.</returns>
     public static T Tracking<T>(this T e, float letterSpacing) where T : IStyled { e.StyleRef.LetterSpacing = letterSpacing; return e; }
 
+    /// <summary>Sets which of the font's alternative shapes text in the element is drawn in.</summary>
+    /// <remarks>Text further down inherits them, unless something nearer sets its own, which replaces them all.</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="features">The features, or <see cref="Iodine.CSUI.FontFeatures.None"/> for the font's own choice.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T FontFeatures<T>(this T e, FontFeatures features) where T : IStyled { e.StyleRef.FontFeatures = features; return e; }
+
+    /// <summary>Draws the figures of text in the element all equally wide.</summary>
+    /// <remarks>
+    /// Numbers then line up in columns, and one that changes, such as a clock, keeps its place. It is the same as
+    /// <see cref="FontFeatures{T}"/> with <see cref="Iodine.CSUI.FontFeatures.TabularFigures"/>, so it replaces other features.
+    /// </remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T TabularNums<T>(this T e) where T : IStyled { e.StyleRef.FontFeatures = Iodine.CSUI.FontFeatures.TabularFigures; return e; }
+
     /// <summary>Sets the line height of text in the element, as a multiple of the font size.</summary>
     /// <remarks>It is 1.3 unless set.</remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>

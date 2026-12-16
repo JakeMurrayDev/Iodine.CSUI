@@ -102,11 +102,10 @@ public static class LayoutProbes
                 $"{s_b.Layout.Height:0} px tall as one text, {s_a.Layout.Height:0} px with a link over {(s_view.Layout.Height > 25 ? "two lines" : "one line")}; spacing adds {spaced:0.0} px to seven letters");
         }));
 
-        Runner.Add("type.features", Outcome.Fails, "Static text can be given OpenType features, such as figures of one width", () =>
-        {
-            var have = typeof(StyledExtensions).GetMethods().Select(static m => m.Name).Concat(typeof(Style).GetProperties().Select(static f => f.Name)).Distinct().Where(static m => m.Contains("Feature") || m.Contains("Figures") || m.Contains("Tabular")).ToList();
-            return new(have.Count > 0, have.Count == 0 ? "nothing on Style or the fluent methods" : string.Join(", ", have));
-        });
+        Runner.Add("type.features", Outcome.Holds, "Static text can be given OpenType features, such as figures of one width", () => Kit.Bare(() => Div().FlexCol().ItemsStart().TextSize(40).Children(
+            s_a = Text("11:11"), s_b = Text("08:48"), s_c = Text("11:11").TabularNums(), s_d = Text("08:48").TabularNums()), static w =>
+            new(s_c.Layout.Width == s_d.Layout.Width,
+                $"11:11 and 08:48 are {s_a.Layout.Width:0.0} and {s_b.Layout.Width:0.0} px wide, and both {s_c.Layout.Width:0.0} px with figures of one width")));
     }
 
     /// <summary>Where the last dark row of pixels in a node's box ends, in the window.</summary>

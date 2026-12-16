@@ -80,7 +80,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | SVG and paths | Partial | `Svg`, `Canvas` | `DrawingTests` | A subset (limits). `currentColor` tints | Medium | drawing | – |
 | Fonts from files or bytes, fallback, weights | Complete | `Fonts.Register` | `FontRegistryTests`, `TextTests` | Windows and Linux discovery untried (limits) | Medium | text | – |
 | Letter spacing, underline, mixed runs and links in static text | Complete | `Tracking`, `Underline`, `Text("…", Text("…"))` | `type.details`, `TextPartsTests` | Built since the audit. Only text goes inside text | High | text | – |
-| OpenType features | Missing | | `type.features` | No tabular figures or small capitals | High | text | P3 |
+| OpenType features | Partial | `TabularNums`, `FontFeatures` | `type.features`, `TextDetailsTests` | Built since the audit: figures, slashed zero, small capitals and ligatures. No stylistic sets or fractions | High | text | – |
 | Wrapping, truncation, line clamp, selection | Complete | `Truncate`, `LineClamp` | `TextTests` | | Medium | text | – |
 | Bidirectional text, mixed scripts | Complete | | `UnicodeConformanceTests`, `TextTests` | A long right-to-left word overflows (limits) | Medium | text | – |
 | Enlarged system text | Composable | `TextSize(() => 14 * Preferences.TextScale)` | `motion.reduced` | The signal is there since the audit; macOS has no such setting for every app, and Windows and Linux aren't read yet | High | platform | P3 |

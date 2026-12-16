@@ -85,6 +85,39 @@ public enum FontWeight : ushort
     Black = 900,
 }
 
+/// <summary>Specifies which of a font's alternative shapes text is drawn in.</summary>
+/// <remarks>
+/// These are features of OpenType fonts. A font that lacks one draws the text as it would without it, so ask only for what
+/// the text still reads well without.
+/// </remarks>
+[Flags]
+public enum FontFeatures : byte
+{
+    /// <summary>Specifies the shapes a font uses unless it is asked for others.</summary>
+    None = 0,
+
+    /// <summary>Specifies figures that are all equally wide, so that numbers line up in columns and one that changes does not move.</summary>
+    TabularFigures = 1,
+
+    /// <summary>Specifies figures that are each as wide as their shape, for a font whose figures are all equally wide otherwise.</summary>
+    ProportionalFigures = 2,
+
+    /// <summary>Specifies figures as tall as capital letters, for a font whose figures rise and fall otherwise.</summary>
+    LiningFigures = 4,
+
+    /// <summary>Specifies figures that rise and fall as small letters do, to sit quietly in a sentence.</summary>
+    OldStyleFigures = 8,
+
+    /// <summary>Specifies a zero with a stroke or a dot in it, to tell it from the letter O.</summary>
+    SlashedZero = 16,
+
+    /// <summary>Specifies small letters drawn as small capitals.</summary>
+    SmallCapitals = 32,
+
+    /// <summary>Specifies letters that stay apart where the font would join them into one shape, as it may "fi".</summary>
+    NoLigatures = 64,
+}
+
 /// <summary>Specifies how lines sit in their box.</summary>
 /// <remarks>A line too wide for its box starts at the paragraph's start edge and overflows its end, whatever the alignment.</remarks>
 public enum TextAlign : byte

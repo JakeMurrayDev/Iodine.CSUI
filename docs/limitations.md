@@ -4,7 +4,7 @@ This is a prototype.
 - **Text:**
   - **Colour fonts.** COLR version 1 clips are coverage masks multiplied together, so where two clip edges fall on the same pixel the edge comes out lighter than exact: on the test font at 37 px, one pixel per edge by up to 28 levels of 255. (Chrome is lighter still there.) Painted glyphs larger than 2,048 px are cut to that size.
   - **Font files.** A registered font file is tried in fallback before the system's fonts, but a family named in a style must be one of its faces' names: a registered face isn't matched by its PostScript name or a family's localized names.
-  - **Fonts.** Font tracking tables (`trak`) are not applied. OpenType features, such as figures of one width (`tnum`) or small capitals, can't be chosen.
+  - **Fonts.** Font tracking tables (`trak`) are not applied. Seven font features can be chosen (see `FontFeatures`); the others, such as stylistic sets and fractions, can't.
   - **Letter spacing** leaves words of joined scripts, such as Arabic, as they are, with the spaces between them: a gap inside one would break it. Nothing stretches their strokes instead.
   - **Text made of text.** Only text goes inside text: an icon or an image in a sentence needs a row, which doesn't wrap with the words. A change to how one part looks repaints the window, where that of a whole text is recoloured in place. A part is outlined and filled line by line with all its corners, rather than as one shape cut at the line's end.
   - **Windows and Linux** font lookup and fallback are written but untried.

@@ -725,18 +725,18 @@ internal sealed partial class UiStore
     TextStyle WalkTextStyle(int id)
     {
         Rgba? color = null; float? size = null; FontFamily? family = null; FontWeight? weight = null; bool? italic = null;
-        float? lineHeight = null, spacing = null; bool? underline = null, strikethrough = null; TextAlign? align = null; TextWrap? wrap = null; int? maxLines = null; TextOverflow? overflow = null;
+        float? lineHeight = null, spacing = null; bool? underline = null, strikethrough = null; TextAlign? align = null; TextWrap? wrap = null; int? maxLines = null; TextOverflow? overflow = null; FontFeatures? features = null;
         for (int n = id; n != 0; n = Tree.Parent(n))
         {
             ref readonly var st = ref Tree.StyleOf(n);
             color ??= st.TextColor; size ??= st.FontSize; family ??= st.FontFamily; weight ??= st.FontWeight; italic ??= st.Italic;
             lineHeight ??= st.LineHeight; align ??= st.TextAlign; wrap ??= st.TextWrap; maxLines ??= st.MaxLines; overflow ??= st.TextOverflow;
-            spacing ??= st.LetterSpacing; underline ??= st.Underline; strikethrough ??= st.Strikethrough;
+            spacing ??= st.LetterSpacing; underline ??= st.Underline; strikethrough ??= st.Strikethrough; features ??= st.FontFeatures;
         }
         var d = TextStyle.Default;
         return new TextStyle(color ?? d.Color, size ?? d.FontSize, family ?? d.Family, weight ?? d.Weight, italic ?? d.Italic,
             lineHeight ?? d.LineHeight, align ?? d.Align, wrap ?? d.Wrap, maxLines ?? d.MaxLines, overflow ?? d.Overflow,
-            spacing ?? d.LetterSpacing, underline ?? d.Underline, strikethrough ?? d.Strikethrough);
+            spacing ?? d.LetterSpacing, underline ?? d.Underline, strikethrough ?? d.Strikethrough, features ?? d.Features);
     }
 
     /// <summary>

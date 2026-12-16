@@ -718,6 +718,11 @@ public sealed partial class SignalWindow
             yield return $"letter spacing {Num(spacing, 3)}";
         }
 
+        if (st.FontFeatures is { } features)
+        {
+            yield return $"font features {features.ToString().ToLowerInvariant()}";
+        }
+
         if (st.Underline is { } under)
         {
             yield return under ? "underline" : "no underline";

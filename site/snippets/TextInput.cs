@@ -44,6 +44,16 @@ static class Texts
         #endregion
     }
 
+    static Node Features(Signal<string> clock)
+    {
+        #region text-features
+        return Div().Children(
+            Text(clock).TabularNums(),      // nothing moves as the time changes
+            Text("Harbour office").FontFeatures(FontFeatures.SmallCapitals),
+            Text("BERTH 0O7").FontFeatures(FontFeatures.SlashedZero | FontFeatures.TabularFigures));
+        #endregion
+    }
+
     static Node Parts(Signal<int> boats, Action openTerms)
     {
         #region text-parts

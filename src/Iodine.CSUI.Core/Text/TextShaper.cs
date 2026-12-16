@@ -2,12 +2,13 @@ using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI.Typography;
 
-/// <summary>Represents the font text asks for: a family, a weight and whether it is italic.</summary>
+/// <summary>Represents the font text asks for: a family, a weight, whether it is italic, and which of its shapes to use.</summary>
 /// <remarks>The size is given separately, to <see cref="TextShaper.Shape(ReadOnlySpan{char}, in TextFont, float, TextDirection, float)"/> or in a <see cref="FontRun"/>.</remarks>
 /// <param name="Family">The font family.</param>
 /// <param name="Weight">The weight.</param>
 /// <param name="Italic"><see langword="true"/> for an italic face; otherwise, <see langword="false"/>.</param>
-public readonly record struct TextFont(FontFamily Family, FontWeight Weight = FontWeight.Normal, bool Italic = false)
+/// <param name="Features">Which of the font's alternative shapes to draw in.</param>
+public readonly record struct TextFont(FontFamily Family, FontWeight Weight = FontWeight.Normal, bool Italic = false, FontFeatures Features = FontFeatures.None)
 {
     /// <summary>Gets the system UI font at normal weight, upright.</summary>
     /// <value>The <see cref="FontFamily.SystemUI"/> family at <see cref="FontWeight.Normal"/>, not italic.</value>
@@ -104,6 +105,7 @@ internal sealed unsafe class TextShaper : IDisposable
     FontFace? _lastFace;
     byte _lastSlot;
     float _spacing;
+    WordForm _features;
     static readonly byte s_latin = (byte)UnicodeData.Script(UnicodeData.Props('a'));
 
     /// <summary>Off in tests, to check <see cref="ShapePlain"/> against the general path.</summary>
@@ -154,6 +156,7 @@ internal sealed unsafe class TextShaper : IDisposable
     public ShapedParagraph Shape(ReadOnlySpan<char> text, in TextFont font, float size, TextDirection direction = TextDirection.Auto, float spacing = 0)
     {
         _spacing = spacing;
+        _features = FormOf(font.Features);
         int n = text.Length;
         FontFace primaryFace;
         byte primary;
@@ -289,6 +292,7 @@ internal sealed unsafe class TextShaper : IDisposable
             }
             bool joins = w == runStart && w > 0 && _breaks[w] == LineBreakKind.None && (level & 1) == 0 && _levels[w - 1] == level;
             _spacing = runs[run].Spacing;
+            _features = FormOf(runs[run].Font.Features);
             pen = AddWord(text, w, end, slot, script, level, runs[run].Size, pen, !joins);
             w = end;
         }
@@ -616,7 +620,7 @@ internal sealed unsafe class TextShaper : IDisposable
 
         var instance = _fonts.Slots[slot];
         var word = text[start..end];
-        var form = (level & 1) != 0 ? WordForm.RightToLeft : WordForm.None;
+        var form = _features | ((level & 1) != 0 ? WordForm.RightToLeft : WordForm.None);
         bool spaced = _spacing != 0 && !IsCursive(script);
         if (spaced)
         {
@@ -738,6 +742,17 @@ internal sealed unsafe class TextShaper : IDisposable
         return pen;
     }
 
+    /// <summary>The font features each form asks HarfBuzz for, and whether on or off.</summary>
+    static readonly (WordForm Form, uint Tag, uint Value)[] s_features =
+    [
+        (WordForm.NoLigatures, HB.Tag("liga"), 0), (WordForm.NoLigatures, HB.Tag("clig"), 0),
+        (WordForm.TabularFigures, HB.Tag("tnum"), 1), (WordForm.ProportionalFigures, HB.Tag("pnum"), 1),
+        (WordForm.LiningFigures, HB.Tag("lnum"), 1), (WordForm.OldStyleFigures, HB.Tag("onum"), 1),
+        (WordForm.SlashedZero, HB.Tag("zero"), 1), (WordForm.SmallCapitals, HB.Tag("smcp"), 1),
+    ];
+
+    static WordForm FormOf(FontFeatures features) => (WordForm)((int)features << 1);
+
     int ShapeWord(ReadOnlySpan<char> word, FontInstance instance, byte slot, byte script, WordForm form)
     {
         HB.BufferClearContents(_buffer);
@@ -749,15 +764,17 @@ internal sealed unsafe class TextShaper : IDisposable
         HB.BufferSetDirection(_buffer, (form & WordForm.RightToLeft) != 0 ? HB.DirectionRtl : HB.DirectionLtr);
         HB.BufferSetScript(_buffer, UnicodeData.ScriptTag(script));
         HB.BufferSetLanguage(_buffer, _language);
-        if ((form & WordForm.NoLigatures) != 0)
+        var asked = stackalloc HB.Feature[s_features.Length];
+        uint features = 0;
+        foreach (var (flag, tag, value) in s_features)
         {
-            var off = stackalloc HB.Feature[] { new(HB.Tag("liga"), 0), new(HB.Tag("clig"), 0) };
-            HB.Shape(instance.Font, _buffer, off, 2);
+            if ((form & flag) != 0)
+            {
+                asked[features++] = new(tag, value);
+            }
         }
-        else
-        {
-            HB.Shape(instance.Font, _buffer, null, 0);
-        }
+
+        HB.Shape(instance.Font, _buffer, asked, features);
 
         var infos = HB.BufferGetGlyphInfos(_buffer, out uint count);
         var positions = HB.BufferGetGlyphPositions(_buffer, out _);
@@ -773,12 +790,19 @@ internal sealed unsafe class TextShaper : IDisposable
 }
 
 /// <summary>What else a word is shaped by than its text, font and script.</summary>
+/// <remarks>All but the first are <see cref="FontFeatures"/>, one bit up.</remarks>
 [Flags]
 internal enum WordForm : byte
 {
     None = 0,
     RightToLeft = 1,
-    NoLigatures = 2,
+    TabularFigures = (int)FontFeatures.TabularFigures << 1,
+    ProportionalFigures = (int)FontFeatures.ProportionalFigures << 1,
+    LiningFigures = (int)FontFeatures.LiningFigures << 1,
+    OldStyleFigures = (int)FontFeatures.OldStyleFigures << 1,
+    SlashedZero = (int)FontFeatures.SlashedZero << 1,
+    SmallCapitals = (int)FontFeatures.SmallCapitals << 1,
+    NoLigatures = (int)FontFeatures.NoLigatures << 1,
 }
 
 /// <summary>
