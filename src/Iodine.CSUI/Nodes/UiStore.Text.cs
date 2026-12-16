@@ -13,7 +13,7 @@ internal sealed partial class UiStore
             ThrowNotText();
         }
 
-        ref readonly var run = ref Runs[Tree.Payload(id)];
+        ref readonly var run = ref Fresh(id);
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
         if (id != node && EditorRef(node) is { Composing: true } ed)
         {
@@ -27,6 +27,11 @@ internal sealed partial class UiStore
     {
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.Editor) != 0) { SetFieldText(id, value); return; }
+        if (InlineOf(id) != null)
+        {
+            ThrowMadeOfParts();
+        }
+
         SetTextOf(id, value);
     }
 
@@ -47,16 +52,29 @@ internal sealed partial class UiStore
             return;
         }
 
+        StoreText(id, ref run, value);
+        Tree.MarkDirty(id);
+        PartChanged(id);
+    }
+
+    /// <summary>
+    /// Give a run other characters, noting which changed. Of those that are the same, no more than
+    /// <paramref name="keepStart"/> at the start and <paramref name="keepEnd"/> at the end count as unchanged.
+    /// </summary>
+    void StoreText(int id, ref TextRun run, ReadOnlySpan<char> value, int keepStart = int.MaxValue, int keepEnd = int.MaxValue)
+    {
+        var old = Arena.Chars.AsSpan(run.Offset, run.Length);
         bool editorLine = IsEditorLine(id);
         if (run.GlyphCount >= 0 || editorLine)
         {
             int prefix = old.CommonPrefixLength(value);
-            int room = Math.Min(old.Length, value.Length) - prefix, suffix = 0;
+            int room = Math.Min(Math.Min(old.Length, value.Length) - prefix, keepEnd), suffix = 0;
             while (suffix < room && old[^(suffix + 1)] == value[^(suffix + 1)])
             {
                 suffix++;
             }
 
+            prefix = Math.Min(prefix, keepStart);
             if (run.GlyphCount >= 0)
             {
                 NoteEdit(ref run, prefix, old.Length - suffix, value.Length - suffix);
@@ -80,8 +98,6 @@ internal sealed partial class UiStore
         {
             ClampSelection(id, value.Length);
         }
-
-        Tree.MarkDirty(id);
     }
 
     static void ThrowNotText() => throw new InvalidOperationException("Iodine: Not a text node.");
@@ -109,19 +125,29 @@ internal sealed partial class UiStore
     ref TextRun Shaped(int id, int r)
     {
         ref var run = ref Runs[r];
-        if (run.GlyphCount >= 0 && !run.Edited)
+        var rich = run.Rich != 0 ? _richTexts[run.Rich - 1] : null;
+        var inline = rich as InlineText;
+        if (inline is { Stale: true })
+        {
+            Gather(id, ref run, inline);
+        }
+
+        if (run.GlyphCount >= 0 && !run.Edited && inline is not { Restyled: true })
         {
             return ref run;
         }
 
         var ts = ResolveTextStyle(id);
         var text = Text!;
-        var rich = run.Rich != 0 ? _richTexts[run.Rich - 1] : null;
         bool restyled = rich != null && rich.Resolve(ts, text);
         bool secret = IsPrivateLine(id);
-        if (run.Edited && run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled && !secret)
+        if (run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled && !secret)
         {
-            Reshape(ref run, ts);
+            if (run.Edited)
+            {
+                Reshape(ref run, ts);
+            }
+
             return ref run;
         }
         run.Edited = false;
@@ -551,7 +577,12 @@ internal sealed partial class UiStore
         {
             var rich = _richTexts[run.Rich - 1]!;
             rich.Resolve(ts, text);
-            var rp = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont, ts.Align, boxWidth);
+            var rp = PaintOf(in run, ts, boxWidth);
+            if (rich is RichText)
+            {
+                rp = rp with { Ellipsis = false };
+            }
+
             text.PaintRichLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, rich.Starts.AsSpan(0, rich.Count),
                 rich.Formats.AsSpan(0, rich.Count), rich.Paints(ts), rp, content, mask, scale);
             run.SpriteFirst = first;
@@ -559,8 +590,7 @@ internal sealed partial class UiStore
             run.OneColor = false;
             return;
         }
-        var p = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont,
-            ts.Align, boxWidth, ts.Overflow == TextOverflow.Ellipsis, run.Truncated, ts.Underline, ts.Strikethrough);
+        var p = PaintOf(in run, ts, boxWidth);
         text.PaintLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, p, content, ts.Color, mask, scale);
         run.SpriteFirst = first;
         run.SpriteCount = scene.SpriteCount - first;
@@ -763,7 +793,15 @@ internal sealed partial class UiStore
 
         ref readonly var st = ref tree.StyleOf(node);
         ref var run = ref Shaped(node, payload);
-        Wrap(ref run, width - st.Padding.Horizontal - st.BorderWidths.Horizontal);
+        if (run.Rich != 0 && _richTexts[run.Rich - 1] is InlineText inline)
+        {
+            PlaceParts(node, ref run, inline, width, ResolveTextStyle(node));
+        }
+        else
+        {
+            Wrap(ref run, width - st.Padding.Horizontal - st.BorderWidths.Horizontal);
+        }
+
         float fs = run.Rich != 0 ? MathF.Max(run.FontSize, _richTexts[run.Rich - 1]!.MaxSize) : run.FontSize;
         float w = MathF.Max(run.Width, run.Widest);
         float left = st.Padding.Left + st.BorderWidths.Left - fs, top = st.Padding.Top + st.BorderWidths.Top - fs;

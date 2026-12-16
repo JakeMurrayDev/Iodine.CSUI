@@ -244,7 +244,7 @@ internal sealed partial class UiStore : ILeafMeasure
 
         if (run.Rich != 0)
         {
-            _richTexts[run.Rich - 1] = null;
+            FreeRich(run.Rich);
         }
 
         Arena.Free(run.Offset, run.Class);

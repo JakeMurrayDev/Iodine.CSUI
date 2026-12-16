@@ -320,51 +320,10 @@ public sealed partial class SignalWindow
         bool hovered = false;
         if (!_noHits && _store.IsInteractive(id, in st))
         {
-            var hit = new Hitbox { Id = id, Gen = tree.Generation(id), Mask = mask.Scale(1f / scale) };
-            if (_scene.InLiveLayer)
-            {
-                Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
-                hit.Transformed = true;
-                hit.Bounds = b;
-                hit.Layer = _scene.CurrentLayer;
-                hit.Clip = _scene.CurrentClip;
-            }
-            else if (_scene.IsTransformed)
-            {
-                Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
-                hit.Transformed = true;
-                hit.Bounds = b;
-            }
-            else
-            {
-                hit.Bounds = b.Intersect(hit.Mask);
-            }
+            hovered = AddHitbox(id, in b, in mask, scale);
+        }
 
-            if (!hit.Bounds.IsEmpty && !hit.Mask.IsEmpty)
-            {
-                if (_hitCount == _hits.Length)
-                {
-                    Array.Resize(ref _hits, _hits.Length * 2);
-                }
-
-                _hits[_hitCount++] = hit;
-                hovered = Hit(hit, _mouse, scale);
-            }
-        }
-        if ((ui.Flags & UiFlags.StateStyled) != 0 && hovered != ((ui.Flags & UiFlags.Hovered) != 0))
-        {
-            _store.SetState(id, NodeStates.Hover, hovered);
-            _windowHost?.RequestFrame();
-        }
-        if (hovered)
-        {
-            ui.Flags |= UiFlags.Hovered;
-            _paintHovered.Add((id, _store.Tree.Generation(id)));
-        }
-        else
-        {
-            ui.Flags &= ~UiFlags.Hovered;
-        }
+        NoteHovered(id, ref ui, hovered);
         bool own = (ui.Flags & UiFlags.OwnBackground) != 0;
         var background = _store.BackgroundOf(in ui, in st);
         ui.Quad = Painter.PaintBox(_scene, st, background, b, mask, scale, hovered,
@@ -372,7 +331,14 @@ public sealed partial class SignalWindow
             backdrop: (ui.Flags & UiFlags.Effects) != 0 ? _store.BackdropOf(id) : 0);
         if ((ui.Flags & UiFlags.Text) != 0)
         {
-            _store.PaintText(id, _host.Text, _scene, b.Origin, _store.WithOwnColor(in ui, ts.Refine(st)), mask, scale);
+            var shown = _store.WithOwnColor(in ui, ts.Refine(st));
+            if (tree.FirstChild(id) != 0)
+            {
+                PaintParts(id, b.Origin, in shown, mask, scale);
+                return;
+            }
+
+            _store.PaintText(id, _host.Text, _scene, b.Origin, shown, mask, scale);
             return;
         }
         if ((ui.Flags & UiFlags.Content) != 0)
@@ -456,6 +422,142 @@ public sealed partial class SignalWindow
         if (liveClip)
         {
             _cull = _cullStack.Pop();
+        }
+    }
+
+    /// <summary>Let the pointer find a node in <paramref name="b"/>, and say whether it is there now.</summary>
+    bool AddHitbox(int id, in Bounds b, in Bounds mask, float scale)
+    {
+        var hit = new Hitbox { Id = id, Gen = _store.Tree.Generation(id), Mask = mask.Scale(1f / scale) };
+        if (_scene.InLiveLayer)
+        {
+            Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
+            hit.Transformed = true;
+            hit.Bounds = b;
+            hit.Layer = _scene.CurrentLayer;
+            hit.Clip = _scene.CurrentClip;
+        }
+        else if (_scene.IsTransformed)
+        {
+            Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
+            hit.Transformed = true;
+            hit.Bounds = b;
+        }
+        else
+        {
+            hit.Bounds = b.Intersect(hit.Mask);
+        }
+
+        if (hit.Bounds.IsEmpty || hit.Mask.IsEmpty)
+        {
+            return false;
+        }
+
+        if (_hitCount == _hits.Length)
+        {
+            Array.Resize(ref _hits, _hits.Length * 2);
+        }
+
+        _hits[_hitCount++] = hit;
+        return Hit(hit, _mouse, scale);
+    }
+
+    void NoteHovered(int id, ref UiRecord ui, bool hovered)
+    {
+        if ((ui.Flags & UiFlags.StateStyled) != 0 && hovered != ((ui.Flags & UiFlags.Hovered) != 0))
+        {
+            _store.SetState(id, NodeStates.Hover, hovered);
+            _windowHost?.RequestFrame();
+        }
+        if (hovered)
+        {
+            ui.Flags |= UiFlags.Hovered;
+            _paintHovered.Add((id, _store.Tree.Generation(id)));
+        }
+        else
+        {
+            ui.Flags &= ~UiFlags.Hovered;
+        }
+    }
+
+    /// <summary>
+    /// Text made of other text: the parts' backgrounds, then all of the text, then the parts' outlines. A part takes the
+    /// pointer, and is filled and outlined, in each stretch of a line it covers.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintParts(int id, Point at, in TextStyle ts, Bounds mask, float scale)
+    {
+        var inline = _store.PlacedParts(id, in ts, out var content);
+        content += at;
+        bool outlines = false;
+        for (int i = 0; i < inline.PartCount; i++)
+        {
+            ref readonly var part = ref inline.Parts[i];
+            ref var ui = ref _store.Ui[part.Id];
+            ref readonly var st = ref _store.Tree.StyleOf(part.Id);
+            ui.PaintStamp = _stamp;
+            ui.Outline = 0;
+            ui.Quad = Painter.NoQuad;
+            bool hovered = false;
+            if (!_noHits && !part.NoHits && _store.IsInteractive(part.Id, in st))
+            {
+                for (int p = part.First; p >= 0; p = inline.Pieces[p].Next)
+                {
+                    hovered |= AddHitbox(part.Id, inline.Pieces[p].At.Offset(content), in mask, scale);
+                }
+            }
+
+            NoteHovered(part.Id, ref ui, hovered);
+            outlines |= UiStore.HasOutline(ui.Flags, in st);
+            var background = _store.BackgroundOf(in ui, in st);
+            if (part.First < 0 || st.Shadows.IsNone && !Painter.HasQuad(st, background, hovered))
+            {
+                continue;
+            }
+
+            PushFade(part.Opacity);
+            for (int p = part.First; p >= 0; p = inline.Pieces[p].Next)
+            {
+                Painter.PaintBox(_scene, st, background, inline.Pieces[p].At.Offset(content), mask, scale, hovered);
+            }
+
+            PopFade(part.Opacity);
+        }
+
+        _store.PaintText(id, _host.Text, _scene, at, ts, mask, scale);
+        for (int i = 0; outlines && i < inline.PartCount; i++)
+        {
+            ref readonly var part = ref inline.Parts[i];
+            ref readonly var st = ref _store.Tree.StyleOf(part.Id);
+            var flags = _store.Ui[part.Id].Flags;
+            if (!UiStore.HasOutline(flags, in st) || _store.OutlineOf(part.Id, flags, in st) is not { Color.IsTransparent: false } outline)
+            {
+                continue;
+            }
+
+            PushFade(part.Opacity);
+            for (int p = part.First; p >= 0; p = inline.Pieces[p].Next)
+            {
+                Painter.PaintOutline(_scene, outline, st.CornerRadii, inline.Pieces[p].At.Offset(content), mask, scale);
+            }
+
+            PopFade(part.Opacity);
+        }
+    }
+
+    void PushFade(float opacity)
+    {
+        if (opacity != 1)
+        {
+            _scene.PushLayer(Matrix3x2.Identity, opacity);
+        }
+    }
+
+    void PopFade(float opacity)
+    {
+        if (opacity != 1)
+        {
+            _scene.PopLayer();
         }
     }
 

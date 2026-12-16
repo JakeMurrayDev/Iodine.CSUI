@@ -16,13 +16,12 @@ internal abstract class MixedText
     public int Length;
     public bool BoxesStale = true;
 
-    TextFont[] _fonts = new TextFont[4];
-    float[] _sizes = new float[4], _spacings = new float[4], _lineHeights = new float[4];
-    float[] _above = new float[4], _below = new float[4];
-    float[] _ascents = new float[4], _descents = new float[4];
-    byte[] _slots = new byte[4];
+    /// <summary>What shaping and lines need to know of a format: how far it reaches up and down, as its letters do and as its line does.</summary>
+    record struct Metrics(TextFont Font, float Size, float Spacing, float LineHeight, float Above, float Below, float Ascent, float Descent, byte Slot);
+
+    Metrics[] _metrics = new Metrics[4];
     RunPaint[] _paints = new RunPaint[4];
-    FontRun[] _fontRuns = new FontRun[4];
+    FontRun[] _fontRuns = new FontRun[1];
     LineBox[] _boxes = new LineBox[4];
     int _boxCount;
 
@@ -57,23 +56,15 @@ internal abstract class MixedText
     public int FormatAt(int index) => Count == 0 ? 0 : Formats[RunAt(index)];
 
     /// <summary>How far format <paramref name="n"/>'s letters reach above the baseline, and below it, in logical px.</summary>
-    protected (float Ascent, float Descent) Reach(int n) => (_ascents[n], _descents[n]);
+    protected (float Ascent, float Descent) Reach(int n) => (_metrics[n].Ascent, _metrics[n].Descent);
 
     /// <summary>Format <paramref name="n"/> shapes and sits in a line as <paramref name="style"/> says.</summary>
     protected void Put(int n, TextSystem text, in TextStyle style)
     {
-        if (n >= _fonts.Length)
+        if (n >= _metrics.Length)
         {
-            int size = Math.Max(n + 1, _fonts.Length * 2);
-            Array.Resize(ref _fonts, size);
-            Array.Resize(ref _sizes, size);
-            Array.Resize(ref _spacings, size);
-            Array.Resize(ref _lineHeights, size);
-            Array.Resize(ref _above, size);
-            Array.Resize(ref _below, size);
-            Array.Resize(ref _ascents, size);
-            Array.Resize(ref _descents, size);
-            Array.Resize(ref _slots, size);
+            int size = Math.Max(n + 1, _metrics.Length * 2);
+            Array.Resize(ref _metrics, size);
             Array.Resize(ref _paints, size);
         }
 
@@ -83,15 +74,7 @@ internal abstract class MixedText
         float scale = font.Scale(style.FontSize);
         float above = text.Metrics(slot, style.FontSize, 0, box).Ascent;
         var d = text.DecorationMetrics(slot, style.FontSize);
-        _fonts[n] = style.Font;
-        _sizes[n] = style.FontSize;
-        _spacings[n] = style.SpacingPx;
-        _lineHeights[n] = box;
-        _above[n] = above;
-        _below[n] = box - above;
-        _ascents[n] = font.Ascender * scale;
-        _descents[n] = -font.Descender * scale;
-        _slots[n] = slot;
+        _metrics[n] = new Metrics(style.Font, style.FontSize, style.SpacingPx, box, above, box - above, font.Ascender * scale, -font.Descender * scale, slot);
         _paints[n] = new RunPaint(style.FontSize, default, false, false, d.UnderlineOffset, d.UnderlineThickness, d.StrikeOffset, d.StrikeThickness);
         MaxSize = MathF.Max(MaxSize, style.FontSize);
         BoxesStale = true;
@@ -109,14 +92,15 @@ internal abstract class MixedText
         int n = 0;
         if (Count == 0 || to <= from)
         {
-            int f = EmptyFormat(0);
-            _fontRuns[0] = new FontRun(to - from, _fonts[f], _sizes[f], _spacings[f]);
+            ref readonly var m = ref _metrics[EmptyFormat(0)];
+            _fontRuns[0] = new FontRun(to - from, m.Font, m.Size, m.Spacing);
             return _fontRuns.AsSpan(0, 1);
         }
         for (int k = RunAt(from); k < Count && Starts[k] < to; k++)
         {
-            int f = Formats[k], end = Math.Min(End(k), to) - from;
-            if (n > 0 && _fontRuns[n - 1].Font == _fonts[f] && _fontRuns[n - 1].Size == _sizes[f] && _fontRuns[n - 1].Spacing == _spacings[f])
+            ref readonly var m = ref _metrics[Formats[k]];
+            int end = Math.Min(End(k), to) - from;
+            if (n > 0 && _fontRuns[n - 1].Font == m.Font && _fontRuns[n - 1].Size == m.Size && _fontRuns[n - 1].Spacing == m.Spacing)
             {
                 _fontRuns[n - 1] = _fontRuns[n - 1] with { End = end };
                 continue;
@@ -126,7 +110,7 @@ internal abstract class MixedText
                 Array.Resize(ref _fontRuns, n * 2);
             }
 
-            _fontRuns[n++] = new FontRun(end, _fonts[f], _sizes[f], _spacings[f]);
+            _fontRuns[n++] = new FontRun(end, m.Font, m.Size, m.Spacing);
         }
         return _fontRuns.AsSpan(0, n);
     }
@@ -162,16 +146,16 @@ internal abstract class MixedText
             {
                 for (int k = RunAt(a); k < Count && Starts[k] < b; k++)
                 {
-                    int f = Formats[k];
-                    above = MathF.Max(above, _above[f]);
-                    below = MathF.Max(below, _below[f]);
+                    ref readonly var m = ref _metrics[Formats[k]];
+                    above = MathF.Max(above, m.Above);
+                    below = MathF.Max(below, m.Below);
                 }
             }
             else
             {
-                int f = EmptyFormat(a);
-                above = _above[f];
-                below = _below[f];
+                ref readonly var m = ref _metrics[EmptyFormat(a)];
+                above = m.Above;
+                below = m.Below;
             }
 
             Grow(glyphs[lines[i].GlyphStart..lines[i].GlyphEnd], ref above, ref below);
@@ -216,17 +200,17 @@ internal abstract class MixedText
             }
 
             (last, lastRun) = (g.Font, run);
-            int f = Formats[run];
-            if (g.Font == _slots[f] || !UiStore.Grows(text, g.Font))
+            ref readonly var m = ref _metrics[Formats[run]];
+            if (g.Font == m.Slot || !UiStore.Grows(text, g.Font))
             {
                 continue;
             }
 
-            float box = _lineHeights[f], up = UiStore.AboveIn(text, g.Font, _sizes[f], box);
-            if (MathF.Abs(up - UiStore.AboveIn(text, _slots[f], _sizes[f], box)) >= _sizes[f] * UiStore.MinGrowth)
+            float up = UiStore.AboveIn(text, g.Font, m.Size, m.LineHeight);
+            if (MathF.Abs(up - UiStore.AboveIn(text, m.Slot, m.Size, m.LineHeight)) >= m.Size * UiStore.MinGrowth)
             {
                 above = MathF.Max(above, up);
-                below = MathF.Max(below, box - up);
+                below = MathF.Max(below, m.LineHeight - up);
             }
         }
     }

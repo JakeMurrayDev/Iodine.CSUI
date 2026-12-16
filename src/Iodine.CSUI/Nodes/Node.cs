@@ -495,6 +495,9 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </remarks>
     public Point WindowPosition => ToWindow(Point.Zero);
 
+    /// <summary>The middle of the node in the window, where it is drawn: of its first line, for part of some text, as the middle of its box may be between its lines.</summary>
+    internal Point MiddleInWindow => Store.MiddleOf(this);
+
     /// <summary>Converts a position in the window to one in the node.</summary>
     /// <param name="window">The position, in logical pixels from the window's top-left corner.</param>
     /// <returns>

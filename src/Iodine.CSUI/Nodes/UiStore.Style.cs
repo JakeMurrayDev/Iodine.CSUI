@@ -26,6 +26,7 @@ internal sealed partial class UiStore
         }
 
         Tree.MarkDirty(id);
+        PartMayHaveChanged(id);
         return ref style;
     }
 
@@ -361,6 +362,7 @@ internal sealed partial class UiStore
         Tree.MutableStyle(id).Hidden = hidden;
         Tree.ReshareStyle(id);
         Tree.MarkDirty(id);
+        PartMayHaveChanged(id);
     }
 
     /// <summary>Flag the root above <paramref name="id"/> for repaint.</summary>

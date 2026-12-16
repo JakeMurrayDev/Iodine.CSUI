@@ -879,7 +879,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         {
             if ((flags & UiFlags.Text) != 0)
             {
-                name = Name(r.Name, store.TextChars(id));
+                name = store.ReadInParts(id, role) ? "" : Name(r.Name, store.TextChars(id));
             }
             else if (SignalWindow.NamedByContent(role))
             {
@@ -940,6 +940,26 @@ internal sealed class AccessRecords(UiStore store, Node root)
     bool IsPlainText(int id, Role role, AccessInfo? info) =>
         role == Role.Label && (store.Ui[id].Flags & UiFlags.Text) != 0 && info is null or { Live: LiveRegion.Off };
 
+    /// <summary>Whether text has a part that is more than words, such as a link, and so has to be a node of its own.</summary>
+    bool HasPartToReach(int id)
+    {
+        var tree = store.Tree;
+        for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+        {
+            if (tree.StyleOf(c).Hidden || store.AccessOf(c) is { Unheard: true })
+            {
+                continue;
+            }
+
+            if ((store.Ui[c].Flags & UiFlags.Focusable) != 0 || RoleOf(c, store.AccessOf(c)) is not (Role.Label or Role.Generic))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     Role Derive(int id, AccessInfo? info)
     {
         var flags = store.Ui[id].Flags;
@@ -951,7 +971,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         if ((flags & UiFlags.Text) != 0)
         {
-            return store.TextChars(id).IsWhiteSpace() ? Role.Generic : Role.Label;
+            return store.TextChars(id).IsWhiteSpace() ? Role.Generic : HasPartToReach(id) ? Role.Group : Role.Label;
         }
 
         if ((flags & UiFlags.Content) != 0)
@@ -1010,7 +1030,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 if (!everything)
                 {
                     var role = RoleOf(c, info);
-                    if (role == Role.Generic) { Gather(c); continue; }
+                    if (role == Role.Generic || store.ReadInParts(c, role)) { Gather(c); continue; }
                     if (SignalWindow.NamedByContent(role) || SignalWindow.Leaf(role) && !IsPlainText(c, role, info))
                     {
                         continue;

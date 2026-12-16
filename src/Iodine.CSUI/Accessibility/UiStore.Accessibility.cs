@@ -34,9 +34,12 @@ internal sealed partial class UiStore
     /// <summary>A text node's characters, without making a string.</summary>
     internal ReadOnlySpan<char> TextChars(int id)
     {
-        ref readonly var run = ref Runs[Tree.Payload(id)];
+        ref readonly var run = ref Fresh(id);
         return Arena.Chars.AsSpan(run.Offset, run.Length);
     }
+
+    /// <summary>Whether text with this role is read as the parts it is made of, each a node, rather than as one.</summary>
+    internal bool ReadInParts(int id, Role role) => role == Role.Group && InlineOf(id) != null;
 
     /// <summary>
     /// A text field's text, as <see cref="GetText"/> gives it, without making a string: an input method's text in

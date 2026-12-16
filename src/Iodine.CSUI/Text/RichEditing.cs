@@ -11,8 +11,6 @@ namespace Iodine.CSUI;
 /// </summary>
 internal sealed partial class UiStore
 {
-    RichText?[] _richTexts = new RichText?[4];
-
     string? _copiedText;
     FormatRun[] _copiedRuns = [];
     int _copiedRunCount;
@@ -23,15 +21,8 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(area.Id);
         var rich = new RichText(text.Length);
         ed.Rich = rich;
-        int slot = Array.IndexOf(_richTexts, null);
-        if (slot < 0)
-        {
-            slot = _richTexts.Length;
-            Array.Resize(ref _richTexts, slot * 2);
-        }
-        _richTexts[slot] = rich;
         ref var run = ref Runs[Tree.Payload(ed.Line)];
-        run.Rich = slot + 1;
+        run.Rich = KeepRich(rich);
         run.GlyphCount = -1;
         return area;
     }
@@ -39,7 +30,7 @@ internal sealed partial class UiStore
     RichText? RichOfLine(int line)
     {
         int r = Runs[Tree.Payload(line)].Rich;
-        return r != 0 ? _richTexts[r - 1] : null;
+        return r != 0 ? _richTexts[r - 1] as RichText : null;
     }
 
     ref EditorState RichEditor(Node editor, out RichText rich)

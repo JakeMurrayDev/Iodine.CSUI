@@ -67,6 +67,39 @@ public static partial class UI
         return node;
     }
 
+    /// <summary>
+    /// Creates text made of parts that run on one after the other and wrap together, each with its own style:
+    /// <c>Text("Agree to the ", Text("terms").Underline().Role(Role.Link).OnClick(Open), ".")</c>.
+    /// </summary>
+    /// <param name="parts">The parts, in order: strings, and text nodes.</param>
+    /// <returns>The new node.</returns>
+    /// <remarks>
+    /// <para>
+    /// A part is a text node like any other. It has the text style of the text around it and can set its own: its colour,
+    /// font, size, letter spacing and lines. It can have a background, corners, a border, an outline and opacity too, which
+    /// are drawn in each stretch of a line it covers, and it can be bound, take the pointer and focus, and have a role. Text
+    /// in which no part has a role is read out as one sentence.
+    /// </para>
+    /// <para>
+    /// What lays a box out does nothing on a part: its size, padding, margin, alignment, wrapping and line limit. Set those
+    /// on the text around it. More parts can be added to any text node with <see cref="Node.Child(Node)"/>, and
+    /// with <c>For</c> and <c>Show</c>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A part is not a text node, is selectable by itself, or is in a parent already.</exception>
+    public static Node Text(params ReadOnlySpan<TextPart> parts)
+    {
+        var store = UiStore.Current;
+        var node = store.NewText("");
+        store.MakeInline(node.Id);
+        foreach (var part in parts)
+        {
+            store.AddChild(node, part.ToNode(store));
+        }
+
+        return node;
+    }
+
     /// <inheritdoc cref="Reactive.Signal{T}(T, IEqualityComparer{T}, string, int)"/>
     public static Signal<T> Signal<T>(T initial, IEqualityComparer<T>? eq = null,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => new(initial, eq, file, line);

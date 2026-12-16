@@ -524,6 +524,7 @@ internal sealed partial class UiStore
         else
         {
             Tree.MarkDirty(id);
+            PartMayHaveChanged(id);
         }
 
         if (reshape)

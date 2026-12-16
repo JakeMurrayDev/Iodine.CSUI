@@ -713,6 +713,21 @@ public sealed partial class SignalWindow
             yield return $"font {(st.FontSize is { } size ? Num(size) + " px" : "inherited")} {st.FontWeight?.ToString().ToLowerInvariant()}";
         }
 
+        if (st.LetterSpacing is { } spacing)
+        {
+            yield return $"letter spacing {Num(spacing, 3)}";
+        }
+
+        if (st.Underline is { } under)
+        {
+            yield return under ? "underline" : "no underline";
+        }
+
+        if (st.Strikethrough is { } struck)
+        {
+            yield return struck ? "strikethrough" : "no strikethrough";
+        }
+
         if (st.Cursor != d.Cursor)
         {
             yield return $"cursor {st.Cursor.ToString().ToLowerInvariant()}";

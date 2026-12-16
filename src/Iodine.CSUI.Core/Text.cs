@@ -405,11 +405,8 @@ public sealed unsafe class TextSystem : IDisposable
 
             float baselineY = MathF.Round((top + (boxes.IsEmpty ? p.Ascent : boxes[i].Baseline)) * scaleFactor);
             float x = origin.X + (p.BoxWidth > 0 ? TextLayout.AlignOffset(line, p.BoxWidth, p.Align, p.BaseLevel) : 0);
-            bool last = i == lines.Length - 1;
-            float limit = p.Ellipsis && last && (p.Truncated || line.Width > p.BoxWidth) ? p.BoxWidth : float.PositiveInfinity;
-
             int count = TextLayout.VisualPieces(text, glyphs, line, p.BaseLevel, ref _pieces);
-            if (!float.IsPositiveInfinity(limit))
+            if (i == lines.Length - 1 && EndsInDots(p, line))
             {
                 float end = PaintEllipsized(scene, glyphs, line, p, origin.X, baselineY, sizePx, scaleFactor, color, contentMaskDevice, count);
                 Bars(scene, marks, origin.X, end, baselineY, contentMaskDevice, scaleFactor);
@@ -433,17 +430,24 @@ public sealed unsafe class TextSystem : IDisposable
         }
     }
 
+    /// <summary>Whether a paragraph's last line is cut to its box and ends in "…".</summary>
+    internal static bool EndsInDots(in ParagraphPaint p, in TextLine last) => p.Ellipsis && (p.Truncated || last.Width > p.BoxWidth);
+
+    /// <summary>How much of a line that ends in "…" is left for its text.</summary>
+    internal float RoomBeforeDots(in ParagraphPaint p) => p.BoxWidth - Ellipsis(p.PrimaryFont, p.FontSize).Advance;
+
     /// <summary>
     /// Where a line drawn from <paramref name="x"/> shows: without the spaces it broke at, which hang past its end.
     /// </summary>
-    static (float Left, float Right) Visible(in TextLine line, float x, byte baseLevel) =>
+    internal static (float Left, float Right) Visible(in TextLine line, float x, byte baseLevel) =>
         (baseLevel & 1) == 0 ? (x, x + line.Width) : (x + line.PenEnd - line.PenStart - line.Width, x + line.PenEnd - line.PenStart);
 
     /// <summary>
     /// Emit a paragraph whose runs differ in size, colour and decoration: lines at their own
     /// <paramref name="boxes"/>, and each glyph in the paint of the run holding its first character
     /// (<paramref name="runStarts"/> ascending, run k painting as <c>paints[runPaint[k]]</c>). Underlines and
-    /// strikethroughs go over the line's glyphs, one bar for each stretch of a run.
+    /// strikethroughs go over the line's glyphs, one bar for each stretch that paints alike. A last line cut short ends in
+    /// an ellipsis in the paragraph's own font and the first paint's colour.
     /// </summary>
     internal void PaintRichLines(Scene scene, ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<TextLine> lines,
         ReadOnlySpan<LineBox> boxes, ReadOnlySpan<int> runStarts, ReadOnlySpan<int> runPaint, ReadOnlySpan<RunPaint> paints,
@@ -468,12 +472,33 @@ public sealed unsafe class TextSystem : IDisposable
             int count = TextLayout.VisualPieces(text, glyphs, line, p.BaseLevel, ref _pieces);
             var (visibleLeft, visibleRight) = Visible(line, x, p.BaseLevel);
             _barCount = 0;
+            bool cut = i == lines.Length - 1 && EndsInDots(p, line);
+            float limit = float.PositiveInfinity, end = origin.X;
+            if (cut)
+            {
+                x = visibleLeft = origin.X;
+                limit = origin.X + RoomBeforeDots(p);
+                visibleRight = float.PositiveInfinity;
+            }
+
             for (int k = 0; k < count; k++)
             {
                 var piece = _pieces[k];
                 float pieceStart = glyphs[piece.Start].X;
                 for (int g = piece.Start; g < piece.End; g++)
                 {
+                    if (cut)
+                    {
+                        float right = x + glyphs[g].X - pieceStart + TextLayout.Advance(glyphs, g, p.ParagraphWidth);
+                        if (right > limit)
+                        {
+                            k = count;
+                            break;
+                        }
+
+                        end = right;
+                    }
+
                     int cluster = glyphs[g].Cluster;
                     if (!(cluster >= runStarts[run] && (run + 1 == runStarts.Length || cluster < runStarts[run + 1])))
                     {
@@ -486,11 +511,23 @@ public sealed unsafe class TextSystem : IDisposable
                     DrawGlyph(scene, glyphs[g], gx, baselineY, rp.Size * scaleFactor, scaleFactor, rp.Color, contentMaskDevice);
                     if (rp.Underline || rp.Strikethrough)
                     {
-                        AddBar(paint, gx, gx + TextLayout.Advance(glyphs, g, p.ParagraphWidth));
+                        AddBar(paints, paint, gx, gx + TextLayout.Advance(glyphs, g, p.ParagraphWidth));
                     }
                 }
                 x += (piece.End < glyphs.Length ? glyphs[piece.End].X : p.ParagraphWidth) - pieceStart;
             }
+
+            if (cut)
+            {
+                var (dots, dotsWidth) = Ellipsis(p.PrimaryFont, p.FontSize);
+                DrawGlyph(scene, new ShapedGlyph { Id = dots, Font = p.PrimaryFont }, end, baselineY, p.FontSize * scaleFactor, scaleFactor,
+                    paints[0].Color, contentMaskDevice);
+                if (paints[0].Underline || paints[0].Strikethrough)
+                {
+                    AddBar(paints, 0, end, end + dotsWidth);
+                }
+            }
+
             FlushRun(scene);
             for (int b = 0; b < _barCount; b++)
             {
@@ -505,12 +542,12 @@ public sealed unsafe class TextSystem : IDisposable
     int _barCount;
 
     /// <summary>Extend the last bar when the glyph continues it, else start one.</summary>
-    void AddBar(int paint, float left, float right)
+    void AddBar(ReadOnlySpan<RunPaint> paints, int paint, float left, float right)
     {
         if (_barCount > 0)
         {
             ref var last = ref _bars[_barCount - 1];
-            if (last.Paint == paint && MathF.Abs(last.Right - left) < 0.01f) { last.Right = right; return; }
+            if (MathF.Abs(last.Right - left) < 0.01f && (last.Paint == paint || paints[last.Paint] == paints[paint])) { last.Right = right; return; }
         }
         if (_barCount == _bars.Length)
         {

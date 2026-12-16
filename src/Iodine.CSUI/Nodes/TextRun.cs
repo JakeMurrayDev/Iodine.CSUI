@@ -30,6 +30,8 @@ internal struct TextRun
     public bool OneColor;
     /// <summary>Whether some of its glyphs come from a fallback font that stands taller above or below the baseline than its own, so a line holding them grows.</summary>
     public bool Tall;
+    /// <summary>Whether its text is part of the text its node is in, which shapes and draws it.</summary>
+    public bool Part;
 
     public const byte NoSlot = 0xFF;
 }
