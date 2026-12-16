@@ -158,6 +158,21 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/ChandleryTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-chandlery-found).
 
+## Galley
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Galley
+```
+
+Galley is a ship's cook's tablet, made to be worked by a finger, from public API alone. A mouse drags as a finger does.
+
+- The stove hangs as a ship's does, so its knobs are scaled and lean. "Hang free" holds it straight.
+- Push a row of the store aside: one way uses one up, the other puts it on the list to buy. The buttons do the same.
+- Pull the bar at the foot up for the recipe, or press "Recipe". It stops half way and all the way.
+- The three "A" buttons change the size of the words, up to twice. The button beside them switches between its two looks, Enamel and Iron.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/GalleyTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-galley-found).
+
 ## Checks and benchmarks
 
 ```bash

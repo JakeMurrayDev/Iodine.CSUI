@@ -377,7 +377,10 @@ public static class Themes
 
     /// <summary>Gets the theme for the running code: one provided above it, else <see cref="App"/>.</summary>
     /// <value>The theme. Inside a state style, the theme of the node being styled.</value>
-    /// <remarks>Reading it in a computation subscribes the computation.</remarks>
+    /// <remarks>
+    /// Reading it in a computation subscribes the computation. An event handler runs outside the tree and gets
+    /// <see cref="App"/>: read a provided theme while building or in a binding, and keep it for the handler.
+    /// </remarks>
     public static Theme Current
     {
         get
