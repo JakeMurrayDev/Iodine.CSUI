@@ -55,6 +55,13 @@ fn layer_point(l: Layer, p: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(p.x * l.m.x + p.y * l.m.z + l.t.x, p.x * l.m.y + p.y * l.m.w + l.t.y);
 }
 
+// The middle of a window pixel in a layer's space. A position interpolated across a quad is off by as much as the GPU rounded
+// the quad's corners; this is the same in every quad, so two that meet agree which of them a pixel belongs to.
+fn pixel_in_layer(l: Layer, pixel: vec2<f32>) -> vec2<f32> {
+    let r = pixel - l.t;
+    return vec2<f32>(r.x * l.m.w - r.y * l.m.z, r.y * l.m.x - r.x * l.m.y) / (l.m.x * l.m.w - l.m.y * l.m.z);
+}
+
 // Window px per layer unit, for antialiasing edges measured in the layer's space.
 fn layer_scale(l: Layer) -> f32 {
     return max(sqrt(abs(l.m.x * l.m.w - l.m.y * l.m.z)), 1e-4);
@@ -237,7 +244,7 @@ fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
     let q = quads[i.id];
     let l = layers[q.layer];
     let s = layer_scale(l);
-    if (q.shape != 0u) { return premul(q.bg) * (shape_coverage(q, i.p, s) * layer_alpha(l, i.w, q.mask)); }
+    if (q.shape != 0u) { return premul(q.bg) * (shape_coverage(q, pixel_in_layer(l, i.pos.xy), s) * layer_alpha(l, i.w, q.mask)); }
     let half_size = q.bounds.zw * 0.5;
     let center = q.bounds.xy + half_size;
     let rel = i.p - center;

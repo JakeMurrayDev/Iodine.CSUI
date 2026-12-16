@@ -157,6 +157,29 @@ public sealed class CanvasLineTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    [InlineData(1, -1)]
+    [InlineData(2, 1)]
+    public void Pieces_that_meet_in_the_middle_of_a_pixel_leave_no_gap_and_no_overlap(int dx, int dy)
+    {
+        var ink = Ink.WithAlpha(0.4f);
+        float steps = MathF.Min(dx == 0 ? 1000 : 190f / dx, dy == 0 ? 1000 : 90f / MathF.Abs(dy)), top = dy < 0 ? 95.5f : 5.5f;
+        Point At(float along) => new(5.5f + along * dx, top + along * dy);
+        Point[] whole = [At(0), At(steps)], pieces = [.. Enumerable.Range(0, (int)steps + 1).Select(static i => (float)i).Append(steps).Select(At)];
+        foreach (float offset in new[] { 0, 0.25f, 1 / 3f })
+        {
+            var place = (Node n) => n.Absolute().Left(offset).Top(offset);
+            Drawn(c => c.StrokeLine(pieces, 3, ink), 1, place).DifferenceFrom(Drawn(c => c.StrokeLine(whole, 3, ink), 1, place), tolerance: 2).Pixels.Should().Be(0, $"a line at {offset}");
+            if (dx > 0)
+            {
+                Drawn(c => c.FillArea(pieces, 50, ink), 1, place).DifferenceFrom(Drawn(c => c.FillArea(whole, 50, ink), 1, place), tolerance: 2).Pixels.Should().Be(0, $"an area at {offset}");
+            }
+        }
+    }
+
     [Fact]
     public void A_see_through_line_is_no_darker_where_it_bends()
     {

@@ -1059,6 +1059,7 @@ internal sealed class Scene
 
         uint order = _grid.Insert(clipped);
         bool leftwards = points[^1].X < points[0].X;
+        var (start, end) = leftwards ? (points[^1].X, points[0].X) : (points[0].X, points[^1].X);
         var quad = new QuadPrim { ContentMask = mask, Background = color, Shape = QuadShape.AreaPiece };
         for (int i = 1; i < points.Length; i++)
         {
@@ -1068,7 +1069,7 @@ internal sealed class Scene
                 continue;
             }
 
-            bool first = i == (leftwards ? points.Length - 1 : 1), last = i == (leftwards ? 1 : points.Length - 1);
+            bool first = left.X == start, last = right.X == end;
             left = new Point((left.X + origin.X) * scale, (left.Y + origin.Y) * scale);
             right = new Point((right.X + origin.X) * scale, (right.Y + origin.Y) * scale);
             float top = MathF.Min(at, MathF.Min(left.Y, right.Y)) - 1, bottom = MathF.Max(at, MathF.Max(left.Y, right.Y)) + 1;
