@@ -2,6 +2,7 @@
 Iodine.CSUI.Align.Baseline = 4 -> Iodine.CSUI.Align
 Iodine.CSUI.ClickEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.ClickEvent.LocalPosition.init -> void
+Iodine.CSUI.DiagnosticOrigin.Layout = 4 -> Iodine.CSUI.DiagnosticOrigin
 Iodine.CSUI.LongPressEvent
 Iodine.CSUI.LongPressEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.PointerKind Pointer) -> void
 Iodine.CSUI.LongPressEvent.Equals(Iodine.CSUI.LongPressEvent other) -> bool

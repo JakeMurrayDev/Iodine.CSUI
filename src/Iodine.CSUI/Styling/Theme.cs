@@ -388,9 +388,12 @@ public static class Themes
                 return scope.Theme;
             }
 
-            return Provided.Value is { } provided ? provided.Value : s.App.Value;
+            return Here;
         }
     }
+
+    /// <summary>The theme provided where the running code is in the tree, else the app's.</summary>
+    internal static Theme Here => Provided.Value is { IsDisposed: false } provided ? provided.Value : S.App.Value;
 
     /// <summary>The theme provided for the code running now, as one memo per provider; null for the app's.</summary>
     internal static readonly Context<Memo<Theme>?> Provided = new(null);
@@ -420,8 +423,8 @@ public static class Themes
         Platform.ThemeChanged += () => System = Platform.Theme;
     }
 
-    /// <summary>State styles read tokens when they are worked out, not in a binding: work them out again.</summary>
-    static void Changed() => UiStore.Current.RequeueStates();
+    /// <summary>Focus rings are coloured as they are drawn, not by a binding: draw those that show again.</summary>
+    static void Changed() => UiStore.Current.RestyleRings();
 }
 
 public static partial class UI
@@ -452,7 +455,7 @@ public static partial class UI
             }
             else
             {
-                UiStore.Current.RequeueStates();
+                UiStore.Current.RestyleRings();
             }
         });
         return Provide(Themes.Provided, (Memo<Theme>?)provided, () =>

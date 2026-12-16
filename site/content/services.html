@@ -77,7 +77,7 @@
 
 <snippet name="theme-current"/>
 
-<p>A state style takes tokens the same way, through its scope. <code>s.Bg(t => …)</code> reads the theme of the node being styled: the one provided above it, else the app's. <code>Themes.Current</code> inside a state style gives the same theme. State styles are not bindings, so a switch of the app's theme or a provided one works them all out again. <code>Themes.App</code> always reads the app's theme, wherever it is read.</p>
+<p>A state style takes tokens the same way, through its scope. <code>s.Bg(t => …)</code> reads the theme of the node being styled: the one provided above it, else the app's. <code>Themes.Current</code> inside a state style gives the same theme. A switch of either theme works out again the bindings and state styles that read it, and no others. <code>Themes.App</code> always reads the app's theme, wherever it is read.</p>
 
 <snippet name="theme-state"/>
 

@@ -346,6 +346,7 @@ internal sealed partial class UiStore
         ValidateEditors();
         ValidateWatches();
         ValidateDeclarations();
+        ValidateStates();
         foreach (var list in VirtualLists)
         {
             if (list.ParkedInTree() is { IsAlive: true } parked)

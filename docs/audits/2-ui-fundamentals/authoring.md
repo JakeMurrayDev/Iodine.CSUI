@@ -46,7 +46,7 @@ return panel.Child(Details(1).Bind(() => wide.Value ? 2 : 1, static (n, columns)
 | A consumer-made splitter drags past its edge and stops on release | holds, `workspace.drag` |
 | Swapping content with `Show` at the breakpoint keeps them | **fails**: focus, edit selection and scroll are lost; the selection model survives, `workspace.adapt.show` |
 | Swapping content while focus is inside leaves the window consistent | holds since it was [fixed](#2-focus-can-rest-on-a-freed-node), `workspace.adapt.freed-focus` |
-| A rule that undoes its own condition settles | **fails**: it stops after 4 runs, laid out at 100 when the rule last saw 300, and says nothing, `workspace.adapt.oscillates` |
+| A rule that undoes its own condition settles | it can't: it stops after 4 runs, laid out at 100 when the rule last saw 300. It said nothing at the audit; now the window reports it and a test fails, `workspace.adapt.oscillates` |
 | Crossing allocates nothing | holds since it was [fixed](#8-every-distinct-track-list-is-kept-for-the-life-of-the-process), `workspace.adapt.allocates`. Before, `GridCols(int)` took 344 B |
 
 Losing state in a `Show` swap is what replacing nodes means, in any framework. It is a documentation gap: the guide should say *restyle at a breakpoint; don't swap*.
@@ -142,13 +142,13 @@ Derived from the `cascade.*`, `state.*` and `tokens.*` probes. Painted pixels we
 | Two bindings to one property | Was whichever ran last. Now the later declaration | `cascade.two-bindings`, `cascade.replaced` | fixed |
 | A general `Bind` and a later setter | Whichever wrote last: what its function writes isn't known | `cascade.setter-over-binding.width` | documented in [limitations](../../limitations.md) |
 | Base and an active state | The state. A base written meanwhile shows when the state ends | `cascade.base-under-state` | yes |
-| Two active states | The higher bit in `NodeStates`, whatever order they were written in | `cascade.state-order` | yes, undocumented |
+| Two active states | The higher bit in `NodeStates`, whatever order they were written in | `cascade.state-order` | yes, in the guide since |
 | Two styles for one state | Merged, the later winning | `cascade.same-state` | yes |
 | `When(A \| B, …)` | Needs both; ranks by its highest state | `cascade.combined` | yes |
-| `When(NodeStates.None, …)` | Over every base and binding, under every state | `cascade.override-by-none` | yes: a usable override layer, undocumented |
+| `When(NodeStates.None, …)` | Over every base and binding, under every state | `cascade.override-by-none` | yes: a usable override layer, in the guide since |
 | Inherited text and a local value | Local; clearing it through `StyleRef` inherits again | `cascade.inherit-reset` | yes |
-| A signal read inside a state style | Not tracked: stale until the state changes | `state.signal-read` | documented in the guide |
-| A context read inside a state style | The context's default, not the value provided | `tokens.context-in-state` | **no** |
+| A signal read inside a state style | Was stale until the state changed. Now followed while the state holds | `state.signal-read` | fixed |
+| A context read inside a state style | Was the context's default. Now the value provided | `tokens.context-in-state` | fixed |
 
 Resetting or removing a state style isn't possible; a later one merges over it. There is no "while not hovered" (`cascade.negated`); the off style goes in the base.
 

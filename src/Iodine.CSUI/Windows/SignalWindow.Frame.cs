@@ -45,7 +45,7 @@ public sealed partial class SignalWindow
         if (ChecksEachDraw)
         {
             CheckInvariants();
-            if (drew && _watchesAgree && !NeedsLayout && !_store.TransformsMoved)
+            if (drew && LayoutProblem is null && !NeedsLayout && !_store.TransformsMoved)
             {
                 _store.ValidatePlaces(this);
             }
@@ -96,8 +96,8 @@ public sealed partial class SignalWindow
     /// <summary>
     /// Tell the bindings watching where nodes are laid out and drawn what a layout changed, and lay out again for what they
     /// do, until they know what the frame shows. A virtual list can move its view without needing a layout, so one that did
-    /// is looked at again too. Bindings that undo their own condition never agree, and are left after three layouts with
-    /// nothing more to draw.
+    /// is looked at again too. Bindings that undo their own condition never agree: they are left after three layouts with
+    /// nothing more to draw, and <see cref="LayoutProblem"/> says which.
     /// </summary>
     void TellWatches(Size vp)
     {
@@ -105,7 +105,7 @@ public sealed partial class SignalWindow
         {
             if (!_store.HasLayoutWatches || !_store.UpdateLayoutWatches())
             {
-                _watchesAgree = true;
+                LayoutProblem = null;
                 return;
             }
 
@@ -122,16 +122,29 @@ public sealed partial class SignalWindow
             }
             else if (_store.VirtualLists.Count == 0)
             {
-                _watchesAgree = true;
+                LayoutProblem = null;
                 return;
             }
         }
 
-        _watchesAgree = false;
+        if (LayoutProblem is null && _store.Disagreement(this) is { } wrong)
+        {
+            LayoutProblem = $"a layout rule never settled. After three more layouts, what watches {wrong}. A rule that undoes its own condition does this, such as one that narrows a box for being wide and widens it for being narrow: decide from a box the rule doesn't change.";
+            Diagnostics.Report(DiagnosticOrigin.Layout, LayoutProblem);
+        }
     }
 
-    /// <summary>Whether the bindings watching places knew, at the end of the last layout, what it shows.</summary>
-    bool _watchesAgree = true;
+    /// <summary>
+    /// Gets what is wrong when a rule of the app's that reads the layout, such as a binding on
+    /// <see cref="NodeLayout.BoundsIn"/>, kept changing what it read until the window stopped laying out.
+    /// </summary>
+    /// <value>Which node, what the rule was told and what the frame shows; <see langword="null"/> when every rule knows what
+    /// the last layout gave.</value>
+    /// <remarks>
+    /// The window goes on with the last layout, which is not the one the rule answered. It is also reported to
+    /// <see cref="Diagnostics.Message"/>, once until the rule settles, and <c>TestWindow</c> throws on it.
+    /// </remarks>
+    public string? LayoutProblem { get; private set; }
 
     bool DrawFrame()
     {

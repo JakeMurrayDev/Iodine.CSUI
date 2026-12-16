@@ -186,6 +186,22 @@ static class States
         #endregion
     }
 
+    static Node Follows(Signal<Rgba> accent)
+    {
+        #region state-signal
+        return Div().Px(12).Py(6).Rounded(8)
+            .Hover(s => s.Bg(accent.Value));      // follows accent while hovered
+        #endregion
+    }
+
+    #region when-none
+    static Node Badge(Signal<bool> busy) => Div().Px(6).Rounded(8)
+        .Bind(() => busy.Value, static (n, on) => n.StyleRef.Background = on ? Rgba.Hex(0xD97706) : Rgba.Hex(0x6B7280))
+        .Hover(s => s.Opacity(0.8f));
+
+    static Node Alarm(Signal<bool> busy) => Badge(busy).When(NodeStates.None, s => s.Bg(t => t.Danger));
+    #endregion
+
     static Node Within()
     {
         #region focus-within

@@ -112,24 +112,27 @@ public static class WorkspaceProbes
             });
         });
 
-        Runner.Add("workspace.adapt.oscillates", Outcome.Fails, "A rule whose result undoes its own condition settles on one consistent answer", () => Kit.Bare(() =>
+        Runner.Add("workspace.adapt.oscillates", Outcome.Holds, "A rule whose result undoes its own condition is reported, since it can't settle", () => Kit.Bare(() =>
         {
+            s_undoes = Signal(false);
             var panel = Div().Flex().Label("loop");
             var inner = Div().H(20);
             panel.Child(inner);
-            inner.Bind(() => panel.BoundsIn(panel).Width >= 200 ? 100f : 300f, static (n, v) => n.W(v));
-            s_runs = 0;
+            inner.Bind(() => !s_undoes.Value ? 50f : panel.BoundsIn(panel).Width >= 200 ? 100f : 300f, static (n, v) => n.W(v));
             panel.Bind(() => { s_runs++; return panel.BoundsIn(panel).Width; }, static (_, v) => s_seen = v);
             s_panel = panel;
             return Div().Flex().ItemsStart().Child(panel);
         }, w =>
         {
+            s_runs = 0;
+            s_undoes.Value = true;
+            w.Window.Draw();
             float shown = s_panel.Layout.Width, seen = s_seen;
-            int runs = s_runs;
-            bool dirty = w.Window.IsDirty;
-            w.Window.InvalidatePaint();
+            bool reported = w.Window.LayoutProblem is { } said && said.Contains("\"loop\"");
+            bool idle = !w.Window.IsDirty;
+            s_undoes.Value = false;
             w.Draw();
-            return new(seen == shown, $"first frame laid out {shown:0}, the rule last saw {seen:0}, after {runs} runs, dirty={dirty}; the next frame lays out {s_panel.Layout.Width:0}. It ends, silently");
+            return new(reported && idle && w.Window.LayoutProblem is null, $"laid out {shown:0}, the rule last saw {seen:0}, after {s_runs} runs; reported={reported}, idle={idle}; no problem once the rule settles");
         }));
 
         Runner.Add("workspace.adapt.allocates", Outcome.Holds, "Crossing the breakpoint allocates nothing once warm (Release)", () =>
@@ -166,6 +169,7 @@ public static class WorkspaceProbes
 
     static int s_runs;
     static float s_seen;
+    static Signal<bool> s_undoes = null!;
     static Node s_panel;
 
     static int Columns(Workspace app) => app.Log.Layout.Local.X > 100 ? 2 : 1;

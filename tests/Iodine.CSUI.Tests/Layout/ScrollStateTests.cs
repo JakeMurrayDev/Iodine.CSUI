@@ -49,6 +49,21 @@ public class ScrollStateTests
     });
 
     [Fact]
+    public void An_offset_set_with_a_size_is_told_with_that_size() => TestWindow.Run(() =>
+    {
+        Node list = default;
+        var heard = new List<ScrollState>();
+        using var w = new TestWindow(() => Div().SizeFull().Child(list = List(out _)));
+        list.Bind(() => list.ScrollState(), (_, s) => heard.Add(s));
+        w.Draw();
+        heard.Clear();
+        list.H(300).ScrollOffset = new Point(0, 700);
+        heard.Should().BeEmpty("the view is yet to have the height it was given");
+        w.Draw();
+        heard.Should().Equal(new ScrollState(new Point(0, 500), new Size(200, 800), new Size(200, 300), false));
+    });
+
+    [Fact]
     public void Keys_no_node_takes_scroll_the_view_holding_focus() => TestWindow.Run(() =>
     {
         Node list = default;
@@ -142,13 +157,17 @@ public class ScrollStateTests
     {
         Node panel = default;
         int runs = 0;
+        var undoes = Signal(false);
         using var w = new TestWindow(() =>
         {
             panel = Div().Flex();
-            panel.Child(Div().H(20).Bind(() => { runs++; return panel.BoundsIn(panel).Width >= 200 ? 100f : 300f; }, static (n, v) => n.W(v)));
+            panel.Child(Div().H(20).Bind(() => { runs++; return !undoes.Value ? 50 : panel.BoundsIn(panel).Width >= 200 ? 100f : 300f; }, static (n, v) => n.W(v)));
             return Div().Flex().ItemsStart().Child(panel);
         });
-        w.Draw();
+        runs = 0;
+        undoes.Value = true;
+        w.Window.Draw();
+        w.Window.LayoutProblem.Should().NotBeNull();
         w.Window.IsDirty.Should().BeFalse("a window that stayed dirty would draw for ever");
         runs.Should().BeLessThan(6);
         runs = 0;

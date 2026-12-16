@@ -80,6 +80,7 @@ internal sealed partial class UiStore
     /// <summary>A view scrolled: what it holds moved in the window, so tell the bindings watching where nodes are drawn.</summary>
     void UpdateWindowWatches()
     {
+        using var _ = Reactive.BatchScope();
         for (int i = _windowWatchList.Count - 1; i >= 0; i--)
         {
             var w = _windowWatchList[i];
@@ -104,19 +105,32 @@ internal sealed partial class UiStore
     /// <summary>For a frame's checks: what each binding was told of a box, a place or a scroll view is what the frame shows.</summary>
     internal void ValidatePlaces(SignalWindow window)
     {
+        if (Disagreement(window) is { } wrong)
+        {
+            throw new InvalidOperationException($"Iodine: a frame was drawn and what watches {wrong}.");
+        }
+    }
+
+    /// <summary>
+    /// The first box, place or scroll view of the window that the bindings watching it were told something else of than
+    /// it is, in words that follow "what watches"; null when they know them all.
+    /// </summary>
+    internal string? Disagreement(SignalWindow window)
+    {
         foreach (var w in _watchList)
         {
-            if (Here(w.Node) && (w.Ancestor == default || w.Ancestor.IsAlive))
+            if (Here(w.Node) && (w.Ancestor == default || w.Ancestor.IsAlive)
+                && Differs(w.Node, "box", w.Bounds.Peek(), BoundsWithin(w.Node.Id, w.Ancestor.IsAlive ? w.Ancestor.Id : 0)) is { } box)
             {
-                Same(w.Node.Id, "box", w.Bounds.Peek(), BoundsWithin(w.Node.Id, w.Ancestor.IsAlive ? w.Ancestor.Id : 0));
+                return box;
             }
         }
 
         foreach (var w in _windowWatchList)
         {
-            if (Here(w.Node))
+            if (Here(w.Node) && Differs(w.Node, "place in the window", w.Bounds.Peek(), WindowBoundsOf(w.Node.Id)) is { } place)
             {
-                Same(w.Node.Id, "place in the window", w.Bounds.Peek(), WindowBoundsOf(w.Node.Id));
+                return place;
             }
         }
 
@@ -126,19 +140,33 @@ internal sealed partial class UiStore
             {
                 var now = ScrollStateOf(w.Node.Id, byUser: false);
                 var told = w.State.Peek();
-                Same(w.Node.Id, "scroll state", (told.Offset, told.Content, told.View), (now.Offset, now.Content, now.View));
+                if (Differs(w.Node, "scroll state", (told.Offset, told.Content, told.View), (now.Offset, now.Content, now.View)) is { } scroll)
+                {
+                    return scroll;
+                }
             }
         }
+
+        return null;
 
         bool Here(Node node) => node.IsAlive && window.Contains(node.Id);
 
-        static void Same<T>(int id, string what, T told, T now) where T : IEquatable<T>
+        string? Differs<T>(Node node, string what, T told, T now) where T : IEquatable<T> =>
+            told.Equals(now) ? null : $"the {what} of {Called(node.Id)} was told {told}, not {now}";
+    }
+
+    /// <summary>A node in a message: its number, and the label it or the nearest node around it has.</summary>
+    string Called(int id)
+    {
+        for (int n = id; n != 0; n = Tree.Parent(n))
         {
-            if (!told.Equals(now))
+            if (AccessOf(n)?.Label is { Length: > 0 } label)
             {
-                throw new InvalidOperationException($"Iodine: a frame was drawn and what watches node {id}'s {what} was told {told}, not {now}.");
+                return n == id ? $"node {id} (\"{label}\")" : $"node {id} (in \"{label}\")";
             }
         }
+
+        return $"node {id}";
     }
 
     internal ScrollState WatchScroll(Node node)
@@ -166,7 +194,10 @@ internal sealed partial class UiStore
         return new ScrollState(Tree.ClampScroll(id, ScrollOf(id)), content, new Size(box.Width, box.Height), byUser, Tree.IsRightToLeft(id));
     }
 
-    /// <summary>A view's offset was set: tell a binding watching it, now, with who moved it.</summary>
+    /// <summary>
+    /// A view's offset was set: tell a binding watching it, now, with who moved it. One the app set on a view waiting to
+    /// be laid out goes with the size it will have, so it is told after the layout (<see cref="UpdateLayoutWatches"/>).
+    /// </summary>
     internal void ScrollMoved(int id, bool byUser)
     {
         if (_windowWatchList.Count != 0)
@@ -174,7 +205,8 @@ internal sealed partial class UiStore
             UpdateWindowWatches();
         }
 
-        if (_scrollWatches is null || !_scrollWatches.TryGetValue(id, out var w) || !w.Node.IsAlive || w.Node.Id != id)
+        if (_scrollWatches is null || !_scrollWatches.TryGetValue(id, out var w) || !w.Node.IsAlive || w.Node.Id != id
+            || !byUser && !Tree.IsLayoutValid(id))
         {
             return;
         }
@@ -240,6 +272,7 @@ internal sealed partial class UiStore
     /// </summary>
     internal bool UpdateLayoutWatches()
     {
+        using var _ = Reactive.BatchScope();
         bool changed = false;
         for (int i = _watchList.Count - 1; i >= 0; i--)
         {
@@ -317,6 +350,11 @@ public static class NodeLayout
     /// A binding that reads it runs again when a layout moves or resizes the node within the ancestor, such as a tab
     /// list's indicator following the selected tab. The window lays out again in the same frame for what that binding
     /// changes, so it is never a frame behind.
+    /// </para>
+    /// <para>
+    /// Decide from a box that what the binding writes doesn't change. One that narrows a box for being wide and widens it
+    /// for being narrow never settles: the window stops after three more layouts, <see cref="SignalWindow.LayoutProblem"/>
+    /// says which box, and a test using <c>TestWindow</c> fails.
     /// </para>
     /// <para>Scrolling doesn't move it: the box is where the node sits in the ancestor's content.</para>
     /// <para>A hidden node isn't laid out, so it keeps the size it had when it last showed.</para>

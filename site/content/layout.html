@@ -155,6 +155,10 @@
 
 <p><code>node.BoundsIn(ancestor)</code> is the node's box relative to an ancestor, read as a signal. A binding that reads it runs again when a layout moves or resizes the node within the ancestor, and the window lays out again in the same frame for what the binding changed, so what follows the node is never a frame behind. A tab list's indicator follows its selected tab this way. Scrolling doesn't move the box: it is where the node sits in the ancestor's content.</p>
 
+<div class="note caution">
+  <p>Decide from a box your rule doesn't change, such as the panel around the one you restyle. A rule that narrows a box for being wide and widens it for being narrow never settles. The window stops after three more layouts, <code>window.LayoutProblem</code> says which box it was, <a href="tools.html"><code>Diagnostics.Message</code></a> hears of it once, and a test using <code>TestWindow</code> fails.</p>
+</div>
+
 <p><code>node.WindowBounds()</code> is where the node is drawn in its window, after the views around it have scrolled and through any transforms, with the part of the window the boxes around it let it show in and the window's size, read as a signal. A binding that reads it runs again when a layout, a scroll or a transform moves the node, in the same frame, before paint: a popup follows its trigger this way, and <code>IsHidden</code> says the trigger has scrolled out of sight.</p>
 
 <p><code>node.ContentSize</code> is how far a scroll container's content reaches, which it scrolls over. <code>node.MeasureContent()</code> gives any node one: its content is laid out as a scroll container's is, at the size it asks for along the main axis, never shrunk to fit, and its extent is kept after each layout. A panel that slides open from 0 uses it: its content keeps its layout while the panel is shorter, clipped by <code>OverflowHidden()</code>, and gives the height the panel opens to.</p>
