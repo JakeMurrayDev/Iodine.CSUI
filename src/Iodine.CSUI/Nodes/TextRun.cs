@@ -26,7 +26,8 @@ internal struct TextRun
     public byte PrimaryFont, BaseLevel;
     public bool HardBreaks, NoWrap, Truncated;
     public bool Edited;
-    public bool ColorGlyphs;
+    /// <summary>Whether it painted nothing but glyphs, all in its text colour, so a new colour can be written over the old.</summary>
+    public bool OneColor;
     /// <summary>Whether some of its glyphs come from a fallback font that stands taller above or below the baseline than its own, so a line holding them grows.</summary>
     public bool Tall;
 

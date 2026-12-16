@@ -16,15 +16,15 @@ internal sealed partial class UiStore
     Dictionary<int, TallLines>? _tall;
 
     /// <summary>The least a line grows by, in ems: less than this and it keeps the paragraph's line height.</summary>
-    const float MinGrowth = 0.1f;
+    internal const float MinGrowth = 0.1f;
 
     /// <summary>
     /// How far a font's glyphs stand above the baseline in a line box of height <paramref name="lineHeight"/>, its
     /// ascent and descent centred in the box as the primary font's are.
     /// </summary>
-    float AboveIn(byte slot, float fontSize, float lineHeight)
+    internal static float AboveIn(TextSystem text, byte slot, float fontSize, float lineHeight)
     {
-        var font = Text!.Fonts.Slots[slot];
+        var font = text.Fonts.Slots[slot];
         float s = font.Scale(fontSize);
         float ascent = font.Ascender * s, descent = -font.Descender * s;
         return (lineHeight - (ascent + descent)) / 2 + ascent;
@@ -35,13 +35,17 @@ internal sealed partial class UiStore
     /// baseline, and an emoji font's extents describe no ink outside the line: Segoe UI Emoji stands 0.15 em off Windows'
     /// UI font, and its lines would otherwise jump there.
     /// </summary>
-    bool Grows(byte slot) => !Text!.Fonts.Slots[slot].Face.IsColor;
+    internal static bool Grows(TextSystem text, byte slot) => !text.Fonts.Slots[slot].Face.IsColor;
+
+    float AboveIn(byte slot, float fontSize, float lineHeight) => AboveIn(Text!, slot, fontSize, lineHeight);
+
+    bool Grows(byte slot) => Grows(Text!, slot);
 
     /// <summary>
     /// Whether any of <paramref name="glyphs"/> comes from a fallback outline font that stands a tenth of an em or more
     /// above or below the primary font in its line box. CJK fonts stand a few hundredths off on macOS and Linux, and
     /// their lines keep the paragraph's height; fonts for tall scripts (Myanmar, Tibetan, Nastaliq) stand far more and
-    /// need the room. Colour fonts never make a line grow (<see cref="Grows"/>).
+    /// need the room. Colour fonts never make a line grow (<see cref="Grows(TextSystem, byte)"/>).
     /// </summary>
     bool TallFallback(ReadOnlySpan<ShapedGlyph> glyphs, byte primary, float fontSize, float lineHeight)
     {

@@ -1063,6 +1063,33 @@ public static class StyledExtensions
     /// <returns>The same element, for chaining.</returns>
     public static T Italic<T>(this T e, bool italic = true) where T : IStyled { e.StyleRef.Italic = italic; return e; }
 
+    /// <summary>Draws a line under text in the element, or takes it away again.</summary>
+    /// <remarks>Text further down inherits it.</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="underline"><see langword="true"/> for a line; <see langword="false"/> for none.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Underline<T>(this T e, bool underline = true) where T : IStyled { e.StyleRef.Underline = underline; return e; }
+
+    /// <summary>Draws a line through text in the element, or takes it away again.</summary>
+    /// <remarks>Text further down inherits it.</remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="strikethrough"><see langword="true"/> for a line; <see langword="false"/> for none.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Strikethrough<T>(this T e, bool strikethrough = true) where T : IStyled { e.StyleRef.Strikethrough = strikethrough; return e; }
+
+    /// <summary>Sets the space added after each letter of text in the element, as a multiple of the font size.</summary>
+    /// <remarks>
+    /// It is 0 unless set: 0.05 suits small capitals, and -0.02 a large heading. Letters that join up, as Arabic's do,
+    /// stay as they are, and ligatures such as "fi" come apart.
+    /// </remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="letterSpacing">The space, as a multiple of the font size; less than 0 draws letters closer together.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Tracking<T>(this T e, float letterSpacing) where T : IStyled { e.StyleRef.LetterSpacing = letterSpacing; return e; }
+
     /// <summary>Sets the line height of text in the element, as a multiple of the font size.</summary>
     /// <remarks>It is 1.3 unless set.</remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>

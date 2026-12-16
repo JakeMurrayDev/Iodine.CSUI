@@ -127,7 +127,7 @@ internal sealed partial class UiStore
         run.Edited = false;
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
         text.Shaper.Private = secret;
-        var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length), TextDirection.Auto) : text.Shaper.Shape(chars, ts.Font, ts.FontSize);
+        var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length), TextDirection.Auto) : text.Shaper.Shape(chars, ts.Font, ts.FontSize, spacing: ts.SpacingPx);
         text.Shaper.Private = false;
         int n = text.Shaper.GlyphCount;
         if (run.GlyphClass != TextRun.NoSlot)
@@ -216,7 +216,7 @@ internal sealed partial class UiStore
 
         var p = run.Rich != 0
             ? shaper.Shape(chars[p0..p1], _richTexts[run.Rich - 1]!.FontRuns(p0, p1), TextDirection.Auto)
-            : shaper.Shape(chars[p0..p1], ts.Font, ts.FontSize);
+            : shaper.Shape(chars[p0..p1], ts.Font, ts.FontSize, spacing: ts.SpacingPx);
         int m = shaper.GlyphCount, count = run.GlyphCount, after = count - g1;
         int n = g0 + m + after;
         float shift = startPen + p.Width - endPen;
@@ -511,11 +511,11 @@ internal sealed partial class UiStore
         if (run.LineClass != TextRun.NoSlot)
         {
             var lines = Lines.Items.AsSpan(run.LineOffset, run.LineCount);
-            return new(chars, glyphs, lines, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(lines, chars) : run.Tall ? TallBoxes(ref run, lines, glyphs) : default);
+            return new(chars, glyphs, lines, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(lines, chars, glyphs) : run.Tall ? TallBoxes(ref run, lines, glyphs) : default);
         }
         single = TextLayout.SingleLine(chars, glyphs, run.Width);
         var one = new ReadOnlySpan<TextLine>(in single);
-        return new(chars, glyphs, one, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(one, chars) : run.Tall ? TallBoxes(ref run, one, glyphs) : default);
+        return new(chars, glyphs, one, run.Rich != 0 ? _richTexts[run.Rich - 1]!.Boxes(one, chars, glyphs) : run.Tall ? TallBoxes(ref run, one, glyphs) : default);
     }
 
     /// <summary>How tall a text node's wrapped lines stand together.</summary>
@@ -553,18 +553,18 @@ internal sealed partial class UiStore
             rich.Resolve(ts, text);
             var rp = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont, ts.Align, boxWidth);
             text.PaintRichLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, rich.Starts.AsSpan(0, rich.Count),
-                rich.Formats.AsSpan(0, rich.Count), rich.Paints(ts.Color), rp, content, mask, scale);
+                rich.Formats.AsSpan(0, rich.Count), rich.Paints(ts), rp, content, mask, scale);
             run.SpriteFirst = first;
             run.SpriteCount = scene.SpriteCount - first;
-            run.ColorGlyphs = true;
+            run.OneColor = false;
             return;
         }
         var p = new ParagraphPaint(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont,
-            ts.Align, boxWidth, ts.Overflow == TextOverflow.Ellipsis, run.Truncated);
+            ts.Align, boxWidth, ts.Overflow == TextOverflow.Ellipsis, run.Truncated, ts.Underline, ts.Strikethrough);
         text.PaintLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, p, content, ts.Color, mask, scale);
         run.SpriteFirst = first;
         run.SpriteCount = scene.SpriteCount - first;
-        run.ColorGlyphs = scene.ColorSpriteCount != colorFirst;
+        run.OneColor = scene.ColorSpriteCount == colorFirst && !ts.Underline && !ts.Strikethrough;
     }
 
     /// <summary>
@@ -590,12 +590,13 @@ internal sealed partial class UiStore
 
     /// <summary>
     /// Recolour a text node's glyphs in the scene its window painted last; it paints all of them in one colour.
-    /// False if it drew colour glyphs: their tiles can hold the text colour, so the text is painted again.
+    /// False if it drew more than that: colour glyphs, whose tiles can hold the text colour, or lines under or through
+    /// the text. Then the text is painted again.
     /// </summary>
     internal bool RecolorText(int id, Scene scene)
     {
         ref var run = ref Runs[Tree.Payload(id)];
-        if (run.ColorGlyphs)
+        if (!run.OneColor)
         {
             return false;
         }
@@ -694,16 +695,18 @@ internal sealed partial class UiStore
     TextStyle WalkTextStyle(int id)
     {
         Rgba? color = null; float? size = null; FontFamily? family = null; FontWeight? weight = null; bool? italic = null;
-        float? lineHeight = null; TextAlign? align = null; TextWrap? wrap = null; int? maxLines = null; TextOverflow? overflow = null;
+        float? lineHeight = null, spacing = null; bool? underline = null, strikethrough = null; TextAlign? align = null; TextWrap? wrap = null; int? maxLines = null; TextOverflow? overflow = null;
         for (int n = id; n != 0; n = Tree.Parent(n))
         {
             ref readonly var st = ref Tree.StyleOf(n);
             color ??= st.TextColor; size ??= st.FontSize; family ??= st.FontFamily; weight ??= st.FontWeight; italic ??= st.Italic;
             lineHeight ??= st.LineHeight; align ??= st.TextAlign; wrap ??= st.TextWrap; maxLines ??= st.MaxLines; overflow ??= st.TextOverflow;
+            spacing ??= st.LetterSpacing; underline ??= st.Underline; strikethrough ??= st.Strikethrough;
         }
         var d = TextStyle.Default;
         return new TextStyle(color ?? d.Color, size ?? d.FontSize, family ?? d.Family, weight ?? d.Weight, italic ?? d.Italic,
-            lineHeight ?? d.LineHeight, align ?? d.Align, wrap ?? d.Wrap, maxLines ?? d.MaxLines, overflow ?? d.Overflow);
+            lineHeight ?? d.LineHeight, align ?? d.Align, wrap ?? d.Wrap, maxLines ?? d.MaxLines, overflow ?? d.Overflow,
+            spacing ?? d.LetterSpacing, underline ?? d.Underline, strikethrough ?? d.Strikethrough);
     }
 
     /// <summary>

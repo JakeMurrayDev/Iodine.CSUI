@@ -74,9 +74,12 @@ internal readonly record struct RunPaint(float Size, Rgba Color, bool Underline,
 /// <param name="BoxWidth">The width of the box lines are aligned in, in logical pixels, or 0 to start each line at the origin.</param>
 /// <param name="Ellipsis">A value indicating whether the last line ends in "…" when the text was cut short or doesn't fit the box.</param>
 /// <param name="Truncated">A value indicating whether the text was cut short at a line limit, so that more follows the last line.</param>
+/// <param name="Underline">A value indicating whether each line has a line under it.</param>
+/// <param name="Strikethrough">A value indicating whether each line has a line through it.</param>
 internal readonly record struct ParagraphPaint(
     float FontSize, float LineHeight, float Ascent, float ParagraphWidth, byte BaseLevel, byte PrimaryFont,
-    TextAlign Align = TextAlign.Start, float BoxWidth = 0, bool Ellipsis = false, bool Truncated = false);
+    TextAlign Align = TextAlign.Start, float BoxWidth = 0, bool Ellipsis = false, bool Truncated = false,
+    bool Underline = false, bool Strikethrough = false);
 
 /// <summary>
 /// Holds the text machinery of a UI thread: the fonts, the shaper, a glyph rasterizer and two atlases.
@@ -380,6 +383,13 @@ public sealed unsafe class TextSystem : IDisposable
         ReadOnlySpan<LineBox> boxes, in ParagraphPaint p, Point origin, Rgba color, in Bounds contentMaskDevice, float scaleFactor)
     {
         float sizePx = p.FontSize * scaleFactor;
+        RunPaint marks = default;
+        if (p.Underline || p.Strikethrough)
+        {
+            var d = DecorationMetrics(p.PrimaryFont, p.FontSize);
+            marks = new RunPaint(p.FontSize, color, p.Underline, p.Strikethrough, d.UnderlineOffset, d.UnderlineThickness, d.StrikeOffset, d.StrikeThickness);
+        }
+
         for (int i = 0; i < lines.Length; i++)
         {
             ref readonly var line = ref lines[i];
@@ -401,9 +411,12 @@ public sealed unsafe class TextSystem : IDisposable
             int count = TextLayout.VisualPieces(text, glyphs, line, p.BaseLevel, ref _pieces);
             if (!float.IsPositiveInfinity(limit))
             {
-                PaintEllipsized(scene, glyphs, line, p, origin.X, baselineY, sizePx, scaleFactor, color, contentMaskDevice, count);
+                float end = PaintEllipsized(scene, glyphs, line, p, origin.X, baselineY, sizePx, scaleFactor, color, contentMaskDevice, count);
+                Bars(scene, marks, origin.X, end, baselineY, contentMaskDevice, scaleFactor);
                 continue;
             }
+
+            var (left, right) = Visible(line, x, p.BaseLevel);
             for (int k = 0; k < count; k++)
             {
                 var piece = _pieces[k];
@@ -416,8 +429,15 @@ public sealed unsafe class TextSystem : IDisposable
                 x += (piece.End < glyphs.Length ? glyphs[piece.End].X : p.ParagraphWidth) - pieceStart;
             }
             FlushRun(scene);
+            Bars(scene, marks, left, right, baselineY, contentMaskDevice, scaleFactor);
         }
     }
+
+    /// <summary>
+    /// Where a line drawn from <paramref name="x"/> shows: without the spaces it broke at, which hang past its end.
+    /// </summary>
+    static (float Left, float Right) Visible(in TextLine line, float x, byte baseLevel) =>
+        (baseLevel & 1) == 0 ? (x, x + line.Width) : (x + line.PenEnd - line.PenStart - line.Width, x + line.PenEnd - line.PenStart);
 
     /// <summary>
     /// Emit a paragraph whose runs differ in size, colour and decoration: lines at their own
@@ -446,6 +466,7 @@ public sealed unsafe class TextSystem : IDisposable
             float baselineY = MathF.Round((top + box.Baseline) * scaleFactor);
             float x = origin.X + (p.BoxWidth > 0 ? TextLayout.AlignOffset(line, p.BoxWidth, p.Align, p.BaseLevel) : 0);
             int count = TextLayout.VisualPieces(text, glyphs, line, p.BaseLevel, ref _pieces);
+            var (visibleLeft, visibleRight) = Visible(line, x, p.BaseLevel);
             _barCount = 0;
             for (int k = 0; k < count; k++)
             {
@@ -474,16 +495,7 @@ public sealed unsafe class TextSystem : IDisposable
             for (int b = 0; b < _barCount; b++)
             {
                 var bar = _bars[b];
-                ref readonly var rp = ref paints[bar.Paint];
-                if (rp.Underline)
-                {
-                    Bar(scene, bar, baselineY, rp.UnderlineOffset, rp.UnderlineThickness, rp.Color, contentMaskDevice, scaleFactor);
-                }
-
-                if (rp.Strikethrough)
-                {
-                    Bar(scene, bar, baselineY, rp.StrikeOffset, rp.StrikeThickness, rp.Color, contentMaskDevice, scaleFactor);
-                }
+                Bars(scene, paints[bar.Paint], MathF.Max(bar.Left, visibleLeft), MathF.Min(bar.Right, visibleRight), baselineY, contentMaskDevice, scaleFactor);
             }
         }
     }
@@ -508,13 +520,32 @@ public sealed unsafe class TextSystem : IDisposable
         _bars[_barCount++] = new TextBar(paint, left, right);
     }
 
-    static void Bar(Scene scene, TextBar bar, float baselineY, float offset, float thickness, Rgba color, in Bounds mask, float scale)
+    /// <summary>The lines <paramref name="paint"/> draws under and through text from <paramref name="left"/> to <paramref name="right"/>.</summary>
+    static void Bars(Scene scene, in RunPaint paint, float left, float right, float baselineY, in Bounds mask, float scale)
+    {
+        if (right <= left)
+        {
+            return;
+        }
+
+        if (paint.Underline)
+        {
+            Bar(scene, left, right, baselineY, paint.UnderlineOffset, paint.UnderlineThickness, paint.Color, mask, scale);
+        }
+
+        if (paint.Strikethrough)
+        {
+            Bar(scene, left, right, baselineY, paint.StrikeOffset, paint.StrikeThickness, paint.Color, mask, scale);
+        }
+    }
+
+    static void Bar(Scene scene, float left, float right, float baselineY, float offset, float thickness, Rgba color, in Bounds mask, float scale)
     {
         float h = MathF.Max(1, MathF.Round(thickness * scale));
         float y = MathF.Round(baselineY + offset * scale - h / 2);
         scene.InsertQuad(new QuadPrim
         {
-            Bounds = new Bounds(bar.Left * scale, y, (bar.Right - bar.Left) * scale, h),
+            Bounds = new Bounds(left * scale, y, (right - left) * scale, h),
             ContentMask = mask,
             Background = color,
         });
@@ -547,8 +578,8 @@ public sealed unsafe class TextSystem : IDisposable
         _runCount = 0;
     }
 
-    /// <summary>A line cut to its box, ending in "…": glyphs that fit before it, in visual order from the left.</summary>
-    void PaintEllipsized(Scene scene, ReadOnlySpan<ShapedGlyph> glyphs, in TextLine line, in ParagraphPaint p, float left,
+    /// <summary>A line cut to its box, ending in "…": glyphs that fit before it, in visual order from the left. Returns where it ends.</summary>
+    float PaintEllipsized(Scene scene, ReadOnlySpan<ShapedGlyph> glyphs, in TextLine line, in ParagraphPaint p, float left,
         float baselineY, float sizePx, float scale, Rgba color, in Bounds mask, int pieces)
     {
         var (dots, dotsWidth) = Ellipsis(p.PrimaryFont, p.FontSize);
@@ -575,6 +606,7 @@ public sealed unsafe class TextSystem : IDisposable
     done:
         DrawGlyph(scene, new ShapedGlyph { Id = dots, Font = p.PrimaryFont }, end, baselineY, sizePx, scale, color, mask);
         FlushRun(scene);
+        return end + dotsWidth;
     }
 
     (ushort Glyph, float Advance) Ellipsis(byte font, float size)

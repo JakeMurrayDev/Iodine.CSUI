@@ -747,6 +747,8 @@ internal sealed partial class UiStore
         t.CornerRadii = b.CornerRadii;
         t.Shadows = b.Shadows;
         t.Cursor = b.Cursor;
+        t.Underline = b.Underline;
+        t.Strikethrough = b.Strikethrough;
         return Style.SameBytes(in t, in b) ? 2 : 3;
     }
 

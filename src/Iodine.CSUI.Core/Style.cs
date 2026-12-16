@@ -563,11 +563,23 @@ public record struct Style
 
     /// <summary>Gets or sets a value indicating whether text in the box is italic.</summary>
     /// <value><see langword="true"/> for italics, <see langword="false"/> for upright text, or <see langword="null"/> to inherit the parent's.</value>
-    public bool? Italic { readonly get => _italic == 0 ? null : _italic == 2; set => _italic = value is { } i ? (byte)(i ? 2 : 1) : (byte)0; }
+    public bool? Italic { readonly get => Mark(ItalicMark); set => SetMark(ItalicMark, value); }
+
+    /// <summary>Gets or sets a value indicating whether text in the box has a line under it.</summary>
+    /// <value><see langword="true"/> for a line, <see langword="false"/> for none, or <see langword="null"/> to inherit the parent's.</value>
+    public bool? Underline { readonly get => Mark(UnderlineMark); set => SetMark(UnderlineMark, value); }
+
+    /// <summary>Gets or sets a value indicating whether text in the box has a line through it.</summary>
+    /// <value><see langword="true"/> for a line, <see langword="false"/> for none, or <see langword="null"/> to inherit the parent's.</value>
+    public bool? Strikethrough { readonly get => Mark(StrikethroughMark); set => SetMark(StrikethroughMark, value); }
 
     /// <summary>Gets or sets the line height of text in the box, as a multiple of the font size.</summary>
     /// <value>The line height, or <see langword="null"/> to inherit the parent's.</value>
     public float? LineHeight { readonly get => Opt.Get(_lineHeight); set => _lineHeight = Opt.Set(value); }
+
+    /// <summary>Gets or sets the space added after each letter of text in the box, as a multiple of the font size.</summary>
+    /// <value>The space, less than 0 to draw letters closer together, or <see langword="null"/> to inherit the parent's.</value>
+    public float? LetterSpacing { readonly get => Opt.Get(_letterSpacing); set => _letterSpacing = Opt.Set(value); }
 
     /// <summary>Gets or sets where text in the box lines up.</summary>
     /// <value>The alignment, or <see langword="null"/> to inherit the parent's.</value>
@@ -587,9 +599,18 @@ public record struct Style
 
     OptionalRgba _hover, _textColor;
     uint _borderTop, _borderRight, _borderBottom, _borderLeft;
-    int _fontSize, _lineHeight, _family, _maxLines;
+    int _fontSize, _lineHeight, _family, _maxLines, _letterSpacing;
     ushort _weight;
-    byte _alignSelf, _justifySelf, _italic, _textAlign, _textWrap, _textOverflow;
+    byte _alignSelf, _justifySelf, _marks, _textAlign, _textWrap, _textOverflow;
+
+    const int ItalicMark = 0, UnderlineMark = 2, StrikethroughMark = 4;
+
+    /// <summary>Each mark takes two bits of <see cref="_marks"/>: 0 to inherit it, 1 for off, 2 for on.</summary>
+    readonly bool? Mark(int at) => (_marks >> at & 3) is var m && m == 0 ? null : m == 2;
+
+    void SetMark(int at, bool? on) => _marks = (byte)(_marks & ~(3 << at) | (on is { } v ? v ? 2 : 1 : 0) << at);
+
+    readonly bool Marked(int at, bool inherited) => (_marks >> at & 3) is var m && m == 0 ? inherited : m == 2;
 
     /// <summary>Follow a node that now reads the other way: the pairs declared by start and end change sides.</summary>
     internal void Turn()
@@ -698,29 +719,33 @@ public record struct Style
 
     /// <summary>Whether the style sets any text property: most do not, and text styles pass through them unchanged.</summary>
     internal readonly bool SetsText =>
-        _textColor.HasValue || (_fontSize | _lineHeight | _family | _maxLines | _weight | _italic | _textAlign | _textWrap | _textOverflow) != 0;
+        _textColor.HasValue || (_fontSize | _lineHeight | _family | _maxLines | _letterSpacing | _weight | _marks | _textAlign | _textWrap | _textOverflow) != 0;
 
     /// <summary>
-    /// The text properties shaping and line breaking read: all but colour, alignment and overflow, which paint applies.
+    /// The text properties shaping and line breaking read: all but color, the lines under and through text, alignment
+    /// and overflow, which paint applies.
     /// Text below a node whose key changes must be shaped and measured again.
     /// </summary>
-    internal readonly TextShapeKey ShapeKey => new(_fontSize, _lineHeight, _family, _maxLines, _weight, _italic, _textWrap);
+    internal readonly TextShapeKey ShapeKey => new(_fontSize, _lineHeight, _family, _maxLines, _letterSpacing, _weight, (byte)(_marks & 3), _textWrap);
 
     /// <summary><paramref name="inherited"/> with what this style sets in its place (see <see cref="TextStyle.Refine"/>).</summary>
     internal readonly TextStyle RefineText(in TextStyle inherited) =>
-        (_fontSize | _lineHeight | _family | _maxLines | _weight | _italic | _textAlign | _textWrap | _textOverflow) == 0
+        (_fontSize | _lineHeight | _family | _maxLines | _letterSpacing | _weight | _marks | _textAlign | _textWrap | _textOverflow) == 0
         ? inherited with { Color = _textColor.Raw }
         : new(
         _textColor.HasValue ? _textColor.Raw : inherited.Color,
         _fontSize != 0 ? BitConverter.Int32BitsToSingle(~_fontSize) : inherited.FontSize,
         _family != 0 ? new FontFamily(_family - 1) : inherited.Family,
         _weight != 0 ? (FontWeight)_weight : inherited.Weight,
-        _italic != 0 ? _italic == 2 : inherited.Italic,
+        Marked(ItalicMark, inherited.Italic),
         _lineHeight != 0 ? BitConverter.Int32BitsToSingle(~_lineHeight) : inherited.LineHeight,
         _textAlign != 0 ? (TextAlign)(_textAlign - 1) : inherited.Align,
         _textWrap != 0 ? (TextWrap)(_textWrap - 1) : inherited.Wrap,
         _maxLines != 0 ? _maxLines ^ int.MinValue : inherited.MaxLines,
-        _textOverflow != 0 ? (TextOverflow)(_textOverflow - 1) : inherited.Overflow);
+        _textOverflow != 0 ? (TextOverflow)(_textOverflow - 1) : inherited.Overflow,
+        _letterSpacing != 0 ? BitConverter.Int32BitsToSingle(~_letterSpacing) : inherited.LetterSpacing,
+        Marked(UnderlineMark, inherited.Underline),
+        Marked(StrikethroughMark, inherited.Strikethrough));
 
     /// <summary>Initializes a new instance of the <see cref="Style"/> record.</summary>
     /// <remarks>The new style lets the box shrink, with a <see cref="FlexShrink"/> of 1, and leaves every inset auto.</remarks>
@@ -819,11 +844,15 @@ record struct OptionalRgba
 /// <param name="Wrap">Whether lines break to fit their box.</param>
 /// <param name="MaxLines">The most lines a paragraph shows; 0 for no limit.</param>
 /// <param name="Overflow">What the last line shows where it is cut off.</param>
+/// <param name="LetterSpacing">The space added after each letter, as a multiple of the font size.</param>
+/// <param name="Underline"><see langword="true"/> for a line under the text; otherwise, <see langword="false"/>.</param>
+/// <param name="Strikethrough"><see langword="true"/> for a line through the text; otherwise, <see langword="false"/>.</param>
 public readonly record struct TextStyle(
     Rgba Color, float FontSize,
     FontFamily Family = default, FontWeight Weight = FontWeight.Normal, bool Italic = false,
     float LineHeight = TextStyle.DefaultLineHeight, TextAlign Align = TextAlign.Start, TextWrap Wrap = TextWrap.Wrap,
-    int MaxLines = 0, TextOverflow Overflow = TextOverflow.Clip)
+    int MaxLines = 0, TextOverflow Overflow = TextOverflow.Clip,
+    float LetterSpacing = 0, bool Underline = false, bool Strikethrough = false)
 {
     /// <summary>Represents the line height text has unless a style sets one, as a multiple of the font size.</summary>
     public const float DefaultLineHeight = 1.3f;
@@ -838,16 +867,19 @@ public readonly record struct TextStyle(
     public TextStyle Refine(in Style s) => s.SetsText ? s.RefineText(in this) : this;
 
     /// <summary>Determines whether this text style and another shape and break text the same way.</summary>
-    /// <remarks>They may differ in color and alignment, which paint applies.</remarks>
+    /// <remarks>They may differ in color, alignment and the lines under and through the text, which paint applies.</remarks>
     /// <param name="other">The other text style.</param>
     /// <returns><see langword="true"/> if text laid out in either is laid out the same; otherwise, <see langword="false"/>.</returns>
     public bool SameLayout(in TextStyle other) =>
         FontSize == other.FontSize && Family == other.Family && Weight == other.Weight && Italic == other.Italic
-        && LineHeight == other.LineHeight && Wrap == other.Wrap && MaxLines == other.MaxLines && Overflow == other.Overflow;
+        && LineHeight == other.LineHeight && LetterSpacing == other.LetterSpacing && Wrap == other.Wrap && MaxLines == other.MaxLines && Overflow == other.Overflow;
 
     /// <summary>Gets the font the text is shaped in.</summary>
     /// <value>The family, weight and italics, together.</value>
     public TextFont Font => new(Family, Weight, Italic);
+
+    /// <summary>The space added after each letter, in logical pixels.</summary>
+    internal float SpacingPx => LetterSpacing * FontSize;
 
     /// <summary>Gets the height of a line box, in logical pixels, rounded to whole pixels.</summary>
     /// <value>The font size times the line height, rounded.</value>
@@ -855,4 +887,4 @@ public readonly record struct TextStyle(
 }
 
 /// <summary>A style's own settings for what shaping and line breaking read, as stored (see <see cref="Style.ShapeKey"/>).</summary>
-internal readonly record struct TextShapeKey(int Size, int LineHeight, int Family, int MaxLines, ushort Weight, byte Italic, byte Wrap);
+internal readonly record struct TextShapeKey(int Size, int LineHeight, int Family, int MaxLines, int Spacing, ushort Weight, byte Italic, byte Wrap);
