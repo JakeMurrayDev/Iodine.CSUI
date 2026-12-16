@@ -144,6 +144,20 @@ Tide board shows a made-up harbour at a glance, from public API alone. A minute 
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/TideBoardTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-tide-board-found).
 
+## Chandlery
+
+```bash
+dotnet run -c Release --project samples/Iodine.CSUI.Chandlery
+```
+
+Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in view are made, and the photos seen last are kept.
+
+- The filters stand beside the cards, or in a popup in a window under 720 px.
+- Press a card, or Enter on it, for its photo over the whole window. The left and right arrows go on from there, and Escape goes back to the card of the last one.
+- The button at the end of the header switches between its two looks, Daylight and Lamplight.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/ChandleryTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-chandlery-found).
+
 ## Checks and benchmarks
 
 ```bash

@@ -4,7 +4,7 @@
 #
 # The app is copied out of the repository so none of its build files apply, restores Iodine.CSUI from the feed
 # (and its dependencies from nuget.org, or the extra source), publishes with Native AOT for the RID, and runs. Then the
-# Bridge, Channel 16, Charter and Tide board samples, whose design systems are their own, are built the same way.
+# Bridge, Chandlery, Channel 16, Charter and Tide board samples, whose design systems are their own, are built the same way.
 # NuGet gets a folder of its own for packages: the user's keeps an earlier build of the same version and would win.
 # On Windows (Git Bash) the feed's path is written as Windows spells it, since NuGet reads it from the config.
 set -euo pipefail
@@ -45,7 +45,7 @@ ls -la "$work/out"
 app="$work/out/Consumer"
 [ -f "$app" ] || app="$work/out/Consumer.exe"
 "$app"
-for sample in Bridge Channel16 Charter TideBoard; do
+for sample in Bridge Chandlery Channel16 Charter TideBoard; do
   mkdir "$work/$sample"
   cp "$here/../../samples/Iodine.CSUI.$sample"/*.cs "$work/$sample/"
   sed -e "s/@VERSION@/$version/" -e 's/Iodine\.CSUI\.Testing/Iodine.Headless.CSUI/' "$here/Consumer.csproj.in" > "$work/$sample/$sample.csproj"

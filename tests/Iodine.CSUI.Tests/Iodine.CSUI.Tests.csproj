@@ -24,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="../../samples/Iodine.CSUI.Bridge/Iodine.CSUI.Bridge.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.Channel16/Iodine.CSUI.Channel16.csproj" />
+    <ProjectReference Include="../../samples/Iodine.CSUI.Chandlery/Iodine.CSUI.Chandlery.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.TideBoard/Iodine.CSUI.TideBoard.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.Charter/Iodine.CSUI.Charter.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.Tracker/Iodine.CSUI.Tracker.csproj" />

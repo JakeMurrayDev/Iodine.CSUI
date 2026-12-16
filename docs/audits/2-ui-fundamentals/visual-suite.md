@@ -2,7 +2,7 @@
 
 [Audit 2](README.md) · [Authoring](authoring.md) · [Capabilities](capabilities.md) · [Measurements](measurements.md) · [Hosts](hosts.md) · **Visual suite**
 
-Harbor's five situations exist and run, and so do Bridge, Charter, Channel 16 and Tide board, four of the seven examples below. The other three are a plan.
+Harbor's five situations exist and run, and so do Bridge, Charter, Channel 16, Tide board and Chandlery, five of the seven examples below. The other two are a plan.
 
 Each example has one job: fail when two features stop working together. Every defect this audit found in a shipped feature was in such a pair, so each example names the pairs it holds.
 
@@ -12,7 +12,7 @@ Each example has one job: fail when two features stop working together. Every de
 |---|---|---|---|
 | **Logbook**, a document editor | Rich text, a floating toolbar, comments in the margin, an outline that follows the scroll | Input method × accessibility value; popup × scrolled text; anchoring × edits above | `booking.ime.*` |
 | **Bridge**, a dense workspace | Three resizable panes, 10,000-row table, inspector, command palette | Container breakpoint × focus; virtual rows × theme; grid tracks × drag | **Built:** [the sample](../../../samples/Iodine.CSUI.Bridge), [its tests](../../../tests/Iodine.CSUI.Tests/Samples/BridgeTests.cs) |
-| **Chandlery**, a photo catalogue | 5,000 cards, filters, a full-screen photo | Recycling × names and images; virtual grid × two-way arrows; first paint of a photo | People |
+| **Chandlery**, a photo catalogue | 5,000 cards, filters, a full-screen photo | Recycling × names and images; virtual grid × two-way arrows; first paint of a photo | **Built:** [the sample](../../../samples/Iodine.CSUI.Chandlery), [its tests](../../../tests/Iodine.CSUI.Tests/Samples/ChandleryTests.cs) |
 | **Channel 16**, a chat | Bubbles of different heights, history loading above, pictures, typing notice | Anchoring × virtual heights; announcements × recycling; right-to-left × rows | **Built:** [the sample](../../../samples/Iodine.CSUI.Channel16), [its tests](../../../tests/Iodine.CSUI.Tests/Samples/Channel16Tests.cs) |
 | **Tide board**, a dashboard | Live charts, number tiles, thresholds, a wall-display treatment | Frequent signals × 0 B; canvas × theme switch; reduced motion | **Built:** [the sample](../../../samples/Iodine.CSUI.TideBoard), [its tests](../../../tests/Iodine.CSUI.Tests/Samples/TideBoardTests.cs) |
 | **Charter**, a long form | Sections, dependent fields, a summary of errors, save and resume | Validation × focus; composite fields × states; popups × small windows | **Built:** [the sample](../../../samples/Iodine.CSUI.Charter), [its tests](../../../tests/Iodine.CSUI.Tests/Samples/CharterTests.cs) |
@@ -93,23 +93,35 @@ Three things were missing:
 - **Figures of one width.** Numbers moved about as they changed. `TabularNums()` keeps them in place, with six more font features beside it.
 - **A spoken value that costs nothing.** `AccessValue` made a string at each change even with no screen reader running. Given a function that writes, it makes one only when asked.
 
+## What Chandlery found
+
+Five thousand photos, of which only the cards in view exist, each used again for other wares. Cards never showed another ware's name or photo, and the arrows went where they point. Three more defects, each now fixed with a test of its own:
+
+| Pair | What went wrong |
+|---|---|
+| Virtual grid × pictures as wide as their cards | As the window narrowed, the line at the top went out of view, a line at a time, and didn't come back |
+| A `Resource` × rows used again | With nothing to fetch, it still allocated 504 bytes each time its source changed |
+| A photo made from pixels × its first draw | Its smaller versions were made on the UI thread, even when the photo had been made off it |
+
+Two descriptions were wrong too: what `Dialog.FinalFocus` does when it is given no node, and that `FocusKey` brings focus into a list from outside.
+
 ## A pass/fail list for "the fundamentals are done"
 
 A new design system passes when all of these are true. Each is automatic. The examples built so far are held to them by [their tests](../../../tests/Iodine.CSUI.Tests/Samples).
 
-| | Bridge | Charter | Channel 16 | Tide board |
-|---|---|---|---|---|
-| It builds outside the repository, from the packages, with no `InternalsVisibleTo`, no reference to the Mac skin and no reflection | Yes, in [the consumer check](../../../eng/consumer/run.sh) | Yes, there too | Yes, there too | Yes, there too |
-| Its tokens are its own type. No table keyed by `Theme`, no parallel context | Yes | Yes | Yes | Yes |
-| Two treatments render from the same recipes. Switching leaves no pixel in the old treatment, in virtual rows, popups and drag previews too | Yes, for three looks, all six switches, with the commands open. It has no drag preview | Yes, both ways between two looks, with fields in error and a list open | Yes, both ways between two looks, at the end of a conversation with pictures | Yes, both ways between two looks, as time passes, with a plot pointed at |
-| Text with no colour set has a contrast of at least 4.5:1 in both modes | Yes, at two widths, with the commands open and closed | Yes, at two widths, with fields in error and a list open | Yes, in both looks at two widths | Yes, in both looks at two widths, with the plots and the table |
-| Each property gives one answer for plain against bound, with and without a hover style | Not here: [the framework's tests](../../design/tests.md) | Not here | Not here | Not here |
-| Every pointer control gives the right value under a scale and a turn | Not here: the framework's tests | Not here | Not here | Not here |
-| A sweep across every breakpoint keeps focus, selection and scroll, with invariants checked each frame | Yes, from 1,600 px to 320 px and back, 8 px a frame | Yes, from 1,400 px, with what is wrong kept too | Yes, from 1,400 px to 380 and back, 12 px a frame, reading far from the end with part of a draft selected | Yes, from 1,400 px to 340, with what is read of a plot kept |
-| Every control has a name that stays right after recycling | Yes | Yes. It recycles nothing, but its crew are renumbered as one leaves | Yes. Rows used again say their own message, and keep its mark | Yes. It recycles nothing |
-| The same app mirrors in a right-to-left part, by the rule chosen | Yes, box for box | Yes, box for box | Yes, box for box | Yes, box for box, with the plots and the table |
-| With reduced motion on, nothing moves, the framework's own motion included | Yes | Yes | Yes | The plots move once a minute, not ten times a second |
-| A slider in a scrolling view moves alone under a finger | Not here: the framework's tests | Not here | Not here | Not here |
-| Steady interaction allocates 0 B, breakpoint crossings and dragged tracks included | Yes. Picking a ship builds its form anew, for about 21 KB | Yes: pointing, scrolling, resizing, switching looks and going from field to field | Yes: scrolling, the notice that someone writes, the width where the channels leave, and switching looks | Yes: time passing and a plot read with the pointer. An announcement makes its words |
+| | Bridge | Charter | Channel 16 | Tide board | Chandlery |
+|---|---|---|---|---|---|
+| It builds outside the repository, from the packages, with no `InternalsVisibleTo`, no reference to the Mac skin and no reflection | Yes, in [the consumer check](../../../eng/consumer/run.sh) | Yes, there too | Yes, there too | Yes, there too | Yes, there too |
+| Its tokens are its own type. No table keyed by `Theme`, no parallel context | Yes | Yes | Yes | Yes | Yes |
+| Two treatments render from the same recipes. Switching leaves no pixel in the old treatment, in virtual rows, popups and drag previews too | Yes, for three looks, all six switches, with the commands open. It has no drag preview | Yes, both ways between two looks, with fields in error and a list open | Yes, both ways between two looks, at the end of a conversation with pictures | Yes, both ways between two looks, as time passes, with a plot pointed at | Yes, both ways between two looks, after scrolling, with a photo open and closed |
+| Text with no colour set has a contrast of at least 4.5:1 in both modes | Yes, at two widths, with the commands open and closed | Yes, at two widths, with fields in error and a list open | Yes, in both looks at two widths | Yes, in both looks at two widths, with the plots and the table | Yes, in both looks at two widths, with a photo open and closed |
+| Each property gives one answer for plain against bound, with and without a hover style | Not here: [the framework's tests](../../design/tests.md) | Not here | Not here | Not here | Not here |
+| Every pointer control gives the right value under a scale and a turn | Not here: the framework's tests | Not here | Not here | Not here | Not here |
+| A sweep across every breakpoint keeps focus, selection and scroll, with invariants checked each frame | Yes, from 1,600 px to 320 px and back, 8 px a frame | Yes, from 1,400 px, with what is wrong kept too | Yes, from 1,400 px to 380 and back, 12 px a frame, reading far from the end with part of a draft selected | Yes, from 1,400 px to 340, with what is read of a plot kept | Yes, from 1,400 px to 332 and back, with the first card in view kept |
+| Every control has a name that stays right after recycling | Yes | Yes. It recycles nothing, but its crew are renumbered as one leaves | Yes. Rows used again say their own message, and keep its mark | Yes. It recycles nothing | Yes. Cards used again say their own ware, and show its photo or none |
+| The same app mirrors in a right-to-left part, by the rule chosen | Yes, box for box | Yes, box for box | Yes, box for box | Yes, box for box, with the plots and the table | Yes, box for box, with a photo open too |
+| With reduced motion on, nothing moves, the framework's own motion included | Yes | Yes | Yes | The plots move once a minute, not ten times a second | Yes |
+| A slider in a scrolling view moves alone under a finger | Not here: the framework's tests | Not here | Not here | Not here | Not here |
+| Steady interaction allocates 0 B, breakpoint crossings and dragged tracks included | Yes. Picking a ship builds its form anew, for about 21 KB | Yes: pointing, scrolling, resizing, switching looks and going from field to field | Yes: scrolling, the notice that someone writes, the width where the channels leave, and switching looks | Yes: time passing and a plot read with the pointer. An announcement makes its words | Yes: scrolling through photos that are kept, the arrows, the width where the filters leave, switching looks and going from photo to photo. Fetching a photo allocates |
 
 Harbor passed none of these in full when the audit ended. It came close on the first (no internals, but by project reference, where [the consumer check](../../../eng/consumer) uses packages) and the seventh (it held when restyling, not when swapping).
