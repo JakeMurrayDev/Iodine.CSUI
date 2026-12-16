@@ -84,9 +84,23 @@
 
 <ul>
   <li><code>Timing</code> says when messages show: on submit, once a field is left, or as it changes.</li>
-  <li>Submitting touches every field, asks every validator, moves focus to the first field in error, and calls <code>OnSubmit</code> only when there is none. <code>Reset</code> puts the fields back.</li>
-  <li>A validator is anything that implements <code>IFormValidator</code>. A field's own <code>Validate</code> function and <code>Required</code> are two.</li>
+  <li>Submitting touches every field, asks every validator, moves focus to what is wrong, and calls <code>OnSubmit</code> only when there is none. <code>Reset</code> puts the fields back.</li>
+  <li>A field's <code>Validate</code> function gives its error. Once it has run, it runs again whenever a signal it reads changes, so a field can hang on another.</li>
+  <li><code>Required</code> marks a field, for styles and for a screen reader. It checks nothing: say what is missing in <code>Validate</code>.</li>
+  <li>A validator for the whole form is anything that implements <code>IFormValidator</code>.</li>
 </ul>
+
+<h3>Long forms</h3>
+
+<p>An error summary lists what is left to put right, and takes focus when a submit fails. Each line is a link to its field. A <code>FormGroup</code> holds fields about one thing: its legend names it, and <code>Errors</code> counts what is wrong in it. If the group can be closed, <code>Reveal</code> opens it when focus goes to a field inside.</p>
+
+<snippet name="form-summary"/>
+
+<p>When a server refuses what was sent, pass what it said to <code>Form.Report</code> in <code>OnSubmit</code>. The errors show on their fields and in the summary, and the submit counts as failed.</p>
+
+<snippet name="form-report"/>
+
+<h3>Validating a model</h3>
 
 <p><code>Iodine.Validation.CSUI</code> makes a model's Iodine.Validation validator the form's. Each message's path names the field it belongs to; one with no path is the form's own.</p>
 

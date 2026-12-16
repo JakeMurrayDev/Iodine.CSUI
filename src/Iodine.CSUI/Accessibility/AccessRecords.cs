@@ -855,15 +855,15 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
 
             description = info.Description;
-            if (store.AnyLabels && store.DescribedByOf(id) is { IsAlive: true } describer)
+            if (store.AnyLabels && store.DescribedByOf(id) is { IsEmpty: false } describers)
             {
-                int by = describer.Id;
-                var text = Name(r.Description, (store.Ui[by].Flags & UiFlags.Text) != 0 ? Said(by) : TextWithin(by, everything: true));
+                var text = Name(r.Description, Told(describers));
                 if (text.Length > 0)
                 {
                     description = text;
                 }
             }
+
             level = info.Level;
             popup = info.Popup;
             current = info.Current;
@@ -990,7 +990,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
 
         if ((flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { Checked: >= 0 }
-            or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off })
+            or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off }
+            || store.AnyLabels && (store.LabelledByOf(id).IsAlive || store.DescribedByOf(id).Length > 0))
         {
             return Role.Group;
         }
@@ -1062,6 +1063,39 @@ internal sealed class AccessRecords(UiStore store, Node root)
             part.CopyTo(_name.AsSpan(length));
             length += part.Length;
         }
+    }
+
+    char[] _told = [];
+
+    /// <summary>What the nodes that describe another say, one after the other.</summary>
+    ReadOnlySpan<char> Told(ReadOnlySpan<Node> describers)
+    {
+        int length = 0;
+        foreach (var describer in describers)
+        {
+            if (!describer.IsAlive)
+            {
+                continue;
+            }
+
+            int by = describer.Id;
+            var text = (store.Ui[by].Flags & UiFlags.Text) != 0 ? Said(by) : TextWithin(by, everything: true);
+            if (describers.Length == 1)
+            {
+                return text;
+            }
+
+            if (length + 1 + text.Length > _told.Length)
+            {
+                Array.Resize(ref _told, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + 1 + text.Length)));
+            }
+
+            _told[length++] = ' ';
+            text.CopyTo(_told.AsSpan(length));
+            length += text.Length;
+        }
+
+        return _told.AsSpan(0, length);
     }
 
     char[] _said = [];

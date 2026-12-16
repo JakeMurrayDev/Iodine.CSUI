@@ -18,7 +18,7 @@ namespace Iodine.Headless.CSUI;
 /// </summary>
 /// <remarks>
 /// <para>Touch never opens it, and it never moves focus, so put nothing in it that a person must reach: give the trigger
-/// a name that says the same (<see cref="NodeExtensions.Label(Node, string)"/>), and use a <see cref="Popover"/> for
+/// a name that says the same (<see cref="NodeExtensions.Label(Node, Func{string})"/>), and use a <see cref="Popover"/> for
 /// content to act on.</para>
 /// <para>The popup is built while open (and while its exit transition runs) into a <see cref="Portal"/>, placed in the
 /// tree after its trigger; the <see cref="Positioner"/> holds it beside the trigger, flipping and shifting to stay in the

@@ -669,7 +669,7 @@ public sealed class NumberField
 
     Node Stepper(Node node, int direction)
     {
-        node.Role(Role.Button).Label(direction > 0 ? "Increase" : "Decrease");
+        node.Role(Role.Button).DefaultLabel(direction > 0 ? "Increase" : "Decrease");
         node.OnClick(e => Clicked(direction, e));
         node.Focusable(false).KeepsFocus();
         node.Disabled(() => StepperDisabled(direction));

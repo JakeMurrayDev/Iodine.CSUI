@@ -1,0 +1,1 @@
+M:Iodine.CSUI.NodeExtensions.Label(Iodine.CSUI.Node,System.String);It takes away the name the app gave. Use DefaultLabel, which gives way to it.

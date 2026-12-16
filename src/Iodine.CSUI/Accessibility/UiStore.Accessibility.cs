@@ -5,8 +5,22 @@ namespace Iodine.CSUI;
 /// <summary>What an app said about a node for assistive technology; everything else is worked out from the node.</summary>
 internal sealed class AccessInfo
 {
+    string? _label;
+
     public Role Role;
-    public string? Label, Description, Value;
+
+    /// <summary>The name a library gave the node, for when the app gives none.</summary>
+    public string? DefaultLabel;
+
+    public string? Description, Value;
+
+    /// <summary>The name the node was given: the app's, or else its library's.</summary>
+    public string? Label
+    {
+        get => _label ?? DefaultLabel;
+        set => _label = value;
+    }
+
     public sbyte Checked = -1;
     public sbyte Expanded = -1;
     public sbyte Selected = -1;
@@ -150,21 +164,55 @@ internal sealed partial class UiStore
         }
     }
 
-    internal void LinkDescription(Node node, Node description)
+    /// <summary>Describes <paramref name="node"/> by the texts of <paramref name="descriptions"/>, in their order, and by no other node's.</summary>
+    internal void LinkDescriptions(Node node, ReadOnlySpan<Node> descriptions)
     {
         AccessRef(node);
-        AccessRef(description);
-        Relate(_describedBy ??= new(), _describedFor ??= new(), node, description);
+        _describedBy ??= new();
+        _describedFor ??= new();
         _labelledBy ??= new();
         _labelFor ??= new();
         AnyLabels = true;
+        UnlinkDescriptions(node.Id);
+        if (descriptions.IsEmpty)
+        {
+            return;
+        }
+
+        _describedBy[node.Id] = descriptions.ToArray();
+        foreach (var description in descriptions)
+        {
+            AccessRef(description);
+            if (!_describedFor.TryGetValue(description.Id, out var all))
+            {
+                _describedFor.Add(description.Id, all = new List<Node>(1));
+            }
+
+            all.Add(node);
+        }
     }
 
-    Dictionary<int, Node>? _describedBy;
+    void UnlinkDescriptions(int id)
+    {
+        if (!_describedBy!.Remove(id, out var descriptions))
+        {
+            return;
+        }
+
+        foreach (var description in descriptions)
+        {
+            if (_describedFor!.TryGetValue(description.Id, out var all))
+            {
+                all.RemoveAll(n => n.Id == id);
+            }
+        }
+    }
+
+    Dictionary<int, Node[]>? _describedBy;
     Dictionary<int, List<Node>>? _describedFor;
 
-    /// <summary>The node whose text describes <paramref name="id"/>, or default.</summary>
-    internal Node DescribedByOf(int id) => _describedBy is { } d && d.TryGetValue(id, out var by) ? by : default;
+    /// <summary>The nodes whose text describes <paramref name="id"/>, some of which may be gone.</summary>
+    internal ReadOnlySpan<Node> DescribedByOf(int id) => _describedBy is { } d && d.TryGetValue(id, out var by) ? by : default;
 
     /// <summary>The nodes <paramref name="id"/> describes.</summary>
     internal ReadOnlySpan<Node> DescriptionForOf(int id) => _describedFor is { } d && d.TryGetValue(id, out var of) ? CollectionsMarshal.AsSpan(of) : default;
@@ -213,7 +261,7 @@ internal sealed partial class UiStore
 
         Unrelate(_labelledBy!, _labelFor!, id);
         _labelFor!.Remove(id);
-        Unrelate(_describedBy!, _describedFor!, id);
+        UnlinkDescriptions(id);
         _describedFor!.Remove(id);
     }
 

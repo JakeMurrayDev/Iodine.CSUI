@@ -439,6 +439,96 @@ internal sealed partial class UiStore
         return false;
     }
 
+    /// <summary>Whether <paramref name="a"/> comes before <paramref name="b"/> in the tree, a node before what it holds.</summary>
+    internal bool Precedes(int a, int b)
+    {
+        int up = Depth(a), over = Depth(b), x = a, y = b;
+        bool shallower = up < over;
+        for (; up > over; up--)
+        {
+            x = Tree.Parent(x);
+        }
+
+        for (; over > up; over--)
+        {
+            y = Tree.Parent(y);
+        }
+
+        if (x == y)
+        {
+            return shallower;
+        }
+
+        while (Tree.Parent(x) != Tree.Parent(y))
+        {
+            x = Tree.Parent(x);
+            y = Tree.Parent(y);
+        }
+
+        for (int next = Tree.NextSibling(x); next != 0; next = Tree.NextSibling(next))
+        {
+            if (next == y)
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        int Depth(int id)
+        {
+            int depth = 0;
+            for (; id != 0; id = Tree.Parent(id))
+            {
+                depth++;
+            }
+
+            return depth;
+        }
+    }
+
+    Dictionary<int, (Node Host, Popup Popup)>? _popups;
+
+    /// <summary><paramref name="host"/> holds the parts of <paramref name="popup"/>.</summary>
+    internal void HoldPopup(Node host, Popup popup) => (_popups ??= new())[host.Id] = (host, popup);
+
+    internal void DropPopup(Node host)
+    {
+        if (_popups!.TryGetValue(host.Id, out var held) && held.Host == host)
+        {
+            _popups.Remove(host.Id);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is <paramref name="top"/>, inside it, or in a popup opened from inside it: a select's list
+    /// belongs to the select, though it sits beside it in the tree.
+    /// </summary>
+    internal bool BelongsTo(int id, int top)
+    {
+        for (int hops = 0; id != 0 && hops < 64; hops++)
+        {
+            Node opener = default;
+            for (; id != 0; id = Tree.Parent(id))
+            {
+                if (id == top)
+                {
+                    return true;
+                }
+
+                if (_popups is not null && _popups.TryGetValue(id, out var held) && held.Host.IsAlive && held.Popup.ActiveTriggerNow is { IsAlive: true } trigger)
+                {
+                    opener = trigger;
+                    break;
+                }
+            }
+
+            id = opener.IsAlive ? opener.Id : 0;
+        }
+
+        return false;
+    }
+
     List<(int Id, Node Node, Node Anchor)>? _tabAfter;
 
     internal bool HasTabMoves => _tabAfter is { Count: > 0 };

@@ -506,12 +506,14 @@ internal sealed partial class UiStore : ILeafMeasure
     {
         if (!Tree.IsLive(n.Id, n.Gen))
         {
-            ThrowFreed();
+            ThrowFreed(n);
         }
 
         return n.Id;
     }
 
     [System.Diagnostics.CodeAnalysis.DoesNotReturn]
-    internal static void ThrowFreed() => throw new ObjectDisposedException(nameof(Node), "This node has been freed.");
+    internal static void ThrowFreed(Node n) => throw (n == default
+        ? new InvalidOperationException("This is no node: it is a default Node, never made by a builder such as UI.Div. To leave an optional child out, build the list of children without it.")
+        : new ObjectDisposedException(nameof(Node), "This node has been freed."));
 }

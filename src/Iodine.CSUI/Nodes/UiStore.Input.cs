@@ -152,11 +152,12 @@ internal sealed partial class UiStore
 
     internal bool CanFocus(int id)
     {
-        if ((Ui[id].Flags & UiFlags.Focusable) == 0 || !CanHoldFocus(id))
-        {
-            return false;
-        }
+        return (Ui[id].Flags & UiFlags.Focusable) != 0 && CanHoldFocus(id) && IsShown(id);
+    }
 
+    /// <summary>Whether neither a node nor one holding it is hidden.</summary>
+    internal bool IsShown(int id)
+    {
         for (int a = id; a != 0; a = Tree.Parent(a))
         {
             if (Tree.StyleOf(a).Hidden)

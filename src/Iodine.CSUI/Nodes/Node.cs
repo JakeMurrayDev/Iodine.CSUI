@@ -26,7 +26,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
 
     void IStyled.SetTracks(bool columns, ReadOnlySpan<GridTrack> tracks, bool fill) => Store.SetTracks(this, columns, tracks, fill);
 
-    /// <summary>The store the node lives in. A default handle has none, and using it throws as a freed one does.</summary>
+    /// <summary>The store the node lives in. A default handle has none, and using it throws.</summary>
     internal UiStore Store
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -35,7 +35,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
             var s = _store;
             if (s is null)
             {
-                UiStore.ThrowFreed();
+                UiStore.ThrowFreed(this);
             }
 
             return s;

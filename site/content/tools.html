@@ -23,6 +23,7 @@
 <ul>
   <li><code>Role</code> and <code>Label</code> give a role and a name. An icon button needs a label: “×” is not a name.</li>
   <li><code>LabelledBy(label)</code> names a node by another node's text, the words beside a check box, and follows that text as it changes. It wins over <code>Label</code>.</li>
+  <li><code>DefaultLabel("Close")</code> names a part your library makes, for when the app gives it no name. Both of the others win over it, whichever comes first.</li>
   <li><code>DescribedBy(node)</code> describes a node by another node's text, read after its name: a dialog by its explanatory paragraph. It follows that text as it changes, and wins over <code>Description</code>.</li>
   <li><code>Heading(level)</code>, <code>Checked</code>, <code>Expanded</code>, <code>Selected</code>, <code>Range</code>, <code>AccessOrientation</code>, <code>Description</code> and <code>AccessValue</code> describe the rest. A <code>Range</code> value of NaN says there is none now, as an indeterminate progress bar has none.</li>
   <li><code>AccessibilityHidden()</code> leaves decoration out.</li>
