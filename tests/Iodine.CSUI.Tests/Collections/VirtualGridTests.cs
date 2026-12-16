@@ -225,6 +225,32 @@ public class VirtualGridTests
         few.Shown().Keys.First().Should().Be(first);
     });
 
+    [Theory]
+    [InlineData(1, 0.9f)]
+    [InlineData(4, 0.9f)]
+    [InlineData(4, 0.3f)]
+    public void A_line_of_pictures_at_the_top_stays_there_however_low_a_narrower_list_makes_it(int columns, float above) => TestWindow.Run(() =>
+    {
+        var width = Signal(900f);
+        VirtualList<int>? list = null;
+        using var w = new TestWindow(() => Div().Child((list = VirtualList(() => Enumerable.Range(0, 1000).ToArray(), 60, static row => Div().Aspect(1.5f).Label(() => $"Picture {row.Item}")))
+            .Node.H(500).W(() => width.Value).GridCols(columns).Gap(8)), new Size(1000, 520), 1);
+        list!.ScrollToIndex(400, ScrollAlign.Start);
+        w.Draw().Draw();
+        float tall = list.OffsetOf(400 + columns) - list.OffsetOf(400) - 8;
+        w.Window.Dispatch(new ScrollWheelEvent(new Point(50, 50), new Point(0, -tall * above), Precise: true));
+        w.Draw();
+        list.IndexAtOffset(list.Node.ScrollOffset.Y).Should().Be(400);
+        for (int step = 0; step <= 120; step++)
+        {
+            width.Value = 900 - ((60 - Math.Abs(step - 60)) * 12);
+            w.Draw();
+            float y = list.Node.ScrollOffset.Y, height = list.OffsetOf(400 + columns) - list.OffsetOf(400) - 8;
+            list.IndexAtOffset(y).Should().Be(400, $"{width.Value} wide");
+            ((y - list.OffsetOf(400)) / height).Should().BeApproximately(above, 0.02f, $"{width.Value} wide");
+        }
+    });
+
     [Fact]
     public void Cards_that_arrive_above_leave_what_shows_where_it_is_by_whole_lines() => TestWindow.Run(() =>
     {

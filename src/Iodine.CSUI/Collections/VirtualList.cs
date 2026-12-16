@@ -441,6 +441,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     int _markCount;
     Slot? _marked;
 
+    /// <summary>The size of the list across the way it runs, when its rows were last measured.</summary>
+    float _across;
+
     /// <summary>Whether the last layout found every row as tall as the list had it.</summary>
     bool _settled = true;
 
@@ -996,7 +999,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         bool follows = y > 0 && _count > 0;
         var view = !follows ? default : _pinned is { } p && p.At == y ? new Place(p.Index, y - Offset(LineOf(p.Index))) : PlaceAt(y);
         var glide = follows ? Gliding() : null;
-        double extent = Extent;
+        double extent = Extent, height = follows ? Height(LineOf(view.Index)) : 0;
         if (columns != _columns)
         {
             _heights = null;
@@ -1007,9 +1010,19 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         if (follows)
         {
             store.Tree.GrowContent(_node.Id, _horizontal, (float)(Extent - extent));
-            Return(view, glide);
+            Return(Resized(view, height), glide);
             _pinned = (view.Index, Along(store.ScrollOf(_node.Id)));
         }
+    }
+
+    /// <summary>
+    /// A place whose line was <paramref name="height"/> tall, with as large a share of the line above the view as then. The
+    /// same number of pixels of a line of pictures, which is lower in a narrower list, could be more than all of it.
+    /// </summary>
+    Place Resized(Place place, double height)
+    {
+        double now = Height(LineOf(place.Index));
+        return height <= 0 || place.Into <= 0 ? place : place with { Into = place.Into < height ? place.Into / height * now : place.Into - height + now };
     }
 
     /// <summary>The columns and the space between lines the list's style and width give it now.</summary>
@@ -1474,6 +1487,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         var store = _node.Store;
         float y = Along(store.ScrollOf(_node.Id));
         var place = PlaceOfShown(y);
+        double cut = Height(LineOf(place.Index));
+        ref readonly var box = ref store.Tree.Box(_node.Id);
+        float across = _horizontal ? box.Height : box.Width;
+        bool resized = _across > 0 && across != _across && _markCount == 0;
+        _across = across;
         Place? glide = null;
         bool changed = false;
         if (_kept is { } kept)
@@ -1509,7 +1527,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         if (y > 0)
         {
-            Return(place, glide);
+            Return(resized ? Resized(place, cut) : place, glide);
         }
 
         Hold();
