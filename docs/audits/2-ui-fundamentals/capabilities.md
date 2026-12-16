@@ -103,7 +103,7 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | Long press, pan with a threshold, cancellation | Complete | `OnPan`, `OnLongPress`, `MouseUpEvent.IsCanceled` | `gesture.long-press`, `DragTests` | [React Aria cancels a press on scroll](https://react-aria.adobe.com/usePress) | High | input | P1 |
 | Relations across ancestors, siblings, groups | Composable | A signal read by both | `booking.focus-within` | | High | app | – |
 | Forms, validation, first bad field | Complete | `Form`, `FormField` | `booking.invalid`, `FormTests` | | High | forms | – |
-| Error summary, field groups | Missing | | `booking.field.error-summary` | Limits | High | forms | P2 |
+| Error summary, field groups | Complete | `Form.ErrorSummary`, `FormGroup` | `booking.field.error-summary`, `ErrorSummaryTests`, `CharterTests` | Built since the audit | High | forms | – |
 | Input methods | Partial | | `booking.ime.*`, `TextEditingFuzzTests` | Issue 27 is fixed. No real input method tried (limits) | High | text | audit |
 | Names, roles, values, relations | Partial | | `people.alt.recycled`, `pad.keys` | A range holds one number | High | accessibility | P1 |
 | A real screen reader | Unverified | | limits | VoiceOver hasn't been run by hand; UI Automation and AT-SPI are untried | – | accessibility | audit |

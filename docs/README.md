@@ -35,7 +35,7 @@ The public namespace stays `Iodine.CSUI` across those folders.
 ## Examples and verification
 
 - [Playground examples](../samples/Iodine.CSUI.Playground/Examples) also compile into the [benchmark](../bench/Iodine.CSUI.Bench). The benchmark and tests share [fixtures](../bench/Fixtures).
-- [Tracker](../samples/Iodine.CSUI.Tracker) shows how an application uses the packages, and [Bridge](../samples/Iodine.CSUI.Bridge) how one builds its own design system. The [project template](../templates/Iodine.CSUI.Templates) starts a new app.
+- [Tracker](../samples/Iodine.CSUI.Tracker) shows how an application uses the packages, and [Bridge](../samples/Iodine.CSUI.Bridge) and [Charter](../samples/Iodine.CSUI.Charter) how one builds its own design system, in a dense workspace and a long form. The [project template](../templates/Iodine.CSUI.Templates) starts a new app.
 - [Test coverage and allocation gates](design/tests.md) complement the [repository policy checks](../tests/Iodine.CSUI.Policy.Tests). The [engineering scripts](../eng) handle packaging, consumer checks and Unicode generation.
 - [Benchmark methodology](design/performance.md) and [component costs](design/components-costs.md) refer to [reviewed measurements](performance). Local runs go to `out/bench`.
 - [Audit 2](audits/2-ui-fundamentals/README.md) tests whether an app can build its own design system from public API, with [its probes](../eng/audit-2/README.md).

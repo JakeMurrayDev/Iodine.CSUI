@@ -61,48 +61,13 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             W.Get(Role.SearchBox, "Command").Node.IsFocused.Should().BeTrue("the commands are open, ready to be typed into");
         }
 
-        public List<(string Node, Bounds Box)> Boxes()
+        public List<(string Node, Bounds Box)> Boxes() => W.Boxes(node =>
         {
-            var all = new List<(string, Bounds)>();
-            Add(W.Window.Root);
-            all.Count.Should().BeGreaterThan(50);
-            return all;
-
-            void Add(Node node)
-            {
-                var (box, shown) = (node.WindowBounds().Box, App.Rows.Node.WindowBounds().Box);
-                if (node.Style.Hidden || node.Parent == App.Rows.Node && (box.Bottom <= shown.Y || box.Y >= shown.Bottom))
-                {
-                    return;
-                }
-
-                if (box.Width > 0 && box.Height > 0)
-                {
-                    all.Add(($"{node}", box));
-                }
-
-                for (var child = node.FirstChild; child.IsAlive; child = child.NextSibling)
-                {
-                    Add(child);
-                }
-            }
-        }
+            var (box, shown) = (node.WindowBounds().Box, App.Rows.Node.WindowBounds().Box);
+            return node.Parent == App.Rows.Node && (box.Bottom <= shown.Y || box.Y >= shown.Bottom);
+        });
 
         public void Dispose() => W.Dispose();
-    }
-
-    static void ShouldStandAs(List<(string Node, Bounds Box)> now, List<(string Node, Bounds Box)> then, string because, float within = 0.01f)
-    {
-        now.Count.Should().Be(then.Count, because);
-        for (int i = 0; i < now.Count; i++)
-        {
-            var (a, b) = (now[i].Box, then[i].Box);
-            float off = MathF.Max(MathF.Max(MathF.Abs(a.X - b.X), MathF.Abs(a.Y - b.Y)), MathF.Max(MathF.Abs(a.Width - b.Width), MathF.Abs(a.Height - b.Height)));
-            if (off > within)
-            {
-                a.Should().Be(b, $"{because}: box {i}, {now[i].Node}");
-            }
-        }
     }
 
     public static TheoryData<string, string> Switches()
@@ -182,7 +147,7 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         {
             s.W.Resize(new Size(width, 900));
             State().Should().Be(start, $"the window widened to {width}");
-            ShouldStandAs(s.Boxes(), down[width], $"at {width}, widening and narrowing agree");
+            s.Boxes().ShouldStandAs(down[width], $"at {width}, widening and narrowing agree");
         }
     });
 
@@ -219,7 +184,7 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             width.Peek().Should().Be(start, name);
         }
 
-        ShouldStandAs(s.Boxes(), before, "both panes are back where they were");
+        s.Boxes().ShouldStandAs(before, "both panes are back where they were");
     });
 
     public static TheoryData<string, int> Mirrored()
@@ -244,8 +209,7 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             return s.Boxes();
         }
 
-        var mirrored = Standing(TextDirection.RightToLeft).ConvertAll(x => (x.Item1, new Bounds(width - x.Item2.Right, x.Item2.Y, x.Item2.Width, x.Item2.Height)));
-        ShouldStandAs(mirrored.GetRange(1, mirrored.Count - 1), Standing(TextDirection.LeftToRight) is var plain ? plain.GetRange(1, plain.Count - 1) : [], $"{look} at {width}", within: 0.6f);
+        Standing(TextDirection.RightToLeft).ShouldMirror(Standing(TextDirection.LeftToRight), width, $"{look} at {width}");
     });
 
     [Fact]
@@ -319,30 +283,11 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     public void Every_control_has_a_name_and_room_to_be_pressed(string look, int width) => TestWindow.Run(() =>
     {
         using var s = new Session(look, new Size(width, 900));
-        var controls = Controls();
-        foreach (var small in controls.Where(n => n.Bounds.Width < 24 || n.Bounds.Height < 24))
-        {
-            var (x, y) = (small.Bounds.X + small.Bounds.Width / 2, small.Bounds.Y + small.Bounds.Height / 2);
-            controls.Where(n => n != small && !Below(n).Contains(small) && !Below(small).Contains(n) && Away(n.Bounds, x, y) < 12)
-                .Should().BeEmpty($"{small} is {small.Bounds.Width}×{small.Bounds.Height}, so nothing else may be within 12 px of its middle");
-        }
-
+        var closed = s.W.Controls(atLeast: 9);
+        closed.ShouldHaveRoom();
         s.OpenCommands();
-        Controls().Count.Should().BeGreaterThan(controls.Count);
-
-        List<AccessNode> Controls()
-        {
-            var all = Below(s.W.Tree.Root).Where(n => (n.States & AccessStates.Focusable) != 0 && n.Bounds.Height > 0).ToList();
-            all.Should().HaveCountGreaterThan(8);
-            all.Where(n => string.IsNullOrWhiteSpace(n.Name) && !n.Children.Any(c => c.Role == Role.RowHeader)).Should().BeEmpty("a control says what it is, or its row header does");
-            return all;
-        }
-
-        static float Away(Bounds box, float x, float y) =>
-            MathF.Sqrt(MathF.Pow(MathF.Max(MathF.Max(box.X - x, x - box.Right), 0), 2) + MathF.Pow(MathF.Max(MathF.Max(box.Y - y, y - box.Bottom), 0), 2));
+        s.W.Controls(atLeast: closed.Count + 1);
     });
-
-    static IEnumerable<AccessNode> Below(AccessNode node) => node.Children.SelectMany(c => Below(c).Prepend(c));
 
     [Theory]
     [MemberData(nameof(Shown))]
@@ -382,7 +327,7 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             s.W.Draw().Advance(TimeSpan.FromMilliseconds(16)).Advance(TimeSpan.FromMilliseconds(16));
             var soon = s.Boxes();
             s.W.Advance(TimeSpan.FromSeconds(1));
-            ShouldStandAs(s.Boxes(), soon, $"act {i}");
+            s.Boxes().ShouldStandAs(soon, $"act {i}");
         }
 
         s.App.Treatment.Peek().Name.Should().Be("Deck");
