@@ -62,6 +62,30 @@ public class LayoutTests
         }
     }
 
+    /// <summary>A box is laid out again when it is given other constraints than those its layout is kept by.</summary>
+    [Theory]
+    [InlineData(FlexWrap.Wrap)]
+    [InlineData(FlexWrap.NoWrap)]
+    public void A_row_that_changes_width_gives_what_keeps_its_own_the_same_constraints(FlexWrap wrap)
+    {
+        var style = new Style { Direction = FlexDirection.Row, Wrap = wrap, AlignItems = Align.Start };
+        int tag = Box(new Style { Padding = Edges.All(4) }, Text(2)), limited = Box(new Style { MaxWidth = Length.Percent(50) }, Text(2));
+        int row = Box(style, tag, limited);
+        int root = Box(new Style { AlignItems = Align.Start }, row);
+        var (before, limitedBefore) = KeysAt(500);
+        var (after, limitedAfter) = KeysAt(499);
+        (before.KnownW, before.KnownH, before.AvailW, before.AvailH).Should().Be((after.KnownW, after.KnownH, after.AvailW, after.AvailH), "its layout stands");
+        (limitedBefore.AvailW, limitedAfter.AvailW).Should().Be((500f, 499f), "its limit is a share of the row");
+
+        (LayoutTree.CacheKey Tag, LayoutTree.CacheKey Limited) KeysAt(float width)
+        {
+            _t.SetStyle(row, style with { Width = width });
+            _t.MarkDirty(row);
+            Layout(root, 600, 400);
+            return (_t.Nodes[tag].LayoutKey, _t.Nodes[limited].LayoutKey);
+        }
+    }
+
     [Theory]
     [InlineData("row")]
     [InlineData("column")]

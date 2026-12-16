@@ -1274,6 +1274,15 @@ internal static class FlexLayout
         public float Baseline;
         public Align Align;
         public bool DeferredStretch;
+
+        /// <summary>Whether a limit on its main size is a share of the container's, so that it has to be laid out against that.</summary>
+        public bool LimitedInShares;
+
+        /// <summary>
+        /// The room it is laid out in along the main axis, where its size is known by then. One without such a limit is laid
+        /// out against its own size, so it isn't laid out again each time the container's changes and its own doesn't.
+        /// </summary>
+        public readonly float Room(float container) => LimitedInShares ? container : Main;
     }
 
     /// <summary>A flex line: items [Start, End), its cross size, its offset from the content box's cross start and how far down it its baseline is.</summary>
@@ -1644,6 +1653,7 @@ internal static class FlexLayout
                 var maxL = row ? cs.MaxWidth : cs.MaxHeight;
                 it.Max = ResolveOr(maxL, innerMain, float.PositiveInfinity);
                 shares |= maxL.Kind == LengthKind.Percent;
+                it.LimitedInShares = maxL.Kind == LengthKind.Percent || minL.Kind == LengthKind.Percent;
                 parts |= part;
                 it.Basis = basis;
                 it.Main = Clamp(basis, it.Min, it.Max);
@@ -1734,8 +1744,8 @@ internal static class FlexLayout
                     var c = it.Node;
                     float marginCross = it.MarginCrossStart + it.MarginCrossEnd;
                     float cAvailCross = float.IsNaN(it.KnownCross) || float.IsNaN(innerCross) ? availCross - marginCross : innerCross;
-                    float cAvailW = row ? share : cAvailCross;
-                    float cAvailH = row ? cAvailCross : share;
+                    float cAvailW = row ? it.Room(share) : cAvailCross;
+                    float cAvailH = row ? cAvailCross : it.Room(share);
                     bool final = perform && !it.DeferredStretch;
                     var (cw, ch) = Layout(t, c, row ? it.Main : it.KnownCross, row ? it.KnownCross : it.Main, cAvailW, cAvailH, final);
                     it.Cross = row ? ch : cw;
@@ -1844,7 +1854,7 @@ internal static class FlexLayout
 
                     var c = it.Node;
                     float cross = MathF.Max(0, line.Cross - it.MarginCrossStart - it.MarginCrossEnd);
-                    var (cw, ch) = Layout(t, c, row ? it.Main : cross, row ? cross : it.Main, row ? share : cross, row ? cross : share, perform);
+                    var (cw, ch) = Layout(t, c, row ? it.Main : cross, row ? cross : it.Main, row ? it.Room(share) : cross, row ? cross : it.Room(share), perform);
                     it.Cross = row ? ch : cw;
                     if (perform)
                     {
