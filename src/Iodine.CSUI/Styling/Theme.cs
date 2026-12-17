@@ -104,14 +104,20 @@ public sealed record Theme
 
     /// <summary>Gets or initializes the colour of destructive actions and errors.</summary>
     /// <value>The danger colour.</value>
+    /// <remarks>It reads as text on every surface and over a tint of itself, up to 15%. On a fill of it, write in
+    /// <see cref="Background"/>.</remarks>
     public Rgba Danger { get; init; }
 
     /// <summary>Gets or initializes the colour of warnings.</summary>
     /// <value>The warning colour.</value>
+    /// <remarks>It reads as text on every surface and over a tint of itself, up to 15%. On a fill of it, write in
+    /// <see cref="Background"/>.</remarks>
     public Rgba Warning { get; init; }
 
     /// <summary>Gets or initializes the colour of success.</summary>
     /// <value>The success colour.</value>
+    /// <remarks>It reads as text on every surface and over a tint of itself, up to 15%. On a fill of it, write in
+    /// <see cref="Background"/>.</remarks>
     public Rgba Success { get; init; }
 
     /// <summary>Gets or initializes the small corner radius.</summary>
@@ -217,9 +223,9 @@ public sealed record Theme
         AccentPressed = Rgba.Hex(0x1F4CC0),
         Focus = Rgba.Hex(0x2F66F4),
         Selection = Rgba.Hex(0x2F66F4, 0.22f),
-        Danger = Rgba.Hex(0xDC3E42),
-        Warning = Rgba.Hex(0xE5930B),
-        Success = Rgba.Hex(0x2B9A66),
+        Danger = Rgba.Hex(0xBE1A29),
+        Warning = Rgba.Hex(0x8C5805),
+        Success = Rgba.Hex(0x037247),
     };
 
     /// <summary>Gets the built-in dark theme.</summary>
@@ -242,7 +248,7 @@ public sealed record Theme
         AccentPressed = Rgba.Hex(0x4080F0),
         Focus = Rgba.Hex(0x4C8DFF),
         Selection = Rgba.Hex(0x4C8DFF, 0.3f),
-        Danger = Rgba.Hex(0xE5484D),
+        Danger = Rgba.Hex(0xFE6C6B),
         Warning = Rgba.Hex(0xFFB224),
         Success = Rgba.Hex(0x3DD68C),
     };

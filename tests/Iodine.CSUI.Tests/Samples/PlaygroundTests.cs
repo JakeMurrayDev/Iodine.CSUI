@@ -73,8 +73,7 @@ public class PlaygroundTests
             {
                 foreach (var shade in new[] { theme.Accent, theme.AccentHover, theme.AccentPressed })
                 {
-                    using var one = new TestWindow(() => Div().P(8).Bg(shade).Child(Text("Save").TextColor(theme.TextOnAccent)));
-                    one.CheckContrast();
+                    ThemeDefaultsTests.Contrast(theme.TextOnAccent, shade).Should().BeGreaterThanOrEqualTo(4.5, "a button's label is on {0}", shade);
                 }
             }
         }

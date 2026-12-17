@@ -172,7 +172,7 @@ static class PopupsPage
                             confirm.Description(Kit.Note("Its 12 pages and their history go too. You can't undo this.")),
                             Div().Flex().Gap(8).JustifyEnd().Children(
                                 confirm.Close(Kit.ButtonBox(Div()).Child(Text("Cancel"))),
-                                confirm.Close(Kit.ButtonBox(Div()).Bg(static t => t.Danger).TextColor(Rgba.White)
+                                confirm.Close(Kit.ButtonBox(Div()).Bg(static t => t.Danger).TextColor(static t => t.Background)
                                     .OnClick(_ => app.Toasts.Add(new ToastOptions { Title = "Deleted (not really)", Type = "error" }))
                                     .Child(Text("Delete")))))), () => confirm.Status)))))));
     }

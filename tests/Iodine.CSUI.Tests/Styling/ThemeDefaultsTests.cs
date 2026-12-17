@@ -17,13 +17,16 @@ public class ThemeDefaultsTests
 
     sealed record Motion(int Quick);
 
-    static double Contrast(Rgba a, Rgba b)
+    internal static double Contrast(Rgba a, Rgba b)
     {
         static double Linear(float v) => v <= 0.04045f ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
         static double Luminance(Rgba c) => 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
         double x = Luminance(a), y = Luminance(b);
         return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
     }
+
+    static Rgba Over(Rgba top, Rgba under) => new(
+        top.R * top.A + under.R * (1 - top.A), top.G * top.A + under.G * (1 - top.A), top.B * top.A + under.B * (1 - top.A), 1);
 
     static Rgba Painted(Node text) => text.Store.PaintedTextColor(text.Id);
 
@@ -70,6 +73,25 @@ public class ThemeDefaultsTests
             {
                 Contrast(shade, surface).Should().BeGreaterThanOrEqualTo(4.5, "a link in {0} is on {1}", shade, surface);
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Red_green_and_amber_are_readable_as_text_over_their_own_tint_and_under_a_label(bool dark)
+    {
+        var t = dark ? Theme.Dark : Theme.Light;
+        foreach (var color in new[] { t.Danger, t.Warning, t.Success })
+        {
+            foreach (var surface in new[] { t.Background, t.Surface, t.SurfaceRaised })
+            {
+                Contrast(color, surface).Should().BeGreaterThanOrEqualTo(4.5, "{0} is written on {1}", color, surface);
+                Contrast(color, Over(color.WithAlpha(0.15f), surface)).Should().BeGreaterThanOrEqualTo(4.5, "{0} is written on a panel it tints, on {1}", color, surface);
+            }
+
+            Contrast(t.Background, color).Should().BeGreaterThanOrEqualTo(4.5, "a button's label is on {0}", color);
+            Contrast(t.TextOnAccent, color).Should().BeGreaterThanOrEqualTo(4.5, "a button's label is on {0}", color);
         }
     }
 

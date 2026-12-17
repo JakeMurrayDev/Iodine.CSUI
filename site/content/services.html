@@ -67,6 +67,8 @@
 
 <p>Text on the accent, <code>TextOnAccent</code>, is white in the light theme and near-black in the dark one, whose accent is lighter. A theme given a deep accent in the dark, or a pale one in the light, needs a <code>TextOnAccent</code> that reads on it. <code>CheckContrast</code> in a <a href="tools.html">test</a> says whether it does.</p>
 
+<p><code>Danger</code>, <code>Warning</code> and <code>Success</code> read as text on every surface of the built-in themes, and over a light tint of themselves, such as an error's panel. On a button filled with one, write in <code>Background</code>.</p>
+
 <h3>A theme for part of the tree</h3>
 
 <p><code>ProvideTheme</code> gives a subtree a theme of its own. Token bindings, state styles and text fields inside it use that theme. Its function may read signals: when it returns another theme, everything inside follows.</p>

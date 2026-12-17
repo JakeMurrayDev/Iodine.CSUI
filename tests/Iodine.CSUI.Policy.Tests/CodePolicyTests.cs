@@ -237,7 +237,7 @@ public sealed class CodePolicyTests
             {
                 bool draws = node switch
                 {
-                    InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Picture" or "CreateHeadless" } } => true,
+                    InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Picture" or "CheckContrast" or "TextContrasts" or "CreateHeadless" } } => true,
                     ObjectCreationExpressionSyntax made => made.Type.ToString() == "HeadlessHost",
                     _ => false,
                 };

@@ -55,7 +55,6 @@ This is a prototype.
   - **A value read only by accessibility.** A value an accessibility function reads that changes without anything being drawn (a checked state whose box looks the same) is sent with the next frame that draws.
   - **A scroll container reads as a plain group** until it is first scrolled: the store marks a node as one only when it keeps a scroll offset for it.
   - **Text outside fields** is named per node: a label or a paragraph is read whole, not as runs a screen reader can move through by character. Fields and areas send runs.
-  - **Contrast in the built-in themes.** The accent and the text on it meet WCAG 2.2's 4.5:1. The status colors as text don't all: in the light theme `Danger` has 4.07–4.37:1, `Success` 3.31–3.55 and `Warning` 2.30–2.47, and in the dark one `Danger` has 4.49 on a surface and 4.01 on a raised one. `TestWindow.CheckContrast()` reports them; an app that writes in them gives its theme others.
 - **DevTools:**
   - **Edits are the live node's.** A binding or state style that writes the same property later writes over an edit. On a node with state styles, an edit changes its base style, so a hover style still shows while hovered. A property not in the list (a grid's tracks, a shadow, an outline, a gradient) shows only in the inspector's panel, read-only. Colours don't step.
   - **Copy as code** writes a margin or radius with four different sides as a comment, since no builder sets them in one call.
