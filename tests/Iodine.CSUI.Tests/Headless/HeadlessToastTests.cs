@@ -95,6 +95,7 @@ public class HeadlessToastTests
         w.Query(Role.Region, "Notifications").Should().NotBeNull();
         a.Said.Should().Equal([("Saved. Board.txt is in Documents", LiveRegion.Polite)]);
         var toast = toasts.List[0];
+        w.Advance(Ms(20));
         toast.Status.Should().Be(TransitionStatus.None);
 
         w.Advance(Ms(4900));
@@ -103,6 +104,34 @@ public class HeadlessToastTests
         w.Query(Role.Dialog, "Saved").Should().BeNull();
         toasts.List.Should().BeEmpty();
         ((closed, removed)).Should().Be((1, 1));
+    });
+
+    [Fact]
+    public void A_toast_shows_a_frame_where_it_starts_and_moves_in_from_there() => TestWindow.Run(() =>
+    {
+        var toasts = new Toasts();
+        Node root = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(toasts.Viewport(Div().Fixed().Left(100).Top(100).W(300), t =>
+            root = toasts.Root(t, Div().W(300).H(60).When(NodeStates.Starting, static s => s.Opacity(0))
+                .Transform(() => Transform.Translate(0, t.Status == TransitionStatus.Starting ? 200 : 0))
+                .Transition(StyleProps.Transform, 200, Easing.Linear).Child(toasts.Title(t))))));
+        w.Draw();
+        toasts.Add(new ToastOptions { Title = "Saved" });
+        toasts.List[0].Status.Should().Be(TransitionStatus.Starting);
+        root.States.HasFlag(NodeStates.Starting).Should().BeTrue();
+        w.Window.Draw();
+        root.WindowPosition.Y.Should().Be(300);
+        var seen = new List<float>();
+        for (int i = 0; i < 14; i++)
+        {
+            w.Advance(TimeSpan.FromSeconds(1.0 / 60));
+            seen.Add(root.WindowPosition.Y);
+        }
+
+        toasts.List[0].Status.Should().Be(TransitionStatus.None);
+        seen.Should().BeInDescendingOrder();
+        seen.Count(static y => y is > 100 and < 300).Should().BeGreaterThan(8);
+        seen[^1].Should().Be(100);
     });
 
     [Fact]
@@ -181,6 +210,7 @@ public class HeadlessToastTests
         w.Query(Role.Dialog, "Two").Should().NotBeNull();
 
         toasts.Close(toasts.List[0].Id);
+        toasts.FrontmostHeight.Should().Be(60f, "the one behind is in front once the first is leaving");
         w.Draw();
         toasts.Find(first)!.Limited.Should().BeFalse();
         w.Query(Role.Dialog, "One").Should().NotBeNull();

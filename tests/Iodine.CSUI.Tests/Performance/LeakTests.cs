@@ -22,11 +22,20 @@ public class LeakTests
         }
     }
 
+    /// <summary>What the first row makes for them all, the selection's one computation, is made and stays.</summary>
+    static void ShowARowOnce(SignalsTableApp app)
+    {
+        app.Create(1);
+        app.Draw();
+        app.Clear();
+        app.Draw();
+    }
+
     [Fact]
     public void Rows_release_every_graph_record_when_removed()
     {
         using var app = Mount();
-        app.Draw();
+        ShowARowOnce(app);
         var empty = Books;
         for (int round = 0; round < 3; round++)
         {
@@ -71,7 +80,7 @@ public class LeakTests
     public void Per_row_graph_cost_is_small_and_fixed()
     {
         using var app = Mount();
-        app.Draw();
+        ShowARowOnce(app);
         var before = Reactive.LiveCounts;
         app.Create(1000);
         app.Draw();

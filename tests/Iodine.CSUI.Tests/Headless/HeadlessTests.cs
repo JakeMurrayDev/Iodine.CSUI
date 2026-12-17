@@ -232,6 +232,25 @@ public class HeadlessTests
         saved.Should().Be(1);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_part_open_when_made_comes_in_animated_if_it_asks_to(bool animated) => TestWindow.Run(() =>
+    {
+        Presence presence = null!;
+        Node part = default;
+        using var w = new TestWindow(() =>
+        {
+            presence = new Presence(static () => true) { AnimateInitialOpen = animated, IdleState = true };
+            return Div().SizeFull().Child(part = presence.Part(Div().W(50).H(50)));
+        });
+        presence.Status.Should().Be(animated ? TransitionStatus.Starting : TransitionStatus.Idle);
+        w.Window.Draw();
+        w.Advance(TimeSpan.FromMilliseconds(40));
+        presence.Status.Should().Be(TransitionStatus.Idle);
+        part.IsAlive.Should().BeTrue();
+    });
+
     [Fact]
     public void Opening_shows_the_starting_state_for_one_frame_and_closing_keeps_the_part_until_it_has_animated_out() => TestWindow.Run(() =>
     {
