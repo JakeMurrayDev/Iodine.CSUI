@@ -174,13 +174,13 @@ Div().OnDrop<DroppedFile>((file, at) => Import(file.Path))     // files dropped 
 - **The preview** is a node built for the drag, laid out at its own size and drawn under the pointer where it was grabbed, above everything, at 85 % opacity (`SignalWindow.DragPreviewOpacity`). It is never hit, and it is freed when the drag ends.
 - **Files** dropped from the system arrive as `DroppedFile`, through the same `OnDrop`.
 
-**Themes.** A `Theme` is a record of tokens named for what they are for: `Background`, `Surface`, `SurfaceRaised`, `Overlay`, `Text`, `TextMuted`, `TextOnAccent`, `Border`, `BorderStrong`, `Accent`, `AccentHover`, `AccentPressed`, `Focus`, `Selection`, `Danger`, `Warning`, `Success`, three radii, and the focus ring's width and offset. `Theme.Light` and `Theme.Dark` are built in; derive others with `with`.
+**Themes.** A `Theme` is a record of tokens named for what they are for: `Background`, `Surface`, `SurfaceRaised`, `Overlay`, `Text`, `TextMuted`, `TextOnAccent`, `Border`, `BorderStrong`, `Accent`, `AccentHover`, `AccentPressed`, `Focus`, `Selection`, `Danger`, `Warning`, `Success`, three radii, and the focus ring's width and offset. `Theme.Light` and `Theme.Dark` are built in; derive others with `with`. Text on the accent is white in the light theme and near-black in the dark one, whose accent is lighter, so a theme given another `Accent` needs a `TextOnAccent` that reads on it. In both, text on each shade of the accent, and accent-coloured text on each surface, has a contrast of at least 4.5:1, as WCAG 2.2 asks. So have `Danger`, `Warning` and `Success` as text on each surface, and over a tint of themselves up to 15 %. On a fill of one, write in `Background`: it reads there wherever the colour reads as text.
 
 ```csharp
 Div().Bg(t => t.Surface).TextColor(t => t.Text).BorderColor(t => t.Border)
 
 Themes.Mode = ThemeMode.System;                              // follow the OS (the default), or Light or Dark
-Themes.DarkTheme = Theme.Dark with { Accent = Rgba.Hex(0x8E4EC6) };
+Themes.DarkTheme = Theme.Dark with { Accent = Rgba.Hex(0xA78BFA) };
 UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar in a light app
 ```
 

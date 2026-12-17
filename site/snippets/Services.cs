@@ -106,8 +106,9 @@ static class Theming
         #region custom-theme
         Themes.DarkTheme = Theme.Dark with
         {
-            Accent = Rgba.Hex(0x8E4EC6),
-            AccentHover = Rgba.Hex(0x9D5BD2),
+            Accent = Rgba.Hex(0xA78BFA),
+            AccentHover = Rgba.Hex(0xB9A3FB),
+            AccentPressed = Rgba.Hex(0x9775F5),
         };
         Themes.LightTheme = Theme.Light with { RadiusMd = 8 };
         #endregion

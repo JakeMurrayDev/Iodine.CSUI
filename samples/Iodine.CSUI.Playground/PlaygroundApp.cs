@@ -58,7 +58,7 @@ public sealed class PlaygroundApp : IDisposable
     readonly Signal<ThemeMode> _mode = new(Themes.Mode);
     readonly Signal<bool> _palette = new(false);
 
-    /// <summary>The accent colour every page draws with; the Services page changes it.</summary>
+    /// <summary>The accent colour every page draws with; the Services page changes it. The light theme's own stands for each theme's own.</summary>
     public readonly Signal<Rgba> Accent = new(Theme.Light.Accent);
 
     /// <summary>The toasts the whole window shows: any page can add one.</summary>
@@ -281,10 +281,9 @@ public sealed class PlaygroundApp : IDisposable
         Effect(() =>
         {
             var accent = Accent.Value;
-            var light = Theme.Light.Accent == accent ? Theme.Light : Tint(Theme.Light, accent, dark: false);
-            var dark = Theme.Dark.Accent == accent ? Theme.Dark : Tint(Theme.Dark, accent, dark: true);
-            Themes.LightTheme = light;
-            Themes.DarkTheme = dark;
+            bool chosen = accent != Theme.Light.Accent;
+            Themes.LightTheme = chosen ? Tint(Theme.Light, accent) : Theme.Light;
+            Themes.DarkTheme = chosen ? Tint(Theme.Dark, accent) : Theme.Dark;
         });
 
         return Div().SizeFull().FlexCol().Bg(static t => t.Background).TextColor(static t => t.Text)
@@ -307,14 +306,27 @@ public sealed class PlaygroundApp : IDisposable
                 Toaster.Build(Toasts));
     }
 
-    static Theme Tint(Theme theme, Rgba accent, bool dark) => theme with
+    /// <summary>A theme in another accent: text on it in whichever of white and near-black reads better, and its other shades further from that.</summary>
+    static Theme Tint(Theme theme, Rgba accent)
     {
-        Accent = accent,
-        AccentHover = Mix(accent, dark ? Rgba.White : Rgba.Black, 0.12f),
-        AccentPressed = Mix(accent, dark ? Rgba.White : Rgba.Black, 0.24f),
-        Focus = accent,
-        Selection = accent.WithAlpha(dark ? 0.35f : 0.25f),
-    };
+        bool light = Luminance(accent) > 0.18;
+        return theme with
+        {
+            Accent = accent,
+            AccentHover = Mix(accent, light ? Rgba.White : Rgba.Black, 0.12f),
+            AccentPressed = Mix(accent, light ? Rgba.White : Rgba.Black, 0.24f),
+            TextOnAccent = light ? Theme.Dark.TextOnAccent : Rgba.White,
+            Focus = accent,
+            Selection = accent.WithAlpha(theme.IsDark ? 0.35f : 0.25f),
+        };
+    }
+
+    /// <summary>How bright a colour is, from 0 to 1, as WCAG measures it.</summary>
+    static double Luminance(Rgba c)
+    {
+        static double Linear(float v) => v <= 0.04045f ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        return 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+    }
 
     static Rgba Mix(Rgba a, Rgba b, float t) => new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t, a.A);
 
