@@ -69,6 +69,20 @@ public sealed class SystemFontTests : IDisposable
     }
 
     [Fact]
+    public void A_family_named_by_a_path_is_not_opened()
+    {
+        Font("outside.ttf");
+        var inside = Directory.CreateDirectory(Path.Combine(_folder, "fonts")).FullName;
+        Font(Path.Combine("fonts", "inside.ttf"));
+        using var fonts = new ListedFonts(new FontListing { Directories = [inside] });
+        FileOf(fonts.Find("inside", 400, false)).Should().Be("inside.ttf");
+        foreach (var name in new[] { "../outside", Path.Combine(_folder, "outside"), "./inside", @"..\outside", @"\\server\share\outside", "C:outside" })
+        {
+            fonts.Find(name, 700, true).Should().BeNull(name);
+        }
+    }
+
+    [Fact]
     public void A_character_no_listed_font_has_comes_from_any_installed_font_that_does()
     {
         var primary = Font("primary.ttf");

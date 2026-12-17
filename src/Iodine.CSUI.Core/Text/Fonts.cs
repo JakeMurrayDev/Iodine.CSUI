@@ -1180,9 +1180,13 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
 
     public ListedFonts() : this(FontListing.OfThisSystem()) { }
 
+    /// <summary>
+    /// Where the font file of a name is. Only a bare name is looked for: a family can come from an SVG someone else wrote,
+    /// and a path in it, or a network share, must not be opened.
+    /// </summary>
     string? Locate(string? file)
     {
-        if (file == null)
+        if (file == null || file.AsSpan().ContainsAny('/', '\\', ':'))
         {
             return null;
         }
