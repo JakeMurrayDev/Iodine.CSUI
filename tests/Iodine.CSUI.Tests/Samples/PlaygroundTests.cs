@@ -56,6 +56,20 @@ public class PlaygroundTests
     }
 
     [Fact]
+    public void The_page_search_takes_typing_as_its_key_opens_it_and_goes_to_the_page() => TestWindow.Run(() =>
+    {
+        PlaygroundApp app = null!;
+        using var w = TestWindow.Attach(h => (app = new PlaygroundApp(h)).Window, new Size(1360, 880), 1f);
+        w.Draw();
+        foreach (string page in new[] { "Pickers", "Native shell" })
+        {
+            w.Key("secondary-k").Advance(TimeSpan.FromMilliseconds(500));
+            w.Type(page).Key(Key.Enter).Advance(TimeSpan.FromMilliseconds(500));
+            app.PageTitle.Should().Be(page);
+        }
+    });
+
+    [Fact]
     public void Off_macOS_the_pages_and_the_board_name_keys_as_the_platform_does()
     {
         if (OperatingSystem.IsMacOS())
