@@ -158,4 +158,57 @@ public sealed class ScenarioTests
             .Should().ThrowExactly<ArgumentException>();
         json.Should().Contain("\"observationFailed\":true").And.NotContain(Secret);
     }
+
+    [Fact]
+    public void Drawing_another_window_does_not_publish_stale_frame_statistics()
+    {
+        new TestScenario("two-windows") { IncludeFrames = true }
+            .Step("open-second", _ =>
+            {
+                using var second = Open();
+                second.Window.InvalidatePaint();
+                second.Draw();
+            })
+            .Run(Open, json =>
+            {
+                using var doc = JsonDocument.Parse(json);
+                var step = doc.RootElement.GetProperty("steps")[0];
+                step.GetProperty("attempts").GetInt32().Should().BeGreaterThan(0);
+                step.GetProperty("drawn").GetInt32().Should().Be(0);
+                step.GetProperty("frames").GetArrayLength().Should().Be(0);
+                step.GetProperty("frame").ValueKind.Should().Be(JsonValueKind.Null);
+            });
+    }
+
+    [Fact]
+    public void A_report_attributes_repaint_to_the_window_and_counts_overwritten_attempts_per_step()
+    {
+        Node root = default;
+        new TestScenario("repaint") { IncludeFrames = true }
+            .WatchNode("root", () => root)
+            .Step("skip", w =>
+            {
+                for (int i = 0; i < 20; i++) { w.Draw(); }
+            })
+            .Step("repaint", w =>
+            {
+                w.Window.Root.InvalidatePaint();
+                w.Draw();
+            })
+            .Step("no-op", _ => { })
+            .Run(() => new TestWindow(() => root = Div().SizeFull()), json =>
+            {
+                using var doc = JsonDocument.Parse(json);
+                var steps = doc.RootElement.GetProperty("steps");
+                steps[0].GetProperty("frames").GetArrayLength().Should().Be(16);
+                steps[0].GetProperty("droppedFrames").GetInt32().Should().Be(4);
+                steps[0].GetProperty("frames")[0].GetProperty("sequence").GetInt32().Should().Be(5);
+                var paint = steps[1].GetProperty("frames")[0];
+                paint.GetProperty("outcome").GetString().Should().Be("Repainted");
+                paint.GetProperty("sources")[0].GetProperty("node").GetRawText().Should().Be(
+                    steps[1].GetProperty("nodes")[0].GetProperty("path")[0].GetProperty("handle").GetRawText());
+                steps[1].GetProperty("droppedFrames").GetInt32().Should().Be(0);
+                steps[2].GetProperty("frames").GetArrayLength().Should().Be(0);
+            });
+    }
 }

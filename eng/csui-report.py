@@ -32,6 +32,14 @@ def behavior(step, allocations):
     fields = ("name", "width", "height", "x", "y", "attempts", "drawn", "layoutProblem",
               "access", "diagnostics", "droppedDiagnostics", "droppedEvents", "observationFailed", "failed")
     result = dict(events=events, focus=identity(step["focus"]), **{key: step[key] for key in fields})
+    if step.get("frames") is not None:
+        result["frames"] = [dict(outcome=f["outcome"], reasons=f["reasons"], layoutPasses=f["layoutPasses"],
+                                 paintPasses=f["paintPasses"], droppedSources=f["droppedSources"],
+                                 sources=[dict(node=identity(s["node"]), reason=s["reason"], requests=s["requests"])
+                                          for s in f["sources"]]) for f in step["frames"]]
+        result["droppedFrames"] = step["droppedFrames"]
+    result["effectRuns"] = step.get("effectRuns")
+    result["timeMs"] = round(step["timeMs"], 3)
     result["droppedWatches"] = step["droppedWatches"]
     for node in step["nodes"]:
         result["node." + node["alias"]] = dict(itemKey=node["itemKey"], moreAncestors=node["moreAncestors"],
@@ -49,7 +57,8 @@ def compare(left, right, allocations):
         if not a or not b:
             return dict(step=i, difference="sequence length")
         x, y = behavior(a, allocations), behavior(b, allocations)
-        changed = {key: [x[key], y[key]] for key in x if x[key] != y[key]}
+        changed = {key: [x.get(key), y.get(key)] for key in sorted(x.keys() | y.keys())
+                   if x.get(key) != y.get(key)}
         if changed:
             return dict(step=i, name=b["name"], difference={k: v for k, v in changed.items() if not k.startswith("node.")},
                         changedNodes=[k[5:] for k in changed if k.startswith("node.")])

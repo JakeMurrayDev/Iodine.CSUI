@@ -30,6 +30,7 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <remarks>Nothing is drawn: the frame was laid out and painted into the scene on the CPU. <see cref="TestWindow.Picture"/> draws it.</remarks>
     internal GpuFrameStats Present(Scene scene)
     {
+        Presentations++;
         Scene = scene;
         return default;
     }
@@ -46,6 +47,7 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
 
     /// <summary>The last frame the window painted.</summary>
     internal Scene? Scene { get; private set; }
+    internal long Presentations { get; private set; }
 
     /// <summary>Draws the last frame on the GPU. Tests on every thread share one GPU context, a picture at a time.</summary>
     internal Picture Draw()

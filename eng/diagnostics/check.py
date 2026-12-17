@@ -29,6 +29,24 @@ def check(exe, folder):
         assert page["nodes"][0]["moreAncestors"] and len(page["nodes"][0]["path"]) == 1
     run(*app, "control", fixed, broken)
     assert json.loads(run(*reader, "compare", healthy, fixed))["difference"] is None
+    modified = json.loads(healthy.read_text())
+    modified["steps"][0]["nodes"].pop()
+    fixed.write_text(json.dumps(modified))
+    for a, b in ((fixed, healthy), (healthy, fixed)):
+        diff = json.loads(run(*reader, "compare", a, b, expected=1))
+        assert diff["changedNodes"] == ["cover"]
+    run(*app, "restyle", healthy)
+    run(*app, "repaint", broken)
+    diff = json.loads(run(*reader, "compare", healthy, broken, expected=1))
+    assert diff["step"] == 0
+    retained, painted = diff["difference"]["frames"]
+    assert retained[0]["outcome"] == "Restyled" and retained[0]["paintPasses"] == 0
+    assert painted[0]["outcome"] == "Repainted" and painted[0]["paintPasses"] == 1
+    assert any(s["node"] == ["target"] and s["reason"] == "NodePaint" for s in painted[0]["sources"])
+    assert any(s["reason"] == "Background" for s in retained[0]["sources"])
+    idle = json.loads(run(*reader, "inspect", broken, "--step", "1"))
+    assert idle["frames"][0]["outcome"] == "Skipped" and idle["frame"] is None
+    run(*app, "alloc-check")
     fixed.write_text("{}")
     run(*reader, "inspect", fixed, expected=2)
 
@@ -36,4 +54,4 @@ def check(exe, folder):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         check(Path(sys.argv[1]).resolve(), Path(tmp))
-    print("Capture, comparison, inspection and replay passed.")
+    print("Capture, comparison, inspection, replay and allocation checks passed.")

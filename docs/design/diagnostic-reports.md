@@ -21,7 +21,7 @@ The offline reader returns the first changed step with control and actual values
 
 Schema 1 records up to 1,024 steps. Only use non-sensitive scenario and step identifiers. Each step keeps its first 32 pointer and focus observations and 16 same-thread diagnostic origins with separate loss counts. A missing event after overflow proves nothing. Raw slot and generation identify a handle within one run only. A pointer target is the reported hit, without a history of rejected candidates. No text, diagnostic payloads, clipboard, labels, stack traces or images are exported. Counts and coordinates can still be sensitive.
 
-Accessibility is opt-in. It may invoke label providers and allocate. Changed counts include additions, removals have a separate count. The reporter reads the tree without trying another draw. An observation failure is flagged separately from a failing action. Attempt and draw counts cover the test thread. Keep one test window on that thread. Frame fields describe the last draw inside a step and are null when no frame was drawn. Timing starts at the first checkpoint on the manual clock.
+Accessibility is opt-in. It may invoke label providers and allocate. Changed counts include additions. Removals have a separate count. The reporter reads the tree without trying another draw. An observation failure is flagged separately from a failing action. Attempt counts and reactive effect runs cover the test thread. The draw count and last frame describe only the scenario window. The last frame is null when that window drew nothing. Timing starts at the first checkpoint on the manual clock.
 
 ## Inspect an overlapping target
 
@@ -44,3 +44,24 @@ Register a node as `scenario.WatchNode("row", () => rowNode, depth: 2, itemKey: 
 Select at most 32 aliases, zero to eight parents per alias and 1,024 boxes per report. Missing selections also consume one slot. Check `moreAncestors` and `droppedWatches` before concluding the capture is complete. The reader pages only captured selections and rejects files over 16 MiB. Use smaller scenarios for large flows.
 
 `allocatedBytes` covers managed allocation on the test thread during the action, including any assertion, exception or snapshot it requests. Automatic inspection and serialization follow the measurement. Use `compare --allocations` on equivalent warmed runs and confirm a suspected regression with `CheckAllocations`. The live counts before opening, after each step and after disposal describe UI and graph records. Compare equivalent checkpoints. A positive delta alone cannot prove a leak.
+
+## Explain an unexpected repaint
+
+Set `IncludeFrames = true` to attach the [frame profiler](frame-profiling.md) to the scenario window. The step's `frames` array contains up to the last 16 attempts, including skips. An empty array means there are no retained attempts in the step. A null array means profiling was off. Each report holds at most 1,024 attempts. Check `droppedFrames` on the step and `droppedSources` on each attempt before inferring that a cause was absent.
+
+With the same example executable, compare two hovers that paint the same color.
+
+```sh
+dotnet "$app" restyle out/restyle.json
+dotnet "$app" repaint out/repaint.json
+python3 -I eng/csui-report.py compare out/restyle.json out/repaint.json
+python3 -I eng/csui-report.py inspect out/repaint.json --step 0 --alias target
+```
+
+Both examples exit 0. The comparison exits 1 at step zero. The control updates the background in the retained scene. The second run also reports `NodePaint` for `target` and a full paint pass. The next idle draw has no current frame statistics. The reader matches sources by watched alias and ignores raw computation IDs, elapsed durations and GPU timings. Inspect the original step to see those details. Thread-local allocation counts are included in comparisons only with `--allocations`.
+
+The [example check](../../eng/diagnostics/check.py) runs both investigations against a built DLL or native executable. It also runs the warmed hover allocation gate with profiling disabled and enabled. Use a Release build.
+
+```sh
+python3 -I eng/diagnostics/check.py "$app"
+```

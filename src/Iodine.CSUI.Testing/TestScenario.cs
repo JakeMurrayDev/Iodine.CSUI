@@ -33,6 +33,10 @@ public sealed class TestScenario
     /// <value>By default, <see langword="false"/>. Reading the tree may run application code and allocate.</value>
     public bool IncludeAccessibility { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether to attach per-window frame decisions to each step.</summary>
+    /// <value>By default, <see langword="false"/>. The report retains the last 16 attempts per step, up to 1024 in all.</value>
+    public bool IncludeFrames { get; set; }
+
     /// <summary>Includes a named node and selected ancestors at each checkpoint.</summary>
     /// <param name="name">A unique, non-sensitive alias shared by both runs.</param>
     /// <param name="resolve">Returns the current handle, or the default handle when absent. Runs outside reactive tracking.</param>
@@ -120,6 +124,8 @@ public sealed class TestScenario
         int count = previous?.GetProperty("steps").GetArrayLength() ?? _steps.Count;
         var data = new ScenarioData(1, _name, RuntimeInformation.FrameworkDescription, RuntimeInformation.OSDescription,
             RuntimeInformation.ProcessArchitecture.ToString(), size.Width, size.Height, scale, []);
+        using var profile = IncludeFrames ? w.Window.StartFrameProfile(16) : null;
+        int frameBudget = 1024;
         var events = new InputBuffer();
         w.Window.Root.OnWindowPointer(events.Pointer).OnWindowFocus(events.Focus);
         var before = IncludeAccessibility ? w.Window.Accessibility() : null;
@@ -143,14 +149,15 @@ public sealed class TestScenario
                 messages.Clear();
                 lost = 0;
                 events.Reset();
-                long runs = UI.FramesRun, draws = UI.FramesDrawn;
+                long runs = UI.FramesRun, draws = w.Host.Presentations, effects = Reactive.EffectRuns;
+                long first = profile == null ? 0 : profile.DroppedFrames + profile.Count;
                 ExceptionDispatchInfo? failure = null;
                 long allocated = GC.GetAllocatedBytesForCurrentThread();
                 try { step.Run(w); }
                 catch (Exception error) { failure = ExceptionDispatchInfo.Capture(error); }
 
                 long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
-                long drawn = UI.FramesDrawn - draws;
+                long drawn = w.Host.Presentations - draws;
                 var stats = w.Window.LastStats;
                 var viewport = w.Host.LogicalSize;
                 var record = new StepData(index, step.Name, failure != null,
@@ -158,7 +165,8 @@ public sealed class TestScenario
                     viewport.Width, viewport.Height, w.Pointer.X, w.Pointer.Y, Handle.Of(w.Focused),
                     events.Copy(), events.Lost, UI.FramesRun - runs, drawn,
                     drawn == 0 ? null : new DrawData(stats.LayoutMs, stats.PaintMs, stats.Quads),
-                    w.Window.LayoutProblem != null, [.. messages], lost, bytes, Live.Read());
+                    w.Window.LayoutProblem != null, [.. messages], lost, bytes, Live.Read(), Reactive.EffectRuns - effects);
+                if (profile != null) { record.ReadFrames(profile, first, ref frameBudget); }
                 data.Steps.Add(record);
                 try
                 {
@@ -226,17 +234,57 @@ internal sealed record AccessDelta(int Count, int Changed, int Removed, string? 
 internal sealed record DrawData(double LayoutMs, double PaintMs, int Quads);
 internal sealed record StepData(int Index, string Name, bool Failed, double TimeMs, float Width, float Height,
     float X, float Y, Handle? Focus, InputData[] Events, int DroppedEvents, long Attempts, long Drawn,
-    DrawData? Frame, bool LayoutProblem, string[] Diagnostics, int DroppedDiagnostics, long AllocatedBytes, Live Live)
+    DrawData? Frame, bool LayoutProblem, string[] Diagnostics, int DroppedDiagnostics, long AllocatedBytes, Live Live, long EffectRuns)
 {
+    public Decision[]? Frames { get; private set; }
+    public long DroppedFrames { get; private set; }
+
+    internal void ReadFrames(FrameProfile profile, long first, ref int budget)
+    {
+        long attempts = profile.DroppedFrames + profile.Count - first;
+        int count = (int)Math.Min(attempts, Math.Min(profile.Count, budget));
+        DroppedFrames = attempts - count;
+        Frames = new Decision[count];
+        for (int i = 0; i < count; i++)
+        {
+            Frames[i] = Decision.Read(profile, profile.Count - count + i);
+        }
+        budget -= count;
+    }
+
     public List<Selection> Nodes { get; } = [];
     public int DroppedWatches { get; set; }
     public AccessDelta? Access { get; set; }
     public bool ObservationFailed { get; set; }
 }
 
+internal sealed record SourceData(Handle Node, string Reason, int Computation, int ComputationGeneration, int Requests);
+internal sealed record Decision(long Sequence, string Outcome, string Reasons, int LayoutPasses, int PaintPasses,
+    int DroppedSources, SourceData[] Sources, double ElapsedMs, double? LayoutMs, double? PaintMs,
+    double? EncodeMs, double? WaitMs, int? DrawCalls, long? UploadedBytes)
+{
+    internal static Decision Read(FrameProfile profile, int index)
+    {
+        var frame = profile[index];
+        var sources = profile.Sources(index);
+        var copy = new SourceData[sources.Length];
+        for (int i = 0; i < copy.Length; i++)
+        {
+            var source = sources[i];
+            copy[i] = new SourceData(new Handle(source.Slot, source.Generation), source.Reason.ToString(),
+                source.Computation, source.ComputationGeneration, source.Requests);
+        }
+        var stats = frame.Stats;
+        return new Decision(frame.Sequence, frame.Outcome.ToString(), frame.Reasons.ToString(), frame.LayoutPasses,
+            frame.PaintPasses, frame.DroppedSources, copy, frame.ElapsedMs, stats?.LayoutMs, stats?.PaintMs,
+            stats?.GpuEncodeMs, stats?.GpuWaitMs, stats?.DrawCalls, stats?.UploadedBytes);
+    }
+}
+
 internal sealed record ScenarioData(int Schema, string Scenario, string Runtime, string OS, string Arch,
     float Width, float Height, float Scale, List<StepData> Steps)
 {
+    public bool DynamicCode => System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
     public Live BeforeOpen { get; set; }
     public Live AfterClose { get; set; }
 }
