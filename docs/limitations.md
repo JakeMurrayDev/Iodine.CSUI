@@ -82,7 +82,7 @@ This is a prototype.
   - **Shortcuts** show in a menu but aren't told to assistive technology.
   - **Compared by eye.** The skin was matched against AppKit's renders side by side, at the same scale, in both modes; no test compares their pixels.
 - **Native shell:**
-  - **Windows** has been gone through by hand once, on one PC in December 2026: windows, the menu bar, dialogs, the tray, the clipboard and drags worked. Alt by itself and F10 don't reach the menu bar. Bold, underline and colour are lost when text is pasted into Word or Gmail.
+  - **Windows** has been gone through by hand once, on one PC in December 2026: windows, the menu bar, dialogs, the tray, the clipboard and drags worked. Alt by itself and F10 don't reach the menu bar. Bold, underline and colour are lost when text is pasted into Word or Gmail: SDL gives Windows's clipboard text and images, but not HTML.
   - **Linux is untried.** Tray icons need a StatusNotifier host there, and dialogs a portal or zenity.
   - **Linux has no menu bar,** which waits for an in-window one among the components.
   - **Bringing a window forward** (`Activate`) has run on macOS and Windows, where `bench shell` checks it. Off macOS it is SDL's raise, which the OS may turn into a flashing taskbar button or an attention mark.
