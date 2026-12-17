@@ -70,6 +70,11 @@ public sealed partial class Popup
             Effect(FollowDisabled);
         }
 
+        if (TakesFocus)
+        {
+            Effect(FollowSignal);
+        }
+
         if (!Anchored)
         {
             _parent = ParentDialog.Value;

@@ -33,7 +33,7 @@ public sealed partial class Popup : IFreeWatcher
     readonly Presence _presence;
     readonly List<PopupTrigger> _triggers = new();
     readonly Ticker _openTimer, _closeTimer, _intentTimer, _stickTimer;
-    bool _focusWanted;
+    bool _focusWanted, _followed;
     Node _positioner, _arrow, _title, _description, _host, _backdrop, _viewport;
     Node _focusBefore;
 
@@ -60,6 +60,7 @@ public sealed partial class Popup : IFreeWatcher
     public Popup(Signal<bool> open)
     {
         _open = open;
+        _followed = open.Peek();
         _presence = new Presence(() => Open) { Completed = Done };
         _openTimer = Ticker(OpenTick);
         _closeTimer = Ticker(CloseTick);
@@ -606,6 +607,7 @@ public sealed partial class Popup : IFreeWatcher
             _intentTimer.Stop();
             _stickTimer.Stop();
         }
+        _followed = open;
         bool fromGroup = Group is { } g && open && g.InstantPhase;
         using (BatchScope())
         {
@@ -640,6 +642,24 @@ public sealed partial class Popup : IFreeWatcher
         {
             ReturnFocus(openedBy, in d);
             Group?.Closed(this);
+        }
+    }
+
+    /// <summary>
+    /// Follows the app writing the signal itself: the popup opens and closes as <see cref="Show"/> and <see cref="Hide"/>
+    /// have it, so focus goes in and comes back.
+    /// </summary>
+    void FollowSignal()
+    {
+        bool open = _open.Value;
+        if (open == _followed)
+        {
+            return;
+        }
+
+        using (UntrackScope())
+        {
+            Apply(open, null, new ChangeDetails(ChangeReason.ImperativeAction), was: !open);
         }
     }
 
@@ -704,6 +724,7 @@ public sealed partial class Popup : IFreeWatcher
             _openTimer.Stop();
             _closeTimer.Stop();
             _polygon = false;
+            _followed = false;
             using (BatchScope())
             {
                 _reason.Value = ChangeReason.Disabled;

@@ -3,7 +3,7 @@
 ## Setup
 
 - **SDKs:** .NET 10 and .NET 11, as CI installs. Every library builds for both, and the tests run on both.
-- **A Mac** for anything that opens a window or needs the GPU: the samples, pixel verification and the native shell checks. CI builds and tests on macOS, Linux and Windows.
+- **A Mac or a Windows PC** for anything that opens a window or needs the GPU: the samples, pixel verification and the native shell checks. On Windows, `IODINE_GPU_TESTS=on` runs the GPU tests too. CI builds and tests on macOS, Linux and Windows.
 - **A clone** is all it takes; everything else comes from NuGet, including the validation library:
 
 ```bash

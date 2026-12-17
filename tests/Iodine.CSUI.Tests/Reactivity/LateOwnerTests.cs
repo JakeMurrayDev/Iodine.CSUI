@@ -12,6 +12,40 @@ namespace Iodine.CSUI.Tests;
 /// </summary>
 public class LateOwnerTests
 {
+    sealed class Follower
+    {
+        readonly LateStart _start;
+        public readonly List<string> Seen = [];
+
+        public Follower(Func<string> source) => _start = new LateStart(() => Effect(() => Seen.Add(Prefix + source())));
+
+        public string Prefix { get; init; } = "";
+
+        public void Use() => _start.Ensure();
+    }
+
+    [Fact]
+    public void A_part_starts_once_its_properties_are_set_and_ends_with_the_owner_it_was_made_under()
+    {
+        var source = Signal("one");
+        Follower? part = null;
+        var owner = Root(owner =>
+        {
+            part = new Follower(() => source.Value) { Prefix = "said " };
+            return owner;
+        });
+        part!.Seen.Should().BeEmpty("a constructor runs before the properties are set");
+        part.Use();
+        part.Use();
+        part.Seen.Should().Equal(["said one"]);
+        source.Value = "two";
+        part.Seen.Should().Equal(["said one", "said two"]);
+        owner.Dispose();
+        source.Value = "three";
+        part.Use();
+        part.Seen.Should().Equal(["said one", "said two"], "what it made belonged to the owner that is gone");
+    }
+
     [Fact]
     public void Dialogs_made_outside_every_owner_leave_nothing_once_their_window_is_gone() => TestWindow.Run(() =>
     {

@@ -158,7 +158,7 @@ static class PickersPage
                 .FocusWithin(static s => s.BorderColor(static t => t.Accent))
                 .Children(
                     assign.Chips(Div().Flex().FlexWrap().Gap(4).For<string>(() => people.ToImmutableArray(), Chip)),
-                    assign.Input(TextField(placeholder: "Assign someone")).Border(0).Bg(Rgba.Transparent).Flex1().MinW(120).H(26).Px(6))),
+                    assign.Input(TextField(placeholder: "Assign someone").Label("Assigned to")).Border(0).Bg(Rgba.Transparent).Flex1().MinW(120).H(26).Px(6))),
             assign.Popover(() => Kit.Surface(Div()).W(240).Child(assign.List(Div().FlexCol().MaxH(260).OverflowYScroll().Children(
                 People.Select(p => assign.Item(Option(Div()).Children(assign.ItemIndicator(Div().W(12), () => p, () => Text("✓")), Text(p)), p)).ToArray()))),
                 new() { SideOffset = 4 }),
@@ -178,7 +178,7 @@ static class PickersPage
                 {
                     var search = new Autocomplete<string>(fruits, text) { Mode = m };
                     return Div().Children(
-                        search.Input(Kit.Field(TextField(placeholder: "Search fruit")).W(260)),
+                        search.Input(Kit.Field(TextField(placeholder: "Search fruit").Label("Fruit")).W(260)),
                         search.Popover(() => Kit.Surface(Div()).W(260).Children(
                             search.Empty(Div().P(10).Child(Kit.Note("No suggestions"))),
                             search.List(Div().FlexCol().MaxH(260).OverflowYScroll().Children(

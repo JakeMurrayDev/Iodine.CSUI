@@ -33,6 +33,56 @@ public class HeadlessPopupTests
         return Anchoring.Place(in q);
     }
 
+    [Theory]
+    [InlineData("popover", "Inside")]
+    [InlineData("menu", "Open")]
+    [InlineData("filtered menu", "Find")]
+    [InlineData("dialog", "Inside")]
+    [InlineData("alert", "Inside")]
+    [InlineData("drawer", "Drawer")]
+    public void A_popup_opened_by_its_signal_takes_focus_and_gives_it_back_as_one_opened_by_a_press_does(string kind, string first) => TestWindow.Run(() =>
+    {
+        var open = Signal(false);
+        Node field = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(field = Div().W(40).H(20).Focusable().Label("Field")).Child(Parts()));
+        field.Focus();
+        for (int time = 0; time < 2; time++)
+        {
+            open.Value = true;
+            w.Advance(Ms(500));
+            FocusedName(w).Should().Be(first, $"{kind} opened, time {time}");
+            open.Value = false;
+            w.Advance(Ms(500));
+            FocusedName(w).Should().Be("Field", $"{kind} closed, time {time}");
+        }
+
+        Node Parts()
+        {
+            Node Inside() => Div().W(40).H(20).Focusable().Label("Inside");
+            switch (kind)
+            {
+                case "popover":
+                    var pop = new Popover(open);
+                    return Div().Children(pop.Trigger(Text("Open")), pop.Portal(() => pop.Positioner(Div().Child(pop.Popup(Div().Child(Inside()))))));
+                case "menu" or "filtered menu":
+                    var items = new ListCollection<string, string>(static () => ["First", "Second"], static i => i, static i => i);
+                    var menu = new Menu<string>(items, open) { Filter = kind == "menu" ? null : new MenuFilter() };
+                    return Div().Children(menu.Trigger(Text("Open")), menu.Popover(() => Div().Children(
+                        kind == "menu" ? Div() : menu.Input(TextField().Label("Find")),
+                        menu.List(Div().Children(menu.Item(Text("First"), "First"), menu.Item(Text("Second"), "Second"))))));
+                case "dialog":
+                    var dialog = new Dialog(open);
+                    return dialog.Portal(() => dialog.Popup(Div().Child(Inside())));
+                case "alert":
+                    var alert = new AlertDialog(open);
+                    return alert.Portal(() => alert.Popup(Div().Child(Inside())));
+                default:
+                    var drawer = new Drawer(open);
+                    return drawer.Portal(() => drawer.Popup(Div().Label("Drawer").Child(Inside())));
+            }
+        }
+    });
+
     [Fact]
     public void A_popup_below_its_anchor_is_centred_on_it() =>
         Place(new Bounds(0, 0, 72, 36), new Size(52, 24)).Position.Should().Be(new Point(10, 36));

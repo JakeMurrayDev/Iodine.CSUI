@@ -35,9 +35,9 @@ static class ShellPage
         "a tray icon. These go through the platform's own controls, so they look and behave as its other apps' do.",
         Menus(app), Windows(app), Dialogs_(app), Notify(), TrayIcon(app),
         Kit.Section("Drags between apps",
-            "The Services page's board takes text and files dragged in from other apps, and its cards drag out of the " +
-            "window as text. Try it with TextEdit or Finder.",
-            Kit.Row(Kit.Button("Open the board", () => app.Go(Array.FindIndex(PlaygroundApp.Pages, p => p.Title == "Services"))))));
+            "The Drag and drop page takes text and files dragged in from other apps, and drags text and a file out. " +
+            (OperatingSystem.IsMacOS() ? "Try it with TextEdit or Finder." : "Try it with a text editor or your file manager."),
+            Kit.Row(Kit.Button("Open Drag and drop", () => app.Go(Array.FindIndex(PlaygroundApp.Pages, p => p.Title == "Drag and drop"))))));
 
     static Node Menus(PlaygroundApp app)
     {

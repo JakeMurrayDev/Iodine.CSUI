@@ -694,7 +694,7 @@ public sealed class Toasts
     void Derive(Toast[] list, bool limits)
     {
         int visible = 0;
-        float offset = 0;
+        float offset = 0, front = 0;
         for (int i = 0; i < list.Length; i++)
         {
             var t = list[i];
@@ -706,6 +706,11 @@ public sealed class Toasts
             offset += t.HeightValue.Peek();
             if (!ending)
             {
+                if (visible == 0)
+                {
+                    front = t.HeightValue.Peek();
+                }
+
                 if (limits)
                 {
                     t.LimitedValue.Value = visible >= _limit;
@@ -714,8 +719,7 @@ public sealed class Toasts
                 visible++;
             }
         }
-        float front = list.Length > 0 ? list[0].HeightValue.Peek() : 0;
-        _frontHeight.Value = front > 0 ? front : 0;
+        _frontHeight.Value = front;
     }
 
     void Measured(Toast t, float height)

@@ -67,10 +67,11 @@ internal sealed class LateMemo<T>
 /// keeping its Tab stop, so that a part an app keeps in a field doesn't keep them, and the app, alive for good.
 /// </summary>
 /// <remarks>
-/// <para>Made where an owner runs (inside a window's build, an effect or <see cref="Reactive.Root{T}"/>), it starts
-/// at once, and what it makes belongs to that owner, as anything made there does.</para>
-/// <para>Made outside every owner, as a part kept in an app's own field is, it waits. The first <see cref="Ensure"/>
-/// starts it under the outermost owner around that call, through any list rows and branches: the window's root, or a
+/// <para>It waits for the first <see cref="Ensure"/>, by when the part's own <c>init</c> properties are set: a
+/// constructor runs before they are. Made where an owner runs (inside a window's build, an effect or
+/// <see cref="Reactive.Root{T}"/>), what it makes belongs to that owner, as anything made there does.</para>
+/// <para>Made outside every owner, as a part kept in an app's own field is, the first <see cref="Ensure"/> starts it
+/// under the outermost owner around that call, through any list rows and branches: the window's root, or a
 /// root the app made. What it made goes when that window goes, and an <see cref="Ensure"/> after that starts it again.
 /// Call <see cref="Ensure"/> from each method that builds a node of the part, and before reading a memo it made. Where
 /// no owner is around even then, it starts outside every owner and lives on, as an effect made outside one does. A
@@ -98,42 +99,46 @@ public sealed class LateStart
 {
     readonly Action _start;
     Owner _under;
-    bool _late;
+    bool _late, _started;
 
     /// <summary>Initializes a new instance of the <see cref="LateStart"/> class.</summary>
-    /// <param name="start">Makes the part's effects, memos and frame callbacks.</param>
-    /// <remarks>It starts at once if an owner runs; otherwise at the first <see cref="Ensure"/> inside a window.</remarks>
+    /// <param name="start">Makes the part's effects, memos and frame callbacks, at the first <see cref="Ensure"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="start"/> is <see langword="null"/>.</exception>
     public LateStart(Action start)
     {
         ArgumentNullException.ThrowIfNull(start);
         _start = start;
-        if (Graph.Current.CurrentOwner != 0)
-        {
-            start();
-        }
-        else
-        {
-            _late = true;
-        }
+        _under = Graph.Current.RunningOwner();
+        _late = _under.Id == 0;
     }
 
     /// <summary>
-    /// Starts it, if it was made outside every owner and has not started, or what it started has gone with its
+    /// Starts it, if it has not started, or if it was made outside every owner and what it started has gone with its
     /// window.
     /// </summary>
     public void Ensure()
     {
-        if (!_late || !_under.IsDisposed)
+        var g = Graph.Current;
+        if (!_late)
+        {
+            if (!_started)
+            {
+                _started = true;
+                g.RunAs(_under, static start => start(), _start);
+            }
+
+            return;
+        }
+
+        if (!_under.IsDisposed)
         {
             return;
         }
 
-        var g = Graph.Current;
         _under = g.LastingOwner();
         if (_under.Id == 0)
         {
-            _late = false;
+            (_late, _started) = (false, true);
         }
 
         g.RunAs(_under, static start => start(), _start);

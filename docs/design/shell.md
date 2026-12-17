@@ -49,7 +49,7 @@ The old loop was replaced before its animation and latency were measured. It use
 
 ## Native app shell: windows, menus, dialogs, the tray, notifications and drags between apps
 
-What an app does with the OS around its windows. Windows, menus, dialogs, the tray and notifications go through the OS's own controls, so they look and behave as the platform's do. On macOS all of it is checked in a real window by `bench shell` and Playground's `--notify-check`; on Windows and Linux it is written but untried (see [Limitations](../limitations.md)).
+What an app does with the OS around its windows. Windows, menus, dialogs, the tray and notifications go through the OS's own controls, so they look and behave as the platform's do. On macOS all of it is checked in a real window by `bench shell` and Playground's `--notify-check`; on Windows `bench shell` passes and the rest has been used by hand once; on Linux it is written but untried (see [Limitations](../limitations.md)).
 
 **Windows.** A `WindowOptions` record says how a window opens, and `WindowPlacement` is what to save to open it there again:
 
@@ -107,7 +107,7 @@ if (window.Clipboard.Get("application/x-board-card") is { } bytes) Paste(Card.Re
 else if (window.Clipboard.GetText() is { } text) Paste(new Card(text));
 ```
 
-`ClipboardItem` makes text, HTML, a PNG and a list of files (a `text/uri-list` of `file://` URLs); `Formats` lists the kinds there now. The items are copied into one native block that the OS reads from only as another app pastes, and frees when the clipboard changes. On macOS text, HTML and PNG reach other apps as AppKit's own types for them, and a type of the app's own as one of AppKit's dynamic types, which another app reading the same MIME type finds. On Linux text is also offered under the names X11 apps ask for. A clipboard that keeps only text (`IClipboard` with `GetText` and `SetText`) takes the text of what is set.
+`ClipboardItem` makes text, HTML, a PNG and a list of files (a `text/uri-list` of `file://` URLs); `Formats` lists the kinds there now. The items are copied into one native block that the OS reads from only as another app pastes, and frees when the clipboard changes. On macOS text, HTML and PNG reach other apps as AppKit's own types for them, and a type of the app's own as one of AppKit's dynamic types, which another app reading the same MIME type finds. On Windows text and PNG reach other apps; HTML and an app's own types don't, as SDL keeps them to the app. On Linux text is also offered under the names X11 apps ask for. A clipboard that keeps only text (`IClipboard` with `GetText` and `SetText`) takes the text of what is set.
 
 **Tray.** `Tray.Create(icon, tooltip, menu, target)` puts an icon in the menu bar's status area or the taskbar's notification area, with a menu of the same items. A tray's menu opens without telling the app, so its items' `.Enabled`, `.Checked` and `.Label` functions run in effects that update each entry when a signal they read changes. `Tooltip` and `SetIcon` change it, and disposing it takes it away.
 

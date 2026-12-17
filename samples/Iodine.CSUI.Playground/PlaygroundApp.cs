@@ -304,7 +304,7 @@ public sealed class PlaygroundApp : IDisposable
             .Children(
                 Div().Flex().Flex1().MinH(0).Children(Sidebar(), Main()),
                 StatusBar(),
-                Toaster());
+                Toaster.Build(Toasts));
     }
 
     static Theme Tint(Theme theme, Rgba accent, bool dark) => theme with
@@ -410,37 +410,6 @@ public sealed class PlaygroundApp : IDisposable
                 Item(t => t.Append($"{FramesDrawn.Value:N0} frames · {Reserved.Value / 1048576.0:0.0} MB reserved")),
                 Item(static t => t.Append(KeysHint)));
     }
-
-    Node Toaster()
-    {
-        var toasts = Toasts;
-        Node Shown(Toast t) => toasts.Root(t, Div().W(340).P(14).FlexCol().Gap(6).Rounded(10).Border(1)
-                .Bg(static th => th.SurfaceRaised).BorderColor(static th => th.Border).ShadowLg()
-                .Transform(() => Transform.Translate(t.SwipeMovement.X, t.SwipeMovement.Y))
-                .Opacity(() => t.Status is TransitionStatus.None ? 1 : 0)
-                .Hidden(() => t.Limited)   // past the limit: waits, out of sight, until there is room
-                .Transition(StyleProps.Opacity | StyleProps.Transform, 200, Easing.EaseOut)
-                .When(NodeStates.Dragging, static s => s.BorderColor(static th => th.Accent))
-                .Children(
-                    Div().Flex().ItemsCenter().Gap(8).Children(
-                        Div().Size(8).Rounded(4).Bg(() => TypeColor(t.Type)),
-                        toasts.Title(t).SemiBold().TextSm().Flex1(),
-                        toasts.Close(t, Div().Size(22).Rounded(4).Flex().ItemsCenter().JustifyCenter().Label("Close")
-                            .Hover(static s => s.Bg(static th => th.Border)).Child(Text("×")))),
-                    toasts.Description(t).TextSm().TextColor(static th => th.TextMuted),
-                    toasts.Action(t).SelfStart().Px(10).H(26).Flex().ItemsCenter().Rounded(5).TextSm().Medium()
-                        .Bg(static th => th.Accent).TextColor(static th => th.TextOnAccent)));
-        return toasts.Viewport(Div().Fixed().Right(16).Bottom(40).FlexCol().Gap(8), Shown);
-    }
-
-    static Rgba TypeColor(string? type) => type switch
-    {
-        "success" => Themes.Current.Success,
-        "error" => Themes.Current.Danger,
-        "warning" => Themes.Current.Warning,
-        "loading" => Themes.Current.TextMuted,
-        _ => Themes.Current.Accent,
-    };
 
     NativeMenu? _extraMenu;
 

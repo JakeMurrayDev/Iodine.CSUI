@@ -6,7 +6,7 @@ A C# UI framework for desktop apps: drawn on the GPU, updated through fine-grain
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![.NET 10 and 11](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4)
 
-> **Early and unreleased.** It runs on macOS. Its Windows and Linux code builds and passes its tests in CI but hasn't run on real hardware yet. Nothing is on nuget.org, and any commit can change the API.
+> **Early and unreleased.** It runs on macOS, and has been gone through by hand once on a Windows PC. Its Linux code builds and passes its tests in CI but hasn't run on a real machine yet. Nothing is on nuget.org, and any commit can change the API.
 
 ![A board app in the dark theme, with a card being dragged between columns](docs/assets/services-signals.png)
 
@@ -105,7 +105,7 @@ An app can also reference `src/Iodine.CSUI/Iodine.CSUI.csproj` in the clone inst
 
 Not yet:
 
-- Windows and Linux on real machines, and screen readers there. Mobile is further off.
+- Linux on a real machine, and most of what a screen reader does on Windows. Mobile is further off.
 - Packages on nuget.org, releases and a stable API. The libraries and the `dotnet new` template pack as 0.1.0 previews (`eng/pack.sh`), and CI builds apps from those packages on each OS, but nothing is published.
 - VoiceOver by hand: the macOS adapter is checked through AppKit's accessibility API.
 

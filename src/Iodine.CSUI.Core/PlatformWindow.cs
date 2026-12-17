@@ -574,9 +574,6 @@ public static unsafe class Platform
 /// </remarks>
 public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWindowHost, IDisposable
 {
-    /// <summary>Logical px one wheel notch (or ten trackpad points) scrolls.</summary>
-    const float WheelStep = 20;
-
     SDL_Window* _window;
     IntPtr _metalView;
     Surface* _surface;
@@ -1250,8 +1247,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                         (phase, precise) = (noted, appKitPrecise);
                     }
 
+                    var notch = WheelNotch.In(Size);
                     Raise(new ScrollWheelEvent(ToLogical(e->wheel.mouse_x, e->wheel.mouse_y),
-                        new Point(-e->wheel.x * WheelStep, e->wheel.y * WheelStep), SdlInput.Mods(SDL_GetModState()), precise) { Phase = phase });
+                        new Point(-e->wheel.x * notch.X, e->wheel.y * notch.Y), SdlInput.Mods(SDL_GetModState()), precise) { Phase = phase });
                     break;
                 }
             case SDL_EventType.SDL_EVENT_PINCH_BEGIN:

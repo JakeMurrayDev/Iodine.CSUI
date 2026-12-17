@@ -91,6 +91,9 @@ internal sealed partial class Graph
     /// <summary>The owner new nodes would belong to now, as a handle that knows when it is gone; default when none.</summary>
     internal Owner CurrentOwnerHandle => CurrentOwner == 0 ? default : new Owner(CurrentOwner, Nodes[CurrentOwner].Gen);
 
+    /// <summary>What owns what is made now, or the default outside every owner.</summary>
+    internal Owner RunningOwner() => CurrentOwner == 0 ? default : new Owner(CurrentOwner, Nodes[CurrentOwner].Gen);
+
     /// <summary>
     /// The outermost owner around what runs now, following list rows and branches up through the computations that
     /// made them: a window's root, or a root the app made. What a model object starts late joins it, so it lasts as
