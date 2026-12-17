@@ -64,7 +64,7 @@
 
 <h2>The clipboard</h2>
 
-<p>Besides text, the clipboard holds data by MIME type, several kinds of one thing at once, so an app pasting takes the kind it reads best. <code>ClipboardItem</code> makes text, HTML, a PNG and a list of files; <code>Formats</code> lists what the clipboard holds now.</p>
+<p>Besides text, the clipboard holds data by MIME type, several kinds of one thing at once, so an app pasting takes the kind it reads best. <code>ClipboardItem</code> makes text, HTML, a PNG and a list of files; <code>Formats</code> lists what the clipboard holds now. Text, HTML and a PNG reach other apps on macOS and Windows; give a type of your own a name that doesn't start with <code>text</code>, which Windows would take for plain text.</p>
 
 <snippet name="clipboard"/>
 
@@ -94,7 +94,7 @@
 
 <p>Files and text dragged in from other apps arrive through <code>OnDrop&lt;DroppedFile&gt;</code> and <code>OnDrop&lt;DroppedText&gt;</code>, lighting up <code>DragOver</code> while they are held over a node that takes them (see <a href="text-input.html">Text and input</a>).</p>
 
-<p>Going the other way, <code>DragOut</code> lets an in-app drag leave the app. Inside the window it is the app's own drag, with its preview and typed drops. When the pointer leaves the window with the button held, the OS takes over, carrying what <code>DragOut</code> gives for the payload:</p>
+<p>Going the other way, <code>DragOut</code> lets an in-app drag leave the app. Inside the window it is the app's own drag, with its preview and typed drops. When the pointer leaves the window with the button held, the OS takes over, carrying what <code>DragOut</code> gives for the payload. On Windows, if the pointer comes back, the app's own drag goes on:</p>
 
 <snippet name="drag-out"/>
 <snippet name="drag-out-file"/>
