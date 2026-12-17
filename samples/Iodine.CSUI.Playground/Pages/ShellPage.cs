@@ -211,13 +211,14 @@ static class ShellPage
             "Four settings people make once, for every app, read from the OS and followed as they change. " +
             (OperatingSystem.IsWindows() ? "They are in Windows Settings, under Accessibility: Visual effects (animation and transparency), Contrast themes, and Text size."
                 : OperatingSystem.IsMacOS() ? "They are in System Settings, under Accessibility: Display and Motion. macOS has no text size for every app."
-                : "They are in the desktop's own settings, under Accessibility and Appearance."),
+                : "They are in the desktop's own settings, under Accessibility and Appearance.") +
+            " The whole app moves less when asked to. Of the other three it shows only what is here: its colours and its other text stay as they are.",
             Kit.Row(
                 Kit.Stat("less motion", static t => t.Append(Say(Preferences.ReduceMotion))),
                 Kit.Stat("more contrast", static t => t.Append(Say(Preferences.IncreaseContrast))),
                 Kit.Stat("opaque surfaces", static t => t.Append(Say(Preferences.ReduceTransparency))),
                 Kit.Stat("text size", static t => t.Append($"{Preferences.TextScale * 100:0}%"))),
-            Text("This line grows with the text size.").TextSize(static () => 14 * Preferences.TextScale));
+            Text("This line grows with the text size, where the system has one.").TextSize(static () => 14 * Preferences.TextScale));
     }
 
     static Node Notify()
@@ -240,7 +241,8 @@ static class ShellPage
         return Kit.Section("Notifications",
             "Notification Center on macOS, toasts on Windows, the desktop's service on Linux. macOS shows them only " +
             "from an app bundle, so under dotnet run they fail; publish the playground (see Welcome) to try them. " +
-            "When one isn't shown, the list says why.",
+            "When one isn't shown, the list says why." +
+            (OperatingSystem.IsWindows() ? " With Do Not Disturb on, Windows puts it straight in the notification centre and tells the app it was shown." : ""),
             Kit.Split(
                 Div().FlexCol().Gap(2).For(log, line => Text(line).TextSm().FontMono()),
                 Kit.Column(

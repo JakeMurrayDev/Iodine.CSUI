@@ -18,7 +18,7 @@ internal static unsafe partial class WinSettings
 {
     internal const string TextSize = @"Software\Microsoft\Accessibility", Colors = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     const uint GetHighContrast = 0x0042, GetClientAreaAnimation = 0x1042, HighContrastOn = 1;
-    const uint SettingChange = 0x001A, ToolWindow = 0x80, NoActivate = 0x08000000, Popup = 0x80000000;
+    const uint SettingChange = 0x001A, KeyCame = 0x0401, ToolWindow = 0x80, NoActivate = 0x08000000, Popup = 0x80000000;
 
     static IntPtr s_listener;
     static Action? s_changed;
@@ -103,7 +103,8 @@ internal static unsafe partial class WinSettings
 
     /// <summary>
     /// Watch both keys. The text size's may not be there until the size is first changed, so the key it goes in is
-    /// watched for it meanwhile, and the listener is told on its own thread when a key comes.
+    /// watched for it meanwhile, and the listener is told on its own thread when a key comes. It is told with a message
+    /// of its own, since Windows refuses to post <c>WM_SETTINGCHANGE</c>.
     /// </summary>
     static void WatchKeys()
     {
@@ -115,7 +116,7 @@ internal static unsafe partial class WinSettings
             }
 
             string above = key[..key.LastIndexOf('\\')];
-            if (!s_watches.ContainsKey(above) && RegistryWatch.Of(above, static () => PostMessage(s_listener, SettingChange, 0, 0), RegistryWatch.Keys) is { } coming)
+            if (!s_watches.ContainsKey(above) && RegistryWatch.Of(above, static () => PostMessage(s_listener, KeyCame, 0, 0), RegistryWatch.Keys) is { } coming)
             {
                 s_watches.Add(above, coming);
             }
@@ -136,7 +137,7 @@ internal static unsafe partial class WinSettings
     {
         try
         {
-            if (message == SettingChange && s_changed is { } changed)
+            if (message is SettingChange or KeyCame && s_changed is { } changed)
             {
                 WatchKeys();
                 changed();
