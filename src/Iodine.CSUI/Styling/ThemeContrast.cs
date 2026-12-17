@@ -9,6 +9,7 @@ public sealed partial record Theme
     /// <remarks>
     /// <para>The surfaces stay. Text goes to black or white; muted text, the accent and the status colours move that way,
     /// keeping their hue, until each reads on every surface at 7:1; a field's border shows at 4.5:1 and the others at 3:1.
+    /// A selection fades until muted text and the accent read on it.
     /// A colour that does already stays, so doing it twice changes nothing more.</para>
     /// <para>An app needs to call it only in a <see cref="Themes.MoreContrast"/> of its own. Tokens added using
     /// <see cref="With{T}"/> stay as they are.</para>
@@ -19,10 +20,11 @@ public sealed partial record Theme
         var far = IsDark ? Rgba.White : Rgba.Black;
         Rgba[] surfaces = OpaqueSurfaces();
         var (accent, hover, pressed) = Away(Accent, AccentHover, AccentPressed, far, surfaces);
+        var muted = Away(TextMuted, far, surfaces, Contrast.ReadsWell);
         return this with
         {
             Text = far,
-            TextMuted = Away(TextMuted, far, surfaces, Contrast.ReadsWell),
+            TextMuted = muted,
             TextDisabled = Away(TextDisabled, far, surfaces, Contrast.Reads),
             TextOnAccent = OnAccent(TextOnAccent, [accent, hover, pressed]),
             Border = Away(Border, far, surfaces, Contrast.Shows),
@@ -31,6 +33,7 @@ public sealed partial record Theme
             AccentHover = hover,
             AccentPressed = pressed,
             Focus = Away(Focus, far, surfaces, Contrast.Reads),
+            Selection = Faded(Selection, [muted, accent], surfaces),
             Danger = Status(Danger, far, surfaces),
             Warning = Status(Warning, far, surfaces),
             Success = Status(Success, far, surfaces),
@@ -59,7 +62,7 @@ public sealed partial record Theme
         var hover = Shade(0.2f);
         var pressed = Shade(0.4f);
         float selection = 0.4f;
-        while (selection > 0.1f && Contrast.Least(colors.Text, [Contrast.Over(accent.WithAlpha(selection), surfaces[0]), Contrast.Over(accent.WithAlpha(selection), raised)]) < Contrast.Reads)
+        while (selection > 0.15f && !(On(selection, colors.Text) >= 5 && On(selection, accent) >= Contrast.Reads))
         {
             selection -= 0.05f;
         }
@@ -86,6 +89,9 @@ public sealed partial record Theme
             Warning = Status(usual.Warning, far, surfaces),
             Success = Status(usual.Success, far, surfaces),
         };
+
+        double On(float tint, Rgba text) =>
+            Contrast.Least(text, [Contrast.Over(accent.WithAlpha(tint), colors.Background), Contrast.Over(accent.WithAlpha(tint), raised)]);
 
         Rgba Shade(float part)
         {
@@ -118,6 +124,25 @@ public sealed partial record Theme
         var shown = Contrast.Over(color, surfaces[0]);
         float part = Contrast.Reach(t => Contrast.Least(Contrast.Mix(shown, far, t), surfaces) >= ratio);
         return part == 0 ? shown : Contrast.Mix(shown, far, part);
+    }
+
+    /// <summary>A colour that lies under text, faded until each of <paramref name="texts"/> reads on it, whichever surface is beneath.</summary>
+    static Rgba Faded(Rgba color, Rgba[] texts, Rgba[] surfaces)
+    {
+        return color.WithAlpha(color.A * (1 - Contrast.Reach(Reads)));
+
+        bool Reads(float part)
+        {
+            foreach (var s in surfaces)
+            {
+                if (Contrast.Least(Contrast.Over(color.WithAlpha(color.A * (1 - part)), s), texts) < Contrast.Reads)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     /// <summary>The accent's three shades moved as far as the one that needs it most, so they still differ.</summary>

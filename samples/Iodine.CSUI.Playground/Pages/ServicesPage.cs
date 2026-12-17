@@ -25,14 +25,14 @@ static class ServicesPage
         [
             ("Background", static t => t.Background), ("Surface", static t => t.Surface), ("SurfaceRaised", static t => t.SurfaceRaised),
             ("Overlay", static t => t.Overlay), ("Text", static t => t.Text), ("TextMuted", static t => t.TextMuted),
-            ("TextOnAccent", static t => t.TextOnAccent), ("Border", static t => t.Border), ("BorderStrong", static t => t.BorderStrong),
+            ("TextDisabled", static t => t.TextDisabled), ("TextOnAccent", static t => t.TextOnAccent), ("Border", static t => t.Border), ("BorderStrong", static t => t.BorderStrong),
             ("Accent", static t => t.Accent), ("AccentHover", static t => t.AccentHover), ("AccentPressed", static t => t.AccentPressed),
             ("Focus", static t => t.Focus), ("Selection", static t => t.Selection), ("Danger", static t => t.Danger),
             ("Warning", static t => t.Warning), ("Success", static t => t.Success),
         ];
         Node Swatches()
         {
-            var grid = Div().GridColsFill(150).Gap(8);
+            var grid = Div().Bind(static () => MathF.Min(Preferences.TextScale, 1.6f), static (n, larger) => n.GridColsFill(150 * larger)).Gap(8);
             foreach (var (name, token) in tokens)
             {
                 grid.Child(Div().Flex().ItemsCenter().Gap(8).Children(

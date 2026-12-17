@@ -88,9 +88,13 @@ public class ThemeContrastTests
                 TextContrast.Between(status, Contrast.Mix(surface, status, 0.15f)).Should().BeGreaterThanOrEqualTo(4.5, "{0} is over its own tint on {1}", status, surface);
             }
 
-            TextContrast.Between(t.Text, Contrast.Over(t.Selection, surface)).Should().BeGreaterThanOrEqualTo(4.5, "text is selected on {0}", surface);
+            foreach (var selected in new[] { t.Text, t.TextMuted })
+            {
+                TextContrast.Between(selected, Contrast.Over(t.Selection, surface)).Should().BeGreaterThanOrEqualTo(4.5, "{0} is selected on {1}", selected, surface);
+            }
         }
 
+        TextContrast.Between(t.Accent, Contrast.Over(t.Selection, t.Background)).Should().BeGreaterThanOrEqualTo(4.5, "a link may be selected");
         foreach (var shade in new[] { t.Accent, t.AccentHover, t.AccentPressed })
         {
             TextContrast.Between(t.TextOnAccent, shade).Should().BeGreaterThanOrEqualTo(4.5, "a button's label is on {0}", shade);

@@ -311,7 +311,7 @@ public sealed class LogbookApp
     Node CommentForm()
     {
         var field = TextField(_words, "Say something about it").Label("Comment").W(220).OnFocus(has => _inTools.Value = has)
-            .Bind(static () => (Treatments.Tokens.Control, Themes.Current.RadiusMd), static (n, t) => n.H(t.Control).Rounded(t.RadiusMd))
+            .Bind(static () => (Treatments.Tokens.Control, Themes.Current.RadiusMd), static (n, t) => n.MinH(t.Control).Rounded(t.RadiusMd))
             .OnKeyDown(k =>
             {
                 if (k.Key == Key.Enter)

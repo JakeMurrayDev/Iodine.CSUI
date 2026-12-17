@@ -212,7 +212,7 @@ static class ShellPage
             (OperatingSystem.IsWindows() ? "They are in Windows Settings, under Accessibility: Visual effects (animation and transparency), Contrast themes, and Text size."
                 : OperatingSystem.IsMacOS() ? "They are in System Settings, under Accessibility: Display and Motion. macOS has no text size for every app."
                 : "They are in the desktop's own settings, under Accessibility and Appearance.") +
-            " The whole app moves less when asked to. Of the other three it shows only what is here: its colours and its other text stay as they are.",
+            " The whole app follows three of them: it moves less, its text grows and its colours get more contrast. Opaque surfaces changes only what is said here.",
             Kit.Row(
                 Kit.Stat("less motion", static t => t.Append(Say(Preferences.ReduceMotion))),
                 Kit.Stat("more contrast", static t => t.Append(Say(Preferences.IncreaseContrast))),

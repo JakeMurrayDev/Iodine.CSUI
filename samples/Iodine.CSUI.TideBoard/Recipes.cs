@@ -43,8 +43,8 @@ static class Recipes
             Text(() => gauge.Over?.Name ?? "Within limits").Soft().LineClamp(1));
 
     /// <summary>A reading and its unit, with the figures of one width so that nothing moves as they change.</summary>
-    public static Node Reading(Gauge gauge, Func<BoardTokens, float> size) => Div().FlexRow().ItemsBaseline()
-        .Set(static t => t.Unit, static (n, unit) => n.Gap(unit))
+    public static Node Reading(Gauge gauge, Func<BoardTokens, float> size) => Div().FlexRow().FlexWrap().ItemsBaseline()
+        .Set(static t => t.Unit, static (n, unit) => n.GapX(unit))
         .Children(
             Text(t => t.Append(gauge.Now, gauge.Format)).SemiBold().TabularNums().Leading(1.1f).NoWrap().Set(size, static (n, px) => n.TextSize(px)),
             Text(gauge.Unit).Soft().NoWrap());

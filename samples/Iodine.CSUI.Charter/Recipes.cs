@@ -66,7 +66,7 @@ static class Recipes
     public static Node Problem(string what) => Text(what).FlexNone().TextColor(static t => t.Danger);
 
     /// <summary>What is wrong, marked with more than a colour: in red light every colour is red.</summary>
-    static Node Wrong() => Div().FlexRow().ItemsCenter().SemiBold().TextColor(static t => t.Danger)
+    static Node Wrong() => Div().GridCols(GridTrack.Auto, GridTrack.Fr()).ItemsCenter().SemiBold().TextColor(static t => t.Danger)
         .Set(static t => (t.Unit, t.Small), static (n, t) => n.Gap(t.Unit * 1.5f).TextSize(t.Small))
         .Child(Mark("!"));
 
@@ -74,7 +74,7 @@ static class Recipes
     public static Node Mark(string sign) => Div().FlexRow().ItemsCenter().JustifyCenter().FlexNone().RoundedFull().AccessibilityHidden()
         .Bg(static t => t.Danger)
         .Set(static t => t.Small, static (n, size) => n.Size(size * 1.35f))
-        .Child(Text(sign).Bold().TextColor(static t => t.TextOnAccent).Set(static t => t.Small, static (n, size) => n.TextSize(size * 0.85f)));
+        .Child(Text(sign).FixedTextSize().Bold().TextColor(static t => t.TextOnAccent).Set(static t => t.Small, static (n, size) => n.TextSize(size * 0.85f)));
 
     /// <summary>A box to check, with its words beside it. Pressing either flips it.</summary>
     public static Node Check(Checkbox box, string label, FormField? field = null, Func<bool>? value = null)
@@ -90,7 +90,7 @@ static class Recipes
             .Children(
                 box.Indicator(
                     field is null ? root : field.Control(root, value!),
-                    static () => Text("✓").Bold().TextColor(static t => t.TextOnAccent).Set(static t => t.Small, static (n, size) => n.TextSize(size)).AccessibilityHidden()),
+                    static () => Text("✓").FixedTextSize().Bold().TextColor(static t => t.TextOnAccent).Set(static t => t.Small, static (n, size) => n.TextSize(size)).AccessibilityHidden()),
                 box.Label(field is null ? Text(label).Flex1() : field.Label(Text(label).Flex1())));
     }
 
@@ -98,7 +98,7 @@ static class Recipes
     public static Node Choice<T>(RadioGroup<T> group, T value, string name, string meaning) where T : notnull
     {
         var radio = group.Radio(value);
-        return radio.Root(Div().FlexRow().ItemsCenter().Flex1().MinW(150).Border().Cursor(CursorStyle.Pointer).Label(name)
+        return radio.Root(Div().FlexRow().ItemsCenter().Flex1().MinW(static () => 150 * MathF.Min(Preferences.TextScale, 1.6f)).Border().Cursor(CursorStyle.Pointer).Label(name)
             .BorderColor(static t => t.BorderStrong).Bg(static t => t.Get<CharterTokens>().Raised)
             .When(NodeStates.Checked, static s => s.BorderColor(static t => t.Accent).Bg(static t => t.Selection))
             .Bind(static () => (Treatments.Tokens.Unit, Themes.Current.RadiusMd), static (n, t) => n.P(t.Unit * 2.5f).Gap(t.Unit * 2.5f).Rounded(t.RadiusMd))

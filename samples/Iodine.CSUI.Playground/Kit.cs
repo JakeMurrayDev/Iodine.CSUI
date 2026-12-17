@@ -27,6 +27,9 @@ static class Kit
         return Div().SizeFull().OverflowYScroll().Child(column);
     }
 
+    /// <summary>A width for text to stand in, which grows as the person's text does, as far as 1.6 times.</summary>
+    public static Node TextW(this Node node, float width) => node.W(() => width * MathF.Min(Preferences.TextScale, 1.6f));
+
     /// <summary>A card: a title, an optional note under it, and what it shows.</summary>
     public static Node Section(string title, string? note, params ReadOnlySpan<Node> content)
     {

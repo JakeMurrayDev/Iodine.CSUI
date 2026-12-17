@@ -93,7 +93,7 @@ public sealed class Channel16App
             .Set(static t => t.Body, static (n, size) => n.TextSize(size));
         var narrow = Memo(() => _window.BoundsIn().Width < ChannelsFrom);
         return _window
-            .Bind(() => narrow.Value, static (n, one) => _ = one ? n.GridCols(GridTrack.Fr()) : n.GridCols(GridTrack.Px(240), GridTrack.Fr()))
+            .Bind(() => (One: narrow.Value, Larger: MathF.Min(Preferences.TextScale, 1.4f)), static (n, t) => _ = t.One ? n.GridCols(GridTrack.Fr()) : n.GridCols(GridTrack.Px(240 * t.Larger), GridTrack.Fr()))
             .GridRows(GridTrack.Fr())
             .Children(
                 ChannelsPane().Hidden(() => narrow.Value),
@@ -129,14 +129,14 @@ public sealed class Channel16App
     Node Header(Memo<bool> narrow)
     {
         var pick = new Select<string>(Names(), Picked);
-        return Div().FlexRow().ItemsCenter().FlexNone().BorderB(1).Bg(static t => t.Surface).BorderColor(static t => t.Border)
+        return Div().FlexRow().FlexWrap().ItemsCenter().FlexNone().BorderB(1).Bg(static t => t.Surface).BorderColor(static t => t.Border)
             .Set(static t => (t.Unit, t.Control), static (n, t) => n.Px(t.Unit * 3).Gap(t.Unit * 2).MinH(t.Control + t.Unit * 4))
             .Children(
                 Div().FlexCol().Flex1().MinW(0).Hidden(() => narrow.Value).Children(
                     Text(() => Open.Station.Name).SemiBold().Heading(2).Set(static t => t.Title, static (n, size) => n.TextSize(size)),
                     Text(() => Open.Station.Use).Soft()),
-                Div().FlexRow().Flex1().MinW(0).Hidden(() => !narrow.Value).Children(
-                    pick.Trigger(Div().ButtonLook().Label("Channel").Children(pick.ValueText(Div()), pick.Icon(Text("▾").AccessibilityHidden()))),
+                Div().FlexRow().FlexGrow(1).Hidden(() => !narrow.Value).Children(
+                    pick.Trigger(Div().ButtonLook().FlexShrink().MinW(0).Label("Channel").Children(pick.ValueText(Div().MinW(0)), pick.Icon(Text("▾").AccessibilityHidden()))),
                     pick.Popover(
                         () => Div().W(260).PopupLook().Child(pick.List(Div().FlexCol()).Children([.. Channels.Select(c => pick.Item(ChannelLine(c), c.Station.Name))])),
                         new PositionerOptions { Align = Alignment.Start, SideOffset = 4 })),
@@ -238,7 +238,7 @@ public sealed class Channel16App
                     Quiet(Text(t => t.Append(row.Item.At, "HH:mm"))),
                     new Toggle(understood).Root(Div().FlexRow().ItemsCenter().Cursor(CursorStyle.Pointer).Border().BorderColor(Rgba.Transparent).Label("Understood")
                         .When(NodeStates.Checked, static s => s.BorderColor(static t => t.BorderStrong))
-                        .Set(static t => (t.Small, t.Unit), static (n, t) => n.H(t.Small * 2).Px(t.Unit * 2).Gap(t.Unit).Rounded(t.Small)))
+                        .Set(static t => (t.Small, t.Unit), static (n, t) => n.MinH(t.Small * 2).Px(t.Unit * 2).Gap(t.Unit).Rounded(t.Small)))
                         .Hidden(Ours)
                         .Children(Quiet(Text(() => understood.Value ? "Roger ✓" : "Roger")))),
                 Quiet(Text(t => t.Append("Understood by ").Append(row.Item.Rogers + (understood.Value ? 1 : 0)))).Hidden(() => row.Item.Rogers + (understood.Value ? 1 : 0) == 0));

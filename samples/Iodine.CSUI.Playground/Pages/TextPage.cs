@@ -104,7 +104,7 @@ static class TextPage
             ("Emoji", "👋 👩‍👩‍👧‍👦 🏳️‍🌈 🇳🇿 👍🏽 🫶🏿 🧑‍💻 ❤️‍🔥"),
             ("Marks", "Z̤͔ͧ̑̓ä͖̭̈̇lͮ̒ͫǧ̗͚̚o̙̔ͮ̇͐̇ and é = é"),
         ];
-        var grid = Div().GridCols(GridTrack.Px(110), GridTrack.Fr()).GapX(16).GapY(8);
+        var grid = Div().GridCols(GridTrack.MinMax(GridTrack.Px(110), GridTrack.Auto), GridTrack.Fr()).GapX(16).GapY(8);
         foreach (var (name, text) in lines)
         {
             grid.Children(Text(name).TextSm().TextColor(static t => t.TextMuted), Text(text).TextLg().Selectable());

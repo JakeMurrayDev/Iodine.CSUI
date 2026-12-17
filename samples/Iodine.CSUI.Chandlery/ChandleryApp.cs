@@ -168,7 +168,7 @@ public sealed class ChandleryApp
         return window.Children(
             Header(narrow),
             Div().FlexRow().Flex1().MinH(0).Children(
-                Div().FlexNone().FlexCol().MinH(0).Show(() => !narrow.Value, () => FilterFields().H(Length.Full).W(232).OverflowYScroll()),
+                Div().FlexNone().FlexCol().MinH(0).Show(() => !narrow.Value, () => FilterFields().H(Length.Full).W(static () => 232 * MathF.Min(Preferences.TextScale, 1.4f)).OverflowYScroll()),
                 Wares()),
             _photo.Portal(() => _photo.Viewport(Div()).Child(PhotoView())));
     }
@@ -219,7 +219,7 @@ public sealed class ChandleryApp
         return Div().Children(
             popup.Trigger(Div().ButtonLook()).Child(Text(t => _ = Filters is > 0 and var n ? t.Append("Filters, ").Append(n) : t.Append("Filters")).NoWrap()),
             popup.Portal(() => popup.Positioner(Div(), new PositionerOptions { Align = Alignment.Start, SideOffset = 4 }).Child(
-                popup.Popup(Div().PopupLook().Label("Filters").W(264).MaxH(520).OverflowYScroll()).Child(FilterFields()))));
+                popup.Popup(Div().PopupLook().Label("Filters").W(static () => 264 * MathF.Min(Preferences.TextScale, 1.3f)).MaxH(520).OverflowYScroll()).Child(FilterFields()))));
     }
 
     Node FilterFields()
@@ -271,13 +271,13 @@ public sealed class ChandleryApp
                 Div().Relative().WFull().Aspect(4f / 3).OverflowHidden().Bg(static t => t.Get<ShopTokens>().Waiting).Set(static t => t.Corner, static (n, corner) => n.Rounded(corner)).Children(
                     Image(() => photo.Image, ImageFit.Cover).SizeFull().AccessibilityHidden(),
                     Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexRow().ItemsCenter().JustifyCenter().Hidden(() => !photo.Failed).Child(Text("No photo").Soft()),
-                    Text("In your basket").SemiBold().Absolute().Top(6).End(6).Px(6).Py(2).NoWrap().Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent)
+                    Text("In your basket").SemiBold().Absolute().Top(6).End(6).MaxW(Length.Percent(0.92f)).Px(6).Py(2).Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent)
                         .Bind(static () => (Treatments.Tokens.Small, Themes.Current.RadiusMd), static (n, t) => n.TextSize(t.Small).Rounded(t.RadiusMd))
                         .Hidden(() => !Basket.IsSelected(row.Item.Id))),
                 Text(() => row.Item.Name).SemiBold().LineClamp(2),
                 Div().FlexRow().ItemsBaseline().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 2)).Children(
-                    Text(t => t.Append("€").Append(row.Item.Price, "N2")).TabularNums().NoWrap(),
-                    Text(t => _ = row.Item.Left == 0 ? t.Append("Sold out") : t.Append(row.Item.Maker)).Soft().LineClamp(1))),
+                    Text(t => t.Append("€").Append(row.Item.Price, "N2")).TabularNums().NoWrap().FlexNone(),
+                    Text(t => _ = row.Item.Left == 0 ? t.Append("Sold out") : t.Append(row.Item.Maker)).Soft().LineClamp(1).MinW(0))),
             row,
             static w => w.Id);
     }
@@ -326,7 +326,7 @@ public sealed class ChandleryApp
         Node Turn(int by, string name, string sign) => Div().Absolute().Top(0).Bottom(0).FlexCol().JustifyCenter()
             .Set(static t => t.Unit, (n, unit) => _ = by < 0 ? n.Start(unit * 3) : n.End(unit * 3))
             .Child(Div().SignLook().Role(Role.Button).Focusable().Label(name).Disabled(() => Beside(by) is null).OnClick(_ => Step(by))
-                .Child(Text(sign).SemiBold().Set(static t => t.Title, static (n, size) => n.TextSize(size))));
+                .Child(Text(sign).FixedTextSize().SemiBold().Set(static t => t.Title, static (n, size) => n.TextSize(size))));
         return _photo.Popup(Div().SizeFull().FlexCol().Bg(static t => t.Get<ShopTokens>().Stage)
                 .When(NodeStates.Starting | NodeStates.Ending, static s => s.Opacity(0))
                 .Set(static t => t.Fade, static (n, fade) => n.Transition(StyleProps.Opacity, fade)))

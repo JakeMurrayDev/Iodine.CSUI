@@ -40,7 +40,9 @@ internal static class MacColors
 
     public static Rgba Pressed(Theme theme) => Ink(theme, 0.18f);
 
-    public static Rgba Selected(Theme theme) => Ink(theme, 0.20f);
+    public static Rgba Selected(Theme theme) => Theirs ? theme.Accent : Ink(theme, 0.20f);
+
+    public static Rgba SelectedLabel(Theme theme) => Theirs ? theme.TextOnAccent : theme.Text;
 
     public static Rgba TertiaryLabel(Theme theme) => Strong ? theme.TextDisabled : Ink(theme, 0.26f);
 

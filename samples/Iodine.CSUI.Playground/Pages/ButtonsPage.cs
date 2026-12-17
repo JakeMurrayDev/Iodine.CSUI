@@ -118,7 +118,7 @@ static class ButtonsPage
                 bar.Link(Div().Px(8).Role(Role.Link).Cursor(CursorStyle.Pointer).TextSm().TextColor(static t => t.Accent)
                     .OnClick(_ => app.Toasts.Add(new ToastOptions { Title = "Help", Description = "A link: Enter follows it, Space doesn't." }))
                     .Child(Text("Help"))),
-                bar.Input(Kit.Field(TextField(zoom)).W(80).Label("Zoom")))),
+                bar.Input(Kit.Field(TextField(zoom)).TextW(80).Label("Zoom")))),
             Text(() => "Formats: [" + string.Join(", ", formats.Value) + "]").TextSm().FontMono());
     }
 }

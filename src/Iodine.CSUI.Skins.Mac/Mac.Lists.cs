@@ -163,12 +163,12 @@ public static partial class Mac
     }
 
     static Node Segment(HL.Radio radio, string title, Metrics m) =>
-        radio.Root(SegmentLook(Div(), title, m)).When(NodeStates.Checked, static s => s.Bg(MacColors.Selected));
+        radio.Root(SegmentLook(Div(), title, m)).When(NodeStates.Checked, static s => s.Bg(MacColors.Selected).TextColor(MacColors.SelectedLabel));
 
     static Node SegmentLook(Node node, string title, Metrics m) =>
         node.FlexRow().ItemsCenter().JustifyCenter().H(m.Height).Px(m.PaddingX).Rounded(m.Radius).FixedTextSize().TextSize(m.FontSize)
             .Active(static s => s.Bg(MacColors.Fill))
-            .When(NodeStates.Selected, static s => s.Bg(MacColors.Selected))
+            .When(NodeStates.Selected, static s => s.Bg(MacColors.Selected).TextColor(MacColors.SelectedLabel))
             .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel))
             .Child(Text(title));
 

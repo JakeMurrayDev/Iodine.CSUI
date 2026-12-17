@@ -148,8 +148,7 @@ static class Theming
     {
         #region preferences
         return Div().P(20).Border()
-            .TextSize(() => 14 * Preferences.TextScale)          // the text inside inherits it
-            .BorderColor(t => Preferences.IncreaseContrast ? t.BorderStrong : t.Border)
+            .BorderColor(t => Preferences.IncreaseContrast ? t.Text : t.Border)
             .Bg(t => Preferences.ReduceTransparency ? t.Surface : t.Surface.WithAlpha(0.85f))
             .Child(Text(body));
         #endregion

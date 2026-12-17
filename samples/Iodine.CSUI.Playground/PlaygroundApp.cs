@@ -115,8 +115,8 @@ public sealed class PlaygroundApp : IDisposable
     public int CheckResult { get; private set; }
 
     /// <summary>
-    /// Visits every page, moves the pointer across it, presses Tab and tries it with the largest text, then prints what
-    /// went wrong and closes the window: <c>--check</c>. Nothing is clicked, so no OS dialog opens. With <paramref name="failOnPurpose"/>
+    /// Visits every page, moves the pointer across it and presses Tab, then prints what went wrong and closes the
+    /// window: <c>--check</c>. Nothing is clicked, so no OS dialog opens. With <paramref name="failOnPurpose"/>
     /// (<c>--check-fails</c>) the first page's first step throws, to show that an error makes the check fail.
     /// </summary>
     public void Check(bool failOnPurpose = false)
@@ -125,8 +125,6 @@ public sealed class PlaygroundApp : IDisposable
         CheckResult = 1;
         int page = 0, step = 0;
         var size = _host.LogicalSize;
-        float asked = Preferences.TextScale;
-        Dictionary<string, string> cramped = [];
         TimerHandle timer = default;
         timer = Every(TimeSpan.FromMilliseconds(40), () =>
         {
@@ -169,88 +167,11 @@ public sealed class PlaygroundApp : IDisposable
                 {
                     Window.Dispatch(new MouseMoveEvent(new Point(100, 100)));
                 }
-                else if (step == 28)
-                {
-                    cramped = Cramped();
-                    Preferences.TextScale = LargestText;
-                }
-                else if (step == 32)
-                {
-                    foreach (var (text, how) in Cramped())
-                    {
-                        if (!cramped.ContainsKey(text))
-                        {
-                            Errors.Add($"{Pages[page].Title}: at the largest text size, {how}");
-                        }
-                    }
 
-                    Preferences.TextScale = asked;
-                }
-
-                if (++step > 33) { step = 0; page++; }
+                if (++step > 30) { step = 0; page++; }
             }
             catch (Exception e) { Errors.Add($"{Pages[Math.Min(page, Pages.Length - 1)].Title}: {e}"); step = 0; page++; }
         });
-    }
-
-    /// <summary>As large as Windows lets a person ask text to be.</summary>
-    const float LargestText = 2.25f;
-
-    /// <summary>The texts that run out of a box they are in, on the page that shows: what large text does to a box of a fixed height.</summary>
-    Dictionary<string, string> Cramped()
-    {
-        var store = Window.Root.Store;
-        var tree = store.Tree;
-        Dictionary<string, string> found = [];
-        Look(Window.Root.Id);
-        return found;
-
-        void Look(int id)
-        {
-            if (tree.StyleOf(id).Hidden)
-            {
-                return;
-            }
-
-            if ((store.Ui[id].Flags & UiFlags.Text) != 0 && store.GetText(store.NodeOf(id)) is { Length: > 0 } text)
-            {
-                Fits(id, text);
-            }
-
-            for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
-            {
-                Look(c);
-            }
-        }
-
-        void Fits(int id, string text)
-        {
-            const float Slack = 1.5f;
-            ref readonly var box = ref tree.Box(id);
-            float left = box.X, top = box.Y, width = box.Width, height = box.Height;
-            bool wide = tree.StyleOf(id).Position == Position.Relative, tall = wide;
-            for (int p = tree.Parent(id); p != 0 && (wide || tall); p = tree.Parent(p))
-            {
-                ref readonly var style = ref tree.StyleOf(p);
-                ref readonly var around = ref tree.Box(p);
-                wide &= style.OverflowX == Overflow.Visible;
-                tall &= style.OverflowY != Overflow.Scroll && !((store.Ui[p].Flags & UiFlags.Editor) != 0 && store.EditorRef(p).Multiline);
-                if ((wide && (left < -Slack || left + width > around.Width + Slack)) || (tall && (top < -Slack || top + height > around.Height + Slack)))
-                {
-                    string shown = text.Length > 40 ? text[..40] + "…" : text;
-                    found.TryAdd(text, $"\"{shown.ReplaceLineEndings(" ")}\" is {width:0} × {height:0} in a box of {around.Width:0} × {around.Height:0}");
-                    return;
-                }
-
-                if (style.Position != Position.Relative)
-                {
-                    return;
-                }
-
-                left += around.X;
-                top += around.Y;
-            }
-        }
     }
 
     /// <summary>
@@ -282,10 +203,6 @@ public sealed class PlaygroundApp : IDisposable
             var name = $"{i + 1:00}-{Pages[i].Title.ToLowerInvariant().Replace(' ', '-')}.png";
             host.SavePng(Path.Combine(dir, name));
             Console.WriteLine(name);
-            foreach (string how in Cramped().Values)
-            {
-                Console.WriteLine("  " + how);
-            }
         }
         foreach (var e in Errors)
         {

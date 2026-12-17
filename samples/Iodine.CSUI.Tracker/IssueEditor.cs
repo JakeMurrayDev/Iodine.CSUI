@@ -61,10 +61,10 @@ static class IssueEditor
             }).Child(Text(glyph));
 
         var labels = new Combobox<string>(new ListCollection<string, string>(() => Names.Labels, static l => l, static l => l), draft.Labels);
-        Node Chip(string name) => labels.Chip(Div().Flex().ItemsCenter().Gap(4).Pl(8).Pr(2).H(22).Rounded(11).TextXs()
+        Node Chip(string name) => labels.Chip(Div().Flex().ItemsCenter().FlexNone().Gap(4).Pl(8).Pr(2).MinH(22).Rounded(11).TextXs()
             .Bg(static t => t.Selection)
             .Children(Text(name), labels.ChipRemove(Div().Size(16).Rounded(8).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
-                .Label("Remove " + name).Hover(static s => s.Bg(static t => t.Border)).Child(Text("×").TextXs()), name)), name);
+                .Label("Remove " + name).Hover(static s => s.Bg(static t => t.Border)).Child(Text("×").TextXs().FixedTextSize()), name)), name);
 
         var root = Div().FlexCol().Gap(14).P(20).SizeFull().OverflowYScroll().Role(Role.Form).Label(() => "Issue " + issue.Key)
             .OnFocus(focused =>
@@ -88,13 +88,13 @@ static class IssueEditor
                     .BorderColor(static t => t.Border).FocusWithin(static s => s.BorderColor(static t => t.Accent))
                     .Children(
                         labels.Chips(Div().Flex().FlexWrap().Gap(4).For<string>(() => draft.Labels.ToImmutableArray(), Chip)),
-                        labels.Input(TextField(placeholder: "Add a label")).Border(0).Bg(Rgba.Transparent).Flex1().MinW(100).H(24).Px(6).Label("Labels")))),
+                        labels.Input(TextField(placeholder: "Add a label")).Border(0).Bg(Rgba.Transparent).Flex1().MinW(100).MinH(24).Px(6).Py(0).Label("Labels")))),
                 labels.Popover(() => Div().FlexCol().P(4).W(220).Rounded(8).Border(1).ShadowLg()
                     .Bg(static t => t.SurfaceRaised).BorderColor(static t => t.Border)
                     .Child(labels.List(Div().FlexCol().MaxH(240).OverflowYScroll().Children(
                         [.. Names.Labels.Select(l => labels.Item(Div().Flex().ItemsCenter().Gap(8).Px(8).Py(4).Rounded(5).Cursor(CursorStyle.Pointer)
                             .When(NodeStates.Highlighted, static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent))
-                            .Children(labels.ItemIndicator(Div().W(12), () => l, () => Text("✓")), Text(l)), l))]))),
+                            .Children(labels.ItemIndicator(Div().W(12), () => l, () => Text("✓").FixedTextSize()), Text(l)), l))]))),
                     new() { SideOffset = 4 }),
                 Look.Labelled("Description", Div().FlexCol().Gap(6).Children(
                     Div().Flex().Gap(4).Role(Role.Toolbar).Label("Format").Children(

@@ -285,8 +285,10 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var s = new Session(look, new Size(width, 900));
         var closed = s.W.Controls(atLeast: 9);
         closed.ShouldHaveRoom();
+        s.W.ShouldFitLargeText(look);
         s.OpenCommands();
         s.W.Controls(atLeast: closed.Count + 1);
+        s.W.ShouldFitLargeText(look);
     });
 
     [Theory]
@@ -301,9 +303,9 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         TestWindow.Run(() =>
         {
             using var s = new Session(look, new Size(width, 900), scale: 2);
-            s.W.CheckContrast();
+            s.W.ShouldStandOut(gpu);
             s.OpenCommands();
-            s.W.Advance(TimeSpan.FromSeconds(1)).CheckContrast();
+            s.W.Advance(TimeSpan.FromSeconds(1)).ShouldStandOut(gpu);
         });
     }
 
