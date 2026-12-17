@@ -481,7 +481,7 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// The wheel: the innermost view under the pointer that can move that way takes it. A trackpad's precise
-    /// deltas move it at once (the system adds momentum); a wheel's notches glide.
+    /// deltas move it at once (the system adds momentum); a wheel's notches glide, none further than a page of the view.
     /// </summary>
     bool OnScroll(in ScrollWheelEvent e)
     {
@@ -543,9 +543,10 @@ public sealed partial class SignalWindow
             }
 
             var from = e.Precise ? _store.ScrollOf(n.Id) : _motion.TargetOf(n.Id) ?? _store.ScrollOf(n.Id);
+            var by = e.Precise ? e.Delta : WithinPage(n.Id, st, e.Delta);
             var unclamped = new Point(
-                st.OverflowX == Overflow.Scroll ? from.X - e.Delta.X : from.X,
-                st.OverflowY == Overflow.Scroll ? from.Y - e.Delta.Y : from.Y);
+                st.OverflowX == Overflow.Scroll ? from.X - by.X : from.X,
+                st.OverflowY == Overflow.Scroll ? from.Y - by.Y : from.Y);
             var to = Clamp(n.Id, unclamped);
             if (to == from && _motion.TargetOf(n.Id) is null)
             {
@@ -583,6 +584,20 @@ public sealed partial class SignalWindow
         return false;
     }
 
+    Point WithinPage(int id, in Style st, Point by)
+    {
+        var view = ViewOf(id, st);
+        float across = MathF.Max(KeyLine, view.Width * WheelNotch.Page), down = MathF.Max(KeyLine, view.Height * WheelNotch.Page);
+        return new Point(Math.Clamp(by.X, -across, across), Math.Clamp(by.Y, -down, down));
+    }
+
+    /// <summary>What shows of a scroll view's content, inside its border.</summary>
+    Bounds ViewOf(int id, in Style st)
+    {
+        ref readonly var box = ref _store.Tree.Box(id);
+        return Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
+    }
+
     const float KeyLine = 40;
 
     /// <summary>
@@ -617,9 +632,7 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            ref readonly var box = ref tree.Box(id);
-            var view = Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
-            float page = MathF.Max(KeyLine, MathF.Max(view.Height, 0) * 0.875f);
+            float page = MathF.Max(KeyLine, ViewOf(id, st).Height * WheelNotch.Page);
             var from = _motion.TargetOf(id) ?? _store.ScrollOf(id);
             var end = Clamp(id, new Point(tree.IsRightToLeft(id) ? float.MinValue : float.MaxValue, float.MaxValue));
             Point to = k.Key switch
@@ -651,7 +664,15 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            _motion.GlideTo(_store.NodeOf(id), to, WheelGlideSeconds);
+            if (k.Key is Key.Home or Key.End)
+            {
+                _motion.JumpTo(_store.NodeOf(id), to);
+            }
+            else
+            {
+                _motion.GlideTo(_store.NodeOf(id), to, WheelGlideSeconds);
+            }
+
             ShowBars(id);
             return true;
         }
@@ -679,7 +700,7 @@ public sealed partial class SignalWindow
             {
                 if (r.Animate)
                 {
-                    _motion.GlideTo(node, r.To, WheelGlideSeconds * 2.5, byUser: false);
+                    _motion.JumpTo(node, r.To, byUser: false);
                 }
                 else
                 {
@@ -810,7 +831,7 @@ public sealed partial class SignalWindow
             {
                 if (animate)
                 {
-                    _motion.GlideTo(node, to, WheelGlideSeconds * 2.5, byUser);
+                    _motion.JumpTo(node, to, byUser);
                 }
                 else { _motion.Stop(p); moved |= SetScroll(p, to, byUser); }
             }
@@ -864,9 +885,9 @@ public sealed partial class SignalWindow
     };
 
     /// <summary>
-    /// The window's moving scroll views: glides (wheel notches, paging, animated scrolls into view) ease out
-    /// over a fixed time toward a target that later notches push further; flings coast, slowing exponentially,
-    /// until slow or at an end. Ticked by the animator at the start of each frame. A person who asks for less motion gets
+    /// The window's moving scroll views: glides (wheel notches, paging) ease out over a fixed time toward a target that
+    /// later notches push further; jumps (to an end, an item or a node) take longer the further they go and ease in and
+    /// out; flings coast, slowing exponentially, until slow or at an end. Ticked by the animator at the start of each frame. A person who asks for less motion gets
     /// a glide's end at its first tick; a fling goes on from their own finger, and coasts.
     /// </summary>
     sealed class ScrollMotion(SignalWindow window) : IAnimation
@@ -874,9 +895,15 @@ public sealed partial class SignalWindow
         struct Item
         {
             public int Id, Gen;
-            public bool Fling, ByUser;
+            public bool Fling, ByUser, EasesIn;
             public Point From, To, Velocity;
-            public long Start, Duration, Last;
+            public long Duration, Last;
+
+            /// <summary>How much of its duration a glide has run.</summary>
+            public long Run;
+
+            /// <summary>The most a frame moves a glide on by: a jump's skips nothing of the way when a frame is late.</summary>
+            public long Longest;
 
             /// <summary>The share of a glide's way covered at its last tick.</summary>
             public float Eased;
@@ -918,11 +945,32 @@ public sealed partial class SignalWindow
             }
         }
 
-        public void GlideTo(Node n, Point to, double seconds, bool byUser = true)
+        public void GlideTo(Node n, Point to, double seconds) => Add(n, to, seconds, longest: double.MaxValue, easesIn: false, byUser: true);
+
+        /// <summary>
+        /// Takes a view to a place any distance away, in the time browsers take: a 60th of a second by the square root of
+        /// the distance. It eases in and out, so that what passes shows where it goes, unless the view is on its way
+        /// already. A late frame, as the rows of the place are made, delays it and doesn't cut it short.
+        /// </summary>
+        public void JumpTo(Node n, Point to, bool byUser = true)
+        {
+            var from = window._store.ScrollOf(n.Id);
+            float distance = MathF.Max(MathF.Abs(to.X - from.X), MathF.Abs(to.Y - from.Y));
+            double seconds = Math.Clamp(Math.Sqrt(distance) / 60, ShortestJump, LongestJump);
+            Add(n, to, seconds, LongestJumpFrame, easesIn: TargetOf(n.Id) is null, byUser);
+        }
+
+        const double ShortestJump = 0.15, LongestJump = 0.7, LongestJumpFrame = 1 / 30.0;
+
+        void Add(Node n, Point to, double seconds, double longest, bool easesIn, bool byUser)
         {
             Stop(n.Id);
-            long now = window.Now;
-            _items.Add(new Item { Id = n.Id, Gen = n.Gen, From = window._store.ScrollOf(n.Id), To = to, Start = now, Duration = Preferences.Still ? 0 : Ticks(seconds), ByUser = byUser });
+            _items.Add(new Item
+            {
+                Id = n.Id, Gen = n.Gen, From = window._store.ScrollOf(n.Id), To = to, ByUser = byUser, EasesIn = easesIn,
+                Last = window.Now, Duration = Preferences.Still ? 0 : Ticks(seconds),
+                Longest = longest == double.MaxValue ? long.MaxValue : Ticks(longest),
+            });
             Run();
         }
 
@@ -974,8 +1022,10 @@ public sealed partial class SignalWindow
                 Point at;
                 if (!it.Fling)
                 {
-                    double t = it.Duration <= 0 ? 1 : Math.Min(1, (now - it.Start) / (double)it.Duration);
-                    float e = 1 - (float)Math.Pow(1 - t, 3);
+                    it.Run += Math.Min(now - it.Last, it.Longest);
+                    it.Last = now;
+                    double t = it.Duration <= 0 ? 1 : Math.Min(1, it.Run / (double)it.Duration);
+                    float e = (float)(it.EasesIn ? t * t * (3 - 2 * t) : 1 - Math.Pow(1 - t, 3));
                     at = new Point(it.From.X + (it.To.X - it.From.X) * e, it.From.Y + (it.To.Y - it.From.Y) * e);
                     done = t >= 1;
                     it.Eased = e;

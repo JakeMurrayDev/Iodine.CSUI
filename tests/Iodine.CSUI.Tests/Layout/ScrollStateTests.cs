@@ -77,9 +77,9 @@ public class ScrollStateTests
         list.ScrollOffset.Y.Should().Be(40 + 87.5f);
         w.Key(Key.Space, Modifiers.Shift).Advance(TimeSpan.FromMilliseconds(300));
         list.ScrollOffset.Y.Should().Be(40);
-        w.Key(Key.End).Advance(TimeSpan.FromMilliseconds(300));
+        w.Key(Key.End).Advance(TimeSpan.FromMilliseconds(700));
         list.ScrollOffset.Y.Should().Be(700);
-        w.Key(Key.Home).Advance(TimeSpan.FromMilliseconds(300));
+        w.Key(Key.Home).Advance(TimeSpan.FromMilliseconds(700));
         list.ScrollOffset.Y.Should().Be(0);
         w.Key(Key.Down, Modifiers.Control).Advance(TimeSpan.FromMilliseconds(300));
         list.ScrollOffset.Y.Should().Be(0);

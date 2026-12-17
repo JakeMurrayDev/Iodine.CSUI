@@ -241,8 +241,12 @@ public class VirtualListTests
         w.Draw();
         float mid = list.Node.ScrollOffset.Y;
         mid.Should().BeInRange(1, 9999);
-        d.AdvanceTime(TimeSpan.FromSeconds(1));
-        w.Draw();
+        for (int i = 0; i < 60; i++)
+        {
+            d.AdvanceTime(TimeSpan.FromMilliseconds(16));
+            w.Draw();
+        }
+
         list.Node.ScrollOffset.Y.Should().BeApproximately(10_000, MathF.Pow(10, -3));
         TextOf(rows.Showing(500)).Should().Be("Item 500");
     });

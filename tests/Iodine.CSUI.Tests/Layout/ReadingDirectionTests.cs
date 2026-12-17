@@ -299,12 +299,12 @@ public class ReadingDirectionTests
         Across(cells[0]).Should().Be((350, 100));
 
         cells[0].Focus();
-        w.Key(Key.End).Advance(TimeSpan.FromMilliseconds(300));
+        w.Key(Key.End).Advance(TimeSpan.FromMilliseconds(700));
         view.ScrollOffset.X.Should().Be(-600);
         Across(cells[9]).Should().Be((0, 100));
         w.Key(Key.Right).Advance(TimeSpan.FromMilliseconds(300));
         view.ScrollOffset.X.Should().Be(-560);
-        w.Key(Key.Home).Advance(TimeSpan.FromMilliseconds(300));
+        w.Key(Key.Home).Advance(TimeSpan.FromMilliseconds(700));
         view.ScrollOffset.X.Should().Be(0);
 
         view.ScrollOffset = new Point(-9000, 0);

@@ -420,7 +420,7 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         rows[0].ScrollIntoView(ScrollAlign.End, animate: true);
         w.Draw();
         list.ScrollOffset.Y.Should().Be(2700);
-        for (int i = 0; i < 30; i++) { d.AdvanceTime(16 * Ms); w.Draw(); }
+        for (int i = 0; i < 50; i++) { d.AdvanceTime(16 * Ms); w.Draw(); }
         list.ScrollOffset.Y.Should().Be(0);
     });
 
