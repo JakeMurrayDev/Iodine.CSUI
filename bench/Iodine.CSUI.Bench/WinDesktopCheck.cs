@@ -70,62 +70,55 @@ static unsafe partial class WinDesktopCheck
         {
             SetActiveWindow(hwnd);
             app.Window.Dispatch(new KeyDownEvent(key, held));
-            uint thread = GetCurrentThreadId();
-            bool entered = false, lit = false;
-            using var over = new ManualResetEventSlim();
-            var watcher = new Thread(() =>
-            {
-                for (int i = 0; i < 300 && !over.IsSet; i++)
-                {
-                    if (InMenu(thread))
-                    {
-                        entered = true;
-                        lit |= (GetMenuState(bar, 0, ByPosition) & Highlighted) != 0;
-                        PostMessage(hwnd, lit || i > 100 ? CancelMode : 0, 0, 0);
-                        PostMessage(hwnd, lit || i > 100 ? KeyDown : 0, Escape, 0);
-                    }
-
-                    Thread.Sleep(10);
-                }
-            });
-            watcher.Start();
             bool took = app.Window.Dispatch(new KeyUpEvent(key, Modifiers.None));
-            pumpUntil(() => entered && !InMenu(thread));
-            over.Set();
-            watcher.Join();
-            check($"{key} alone gives the menu bar the keyboard, its first menu lit, and Escape gives it back", took && entered && lit && !InMenu(thread), $"taken {took}, entered {entered}, lit {lit}");
+            var (entered, lit) = LeaveMenu(bar, pumpUntil);
+            check($"{key} alone gives the menu bar the keyboard, its first menu lit, and Escape gives it back", took && entered && lit, $"taken {took}, entered {entered}, lit {lit}");
         }
 
         var other = SDL_CreateWindow("Iodine menu bar check, another window"u8, 200, 100, 0);
         SetActiveWindow(Handle(other));
         app.Window.Dispatch(new KeyDownEvent(Key.AltLeft, Modifiers.Alt));
         app.Window.Dispatch(new KeyUpEvent(Key.AltLeft, Modifiers.None));
-        bool strayed = false;
+        check("Alt let go as Alt+Tab leaves the window doesn't open its menu bar", !LeaveMenu(bar, pumpUntil).Entered, "");
+
+        WinMenus.Set(app.Window, hwnd, null, null);
+        SDL_DestroyWindow(other);
+        SDL_DestroyWindow(shown);
+    }
+
+    /// <summary>
+    /// Pump for a second while another thread looks for the menu bar having the keyboard, since Windows runs a loop of its
+    /// own then, and presses Escape until it gives it back. Says whether it had it, and whether its first menu was lit.
+    /// </summary>
+    static (bool Entered, bool Lit) LeaveMenu(IntPtr bar, Func<Func<bool>, bool> pumpUntil)
+    {
         uint ours = GetCurrentThreadId();
-        using var looked = new ManualResetEventSlim();
-        var look = new Thread(() =>
+        bool entered = false, lit = false, over = false;
+        var watcher = new Thread(() =>
         {
-            for (int i = 0; i < 50; i++)
+            for (int i = 0; i < 100 || MenuOwner(ours) != 0; i++)
             {
-                if (InMenu(ours))
+                var owner = MenuOwner(ours);
+                if (owner != 0)
                 {
-                    strayed = true;
-                    PostMessage(hwnd, CancelMode, 0, 0);
+                    entered = true;
+                    lit |= (GetMenuState(bar, 0, ByPosition) & Highlighted) != 0;
+                    if (lit || i > 100)
+                    {
+                        PostMessage(owner, KeyDown, Escape, 0);
+                        PostMessage(owner, CancelMode, 0, 0);
+                    }
                 }
 
                 Thread.Sleep(10);
             }
 
-            looked.Set();
+            Volatile.Write(ref over, true);
         });
-        look.Start();
-        pumpUntil(() => looked.IsSet);
-        look.Join();
-        check("Alt let go as Alt+Tab leaves the window doesn't open its menu bar", !strayed, "");
-
-        WinMenus.Set(app.Window, hwnd, null, null);
-        SDL_DestroyWindow(other);
-        SDL_DestroyWindow(shown);
+        watcher.Start();
+        pumpUntil(() => Volatile.Read(ref over));
+        watcher.Join();
+        return (entered, lit);
     }
 
     static IntPtr Handle(SDL_Window* window)
@@ -136,10 +129,11 @@ static unsafe partial class WinDesktopCheck
         }
     }
 
-    static bool InMenu(uint thread)
+    /// <summary>The window whose menu has <paramref name="thread"/>'s keyboard, or 0.</summary>
+    static IntPtr MenuOwner(uint thread)
     {
         ThreadInfo now = new() { Size = (uint)sizeof(ThreadInfo) };
-        return GetGUIThreadInfo(thread, &now) != 0 && (now.Flags & InMenuMode) != 0;
+        return GetGUIThreadInfo(thread, &now) != 0 && (now.Flags & InMenuMode) != 0 ? now.MenuOwner : 0;
     }
 
     static void Settings(Func<Func<bool>, bool> pumpUntil, Action<string, bool, string> check)
