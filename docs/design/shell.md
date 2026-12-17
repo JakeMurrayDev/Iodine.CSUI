@@ -49,7 +49,7 @@ The old loop was replaced before its animation and latency were measured. It use
 
 ## Native app shell: windows, menus, dialogs, the tray, notifications and drags between apps
 
-What an app does with the OS around its windows. Windows, menus, dialogs, the tray and notifications go through the OS's own controls, so they look and behave as the platform's do. On macOS all of it is checked in a real window by `bench shell` and Playground's `--notify-check`; on Windows and Linux it is written but untried (see [Limitations](../limitations.md)).
+What an app does with the OS around its windows. Windows, menus, dialogs, the tray and notifications go through the OS's own controls, so they look and behave as the platform's do. On macOS all of it is checked in a real window by `bench shell` and Playground's `--notify-check`; on Windows `bench shell` passes and the rest has been used by hand once; on Linux it is written but untried (see [Limitations](../limitations.md)).
 
 **Windows.** A `WindowOptions` record says how a window opens, and `WindowPlacement` is what to save to open it there again:
 
