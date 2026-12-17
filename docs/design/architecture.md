@@ -11,7 +11,7 @@ A window builds its tree of nodes once. A binding reads one or more signals and 
 **What is public.** An app sees geometry, styles, input events, windows, the dispatcher, images, SVG documents and fonts. The engine underneath is internal: the `Scene` and its primitives, the `LayoutTree`, the style table and arenas, the atlases and image pages, the shaper and its glyph runs, the renderer and the WebGPU bindings.
 - Silk.NET's types appear in no public signature, so a Silk.NET release can't break an app.
 - The framework, the tests, the testing package, the samples and the benchmarks reach the engine through `InternalsVisibleTo`.
-- A host is a `PlatformWindow`, a `HeadlessHost` or the testing package's `TestHost`. Presenting a frame is internal, so no other type can be one.
+- A host is a `PlatformWindow`, a `HeadlessHost` or the testing package's `TestHost`. Presenting a frame is internal, so no other type can be one. An app that draws into an engine or a window of its own uses a `HeadlessHost`: it draws when `SignalWindow.IsDirty`, and the host says which pointer to show (`Cursor`, `CursorChanged`) and where the focused field's line and caret are, for an input method (`TextInput`, `TextInputChanged`; null when no field has focus).
 - Policy tests hold these lines; the `PublicAPI.Shipped.txt` files are the baseline later changes are reviewed against.
 - Cost: an app can't draw into the scene itself or wrap the renderer. An extension surface for that comes when an app needs one.
 
@@ -131,6 +131,7 @@ A binding such as `.Bg(() => …)` or `Text(() => …)` is an effect that calls 
 - `Reactive.Bind(node, state, static (node, state) => …)` hands its lambda an object the caller already has, such as the record of a list's row, so the bindings that share it need no closure at all.
 - `Text(signal)`, `Bg(signal)` and `For(signal, map)` bind a signal directly, with no closure at all.
 - **A value styles, a function binds.** A style method given a value sets the style once: `.Bg(red)`, `.Hidden(true)`. Its twin given a function or a signal binds it: `.Bg(() => …)`, `.Hidden(() => …)`, `.Bg(t => t.Surface)` for a theme token. The twins work on any styled node, a `VirtualList` included (`IStyledNode`).
+- **A control's say stands beside the app's.** A control that takes the app's node as a part hides it with `PartHidden` and describes it with `PartDescription`. Neither replaces the app's `Hidden` or `Description`, nor is replaced by it, in either order: the node shows when neither hides it, and the app's description is read first, then the control's. A policy test keeps controls from calling `Hidden`, or `Description` with words of their own.
 - **The last declaration of a property wins.** A property method declares what it sets. A later one on the same node replaces it, value or binding, and a replaced binding is disposed: a recipe's `.Bg(() => …)` followed by `.Bg(red)` is red and stays red. This holds for every property with a bound form.
   - *Overlap.* A declaration takes only what it sets. `.P(() => pad.Value).Px(4)` fixes the left and right, and the binding goes on with the top and bottom. A binding left with nothing to set is disposed.
   - *Layers.* A state style is a layer over the declaration, not a second one, so `.Hover(s => s.Bg(blue))` replaces nothing. [State styles](services.md) says which of several wins.

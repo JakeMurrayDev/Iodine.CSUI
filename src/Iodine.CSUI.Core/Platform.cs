@@ -89,8 +89,10 @@ public interface IRenderHost
 /// <para>It can wait for the GPU after each frame, so timings are real.</para>
 /// <para>When its context loses its device, frames draw nothing until the context has one again; the first frame after
 /// that makes the texture and renderer again and draws the whole scene.</para>
+/// <para>An app that shows the frames itself, as a game engine does, learns from it what the window would ask of the OS:
+/// the pointer's shape (<see cref="Cursor"/>) and where text is being typed (<see cref="TextInput"/>).</para>
 /// </remarks>
-public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
+public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
 {
     OffscreenTarget _target;
     SceneRenderer _renderer;
@@ -112,6 +114,25 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
     /// <summary>Gets or sets a value indicating whether <see cref="Present"/> waits for the GPU to finish the frame.</summary>
     /// <value><see langword="true"/> to wait, so timings are real; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool WaitForGpu { get; set; } = true;
+
+    /// <summary>Gets the shape the window wants the pointer to have while it is over the window.</summary>
+    /// <value>The shape; <see cref="CursorStyle.Arrow"/> until the window asks for another.</value>
+    public CursorStyle Cursor { get; private set; } = CursorStyle.Arrow;
+
+    /// <summary>Occurs when <see cref="Cursor"/> changes, with the new shape.</summary>
+    /// <remarks>It is raised as the window handles input or draws, on the window's thread.</remarks>
+    public event Action<CursorStyle>? CursorChanged;
+
+    /// <summary>Gets where text is being typed in the window.</summary>
+    /// <value>The line and the caret in it, or <see langword="null"/> while nothing that takes text has focus.</value>
+    public TextInputArea? TextInput { get; private set; }
+
+    /// <summary>
+    /// Occurs when <see cref="TextInput"/> changes, with the new area: something that takes text gets focus, its caret
+    /// moves or it is laid out again, or nothing does any more.
+    /// </summary>
+    /// <remarks>It is raised as the window handles input or draws, on the window's thread.</remarks>
+    public event Action<TextInputArea?>? TextInputChanged;
 
     /// <summary>Initializes a new instance of the <see cref="HeadlessHost"/> class.</summary>
     /// <param name="gpu">The GPU to render with.</param>
@@ -183,6 +204,34 @@ public sealed unsafe class HeadlessHost : IRenderHost, IDisposable
     {
         _backgroundChanged |= _renderer.ClearColor != color;
         _renderer.ClearColor = color;
+    }
+
+    void IWindowHost.SetCursor(CursorStyle cursor)
+    {
+        if (cursor != Cursor)
+        {
+            Cursor = cursor;
+            CursorChanged?.Invoke(cursor);
+        }
+    }
+
+    void IWindowHost.StartTextInput(Bounds area, float cursor) => SetTextInput(new TextInputArea(area, cursor, TextInputKind.Text));
+
+    void IWindowHost.StartTextInput(Bounds area, float cursor, TextInputKind kind) => SetTextInput(new TextInputArea(area, cursor, kind));
+
+    void IWindowHost.StopTextInput() => SetTextInput(null);
+
+    void SetTextInput(TextInputArea? area)
+    {
+        if (area != TextInput)
+        {
+            TextInput = area;
+            TextInputChanged?.Invoke(area);
+        }
+    }
+
+    void IWindowHost.RequestFrame()
+    {
     }
 
     /// <summary>Reads the texture's pixels back from the GPU.</summary>

@@ -35,7 +35,7 @@ public sealed class Select<TKey>
     static readonly TimeSpan ChooseAfter = TimeSpan.FromMilliseconds(400), ArrowStep = TimeSpan.FromMilliseconds(40);
     const float Margin = 10, Padding = 5, Clearance = 20, MinListHeight = 100, DragToChoose = 8, ReleaseSlop = 5;
 
-    readonly record struct Overlap(bool On, Point At, float View, float Scroll, Size Window, Point Origin,
+    readonly record struct Overlap(bool On, Point At, float View, float Scroll, Bounds Room, Point Origin,
         float ListTop, float ChromeTop, float ChromeBottom, float Content);
 
     readonly record struct Grown(float Shift, float Up, float Down);
@@ -44,6 +44,7 @@ public sealed class Select<TKey>
     readonly SelectableList<TKey> _list;
     readonly Typeahead _typeahead;
     readonly LateStart _start;
+    PositionerOptions _options = new();
     Memo<Overlap> _aligned;
     Memo<float> _content;
 
@@ -346,6 +347,7 @@ public sealed class Select<TKey>
     Node MakePopover(Node node, PositionerOptions? options)
     {
         _popup = node;
+        _options = options ?? new PositionerOptions();
         bool own = !_scroller.Peek().IsAlive;
         if (own)
         {
@@ -392,7 +394,7 @@ public sealed class Select<TKey>
     /// <summary>Makes a node an arrow pointing at the trigger, shown while the list is below it.</summary>
     /// <param name="node">The arrow.</param>
     /// <returns>The node.</returns>
-    public Node Arrow(Node node) => _store.Arrow(node).Hidden(() => Aligns.Value.On);
+    public Node Arrow(Node node) => _store.Arrow(node).PartHidden(() => Aligns.Value.On);
 
     /// <summary>Makes a node the option with a key.</summary>
     /// <param name="node">The option.</param>
@@ -934,8 +936,8 @@ public sealed class Select<TKey>
         }
 
         var t = tb.Box;
-        var window = tb.Window;
-        if (t.Y < Clearance || t.Bottom > window.Height - Clearance)
+        var room = _options.BoundaryIn(tb.Window);
+        if (t.Y < room.Y + Clearance || t.Bottom > room.Bottom - Clearance)
         {
             return FallBack();
         }
@@ -970,7 +972,7 @@ public sealed class Select<TKey>
             originX = _rtl ? size.Width : 0;
         }
 
-        float lim1 = Margin + chromeTop, lim2 = window.Height - Margin - chromeBottom;
+        float lim1 = room.Y + Margin + chromeTop, lim2 = room.Bottom - Margin - chromeBottom;
         float top0 = MathF.Max(listTop, lim1), bottom0 = MathF.Min(listTop + content, lim2);
         if (bottom0 - top0 + chromeTop + chromeBottom + 1 < MathF.Min(content + chromeTop + chromeBottom, MinListHeight))
         {
@@ -980,9 +982,9 @@ public sealed class Select<TKey>
         var g = _grow.Value;
         float top = MathF.Max(top0 - g.Up, lim1), bottom = MathF.Min(bottom0 + g.Down, lim2);
         float at = MathF.Min(MathF.Max(listTop - g.Shift, bottom - content), top);
-        x = MathF.Max(Padding, MathF.Min(x, window.Width - Padding - size.Width));
+        x = MathF.Max(room.X + Padding, MathF.Min(x, room.Right - Padding - size.Width));
         var origin = new Point(originX, v.Y + v.Height / 2 - (top - chromeTop));
-        return new Overlap(true, new Point(x, top - chromeTop), bottom - top, top - at, window, origin,
+        return new Overlap(true, new Point(x, top - chromeTop), bottom - top, top - at, room, origin,
             listTop, chromeTop, chromeBottom, content);
     }
 
@@ -1026,7 +1028,7 @@ public sealed class Select<TKey>
             return null;
         }
 
-        return AnchorPlacement.Initial(a.Window) with { Position = a.At, TransformOrigin = a.Origin };
+        return AnchorPlacement.Initial(new Size(a.Room.Width, a.Room.Height)) with { Position = a.At, TransformOrigin = a.Origin };
     }
 
     void Size(Node view, in Overlap a)
@@ -1077,7 +1079,7 @@ public sealed class Select<TKey>
         }
 
         float top = a.At.Y + a.ChromeTop, bottom = top + a.View, at = top - a.Scroll;
-        float lim1 = Margin + a.ChromeTop, lim2 = a.Window.Height - Margin - a.ChromeBottom;
+        float lim1 = a.Room.Y + Margin + a.ChromeTop, lim2 = a.Room.Bottom - Margin - a.ChromeBottom;
         float n = dy > 0 ? MathF.Max(at - dy, bottom - a.Content) : MathF.Min(at - dy, top);
         float newTop = MathF.Min(top, MathF.Max(n, lim1)), newBottom = MathF.Max(bottom, MathF.Min(n + a.Content, lim2));
         float top0 = MathF.Max(a.ListTop, lim1), bottom0 = MathF.Min(a.ListTop + a.Content, lim2);
@@ -1144,7 +1146,7 @@ public sealed class Select<TKey>
 
     Node ScrollArrow(Node node, int way)
     {
-        node.AccessibilityHidden().Hidden(way < 0 ? _upHidden ??= () => !CanScroll(-1) : _downHidden ??= () => !CanScroll(1));
+        node.AccessibilityHidden().PartHidden(way < 0 ? _upHidden ??= () => !CanScroll(-1) : _downHidden ??= () => !CanScroll(1));
         node.OnHover(on =>
         {
             if (on && CanScrollNow(way))

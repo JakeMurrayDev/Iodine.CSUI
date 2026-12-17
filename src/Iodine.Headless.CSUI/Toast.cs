@@ -1423,7 +1423,7 @@ public sealed class Toasts
         if (node is not { } given)
         {
             given = Text(() => t.Title ?? "");
-            given.Hidden(() => string.IsNullOrEmpty(t.Title));
+            given.PartHidden(() => string.IsNullOrEmpty(t.Title));
         }
         t.TitleNode = given;
         if (t.Root.IsAlive)
@@ -1444,7 +1444,7 @@ public sealed class Toasts
         if (node is not { } given)
         {
             given = Text(() => t.Description ?? "");
-            given.Hidden(() => string.IsNullOrEmpty(t.Description));
+            given.PartHidden(() => string.IsNullOrEmpty(t.Description));
         }
         t.DescriptionNode = given;
         if (t.Root.IsAlive)
@@ -1466,7 +1466,7 @@ public sealed class Toasts
         if (node is not { } given)
         {
             given = Div().Child(Text(() => t.Action?.Label ?? ""));
-            given.Hidden(() => t.Action is null);
+            given.PartHidden(() => t.Action is null);
         }
         given.OnClick(_ => t.ActionValue.Peek()?.OnClick());
         return given;
@@ -1522,7 +1522,7 @@ public sealed class Toasts
         var at = anchor.WindowBounds();
         var size = positioner.BoundsIn(positioner);
         var arrow = t.ArrowNode.IsAlive ? t.ArrowNode.BoundsIn(t.ArrowNode) : default;
-        var q = new AnchorRequest(at.Box, new Size(size.Width, size.Height), new Bounds(0, 0, at.Window.Width, at.Window.Height))
+        var q = new AnchorRequest(at.Box, new Size(size.Width, size.Height), o.BoundaryIn(at.Window))
         {
             AnchorClip = at.Clip,
             Side = o.Side ?? Side.Top,

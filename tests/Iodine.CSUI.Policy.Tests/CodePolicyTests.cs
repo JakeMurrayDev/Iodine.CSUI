@@ -50,6 +50,36 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void A_control_hides_and_describes_the_nodes_an_app_gives_it_beside_what_the_app_says()
+    {
+        string[] controls = ["src/Iodine.Headless.CSUI/", "src/Iodine.CSUI/Popups/", "src/Iodine.CSUI/Forms/"];
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            string relative = Repository.Relative(path);
+            if (!controls.Any(c => relative.StartsWith(c, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                string? instead = call.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: var name } ? null
+                    : name == "Hidden" ? "PartHidden"
+                    : name == "Description" && call.ArgumentList.Arguments is [{ Expression: LambdaExpressionSyntax or LiteralExpressionSyntax }] ? "PartDescription"
+                    : null;
+                if (instead is not null)
+                {
+                    violations.Add(Location(path, call.GetLocation()),
+                        $"replaces what an app set on a node of its own, or is replaced by it. Use {instead}, which stands beside it.");
+                }
+            }
+        }
+
+        violations.AssertNone("Controls leave an app's settings alone");
+    }
+
+    [Fact]
     public void Code_has_no_warning_suppressions()
     {
         var violations = new Violations();

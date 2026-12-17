@@ -58,7 +58,7 @@ Effort: **S** one file and its test; **M** several files in one subsystem; **L**
 | **P2** | **Built:** a layout rule that never settles is reported, and fails a `TestWindow` test. A signal or context read in a state style now works, so it needs no message | Three silent mistakes |
 | **P2** | **Built:** [the guide](../../../site/content/nodes.html) says which style wins, `When(NodeStates.None, …)` included | Already true, only unwritten |
 | **P2** | **Built:** letter spacing, underline and mixed runs in static text; side colours; several and inset shadows; a form's error summary and field groups; OpenType features | Each is common and has a workaround |
-| **P2** | **Built:** `TestWindow.CheckAllocations`, and `TestWindow.Resize` in place of a resizable host. Cursor and caret reports are open | Small, additive |
+| **P2** | **Built:** `TestWindow.CheckAllocations`, `TestWindow.Resize` in place of a resizable host, and cursor and caret reports on `HeadlessHost` | Small, additive |
 | **P3** | Masks, blend modes, levels built on the GPU, narrower restyling on a theme change | Narrow demand, or no measured cost |
 | **P4** | Analyzer for allocations, execution profiles, host ports, GPU texture sharing, wide gamut | Nothing measured calls for them |
 

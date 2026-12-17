@@ -524,6 +524,26 @@ public class HeadlessToastTests
         toasts.List.Should().ContainSingle();
     });
 
+    [Fact]
+    public void An_anchored_toast_keeps_within_the_node_it_is_told_to() => TestWindow.Run(() =>
+    {
+        var toasts = new Toasts();
+        Node pane = default, anchor = default, box = default;
+        using var w = new TestWindow(() =>
+        {
+            pane = Div().Absolute().Left(300).Top(200).W(300).H(200);
+            return Div().SizeFull().Children(
+                pane,
+                anchor = Div().Absolute().Left(310).Top(210).W(80).H(30),
+                toasts.Viewport(Div().Fixed(), t => box = toasts.Positioner(t, Div().W(120).H(40), new() { CollisionBoundary = pane })
+                    .Child(toasts.Root(t, Div().SizeFull().Child(toasts.Title(t))))));
+        });
+        toasts.Add(new ToastOptions { Title = "Copied", Anchor = anchor, Timeout = TimeSpan.Zero });
+        w.Draw();
+        box.WindowBounds().Box.Should().Be(new Bounds(305, 240, 120, 40), "there is no room above it in the pane, nor to its left");
+        toasts.List[0].Placement.Side.Should().Be(Side.Bottom);
+    });
+
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {

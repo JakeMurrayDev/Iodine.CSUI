@@ -161,6 +161,7 @@ static class EditingPage
             Command("I", static f => f.Toggle(FormatFlags.Italic)).Italic(),
             Command("U", static f => f.Toggle(FormatFlags.Underline)),
             Command("S", static f => f.Toggle(FormatFlags.Strikethrough)),
+            Command("Title", static f => f.Change(static was => was with { Size = 26, Flags = was.Flags | FormatFlags.Bold })),
             Command("Small", static f => f.SetSize(12)),
             Command("Large", static f => f.SetSize(24)),
             Command("Serif", static f => f.SetFamily(FontFamily.Serif)),

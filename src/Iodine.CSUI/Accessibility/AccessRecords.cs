@@ -854,14 +854,21 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 states |= AccessStates.Modal;
             }
 
+            bool described = false;
             description = info.Description;
             if (store.AnyLabels && store.DescribedByOf(id) is { IsEmpty: false } describers)
             {
-                var text = Name(r.Description, Told(describers));
+                var text = Collapse(Told(describers));
                 if (text.Length > 0)
                 {
-                    description = text;
+                    description = info.PartDescription is { } and ? Joined(r.Description, text, and) : Keep(r.Description, text);
+                    described = true;
                 }
+            }
+
+            if (!described && info.PartDescription is { } part)
+            {
+                description = description is { Length: > 0 } ? Joined(r.Description, description, part) : part;
             }
 
             level = info.Level;
@@ -989,8 +996,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
             return Role.ScrollView;
         }
 
-        if ((flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { Checked: >= 0 }
-            or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off }
+        if ((flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { PartDescription: not null }
+            or { Checked: >= 0 } or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off }
             || store.AnyLabels && (store.LabelledByOf(id).IsAlive || store.DescribedByOf(id).Length > 0))
         {
             return Role.Group;
@@ -1154,12 +1161,15 @@ internal sealed class AccessRecords(UiStore store, Node root)
     }
 
     /// <summary><paramref name="raw"/> as a name, whitespace collapsed and trimmed: <paramref name="was"/> if it is the same.</summary>
-    string Name(string? was, ReadOnlySpan<char> raw)
+    string Name(string? was, ReadOnlySpan<char> raw) => Collapse(raw) is { IsEmpty: false } text ? Keep(was, text) : "";
+
+    /// <summary><paramref name="raw"/> with whitespace collapsed and trimmed, until the next call.</summary>
+    ReadOnlySpan<char> Collapse(ReadOnlySpan<char> raw)
     {
         var text = raw.Trim();
         if (text.IsEmpty)
         {
-            return "";
+            return default;
         }
 
         if (_collapsed.Length < text.Length)
@@ -1180,7 +1190,23 @@ internal sealed class AccessRecords(UiStore store, Node root)
             space = false;
             _collapsed[n++] = c;
         }
-        return Keep(was, _collapsed.AsSpan(0, n));
+        return _collapsed.AsSpan(0, n);
+    }
+
+    /// <summary>What an app says of a node and then what its control does: <paramref name="was"/> if it is the same.</summary>
+    string Joined(string? was, ReadOnlySpan<char> app, string part)
+    {
+        var between = app[^1] is '.' or '!' or '?' or ':' or ';' or ',' ? " " : ", ";
+        int length = app.Length + between.Length + part.Length;
+        if (_told.Length < length)
+        {
+            _told = new char[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)length)];
+        }
+
+        app.CopyTo(_told);
+        between.CopyTo(_told.AsSpan(app.Length));
+        part.CopyTo(_told.AsSpan(app.Length + between.Length));
+        return Keep(was, _told.AsSpan(0, length));
     }
 
     static string Keep(string? was, ReadOnlySpan<char> now) => was != null && now.SequenceEqual(was) ? was : new string(now);

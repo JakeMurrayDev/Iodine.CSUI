@@ -174,6 +174,7 @@ static class Fields
             Command("B", f => f.Toggle(FormatFlags.Bold)),          // the selection, or what is typed next
             Command("I", f => f.Toggle(FormatFlags.Italic)),
             Command("Red", f => f.SetColor(Rgba.Hex(0xC0392B))),
+            Command("Title", f => f.Change(static t => t with { Size = 24, Flags = t.Flags | FormatFlags.Bold })),
             Command("Plain", f => f.Clear()));
         #endregion
 

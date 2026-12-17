@@ -133,7 +133,7 @@
 <ul>
   <li><strong>Formats are differences.</strong> A <code>TextFormat</code> holds only what a stretch changes from the area's text style. Text with none follows the area's style and theme, as plain text does.</li>
   <li><strong>Typing</strong> takes the format of the character before the caret, or at the start of a paragraph of its first character. Typing over a selection takes the format of its first character.</li>
-  <li><strong>Undo</strong> covers formats: a command is one step, and undoing a deletion puts its formats back too.</li>
+  <li><strong>Undo</strong> covers formats: a command is one step, and undoing a deletion puts its formats back too. To set several things in one step, give <code>Change</code> a function from each stretch's format to the one it should have.</li>
   <li><strong>Copy and paste</strong> keep formats within the app. A copy also puts HTML on the clipboard, so a word processor, mail or a browser pastes it formatted. Text from other apps comes in plain.</li>
   <li><strong>Lines</strong> are as tall as the largest text on them needs, and the caret, clicks and selections follow each line's height.</li>
 </ul>

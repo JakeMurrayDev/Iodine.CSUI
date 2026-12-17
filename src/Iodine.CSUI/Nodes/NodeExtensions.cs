@@ -121,6 +121,25 @@ public static partial class NodeExtensions
     }
 
     /// <summary>
+    /// Hides a part of a control while <paramref name="hidden"/> is <see langword="true"/>, whatever the app says of the
+    /// node with <see cref="Hidden{T}(T, Func{bool})"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The part, which the app made.</param>
+    /// <param name="hidden">Computes whether the control hides it: a popup's positioner, while the popup is closed.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is for a library that makes controls of the app's nodes. The node is hidden while either says so, in whichever
+    /// order they were given, so an app can hide a part further but not show one its control hides. Like any property, the last
+    /// <c>PartHidden</c> given to a node replaces the one before.
+    /// </remarks>
+    public static T PartHidden<T>(this T node, Func<bool> hidden) where T : IStyledNode
+    {
+        node.Node.Store.Declare(node.Node, Declared.PartHidden, hidden, static (n, h) => n.Store.SetPartHidden(n, h));
+        return node;
+    }
+
+    /// <summary>
     /// Gives the node one child per item of a keyed list, made once per item and moved or freed as the list changes.
     /// </summary>
     /// <typeparam name="T">The type of the items, each its own key.</typeparam>

@@ -132,5 +132,5 @@ public sealed class ListBox<TKey>
     /// <summary>Makes a node show only while there are no options.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The node.</returns>
-    public Node Empty(Node node) => node.Hidden(() => Items.Count > 0);
+    public Node Empty(Node node) => node.PartHidden(() => Items.Count > 0);
 }

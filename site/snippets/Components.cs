@@ -487,7 +487,7 @@ static class Primitives_
         return menu;
     }
 
-    static PositionerOptions Placing()
+    static PositionerOptions Placing(Node pane)
     {
         #region placement
         return new PositionerOptions
@@ -496,6 +496,7 @@ static class Primitives_
             Align = Alignment.Start,
             SideOffset = 8,
             CollisionPadding = Edges.All(12),          // kept this far inside the window
+            CollisionBoundary = pane,                  // or inside this node
             CollisionAvoidance = new(Align: AlignCollision.Shift),   // flip sides; slide along
         };
         #endregion

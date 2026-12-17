@@ -1,3 +1,4 @@
+using System.Buffers;
 using Iodine.CSUI;
 using Iodine.CSUI.Examples;
 using Iodine.CSUI.Testing;
@@ -579,6 +580,15 @@ public class TestingTests
     });
 
     [Fact]
+    public void A_step_that_takes_from_the_shared_pool_fails_the_allocation_check_every_time() => TestWindow.Run(() =>
+    {
+        using var w = new TestWindow(() => Div().W(40).H(20));
+        w.Invoking(x => x.CheckAllocations(_ => ArrayPool<long>.Shared.Return(ArrayPool<long>.Shared.Rent(32)), steps: 100)).Should()
+            .Throw<InvalidOperationException>("the suite runs as if memory were short, and a collection then empties the pool")
+            .WithMessage("Iodine: 100 steps allocated * of them did, the first 280 bytes.");
+    });
+
+    [Fact]
     public void Steps_that_allocate_nothing_pass_the_allocation_check_and_others_fail_saying_how_much() => TestWindow.Run(() =>
     {
         var count = Signal(0);
@@ -591,7 +601,7 @@ public class TestingTests
         w.CheckAllocations(_ => count.Value++);
         w.CheckAllocations(_ => kept = new byte[1000], budget: 1100);
         w.Invoking(x => x.CheckAllocations(_ => kept = new byte[1000], steps: 10)).Should()
-            .Throw<InvalidOperationException>().WithMessage("Iodine: 10 steps allocated 10,240 bytes, 1,024 each, where 0 were allowed.");
+            .Throw<InvalidOperationException>().WithMessage("Iodine: 10 steps allocated 10,240 bytes, 1,024 each, where 0 were allowed: 10 of them did, the first 1,024 bytes.");
         kept.Should().NotBeNull();
     });
 

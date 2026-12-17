@@ -120,6 +120,35 @@ public class RichTextTests
     }
 
     [Fact]
+    public void Several_formats_change_at_once_as_one_undo_step()
+    {
+        var window = Mount("abc def", out var area);
+        area.Select(0, 3);
+        area.Formatting.Toggle(FormatFlags.Italic);
+        window.Draw();
+        var line = area.ChildNodes.First();
+        _ = line.Store.ShapedGlyphs(line, out float plain, out _);
+
+        area.Select(0, 7);
+        area.Formatting.Change(static f => f with { Size = 28, Color = Red, Flags = f.Flags ^ FormatFlags.Italic | FormatFlags.Bold });
+        Runs(area).Should().Be("abc:b28#red| def:bi28#red", "each stretch changes from what it was");
+        window.Draw();
+        _ = line.Store.ShapedGlyphs(line, out float wide, out _);
+        wide.Should().BeGreaterThan(plain * 1.5f, "the text is shaped again in its new size");
+
+        Press(window, Key.Z, P);
+        Runs(area).Should().Be("abc:i| def:", "one undo takes all of it back");
+        Press(window, Key.Z, P | Modifiers.Shift);
+        Runs(area).Should().Be("abc:b28#red| def:bi28#red");
+
+        area.Select(7, 7);
+        area.Formatting.Change(static f => f with { Size = -5, Flags = FormatFlags.Underline });
+        Type(window, "!");
+        Runs(area).Should().Be("abc:b28#red| def:bi28#red|!:u#red", "with nothing selected, it is the format of what is typed next");
+        window.Dispose();
+    }
+
+    [Fact]
     public void Undo_brings_back_formats_with_the_text_and_steps_through_format_changes()
     {
         var window = Mount("abc def", out var area);

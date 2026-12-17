@@ -354,12 +354,31 @@ internal sealed partial class UiStore
     {
         int id = Check(n);
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).Hidden = hidden; return; }
-        if (Tree.StyleOf(id).Hidden == hidden)
+        if (Tree.StyleOf(id).OwnHidden == hidden)
         {
             return;
         }
 
         Tree.MutableStyle(id).Hidden = hidden;
+        ShownOrHidden(id);
+    }
+
+    /// <summary>The control a node is a part of hides it or stops: beside what the app says, not in its place.</summary>
+    internal void SetPartHidden(Node n, bool hidden)
+    {
+        int id = Check(n);
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).PartHidden = hidden; return; }
+        if (Tree.StyleOf(id).PartHidden == hidden)
+        {
+            return;
+        }
+
+        Tree.MutableStyle(id).PartHidden = hidden;
+        ShownOrHidden(id);
+    }
+
+    void ShownOrHidden(int id)
+    {
         Tree.ReshareStyle(id);
         Tree.MarkDirty(id);
         PartMayHaveChanged(id);

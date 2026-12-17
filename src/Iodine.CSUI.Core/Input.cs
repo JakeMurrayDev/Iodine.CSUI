@@ -1080,8 +1080,13 @@ public enum TextInputKind : byte
     Password,
 }
 
-/// <summary>Defines what a window on screen offers a framework window beyond drawing.</summary>
-/// <remarks>A host without these, offscreen or in tests, doesn't implement it.</remarks>
+/// <summary>Represents where text is being typed, which places an input method's candidate window or an on-screen keyboard.</summary>
+/// <param name="Line">The line being edited, in the window's logical pixels.</param>
+/// <param name="CaretX">The caret's x, from the left edge of <paramref name="Line"/>.</param>
+/// <param name="Kind">What the text is.</param>
+public readonly record struct TextInputArea(Bounds Line, float CaretX, TextInputKind Kind);
+
+/// <summary>Defines what a window's host does for it beyond drawing.</summary>
 internal interface IWindowHost
 {
     /// <summary>Sets the pointer's shape while it is over the window.</summary>

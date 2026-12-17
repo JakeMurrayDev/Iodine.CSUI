@@ -90,6 +90,20 @@ public static partial class NodeExtensions
     }
 
     /// <summary>
+    /// Sets what a control says of a part, read after what the app says of it with
+    /// <see cref="Description(Node, Func{string})"/> or <see cref="DescribedBy(Node, Node)"/>.
+    /// </summary>
+    /// <param name="node">The part, which the app made.</param>
+    /// <param name="description">Computes what the control says, such as "sorted descending", or an empty string for nothing.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// It is for a library that makes controls of the app's nodes: the app's description stays, in whichever order the
+    /// two were given. Like any property, the last <c>PartDescription</c> given to a node replaces the one before.
+    /// </remarks>
+    public static Node PartDescription(this Node node, Func<string> description) =>
+        node.Declare(Declared.PartDescription, description, static (n, v) => n.Store.AccessRef(n).PartDescription = v.Length == 0 ? null : v);
+
+    /// <summary>
     /// Makes the node a heading at a level.
     /// </summary>
     /// <param name="node">The node to make a heading.</param>

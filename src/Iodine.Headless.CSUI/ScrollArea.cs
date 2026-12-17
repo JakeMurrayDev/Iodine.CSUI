@@ -243,7 +243,7 @@ public sealed class ScrollArea
         node.AccessibilityHidden().KeepsFocus();
         if (!keepMounted)
         {
-            node.Hidden(() => down ? !HasOverflowY : !HasOverflowX);
+            node.PartHidden(() => down ? !HasOverflowY : !HasOverflowX);
         }
 
         node.State(NodeStates.Scrolling, () => down ? IsScrollingY : IsScrollingX);
@@ -289,7 +289,7 @@ public sealed class ScrollArea
     public Node Corner(Node node)
     {
         node.AccessibilityHidden();
-        node.Hidden(() => !HasOverflowX || !HasOverflowY);
+        node.PartHidden(() => !HasOverflowX || !HasOverflowY);
         node.Bind(() => CornerSize, static (n, size) => n.W(size.Width).H(size.Height));
         return node;
     }

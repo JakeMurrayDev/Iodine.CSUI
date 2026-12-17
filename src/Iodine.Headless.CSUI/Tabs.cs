@@ -254,7 +254,7 @@ public sealed class Tabs<T>
         node.Bind(() => SelectedTabBounds ?? default, vertical
             ? static (n, b) => { n.StyleRef.Height = Length.Px(b.Height); n.Transform(Transform.Translate(0, b.Y)); }
         : static (n, b) => { n.StyleRef.Width = Length.Px(b.Width); n.Transform(Transform.Translate(b.X, 0)); });
-        return node.Hidden(() => SelectedTabBounds is not { Width: > 0, Height: > 0 });
+        return node.PartHidden(() => SelectedTabBounds is not { Width: > 0, Height: > 0 });
     }
 
     /// <summary>Adds the panel for a value to a node: a tab panel named by its tab, built when its tab is selected.</summary>
@@ -287,7 +287,7 @@ public sealed class Tabs<T>
         }
         if (keepMounted)
         {
-            into.Child(Make().Hidden(() => !presence.Mounted));
+            into.Child(Make().PartHidden(() => !presence.Mounted));
         }
         else
         {

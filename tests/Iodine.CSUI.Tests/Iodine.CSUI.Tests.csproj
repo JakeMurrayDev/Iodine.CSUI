@@ -16,6 +16,10 @@
          (on .NET 11, Array.Sort then allocates a delegate per call), and the allocation gate
          has to see what an AOT build would do. -->
     <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported" Value="false" />
+    <!-- Run as on a machine short of memory: a full collection then empties the shared array pools,
+         and a frame that takes from one allocates again. Otherwise that shows only on a machine that
+         is short of memory. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HighMemoryPercent" Value="5" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

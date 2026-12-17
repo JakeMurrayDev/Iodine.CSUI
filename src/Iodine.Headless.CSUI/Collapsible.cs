@@ -218,7 +218,7 @@ sealed class PanelMotion
         }
         if (keepMounted)
         {
-            into.Child(Make().Hidden(() => !_presence.Mounted));
+            into.Child(Make().PartHidden(() => !_presence.Mounted));
         }
         else
         {

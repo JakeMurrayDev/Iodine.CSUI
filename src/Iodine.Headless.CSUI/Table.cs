@@ -117,7 +117,7 @@ public sealed class Table<TKey>
         return node
             .OnClick(e => SortBy(id, e.Pointer))
             .State(NodeStates.Selected, () => Sort.Value?.Column == id)
-            .Description(() => DirectionOf(id) switch
+            .PartDescription(() => DirectionOf(id) switch
             {
                 SortDirection.Ascending => "sorted ascending",
                 SortDirection.Descending => "sorted descending",

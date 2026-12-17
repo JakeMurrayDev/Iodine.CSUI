@@ -41,6 +41,9 @@ Iodine.CSUI.Node.OnLongPress(System.Func<Iodine.CSUI.LongPressEvent, bool>! hand
 Iodine.CSUI.Node.OnPan(System.Func<Iodine.CSUI.PanEvent, bool>! handler, Iodine.CSUI.Orientation? along = null) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.ToLocal(Iodine.CSUI.Point window) -> Iodine.CSUI.Point
 Iodine.CSUI.Node.ToWindow(Iodine.CSUI.Point local) -> Iodine.CSUI.Point
+Iodine.CSUI.PositionerOptions.BoundaryIn(Iodine.CSUI.Size window) -> Iodine.CSUI.Bounds
+Iodine.CSUI.PositionerOptions.CollisionBoundary.get -> Iodine.CSUI.Node
+Iodine.CSUI.PositionerOptions.CollisionBoundary.init -> void
 Iodine.CSUI.Preferences
 Iodine.CSUI.ScrollState.Deconstruct(out Iodine.CSUI.Point Offset, out Iodine.CSUI.Size Content, out Iodine.CSUI.Size View, out bool ByUser, out bool RightToLeft) -> void
 Iodine.CSUI.ScrollState.RightToLeft.get -> bool
@@ -49,6 +52,7 @@ Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size C
 Iodine.CSUI.SignalWindow.LayoutProblem.get -> string?
 Iodine.CSUI.TextFieldColors.Text.get -> Iodine.CSUI.Rgba
 Iodine.CSUI.TextFieldColors.Text.init -> void
+Iodine.CSUI.TextFormatting.Change(System.Func<Iodine.CSUI.TextFormat, Iodine.CSUI.TextFormat>! change) -> void
 Iodine.CSUI.TextPart
 Iodine.CSUI.TextPart.Equals(Iodine.CSUI.TextPart other) -> bool
 Iodine.CSUI.TextPart.TextPart() -> void
@@ -101,6 +105,8 @@ static Iodine.CSUI.NodeExtensions.Ms<T>(this T node, System.Func<float>! margin)
 static Iodine.CSUI.NodeExtensions.Mx<T>(this T node, System.Func<float>! margin) -> T
 static Iodine.CSUI.NodeExtensions.My<T>(this T node, System.Func<float>! margin) -> T
 static Iodine.CSUI.NodeExtensions.P<T>(this T node, System.Func<float>! padding) -> T
+static Iodine.CSUI.NodeExtensions.PartDescription(this Iodine.CSUI.Node node, System.Func<string!>! description) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.PartHidden<T>(this T node, System.Func<bool>! hidden) -> T
 static Iodine.CSUI.NodeExtensions.Pb<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Pe<T>(this T node, System.Func<float>! padding) -> T
 static Iodine.CSUI.NodeExtensions.Pl<T>(this T node, System.Func<float>! padding) -> T

@@ -347,7 +347,7 @@ public sealed class Slider
 
             n.Transform(Vertical ? Transform.Translate(0, -span.Start) : Transform.Translate(Rtl ? -span.Start : span.Start, 0));
         });
-        node.Hidden(() => !float.IsFinite(IndicatorSpan().Length));
+        node.PartHidden(() => !float.IsFinite(IndicatorSpan().Length));
         return Mirror(node);
     }
 
@@ -371,7 +371,7 @@ public sealed class Slider
         _thumbCount = Math.Max(_thumbCount, i + 1);
         if (i >= _values.Length)
         {
-            return node.Hidden(true);
+            return node.PartHidden(static () => true);
         }
 
         _thumbs[i] = node;
@@ -406,7 +406,7 @@ public sealed class Slider
             float size = Vertical ? n.Layout.Height : n.Layout.Width;
             n.Transform(Vertical ? Transform.Translate(0, c - size / 2) : Transform.Translate(c - size / 2, 0));
         });
-        node.Hidden(() => !float.IsFinite(ThumbCentre(i, node)));
+        node.PartHidden(() => !float.IsFinite(ThumbCentre(i, node)));
         Mirror(node);
         if (disabled is not null)
         {

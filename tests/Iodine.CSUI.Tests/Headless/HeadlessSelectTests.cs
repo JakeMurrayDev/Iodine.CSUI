@@ -20,7 +20,7 @@ public class HeadlessSelectTests
 
     sealed class App
     {
-        public Node Label, Trigger, Value, Popup, List, Up, Down, After;
+        public Node Label, Trigger, Value, Popup, List, Up, Down, After, Pane;
         public readonly Dictionary<string, Node> Options = new(), Texts = new();
     }
 
@@ -47,7 +47,7 @@ public class HeadlessSelectTests
         where TKey : notnull => select.Selection.TryGetFirst(out var key) ? key.ToString() : null;
 
     static TestWindow Window<TKey>(Select<TKey> select, out App app, IEnumerable<string>? names = null, float top = 200,
-        Func<string, TKey>? key = null, float rowHeight = 24)
+        Func<string, TKey>? key = null, float rowHeight = 24, Bounds? within = null)
         where TKey : notnull
     {
         var a = app = new App();
@@ -60,13 +60,14 @@ public class HeadlessSelectTests
             return a.Options[name] = select.Item(Div().W(140).H(rowHeight).Px(8).FlexRow().ItemsCenter().Child(text), key(name));
         }
         return new TestWindow(() => Div().SizeFull().Pt(top).Pl(100).FlexCol().Gap(20).ItemsStart().Children(
+            a.Pane = within is { } b ? Div().Absolute().Left(b.X).Top(b.Y).W(b.Width).H(b.Height) : Div().Absolute(),
             a.Label = select.Label(Div().Child(Text("Fruit"))),
             select.Trigger(a.Trigger = Div().W(160).H(30).Px(10).FlexRow().ItemsCenter().Children(
                 a.Value = select.ValueText(Div(), placeholder: "Pick a fruit"))),
             select.Popover(() => a.Popup = Div().W(180).P(4).FlexCol().Children(
                 a.Up = select.ScrollUpArrow(Div().H(12)),
                 a.List = select.List(Div().MaxH(600).FlexCol().Children(list.Select(Option).ToArray())),
-                a.Down = select.ScrollDownArrow(Div().H(12)))),
+                a.Down = select.ScrollDownArrow(Div().H(12))), within is null ? null : new() { CollisionBoundary = a.Pane }),
             a.After = Div().W(60).H(30).Focusable().Label("After")));
     }
 
@@ -428,6 +429,33 @@ public class HeadlessSelectTests
         (a.List.ScrollOffset.Y > 0).Should().BeTrue();
         w.Wheel(a.List, 100);
         a.Popup.WindowPosition.Y.Should().BeApproximately(10, 0.5f);
+    });
+
+    [Fact]
+    public void The_list_over_the_trigger_keeps_within_the_node_it_is_told_to() => TestWindow.Run(() =>
+    {
+        var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
+        var select = Make("Option 30", names);
+        using (var w = Window(select, out var a, names, top: 380, within: new Bounds(90, 200, 240, 400)))
+        {
+            w.Click(a.Trigger);
+            select.Aligned.Should().BeTrue();
+            (CenterY(a.Texts["Option 30"]) - CenterY(a.Value)).Should().BeInRange(-0.5f, 0.5f);
+            Box().Y.Should().BeApproximately(210, 0.5f);
+            Box().Bottom.Should().BeApproximately(590, 0.5f);
+            w.Wheel(a.List, 1000);
+            Box().Y.Should().BeApproximately(210, 0.5f);
+            Box().Bottom.Should().BeApproximately(590, 0.5f);
+
+            Bounds Box() => a.Popup.WindowBounds().Box;
+        }
+
+        var edge = Make("Cherry");
+        using (var w = Window(edge, out var a, top: 200, within: new Bounds(90, 100, 240, 160)))
+        {
+            w.Click(a.Trigger);
+            edge.Aligned.Should().BeFalse("the trigger is too near the bottom of its pane");
+        }
     });
 
     [Fact]
