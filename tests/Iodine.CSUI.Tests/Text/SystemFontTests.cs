@@ -74,11 +74,11 @@ public sealed class SystemFontTests : IDisposable
         Font("outside.ttf");
         var inside = Directory.CreateDirectory(Path.Combine(_folder, "fonts")).FullName;
         Font(Path.Combine("fonts", "inside.ttf"));
-        using var fonts = new ListedFonts(new FontListing { Directories = [inside] });
-        FileOf(fonts.Find("inside", 400, false)).Should().Be("inside.ttf");
         foreach (var name in new[] { "../outside", Path.Combine(_folder, "outside"), "./inside", @"..\outside", @"\\server\share\outside", "C:outside" })
         {
-            fonts.Find(name, 700, true).Should().BeNull(name);
+            using var fonts = new ListedFonts(new FontListing { Directories = [inside] });
+            fonts.Find(name, 400, false).Should().BeNull(name);
+            FileOf(fonts.Find("inside", 400, false)).Should().Be("inside.ttf");
         }
     }
 
