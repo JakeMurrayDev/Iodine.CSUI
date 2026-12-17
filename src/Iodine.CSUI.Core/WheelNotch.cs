@@ -1,10 +1,9 @@
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Iodine.CSUI;
 
 /// <summary>How far one notch of a mouse's wheel scrolls.</summary>
-internal static partial class WheelNotch
+internal static class WheelNotch
 {
     /// <summary>
     /// What SDL's unit is worth on macOS: ten points of a trackpad, or a notch, whose count macOS has sped up by how
@@ -42,10 +41,6 @@ internal static partial class WheelNotch
     static unsafe uint Setting(uint which)
     {
         uint lines = Usual;
-        return SystemParametersInfo(which, 0, &lines, 0) == 0 ? Usual : lines;
+        return WinSettings.SystemParametersInfo(which, 0, &lines, 0) == 0 ? Usual : lines;
     }
-
-    [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
-    [SupportedOSPlatform("windows")]
-    private static unsafe partial int SystemParametersInfo(uint action, uint param, void* value, uint winIni);
 }

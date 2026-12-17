@@ -60,6 +60,11 @@ public sealed partial class SignalWindow
         {
             return true;
         }
+        if (e is MouseDownEvent or ScrollWheelEvent or WindowFocusEvent)
+        {
+            _barKey = Key.Unknown;
+        }
+
         switch (e)
         {
             case MouseMoveEvent m:
@@ -95,8 +100,38 @@ public sealed partial class SignalWindow
                 }
             case ScrollWheelEvent s: return OnScroll(s);
             case PinchEvent p: return OnPinch(p);
-            case KeyDownEvent k: return OnKeyDown(k);
-            case KeyUpEvent k: return OnKeyUp(k);
+            case KeyDownEvent k:
+                {
+                    _barKey = Key.Unknown;
+                    bool took = OnKeyDown(k);
+                    if (!took && !k.IsRepeat && k is { Key: Key.AltLeft, Modifiers: Modifiers.Alt } or { Key: Key.F10, Modifiers: Modifiers.None })
+                    {
+                        _barKey = k.Key;
+                    }
+
+                    return took;
+                }
+            case KeyUpEvent k:
+                {
+                    bool alone = k.Key == _barKey && k.Key != Key.Unknown;
+                    if (alone)
+                    {
+                        _barKey = Key.Unknown;
+                    }
+
+                    if (OnKeyUp(k))
+                    {
+                        return true;
+                    }
+
+                    if (!alone || EnterMenuBar is not { } enter)
+                    {
+                        return false;
+                    }
+
+                    enter();
+                    return true;
+                }
             case TextInputEvent t: return OnTextInput(t);
             case CompositionEvent c: return OnComposition(c);
             case PointerLeaveEvent:
@@ -116,6 +151,16 @@ public sealed partial class SignalWindow
             default: return false;
         }
     }
+
+    /// <summary>The key that enters the menu bar when it comes up, if nothing else happens first: Alt or F10 that nothing took.</summary>
+    Key _barKey;
+
+    /// <summary>
+    /// What gives the keyboard to a menu bar the OS draws in the window, which is Windows's, or null without one. The
+    /// window calls it for Alt or F10 pressed alone, since SDL takes every key before Windows can. It is the left Alt: the
+    /// right one is AltGr on many keyboards, and SDL reports both as Alt.
+    /// </summary>
+    internal Action? EnterMenuBar { get; set; }
 
     Node PathTarget()
     {

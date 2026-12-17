@@ -54,7 +54,7 @@ public static class Preferences
     }
 
     /// <summary>Gets or sets how large text should be, beside its usual size.</summary>
-    /// <value>The factor; 1 for the usual size. No OS is asked for it yet, so it is 1 until the app sets it.</value>
+    /// <value>The factor; 1 for the usual size, which it stays on macOS and KDE, where no setting says it for every app.</value>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a positive, finite number.</exception>
     public static float TextScale
     {
