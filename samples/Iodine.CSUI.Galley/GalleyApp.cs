@@ -127,7 +127,7 @@ public sealed class GalleyApp
     static Node RingOn(Ring ring) => Div().FlexCol().ItemsCenter().W(Length.Percent(0.5f)).MinW(0).Children(
         Div().FlexRow().ItemsCenter().JustifyCenter().Size(84).Rounded(42).Border(9)
             .BorderColor(() => Mix(Treatments.Tokens.Cold, Treatments.Tokens.Hot, (float)ring.Heat.Value / 9))
-            .Child(Text(t => _ = ring.Heat.Value == 0 ? t.Append("Off") : t.Append(ring.Heat.Value, "0")).SemiBold().TabularNums().TextSize(() => 22 * MathF.Min(1.4f, Preferences.TextScale)).AccessibilityHidden()),
+            .Child(Text(t => _ = ring.Heat.Value == 0 ? t.Append("Off") : t.Append(ring.Heat.Value, "0")).SemiBold().TabularNums().FixedTextSize().TextSize(() => MathF.Min(30, Preferences.TextSizeOf(22))).AccessibilityHidden()),
         Div().WFull().Child(Recipes.Heat(ring)),
         Text(ring.Name).Sized(static t => t.Body).TextCenter().AccessibilityHidden());
 

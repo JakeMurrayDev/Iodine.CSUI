@@ -77,7 +77,7 @@ static class SignalsPage
         Node Row(Fruit f)
         {
             int buildNumber = ++built;
-            return Div().Flex().ItemsCenter().Gap(10).H(34).Px(10).Rounded(6).Cursor(CursorStyle.Pointer)
+            return Div().Flex().ItemsCenter().Gap(10).MinH(34).Px(10).Rounded(6).Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                 .OnClick(_ => f.Done.Value = !f.Done.Peek())
                 .Children(
@@ -128,7 +128,7 @@ static class SignalsPage
             for (int i = 0; i < 1000; i++)
             {
                 int id = i;
-                list.Child(Div().H(26).Px(10).Flex().ItemsCenter().FlexNone().TextSm().Cursor(CursorStyle.Pointer)
+                list.Child(Div().MinH(26).Px(10).Flex().ItemsCenter().FlexNone().TextSm().Cursor(CursorStyle.Pointer)
                     .Bg(() =>
                     {
                         counted++;

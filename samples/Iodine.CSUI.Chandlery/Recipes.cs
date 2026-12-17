@@ -21,7 +21,7 @@ static class Recipes
         .Hover(static s => s.Bg(static t => t.Background))
         .Active(static s => s.Bg(static t => t.Selection))
         .When(NodeStates.Checked, static s => s.Bg(static t => t.Selection).BorderColor(static t => t.Accent))
-        .When(NodeStates.Disabled, static s => s.BorderColor(static t => t.Border).TextColor(static t => t.TextMuted));
+        .When(NodeStates.Disabled, static s => s.BorderColor(static t => t.Border).TextColor(static t => t.TextDisabled));
 
     /// <summary>The thing to press here.</summary>
     public static Node MainButtonLook(this Node node) => node.Shape().SemiBold().Bg(static t => t.Accent).BorderColor(static t => t.Accent).TextColor(static t => t.TextOnAccent)

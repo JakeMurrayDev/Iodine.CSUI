@@ -231,7 +231,7 @@ public sealed class DevTools : IDisposable
     Node Build()
     {
         _model = Memo(BuildGraph);
-        return Div().SizeFull().FlexCol().Bg(Back).TextColor(Ink).TextSize(12)
+        return Div().SizeFull().FlexCol().Bg(Back).TextColor(Ink).FixedTextSize().TextSize(12)
             .Children(Toolbar(), Div().FlexRow().FlexGrow().MinH(0).Children(TreePane(), DetailsPane()));
     }
 

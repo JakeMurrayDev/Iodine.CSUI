@@ -125,7 +125,7 @@ static class DrawingPage
                 .Child(Text("hover").TextSm().SemiBold().TextColor(Rgba.White));
         }
 
-        var target = Div().Size(140).Rounded(18).FlexCol().ItemsCenter().JustifyCenter().Gap(4).ShadowMd()
+        var target = Div().MinW(140).MinH(140).P(8).Rounded(18).FlexCol().ItemsCenter().JustifyCenter().Gap(4).ShadowMd()
             .Bg(Gradient.Linear(135, Kit.Palette[0], Kit.Palette[7]))
             .Transform(() => Transform.Translate((float)shift.Value, 0)
                 .Then(Transform.Rotate((float)rotate.Value))
@@ -163,7 +163,7 @@ static class DrawingPage
         var shift = Signal(0.0);
         var dark = Signal(false);
 
-        var panel = Div().Absolute().Left(60).Top(70).W(280).H(160).Rounded(20).P(18).FlexCol().Gap(6)
+        var panel = Div().Absolute().Left(60).Top(70).W(280).MinH(160).Rounded(20).P(18).FlexCol().Gap(6)
             .BackdropBlur(() => (float)radius.Value)
             .Bg(() => (dark.Value ? Rgba.Hex(0x101014) : Rgba.White).WithAlpha((float)tint.Value))
             .Border(1).BorderColor(Rgba.White.WithAlpha(0.35f))

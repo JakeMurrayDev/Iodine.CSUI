@@ -69,14 +69,14 @@ internal abstract class MixedText
         }
 
         float box = style.LineBoxHeight;
-        byte slot = text.Fonts.Resolve(style.Family, style.Weight, style.Italic, style.FontSize);
+        byte slot = text.Fonts.Resolve(style.Family, style.Weight, style.Italic, style.ShownSize);
         var font = text.Fonts.Slots[slot];
-        float scale = font.Scale(style.FontSize);
-        float above = text.Metrics(slot, style.FontSize, 0, box).Ascent;
-        var d = text.DecorationMetrics(slot, style.FontSize);
-        _metrics[n] = new Metrics(style.Font, style.FontSize, style.SpacingPx, box, above, box - above, font.Ascender * scale, -font.Descender * scale, slot);
-        _paints[n] = new RunPaint(style.FontSize, default, false, false, d.UnderlineOffset, d.UnderlineThickness, d.StrikeOffset, d.StrikeThickness);
-        MaxSize = MathF.Max(MaxSize, style.FontSize);
+        float scale = font.Scale(style.ShownSize);
+        float above = text.Metrics(slot, style.ShownSize, 0, box).Ascent;
+        var d = text.DecorationMetrics(slot, style.ShownSize);
+        _metrics[n] = new Metrics(style.Font, style.ShownSize, style.SpacingPx, box, above, box - above, font.Ascender * scale, -font.Descender * scale, slot);
+        _paints[n] = new RunPaint(style.ShownSize, default, false, false, d.UnderlineOffset, d.UnderlineThickness, d.StrikeOffset, d.StrikeThickness);
+        MaxSize = MathF.Max(MaxSize, style.ShownSize);
         BoxesStale = true;
     }
 

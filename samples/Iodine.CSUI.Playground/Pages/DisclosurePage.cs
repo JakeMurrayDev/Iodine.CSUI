@@ -28,7 +28,7 @@ static class DisclosurePage
                 {
                     var details = new Collapsible(open);
                     return details.Root(Div().FlexCol().W(420).Rounded(8).Border(1).BorderColor(static t => t.Border).Children(
-                        details.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).H(44).Cursor(CursorStyle.Pointer).Rounded(8)
+                        details.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).MinH(44).Cursor(CursorStyle.Pointer).Rounded(8)
                             .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                             .Children(Text("Advanced settings").TextSm().SemiBold(), Chevron(() => open.Value))),
                         details.Panel(Div(), () => Div().OverflowHidden().Children(
@@ -61,7 +61,7 @@ static class DisclosurePage
             {
                 var item = accordion.Item(value);
                 root.Child(item.Root(Div().BorderB(1).BorderColor(static t => t.Border).Children(
-                    item.Header(Div().Child(item.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).H(44).Cursor(CursorStyle.Pointer)
+                    item.Header(Div().Child(item.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).MinH(44).Cursor(CursorStyle.Pointer)
                         .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                         .Children(Text(question).TextSm().Medium(), Chevron(() => accordion.Value.Value.Contains(value)))))),
                     item.Panel(Div(), () => Div().OverflowHidden().Child(Div().Px(14).Pb(14).Child(Text(answer).TextSm().TextColor(static t => t.TextMuted)))
@@ -97,7 +97,7 @@ static class DisclosurePage
             list = list.BorderColor(static t => t.Border);
             foreach (var (value, label, _) in tabs)
             {
-                list.Child(set.Tab(Div().Px(14).H(40).Flex().ItemsCenter().TextSm().Cursor(CursorStyle.Pointer)
+                list.Child(set.Tab(Div().Px(14).MinH(40).Flex().ItemsCenter().TextSm().Cursor(CursorStyle.Pointer)
                     .TextColor(static t => t.TextMuted)
                     .Hover(static s => s.TextColor(static t => t.Text))
                     .When(NodeStates.Selected, static s => s.TextColor(static t => t.Text).SemiBold())

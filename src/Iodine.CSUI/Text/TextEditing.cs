@@ -188,7 +188,7 @@ internal sealed partial class UiStore
         var colors = given ?? ThemeFieldColors();
         var line = NewText(text).FlexNone();
         var box = NewNode()
-            .FlexCol().H(Math.Max(1, rows) * TextStyle.Default.LineBoxHeight + 2 * 6 + 2).Px(8).Py(6)
+            .FlexCol().H(() => Math.Max(1, rows) * (TextStyle.Default with { Larger = Preferences.TextScale - 1 }).LineBoxHeight + 2 * 6 + 2).Px(8).Py(6)
             .Bg(colors.Background).Border(1).BorderColor(colors.Border).Rounded(6).OverflowHidden();
         AddChild(box, line);
         int ph = 0;

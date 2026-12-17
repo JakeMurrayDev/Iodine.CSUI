@@ -303,7 +303,8 @@ internal sealed class RichText : MixedText
     {
         bool reshape = !_hasStyle || _text != text || style.Family != _style.Family || style.Weight != _style.Weight
             || style.Italic != _style.Italic || style.FontSize != _style.FontSize || style.LineHeight != _style.LineHeight
-            || style.LetterSpacing != _style.LetterSpacing || style.Features != _style.Features;
+            || style.LetterSpacing != _style.LetterSpacing || style.Features != _style.Features
+            || style.Larger != _style.Larger || style.FixedSize != _style.FixedSize;
         if (!reshape && _resolved == _tableCount)
         {
             return false;

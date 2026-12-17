@@ -20,7 +20,7 @@ public static partial class Mac
         return Div().FlexRow().Children(
             tip.Trigger(trigger),
             tip.Portal(() => tip.Positioner(Div(), new PositionerOptions { Side = Side.Bottom, SideOffset = 4 }).Child(
-                Appear(tip.Popup(Div().MaxW(300).Px(7).Py(3).Rounded(5).TextSize(11).Bg(MacColors.Tooltip).Border(1)
+                Appear(tip.Popup(Div().MaxW(300).Px(7).Py(3).Rounded(5).FixedTextSize().TextSize(11).Bg(MacColors.Tooltip).Border(1)
                     .BorderColor(static t => t.Border).Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.18f), new Point(0, 2), 6, 0))
                     .Child(Text(text))), () => tip.Status, 0.98f))));
     }
@@ -109,7 +109,7 @@ public static partial class Mac
             return Div().Children(
                 alert.Backdrop(Div().Bg(static t => t.Overlay)),
                 alert.Viewport(Div().FlexRow().ItemsCenter().JustifyCenter().Child(
-                    Appear(alert.Popup(Div().W(260).FlexCol().ItemsCenter().Gap(6).P(18).Rounded(16).Bg(MacColors.Panel)
+                    Appear(alert.Popup(Div().W(260).FixedTextSize().FlexCol().ItemsCenter().Gap(6).P(18).Rounded(16).Bg(MacColors.Panel)
                         .Border(1).BorderColor(static t => t.Border).TextColor(static t => t.Text)
                         .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.3f), new Point(0, 10), 30, 0))
                         .Children(

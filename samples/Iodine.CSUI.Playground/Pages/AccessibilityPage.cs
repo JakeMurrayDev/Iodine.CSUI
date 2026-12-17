@@ -55,13 +55,13 @@ static class AccessibilityPage
                         .Children(
                             Div().Size(18).Rounded(4).Border(1).Flex().ItemsCenter().JustifyCenter().BorderColor(static t => t.BorderStrong)
                                 .Bg(() => remember.Value ? Themes.Current.Accent : Rgba.Transparent)
-                                .Child(Text("✓").TextXs().Bold().TextColor(static t => t.TextOnAccent).Hidden(() => !remember.Value)),
+                                .Child(Text("✓").FixedTextSize().TextXs().Bold().TextColor(static t => t.TextOnAccent).Hidden(() => !remember.Value)),
                             Text("Remember me").TextSm()),
                     Div().Flex().ItemsCenter().Gap(10).Children(slider, Text(t => t.Append($"Volume {volume.Value}")).TextSm()),
                     Div().Flex().ItemsCenter().Gap(10).Children(
                         Div().Size(30).Rounded(6).Flex().ItemsCenter().JustifyCenter().Label("Close").Cursor(CursorStyle.Pointer)
                             .Hover(static s => s.Bg(static t => t.SurfaceRaised)).OnClick(_ => status.Value = "Close pressed.")
-                            .Child(Text("×").TextLg()),
+                            .Child(Text("×").FixedTextSize().TextLg()),
                         Div().Size(10).RoundedFull().Bg(static t => t.Success).AccessibilityHidden(),
                         save),
                     Div().Role(Role.Status).Live().Child(Text(status).TextSm())),

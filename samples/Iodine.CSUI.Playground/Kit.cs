@@ -47,13 +47,13 @@ static class Kit
     public static Node Split(Node stage, Node controls) =>
         Div().Flex().Gap(18).ItemsStart().Children(
             stage.Flex1().MinW(0),
-            controls.W(280).FlexNone().FlexCol().Gap(12).P(14).Rounded(8).Bg(static t => t.Background));
+            controls.W(() => 280 * MathF.Min(Preferences.TextScale, 1.3f)).FlexNone().FlexCol().Gap(12).P(14).Rounded(8).Bg(static t => t.Background));
 
     /// <summary>A stage: a box to show something in, with a little room around it.</summary>
     public static Node Stage(float height = 0)
     {
         var stage = Div().P(16).Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background);
-        return height > 0 ? stage.H(height) : stage;
+        return height > 0 ? stage.MinH(height) : stage;
     }
 
     /// <summary>Built again from <paramref name="build"/> whenever <paramref name="key"/> gives a different value.</summary>
@@ -89,7 +89,7 @@ static class Kit
             .Hover(static s => s.Bg(static t => t.AccentHover)).Active(static s => s.Bg(static t => t.AccentPressed))
             .Transition(StyleProps.Colors, 100)
             .OnClick(_ => click()).Child(Text(label))
-            .Disabled(disabled ?? Never, static s => s.Bg(static t => t.Border).TextColor(static t => t.TextMuted).Cursor(CursorStyle.Arrow));
+            .Disabled(disabled ?? Never, static s => s.Bg(static t => t.Border).TextColor(static t => t.TextDisabled).Cursor(CursorStyle.Arrow));
 
     /// <summary>The look of a plain button, for parts that press (a trigger, a close button).</summary>
     public static Node ButtonBox(Node node) =>
@@ -110,28 +110,31 @@ static class Kit
     public static Node Item(Node node) =>
         node.Px(10).Py(6).Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
             .When(NodeStates.Highlighted, static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent))
-            .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextMuted));
+            .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled));
 
     /// <summary>The look of a text field.</summary>
     public static Node Field(Node field) =>
-        field.H(32).Px(10).Rounded(6).Border(1).TextSm();
+        field.MinH(32).Px(10).Rounded(6).Border(1).TextSm();
+
+    /// <summary>The colour of what moves on a track: white, but for someone who asks for more contrast, whose track may be light.</summary>
+    public static Rgba Knob(Theme theme) => Preferences.IncreaseContrast ? theme.Background : Rgba.White;
 
     static readonly Func<bool> Never = static () => false;
-    static void Dim(StyleScope s) => s.TextColor(static t => t.TextMuted);
+    static void Dim(StyleScope s) => s.TextColor(static t => t.TextDisabled);
 
     /// <summary>A switch with its label: pressing either flips it.</summary>
     public static Node Switch(string label, Signal<bool> value)
     {
         var sw = new Switch(value);
         return Div().Flex().ItemsCenter().Gap(10).Children(
-            sw.Root(Div().W(34).H(20).P(2).Rounded(10).Flex().Cursor(CursorStyle.Pointer)
+            sw.Root(Div().W(34).H(20).FlexNone().P(2).Rounded(10).Flex().Cursor(CursorStyle.Pointer)
                 .Bg(static t => t.BorderStrong)
                 .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
                 .Transition(StyleProps.Colors, 120)
-                .Child(sw.Thumb(Div().Size(16).Rounded(8).Bg(Rgba.White).ShadowSm()
+                .Child(sw.Thumb(Div().Size(16).Rounded(8).Bg(Knob).ShadowSm()
                     .Transform(() => Transform.Translate(value.Value ? 14 : 0, 0))
                     .Transition(StyleProps.Transform, 140, Easing.EaseOut)))),
-            sw.Label(Text(label).TextSm()));
+            sw.Label(Text(label).TextSm().FlexShrink().MinW(0)));
     }
 
     /// <summary>A slider with its label and value.</summary>
@@ -146,7 +149,7 @@ static class Kit
                 slider.Control(Div().H(18).JustifyCenter().Cursor(CursorStyle.Pointer).Child(
                     slider.Track(Div().H(4).Rounded(2).Bg(static t => t.BorderStrong).Children(
                         slider.Indicator(Div().H(4).Rounded(2).Bg(static t => t.Accent)),
-                        slider.Thumb(Div().Top(-6).Size(16).Rounded(8).Bg(Rgba.White).Border(1)
+                        slider.Thumb(Div().Top(-6).Size(16).Rounded(8).Bg(Knob).Border(1)
                             .BorderColor(static t => t.BorderStrong).ShadowSm()
                             .When(NodeStates.Dragging, static s => s.BorderColor(static t => t.Accent))))))))));
     }
@@ -160,7 +163,7 @@ static class Kit
         foreach (var (v, label) in options)
         {
             var radio = group.Radio(v);
-            row.Child(radio.Root(Div().Px(8).H(26).Flex().ItemsCenter().Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
+            row.Child(radio.Root(Div().Px(8).MinH(26).Flex().ItemsCenter().Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
                 .Label(label)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                 .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent))

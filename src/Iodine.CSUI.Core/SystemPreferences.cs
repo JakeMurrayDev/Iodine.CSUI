@@ -24,6 +24,13 @@ public sealed record SystemPreferences
     /// <value><see langword="true"/> if contrast should be higher; otherwise, <see langword="false"/>.</value>
     public bool IncreaseContrast { get; init; }
 
+    /// <summary>Gets or initializes the colors of the contrast theme the person picked.</summary>
+    /// <value>
+    /// The colors, on Windows while a contrast theme is on; <see langword="null"/> otherwise, and on an OS that leaves the
+    /// colors to the app.
+    /// </value>
+    public ContrastColors? ContrastColors { get; init; }
+
     /// <summary>Gets or initializes a value indicating whether surfaces should be opaque.</summary>
     /// <value><see langword="true"/> if nothing should show through a surface; otherwise, <see langword="false"/>.</value>
     public bool ReduceTransparency { get; init; }
@@ -58,6 +65,9 @@ internal static unsafe partial class SystemDisplay
 
     /// <summary>Windows's text size as a factor: it keeps a percentage from 100 to 225, and nothing until it is first changed.</summary>
     internal static float OfPercent(int? percent) => percent is >= 100 and <= 225 ? percent.Value / 100f : 1;
+
+    /// <summary>A Windows colour, whose lowest byte is red.</summary>
+    internal static Rgba OfColorRef(uint color) => Rgba.Hex((color & 0xFF) << 16 | (color & 0xFF00) | (color >> 16 & 0xFF));
 
     static SystemPreferences ReadMac()
     {

@@ -218,6 +218,7 @@ public sealed partial class SignalWindow : IDisposable
             var root = a.App();
             var store = root.Store;
             store.StartTextColor(root);
+            Reactive.Bind(root, static () => Preferences.TextScale, static (n, _) => n.Store.ReshapeBelow(n.Id));
             var theme = store.ThemeStartedAt(root);
             Reactive.Bind(a.Window, () => (theme.IsDisposed ? Themes.App : theme.Value).WindowBackground, static (w, c) => w.SetBackground(c));
             return root;

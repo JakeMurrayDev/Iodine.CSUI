@@ -28,7 +28,7 @@ static class ButtonsPage
                 busy.Value = true;
                 After(TimeSpan.FromSeconds(1.5), () => busy.Value = false);
             })
-            .Disabled(() => busy.Value, static s => s.TextColor(static t => t.TextMuted).Bg(static t => t.Background))
+            .Disabled(() => busy.Value, static s => s.TextColor(static t => t.TextDisabled).Bg(static t => t.Background))
             .Child(Text(() => busy.Value ? "Saving…" : "Save")));
 
         return Kit.Section("Button",
@@ -39,7 +39,7 @@ static class ButtonsPage
                 Kit.Column(Kit.Switch("Focusable while disabled", focusable))));
     }
 
-    static Node ToggleLook(Node node) => node.Size(36).Flex().ItemsCenter().JustifyCenter().Rounded(6).Cursor(CursorStyle.Pointer)
+    static Node ToggleLook(Node node) => node.MinW(36).MinH(36).Flex().ItemsCenter().JustifyCenter().Rounded(6).Cursor(CursorStyle.Pointer)
         .Border(1).BorderColor(static t => t.Border).Bg(static t => t.SurfaceRaised)
         .Hover(static s => s.BorderColor(static t => t.BorderStrong))
         .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent).BorderColor(static t => t.Accent))

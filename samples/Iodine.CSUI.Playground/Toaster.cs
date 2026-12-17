@@ -88,9 +88,9 @@ static class Toaster
                             Div().Size(8).Rounded(4).Bg(() => TypeColor(t.Type)),
                             toasts.Title(t).SemiBold().TextSm().Flex1(),
                             toasts.Close(t, Div().Size(22).Rounded(4).Flex().ItemsCenter().JustifyCenter().Label("Close")
-                                .Hover(static s => s.Bg(static th => th.Border)).Child(Text("×")))),
+                                .Hover(static s => s.Bg(static th => th.Border)).Child(Text("×").FixedTextSize()))),
                         toasts.Description(t).TextSm().TextColor(static th => th.TextMuted),
-                        toasts.Action(t).SelfStart().Px(10).H(26).Flex().ItemsCenter().Rounded(5).TextSm().Medium()
+                        toasts.Action(t).SelfStart().Px(10).MinH(26).Flex().ItemsCenter().Rounded(5).TextSm().Medium()
                             .Bg(static th => th.Accent).TextColor(static th => th.TextOnAccent)))));
     }
 

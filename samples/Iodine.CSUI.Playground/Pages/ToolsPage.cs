@@ -127,7 +127,7 @@ static class ToolsPage
                             var rows = Div().FlexCol();
                             for (int i = 0; i < 10_000; i++)
                             {
-                                rows.Child(Div().H(22).Px(8).Flex().ItemsCenter().Gap(8).Children(
+                                rows.Child(Div().MinH(22).Px(8).Flex().ItemsCenter().Gap(8).Children(
                                     Text(i + 1).TextXs().FontMono().W(48), Text("A row with a label").TextXs()));
                             }
 

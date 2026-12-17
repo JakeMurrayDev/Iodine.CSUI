@@ -29,7 +29,7 @@ static class Look
             .Focusable().Label(label).OnClick(_ => click()).OnKeyDown(k => Press(k, click))
             .Child(Text(label)).Disabled(disabled ?? Never, Dim);
 
-    public static Node Danger(Node node) => ButtonBox(node).Bg(static t => t.Danger).TextColor(Rgba.White).BorderColor(static t => t.Danger);
+    public static Node Danger(Node node) => ButtonBox(node).Bg(static t => t.Danger).TextColor(static t => t.Background).BorderColor(static t => t.Danger);
 
     static bool Press(KeyDownEvent k, Action click)
     {
@@ -42,7 +42,7 @@ static class Look
         return false;
     }
 
-    static void Dim(StyleScope s) => s.TextColor(static t => t.TextMuted);
+    static void Dim(StyleScope s) => s.TextColor(static t => t.TextDisabled);
 
     /// <summary>A row of buttons of which one is on: the issue's status, its priority, the sort.</summary>
     public static Node Segmented<T>(string label, Signal<T> value, IReadOnlyList<T> options, Func<T, string> name)

@@ -20,7 +20,7 @@ static class Recipes
     public static Node MainButtonLook(this Node node) => node.Shape().SemiBold().Bg(static t => t.Accent).BorderColor(static t => t.Accent).TextColor(static t => t.TextOnAccent)
         .Hover(static s => s.Bg(static t => t.AccentHover))
         .Active(static s => s.Bg(static t => t.AccentPressed))
-        .When(NodeStates.Disabled, static s => s.Bg(static t => t.Background).BorderColor(static t => t.Border).TextColor(static t => t.TextMuted));
+        .When(NodeStates.Disabled, static s => s.Bg(static t => t.Background).BorderColor(static t => t.Border).TextColor(static t => t.TextDisabled));
 
     public static Node PopupLook(this Node node) => node.FlexCol().Border().ShadowLg().Bg(static t => t.SurfaceRaised).BorderColor(static t => t.BorderStrong)
         .Bind(static () => (Treatments.Tokens.Unit, Themes.Current.RadiusLg), static (n, t) => n.P(t.Unit).Gap(t.Unit).Rounded(t.RadiusLg));

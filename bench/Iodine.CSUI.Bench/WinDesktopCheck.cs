@@ -243,7 +243,7 @@ static unsafe partial class WinDesktopCheck
     }
 
     /// <summary>
-    /// Text that reads the text size grows when it is raised in Windows Settings, which keeps it in the registry: also the
+    /// Text grows when it is raised in Windows Settings, which keeps it in the registry: also the
     /// first time, when there may be no key for it yet.
     /// </summary>
     static void TextGrows(Func<Func<bool>, bool> pumpUntil, Action<string, bool, string> check)
@@ -255,7 +255,7 @@ static unsafe partial class WinDesktopCheck
         pumpUntil(() => ready);
         Node line = default;
         using var app = new TestWindow(() => Div().SizeFull().Flex().ItemsStart().Children(
-            line = Text("This line grows with the text size.").TextSize(static () => 14 * Preferences.TextScale)));
+            line = Text("This line grows with the text size.")));
         float Tall() => line.BoundsIn().Size.Height;
         float before = Tall();
         object? was = null;
@@ -279,7 +279,7 @@ static unsafe partial class WinDesktopCheck
                 app.Draw();
                 return Preferences.TextScale == other / 100f && Tall() != before;
             });
-            check($"text that reads the text size follows it{(known ? "" : ", with no key for it before")}", grew, $"{before} px tall, then {Tall()} px at {Preferences.TextScale * 100:0}%");
+            check($"text follows the person's text size{(known ? "" : ", with no key for it before")}", grew, $"{before} px tall, then {Tall()} px at {Preferences.TextScale * 100:0}%");
         }
         finally
         {

@@ -37,7 +37,7 @@ static class ServicesPage
             {
                 grid.Child(Div().Flex().ItemsCenter().Gap(8).Children(
                     Div().Size(26).Rounded(6).Border(1).BorderColor(static t => t.BorderStrong).Bg(token),
-                    Text(name).TextXs().FontMono()));
+                    Text(name).TextXs().FontMono().Flex1().MinW(0)));
             }
 
             return grid;
@@ -84,7 +84,7 @@ static class ServicesPage
                     .Active(static s => s.Bg(static t => t.Border))
                     .State(NodeStates.Selected, () => selected.Value)
                     .When(NodeStates.Selected, static s => s.BorderColor(static t => t.Accent).Bg(static t => t.Selection))
-                    .Disabled(() => disabled.Value, static s => s.TextColor(static t => t.TextMuted).Bg(static t => t.Background))
+                    .Disabled(() => disabled.Value, static s => s.TextColor(static t => t.TextDisabled).Bg(static t => t.Background))
                     .Transition(StyleProps.Colors, 120)
                     .OnClick(_ => selected.Value = !selected.Peek())
                     .Child(Text("Hover, press, Tab to me, click to select")),
@@ -100,7 +100,7 @@ static class ServicesPage
         var density = Signal(1.0);
         static Node Row(string label) =>
             Div().Px(10).Flex().ItemsCenter().Rounded(6).Bg(static t => t.Background).TextSm()
-                .H(() => 28 * Density.Value())
+                .MinH(() => 28 * Density.Value())
                 .Child(Text(label));
         return Kit.Section("Context",
             "A value one part of the tree provides and anything built inside reads, without passing it through every " +

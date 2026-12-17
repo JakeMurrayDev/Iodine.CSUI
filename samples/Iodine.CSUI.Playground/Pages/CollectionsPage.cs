@@ -72,7 +72,7 @@ static class CollectionsPage
             .Hover(static s => s.Bg(static t => t.Border))
             .When(NodeStates.Selected, static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent))
             .When(NodeStates.Highlighted, static s => s.Bg(static t => t.Border))
-            .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextMuted));
+            .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled));
 
     static Node Trees()
     {

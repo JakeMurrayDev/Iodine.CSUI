@@ -436,7 +436,7 @@ public sealed partial class SignalWindow
         var origin = new Point(_mouse.X - _dndGrab.X, _mouse.Y - _dndGrab.Y);
         _noHits = true;
         _scene.PushLayer(Matrix3x2.Identity, DragPreviewOpacity);
-        PaintNode(_dndPreview.Id, origin, window, TextStyle.Default, scale);
+        PaintNode(_dndPreview.Id, origin, window, UiStore.RootTextStyle, scale);
         _scene.PopLayer();
         _noHits = false;
     }

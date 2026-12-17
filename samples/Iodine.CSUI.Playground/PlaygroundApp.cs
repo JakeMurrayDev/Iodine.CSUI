@@ -115,8 +115,8 @@ public sealed class PlaygroundApp : IDisposable
     public int CheckResult { get; private set; }
 
     /// <summary>
-    /// Visits every page, moves the pointer across it and presses Tab, then prints what went wrong and closes the
-    /// window: <c>--check</c>. Nothing is clicked, so no OS dialog opens. With <paramref name="failOnPurpose"/>
+    /// Visits every page, moves the pointer across it, presses Tab and tries it with the largest text, then prints what
+    /// went wrong and closes the window: <c>--check</c>. Nothing is clicked, so no OS dialog opens. With <paramref name="failOnPurpose"/>
     /// (<c>--check-fails</c>) the first page's first step throws, to show that an error makes the check fail.
     /// </summary>
     public void Check(bool failOnPurpose = false)
@@ -125,6 +125,8 @@ public sealed class PlaygroundApp : IDisposable
         CheckResult = 1;
         int page = 0, step = 0;
         var size = _host.LogicalSize;
+        float asked = Preferences.TextScale;
+        Dictionary<string, string> cramped = [];
         TimerHandle timer = default;
         timer = Every(TimeSpan.FromMilliseconds(40), () =>
         {
@@ -167,11 +169,88 @@ public sealed class PlaygroundApp : IDisposable
                 {
                     Window.Dispatch(new MouseMoveEvent(new Point(100, 100)));
                 }
+                else if (step == 28)
+                {
+                    cramped = Cramped();
+                    Preferences.TextScale = LargestText;
+                }
+                else if (step == 32)
+                {
+                    foreach (var (text, how) in Cramped())
+                    {
+                        if (!cramped.ContainsKey(text))
+                        {
+                            Errors.Add($"{Pages[page].Title}: at the largest text size, {how}");
+                        }
+                    }
 
-                if (++step > 30) { step = 0; page++; }
+                    Preferences.TextScale = asked;
+                }
+
+                if (++step > 33) { step = 0; page++; }
             }
             catch (Exception e) { Errors.Add($"{Pages[Math.Min(page, Pages.Length - 1)].Title}: {e}"); step = 0; page++; }
         });
+    }
+
+    /// <summary>As large as Windows lets a person ask text to be.</summary>
+    const float LargestText = 2.25f;
+
+    /// <summary>The texts that run out of a box they are in, on the page that shows: what large text does to a box of a fixed height.</summary>
+    Dictionary<string, string> Cramped()
+    {
+        var store = Window.Root.Store;
+        var tree = store.Tree;
+        Dictionary<string, string> found = [];
+        Look(Window.Root.Id);
+        return found;
+
+        void Look(int id)
+        {
+            if (tree.StyleOf(id).Hidden)
+            {
+                return;
+            }
+
+            if ((store.Ui[id].Flags & UiFlags.Text) != 0 && store.GetText(store.NodeOf(id)) is { Length: > 0 } text)
+            {
+                Fits(id, text);
+            }
+
+            for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
+            {
+                Look(c);
+            }
+        }
+
+        void Fits(int id, string text)
+        {
+            const float Slack = 1.5f;
+            ref readonly var box = ref tree.Box(id);
+            float left = box.X, top = box.Y, width = box.Width, height = box.Height;
+            bool wide = tree.StyleOf(id).Position == Position.Relative, tall = wide;
+            for (int p = tree.Parent(id); p != 0 && (wide || tall); p = tree.Parent(p))
+            {
+                ref readonly var style = ref tree.StyleOf(p);
+                ref readonly var around = ref tree.Box(p);
+                wide &= style.OverflowX == Overflow.Visible;
+                tall &= style.OverflowY != Overflow.Scroll && !((store.Ui[p].Flags & UiFlags.Editor) != 0 && store.EditorRef(p).Multiline);
+                if ((wide && (left < -Slack || left + width > around.Width + Slack)) || (tall && (top < -Slack || top + height > around.Height + Slack)))
+                {
+                    string shown = text.Length > 40 ? text[..40] + "…" : text;
+                    found.TryAdd(text, $"\"{shown.ReplaceLineEndings(" ")}\" is {width:0} × {height:0} in a box of {around.Width:0} × {around.Height:0}");
+                    return;
+                }
+
+                if (style.Position != Position.Relative)
+                {
+                    return;
+                }
+
+                left += around.X;
+                top += around.Y;
+            }
+        }
     }
 
     /// <summary>
@@ -203,6 +282,10 @@ public sealed class PlaygroundApp : IDisposable
             var name = $"{i + 1:00}-{Pages[i].Title.ToLowerInvariant().Replace(' ', '-')}.png";
             host.SavePng(Path.Combine(dir, name));
             Console.WriteLine(name);
+            foreach (string how in Cramped().Values)
+            {
+                Console.WriteLine("  " + how);
+            }
         }
         foreach (var e in Errors)
         {
@@ -345,7 +428,7 @@ public sealed class PlaygroundApp : IDisposable
                     .Px(10).Pt(i == 0 ? 4 : 16).Pb(4));
             }
             int index = i;
-            list.Child(nav.Item(Div().Px(10).H(30).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
+            list.Child(nav.Item(Div().Px(10).MinH(30).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
                     .Role(Role.ListItem).Label(page.Title).Description(page.Hint)
                     .Selected(() => _page.Value == index)
                     .Hover(static s => s.Bg(static t => t.SurfaceRaised))
@@ -355,7 +438,7 @@ public sealed class PlaygroundApp : IDisposable
                 active: () => _page.Value == index));
         }
 
-        return Div().W(232).FlexNone().FlexCol().BorderR(1).BorderColor(static t => t.Border).Bg(static t => t.Surface).Children(
+        return Div().W(() => 232 * MathF.Min(Preferences.TextScale, 1.4f)).FlexNone().FlexCol().BorderR(1).BorderColor(static t => t.Border).Bg(static t => t.Surface).Children(
             Div().Px(16).Pt(18).Pb(12).FlexCol().Gap(2).Children(
                 Text("Iodine Playground").TextLg().Bold(),
                 Text("Iodine.CSUI · signals · WebGPU").TextXs().TextColor(static t => t.TextMuted)),
@@ -397,10 +480,10 @@ public sealed class PlaygroundApp : IDisposable
     }
 
     Node Header() =>
-        Div().H(52).FlexNone().Flex().ItemsCenter().Gap(12).Px(20).BorderB(1).BorderColor(static t => t.Border).Children(
+        Div().MinH(52).FlexNone().Flex().ItemsCenter().Gap(12).Px(20).BorderB(1).BorderColor(static t => t.Border).Children(
             Text(() => Pages[_page.Value].Group).TextSm().TextColor(static t => t.TextMuted),
             Text("/").TextSm().TextColor(static t => t.TextMuted),
-            Text(() => Pages[_page.Value].Title).TextSm().SemiBold(),
+            Text(() => Pages[_page.Value].Title).TextSm().SemiBold().MinW(0).Truncate(),
             Div().Flex1(),
             Kit.Button("‹", () => Go(_page.Peek() - 1)).Label("Previous page").W(32).Px(0),
             Kit.Button("›", () => Go(_page.Peek() + 1)).Label("Next page").W(32).Px(0),
@@ -411,7 +494,7 @@ public sealed class PlaygroundApp : IDisposable
     Node StatusBar()
     {
         static Node Item(Action<TextBuilder> text) => Text(text).TextXs().FontMono().TextColor(static t => t.TextMuted);
-        return Div().H(26).FlexNone().Flex().ItemsCenter().Gap(18).Px(14).BorderT(1).BorderColor(static t => t.Border)
+        return Div().MinH(26).FlexNone().Flex().FlexWrap().ItemsCenter().GapX(18).Px(14).BorderT(1).BorderColor(static t => t.Border)
             .Bg(static t => t.Surface).Children(
                 Item(t => t.Append($"{CpuMs.Value:0.000} ms CPU a frame")),
                 Item(t => t.Append($"{Fps.Value:0} frames/s")),

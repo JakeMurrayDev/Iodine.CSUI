@@ -142,7 +142,7 @@ internal sealed partial class UiStore
         var text = Text!;
         bool restyled = rich != null && rich.Resolve(ts, text);
         bool secret = IsPrivateLine(id);
-        if (run.GlyphCount >= 0 && run.FontSize == ts.FontSize && !restyled && !secret)
+        if (run.GlyphCount >= 0 && run.FontSize == ts.ShownSize && !restyled && !secret)
         {
             if (run.Edited)
             {
@@ -154,7 +154,7 @@ internal sealed partial class UiStore
         run.Edited = false;
         var chars = Arena.Chars.AsSpan(run.Offset, run.Length);
         text.Shaper.Private = secret;
-        var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length), TextDirection.Auto) : text.Shaper.Shape(chars, ts.Font, ts.FontSize, spacing: ts.SpacingPx);
+        var p = rich != null ? text.Shaper.Shape(chars, rich.FontRuns(0, run.Length), TextDirection.Auto) : text.Shaper.Shape(chars, ts.Font, ts.ShownSize, spacing: ts.SpacingPx);
         text.Shaper.Private = false;
         int n = text.Shaper.GlyphCount;
         if (run.GlyphClass != TextRun.NoSlot)
@@ -182,13 +182,13 @@ internal sealed partial class UiStore
             text.Shaper.ForgetPrivate();
         }
         run.GlyphCount = n;
-        run.FontSize = ts.FontSize;
+        run.FontSize = ts.ShownSize;
         run.LineHeight = ts.LineBoxHeight;
-        run.Ascent = text.Metrics(p.PrimaryFont, ts.FontSize, p.Width, run.LineHeight).Ascent;
+        run.Ascent = text.Metrics(p.PrimaryFont, ts.ShownSize, p.Width, run.LineHeight).Ascent;
         run.Width = p.Width;
         run.PrimaryFont = p.PrimaryFont;
         run.BaseLevel = p.BaseLevel;
-        run.Tall = rich == null && TallFallback(Glyphs.Items.AsSpan(run.GlyphOffset, n), p.PrimaryFont, ts.FontSize, run.LineHeight);
+        run.Tall = rich == null && TallFallback(Glyphs.Items.AsSpan(run.GlyphOffset, n), p.PrimaryFont, ts.ShownSize, run.LineHeight);
         run.HardBreaks = p.HasHardBreaks;
         run.NoWrap = ts.Wrap == TextWrap.NoWrap;
         run.MaxLines = ts.MaxLines;
@@ -243,7 +243,7 @@ internal sealed partial class UiStore
 
         var p = run.Rich != 0
             ? shaper.Shape(chars[p0..p1], _richTexts[run.Rich - 1]!.FontRuns(p0, p1), TextDirection.Auto)
-            : shaper.Shape(chars[p0..p1], ts.Font, ts.FontSize, spacing: ts.SpacingPx);
+            : shaper.Shape(chars[p0..p1], ts.Font, ts.ShownSize, spacing: ts.SpacingPx);
         int m = shaper.GlyphCount, count = run.GlyphCount, after = count - g1;
         int n = g0 + m + after;
         float shift = startPen + p.Width - endPen;
@@ -700,6 +700,9 @@ internal sealed partial class UiStore
     internal void BeginTextPass() { _textPass++; _inTextPass = true; }
     internal void EndTextPass() => _inTextPass = false;
 
+    /// <summary>The text style a window's tree starts from: the usual one, at the size the person asks for.</summary>
+    internal static TextStyle RootTextStyle => TextStyle.Default with { Larger = Preferences.Larger };
+
     TextStyle ResolveTextStyle(int id) =>
         _inTextPass ? Inherited(Tree.Parent(id)).Refine(in Tree.StyleOf(id)) : WalkTextStyle(id);
 
@@ -707,7 +710,7 @@ internal sealed partial class UiStore
     {
         if (n == 0)
         {
-            return TextStyle.Default;
+            return RootTextStyle;
         }
 
         int slot = n & (InheritedSlots - 1);
@@ -725,6 +728,7 @@ internal sealed partial class UiStore
 
     TextStyle WalkTextStyle(int id)
     {
+        bool? fixedSize = null;
         Rgba? color = null; float? size = null; FontFamily? family = null; FontWeight? weight = null; bool? italic = null;
         float? lineHeight = null, spacing = null; bool? underline = null, strikethrough = null; TextAlign? align = null; TextWrap? wrap = null; int? maxLines = null; TextOverflow? overflow = null; FontFeatures? features = null;
         for (int n = id; n != 0; n = Tree.Parent(n))
@@ -732,12 +736,16 @@ internal sealed partial class UiStore
             ref readonly var st = ref Tree.StyleOf(n);
             color ??= st.TextColor; size ??= st.FontSize; family ??= st.FontFamily; weight ??= st.FontWeight; italic ??= st.Italic;
             lineHeight ??= st.LineHeight; align ??= st.TextAlign; wrap ??= st.TextWrap; maxLines ??= st.MaxLines; overflow ??= st.TextOverflow;
-            spacing ??= st.LetterSpacing; underline ??= st.Underline; strikethrough ??= st.Strikethrough; features ??= st.FontFeatures;
+            spacing ??= st.LetterSpacing; underline ??= st.Underline; strikethrough ??= st.Strikethrough; features ??= st.FontFeatures; fixedSize ??= st.FixedTextSize;
         }
-        var d = TextStyle.Default;
+        var d = RootTextStyle;
         return new TextStyle(color ?? d.Color, size ?? d.FontSize, family ?? d.Family, weight ?? d.Weight, italic ?? d.Italic,
             lineHeight ?? d.LineHeight, align ?? d.Align, wrap ?? d.Wrap, maxLines ?? d.MaxLines, overflow ?? d.Overflow,
-            spacing ?? d.LetterSpacing, underline ?? d.Underline, strikethrough ?? d.Strikethrough, features ?? d.Features);
+            spacing ?? d.LetterSpacing, underline ?? d.Underline, strikethrough ?? d.Strikethrough, features ?? d.Features)
+        {
+            Larger = d.Larger,
+            FixedSize = fixedSize ?? d.FixedSize,
+        };
     }
 
     /// <summary>

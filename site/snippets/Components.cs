@@ -67,7 +67,7 @@ static class Primitives_
     #region button
         new Button { Disabled = () => saving.Value, FocusableWhenDisabled = true }
             .Root(Div().P(8).Rounded(6).Child(Text("Save")).OnClick(_ => Save())
-                .Disabled(() => saving.Value, s => s.TextColor(t => t.TextMuted)))
+                .Disabled(() => saving.Value, s => s.TextColor(t => t.TextDisabled)))
     #endregion
         ;
 
