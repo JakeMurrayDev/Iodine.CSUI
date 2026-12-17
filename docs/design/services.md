@@ -196,7 +196,7 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
 - **Following the OS.** A window on the platform reads the OS's mode when it opens and listens for it to change. Headless hosts and tests set `Themes.System` themselves.
 - **One dependency.** The app's theme is a single memo of the mode, the OS's mode and the two themes, so each token binding depends on that one value. A switch under 1,000 rows went from 1.58 to 1.24 ms when bindings stopped depending on all four.
 
-**What the person asks for.** `Preferences` holds four settings people make for every app in the OS's accessibility settings, as signals: `ReduceMotion`, `IncreaseContrast`, `ReduceTransparency` and `TextScale` (1 for the usual size, and 1 on macOS, which has no such setting for every app). A binding or a state style that reads one follows it.
+**What the person asks for.** `Preferences` holds four settings people make for every app in the OS's accessibility settings, as signals: `ReduceMotion`, `IncreaseContrast`, `ReduceTransparency` and `TextScale` (1 for the usual size, and 1 on macOS and KDE, which have no such setting for every app). They follow the OS from when the first window opens ([where each is read](shell.md#what-the-person-asks-for)). A binding or a state style that reads one follows it.
 
 ```csharp
 Div().TextSize(() => 14 * Preferences.TextScale)                                        // what is inside inherits it
@@ -204,7 +204,7 @@ Div().TextSize(() => 14 * Preferences.TextScale)                                
 ```
 
 - **What the framework does with them.** Its own motion obeys `ReduceMotion` ([Less motion](animation.md)). The other three change nothing by themselves: which theme has more contrast, which surface is see-through and which text may grow are the app's to say.
-- **Following the OS.** As with the theme's mode, a window on the platform reads them when it opens and listens for changes; headless hosts and tests set them. They are read on macOS only, for now.
+- **Following the OS.** As with the theme's mode, a window on the platform reads them when it opens and listens for changes; headless hosts and tests set them.
 - **An app's own setting.** An app may set one, from a switch in its own settings say. A change in the OS writes only the setting that changed, so turning up contrast there doesn't undo a choice about motion made here.
 
 > **Decision: the framework's motion obeys, and colours still fade.** The other choices were to report the setting and leave every app to act on it, which no app could do for a wheel's glide or a skin's drawer, or to stop every transition. Less motion is asked for by people whom movement makes ill, and a fade moves nothing. So what jumps is what moves or resizes something, worked out in the one place each kind of motion starts (a transition taking up a target, and a glide), and a control or a skin has nothing to remember. A test opens, flips, pages and swipes each kind of moving thing both ways, and checks that each moves without the setting and is in its place two frames later with it.

@@ -20,7 +20,7 @@ static unsafe class ShellCheck
     public static bool Run(TextSystem text, string? only = null)
     {
         s_failures = 0;
-        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard")
+        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard" or "desktop")
         {
             if (only == "windows")
             {
@@ -33,6 +33,17 @@ static unsafe class ShellCheck
             else if (OperatingSystem.IsWindows() && only == "clipboard")
             {
                 WinClipboardCheck.Run(Pump, Check);
+            }
+            else if (only == "desktop")
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    WinDesktopCheck.Run(PumpUntil, Check);
+                }
+                else
+                {
+                    Console.WriteLine("desktop: checked on Windows only");
+                }
             }
             else if (OperatingSystem.IsMacOS())
             {
@@ -79,15 +90,16 @@ static unsafe class ShellCheck
         else if (OperatingSystem.IsWindows())
         {
             WinClipboardCheck.Run(Pump, Check);
+            WinDesktopCheck.Run(PumpUntil, Check);
         }
 
         if (OperatingSystem.IsMacOS())
         {
             MacMenus(window, page, () => sdlKeyDowns);
         }
-        else
+        else if (!OperatingSystem.IsWindows())
         {
-            Console.WriteLine("menus: checked on macOS only; run Playground's services page to see them");
+            Console.WriteLine("menus: Linux has no menu bar of its own");
         }
 
         TrayCheck(page);

@@ -20,7 +20,7 @@ internal static class NativeMenus
         }
         else if (OperatingSystem.IsWindows())
         {
-            WinMenus.Set(window, platform, bar);
+            WinMenus.Set(window, platform.Hwnd, platform, bar);
         }
     }
 
@@ -46,7 +46,7 @@ internal static class NativeMenus
         }
         else if (OperatingSystem.IsWindows())
         {
-            WinMenus.Set(window, platform, null);
+            WinMenus.Set(window, platform.Hwnd, platform, null);
         }
     }
 }
@@ -404,12 +404,16 @@ internal static unsafe class MacMenus
 /// Windows menu bars: one HMENU per window, from the model. The window's procedure is wrapped so the menu's messages
 /// reach us whether Windows sends or posts them: <c>WM_INITMENUPOPUP</c> as a menu opens (each item's state,
 /// label and shortcut text are read then) and <c>WM_COMMAND</c> when an item is chosen. Shortcuts are shown after a
-/// tab; the keys themselves go through SDL to the keymap as before, so nothing fires twice.
+/// tab; the keys themselves go through SDL to the keymap as before, so nothing fires twice. SDL also keeps Alt and F10
+/// from Windows, so the window says when one was pressed alone, and <c>WM_SYSCOMMAND</c> then gives the bar the keyboard,
+/// going straight to Windows since SDL would drop it. It does so only in the active window: as Alt+Tab leaves one, SDL
+/// says Alt came up before it says the keyboard went.
 /// </summary>
 internal static unsafe partial class WinMenus
 {
     const uint MF_STRING = 0, MF_GRAYED = 1, MF_CHECKED = 8, MF_POPUP = 0x10, MF_SEPARATOR = 0x800, MF_BYCOMMAND = 0, MF_UNCHECKED = 0, MF_ENABLED = 0;
-    const uint WM_COMMAND = 0x0111, WM_INITMENUPOPUP = 0x0117, WM_NCDESTROY = 0x0082;
+    const uint WM_COMMAND = 0x0111, WM_SYSCOMMAND = 0x0112, WM_INITMENUPOPUP = 0x0117, WM_NCDESTROY = 0x0082;
+    const nuint SC_KEYMENU = 0xF100;
     const int GWLP_WNDPROC = -4;
     const int FirstId = 0x1000;
 
@@ -429,10 +433,14 @@ internal static unsafe partial class WinMenus
     [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static partial IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
     [LibraryImport("user32.dll", EntryPoint = "CallWindowProcW")] private static partial nint CallWindowProc(IntPtr previous, IntPtr hwnd, uint msg, nuint wParam, nint lParam);
 
-    sealed class Bar(SignalWindow window, PlatformWindow platform, IntPtr hmenu)
+    [LibraryImport("user32.dll", EntryPoint = "DefWindowProcW")] private static partial nint DefWindowProc(IntPtr hwnd, uint msg, nuint wParam, nint lParam);
+    [LibraryImport("user32.dll")] private static partial IntPtr GetActiveWindow();
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")] private static partial int PostMessage(IntPtr hwnd, uint msg, nuint wParam, nint lParam);
+
+    sealed class Bar(SignalWindow window, PlatformWindow? platform, IntPtr hmenu)
     {
         public readonly SignalWindow Window = window;
-        public readonly PlatformWindow Platform = platform;
+        public readonly PlatformWindow? Platform = platform;
         public IntPtr Menu = hmenu;
         public IntPtr PreviousProc;
         public readonly List<NativeMenuItem> Items = new();
@@ -442,11 +450,11 @@ internal static unsafe partial class WinMenus
     static readonly Dictionary<IntPtr, Bar> s_bars = new();
 
     /// <summary>The window's menu bar handle, for the shell's checks.</summary>
-    internal static IntPtr MenuOf(PlatformWindow platform) => s_bars.TryGetValue(platform.Hwnd, out var b) ? b.Menu : 0;
+    internal static IntPtr MenuOf(IntPtr hwnd) => s_bars.TryGetValue(hwnd, out var b) ? b.Menu : 0;
 
-    public static void Set(SignalWindow window, PlatformWindow platform, NativeMenuBar? model)
+    /// <summary>Show <paramref name="model"/> as the menu bar of the window <paramref name="hwnd"/>, or take its bar away. The shell's checks have a window of their own, with no platform window.</summary>
+    public static void Set(SignalWindow window, IntPtr hwnd, PlatformWindow? platform, NativeMenuBar? model)
     {
-        var hwnd = platform.Hwnd;
         if (hwnd == 0)
         {
             return;
@@ -463,9 +471,12 @@ internal static unsafe partial class WinMenus
         }
         if (model == null)
         {
+            window.EnterMenuBar = null;
             DrawMenuBar(hwnd);
             return;
         }
+
+        window.EnterMenuBar = () => PostMessage(hwnd, WM_SYSCOMMAND, SC_KEYMENU, 0);
         if (bar == null)
         {
             bar = new Bar(window, platform, 0);
@@ -478,12 +489,15 @@ internal static unsafe partial class WinMenus
             var popup = Build(bar, menu, window.Keymap);
             if (popup != 0)
             {
-                AppendMenuW(bar.Menu, MF_POPUP | MF_STRING, (nuint)popup, menu.Title);
+                AppendMenuW(bar.Menu, MF_POPUP | MF_STRING, (nuint)popup, Plain(menu.Title));
             }
         }
         SetMenu(hwnd, bar.Menu);
         DrawMenuBar(hwnd);
     }
+
+    /// <summary>A menu's or item's text as Windows takes it, where one ampersand would underline the next letter instead of showing.</summary>
+    internal static string Plain(string text) => text.Replace("&", "&&", StringComparison.Ordinal);
 
     /// <summary>The items of a menu as Windows shows them, in order: those for this platform, with no separator first, twice in a row or last.</summary>
     internal static List<NativeMenuItem> Shown(NativeMenu menu)
@@ -534,7 +548,7 @@ internal static unsafe partial class WinMenus
                 var sub = Build(bar, item.Submenu!, keymap);
                 if (sub != 0)
                 {
-                    AppendMenuW(popup, MF_POPUP | MF_STRING, (nuint)sub, item.Text);
+                    AppendMenuW(popup, MF_POPUP | MF_STRING, (nuint)sub, Plain(item.Text));
                 }
 
                 continue;
@@ -542,7 +556,7 @@ internal static unsafe partial class WinMenus
             bar.Items.Add(item);
             int id = FirstId + bar.Items.Count - 1;
             ids.Add(id);
-            AppendMenuW(popup, MF_STRING, (nuint)id, item.LabelWithShortcut(item.Text, keymap));
+            AppendMenuW(popup, MF_STRING, (nuint)id, item.LabelWithShortcut(Plain(item.Text), keymap));
         }
         if (!any) { DestroyMenu(popup); return 0; }
         bar.Popups[popup] = ids;
@@ -568,11 +582,13 @@ internal static unsafe partial class WinMenus
                     {
                         var item = bar.Items[id - FirstId];
                         var (enabled, on, label) = item.StateIn(bar.Window);
-                        ModifyMenuW((IntPtr)wParam, (uint)id, MF_BYCOMMAND | MF_STRING, (nuint)id, item.LabelWithShortcut(label, bar.Window.Keymap));
+                        ModifyMenuW((IntPtr)wParam, (uint)id, MF_BYCOMMAND | MF_STRING, (nuint)id, item.LabelWithShortcut(Plain(label), bar.Window.Keymap));
                         EnableMenuItem((IntPtr)wParam, (uint)id, MF_BYCOMMAND | (enabled ? MF_ENABLED : MF_GRAYED));
                         CheckMenuItem((IntPtr)wParam, (uint)id, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
                     }
                     break;
+                case WM_SYSCOMMAND when (wParam & 0xFFF0) == SC_KEYMENU && lParam == 0 && bar.Menu != 0 && GetActiveWindow() == hwnd:
+                    return DefWindowProc(hwnd, msg, wParam, lParam);
                 case WM_COMMAND when (wParam >> 16) == 0 && lParam == 0:
                     int index = (int)(wParam & 0xFFFF) - FirstId;
                     if (index < 0 || index >= bar.Items.Count)
@@ -606,9 +622,9 @@ internal static unsafe partial class WinMenus
         switch (role)
         {
             case MenuRole.Quit: Platform.AskToQuit(); break;
-            case MenuRole.Minimize: bar.Platform.Minimize(); break;
-            case MenuRole.Zoom: bar.Platform.ToggleMaximized(); break;
-            case MenuRole.FullScreen: bar.Platform.ToggleFullScreen(); break;
+            case MenuRole.Minimize: bar.Platform?.Minimize(); break;
+            case MenuRole.Zoom: bar.Platform?.ToggleMaximized(); break;
+            case MenuRole.FullScreen: bar.Platform?.ToggleFullScreen(); break;
         }
     }
 }

@@ -44,6 +44,42 @@ public unsafe class ShellTests
         (sizeof(SDL_Event) >= 32).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("Sent"), InlineData("Fish & chips < 5 > \"4\" 'x'"), InlineData("a ]]> b ]]]]>> c"), InlineData("two\nlines, 😀"), InlineData("")]
+    public void A_notifications_texts_survive_the_XML_SDL_writes_for_Windows(string text)
+    {
+        var toast = System.Xml.Linq.XElement.Parse($"<toast><text><![CDATA[{WinToasts.Text(text)}]]></text></toast>");
+        toast.Element("text")!.Value.Should().Be(text);
+        var action = System.Xml.Linq.XElement.Parse($"<action content=\"{WinToasts.Attribute(text)}\"/>");
+        action.Attribute("content")!.Value.Should().Be(text.Replace('\n', ' '));
+    }
+
+    [Fact]
+    public void Characters_XML_has_no_way_to_write_are_left_out_of_a_notification()
+    {
+        WinToasts.Text("a\0b\u0001c\uFFFEd\te").Should().Be("abcd\te");
+        WinToasts.Attribute("\u001B&").Should().Be("&amp;");
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\sam\AppData\Local\Temp\", true), InlineData(@"C:\Users\José\AppData\Local\Temp\", false), InlineData(@"C:\A & B\Temp\", false)]
+    public void A_notification_goes_without_its_picture_where_SDL_cannot_name_the_file(string folder, bool takes) =>
+        WinToasts.TakesPicture(folder).Should().Be(takes);
+
+    [Fact]
+    public void A_notification_Windows_is_set_not_to_show_says_so()
+    {
+        WinToasts.Reason(0).Should().BeNull();
+        new[] { 1, 2, 3, 4 }.Select(WinToasts.Reason).Should().OnlyHaveUniqueItems().And.NotContainNulls();
+    }
+
+    [Fact]
+    public void Windows_shows_a_menus_ampersand_rather_than_underline_the_next_letter()
+    {
+        WinMenus.Plain("Find & Replace").Should().Be("Find && Replace");
+        WinMenus.Plain("Help").Should().Be("Help");
+    }
+
     [Fact]
     public void A_UI_thread_on_Windows_is_told_to_declare_STAThread_unless_it_did()
     {

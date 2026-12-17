@@ -102,7 +102,7 @@
 <ul>
   <li><strong>Motion is done for you.</strong> With <code>ReduceMotion</code>, transitions still fade colours and opacity but jump where they would move or resize something, and views scroll at once where they would glide. Your own <code>Animated</code> values and frame callbacks go on, so read the setting where you start them. A view still follows a finger, and coasts after it.</li>
   <li><strong>The rest is yours.</strong> Contrast, transparency and text size change nothing until something reads them: the framework can't tell which of your colours should be stronger.</li>
-  <li><strong>They follow the system</strong> on macOS, from when the first window opens. Text size is the exception: macOS has none for every app, so <code>TextScale</code> is 1 until your app sets it. On Windows and Linux all four keep their defaults for now. An app with settings of its own can set them, and so can a test: <code>Preferences.ReduceMotion = true</code>.</li>
+  <li><strong>They follow the system</strong> from when the first window opens: macOS's Accessibility settings, Windows's, and a Linux desktop's through its portal. macOS and KDE have no text size for every app, so <code>TextScale</code> is 1 there until your app sets it, and no Linux desktop has a setting for opaque surfaces. An app with settings of its own can set them, and so can a test: <code>Preferences.ReduceMotion = true</code>.</li>
 </ul>
 
 <h2>What themes cost</h2>
