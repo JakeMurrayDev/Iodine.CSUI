@@ -320,6 +320,122 @@ public class VirtualListPropertyTests
         edits.Should().BePositive($"seed {seed} typed into a field");
     });
 
+    sealed class WaitingRow : IDisposable
+    {
+        public readonly Signal<IReadOnlyList<Fruit>> Items = Signal<IReadOnlyList<Fruit>>(Enumerable.Range(1, 35).Select(i => new Fruit(i, $"Item {i}")).ToArray());
+        public readonly SelectableList<int> List;
+        public readonly TestWindow Window;
+        public VirtualList<Fruit> View = null!;
+        public Node After;
+
+        public WaitingRow()
+        {
+            List = new SelectableList<int>(new ListCollection<Fruit, int>(() => Items.Value, static f => f.Id, static f => f.Name));
+            Window = new TestWindow(() =>
+            {
+                View = VirtualList(Items, 20, row => List.Row(Div().H(20).Child(Text(() => row.Item.Name)), row, static f => f.Id));
+                List.Layout = View;
+                return Div().FlexCol().Children(List.Root(View.Node).H(200).Label("Items"), After = Div().H(20).Focusable().Label("After"));
+            });
+        }
+
+        public int Focused => List.TryGetFocused(out int key) ? key : -1;
+
+        public void Order(Func<int, float> place)
+        {
+            Items.Value = Items.Peek().OrderBy(f => place(f.Id)).ToArray();
+            Window.Draw();
+        }
+
+        public void Wait()
+        {
+            Window.Click(Window.Get(Role.Option, "Item 2"));
+            View.ScrollToIndex(2, ScrollAlign.Start);
+            Window.Draw();
+            Order(static id => id == 2 ? 99 : id);
+            int top = Items.Peek()[2].Id;
+            Order(id => id == top ? 99 : id == 2 ? 1.5f : id);
+            View.Node.ScrollState().Offset.Y.Should().Be(500, "the list stays with the item it showed first, now the last");
+            Focused.Should().Be(2);
+        }
+
+        public void Dispose() => Window.Dispose();
+    }
+
+    [Fact]
+    public void A_row_waiting_for_focus_out_of_view_passes_it_to_the_row_its_item_moves_to() => TestWindow.Run(() =>
+    {
+        using var rows = new WaitingRow();
+        rows.Wait();
+        rows.Order(static id => id == 2 ? 32.5f : id);
+        rows.Focused.Should().Be(2, "a reorder keeps the focused item");
+        rows.Window.Focused.Should().Be(rows.List.RowOf(2));
+    });
+
+    [Fact]
+    public void A_row_waiting_for_focus_takes_none_once_focus_went_elsewhere() => TestWindow.Run(() =>
+    {
+        using var rows = new WaitingRow();
+        rows.Wait();
+        rows.After.Focus();
+        rows.Window.Draw();
+        rows.View.ScrollToIndex(0, ScrollAlign.Start);
+        rows.Window.Draw();
+        rows.List.RowOf(2).IsInWindow().Should().BeTrue();
+        rows.Window.Focused.Should().Be(rows.After);
+    });
+
+    [Fact]
+    public void A_row_not_made_yet_takes_no_focus_once_focus_went_elsewhere() => TestWindow.Run(() =>
+    {
+        using var rows = new WaitingRow();
+        rows.Window.Click(rows.Window.Get(Role.Option, "Item 2"));
+        rows.List.MoveFocus(34);
+        rows.After.Focus();
+        rows.Window.Draw();
+        rows.Focused.Should().Be(35);
+        rows.List.RowOf(35).IsInWindow().Should().BeTrue();
+        rows.Window.Focused.Should().Be(rows.After);
+    });
+
+    [Fact]
+    public void A_row_that_comes_back_with_the_item_it_had_is_that_items_row_again() => TestWindow.Run(() =>
+    {
+        using var rows = new WaitingRow();
+        var rng = new Random(1);
+        for (int step = 0; step < 300; step++)
+        {
+            if (rng.Next(3) == 0)
+            {
+                rows.Order(_ => rng.NextSingle());
+            }
+            else
+            {
+                rows.View.ScrollToIndex(rng.Next(35), ScrollAlign.Start);
+                rows.Window.Draw();
+            }
+
+            foreach (var option in rows.Window.QueryAll(Role.Option))
+            {
+                rows.List.RowOf(int.Parse(option.Name.AsSpan(5))).IsAlive.Should().BeTrue($"step {step}: {option.Name} shows");
+            }
+        }
+    });
+
+    [Fact]
+    public void Tab_reaches_a_list_whose_current_item_is_scrolled_out_of_view() => TestWindow.Run(() =>
+    {
+        using var rows = new WaitingRow();
+        rows.Window.Tab();
+        rows.Window.Focused.Should().Be(rows.List.RowOf(1));
+        rows.After.Focus();
+        rows.View.ScrollToIndex(25, ScrollAlign.Start);
+        rows.Window.Draw();
+        rows.Window.Tab();
+        rows.Window.Draw();
+        rows.View.Node.Contains(rows.Window.Focused).Should().BeTrue("Tab goes into the list");
+    });
+
     [Theory]
     [MemberData(nameof(Seeds))]
     public void Selection_follows_keys_through_reorders_filters_and_reused_rows(int seed) => TestWindow.Run(() =>
@@ -367,8 +483,18 @@ public class VirtualListPropertyTests
 
                     break;
                 case 4:
+                {
+                    var held = w.Focused;
+                    bool outside = !held.IsAlive || !view.Node.Contains(held);
                     view.ScrollToIndex(rng.Next(Math.Max(1, current.Count)), ScrollAlign.Start);
+                    w.Draw();
+                    if (outside)
+                    {
+                        w.Focused.Should().Be(held, $"{at}: scrolling takes no focus from elsewhere");
+                    }
+
                     break;
+                }
                 case 5:
                 {
                     var selected = list.Selection.ToImmutableArray().ToHashSet();
@@ -401,6 +527,11 @@ public class VirtualListPropertyTests
             if (list.TryGetFocused(out int key))
             {
                 present.Should().Contain(key, $"{at}: the focused item is one the list has");
+            }
+
+            if (w.Focused.IsAlive && list.TryGetKey(w.Focused, out int shown))
+            {
+                shown.Should().Be(key, $"{at}: the row with focus shows the focused item");
             }
 
             foreach (var option in w.QueryAll(Role.Option))

@@ -42,6 +42,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
     Node _control;
     Node _lit;
     Node _tabRow;
+    Node _asked;
 
     /// <summary>Initializes a new instance of the <see cref="SelectableList{TKey}"/> class.</summary>
     /// <param name="collection">The items.</param>
@@ -275,6 +276,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
             return;
         }
 
+        StopWaiting();
         using (Reactive.BatchScope())
         {
             _focusKeys.Mark(_focused);
@@ -369,8 +371,12 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <param name="row">The virtual list's row.</param>
     /// <param name="key">The key of an item.</param>
     /// <returns>The node.</returns>
-    public Node Row<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) =>
-        Wire(node, new RowEntry(this, node, () => key(row.Item), () => row.Parked));
+    public Node Row<T>(Node node, VirtualRow<T> row, Func<T, TKey> key)
+    {
+        var entry = new RowEntry(this, node, () => key(row.Item), () => row.Parked);
+        row.Add(new Returning<T>(entry, key));
+        return Wire(node, entry);
+    }
 
     /// <summary>Makes a node the row of the item a function names, following it as it changes.</summary>
     /// <param name="node">The row.</param>
@@ -602,12 +608,44 @@ public sealed class SelectableList<TKey> : IKeyedSource
     {
         if (!UsesVirtualFocus && TryGetEntry(now, out var entry))
         {
+            StopWaiting();
             NoteFocus(now, true);
             entry.Focused();
             return;
         }
 
-        NoteFocus(now, now.IsAlive && (now == _root || now == _control || _root.IsAlive && _root.Contains(now)));
+        bool focusIn = now.IsAlive && (now == _root || now == _control || _root.IsAlive && _root.Contains(now));
+        if (!focusIn)
+        {
+            StopWaiting();
+        }
+
+        NoteFocus(now, focusIn);
+    }
+
+    /// <summary>Whether a row was asked to take focus in the frame that shows it, and hasn't yet.</summary>
+    bool Waiting => _asked.IsAlive && _asked.Store.PendingFocus == _asked;
+
+    /// <summary>Gives the focused item's row focus in the frame that shows it: one out of view waits until it comes back.</summary>
+    void Ask(Node row)
+    {
+        _pendingFocus = false;
+        _asked = row;
+        row.Store.FocusInFrame(row);
+    }
+
+    /// <summary>
+    /// Lets go of focus meant for a row that isn't in view: the list's focus went to another item or left the list, and the
+    /// row would take it back as it came into view.
+    /// </summary>
+    void StopWaiting()
+    {
+        if (Waiting)
+        {
+            _asked.Store.PendingFocus = default;
+        }
+
+        (_asked, _pendingFocus) = (default, false);
     }
 
     void NoteFocus(Node now, bool focusIn)
@@ -1139,6 +1177,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
             }
             else
             {
+                StopWaiting();
                 _pendingFocus = true;
             }
         }
@@ -1193,21 +1232,17 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     void Rekey(Node node, bool had, TKey old, TKey key)
     {
-        if (had && _rows.TryGetValue(old, out var at) && at.Equals(node))
+        if (had && !Eq.Equals(old, key) && _rows.TryGetValue(old, out var at) && at.Equals(node))
         {
-            if (Eq.Equals(old, key))
-            {
-                return;
-            }
-
-            if (node.Store.PendingFocus == node)
-            {
-                node.Store.PendingFocus = default;
-                _pendingFocus = _hasFocused && Eq.Equals(_focused, old);
-            }
-
             _rows.Remove(old);
             RowsChanged(old);
+        }
+
+        if (node == _asked)
+        {
+            bool waiting = Waiting;
+            StopWaiting();
+            _pendingFocus = waiting;
         }
 
         _rows[key] = node;
@@ -1217,10 +1252,9 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
 
         RowsChanged(key);
-        if (_pendingFocus && _hasFocused && Eq.Equals(_focused, key))
+        if (_hasFocused && Eq.Equals(_focused, key) && (_pendingFocus || Waiting))
         {
-            _pendingFocus = false;
-            node.Store.FocusInFrame(node);
+            Ask(node);
         }
     }
 
@@ -1231,13 +1265,18 @@ public sealed class SelectableList<TKey> : IKeyedSource
             _rows.Remove(key);
             RowsChanged(key);
         }
+
+        if (node == _asked)
+        {
+            (_asked, _pendingFocus) = (default, _hasFocused && Eq.Equals(_focused, key));
+        }
     }
 
     void RowsChanged(TKey key)
     {
         if (_hasFocused && Eq.Equals(_focused, key))
         {
-            _rowsVersion.Value++;
+            _rowsVersion.Value = _rowsVersion.Peek() + 1;
             Light(RowOf(key));
         }
 
@@ -1278,6 +1317,17 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
     }
 
+    /// <summary>
+    /// Tells the list when a virtual list puts a row aside and when the row comes back. The current item then has no row, so
+    /// the list itself is the Tab stop; and one that comes back with the item it had changes no key that would say so.
+    /// </summary>
+    sealed class Returning<T>(RowEntry entry, Func<T, TKey> key) : RowTraveler<T>
+    {
+        public override void Leave(T item) => entry.Left();
+
+        public override void Arrive(T item) => entry.Returned(key(item));
+    }
+
     sealed class RowEntry
     {
         public readonly SelectableList<TKey> List;
@@ -1306,6 +1356,22 @@ public sealed class SelectableList<TKey> : IKeyedSource
         {
             List.Rekey(_node, _has, _key, key);
             (_key, _has) = (key, true);
+        }
+
+        public void Left()
+        {
+            if (_has)
+            {
+                List.RowsChanged(_key);
+            }
+        }
+
+        public void Returned(TKey key)
+        {
+            if (_has && Eq.Equals(_key, key))
+            {
+                List.Rekey(_node, true, key, key);
+            }
         }
 
         public void Removed()
