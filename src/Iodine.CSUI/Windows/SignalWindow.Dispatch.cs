@@ -102,9 +102,10 @@ public sealed partial class SignalWindow
             case PinchEvent p: return OnPinch(p);
             case KeyDownEvent k:
                 {
+                    bool held = k.IsRepeat && k.Key == _barKey;
                     _barKey = Key.Unknown;
                     bool took = OnKeyDown(k);
-                    if (!took && !k.IsRepeat && k is { Key: Key.AltLeft, Modifiers: Modifiers.Alt } or { Key: Key.F10, Modifiers: Modifiers.None })
+                    if (!took && (held || !k.IsRepeat) && k is { Key: Key.AltLeft, Modifiers: Modifiers.Alt } or { Key: Key.F10, Modifiers: Modifiers.None })
                     {
                         _barKey = k.Key;
                     }
@@ -148,7 +149,7 @@ public sealed partial class SignalWindow
         }
     }
 
-    /// <summary>The key that enters the menu bar when it comes up, if nothing else happens first: Alt or F10 that nothing took.</summary>
+    /// <summary>The key that enters the menu bar when it comes up, if nothing else happens first: Alt or F10 that nothing took, held however long.</summary>
     Key _barKey;
 
     /// <summary>

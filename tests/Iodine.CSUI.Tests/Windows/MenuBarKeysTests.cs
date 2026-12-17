@@ -46,6 +46,24 @@ public class MenuBarKeysTests
     });
 
     [Fact]
+    public void A_key_held_until_it_repeats_still_enters_the_menu_bar() => TestWindow.Run(() =>
+    {
+        (var w, var bar) = Window();
+        using var _ = w;
+        AltDown(w);
+        AltDown(w, repeat: true);
+        AltDown(w, repeat: true);
+        AltUp(w).Should().BeTrue();
+        bar.Entered.Should().Be(1);
+
+        AltDown(w);
+        w.Key(Key.S, Modifiers.Alt);
+        AltDown(w, repeat: true);
+        AltUp(w);
+        bar.Entered.Should().Be(1, "a repeat doesn't bring back an Alt another key was pressed with");
+    });
+
+    [Fact]
     public void A_field_with_the_caret_leaves_both_keys_to_the_menu_bar() => TestWindow.Run(() =>
     {
         (var w, var bar) = Window(static () => Div().SizeFull().Child(TextField(Signal("Words"))));
@@ -70,7 +88,6 @@ public class MenuBarKeysTests
             () => w.Window.Dispatch(new ScrollWheelEvent(new Point(5, 5), new Point(0, -20), Modifiers.Alt)),
             () => w.Window.Dispatch(new WindowFocusEvent(false)),
             () => w.Window.Dispatch(new KeyUpEvent(Key.X, Modifiers.Alt)),
-            () => AltDown(w, repeat: true),
         })
         {
             AltDown(w);

@@ -20,6 +20,7 @@ static unsafe partial class WinDesktopCheck
 {
     const uint GetAnimation = 0x1042, SetAnimation = 0x1043, KeepAndTell = 3;
     const uint CancelMode = 0x001F, KeyDown = 0x0100, Escape = 0x1B;
+    const uint KeyReleased = 2;
     const uint InMenuMode = 4, ByPosition = 0x400, Highlighted = 0x80;
 
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
@@ -34,6 +35,10 @@ static unsafe partial class WinDesktopCheck
     private static partial int PostMessage(IntPtr window, uint message, nuint wParam, nint lParam);
     [LibraryImport("user32.dll")]
     private static partial IntPtr SetActiveWindow(IntPtr window);
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetForegroundWindow();
+    [LibraryImport("user32.dll", EntryPoint = "keybd_event")]
+    private static partial void PressKey(byte key, byte scan, uint flags, nuint extra);
     [LibraryImport("kernel32.dll")]
     private static partial uint GetCurrentThreadId();
 
@@ -75,6 +80,8 @@ static unsafe partial class WinDesktopCheck
             check($"{key} alone gives the menu bar the keyboard, its first menu lit, and Escape gives it back", took && entered && lit, $"taken {took}, entered {entered}, lit {lit}");
         }
 
+        RealKeys(app, shown, hwnd, bar, check);
+
         var other = SDL_CreateWindow("Iodine menu bar check, another window"u8, 200, 100, 0);
         SetActiveWindow(Handle(other));
         app.Window.Dispatch(new KeyDownEvent(Key.AltLeft, Modifiers.Alt));
@@ -84,6 +91,74 @@ static unsafe partial class WinDesktopCheck
         WinMenus.Set(app.Window, hwnd, null, null);
         SDL_DestroyWindow(other);
         SDL_DestroyWindow(shown);
+    }
+
+    /// <summary>
+    /// The same keys as a keyboard presses them: through Windows, to SDL, to the window. A held key repeats, as the
+    /// keyboard makes it. They go to whatever window has the keyboard, so nothing is pressed unless that is ours.
+    /// </summary>
+    static void RealKeys(TestWindow app, SDL_Window* shown, IntPtr hwnd, IntPtr bar, Action<string, bool, string> check)
+    {
+        foreach (var (what, key, scan, downs) in new[] { ("Alt tapped", 0x12, 0x38, 1), ("Alt held", 0x12, 0x38, 12), ("F10 tapped", 0x79, 0x44, 1), ("F10 held", 0x79, 0x44, 12) })
+        {
+            SDL_RaiseWindow(shown);
+            Deliver(app, 20);
+            if (GetForegroundWindow() != hwnd)
+            {
+                Console.WriteLine($"      {what} on the keyboard: not pressed, since another app has the keyboard");
+                continue;
+            }
+
+            int heard = 0;
+            for (int i = 0; i < downs; i++)
+            {
+                PressKey((byte)key, (byte)scan, 0, 0);
+                heard += Deliver(app, 4);
+            }
+
+            PressKey((byte)key, (byte)scan, KeyReleased, 0);
+            var (entered, lit) = LeaveMenu(bar, done =>
+            {
+                for (int i = 0; i < 200 && !done(); i++)
+                {
+                    heard += Deliver(app, 1);
+                }
+
+                return done();
+            });
+            check($"{what} on the keyboard gives the menu bar the keyboard", entered && lit, $"{heard} key events, entered {entered}, lit {lit}");
+        }
+    }
+
+    /// <summary>Hand SDL's key and focus events to the window as they come, for about 10 ms a pass, and count the keys.</summary>
+    static int Deliver(TestWindow app, int passes)
+    {
+        int keys = 0;
+        for (int i = 0; i < passes; i++)
+        {
+            SDL_Event e;
+            while (SDL_PollEvent(&e))
+            {
+                switch ((SDL_EventType)e.type)
+                {
+                    case SDL_EventType.SDL_EVENT_KEY_DOWN:
+                        keys++;
+                        app.Window.Dispatch(new KeyDownEvent(SdlInput.MapScancode(e.key.scancode), SdlInput.Mods(e.key.mod), e.key.repeat));
+                        break;
+                    case SDL_EventType.SDL_EVENT_KEY_UP:
+                        keys++;
+                        app.Window.Dispatch(new KeyUpEvent(SdlInput.MapScancode(e.key.scancode), SdlInput.Mods(e.key.mod)));
+                        break;
+                    case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST:
+                        app.Window.Dispatch(new WindowFocusEvent(false));
+                        break;
+                }
+            }
+
+            Thread.Sleep(10);
+        }
+
+        return keys;
     }
 
     /// <summary>
