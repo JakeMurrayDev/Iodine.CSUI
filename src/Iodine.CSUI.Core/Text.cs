@@ -431,7 +431,7 @@ public sealed unsafe class TextSystem : IDisposable
     }
 
     /// <summary>Whether a paragraph's last line is cut to its box and ends in "…".</summary>
-    internal static bool EndsInDots(in ParagraphPaint p, in TextLine last) => p.Ellipsis && (p.Truncated || last.Width > p.BoxWidth);
+    internal static bool EndsInDots(in ParagraphPaint p, in TextLine last) => p.Ellipsis && (p.Truncated || last.Width > p.BoxWidth + TextLayout.Slack);
 
     /// <summary>How much of a line that ends in "…" is left for its text.</summary>
     internal float RoomBeforeDots(in ParagraphPaint p) => p.BoxWidth - Ellipsis(p.PrimaryFont, p.FontSize).Advance;

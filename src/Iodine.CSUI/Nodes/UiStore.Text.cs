@@ -466,7 +466,7 @@ internal sealed partial class UiStore
     /// </summary>
     void Wrap(ref TextRun run, float width)
     {
-        if (!run.HardBreaks && (run.NoWrap || !(width < run.Width)))
+        if (!run.HardBreaks && (run.NoWrap || !(width + TextLayout.Slack < run.Width)))
         {
             if (run.Rich != 0 && run.LineCount != 1)
             {
@@ -481,7 +481,7 @@ internal sealed partial class UiStore
             return;
         }
         float max = run.NoWrap ? float.PositiveInfinity : width;
-        if (run.LineCount > 0 && (run.LineClass != TextRun.NoSlot || run.Truncated) && max <= run.WrapWidth && max >= run.Widest)
+        if (run.LineCount > 0 && (run.LineClass != TextRun.NoSlot || run.Truncated) && max <= run.WrapWidth && max + TextLayout.Slack >= run.Widest)
         {
             return;
         }

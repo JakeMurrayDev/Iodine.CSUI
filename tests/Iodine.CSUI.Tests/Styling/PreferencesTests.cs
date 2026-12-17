@@ -310,6 +310,11 @@ public class PreferencesTests
                 key.SetValue("TextScaleFactor", percent);
                 changed.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken).Should().BeTrue("each change is heard, not only the first");
             }
+
+            using var came = new SemaphoreSlim(0);
+            using var above = WinSettings.RegistryWatch.Of(path, () => came.Release(), WinSettings.RegistryWatch.Keys);
+            using var inside = key.CreateSubKey("Accessibility");
+            came.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken).Should().BeTrue("a key that wasn't there is heard as it comes");
         }
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\Iodine.CSUI.Tests"); }
     }
