@@ -402,6 +402,7 @@ public sealed partial class SignalWindow : IDisposable
             return;
         }
 
+        Profile?.Dispose();
         _disposed = true;
         if (_answersHitTest)
         {

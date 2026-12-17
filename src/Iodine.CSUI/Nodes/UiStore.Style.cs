@@ -147,7 +147,7 @@ internal sealed partial class UiStore
             ui.Flags |= UiFlags.OwnBackground;
         }
         _backgrounds[ui.Background] = c;
-        InvalidateBox(id);
+        InvalidateBox(id, FrameReason.Background);
     }
 
     internal Rgba BackgroundOf(int id) =>
@@ -394,14 +394,18 @@ internal sealed partial class UiStore
         }
 
         Ui[n].Flags |= UiFlags.PaintDirty;
+        if (_profiles != 0) { RecordSource(n, id, FrameReason.NodePaint); }
     }
 
     /// <summary>
     /// Only the colours of this node's own box changed. If the node is in a mounted window, queue it so
     /// the window can restyle its quad in the kept scene; otherwise fall back to a repaint.
     /// </summary>
-    internal void InvalidateBox(int id)
+    internal void InvalidateBox(int id) => InvalidateBox(id, FrameReason.Box);
+
+    void InvalidateBox(int id, FrameReason reason)
     {
+        if (_profiles != 0) { RecordSource(RootOf(id), id, reason); }
         if ((Ui[id].Flags & UiFlags.BoxQueued) != 0)
         {
             return;
