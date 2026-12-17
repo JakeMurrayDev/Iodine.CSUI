@@ -48,6 +48,36 @@ public sealed class PlaygroundToastTests
         (middle.Top - back.Top).Should().BeApproximately(12, 0.5f);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_newest_toast_is_in_front_however_they_were_added(bool together) => With((w, toasts) =>
+    {
+        void Add(int i) => toasts.Add(new ToastOptions { Title = $"Toast {i}", Description = "Saved" });
+        if (together)
+        {
+            using var _ = Reactive.BatchScope();
+            for (int i = 1; i <= 5; i++)
+            {
+                Add(i);
+            }
+        }
+        else
+        {
+            for (int i = 1; i <= 5; i++)
+            {
+                Add(i);
+                w.Advance(Settled);
+            }
+        }
+
+        w.Advance(Settled);
+        var newest = Root(w, "Toast 5").WindowBounds().Box;
+        w.Click(new Point(newest.Right - 25, newest.Y + 25));
+        toasts.List[0].Title.Should().Be("Toast 5");
+        toasts.List[0].Status.Should().Be(TransitionStatus.Ending, "its own close button takes the press, not a toast behind it");
+    });
+
     [Fact]
     public void The_pointer_over_the_stack_fans_it_out_and_keeps_it_so_between_two_toasts() => With((w, toasts) =>
     {
