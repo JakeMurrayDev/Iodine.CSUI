@@ -3,6 +3,8 @@ using System.Runtime.Versioning;
 
 using Iodine.CSUI.Testing;
 
+using Microsoft.Win32;
+
 using SDL;
 
 using static Iodine.CSUI.UI;
@@ -13,7 +15,7 @@ namespace Iodine.CSUI.Bench;
 /// <summary>
 /// What Windows itself does with the app: its menu bar takes the keyboard for Alt and F10, a setting changed is heard,
 /// and its notifications take texts XML has to escape. The menu bar is on a small window that draws nothing, so it runs
-/// without a GPU, as on CI. Animation effects are switched for a moment and put back, and the notifications are removed.
+/// without a GPU, as on CI. Animation effects and the text size are changed for a moment and put back, and the notifications are removed.
 /// </summary>
 [SupportedOSPlatform("windows")]
 static unsafe partial class WinDesktopCheck
@@ -235,6 +237,61 @@ static unsafe partial class WinDesktopCheck
         {
             SystemParametersInfo(SetAnimation, 0, (void*)(nint)animates, KeepAndTell);
             Platform.PreferencesChanged -= changed;
+        }
+
+        TextGrows(pumpUntil, check);
+    }
+
+    /// <summary>
+    /// Text that reads the text size grows when it is raised in Windows Settings, which keeps it in the registry: also the
+    /// first time, when there may be no key for it yet.
+    /// </summary>
+    static void TextGrows(Func<Func<bool>, bool> pumpUntil, Action<string, bool, string> check)
+    {
+        const string Name = "TextScaleFactor";
+        Preferences.FollowSystem();
+        bool ready = false;
+        Platform.Post(() => ready = true);
+        pumpUntil(() => ready);
+        Node line = default;
+        using var app = new TestWindow(() => Div().SizeFull().Flex().ItemsStart().Children(
+            line = Text("This line grows with the text size.").TextSize(static () => 14 * Preferences.TextScale)));
+        float Tall() => line.BoundsIn().Size.Height;
+        float before = Tall();
+        object? was = null;
+        bool known = false;
+        using (var now = Registry.CurrentUser.OpenSubKey(WinSettings.TextSize))
+        {
+            known = now is not null;
+            was = now?.GetValue(Name);
+        }
+
+        int other = was is 150 ? 200 : 150;
+        try
+        {
+            using (var key = Registry.CurrentUser.CreateSubKey(WinSettings.TextSize))
+            {
+                key.SetValue(Name, other);
+            }
+
+            bool grew = pumpUntil(() =>
+            {
+                app.Draw();
+                return Preferences.TextScale == other / 100f && Tall() != before;
+            });
+            check($"text that reads the text size follows it{(known ? "" : ", with no key for it before")}", grew, $"{before} px tall, then {Tall()} px at {Preferences.TextScale * 100:0}%");
+        }
+        finally
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(WinSettings.TextSize);
+            if (was is null)
+            {
+                key.DeleteValue(Name, throwOnMissingValue: false);
+            }
+            else
+            {
+                key.SetValue(Name, was);
+            }
         }
     }
 

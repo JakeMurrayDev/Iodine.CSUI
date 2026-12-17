@@ -163,6 +163,7 @@ internal static class TextLayout
 
     /// <summary>Breaks a paragraph into lines no wider than <paramref name="maxWidth"/>, at most <paramref name="maxLines"/> of them.</summary>
     /// <remarks>
+    /// A line may be wider by 1/64 of a pixel, so rounding never breaks text in a box made to fit it.
     /// Whitespace at a line's end doesn't count toward its width. Text that ends in a line break ends on an empty
     /// line, where a caret after the break goes; when the line limit leaves no room for that line, it is dropped
     /// without marking the text truncated, since it shows nothing.
@@ -212,6 +213,12 @@ internal static class TextLayout
         return w.Count;
     }
 
+    /// <summary>
+    /// How far past its room a line may reach and still fit, in logical pixels. A box made to fit its text gives the text
+    /// its own width less what rounding took when padding and borders were added and taken away again.
+    /// </summary>
+    internal const float Slack = 1 / 64f;
+
     ref struct Wrapper
     {
         readonly ReadOnlySpan<char> _text;
@@ -240,6 +247,7 @@ internal static class TextLayout
 
         public void Run(float maxWidth)
         {
+            maxWidth += Slack;
             var glyphs = _glyphs;
             int n = glyphs.Length;
             int g = 0;

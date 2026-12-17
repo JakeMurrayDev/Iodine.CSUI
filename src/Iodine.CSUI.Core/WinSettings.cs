@@ -101,14 +101,32 @@ internal static unsafe partial class WinSettings
     /// <summary>For checks: tell the listener what Windows tells it when a system parameter changes.</summary>
     internal static void Post() => SendMessage(s_listener, SettingChange, 0, 0);
 
-    /// <summary>Watch both keys. The text size's may not be there until the size is first changed, so it is looked for again at each change.</summary>
+    /// <summary>
+    /// Watch both keys. The text size's may not be there until the size is first changed, so the key it goes in is
+    /// watched for it meanwhile, and the listener is told on its own thread when a key comes.
+    /// </summary>
     static void WatchKeys()
     {
         foreach (string key in (ReadOnlySpan<string>)[TextSize, Colors])
         {
-            if (!s_watches.ContainsKey(key) && RegistryWatch.Of(key, static () => s_changed?.Invoke()) is { } watch)
+            if (s_watches.ContainsKey(key))
+            {
+                continue;
+            }
+
+            string above = key[..key.LastIndexOf('\\')];
+            if (!s_watches.ContainsKey(above) && RegistryWatch.Of(above, static () => PostMessage(s_listener, SettingChange, 0, 0), RegistryWatch.Keys) is { } coming)
+            {
+                s_watches.Add(above, coming);
+            }
+
+            if (RegistryWatch.Of(key, static () => s_changed?.Invoke()) is { } watch)
             {
                 s_watches.Add(key, watch);
+                if (s_watches.Remove(above, out var came))
+                {
+                    came.Dispose();
+                }
             }
         }
     }
@@ -129,25 +147,28 @@ internal static unsafe partial class WinSettings
         return DefWindowProc(window, message, wParam, lParam);
     }
 
-    /// <summary>Calls back, on a pool thread, each time a value of a key of the current user's changes.</summary>
+    /// <summary>Calls back, on a pool thread, each time a value of a key of the current user's changes, or a key in it comes or goes.</summary>
     internal sealed partial class RegistryWatch : IDisposable
     {
-        const uint Values = 4, FromAnyThread = 0x10000000;
+        internal const uint Keys = 1, Values = 4;
+        const uint FromAnyThread = 0x10000000;
 
         readonly RegistryKey _key;
         readonly Action _changed;
+        readonly uint _what;
         readonly AutoResetEvent _signal = new(false);
         readonly RegisteredWaitHandle _wait;
 
-        RegistryWatch(RegistryKey key, Action changed)
+        RegistryWatch(RegistryKey key, Action changed, uint what)
         {
             _key = key;
             _changed = changed;
+            _what = what;
             _wait = ThreadPool.RegisterWaitForSingleObject(_signal, static (watch, _) => ((RegistryWatch)watch!).Signalled(), this, Timeout.Infinite, executeOnlyOnce: false);
         }
 
         /// <summary>A watch on the key at <paramref name="path"/>, or null where there is none to watch.</summary>
-        public static RegistryWatch? Of(string path, Action changed)
+        public static RegistryWatch? Of(string path, Action changed, uint what = Values)
         {
             RegistryKey? key;
             try { key = Registry.CurrentUser.OpenSubKey(path); }
@@ -158,7 +179,7 @@ internal static unsafe partial class WinSettings
                 return null;
             }
 
-            var watch = new RegistryWatch(key, changed);
+            var watch = new RegistryWatch(key, changed, what);
             if (watch.Arm())
             {
                 return watch;
@@ -168,7 +189,7 @@ internal static unsafe partial class WinSettings
             return null;
         }
 
-        bool Arm() => NotifyOfChange(_key.Handle, 0, Values | FromAnyThread, _signal.SafeWaitHandle, 1) == 0;
+        bool Arm() => NotifyOfChange(_key.Handle, 0, _what | FromAnyThread, _signal.SafeWaitHandle, 1) == 0;
 
         void Signalled()
         {
@@ -232,4 +253,7 @@ internal static unsafe partial class WinSettings
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     private static partial nint SendMessage(IntPtr window, uint message, nuint wParam, nint lParam);
+
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    private static partial int PostMessage(IntPtr window, uint message, nuint wParam, nint lParam);
 }
