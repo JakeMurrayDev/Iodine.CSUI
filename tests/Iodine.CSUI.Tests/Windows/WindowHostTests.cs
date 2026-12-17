@@ -241,6 +241,46 @@ public class WindowHostTests
         window3.Dispose();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_jump_gets_there_with_no_frame_but_those_it_asks_for(bool list)
+    {
+        var host = new RecordingHost(Text);
+        Node view = default, foot = default;
+        VirtualList<string>? rows = null;
+        var items = Enumerable.Range(0, 500).Select(static i => $"Row {i}").ToArray();
+        var window = SignalWindow.Mount(host, () => Div().SizeFull().Child(view = list
+            ? (rows = VirtualList<string>(() => items, 20, static _ => Div().H(20)).W(200).H(100)).Node
+            : Div().W(200).H(100).OverflowYScroll().Children(Div().H(2000).FlexNone(), foot = Div().H(20).FlexNone())));
+        for (int i = 0; i < 5; i++)
+        {
+            window.Draw();
+        }
+
+        if (list)
+        {
+            rows!.ScrollToEnd(animate: true);
+        }
+        else
+        {
+            foot.ScrollIntoView(animate: true);
+        }
+
+        int drawn = 0;
+        do
+        {
+            host.FramesRequested = 0;
+            Thread.Sleep(1);
+            window.Draw();
+            drawn++;
+        }
+        while (host.FramesRequested > 0 && drawn < 2000);
+
+        view.ScrollOffset.Y.Should().Be(list ? 9900 : 1920, "each frame of a jump asks for the next, with no input to bring one");
+        window.Dispose();
+    }
+
     [Fact]
     public void The_pointer_leaving_the_window_ends_hover()
     {

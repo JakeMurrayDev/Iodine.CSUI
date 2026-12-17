@@ -153,12 +153,14 @@ public sealed partial class SignalWindow
     {
         IdleTrim.Touch();
         var animator = Animator.Current;
+        bool asked = false;
         if (animator.HasActive)
         {
             animator.Tick(_dispatcher.Now);
             if (animator.HasActive)
             {
                 _windowHost?.RequestFrame();
+                asked = true;
             }
         }
         var vp = _host.LogicalSize;
@@ -326,6 +328,10 @@ public sealed partial class SignalWindow
         _host.Text.EndFrame();
         AskForNextBlink();
         AskForNextAnimationFrame();
+        if (!asked && animator.HasActive)
+        {
+            _windowHost?.RequestFrame();
+        }
 
         stats.LayoutMs = Clock.Between(t0, t1);
         stats.PaintMs = Clock.Between(t1, t2);
