@@ -205,7 +205,7 @@ static class Kit
     /// <summary>A line of colours to choose from.</summary>
     public static readonly Rgba[] Palette =
     [
-        Rgba.Hex(0x3B82F6), Rgba.Hex(0x8B5CF6), Rgba.Hex(0xEC4899), Rgba.Hex(0xEF4444), Rgba.Hex(0xF97316),
+        Rgba.Hex(0x3B82F6), Rgba.Hex(0x7C3AED), Rgba.Hex(0xEC4899), Rgba.Hex(0xEF4444), Rgba.Hex(0xF97316),
         Rgba.Hex(0xEAB308), Rgba.Hex(0x22C55E), Rgba.Hex(0x14B8A6), Rgba.Hex(0x06B6D4), Rgba.Hex(0x64748B),
     ];
 

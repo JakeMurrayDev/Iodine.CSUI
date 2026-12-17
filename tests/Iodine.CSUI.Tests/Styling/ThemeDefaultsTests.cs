@@ -54,6 +54,26 @@ public class ThemeDefaultsTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Text_on_the_accent_and_in_it_is_readable_in_both_themes(bool dark)
+    {
+        var t = dark ? Theme.Dark : Theme.Light;
+        foreach (var shade in new[] { t.Accent, t.AccentHover, t.AccentPressed })
+        {
+            Contrast(t.TextOnAccent, shade).Should().BeGreaterThanOrEqualTo(4.5, "a button's label is on {0}", shade);
+        }
+
+        foreach (var shade in new[] { t.Accent, t.AccentHover })
+        {
+            foreach (var surface in new[] { t.Background, t.Surface, t.SurfaceRaised })
+            {
+                Contrast(shade, surface).Should().BeGreaterThanOrEqualTo(4.5, "a link in {0} is on {1}", shade, surface);
+            }
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(Fields))]
     public void A_field_with_no_colours_set_is_readable(ThemeMode mode, bool provided, string kind) => InMode(mode, () =>
     {

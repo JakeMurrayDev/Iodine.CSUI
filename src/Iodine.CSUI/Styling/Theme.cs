@@ -70,6 +70,8 @@ public sealed record Theme
 
     /// <summary>Gets or initializes the colour of text on an accent background.</summary>
     /// <value>The text colour on the accent.</value>
+    /// <remarks>It is white in the light theme and near-black in the dark one, whose accent is lighter. Give it a value
+    /// with a new <see cref="Accent"/>, so text on it stays readable.</remarks>
     public Rgba TextOnAccent { get; init; }
 
     /// <summary>Gets or initializes the colour of borders and dividers.</summary>
@@ -210,11 +212,11 @@ public sealed record Theme
         TextOnAccent = Rgba.Hex(0xFFFFFF),
         Border = Rgba.Hex(0xE3E5E8),
         BorderStrong = Rgba.Hex(0xCDD1D6),
-        Accent = Rgba.Hex(0x3B6FF5),
-        AccentHover = Rgba.Hex(0x2F61E3),
-        AccentPressed = Rgba.Hex(0x2752C4),
-        Focus = Rgba.Hex(0x3B6FF5),
-        Selection = Rgba.Hex(0x3B6FF5, 0.22f),
+        Accent = Rgba.Hex(0x2F66F4),
+        AccentHover = Rgba.Hex(0x2659DE),
+        AccentPressed = Rgba.Hex(0x1F4CC0),
+        Focus = Rgba.Hex(0x2F66F4),
+        Selection = Rgba.Hex(0x2F66F4, 0.22f),
         Danger = Rgba.Hex(0xDC3E42),
         Warning = Rgba.Hex(0xE5930B),
         Success = Rgba.Hex(0x2B9A66),
@@ -232,12 +234,12 @@ public sealed record Theme
         Overlay = Rgba.Hex(0x000000, 0.55f),
         Text = Rgba.Hex(0xECEDEF),
         TextMuted = Rgba.Hex(0x9BA1A9),
-        TextOnAccent = Rgba.Hex(0xFFFFFF),
+        TextOnAccent = Rgba.Hex(0x0B1220),
         Border = Rgba.Hex(0x2C2E33),
         BorderStrong = Rgba.Hex(0x3B3E44),
         Accent = Rgba.Hex(0x4C8DFF),
         AccentHover = Rgba.Hex(0x6A9FFF),
-        AccentPressed = Rgba.Hex(0x3A78E8),
+        AccentPressed = Rgba.Hex(0x4080F0),
         Focus = Rgba.Hex(0x4C8DFF),
         Selection = Rgba.Hex(0x4C8DFF, 0.3f),
         Danger = Rgba.Hex(0xE5484D),

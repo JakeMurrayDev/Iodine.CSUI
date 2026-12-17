@@ -3,6 +3,8 @@ using Iodine.CSUI.Examples;
 using Iodine.CSUI.Playground;
 using Iodine.CSUI.Testing;
 
+using static Iodine.CSUI.UI;
+
 namespace Iodine.CSUI.Tests;
 
 /// <summary>
@@ -54,6 +56,33 @@ public class PlaygroundTests
         });
         string.Join("\n", unnamed).Should().BeEmpty("a screen reader reads a field by its name, and these would be read as just 'edit'");
     }
+
+    [Fact]
+    public void A_chosen_accent_brings_a_label_that_reads_on_it_and_without_one_the_themes_are_the_frameworks() => TestWindow.Run(() =>
+    {
+        PlaygroundApp app = null!;
+        using var w = TestWindow.Attach(h => (app = new PlaygroundApp(h)).Window, new Size(1360, 880), 1f);
+        w.Draw();
+        (Themes.LightTheme, Themes.DarkTheme).Should().Be((Theme.Light, Theme.Dark));
+
+        foreach (var accent in Kit.Palette)
+        {
+            app.Accent.Value = accent;
+            w.Draw();
+            foreach (var theme in new[] { Themes.LightTheme, Themes.DarkTheme })
+            {
+                foreach (var shade in new[] { theme.Accent, theme.AccentHover, theme.AccentPressed })
+                {
+                    using var one = new TestWindow(() => Div().P(8).Bg(shade).Child(Text("Save").TextColor(theme.TextOnAccent)));
+                    one.CheckContrast();
+                }
+            }
+        }
+
+        app.Accent.Value = Theme.Light.Accent;
+        w.Draw();
+        Themes.DarkTheme.Should().Be(Theme.Dark);
+    });
 
     [Fact]
     public void The_page_search_takes_typing_as_its_key_opens_it_and_goes_to_the_page() => TestWindow.Run(() =>
