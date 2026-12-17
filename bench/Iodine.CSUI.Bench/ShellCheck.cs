@@ -20,7 +20,7 @@ static unsafe class ShellCheck
     public static bool Run(TextSystem text, string? only = null)
     {
         s_failures = 0;
-        if (only is "windows" or "lifecycle" or "dialogs")
+        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard")
         {
             if (only == "windows")
             {
@@ -30,11 +30,23 @@ static unsafe class ShellCheck
             {
                 LifecycleChecks(text);
             }
+            else if (OperatingSystem.IsWindows() && only == "clipboard")
+            {
+                WinClipboardCheck.Run(Pump, Check);
+            }
             else if (OperatingSystem.IsMacOS())
             {
-                var shown = new PlatformWindow("Iodine dialog check", 600, 400, text);
+                var shown = new PlatformWindow($"Iodine {only} check", 600, 400, text);
                 Pump(5);
-                MacDialogs(shown);
+                if (only == "clipboard")
+                {
+                    MacClipboard(shown);
+                }
+                else
+                {
+                    MacDialogs(shown);
+                }
+
                 shown.Dispose();
                 Pump(2);
             }
@@ -63,6 +75,10 @@ static unsafe class ShellCheck
         {
             MacDialogs(window);
             MacClipboard(window);
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            WinClipboardCheck.Run(Pump, Check);
         }
 
         if (OperatingSystem.IsMacOS())

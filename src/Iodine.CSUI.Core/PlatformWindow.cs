@@ -627,7 +627,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <inheritdoc cref="IWindowHost.StartSystemDrag"/>
     /// <remarks>
     /// It works on macOS and Windows. On macOS the session runs on in AppKit's loop; on Windows this returns once the drag
-    /// has dropped or been cancelled.
+    /// has dropped or been cancelled, or the pointer has come back over the window, which leaves the drag to the app.
     /// </remarks>
     internal bool StartSystemDrag(DragData data)
     {
@@ -638,7 +638,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         if (OperatingSystem.IsWindows() && _hwnd != 0)
         {
-            return WinDrag.Run(data, out _);
+            return WinDrag.Run(_hwnd, data);
         }
 
         return false;
@@ -1537,7 +1537,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     }
 
     /// <inheritdoc />
-    /// <remarks>On macOS, HTML and PNG reach other apps as AppKit's own types for them.</remarks>
+    /// <remarks>HTML and PNG reach other apps as AppKit's own types for them on macOS, and as "HTML Format" and "PNG" on Windows.</remarks>
     public void Set(params ReadOnlySpan<ClipboardItem> items) => ClipboardData.Set(items);
 
     /// <inheritdoc />

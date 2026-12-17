@@ -17,6 +17,12 @@ namespace Iodine.CSUI;
 /// leaves it registered, so the block is let go through <c>SDL_ClearClipboardData</c>, which runs a registered
 /// cleanup once and nothing a second time. Only with no video subsystem does SDL never take it.
 /// </para>
+/// <para>
+/// On Windows SDL passes on text and images alone, and takes every type that starts with "text" for plain text, HTML
+/// too. So plain text goes first there, and HTML goes to Windows here (<see cref="WinClipboard"/>) while SDL, with the
+/// clipboard open, asks for the first text: a change made then is part of SDL's own. One made after it SDL takes for
+/// another app's, and lets go of everything it holds.
+/// </para>
 /// </summary>
 internal static unsafe partial class ClipboardData
 {
@@ -35,12 +41,22 @@ internal static unsafe partial class ClipboardData
     /// <summary>The kinds of text X11 apps ask for, besides the MIME type, all given the same UTF-8.</summary>
     static readonly string[] s_x11Text = ["text/plain", "UTF8_STRING", "TEXT", "STRING"];
 
+    /// <summary>HTML for Windows's clipboard, between giving SDL the items and SDL asking for the first text.</summary>
+    static byte[]? s_html;
+
+    static bool IsHtml(string mimeType) => string.Equals(mimeType, "text/html", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// One block: the count, then for each type a pointer to its zero-terminated name, a pointer to its data and the
     /// data's length, then the names and data themselves.
     /// </summary>
     public static bool Set(ReadOnlySpan<ClipboardItem> items)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            items = TextFirst(items);
+        }
+
         int types = 0;
         nuint bytes = 0;
         foreach (var item in items)
@@ -88,13 +104,46 @@ internal static unsafe partial class ClipboardData
             names[i] = (byte*)entries[i * 3];
         }
 
-        if (SetData(&Provide, &Release, (nint)block, names, (nuint)types) == 0)
+        s_html = OperatingSystem.IsWindows() ? HtmlOf(items) : null;
+        bool set = SetData(&Provide, &Release, (nint)block, names, (nuint)types) != 0;
+        s_html = null;
+        if (!set)
         {
             SDL_ClearClipboardData();
-            return false;
         }
 
-        return true;
+        return set;
+    }
+
+    static ClipboardItem[] TextFirst(ReadOnlySpan<ClipboardItem> items)
+    {
+        var ordered = new ClipboardItem[items.Length];
+        int n = 0;
+        foreach (bool text in (ReadOnlySpan<bool>)[true, false])
+        {
+            foreach (var item in items)
+            {
+                if (ClipboardItem.IsText(item.MimeType) == text)
+                {
+                    ordered[n++] = item;
+                }
+            }
+        }
+
+        return ordered;
+    }
+
+    static byte[]? HtmlOf(ReadOnlySpan<ClipboardItem> items)
+    {
+        foreach (var item in items)
+        {
+            if (IsHtml(item.MimeType))
+            {
+                return HtmlFormat.Wrap(item.Data.Span);
+            }
+        }
+
+        return null;
     }
 
     static void Entry(ref int e, nint* entries, ref byte* at, string name, byte* data, int length)
@@ -117,6 +166,17 @@ internal static unsafe partial class ClipboardData
             var block = (byte*)userdata;
             var entries = (nint*)(block + sizeof(nint));
             var wanted = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(mimeType);
+            if (s_html is { } html)
+            {
+                s_html = null;
+                WinClipboard.AddHtml(html);
+                if (wanted.SequenceEqual("text/html"u8))
+                {
+                    *size = 0;
+                    return null;
+                }
+            }
+
             for (nint i = 0, n = *(nint*)block; i < n; i++)
             {
                 if (MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)entries[i * 3]).SequenceEqual(wanted))
@@ -137,6 +197,11 @@ internal static unsafe partial class ClipboardData
 
     public static byte[]? Get(string mimeType)
     {
+        if (OperatingSystem.IsWindows() && IsHtml(mimeType))
+        {
+            return WinClipboard.GetHtml();
+        }
+
         var name = Encoding.UTF8.GetBytes(mimeType + "\0");
         nuint size;
         void* data;
@@ -161,6 +226,12 @@ internal static unsafe partial class ClipboardData
     }
 
     public static IReadOnlyList<string> Formats()
+    {
+        var formats = SdlFormats();
+        return OperatingSystem.IsWindows() && WinClipboard.HasHtml && !Array.Exists(formats, IsHtml) ? [.. formats, "text/html"] : formats;
+    }
+
+    static string[] SdlFormats()
     {
         nuint count;
         var types = MimeTypes(&count);

@@ -218,7 +218,8 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// The pointer left the window with a drag that can leave the app: hand it to the OS, ending the app's own drag
-    /// and the press it began with. Tried once each time the pointer leaves.
+    /// and the press it began with. Tried once each time the pointer leaves. Where the OS gives the drag back as the pointer
+    /// returns (Windows), it has gone on all along: its preview and the card itself are still here.
     /// </summary>
     bool LeavingApp(Point p)
     {

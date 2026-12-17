@@ -19,10 +19,25 @@ static class Toaster
     /// <summary>Starts at full speed and takes most of its time to settle.</summary>
     static readonly Easing Settle = new(0.22f, 1, 0.36f, 1);
 
-    public static Node Build(Toasts toasts)
+    public static Node Build(Toasts toasts) =>
+        toasts.Viewport(Div().Fixed().Right(16).Bottom(40).W(Width).H(() => HeightOf(toasts)), t => Shown(toasts, t));
+
+    /// <summary>
+    /// The newest is first in the list and drawn above the rest. Toasts added together are built newest first, so the order
+    /// they are built in doesn't say which is in front.
+    /// </summary>
+    static int LayerOf(Toasts toasts, Toast t)
     {
-        int layer = 0;
-        return toasts.Viewport(Div().Fixed().Right(16).Bottom(40).W(Width).H(() => HeightOf(toasts)), t => Shown(toasts, t, ++layer));
+        var list = toasts.List;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] == t)
+            {
+                return list.Count - i;
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>
@@ -44,7 +59,7 @@ static class Toaster
         return count == 0 ? 0 : toasts.Expanded ? tall + (count - 1) * Gap : toasts.FrontmostHeight + (count - 1) * Peek;
     }
 
-    static Node Shown(Toasts toasts, Toast t, int layer)
+    static Node Shown(Toasts toasts, Toast t)
     {
         bool Folded() => t.Index > 0 && !toasts.Expanded;
         float tall = 0;
@@ -54,7 +69,8 @@ static class Toaster
             return tall = now > 0 ? now : tall;
         }
 
-        return toasts.Root(t, Div().Absolute().Right(0).Bottom(0).W(Width).Rounded(10).Overlay(layer, snapToWindow: false)
+        return toasts.Root(t, Div().Absolute().Right(0).Bottom(0).W(Width).Rounded(10)
+            .Bind(() => LayerOf(toasts, t), static (n, layer) => n.Overlay(layer, snapToWindow: false))
             .Transform(() => Place(toasts, t))
             .Opacity(() => t.Status is TransitionStatus.None && !t.Limited ? 1 : 0)
             .Transition(StyleProps.Transform, 500, Settle)

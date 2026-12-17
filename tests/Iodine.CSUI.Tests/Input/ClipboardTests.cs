@@ -123,6 +123,55 @@ public class ClipboardTests
         ((IClipboard)w.Host).Formats.Should().Equal(ClipboardItem.TextType);
     });
 
+    [Fact]
+    public void Html_for_Windows_is_the_fragment_of_a_page_its_offsets_counted_in_bytes()
+    {
+        const string html = "<p><b>Una tarjeta</b> – café 😀</p>";
+        var data = HtmlFormat.Wrap(Encoding.UTF8.GetBytes(html));
+        string header = Encoding.ASCII.GetString(data, 0, 105);
+        header.Should().MatchRegex(@"^Version:0\.9\r\nStartHTML:\d{10}\r\nEndHTML:\d{10}\r\nStartFragment:\d{10}\r\nEndFragment:\d{10}\r\n$");
+        int At(string name) => int.Parse(header.AsSpan(header.IndexOf(name, StringComparison.Ordinal) + name.Length, 10), System.Globalization.CultureInfo.InvariantCulture);
+        Encoding.UTF8.GetString(data, At("StartFragment:"), At("EndFragment:") - At("StartFragment:")).Should().Be(html);
+        At("EndHTML:").Should().Be(data.Length);
+        Encoding.UTF8.GetString(data, At("StartHTML:"), data.Length - At("StartHTML:")).Should()
+            .Be("<html>\r\n<body>\r\n<!--StartFragment-->" + html + "<!--EndFragment-->\r\n</body>\r\n</html>");
+        Encoding.UTF8.GetString(HtmlFormat.Unwrap(data)!).Should().Be(html);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<b>no header</b>")]
+    [InlineData("Version:0.9\r\nStartFragment:0000000010\r\nEndFragment:0000009999\r\n<b>x</b>")]
+    [InlineData("Version:0.9\r\nStartFragment:-1\r\nEndFragment:-1\r\n<b>x</b>")]
+    [InlineData("Version:0.9\r\nStartFragment:0000000040\r\nEndFragment:0000000020\r\n<b>x</b>")]
+    public void Html_from_another_app_whose_header_is_wrong_is_none(string data) =>
+        HtmlFormat.Unwrap(Encoding.UTF8.GetBytes(data)).Should().BeNull();
+
+    [Fact]
+    public void Lines_copied_from_rich_text_keep_their_formats_when_the_clipboard_gives_them_back_with_Windows_line_ends()
+    {
+        var bold = new TextFormat(FormatFlags.Bold);
+        var window = Rich("one\ntwo", [new FormatRun(4, 3, bold)], out var area, out _);
+        window.Clipboard = new WindowsLineEnds();
+        area.Select(0, 7);
+        window.Dispatch(new KeyDownEvent(Key.C, P)).Should().BeTrue();
+        area.Select(7, 7);
+        window.Dispatch(new KeyDownEvent(Key.V, P)).Should().BeTrue();
+        area.Text.Should().Be("one\ntwoone\ntwo");
+        area.Formatting.At(8).Should().Be(default(TextFormat));
+        area.Formatting.At(12).Should().Be(bold);
+        window.Dispose();
+    }
+
+    sealed class WindowsLineEnds : IClipboard
+    {
+        string? _text;
+
+        public string? GetText() => _text;
+
+        public void SetText(string text) => _text = text.ReplaceLineEndings("\r\n");
+    }
+
     sealed class TextOnly : IClipboard
     {
         string? _text;

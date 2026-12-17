@@ -7,7 +7,7 @@ This is a prototype.
   - **Fonts.** Font tracking tables (`trak`) are not applied. Seven font features can be chosen (see `FontFeatures`); the others, such as stylistic sets and fractions, can't.
   - **Letter spacing** leaves words of joined scripts, such as Arabic, as they are, with the spaces between them: a gap inside one would break it. Nothing stretches their strokes instead.
   - **Text made of text.** Only text goes inside text: an icon or an image in a sentence needs a row, which doesn't wrap with the words. A change to how one part looks repaints the window, where that of a whole text is recoloured in place. A part is outlined and filled line by line with all its corners, rather than as one shape cut at the line's end.
-  - **Windows and Linux** font fallback and italics were rewritten after the first run on a Windows PC showed Arabic, Hebrew and Devanagari as boxes. The tests cover them in CI; nobody has looked at the result on either yet.
+  - **Windows and Linux** font fallback and italics were rewritten after the first run on a Windows PC showed Arabic, Hebrew and Devanagari as boxes. On that PC they now show real letters, and italics slant. The tests cover Linux in CI; nobody has looked at the result there yet.
   - **Faces drawn by the platform** (PingFang UI on macOS 26) are grey coverage only, and bold through CoreText's bold trait rather than the exact weight asked for. Elsewhere such a face is passed over.
   - **Wrapping.** A long word in right-to-left text overflows rather than splitting.
   - **Text with no letters**, such as a price, reads from left to right wherever it is, so in a wide box of a right-to-left layout it lines up at the left. Give it `TextEnd()`.
@@ -26,7 +26,7 @@ This is a prototype.
 - **Services:**
   - **A property declared twice.** The last declaration wins, except over a general `Bind`: what its function writes isn't known, so it writes again when its signal changes. Use the property's bound form, such as `.W(() => …)`, where it has one, or put the override in `.When(NodeStates.None, …)`, which stands over both.
   - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.
-  - **Drag and drop.** A drag held over the window from another app lights a node that takes files or text whatever its filter says, since the OS says what it holds only as it drops. Dragging out works on macOS and Windows, not on Linux, and has been tried by hand on Windows, on macOS only by its parts (see [the decisions](design/shell.md)); the dragged image is the system's icon, not the app's preview. On Windows, a drag that leaves the window and comes back still drops, but its preview no longer follows the pointer.
+  - **Drag and drop.** A drag held over the window from another app lights a node that takes files or text whatever its filter says, since the OS says what it holds only as it drops. Dragging out works on macOS and Windows, not on Linux, and has been tried by hand on Windows, on macOS only by its parts (see [the decisions](design/shell.md)); the dragged image is the system's icon, not the app's preview. On Windows, while a drag is outside the window, the app waits for it: nothing in the window draws, and the preview stays where the pointer left until it comes back or drops.
 - **Timing:**
   - **Frame time.** Animations read the time `Draw` starts, not the display's predicted present time, so motion can show up to a frame of jitter when frames are uneven.
   - **Transitions** move between matrices, so a full turn is the same as none: spin with an `Animated<float>` or a frame callback. Sizes move only between two lengths of one kind.
@@ -82,7 +82,7 @@ This is a prototype.
   - **Shortcuts** show in a menu but aren't told to assistive technology.
   - **Compared by eye.** The skin was matched against AppKit's renders side by side, at the same scale, in both modes; no test compares their pixels.
 - **Native shell:**
-  - **Windows** has been gone through by hand once, on one PC in December 2026: windows, the menu bar, dialogs, the tray, the clipboard and drags worked. Alt by itself and F10 don't reach the menu bar. Bold, underline and colour are lost when text is pasted into Word or Gmail: SDL gives Windows's clipboard text and images, but not HTML.
+  - **Windows** has been gone through by hand once, on one PC in December 2026: windows, the menu bar, dialogs, the tray, the clipboard and drags worked. Alt by itself and F10 don't reach the menu bar. Pasting from a rich text area into Word keeps bold, italic and underline; whether it keeps colours and sizes is Word's choice: its "Merge Formatting" drops them, and "Keep Source Formatting" keeps them.
   - **Linux is untried.** Tray icons need a StatusNotifier host there, and dialogs a portal or zenity.
   - **Linux has no menu bar,** which waits for an in-window one among the components.
   - **Bringing a window forward** (`Activate`) has run on macOS and Windows, where `bench shell` checks it. Off macOS it is SDL's raise, which the OS may turn into a flashing taskbar button or an attention mark.

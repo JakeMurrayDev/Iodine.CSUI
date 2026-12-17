@@ -1113,7 +1113,10 @@ internal interface IWindowHost
     /// <summary>Hands the drag under way, its button still held, to the OS.</summary>
     /// <remarks>A host that can't hand a drag over keeps the default, which says no.</remarks>
     /// <param name="data">What the drag carries to the app it is dropped on.</param>
-    /// <returns><see langword="true"/> if the OS took the drag; <see langword="false"/> if it didn't, and the drag stays in the app.</returns>
+    /// <returns>
+    /// <see langword="true"/> if the OS took the drag; <see langword="false"/> if it didn't, or gave it back as the pointer
+    /// returned to the window, and the drag goes on in the app.
+    /// </returns>
     bool StartSystemDrag(DragData data) => false;
 
     /// <summary>

@@ -803,6 +803,7 @@ internal sealed partial class UiStore
 
                     if (run)
                     {
+                        pasted = pasted.Replace("\r\n", "\n");
                         Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
                     }
 
