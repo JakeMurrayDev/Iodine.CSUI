@@ -1,7 +1,7 @@
 // Chandlery: a photo catalogue made from the packages alone. Five thousand cards of which only those that show exist,
 // filters, and a photo over the whole window that goes on from card to card.
 //
-//   dotnet run -c Release --project samples/Iodine.CSUI.Chandlery
+//   dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Chandlery
 
 using Iodine.CSUI;
 using Iodine.CSUI.Chandlery;

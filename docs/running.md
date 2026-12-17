@@ -1,6 +1,6 @@
 # Running the samples, checks and benchmarks
 
-Run Playground without arguments to browse every feature and control. Use a flag to open one example in its own window. Tracker is the standalone reference app.
+Run Playground without arguments to browse every feature and control. Use a flag to open one example in its own window. Tracker is the standalone reference app. It and the other sample apps build for .NET 10 and .NET 11, so their commands say which to run with `-f`.
 
 ## Standalone examples
 
@@ -69,7 +69,7 @@ dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:Publish
 ## Tracker
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Tracker
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Tracker
 ```
 
 The tracker is the reference app: an issue tracker over 100,000 issues, built the way an app outside this repository would be.
@@ -91,7 +91,7 @@ What was saved is kept as a journal of changes over a seeded store, in the user'
 ## Bridge
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Bridge
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Bridge
 ```
 
 Bridge is a dense workspace from public API alone: a table of 10,000 ships to filter, sort and pick from, the one picked beside it, and every command by name.
@@ -104,7 +104,7 @@ Bridge is a dense workspace from public API alone: a table of 10,000 ships to fi
 ## Charter
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Charter
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Charter
 ```
 
 Charter books a boat with one long form in five sections, from public API alone.
@@ -119,7 +119,7 @@ Charter books a boat with one long form in five sections, from public API alone.
 ## Channel 16
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Channel16
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Channel16
 ```
 
 Channel 16 is a chat between boats and a harbour, from public API alone. The other boats are made up, and write now and then.
@@ -133,7 +133,7 @@ Channel 16 is a chat between boats and a harbour, from public API alone. The oth
 ## Tide board
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.TideBoard
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.TideBoard
 ```
 
 Tide board shows a made-up harbour at a glance, from public API alone. A minute passes there each second, in ten steps.
@@ -147,7 +147,7 @@ Tide board shows a made-up harbour at a glance, from public API alone. A minute 
 ## Chandlery
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Chandlery
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Chandlery
 ```
 
 Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in view are made, and the photos seen last are kept.
@@ -161,7 +161,7 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 ## Galley
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Galley
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Galley
 ```
 
 Galley is a ship's cook's tablet, made to be worked by a finger, from public API alone. A mouse drags as a finger does.
@@ -176,7 +176,7 @@ Galley is a ship's cook's tablet, made to be worked by a finger, from public API
 ## Logbook
 
 ```bash
-dotnet run -c Release --project samples/Iodine.CSUI.Logbook
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Logbook
 ```
 
 Logbook is a document editor, from public API alone: ten days at sea in one long text.

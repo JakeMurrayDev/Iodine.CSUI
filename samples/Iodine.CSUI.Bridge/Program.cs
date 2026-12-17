@@ -1,7 +1,7 @@
 // Bridge: a dense workspace made from the packages alone. Three panes to drag, 10,000 ships, the one picked, and every
 // command by name, in three looks from one set of recipes.
 //
-//   dotnet run -c Release --project samples/Iodine.CSUI.Bridge
+//   dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Bridge
 
 using Iodine.CSUI;
 using Iodine.CSUI.Bridge;

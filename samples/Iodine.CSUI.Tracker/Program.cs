@@ -2,7 +2,7 @@
 // filter and pick from with keys, rich text, a form that checks titles against the store, a board, and windows of
 // their own.
 //
-//   dotnet run -c Release --project samples/Iodine.CSUI.Tracker
+//   dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Tracker
 //
 //   --data DIR        where the journal lives (default: the user's local app data, "Iodine Tracker")
 //   --issues N        how many issues a new store is seeded with (default 100000)
