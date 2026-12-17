@@ -88,7 +88,8 @@ static class Kit
             .Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent).Medium().TextSm()
             .Hover(static s => s.Bg(static t => t.AccentHover)).Active(static s => s.Bg(static t => t.AccentPressed))
             .Transition(StyleProps.Colors, 100)
-            .OnClick(_ => click()).Child(Text(label)).Disabled(disabled ?? Never, Dim);
+            .OnClick(_ => click()).Child(Text(label))
+            .Disabled(disabled ?? Never, static s => s.Bg(static t => t.Border).TextColor(static t => t.TextMuted).Cursor(CursorStyle.Arrow));
 
     /// <summary>The look of a plain button, for parts that press (a trigger, a close button).</summary>
     public static Node ButtonBox(Node node) =>
