@@ -63,8 +63,9 @@ static class ShellPage
 
         return Kit.Section("The menu bar",
             "The View and Go menus dispatch the same actions as the keys, and show the keymap's bindings for them. " +
-            "Turn on the Playground menu: its checks, enabled states and labels are read as the menu opens. On " +
-            "Windows, press Alt or F10 by itself to reach the bar, then the arrows, and Escape to leave it.",
+            "Turn on the Playground menu: its checks, enabled states and labels are read as the menu opens." +
+            (OperatingSystem.IsWindows() ? " Press Alt or F10 and let go: the first title at the top of this window lights up as the key comes up. " +
+                "Then the arrows move along the bar and open its menus, and Escape leaves it." : ""),
             Kit.Split(
                 Kit.Column(
                     Kit.Stat("last chosen", t => t.Append(log.Value)),
