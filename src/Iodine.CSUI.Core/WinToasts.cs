@@ -28,8 +28,9 @@ internal static unsafe partial class WinToasts
     internal static string Attribute(string text) => SecurityElement.Escape(Writable(text));
 
     /// <summary>
-    /// Whether SDL can name a picture in <paramref name="folder"/>, where it writes the notification's. It puts the path
-    /// into the XML as it is, counting its UTF-8 bytes as characters, so one that isn't ASCII drags in what lies beyond it.
+    /// Whether SDL can be given a picture when <paramref name="folder"/> is where it writes the notification's. It puts the
+    /// path into the XML as it is, so an ampersand makes a toast Windows refuses, and under a folder named in Cyrillic it
+    /// corrupted the heap, which ended the process. One accented letter got through, but nothing says it would again.
     /// </summary>
     internal static bool TakesPicture(string folder) => folder.Length < 300 && Ascii.IsValid(folder) && !folder.Contains('&');
 
