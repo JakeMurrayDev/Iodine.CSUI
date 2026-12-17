@@ -1,7 +1,7 @@
 // Logbook: a document editor made from the packages alone. One long text with formats, an outline that follows the
 // scroll, comments in the margin that stay beside their words, and a toolbar over what is selected.
 //
-//   dotnet run -c Release --project samples/Iodine.CSUI.Logbook
+//   dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Logbook
 
 using Iodine.CSUI;
 using Iodine.CSUI.Logbook;

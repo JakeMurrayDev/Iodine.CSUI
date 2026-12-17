@@ -1,7 +1,7 @@
 // Tide board: a live dashboard made from the packages alone. Charts that move ten times a second and allocate nothing,
 // limits that say when they are crossed, and two looks: a desk's, and a wall's that is read from across the room.
 //
-//   dotnet run -c Release --project samples/Iodine.CSUI.TideBoard
+//   dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.TideBoard
 
 using Iodine.CSUI;
 using Iodine.CSUI.TideBoard;

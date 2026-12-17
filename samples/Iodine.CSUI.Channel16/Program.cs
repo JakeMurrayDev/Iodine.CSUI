@@ -1,7 +1,7 @@
 // Channel 16: a chat made from the packages alone. Messages of every height, history that loads as you scroll up to it,
 // pictures, and a list that stays at its end until you scroll away.
 //
-//   dotnet run -c Release --project samples/Iodine.CSUI.Channel16
+//   dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Channel16
 
 using Iodine.CSUI;
 using Iodine.CSUI.Channel16;
