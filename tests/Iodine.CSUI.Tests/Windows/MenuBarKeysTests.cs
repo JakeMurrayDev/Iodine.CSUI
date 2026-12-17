@@ -69,6 +69,7 @@ public class MenuBarKeysTests
             () => w.Window.Dispatch(new MouseDownEvent(new Point(5, 5), MouseButton.Left, Modifiers.Alt)),
             () => w.Window.Dispatch(new ScrollWheelEvent(new Point(5, 5), new Point(0, -20), Modifiers.Alt)),
             () => w.Window.Dispatch(new WindowFocusEvent(false)),
+            () => w.Window.Dispatch(new KeyUpEvent(Key.X, Modifiers.Alt)),
             () => AltDown(w, repeat: true),
         })
         {

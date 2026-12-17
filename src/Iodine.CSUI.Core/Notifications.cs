@@ -119,7 +119,10 @@ public static unsafe partial class Notifications
     /// Buttons, as many as the OS shows (macOS and Windows show a few), or <see langword="null"/> for none. The id
     /// <see cref="NotificationResponse.Default"/> is taken.
     /// </param>
-    /// <param name="image">An image to show with it, or <see langword="null"/> for none.</param>
+    /// <param name="image">
+    /// An image to show with it, or <see langword="null"/> for none. Windows reads it from the temporary folder, so it is
+    /// left out where that folder's path has letters outside ASCII or an ampersand.
+    /// </param>
     /// <param name="priority">How it interrupts.</param>
     /// <param name="replaces">The id of a notification this one updates in place, or 0 for none.</param>
     /// <param name="transient"><see langword="true"/> to show it but not keep it in the notification list once it goes; otherwise, <see langword="false"/>.</param>
@@ -191,7 +194,7 @@ public static unsafe partial class Notifications
                     SDL_SetNumberProperty(props, k, n);
                 }
             }
-            if (image != null)
+            if (image != null && (!windows || WinToasts.TakesPicture(Path.GetTempPath())))
             {
                 surface = SdlImages.Surface(image);
                 fixed (byte* k = "SDL.notification.image"u8)
@@ -225,16 +228,6 @@ public static unsafe partial class Notifications
 
             SDL_ClearError();
             uint id = ShowWithProperties(props);
-            if (id == 0 && windows && image != null && string.IsNullOrEmpty(SDL_GetError()))
-            {
-                fixed (byte* k = "SDL.notification.image"u8)
-                {
-                    SDL_ClearProperty(props, k);
-                }
-
-                id = ShowWithProperties(props);
-            }
-
             LastError = id == 0 ? SDL_GetError() is { Length: > 0 } said ? said : "the OS gave no reason" : null;
             if (id != 0 && OperatingSystem.IsWindows() && WinToasts.Refusal() is { } refusal)
             {

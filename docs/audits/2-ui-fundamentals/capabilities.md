@@ -83,12 +83,12 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | OpenType features | Partial | `TabularNums`, `FontFeatures` | `type.features`, `TextDetailsTests` | Built since the audit: figures, slashed zero, small capitals and ligatures. No stylistic sets or fractions | High | text | – |
 | Wrapping, truncation, line clamp, selection | Complete | `Truncate`, `LineClamp` | `TextTests` | | Medium | text | – |
 | Bidirectional text, mixed scripts | Complete | | `UnicodeConformanceTests`, `TextTests` | A long right-to-left word overflows (limits) | Medium | text | – |
-| Enlarged system text | Composable | `TextSize(() => 14 * Preferences.TextScale)` | `motion.reduced` | The signal is there since the audit; macOS has no such setting for every app, and Windows and Linux aren't read yet | High | platform | P3 |
+| Enlarged system text | Composable | `TextSize(() => 14 * Preferences.TextScale)` | `motion.reduced` | The signal is there since the audit, read from Windows and GNOME; macOS has no such setting for every app | High | platform | P3 |
 | Transitions, interruption, reversal | Complete | `Transition` | `motion.interrupt`, `motion.token-change`, `TransitionTests` | | High | styling | – |
 | Springs, per-frame values | Complete | `Spring`, `Animated`, `EveryFrame` | `TimingTests` | | Medium | reactivity | – |
 | Keyframes | Composable | `Tween` or `Animated` steps | API | No keyframe list; no second use seen | Low | reactivity | defer |
 | Enter, exit, measured height | Complete | `Presence`, `MeasureContent` | `HeadlessDisclosureTests` | | Medium | headless | – |
-| Reduced motion | Complete | `Preferences.ReduceMotion` | `motion.reduced`, `PreferencesTests` | Built since the audit: the framework's transitions and glides obey it. Read on macOS only for now | High | platform | – |
+| Reduced motion | Complete | `Preferences.ReduceMotion` | `motion.reduced`, `PreferencesTests` | Built since the audit: the framework's transitions and glides obey it. Read on macOS, Windows and Linux | High | platform | – |
 
 ## Behaviour, accessibility and composition
 

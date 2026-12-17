@@ -121,6 +121,13 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' }}
         run: dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll shell clipboard
 
+      # What Windows itself does with the app: its menu bar takes the keyboard for Alt and F10, a changed setting is
+      # heard, and notifications with awkward texts are taken. On a small window that draws nothing.
+      - name: Menu bar, settings and notifications (Windows)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' }}
+        timeout-minutes: 5
+        run: dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll shell desktop
+
       - name: Tests that never finished
         if: failure()
         shell: bash

@@ -32,6 +32,8 @@ static unsafe partial class WinDesktopCheck
     private static partial int GetMenuString(IntPtr menu, uint item, char* text, int length, uint flags);
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
     private static partial int PostMessage(IntPtr window, uint message, nuint wParam, nint lParam);
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr SetActiveWindow(IntPtr window);
     [LibraryImport("kernel32.dll")]
     private static partial uint GetCurrentThreadId();
 
@@ -54,12 +56,7 @@ static unsafe partial class WinDesktopCheck
     static void MenuBar(Func<Func<bool>, bool> pumpUntil, Action<string, bool, string> check)
     {
         var shown = SDL_CreateWindow("Iodine menu bar check"u8, 400, 200, 0);
-        IntPtr hwnd;
-        fixed (byte* key = SDL_PROP_WINDOW_WIN32_HWND_POINTER)
-        {
-            hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(shown), key, 0);
-        }
-
+        var hwnd = Handle(shown);
         using var app = new TestWindow(static () => Div().SizeFull());
         WinMenus.Set(app.Window, hwnd, null, new NativeMenuBar(
             new NativeMenu("Find & Replace", NativeMenuItem.Run("Cut & Paste", static () => { })),
@@ -71,6 +68,7 @@ static unsafe partial class WinDesktopCheck
 
         foreach (var (key, held) in new[] { (Key.AltLeft, Modifiers.Alt), (Key.F10, Modifiers.None) })
         {
+            SetActiveWindow(hwnd);
             app.Window.Dispatch(new KeyDownEvent(key, held));
             uint thread = GetCurrentThreadId();
             bool entered = false, lit = false;
@@ -98,8 +96,44 @@ static unsafe partial class WinDesktopCheck
             check($"{key} alone gives the menu bar the keyboard, its first menu lit, and Escape gives it back", took && entered && lit && !InMenu(thread), $"taken {took}, entered {entered}, lit {lit}");
         }
 
+        var other = SDL_CreateWindow("Iodine menu bar check, another window"u8, 200, 100, 0);
+        SetActiveWindow(Handle(other));
+        app.Window.Dispatch(new KeyDownEvent(Key.AltLeft, Modifiers.Alt));
+        app.Window.Dispatch(new KeyUpEvent(Key.AltLeft, Modifiers.None));
+        bool strayed = false;
+        uint ours = GetCurrentThreadId();
+        using var looked = new ManualResetEventSlim();
+        var look = new Thread(() =>
+        {
+            for (int i = 0; i < 50; i++)
+            {
+                if (InMenu(ours))
+                {
+                    strayed = true;
+                    PostMessage(hwnd, CancelMode, 0, 0);
+                }
+
+                Thread.Sleep(10);
+            }
+
+            looked.Set();
+        });
+        look.Start();
+        pumpUntil(() => looked.IsSet);
+        look.Join();
+        check("Alt let go as Alt+Tab leaves the window doesn't open its menu bar", !strayed, "");
+
         WinMenus.Set(app.Window, hwnd, null, null);
+        SDL_DestroyWindow(other);
         SDL_DestroyWindow(shown);
+    }
+
+    static IntPtr Handle(SDL_Window* window)
+    {
+        fixed (byte* key = SDL_PROP_WINDOW_WIN32_HWND_POINTER)
+        {
+            return SDL_GetPointerProperty(SDL_GetWindowProperties(window), key, 0);
+        }
     }
 
     static bool InMenu(uint thread)

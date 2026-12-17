@@ -114,11 +114,7 @@ public sealed partial class SignalWindow
             case KeyUpEvent k:
                 {
                     bool alone = k.Key == _barKey && k.Key != Key.Unknown;
-                    if (alone)
-                    {
-                        _barKey = Key.Unknown;
-                    }
-
+                    _barKey = Key.Unknown;
                     if (OnKeyUp(k))
                     {
                         return true;

@@ -406,7 +406,8 @@ internal static unsafe class MacMenus
 /// label and shortcut text are read then) and <c>WM_COMMAND</c> when an item is chosen. Shortcuts are shown after a
 /// tab; the keys themselves go through SDL to the keymap as before, so nothing fires twice. SDL also keeps Alt and F10
 /// from Windows, so the window says when one was pressed alone, and <c>WM_SYSCOMMAND</c> then gives the bar the keyboard,
-/// going straight to Windows since SDL would drop it.
+/// going straight to Windows since SDL would drop it. It does so only in the active window: as Alt+Tab leaves one, SDL
+/// says Alt came up before it says the keyboard went.
 /// </summary>
 internal static unsafe partial class WinMenus
 {
@@ -433,6 +434,7 @@ internal static unsafe partial class WinMenus
     [LibraryImport("user32.dll", EntryPoint = "CallWindowProcW")] private static partial nint CallWindowProc(IntPtr previous, IntPtr hwnd, uint msg, nuint wParam, nint lParam);
 
     [LibraryImport("user32.dll", EntryPoint = "DefWindowProcW")] private static partial nint DefWindowProc(IntPtr hwnd, uint msg, nuint wParam, nint lParam);
+    [LibraryImport("user32.dll")] private static partial IntPtr GetActiveWindow();
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")] private static partial int PostMessage(IntPtr hwnd, uint msg, nuint wParam, nint lParam);
 
     sealed class Bar(SignalWindow window, PlatformWindow? platform, IntPtr hmenu)
@@ -585,7 +587,7 @@ internal static unsafe partial class WinMenus
                         CheckMenuItem((IntPtr)wParam, (uint)id, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
                     }
                     break;
-                case WM_SYSCOMMAND when (wParam & 0xFFF0) == SC_KEYMENU && lParam == 0 && bar.Menu != 0:
+                case WM_SYSCOMMAND when (wParam & 0xFFF0) == SC_KEYMENU && lParam == 0 && bar.Menu != 0 && GetActiveWindow() == hwnd:
                     return DefWindowProc(hwnd, msg, wParam, lParam);
                 case WM_COMMAND when (wParam >> 16) == 0 && lParam == 0:
                     int index = (int)(wParam & 0xFFFF) - FirstId;
