@@ -339,7 +339,7 @@ public sealed class Form : IFormValidationHost
     {
         _summary = node;
         NameSummary();
-        return node.Role(Role.Group).Focusable().TabStop(false).Hidden(() => !_submitted.Value || Errors.IsEmpty);
+        return node.Role(Role.Group).Focusable().TabStop(false).PartHidden(() => !_submitted.Value || Errors.IsEmpty);
     }
 
     /// <summary>Makes a node the title of the form's error summary, naming it.</summary>
@@ -1106,7 +1106,7 @@ public sealed class FormField
     {
         _error = node;
         Connect();
-        return node.Hidden(() => Error is null).Child(UI.Text(() => Error ?? ""));
+        return node.PartHidden(() => Error is null).Child(UI.Text(() => Error ?? ""));
     }
 
     internal void Touch() => _touched.Value = true;

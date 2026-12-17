@@ -101,7 +101,7 @@ public sealed class Tree<T, TKey>
         .KeepsFocus()
         .AccessibilityHidden()
         .State(NodeStates.Open, () => Items.IsExpanded(key))
-        .Hidden(() => Items.IndexOf(key) is var i && (i < 0 || !Items.HasChildrenAt(i)));
+        .PartHidden(() => Items.IndexOf(key) is var i && (i < 0 || !Items.HasChildrenAt(i)));
 
     /// <summary>Expands an item.</summary>
     /// <param name="key">The item's key.</param>

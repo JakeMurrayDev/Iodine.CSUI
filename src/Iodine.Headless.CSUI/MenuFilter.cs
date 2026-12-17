@@ -162,7 +162,7 @@ public abstract partial class MenuBase<TKey>
         }
 
         return node.Role(Role.Button).OnClick(ClearPressed).Focusable(false).KeepsFocus().AccessibilityHidden()
-            .Hidden(() => f.Query.Value.Length == 0);
+            .PartHidden(() => f.Query.Value.Length == 0);
     }
 
     /// <summary>
@@ -180,7 +180,7 @@ public abstract partial class MenuBase<TKey>
         }
 
         var shown = Nav.Collection;
-        return node.Role(Role.Status).Live().Hidden(() => shown.Count > 0);
+        return node.Role(Role.Status).Live().PartHidden(() => shown.Count > 0);
     }
 
     private protected override bool Filtered => _filter is not null;

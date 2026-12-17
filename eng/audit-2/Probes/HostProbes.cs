@@ -17,7 +17,7 @@ public static class HostProbes
         Runner.Add("host.embedded.input", Outcome.Holds, "Another loop can feed a window pointer, keys, text and a composition, and read its pixels", Input);
         Runner.Add("host.embedded.wake", Outcome.Holds, "A post from another thread tells the loop to run, through the dispatcher's hook", Wake);
         Runner.Add("host.embedded.resize", Outcome.Fails, "An offscreen window can change size and keep its nodes", Resize);
-        Runner.Add("host.embedded.feedback", Outcome.Fails, "The loop learns the cursor to show, where the caret is, and that a frame is wanted", Feedback);
+        Runner.Add("host.embedded.feedback", Outcome.Holds, "The loop learns the cursor to show, where the caret is, and that a frame is wanted", Feedback);
         Runner.Add("host.embedded.idle", Outcome.Holds, "An idle window says so, so the loop can skip it", Idle);
         Runner.Add("host.threads", Outcome.Holds, "Two threads can each run a window of their own at once", Threads);
     }
@@ -88,9 +88,26 @@ public static class HostProbes
 
     static Finding Feedback()
     {
-        string[] about = [.. typeof(SignalWindow).GetMembers().Concat(typeof(HeadlessHost).GetMembers()).Select(static m => m.Name)
-            .Where(static n => n.Contains("Cursor", StringComparison.Ordinal) || n.Contains("TextInput", StringComparison.Ordinal) || n.Contains("Caret", StringComparison.Ordinal) || n.Contains("RequestFrame", StringComparison.Ordinal)).Distinct()];
-        return new(about.Any(static n => n.Contains("Cursor", StringComparison.Ordinal)), $"public members about it: {(about.Length == 0 ? "none" : string.Join(", ", about))}. IsDirty can be polled for the frame; the cursor and the composition area reach only an IWindowHost, which is internal");
+        Node button = default, field = default;
+        return Kit.Gpu(() => Div().SizeFull().FlexCol().Children(
+            button = Div().W(100).H(40).Focusable().Cursor(CursorStyle.Pointer),
+            field = TextField().W(100)), (w, host) =>
+        {
+            w.Draw();
+            int cursors = 0, areas = 0;
+            host.CursorChanged += _ => cursors++;
+            host.TextInputChanged += _ => areas++;
+            w.Dispatch(new MouseMoveEvent(new Point(20, 20)));
+            var shown = host.Cursor;
+            field.Focus();
+            bool wanted = w.IsDirty;
+            w.Draw();
+            var typing = host.TextInput;
+            button.Focus();
+            w.Draw();
+            return new Finding(shown == CursorStyle.Pointer && cursors > 0 && wanted && typing is { Line.Width: > 0 } && areas > 1 && host.TextInput is null,
+                $"over a button the cursor is {shown}, told {cursors}×; with a field focused a frame is wanted={wanted} and the line is {typing?.Line}; with the button focused the area is {(host.TextInput is null ? "none" : "still there")}, told {areas}×");
+        });
     }
 
     static Finding Idle() => Kit.Gpu(() => Div().SizeFull().Bg(Rgba.White), (w, _) =>

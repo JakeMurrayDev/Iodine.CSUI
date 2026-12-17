@@ -83,7 +83,7 @@ public sealed partial class Popup
                 Effect(() => parent.NestedOpened(this, Open ? 1 + _nested.Value : 0));
             }
             host.Overlay(Layer, snapToWindow: false);
-            host.Hidden(() => !_presence.Mounted);
+            host.PartHidden(() => !_presence.Mounted);
             host.PointerPassThrough(() => !Open);
             var content = build;
             build = () => Provide(ParentDialog, this, content);
@@ -175,7 +175,7 @@ public sealed partial class Popup
         bool rtl = ReadingDirection.Value == TextDirection.RightToLeft;
         _positioner = node;
         node.Fixed().Overlay(o.Layer);
-        node.Hidden(() => !_presence.Mounted);
+        node.PartHidden(() => !_presence.Mounted);
         node.PointerPassThrough(() => !Open || !Hoverable);
         node.OnHover(on => _overPopup = on);
         node.State(NodeStates.Open | NodeStates.Instant, PartStates);
@@ -223,7 +223,7 @@ public sealed partial class Popup
         }
 
         var arrow = _arrow.IsAlive ? _arrow.BoundsIn(_arrow) : default;
-        var q = new AnchorRequest(anchor.Box, new Size(size.Width, size.Height), new Bounds(0, 0, anchor.Window.Width, anchor.Window.Height))
+        var q = new AnchorRequest(anchor.Box, new Size(size.Width, size.Height), o.BoundaryIn(anchor.Window))
         {
             AnchorClip = anchor.Clip,
             Side = o.Side ?? DefaultSide,
@@ -373,11 +373,11 @@ public sealed partial class Popup
         node.Fixed().Left(0).Top(0).Right(0).Bottom(0);
         if (!Anchored)
         {
-            node.Hidden(() => !_presence.Mounted || _parent is not null && !always);
+            node.PartHidden(() => !_presence.Mounted || _parent is not null && !always);
         }
         else
         {
-            node.Overlay(999).Hidden(() => !_presence.Mounted);
+            node.Overlay(999).PartHidden(() => !_presence.Mounted);
         }
 
         if (passThrough is not null)

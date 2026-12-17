@@ -134,6 +134,46 @@ public sealed class HeadlessCollectionTests
         w.QueryAll(Role.RowHeader).Should().HaveCount(4);
     });
 
+    [Fact]
+    public void A_sortable_header_says_its_order_after_what_the_app_says_of_it() => TestWindow.Run(() =>
+    {
+        var table = new Table<int>(new ListCollection<Fruit, int>(() => Fruits, static f => f.Id, static f => f.Name));
+        var note = Signal("Weighed on Monday.");
+        Node told = default;
+        using var w = new TestWindow(() => Div().Children(
+            told = Text("As sold"),
+            table.Root(Div().FlexCol().Label("Fruit table").Children(
+                table.Header(Div().FlexRow().Children(
+                    table.Column(Div().W(60).Child(Text("Before")).Description("From the market"), "before", sortable: true),
+                    table.Column(Div().W(60).Child(Text("After")), "after", sortable: true).Description(() => note.Value),
+                    table.Column(Div().W(60).Child(Text("Told")), "told", sortable: true).DescribedBy(told),
+                    table.Column(Div().W(60).Child(Text("Bare")), "bare", sortable: true)))))));
+        string? Said(string name) => w.Get(Role.ColumnHeader, name).Description;
+
+        Said("Before").Should().Be("From the market");
+        Said("After").Should().Be("Weighed on Monday.");
+        Said("Told").Should().Be("As sold");
+        Said("Bare").Should().BeNull();
+
+        w.Click(w.Get(Role.ColumnHeader, "Before"));
+        Said("Before").Should().Be("From the market, sorted ascending");
+        w.Click(w.Get(Role.ColumnHeader, "After"));
+        Said("Before").Should().Be("From the market");
+        Said("After").Should().Be("Weighed on Monday. sorted ascending");
+        note.Value = "Weighed today";
+        w.Draw();
+        Said("After").Should().Be("Weighed today, sorted ascending");
+        note.Value = "";
+        w.Draw();
+        Said("After").Should().Be("sorted ascending");
+        w.Click(w.Get(Role.ColumnHeader, "Told")).Click(w.Get(Role.ColumnHeader, "Told"));
+        Said("Told").Should().Be("As sold, sorted descending");
+        string once = Said("Told")!;
+        w.Click(w.Get(Role.ColumnHeader, "Bare"));
+        w.Click(w.Get(Role.ColumnHeader, "Told"));
+        Said("Told").Should().Be("As sold, sorted ascending").And.NotBe(once);
+    });
+
     sealed record Produce(int Id, string Name, string Color);
 
     static readonly Produce[] Basket =

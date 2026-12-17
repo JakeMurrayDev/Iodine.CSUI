@@ -44,19 +44,33 @@ public readonly record struct FormatRun(int Start, int Length, TextFormat Format
 /// <summary>Characters in one format, by the format's number in its editor's table.</summary>
 internal record struct FormatSpan(int Length, int Format);
 
-/// <summary>A change to formats: flags to set and clear, and the size, colour and family to put in place.</summary>
+/// <summary>
+/// A change to formats: flags to set and clear, and the size, colour and family to put in place; or an app's own
+/// function from a format to the one that replaces it.
+/// </summary>
 internal readonly record struct FormatChange(
     FormatFlags Set = FormatFlags.None, FormatFlags Clear = FormatFlags.None,
-    bool SetsSize = false, float Size = 0, bool SetsColor = false, Rgba? Color = null, bool SetsFamily = false, FontFamily? Family = null)
+    bool SetsSize = false, float Size = 0, bool SetsColor = false, Rgba? Color = null, bool SetsFamily = false, FontFamily? Family = null,
+    Func<TextFormat, TextFormat>? By = null)
 {
-    public TextFormat Apply(in TextFormat f) => new(
-        (f.Flags & ~Clear) | Set,
-        SetsSize ? Size : f.Size,
-        SetsColor ? Color : f.Color,
-        SetsFamily ? Family : f.Family);
+    public TextFormat Apply(in TextFormat f)
+    {
+        if (By is { } by)
+        {
+            var now = by(f);
+            return now with { Size = Math.Max(0, now.Size) };
+        }
 
-    /// <summary>Whether it can change how the text shapes (and so how wide it is), not only how it is painted.</summary>
-    public bool Reshapes => ((Set | Clear) & (FormatFlags.Bold | FormatFlags.Italic)) != 0 || SetsSize || SetsFamily;
+        return new(
+            (f.Flags & ~Clear) | Set,
+            SetsSize ? Size : f.Size,
+            SetsColor ? Color : f.Color,
+            SetsFamily ? Family : f.Family);
+    }
+
+    /// <summary>Whether text shapes differently (and so may be wider) in one format than in another, not only paints so.</summary>
+    public static bool Reshapes(in TextFormat was, in TextFormat now) =>
+        ((was.Flags ^ now.Flags) & (FormatFlags.Bold | FormatFlags.Italic)) != 0 || was.Size != now.Size || was.Family != now.Family;
 }
 
 /// <summary>
@@ -247,9 +261,9 @@ internal sealed class RichText : MixedText
     /// <summary>
     /// Apply <paramref name="change"/> to [<paramref name="start"/>, <paramref name="end"/>), leaving the
     /// formats before in <see cref="Before"/> and after in <see cref="After"/> (for the undo history).
-    /// Returns how many spans each holds, or 0 for each if nothing changed.
+    /// Returns how many spans each holds, or 0 for each if nothing changed, and whether the text shapes differently.
     /// </summary>
-    public (int Before, int After) Apply(int start, int end, in FormatChange change)
+    public (int Before, int After, bool Reshapes) Apply(int start, int end, in FormatChange change)
     {
         int before = Spans(start, end, ref Before);
         if (After.Length < before)
@@ -257,13 +271,14 @@ internal sealed class RichText : MixedText
             After = new FormatSpan[Before.Length];
         }
 
-        bool changed = false;
+        bool changed = false, reshapes = false;
         int after = 0;
         for (int i = 0; i < before; i++)
         {
             var s = Before[i];
             int to = Number(change.Apply(_table[s.Format]));
             changed |= to != s.Format;
+            reshapes |= FormatChange.Reshapes(in _table[s.Format], in _table[to]);
             if (after > 0 && After[after - 1].Format == to)
             {
                 After[after - 1].Length += s.Length;
@@ -275,11 +290,11 @@ internal sealed class RichText : MixedText
         }
         if (!changed)
         {
-            return (0, 0);
+            return default;
         }
 
         Replace(start, end, After.AsSpan(0, after));
-        return (before, after);
+        return (before, after, reshapes);
     }
 
     /// <inheritdoc />
@@ -419,6 +434,22 @@ public readonly record struct TextFormatting(Node Editor)
     /// <summary>Sets the font family.</summary>
     /// <param name="family">The family; <see langword="null"/> for the editor's own.</param>
     public void SetFamily(FontFamily? family) => Editor.Store.ApplyFormat(Editor, new FormatChange(SetsFamily: true, Family: family));
+
+    /// <summary>Changes several things about the format at once, as one undo step.</summary>
+    /// <param name="change">
+    /// Computes the new format of a stretch of text from its format now. It is called once for each stretch of the
+    /// selection in one format, and must not change the editor.
+    /// </param>
+    /// <remarks>
+    /// <code>
+    /// editor.Formatting.Change(static f => f with { Size = 24, Flags = f.Flags | FormatFlags.Bold });
+    /// </code>
+    /// </remarks>
+    public void Change(Func<TextFormat, TextFormat> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        Editor.Store.ApplyFormat(Editor, new FormatChange(By: change));
+    }
 
     /// <summary>Puts the text back in the editor's own format.</summary>
     public void Clear() => Editor.Store.ApplyFormat(Editor, new FormatChange(

@@ -371,6 +371,8 @@ public sealed class TestWindow : IDisposable
     /// <para>A frame is drawn after each step if anything changed. Find nodes before the check, not in the step:
     /// <see cref="Get"/> and <see cref="Tree"/> make the accessibility tree, and <see cref="Key(string)"/> reads its
     /// text.</para>
+    /// <para>Garbage is collected before the steps are measured, so a step whose caches a collection empties is found
+    /// out.</para>
     /// <para>The step is compiled as your tests are, and a Debug build can allocate where a Release build doesn't. Steps
     /// over the budget are measured again, up to twice, since other threads can be counted in now and then.</para>
     /// </remarks>
@@ -381,16 +383,18 @@ public sealed class TestWindow : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(budget);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(steps);
         long bytes;
+        Allocation.Allocating allocating;
         _measuring = true;
         try
         {
-            bytes = Allocation.Steady(i => { step(i); Window.Draw(); }, steps, steps, budget * steps);
+            Action<int> act = i => { step(i); Window.Draw(); };
+            bytes = Allocation.Measure(act, Allocation.WarmUp(act, steps), steps, budget * steps, out allocating);
         }
         finally { _measuring = false; }
 
         Check();
         return bytes <= budget * steps ? this : throw new InvalidOperationException(FormattableString.Invariant(
-            $"Iodine: {steps} steps allocated {bytes:N0} bytes, {bytes / (double)steps:N0} each, where {budget:N0} were allowed."));
+            $"Iodine: {steps} steps allocated {bytes:N0} bytes, {bytes / (double)steps:N0} each, where {budget:N0} were allowed: {allocating.Steps} of them did, the first {allocating.First:N0} bytes."));
     }
 
     /// <summary>Moves time on in frames of 1/60 s: due timers run, animations step, and each frame is drawn, as on a display.</summary>

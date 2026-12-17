@@ -545,7 +545,7 @@ public sealed class NavigationMenu
         }
         if (item.KeepMounted)
         {
-            viewport.Child(Make().Hidden(() => !presence.Mounted));
+            viewport.Child(Make().PartHidden(() => !presence.Mounted));
         }
         else
         {

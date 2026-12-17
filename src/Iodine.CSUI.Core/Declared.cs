@@ -54,6 +54,8 @@ internal enum Declared : ulong
     BorderRightColor = 1UL << 43,
     BorderBottomColor = 1UL << 44,
     BorderLeftColor = 1UL << 45,
+    PartHidden = 1UL << 46,
+    PartDescription = 1UL << 47,
 
     Size = Width | Height,
     PaddingX = PaddingLeft | PaddingRight,

@@ -123,6 +123,52 @@ public class HeadlessPopupTests
         shifted.Side.Should().Be(Side.Bottom);
     }
 
+    /// <summary>A pane from (200, 100) to (500, 300) with a trigger at its bottom right corner, and a popover kept inside it.</summary>
+    static TestWindow PaneWindow(Popover pop, Signal<float> width, out Func<Bounds> placed, bool bounded = true)
+    {
+        Node pane = default, box = default;
+        var w = new TestWindow(() =>
+        {
+            pane = Div().Absolute().Left(200).Top(100).W(() => width.Value).H(200);
+            return Div().SizeFull().Children(
+                pane,
+                Div().Absolute().Left(400).Top(260).Child(pop.Trigger(Div().W(80).H(30).Label("Share").Focusable())),
+                pop.Portal(() => box = pop.Positioner(Div(), new() { CollisionBoundary = bounded ? pane : default })
+                    .Child(pop.Popup(Div().W(120).H(60)))));
+        });
+        placed = () => box.WindowBounds().Box;
+        return w;
+    }
+
+    [Fact]
+    public void A_popup_keeps_within_the_node_it_is_told_to() => TestWindow.Run(() =>
+    {
+        var width = Signal(300f);
+        var free = new Popover();
+        using (var w = PaneWindow(free, width, out var at, bounded: false))
+        {
+            w.Click(w.Get(Role.Button, "Share")).Advance(Ms(50));
+            at().Should().Be(new Bounds(380, 290, 120, 60), "the window has room below, reaching past the pane");
+        }
+
+        var pop = new Popover();
+        using (var w = PaneWindow(pop, width, out var at))
+        {
+            w.Click(w.Get(Role.Button, "Share")).Advance(Ms(50));
+            at().Should().Be(new Bounds(375, 200, 120, 60), "it flips above and shifts to keep 5 px inside the pane's right edge");
+            pop.Placement.Side.Should().Be(Side.Top);
+            pop.Placement.Available.Height.Should().Be(155, "its room runs from the pane's top edge to the trigger");
+
+            width.Value = 290;
+            w.Draw();
+            at().X.Should().Be(365, "it follows the pane as it is laid out again");
+
+            width.Value = 0;
+            w.Draw();
+            at().Should().Be(new Bounds(380, 290, 120, 60), "a pane with nothing to show leaves the whole window");
+        }
+    });
+
     [Fact]
     public void The_arrow_points_at_the_anchor_centre_and_says_when_it_cannot()
     {

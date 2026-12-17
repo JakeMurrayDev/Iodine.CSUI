@@ -1,6 +1,7 @@
 #nullable enable
 *REMOVED*Iodine.CSUI.BoxShadow.BoxShadow(Iodine.CSUI.Rgba Color, Iodine.CSUI.Point Offset, float Blur, float Spread) -> void
 *REMOVED*Iodine.CSUI.BoxShadow.Deconstruct(out Iodine.CSUI.Rgba Color, out Iodine.CSUI.Point Offset, out float Blur, out float Spread) -> void
+*REMOVED*Iodine.CSUI.Style.Hidden -> bool
 *REMOVED*Iodine.CSUI.TextStyle.Deconstruct(out Iodine.CSUI.Rgba Color, out float FontSize, out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out float LineHeight, out Iodine.CSUI.TextAlign Align, out Iodine.CSUI.TextWrap Wrap, out int MaxLines, out Iodine.CSUI.TextOverflow Overflow) -> void
 *REMOVED*Iodine.CSUI.TextStyle.Deconstruct(out Iodine.CSUI.Rgba Color, out float FontSize, out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out float LineHeight, out Iodine.CSUI.TextAlign Align, out Iodine.CSUI.TextWrap Wrap, out int MaxLines, out Iodine.CSUI.TextOverflow Overflow, out float LetterSpacing, out bool Underline, out bool Strikethrough) -> void
 *REMOVED*Iodine.CSUI.TextStyle.TextStyle(Iodine.CSUI.Rgba Color, float FontSize, Iodine.CSUI.FontFamily Family = default(Iodine.CSUI.FontFamily), Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, float LineHeight = 1.3, Iodine.CSUI.TextAlign Align = Iodine.CSUI.TextAlign.Start, Iodine.CSUI.TextWrap Wrap = Iodine.CSUI.TextWrap.Wrap, int MaxLines = 0, Iodine.CSUI.TextOverflow Overflow = Iodine.CSUI.TextOverflow.Clip) -> void
@@ -31,6 +32,10 @@ Iodine.CSUI.FontFeatures.ProportionalFigures = 2 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.SlashedZero = 16 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.SmallCapitals = 32 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.TabularFigures = 1 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.HeadlessHost.Cursor.get -> Iodine.CSUI.CursorStyle
+Iodine.CSUI.HeadlessHost.CursorChanged -> System.Action<Iodine.CSUI.CursorStyle>?
+Iodine.CSUI.HeadlessHost.TextInput.get -> Iodine.CSUI.TextInputArea?
+Iodine.CSUI.HeadlessHost.TextInputChanged -> System.Action<Iodine.CSUI.TextInputArea?>?
 Iodine.CSUI.LongPressEvent
 Iodine.CSUI.LongPressEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.PointerKind Pointer) -> void
 Iodine.CSUI.LongPressEvent.Equals(Iodine.CSUI.LongPressEvent other) -> bool
@@ -91,6 +96,8 @@ Iodine.CSUI.Style.BorderTopColor.get -> Iodine.CSUI.Rgba?
 Iodine.CSUI.Style.BorderTopColor.set -> void
 Iodine.CSUI.Style.FontFeatures.get -> Iodine.CSUI.FontFeatures?
 Iodine.CSUI.Style.FontFeatures.set -> void
+Iodine.CSUI.Style.Hidden.get -> bool
+Iodine.CSUI.Style.Hidden.set -> void
 Iodine.CSUI.Style.LetterSpacing.get -> float?
 Iodine.CSUI.Style.LetterSpacing.set -> void
 Iodine.CSUI.Style.Shadows -> Iodine.CSUI.BoxShadows
@@ -110,6 +117,17 @@ Iodine.CSUI.SystemPreferences.ReduceTransparency.init -> void
 Iodine.CSUI.SystemPreferences.SystemPreferences() -> void
 Iodine.CSUI.SystemPreferences.TextScale.get -> float
 Iodine.CSUI.SystemPreferences.TextScale.init -> void
+Iodine.CSUI.TextInputArea
+Iodine.CSUI.TextInputArea.CaretX.get -> float
+Iodine.CSUI.TextInputArea.CaretX.init -> void
+Iodine.CSUI.TextInputArea.Deconstruct(out Iodine.CSUI.Bounds Line, out float CaretX, out Iodine.CSUI.TextInputKind Kind) -> void
+Iodine.CSUI.TextInputArea.Equals(Iodine.CSUI.TextInputArea other) -> bool
+Iodine.CSUI.TextInputArea.Kind.get -> Iodine.CSUI.TextInputKind
+Iodine.CSUI.TextInputArea.Kind.init -> void
+Iodine.CSUI.TextInputArea.Line.get -> Iodine.CSUI.Bounds
+Iodine.CSUI.TextInputArea.Line.init -> void
+Iodine.CSUI.TextInputArea.TextInputArea() -> void
+Iodine.CSUI.TextInputArea.TextInputArea(Iodine.CSUI.Bounds Line, float CaretX, Iodine.CSUI.TextInputKind Kind) -> void
 Iodine.CSUI.TextStyle.Deconstruct(out Iodine.CSUI.Rgba Color, out float FontSize, out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out float LineHeight, out Iodine.CSUI.TextAlign Align, out Iodine.CSUI.TextWrap Wrap, out int MaxLines, out Iodine.CSUI.TextOverflow Overflow, out float LetterSpacing, out bool Underline, out bool Strikethrough) -> void
 Iodine.CSUI.TextStyle.Deconstruct(out Iodine.CSUI.Rgba Color, out float FontSize, out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic, out float LineHeight, out Iodine.CSUI.TextAlign Align, out Iodine.CSUI.TextWrap Wrap, out int MaxLines, out Iodine.CSUI.TextOverflow Overflow, out float LetterSpacing, out bool Underline, out bool Strikethrough, out Iodine.CSUI.FontFeatures Features) -> void
 Iodine.CSUI.TextStyle.Features.get -> Iodine.CSUI.FontFeatures
@@ -133,6 +151,7 @@ override Iodine.CSUI.PanEvent.GetHashCode() -> int
 override Iodine.CSUI.SystemPreferences.Equals(object? obj) -> bool
 override Iodine.CSUI.SystemPreferences.GetHashCode() -> int
 override Iodine.CSUI.SystemPreferences.ToString() -> string!
+override Iodine.CSUI.TextInputArea.GetHashCode() -> int
 static Iodine.CSUI.BoxShadows.operator !=(Iodine.CSUI.BoxShadows left, Iodine.CSUI.BoxShadows right) -> bool
 static Iodine.CSUI.BoxShadows.operator ==(Iodine.CSUI.BoxShadows left, Iodine.CSUI.BoxShadows right) -> bool
 static Iodine.CSUI.LongPressEvent.operator !=(Iodine.CSUI.LongPressEvent left, Iodine.CSUI.LongPressEvent right) -> bool
@@ -168,9 +187,13 @@ static Iodine.CSUI.StyledExtensions.Underline<T>(this T e, bool underline = true
 static Iodine.CSUI.SystemPreferences.None.get -> Iodine.CSUI.SystemPreferences!
 static Iodine.CSUI.SystemPreferences.operator !=(Iodine.CSUI.SystemPreferences? left, Iodine.CSUI.SystemPreferences? right) -> bool
 static Iodine.CSUI.SystemPreferences.operator ==(Iodine.CSUI.SystemPreferences? left, Iodine.CSUI.SystemPreferences? right) -> bool
+static Iodine.CSUI.TextInputArea.operator !=(Iodine.CSUI.TextInputArea left, Iodine.CSUI.TextInputArea right) -> bool
+static Iodine.CSUI.TextInputArea.operator ==(Iodine.CSUI.TextInputArea left, Iodine.CSUI.TextInputArea right) -> bool
 ~override Iodine.CSUI.BoxShadows.Equals(object obj) -> bool
 ~override Iodine.CSUI.BoxShadows.ToString() -> string
 ~override Iodine.CSUI.LongPressEvent.Equals(object obj) -> bool
 ~override Iodine.CSUI.LongPressEvent.ToString() -> string
 ~override Iodine.CSUI.PanEvent.Equals(object obj) -> bool
 ~override Iodine.CSUI.PanEvent.ToString() -> string
+~override Iodine.CSUI.TextInputArea.Equals(object obj) -> bool
+~override Iodine.CSUI.TextInputArea.ToString() -> string

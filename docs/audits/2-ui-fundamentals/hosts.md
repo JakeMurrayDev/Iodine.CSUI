@@ -49,7 +49,7 @@ Native libraries, as the packages we use ship them and as upstream does:
 | **macOS** | Works | Run; CI tests, window lifecycle and GPU | – | VoiceOver never tried by hand |
 | **Windows** | Builds; CPU tests and AOT publish pass | CI. GPU tests are off: wgpu crashes on the runner's software adapter | Nobody has opened a window | Menus, UI Automation, DPI changes and drag out are all untried (limits) |
 | **Linux** | Builds; tests pass on a software GPU | CI | Nobody has opened a window; the AccessKit library isn't committed | Wayland, portals and fonts untried (limits) |
-| **Offscreen** | Draws, takes every input, sleeps when idle | Run, `host.embedded.*` | Can't resize or report the cursor and caret | Low |
+| **Offscreen** | Draws, takes every input, sleeps when idle | Run, `host.embedded.*` | Can't resize. It reports the cursor and caret [since](#an-engines-loop-as-it-works-today) | Low |
 | **Godot** | Possible on desktop through pixels | Run, by simulation: our device, its loop. Godot itself not run | Textures cross through the CPU: 2.7 ms and 8.3 MB a 1080p frame, 6.6 ms and 33 MB at 4K | Sharing a device means exposing wgpu, which the API cut removed on purpose |
 | **Android** | No | Source | A wgpu build; a font source | [A configuration change recreates the activity](https://developer.android.com/guide/topics/resources/runtime-changes); [the renderer must let go of the surface before `surfaceDestroyed` returns](https://developer.android.com/reference/android/view/SurfaceHolder.Callback); [edge to edge can't be refused when targeting Android 16](https://developer.android.com/about/versions/16/behavior-changes-16) |
 | **iOS** | No | Source | The same two, and AccessKit's adapter | No public member for safe areas, text size, suspension or memory warnings. AOT itself is less of a worry: CSUI publishes with it on desktop, and [.NET lists iOS Arm64 as supported](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/) |
@@ -71,14 +71,17 @@ Dispatcher.Current.RunDue();
 if (window.IsDirty && window.Draw()) { Upload(host.ReadPixels()); }
 ```
 
-What the loop can't learn: the cursor to show, where the caret is for an input method, and a new size. All three are in the internal `IWindowHost`, or nearly.
+What the loop couldn't learn: the cursor to show, where the caret is for an input method, and a new size. **Built since:** the first two, on the host:
 
-**Proposed, not compiled.** The smallest thing that would serve Godot, tests and servers alike:
+```csharp
+host.CursorChanged += ShowPointer;             // a CursorStyle
+host.TextInputChanged += PlaceInputMethod;     // the line and caret; null when no field has focus
+```
+
+**Proposed, not compiled.** What is left:
 
 ```csharp
 host.Resize(new Size(width, height), scale);     // keeps the window's nodes
-window.CursorChanged += …;
-window.TextInputArea += …;                       // null when no field has focus
 host.ReadPixels(intoMine);                       // no 8 MB a frame
 ```
 

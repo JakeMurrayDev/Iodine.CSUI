@@ -67,7 +67,17 @@ public record struct PositionerOptions()
     /// <value>The function, or <see langword="null"/> for none. It wins over <see cref="AlignOffset"/>.</value>
     public OffsetFunction? AlignOffsetBy { get; init; }
 
-    /// <summary>Gets or initializes how far from the window's edges the popup keeps.</summary>
+    /// <summary>Gets or initializes the node the popup keeps within, such as one pane of a split view.</summary>
+    /// <value>The node, or <see langword="default"/>, the default, for the whole window.</value>
+    /// <remarks>
+    /// The popup flips, shifts and measures its room against the part of the node that shows in the window, and moves
+    /// with it as it is laid out again. It is still drawn above everything, so one bigger than the node reaches past it.
+    /// </remarks>
+    public Node CollisionBoundary { get; init; }
+
+    /// <summary>
+    /// Gets or initializes how far the popup keeps from the edges of the window, or of <see cref="CollisionBoundary"/>.
+    /// </summary>
     /// <value>The padding on each side; 5 logical pixels by default.</value>
     public Edges CollisionPadding { get; init; } = Edges.All(5);
 
@@ -100,6 +110,26 @@ public record struct PositionerOptions()
     /// <summary>Gets or initializes the popup's draw order among overlays.</summary>
     /// <value>The layer: higher above lower, then in tree order; 1000 by default.</value>
     public int Layer { get; init; } = 1000;
+
+    /// <summary>Returns the box the popup keeps within, in window coordinates, for <see cref="AnchorRequest.Boundary"/>.</summary>
+    /// <param name="window">The size of the window.</param>
+    /// <returns>
+    /// What shows of <see cref="CollisionBoundary"/>; the whole window if there is none, or if it was removed, has no
+    /// size or is scrolled out of sight.
+    /// </returns>
+    /// <remarks>Reading it inside a computation subscribes the computation to where the node is.</remarks>
+    public readonly Bounds BoundaryIn(Size window)
+    {
+        var whole = new Bounds(0, 0, window.Width, window.Height);
+        if (!CollisionBoundary.IsAlive)
+        {
+            return whole;
+        }
+
+        var at = CollisionBoundary.WindowBounds();
+        var shown = at.Box.Intersect(at.Clip).Intersect(whole);
+        return shown.IsEmpty ? whole : shown;
+    }
 }
 
 /// <summary>Specifies how a dialog or popover holds its window while it is open.</summary>

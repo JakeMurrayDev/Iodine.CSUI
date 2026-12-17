@@ -412,7 +412,7 @@ public abstract class ComboboxBase<TKey>
     {
         EnsureStarted();
         _clear = node;
-        node.Role(Role.Button).Focusable(false).KeepsFocus().Hidden(() => !HasSomethingToClear())
+        node.Role(Role.Button).Focusable(false).KeepsFocus().PartHidden(() => !HasSomethingToClear())
             .OnClick(ClearPressed);
         if (Disabled is not null)
         {
@@ -523,7 +523,7 @@ public abstract class ComboboxBase<TKey>
     {
         EnsureStarted();
         _list.Row(node, key);
-        node.Hidden(() => !_filtered.Matches(key));
+        node.PartHidden(() => !_filtered.Matches(key));
         _itemsVersion.Set(_itemsVersion.Peek() + 1);
         return node;
     }
@@ -565,7 +565,7 @@ public abstract class ComboboxBase<TKey>
     /// <remarks>The group hides while none of its options match.</remarks>
     public Node Group(Node node, Node label = default)
     {
-        node.Role(Role.Group).Hidden(() => !AnyShownIn(node));
+        node.Role(Role.Group).PartHidden(() => !AnyShownIn(node));
         if (label.IsAlive)
         {
             node.LabelledBy(label);
@@ -590,7 +590,7 @@ public abstract class ComboboxBase<TKey>
     /// </summary>
     /// <param name="node">The node, hidden while some option matches.</param>
     /// <returns>The node.</returns>
-    public Node Empty(Node node) => node.Role(Role.Status).Live().Hidden(() => _filtered.Count > 0);
+    public Node Empty(Node node) => node.Role(Role.Status).Live().PartHidden(() => _filtered.Count > 0);
 
     /// <summary>Makes a node a status a screen reader reads as its text changes.</summary>
     /// <param name="node">The status, its text bound to <see cref="Matches"/> ("3 results") or to a loading state.</param>

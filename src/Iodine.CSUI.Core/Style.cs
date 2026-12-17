@@ -353,8 +353,27 @@ internal enum BoxSides : byte
 /// </remarks>
 public record struct Style
 {
-    /// <summary>Represents a value indicating whether the box is hidden: it takes no room and draws nothing.</summary>
-    public bool Hidden;
+    const byte HiddenByApp = 1, HiddenByPart = 2;
+    byte _hidden;
+
+    /// <summary>Gets or sets a value indicating whether the box is hidden: it takes no room and draws nothing.</summary>
+    /// <value><see langword="true"/> if the box is hidden, by this or by the control the box is a part of; otherwise,
+    /// <see langword="false"/>. Setting it leaves the control's own hiding as it is.</value>
+    public bool Hidden
+    {
+        readonly get => _hidden != 0;
+        set => _hidden = (byte)(value ? _hidden | HiddenByApp : _hidden & ~HiddenByApp);
+    }
+
+    /// <summary>What <see cref="Hidden"/> was last set to, whatever the control the box is a part of says.</summary>
+    internal readonly bool OwnHidden => (_hidden & HiddenByApp) != 0;
+
+    /// <summary>Whether the control the box is a part of hides it, whatever <see cref="Hidden"/> was set to.</summary>
+    internal bool PartHidden
+    {
+        readonly get => (_hidden & HiddenByPart) != 0;
+        set => _hidden = (byte)(value ? _hidden | HiddenByPart : _hidden & ~HiddenByPart);
+    }
 
     /// <summary>Represents the direction of the box's main axis, when it is a flex container.</summary>
     public FlexDirection Direction;

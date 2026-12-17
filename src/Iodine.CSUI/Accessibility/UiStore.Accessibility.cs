@@ -14,7 +14,7 @@ internal sealed class AccessInfo
     /// <summary>The name a library gave the node, for when the app gives none.</summary>
     public string? DefaultLabel;
 
-    public string? Description;
+    public string? Description, PartDescription;
 
     /// <summary>The node's value in words. One that was written makes its string when it is first asked for.</summary>
     public string? Value

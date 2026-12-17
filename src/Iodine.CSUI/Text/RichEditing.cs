@@ -174,12 +174,14 @@ internal sealed partial class UiStore
         int lo = ed.SelectionStart, hi = ed.SelectionEnd;
         if (lo == hi)
         {
-            rich.Typing = rich.Number(change.Apply(rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), lo, lo))));
-            NoteFormats(ed.Line, lo, lo, change.Reshapes);
+            var was = rich.FormatOf(rich.InsertFormat(LineChars(ed.Line), lo, lo));
+            var now = change.Apply(was);
+            rich.Typing = rich.Number(now);
+            NoteFormats(ed.Line, lo, lo, FormatChange.Reshapes(in was, in now));
             InvalidatePaint(box);
             return;
         }
-        var (before, after) = rich.Apply(lo, hi, change);
+        var (before, after, reshapes) = rich.Apply(lo, hi, change);
         if (before == 0)
         {
             return;
@@ -187,7 +189,7 @@ internal sealed partial class UiStore
 
         ed.History ??= new UndoHistory();
         ed.History.RecordFormat(lo, hi - lo, rich.Before.AsSpan(0, before), rich.After.AsSpan(0, after), ed.Caret, ed.Anchor);
-        NoteFormats(ed.Line, lo, hi, change.Reshapes);
+        NoteFormats(ed.Line, lo, hi, reshapes);
         InvalidatePaint(box);
     }
 

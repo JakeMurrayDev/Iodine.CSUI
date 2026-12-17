@@ -19,6 +19,9 @@ namespace Iodine.CSUI.Testing;
 /// </remarks>
 internal static class Allocation
 {
+    /// <summary>How many of the measured steps allocated, and how many bytes the first of them did.</summary>
+    public readonly record struct Allocating(int Steps, long First);
+
     static readonly TimeSpan WarmUpTime = TimeSpan.FromMilliseconds(400);
 
     /// <summary>
@@ -43,21 +46,41 @@ internal static class Allocation
     /// <summary>
     /// What <paramref name="steps"/> steps from index <paramref name="from"/> allocate: measured again over the next
     /// steps, up to twice, while over <paramref name="budget"/>, and the least kept. The indices go on from window to
-    /// window, so a step that alternates keeps alternating.
+    /// window, so a step that alternates keeps alternating. Each window starts with a full collection and the finalizers
+    /// after it. So what a collection lets go, such as the shared array pool's arrays when memory is short, is made again
+    /// in every window and counted, and not only in a run where a collection happens to fall in all three.
     /// </summary>
-    public static long Measure(Action<int> step, int from, int steps, long budget = 0)
+    public static long Measure(Action<int> step, int from, int steps, long budget = 0) => Measure(step, from, steps, budget, out _);
+
+    /// <summary>As <see cref="Measure(Action{int}, int, int, long)"/>, saying how many of the steps allocated.</summary>
+    public static long Measure(Action<int> step, int from, int steps, long budget, out Allocating allocating)
     {
         long least = long.MaxValue;
+        allocating = default;
         for (int window = 0; window < 3 && least > budget; window++, from += steps)
         {
-            long a0 = GC.GetAllocatedBytesForCurrentThread();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            var found = default(Allocating);
+            long start = GC.GetAllocatedBytesForCurrentThread(), before = start;
             for (int i = from; i < from + steps; i++)
             {
                 step(i);
+                long now = GC.GetAllocatedBytesForCurrentThread();
+                if (now != before)
+                {
+                    found = found.Steps == 0 ? new Allocating(1, now - before) : found with { Steps = found.Steps + 1 };
+                    before = now;
+                }
             }
 
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - a0);
+            if (before - start < least)
+            {
+                least = before - start;
+                allocating = found;
+            }
         }
+
         return least;
     }
 

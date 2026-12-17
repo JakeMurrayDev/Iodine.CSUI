@@ -1282,7 +1282,7 @@ public abstract partial class MenuBase<TKey> : Menu
         _infos[key] = new ItemInfo { CloseOnClick = closeOnClick, Choose = choose };
     }
 
-    internal Node HidesWhenEmpty(Node group) => Filter is null ? group : group.Hidden(() => !AnyShownIn(group));
+    internal Node HidesWhenEmpty(Node group) => Filter is null ? group : group.PartHidden(() => !AnyShownIn(group));
 
     void MakeItem(Node node, TKey key)
     {
@@ -1290,7 +1290,7 @@ public abstract partial class MenuBase<TKey> : Menu
         list.Row(node, key);
         if (list.UsesVirtualFocus && _filtered is { } f)
         {
-            node.Hidden(() => !f.Matches(key));
+            node.PartHidden(() => !f.Matches(key));
         }
 
         _lastItem = node;
