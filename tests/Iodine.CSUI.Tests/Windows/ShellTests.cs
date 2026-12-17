@@ -73,6 +73,30 @@ public unsafe class ShellTests
     }
 
     [Fact]
+    public void A_system_drag_on_Windows_ends_for_the_app_to_go_on_with_once_the_pointer_is_back_over_its_window()
+    {
+        const int goOn = 0, drop = 0x00040100, cancel = 0x00040101;
+        const uint held = 1, released = 0;
+        bool home = false;
+        var source = new WinDrag.DropSource(() => home);
+        source.QueryContinueDrag(0, held).Should().Be(goOn);
+        source.QueryContinueDrag(0, released).Should().Be(drop, "a release outside drops on what is there");
+        source.CameBack.Should().BeFalse();
+
+        home = true;
+        source.QueryContinueDrag(0, held).Should().Be(cancel);
+        (source.CameBack, source.Held).Should().Be((true, true));
+
+        var let = new WinDrag.DropSource(() => true);
+        let.QueryContinueDrag(0, released).Should().Be(cancel, "a release back inside is the app's drop, not text from another app");
+        (let.CameBack, let.Held).Should().Be((true, false));
+
+        var escaped = new WinDrag.DropSource(() => true);
+        escaped.QueryContinueDrag(1, held).Should().Be(cancel);
+        escaped.CameBack.Should().BeFalse("Escape ends the drag wherever the pointer is");
+    }
+
+    [Fact]
     public void Arguments_are_checked_before_anything_opens()
     {
         FluentActions.Invoking(() => { _ = Dialogs.OpenFile([new FileFilter("Images", ".png")]); }).Should().ThrowExactly<ArgumentException>();

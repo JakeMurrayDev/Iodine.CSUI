@@ -208,7 +208,8 @@ internal static unsafe partial class MacDrag
 
 /// <summary>
 /// Windows: OLE's <c>DoDragDrop</c>, with a data object offering the files as <c>CF_HDROP</c> and text as
-/// <c>CF_UNICODETEXT</c>, and a drop source that drops on release and cancels on Escape. Both are COM objects
+/// <c>CF_UNICODETEXT</c>, and a drop source that drops on release, cancels on Escape and ends the OS's drag when the
+/// pointer is back over the window it left, for the app to go on with its own. Both are COM objects
 /// made by the source-generated <see cref="StrategyBasedComWrappers"/>, which needs no reflection. DoDragDrop runs
 /// its own message loop until the drop, and returns then.
 /// </summary>
@@ -223,10 +224,21 @@ internal static unsafe partial class WinDrag
 
     [LibraryImport("ole32.dll")] private static partial int OleInitialize(IntPtr reserved);
     [LibraryImport("ole32.dll")] private static partial int DoDragDrop(IntPtr dataObject, IntPtr dropSource, uint okEffects, uint* effect);
+    [LibraryImport("user32.dll")] private static partial int GetCursorPos(POINT* point);
+    [LibraryImport("user32.dll")] private static partial IntPtr WindowFromPoint(POINT point);
+    [LibraryImport("user32.dll")] private static partial int ScreenToClient(IntPtr hwnd, POINT* point);
+    [LibraryImport("user32.dll")] private static partial int GetClientRect(IntPtr hwnd, RECT* rect);
+    [LibraryImport("user32.dll")] private static partial IntPtr SetCapture(IntPtr hwnd);
     [LibraryImport("shell32.dll")] private static partial int SHCreateStdEnumFmtEtc(uint count, FORMATETC* formats, IntPtr* enumerator);
     [LibraryImport("kernel32.dll")] private static partial IntPtr GlobalAlloc(uint flags, nuint bytes);
     [LibraryImport("kernel32.dll")] private static partial void* GlobalLock(IntPtr memory);
     [LibraryImport("kernel32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(IntPtr memory);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct FORMATETC { public ushort Format; public IntPtr Device; public uint Aspect; public int Index; public uint Tymed; }
@@ -314,40 +326,78 @@ internal static unsafe partial class WinDrag
         public int EnumDAdvise(IntPtr* enumerator) => OLE_E_ADVISENOTSUPPORTED;
     }
 
+    /// <param name="home">Whether the pointer is over the window the drag left.</param>
     [GeneratedComClass]
-    internal sealed partial class DropSource : IDropSource
+    internal sealed partial class DropSource(Func<bool> home) : IDropSource
     {
-        public int QueryContinueDrag(int escapePressed, uint keyState) =>
-            escapePressed != 0 ? DRAGDROP_S_CANCEL : (keyState & MK_LBUTTON) == 0 ? DRAGDROP_S_DROP : S_OK;
+        /// <summary>The OS's drag ended because the pointer came back, not by a drop or Escape.</summary>
+        public bool CameBack { get; private set; }
+
+        /// <summary>The button was still down when it did.</summary>
+        public bool Held { get; private set; }
+
+        public int QueryContinueDrag(int escapePressed, uint keyState)
+        {
+            if (escapePressed != 0)
+            {
+                return DRAGDROP_S_CANCEL;
+            }
+
+            bool held = (keyState & MK_LBUTTON) != 0;
+            if (home())
+            {
+                (CameBack, Held) = (true, held);
+                return DRAGDROP_S_CANCEL;
+            }
+
+            return held ? S_OK : DRAGDROP_S_DROP;
+        }
 
         public int GiveFeedback(uint effect) => DRAGDROP_S_USEDEFAULTCURSORS;
     }
 
     static readonly StrategyBasedComWrappers s_wrappers = new();
 
-    /// <summary>Run the OS's drag until it drops or is cancelled. False if OLE can't be used on this thread.</summary>
-    public static bool Run(DragData data, out bool dropped)
+    /// <summary>
+    /// Run the OS's drag until it drops, is cancelled or comes back over <paramref name="hwnd"/>. False if the drag is the
+    /// app's still: it came back, or OLE can't be used on this thread. SDL then takes the pointer up from where it is: it
+    /// saw neither the button come up nor the capture go, so the capture is taken again for it.
+    /// </summary>
+    public static bool Run(IntPtr hwnd, DragData data)
     {
-        dropped = false;
         int hr = OleInitialize(0);
         if (hr != S_OK && hr != S_FALSE)
         {
             return false;
         }
 
-        IntPtr dataObject = Interface<IDataObject>(new DataObject(data)), dropSource = Interface<IDropSource>(new DropSource());
+        var source = new DropSource(() => IsOver(hwnd));
+        IntPtr dataObject = Interface<IDataObject>(new DataObject(data)), dropSource = Interface<IDropSource>(source);
         try
         {
             uint effect = 0;
-            hr = DoDragDrop(dataObject, dropSource, DROPEFFECT_COPY, &effect);
-            dropped = hr == DRAGDROP_S_DROP && effect != 0;
-            return true;
+            _ = DoDragDrop(dataObject, dropSource, DROPEFFECT_COPY, &effect);
+            if (source is { CameBack: true, Held: true })
+            {
+                SetCapture(hwnd);
+            }
+
+            return !source.CameBack;
         }
         finally
         {
             Marshal.Release(dataObject);
             Marshal.Release(dropSource);
         }
+    }
+
+    /// <summary>Whether the pointer is over a window's content, and no other window is in front of it there.</summary>
+    static bool IsOver(IntPtr hwnd)
+    {
+        POINT at;
+        RECT content;
+        return GetCursorPos(&at) != 0 && WindowFromPoint(at) == hwnd && ScreenToClient(hwnd, &at) != 0 && GetClientRect(hwnd, &content) != 0
+            && at.X >= 0 && at.Y >= 0 && at.X < content.Right && at.Y < content.Bottom;
     }
 
     static IntPtr Interface<T>(object o)

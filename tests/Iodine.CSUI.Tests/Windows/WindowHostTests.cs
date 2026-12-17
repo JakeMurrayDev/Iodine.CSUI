@@ -125,6 +125,46 @@ public class WindowHostTests
     }
 
     [Fact]
+    public void A_drag_the_OS_gives_back_as_the_pointer_returns_keeps_its_preview_and_drops_what_was_picked_up()
+    {
+        var host = new RecordingHost(Text) { TakesSystemDrags = false };
+        var picked = new Photo("a.png");
+        var dropped = new List<Photo>();
+        var texts = new List<string>();
+        Node photo = default, target = default;
+        var window = SignalWindow.Mount(host, () => Div().SizeFull().FlexCol().Gap(10).Children(
+            photo = Div().W(100).H(40).Draggable(() => picked, p => Div().W(80).H(30)).DragOut((Photo p) => DragData.Text(p.Path)),
+            target = Div().W(200).H(100).OnDrop<Photo>((p, _) => dropped.Add(p)).OnDrop<DroppedText>((t, _) => texts.Add(t.Text))));
+        window.Draw();
+        int mounted = UI.LiveCounts.Nodes;
+
+        window.Dispatch(new MouseDownEvent(Inside(photo), MouseButton.Left));
+        for (int trip = 1; trip <= 2; trip++)
+        {
+            window.Dispatch(new MouseMoveEvent(new Point(-5, 300)));
+            host.SystemDrags.Count.Should().Be(trip, "each time it leaves, the OS has it again");
+            window.Dispatch(new MouseMoveEvent(Inside(target, 20, 20)));
+            window.DragPayload.Should().BeSameAs(picked);
+            window.DropTarget.Should().Be(target);
+            UI.LiveCounts.Nodes.Should().Be(mounted + 1, "the preview follows the pointer again");
+            window.Draw().Should().BeTrue();
+        }
+
+        window.Dispatch(new MouseUpEvent(Inside(target, 20, 20), MouseButton.Left));
+        dropped.Should().Equal([picked]);
+        texts.Should().BeEmpty();
+
+        window.Dispatch(new MouseDownEvent(Inside(photo), MouseButton.Left));
+        window.Dispatch(new MouseMoveEvent(new Point(-5, 300)));
+        window.Dispatch(new MouseMoveEvent(Inside(target, 20, 20)));
+        window.Dispatch(new KeyDownEvent(Key.Escape));
+        window.Dispatch(new MouseUpEvent(Inside(target, 20, 20), MouseButton.Left));
+        dropped.Should().ContainSingle("Escape cancels a drag that came back");
+        UI.LiveCounts.Nodes.Should().Be(mounted);
+        window.Dispose();
+    }
+
+    [Fact]
     public void The_cursor_comes_from_the_innermost_node_that_sets_one_and_a_field_shows_an_I_beam()
     {
         var host = new RecordingHost(Text);
