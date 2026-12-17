@@ -65,7 +65,8 @@ static class Kit
 
     public static Node Row(params ReadOnlySpan<Node> items) => Div().Flex().FlexWrap().ItemsCenter().Gap(8).Children(items);
     public static Node Column(params ReadOnlySpan<Node> items) => Div().FlexCol().Gap(8).Children(items);
-    public static Node Grid(float minWidth, params ReadOnlySpan<Node> items) => Div().GridColsFill(minWidth).Gap(16).Children(items);
+    public static Node Grid(float minWidth, params ReadOnlySpan<Node> items) => Div().Gap(16).Children(items)
+        .Bind(static () => MathF.Min(Preferences.TextScale, 1.5f), (n, larger) => n.GridColsFill(minWidth * larger));
 
     public static Node Note(string text) => Text(text).TextSm().TextColor(static t => t.TextMuted).Leading(1.45f);
     public static Node Heading(string text) => Text(text).TextXs().SemiBold().TextColor(static t => t.TextMuted);
@@ -145,7 +146,7 @@ static class Kit
     {
         var slider = new Slider(value) { Min = min, Max = max, Step = step, LargeStep = Math.Max(step, (max - min) / 10) };
         return Div().FlexCol().Gap(4).Children(
-            Div().Flex().JustifyBetween().Children(
+            Div().Flex().FlexWrap().JustifyBetween().GapX(8).Children(
                 slider.Label(Text(label).TextSm()),
                 Text(t => t.Append(value.Value, format)).TextSm().FontMono().TextColor(static t => t.TextMuted)),
             slider.Root(Div().WFull().Child(

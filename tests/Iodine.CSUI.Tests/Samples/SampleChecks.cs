@@ -147,23 +147,40 @@ static class SampleChecks
     /// <summary>As large as Windows lets a person ask text to be.</summary>
     const float LargestText = 2.25f;
 
+    static readonly string[] s_fonts = ["", "Arial", "Verdana"];
+
     /// <summary>
     /// All text fits where it is, however large the person asks it to be. What runs out of its box at the usual size too
     /// is meant to, such as a line that fades out.
     /// </summary>
+    /// <remarks>
+    /// Letters are wider in one system's font than in another's, so it is asked in fonts like theirs too: Arial is about as
+    /// wide as Windows's own, and Verdana as DejaVu Sans, which many Linux desktops have. One the machine lacks is its usual one.
+    /// </remarks>
     public static void ShouldFitLargeText(this TestWindow w, string where)
     {
-        var usual = Cramped(w);
         float asked = Preferences.TextScale;
-        Preferences.TextScale = LargestText;
+        var own = w.Window.Root.Style.FontFamily;
         try
         {
-            w.Advance(TimeSpan.FromSeconds(1));
-            Cramped(w).Where(t => !usual.ContainsKey(t.Key)).Select(static t => t.Value).Should().BeEmpty($"of {where} at {LargestText:P0}");
+            foreach (string font in s_fonts)
+            {
+                if (font.Length > 0)
+                {
+                    w.Window.Root.Font(FontFamily.Named(font));
+                }
+
+                var usual = Cramped(w.Advance(TimeSpan.FromSeconds(1)));
+                Preferences.TextScale = LargestText;
+                Cramped(w.Advance(TimeSpan.FromSeconds(1))).Where(t => !usual.ContainsKey(t.Key)).Select(static t => t.Value)
+                    .Should().BeEmpty($"of {where} at {LargestText:P0} in {(font.Length > 0 ? font : "its own font")}");
+                Preferences.TextScale = asked;
+            }
         }
         finally
         {
             Preferences.TextScale = asked;
+            w.Window.Root.StyleRef.FontFamily = own;
             w.Advance(TimeSpan.FromSeconds(1));
         }
     }

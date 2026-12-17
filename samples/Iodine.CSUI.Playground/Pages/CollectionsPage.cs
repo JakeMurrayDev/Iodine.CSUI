@@ -53,7 +53,7 @@ static class CollectionsPage
         var many = new ListBox<int>(fruit, new SelectionModel<int>(SelectionMode.Multiple));
         Node Box(ListBox<int> box, string label) => Kit.Column(
             box.Label(Kit.Heading(label)),
-            box.Root(Div().H(220).W(220).OverflowYScroll().FlexCol().P(4).Rounded(8).Border(1).BorderColor(static t => t.Border)
+            box.Root(Div().H(220).TextW(220).OverflowYScroll().FlexCol().P(4).Rounded(8).Border(1).BorderColor(static t => t.Border)
                 .Children(Fruits.Select(f => box.Item(Option(Div(), f.Name, f.Colour), f.Id)).ToArray())));
         return Kit.Section("List boxes", "Arrows, Home, End, Page Up and Down, and typing move; Shift extends; the platform's modifier adds; it and A selects all; Escape clears. Date is out of stock: disabled.",
             Kit.Row(

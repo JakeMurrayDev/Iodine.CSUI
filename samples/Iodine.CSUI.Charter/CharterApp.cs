@@ -301,7 +301,7 @@ public sealed class CharterApp
             Recipes.Line(start, "First day", start.Control(Div().FlexRow().FlexWrap().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 2)).Children(
                 Part("Day", Answers.Day, 2, 64), Part("Month", Answers.Month, 2, 64), Part("Year", Answers.Year, 4, 88)),
                 () => (Answers.Day.Value, Answers.Month.Value, Answers.Year.Value)), $"For example, {_today().AddDays(30).ToString("d M yyyy", Euro)}"),
-            Recipes.Line(daysField, "Days away", days.Root(Div().FlexRow().ItemsCenter().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 1.5f))).Children(
+            Recipes.Line(daysField, "Days away", days.Root(Div().FlexRow().FlexWrap().ItemsCenter().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 1.5f))).Children(
                 days.Decrement(Div().ButtonLook().Label("One day less").Child(Text("−"))),
                 daysField.Control(days.Input(TextField().FieldLook().W(static () => 76 * Preferences.TextScale)), () => Answers.Days.Value),
                 days.Increment(Div().ButtonLook().Label("One day more").Child(Text("+"))))),

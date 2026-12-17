@@ -397,16 +397,17 @@ public sealed class PlaygroundApp : IDisposable
     }
 
     Node Header() =>
-        Div().MinH(52).FlexNone().Flex().ItemsCenter().Gap(12).Px(20).BorderB(1).BorderColor(static t => t.Border).Children(
-            Text(() => Pages[_page.Value].Group).TextSm().TextColor(static t => t.TextMuted),
-            Text("/").TextSm().TextColor(static t => t.TextMuted),
-            Text(() => Pages[_page.Value].Title).TextSm().SemiBold().MinW(0).Truncate(),
-            Div().Flex1(),
-            Kit.Button("‹", () => Go(_page.Peek() - 1)).Label("Previous page").W(32).Px(0),
-            Kit.Button("›", () => Go(_page.Peek() + 1)).Label("Next page").W(32).Px(0),
-            Kit.Segmented(_mode, (ThemeMode.System, "System"), (ThemeMode.Light, "Light"), (ThemeMode.Dark, "Dark")),
-            Kit.Button("Inspector", () => Window.InspectorOpen = !Window.InspectorOpen),
-            Kit.Primary("DevTools", () => Window.OpenDevTools()));
+        Div().MinH(52).FlexNone().Flex().FlexWrap().ItemsCenter().GapX(12).GapY(6).Px(20).Py(6).BorderB(1).BorderColor(static t => t.Border).Children(
+            Div().FlexGrow(1).Flex().ItemsCenter().Gap(12).Children(
+                Text(() => Pages[_page.Value].Group).TextSm().TextColor(static t => t.TextMuted),
+                Text("/").TextSm().TextColor(static t => t.TextMuted),
+                Text(() => Pages[_page.Value].Title).TextSm().SemiBold().MinW(0).Truncate()),
+            Div().Flex().FlexWrap().ItemsCenter().Gap(12).Children(
+                Kit.Button("‹", () => Go(_page.Peek() - 1)).Label("Previous page").W(32).Px(0),
+                Kit.Button("›", () => Go(_page.Peek() + 1)).Label("Next page").W(32).Px(0),
+                Kit.Segmented(_mode, (ThemeMode.System, "System"), (ThemeMode.Light, "Light"), (ThemeMode.Dark, "Dark")),
+                Kit.Button("Inspector", () => Window.InspectorOpen = !Window.InspectorOpen),
+                Kit.Primary("DevTools", () => Window.OpenDevTools())));
 
     Node StatusBar()
     {

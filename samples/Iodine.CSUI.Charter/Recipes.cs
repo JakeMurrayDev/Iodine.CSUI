@@ -7,6 +7,9 @@ namespace Iodine.CSUI.Charter;
 /// <summary>Charter's parts: each is written once, from tokens, and looks right in both treatments.</summary>
 static class Recipes
 {
+    /// <summary>How far in from its border a control's words start: less where they are large, which need the room.</summary>
+    static float Inset => Treatments.Tokens.Unit * (Preferences.TextScale > 1.5f ? 1.5f : 2.5f);
+
     /// <summary>Sets something from the treatment's tokens, now and whenever they change.</summary>
     public static Node Set<T>(this Node node, Func<CharterTokens, T> pick, Action<Node, T> apply) => node.Bind(() => pick(Treatments.Tokens), apply);
 
@@ -15,8 +18,8 @@ static class Recipes
     public static Node Soft(this Node text) => text.TextColor(static t => t.TextMuted).Set(static t => t.Small, static (n, size) => n.TextSize(size));
 
     static Node ControlShape(this Node node) => node.Border().FlexNone()
-        .Bind(static () => (Treatments.Tokens.Control, Treatments.Tokens.Unit, Treatments.Tokens.Body, Themes.Current.RadiusMd),
-            static (n, t) => n.MinH(t.Control).Px(t.Unit * 2.5f).TextSize(t.Body).Rounded(t.RadiusMd))
+        .Bind(static () => (Treatments.Tokens.Control, Inset, Treatments.Tokens.Body, Themes.Current.RadiusMd),
+            static (n, t) => n.MinH(t.Control).Px(t.Inset).TextSize(t.Body).Rounded(t.RadiusMd))
         .BorderColor(static t => t.BorderStrong)
         .When(NodeStates.Invalid, static s => s.BorderColor(static t => t.Danger));
 
@@ -101,7 +104,7 @@ static class Recipes
         return radio.Root(Div().FlexRow().ItemsCenter().Flex1().MinW(static () => 150 * MathF.Min(Preferences.TextScale, 1.6f)).Border().Cursor(CursorStyle.Pointer).Label(name)
             .BorderColor(static t => t.BorderStrong).Bg(static t => t.Get<CharterTokens>().Raised)
             .When(NodeStates.Checked, static s => s.BorderColor(static t => t.Accent).Bg(static t => t.Selection))
-            .Bind(static () => (Treatments.Tokens.Unit, Themes.Current.RadiusMd), static (n, t) => n.P(t.Unit * 2.5f).Gap(t.Unit * 2.5f).Rounded(t.RadiusMd))
+            .Bind(static () => (Inset, Themes.Current.RadiusMd), static (n, t) => n.P(t.Inset).Gap(t.Inset).Rounded(t.RadiusMd))
             .Children(
                 radio.Indicator(
                     Div().FlexRow().ItemsCenter().JustifyCenter().FlexNone().RoundedFull().Border().BorderColor(static t => t.BorderStrong)
@@ -112,7 +115,7 @@ static class Recipes
 
     /// <summary>What shows the line picked from a list, and opens it.</summary>
     public static Node Pick(this Select<string> list, string placeholder) => list.Trigger(Div().PickerLook().MaxW(320)
-        .Children(list.ValueText(Div().Flex1().MinW(0), placeholder).TextColor(t => list.Selection.IsEmpty ? t.TextMuted : t.Text), list.Icon(Text("▾").AccessibilityHidden())));
+        .Children(list.ValueText(Div().Flex1().MinW(0), placeholder).TextColor(t => list.Selection.IsEmpty ? t.TextMuted : t.Text), list.Icon(Text("▾").FixedTextSize().AccessibilityHidden())));
 
     /// <summary>The lines of such a list, no taller than the room there is.</summary>
     public static Node Lines(this Select<string> list, IReadOnlyList<string> lines, Func<string, string>? aside = null) => list.Popover(

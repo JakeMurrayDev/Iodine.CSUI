@@ -132,7 +132,7 @@ public sealed class TideBoardApp
         TidePlot = new Plot(Harbour, () => Hours.Value, new Scale(0, 5, 1), Harbour.Tide);
         return Div().Card().Role(Role.Group).Label("Tide").Children(
             Div().FlexRow().ItemsEnd().JustifyBetween().FlexWrap().Set(static t => t.Unit, static (n, unit) => n.GapX(unit * 4)).Children(
-                Div().FlexCol().Children(Name("Tide"), Recipes.Reading(Harbour.Tide, static t => t.Hero)),
+                Div().FlexCol().Children(Name("Tide"), Recipes.Reading(Harbour.Tide, static t => t.Hero).FixedTextSize()),
                 Div().FlexCol().ItemsEnd().MinW(0).Set(static t => t.Unit, static (n, unit) => n.Gap(unit)).Children(
                     Text(() => _next.Value.High ? "Rising" : "Falling").SemiBold(),
                     Text(t => t.Append(_next.Value.High ? "High water " : "Low water ").Append(Harbour.At(_next.Value.Minute), "HH:mm").Append(", ").Append(_next.Value.Height, "0.0").Append(" m")).Soft().TabularNums().TextEnd(),
@@ -188,7 +188,7 @@ public sealed class TideBoardApp
         var table = new Table<int>(new ListCollection<int, int>(() => times.Value, static m => m, static m => $"{Harbour.At(m):HH:mm}"), new SelectionModel<int>(SelectionMode.None));
         return Div().Card().Role(Role.Group).Label("Figures").Children(
             Name("Readings"),
-            Div().FlexCol().OverflowXScroll().Child(table.Root(Div().FlexCol().Label("Readings").Set(static t => t.Small, static (n, size) => n.MinW(size * 46)))
+            Div().FlexCol().OverflowXScroll().Child(table.Root(Div().FlexCol().Label("Readings").Set(static t => t.Small, static (n, size) => n.MinW(Preferences.TextSizeOf(size) * 46)))
                 .Children(
                     table.Header(Line()).BorderColor(static t => t.BorderStrong).Children(
                     [

@@ -118,7 +118,7 @@ static class DrawingPage
             var hovered = Signal(false);
             var fade = Tween(() => hovered.Value ? 1f : 0.6f, TimeSpan.FromMilliseconds(180));
             var turn = Spring(() => hovered.Value ? 180f : 0f, SpringOptions.Wobbly);
-            return Div().Size(84).Rounded(16).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
+            return Div().TextW(84).AspectSquare().Rounded(16).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
                 .Bg(Gradient.Linear(135, Kit.Palette[2], Kit.Palette[1]))
                 .Opacity(() => fade.Value).Transform(() => Transform.Rotate(turn.Value))
                 .OnHover(h => hovered.Value = h)

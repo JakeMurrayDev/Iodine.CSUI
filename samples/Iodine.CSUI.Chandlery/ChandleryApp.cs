@@ -256,7 +256,7 @@ public sealed class ChandleryApp
             }
         });
         return Div().FlexCol().Flex1().MinW(0).MinH(0).Relative().Children(
-            _list.Root(Grid.Node.Flex1().MinH(0).Label("Wares")).Set(static t => (t.Unit, t.Card), static (n, t) => n.GridColsFill(t.Card).GapX(t.Unit * 4).GapY(t.Unit * 5).P(t.Unit * 4)),
+            _list.Root(Grid.Node.Flex1().MinH(0).Label("Wares")).Set(static t => (t.Unit, Card: t.Card * MathF.Min(Preferences.TextScale, 1.3f)), static (n, t) => n.GridColsFill(t.Card).GapX(t.Unit * 4).GapY(t.Unit * 5).P(t.Unit * 4)),
             Div().Absolute().Start(0).End(0).Top(80).FlexCol().ItemsCenter().Hidden(() => Visible.Count > 0).Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 3)).Children(
                 Text("No ware is like that"),
                 Div().MainButtonLook().Role(Role.Button).Focusable().OnClick(_ => Clear()).Child(Text("Show everything"))));
