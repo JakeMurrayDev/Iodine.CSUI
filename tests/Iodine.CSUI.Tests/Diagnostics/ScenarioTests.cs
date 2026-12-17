@@ -102,4 +102,60 @@ public sealed class ScenarioTests
                 steps[2].GetProperty("timeMs").GetDouble().Should().BeApproximately(16.67, 0.1);
             });
     }
+
+    [Fact]
+    public void A_selected_box_distinguishes_layout_from_clipping_and_bounds_the_ancestor_path()
+    {
+        Node target = default;
+        new TestScenario("resize") { IncludeAccessibility = true }
+            .WatchNode("field", () => target, 1, () => 42)
+            .WatchNode("missing", () => default)
+            .Step("narrow", w => w.Resize(new Size(160, 100)))
+            .Run(() => new TestWindow(() => Div().SizeFull().Child(Div().WFull().H(44).OverflowHidden().FlexCol()
+                .Child(target = Div().W(220).H(32).FlexNone().Label(Secret)))), json =>
+            {
+                using var doc = JsonDocument.Parse(json);
+                var nodes = doc.RootElement.GetProperty("steps")[0].GetProperty("nodes");
+                var box = nodes[0].GetProperty("path")[0];
+                box.GetProperty("box").GetProperty("width").GetSingle().Should().Be(220);
+                box.GetProperty("clip").GetProperty("width").GetSingle().Should().Be(160);
+                box.GetProperty("width").GetProperty("kind").GetString().Should().Be("Px");
+                nodes[0].GetProperty("path")[1].GetProperty("clipsContent").GetBoolean().Should().BeTrue();
+                nodes[0].GetProperty("moreAncestors").GetBoolean().Should().BeTrue();
+                nodes[0].GetProperty("itemKey").GetInt32().Should().Be(42);
+                nodes[1].GetProperty("path").GetArrayLength().Should().Be(0);
+                json.Should().NotContain(Secret);
+            });
+    }
+
+    [Fact]
+    public void Allocation_counts_exclude_inspection_and_surviving_records_are_compared_after_disposal()
+    {
+        Node target = default;
+        var scenario = new TestScenario("bytes").WatchNode("button", () => target, 0)
+            .Step("warm", w => w.Draw())
+            .Step("idle", _ => { })
+            .Step("allocate", _ => GC.KeepAlive(new byte[512]));
+        scenario.Run(() => new TestWindow(() => target = Div().SizeFull()), json =>
+        {
+            using var doc = JsonDocument.Parse(json);
+            var steps = doc.RootElement.GetProperty("steps");
+            steps[1].GetProperty("allocatedBytes").GetInt64().Should().Be(0);
+            steps[2].GetProperty("allocatedBytes").GetInt64().Should().BeGreaterThanOrEqualTo(512);
+            doc.RootElement.GetProperty("afterClose").GetProperty("nodes").GetInt32()
+                .Should().Be(doc.RootElement.GetProperty("beforeOpen").GetProperty("nodes").GetInt32());
+        });
+    }
+
+    [Fact]
+    public void Inspection_failures_do_not_replace_an_action_failure()
+    {
+        var scenario = new TestScenario("fail")
+            .WatchNode("broken", () => throw new InvalidOperationException("Iodine: " + Secret))
+            .Step("assert", _ => throw new ArgumentException("Iodine: First."));
+        string json = "";
+        FluentActions.Invoking(() => scenario.Run(Open, value => json = value))
+            .Should().ThrowExactly<ArgumentException>();
+        json.Should().Contain("\"observationFailed\":true").And.NotContain(Secret);
+    }
 }

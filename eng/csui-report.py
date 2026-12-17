@@ -20,28 +20,39 @@ def read(file):
     return report
 
 
-def behavior(step):
+def behavior(step, allocations):
     def identity(handle):
-        return "unregistered" if handle else None
+        if not handle:
+            return None
+        aliases = sorted(n["alias"] for n in step["nodes"] if n["path"] and n["path"][0]["handle"] == handle)
+        return aliases or "unregistered"
 
     events = [{**event, "target": identity(event["target"]), "blockedBy": identity(event["blockedBy"])}
               for event in step["events"]]
     fields = ("name", "width", "height", "x", "y", "attempts", "drawn", "layoutProblem",
               "access", "diagnostics", "droppedDiagnostics", "droppedEvents", "observationFailed", "failed")
-    return dict(events=events, focus=identity(step["focus"]), **{key: step[key] for key in fields})
+    result = dict(events=events, focus=identity(step["focus"]), **{key: step[key] for key in fields})
+    result["droppedWatches"] = step["droppedWatches"]
+    for node in step["nodes"]:
+        result["node." + node["alias"]] = dict(itemKey=node["itemKey"], moreAncestors=node["moreAncestors"],
+            path=[{k: v for k, v in box.items() if k != "handle"} for box in node["path"]])
+    if allocations:
+        result["allocatedBytes"] = step["allocatedBytes"]
+    return result
 
 
-def compare(left, right):
+def compare(left, right, allocations):
     for field in ("scenario", "width", "height", "scale"):
         if left[field] != right[field]:
             raise ValueError("different scenario or starting viewport")
     for i, (a, b) in enumerate(zip_longest(left["steps"], right["steps"])):
         if not a or not b:
             return dict(step=i, difference="sequence length")
-        x, y = behavior(a), behavior(b)
+        x, y = behavior(a, allocations), behavior(b, allocations)
         changed = {key: [x[key], y[key]] for key in x if x[key] != y[key]}
         if changed:
-            return dict(step=i, name=b["name"], difference=changed)
+            return dict(step=i, name=b["name"], difference={k: v for k, v in changed.items() if not k.startswith("node.")},
+                        changedNodes=[k[5:] for k in changed if k.startswith("node.")])
     return dict(difference=None)
 
 
@@ -51,19 +62,36 @@ def main():
     diff = sub.add_parser("compare")
     diff.add_argument("control", type=Path)
     diff.add_argument("actual", type=Path)
+    diff.add_argument("--allocations", action="store_true", help="also compare current-thread managed byte counts")
     show = sub.add_parser("inspect")
     show.add_argument("file", type=Path)
     show.add_argument("--step", type=int)
+    show.add_argument("--alias")
+    show.add_argument("--role")
+    show.add_argument("--depth", type=int, choices=range(9), default=3)
+    show.add_argument("--offset", type=int, default=0)
+    show.add_argument("--limit", type=int, choices=range(1, 33), default=8)
     args = parser.parse_args()
     if args.command == "compare":
-        result = compare(read(args.control), read(args.actual))
+        result = compare(read(args.control), read(args.actual), args.allocations)
         print(json.dumps(result, separators=(",", ":")))
         return int(result["difference"] is not None)
     steps = read(args.file)["steps"]
     index = args.step if args.step is not None else len(steps) - 1
     if not 0 <= index < len(steps):
         parser.error("step out of range")
-    print(json.dumps(steps[index], separators=(",", ":")))
+    if args.offset < 0:
+        parser.error("negative offset")
+    step = steps[index]
+    nodes = [n for n in step["nodes"] if (args.alias is None or n["alias"] == args.alias)
+             and (args.role is None or (n["path"] and n["path"][0]["role"] == args.role))]
+    page = nodes[args.offset:args.offset + args.limit]
+    for n in page:
+        n["moreAncestors"] |= len(n["path"]) > args.depth + 1
+        n["path"] = n["path"][:args.depth + 1]
+    step.update(matches=len(nodes), ambiguous=len(nodes) > 1, offset=args.offset,
+                more=args.offset + len(page) < len(nodes), nodes=page)
+    print(json.dumps(step, separators=(",", ":")))
     return 0
 
 

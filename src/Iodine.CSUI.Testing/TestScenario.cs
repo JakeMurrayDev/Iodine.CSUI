@@ -11,6 +11,7 @@ namespace Iodine.CSUI.Testing;
 /// Keep each action deterministic and create all window state in the factory each time.</remarks>
 public sealed class TestScenario
 {
+    readonly List<Watch> _watches = [];
     readonly string _name;
     readonly List<(string Name, Action<TestWindow> Run)> _steps = [];
 
@@ -31,6 +32,24 @@ public sealed class TestScenario
     /// <summary>Gets or sets a value indicating whether to read the accessibility tree at each checkpoint.</summary>
     /// <value>By default, <see langword="false"/>. Reading the tree may run application code and allocate.</value>
     public bool IncludeAccessibility { get; set; }
+
+    /// <summary>Includes a named node and selected ancestors at each checkpoint.</summary>
+    /// <param name="name">A unique, non-sensitive alias shared by both runs.</param>
+    /// <param name="resolve">Returns the current handle, or the default handle when absent. Runs outside reactive tracking.</param>
+    /// <param name="depth">How many parents to include, from zero to eight.</param>
+    /// <param name="itemKey">An optional non-sensitive numeric key for the current logical item.</param>
+    /// <returns>This scenario.</returns>
+    public TestScenario WatchNode(string name, Func<Node> resolve, int depth = 3, Func<long>? itemKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(resolve);
+        if (depth is < 0 or > 8) { throw new ArgumentOutOfRangeException(nameof(depth), "Iodine: Depth must be from zero to eight."); }
+        if (_watches.Count >= 32 || _watches.Any(w => w.Name == name))
+        {
+            throw new ArgumentException("Iodine: Use at most 32 distinct node aliases.", nameof(name));
+        }
+        _watches.Add(new Watch(Identifier(name), resolve, depth, itemKey));
+        return this;
+    }
 
     /// <summary>Adds an action or assertion. Recording stops after the first action that throws.</summary>
     /// <param name="name">A stable step identifier.</param>
@@ -75,7 +94,14 @@ public sealed class TestScenario
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(report);
         if (_steps.Count == 0) { throw new InvalidOperationException("Iodine: Add a step before running a scenario."); }
-        var result = TestWindow.Run(() => Capture(open, previous));
+        var result = TestWindow.Run(() =>
+        {
+            var before = Live.Read();
+            var capture = Capture(open, previous);
+            capture.Data.BeforeOpen = before;
+            capture.Data.AfterClose = Live.Read();
+            return capture;
+        });
         report(JsonSerializer.Serialize(result.Data, ReportJson.Default.ScenarioData));
         result.Error?.Throw();
     }
@@ -100,7 +126,7 @@ public sealed class TestScenario
         long start = w.Dispatcher.Now;
         int thread = Environment.CurrentManagedThreadId;
         var messages = new List<string>();
-        int lost = 0;
+        int lost = 0, boxBudget = 1024;
         void Message(DiagnosticMessage message)
         {
             if (Environment.CurrentManagedThreadId != thread) { return; }
@@ -119,9 +145,11 @@ public sealed class TestScenario
                 events.Reset();
                 long runs = UI.FramesRun, draws = UI.FramesDrawn;
                 ExceptionDispatchInfo? failure = null;
+                long allocated = GC.GetAllocatedBytesForCurrentThread();
                 try { step.Run(w); }
                 catch (Exception error) { failure = ExceptionDispatchInfo.Capture(error); }
 
+                long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
                 long drawn = UI.FramesDrawn - draws;
                 var stats = w.Window.LastStats;
                 var viewport = w.Host.LogicalSize;
@@ -130,7 +158,7 @@ public sealed class TestScenario
                     viewport.Width, viewport.Height, w.Pointer.X, w.Pointer.Y, Handle.Of(w.Focused),
                     events.Copy(), events.Lost, UI.FramesRun - runs, drawn,
                     drawn == 0 ? null : new DrawData(stats.LayoutMs, stats.PaintMs, stats.Quads),
-                    w.Window.LayoutProblem != null, [.. messages], lost);
+                    w.Window.LayoutProblem != null, [.. messages], lost, bytes, Live.Read());
                 data.Steps.Add(record);
                 try
                 {
@@ -141,6 +169,11 @@ public sealed class TestScenario
                         record.Access = new AccessDelta(tree.Count, tree.ChangedSince(before).Count,
                             before.All.Count(n => tree.Find(n.Node) == null), tree.Focus?.Role.ToString());
                         before = tree;
+                    }
+                    foreach (var watch in _watches)
+                    {
+                        if (boxBudget == 0) { record.DroppedWatches++; continue; }
+                        record.Nodes.Add(watch.Read(w.Window.Root, before, ref boxBudget));
                     }
                 }
                 catch (Exception error)
@@ -193,15 +226,21 @@ internal sealed record AccessDelta(int Count, int Changed, int Removed, string? 
 internal sealed record DrawData(double LayoutMs, double PaintMs, int Quads);
 internal sealed record StepData(int Index, string Name, bool Failed, double TimeMs, float Width, float Height,
     float X, float Y, Handle? Focus, InputData[] Events, int DroppedEvents, long Attempts, long Drawn,
-    DrawData? Frame, bool LayoutProblem, string[] Diagnostics, int DroppedDiagnostics)
+    DrawData? Frame, bool LayoutProblem, string[] Diagnostics, int DroppedDiagnostics, long AllocatedBytes, Live Live)
 {
+    public List<Selection> Nodes { get; } = [];
+    public int DroppedWatches { get; set; }
     public AccessDelta? Access { get; set; }
     public bool ObservationFailed { get; set; }
 }
 
 internal sealed record ScenarioData(int Schema, string Scenario, string Runtime, string OS, string Arch,
-    float Width, float Height, float Scale, List<StepData> Steps);
+    float Width, float Height, float Scale, List<StepData> Steps)
+{
+    public Live BeforeOpen { get; set; }
+    public Live AfterClose { get; set; }
+}
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, GenerationMode = JsonSourceGenerationMode.Serialization)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals)]
 [JsonSerializable(typeof(ScenarioData))]
 internal partial class ReportJson : JsonSerializerContext;
