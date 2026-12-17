@@ -59,6 +59,12 @@ internal static unsafe partial class HB
     [LibraryImport(Lib, EntryPoint = "hb_font_set_scale")] public static partial void FontSetScale(IntPtr font, int x, int y);
     [LibraryImport(Lib, EntryPoint = "hb_font_set_ppem")] public static partial void FontSetPpem(IntPtr font, uint x, uint y);
     [LibraryImport(Lib, EntryPoint = "hb_font_set_variations")] public static partial void FontSetVariations(IntPtr font, Variation* variations, uint count);
+    /// <summary>Leans the glyphs an upright font draws, by this many ems across for one up.</summary>
+    [LibraryImport(Lib, EntryPoint = "hb_font_set_synthetic_slant")] public static partial void FontSetSyntheticSlant(IntPtr font, float slant);
+    [LibraryImport(Lib, EntryPoint = "hb_face_collect_unicodes")] public static partial void FaceCollectUnicodes(IntPtr face, IntPtr set);
+    [LibraryImport(Lib, EntryPoint = "hb_set_create")] public static partial IntPtr SetCreate();
+    [LibraryImport(Lib, EntryPoint = "hb_set_destroy")] public static partial void SetDestroy(IntPtr set);
+    [LibraryImport(Lib, EntryPoint = "hb_set_next_range")] public static partial int SetNextRange(IntPtr set, ref uint first, ref uint last);
     [LibraryImport(Lib, EntryPoint = "hb_font_get_nominal_glyph")] public static partial int FontGetNominalGlyph(IntPtr font, uint unicode, out uint glyph);
     [LibraryImport(Lib, EntryPoint = "hb_font_get_h_extents")] public static partial int FontGetHExtents(IntPtr font, out FontExtents extents);
     /// <summary>A line metric in font units (y up), from the font's tables or HarfBuzz's estimate when it has none.</summary>

@@ -25,6 +25,8 @@ internal sealed unsafe class FontFace : IDisposable
     /// </summary>
     public readonly bool HasOutlines;
     public readonly HB.AxisInfo? Weight, OpticalSize;
+    /// <summary>Whether the face's letters lean already: an italic or an oblique.</summary>
+    public readonly bool IsItalic;
     readonly byte[] _coverage = new byte[0x10000 / 4];
     readonly Dictionary<int, bool> _astral = new();
 
@@ -41,6 +43,7 @@ internal sealed unsafe class FontFace : IDisposable
         HasLayers = HB.OtColorHasLayers(face) != 0;
         HasPaint = HB.OtColorHasPaint(face) != 0;
         HasOutlines = HasTable(face, "glyf") || HasTable(face, "CFF ") || HasTable(face, "CFF2");
+        IsItalic = HB.StyleGetValue(_probe, HB.Tag("ital")) >= 0.5f;
         uint count = HB.OtVarGetAxisCount(face);
         if (count > 0)
         {
@@ -71,12 +74,27 @@ internal sealed unsafe class FontFace : IDisposable
     {
         var family = HB.Name(Face, 16) ?? HB.Name(Face, 1);
         int weight = (int)MathF.Round(HB.StyleGetValue(_probe, HB.Tag("wght")));
-        bool italic = HB.StyleGetValue(_probe, HB.Tag("ital")) >= 0.5f;
-        return (family, weight is > 0 and <= 1000 ? weight : 400, italic);
+        return (family, weight is > 0 and <= 1000 ? weight : 400, IsItalic);
     }
 
     /// <summary>Whether its glyphs can be drawn: by outline or from colour data.</summary>
     public bool Drawable => HasOutlines || IsColor;
+
+    /// <summary>The code points the face maps to glyphs, as ranges in order.</summary>
+    public (uint First, uint Last)[] Ranges()
+    {
+        var found = new List<(uint, uint)>();
+        var set = HB.SetCreate();
+        HB.FaceCollectUnicodes(Face, set);
+        uint first = uint.MaxValue, last = uint.MaxValue;
+        while (HB.SetNextRange(set, ref first, ref last) != 0)
+        {
+            found.Add((first, last));
+        }
+
+        HB.SetDestroy(set);
+        return found.ToArray();
+    }
 
     static bool HasTable(IntPtr face, string tag)
     {
@@ -219,8 +237,8 @@ internal sealed unsafe class FontFace : IDisposable
 }
 
 /// <summary>
-/// A face at particular variation settings (weight, optical size): what text is shaped and drawn with. Its
-/// HarfBuzz font works in font units, so shaping results do not depend on the size drawn at.
+/// A face at particular variation settings (weight, optical size), leaned or not: what text is shaped and drawn with.
+/// Its HarfBuzz font works in font units, so shaping results do not depend on the size drawn at.
 /// </summary>
 internal sealed class FontInstance
 {
@@ -228,9 +246,15 @@ internal sealed class FontInstance
     public readonly IntPtr Font;
     public readonly float Weight, OpticalSize;
     public readonly int Ascender, Descender, LineGap;
+    /// <summary>Whether its letters lean, drawn so by the face or leaned here.</summary>
+    public readonly bool IsItalic;
 
-    public unsafe FontInstance(FontFace face, float weight, float opticalSize)
+    /// <summary>How far an upright face leans for italic text: 0.2 em across for one up, about 11°, as browsers have it.</summary>
+    public const float Slant = 0.2f;
+
+    public unsafe FontInstance(FontFace face, float weight, float opticalSize, bool slanted)
     {
+        IsItalic = slanted || face.IsItalic;
         Face = face;
         Weight = weight;
         OpticalSize = opticalSize;
@@ -254,6 +278,11 @@ internal sealed class FontInstance
             {
                 HB.FontSetVariations(Font, p, (uint)n);
             }
+        }
+
+        if (slanted)
+        {
+            HB.FontSetSyntheticSlant(Font, Slant);
         }
 
         HB.FontGetHExtents(Font, out var e);
@@ -283,7 +312,7 @@ public sealed class FontCollection : IDisposable
     internal readonly FontInstance[] Slots = new FontInstance[MaxSlots];
     internal int SlotCount;
     readonly Dictionary<(string, int, string?), FontFace?> _faces = new();
-    readonly Dictionary<(FontFace, int, int), byte> _slots = new();
+    readonly Dictionary<(FontFace, int, int, bool), byte> _slots = new();
     readonly Dictionary<(int Family, int Weight, bool Italic), FontFace> _families = new();
     readonly Dictionary<(FontFace Primary, int Cp, bool Emoji, int Weight), FontFace?> _fallbacks = new();
     readonly Dictionary<(FontFace Primary, bool Emoji, int Weight), Dictionary<string, FontFace?>> _clusterFallbacks = new();
@@ -304,7 +333,7 @@ public sealed class FontCollection : IDisposable
     internal byte Resolve(FontFamily family, FontWeight weight, bool italic, float size)
     {
         var face = FaceFor(family, weight, italic);
-        return SlotFor(face, (int)weight, size);
+        return SlotFor(face, (int)weight, size, italic);
     }
 
     internal FontFace FaceFor(FontFamily family, FontWeight weight, bool italic)
@@ -411,11 +440,16 @@ public sealed class FontCollection : IDisposable
         return family;
     }
 
-    internal byte SlotFor(FontFace face, int weight, float size)
+    /// <summary>
+    /// The slot of <paramref name="face"/> at a weight and size. <paramref name="italic"/> text leans the letters of a
+    /// face that has outlines and no italic of its own, so italic always shows.
+    /// </summary>
+    internal byte SlotFor(FontFace face, int weight, float size, bool italic)
     {
+        bool slanted = italic && !face.IsItalic && face.HasOutlines && !face.IsColor;
         int w = face.Weight.HasValue ? weight : 0;
         int opsz = face.OpticalSize is { } o ? (int)MathF.Round(Math.Clamp(size, o.Min, o.Max)) : 0;
-        if (_slots.TryGetValue((face, w, opsz), out byte slot))
+        if (_slots.TryGetValue((face, w, opsz, slanted), out byte slot))
         {
             return slot;
         }
@@ -426,8 +460,8 @@ public sealed class FontCollection : IDisposable
         }
 
         slot = (byte)SlotCount++;
-        Slots[slot] = new FontInstance(face, w, opsz);
-        _slots[(face, w, opsz)] = slot;
+        Slots[slot] = new FontInstance(face, w, opsz, slanted);
+        _slots[(face, w, opsz, slanted)] = slot;
         return slot;
     }
 
@@ -1041,67 +1075,177 @@ internal sealed unsafe partial class CoreTextFonts : SystemFonts
     }
 }
 
-/// <summary>
-/// Windows and Linux: known font files, with fallback through a list of broad-coverage fonts checked by
-/// their character maps. (Untried so far: only macOS has run. Fontconfig and DirectWrite would be better.)
-/// </summary>
-internal sealed class ListedFonts : SystemFonts
+/// <summary>The files of one family: its regular face, and the others where it has them.</summary>
+internal sealed record FamilyFiles(string Regular, string? Bold = null, string? Italic = null, string? BoldItalic = null);
+
+/// <summary>Where a platform keeps its fonts, and which files it draws what with, the first found first.</summary>
+internal sealed class FontListing
 {
-    static readonly string[] s_dirs = OperatingSystem.IsWindows()
-        ? [Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "C:/Windows/Fonts"]
-        : ["/usr/share/fonts", "/usr/local/share/fonts", System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/fonts")];
+    public required string[] Directories { get; init; }
+    public FamilyFiles[] Interface { get; init; } = [];
+    public FamilyFiles[] Monospace { get; init; } = [];
+    public FamilyFiles[] Serif { get; init; } = [];
+    public string[] Emoji { get; init; } = [];
+    public FamilyFiles[] Fallback { get; init; } = [];
 
-    static readonly string[] s_ui = OperatingSystem.IsWindows()
-        ? ["SegUIVar.ttf", "segoeui.ttf", "arial.ttf"]
-        : ["InterVariable.ttf", "NotoSans-Regular.ttf", "NotoSans[wdth,wght].ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"];
-    static readonly string[] s_uiBold = OperatingSystem.IsWindows() ? ["segoeuib.ttf", "arialbd.ttf"] : ["NotoSans-Bold.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"];
-    static readonly string[] s_mono = OperatingSystem.IsWindows() ? ["CascadiaMono.ttf", "consola.ttf", "cour.ttf"] : ["DejaVuSansMono.ttf", "NotoSansMono-Regular.ttf", "LiberationMono-Regular.ttf"];
-    static readonly string[] s_serif = OperatingSystem.IsWindows() ? ["georgia.ttf", "times.ttf"] : ["NotoSerif-Regular.ttf", "DejaVuSerif.ttf", "LiberationSerif-Regular.ttf"];
-    static readonly string[] s_emoji = OperatingSystem.IsWindows() ? ["seguiemj.ttf"] : ["NotoColorEmoji.ttf"];
-    static readonly string[] s_fallback = OperatingSystem.IsWindows()
-        ? ["seguisym.ttf", "msyh.ttc", "YuGothR.ttc", "malgun.ttf", "Nirmala.ttf", "LeelawUI.ttf", "ebrima.ttf", "seguihis.ttf", "mingliub.ttc", "arialuni.ttf"]
-        : ["NotoSansCJK-Regular.ttc", "NotoSansSymbols2-Regular.ttf", "NotoSansArabic-Regular.ttf", "NotoSansHebrew-Regular.ttf", "NotoSansDevanagari-Regular.ttf", "NotoSansThai-Regular.ttf", "DejaVuSans.ttf"];
-
-    readonly Dictionary<string, string?> _paths = new(StringComparer.OrdinalIgnoreCase);
-    readonly List<FontFace> _fallbackFaces = new();
-    bool _loaded;
-
-    string? Locate(string file)
+    /// <summary>
+    /// Segoe UI holds Arabic, Hebrew, Armenian and Georgian, which the variable one lacks. Nirmala UI, the scripts of
+    /// India, is a collection from Windows 11 24H2 and a plain file before.
+    /// </summary>
+    static FontListing Windows() => new()
     {
-        if (_paths.TryGetValue(file, out var path))
+        Directories =
+        [
+            Environment.GetFolderPath(Environment.SpecialFolder.Fonts),
+            "C:/Windows/Fonts",
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft/Windows/Fonts"),
+        ],
+        Interface =
+        [
+            new("SegUIVar.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"),
+            new("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"),
+            new("arial.ttf", "arialbd.ttf", "ariali.ttf", "arialbi.ttf"),
+        ],
+        Monospace =
+        [
+            new("CascadiaMono.ttf", Italic: "CascadiaMonoItalic.ttf"),
+            new("consola.ttf", "consolab.ttf", "consolai.ttf", "consolaz.ttf"),
+            new("cour.ttf", "courbd.ttf", "couri.ttf", "courbi.ttf"),
+        ],
+        Serif =
+        [
+            new("georgia.ttf", "georgiab.ttf", "georgiai.ttf", "georgiaz.ttf"),
+            new("times.ttf", "timesbd.ttf", "timesi.ttf", "timesbi.ttf"),
+        ],
+        Emoji = ["seguiemj.ttf"],
+        Fallback =
+        [
+            new("segoeui.ttf", "segoeuib.ttf"), new("seguisym.ttf"), new("msyh.ttc", "msyhbd.ttc"), new("YuGothR.ttc", "YuGothB.ttc"),
+            new("malgun.ttf", "malgunbd.ttf"), new("Nirmala.ttc"), new("Nirmala.ttf", "NirmalaB.ttf"), new("LeelawUI.ttf", "LeelaUIb.ttf"),
+            new("ebrima.ttf", "ebrimabd.ttf"), new("gadugi.ttf", "gadugib.ttf"), new("mmrtext.ttf", "mmrtextb.ttf"), new("himalaya.ttf"),
+            new("monbaiti.ttf"), new("seguihis.ttf"), new("mingliub.ttc"), new("arial.ttf", "arialbd.ttf"), new("arialuni.ttf"),
+        ],
+    };
+
+    static FontListing Linux() => new()
+    {
+        Directories =
+        [
+            "/usr/share/fonts", "/usr/local/share/fonts",
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/fonts"),
+        ],
+        Interface =
+        [
+            new("InterVariable.ttf", Italic: "InterVariable-Italic.ttf"),
+            new("NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "NotoSans-Italic.ttf", "NotoSans-BoldItalic.ttf"),
+            new("NotoSans[wdth,wght].ttf", Italic: "NotoSans-Italic[wdth,wght].ttf"),
+            new("DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSans-Oblique.ttf", "DejaVuSans-BoldOblique.ttf"),
+            new("LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf", "LiberationSans-BoldItalic.ttf"),
+        ],
+        Monospace =
+        [
+            new("DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf", "DejaVuSansMono-Oblique.ttf", "DejaVuSansMono-BoldOblique.ttf"),
+            new("NotoSansMono-Regular.ttf", "NotoSansMono-Bold.ttf"),
+            new("LiberationMono-Regular.ttf", "LiberationMono-Bold.ttf", "LiberationMono-Italic.ttf", "LiberationMono-BoldItalic.ttf"),
+        ],
+        Serif =
+        [
+            new("NotoSerif-Regular.ttf", "NotoSerif-Bold.ttf", "NotoSerif-Italic.ttf", "NotoSerif-BoldItalic.ttf"),
+            new("DejaVuSerif.ttf", "DejaVuSerif-Bold.ttf", "DejaVuSerif-Italic.ttf", "DejaVuSerif-BoldItalic.ttf"),
+            new("LiberationSerif-Regular.ttf", "LiberationSerif-Bold.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-BoldItalic.ttf"),
+        ],
+        Emoji = ["NotoColorEmoji.ttf"],
+        Fallback =
+        [
+            new("NotoSansCJK-Regular.ttc", "NotoSansCJK-Bold.ttc"), new("NotoSansSymbols2-Regular.ttf"),
+            new("NotoSansArabic-Regular.ttf", "NotoSansArabic-Bold.ttf"), new("NotoSansHebrew-Regular.ttf", "NotoSansHebrew-Bold.ttf"),
+            new("NotoSansDevanagari-Regular.ttf", "NotoSansDevanagari-Bold.ttf"), new("NotoSansThai-Regular.ttf", "NotoSansThai-Bold.ttf"),
+            new("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"),
+        ],
+    };
+
+    public static FontListing OfThisSystem() => OperatingSystem.IsWindows() ? Windows() : Linux();
+}
+
+/// <summary>
+/// Windows and Linux: known font files, with fallback through a list of fonts checked by their character maps, then
+/// through every font installed. (DirectWrite and Fontconfig would know more: a family by its name, a language's own
+/// choice of font.)
+/// </summary>
+internal sealed class ListedFonts(FontListing listing) : SystemFonts
+{
+    readonly Dictionary<string, FontFace?> _opened = new(StringComparer.Ordinal);
+    Dictionary<string, string>? _installed;
+    (string Path, bool Italic, (uint First, uint Last)[] Covers)[]? _searched;
+
+    public ListedFonts() : this(FontListing.OfThisSystem()) { }
+
+    string? Locate(string? file)
+    {
+        if (file == null)
         {
-            return path;
+            return null;
         }
 
-        path = null;
-        foreach (var dir in s_dirs)
+        if (_installed == null)
         {
-            if (!Directory.Exists(dir))
+            foreach (var directory in listing.Directories)
+            {
+                var direct = System.IO.Path.Combine(directory, file);
+                if (File.Exists(direct))
+                {
+                    return direct;
+                }
+            }
+
+            _installed = Installed();
+        }
+
+        return _installed.GetValueOrDefault(file);
+    }
+
+    /// <summary>Every file under the font directories by its name, the first directory's first.</summary>
+    Dictionary<string, string> Installed()
+    {
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var everywhere = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        foreach (var directory in listing.Directories)
+        {
+            if (!Directory.Exists(directory))
             {
                 continue;
             }
 
-            var direct = System.IO.Path.Combine(dir, file);
-            if (File.Exists(direct)) { path = direct; break; }
-            try { path = Directory.EnumerateFiles(dir, file, SearchOption.AllDirectories).FirstOrDefault(); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            if (path != null)
+            foreach (var path in Directory.EnumerateFiles(directory, "*", everywhere))
             {
-                break;
+                files.TryAdd(System.IO.Path.GetFileName(path), path);
             }
         }
-        _paths[file] = path;
-        return path;
+
+        return files;
     }
 
-    SystemFontRef? First(string[] files)
+    /// <summary>The file of a family that best fits a weight and style, its regular one when it has no better.</summary>
+    string? Styled(FamilyFiles family, int weight, bool italic)
     {
-        foreach (var f in files)
+        var regular = Locate(family.Regular);
+        if (regular == null)
         {
-            if (Locate(f) is { } p)
+            return null;
+        }
+
+        bool bold = weight >= 600;
+        return (italic ? (bold ? Locate(family.BoldItalic) : null) ?? Locate(family.Italic) : null)
+            ?? (bold ? Locate(family.Bold) : null) ?? regular;
+    }
+
+    SystemFontRef? First(FamilyFiles[] families, int weight, bool italic)
+    {
+        foreach (var family in families)
+        {
+            if (Styled(family, weight, italic) is { } path)
             {
-                return new SystemFontRef(p, 0, null);
+                return new SystemFontRef(path, 0, null);
             }
         }
 
@@ -1110,44 +1254,162 @@ internal sealed class ListedFonts : SystemFonts
 
     public override SystemFontRef? Find(string family, int weight, bool italic) => family.ToLowerInvariant() switch
     {
-        "system-ui" => (weight >= 600 ? First(s_uiBold) : null) ?? First(s_ui),
-        "monospace" => First(s_mono),
-        "serif" => First(s_serif),
-        _ => First([family + ".ttf", family + "-Regular.ttf", family.Replace(" ", "") + ".ttf", family.Replace(" ", "") + "-Regular.ttf"]),
+        "system-ui" => First(listing.Interface, weight, italic),
+        "monospace" => First(listing.Monospace, weight, italic),
+        "serif" => First(listing.Serif, weight, italic),
+        _ => Named(family, weight, italic) ?? (family.Contains(' ') ? Named(family.Replace(" ", ""), weight, italic) : null),
     };
 
-    public override SystemFontRef? EmojiFont() => First(s_emoji);
-
-    public override SystemFontRef? Fallback(FontFace primary, ReadOnlySpan<char> text, int weight)
+    /// <summary>
+    /// A family by its file's name, in the two ways files are named: <c>Name-BoldItalic.ttf</c>, and Windows' own
+    /// <c>name.ttf</c>, <c>nameb.ttf</c> or <c>namebd.ttf</c>, <c>namei.ttf</c>, and <c>namez.ttf</c> or <c>namebi.ttf</c>.
+    /// </summary>
+    SystemFontRef? Named(string name, int weight, bool italic)
     {
-        if (!_loaded)
+        string? Suffixed(params ReadOnlySpan<string> suffixes)
         {
-            _loaded = true;
-            foreach (var f in s_fallback)
+            foreach (var suffix in suffixes)
             {
-                if (Locate(f) is { } p && FontFace.Open(p) is { } face)
+                if (Locate(name + suffix + ".ttf") is not null)
                 {
-                    _fallbackFaces.Add(face);
+                    return name + suffix + ".ttf";
                 }
             }
+
+            return null;
         }
-        int cp = UnicodeData.CodePointAt(text, 0, out _);
-        foreach (var face in _fallbackFaces)
+
+        if (Suffixed("", "-Regular") is not { } regular)
         {
-            if (face.Covers(cp))
+            return null;
+        }
+
+        var files = weight >= 600 || italic
+            ? new FamilyFiles(regular, Suffixed("-Bold", "bd", "b"), Suffixed("-Italic", "-Oblique", "i"), Suffixed("-BoldItalic", "-BoldOblique", "bi", "z"))
+            : new FamilyFiles(regular);
+        return Styled(files, weight, italic) is { } path ? new SystemFontRef(path, 0, null) : null;
+    }
+
+    public override SystemFontRef? EmojiFont()
+    {
+        foreach (var file in listing.Emoji)
+        {
+            if (Locate(file) is { } path)
             {
-                return new SystemFontRef(face.Path, face.Index, null);
+                return new SystemFontRef(path, 0, null);
             }
         }
 
         return null;
     }
 
+    public override SystemFontRef? Fallback(FontFace primary, ReadOnlySpan<char> text, int weight)
+    {
+        int cp = TextShaper.FirstMissing(primary, text, UnicodeData.CodePointAt(text, 0, out _));
+        string? partly = null;
+        foreach (var family in listing.Fallback)
+        {
+            if (Styled(family, weight, italic: false) is not { } path || Opened(path) is not { Drawable: true } face || !face.Covers(cp))
+            {
+                continue;
+            }
+
+            if (TextShaper.Covers(face, text))
+            {
+                return new SystemFontRef(path, 0, null);
+            }
+
+            partly ??= path;
+        }
+
+        return partly is not null ? new SystemFontRef(partly, 0, null) : IsPrivateUse(cp) ? null : Search((uint)cp);
+    }
+
+    FontFace? Opened(string path)
+    {
+        if (!_opened.TryGetValue(path, out var face))
+        {
+            _opened[path] = face = FontFace.Open(path);
+        }
+
+        return face;
+    }
+
+    /// <summary>Whether a code point means what its font says: another font's glyph for it would be a wrong one.</summary>
+    static bool IsPrivateUse(int cp) => cp is >= 0xE000 and <= 0xF8FF or >= 0xF0000;
+
+    /// <summary>
+    /// The first installed font, an upright one if there is one, that draws a character no listed font has. Each file is
+    /// read once, the first time there is such a character.
+    /// </summary>
+    SystemFontRef? Search(uint cp)
+    {
+        string? italic = null;
+        foreach (var (path, leans, covers) in _searched ??= ReadInstalled())
+        {
+            if (!Holds(covers, cp))
+            {
+                continue;
+            }
+
+            if (!leans)
+            {
+                return new SystemFontRef(path, 0, null);
+            }
+
+            italic ??= path;
+        }
+
+        return italic is null ? null : new SystemFontRef(italic, 0, null);
+    }
+
+    static bool Holds((uint First, uint Last)[] ranges, uint cp)
+    {
+        int low = 0, high = ranges.Length - 1;
+        while (low <= high)
+        {
+            int middle = (low + high) >>> 1;
+            if (cp < ranges[middle].First)
+            {
+                high = middle - 1;
+            }
+            else if (cp > ranges[middle].Last)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>What every installed font with outlines covers, the files read side by side, in the order of their paths.</summary>
+    (string Path, bool Italic, (uint First, uint Last)[] Covers)[] ReadInstalled()
+    {
+        _installed ??= Installed();
+        string[] paths = _installed.Values
+            .Where(static p => System.IO.Path.GetExtension(p).ToLowerInvariant() is ".ttf" or ".ttc" or ".otf" or ".otc")
+            .Order(StringComparer.Ordinal).ToArray();
+        var fonts = new (string Path, bool Italic, (uint First, uint Last)[] Covers)[paths.Length];
+        Parallel.For(0, paths.Length, i =>
+        {
+            using var face = FontFace.Open(paths[i]);
+            bool usable = face is { HasOutlines: true, IsColor: false };
+            fonts[i] = (paths[i], usable && face!.IsItalic, usable ? face!.Ranges() : []);
+        });
+        return fonts;
+    }
+
     public override void Dispose()
     {
-        foreach (var f in _fallbackFaces)
+        foreach (var face in _opened.Values)
         {
-            f.Dispose();
+            face?.Dispose();
         }
+
+        _opened.Clear();
     }
 }

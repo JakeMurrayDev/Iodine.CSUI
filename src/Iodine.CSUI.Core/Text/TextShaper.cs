@@ -164,7 +164,7 @@ internal sealed unsafe class TextShaper : IDisposable
         else
         {
             primaryFace = _fonts.FaceFor(font.Family, font.Weight, font.Italic);
-            primary = _fonts.SlotFor(primaryFace, (int)font.Weight, size);
+            primary = _fonts.SlotFor(primaryFace, (int)font.Weight, size, font.Italic);
             (_lastFace, _lastFont, _lastSize, _lastSlot) = (primaryFace, font, size, primary);
         }
         GlyphCount = 0;
@@ -243,7 +243,7 @@ internal sealed unsafe class TextShaper : IDisposable
 
         int n = text.Length;
         var head = runs[0].Font;
-        byte primary = _fonts.SlotFor(_fonts.FaceFor(head.Family, head.Weight, head.Italic), (int)head.Weight, runs[0].Size);
+        byte primary = _fonts.SlotFor(_fonts.FaceFor(head.Family, head.Weight, head.Italic), (int)head.Weight, runs[0].Size, head.Italic);
         GlyphCount = 0;
         if (n == 0)
         {
@@ -270,7 +270,7 @@ internal sealed unsafe class TextShaper : IDisposable
 
             var f = runs[r].Font;
             var face = _fonts.FaceFor(f.Family, f.Weight, f.Italic);
-            Itemize(text, start, end, face, _fonts.SlotFor(face, (int)f.Weight, runs[r].Size), (int)f.Weight, runs[r].Size, ref state);
+            Itemize(text, start, end, face, _fonts.SlotFor(face, (int)f.Weight, runs[r].Size, f.Italic), (int)f.Weight, runs[r].Size, ref state);
             start = end;
         }
 
@@ -539,7 +539,7 @@ internal sealed unsafe class TextShaper : IDisposable
         bool emoji = WantsEmoji(cluster, cp);
         if (emoji && _fonts.Emoji is { } e && e.Covers(cp))
         {
-            return _fonts.SlotFor(e, weight, size);
+            return _fonts.SlotFor(e, weight, size, italic: false);
         }
 
         if (Covers(primaryFace, cluster))
@@ -558,11 +558,11 @@ internal sealed unsafe class TextShaper : IDisposable
         }
 
         fallback = face;
-        fallbackSlot = _fonts.SlotFor(face, weight, size);
+        fallbackSlot = _fonts.SlotFor(face, weight, size, _fonts.Slots[primary].IsItalic);
         return fallbackSlot;
     }
 
-    static int FirstMissing(FontFace face, ReadOnlySpan<char> cluster, int first)
+    internal static int FirstMissing(FontFace face, ReadOnlySpan<char> cluster, int first)
     {
         for (int i = 0; i < cluster.Length;)
         {
@@ -577,7 +577,7 @@ internal sealed unsafe class TextShaper : IDisposable
         return first;
     }
 
-    static bool Covers(FontFace face, ReadOnlySpan<char> cluster)
+    internal static bool Covers(FontFace face, ReadOnlySpan<char> cluster)
     {
         for (int i = 0; i < cluster.Length;)
         {
