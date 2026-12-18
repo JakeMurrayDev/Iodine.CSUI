@@ -72,6 +72,26 @@ public class HeadlessComboboxTests
     static AccessNode Box(TestWindow w) => w.Get(Role.ComboBox, "Fruit");
 
     [Fact]
+    public void A_limit_shows_only_the_first_matches_typed_or_not() => TestWindow.Run(() =>
+    {
+        var box = new Combobox<string>(Options()) { Limit = 2 };
+        using var w = Window(box, out var a);
+        w.Click(a.Input).Key(Key.Down);
+        box.Open.Should().BeTrue();
+        Listed(w).Should().Equal("Apple", "Apricot");
+        w.Type("a");
+        Listed(w).Should().Equal("Apple", "Apricot");
+        w.Type("n");
+        Listed(w).Should().Equal("Banana");
+        box.Filtered.Limit = 0;
+        w.Draw();
+        Listed(w).Should().BeEmpty();
+        box.Filtered.Limit = -1;
+        w.Key(Key.Backspace).Draw();
+        Listed(w).Should().Equal("Apple", "Apricot", "Banana", "Café au lait", "Date");
+    });
+
+    [Fact]
     public void The_field_is_a_combo_box_named_by_its_label_showing_the_chosen_value() => TestWindow.Run(() =>
     {
         var box = Make("Cherry");

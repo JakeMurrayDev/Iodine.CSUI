@@ -158,6 +158,7 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
     readonly Func<string?> _query;
     readonly List<int> _matches = new();
     readonly LateMemo<int> _version;
+    readonly Signal<int> _limit = new(-1);
     bool[] _matched = [];
     TextFilter? _filter;
     bool _all = true;
@@ -186,7 +187,19 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
     /// <value>The culture, or <see langword="null"/> for the current culture.</value>
     public CultureInfo? Culture { get; init; }
 
-    /// <summary>Gets a value indicating whether the query is empty, so that every item matches.</summary>
+    /// <summary>Gets or sets how many items match at most, the first in the source's order.</summary>
+    /// <value>The most items that match, 0 for none; or -1, the default, for no limit.</value>
+    /// <remarks>
+    /// It holds while the query is empty too, so a long list shows its first items. Matching stops once it has as many as
+    /// this. Setting it finds the matches again.
+    /// </remarks>
+    public int Limit
+    {
+        get => _limit.Value;
+        set => _limit.Value = Math.Max(value, -1);
+    }
+
+    /// <summary>Gets a value indicating whether every item passes through: the query is empty and no <see cref="Limit"/> holds any back.</summary>
     /// <remarks>Read in a binding, it follows the query.</remarks>
     /// <value><see langword="true"/> if every item passes through; otherwise, <see langword="false"/>.</value>
     public bool IsUnfiltered
@@ -290,8 +303,9 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
         var q = raw.AsSpan().Trim();
         var source = Source;
         int count = source.Count;
+        int limit = _limit.Value;
         _matches.Clear();
-        _all = q.IsEmpty;
+        _all = q.IsEmpty && (limit < 0 || limit >= count);
         if (!_all)
         {
             if (_matched.Length < count)
@@ -300,33 +314,45 @@ public sealed class FilteredCollection<TKey> : IKeyedCollection<TKey>, IReadOnly
             }
 
             Array.Clear(_matched, 0, count);
-            if (Match is { } match)
+            int room = limit < 0 ? int.MaxValue : limit;
+            if (q.IsEmpty)
+            {
+                for (int i = 0; i < count && _matches.Count < room; i++)
+                {
+                    Take(i);
+                }
+            }
+            else if (Match is { } match)
             {
                 var query = q.Length == raw.Length ? raw : q.ToString();
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < count && _matches.Count < room; i++)
                 {
                     if (match(source.KeyAt(i), query))
                     {
-                        _matches.Add(i);
-                        _matched[i] = true;
+                        Take(i);
                     }
                 }
             }
             else
             {
                 var filter = _filter ??= new TextFilter(Culture);
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < count && _matches.Count < room; i++)
                 {
                     if (source.TextAt(i) is { } text && filter.Contains(text, q))
                     {
-                        _matches.Add(i);
-                        _matched[i] = true;
+                        Take(i);
                     }
                 }
             }
         }
 
         return ++_built;
+    }
+
+    void Take(int i)
+    {
+        _matches.Add(i);
+        _matched[i] = true;
     }
 }
 

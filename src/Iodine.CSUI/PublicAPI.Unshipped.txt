@@ -4,6 +4,8 @@
 Iodine.CSUI.AccessNode.Controls.get -> Iodine.CSUI.AccessNode?
 Iodine.CSUI.Canvas.FillArea(System.ReadOnlySpan<Iodine.CSUI.Point> points, float level, Iodine.CSUI.Rgba color) -> void
 Iodine.CSUI.Canvas.StrokeLine(System.ReadOnlySpan<Iodine.CSUI.Point> points, float width, Iodine.CSUI.Rgba color) -> void
+Iodine.CSUI.FilteredCollection<TKey>.Limit.get -> int
+Iodine.CSUI.FilteredCollection<TKey>.Limit.set -> void
 Iodine.CSUI.Form.ErrorFocus.get -> Iodine.CSUI.FormErrorFocus
 Iodine.CSUI.Form.ErrorFocus.init -> void
 Iodine.CSUI.Form.ErrorLink(Iodine.CSUI.Node node, Iodine.CSUI.FormError error) -> Iodine.CSUI.Node

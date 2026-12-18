@@ -158,6 +158,19 @@ public abstract class ComboboxBase<TKey>
     /// <remarks>Use it to match fields of the item the text doesn't show.</remarks>
     public Func<TKey, string, bool>? Filter { get; init; }
 
+    /// <summary>Gets or initializes how many options show at most, the first that match in the options' order.</summary>
+    /// <value>The most options that show, 0 for none; or -1, the default, for no limit.</value>
+    /// <remarks>
+    /// It holds while nothing is typed too, so a long list shows its first options; matching stops once it has as many.
+    /// An option chosen beyond it isn't highlighted as the list opens. It is <see cref="Filtered"/>'s
+    /// <see cref="FilteredCollection{TKey}.Limit"/>.
+    /// </remarks>
+    public int Limit
+    {
+        get => _filtered.Limit;
+        init => _filtered.Limit = value;
+    }
+
     /// <summary>Gets or initializes the culture whose rules the default filter lower cases by.</summary>
     /// <value>The culture, or <see langword="null"/> for the current culture.</value>
     public System.Globalization.CultureInfo? Culture { get; init; }
