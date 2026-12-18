@@ -24,7 +24,7 @@ public enum ThemeMode : byte
 /// <c>Theme.Dark with { Accent = Rgba.Hex(0x8E4EC6) }</c>. Bind to them with <c>.Bg(t => t.Surface)</c>, in a state
 /// style too (<c>.Hover(s => s.Bg(t => t.SurfaceRaised))</c>), or read <see cref="Themes.Current"/> inside a binding.
 /// </remarks>
-public sealed record Theme
+public sealed partial record Theme
 {
     /// <summary>Initializes a new instance of the <see cref="Theme"/> record.</summary>
     /// <remarks>
@@ -64,9 +64,15 @@ public sealed record Theme
     /// <value>The text colour.</value>
     public Rgba Text { get; init; }
 
-    /// <summary>Gets or initializes the colour of secondary text: hints, captions, disabled labels.</summary>
+    /// <summary>Gets or initializes the colour of secondary text: hints and captions.</summary>
     /// <value>The muted text colour.</value>
     public Rgba TextMuted { get; init; }
+
+    /// <summary>Gets or initializes the colour of text on what can't be used now, such as a disabled button.</summary>
+    /// <value>The disabled text colour; <see cref="TextMuted"/> unless the theme says otherwise.</value>
+    /// <remarks>It is a token of its own for contrast themes, which draw hints as plainly as other text and have a colour
+    /// that means disabled.</remarks>
+    public Rgba TextDisabled { get => field.A > 0 ? field : TextMuted; init; }
 
     /// <summary>Gets or initializes the colour of text on an accent background.</summary>
     /// <value>The text colour on the accent.</value>
@@ -285,7 +291,9 @@ public static class Themes
         Owner _appRoot;
         bool _kept;
 
-        bool Dark_ => Mode.Value == ThemeMode.Dark || (Mode.Value == ThemeMode.System && System.Value == SystemTheme.Dark);
+        public readonly Signal<Func<Theme, Theme>> MoreContrast = new(Theme.Stronger);
+
+        bool Dark_ => Preferences.IncreaseContrast && Preferences.ContrastColors is { } colors ? Theme.IsDarkOn(colors) : Mode.Value == ThemeMode.Dark || (Mode.Value == ThemeMode.System && System.Value == SystemTheme.Dark);
 
         /// <summary>
         /// The app's theme as one memo, owned by nothing: a token binding depends on it alone, not on the mode, the
@@ -307,7 +315,7 @@ public static class Themes
             return Reactive.Root(root =>
             {
                 _appRoot = root;
-                return Reactive.Memo<Theme>(() => Dark_ ? Dark.Value : Light.Value, global::System.Collections.Generic.ReferenceEqualityComparer.Instance);
+                return Reactive.Memo<Theme>(() => Shown(Dark_ ? Dark.Value : Light.Value), global::System.Collections.Generic.ReferenceEqualityComparer.Instance);
             });
         }
 
@@ -337,9 +345,36 @@ public static class Themes
     [ThreadStatic] static State? t_state;
     static State S => t_state ??= new State();
 
+    /// <summary>A theme as it shows to this person: with more contrast if they ask for it.</summary>
+    internal static Theme Shown(Theme theme) => Preferences.IncreaseContrast ? S.MoreContrast.Value(theme) : theme;
+
+    /// <summary>Gets or sets how a theme is given more contrast, for someone who asks for it in the OS's settings.</summary>
+    /// <value>
+    /// A function from the theme the app picked to the one shown. By default it takes the colours of the person's contrast
+    /// theme where the OS has one (<see cref="Theme.WithContrastColors"/>), and else moves the theme's own until they
+    /// stand out (<see cref="Theme.WithMoreContrast"/>).
+    /// </value>
+    /// <remarks>
+    /// <para>It is given every theme the app shows while <see cref="Preferences.IncreaseContrast"/> is on, those of
+    /// <see cref="UI.ProvideTheme"/> too. It may read signals, <see cref="Preferences.ContrastColors"/> among them.</para>
+    /// <para>Set it to give tokens of your own more contrast as well:
+    /// <c>Themes.MoreContrast = t => t.WithMoreContrast().With(Brand.Strong)</c>.</para>
+    /// </remarks>
+    public static Func<Theme, Theme> MoreContrast
+    {
+        get => S.MoreContrast.Value;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            S.MoreContrast.Value = value;
+            Changed();
+        }
+    }
+
     /// <summary>Gets or sets whether the app follows the OS or shows one theme.</summary>
     /// <value>The mode; <see cref="ThemeMode.System"/> by default.</value>
-    /// <remarks>Changing it restyles every window on this thread.</remarks>
+    /// <remarks>Changing it restyles every window on this thread. While the person has a contrast theme on, that is what
+    /// decides between light and dark.</remarks>
     public static ThemeMode Mode
     {
         get => S.Mode.Value;
@@ -451,11 +486,12 @@ public static partial class UI
     /// <remarks>
     /// Bindings, state styles and text fields inside follow the provided theme. Text inside starts in its
     /// <see cref="Theme.Text"/>, unless <paramref name="content"/> gives the node it returns a text colour. The theme
-    /// paints nothing itself: give the content a background, such as <c>.Bg(t => t.Surface)</c>.
+    /// paints nothing itself: give the content a background, such as <c>.Bg(t => t.Surface)</c>. Someone who asks for more
+    /// contrast sees the theme as <see cref="Themes.MoreContrast"/> gives it.
     /// </remarks>
     public static Node ProvideTheme(Func<Theme> theme, Func<Node> content)
     {
-        var provided = Reactive.Memo<Theme>(theme, ReferenceEqualityComparer.Instance);
+        var provided = Reactive.Memo<Theme>(() => Themes.Shown(theme()), ReferenceEqualityComparer.Instance);
         bool first = true;
         Reactive.Effect(() =>
         {
@@ -539,7 +575,7 @@ public static partial class NodeExtensions
 
     /// <summary>
     /// Sets, in a state style, a text colour from the node's theme:
-    /// <c>.Disabled(off, s => s.TextColor(t => t.TextMuted))</c>.
+    /// <c>.Disabled(off, s => s.TextColor(t => t.TextDisabled))</c>.
     /// </summary>
     /// <param name="scope">The state style being written.</param>
     /// <param name="token">Picks the colour from the theme.</param>

@@ -2,6 +2,7 @@
 
 **Styling.** Text styles inherit down the tree, and the nearest setting wins, including the text node's own:
 - `.TextSize(px)`, `.TextColor(c)`
+- `.FixedTextSize()` (keeps the size given, where text otherwise grows with [the person's text size](services.md))
 - `.FontMono()`, `.FontSerif()`, `.Font(FontFamily.Named("…"))`
 - `.Weight(w)`, `.Medium()`, `.SemiBold()`, `.Bold()`, `.Italic()`
 - `.Leading(1.5f)` (line height as a multiple of the size)
@@ -42,6 +43,7 @@ A change to a box's size, line height, letter spacing, family, weight, italics, 
 - **Re-wrapping.** Narrowing a box towards its widest line keeps the lines it has, so dragging a window's edge re-breaks a paragraph only when a line's last word stops fitting.
 - **A trailing line break** ends the text on an empty line, as in native text views and editors, so text that ends in `\n` is a line taller than it was.
 - **Measuring.** A wrapped text is as wide as its widest line.
+- **Rounding.** A line may be wider than its room by 1/64 px and still fit. A box made to fit its text adds its padding to the text's width and takes it away again, and in floats that can come out a hair narrower than the text: without the slack, a padding in transition broke a word in two for a frame here and there, and text with room ended in "…".
 
 **Letter spacing** is added by the shaper after each grapheme cluster, the last one included, as browsers do.
 - **Ligatures.** Spaced text turns optional ligatures off (`liga`, `clig`), so "fi" opens up into its letters. Letters that join, as in Arabic, are left alone: a gap would break the word.

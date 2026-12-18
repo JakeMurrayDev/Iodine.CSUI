@@ -48,7 +48,7 @@ public sealed partial class SignalWindow
             (_sticky ??= new()).Port = new Bounds(0, 0, vp.Width, vp.Height);
         }
 
-        PaintNode(_root.Id, Point.Zero, window, TextStyle.Default, scale);
+        PaintNode(_root.Id, Point.Zero, window, UiStore.RootTextStyle, scale);
         PaintOverlays(window, scale);
         PaintPreview(window, scale);
         PaintInspector(window, scale);

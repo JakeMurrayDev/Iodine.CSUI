@@ -263,6 +263,18 @@ public class TrackerTests
         w.Query(Role.Dialog, "New issue").Should().BeNull();
     });
 
+    [Theory]
+    [InlineData(TrackerView.Inbox)]
+    [InlineData(TrackerView.Board)]
+    public void There_is_room_for_text_as_large_as_a_person_can_ask_for(TrackerView view) => TestWindow.Run(() =>
+    {
+        using var store = IssueStore.Open(null, Issues, Seed);
+        using var s = new Session(store);
+        s.Pick(4);
+        s.App.View.Value = view;
+        s.W.Advance(TimeSpan.FromSeconds(1)).ShouldFitLargeText(view.ToString());
+    });
+
     [Fact]
     public void Dragging_a_card_to_another_column_moves_and_saves_it() => TestWindow.Run(() =>
     {

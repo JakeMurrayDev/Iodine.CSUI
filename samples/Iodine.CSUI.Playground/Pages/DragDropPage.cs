@@ -278,7 +278,7 @@ static class DragDropPage
                 .DragOut(static (Outgoing o) => o.Data)
                 .Children(
                     Text(o.Data.FilePaths != null ? "📄" : "✏️").TextSize(20),
-                    Div().FlexCol().Gap(2).Children(
+                    Div().Flex1().MinW(0).FlexCol().Gap(2).Children(
                         Text(o.Title).TextSm().Medium(),
                         Text(o.Detail).TextXs().TextColor(static t => t.TextMuted)));
 

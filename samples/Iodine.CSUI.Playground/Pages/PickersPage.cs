@@ -45,7 +45,7 @@ static class PickersPage
 
     static Node Option(Node node) => Kit.Item(node).Flex().ItemsCenter().Gap(8);
 
-    static Node Field(Node node) => node.W(240).H(34).Px(10).Flex().ItemsCenter().Gap(6).Rounded(6).Border(1).TextSm()
+    static Node Field(Node node) => node.W(240).MinH(34).Px(10).Flex().ItemsCenter().Gap(6).Rounded(6).Border(1).TextSm()
         .Cursor(CursorStyle.Pointer).Bg(static t => t.SurfaceRaised).BorderColor(static t => t.Border)
         .Hover(static s => s.BorderColor(static t => t.BorderStrong))
         .When(NodeStates.Open, static s => s.BorderColor(static t => t.Accent))
@@ -64,9 +64,9 @@ static class PickersPage
                 select.Label(Text("Fruit").TextSm().TextColor(static t => t.TextMuted)),
                 select.Trigger(Field(Div()).Children(select.ValueText(Div().Flex1(), placeholder: "Pick a fruit"), select.Icon(Text("▾").TextXs()))),
                 select.Popover(() => Kit.Surface(Div()).W(240).Children(
-                    select.ScrollUpArrow(Div().H(18).Flex().JustifyCenter().Child(Text("▴").TextXs())),
+                    select.ScrollUpArrow(Div().Flex().JustifyCenter().Child(Text("▴").TextXs())),
                     select.List(Div().FlexCol().MaxH(300).OverflowYScroll().Children(Fruit.Select(f => SelectItem(select, f)).ToArray())),
-                    select.ScrollDownArrow(Div().H(18).Flex().JustifyCenter().Child(Text("▾").TextXs()))), new() { SideOffset = 4 }));
+                    select.ScrollDownArrow(Div().Flex().JustifyCenter().Child(Text("▾").TextXs()))), new() { SideOffset = 4 }));
         }
         var many = new Select<string>(Names(Toppings), toppings) { AlignItemWithTrigger = false };
         return Kit.Section("Select",
@@ -127,7 +127,7 @@ static class PickersPage
                     return Div().FlexCol().Gap(6).Children(
                         combo.Label(Text("City").TextSm().TextColor(static t => t.TextMuted)),
                         combo.InputGroup(Field(Div()).Cursor(CursorStyle.Text).Px(0).Children(
-                            combo.Input(TextField(placeholder: "Search cities")).Border(0).Bg(Rgba.Transparent).Flex1().H(32).Px(10),
+                            combo.Input(TextField(placeholder: "Search cities")).Border(0).Bg(Rgba.Transparent).Flex1().MinH(32).Px(10),
                             combo.Clear(Div().Px(6).Cursor(CursorStyle.Pointer).Label("Clear").Child(Text("×"))),
                             combo.Trigger(Div().Px(8).Cursor(CursorStyle.Pointer).Label("Show cities").Child(Text("▾").TextXs())))),
                         combo.Popover(() => Kit.Surface(Div()).W(240).Children(
@@ -145,11 +145,11 @@ static class PickersPage
     {
         var people = Chosen(SelectionMode.Multiple, "Ada");
         var assign = new Combobox<string>(Names(People), people);
-        Node Chip(string name) => assign.Chip(Div().Flex().ItemsCenter().Gap(4).Pl(8).Pr(2).H(24).Rounded(12).TextSm()
+        Node Chip(string name) => assign.Chip(Div().Flex().ItemsCenter().Gap(4).Pl(8).Pr(2).MinH(24).Rounded(12).TextSm()
             .Bg(static t => t.Selection)
             .FocusVisible(static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent))
             .Children(Text(name), assign.ChipRemove(Div().Size(18).Rounded(9).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
-                .Label("Remove " + name).Hover(static s => s.Bg(static t => t.Border)).Child(Text("×").TextXs()), name)), name);
+                .Label("Remove " + name).Hover(static s => s.Bg(static t => t.Border)).Child(Text("×").FixedTextSize().TextXs()), name)), name);
         return Kit.Section("Several values, as chips",
             "Choosing turns an option on or off. Left at the start of the field moves through the chips; Backspace " +
             "takes one off, and Backspace in the empty field takes the last.",
@@ -158,7 +158,7 @@ static class PickersPage
                 .FocusWithin(static s => s.BorderColor(static t => t.Accent))
                 .Children(
                     assign.Chips(Div().Flex().FlexWrap().Gap(4).For<string>(() => people.ToImmutableArray(), Chip)),
-                    assign.Input(TextField(placeholder: "Assign someone").Label("Assigned to")).Border(0).Bg(Rgba.Transparent).Flex1().MinW(120).H(26).Px(6))),
+                    assign.Input(TextField(placeholder: "Assign someone").Label("Assigned to")).Border(0).Bg(Rgba.Transparent).Flex1().MinW(120).MinH(26).Px(6).Py(0))),
             assign.Popover(() => Kit.Surface(Div()).W(240).Child(assign.List(Div().FlexCol().MaxH(260).OverflowYScroll().Children(
                 People.Select(p => assign.Item(Option(Div()).Children(assign.ItemIndicator(Div().W(12), () => p, () => Text("✓")), Text(p)), p)).ToArray()))),
                 new() { SideOffset = 4 }),

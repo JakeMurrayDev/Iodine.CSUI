@@ -24,12 +24,22 @@ public sealed record SystemPreferences
     /// <value><see langword="true"/> if contrast should be higher; otherwise, <see langword="false"/>.</value>
     public bool IncreaseContrast { get; init; }
 
+    /// <summary>Gets or initializes the colors of the contrast theme the person picked.</summary>
+    /// <value>
+    /// The colors, on Windows while a contrast theme is on; <see langword="null"/> otherwise, and on an OS that leaves the
+    /// colors to the app.
+    /// </value>
+    public ContrastColors? ContrastColors { get; init; }
+
     /// <summary>Gets or initializes a value indicating whether surfaces should be opaque.</summary>
     /// <value><see langword="true"/> if nothing should show through a surface; otherwise, <see langword="false"/>.</value>
     public bool ReduceTransparency { get; init; }
 
     /// <summary>Gets or initializes how large text should be, beside its usual size.</summary>
-    /// <value>The factor; 1, the default, for the usual size. macOS has no such setting for every app, so it is 1 there.</value>
+    /// <value>
+    /// The factor; 1, the default, for the usual size. Windows goes from 1 to 2.25 and GNOME from 0.5 to 3. macOS and KDE
+    /// have no such setting for every app, so it is 1 there.
+    /// </value>
     public float TextScale { get; init; } = 1;
 
     /// <summary>Gets the preferences of a person who asks for nothing.</summary>
@@ -38,8 +48,9 @@ public sealed record SystemPreferences
 }
 
 /// <summary>
-/// The OS's accessibility display settings, where they are read: on macOS from <c>NSWorkspace</c>, which posts a
-/// notification when one changes. macOS has no text size for every app, so the text scale stays 1.
+/// The OS's accessibility display settings: on macOS from <c>NSWorkspace</c>, which posts a notification when one
+/// changes, on Windows from <see cref="WinSettings"/> and on Linux from <see cref="LinuxSettings"/>. macOS has no text
+/// size for every app, so the text scale stays 1.
 /// </summary>
 internal static unsafe partial class SystemDisplay
 {
@@ -47,8 +58,18 @@ internal static unsafe partial class SystemDisplay
 
     static bool s_observing;
     static Action? s_changed;
+    static SystemPreferences? s_told;
 
-    public static SystemPreferences Read()
+    public static SystemPreferences Read() =>
+        OperatingSystem.IsWindows() ? WinSettings.Read() : OperatingSystem.IsLinux() ? LinuxSettings.Read() : ReadMac();
+
+    /// <summary>Windows's text size as a factor: it keeps a percentage from 100 to 225, and nothing until it is first changed.</summary>
+    internal static float OfPercent(int? percent) => percent is >= 100 and <= 225 ? percent.Value / 100f : 1;
+
+    /// <summary>A Windows colour, whose lowest byte is red.</summary>
+    internal static Rgba OfColorRef(uint color) => Rgba.Hex((color & 0xFF) << 16 | (color & 0xFF00) | (color >> 16 & 0xFF));
+
+    static SystemPreferences ReadMac()
     {
         if (!OperatingSystem.IsMacOS() || !ObjC.LoadAppKit())
         {
@@ -75,7 +96,32 @@ internal static unsafe partial class SystemDisplay
     public static void Add(Action handler)
     {
         s_changed += handler;
-        if (s_observing || !OperatingSystem.IsMacOS() || !ObjC.LoadAppKit())
+        if (s_observing)
+        {
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            s_observing = true;
+            Platform.Post(static () =>
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    WinSettings.Listen(static () => Platform.Post(Tell));
+                }
+            });
+            return;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            s_observing = true;
+            LinuxSettings.Listen(static () => Platform.Post(Tell));
+            return;
+        }
+
+        if (!OperatingSystem.IsMacOS() || !ObjC.LoadAppKit())
         {
             return;
         }
@@ -91,6 +137,19 @@ internal static unsafe partial class SystemDisplay
         if (OperatingSystem.IsMacOS())
         {
             ObjC.Post(Center(), Changed);
+        }
+    }
+
+    /// <summary>
+    /// Something changed on Windows or Linux, which say so for settings of every kind: raise the event if one of ours did.
+    /// </summary>
+    static void Tell()
+    {
+        var now = Read();
+        if (now != s_told)
+        {
+            s_told = now;
+            s_changed?.Invoke();
         }
     }
 

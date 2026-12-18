@@ -15,7 +15,7 @@ static class Recipes
         .Hover(static s => s.Bg(static t => t.Selection))
         .Active(static s => s.BorderColor(static t => t.Accent))
         .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).BorderColor(static t => t.Accent).TextColor(static t => t.TextOnAccent))
-        .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextMuted).BorderColor(static t => t.Border));
+        .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled).BorderColor(static t => t.Border));
 
     /// <summary>A button with no edge, for use among many.</summary>
     public static Node Quiet(this Node node) => node.ButtonLook().BorderColor(default(Rgba)).Bg(default(Rgba));

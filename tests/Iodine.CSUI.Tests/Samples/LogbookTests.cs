@@ -630,6 +630,7 @@ public sealed class LogbookTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var s = new Session(look, new Size(width, 760));
         Arrange(s, what);
         s.W.Controls(atLeast: 4).ShouldHaveRoom();
+        s.W.ShouldFitLargeText(look);
     });
 
     [Theory]
@@ -645,7 +646,7 @@ public sealed class LogbookTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         {
             using var s = new Session(look, new Size(width, 760), scale: 2);
             Arrange(s, what);
-            s.W.CheckContrast();
+            s.W.ShouldStandOut(gpu);
         });
     }
 

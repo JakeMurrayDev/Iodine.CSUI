@@ -96,12 +96,12 @@ static class FormsPage
                 Text(label),
                 Text(() => app.Window.AccessKeysShown ? "(" + key + ")" : "").TextXs().TextColor(static t => t.TextMuted));
         return Kit.Section("Dialog buttons", "Save is the default button and Cancel the cancel button; their order follows the platform chosen on the Collections page.",
-            Div().FlexCol().Gap(12).P(16).W(420).Rounded(10).Border(1).BorderColor(static t => t.Border).Children(
+            Div().FlexCol().Gap(12).P(16).TextW(420).Rounded(10).Border(1).BorderColor(static t => t.Border).Children(
                 Text("Save changes to “Board.txt” before closing?").Medium(),
                 Rebuild(() => PlatformConventions.Current.ButtonOrder, _ => DialogButtons(
                     Choice("Save", 's', "Saved"),
                     Choice("Cancel", 'c', "Cancelled"),
-                    Choice("Don't Save", 'd', "Closed without saving")).Gap(8)),
+                    Choice("Don't Save", 'd', "Closed without saving")).FlexWrap().Gap(8)),
                 Kit.Stat("Last answer", t => t.Append(said.Value))));
     }
 

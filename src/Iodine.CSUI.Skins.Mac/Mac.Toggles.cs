@@ -19,7 +19,7 @@ public static partial class Mac
     {
         var m = Metrics.Of(size);
         var checkbox = new HL.Checkbox(value) { Indeterminate = indeterminate, Disabled = disabled };
-        var box = Div().Size(m.Box).Rounded(m.Box / 4).Bg(MacColors.Fill).TextColor(static t => t.TextOnAccent)
+        var box = Div().Size(m.Box).Rounded(m.Box / 4).Bg(MacColors.Off).TextColor(static t => t.TextOnAccent)
             .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
             .When(NodeStates.Indeterminate, static s => s.Bg(static t => t.Accent))
             .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill).TextColor(MacColors.TertiaryLabel));
@@ -30,7 +30,7 @@ public static partial class Mac
                 Svg(Glyphs.Check).Size(glyph).Hidden(indeterminate),
                 Svg(Glyphs.Dash).Size(glyph).Hidden(() => !indeterminate())),
             keepMounted: true);
-        return Div().FlexRow().ItemsCenter().Gap(6).TextSize(m.FontSize).Children(
+        return Div().FlexRow().ItemsCenter().Gap(6).FixedTextSize().TextSize(m.FontSize).Children(
             checkbox.Root(box),
             checkbox.Label(Text(title)).When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel)));
     }
@@ -49,16 +49,16 @@ public static partial class Mac
     {
         var m = Metrics.Of(size);
         var group = new HL.RadioGroup<T>(value) { Orientation = orientation, Disabled = disabled };
-        var root = Div().Gap(orientation == Orientation.Vertical ? 6 : 16).TextSize(m.FontSize);
+        var root = Div().Gap(orientation == Orientation.Vertical ? 6 : 16).FixedTextSize().TextSize(m.FontSize);
         root = orientation == Orientation.Vertical ? root.FlexCol() : root.FlexRow().FlexWrap();
         float dot = m.Dot;
         foreach (var (choice, title) in choices)
         {
             var radio = group.Radio(choice);
-            var circle = Div().Size(m.Box).RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(MacColors.Fill)
+            var circle = Div().Size(m.Box).RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(MacColors.Off)
                 .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
                 .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill));
-            radio.Indicator(circle, () => Div().Size(dot).RoundedFull().When(NodeStates.Checked, static s => s.Bg(Rgba.White)), keepMounted: true);
+            radio.Indicator(circle, () => Div().Size(dot).RoundedFull().When(NodeStates.Checked, static s => s.Bg(MacColors.Knob)), keepMounted: true);
             root.Child(Div().FlexRow().ItemsCenter().Gap(6).Children(
                 radio.Root(circle),
                 radio.Label(Text(title)).When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel))));
@@ -85,7 +85,7 @@ public static partial class Mac
             .Transform(() => Transform.Translate(value.Value ? travel : 0, 0))
             .Transition(StyleProps.Transform, 150, Easing.EaseOut);
         var track = Div().W(m.TrackWidth).H(m.TrackHeight).P(m.Inset).Rounded(m.TrackHeight / 2).FlexRow().ItemsCenter()
-            .Bg(MacColors.Fill)
+            .Bg(MacColors.Off)
             .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
             .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill))
             .Transition(StyleProps.Colors, 150)
@@ -96,7 +96,7 @@ public static partial class Mac
             return root;
         }
 
-        return Div().FlexRow().ItemsCenter().Gap(8).TextSize(m.FontSize).Children(
+        return Div().FlexRow().ItemsCenter().Gap(8).FixedTextSize().TextSize(m.FontSize).Children(
             toggle.Label(Text(title)).When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel)),
             root);
     }

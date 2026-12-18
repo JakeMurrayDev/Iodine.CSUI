@@ -22,6 +22,26 @@ Iodine.CSUI.BoxShadows.IsNone.get -> bool
 Iodine.CSUI.BoxShadows.this[int i].get -> Iodine.CSUI.BoxShadow
 Iodine.CSUI.ClickEvent.LocalPosition.get -> Iodine.CSUI.Point
 Iodine.CSUI.ClickEvent.LocalPosition.init -> void
+Iodine.CSUI.ContrastColors
+Iodine.CSUI.ContrastColors.<Clone>$() -> Iodine.CSUI.ContrastColors!
+Iodine.CSUI.ContrastColors.Background.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ContrastColors.Background.init -> void
+Iodine.CSUI.ContrastColors.Button.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ContrastColors.Button.init -> void
+Iodine.CSUI.ContrastColors.ButtonText.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ContrastColors.ButtonText.init -> void
+Iodine.CSUI.ContrastColors.ContrastColors() -> void
+Iodine.CSUI.ContrastColors.Disabled.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ContrastColors.Disabled.init -> void
+Iodine.CSUI.ContrastColors.Equals(Iodine.CSUI.ContrastColors? other) -> bool
+Iodine.CSUI.ContrastColors.Highlight.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ContrastColors.Highlight.init -> void
+Iodine.CSUI.ContrastColors.HighlightText.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ContrastColors.HighlightText.init -> void
+Iodine.CSUI.ContrastColors.Link.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ContrastColors.Link.init -> void
+Iodine.CSUI.ContrastColors.Text.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ContrastColors.Text.init -> void
 Iodine.CSUI.DiagnosticOrigin.Layout = 4 -> Iodine.CSUI.DiagnosticOrigin
 Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.LiningFigures = 4 -> Iodine.CSUI.FontFeatures
@@ -94,6 +114,8 @@ Iodine.CSUI.Style.BorderRightColor.get -> Iodine.CSUI.Rgba?
 Iodine.CSUI.Style.BorderRightColor.set -> void
 Iodine.CSUI.Style.BorderTopColor.get -> Iodine.CSUI.Rgba?
 Iodine.CSUI.Style.BorderTopColor.set -> void
+Iodine.CSUI.Style.FixedTextSize.get -> bool?
+Iodine.CSUI.Style.FixedTextSize.set -> void
 Iodine.CSUI.Style.FontFeatures.get -> Iodine.CSUI.FontFeatures?
 Iodine.CSUI.Style.FontFeatures.set -> void
 Iodine.CSUI.Style.Hidden.get -> bool
@@ -107,6 +129,8 @@ Iodine.CSUI.Style.Underline.get -> bool?
 Iodine.CSUI.Style.Underline.set -> void
 Iodine.CSUI.SystemPreferences
 Iodine.CSUI.SystemPreferences.<Clone>$() -> Iodine.CSUI.SystemPreferences!
+Iodine.CSUI.SystemPreferences.ContrastColors.get -> Iodine.CSUI.ContrastColors?
+Iodine.CSUI.SystemPreferences.ContrastColors.init -> void
 Iodine.CSUI.SystemPreferences.Equals(Iodine.CSUI.SystemPreferences? other) -> bool
 Iodine.CSUI.SystemPreferences.IncreaseContrast.get -> bool
 Iodine.CSUI.SystemPreferences.IncreaseContrast.init -> void
@@ -146,6 +170,9 @@ Iodine.CSUI.Typography.TextFont.Features.init -> void
 Iodine.CSUI.Typography.TextFont.TextFont(Iodine.CSUI.FontFamily Family, Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, Iodine.CSUI.FontFeatures Features = Iodine.CSUI.FontFeatures.None) -> void
 const Iodine.CSUI.BoxShadows.MaxCount = 4 -> int
 override Iodine.CSUI.BoxShadows.GetHashCode() -> int
+override Iodine.CSUI.ContrastColors.Equals(object? obj) -> bool
+override Iodine.CSUI.ContrastColors.GetHashCode() -> int
+override Iodine.CSUI.ContrastColors.ToString() -> string!
 override Iodine.CSUI.LongPressEvent.GetHashCode() -> int
 override Iodine.CSUI.PanEvent.GetHashCode() -> int
 override Iodine.CSUI.SystemPreferences.Equals(object? obj) -> bool
@@ -154,6 +181,8 @@ override Iodine.CSUI.SystemPreferences.ToString() -> string!
 override Iodine.CSUI.TextInputArea.GetHashCode() -> int
 static Iodine.CSUI.BoxShadows.operator !=(Iodine.CSUI.BoxShadows left, Iodine.CSUI.BoxShadows right) -> bool
 static Iodine.CSUI.BoxShadows.operator ==(Iodine.CSUI.BoxShadows left, Iodine.CSUI.BoxShadows right) -> bool
+static Iodine.CSUI.ContrastColors.operator !=(Iodine.CSUI.ContrastColors? left, Iodine.CSUI.ContrastColors? right) -> bool
+static Iodine.CSUI.ContrastColors.operator ==(Iodine.CSUI.ContrastColors? left, Iodine.CSUI.ContrastColors? right) -> bool
 static Iodine.CSUI.LongPressEvent.operator !=(Iodine.CSUI.LongPressEvent left, Iodine.CSUI.LongPressEvent right) -> bool
 static Iodine.CSUI.LongPressEvent.operator ==(Iodine.CSUI.LongPressEvent left, Iodine.CSUI.LongPressEvent right) -> bool
 static Iodine.CSUI.PanEvent.operator !=(Iodine.CSUI.PanEvent left, Iodine.CSUI.PanEvent right) -> bool
@@ -169,6 +198,7 @@ static Iodine.CSUI.StyledExtensions.BorderS<T>(this T e, float w = 1) -> T
 static Iodine.CSUI.StyledExtensions.BorderSColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
 static Iodine.CSUI.StyledExtensions.BorderTColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
 static Iodine.CSUI.StyledExtensions.End<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.FixedTextSize<T>(this T e, bool isFixed = true) -> T
 static Iodine.CSUI.StyledExtensions.FontFeatures<T>(this T e, Iodine.CSUI.FontFeatures features) -> T
 static Iodine.CSUI.StyledExtensions.ItemsBaseline<T>(this T e) -> T
 static Iodine.CSUI.StyledExtensions.Me<T>(this T e, float v) -> T

@@ -565,6 +565,20 @@ public static class GridLayout
         return Body(t, id, w, h, aw, ah, perform, frame);
     }
 
+    /// <summary>How far past a grid's most width its columns may come before they are sized again to fit it.</summary>
+    const float Hair = 0.01f;
+
+    static float Across(Span<Track> tracks, float gap)
+    {
+        float sum = gap * (tracks.Length - 1);
+        foreach (ref readonly var track in tracks)
+        {
+            sum += track.Base;
+        }
+
+        return sum;
+    }
+
     /// <summary>Lay out a grid whose own border-box size is <paramref name="w"/> by <paramref name="h"/>, NaN where it comes from content.</summary>
     static (float, float) Body(LayoutTree t, int id, float w, float h, float aw, float ah, bool perform, int frame)
     {
@@ -670,6 +684,11 @@ public static class GridLayout
             }
 
             SizeTracks(t, items, ni, -1, cols, colCount, colGap, innerW, availH, columns: true, default, new Axis(rows, rowGap, false, false), stretch: false);
+            if (float.IsNaN(w) && !subCols && st.OverflowX != Overflow.Scroll && Across(cols, colGap) + pbW > maxW + Hair)
+            {
+                return Body(t, id, maxW, h, aw, ah, perform, frame);
+            }
+
             if (subgrids > 0)
             {
                 for (int i = 0; i < ni; i++)
@@ -684,16 +703,7 @@ public static class GridLayout
             SizeTracks(t, items, ni, -1, rows, rowCount, rowGap, innerH, availH, columns: false, new Axis(cols, colGap, true, false), new Axis(rows, rowGap, false, false),
                 stretch: st.AlignContent == AlignContent.Stretch && !subRows);
 
-            float sumCols = colGap * (colCount - 1), sumRows = rowGap * (rowCount - 1);
-            for (int c = 0; c < colCount; c++)
-            {
-                sumCols += cols[c].Base;
-            }
-
-            for (int r = 0; r < rowCount; r++)
-            {
-                sumRows += rows[r].Base;
-            }
+            float sumCols = Across(cols, colGap), sumRows = Across(rows, rowGap);
 
             float outW = !float.IsNaN(w) ? w : FlexLayout.Clamp(sumCols, MathF.Max(0, minW - pbW), maxW - pbW) + pbW;
             float outH = !float.IsNaN(h) ? h : FlexLayout.Clamp(sumRows, MathF.Max(0, minH - pbH), maxH - pbH) + pbH;

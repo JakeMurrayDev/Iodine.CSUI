@@ -53,7 +53,7 @@ static class CollectionsPage
         var many = new ListBox<int>(fruit, new SelectionModel<int>(SelectionMode.Multiple));
         Node Box(ListBox<int> box, string label) => Kit.Column(
             box.Label(Kit.Heading(label)),
-            box.Root(Div().H(220).W(220).OverflowYScroll().FlexCol().P(4).Rounded(8).Border(1).BorderColor(static t => t.Border)
+            box.Root(Div().H(220).TextW(220).OverflowYScroll().FlexCol().P(4).Rounded(8).Border(1).BorderColor(static t => t.Border)
                 .Children(Fruits.Select(f => box.Item(Option(Div(), f.Name, f.Colour), f.Id)).ToArray())));
         return Kit.Section("List boxes", "Arrows, Home, End, Page Up and Down, and typing move; Shift extends; the platform's modifier adds; it and A selects all; Escape clears. Date is out of stock: disabled.",
             Kit.Row(
@@ -72,7 +72,7 @@ static class CollectionsPage
             .Hover(static s => s.Bg(static t => t.Border))
             .When(NodeStates.Selected, static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent))
             .When(NodeStates.Highlighted, static s => s.Bg(static t => t.Border))
-            .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextMuted));
+            .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled));
 
     static Node Trees()
     {
@@ -122,17 +122,17 @@ static class CollectionsPage
         var rows = new ListCollection<Person, int>(() => sorted.Value, static p => p.Id, static p => p.Name);
         var table = new Table<int>(rows, new SelectionModel<int>(SelectionMode.Multiple), sort);
         Node Header(string label, string id, bool sortable, float width) => table.Column(
-            Div().W(width).Px(8).Py(6).TextSm().SemiBold().Cursor(sortable ? CursorStyle.Pointer : CursorStyle.Arrow)
+            Div().TextW(width).Px(8).Py(6).TextSm().SemiBold().Cursor(sortable ? CursorStyle.Pointer : CursorStyle.Arrow)
                 .Child(Text(() => label + (table.DirectionOf(id) switch { SortDirection.Ascending => " ▲", SortDirection.Descending => " ▼", _ => "" }))),
             id, sortable);
         return Kit.Section("Tables", "Press Name or Commits to sort; the app sorts its data by the descriptor. Rows select as a list does; Right and Left move into a row's cells, and Up and Down keep the column.",
-            table.Root(Div().W(440).FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Contributors").Children(
+            table.Root(Div().TextW(440).FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Contributors").Children(
                 table.Header(Div().FlexRow().BorderB(1).BorderColor(static t => t.Border).Children(
                     Header("Name", "name", true, 160), Header("Team", "team", false, 140), Header("Commits", "commits", true, 120))),
                 Div().FlexCol().For(() => sorted.Value, p => table.Row(Look(Div()).Px(0).Py(0).FlexRow().Children(
-                    table.RowHeader(Div().W(160).Px(8).Py(6).Child(Text(p.Name))),
-                    table.Cell(Div().W(140).Px(8).Py(6).Child(Text(p.Team))),
-                    table.Cell(Div().W(120).Px(8).Py(6).Child(Text(p.Commits)))), p.Id)))));
+                    table.RowHeader(Div().TextW(160).Px(8).Py(6).Child(Text(p.Name))),
+                    table.Cell(Div().TextW(140).Px(8).Py(6).Child(Text(p.Team))),
+                    table.Cell(Div().TextW(120).Px(8).Py(6).Child(Text(p.Commits)))), p.Id)))));
     }
 
     static Node LongList()

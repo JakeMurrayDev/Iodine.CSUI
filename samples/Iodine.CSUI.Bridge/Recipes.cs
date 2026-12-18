@@ -54,8 +54,8 @@ static class Recipes
                     .BorderColor(static t => t.BorderStrong)
                     .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).BorderColor(static t => t.Accent))
                     .Bind(static () => (Treatments.Tokens.Small, Themes.Current.RadiusSm), static (n, t) => n.Size(t.Small * 1.5f).Rounded(t.RadiusSm))),
-                static () => Text("✓").SemiBold().TextColor(static t => t.TextOnAccent).Set(static t => t.Small, static (n, size) => n.TextSize(size)).AccessibilityHidden()),
-            box.Label(Text(label).NoWrap()));
+                static () => Text("✓").FixedTextSize().SemiBold().TextColor(static t => t.TextOnAccent).Set(static t => t.Small, static (n, size) => n.TextSize(size)).AccessibilityHidden()),
+            box.Label(Text(label).Flex1().MinW(0)));
 
     public static string Words(ShipState state) => state switch
     {

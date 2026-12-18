@@ -21,6 +21,9 @@ public sealed class BridgeApp
     /// <summary>How wide the window must be for its panes to stand side by side.</summary>
     public const float PanesFrom = 760;
 
+    /// <summary>The most height the filters take where the panes stack, so that the table keeps some; they scroll past it.</summary>
+    const float MostFilters = 320;
+
     /// <summary>How wide the table must be to show the owner and the tonnage.</summary>
     public const float AllColumnsFrom = 460;
 
@@ -29,8 +32,10 @@ public sealed class BridgeApp
 
     const float HandleWidth = 8;
 
-    static readonly GridTrack[] AllColumns = [GridTrack.Fr(2), GridTrack.Fr(1), GridTrack.Fr(1.4f), GridTrack.Px(64), GridTrack.Px(84)];
-    static readonly GridTrack[] FewColumns = [GridTrack.Fr(2), GridTrack.Fr(1), GridTrack.Px(64)];
+    /// <summary>The table's columns. Those for numbers are as wide as the numbers, so they grow with the text.</summary>
+    static GridTracks Columns(bool all, float textScale) => all
+        ? GridTracks.Of(GridTrack.Fr(2), GridTrack.Fr(1), GridTrack.Fr(1.4f), GridTrack.Px(64 * textScale), GridTrack.Px(84 * textScale))
+        : GridTracks.Of(GridTrack.Fr(2), GridTrack.Fr(1), GridTrack.Px(64 * textScale));
 
     static readonly TextFilter Names = new();
 
@@ -175,9 +180,9 @@ public sealed class BridgeApp
             .OnAction<FindShip>(_ => _filter.Focus());
         var stacked = Memo(() => _window.BoundsIn().Width < PanesFrom);
         return _window
-            .Bind(() => (Stacked: stacked.Value, Side: Side.Value, Details: Details.Value, Gap: Treatments.Tokens.Unit * 2), static (n, t) => _ = t.Stacked
+            .Bind(() => (Stacked: stacked.Value, Side: Side.Value, Details: Details.Value, Gap: Treatments.Tokens.Unit * 2, Larger: 80 * (Preferences.TextScale - 1)), static (n, t) => _ = t.Stacked
                 ? n.GridCols(GridTrack.Fr()).GridRows(GridTrack.Auto, GridTrack.Fr(), GridTrack.Px(260)).Gap(t.Gap)
-                : n.GridCols(GridTrack.Px(t.Side), GridTrack.Px(HandleWidth), GridTrack.Fr(), GridTrack.Px(HandleWidth), GridTrack.Px(t.Details)).GridRows(GridTrack.Fr()).Gap(0))
+                : n.GridCols(GridTrack.Px(t.Side + t.Larger), GridTrack.Px(HandleWidth), GridTrack.Fr(), GridTrack.Px(HandleWidth), GridTrack.Px(t.Details)).GridRows(GridTrack.Fr()).Gap(0))
             .Children(
                 FiltersPane(stacked),
                 Handle("Filters' width", Side, 140, 320, 1).Hidden(() => stacked.Value),
@@ -215,13 +220,14 @@ public sealed class BridgeApp
     {
         _commandsButton = Commands.Trigger(Div().ControlLook().Children(Text("Commands").NoWrap().Flex1(), Text("▾").AccessibilityHidden()));
         _filter = TextField(Filter, "Name").FieldLook();
-        return Div().PanelBox().Role(Role.Region).Label("Filters").Children(
+        return Div().PanelBox().Role(Role.Region).Label("Filters").OverflowYScroll()
+            .Bind(() => stacked.Value, static (n, limited) => n.MaxH(limited ? MostFilters : Length.Auto)).Children(
             Recipes.Title("Bridge"),
             _commandsButton,
             Commands.Popover(CommandList, new PositionerOptions { Align = Alignment.Start, SideOffset = 4 }),
             Recipes.Labelled("Find a ship", _filter),
             Shown.Root(Div().FlexCol().Label("States")
-                .Bind(() => stacked.Value, static (n, row) => _ = row ? n.FlexRow().FlexWrap().GapX(16) : n.FlexCol().GapX(0))
+                .Bind(() => stacked.Value, static (n, row) => _ = row ? n.FlexRow().FlexWrap().GapX(16) : n.FlexCol().FlexNoWrap().GapX(0))
                 .Children([.. Ships.States.Select(s => Recipes.Check(Shown.Checkbox(s), Recipes.Words(s)))])));
     }
 
@@ -234,27 +240,28 @@ public sealed class BridgeApp
     Node TablePane()
     {
         var pane = Div().PanelBox().Role(Role.Region).Label("Ships");
-        var all = Memo(() => pane.BoundsIn().Width >= AllColumnsFrom);
+        var all = Memo(() => pane.BoundsIn().Width >= AllColumnsFrom * Preferences.TextScale);
+        var columns = Memo(() => Columns(all.Value, Preferences.TextScale));
         Table = new Table<int>(new ListCollection<Ship, int>(() => _visible.Value, static s => s.Id, static s => s.Name), Selection, Sort);
-        Rows = VirtualList(() => _visible.Value, 28, row => Line(row, all), overscan: 4);
+        Rows = VirtualList(() => _visible.Value, 28, row => Line(row, all, columns), overscan: 4);
         Table.Layout = Rows;
         return pane.Children(
             Recipes.Title("Ships"),
             Text(t => t.Append(_visible.Value.Count, "N0").Append(" of ").Append(_ships.Length, "N0")).Soft().Role(Role.Status),
             Table.Root(Div().Flex1().MinH(0).FlexCol().Label("Ships")).Children(
-                Table.Header(Line(all)).BorderB(1).BorderColor(static t => t.Border).Children(
+                Table.Header(Line(columns)).BorderB(1).BorderColor(static t => t.Border).Children(
                     Head("Name", "name"), Head("State", "state"), Head("Owner", null).Hidden(() => !all.Value), Head("Berth", "berth"), Head("Tons", "tons").Hidden(() => !all.Value)),
                 Rows.Node.Flex1().MinH(0)));
     }
 
     /// <summary>The columns every row stands in, by how wide the table is.</summary>
-    static Node Line(Memo<bool> all) => Div().ItemsCenter().FlexNone()
-        .Bind(() => all.Value, static (n, every) => n.GridCols(every ? AllColumns : FewColumns))
-        .Set(static t => (t.RowHeight, t.Unit), static (n, t) => n.H(t.RowHeight).Px(t.Unit * 2).GapX(t.Unit * 2));
+    static Node Line(Memo<GridTracks> columns) => Div().ItemsCenter().FlexNone()
+        .Bind(() => columns.Value, static (n, tracks) => n.GridCols(tracks))
+        .Set(static t => (t.RowHeight, t.Unit), static (n, t) => n.MinH(t.RowHeight).Px(t.Unit * 2).GapX(t.Unit * 2));
 
     Node Head(string title, string? column)
     {
-        var head = Div().FlexRow().ItemsCenter().HFull().Children(Text(title).Soft().SemiBold().NoWrap());
+        var head = Div().FlexRow().ItemsCenter().SelfStretch().Children(Text(title).Soft().SemiBold().LineClamp(1).MinW(0));
         return Table.Column(
             column is null ? head : head.Cursor(CursorStyle.Pointer).Child(Text(() => Table.DirectionOf(column) switch
             {
@@ -266,8 +273,8 @@ public sealed class BridgeApp
             sortable: column is not null);
     }
 
-    Node Line(VirtualRow<Ship> row, Memo<bool> all) => Table.Row(
-        Line(all)
+    Node Line(VirtualRow<Ship> row, Memo<bool> all, Memo<GridTracks> columns) => Table.Row(
+        Line(columns)
             .Hover(static s => s.Bg(static t => t.Background))
             .When(NodeStates.Selected, static s => s.Bg(static t => t.Selection))
             .Set(static t => t.Quick, static (n, quick) => n.Transition(StyleProps.Background, quick))
@@ -275,8 +282,8 @@ public sealed class BridgeApp
                 Table.RowHeader(Text(() => row.Item.Name).LineClamp(1)),
                 Table.Cell(Text(() => Recipes.Words(row.Item.State)).LineClamp(1).TextColor(t => Recipes.Ink(t, row.Item.State))),
                 Table.Cell(Text(() => row.Item.Owner).LineClamp(1)).Hidden(() => !all.Value),
-                Table.Cell(Text(t => t.Append(row.Item.Berth))),
-                Table.Cell(Text(t => t.Append(row.Item.Tons, "N0"))).Hidden(() => !all.Value)),
+                Table.Cell(Text(t => t.Append(row.Item.Berth)).NoWrap()),
+                Table.Cell(Text(t => t.Append(row.Item.Tons, "N0")).NoWrap()).Hidden(() => !all.Value)),
         row,
         static s => s.Id);
 

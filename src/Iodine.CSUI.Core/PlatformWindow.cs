@@ -100,7 +100,10 @@ public static unsafe class Platform
     public static Rgba? AccentColor => SystemAccent.Read();
 
     /// <summary>Occurs when the person changes an accessibility display setting, on the UI thread.</summary>
-    /// <remarks>It is raised on macOS, when <c>NSWorkspace</c> says its display options changed; elsewhere, never yet.</remarks>
+    /// <remarks>
+    /// It is raised when <c>NSWorkspace</c> says its display options changed on macOS, and on Windows and Linux when one of
+    /// <see cref="Preferences"/> has another value than before.
+    /// </remarks>
     public static event Action? PreferencesChanged
     {
         add
@@ -121,8 +124,11 @@ public static unsafe class Platform
     }
 
     /// <summary>Gets what the person asks of every app: less motion, more contrast, opaque surfaces, larger text.</summary>
-    /// <value>The OS's settings now; <see cref="SystemPreferences.None"/> where they aren't read, which is Windows and Linux for now.</value>
-    /// <remarks>They are read each time, and need no window.</remarks>
+    /// <value>The OS's settings now; <see cref="SystemPreferences.None"/> on a Linux desktop without the settings portal.</value>
+    /// <remarks>
+    /// They need no window. On Linux they come from the desktop portal over D-Bus, and a call waits up to 0.3 seconds for
+    /// it unless <see cref="PreferencesChanged"/> is followed, which keeps them at hand.
+    /// </remarks>
     public static SystemPreferences Preferences => SystemDisplay.Read();
 
     /// <summary>Windows that share a GPU device: the first window's, unless a window was given its own.</summary>

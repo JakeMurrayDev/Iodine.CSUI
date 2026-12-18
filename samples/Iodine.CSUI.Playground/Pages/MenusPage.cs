@@ -116,7 +116,7 @@ static class MenusPage
             var entries = Entries(null, items.Where(static i => i.Label != "-").Select(static i => new Entry(i.Label, i.Label, i.Keys)).ToArray());
             var menu = new Menu<string>(entries) { Bar = bar, OnAction = (k, _) => Say(app, $"{title} › {k}") };
             return Div().Children(
-                menu.Trigger(Div().Px(10).H(28).Flex().ItemsCenter().Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
+                menu.Trigger(Div().Px(10).MinH(28).Flex().ItemsCenter().Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
                     .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                     .When(NodeStates.Open, static s => s.Bg(static t => t.Selection))
                     .Child(Text(title))),
@@ -147,7 +147,7 @@ static class MenusPage
         var docs = nav.Item(() => Div().P(8).W(260).FlexCol().Gap(2).Children(
             Link("Guides", "Start here"), Link("API", "Every type and member"), Link("Changelog", "What's new")));
         Node Trigger(NavigationMenuItem item, string text) =>
-            item.Root(Div().Child(item.Trigger(Div().Px(12).H(32).Flex().ItemsCenter().Gap(6).Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
+            item.Root(Div().Child(item.Trigger(Div().Px(12).MinH(32).Flex().ItemsCenter().Gap(6).Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                 .When(NodeStates.Open, static s => s.Bg(static t => t.SurfaceRaised))
                 .Children(Text(text), Text("▾").TextXs()))));
@@ -158,7 +158,7 @@ static class MenusPage
                 nav.List(Div().Flex().Gap(2).P(4).Rounded(8).Bg(static t => t.Background).Children(
                     Trigger(products, "Products"),
                     Trigger(docs, "Docs"),
-                    nav.Item().Root(Div().Child(nav.Link(Div().Px(12).H(32).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
+                    nav.Item().Root(Div().Child(nav.Link(Div().Px(12).MinH(32).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
                         .Hover(static s => s.Bg(static t => t.SurfaceRaised)).Child(Text("Blog")), _ => Say(app, "Go to Blog")))))),
                 nav.Portal(() => nav.Positioner(Div(), new() { SideOffset = 6, Align = Alignment.Start }).Child(
                     nav.Popup(Kit.Surface(Div()).P(0).OverflowHidden()

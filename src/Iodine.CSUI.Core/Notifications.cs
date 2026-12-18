@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 using SDL;
 
@@ -44,7 +45,9 @@ public enum NotificationPriority : sbyte
 /// <remarks>
 /// macOS shows notifications only from an app bundle (a <c>.app</c>, which has the bundle identifier the OS keeps
 /// its permission under); run from <c>dotnet run</c>, <see cref="Show"/> returns 0. Playground's AOT publish makes a
-/// bundle. Show and remove them from the UI thread; responses arrive there through <see cref="Responded"/>.
+/// bundle. Windows shows them for any program, unless its settings turn them off, which <see cref="LastError"/> says;
+/// with Do Not Disturb on they go straight to the notification centre. Show and remove them from the UI thread;
+/// responses arrive there through <see cref="Responded"/>.
 /// </remarks>
 public static unsafe partial class Notifications
 {
@@ -88,8 +91,8 @@ public static unsafe partial class Notifications
         }
     }
 
-    /// <summary>Gets why the last <see cref="Show"/> returned 0, as SDL said.</summary>
-    /// <value>SDL's message, or <see langword="null"/> before any failure.</value>
+    /// <summary>Gets why the last <see cref="Show"/> returned 0.</summary>
+    /// <value>The reason, which is never empty, or <see langword="null"/> if the last one was shown.</value>
     public static string? LastError { get; private set; }
 
     /// <summary>Occurs when a notification's action is pressed, or the notification itself.</summary>
@@ -116,7 +119,10 @@ public static unsafe partial class Notifications
     /// Buttons, as many as the OS shows (macOS and Windows show a few), or <see langword="null"/> for none. The id
     /// <see cref="NotificationResponse.Default"/> is taken.
     /// </param>
-    /// <param name="image">An image to show with it, or <see langword="null"/> for none.</param>
+    /// <param name="image">
+    /// An image to show with it, or <see langword="null"/> for none. Windows reads it from the temporary folder, so it is
+    /// left out where that folder's path has letters outside ASCII or an ampersand.
+    /// </param>
     /// <param name="priority">How it interrupts.</param>
     /// <param name="replaces">The id of a notification this one updates in place, or 0 for none.</param>
     /// <param name="transient"><see langword="true"/> to show it but not keep it in the notification list once it goes; otherwise, <see langword="false"/>.</param>
@@ -137,6 +143,13 @@ public static unsafe partial class Notifications
         }
 
         Require();
+        bool windows = OperatingSystem.IsWindows();
+        if (windows)
+        {
+            title = WinToasts.Text(title);
+            message = WinToasts.Text(message ?? "");
+        }
+
         int n = actions?.Count ?? 0;
         var native = stackalloc NativeAction[Math.Max(n, 1)];
         var strings = new List<byte[]>();
@@ -157,8 +170,19 @@ public static unsafe partial class Notifications
                 {
                     native[i] = default;
                     native[i].Type = ButtonAction;
-                    native[i].Id = Pin(actions![i].Id);
-                    native[i].Label = Pin(actions[i].Label);
+                    (string actionId, string label) = actions![i];
+                    if (windows)
+                    {
+                        (actionId, label) = (WinToasts.Attribute(actionId), WinToasts.Attribute(label));
+                        if (Encoding.UTF8.GetByteCount(actionId) + Encoding.UTF8.GetByteCount(label) > WinToasts.ActionBytes)
+                        {
+                            LastError = $"the label and id of the action \"{actions[i].Id}\" are too long for Windows";
+                            return 0;
+                        }
+                    }
+
+                    native[i].Id = Pin(actionId);
+                    native[i].Label = Pin(label);
                 }
                 fixed (byte* k = "SDL.notification.actions"u8)
                 {
@@ -170,7 +194,7 @@ public static unsafe partial class Notifications
                     SDL_SetNumberProperty(props, k, n);
                 }
             }
-            if (image != null)
+            if (image != null && (!windows || WinToasts.TakesPicture(Path.GetTempPath())))
             {
                 surface = SdlImages.Surface(image);
                 fixed (byte* k = "SDL.notification.image"u8)
@@ -202,8 +226,15 @@ public static unsafe partial class Notifications
                 }
             }
 
+            SDL_ClearError();
             uint id = ShowWithProperties(props);
-            LastError = id == 0 ? SDL_GetError() : null;
+            LastError = id == 0 ? SDL_GetError() is { Length: > 0 } said ? said : "the OS gave no reason" : null;
+            if (id != 0 && OperatingSystem.IsWindows() && WinToasts.Refusal() is { } refusal)
+            {
+                LastError = refusal;
+                return 0;
+            }
+
             return id;
         }
         finally
@@ -222,8 +253,8 @@ public static unsafe partial class Notifications
 
         byte* Pin(string s)
         {
-            var bytes = new byte[System.Text.Encoding.UTF8.GetByteCount(s) + 1];
-            System.Text.Encoding.UTF8.GetBytes(s, bytes);
+            var bytes = new byte[Encoding.UTF8.GetByteCount(s) + 1];
+            Encoding.UTF8.GetBytes(s, bytes);
             var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
             pins.Add(handle);
             return (byte*)handle.AddrOfPinnedObject();

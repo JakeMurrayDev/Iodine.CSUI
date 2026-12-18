@@ -81,9 +81,9 @@ static class DisplaysPage
                         meter.Track(Div().H(8).Rounded(4).Bg(static t => t.Border).OverflowHidden().Child(
                             meter.Indicator(Div().HFull().Rounded(4).Bg(() => Level(storage.Value))))))),
                     Separator.Root(Div().H(1).Bg(static t => t.Border)),
-                    Div().Flex().ItemsCenter().Gap(12).H(24).Children(
-                        Text("Home").TextSm(), Separator.Root(Div().W(1).HFull().Bg(static t => t.Border), Orientation.Vertical),
-                        Text("Docs").TextSm(), Separator.Root(Div().W(1).HFull().Bg(static t => t.Border), Orientation.Vertical),
+                    Div().Flex().ItemsCenter().Gap(12).MinH(24).Children(
+                        Text("Home").TextSm(), Separator.Root(Div().W(1).SelfStretch().Bg(static t => t.Border), Orientation.Vertical),
+                        Text("Docs").TextSm(), Separator.Root(Div().W(1).SelfStretch().Bg(static t => t.Border), Orientation.Vertical),
                         Text("Blog").TextSm())),
                 Kit.Column(Kit.Slider("Used (GB)", storage, 0, 100))));
     }
@@ -129,7 +129,7 @@ static class DisplaysPage
             return avatar.Root(Div().Size(size).Rounded(size / 2).OverflowHidden().Flex().ItemsCenter().JustifyCenter()
                 .Bg(static t => t.SurfaceRaised).Border(2).BorderColor(static t => t.Border).Children(
                     avatar.Image(Div().SizeFull(), () => source.Value, alt: static () => "A colourful picture"),
-                    avatar.Fallback(Div(), () => Text("AL").TextSize(size * 0.36f).SemiBold(), delay: TimeSpan.FromMilliseconds(ms))));
+                    avatar.Fallback(Div(), () => Text("AL").FixedTextSize().TextSize(size * 0.36f).SemiBold(), delay: TimeSpan.FromMilliseconds(ms))));
         }
         return Kit.Section("Avatar",
             "It loads its picture off the UI thread and shows the fallback until it has, after a delay so a quick load " +

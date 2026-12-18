@@ -9,7 +9,7 @@ static class Welcome
     public static Node Build(PlaygroundApp app)
     {
         Node Shortcut(string keys, string what) =>
-            Div().Flex().ItemsCenter().Gap(10).Children(Kit.Kbd(keys), Text(what).TextSm());
+            Div().Flex().ItemsCenter().Gap(10).Children(Kit.Kbd(keys).FlexNone(), Text(what).TextSm().Flex1().MinW(0));
 
         Node Card(int page)
         {

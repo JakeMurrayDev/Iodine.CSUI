@@ -1470,12 +1470,21 @@ internal static class FlexLayout
         OwnSize(st, kw, kh, aw, ah, useRatio: true, out float w, out float h);
         float padW = st.Padding.Horizontal + st.BorderWidths.Horizontal;
         float padH = st.Padding.Vertical + st.BorderWidths.Vertical;
-        if (float.IsNaN(w) || float.IsNaN(h))
+        float minW = ResolveOr(st.MinWidth, aw, 0), maxW = ResolveOr(st.MaxWidth, aw, float.PositiveInfinity);
+        bool given = !float.IsNaN(w);
+        w = Clamp(w, minW, maxW);
+        if (!given || float.IsNaN(h))
         {
-            var m = t.Measurer!.Measure(t, id, t.Nodes[id].Payload, float.IsNaN(w) ? aw - padW : w - padW);
-            if (float.IsNaN(w))
+            var m = t.Measurer!.Measure(t, id, t.Nodes[id].Payload, (given ? w : aw) - padW);
+            if (!given)
             {
-                w = Clamp(m.Width + padW, ResolveOr(st.MinWidth, aw, 0), ResolveOr(st.MaxWidth, aw, float.PositiveInfinity));
+                float content = m.Width + padW;
+                w = Clamp(content, minW, maxW);
+                bool wrapsElsewhere = w < content || (w > content && w > aw);
+                if (wrapsElsewhere && float.IsNaN(h) && st.AspectRatio <= 0)
+                {
+                    m = t.Measurer.Measure(t, id, t.Nodes[id].Payload, w - padW);
+                }
             }
 
             if (float.IsNaN(h))
@@ -1483,7 +1492,6 @@ internal static class FlexLayout
                 h = st.AspectRatio > 0 ? w / st.AspectRatio : m.Height + padH;
             }
         }
-        w = Clamp(w, ResolveOr(st.MinWidth, aw, 0), ResolveOr(st.MaxWidth, aw, float.PositiveInfinity));
         h = Clamp(h, ResolveOr(st.MinHeight, ah, 0), ResolveOr(st.MaxHeight, ah, float.PositiveInfinity));
         if (perform && t.Ink is { } ink)
         {
@@ -1559,7 +1567,7 @@ internal static class FlexLayout
         float innerW = float.IsNaN(w) ? float.NaN : MathF.Max(0, w - pbW);
         float innerH = float.IsNaN(h) ? float.NaN : MathF.Max(0, h - pbH);
 
-        float availInnerW = !float.IsNaN(innerW) ? innerW : aw - pbW;
+        float availInnerW = !float.IsNaN(innerW) ? innerW : Clamp(aw, minW, maxW) - pbW;
         float availInnerH = !float.IsNaN(innerH) ? innerH : ah - pbH;
         bool scrollMain = (((int)(row ? st.OverflowX : st.OverflowY) | (st.MeasureContent ? 2 : 0)) & 2) != 0;
         if (st.OverflowX == Overflow.Scroll)

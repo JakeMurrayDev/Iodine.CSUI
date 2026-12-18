@@ -120,7 +120,7 @@ public static partial class Mac
     static Node MenuSurface(Node trigger)
     {
         var surface = Div().FlexCol().Py(5).MinW(120).Rounded(13).Bg(MacColors.Menu).Border(1).BorderColor(MacColors.MenuBorder)
-            .TextSize(13).TextColor(static t => t.Text).Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 8), 24, 0));
+            .FixedTextSize().TextSize(13).TextColor(static t => t.Text).Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 8), 24, 0));
         if (trigger.IsAlive)
         {
             surface.MinW(() => Math.Max(120, trigger.BoundsIn().Width));
@@ -220,7 +220,7 @@ public static partial class Mac
         float arrow = 16 * f;
         if (!bordered)
         {
-            return Div().FlexRow().ItemsCenter().Gap(1).H(m.FontSize + 3).TextSize(m.FontSize)
+            return Div().FlexRow().ItemsCenter().Gap(1).H(m.FontSize + 3).FixedTextSize().TextSize(m.FontSize)
                 .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel))
                 .Children(content, Svg(glyph).Size(arrow * 0.8f).AccessibilityHidden());
         }
@@ -228,7 +228,7 @@ public static partial class Mac
         bool large = size == MacControlSize.Large;
         float right = large ? 9 : 6 * f;
         float gap = (large ? 57 : 49 * f) - m.PaddingX - arrow - right;
-        return Div().FlexRow().ItemsCenter().Gap(gap).H(m.Height).Ps(m.PaddingX).Pe(right).Rounded(m.Radius).TextSize(m.FontSize)
+        return Div().FlexRow().ItemsCenter().Gap(gap).H(m.Height).Ps(m.PaddingX).Pe(right).Rounded(m.Radius).FixedTextSize().TextSize(m.FontSize)
             .Bg(MacColors.SecondaryFill).Active(static s => s.Bg(MacColors.Pressed))
             .When(NodeStates.Disabled, static s => s.Bg(MacColors.QuaternaryFill).TextColor(MacColors.TertiaryLabel))
             .Children(content, Svg(glyph).Size(arrow).AccessibilityHidden());

@@ -131,6 +131,69 @@ public class LayoutTests
         System.Runtime.CompilerServices.Unsafe.SizeOf<Style>().Should().Be(452, "every node with state styles keeps a copy");
     }
 
+    /// <summary>A most width that text in a box wraps to must not multiply the work at every level.</summary>
+    [Theory]
+    [InlineData("row")]
+    [InlineData("column")]
+    [InlineData("row column")]
+    [InlineData("grid")]
+    [InlineData("grid row")]
+    [InlineData("grid column")]
+    public void Boxes_with_a_most_width_stay_cheap_to_lay_out_however_deeply_nested(string turns)
+    {
+        var styles = turns.Split(' ').Select(static d => d switch
+        {
+            "row" => new Style { Direction = FlexDirection.Row },
+            "column" => new Style { Direction = FlexDirection.Column, AlignItems = Align.Start },
+            _ => new Style { Display = Display.Grid, Columns = GridTracks.Of(GridTrack.Auto), JustifyItems = Align.Start },
+        }).ToArray();
+        foreach (int words in new[] { 1, 7 })
+        {
+            foreach (float step in new[] { 0, 0.5f, -0.5f })
+            {
+                Measures(words, step, 20).Should().BeLessThanOrEqualTo(100, $"{words} words, {step} px less each time");
+            }
+        }
+
+        int Measures(int words, float step, int depth)
+        {
+            var counting = new Counting(new Words(), limit: 100_000);
+            var t = new LayoutTree { Measurer = counting };
+            int node = t.Alloc();
+            t.SetStyle(node, new Style());
+            t.SetLeaf(node, words);
+            for (int i = 0; i < depth; i++)
+            {
+                int box = t.Alloc();
+                t.SetStyle(box, styles[i % styles.Length] with { MaxWidth = 150 - (i * step), Padding = Edges.All(step == 0 ? 2 : 0) });
+                t.AppendChild(box, node);
+                node = box;
+            }
+
+            int root = t.Alloc();
+            t.SetStyle(root, new Style { AlignItems = Align.Start });
+            t.AppendChild(root, node);
+            FlexLayout.Compute(t, root, new Size(400, 400));
+            t.Box(node).Local.Width.Should().BeLessThanOrEqualTo(150 - ((depth - 1) * step));
+            return counting.Calls;
+        }
+    }
+
+    /// <summary>Columns of a set width stick out of a room too narrow for them, as in a browser, unless the grid has a most width.</summary>
+    [Fact]
+    public void A_grid_is_as_wide_as_its_set_columns_up_to_its_most_width()
+    {
+        Width(new Style()).Should().Be(420);
+        Width(new Style { MaxWidth = 250 }).Should().Be(250);
+
+        float Width(Style s)
+        {
+            int grid = Box(s with { Display = Display.Grid, Columns = GridTracks.Of(GridTrack.Px(210), GridTrack.Px(210)) }, Text(1), Text(1));
+            Layout(Box(new Style { AlignItems = Align.Start }, grid), 300, 400);
+            return At(grid).Width;
+        }
+    }
+
     [Fact]
     public void Earlier_size_results_go_back_with_their_boxes_and_trimming_gives_back_the_rest()
     {

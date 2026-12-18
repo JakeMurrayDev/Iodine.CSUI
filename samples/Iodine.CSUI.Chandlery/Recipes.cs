@@ -21,7 +21,7 @@ static class Recipes
         .Hover(static s => s.Bg(static t => t.Background))
         .Active(static s => s.Bg(static t => t.Selection))
         .When(NodeStates.Checked, static s => s.Bg(static t => t.Selection).BorderColor(static t => t.Accent))
-        .When(NodeStates.Disabled, static s => s.BorderColor(static t => t.Border).TextColor(static t => t.TextMuted));
+        .When(NodeStates.Disabled, static s => s.BorderColor(static t => t.Border).TextColor(static t => t.TextDisabled));
 
     /// <summary>The thing to press here.</summary>
     public static Node MainButtonLook(this Node node) => node.Shape().SemiBold().Bg(static t => t.Accent).BorderColor(static t => t.Accent).TextColor(static t => t.TextOnAccent)
@@ -50,7 +50,7 @@ static class Recipes
                 box.Root(Div().FlexRow().ItemsCenter().JustifyCenter().FlexNone().Border().Cursor(CursorStyle.Pointer).BorderColor(static t => t.BorderStrong)
                     .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).BorderColor(static t => t.Accent))
                     .Bind(static () => (Treatments.Tokens.Small, Themes.Current.RadiusSm), static (n, t) => n.Size(t.Small * 1.5f).Rounded(t.RadiusSm))),
-                static () => Text("✓").SemiBold().TextColor(static t => t.TextOnAccent).Set(static t => t.Small, static (n, size) => n.TextSize(size)).AccessibilityHidden()),
+                static () => Text("✓").FixedTextSize().SemiBold().TextColor(static t => t.TextOnAccent).Set(static t => t.Small, static (n, size) => n.TextSize(size)).AccessibilityHidden()),
             box.Label(Text(label).Flex1().MinW(0)),
             after.Soft().TabularNums().AccessibilityHidden());
 

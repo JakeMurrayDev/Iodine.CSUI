@@ -5,6 +5,17 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
 
+/// <summary>
+/// Tests that register fonts run alone: a registered font is the whole process's, and every open window opens it at its
+/// next frame, which a test counting another window's bytes beside it would count.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class RegisteredFonts
+{
+    public const string Name = "Registered fonts";
+}
+
+[Collection(RegisteredFonts.Name)]
 public sealed class FontRegistryTests
 {
     [Fact]

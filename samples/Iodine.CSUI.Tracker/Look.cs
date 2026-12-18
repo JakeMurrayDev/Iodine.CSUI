@@ -29,7 +29,7 @@ static class Look
             .Focusable().Label(label).OnClick(_ => click()).OnKeyDown(k => Press(k, click))
             .Child(Text(label)).Disabled(disabled ?? Never, Dim);
 
-    public static Node Danger(Node node) => ButtonBox(node).Bg(static t => t.Danger).TextColor(Rgba.White).BorderColor(static t => t.Danger);
+    public static Node Danger(Node node) => ButtonBox(node).Bg(static t => t.Danger).TextColor(static t => t.Background).BorderColor(static t => t.Danger);
 
     static bool Press(KeyDownEvent k, Action click)
     {
@@ -42,12 +42,12 @@ static class Look
         return false;
     }
 
-    static void Dim(StyleScope s) => s.TextColor(static t => t.TextMuted);
+    static void Dim(StyleScope s) => s.TextColor(static t => t.TextDisabled);
 
     /// <summary>A row of buttons of which one is on: the issue's status, its priority, the sort.</summary>
     public static Node Segmented<T>(string label, Signal<T> value, IReadOnlyList<T> options, Func<T, string> name)
     {
-        var group = Div().Flex().Gap(2).P(2).Rounded(7).Border(1).BorderColor(static t => t.Border).Role(Role.RadioGroup).Label(label);
+        var group = Div().Flex().FlexWrap().Gap(2).P(2).Rounded(7).Border(1).BorderColor(static t => t.Border).Role(Role.RadioGroup).Label(label);
         foreach (var option in options)
         {
             var o = option;
@@ -64,7 +64,10 @@ static class Look
         return group;
     }
 
-    public static Node Field(Node field) => field.H(30).Px(8).Rounded(6).Border(1).TextSm().BorderColor(static t => t.Border);
+    public static Node Field(Node field) => field.MinH(30).Px(8).Rounded(6).Border(1).TextSm().BorderColor(static t => t.Border);
+
+    /// <summary>A column of a row: as wide as its text needs, so it grows with the text.</summary>
+    public static Node Column(this Node node, float width) => node.FlexNone().Bind(static () => Preferences.TextScale, (n, larger) => n.W(width * larger));
 
     public static Node Labelled(string label, Node control) =>
         Div().FlexCol().Gap(4).Children(Muted(Text(label).TextXs().SemiBold()), control);

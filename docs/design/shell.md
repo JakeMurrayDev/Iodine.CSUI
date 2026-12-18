@@ -8,7 +8,7 @@ Windows, input, the clipboard and cursors come from SDL3, through ppy's SDL3-CS 
 - system cursors, the clipboard, files and text dragged in from other apps, window focus, the pointer leaving the window, scale changes when a window moves between displays, and light or dark mode (`Platform.Theme`, `Platform.ThemeChanged`);
 - trackpad pinches (`PinchEvent`), and, from AppKit as SDL queues each scroll on macOS, whether it is the fingers or the momentum after them and whether its deltas are precise, which SDL's wheel event doesn't carry;
 - and, from AppKit itself on macOS, the accent colour chosen in System Settings (`Platform.AccentColor`, `Platform.AccentColorChanged`), null elsewhere for now;
-- from AppKit too, what the person asks of every app in Accessibility settings (`Platform.Preferences`, `Platform.PreferencesChanged`): less motion, more contrast and opaque surfaces from `NSWorkspace`, which posts a notification when one changes. Elsewhere it is `SystemPreferences.None` for now. Apps read it as signals, through `Preferences`. The text size stays 1: macOS has none for every app, and the nearest thing, the size of the font AppKit gives for body text, can't be asked for. `NSFont` ends the process if CoreText made fonts before AppKit was loaded, which an app that makes its text system before its window does;
+- from each OS itself, what the person asks of every app in its accessibility settings (`Platform.Preferences`, `Platform.PreferencesChanged`; see [below](#what-the-person-asks-for)). Apps read it as signals, through `Preferences`. On macOS that is less motion, more contrast and opaque surfaces from `NSWorkspace`, which posts a notification when one changes. The text size stays 1 there: macOS has none for every app, and the nearest thing, the size of the font AppKit gives for body text, can't be asked for. `NSFont` ends the process if CoreText made fonts before AppKit was loaded, which an app that makes its text system before its window does;
 - the native handle for the WebGPU surface: a CAMetalLayer on macOS, the HWND on Windows, and the X11 window or Wayland surface on Linux.
 
 **The loop sleeps.** Silk.NET's loop polled for events and called the app on every pass; measured idle, it kept a whole core busy while drawing nothing. `Platform.Run()` waits in `SDL_WaitEventTimeout` until one of these arrives:
@@ -46,6 +46,21 @@ Measured on an Apple M5 Pro with a 120 Hz display, with `--exit-after 6` and `--
 | Posted → frame presented (hover restyle, 1,000 rows) | not measured | median 0.52 ms, p95 0.74 ms | median 0.41 ms, p95 0.59 ms |
 
 The old loop was replaced before its animation and latency were measured. It used a whole core even idle, so its animation could cost no less. Rendering is unchanged: `verify` still finds identical frames across the models.
+
+### What the person asks for
+
+`SystemPreferences` holds less motion, more contrast, opaque surfaces and the text size. Each OS keeps them in its own places and has its own way to say one changed:
+
+| | Less motion | More contrast | Opaque surfaces | Text size | Told by |
+|---|---|---|---|---|---|
+| macOS | Reduce motion | Increase contrast | Reduce transparency | none for every app | `NSWorkspace`'s notification |
+| Windows | Animation effects off (`SPI_GETCLIENTAREAANIMATION`) | a contrast theme (`SPI_GETHIGHCONTRAST`) | Transparency effects off (registry) | Text size, 1 to 2.25 (registry) | `WM_SETTINGCHANGE`, and a watch on each registry key |
+| Linux | `reduced-motion`, GNOME's animations off, KDE's animation speed at instant | `contrast`, GNOME's high contrast | no such setting | GNOME's text scaling factor | the portal's `SettingChanged` |
+
+- **Windows sends `WM_SETTINGCHANGE` to top-level windows** rather than posting it, so SDL's message hook never sees it. A hidden window of our own listens, on the UI thread. The two registry values have no message of their own that is documented, so their keys are watched (`RegNotifyChangeKeyValue`), which calls back on a pool thread; the settings are then read on the UI thread. The text size may have no key until it is first changed, so until then the key above it is watched for it.
+- **Linux asks the desktop portal** (`org.freedesktop.portal.Settings`) over D-Bus, through the system's `libdbus-1`, which SDL uses too. It answers in a sandbox, and for GNOME and KDE alike. The first read waits up to 0.3 seconds for it. Then a thread of its own waits for changes, so a slow portal never holds a frame. With no session bus, library or portal, everything keeps its default.
+- **A contrast theme's colours** are read with `GetSysColor`: window and its text, disabled text, highlight and its text, buttons and links (`SystemPreferences.ContrastColors`). macOS and the portal say only that more contrast is wanted.
+- **The event is raised only for a change in one of the four, or in those colours.** Windows and the portal tell of settings of every kind.
 
 ## Native app shell: windows, menus, dialogs, the tray, notifications and drags between apps
 
@@ -86,7 +101,8 @@ window.MenuBar = new NativeMenuBar(
 - `NativeMenuItem.Run(label, () => …)` runs a function, for what belongs to no window.
 - `.Enabled(…)`, `.Checked(…)` and `.Label(…)` are read as the menu opens. `NativeMenuItem.Standard(role)` is an item the OS provides, left out where it has none.
 - **macOS** builds an `NSMenu`, whose items call one target object of a class of our own (`objc_allocateClassPair`, with `[UnmanagedCallersOnly]` methods). The bar shown is the active window's; the Window menu lists the app's windows, and Services is filled by the system. A key equivalent that fires reaches the window as the key press it is, so the keymap acts on it once. If SDL already queued the same press, the menu stands aside.
-- **Windows** gives each window an `HMENU`, its window procedure wrapped so that `WM_INITMENUPOPUP` (the menu opening) and `WM_COMMAND` (an item chosen) reach the model. Shortcuts show after a tab; the keys themselves still go through SDL to the keymap, with no accelerator table.
+- **Windows** gives each window an `HMENU`, its window procedure wrapped so that `WM_INITMENUPOPUP` (the menu opening) and `WM_COMMAND` (an item chosen) reach the model. Shortcuts show after a tab; the keys themselves still go through SDL to the keymap, with no accelerator table. Labels are shown as they are written: an ampersand, which Windows would take for an underline under the next letter, is doubled on the way.
+  - **Alt and F10 enter the bar.** Windows gives the menu bar the keyboard when Alt or F10 is pressed alone, but SDL answers every key message itself, so Windows never hears of them, and SDL drops the command they would become. So the window decides: a key down that nothing took arms it, its own repeats while it is held leave it armed, anything else in between (another key, a press, the wheel, the window losing the keyboard) disarms it, and the key coming up posts `WM_SYSCOMMAND` with `SC_KEYMENU` to the window, whose wrapped procedure hands it to Windows past SDL if the window is still the active one. It may not be: as Alt+Tab leaves a window, SDL says Alt came up before it says the keyboard went. An app whose keymap or handler takes F10 keeps it. Only the left Alt does this: the right one is AltGr on many keyboards, and SDL reports both the same. SDL has a hint that lets Alt with a letter reach Windows, which would open a menu by its underlined letter, but Windows then beeps at every Alt shortcut that isn't a menu's.
 - **Linux** keeps the bar but shows none: an in-window menu bar is a component, for the components phase.
 
 **File dialogs.** `Dialogs.OpenFile`, `SaveFile` and `OpenFolder` show the OS's dialogs and return a task: the paths chosen, or null if cancelled.
@@ -119,6 +135,11 @@ Notifications.Responded += r => { if (r.Notification == id && r.Action == "open"
 ```
 
 They go to Notification Center on macOS, toasts on Windows 10 and later, and the freedesktop service on Linux. `replaces` updates one in place, `Remove` takes it away, and `RequestPermission` asks the person on macOS. Pressing an action, or the notification itself (`"default"`), arrives as `Responded` on the UI thread. macOS shows notifications only from an app bundle, so a macOS publish of Playground also makes `Iodine Playground.app`: the executable and its libraries under `Contents/MacOS`, an `Info.plist`, signed ad hoc. These functions are newer than the rest of SDL's API used here, and the C# bindings lack them, so they are imported directly and `Notifications.Supported` checks the library has them.
+
+`Show` returns 0 when the OS didn't show it, and `Notifications.LastError` says why. On Windows SDL leaves three things to its caller, found by trying each on a Windows machine:
+- **Texts go into the toast's XML as they are.** An ampersand or a quote in a button's label, `]]>` or a control character in the text, or no message at all made a toast Windows refused, with no error. The texts are escaped first, a missing message is an empty one, and a button's label and id over 440 bytes together, past which SDL writes beyond its buffer, are refused with a reason.
+- **A picture is written to the temporary folder, whose path goes into the XML too.** With an ampersand in the path Windows refused the toast. With a folder named in Cyrillic, as a person's name may make it, SDL corrupted the heap and the process ended; where in SDL wasn't found. One accented letter got through, which may have been luck. So where the path isn't plain ASCII, or has an ampersand, the toast goes without its picture.
+- **SDL says a toast was shown when the person's settings turn it off.** So after each, Windows is asked (`IToastNotifier.Setting`): turned off for the app, for every app or by a policy is a 0 with that reason, and the app can say what it had to say in its own window. Do Not Disturb isn't a refusal: the toast waits in the notification centre.
 
 **Drags from other apps.** A file or text held over the window puts the innermost node that takes `DroppedFile` or `DroppedText` in `DragOver`. A drop delivers it there as `OnDrop<DroppedFile>` or `OnDrop<DroppedText>`. The OS says what a drag holds only as it drops, so while it hovers, a node taking either kind lights up, whatever its `accept` function would say. Playground's board columns take both, as new cards.
 

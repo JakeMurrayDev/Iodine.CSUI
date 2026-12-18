@@ -27,7 +27,7 @@ Priorities match the [roadmap](README.md#roadmap). "–" means nothing to do.
 | Context inside a state style | Complete | Read it there | `tokens.context-in-state` | Built since the audit: the style runs in its node's place in the tree | High | styling | – |
 | Spacing, type, motion, density, breakpoint tokens | Composable | App tokens | [Tokens.cs](../../../eng/audit-2/Harbor/Tokens.cs) | Framework `Theme` has colour, radius and focus ring only | High | app | – |
 | Runtime switch leaves others untouched | Complete | | `theme.trace` | State styles too, since the audit | High | styling | – |
-| High contrast | Composable | Another token set, chosen by `Preferences.IncreaseContrast` | `tokens.by-theme`, `motion.reduced` | The setting is read since the audit, on macOS; no built-in high-contrast theme | High | platform | P3 |
+| High contrast | Complete | Every theme, through `Themes.MoreContrast` | `tokens.by-theme`, `motion.reduced` | Built since the audit: the theme's colours move until they read, or become those of the person's contrast theme on Windows | High | platform | P3 |
 | Named parts, style isolation | Complete | Parts are nodes the app makes | [component decisions](../../decisions/components.md) | | Medium | headless | – |
 | Readable default text | Complete | | `theme.default-text` | Built since the audit | High | text | – |
 | One behaviour, several looks | Complete | Headless classes take your nodes | Desk and Deck, plus the Mac skin | Fields start at a fixed 240 or 320 px | High | headless | P1 |
@@ -83,12 +83,12 @@ Avalonia's [container queries](https://docs.avaloniaui.net/docs/basics/user-inte
 | OpenType features | Partial | `TabularNums`, `FontFeatures` | `type.features`, `TextDetailsTests` | Built since the audit: figures, slashed zero, small capitals and ligatures. No stylistic sets or fractions | High | text | – |
 | Wrapping, truncation, line clamp, selection | Complete | `Truncate`, `LineClamp` | `TextTests` | | Medium | text | – |
 | Bidirectional text, mixed scripts | Complete | | `UnicodeConformanceTests`, `TextTests` | A long right-to-left word overflows (limits) | Medium | text | – |
-| Enlarged system text | Composable | `TextSize(() => 14 * Preferences.TextScale)` | `motion.reduced` | The signal is there since the audit; macOS has no such setting for every app, and Windows and Linux aren't read yet | High | platform | P3 |
+| Enlarged system text | Complete | All text, but for `FixedTextSize()` | `motion.reduced` | Built since the audit, read from Windows and GNOME; macOS has no such setting for every app | High | platform | P3 |
 | Transitions, interruption, reversal | Complete | `Transition` | `motion.interrupt`, `motion.token-change`, `TransitionTests` | | High | styling | – |
 | Springs, per-frame values | Complete | `Spring`, `Animated`, `EveryFrame` | `TimingTests` | | Medium | reactivity | – |
 | Keyframes | Composable | `Tween` or `Animated` steps | API | No keyframe list; no second use seen | Low | reactivity | defer |
 | Enter, exit, measured height | Complete | `Presence`, `MeasureContent` | `HeadlessDisclosureTests` | | Medium | headless | – |
-| Reduced motion | Complete | `Preferences.ReduceMotion` | `motion.reduced`, `PreferencesTests` | Built since the audit: the framework's transitions and glides obey it. Read on macOS only for now | High | platform | – |
+| Reduced motion | Complete | `Preferences.ReduceMotion` | `motion.reduced`, `PreferencesTests` | Built since the audit: the framework's transitions and glides obey it. Read on macOS, Windows and Linux | High | platform | – |
 
 ## Behaviour, accessibility and composition
 

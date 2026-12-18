@@ -62,7 +62,7 @@ public static partial class Mac
                 field.Focus();
             })
             .Focusable(false).KeepsFocus();
-        return Div().FlexRow().ItemsCenter().Gap(4).W(200).H(m.Height).Px(m.Height / 4 + 2).Rounded(m.Height / 2).TextSize(m.FontSize)
+        return Div().FlexRow().ItemsCenter().Gap(4).W(200).H(m.Height).Px(m.Height / 4 + 2).Rounded(m.Height / 2).FixedTextSize().TextSize(m.FontSize)
             .Bg(MacColors.FieldBackground).Border(1).BorderColor(MacColors.FieldBorder)
             .When(NodeStates.FocusWithin, static s => s.Outline(3, 0, static t => t.Focus))
             .Children(Svg(Glyphs.Search).Size(glyph).TextColor(MacColors.SecondaryLabel), field, clear);
@@ -136,10 +136,10 @@ public static partial class Mac
         };
         var root = Div().W(160).FlexCol().Gap(3).Child(
             slider.Control(Div().H(knobHeight + 2).FlexCol().JustifyCenter().Child(
-                slider.Track(Div().H(track).Rounded(track / 2).Bg(MacColors.Fill).Children(
+                slider.Track(Div().H(track).Rounded(track / 2).Bg(MacColors.Off).Children(
                     slider.Indicator(Div().H(track).Rounded(track / 2).Bg(static t => t.Accent)
                         .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryLabel))),
-                    slider.Thumb(Div().Top((track - knobHeight) / 2).W(knobWidth).H(knobHeight).Rounded(knobHeight / 2).Bg(MacColors.Knob)
+                    slider.Thumb(Div().Top((track - knobHeight) / 2).W(knobWidth).H(knobHeight).Rounded(knobHeight / 2).Bg(MacColors.SliderKnob)
                         .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 0.5f), 2, 0))
                         .When(NodeStates.Disabled, static s => s.Bg(MacColors.DisabledKnob))))))));
         if (tickMarks > 1)
@@ -193,7 +193,7 @@ public static partial class Mac
     {
         var m = Metrics.Of(size);
         field.H(m.Height).Px(size == MacControlSize.Mini ? 4 : 7).Py(0).Rounded(size == MacControlSize.Large ? 7 : m.Radius)
-            .TextSize(m.FontSize).Border(1).Bg(MacColors.FieldBackground).BorderColor(MacColors.FieldBorder)
+            .FixedTextSize().TextSize(m.FontSize).Border(1).Bg(MacColors.FieldBackground).BorderColor(MacColors.FieldBorder)
             .Focused(static s => s.Outline(3, 0, static t => t.Focus))
             .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel));
         return disabled is null ? field : field.Disabled(disabled);

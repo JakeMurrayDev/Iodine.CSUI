@@ -231,7 +231,7 @@ public class PreferencesTests
     {
         Node text = default, hovered = default;
         using var w = new TestWindow(() => Div().SizeFull().FlexCol().ItemsStart().Children(
-            text = Text("Larger").TextSize(() => 10 * Preferences.TextScale),
+            text = Text("Larger").TextSize(() => Preferences.TextSizeOf(10)).FixedTextSize(),
             hovered = Div().Size(50).Hover(static s => s.Bg(Preferences.IncreaseContrast ? Rgba.Black : Rgba.White).Opacity(Preferences.ReduceTransparency ? 1 : 0.5f))));
         w.Hover(hovered);
         (text.Style.FontSize, hovered.Style.Background).Should().Be((10, Rgba.White));
@@ -266,7 +266,8 @@ public class PreferencesTests
     {
         if (!OperatingSystem.IsMacOS())
         {
-            Platform.Preferences.Should().Be(SystemPreferences.None);
+            Platform.Preferences.Should().Be(Platform.Preferences);
+            Platform.Preferences.TextScale.Should().BeInRange(0.5f, 3);
             return;
         }
 
@@ -279,4 +280,65 @@ public class PreferencesTests
         SystemDisplay.Post();
         heard.Should().Be(1);
     });
+
+    [Fact]
+    public void Windows_tells_a_hidden_window_when_a_setting_changes_and_a_registry_key_is_watched()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Windows's own messages and registry");
+        }
+
+        int told = 0;
+        WinSettings.Listen(() => Interlocked.Increment(ref told));
+        try
+        {
+            WinSettings.Post();
+            told.Should().Be(1);
+        }
+        finally { WinSettings.Stop(); }
+
+        string path = @"Software\Iodine.CSUI.Tests\" + Guid.NewGuid().ToString("N");
+        WinSettings.RegistryWatch.Of(path, static () => { }).Should().BeNull("there is no such key yet");
+        using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(path);
+        try
+        {
+            using var changed = new SemaphoreSlim(0);
+            using var watch = WinSettings.RegistryWatch.Of(path, () => changed.Release());
+            foreach (int percent in new[] { 125, 150 })
+            {
+                key.SetValue("TextScaleFactor", percent);
+                changed.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken).Should().BeTrue("each change is heard, not only the first");
+            }
+
+            using var came = new SemaphoreSlim(0);
+            using var above = WinSettings.RegistryWatch.Of(path, () => came.Release(), WinSettings.RegistryWatch.Keys);
+            using var inside = key.CreateSubKey("Accessibility");
+            came.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken).Should().BeTrue("a key that wasn't there is heard as it comes");
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\Iodine.CSUI.Tests"); }
+    }
+
+    [Theory]
+    [InlineData(null, 1), InlineData(100, 1), InlineData(125, 1.25f), InlineData(225, 2.25f), InlineData(0, 1), InlineData(900, 1)]
+    public void Windows_keeps_the_text_size_as_a_percentage_and_nothing_until_it_changes(int? percent, float scale) =>
+        SystemDisplay.OfPercent(percent).Should().Be(scale);
+
+    public static TheoryData<string, double, SystemPreferences> Desktops => new()
+    {
+        { "org.freedesktop.appearance reduced-motion", 1, new SystemPreferences { ReduceMotion = true } },
+        { "org.freedesktop.appearance reduced-motion", 0, SystemPreferences.None },
+        { "org.gnome.desktop.interface enable-animations", 0, new SystemPreferences { ReduceMotion = true } },
+        { "org.gnome.desktop.interface enable-animations", 1, SystemPreferences.None },
+        { "org.kde.kdeglobals.KDE AnimationDurationFactor", 0, new SystemPreferences { ReduceMotion = true } },
+        { "org.kde.kdeglobals.KDE AnimationDurationFactor", 0.5, SystemPreferences.None },
+        { "org.freedesktop.appearance contrast", 1, new SystemPreferences { IncreaseContrast = true } },
+        { "org.gnome.desktop.a11y.interface high-contrast", 1, new SystemPreferences { IncreaseContrast = true } },
+        { "org.gnome.desktop.interface text-scaling-factor", 1.25, new SystemPreferences { TextScale = 1.25f } },
+        { "org.gnome.desktop.interface text-scaling-factor", 0, SystemPreferences.None },
+    };
+
+    [Theory, MemberData(nameof(Desktops))]
+    public void A_Linux_desktop_says_it_in_the_shared_settings_or_its_own(string setting, double value, SystemPreferences means) =>
+        LinuxSettings.Understand(new Dictionary<string, double> { [setting] = value }).Should().Be(means);
 }

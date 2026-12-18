@@ -33,7 +33,7 @@ static class ShellPage
     public static Node Build(PlaygroundApp app) => Kit.Page("Native shell",
         "What the app does with the OS around its window: the menu bar, the OS's own file dialogs, notifications and " +
         "a tray icon. These go through the platform's own controls, so they look and behave as its other apps' do.",
-        Menus(app), Windows(app), Dialogs_(app), Notify(), TrayIcon(app),
+        Menus(app), Asked(), Windows(app), Dialogs_(app), Notify(), TrayIcon(app),
         Kit.Section("Drags between apps",
             "The Drag and drop page takes text and files dragged in from other apps, and drags text and a file out. " +
             (OperatingSystem.IsMacOS() ? "Try it with TextEdit or Finder." : "Try it with a text editor or your file manager."),
@@ -63,7 +63,9 @@ static class ShellPage
 
         return Kit.Section("The menu bar",
             "The View and Go menus dispatch the same actions as the keys, and show the keymap's bindings for them. " +
-            "Turn on the Playground menu: its checks, enabled states and labels are read as the menu opens.",
+            "Turn on the Playground menu: its checks, enabled states and labels are read as the menu opens." +
+            (OperatingSystem.IsWindows() ? " Press Alt or F10 and let go: the first title at the top of this window lights up as the key comes up. " +
+                "Then the arrows move along the bar and open its menus, and Escape leaves it." : ""),
             Kit.Split(
                 Kit.Column(
                     Kit.Stat("last chosen", t => t.Append(log.Value)),
@@ -155,7 +157,7 @@ static class ShellPage
         return Div().SizeFull().FlexCol().Rounded(frameless ? 12 : 0).OverflowHidden()
             .Bg(t => clear ? t.Background.WithAlpha(frameless ? 0.72f : 0.45f) : t.Background)
             .Children(
-                Div().H(40).FlexRow().ItemsCenter().Pl(inset).Pr(8).Gap(8).WindowDrag()
+                Div().MinH(40).FlexRow().ItemsCenter().Pl(inset).Pr(8).Gap(8).WindowDrag()
                     .Bg(t => clear ? Rgba.Transparent : t.Surface).BorderB(1).BorderColor(t => t.Border)
                     .Children(Text(title).SemiBold().Flex1(), Kit.Button("Close", window.Close)),
                 Div().Flex1().P(20).FlexCol().Gap(10).Children(
@@ -202,6 +204,23 @@ static class ShellPage
                     Kit.Switch("Open several", many))));
     }
 
+    static Node Asked()
+    {
+        static string Say(bool on) => on ? "on" : "off";
+        return Kit.Section("What you asked your computer for",
+            "Four settings people make once, for every app, read from the OS and followed as they change. " +
+            (OperatingSystem.IsWindows() ? "They are in Windows Settings, under Accessibility: Visual effects (animation and transparency), Contrast themes, and Text size."
+                : OperatingSystem.IsMacOS() ? "They are in System Settings, under Accessibility: Display and Motion. macOS has no text size for every app."
+                : "They are in the desktop's own settings, under Accessibility and Appearance.") +
+            " The whole app follows three of them: it moves less, its text grows and its colours get more contrast. Opaque surfaces changes only what is said here.",
+            Kit.Row(
+                Kit.Stat("less motion", static t => t.Append(Say(Preferences.ReduceMotion))),
+                Kit.Stat("more contrast", static t => t.Append(Say(Preferences.IncreaseContrast))),
+                Kit.Stat("opaque surfaces", static t => t.Append(Say(Preferences.ReduceTransparency))),
+                Kit.Stat("text size", static t => t.Append($"{Preferences.TextScale * 100:0}%"))),
+            Text("This line grows with the text size, where the system has one."));
+    }
+
     static Node Notify()
     {
         var log = Signal<IReadOnlyList<string>>([]);
@@ -216,12 +235,14 @@ static class ShellPage
             last = Notifications.Show("Playground", replace ? $"Replaced at {DateTime.Now:HH:mm:ss}" : $"Sent at {DateTime.Now:HH:mm:ss}",
                 [new NotificationAction("like", "Like"), new NotificationAction("later", "Later")], Icon,
                 replaces: replace ? last : 0);
-            Note(last == 0 ? $"Not shown: {Notifications.LastError ?? "no reason given"}" : $"#{last} shown");
+            Note(last == 0 ? $"Not shown: {Notifications.LastError}" : $"#{last} shown");
         }
 
         return Kit.Section("Notifications",
             "Notification Center on macOS, toasts on Windows, the desktop's service on Linux. macOS shows them only " +
-            "from an app bundle, so under dotnet run they fail; publish the playground (see Welcome) to try them.",
+            "from an app bundle, so under dotnet run they fail; publish the playground (see Welcome) to try them. " +
+            "When one isn't shown, the list says why." +
+            (OperatingSystem.IsWindows() ? " With Do Not Disturb on, Windows puts it straight in the notification centre and tells the app it was shown." : ""),
             Kit.Split(
                 Div().FlexCol().Gap(2).For(log, line => Text(line).TextSm().FontMono()),
                 Kit.Column(

@@ -77,18 +77,21 @@ public sealed partial class TrackerApp
                 })));
     }
 
+    /// <summary>How much larger than usual text may be for a row to show its labels too: past it their room goes to the title.</summary>
+    const float MostForLabels = 1.4f;
+
     Node Row(VirtualRow<Issue> row) => _list!.Row(
-        Div().H(36).Px(12).Flex().ItemsCenter().Gap(10).BorderB(1).BorderColor(static t => t.Border)
+        Div().MinH(36).Px(12).Flex().ItemsCenter().Gap(10).BorderB(1).BorderColor(static t => t.Border)
             .When(NodeStates.Selected, static s => s.Bg(static t => t.Selection))
             .When(NodeStates.Highlighted, static s => s.BorderColor(static t => t.Accent))
             .Label(() => Describe(row.Item))
             .Children(
-                Look.Muted(Text(() => row.Item.Key).FontMono().TextXs()).W(78).FlexNone(),
+                Look.Muted(Text(() => row.Item.Key).FontMono().TextXs()).Column(78),
                 Div().Flex1().MinW(0).Show(() => Renaming.Value == row.Item.Id, () => RenameField(row.Item), () => Text(() => TitleOf(row.Item)).LineClamp(1)),
                 Text(() => Drafts.IsDirty(row.Item.Id) ? "●" : "").TextColor(static t => t.Accent).W(10).FlexNone(),
-                Look.Muted(Text(() => string.Join(" · ", row.Item.Labels))).TextXs().LineClamp(1).W(150).FlexNone(),
-                Text(() => Names.Of(row.Item.Priority)).TextXs().W(76).FlexNone(),
-                Text(() => Names.Of(row.Item.Status)).TextXs().W(76).FlexNone()),
+                Look.Muted(Text(() => string.Join(" · ", row.Item.Labels))).TextXs().LineClamp(1).Column(150).Hidden(static () => Preferences.TextScale > MostForLabels),
+                Text(() => Names.Of(row.Item.Priority)).TextXs().Column(76),
+                Text(() => Names.Of(row.Item.Status)).TextXs().Column(76)),
         row, static i => i.Id);
 
     string TitleOf(Issue issue) => Drafts.Find(issue.Id)?.Title.Value.Trim() is { Length: > 0 } title ? title : issue.Title;
@@ -138,7 +141,7 @@ public sealed partial class TrackerApp
     Node RenameField(Issue issue)
     {
         var draft = Drafts.For(issue);
-        var field = Look.Field(TextField(draft.Title)).WFull().H(26).Label("Title of " + issue.Key);
+        var field = Look.Field(TextField(draft.Title)).WFull().MinH(26).Label("Title of " + issue.Key);
         After(TimeSpan.Zero, () =>
         {
             if (field.IsAlive)

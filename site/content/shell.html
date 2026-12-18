@@ -46,7 +46,7 @@
 
 <snippet name="menu-items"/>
 
-<p>On Windows the shortcut is shown after the label and the keys still go through the keymap, so a shortcut set by hand with <code>.Shortcut(…)</code> should be bound there too. Linux shows no menu bar yet: an in-window one is among the components to come.</p>
+<p>On Windows the shortcut is shown after the label and the keys still go through the keymap, so a shortcut set by hand with <code>.Shortcut(…)</code> should be bound there too. Alt or F10, pressed alone, moves the keyboard to the bar, unless your keymap takes F10. Linux shows no menu bar yet: an in-window one is among the components to come.</p>
 
 <h2>File dialogs</h2>
 
@@ -87,6 +87,7 @@
 <ul>
   <li><code>replaces</code> updates a notification in place; <code>Remove</code> takes one away; <code>priority</code> and <code>transient</code> say how it interrupts and whether it stays in the list.</li>
   <li><code>RequestPermission</code> asks the person on macOS. The OS keeps the answer.</li>
+  <li><code>Show</code> returns 0 when the OS didn't show it, and <code>Notifications.LastError</code> says why: on Windows, that the person has notifications turned off, for one. Say it in your own window then.</li>
   <li>macOS shows notifications only from an app bundle (a <code>.app</code>). A macOS publish of Playground makes one: <code>Iodine Playground.app</code>.</li>
 </ul>
 

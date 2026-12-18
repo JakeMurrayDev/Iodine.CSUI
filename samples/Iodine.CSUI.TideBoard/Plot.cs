@@ -103,27 +103,27 @@ public sealed class Plot
 
     Node Numbers()
     {
-        var all = Div().FlexNone().Relative().AccessibilityHidden().Set(static t => t.Small, static (n, size) => n.W(size * 2.2f));
+        var all = Div().FlexNone().Relative().AccessibilityHidden().Set(static t => Preferences.TextSizeOf(t.Small), static (n, size) => n.W(size * 2.2f));
         int count = (int)MathF.Round((_scale.To - _scale.From) / _scale.Step);
         return all.Children([.. Enumerable.Range(0, count + 1).Select(i => Div().Absolute().Start(0).End(0).H(0).FlexRow().ItemsCenter()
             .Set(static t => t.Plot, (n, height) => n.Top(height * (1 - i / (float)count)))
-            .Child(Text($"{_scale.From + i * _scale.Step:0.#}").Soft().TabularNums()))]);
+            .Child(Text($"{_scale.From + i * _scale.Step:0.#}").Soft().TabularNums().NoWrap()))]);
     }
 
     /// <summary>What each limit drawn across the plot is, above its line.</summary>
     Node Named() => Div().Absolute().Top(0).Start(0).End(0).PointerPassThrough().AccessibilityHidden().Children([.. _gauges[0].Limits.Select(limit => Div().Absolute().Start(0)
-        .Set(static t => (t.Plot, t.Small), (n, t) => n.Top(t.Plot * Down(limit.At) + (limit.Below ? 2 : -t.Small * 1.3f - 2)))
-        .Child(Text($"{limit.Name}, {limit.At:0.#} {_gauges[0].Unit}").Soft().NoWrap().Px(4).Rounded(4).Bg(static t => t.Surface.WithAlpha(0.8f))))]);
+        .Set(static t => (t.Plot, Small: Preferences.TextSizeOf(t.Small)), (n, t) => n.MaxW(Length.Full).Top(t.Plot * Down(limit.At) + (limit.Below ? 2 : -t.Small * 1.3f - 2)))
+        .Child(Text($"{limit.Name}, {limit.At:0.#} {_gauges[0].Unit}").Soft().LineClamp(1).Px(4).Rounded(4).Bg(static t => t.Surface.WithAlpha(0.8f))))]);
 
     /// <summary>How far down the plot a value is, from 0 at its top to 1.</summary>
     float Down(float value) => 1 - (value - _scale.From) / (_scale.To - _scale.From);
 
     /// <summary>The whole hours or quarters below the plot, which pass with the time.</summary>
     Node TimesBelow() => Div().FlexRow().Children(
-        Div().FlexNone().Set(static t => t.Small, static (n, size) => n.W(size * 2.2f)),
-        Div().Flex1().MinW(0).Relative().AccessibilityHidden().Set(static t => t.Small, static (n, size) => n.H(size * 1.8f))
+        Div().FlexNone().Set(static t => Preferences.TextSizeOf(t.Small), static (n, size) => n.W(size * 2.2f)),
+        Div().Flex1().MinW(0).Relative().AccessibilityHidden().Set(static t => Preferences.TextSizeOf(t.Small), static (n, size) => n.H(size * 1.8f))
             .Children([.. Enumerable.Range(0, Times).Select(i => Div().Absolute().Top(4).W(0).FlexRow().JustifyCenter()
-                .Hidden(() => Place(i) is var x && (x < 24 || x > _width.Value - 24))
+                .Hidden(() => Place(i) is var x && (x < 24 * Preferences.TextScale || x > _width.Value - 24 * Preferences.TextScale))
                 .Bind(() => Place(i), static (n, x) => n.Start(x))
                 .Child(Text(t => t.Append($"{Harbour.At(Round(i)):HH:mm}")).Soft().TabularNums().NoWrap()))]));
 

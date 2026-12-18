@@ -95,7 +95,7 @@ A draught field and a unit picker share one border. `FocusWithin` lights the bor
 | An interrupted transition turns back from where it was | holds, `motion.interrupt` |
 | Disabled beats hover, press and component states, and hears no clicks | holds, `cascade.disabled` |
 | A consumer can zero its own transitions through a token | holds, `motion.reduced.composed` |
-| The framework reports reduced motion, contrast and transparency, and its own motion obeys the first | holds since it was built, on macOS, `motion.reduced`. Text size isn't read: `Preferences.TextScale` is the app's to set |
+| The framework reports reduced motion, contrast and transparency, and its own motion obeys the first | holds since it was built, `motion.reduced`, on macOS, Windows and Linux. Text size is read on Windows and GNOME, which have one |
 | Text with no colour set is readable in light mode | holds since it was [fixed](#3-default-text-is-unreadable-in-a-light-window), `theme.default-text` |
 
 Rendered at 1×, 1.25× and 2×, and the form also under a 120% transform. Nothing looked wrong at fractional scale; that was checked by eye, not by a reference image.

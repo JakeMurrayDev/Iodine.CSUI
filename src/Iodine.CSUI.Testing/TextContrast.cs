@@ -13,15 +13,7 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
     /// <param name="a">One color.</param>
     /// <param name="b">The other.</param>
     /// <returns>The ratio: 1 for the same color, up to 21 for black on white.</returns>
-    public static double Between(Rgba a, Rgba b)
-    {
-        double x = Luminance(a), y = Luminance(b);
-        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
-    }
-
-    static double Luminance(Rgba c) => 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
-
-    static double Linear(float v) => v <= 0.04045f ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+    public static double Between(Rgba a, Rgba b) => Contrast.Between(a, b);
 
     /// <inheritdoc />
     public override string ToString() => FormattableString.Invariant($"{Ratio:0.00}:1, {Hex(Color)} on {Hex(Background)}: {Node}");

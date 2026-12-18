@@ -49,7 +49,7 @@
 
 <h2>Themes</h2>
 
-<p>A <code>Theme</code> is a record of colours and radii named for what they are for, not what they look like, so one tree reads well in light and dark: <code>Background</code>, <code>Surface</code>, <code>SurfaceRaised</code>, <code>Overlay</code>, <code>Text</code>, <code>TextMuted</code>, <code>TextOnAccent</code>, <code>Border</code>, <code>BorderStrong</code>, <code>Accent</code> with its hover and pressed shades, <code>Focus</code>, <code>Selection</code>, <code>Danger</code>, <code>Warning</code>, <code>Success</code>, and <code>RadiusSm</code>, <code>RadiusMd</code> and <code>RadiusLg</code>.</p>
+<p>A <code>Theme</code> is a record of colours and radii named for what they are for, not what they look like, so one tree reads well in light and dark: <code>Background</code>, <code>Surface</code>, <code>SurfaceRaised</code>, <code>Overlay</code>, <code>Text</code>, <code>TextMuted</code>, <code>TextDisabled</code>, <code>TextOnAccent</code>, <code>Border</code>, <code>BorderStrong</code>, <code>Accent</code> with its hover and pressed shades, <code>Focus</code>, <code>Selection</code>, <code>Danger</code>, <code>Warning</code>, <code>Success</code>, and <code>RadiusSm</code>, <code>RadiusMd</code> and <code>RadiusLg</code>.</p>
 
 <snippet name="tokens"/>
 
@@ -101,8 +101,10 @@
 
 <ul>
   <li><strong>Motion is done for you.</strong> With <code>ReduceMotion</code>, transitions still fade colours and opacity but jump where they would move or resize something, and views scroll at once where they would glide. Your own <code>Animated</code> values and frame callbacks go on, so read the setting where you start them. A view still follows a finger, and coasts after it.</li>
-  <li><strong>The rest is yours.</strong> Contrast, transparency and text size change nothing until something reads them: the framework can't tell which of your colours should be stronger.</li>
-  <li><strong>They follow the system</strong> on macOS, from when the first window opens. Text size is the exception: macOS has none for every app, so <code>TextScale</code> is 1 until your app sets it. On Windows and Linux all four keep their defaults for now. An app with settings of its own can set them, and so can a test: <code>Preferences.ReduceMotion = true</code>.</li>
+  <li><strong>Text grows for you.</strong> All text, and text fields, follow <code>TextScale</code>; titles grow less than small text. Give boxes that hold text <code>MinH</code> rather than <code>H</code> and let rows wrap, so there is room. <code>FixedTextSize()</code> keeps a mark such as a ✓ at its size.</li>
+  <li><strong>Contrast is done for themes.</strong> With <code>IncreaseContrast</code>, every theme's tokens move until they stand out, or take the colours of the person's contrast theme on Windows. Colours you write out yourself stay. Set <code>Themes.MoreContrast</code> to give tokens of your own more contrast too.</li>
+  <li><strong>Transparency is yours.</strong> It changes nothing until something reads it: the framework can't tell which of your surfaces need to be see-through.</li>
+  <li><strong>They follow the system</strong> from when the first window opens: macOS's Accessibility settings, Windows's, and a Linux desktop's through its portal. macOS and KDE have no text size for every app, so <code>TextScale</code> is 1 there until your app sets it, and no Linux desktop has a setting for opaque surfaces. An app with settings of its own can set them, and so can a test: <code>Preferences.ReduceMotion = true</code>.</li>
 </ul>
 
 <h2>What themes cost</h2>

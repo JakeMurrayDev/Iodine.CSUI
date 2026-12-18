@@ -52,7 +52,7 @@ static class BuildingBlocks_
         return list.Root(Div().FlexCol().Label("Fruit"))
             .For(() => fruits.Value, f => list.Row(Div().Px(8).Py(4).Child(Text(f.Name))
                 .When(NodeStates.Selected, s => s.Bg(t => t.Accent).TextColor(t => t.TextOnAccent))
-                .When(NodeStates.Disabled, s => s.TextColor(t => t.TextMuted)), f.Id));
+                .When(NodeStates.Disabled, s => s.TextColor(t => t.TextDisabled)), f.Id));
         #endregion
     }
 
