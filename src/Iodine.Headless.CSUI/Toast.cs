@@ -1052,6 +1052,14 @@ public sealed class Toasts
             {
                 Resume();
             }
+
+            foreach (var t in _list.Peek())
+            {
+                if (t.PriorityValue.Peek() == ToastPriority.High && t.StatusValue.Peek() != TransitionStatus.Ending)
+                {
+                    Announce(t);
+                }
+            }
         }
     }
 
@@ -1359,7 +1367,7 @@ public sealed class Toasts
     /// <para>A drag of 40 px in one of the directions of <paramref name="swipe"/> closes it; one that turns back, or goes a
     /// way it can't, springs back. An anchored toast isn't swiped. It is inert while <see cref="Toast.Limited"/>, and while
     /// it leaves. A high-priority toast is said at once, so it is hidden from assistive technology until focus is in the
-    /// stack.</para>
+    /// stack; focus leaving the stack while it shows says it again.</para>
     /// </remarks>
     public Node Root(Toast t, Node node, SwipeDirection[]? swipe = null)
     {

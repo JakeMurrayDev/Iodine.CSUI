@@ -318,6 +318,23 @@ public class HeadlessToastTests
     });
 
     [Fact]
+    public void Tab_in_page_order_reaches_the_stack_after_the_page_and_opens_it() => TestWindow.Run(() =>
+    {
+        var toasts = new Toasts();
+        using var w = ToastWindow(toasts, out var a);
+        toasts.Add(new ToastOptions { Title = "One" });
+        w.Click(a.Before).Tab();
+        FocusedName(w).Should().Be("Copy");
+        toasts.Expanded.Should().BeFalse();
+        w.Tab();
+        FocusedName(w).Should().Be("One");
+        toasts.Expanded.Should().BeTrue();
+        w.Tab().Tab().Tab();
+        FocusedName(w).Should().Be("Before");
+        toasts.Expanded.Should().BeFalse();
+    });
+
+    [Fact]
     public void Shift_Tab_from_the_stack_and_Tab_with_no_toast_to_take_it_give_focus_back() => TestWindow.Run(() =>
     {
         var toasts = new Toasts();
@@ -405,6 +422,10 @@ public class HeadlessToastTests
         w.Query(Role.AlertDialog, "Connection lost").Should().NotBeNull();
         toasts.Add(new ToastOptions { Title = "Reconnecting", Priority = ToastPriority.High });
         a.Said[^1].Should().Be(("Reconnecting", LiveRegion.Polite));
+        a.Said.Clear();
+        w.Click(a.Before);
+        a.Said.Should().Equal([("Reconnecting", LiveRegion.Assertive), ("Connection lost", LiveRegion.Assertive)]);
+        w.Query(Role.AlertDialog, "Connection lost").Should().BeNull();
     });
 
     [Fact]
