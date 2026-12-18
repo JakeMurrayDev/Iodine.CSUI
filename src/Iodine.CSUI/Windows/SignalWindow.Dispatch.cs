@@ -743,12 +743,29 @@ public sealed partial class SignalWindow
     bool OnTextInput(in TextInputEvent t)
     {
         var focused = Focused;
-        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0 && !_store.IsDisabled(focused.Id) && _store.EditorTextInput(focused.Id, t))
+        if (Types(focused, in t))
+        {
+            return true;
+        }
+
+        if (Bubble(t, static h => h.TextInput))
+        {
+            return true;
+        }
+
+        var now = Focused;
+        return now != focused && Types(now, in t);
+    }
+
+    bool Types(Node editor, in TextInputEvent t)
+    {
+        if (editor.IsAlive && (_store.Ui[editor.Id].Flags & UiFlags.Editor) != 0 && !_store.IsDisabled(editor.Id) && _store.EditorTextInput(editor.Id, t))
         {
             ResetBlink();
             return true;
         }
-        return Bubble(t, static h => h.TextInput);
+
+        return false;
     }
 
     /// <summary>The input method's text in progress goes to the focused editor, shown in place.</summary>

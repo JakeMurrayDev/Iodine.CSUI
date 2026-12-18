@@ -1516,7 +1516,17 @@ public abstract partial class MenuBase<TKey> : Menu
 
     private protected override bool TypeFromTrigger(in TextInputEvent text)
     {
-        if (Filter is not null || !Nav.HandleText(in text))
+        if (Filter is not null)
+        {
+            if (_input.IsAlive && _input.CanFocus)
+            {
+                _input.Focus();
+            }
+
+            return false;
+        }
+
+        if (!Nav.HandleText(in text))
         {
             return false;
         }

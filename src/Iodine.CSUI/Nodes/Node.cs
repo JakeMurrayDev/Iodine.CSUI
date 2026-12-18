@@ -252,6 +252,10 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <param name="handler">The handler, given what the keys produced, after the keyboard layout and dead keys. It
     /// returns <see langword="true"/> when it handled the text, to stop it going further up.</param>
     /// <returns>The node.</returns>
+    /// <remarks>
+    /// A handler that moves focus into a text field and doesn't handle the text leaves it to that field, which types it,
+    /// as a page does: a menu's trigger hands what is typed on it to the menu's search field so.
+    /// </remarks>
     public Node OnTextInput(Func<TextInputEvent, bool> handler)
     {
         ref var h = ref Store.InputRef(this);
