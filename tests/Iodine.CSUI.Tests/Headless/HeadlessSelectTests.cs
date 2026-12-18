@@ -547,6 +547,28 @@ public class HeadlessSelectTests
     });
 
     [Fact]
+    public void A_list_a_touch_opened_narrower_than_the_window_leaves_the_page_to_the_finger() => TestWindow.Run(() =>
+    {
+        var select = Make("Cherry");
+        using var w = Window(select, out var a, within: new Bounds(500, 500, 60, 30));
+        int pressed = 0;
+        a.Pane.OnClick(_ => pressed++);
+        w.PointerKind = PointerKind.Touch;
+        w.Click(a.Trigger).Draw();
+        select.Open.Should().BeTrue();
+        w.Click(a.Pane);
+        select.Open.Should().BeFalse();
+        pressed.Should().Be(1);
+
+        w.PointerKind = PointerKind.Mouse;
+        w.Click(a.Trigger).Advance(Ms(500));
+        select.Open.Should().BeTrue();
+        w.Click(a.Pane);
+        select.Open.Should().BeFalse();
+        pressed.Should().Be(1);
+    });
+
+    [Fact]
     public void Choosing_several_values_leaves_the_list_where_it_opened() => TestWindow.Run(() =>
     {
         var select = new Select<string>(Options(), Model(SelectionMode.Multiple, ["Cherry"]));

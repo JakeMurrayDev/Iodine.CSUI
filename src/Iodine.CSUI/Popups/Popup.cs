@@ -478,6 +478,30 @@ public sealed partial class Popup : IFreeWatcher
     /// <value>The placement. Reading it inside a computation subscribes the computation.</value>
     public AnchorPlacement Placement => _placement.Value;
 
+    /// <summary>Gets a value indicating whether the popup, as last placed, is about as wide as its window.</summary>
+    /// <value>
+    /// <see langword="true"/> if it is at least the window's width less 20 pixels; otherwise, <see langword="false"/>,
+    /// as it is before it is first placed.
+    /// </value>
+    /// <remarks>
+    /// It is read as a signal, changing as the popup is placed. A menu or select opened by touch holds the window
+    /// from the finger only then, so a narrow one leaves the page under it to scroll.
+    /// </remarks>
+    public bool SpansWindow
+    {
+        get
+        {
+            _ = _placement.Value;
+            if (!_positioner.IsAlive)
+            {
+                return false;
+            }
+
+            var at = _positioner.WindowBounds();
+            return at.Box.Width > 0 && at.Box.Width >= at.Window.Width - 20;
+        }
+    }
+
     /// <summary>Gets the trigger's box in the window, as the popup was last placed against it.</summary>
     /// <value>The box. Reading it inside a computation subscribes the computation.</value>
     public Bounds AnchorBox => _anchor.Value;

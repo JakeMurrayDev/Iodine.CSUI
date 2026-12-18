@@ -468,6 +468,27 @@ public class HeadlessMenuTests
         menu.Open.Should().BeFalse();
     });
 
+    [Theory]
+    [InlineData(160, false)]
+    [InlineData(390, true)]
+    public void Opened_by_touch_it_holds_the_window_only_while_about_as_wide_as_it(int width, bool holds) => TestWindow.Run(() =>
+    {
+        var menu = new Menu<string>(Keys("Cut", "Copy"));
+        Node trigger = default, after = default;
+        int afterClicks = 0;
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().ItemsStart().Children(
+            menu.Trigger(trigger = Div().W(80).H(30).Label("Edit")),
+            menu.Popover(() => Div().W(width).FlexCol().Children(menu.Item(Item("Cut"), "Cut"), menu.Item(Item("Copy"), "Copy"))),
+            Div().H(200),
+            after = Div().W(60).H(30).Label("After").OnClick(_ => afterClicks++)), new Size(400, 400));
+        w.PointerKind = PointerKind.Touch;
+        w.Click(trigger).Draw();
+        menu.Open.Should().BeTrue();
+        w.Click(after);
+        menu.Open.Should().BeFalse();
+        afterClicks.Should().Be(holds ? 0 : 1);
+    });
+
     [Fact]
     public void Typing_highlights_the_next_item_starting_with_the_letters() => TestWindow.Run(() =>
     {

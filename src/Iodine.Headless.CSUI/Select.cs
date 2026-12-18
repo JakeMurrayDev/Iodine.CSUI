@@ -170,7 +170,9 @@ public sealed class Select<TKey>
     /// <summary>Gets or initializes a value indicating whether the open list keeps the pointer from the rest of the window.</summary>
     /// <value><see langword="true"/> if the open list keeps the pointer; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     /// <remarks>The views behind the list then don't scroll, and a press elsewhere only closes it. A list over its trigger
-    /// always keeps the pointer. Focus isn't trapped.</remarks>
+    /// always keeps the pointer. A list opened by touch keeps it only while it is about as wide as the window
+    /// (<see cref="Popup.SpansWindow"/>), so a narrow one leaves the page to scroll under the finger. Focus isn't
+    /// trapped.</remarks>
     public bool Modal { get; init; } = true;
 
     /// <summary>Gets or initializes a value indicating whether the list opens over the trigger, the chosen option's text where the value text is.</summary>
@@ -655,7 +657,8 @@ public sealed class Select<TKey>
         return default;
     }
 
-    ModalMode Layer() => Modal || Aligns.Value.On ? ModalMode.BlockPointer : ModalMode.None;
+    ModalMode Layer() => (Modal || Aligns.Value.On) && (_store.OpenMethod != PointerKind.Touch || _store.SpansWindow)
+        ? ModalMode.BlockPointer : ModalMode.None;
 
     void Settled(bool opened)
     {

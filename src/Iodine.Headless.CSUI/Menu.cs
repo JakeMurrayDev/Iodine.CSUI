@@ -94,8 +94,9 @@ public abstract class Menu
     /// <value><see langword="true"/> if it holds the window; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     /// <remarks>
     /// While it holds the window, the pointer reaches nothing but the menu and its trigger (the views behind don't
-    /// scroll), and a press elsewhere only closes it. A submenu, and a menu opened by hover, never hold it. A menubar's
-    /// menus follow the bar's <see cref="Menubar.Modal"/>.
+    /// scroll), and a press elsewhere only closes it. A submenu, and a menu opened by hover, never hold it; one opened by
+    /// touch holds it only while it is about as wide as the window (<see cref="Popup.SpansWindow"/>), so a narrow menu
+    /// leaves the page to scroll under the finger. A menubar's menus follow the bar's <see cref="Menubar.Modal"/>.
     /// </remarks>
     public bool Modal { get; init; } = true;
 
@@ -551,7 +552,7 @@ public abstract class Menu
             return bar.Modal ? ModalMode.BlockPointer : ModalMode.None;
         }
 
-        if (!Modal || _store.Reason == ChangeReason.TriggerHover)
+        if (!Modal || _store.Reason == ChangeReason.TriggerHover || _store.OpenMethod == PointerKind.Touch && !_store.SpansWindow)
         {
             return ModalMode.None;
         }
