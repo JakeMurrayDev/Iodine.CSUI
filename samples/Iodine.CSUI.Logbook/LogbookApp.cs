@@ -127,7 +127,7 @@ public sealed class LogbookApp
         return window.Children(
             Header(outline, margin),
             Div().FlexRow().Flex1().MinH(0).Children(
-                Div().FlexNone().FlexCol().MinH(0).Show(() => outline.Value, () => Outline(null).H(Length.Full).W(232).OverflowYScroll()),
+                Div().FlexNone().FlexCol().MinH(0).Show(() => outline.Value, () => Outline(null).H(Length.Full).W(static () => 232 * MathF.Min(Preferences.TextScale, 1.3f)).OverflowYScroll()),
                 Page),
             Footer(),
             Tools());
@@ -311,7 +311,7 @@ public sealed class LogbookApp
     Node CommentForm()
     {
         var field = TextField(_words, "Say something about it").Label("Comment").W(220).OnFocus(has => _inTools.Value = has)
-            .Bind(static () => (Treatments.Tokens.Control, Themes.Current.RadiusMd), static (n, t) => n.H(t.Control).Rounded(t.RadiusMd))
+            .Bind(static () => (Treatments.Tokens.Control, Themes.Current.RadiusMd), static (n, t) => n.MinH(t.Control).Rounded(t.RadiusMd))
             .OnKeyDown(k =>
             {
                 if (k.Key == Key.Enter)

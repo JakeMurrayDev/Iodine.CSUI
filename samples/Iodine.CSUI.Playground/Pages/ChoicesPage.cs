@@ -20,7 +20,7 @@ static class ChoicesPage
             .When(NodeStates.Checked, static s => s.Bg(static t => t.Success))
             .When(NodeStates.Disabled, static s => s.Bg(static t => t.Border))
             .Transition(StyleProps.Colors, 150)
-            .Child(sw.Thumb(Div().Size(h - 4).Rounded((h - 4) / 2).Bg(Rgba.White).ShadowSm()
+            .Child(sw.Thumb(Div().Size(h - 4).Rounded((h - 4) / 2).Bg(Kit.Knob).ShadowSm()
                 .Transform(() => Transform.Translate(on.Value ? w - h : 0, 0))
                 .Transition(StyleProps.Transform, 180, Easing.EaseOut))));
 
@@ -56,7 +56,7 @@ static class ChoicesPage
             // The mark holds the box's states: a tick, or while mixed a bar, its tick hidden by the text colour it passes down.
             static () => Div().Size(12).Flex().ItemsCenter().JustifyCenter().TextColor(static t => t.TextOnAccent)
                 .When(NodeStates.Indeterminate, static s => s.W(8).H(2).Rounded(1).Bg(static t => t.TextOnAccent).TextColor(Rgba.Transparent))
-                .Child(Text("✓").TextXs().Bold()));
+                .Child(Text("✓").FixedTextSize().TextXs().Bold()));
 
     static Node Checkboxes()
     {
@@ -109,7 +109,7 @@ static class ChoicesPage
                 return radio.Root(Div().Flex().ItemsCenter().Gap(10).P(10).Rounded(8).Border(1).Cursor(CursorStyle.Pointer).W(240)
                     .BorderColor(static t => t.Border)
                     .When(NodeStates.Checked, static s => s.BorderColor(static t => t.Accent).Bg(static t => t.Selection))
-                    .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextMuted))
+                    .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled))
                     .Children(
                         radio.Indicator(Div().Size(16).Rounded(8).Border(1).Flex().ItemsCenter().JustifyCenter()
                             .BorderColor(static t => t.BorderStrong), () => Div().Size(8).Rounded(4).Bg(static t => t.Accent)),

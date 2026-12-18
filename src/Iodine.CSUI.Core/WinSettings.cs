@@ -10,7 +10,7 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// What the person asks for in Windows's Accessibility settings. Animation effects and contrast themes are system
-/// parameters; transparency effects and the text size are kept in the registry. Windows tells every top-level window
+/// parameters, and a contrast theme's colours are the system colours; transparency effects and the text size are kept in the registry. Windows tells every top-level window
 /// when a parameter changes, so a hidden one listens, and the two registry keys are watched.
 /// </summary>
 [SupportedOSPlatform("windows")]
@@ -24,13 +24,36 @@ internal static unsafe partial class WinSettings
     static Action? s_changed;
     static readonly Dictionary<string, RegistryWatch> s_watches = [];
 
-    public static SystemPreferences Read() => new()
+    public static SystemPreferences Read()
     {
-        ReduceMotion = !Animates(),
-        IncreaseContrast = Contrasts(),
-        ReduceTransparency = Number(Colors, "EnableTransparency") == 0,
-        TextScale = SystemDisplay.OfPercent(Number(TextSize, "TextScaleFactor")),
-    };
+        bool contrasts = Contrasts();
+        return new()
+        {
+            ReduceMotion = !Animates(),
+            IncreaseContrast = contrasts,
+            ContrastColors = contrasts ? ThemeColors() : null,
+            ReduceTransparency = Number(Colors, "EnableTransparency") == 0,
+            TextScale = SystemDisplay.OfPercent(Number(TextSize, "TextScaleFactor")),
+        };
+    }
+
+    /// <summary>The colours of the contrast theme that is on, which Windows gives every app as its system colours.</summary>
+    static ContrastColors ThemeColors()
+    {
+        return new()
+        {
+            Background = Color(5),
+            Text = Color(8),
+            Link = Color(26),
+            Disabled = Color(17),
+            Highlight = Color(13),
+            HighlightText = Color(14),
+            Button = Color(15),
+            ButtonText = Color(18),
+        };
+
+        static Rgba Color(int which) => SystemDisplay.OfColorRef(GetSysColor(which));
+    }
 
     static bool Animates()
     {
@@ -235,6 +258,9 @@ internal static unsafe partial class WinSettings
 
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
     internal static partial int SystemParametersInfo(uint action, uint param, void* value, uint winIni);
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetSysColor(int which);
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW")]
     private static partial IntPtr GetModuleHandle(IntPtr name);

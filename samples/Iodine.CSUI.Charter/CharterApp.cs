@@ -170,18 +170,18 @@ public sealed class CharterApp
         return Form.Root(Div().SizeFull().Label("Charter a boat"), () =>
         {
             var frame = Div().SizeFull();
-            var beside = Memo(() => frame.BoundsIn().Width >= SideFrom);
+            var beside = Memo(() => frame.BoundsIn().Width >= SideFrom * MathF.Min(Preferences.TextScale, 1.4f));
             var page = Sheet();
             return frame
-                .Bind(() => beside.Value, static (n, side) => _ = side
-                    ? n.GridCols(GridTrack.Px(290), GridTrack.Fr()).GridRows(GridTrack.Fr())
+                .Bind(() => (Beside: beside.Value, Larger: MathF.Min(Preferences.TextScale, 1.4f)), static (n, t) => _ = t.Beside
+                    ? n.GridCols(GridTrack.Px(290 * t.Larger), GridTrack.Fr()).GridRows(GridTrack.Fr())
                     : n.GridCols(GridTrack.Fr()).GridRows(GridTrack.Auto, GridTrack.Fr()))
                 .Children(Side(beside), page);
         });
     }
 
     /// <summary>What stays in view while the form scrolls: the sections, and what is left to put right.</summary>
-    Node Side(Memo<bool> beside) => Div().FlexCol().MinW(0).MinH(0).Bg(static t => t.Surface).BorderColor(static t => t.Border)
+    Node Side(Memo<bool> beside) => Div().FlexCol().MinW(0).MinH(0).OverflowYScroll().Bg(static t => t.Surface).BorderColor(static t => t.Border)
         .Bind(() => (beside.Value, Treatments.Tokens.Unit), static (n, t) => n.P(t.Unit * (t.Item1 ? 5 : 3)).Gap(t.Unit * (t.Item1 ? 4 : 2)).BorderE(t.Item1 ? 1 : 0).BorderB(t.Item1 ? 0 : 1))
         .Children(
             Div().FlexRow().ItemsCenter().FlexNone().Gap(8).Children(
@@ -192,7 +192,7 @@ public sealed class CharterApp
                 .Children([.. _sections.Select(Entry)]),
             Form.ErrorSummary(Div().FlexCol().MinH(0).Border(2).BorderColor(static t => t.Danger).Bg(static t => t.Background)
                 .Set(static t => t.Unit, static (n, unit) => n.P(unit * 2.5f).Gap(unit * 1.5f))
-                .Bind(() => beside.Value, static (n, side) => _ = side ? n.MaxH(Length.Auto) : n.MaxH(120))).Children(
+                .Bind(() => (Beside: beside.Value, Larger: Preferences.TextScale), static (n, t) => _ = t.Beside ? n.FlexShrink(0).MaxH(Length.Auto) : n.FlexShrink().MaxH(120 * t.Larger))).Children(
                 Form.ErrorSummaryTitle(Text(() => Left(Form.Errors.Length)).SemiBold().FlexNone()),
                 Div().FlexCol().ItemsStart().MinH(0).OverflowYScroll().Set(static t => t.Unit, static (n, unit) => n.Gap(unit))
                     .For(() => Form.Errors, error => error.Field is null ? Recipes.Problem(error.Text) : Form.ErrorLink(Recipes.Problem(error.Text).Underline().Cursor(CursorStyle.Pointer), error))),
@@ -201,11 +201,11 @@ public sealed class CharterApp
 
     static string Left(int errors) => errors == 1 ? "1 thing to put right" : $"{errors} things to put right";
 
-    Node Entry(Chapter section) => new Button().Root(Div().FlexRow().ItemsCenter().Cursor(CursorStyle.Pointer)
+    Node Entry(Chapter section) => new Button().Root(Div().FlexRow().FlexWrap().ItemsCenter().Cursor(CursorStyle.Pointer)
         .Hover(static s => s.Bg(static t => t.Selection))
-        .Bind(static () => (Treatments.Tokens.Control, Treatments.Tokens.Unit, Themes.Current.RadiusSm), static (n, t) => n.MinH(t.Control - 6).Px(t.Unit * 2).Gap(t.Unit * 2).Rounded(t.RadiusSm))
+        .Bind(static () => (Treatments.Tokens.Control, Treatments.Tokens.Unit, Themes.Current.RadiusSm), static (n, t) => n.MinH(t.Control - 6).Px(t.Unit * 2).GapX(t.Unit * 2).Rounded(t.RadiusSm))
         .Children(
-            Text(section.Name).Flex1(),
+            Text(section.Name).FlexGrow(1),
             Text(() => section.Group.Errors.Length is var n and > 0 ? Left(n) : "").Soft().TextColor(static t => t.Danger).Hidden(() => !section.Group.IsInvalid)))
         .OnClick(_ =>
         {
@@ -243,15 +243,15 @@ public sealed class CharterApp
     {
         var item = _accordion.Item(name);
         var group = new FormGroup { Reveal = () => Show(name) };
-        var header = item.Trigger(Div().FlexRow().ItemsCenter().Cursor(CursorStyle.Pointer)
+        var header = item.Trigger(Div().FlexRow().FlexWrap().ItemsCenter().Cursor(CursorStyle.Pointer)
             .Hover(static s => s.Bg(static t => t.Selection))
             .Bind(static () => (Treatments.Tokens.Unit, Treatments.Tokens.Control, Themes.Current.RadiusLg),
-                static (n, t) => n.Px(t.Unit * 4).MinH(t.Control + 12).Gap(t.Unit * 3).Rounded(t.RadiusLg - 1))
+                static (n, t) => n.Px(t.Unit * 4).MinH(t.Control + 12).GapX(t.Unit * 3).Rounded(t.RadiusLg - 1))
             .Children(
                 group.Legend(Text(name).SemiBold().FlexNone().Set(static t => t.Section, static (n, size) => n.TextSize(size))),
                 Text(says).Soft().LineClamp(1).Flex1().MinW(0).Hidden(() => item.Open),
                 Div().Flex1().Hidden(() => !item.Open),
-                Text(() => Left(group.Errors.Length)).Soft().SemiBold().TextColor(static t => t.Danger).FlexNone().Hidden(() => !group.IsInvalid),
+                Text(() => Left(group.Errors.Length)).Soft().SemiBold().TextColor(static t => t.Danger).Hidden(() => !group.IsInvalid),
                 Text(() => item.Open ? "−" : "+").AccessibilityHidden().FlexNone().Set(static t => t.Section, static (n, size) => n.TextSize(size))));
         var node = group.Root(
             Div().FlexCol().FlexNone().MinW(0).Border().Bg(static t => t.Surface).BorderColor(static t => t.Border)
@@ -301,9 +301,9 @@ public sealed class CharterApp
             Recipes.Line(start, "First day", start.Control(Div().FlexRow().FlexWrap().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 2)).Children(
                 Part("Day", Answers.Day, 2, 64), Part("Month", Answers.Month, 2, 64), Part("Year", Answers.Year, 4, 88)),
                 () => (Answers.Day.Value, Answers.Month.Value, Answers.Year.Value)), $"For example, {_today().AddDays(30).ToString("d M yyyy", Euro)}"),
-            Recipes.Line(daysField, "Days away", days.Root(Div().FlexRow().ItemsCenter().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 1.5f))).Children(
+            Recipes.Line(daysField, "Days away", days.Root(Div().FlexRow().FlexWrap().ItemsCenter().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 1.5f))).Children(
                 days.Decrement(Div().ButtonLook().Label("One day less").Child(Text("−"))),
-                daysField.Control(days.Input(TextField().FieldLook().W(76)), () => Answers.Days.Value),
+                daysField.Control(days.Input(TextField().FieldLook().W(static () => 76 * Preferences.TextScale)), () => Answers.Days.Value),
                 days.Increment(Div().ButtonLook().Label("One day more").Child(Text("+"))))),
             Harbour("from", "Leaves from", Answers.From, static () => null))
             .Show(() => Answers.Voyage.Value != Voyage.Harbour, () => Harbour("to", "Ends in", Answers.To,
@@ -312,7 +312,7 @@ public sealed class CharterApp
         static Node Part(string name, Signal<string> value, int letters, float width) => Div().FlexCol().FlexNone()
             .Set(static t => t.Unit, static (n, unit) => n.Gap(unit / 2)).Children(
                 Text(name).Soft().AccessibilityHidden(),
-                TextField(value).MaxLength(letters).FieldLook().W(width).Label(name));
+                TextField(value).MaxLength(letters).FieldLook().W(() => width * Preferences.TextScale).Label(name));
     }
 
     int Aboard() => 1 + Answers.Crew.Value.Count + (Answers.Skippers.Value ? 0 : 1);

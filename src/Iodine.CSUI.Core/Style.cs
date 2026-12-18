@@ -592,6 +592,10 @@ public record struct Style
     /// <value><see langword="true"/> for a line, <see langword="false"/> for none, or <see langword="null"/> to inherit the parent's.</value>
     public bool? Strikethrough { readonly get => Mark(StrikethroughMark); set => SetMark(StrikethroughMark, value); }
 
+    /// <summary>Gets or sets a value indicating whether text in the box keeps its size whatever text size the person asks for.</summary>
+    /// <value><see langword="true"/> to keep it, <see langword="false"/> to follow the person's text size, or <see langword="null"/> to inherit the parent's.</value>
+    public bool? FixedTextSize { readonly get => Mark(FixedSizeMark); set => SetMark(FixedSizeMark, value); }
+
     /// <summary>Gets or sets the line height of text in the box, as a multiple of the font size.</summary>
     /// <value>The line height, or <see langword="null"/> to inherit the parent's.</value>
     public float? LineHeight { readonly get => Opt.Get(_lineHeight); set => _lineHeight = Opt.Set(value); }
@@ -632,7 +636,8 @@ public record struct Style
     readonly byte WrapBits => (byte)(_breaking & 0x0F);
     readonly byte OverflowBits => (byte)(_breaking >> 4);
 
-    const int ItalicMark = 0, UnderlineMark = 2, StrikethroughMark = 4;
+    const int ItalicMark = 0, UnderlineMark = 2, StrikethroughMark = 4, FixedSizeMark = 6;
+    const byte ShapingMarks = 3 << ItalicMark | 3 << FixedSizeMark;
 
     /// <summary>Each mark takes two bits of <see cref="_marks"/>: 0 to inherit it, 1 for off, 2 for on.</summary>
     readonly bool? Mark(int at) => (_marks >> at & 3) is var m && m == 0 ? null : m == 2;
@@ -755,7 +760,7 @@ public record struct Style
     /// and overflow, which paint applies.
     /// Text below a node whose key changes must be shaped and measured again.
     /// </summary>
-    internal readonly TextShapeKey ShapeKey => new(_fontSize, _lineHeight, _family, _maxLines, _letterSpacing, _weight, (byte)(_marks & 3), WrapBits, _features);
+    internal readonly TextShapeKey ShapeKey => new(_fontSize, _lineHeight, _family, _maxLines, _letterSpacing, _weight, (byte)(_marks & ShapingMarks), WrapBits, _features);
 
     /// <summary><paramref name="inherited"/> with what this style sets in its place (see <see cref="TextStyle.Refine"/>).</summary>
     internal readonly TextStyle RefineText(in TextStyle inherited) =>
@@ -775,7 +780,11 @@ public record struct Style
         _letterSpacing != 0 ? BitConverter.Int32BitsToSingle(~_letterSpacing) : inherited.LetterSpacing,
         Marked(UnderlineMark, inherited.Underline),
         Marked(StrikethroughMark, inherited.Strikethrough),
-        _features != 0 ? (FontFeatures)(_features - 1) : inherited.Features);
+        _features != 0 ? (FontFeatures)(_features - 1) : inherited.Features)
+        {
+            Larger = inherited.Larger,
+            FixedSize = Marked(FixedSizeMark, inherited.FixedSize),
+        };
 
     /// <summary>Initializes a new instance of the <see cref="Style"/> record.</summary>
     /// <remarks>The new style lets the box shrink, with a <see cref="FlexShrink"/> of 1, and leaves every inset auto.</remarks>
@@ -865,7 +874,7 @@ record struct OptionalRgba
 
 /// <summary>Represents the text properties a node inherits, resolved while walking the tree.</summary>
 /// <param name="Color">The text color.</param>
-/// <param name="FontSize">The font size, in logical pixels.</param>
+/// <param name="FontSize">The font size, in logical pixels, before the person's text size.</param>
 /// <param name="Family">The font family.</param>
 /// <param name="Weight">The font weight.</param>
 /// <param name="Italic"><see langword="true"/> for italics; <see langword="false"/> for upright text.</param>
@@ -903,19 +912,38 @@ public readonly record struct TextStyle(
     /// <returns><see langword="true"/> if text laid out in either is laid out the same; otherwise, <see langword="false"/>.</returns>
     public bool SameLayout(in TextStyle other) =>
         FontSize == other.FontSize && Family == other.Family && Weight == other.Weight && Italic == other.Italic && Features == other.Features
-        && LineHeight == other.LineHeight && LetterSpacing == other.LetterSpacing && Wrap == other.Wrap && MaxLines == other.MaxLines && Overflow == other.Overflow;
+        && LineHeight == other.LineHeight && LetterSpacing == other.LetterSpacing && Wrap == other.Wrap && MaxLines == other.MaxLines && Overflow == other.Overflow
+        && Larger == other.Larger && FixedSize == other.FixedSize;
 
     /// <summary>Gets the font the text is shaped in.</summary>
     /// <value>The family, weight, italics and features, together.</value>
     public TextFont Font => new(Family, Weight, Italic, Features);
 
     /// <summary>The space added after each letter, in logical pixels.</summary>
-    internal float SpacingPx => LetterSpacing * FontSize;
+    internal float SpacingPx => LetterSpacing * ShownSize;
+
+    /// <summary>How much larger than usual the person asks for text, as a share of its size: 0 for the usual size.</summary>
+    internal float Larger { get; init; }
+
+    /// <summary>Whether text keeps its size whatever the person asks for.</summary>
+    internal bool FixedSize { get; init; }
+
+    /// <summary>The font size text is drawn at: <see cref="FontSize"/> at the person's text size.</summary>
+    internal float ShownSize => FixedSize ? FontSize : Scaled(FontSize, Larger);
+
+    /// <summary>How much of a font size grows with the person's text size, in logical pixels.</summary>
+    const float Growing = 20;
+
+    /// <summary>
+    /// A font size where text is <paramref name="larger"/> than usual. The first 20 pixels of it grow and the rest stays, so
+    /// small text grows in full, a heading by less, and no size overtakes another.
+    /// </summary>
+    internal static float Scaled(float size, float larger) => size + MathF.Min(size, Growing) * larger;
 
     /// <summary>Gets the height of a line box, in logical pixels, rounded to whole pixels.</summary>
-    /// <value>The font size times the line height, rounded.</value>
-    public float LineBoxHeight => MathF.Round(FontSize * LineHeight);
+    /// <value>The font size, at the person's text size, times the line height, rounded.</value>
+    public float LineBoxHeight => MathF.Round(ShownSize * LineHeight);
 }
 
 /// <summary>A style's own settings for what shaping and line breaking read, as stored (see <see cref="Style.ShapeKey"/>).</summary>
-internal readonly record struct TextShapeKey(int Size, int LineHeight, int Family, int MaxLines, int Spacing, ushort Weight, byte Italic, byte Wrap, byte Features);
+internal readonly record struct TextShapeKey(int Size, int LineHeight, int Family, int MaxLines, int Spacing, ushort Weight, byte Marks, byte Wrap, byte Features);

@@ -127,9 +127,9 @@ public sealed class GalleyApp
     static Node RingOn(Ring ring) => Div().FlexCol().ItemsCenter().W(Length.Percent(0.5f)).MinW(0).Children(
         Div().FlexRow().ItemsCenter().JustifyCenter().Size(84).Rounded(42).Border(9)
             .BorderColor(() => Mix(Treatments.Tokens.Cold, Treatments.Tokens.Hot, (float)ring.Heat.Value / 9))
-            .Child(Text(t => _ = ring.Heat.Value == 0 ? t.Append("Off") : t.Append(ring.Heat.Value, "0")).SemiBold().TabularNums().TextSize(() => 22 * MathF.Min(1.4f, Preferences.TextScale)).AccessibilityHidden()),
+            .Child(Text(t => _ = ring.Heat.Value == 0 ? t.Append("Off") : t.Append(ring.Heat.Value, "0")).SemiBold().TabularNums().FixedTextSize().TextSize(() => MathF.Min(30, Preferences.TextSizeOf(22))).AccessibilityHidden()),
         Div().WFull().Child(Recipes.Heat(ring)),
-        Text(ring.Name).Sized(static t => t.Body).TextCenter().AccessibilityHidden());
+        Text(ring.Name).FixedTextSize().TextSize(static () => MathF.Min(30, Preferences.TextSizeOf(Treatments.Tokens.Body))).TextCenter().AccessibilityHidden());
 
     static Rgba Mix(Rgba a, Rgba b, float part) => new(a.R + (b.R - a.R) * part, a.G + (b.G - a.G) * part, a.B + (b.B - a.B) * part, 1);
 
@@ -152,7 +152,7 @@ public sealed class GalleyApp
         Div().FlexCol().Role(Role.List).Label("Store").Children([.. Stores.Provisions.Select(static p =>
             Recipes.Swipes(
                 Div().FlexRow().FlexWrap().ItemsCenter().JustifyBetween().BorderT(1).BorderColor(static t => t.Border).Set(static t => t.Unit, static (n, unit) => n.Py(unit * 2).GapX(unit * 3).GapY(unit)).Children(
-                    Div().FlexCol().FlexBasis(90).FlexGrow(1).MinW(0).Children(
+                    Div().FlexCol().Bind(static () => Preferences.TextScale, static (n, larger) => n.FlexBasis(90 * larger)).FlexGrow(1).MinW(0).Children(
                         Text(p.Name).SemiBold(),
                         Text(t => _ = p.Left.Value == 0 ? t.Append("None left") : t.Append(p.Left.Value).Append(p.Unit.Length > 0 ? " " : "").Append(p.Unit)).Soft().TabularNums()),
                     Div().FlexRow().FlexNone().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 2)).Children(
@@ -166,7 +166,7 @@ public sealed class GalleyApp
     Node Bar() => Recipe.SwipeArea(Div().FlexRow().FlexWrap().ItemsCenter().JustifyBetween().FlexNone().BorderT(2).Bg(static t => t.Surface).BorderColor(static t => t.BorderStrong)
             .Set(static t => t.Unit, static (n, unit) => n.Px(unit * 5).Py(unit * 2).GapX(unit * 4).GapY(unit)))
         .Children(
-            Div().FlexCol().FlexBasis(120).FlexGrow(1).MinW(0).Children(
+            Div().FlexCol().Bind(static () => Preferences.TextScale, static (n, larger) => n.FlexBasis(120 * larger)).FlexGrow(1).MinW(0).Children(
                 Text(Stores.Dish).SemiBold(),
                 Text(t => t.Append(Stores.Steps.Count(static s => s.Done.Value)).Append(" of ").Append(Stores.Steps.Count).Append(" steps done")).Soft().TabularNums()),
             Recipe.Trigger(Div().ButtonLook()).Child(Text("Recipe")),
@@ -189,7 +189,7 @@ public sealed class GalleyApp
                             box.Root(Div().FlexRow().ItemsCenter().JustifyCenter().FlexNone().Size(34).Border(2).BorderColor(static t => t.BorderStrong).Cursor(CursorStyle.Pointer)
                                 .Bind(static () => Themes.Current.RadiusSm, static (n, r) => n.Rounded(r))
                                 .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).BorderColor(static t => t.Accent))),
-                            static () => Text("✓").SemiBold().TextColor(static t => t.TextOnAccent).AccessibilityHidden()),
+                            static () => Text("✓").FixedTextSize().SemiBold().TextColor(static t => t.TextOnAccent).AccessibilityHidden()),
                         box.Label(Text(step.Words).Flex1().MinW(0)).TextColor(() => step.Done.Value ? Themes.Current.TextMuted : Themes.Current.Text));
                 })]))));
 }

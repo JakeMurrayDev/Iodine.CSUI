@@ -35,7 +35,7 @@ static class InputsPage
         field.Group(Div().Flex().Rounded(6).Border(1).BorderColor(static t => t.Border).OverflowHidden().Children(
             field.Decrement(Div().W(32).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised)).Child(Text("−"))),
-            field.Input(TextField().W(110).H(32).Px(8).TextCenter().FontMono().BorderL(1).BorderR(1).BorderColor(static t => t.Border).Label(label)),
+            field.Input(TextField().W(() => Preferences.TextSizeOf(14) / 14 * 110).MinH(32).Px(8).TextCenter().FontMono().BorderL(1).BorderR(1).BorderColor(static t => t.Border).Label(label)),
             field.Increment(Div().W(32).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised)).Child(Text("+"))))));
 
@@ -94,7 +94,7 @@ static class InputsPage
         track = slider.Track(track.Child(slider.Indicator(vertical ? Div().W(4).Rounded(2).Bg(static t => t.Accent) : Div().H(4).Rounded(2).Bg(static t => t.Accent))));
         foreach (var label in thumbs)
         {
-            track.Child(slider.Thumb((vertical ? Div().Left(-6) : Div().Top(-6)).Size(16).Rounded(8).Bg(Rgba.White).Border(1)
+            track.Child(slider.Thumb((vertical ? Div().Left(-6) : Div().Top(-6)).Size(16).Rounded(8).Bg(Kit.Knob).Border(1)
                 .BorderColor(static t => t.BorderStrong).ShadowSm().Label(label)
                 .When(NodeStates.Dragging, static s => s.BorderColor(static t => t.Accent).Bg(static t => t.Accent))));
         }
@@ -181,7 +181,7 @@ static class InputsPage
         var content = Div().FlexCol().Gap(2).W(900);
         for (int i = 0; i < 60; i++)
         {
-            content.Child(Div().H(30).Px(10).Flex().ItemsCenter().Rounded(4).TextSm()
+            content.Child(Div().MinH(30).Px(10).Flex().ItemsCenter().Rounded(4).TextSm()
                 .Bg(i % 2 == 0 ? (Func<Theme, Rgba>)(static t => t.Background) : static t => t.Surface)
                 .Child(Text($"Row {i + 1}: wider than the area, so it scrolls both ways — keep reading to the right edge →")));
         }

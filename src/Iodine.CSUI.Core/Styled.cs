@@ -980,12 +980,26 @@ public static class StyledExtensions
     public static T TextColor<T>(this T e, Rgba c) where T : IStyled { e.Declare(Declared.TextColor).TextColor = c; return e; }
 
     /// <summary>Sets the font size of text in the element.</summary>
-    /// <remarks>Text inside the element inherits it unless it sets its own.</remarks>
+    /// <remarks>
+    /// Text inside the element inherits it unless it sets its own. It is drawn larger for someone who asked for larger
+    /// text, unless <see cref="FixedTextSize{T}(T, bool)"/> says otherwise.
+    /// </remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
-    /// <param name="px">The font size, in logical pixels.</param>
+    /// <param name="px">The font size, in logical pixels, where text has its usual size.</param>
     /// <returns>The same element, for chaining.</returns>
     public static T TextSize<T>(this T e, float px) where T : IStyled { e.Declare(Declared.FontSize).FontSize = px; return e; }
+
+    /// <summary>Keeps text in the element at its size, whatever text size the person asks for, or lets it follow again.</summary>
+    /// <remarks>
+    /// For text that has to fit something that doesn't grow, such as a number in a drawn dial. Text inside the element
+    /// inherits it.
+    /// </remarks>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="isFixed"><see langword="true"/> to keep the size; <see langword="false"/> to follow the person's.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T FixedTextSize<T>(this T e, bool isFixed = true) where T : IStyled { e.StyleRef.FixedTextSize = isFixed; return e; }
 
     /// <summary>Sets the font size of text in the element to 11 logical pixels.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>

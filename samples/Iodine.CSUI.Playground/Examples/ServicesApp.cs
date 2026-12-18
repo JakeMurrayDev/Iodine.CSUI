@@ -176,7 +176,7 @@ public sealed class SignalsServicesApp : ISignalsPage
                     Text(t => t.Append(_columns[c].Value.Count)).TextColor(tk => tk.TextMuted)),
                 Div().Flex1().MinH(0).Gap(6).OverflowYScroll().Role(Role.List).Label(_names[c]).For(_columns[c], CardView),
                 c == 2 ? (_clearDone = Button("Clear done", () => _columns[2].Value = Array.Empty<Card>())
-                    .Disabled(() => _columns[2].Value.Count == 0, s => s.Cursor(CursorStyle.Arrow).TextColor(t => t.TextMuted).BorderColor(t => t.Border)))
+                    .Disabled(() => _columns[2].Value.Count == 0, s => s.Cursor(CursorStyle.Arrow).TextColor(t => t.TextDisabled).BorderColor(t => t.Border)))
                        : Button("Add a card", () => Add(c)));
 
     static Node CardView(Card card) =>

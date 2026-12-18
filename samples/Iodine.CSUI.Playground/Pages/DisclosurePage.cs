@@ -28,7 +28,7 @@ static class DisclosurePage
                 {
                     var details = new Collapsible(open);
                     return details.Root(Div().FlexCol().W(420).Rounded(8).Border(1).BorderColor(static t => t.Border).Children(
-                        details.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).H(44).Cursor(CursorStyle.Pointer).Rounded(8)
+                        details.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).MinH(44).Cursor(CursorStyle.Pointer).Rounded(8)
                             .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                             .Children(Text("Advanced settings").TextSm().SemiBold(), Chevron(() => open.Value))),
                         details.Panel(Div(), () => Div().OverflowHidden().Children(
@@ -61,7 +61,7 @@ static class DisclosurePage
             {
                 var item = accordion.Item(value);
                 root.Child(item.Root(Div().BorderB(1).BorderColor(static t => t.Border).Children(
-                    item.Header(Div().Child(item.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).H(44).Cursor(CursorStyle.Pointer)
+                    item.Header(Div().Child(item.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).MinH(44).Cursor(CursorStyle.Pointer)
                         .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                         .Children(Text(question).TextSm().Medium(), Chevron(() => accordion.Value.Value.Contains(value)))))),
                     item.Panel(Div(), () => Div().OverflowHidden().Child(Div().Px(14).Pb(14).Child(Text(answer).TextSm().TextColor(static t => t.TextMuted)))
@@ -93,22 +93,22 @@ static class DisclosurePage
         {
             var set = new Tabs<string>("account") { ActivateOnFocus = k.Activate, Orientation = k.Down ? Orientation.Vertical : Orientation.Horizontal };
             var list = Div().Relative();
-            list = k.Down ? list.FlexCol().W(170).BorderR(1) : list.Flex().BorderB(1);
+            list = k.Down ? list.FlexCol().TextW(170).BorderR(1) : list.Flex().FlexNone().FlexGrow(1).BorderB(1);
             list = list.BorderColor(static t => t.Border);
             foreach (var (value, label, _) in tabs)
             {
-                list.Child(set.Tab(Div().Px(14).H(40).Flex().ItemsCenter().TextSm().Cursor(CursorStyle.Pointer)
+                list.Child(set.Tab(Div().Px(14).MinH(40).Flex().ItemsCenter().TextSm().Cursor(CursorStyle.Pointer)
                     .TextColor(static t => t.TextMuted)
                     .Hover(static s => s.TextColor(static t => t.Text))
                     .When(NodeStates.Selected, static s => s.TextColor(static t => t.Text).SemiBold())
-                    .When(NodeStates.Disabled, static s => s.TextColor(static t => t.Border))
+                    .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled))
                     .Child(Text(label)), value, disabled: value == "billing" ? () => lockBilling.Value : null));
             }
 
             list.Child(set.Indicator(k.Down
                 ? Div().Right(-1).W(2).Bg(static t => t.Accent).Transition(StyleProps.Transform | StyleProps.Height, 180, Easing.EaseOut)
                 : Div().Bottom(-1).H(2).Bg(static t => t.Accent).Transition(StyleProps.Transform | StyleProps.Width, 180, Easing.EaseOut)));
-            var root = set.Root(Div().Gap(16).Children(set.List(list)));
+            var root = set.Root(Div().Gap(16).Children(k.Down ? set.List(list) : Div().FlexRow().OverflowXScroll().Pb(1).Child(set.List(list))));
             root = k.Down ? root.Flex() : root.FlexCol();
             foreach (var (value, label, body) in tabs)
             {

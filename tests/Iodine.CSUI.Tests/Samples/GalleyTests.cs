@@ -400,6 +400,7 @@ public sealed class GalleyTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
                 var controls = s.W.Controls(atLeast: open ? 5 : 12);
                 controls.ShouldHaveRoom();
+                s.W.ShouldFitLargeText(look);
                 foreach (var control in controls.Where(static c => c.Role is Role.Button or Role.RadioButton or Role.Switch))
                 {
                     (control.Bounds.Width >= 44 && control.Bounds.Height >= 44).Should().BeTrue($"{look}: {control} is {control.Bounds.Width} × {control.Bounds.Height}");
@@ -487,7 +488,7 @@ public sealed class GalleyTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         {
             using var s = new Session(look, new Size(width, 844), scale: 2);
             Arrange(s, open);
-            s.W.CheckContrast();
+            s.W.ShouldStandOut(gpu);
         });
     }
 

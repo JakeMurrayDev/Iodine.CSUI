@@ -500,6 +500,7 @@ public sealed class Channel16Tests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var s = new Session(look, new Size(width, 720));
         s.Answer();
         s.W.Controls(atLeast: 6).ShouldHaveRoom();
+        s.W.ShouldFitLargeText(look);
     });
 
     [Theory]
@@ -516,12 +517,12 @@ public sealed class Channel16Tests(GpuFixture gpu) : IClassFixture<GpuFixture>
             using var s = new Session(look, new Size(width, 720), scale: 2, radio: new Waiting { Pictured = static _ => false });
             s.Answer();
             s.Open.Writing.Value = "Silver Wake";
-            s.W.CheckContrast();
+            s.W.ShouldStandOut(gpu);
             s.Wheel(-700);
             s.App.Hear(s.Open, "Silver Wake", "Copied.");
             s.App.Hear(s.App.Channels[1], "Silver Wake", "Copied.");
             s.Open.Draft.Value = "Half a thought";
-            s.W.Draw().Advance(TimeSpan.FromSeconds(2)).CheckContrast();
+            s.W.Draw().Advance(TimeSpan.FromSeconds(2)).ShouldStandOut(gpu);
         });
     }
 

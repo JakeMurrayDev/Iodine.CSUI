@@ -1,3 +1,5 @@
+using AwesomeAssertions.Execution;
+
 using Iodine.CSUI;
 using Iodine.CSUI.Examples;
 using Iodine.CSUI.Playground;
@@ -34,6 +36,13 @@ public class PlaygroundTests
 
     static IEnumerable<string> GlyphLines(string snapshot) =>
         snapshot.Split('\n').Where(l => MacGlyphs.Any(g => l.Contains(g, StringComparison.Ordinal))).Select(l => l.Trim());
+
+    [Fact]
+    public void Every_page_has_room_for_text_as_large_as_a_person_can_ask_for()
+    {
+        using var every = new AssertionScope();
+        EachPage(static (page, w) => w.ShouldFitLargeText(page));
+    }
 
     [Fact]
     public void Every_field_on_every_page_is_named_for_a_screen_reader()

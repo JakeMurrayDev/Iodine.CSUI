@@ -49,10 +49,10 @@ static class ListsPage
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                 .OnClick(_ => open.Value = !open.Peek())
                 .Children(
-                    Div().Flex().ItemsCenter().Gap(8).Children(
-                        Text(t => t.Append($"#{row.Index + 1:N0}")).TextXs().FontMono().TextColor(static t => t.TextMuted).W(64),
-                        Text(() => row.Item.From).TextSm().SemiBold().W(80),
-                        Text(() => row.Item.Subject).TextSm().Flex1(),
+                    Div().Flex().FlexWrap().ItemsCenter().GapX(8).Children(
+                        Text(t => t.Append($"#{row.Index + 1:N0}")).TextXs().FontMono().TextColor(static t => t.TextMuted).TextW(64),
+                        Text(() => row.Item.From).TextSm().SemiBold().W(static () => 80 * Preferences.TextScale),
+                        Text(() => row.Item.Subject).TextSm().Flex1().MinW(static () => 120 * Preferences.TextScale),
                         Div().Px(6).Rounded(4).Cursor(CursorStyle.Pointer).Label("Star")
                             .Hover(static s => s.Bg(static t => t.Border))
                             .OnClick(_ => star.Value = !star.Peek())
@@ -69,7 +69,7 @@ static class ListsPage
 
         void Jump(int index, ScrollAlign align) => list.ScrollToIndex(index, align, animate.Peek());
 
-        var goTo = Kit.Field(TextField(target)).W(110).FontMono()
+        var goTo = Kit.Field(TextField(target)).TextW(110).FontMono()
             .FilterEdits(static (text, start, end, insert, source) => insert.IndexOfAnyExcept("0123456789") < 0);
 
         return Kit.Section("100,000 messages",
@@ -101,10 +101,10 @@ static class ListsPage
         var count = 10_000;
         var items = Enumerable.Range(0, count).ToArray();
         var list = VirtualList<int>(() => items, 132, row =>
-            Div().W(120).M(6).FlexCol().Rounded(10).OverflowHidden().Bg(static t => t.Background).Children(
+            Div().TextW(120).M(6).FlexCol().Rounded(10).OverflowHidden().Bg(static t => t.Background).Children(
                 Div().H(80).Bind(() => row.Item, static (n, i) =>
                     n.StyleRef.BackgroundGradient = Gradient.Linear(135, Rgba.Hsl(i * 0.031f % 1, 0.6f, 0.55f), Rgba.Hsl((i * 0.031f + 0.15f) % 1, 0.6f, 0.4f))),
-                Div().P(8).Child(Text(t => t.Append($"Card {row.Item + 1:N0}")).TextSm().SemiBold())),
+                Div().P(8).Child(Text(t => t.Append($"{row.Item + 1:N0}")).TextSm().SemiBold())),
             orientation: Orientation.Horizontal);
         return Kit.Section("Sideways",
             "The same list, running left to right: 10,000 cards. Scroll with a trackpad, or Shift and the wheel.",

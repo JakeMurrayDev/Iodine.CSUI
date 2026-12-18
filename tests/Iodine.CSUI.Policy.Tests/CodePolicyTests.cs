@@ -254,6 +254,32 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void Tests_that_register_fonts_run_alone()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            if (!Repository.Relative(path).StartsWith("tests/Iodine.CSUI.Tests/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var call in root.DescendantNodes().OfType<MemberAccessExpressionSyntax>())
+            {
+                if (call.Name.Identifier.ValueText == "Register" && call.Expression.ToString().Split('.')[^1] == "Fonts"
+                    && !call.Ancestors().OfType<TypeDeclarationSyntax>().SelectMany(static t => t.AttributeLists).SelectMany(static l => l.Attributes)
+                        .Any(static a => a.Name.ToString() == "Collection" && a.ArgumentList?.ToString() == "(RegisteredFonts.Name)"))
+                {
+                    violations.Add(Location(path, call.GetLocation()),
+                        "registers a font for the whole process beside other tests. Put the class in the RegisteredFonts collection: other tests' windows open the font too, and some count what their frames allocate.");
+                }
+            }
+        }
+
+        violations.AssertNone("Tests that register fonts run alone");
+    }
+
+    [Fact]
     public void Native_callbacks_are_static_functions_that_throw_nothing_back_into_native_code()
     {
         var violations = new Violations();

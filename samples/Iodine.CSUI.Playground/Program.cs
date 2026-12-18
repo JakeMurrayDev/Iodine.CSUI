@@ -9,6 +9,8 @@
 //   --check-fails  the same, with one error made on purpose, so it must quit with 1
 //   --shots DIR    draws every page off-screen, whole, into DIR as PNGs (--light for the light theme,
 //                  --only NAME for one page, --scale N for N pixels a point)
+//   --text-size N  starts as if the person asked for text at N percent
+//   --contrast     starts as if they asked for more contrast, and --contrast-theme as if they picked Windows's Night sky
 
 using Iodine.CSUI;
 using Iodine.CSUI.Playground;
@@ -25,6 +27,28 @@ static class Program
         {
             Standalone.Run(args);
             return Environment.ExitCode;
+        }
+
+        int larger = Array.IndexOf(args, "--text-size");
+        if (larger >= 0 && larger + 1 < args.Length)
+        {
+            Preferences.TextScale = float.Parse(args[larger + 1], System.Globalization.CultureInfo.InvariantCulture) / 100;
+        }
+
+        Preferences.IncreaseContrast = args.Contains("--contrast") || args.Contains("--contrast-theme");
+        if (args.Contains("--contrast-theme"))
+        {
+            Preferences.ContrastColors = new ContrastColors
+            {
+                Background = Rgba.Black,
+                Text = Rgba.White,
+                Link = Rgba.Hex(0x8080FF),
+                Disabled = Rgba.Hex(0xA6A6A6),
+                Highlight = Rgba.Hex(0xD6B4FD),
+                HighlightText = Rgba.Hex(0x2B2B2B),
+                Button = Rgba.Black,
+                ButtonText = Rgba.Hex(0xFFEE32),
+            };
         }
 
         var text = TextSystem.CreateDefault();

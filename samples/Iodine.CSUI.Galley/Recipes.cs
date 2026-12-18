@@ -10,8 +10,8 @@ static class Recipes
     /// <summary>Sets something from the treatment's tokens, now and whenever they change.</summary>
     public static Node Set<T>(this Node node, Func<GalleyTokens, T> pick, Action<Node, T> apply) => node.Bind(() => pick(Treatments.Tokens), apply);
 
-    /// <summary>Words of one of the treatment's sizes, as large as the cook wants them.</summary>
-    public static Node Sized(this Node node, Func<GalleyTokens, float> pick) => node.Bind(() => pick(Treatments.Tokens) * Preferences.TextScale, static (n, size) => n.TextSize(size));
+    /// <summary>Words of one of the treatment's sizes. They are drawn as large as the cook wants them.</summary>
+    public static Node Sized(this Node node, Func<GalleyTokens, float> pick) => node.Bind(() => pick(Treatments.Tokens), static (n, size) => n.TextSize(size));
 
     /// <summary>Small words that stand back.</summary>
     public static Node Soft(this Node text) => text.TextColor(static t => t.TextMuted).Sized(static t => t.Small);
@@ -28,7 +28,7 @@ static class Recipes
         .Hover(static s => s.Bg(static t => t.Background))
         .Active(static s => s.Bg(static t => t.Selection))
         .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).BorderColor(static t => t.Accent).TextColor(static t => t.TextOnAccent))
-        .When(NodeStates.Disabled, static s => s.Bg(static t => t.Background).BorderColor(static t => t.Border).TextColor(static t => t.TextMuted));
+        .When(NodeStates.Disabled, static s => s.Bg(static t => t.Background).BorderColor(static t => t.Border).TextColor(static t => t.TextDisabled));
 
     /// <summary>A box of the page.</summary>
     public static Node Card(this Node node) => node.FlexCol().MinW(0).Bg(static t => t.Surface)

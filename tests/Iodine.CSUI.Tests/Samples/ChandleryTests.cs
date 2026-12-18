@@ -583,6 +583,7 @@ public sealed class ChandleryTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var s = new Session(look, new Size(width, 780));
         Arrange(s, open);
         s.W.Controls(atLeast: open ? 4 : 7).ShouldHaveRoom();
+        s.W.ShouldFitLargeText(look);
     });
 
     [Theory]
@@ -598,7 +599,7 @@ public sealed class ChandleryTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         {
             using var s = new Session(look, new Size(width, 780), scale: 2);
             Arrange(s, open);
-            s.W.CheckContrast();
+            s.W.ShouldStandOut(gpu);
         });
     }
 

@@ -140,7 +140,7 @@ static class Elements
             .Hover(s => s.Bg(t => t.SurfaceRaised).BorderColor(t => t.BorderStrong))
             .Active(s => s.Bg(t => t.Border))
             .FocusVisible(s => s.BorderColor(t => t.Focus))
-            .Disabled(disabled, s => s.TextColor(t => t.TextMuted).Cursor(CursorStyle.Arrow));
+            .Disabled(disabled, s => s.TextColor(t => t.TextDisabled).Cursor(CursorStyle.Arrow));
     #endregion
 
     public static Node UseStyled() => StyledButton("Save", () => { }, () => false);

@@ -713,6 +713,11 @@ public sealed partial class SignalWindow
             yield return $"font {(st.FontSize is { } size ? Num(size) + " px" : "inherited")} {st.FontWeight?.ToString().ToLowerInvariant()}";
         }
 
+        if (st.FixedTextSize is { } isFixed)
+        {
+            yield return isFixed ? "text size fixed" : "text size follows the person's";
+        }
+
         if (st.LetterSpacing is { } spacing)
         {
             yield return $"letter spacing {Num(spacing, 3)}";

@@ -99,10 +99,10 @@ static class LayoutPage
             Div().GridArea(area).P(10).Rounded(6).Bg(bg).Child(Text(label).TextSm().SemiBold());
         return Kit.Section("Named areas",
             "A grid drawn as rows of cells by name. Moving the sidebar is a different drawing; the panels don't change.",
-            Kit.Rebuild(() => flip.Value, f => Div().H(220).Gap(8)
+            Kit.Rebuild(() => flip.Value, f => Div().MinH(220).Gap(8)
                 .GridAreas(f ? ["head head", "main side", "foot foot"] : ["head head", "side main", "foot foot"])
                 .GridCols(f ? GridTrack.Fr() : GridTrack.Px(180), f ? GridTrack.Px(180) : GridTrack.Fr())
-                .GridRows(GridTrack.Px(44), GridTrack.Fr(), GridTrack.Px(36))
+                .GridRows(GridTrack.Auto, GridTrack.Fr(), GridTrack.Auto)
                 .Children(
                     Panel("head", "head", static t => t.SurfaceRaised),
                     Panel("side", "side", static t => t.Selection),
@@ -162,13 +162,13 @@ static class LayoutPage
         foreach (var letter in letters)
         {
             var section = Div().FlexNone().FlexCol();
-            var heading = Div().H(28).FlexNone().Px(12).Flex().ItemsCenter().Bg(static t => t.SurfaceRaised).BorderB(1)
+            var heading = Div().MinH(28).FlexNone().Px(12).Flex().ItemsCenter().Bg(static t => t.SurfaceRaised).BorderB(1)
                 .BorderColor(static t => t.Border).Child(Text(letter).SemiBold());
             heading.Bind(() => sticky.Value, static (n, on) => { if (on) { n.Sticky(top: 0); } else { n.Sticky(); } });
             section.Child(heading);
             for (int i = 1; i <= 6; i++)
             {
-                section.Child(Div().H(32).FlexNone().Px(12).Flex().ItemsCenter().Child(Text($"{letter}{i} · a row of section {letter}").TextSm()));
+                section.Child(Div().MinH(32).FlexNone().Px(12).Flex().ItemsCenter().Child(Text($"{letter}{i} · a row of section {letter}").TextSm()));
             }
 
             list.Child(section);

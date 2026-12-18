@@ -35,7 +35,7 @@ public static partial class Mac
     {
         var m = Metrics.Of(size);
         var node = Div().FlexRow().ItemsCenter().JustifyCenter().Gap(4).H(m.Height).Px(m.PaddingX).Rounded(m.Radius)
-            .TextSize(m.FontSize).Child(content).ActivateOnEnter(false);
+            .FixedTextSize().TextSize(m.FontSize).Child(content).ActivateOnEnter(false);
         if (role == MacButtonRole.Default && bordered)
         {
             node.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent).Active(static s => s.Bg(static t => t.AccentPressed));

@@ -319,7 +319,7 @@ public sealed partial class TrackerApp : IDisposable
     Node Header()
     {
         _filterField = Look.Field(TextField(Filter, "Filter by title, key or label")).W(260).Role(Role.SearchBox).Label("Filter");
-        return Div().Flex().ItemsCenter().Gap(12).Px(16).Py(10).BorderB(1).BorderColor(static t => t.Border).Role(Role.Toolbar).Label("Tracker")
+        return Div().Flex().FlexWrap().ItemsCenter().GapX(12).GapY(8).FlexNone().Px(16).Py(10).BorderB(1).BorderColor(static t => t.Border).Role(Role.Toolbar).Label("Tracker")
             .Children(
                 Text("Tracker").TextLg().SemiBold(),
                 Look.Segmented("View", View, [TrackerView.Inbox, TrackerView.Board], static v => v == TrackerView.Inbox ? "Inbox" : "Board"),
@@ -331,7 +331,7 @@ public sealed partial class TrackerApp : IDisposable
     }
 
     Node StatusBar() =>
-        Div().Flex().ItemsCenter().Gap(16).Px(16).H(28).BorderT(1).BorderColor(static t => t.Border).TextXs().Role(Role.Status).Live()
+        Div().Flex().ItemsCenter().Gap(16).Px(16).MinH(28).BorderT(1).BorderColor(static t => t.Border).TextXs().Role(Role.Status).Live()
             .Children(
                 Look.Muted(Text(b => b.Append(Visible.Value.Count.ToString("N0")).Append(" of ").Append(Store.Live.ToString("N0")).Append(" issues"))),
                 Look.Muted(Text(() => Selection.Count > 1 ? $"{Selection.Count} selected" : "")),

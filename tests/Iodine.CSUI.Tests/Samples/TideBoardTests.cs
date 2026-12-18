@@ -400,6 +400,7 @@ public sealed class TideBoardTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var s = new Session(look, new Size(width, 680));
         s.App.Figures.Value = figures;
         s.Settle().W.Controls(atLeast: 7).ShouldHaveRoom();
+        s.W.ShouldFitLargeText(look);
     });
 
     [Theory]
@@ -415,9 +416,9 @@ public sealed class TideBoardTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         {
             using var s = new Session(look, new Size(width, 680), scale: 2, minutes: 732, hours: 24);
             s.App.Figures.Value = figures;
-            s.Settle().W.CheckContrast();
+            s.Settle().W.ShouldStandOut(gpu);
             s.App.TidePlot.Point(0.3f);
-            s.Settle().W.CheckContrast();
+            s.Settle().W.ShouldStandOut(gpu);
         });
     }
 

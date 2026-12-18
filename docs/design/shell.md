@@ -59,7 +59,8 @@ The old loop was replaced before its animation and latency were measured. It use
 
 - **Windows sends `WM_SETTINGCHANGE` to top-level windows** rather than posting it, so SDL's message hook never sees it. A hidden window of our own listens, on the UI thread. The two registry values have no message of their own that is documented, so their keys are watched (`RegNotifyChangeKeyValue`), which calls back on a pool thread; the settings are then read on the UI thread. The text size may have no key until it is first changed, so until then the key above it is watched for it.
 - **Linux asks the desktop portal** (`org.freedesktop.portal.Settings`) over D-Bus, through the system's `libdbus-1`, which SDL uses too. It answers in a sandbox, and for GNOME and KDE alike. The first read waits up to 0.3 seconds for it. Then a thread of its own waits for changes, so a slow portal never holds a frame. With no session bus, library or portal, everything keeps its default.
-- **The event is raised only for a change in one of the four.** Windows and the portal tell of settings of every kind.
+- **A contrast theme's colours** are read with `GetSysColor`: window and its text, disabled text, highlight and its text, buttons and links (`SystemPreferences.ContrastColors`). macOS and the portal say only that more contrast is wanted.
+- **The event is raised only for a change in one of the four, or in those colours.** Windows and the portal tell of settings of every kind.
 
 ## Native app shell: windows, menus, dialogs, the tray, notifications and drags between apps
 

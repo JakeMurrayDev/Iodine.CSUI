@@ -2,6 +2,7 @@
 
 **Styling.** Text styles inherit down the tree, and the nearest setting wins, including the text node's own:
 - `.TextSize(px)`, `.TextColor(c)`
+- `.FixedTextSize()` (keeps the size given, where text otherwise grows with [the person's text size](services.md))
 - `.FontMono()`, `.FontSerif()`, `.Font(FontFamily.Named("…"))`
 - `.Weight(w)`, `.Medium()`, `.SemiBold()`, `.Bold()`, `.Italic()`
 - `.Leading(1.5f)` (line height as a multiple of the size)

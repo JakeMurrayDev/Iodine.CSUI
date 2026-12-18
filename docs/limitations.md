@@ -71,8 +71,10 @@ This is a prototype.
   - **Forms.** A field joins the form it is built in, so a field moved to another form keeps the first. `Required` marks a field and checks nothing: say what is missing in `Validate` or a validator. A `Validate` function follows the other fields it reads, but a validator asked about one field says nothing new about the others until they are asked about or the form is submitted.
 - **What the person asks for:**
   - **Not every desktop has all four.** macOS and KDE have no text size for every app, and no Linux desktop has a setting for opaque surfaces, so those keep their defaults there unless the app sets them. On Linux the settings come through the desktop portal: without it, all four keep their defaults. Changes made in GNOME's settings have been heard on a Linux machine with no screen; KDE's settings are read by name and haven't been tried.
-  - **Text size** changes only text that reads `Preferences.TextScale`. The components' and the skin's text doesn't.
-  - **Nothing but motion is automatic.** The built-in themes have no high-contrast pair, window materials stay see-through, and the Mac skin's text keeps AppKit's sizes.
+  - **Boxes don't grow by themselves.** All text follows the text size, but a box with a set height (`H`) cuts it off, and a row that can't wrap runs out of its box. Text in a row isn't made narrower than its longest line until it has `MinW(0)`. Widths and gaps in pixels stay.
+  - **The Mac skin's controls keep AppKit's sizes**, as macOS has no text size for every app. Its text areas follow.
+  - **Colours written out stay.** More contrast changes a theme's tokens. A colour the app writes itself and a token of its own are the app's to change, the token in `Themes.MoreContrast`. Pictures stay as they are.
+  - **Window materials stay see-through** with opaque surfaces asked for.
 - **The Mac skin:**
   - **Not every control yet.** There is no Mac secure text field yet, though the framework now has `SecureField`, nor a menu bar drawn in the window, which a Mac app gets from the OS (`NativeMenuBar`).
   - **Glass and materials.** Menus are drawn flat in AppKit's fallback colours, without the glass macOS 27 draws them with, and the sidebar's translucent materials aren't drawn. Menus open and close at once, without AppKit's fade.

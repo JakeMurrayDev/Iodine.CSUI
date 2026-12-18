@@ -231,7 +231,7 @@ public class PreferencesTests
     {
         Node text = default, hovered = default;
         using var w = new TestWindow(() => Div().SizeFull().FlexCol().ItemsStart().Children(
-            text = Text("Larger").TextSize(() => 10 * Preferences.TextScale),
+            text = Text("Larger").TextSize(() => Preferences.TextSizeOf(10)).FixedTextSize(),
             hovered = Div().Size(50).Hover(static s => s.Bg(Preferences.IncreaseContrast ? Rgba.Black : Rgba.White).Opacity(Preferences.ReduceTransparency ? 1 : 0.5f))));
         w.Hover(hovered);
         (text.Style.FontSize, hovered.Style.Background).Should().Be((10, Rgba.White));

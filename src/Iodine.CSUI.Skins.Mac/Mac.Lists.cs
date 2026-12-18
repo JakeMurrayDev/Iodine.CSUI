@@ -19,7 +19,7 @@ public static partial class Mac
     {
         var m = Metrics.Of(size);
         var group = new HL.RadioGroup<T>(value) { Orientation = Orientation.Horizontal, Disabled = disabled };
-        var row = Div().FlexRow().H(m.Height).Rounded(m.Radius).Bg(MacColors.SecondaryFill).TextSize(m.FontSize);
+        var row = Div().FlexRow().H(m.Height).Rounded(m.Radius).Bg(MacColors.SecondaryFill).FixedTextSize().TextSize(m.FontSize);
         foreach (var (choice, title) in segments)
         {
             row.Child(Segment(group.Radio(choice), title, m));
@@ -66,7 +66,7 @@ public static partial class Mac
         float closed = Mirrored ? 180 : 0;
         var collapsible = new HL.Collapsible(open);
         return collapsible.Root(Div().FlexCol().Children(
-            collapsible.Trigger(Div().FlexRow().ItemsCenter().Gap(4).H(22).Rounded(5)
+            collapsible.Trigger(Div().FlexRow().ItemsCenter().Gap(4).MinH(22).Rounded(5)
                 .Children(
                     Svg(Glyphs.Right).Size(14).TextColor(MacColors.SecondaryLabel)
                         .Transform(() => Transform.Rotate(shown.Value ? 90 : closed))
@@ -98,7 +98,7 @@ public static partial class Mac
         where TKey : notnull
     {
         var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction };
-        var root = Div().W(220).H(200).FlexCol().P(6).Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background)
+        var root = Div().W(220).H(200).FixedTextSize().FlexCol().P(6).Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background)
             .OverflowYScroll()
             .For(() => items.Items, item => list.Item(Row(Div().Px(6).Child(content(item))), items.KeyOf(item)));
         if (label is not null)
@@ -152,7 +152,7 @@ public static partial class Mac
 
                 return table.Row(row, rows.KeyOf(item));
             });
-        var root = Div().H(200).FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background).OverflowHidden()
+        var root = Div().H(200).FixedTextSize().FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background).OverflowHidden()
             .Children(table.Header(header), body);
         if (label is not null)
         {
@@ -163,12 +163,12 @@ public static partial class Mac
     }
 
     static Node Segment(HL.Radio radio, string title, Metrics m) =>
-        radio.Root(SegmentLook(Div(), title, m)).When(NodeStates.Checked, static s => s.Bg(MacColors.Selected));
+        radio.Root(SegmentLook(Div(), title, m)).When(NodeStates.Checked, static s => s.Bg(MacColors.Selected).TextColor(MacColors.SelectedLabel));
 
     static Node SegmentLook(Node node, string title, Metrics m) =>
-        node.FlexRow().ItemsCenter().JustifyCenter().H(m.Height).Px(m.PaddingX).Rounded(m.Radius).TextSize(m.FontSize)
+        node.FlexRow().ItemsCenter().JustifyCenter().H(m.Height).Px(m.PaddingX).Rounded(m.Radius).FixedTextSize().TextSize(m.FontSize)
             .Active(static s => s.Bg(MacColors.Fill))
-            .When(NodeStates.Selected, static s => s.Bg(MacColors.Selected))
+            .When(NodeStates.Selected, static s => s.Bg(MacColors.Selected).TextColor(MacColors.SelectedLabel))
             .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel))
             .Child(Text(title));
 

@@ -73,7 +73,7 @@ static class EditingPage
         static Rgba Parse(string s) => s.Length == 6 && uint.TryParse(s, System.Globalization.NumberStyles.HexNumber, null, out var v)
             ? Rgba.Hex(v) : Rgba.Transparent;
 
-        var hexField = Kit.Field(TextField(hex)).W(120).FontMono()
+        var hexField = Kit.Field(TextField(hex)).TextW(120).FontMono()
             .FilterEdits(static (text, start, end, insert, source) =>
                 insert.IndexOfAnyExcept("0123456789abcdefABCDEF") < 0
                 && text.Length - (end - start) + insert.Length <= 6);
@@ -85,7 +85,7 @@ static class EditingPage
                 Kit.Labelled("Hex colour (six hex digits)", Div().Flex().ItemsCenter().Gap(10).Children(
                     hexField,
                     Div().Size(32).Rounded(6).Border(1).BorderColor(static t => t.Border).Bg(() => Parse(hex.Value))), hexField),
-                Kit.Labelled("Digits only, at most 8", Kit.Field(TextField(digits, "12345678")).W(160).FontMono()
+                Kit.Labelled("Digits only, at most 8", Kit.Field(TextField(digits, "12345678")).TextW(160).FontMono()
                     .FilterEdits(static (text, start, end, insert, source) =>
                         insert.IndexOfAnyExcept("0123456789") < 0 && text.Length - (end - start) + insert.Length <= 8))));
     }

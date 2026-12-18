@@ -564,6 +564,7 @@ public sealed class CharterTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
 
         names.Should().HaveCountGreaterThan(36, "every control passed by");
+        s.W.ShouldFitLargeText(look);
     });
 
     [Theory]
@@ -578,15 +579,15 @@ public sealed class CharterTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         TestWindow.Run(() =>
         {
             using var s = new Session(Complete with { Name = "", Boat = "" }, look, new Size(width, 900), scale: 2, open: true);
-            s.W.CheckContrast();
+            s.W.ShouldStandOut(gpu);
             s.Book();
-            s.W.CheckContrast();
+            s.W.ShouldStandOut(gpu);
             s.Field("boat").Focus();
             s.Settle();
-            s.W.CheckContrast();
+            s.W.ShouldStandOut(gpu);
             s.W.Key(Key.Down);
             s.Settle();
-            s.W.CheckContrast();
+            s.W.ShouldStandOut(gpu);
         });
     }
 

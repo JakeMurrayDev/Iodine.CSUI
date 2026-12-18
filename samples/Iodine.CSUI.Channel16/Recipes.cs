@@ -20,7 +20,7 @@ static class Recipes
     public static Node MainButtonLook(this Node node) => node.Shape().SemiBold().Bg(static t => t.Accent).BorderColor(static t => t.Accent).TextColor(static t => t.TextOnAccent)
         .Hover(static s => s.Bg(static t => t.AccentHover))
         .Active(static s => s.Bg(static t => t.AccentPressed))
-        .When(NodeStates.Disabled, static s => s.Bg(static t => t.Background).BorderColor(static t => t.Border).TextColor(static t => t.TextMuted));
+        .When(NodeStates.Disabled, static s => s.Bg(static t => t.Background).BorderColor(static t => t.Border).TextColor(static t => t.TextDisabled));
 
     public static Node PopupLook(this Node node) => node.FlexCol().Border().ShadowLg().Bg(static t => t.SurfaceRaised).BorderColor(static t => t.BorderStrong)
         .Bind(static () => (Treatments.Tokens.Unit, Themes.Current.RadiusLg), static (n, t) => n.P(t.Unit).Gap(t.Unit).Rounded(t.RadiusLg));
@@ -34,6 +34,6 @@ static class Recipes
     /// <summary>How many messages have not been seen.</summary>
     public static Node Count(Func<int> unseen) => Div().FlexRow().ItemsCenter().JustifyCenter().FlexNone().RoundedFull().Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent)
         .Hidden(() => unseen() == 0)
-        .Set(static t => t.Small, static (n, size) => n.MinW(size * 1.7f).H(size * 1.7f).Px(size * 0.5f).TextSize(size))
+        .Set(static t => t.Small, static (n, size) => n.MinW(size * 1.7f).MinH(size * 1.7f).Px(size * 0.5f).TextSize(size))
         .Child(Text(t => _ = unseen() is var n && n > 99 ? t.Append("99+") : t.Append(n)).SemiBold().NoWrap());
 }

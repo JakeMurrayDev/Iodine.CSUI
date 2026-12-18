@@ -345,7 +345,7 @@ public sealed class PlaygroundApp : IDisposable
                     .Px(10).Pt(i == 0 ? 4 : 16).Pb(4));
             }
             int index = i;
-            list.Child(nav.Item(Div().Px(10).H(30).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
+            list.Child(nav.Item(Div().Px(10).MinH(30).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
                     .Role(Role.ListItem).Label(page.Title).Description(page.Hint)
                     .Selected(() => _page.Value == index)
                     .Hover(static s => s.Bg(static t => t.SurfaceRaised))
@@ -355,7 +355,7 @@ public sealed class PlaygroundApp : IDisposable
                 active: () => _page.Value == index));
         }
 
-        return Div().W(232).FlexNone().FlexCol().BorderR(1).BorderColor(static t => t.Border).Bg(static t => t.Surface).Children(
+        return Div().W(() => 232 * MathF.Min(Preferences.TextScale, 1.4f)).FlexNone().FlexCol().BorderR(1).BorderColor(static t => t.Border).Bg(static t => t.Surface).Children(
             Div().Px(16).Pt(18).Pb(12).FlexCol().Gap(2).Children(
                 Text("Iodine Playground").TextLg().Bold(),
                 Text("Iodine.CSUI · signals · WebGPU").TextXs().TextColor(static t => t.TextMuted)),
@@ -397,21 +397,22 @@ public sealed class PlaygroundApp : IDisposable
     }
 
     Node Header() =>
-        Div().H(52).FlexNone().Flex().ItemsCenter().Gap(12).Px(20).BorderB(1).BorderColor(static t => t.Border).Children(
-            Text(() => Pages[_page.Value].Group).TextSm().TextColor(static t => t.TextMuted),
-            Text("/").TextSm().TextColor(static t => t.TextMuted),
-            Text(() => Pages[_page.Value].Title).TextSm().SemiBold(),
-            Div().Flex1(),
-            Kit.Button("‹", () => Go(_page.Peek() - 1)).Label("Previous page").W(32).Px(0),
-            Kit.Button("›", () => Go(_page.Peek() + 1)).Label("Next page").W(32).Px(0),
-            Kit.Segmented(_mode, (ThemeMode.System, "System"), (ThemeMode.Light, "Light"), (ThemeMode.Dark, "Dark")),
-            Kit.Button("Inspector", () => Window.InspectorOpen = !Window.InspectorOpen),
-            Kit.Primary("DevTools", () => Window.OpenDevTools()));
+        Div().MinH(52).FlexNone().Flex().FlexWrap().ItemsCenter().GapX(12).GapY(6).Px(20).Py(6).BorderB(1).BorderColor(static t => t.Border).Children(
+            Div().FlexGrow(1).Flex().ItemsCenter().Gap(12).Children(
+                Text(() => Pages[_page.Value].Group).TextSm().TextColor(static t => t.TextMuted),
+                Text("/").TextSm().TextColor(static t => t.TextMuted),
+                Text(() => Pages[_page.Value].Title).TextSm().SemiBold().MinW(0).Truncate()),
+            Div().Flex().FlexWrap().ItemsCenter().Gap(12).Children(
+                Kit.Button("‹", () => Go(_page.Peek() - 1)).Label("Previous page").W(32).Px(0),
+                Kit.Button("›", () => Go(_page.Peek() + 1)).Label("Next page").W(32).Px(0),
+                Kit.Segmented(_mode, (ThemeMode.System, "System"), (ThemeMode.Light, "Light"), (ThemeMode.Dark, "Dark")),
+                Kit.Button("Inspector", () => Window.InspectorOpen = !Window.InspectorOpen),
+                Kit.Primary("DevTools", () => Window.OpenDevTools())));
 
     Node StatusBar()
     {
         static Node Item(Action<TextBuilder> text) => Text(text).TextXs().FontMono().TextColor(static t => t.TextMuted);
-        return Div().H(26).FlexNone().Flex().ItemsCenter().Gap(18).Px(14).BorderT(1).BorderColor(static t => t.Border)
+        return Div().MinH(26).FlexNone().Flex().FlexWrap().ItemsCenter().GapX(18).Px(14).BorderT(1).BorderColor(static t => t.Border)
             .Bg(static t => t.Surface).Children(
                 Item(t => t.Append($"{CpuMs.Value:0.000} ms CPU a frame")),
                 Item(t => t.Append($"{Fps.Value:0} frames/s")),
