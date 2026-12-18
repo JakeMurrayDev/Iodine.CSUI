@@ -31,6 +31,10 @@ public sealed partial class Popup : IFreeWatcher
     readonly Signal<Node> _popupNode = Signal(default(Node));
     readonly Signal<Bounds> _point = Signal(default(Bounds));
     readonly Signal<Point> _cursor = Signal(default(Point));
+    readonly Signal<Point> _linePoint = Signal(new Point(float.NaN, float.NaN));
+    Node _lineFor;
+    int _line = -1;
+    Bounds[]? _lines;
     readonly Presence _presence;
     readonly List<PopupTrigger> _triggers = new();
     readonly Ticker _openTimer, _closeTimer, _intentTimer, _stickTimer;
@@ -189,6 +193,18 @@ public sealed partial class Popup : IFreeWatcher
     public CursorAxis TrackCursor { get; set; }
 
     bool ReachesPopup => Hoverable && TrackCursor != CursorAxis.Both;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the popup sits against one line of a trigger that is a part of some text
+    /// broken over several lines, such as a link, rather than the box around all of them.
+    /// </summary>
+    /// <value><see langword="true"/> to sit against one line; <see langword="false"/>, the default, for the whole box.</value>
+    /// <remarks>
+    /// The line is the one the pointer was last on before it opened, kept while it is open. Opened another way, it sits
+    /// against the line on its side: the first line's above, the last line's below, the lines reaching furthest to either
+    /// side beside them. A trigger on two lines that don't overlap, opened by the pointer on neither, sits against both.
+    /// </remarks>
+    public bool AnchorToLine { get; set; }
 
     /// <summary>Gets or sets a value indicating whether a popup hover opened closes as the pointer leaves.</summary>
     /// <value><see langword="true"/>, the default, to close it; <see langword="false"/> to keep it, as a menubar's

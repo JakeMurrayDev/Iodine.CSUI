@@ -140,6 +140,13 @@ public sealed partial class Popup
         }
 
         _lastMove = e.Position;
+        if (AnchorToLine && now is not null && e.Phase == PointerPhase.Move && (!OpenNow || ActiveNow != now))
+        {
+            _lineFor = now.Node;
+            _line = -1;
+            _linePoint.Value = e.Position;
+        }
+
         if (TrackCursor != CursorAxis.None && e.Phase == PointerPhase.Move && MouseLike(e.Pointer))
         {
             FollowCursor(e.Position);

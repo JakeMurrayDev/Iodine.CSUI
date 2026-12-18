@@ -233,6 +233,11 @@ public sealed partial class Popup
             }
 
             anchor = trigger.WindowBounds();
+            if (AnchorToLine)
+            {
+                anchor = anchor with { Box = LineOf(trigger, anchor.Box, o.Side ?? DefaultSide, rtl) };
+            }
+
             if (TrackCursor != CursorAxis.None && (Open || _presence.Status == TransitionStatus.Ending)
                 && _openMethod is { } m && MouseLike(m))
             {
@@ -262,6 +267,73 @@ public sealed partial class Popup
             ArrowPadding = o.ArrowPadding,
         };
         return (Anchoring.Place(in q), anchor.Box);
+    }
+
+    Bounds LineOf(Node trigger, Bounds box, Side side, bool rtl)
+    {
+        _lines ??= new Bounds[8];
+        int n = trigger.Store.LinesOf(trigger, box, _lines);
+        if (n < 2)
+        {
+            return box;
+        }
+
+        var lines = _lines.AsSpan(0, n);
+        var point = _lineFor == trigger && _openMethod is { } m && MouseLike(m) ? _linePoint.Value : new Point(float.NaN, float.NaN);
+        bool pointed = !float.IsNaN(point.X);
+        if (_line >= 0 && _line < n && pointed)
+        {
+            return lines[_line];
+        }
+
+        if (pointed)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                var l = lines[i];
+                if (point.X >= l.X - 2 && point.X <= l.Right + 2 && point.Y >= l.Y - 2 && point.Y <= l.Bottom + 2)
+                {
+                    _line = i;
+                    return lines[i];
+                }
+            }
+
+            if (n == 2 && (lines[0].Right <= lines[1].X || lines[1].Right <= lines[0].X))
+            {
+                return box;
+            }
+        }
+
+        var physical = side switch
+        {
+            Side.InlineStart => rtl ? Side.Right : Side.Left,
+            Side.InlineEnd => rtl ? Side.Left : Side.Right,
+            _ => side,
+        };
+        if (physical is Side.Top or Side.Bottom)
+        {
+            var edge = physical == Side.Top ? lines[0] : lines[^1];
+            return new Bounds(edge.X, lines[0].Y, edge.Width, lines[^1].Bottom - lines[0].Y);
+        }
+
+        float far = physical == Side.Left ? float.MaxValue : float.MinValue;
+        foreach (var l in lines)
+        {
+            far = physical == Side.Left ? MathF.Min(far, l.X) : MathF.Max(far, l.Right);
+        }
+
+        Bounds at = default;
+        bool any = false;
+        foreach (var l in lines)
+        {
+            if (physical == Side.Left ? l.X == far : l.Right == far)
+            {
+                at = any ? at.Union(l) : l;
+                any = true;
+            }
+        }
+
+        return at;
     }
 
     Bounds AtCursor(Bounds trigger, Point at) => TrackCursor switch

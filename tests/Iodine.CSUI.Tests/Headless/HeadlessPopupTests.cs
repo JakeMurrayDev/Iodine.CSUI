@@ -824,6 +824,44 @@ public class HeadlessPopupTests
     });
 
     [Fact]
+    public void A_preview_card_on_a_link_broken_over_lines_sits_against_the_line_the_pointer_rested_on() => TestWindow.Run(() =>
+    {
+        var card = new PreviewCard();
+        Node link = default, far = default, before = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(100).FlexCol().Gap(20).ItemsStart().Children(
+            before = Div().W(40).H(20).Focusable().Label("Before"),
+            Text("Read about ", link = card.Trigger(Text("the framework that draws every frame on the GPU").Underline().Role(Role.Link)
+                .Focusable().OnClick(_ => { })), " and more.").W(220),
+            card.Portal(() => card.Positioner(Div()).Child(card.Popup(Div().W(200).H(80)))),
+            far = Div().Fixed().Left(1000).Top(600).W(40).H(40)));
+        w.Draw();
+        var lines = new Bounds[8];
+        int n = link.Store.LinesOf(link, link.WindowBounds().Box, lines);
+        n.Should().BeGreaterThanOrEqualTo(2);
+        var first = lines[0];
+        var last = lines[n - 1];
+
+        w.Hover(new Point(last.X + 4, last.Y + last.Height / 2)).Advance(Ms(650));
+        card.Open.Should().BeTrue();
+        card.AnchorBounds.Should().Be(last);
+        w.Hover(new Point(first.X + 4, first.Y + first.Height / 2));
+        card.AnchorBounds.Should().Be(last);
+
+        w.Hover(far).Advance(Ms(400));
+        card.Open.Should().BeFalse();
+        w.Hover(new Point(first.X + 4, first.Y + first.Height / 2)).Advance(Ms(650));
+        card.Open.Should().BeTrue();
+        card.AnchorBounds.Should().Be(first);
+
+        w.Hover(far).Advance(Ms(400));
+        card.Hide();
+        w.Advance(Ms(50));
+        w.Click(before).Tab().Advance(Ms(650));
+        card.Open.Should().BeTrue();
+        card.AnchorBounds.Should().Be(new Bounds(last.X, first.Y, last.Width, last.Bottom - first.Y));
+    });
+
+    [Fact]
     public void Keyboard_focus_opens_a_preview_card_after_its_delay() => TestWindow.Run(() =>
     {
         var card = new PreviewCard();

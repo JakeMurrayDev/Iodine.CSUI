@@ -272,6 +272,59 @@ internal sealed partial class UiStore
         return node.ToWindow(new Point(box.Width / 2, box.Height / 2));
     }
 
+    /// <summary>
+    /// The lines a part of some text covers, in window coordinates, into <paramref name="lines"/>: on each line, the
+    /// stretches of it there put together. Returns how many, or 0 for a node that isn't part of text that was laid out.
+    /// </summary>
+    /// <param name="node">The part.</param>
+    /// <param name="window">The part's box in the window, which its own box is.</param>
+    /// <param name="lines">Where the lines go, first to last.</param>
+    internal int LinesOf(Node node, Bounds window, Span<Bounds> lines)
+    {
+        int id = Check(node), top = id;
+        while ((Ui[top].Flags & UiFlags.Text) != 0 && Runs[Tree.Payload(top)].Part && Tree.Parent(top) is > 0 and var p)
+        {
+            top = p;
+        }
+
+        if (top == id || InlineOf(top) is not { Stale: false } inline)
+        {
+            return 0;
+        }
+
+        foreach (ref readonly var part in inline.Parts.AsSpan(0, inline.PartCount))
+        {
+            if (part.Id != id)
+            {
+                continue;
+            }
+
+            int n = 0, line = -1;
+            for (int p = part.First; p >= 0; p = inline.Pieces[p].Next)
+            {
+                ref readonly var piece = ref inline.Pieces[p];
+                var at = new Bounds(window.X + piece.At.X - part.Box.X, window.Y + piece.At.Y - part.Box.Y, piece.At.Width, piece.At.Height);
+                if (piece.Line == line)
+                {
+                    lines[n - 1] = lines[n - 1].Union(at);
+                }
+                else if (n < lines.Length)
+                {
+                    lines[n++] = at;
+                    line = piece.Line;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            return n;
+        }
+
+        return 0;
+    }
+
     static ParagraphPaint PaintOf(in TextRun run, in TextStyle ts, float boxWidth) =>
         new(run.FontSize, run.LineHeight, run.Ascent, run.Width, run.BaseLevel, run.PrimaryFont, ts.Align, boxWidth,
             ts.Overflow == TextOverflow.Ellipsis, run.Truncated, ts.Underline, ts.Strikethrough);

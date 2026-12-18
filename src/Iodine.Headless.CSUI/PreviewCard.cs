@@ -16,7 +16,8 @@ namespace Iodine.Headless.CSUI;
 /// </code>
 /// </summary>
 /// <remarks>
-/// The pointer may cross onto the card and stay. Presses on the link are its own: the card neither opens nor closes on
+/// The pointer may cross onto the card and stay. A link broken over lines has the card beside the line the pointer rested
+/// on (<see cref="Popup.AnchorToLine"/>). Presses on the link are its own: the card neither opens nor closes on
 /// them. It never moves focus, and gets no relationship to the link, so anything in it must be reachable where the link
 /// goes.
 /// </remarks>
@@ -38,6 +39,7 @@ public sealed class PreviewCard
         OpensOnFocus = true,
         FocusOpenWaits = true,
         Instants = PopupInstants.Hint,
+        AnchorToLine = true,
     };
 
     /// <summary>Gets or initializes the handler asked before the card opens or closes, with why.</summary>
