@@ -182,9 +182,22 @@ public sealed class Slider
     /// <value>The alignment. The default is <see cref="ThumbAlignment.Center"/>.</value>
     public ThumbAlignment Alignment { get; init; }
 
-    /// <summary>Gets or initializes how <see cref="ValueText"/> shows the values.</summary>
+    /// <summary>Gets or initializes how <see cref="ValueText"/> shows the values, and screen readers say them.</summary>
     /// <value>The format. The default is <see cref="NumberFormat.Decimal"/>.</value>
+    /// <remarks>
+    /// Given another format, a thumb tells screen readers its value in it ("25%", "$1,000"), as they otherwise read the
+    /// bare number. A range of two thumbs always does, saying which end each is ("20 start range", "80 end range").
+    /// </remarks>
     public NumberFormat Format { get; init; } = NumberFormat.Decimal;
+
+    /// <summary>Gets or initializes what screen readers hear as a thumb's value, written in place of the default text.</summary>
+    /// <value>
+    /// An action given a builder to write into, the thumb's value and its index, or <see langword="null"/> for the
+    /// default: the value in <see cref="Format"/>, as <see cref="Format"/> says.
+    /// </value>
+    /// <remarks>It runs again as the value changes; a value written the same changes nothing, and none makes a string
+    /// until a screen reader asks for it.</remarks>
+    public Action<TextBuilder, double, int>? ThumbValueText { get; init; }
 
     /// <summary>Gets or initializes a function, read as a signal, that says whether the slider is disabled.</summary>
     /// <value>A function returning <see langword="true"/> while the slider is disabled, or <see langword="null"/> if it never is.</value>
@@ -388,6 +401,11 @@ public sealed class Slider
         }
 
         node.Role(Role.Slider).Range(() => this[i], Min, Max).Focusable();
+        if (ThumbValueText is not null || _values.Length == 2 || !Format.Equals(NumberFormat.Decimal))
+        {
+            node.AccessValue(t => WriteThumbText(t, i));
+        }
+
         if (Vertical)
         {
             node.AccessOrientation(Orientation.Vertical);
@@ -528,6 +546,27 @@ public sealed class Slider
 
         float start = Along(first, length, thumb);
         return (start, Along(last, length, thumb) - start);
+    }
+
+    void WriteThumbText(TextBuilder t, int i)
+    {
+        double value = this[i];
+        if (ThumbValueText is { } custom)
+        {
+            custom(t, value, i);
+            return;
+        }
+
+        Span<char> chars = stackalloc char[64];
+        if (Format.TryFormat(value, chars, out int written))
+        {
+            t.Append(chars[..written]);
+        }
+
+        if (_values.Length == 2)
+        {
+            t.Append(i == 0 ? " start range" : " end range");
+        }
     }
 
     void WriteValues(Node text)

@@ -511,6 +511,32 @@ public class HeadlessInputTests
     });
 
     [Fact]
+    public void Slider_thumbs_tell_screen_readers_their_value_in_its_format_and_which_end_of_a_range_they_are() => TestWindow.Run(() =>
+    {
+        var plain = new Slider(50);
+        var percent = new Slider(0.25) { Max = 1, Step = 0.05, Format = new NumberFormat { Style = NumberStyle.Percent, Symbols = UsSymbols } };
+        var range = new Slider(20, 80);
+        var told = new Slider(3) { Max = 5, ThumbValueText = static (t, v, _) => t.Append(v, "0").Append(" of 5 stars") };
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().Children(
+            Track(plain, out _, plain.Thumb(Div().W(20).H(20).Label("Plain"))),
+            Track(percent, out _, percent.Thumb(Div().W(20).H(20).Label("Percent"))),
+            Track(range, out _, range.Thumb(Div().W(20).H(20).Label("Low")), range.Thumb(Div().W(20).H(20).Label("High"))),
+            Track(told, out _, told.Thumb(Div().W(20).H(20).Label("Rating")))));
+        w.Get(Role.Slider, "Plain").Value.Should().BeNull();
+        w.Get(Role.Slider, "Percent").Value.Should().Be("25%");
+        w.Get(Role.Slider, "Low").Value.Should().Be("20 start range");
+        w.Get(Role.Slider, "High").Value.Should().Be("80 end range");
+        w.Get(Role.Slider, "Rating").Value.Should().Be("3 of 5 stars");
+
+        w.Get(Role.Slider, "Percent").Node.Focus();
+        w.Key(Key.Right);
+        w.Get(Role.Slider, "Percent").Value.Should().Be("30%");
+        w.Get(Role.Slider, "High").Node.Focus();
+        w.Key(Key.Left);
+        w.Get(Role.Slider, "High").Value.Should().Be("79 end range");
+    });
+
+    [Fact]
     public void Steppers_keep_the_names_an_app_gives_them() => TestWindow.Run(() =>
     {
         var number = new NumberField(Signal<double?>(3));
