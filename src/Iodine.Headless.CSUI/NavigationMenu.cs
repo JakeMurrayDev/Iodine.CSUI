@@ -39,7 +39,7 @@ public sealed class NavigationMenu
     readonly Signal<ActivationDirection> _direction = Signal(ActivationDirection.None);
     readonly Composite _list;
     readonly List<NavigationMenuItem> _items = new();
-    Node _root, _host, _positioner, _popup, _viewport;
+    Node _root, _host, _viewport;
     NavigationMenuItem? _building;
     bool _syncing;
     NavigationMenu? _parent;
@@ -74,18 +74,14 @@ public sealed class NavigationMenu
             Settled = Settled,
             DefaultCollisionAvoidance = new CollisionAvoidance(FallbackAxisSide: FallbackAxisSide.None),
         };
-        _resizing = Ticker(static () => { });
+        _sizes = new PopupSizes(_store);
         _list = new Composite { OneTabStop = false, Loop = false };
         _list.Orientation = Iodine.CSUI.Orientation.Horizontal;
-        _start = new LateStart(() =>
-        {
-            _sizeFrame = EveryFrame(_ => SizeTick());
-            _sizeFrame.Pause();
-            Effect(FollowValue);
-        });
+        _start = new LateStart(() => Effect(FollowValue));
     }
 
     readonly LateStart _start;
+    readonly PopupSizes _sizes;
 
     /// <summary>
     /// Gets or initializes the handler asked before the menu opens, moves to another item or closes, with the item it
@@ -344,16 +340,8 @@ public sealed class NavigationMenu
     /// </remarks>
     public Node Positioner(Node node, PositionerOptions? options = null)
     {
-        _positioner = node;
         _store.Positioner(node, options);
-        node.FlexCol();
-        node.Bind(() => _store.Placement.PhysicalSide, static (n, side) =>
-        {
-            ref var s = ref n.StyleRef;
-            s.JustifyContent = side == Side.Top ? Justify.End : Justify.Start;
-            s.AlignItems = side == Side.Left ? Align.End : Align.Start;
-        });
-        node.Bind(() => _positionerSize.Value, static (n, size) => Size(n, size, true, true));
+        _sizes.Positioner(node);
         return node;
     }
 
@@ -372,13 +360,8 @@ public sealed class NavigationMenu
     public Node Popup(Node node)
     {
         _start.Ensure();
-        _popup = node;
-        bool width = node.Style.Width.Kind == LengthKind.Auto, height = node.Style.Height.Kind == LengthKind.Auto;
+        _sizes.Popup(node);
         _store.Surface(node, Role.Navigation);
-        node.StyleRef.FlexShrink = 0;
-        node.Bind(() => _popupSize.Value, (n, size) => Size(n, size, width, height));
-        node.Bind(() => node.BoundsIn(node), (_, box) => Laid(box));
-        OnCleanup(() => { if (_popup == node) { _popup = default; } });
         return node;
     }
 
@@ -638,13 +621,13 @@ public sealed class NavigationMenu
         if (to is null)
         {
             _direction.Value = ActivationDirection.None;
-            Freeze();
+            _sizes.Freeze();
             return;
         }
         _direction.Value = from is null ? ActivationDirection.None : DirectionBetween(from, to);
         if (_store.Mounted && from != to)
         {
-            StartMeasuring();
+            _sizes.Measure();
         }
     }
 
@@ -675,181 +658,7 @@ public sealed class NavigationMenu
             return;
         }
 
-        Release();
-        _remembered = default;
-    }
-
-    enum Sizing : byte { Free, Measuring, Held, Moving }
-
-    static readonly Size AutoSize = new(float.NaN, float.NaN);
-    readonly Signal<Size> _popupSize = Signal(AutoSize), _positionerSize = Signal(AutoSize);
-    FrameCallback _sizeFrame = null!;
-    readonly Ticker _resizing;
-    Sizing _sizing;
-    Size _current, _measured, _held, _remembered, _window;
-    long _sizedAt;
-
-    static void Size(Node n, Size size, bool width, bool height)
-    {
-        ref var s = ref n.StyleRef;
-        if (width)
-        {
-            s.Width = float.IsNaN(size.Width) ? Length.Auto : Length.Px(size.Width);
-        }
-
-        if (height)
-        {
-            s.Height = float.IsNaN(size.Height) ? Length.Auto : Length.Px(size.Height);
-        }
-    }
-
-    void StartMeasuring()
-    {
-        if (!_popup.IsAlive)
-        {
-            return;
-        }
-
-        var box = _popup.Layout;
-        if (box.Width <= 0 || box.Height <= 0)
-        {
-            return;
-        }
-
-        _current = new Size(box.Width, box.Height);
-        _sizing = Sizing.Measuring;
-        _sizedAt = FramesRun;
-        using (BatchScope())
-        {
-            _popupSize.Value = AutoSize;
-            _positionerSize.Value = AutoSize;
-        }
-        _sizeFrame.Resume();
-    }
-
-    void Laid(Bounds box)
-    {
-        var size = new Size(box.Width, box.Height);
-        var window = _popup.IsAlive ? _popup.WindowBounds().Window : default;
-        if (window != _window)
-        {
-            if (_window.Width > 0)
-            {
-                _resizing.Start(TimeSpan.FromMilliseconds(100));
-            }
-
-            _window = window;
-        }
-
-        if (_sizing == Sizing.Free && size.Width > 0 && size.Height > 0 && _remembered.Width > 0 && !_resizing.IsRunning
-            && (MathF.Abs(size.Width - _remembered.Width) > 0.5f || MathF.Abs(size.Height - _remembered.Height) > 0.5f) && ShowingStill())
-        {
-            Follow(size);
-            return;
-        }
-
-        if (_sizing == Sizing.Measuring && FramesRun == _sizedAt)
-        {
-            _measured = new Size(size.Width > 0 ? size.Width : _remembered.Width, size.Height > 0 ? size.Height : _remembered.Height);
-            var p = _positioner.IsAlive ? _positioner.Layout : default;
-            _held = p.Width > 0 && p.Height > 0 ? new Size(p.Width, p.Height) : _measured;
-            _sizing = Sizing.Held;
-            using (BatchScope())
-            {
-                _popupSize.Value = _current;
-                _positionerSize.Value = _held;
-            }
-            return;
-        }
-        if (size.Width > 0 && size.Height > 0)
-        {
-            _remembered = size;
-        }
-    }
-
-    bool ShowingStill()
-    {
-        using (UntrackScope())
-        {
-            return _store.IsOpenNow && _store.Status == TransitionStatus.None;
-        }
-    }
-
-    void Follow(Size size)
-    {
-        _current = _remembered;
-        _measured = size;
-        var p = _positioner.IsAlive ? _positioner.Layout : default;
-        _held = p.Width > 0 && p.Height > 0 ? new Size(p.Width, p.Height) : size;
-        _remembered = size;
-        _sizing = Sizing.Held;
-        _sizedAt = FramesRun;
-        using (BatchScope())
-        {
-            _popupSize.Value = _current;
-            _positionerSize.Value = _held;
-        }
-
-        _sizeFrame.Resume();
-    }
-
-    void SizeTick()
-    {
-        if (FramesRun <= _sizedAt)
-        {
-            return;
-        }
-
-        switch (_sizing)
-        {
-            case Sizing.Held:
-                _sizing = Sizing.Moving;
-                _sizedAt = FramesRun;
-                _popupSize.Value = _measured;
-                return;
-            case Sizing.Moving when _popup.IsAlive && _popup.IsTransitioning():
-                return;
-            default:
-                Release();
-                return;
-        }
-    }
-
-    void Release()
-    {
-        _sizing = Sizing.Free;
-        _sizeFrame.Pause();
-        using (BatchScope())
-        {
-            _popupSize.Value = AutoSize;
-            _positionerSize.Value = AutoSize;
-        }
-    }
-
-    void Freeze()
-    {
-        _sizing = Sizing.Free;
-        _sizeFrame.Pause();
-        if (!_popup.IsAlive)
-        {
-            return;
-        }
-
-        var box = _popup.Layout;
-        var p = _positioner.IsAlive ? _positioner.Layout : default;
-        if (box.Width <= 0 || box.Height <= 0)
-        {
-            return;
-        }
-
-        using (BatchScope())
-        {
-            _popupSize.Value = new Size(box.Width, box.Height);
-            if (p.Width > 0 && p.Height > 0)
-            {
-                _positionerSize.Value = new Size(p.Width, p.Height);
-            }
-        }
+        _sizes.Closed();
     }
 }
 
