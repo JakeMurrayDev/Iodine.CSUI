@@ -504,6 +504,8 @@ public abstract class Menu
         {
             return;
         }
+
+        parent._store.HoldOpen();
         foreach (var sibling in parent._submenus)
         {
             if (sibling != this && sibling.IsOpenNow)
@@ -858,6 +860,11 @@ public abstract class Menu
         {
             case PointerPhase.Down:
                 s_contextTaken = false;
+                if (InOwn(e.Target))
+                {
+                    _store.HoldOpen();
+                }
+
                 if (_dragStart)
                 {
                     _dragStart = false;
@@ -869,6 +876,11 @@ public abstract class Menu
 
                 break;
             case PointerPhase.Move:
+                if (_parent is not null && InOwn(e.Target))
+                {
+                    _store.HoldOpen();
+                }
+
                 Hover(in e);
                 if (_bar is { } bar && _parent is null)
                 {
@@ -890,6 +902,12 @@ public abstract class Menu
 
                 break;
         }
+    }
+
+    bool InOwn(Node target)
+    {
+        var positioner = _store.PositionerNode;
+        return target.IsAlive && positioner.IsAlive && positioner.Contains(target);
     }
 
     bool InTree(Node target)

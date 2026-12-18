@@ -97,6 +97,7 @@ Iodine.CSUI.Node.OnLongPress(System.Func<Iodine.CSUI.LongPressEvent, bool>! hand
 Iodine.CSUI.Node.OnPan(System.Func<Iodine.CSUI.PanEvent, bool>! handler, Iodine.CSUI.Orientation? along = null) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.ToLocal(Iodine.CSUI.Point window) -> Iodine.CSUI.Point
 Iodine.CSUI.Node.ToWindow(Iodine.CSUI.Point local) -> Iodine.CSUI.Point
+Iodine.CSUI.Popup.HoldOpen() -> void
 Iodine.CSUI.Popup.SurfaceFor(Iodine.CSUI.PopupTrigger! t) -> Iodine.CSUI.Node
 Iodine.CSUI.PositionerOptions.BoundaryIn(Iodine.CSUI.Size window) -> Iodine.CSUI.Bounds
 Iodine.CSUI.PositionerOptions.CollisionBoundary.get -> Iodine.CSUI.Node

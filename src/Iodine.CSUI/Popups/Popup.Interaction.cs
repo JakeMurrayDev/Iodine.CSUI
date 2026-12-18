@@ -216,7 +216,7 @@ public sealed partial class Popup
         {
             _focusBlock = null;
         }
-        if (!OpenNow || ActiveNow != t || !HoverOpened || !HoverCloses && !CorridorTarget.IsAlive)
+        if (!OpenNow || ActiveNow != t || !HoverOpened || !LeaveCloses && !CorridorTarget.IsAlive)
         {
             return false;
         }
@@ -241,7 +241,7 @@ public sealed partial class Popup
 
     void PopupLeave()
     {
-        if (!Hoverable || !OpenNow || !HoverOpened || !HoverCloses)
+        if (!Hoverable || !OpenNow || !HoverOpened || !LeaveCloses)
         {
             return;
         }
@@ -781,7 +781,7 @@ public sealed partial class Popup
             Request(true, new ChangeDetails(ChangeReason.TriggerHover, _pointer, trigger: next.Node));
             return;
         }
-        if (OpenNow && HoverOpened && HoverCloses && ActiveNow is { } t)
+        if (OpenNow && HoverOpened && LeaveCloses && ActiveNow is { } t)
         {
             ScheduleClose(CloseDelay(t));
         }

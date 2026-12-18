@@ -439,6 +439,36 @@ public class HeadlessMenuTests
     });
 
     [Fact]
+    public void A_menu_a_hover_opened_stays_once_a_submenu_opens_from_it_or_it_is_pressed() => TestWindow.Run(() =>
+    {
+        var a = new MenuApp();
+        var menu = EditMenu(a, share: true);
+        var share = ShareMenu(a, menu);
+        using var w = MenuWindow(menu, a, share, openOnHover: true);
+        w.Hover(a.Trigger).Advance(Ms(150));
+        menu.Open.Should().BeTrue();
+        w.Hover(a.Share).Advance(Ms(150));
+        share.Open.Should().BeTrue();
+        w.Hover(a.Email).Hover(new Point(700, 500)).Advance(Ms(500));
+        menu.Open.Should().BeTrue();
+        w.Click(new Point(700, 500));
+        menu.Open.Should().BeFalse();
+
+        w.Hover(a.Trigger).Advance(Ms(150));
+        menu.Open.Should().BeTrue();
+        w.Hover(a.Popup).Click(new Point(a.Popup.WindowPosition.X + 4, a.Popup.WindowPosition.Y + 4));
+        w.Hover(new Point(700, 500)).Advance(Ms(500));
+        menu.Open.Should().BeTrue();
+        w.Key(Key.Escape);
+        menu.Open.Should().BeFalse();
+
+        w.Hover(a.Trigger).Advance(Ms(150));
+        menu.Open.Should().BeTrue();
+        w.Hover(new Point(700, 500)).Advance(Ms(500));
+        menu.Open.Should().BeFalse();
+    });
+
+    [Fact]
     public void Typing_highlights_the_next_item_starting_with_the_letters() => TestWindow.Run(() =>
     {
         var a = new MenuApp();

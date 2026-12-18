@@ -46,7 +46,7 @@ public sealed partial class Popup : IFreeWatcher
 
     PopupTrigger? _hovered, _seen, _pending, _focused, _focusBlock;
     ChangeReason _pendingReason;
-    bool _overPopup, _popupSeen, _moveBlocked, _outsideDown, _stick = true;
+    bool _overPopup, _popupSeen, _moveBlocked, _outsideDown, _stick = true, _held;
     PointerKind _pointer = PointerKind.Mouse;
     PointerKind? _openMethod;
     Point _lastMove;
@@ -180,6 +180,23 @@ public sealed partial class Popup : IFreeWatcher
     /// <value><see langword="true"/>, the default, to close it; <see langword="false"/> to keep it, as a menubar's
     /// menus do.</value>
     public bool HoverCloses { get; set; } = true;
+
+    bool LeaveCloses => HoverCloses && !_held;
+
+    /// <summary>Keeps a popup that hover opened from closing as the pointer leaves, until it next closes.</summary>
+    /// <remarks>
+    /// A menu holds itself so once a submenu opens from it, the pointer moves inside a submenu, or a press lands in it:
+    /// the user has gone into it, and a pointer drifting off shouldn't take it away. Escape, a press outside and the
+    /// trigger still close it. Nothing happens while it is closed.
+    /// </remarks>
+    public void HoldOpen()
+    {
+        if (OpenNow && !_held)
+        {
+            _held = true;
+            _closeTimer.Stop();
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether, once the popup shows, a trigger the pointer crosses on its way to the
@@ -613,6 +630,7 @@ public sealed partial class Popup : IFreeWatcher
         if (!open)
         {
             _polygon = false;
+            _held = false;
             _intentTimer.Stop();
             _stickTimer.Stop();
         }
