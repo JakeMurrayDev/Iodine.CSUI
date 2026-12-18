@@ -87,7 +87,7 @@ internal sealed class PopupViewport
                 _previous = null;
                 _direction.Value = ActivationDirection.None;
                 _current = new Slot(trigger, enters: false);
-                _slots.Value = [_current];
+                _slots.Value = new[] { _current };
                 return;
             }
 
@@ -100,7 +100,7 @@ internal sealed class PopupViewport
                 leaving.Current.Value = false;
                 _previous = leaving;
                 _current = new Slot(trigger, enters: true);
-                _slots.Value = [leaving, _current];
+                _slots.Value = new[] { leaving, _current };
             }
             _prune.Resume();
         }
@@ -140,7 +140,7 @@ internal sealed class PopupViewport
         if (_previous is not null && _current is not null)
         {
             _previous = null;
-            _slots.Value = [_current];
+            _slots.Value = new[] { _current };
         }
     }
 
