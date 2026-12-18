@@ -332,7 +332,7 @@ static class DialogParts
         var t = store.AddTrigger(node);
         t.OpensOnHover = false;
         t.Disabled = disabled;
-        node.Role(Role.Button).Expanded(() => store.OpenOn(t)).OnClick(e => store.Press(t, in e));
+        node.Role(Role.Button).HasPopup(AccessPopup.Dialog).Expanded(() => store.OpenOn(t)).OnClick(e => store.Press(t, in e));
         return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 

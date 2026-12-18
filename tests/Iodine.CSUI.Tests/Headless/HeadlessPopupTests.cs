@@ -488,6 +488,7 @@ public class HeadlessPopupTests
         var pop = new Popover();
         using var w = PopoverWindow(pop, out var a);
         w.Get(Role.Button, "Share").Has(AccessStates.Collapsed).Should().BeTrue();
+        w.Get(Role.Button, "Share").Popup.Should().Be(AccessPopup.Dialog);
         w.Click(a.Trigger);
         pop.Open.Should().BeTrue();
         pop.PressedOpen.Should().BeTrue();
@@ -519,6 +520,32 @@ public class HeadlessPopupTests
         pop.Open.Should().BeFalse();
         pop.Reason.Should().Be(ChangeReason.TriggerPress);
         FocusedName(w).Should().Be("Share");
+    });
+
+    [Fact]
+    public void Its_focus_options_say_where_focus_goes_as_it_opens_and_closes() => TestWindow.Run(() =>
+    {
+        PopApp a = null!;
+        var opened = new List<PointerKind?>();
+        var closed = new List<PointerKind?>();
+        var pop = new Popover
+        {
+            InitialFocus = how => { opened.Add(how); return a.Popup; },
+            FinalFocus = how => { closed.Add(how); return a.After; },
+        };
+        using var w = PopoverWindow(pop, out a);
+        w.Click(a.Trigger);
+        w.Focused.Should().Be(a.Popup);
+        opened.Should().Equal([PointerKind.Mouse]);
+        w.Key(Key.Escape);
+        pop.Open.Should().BeFalse();
+        w.Focused.Should().Be(a.After);
+        closed.Should().Equal([PointerKind.Keyboard]);
+        var stay = new Popover { InitialFocus = _ => default };
+        using var w2 = PopoverWindow(stay, out var b);
+        w2.Click(b.Trigger);
+        stay.Open.Should().BeTrue();
+        w2.Focused.Should().Be(b.Trigger);
     });
 
     [Fact]

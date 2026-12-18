@@ -51,6 +51,28 @@ public sealed class Popover
     /// <value>The handler, given whether the popover opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
 
+    /// <summary>Gets or initializes the function that says where focus goes as the popover opens.</summary>
+    /// <value>
+    /// A function given what opened the popover (<see langword="null"/> for code) that returns the node to focus, or
+    /// <c>default</c> to leave focus where it is; or <see langword="null"/> for the default.
+    /// </value>
+    /// <remarks>
+    /// By default focus goes to the popover's first Tab stop, else the popup. A popover opened by hover takes no focus,
+    /// whatever this says.
+    /// </remarks>
+    public Func<PointerKind?, Node>? InitialFocus { get => _store.InitialFocusTo; init => _store.InitialFocusTo = value; }
+
+    /// <summary>Gets or initializes the function that says where focus goes as the popover closes.</summary>
+    /// <value>
+    /// A function given what closed the popover (<see langword="null"/> for code) that returns the node to focus, or
+    /// <c>default</c> when it has moved focus itself; or <see langword="null"/> for the default.
+    /// </value>
+    /// <remarks>
+    /// By default focus goes back to the trigger. If the node returned can't take focus, what had focus last outside the
+    /// popover gets it. A press outside that lands on something focusable keeps focus there.
+    /// </remarks>
+    public Func<PointerKind?, Node>? FinalFocus { get => _store.FinalFocusTo; init => _store.FinalFocusTo = value; }
+
     /// <summary>Gets or initializes how the popover holds the window while pressed open.</summary>
     /// <value>
     /// <see cref="PopupModal.None"/>, not at all; <see cref="PopupModal.TrapFocus"/>, Tab keeping to it and assistive
@@ -123,7 +145,7 @@ public sealed class Popover
     /// <param name="disabled">A function, read as a signal, that says whether the trigger is disabled, or <see langword="null"/> if it never is.</param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// The trigger is expanded to assistive technology while the popover is open on it, holding
+    /// The trigger says it opens a dialog, and is expanded to assistive technology while the popover is open on it, holding
     /// <see cref="NodeStates.Open"/> then. A hover opening closes as the pointer leaves, unless it was pressed open; a
     /// press within 500 ms of a hover opening keeps it open, as pressed.
     /// </remarks>
@@ -135,7 +157,7 @@ public sealed class Popover
         t.Delay = delay;
         t.CloseDelay = closeDelay;
         t.Disabled = disabled;
-        node.Role(Role.Button).Expanded(() => _store.OpenOn(t)).OnClick(e => _store.Press(t, in e));
+        node.Role(Role.Button).HasPopup(AccessPopup.Dialog).Expanded(() => _store.OpenOn(t)).OnClick(e => _store.Press(t, in e));
         return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 

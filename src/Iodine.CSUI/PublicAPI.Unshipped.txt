@@ -10,6 +10,7 @@ Iodine.CSUI.Form.ErrorSummary(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 Iodine.CSUI.Form.ErrorSummaryTitle(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 Iodine.CSUI.Form.Errors.get -> System.Collections.Immutable.ImmutableArray<Iodine.CSUI.FormError>
 Iodine.CSUI.Form.Report(Iodine.CSUI.FormValidationResult! result) -> void
+Iodine.CSUI.Form.RequestSubmit() -> void
 Iodine.CSUI.FormError
 Iodine.CSUI.FormError.Deconstruct(out Iodine.CSUI.FormField? Field, out string! Text) -> void
 Iodine.CSUI.FormError.Equals(Iodine.CSUI.FormError other) -> bool

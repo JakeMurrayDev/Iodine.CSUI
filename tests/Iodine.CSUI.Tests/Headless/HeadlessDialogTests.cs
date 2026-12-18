@@ -62,6 +62,7 @@ public class HeadlessDialogTests
         var dlg = new Dialog();
         using var w = DialogWindow(dlg, out var a);
         w.Query(Role.Button, "Behind").Should().NotBeNull();
+        w.Get(Role.Button, "Edit").Popup.Should().Be(AccessPopup.Dialog);
         w.Click(a.Trigger);
         dlg.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Name");
