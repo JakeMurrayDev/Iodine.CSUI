@@ -17,7 +17,7 @@ internal sealed class AccessInfo
     public string? Description, PartDescription;
 
     /// <summary>How many nodes say they control this one, which keeps it in the accessibility tree for them to point at.</summary>
-    public int ControlledBy;
+    public ushort ControlledBy;
 
     /// <summary>The node's value in words. One that was written makes its string when it is first asked for.</summary>
     public string? Value

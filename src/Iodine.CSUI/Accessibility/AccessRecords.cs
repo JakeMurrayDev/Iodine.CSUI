@@ -1336,19 +1336,25 @@ internal sealed class AccessRecords(UiStore store, Node root)
         {
             made = new();
             Index(top);
-            foreach (var (from, to) in actives ?? [])
+            if (actives != null)
             {
-                if (made.TryGetValue(to, out var a))
+                foreach (var (from, to) in actives)
                 {
-                    from.ActiveDescendant = a;
+                    if (made.TryGetValue(to, out var a))
+                    {
+                        from.ActiveDescendant = a;
+                    }
                 }
             }
 
-            foreach (var (from, to) in controls ?? [])
+            if (controls != null)
             {
-                if (made.TryGetValue(to, out var c))
+                foreach (var (from, to) in controls)
                 {
-                    from.Controls = c;
+                    if (made.TryGetValue(to, out var c))
+                    {
+                        from.Controls = c;
+                    }
                 }
             }
         }

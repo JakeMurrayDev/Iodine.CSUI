@@ -48,7 +48,6 @@ internal sealed class PopupSizes
             s.AlignItems = side == Side.Left ? Align.End : Align.Start;
         });
         node.Bind(() => _positionerSize.Value, static (n, size) => Size(n, size, true, true));
-        OnCleanup(() => { if (_positioner == node) { _positioner = default; } });
     }
 
     /// <summary>Makes the popup's surface the box whose size moves, unless it has a width or height of its own.</summary>
