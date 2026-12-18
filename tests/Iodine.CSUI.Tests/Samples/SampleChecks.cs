@@ -204,7 +204,8 @@ static class SampleChecks
                 return;
             }
 
-            if ((store.Ui[id].Flags & UiFlags.Text) != 0 && store.GetText(store.NodeOf(id)) is { Length: > 0 } text)
+            if ((store.Ui[id].Flags & UiFlags.Text) != 0 && store.InlineOf(tree.Parent(id)) is null
+                && store.GetText(store.NodeOf(id)) is { Length: > 0 } text)
             {
                 Fit(id, text);
                 Break(id, text);
