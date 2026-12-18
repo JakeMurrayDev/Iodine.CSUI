@@ -794,6 +794,60 @@ public class HeadlessPopupTests
     });
 
     [Fact]
+    public void A_popover_viewport_moves_from_one_triggers_content_to_the_next() => TestWindow.Run(() =>
+    {
+        var pop = new Popover();
+        Node share = default, edit = default, positioner = default, popup = default, viewport = default;
+        var built = new List<string>();
+        using var w = new TestWindow(() => Div().SizeFull().P(100).FlexRow().Gap(200).ItemsStart().Children(
+            share = pop.Trigger(Div().W(80).H(30).Label("Share")),
+            edit = pop.Trigger(Div().W(80).H(30).Label("Edit")),
+            pop.Portal(() => positioner = pop.Positioner(Div()).Child(
+                popup = pop.Popup(Div().Transition(StyleProps.Width | StyleProps.Height, 100, Easing.Linear).Child(
+                    viewport = pop.Viewport(Div(), t =>
+                    {
+                        bool isShare = t == share;
+                        built.Add(isShare ? "share" : "edit");
+                        return isShare ? Div().W(300).H(120).Label("Share options") : Div().W(200).H(80).Label("Edit options");
+                    })))))));
+        w.Click(share).Advance(Ms(20));
+        built.Should().Equal(["share"]);
+        pop.ActivationDirection.Should().Be(ActivationDirection.None);
+        popup.Layout.Width.Should().Be(300);
+        viewport.ChildNodes.Count().Should().Be(1);
+
+        w.Click(edit);
+        pop.Open.Should().BeTrue();
+        built.Should().Equal(["share", "edit"]);
+        pop.ActivationDirection.Should().Be(ActivationDirection.Right);
+        viewport.ChildNodes.Count().Should().Be(2);
+        var leaving = viewport.ChildNodes.ElementAt(0);
+        var entering = viewport.ChildNodes.ElementAt(1);
+        leaving.Style.Position.Should().Be(Position.Absolute);
+        leaving.Layout.Width.Should().Be(300);
+        ((entering.States & NodeStates.Starting) != 0).Should().BeTrue();
+        w.Query(Role.Unknown, "Share options").Should().BeNull();
+        popup.Layout.Width.Should().Be(300);
+        positioner.Layout.Width.Should().Be(200);
+        w.Advance(Ms(67));
+        popup.Layout.Width.Should().BeInRange(201, 299);
+        w.Advance(Ms(100));
+        popup.Layout.Width.Should().Be(200);
+        popup.Layout.Height.Should().Be(80);
+        popup.Style.Width.Kind.Should().Be(LengthKind.Auto);
+        viewport.ChildNodes.Count().Should().Be(1);
+        ((viewport.ChildNodes.ElementAt(0).States & NodeStates.Starting) != 0).Should().BeFalse();
+
+        w.Click(share);
+        pop.ActivationDirection.Should().Be(ActivationDirection.Left);
+        w.Key(Key.Escape).Advance(Ms(50));
+        pop.Open.Should().BeFalse();
+        w.Click(edit).Advance(Ms(20));
+        pop.ActivationDirection.Should().Be(ActivationDirection.None);
+        viewport.ChildNodes.Count().Should().Be(1);
+    });
+
+    [Fact]
     public void A_preview_card_opens_after_its_delay_and_closes_after_its_close_delay() => TestWindow.Run(() =>
     {
         var card = new PreviewCard();

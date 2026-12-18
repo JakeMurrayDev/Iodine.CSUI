@@ -24,6 +24,8 @@ namespace Iodine.Headless.CSUI;
 public sealed class PreviewCard
 {
     readonly Popup _store;
+    Signal<ActivationDirection>? _direction;
+    PopupViewport? _viewport;
 
     /// <summary>Initializes a new instance of the <see cref="PreviewCard"/> class.</summary>
     /// <param name="open">Whether the card starts open.</param>
@@ -114,7 +116,46 @@ public sealed class PreviewCard
     /// <param name="node">The popup.</param>
     /// <returns>The node.</returns>
     /// <remarks>It holds Open, Instant, Starting and Ending.</remarks>
-    public Node Popup(Node node) => _store.Surface(node, Role.Unknown);
+    public Node Popup(Node node)
+    {
+        _viewport?.Popup(node);
+        return _store.Surface(node, Role.Unknown);
+    }
+
+
+    /// <summary>
+    /// Makes a node the box the card's content shows in, built by <paramref name="content"/> for the trigger it is open
+    /// on.
+    /// </summary>
+    /// <param name="node">The viewport.</param>
+    /// <param name="content">Builds the content shown for a trigger, given the trigger.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <para>Build it inside the popup's node, as the argument of <see cref="Popup"/>. Moving to another trigger while
+    /// it shows, the content built for the last one stays, laid over the new one where it was, inert, with
+    /// <see cref="NodeStates.Ending"/>, until its transitions have run; the new one holds <see cref="NodeStates.Starting"/>
+    /// for its first frame. The popup is held at the size it had, then given the new content's, so a transition on its
+    /// width and height moves between them (a width or height of its own is left alone), and the positioner takes the
+    /// new size at once, keeping the popup to its edge nearest the trigger. <see cref="ActivationDirection"/> says which
+    /// way the new trigger lies.</para>
+    /// <para>Opened afresh, the content is built for its trigger with none of that.</para>
+    /// </remarks>
+    public Node Viewport(Node node, Func<Node, Node> content)
+    {
+        var viewport = PopupViewport.Make(_store, _direction ??= Signal(ActivationDirection.None), node, content);
+        _viewport = viewport;
+        OnCleanup(() => { if (_viewport == viewport) { _viewport = null; } });
+        return node;
+    }
+
+    /// <summary>Gets which way the trigger the card last moved to lies from the one it left, read as a signal.</summary>
+    /// <value>
+    /// <see cref="ActivationDirection.Left"/> or <see cref="ActivationDirection.Right"/> when their centers are more than
+    /// 5 pixels apart across, otherwise <see cref="ActivationDirection.Up"/> or <see cref="ActivationDirection.Down"/>
+    /// when more than 5 apart down; <see cref="ActivationDirection.None"/> when it opened afresh, or without a
+    /// <see cref="Viewport"/>.
+    /// </value>
+    public ActivationDirection ActivationDirection => _direction?.Value ?? ActivationDirection.None;
 
     /// <summary>Makes a node an arrow pointing at the trigger.</summary>
     /// <param name="node">The arrow.</param>
