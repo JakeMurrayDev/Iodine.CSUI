@@ -125,7 +125,12 @@ public sealed partial class SignalWindow
             return layer;
         }
 
-        return reach.IsAlive && _store.Within(h.Id, reach.Id) ? reach.Id : 0;
+        if (reach.IsAlive && _store.Within(h.Id, reach.Id))
+        {
+            return reach.Id;
+        }
+
+        return _store.OverModalAround(h.Id);
     }
 
     /// <summary>A modal layer came on or went off: what the pointer is over is worked out again.</summary>

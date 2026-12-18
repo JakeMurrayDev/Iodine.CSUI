@@ -335,6 +335,49 @@ public class HeadlessToastTests
     });
 
     [Fact]
+    public void A_modal_dialog_leaves_the_stack_within_reach_and_drawn_above_it() => TestWindow.Run(() =>
+    {
+        var toasts = new Toasts();
+        var dialog = new Dialog();
+        Node open = default, behind = default, inside = default;
+        var closes = new Dictionary<string, Node>();
+        int behindClicks = 0;
+        using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().Gap(10).ItemsStart().Children(
+            dialog.Trigger(open = Div().W(80).H(30).Label("Edit")),
+            behind = Div().W(80).H(30).Label("Behind").OnClick(_ => behindClicks++),
+            dialog.Portal(() => dialog.Popup(Div().Fixed().Left(0).Top(0).W(1280).H(720).P(40).Children(
+                dialog.Title(Text("Edit profile")),
+                inside = Div().W(60).H(20).Label("Name").OnClick(_ => { })))),
+            toasts.Viewport(Div().Fixed().Left(964).Top(500).W(300).FlexCol().Gap(8), t => toasts.Root(t, Div().W(300).H(60).FlexRow().Children(
+                Div().Flex1().Child(toasts.Title(t)),
+                toasts.Action(t, Div().W(40).H(20).Label("Undo")),
+                closes[t.Title!] = toasts.Close(t, Div().W(20).H(20).Label("Close")))))));
+        w.Click(open);
+        dialog.Open.Should().BeTrue();
+        toasts.Add(new ToastOptions { Title = "Saved", Timeout = TimeSpan.Zero });
+        toasts.Add(new ToastOptions { Title = "Synced", Timeout = TimeSpan.Zero });
+        w.Draw();
+        w.Query(Role.Button, "Behind").Should().BeNull();
+        w.Query(Role.Region, "Notifications").Should().NotBeNull();
+        w.Query(Role.Dialog, "Saved").Should().NotBeNull();
+        w.Query(Role.Dialog, "Edit profile").Should().NotBeNull();
+
+        w.Key(Key.F6).Tab();
+        FocusedName(w).Should().Be("Synced");
+        w.Tab().Tab().Tab();
+        FocusedName(w).Should().Be("Saved");
+        w.Tab().Tab().Tab();
+        w.Window.Focused.Should().Be(inside);
+
+        w.Click(closes["Synced"]);
+        w.Advance(Ms(50));
+        toasts.List.Select(t => t.Title).Should().Equal(["Saved"]);
+        dialog.Open.Should().BeTrue();
+        w.Click(behind);
+        behindClicks.Should().Be(0);
+    });
+
+    [Fact]
     public void Shift_Tab_from_the_stack_and_Tab_with_no_toast_to_take_it_give_focus_back() => TestWindow.Run(() =>
     {
         var toasts = new Toasts();

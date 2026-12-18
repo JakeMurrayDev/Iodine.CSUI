@@ -97,7 +97,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     internal bool Holds(Node n) => n.IsAlive && n.Id < _of.Length && _of[n.Id] > 0 && Records[_of[n.Id] - 1].Node == n;
 
     /// <summary>The modal layer that hides the rest of the window (its id and generation), or 0: the tree shows only it.</summary>
-    internal int Hide, HideGen;
+    internal int Hide, HideGen, OverVersion;
     int[] _hidePath = new int[16];
     int _hideDepth;
 
@@ -111,15 +111,16 @@ internal sealed class AccessRecords(UiStore store, Node root)
         Hide = hide;
         HideGen = hideGen;
         _hideDepth = 0;
-        for (int n = hide; n != 0; n = tree.Parent(n))
+        KeepPath(hide);
+        if (hide != 0 && store.OverModalNodes is { } over)
         {
-            if (_hideDepth == _hidePath.Length)
+            foreach (var kept in over)
             {
-                Array.Resize(ref _hidePath, _hideDepth * 2);
+                KeepPath(kept.Id);
             }
-
-            _hidePath[_hideDepth++] = n;
         }
+
+        OverVersion = store.OverModalVersion;
         Pass++;
         _full = true;
         (Kids, _oldKids) = (_oldKids, Kids);
@@ -580,7 +581,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         var tree = store.Tree;
         var shift = store.ScrollShift(id);
         bool textIsName = SignalWindow.NamedByContent(Records[rec].Role);
-        bool narrow = Hide != 0 && id != Hide && OnHidePath(id);
+        bool narrow = Hide != 0 && id != Hide && OnHidePath(id) && store.OverModalAround(id) == 0;
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
         {
             if (narrow && !OnHidePath(c))
@@ -630,6 +631,20 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
 
             Kids[_kidCount++] = node;
+        }
+    }
+
+    void KeepPath(int from)
+    {
+        var tree = store.Tree;
+        for (int n = from; n != 0; n = tree.Parent(n))
+        {
+            if (_hideDepth == _hidePath.Length)
+            {
+                Array.Resize(ref _hidePath, _hideDepth * 2);
+            }
+
+            _hidePath[_hideDepth++] = n;
         }
     }
 

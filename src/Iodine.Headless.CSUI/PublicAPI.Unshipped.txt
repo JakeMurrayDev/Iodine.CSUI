@@ -12,3 +12,5 @@ Iodine.Headless.CSUI.Popover.InitialFocus.get -> System.Func<Iodine.CSUI.Pointer
 Iodine.Headless.CSUI.Popover.InitialFocus.init -> void
 Iodine.Headless.CSUI.Slider.ThumbValueText.get -> System.Action<Iodine.CSUI.TextBuilder, double, int>?
 Iodine.Headless.CSUI.Slider.ThumbValueText.init -> void
+Iodine.Headless.CSUI.Toasts.Layer.get -> int
+Iodine.Headless.CSUI.Toasts.Layer.init -> void

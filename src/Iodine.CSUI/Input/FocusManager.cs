@@ -389,7 +389,8 @@ internal sealed class FocusManager : IFreeWatcher
         int first = 0, last = 0, before = 0, after = 0;
         bool seen = false;
         int windowRoot = _window.RootId;
-        int root = _store.HasModals && _store.ModalLayer(windowRoot, ModalMode.TrapFocus, out _) is var layer and not 0 ? layer : windowRoot;
+        int root = _store.HasModals && _store.ModalLayer(windowRoot, ModalMode.TrapFocus, out _) is var layer and not 0
+            && (current == 0 || _store.OverModalAround(current) == 0) ? layer : windowRoot;
         bool allControls = PlatformConventions.Current.KeyboardReach == KeyboardReach.AllControls;
         if (_store.HasTabMoves)
         {
