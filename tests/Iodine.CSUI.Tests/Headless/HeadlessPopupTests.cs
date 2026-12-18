@@ -799,6 +799,7 @@ public class HeadlessPopupTests
         var pop = new Popover();
         Node share = default, edit = default, positioner = default, popup = default, viewport = default;
         var built = new List<string>();
+        var contents = new List<Node>();
         using var w = new TestWindow(() => Div().SizeFull().P(100).FlexRow().Gap(200).ItemsStart().Children(
             share = pop.Trigger(Div().W(80).H(30).Label("Share")),
             edit = pop.Trigger(Div().W(80).H(30).Label("Edit")),
@@ -808,7 +809,9 @@ public class HeadlessPopupTests
                     {
                         bool isShare = t == share;
                         built.Add(isShare ? "share" : "edit");
-                        return isShare ? Div().W(300).H(120).Label("Share options") : Div().W(200).H(80).Label("Edit options");
+                        var content = isShare ? Div().W(300).H(120).Label("Share options") : Div().W(200).H(80).Label("Edit options");
+                        contents.Add(content);
+                        return content;
                     })))))));
         w.Click(share).Advance(Ms(20));
         built.Should().Equal(["share"]);
@@ -823,6 +826,9 @@ public class HeadlessPopupTests
         viewport.ChildNodes.Count().Should().Be(2);
         var leaving = viewport.ChildNodes.ElementAt(0);
         var entering = viewport.ChildNodes.ElementAt(1);
+        leaving.Should().Be(contents[0]);
+        entering.Should().Be(contents[1]);
+        ((leaving.States & NodeStates.Ending) != 0).Should().BeTrue();
         leaving.Style.Position.Should().Be(Position.Absolute);
         leaving.Layout.Width.Should().Be(300);
         ((entering.States & NodeStates.Starting) != 0).Should().BeTrue();
@@ -837,6 +843,8 @@ public class HeadlessPopupTests
         popup.Style.Width.Kind.Should().Be(LengthKind.Auto);
         viewport.ChildNodes.Count().Should().Be(1);
         ((viewport.ChildNodes.ElementAt(0).States & NodeStates.Starting) != 0).Should().BeFalse();
+        entering.Style.Width.Should().Be(Length.Px(200));
+        entering.Style.Position.Should().NotBe(Position.Absolute);
 
         w.Click(share);
         pop.ActivationDirection.Should().Be(ActivationDirection.Left);
@@ -845,6 +853,37 @@ public class HeadlessPopupTests
         w.Click(edit).Advance(Ms(20));
         pop.ActivationDirection.Should().Be(ActivationDirection.None);
         viewport.ChildNodes.Count().Should().Be(1);
+    });
+
+    [Fact]
+    public void A_popover_opened_on_hover_moves_its_viewport_to_the_trigger_the_pointer_moves_to() => TestWindow.Run(() =>
+    {
+        var pop = new Popover();
+        Node account = default, help = default, viewport = default, shortcuts = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(100).FlexRow().Gap(8).ItemsStart().Children(
+            account = pop.Trigger(Div().W(80).H(30).Label("Account"), openOnHover: true),
+            help = pop.Trigger(Div().W(80).H(30).Label("Help"), openOnHover: true),
+            pop.Portal(() => pop.Positioner(Div()).Child(
+                pop.Popup(Div().Transition(StyleProps.Width | StyleProps.Height, 100, Easing.Linear).Child(
+                    viewport = pop.Viewport(Div(), t => t == account
+                        ? Div().W(240).H(100).Label("Signed in")
+                        : (shortcuts = Div().W(160).H(60).Label("Shortcuts")))))))));
+        w.Hover(account).Advance(Ms(700));
+        pop.Open.Should().BeTrue();
+        pop.ActiveTrigger.Should().Be(account);
+
+        w.Hover(help);
+        pop.Open.Should().BeTrue();
+        pop.ActiveTrigger.Should().Be(help);
+        pop.ActivationDirection.Should().Be(ActivationDirection.Right);
+        viewport.ChildNodes.Count().Should().Be(2);
+        var entering = viewport.ChildNodes.ElementAt(1);
+        entering.Should().Be(shortcuts);
+        ((entering.States & NodeStates.Starting) != 0).Should().BeTrue();
+        w.Advance(Ms(200));
+        viewport.ChildNodes.Count().Should().Be(1);
+        pop.Open.Should().BeTrue();
+        ((entering.States & NodeStates.Starting) != 0).Should().BeFalse();
     });
 
     [Fact]

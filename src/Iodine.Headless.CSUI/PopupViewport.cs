@@ -109,15 +109,16 @@ internal sealed class PopupViewport
     Node Build(Slot slot)
     {
         var presence = slot.Presence = new Presence(() => slot.Current.Value) { AnimateInitialOpen = slot.Enters };
-        var node = slot.Node = Div().Child(_content(slot.Trigger));
+        var node = slot.Node = _content(slot.Trigger);
+        var own = node.Style;
         node.Bind(() => !slot.Current.Value, (n, leaving) =>
         {
             ref var s = ref n.StyleRef;
-            s.Position = leaving ? Position.Absolute : Position.Relative;
-            s.Inset.Top = leaving ? 0 : float.NaN;
-            s.Inset.Left = leaving ? 0 : float.NaN;
-            s.Width = leaving && slot.Left.Width > 0 ? Length.Px(slot.Left.Width) : Length.Auto;
-            s.Height = leaving && slot.Left.Height > 0 ? Length.Px(slot.Left.Height) : Length.Auto;
+            s.Position = leaving ? Position.Absolute : own.Position;
+            s.Inset.Top = leaving ? 0 : own.Inset.Top;
+            s.Inset.Left = leaving ? 0 : own.Inset.Left;
+            s.Width = leaving && slot.Left.Width > 0 ? Length.Px(slot.Left.Width) : own.Width;
+            s.Height = leaving && slot.Left.Height > 0 ? Length.Px(slot.Left.Height) : own.Height;
             n.Inert(leaving);
         });
         return presence.Part(node);
