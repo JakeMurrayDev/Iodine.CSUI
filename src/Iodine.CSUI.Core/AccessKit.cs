@@ -60,6 +60,7 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_modal")] public static partial void NodeSetModal(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_multiselectable")] public static partial void NodeSetMultiselectable(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_active_descendant")] public static partial void NodeSetActiveDescendant(IntPtr node, ulong id);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_push_controlled")] public static partial void NodePushControlled(IntPtr node, ulong id);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_required")] public static partial void NodeSetRequired(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_busy")] public static partial void NodeSetBusy(IntPtr node);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_invalid")] public static partial void NodeSetInvalid(IntPtr node, byte value);
@@ -287,6 +288,7 @@ internal readonly unsafe struct AccessKitNode
     public void AriaCurrent(byte current) => AccessKit.NodeSetAriaCurrent(Handle, current);
     public void Multiselectable() => AccessKit.NodeSetMultiselectable(Handle);
     public void ActiveDescendant(ulong id) => AccessKit.NodeSetActiveDescendant(Handle, id);
+    public void Controls(ulong id) => AccessKit.NodePushControlled(Handle, id);
     public void Orientation(byte orientation) => AccessKit.NodeSetOrientation(Handle, orientation);
 }
 

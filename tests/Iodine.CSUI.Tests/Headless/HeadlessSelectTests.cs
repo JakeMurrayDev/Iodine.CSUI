@@ -102,6 +102,10 @@ public class HeadlessSelectTests
         w.Click(a.Label);
         w.Window.Focused.Should().Be(a.Trigger);
         select.Open.Should().BeFalse();
+        box.Controls.Should().BeNull();
+        w.Key(Key.Down);
+        select.Open.Should().BeTrue();
+        w.Get(Role.ComboBox, "Fruit").Controls!.Node.Should().Be(w.Get(Role.ListBox).Node);
     });
 
     [Fact]

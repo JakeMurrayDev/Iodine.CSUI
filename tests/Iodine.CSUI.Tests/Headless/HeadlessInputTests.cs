@@ -520,6 +520,7 @@ public class HeadlessInputTests
                 number.Input(TextField()),
                 number.Increment(Div().Child(Text("+"))))));
         w.QueryAll(Role.Button).Select(static b => b.Name).Should().Equal("One day less", "Increase");
+        w.QueryAll(Role.Button).Should().AllSatisfy(b => b.Controls!.Role.Should().Be(Role.TextField));
     });
 
     [Collection(AllocationBudgets.Name)]

@@ -27,6 +27,7 @@ public abstract class Menu
     const float ReleaseSlop = 1;
 
     private protected readonly Popup _store;
+    private protected readonly Signal<Node> _menuNode = Signal<Node>(default);
     private protected readonly bool _context;
     readonly List<Menu> _submenus = new();
     readonly Ticker _armTimer, _lateTimer, _graceTimer;
@@ -287,7 +288,8 @@ public abstract class Menu
             _trigger = node;
         }
 
-        node.Role(_bar is null ? Role.Button : Role.MenuItem).HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t));
+        node.Role(_bar is null ? Role.Button : Role.MenuItem).HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t))
+            .Controls(() => _store.OpenOn(t) ? _menuNode.Value : default);
         node.OnMouseDown(d => TriggerDown(t, in d)).OnPan(_ => _dragging);
         node.OnClick(e => TriggerClick(t, in e));
         node.OnKeyDown(k => TriggerKey(t, k));
@@ -710,7 +712,7 @@ public abstract class Menu
             _store.FinalFocusTo = _ => parent.FilterField;
         }
 
-        node.HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t));
+        node.HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t)).Controls(() => _store.OpenOn(t) ? _menuNode.Value : default);
         if (!openOnHover)
         {
             node.OnMouseDown(d =>
@@ -1329,6 +1331,7 @@ public abstract partial class MenuBase<TKey> : Menu
     Node ListRoot(Node node)
     {
         _listNode = node;
+        _menuNode.Value = node;
         Nav.Root(node).TabStop(false);
         node.OnKeyUp(SpaceUp);
         if (Orientation == Iodine.CSUI.Orientation.Horizontal)

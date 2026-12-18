@@ -287,6 +287,7 @@ public sealed class Select<TKey>
         var t = _store.AddTrigger(node);
         t.Disabled = Disabled;
         node.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open).AccessValue(Shown)
+            .Controls(() => _store.Open ? _scroller.Value : default)
             .State(NodeStates.Filled | NodeStates.ReadOnly | NodeStates.Required, TriggerStates);
         if (_label.IsAlive)
         {

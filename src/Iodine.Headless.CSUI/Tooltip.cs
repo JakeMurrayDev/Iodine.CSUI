@@ -102,7 +102,7 @@ public sealed class Tooltip
     /// <param name="node">The trigger.</param>
     /// <param name="delay">How long the pointer rests before the tooltip shows, or <see langword="null"/> for the group's, else the platform's tooltip delay.</param>
     /// <param name="closeDelay">How long after the pointer leaves the tooltip closes, or <see langword="null"/> for the group's, else at once.</param>
-    /// <param name="closeOnClick">Whether a press on the trigger closes the tooltip, or stops it showing.</param>
+    /// <param name="closeOnClick">Whether a press on the trigger, or Enter or Space while it has focus, closes the tooltip, or stops it showing.</param>
     /// <param name="disabled">A function, read as a signal, that says whether the trigger opens nothing, or <see langword="null"/> for the tooltip's <see cref="Disabled"/>.</param>
     /// <returns>The node.</returns>
     /// <remarks>

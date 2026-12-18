@@ -360,6 +360,38 @@ public class HeadlessPopupTests
     });
 
     [Fact]
+    public void Enter_or_Space_on_its_trigger_close_it_and_still_press_the_trigger() => TestWindow.Run(() =>
+    {
+        var tip = new Tooltip();
+        int pressed = 0;
+        using var w = TooltipWindow(tip, out var a);
+        a.Trigger.OnClick(_ => pressed++);
+        w.Click(a.Field).Tab();
+        tip.Open.Should().BeTrue();
+        w.Key(Key.Enter);
+        tip.Open.Should().BeFalse();
+        tip.Reason.Should().Be(ChangeReason.TriggerPress);
+        pressed.Should().Be(1);
+        w.Key(Key.Enter);
+        tip.Open.Should().BeFalse();
+        pressed.Should().Be(2);
+        w.Tab(backward: true).Tab();
+        tip.Open.Should().BeTrue();
+        w.Key(Key.Space);
+        tip.Open.Should().BeFalse();
+        var keep = new Tooltip();
+        Node before = default;
+        using var w2 = new TestWindow(() => Div().SizeFull().P(100).FlexRow().Children(
+            before = Div().W(60).H(30).Focusable().Label("Before"),
+            keep.Trigger(Div().W(80).H(30).Label("Save").Focusable().OnClick(_ => { }), closeOnClick: false),
+            keep.Portal(() => keep.Positioner(Div()).Child(keep.Popup(Div().W(100).H(30))))));
+        w2.Click(before).Tab();
+        keep.Open.Should().BeTrue();
+        w2.Key(Key.Enter);
+        keep.Open.Should().BeTrue();
+    });
+
+    [Fact]
     public void Its_exit_lets_it_reopen_at_once_and_it_leaves_the_tree_once_it_has_closed() => TestWindow.Run(() =>
     {
         var tip = new Tooltip();
@@ -496,6 +528,13 @@ public class HeadlessPopupTests
         w.Get(Role.Button, "Send").Has(AccessStates.Collapsed).Should().BeTrue();
         var dialog = w.Get(Role.Dialog, "Share this page");
         dialog.Description.Should().Be("Anyone with the link can view it.");
+        w.Get(Role.Button, "Share").Controls!.Node.Should().Be(dialog.Node);
+        w.Get(Role.Button, "Send").Controls.Should().BeNull();
+        if (AccessKit.Available)
+        {
+            w.Window.AccessKitUpdate(full: true).Should().Contain("controls: [#");
+        }
+
         FocusedName(w).Should().Be("Copy");
         a.Positioner.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
         ((a.Trigger.States & NodeStates.Open) != 0).Should().BeTrue();
@@ -546,6 +585,24 @@ public class HeadlessPopupTests
         w2.Click(b.Trigger);
         stay.Open.Should().BeTrue();
         w2.Focused.Should().Be(b.Trigger);
+    });
+
+    [Fact]
+    public void Escape_while_an_input_method_composes_in_it_leaves_it_open() => TestWindow.Run(() =>
+    {
+        var pop = new Popover();
+        Node trigger = default, field = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(100).Children(
+            pop.Trigger(trigger = Div().W(80).H(30).Label("Find")),
+            pop.Portal(() => pop.Positioner(Div()).Child(pop.Popup(Div().W(200).P(10).Child(field = TextField().W(150)))))));
+        w.Click(trigger);
+        w.Focused.Should().Be(field);
+        w.Window.Dispatch(new CompositionEvent("か", 1, 0));
+        w.Key(Key.Escape);
+        pop.Open.Should().BeTrue();
+        w.Window.Dispatch(new CompositionEvent(""));
+        w.Key(Key.Escape);
+        pop.Open.Should().BeFalse();
     });
 
     [Fact]

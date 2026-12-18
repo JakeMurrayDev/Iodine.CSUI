@@ -35,6 +35,7 @@ public sealed class PopupTrigger
     /// Gets or sets a value indicating whether a press on the trigger closes the popup open on it, and keeps one about
     /// to open from opening, as a tooltip's does.
     /// </summary>
+    /// <remarks>Enter or Space while the trigger has focus close it too, and still press the trigger.</remarks>
     /// <value><see langword="true"/> if a press closes the popup; otherwise, <see langword="false"/>.</value>
     public bool ClosesOnPress { get; set; }
 

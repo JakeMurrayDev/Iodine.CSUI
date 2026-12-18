@@ -459,7 +459,7 @@ public sealed class NavigationMenu
         t.CloseDelay = CloseDelay;
         item.Entry = t;
         item.TriggerNode = node;
-        node.Role(Role.Button).Expanded(() => _store.OpenOn(t));
+        node.Role(Role.Button).Expanded(() => _store.OpenOn(t)).Controls(() => IsOpenOn(item) ? item.PanelNode.Value : default);
         node.OnClick(e => _store.Press(t, in e));
         node.OnKeyDown(k => TriggerKey(t, k));
         (_building?.Group ?? _list).Item(node, disabled, focusableWhenDisabled: true);
@@ -532,6 +532,7 @@ public sealed class NavigationMenu
             try { node = item.Build!(); }
             finally { _building = was; }
             item.Group.Root(node);
+            item.PanelNode.Value = node;
             node.State(NodeStates.Open, () => IsOpenOn(item));
             node.Bind(() => presence.Status == TransitionStatus.Ending && !IsOpenOn(item), static (n, leaving) =>
             {
@@ -816,6 +817,7 @@ public sealed class NavigationMenuItem
     internal readonly Presence Presence;
     internal PopupTrigger? Entry;
     internal Node TriggerNode;
+    internal readonly Signal<Node> PanelNode = Signal<Node>(default);
     internal Composite? Group;
 
     internal NavigationMenuItem(NavigationMenu menu, Func<Node>? build, bool keepMounted)

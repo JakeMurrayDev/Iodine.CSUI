@@ -85,11 +85,13 @@ public class HeadlessMenuTests
         var button = w.Get(Role.Button, "Edit");
         button.Popup.Should().Be(AccessPopup.Menu);
         button.Has(AccessStates.Collapsed).Should().BeTrue();
+        button.Controls.Should().BeNull();
         w.Click(a.Trigger);
         menu.Open.Should().BeTrue();
         menu.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Get(Role.Button, "Edit").Has(AccessStates.Expanded).Should().BeTrue();
         var list = w.Get(Role.Menu, "Edit");
+        w.Get(Role.Button, "Edit").Controls!.Node.Should().Be(list.Node);
         list.Children[0].Role.Should().Be(Role.MenuItem);
         FocusedName(w).Should().Be("Edit");
         w.Tree.Focus!.Role.Should().Be(Role.Menu);

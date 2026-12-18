@@ -83,8 +83,12 @@ public class HeadlessComboboxTests
         box.InputValue.Should().Be("Cherry");
         box.Open.Should().BeFalse();
         w.Tree.Query(Role.ListBox).Should().BeNull();
+        combo.Controls.Should().BeNull();
         w.Click(a.Label);
         w.Window.Focused.Should().Be(a.Input);
+        w.Key(Key.Down);
+        box.Open.Should().BeTrue();
+        Box(w).Controls!.Node.Should().Be(w.Get(Role.ListBox).Node);
     });
 
     [Fact]

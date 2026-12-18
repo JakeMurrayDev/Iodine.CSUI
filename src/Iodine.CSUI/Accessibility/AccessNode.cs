@@ -21,7 +21,7 @@ public sealed class AccessNode
         public int Level;
         public bool Current, Multiselectable;
         public AccessRange? Range;
-        public AccessNode? ActiveDescendant;
+        public AccessNode? ActiveDescendant, Controls;
 
         /// <summary>Whether two nodes' rarer fields say the same; nodes with none of them have none, and agree.</summary>
         public static bool Same(More? a, More? b)
@@ -34,7 +34,8 @@ public sealed class AccessNode
             a ??= Empty;
             b ??= Empty;
             return a.Description == b.Description && a.Placeholder == b.Placeholder && a.Level == b.Level && a.Current == b.Current
-                && a.Multiselectable == b.Multiselectable && a.Range == b.Range && a.ActiveDescendant?.Node == b.ActiveDescendant?.Node;
+                && a.Multiselectable == b.Multiselectable && a.Range == b.Range && a.ActiveDescendant?.Node == b.ActiveDescendant?.Node
+                && a.Controls?.Node == b.Controls?.Node;
         }
 
         static readonly More Empty = new();
@@ -141,6 +142,10 @@ public sealed class AccessNode
     /// </summary>
     /// <value>The highlighted option, or <see langword="null"/> if the node says none or that option is not in the tree.</value>
     public AccessNode? ActiveDescendant { get => _more?.ActiveDescendant; internal set { if (value is not null || _more is not null) { (_more ??= new()).ActiveDescendant = value; } } }
+
+    /// <summary>Gets the node this node controls, as a trigger controls the popup it opened.</summary>
+    /// <value>The node controlled, or <see langword="null"/> if the node says none or that node is not in the tree.</value>
+    public AccessNode? Controls { get => _more?.Controls; internal set { if (value is not null || _more is not null) { (_more ??= new()).Controls = value; } } }
 
     /// <summary>
     /// Gets the node's value within its range, for a slider, progress bar or meter.
@@ -298,6 +303,11 @@ public sealed class AccessNode
         if (ActiveDescendant is { } active)
         {
             sb.Append(" activedescendant=\"").Append(active.Name).Append('"');
+        }
+
+        if (Controls is { } controlled)
+        {
+            sb.Append(" controls=\"").Append(controlled.Name).Append('"');
         }
 
         if (Value != null)

@@ -66,9 +66,13 @@ internal sealed class AccessRecords(UiStore store, Node root)
     internal int KidRecord(int k) => _of[Kids[k].Id] - 1;
 
     Dictionary<int, Node>? _actives;
+    Dictionary<int, Node>? _controlled;
 
     /// <summary>The option record <paramref name="rec"/>'s node has highlighted while it keeps focus, or default.</summary>
     internal Node ActiveOf(int rec) => _actives is { } a && a.TryGetValue(rec, out var n) ? n : default;
+
+    /// <summary>The node record <paramref name="rec"/>'s node controls, or default.</summary>
+    internal Node ControlledBy(int rec) => _controlled is { } c && c.TryGetValue(rec, out var n) ? n : default;
 
     Dictionary<int, AccessRuns>? _fields;
 
@@ -685,6 +689,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         ref var r = ref Records[i];
         r = default;
         _actives?.Remove(i);
+        _controlled?.Remove(i);
         r.Node = node;
         r.Name = "";
         r.Parent = parent;
@@ -699,6 +704,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         ref var r = ref Records[i];
         r = default;
         _actives?.Remove(i);
+        _controlled?.Remove(i);
     }
 
     /// <summary>Free a record, and (outside a full update) the records of its children still listed under it.</summary>
@@ -729,6 +735,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         r = default;
         _actives?.Remove(rec);
+        _controlled?.Remove(rec);
         _fields?.Remove(rec);
         r.Kids = _free;
         _free = rec;
@@ -809,6 +816,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         var popup = AccessPopup.None;
         bool current = false, multi = false;
         var active = store.ActiveDescendantOf(id);
+        var controls = store.ControlsOf(id);
         AccessRange? range = null;
         var live = LiveRegion.Off;
         if (info != null)
@@ -899,7 +907,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
             || !string.Equals(r.Placeholder, placeholder) || !string.Equals(r.Description, description)
             || ((r.States ^ states) & ~AccessStates.Focused) != 0 || r.Level != level || r.Range != range || r.Live != live
             || r.Popup != popup || r.Current != current || r.Multiselectable != multi || r.Bounds != bounds
-            || (_actives != null || active.IsAlive) && ActiveOf(rec) != active))
+            || (_actives != null || active.IsAlive) && ActiveOf(rec) != active
+            || (_controlled != null || controls.IsAlive) && ControlledBy(rec) != controls))
         {
             Change(ref r);
         }
@@ -921,6 +930,15 @@ internal sealed class AccessRecords(UiStore store, Node root)
         else
         {
             _actives?.Remove(rec);
+        }
+
+        if (controls.IsAlive)
+        {
+            (_controlled ??= new())[rec] = controls;
+        }
+        else
+        {
+            _controlled?.Remove(rec);
         }
 
         r.Range = range;
@@ -997,7 +1015,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
 
         if ((flags & UiFlags.Focusable) != 0 || info is { Label: not null } or { Description: not null } or { PartDescription: not null }
-            or { Checked: >= 0 } or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off }
+            or { Checked: >= 0 } or { Expanded: >= 0 } or { Selected: >= 0 } or { Live: not LiveRegion.Off } or { ControlledBy: > 0 }
             || store.AnyLabels && (store.LabelledByOf(id).IsAlive || store.DescribedByOf(id).Length > 0))
         {
             return Role.Group;
@@ -1296,18 +1314,26 @@ internal sealed class AccessRecords(UiStore store, Node root)
     internal AccessTree Snapshot()
     {
         AccessNode? focus = null;
-        List<(AccessNode From, Node To)>? actives = null;
+        List<(AccessNode From, Node To)>? actives = null, controls = null;
         Dictionary<Node, AccessNode>? made = null;
         var top = Make(RootRecord, null);
-        if (actives != null)
+        if (actives != null || controls != null)
         {
             made = new();
             Index(top);
-            foreach (var (from, to) in actives)
+            foreach (var (from, to) in actives ?? [])
             {
                 if (made.TryGetValue(to, out var a))
                 {
                     from.ActiveDescendant = a;
+                }
+            }
+
+            foreach (var (from, to) in controls ?? [])
+            {
+                if (made.TryGetValue(to, out var c))
+                {
+                    from.Controls = c;
                 }
             }
         }
@@ -1343,6 +1369,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
             if (_actives != null && ActiveOf(rec) is { IsAlive: true } to)
             {
                 (actives ??= new()).Add((n, to));
+            }
+
+            if (_controlled != null && ControlledBy(rec) is { IsAlive: true } target)
+            {
+                (controls ??= new()).Add((n, target));
             }
 
             for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)

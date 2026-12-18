@@ -181,6 +181,22 @@ public static partial class NodeExtensions
     public static Node ActiveDescendant(this Node node, Func<Node> highlighted) =>
         node.Declare(Declared.ActiveDescendant, highlighted, static (n, to) => n.Store.SetActiveDescendant(n, to));
 
+    /// <summary>Tells assistive technology which node the node controls: the popup a trigger opens, the panel a tab shows.</summary>
+    /// <param name="node">The node that controls, such as a trigger.</param>
+    /// <param name="controlled">
+    /// A function read as a signal that gives the node it controls, or <see langword="default"/> for none, as while a
+    /// popup is closed and its content isn't built.
+    /// </param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// A screen reader can then move from the trigger to what it opened. A node with no role of its own, such as a plain
+    /// panel, is a group to assistive technology while something controls it, so there is a node to point at; one hidden
+    /// from assistive technology isn't said. Like any property, the last <c>Controls</c> given to a node replaces the one
+    /// before.
+    /// </remarks>
+    public static Node Controls(this Node node, Func<Node> controlled) =>
+        node.Declare(Declared.Controls, controlled, static (n, to) => n.Store.SetControls(n, to));
+
     /// <summary>
     /// Tells assistive technology which way the node is laid out: a separator, a slider, a tab list, a toolbar.
     /// </summary>

@@ -385,6 +385,15 @@ public sealed partial class Popup
 
     bool Key(KeyDownEvent k)
     {
+        if (k.Key is Iodine.CSUI.Key.Enter or Iodine.CSUI.Key.Space && OpenNow && !k.IsRepeat
+            && (k.Modifiers & (Modifiers.Control | Modifiers.Alt | Modifiers.Super)) == 0
+            && _focused is { ClosesOnPress: true } pressed && ActiveNow == pressed)
+        {
+            Request(false, new ChangeDetails(ChangeReason.TriggerPress, PointerKind.Keyboard, k.Modifiers, trigger: pressed.Node));
+            _focusBlock = pressed;
+            return false;
+        }
+
         if (k.Key != Iodine.CSUI.Key.Escape || !OpenNow)
         {
             return false;

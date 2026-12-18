@@ -35,6 +35,7 @@ public sealed class NumberField
     readonly Signal<double?> _value;
     readonly Signal<bool> _scrubbing = Signal(false);
     Node _input;
+    readonly Signal<Node> _inputShown = Signal<Node>(default);
     string _symbols = "";
 
     bool _textDirty;
@@ -194,6 +195,7 @@ public sealed class NumberField
     public Node Input(Node field)
     {
         _input = field;
+        _inputShown.Value = field;
         _symbols = Format.TypableSymbols(negatives: Min is not { } min || min < 0 || AllowOutOfRange);
         field.Bind(() => _value.Value, (_, v) => { if (!_textDirty) { WriteText(v); } });
         field.FilterEdits(Accepts);
@@ -669,7 +671,7 @@ public sealed class NumberField
 
     Node Stepper(Node node, int direction)
     {
-        node.Role(Role.Button).DefaultLabel(direction > 0 ? "Increase" : "Decrease");
+        node.Role(Role.Button).DefaultLabel(direction > 0 ? "Increase" : "Decrease").Controls(() => _inputShown.Value);
         node.OnClick(e => Clicked(direction, e));
         node.Focusable(false).KeepsFocus();
         node.Disabled(() => StepperDisabled(direction));

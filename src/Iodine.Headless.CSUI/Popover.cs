@@ -145,7 +145,8 @@ public sealed class Popover
     /// <param name="disabled">A function, read as a signal, that says whether the trigger is disabled, or <see langword="null"/> if it never is.</param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// The trigger says it opens a dialog, and is expanded to assistive technology while the popover is open on it, holding
+    /// The trigger says it opens a dialog, and is expanded to assistive technology while the popover is open on it,
+    /// controlling the popup then and holding
     /// <see cref="NodeStates.Open"/> then. A hover opening closes as the pointer leaves, unless it was pressed open; a
     /// press within 500 ms of a hover opening keeps it open, as pressed.
     /// </remarks>
@@ -157,7 +158,8 @@ public sealed class Popover
         t.Delay = delay;
         t.CloseDelay = closeDelay;
         t.Disabled = disabled;
-        node.Role(Role.Button).HasPopup(AccessPopup.Dialog).Expanded(() => _store.OpenOn(t)).OnClick(e => _store.Press(t, in e));
+        node.Role(Role.Button).HasPopup(AccessPopup.Dialog).Expanded(() => _store.OpenOn(t)).Controls(() => _store.SurfaceFor(t))
+            .OnClick(e => _store.Press(t, in e));
         return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 

@@ -1,6 +1,7 @@
 #nullable enable
 *REMOVED*Iodine.CSUI.ScrollState.Deconstruct(out Iodine.CSUI.Point Offset, out Iodine.CSUI.Size Content, out Iodine.CSUI.Size View, out bool ByUser) -> void
 *REMOVED*Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size Content, Iodine.CSUI.Size View, bool ByUser) -> void
+Iodine.CSUI.AccessNode.Controls.get -> Iodine.CSUI.AccessNode?
 Iodine.CSUI.Canvas.FillArea(System.ReadOnlySpan<Iodine.CSUI.Point> points, float level, Iodine.CSUI.Rgba color) -> void
 Iodine.CSUI.Canvas.StrokeLine(System.ReadOnlySpan<Iodine.CSUI.Point> points, float width, Iodine.CSUI.Rgba color) -> void
 Iodine.CSUI.Form.ErrorFocus.get -> Iodine.CSUI.FormErrorFocus
@@ -96,6 +97,7 @@ Iodine.CSUI.Node.OnLongPress(System.Func<Iodine.CSUI.LongPressEvent, bool>! hand
 Iodine.CSUI.Node.OnPan(System.Func<Iodine.CSUI.PanEvent, bool>! handler, Iodine.CSUI.Orientation? along = null) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.ToLocal(Iodine.CSUI.Point window) -> Iodine.CSUI.Point
 Iodine.CSUI.Node.ToWindow(Iodine.CSUI.Point local) -> Iodine.CSUI.Point
+Iodine.CSUI.Popup.SurfaceFor(Iodine.CSUI.PopupTrigger! t) -> Iodine.CSUI.Node
 Iodine.CSUI.PositionerOptions.BoundaryIn(Iodine.CSUI.Size window) -> Iodine.CSUI.Bounds
 Iodine.CSUI.PositionerOptions.CollisionBoundary.get -> Iodine.CSUI.Node
 Iodine.CSUI.PositionerOptions.CollisionBoundary.init -> void
@@ -176,6 +178,7 @@ static Iodine.CSUI.NodeExtensions.BorderSColor<T>(this T node, System.Func<Iodin
 static Iodine.CSUI.NodeExtensions.BorderTColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
 static Iodine.CSUI.NodeExtensions.BorderTColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
 static Iodine.CSUI.NodeExtensions.BorderTColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
+static Iodine.CSUI.NodeExtensions.Controls(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.Node>! controlled) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.DefaultLabel(this Iodine.CSUI.Node node, string! label) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.DescribedBy(this Iodine.CSUI.Node node, params System.ReadOnlySpan<Iodine.CSUI.Node> descriptions) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Gap<T>(this T node, System.Func<float>! gap) -> T

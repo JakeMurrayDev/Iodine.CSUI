@@ -498,6 +498,15 @@ public sealed partial class Popup : IFreeWatcher
     /// <remarks>Reading it inside a computation subscribes the computation.</remarks>
     public bool OpenOn(PopupTrigger t) => Open && ActiveEntry() == t;
 
+    /// <summary>Returns the surface while the popup is open on <paramref name="t"/>, for the trigger to say it controls it.</summary>
+    /// <param name="t">The trigger.</param>
+    /// <returns>The surface's node, or <see langword="default"/> while the popup is closed, open on another trigger, or not built.</returns>
+    /// <remarks>
+    /// Reading it inside a computation subscribes the computation:
+    /// <c>trigger.Node.Controls(() =&gt; popup.SurfaceFor(trigger))</c>.
+    /// </remarks>
+    public Node SurfaceFor(PopupTrigger t) => OpenOn(t) ? _popupNode.Value : default;
+
     /// <summary>Returns whether the popup is open on <paramref name="t"/>, read without subscribing.</summary>
     /// <param name="t">The trigger.</param>
     /// <returns><see langword="true"/> if the popup is open on the trigger; otherwise,

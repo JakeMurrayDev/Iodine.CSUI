@@ -183,13 +183,13 @@ public sealed class AccordionItem<T> where T : notnull
     /// <param name="node">The node.</param>
     /// <param name="disabled">A function, read as a signal, that says whether the trigger is disabled on top of the item, or <see langword="null"/> if only the item's state counts.</param>
     /// <returns>The node.</returns>
-    /// <remarks>The trigger is expanded or collapsed to assistive technology, and holds <see cref="NodeStates.Open"/>
-    /// while the item is open.</remarks>
+    /// <remarks>The trigger is expanded or collapsed to assistive technology, controls the panel while the item is open,
+    /// and holds <see cref="NodeStates.Open"/> then.</remarks>
     public Node Trigger(Node node, Func<bool>? disabled = null)
     {
         _trigger = node;
         Func<bool> off = disabled is null ? () => Disabled : () => Disabled || disabled();
-        node.Role(Role.Button).Expanded(() => Open)
+        node.Role(Role.Button).Expanded(() => Open).Controls(() => _motion.Controlled)
             .State(NodeStates.Open, IsOpen)
             .OnClick(e => Press(ChangeDetails.From(e, ChangeReason.TriggerPress, node), off));
         if (_panel.IsAlive)

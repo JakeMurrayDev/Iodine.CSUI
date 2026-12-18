@@ -32,11 +32,13 @@ public class HeadlessDisclosureTests
             details.Panel(Div(), () => panel = Sliding(Div())))));
         panel.IsAlive.Should().BeFalse();
         w.Get(Role.Button, "Details").Has(AccessStates.Collapsed).Should().BeTrue();
+        w.Get(Role.Button, "Details").Controls.Should().BeNull();
 
         w.Click(trigger);
         details.Open.Should().BeTrue();
         w.Get(Role.Button, "Details").Has(AccessStates.Expanded).Should().BeTrue();
         panel.IsAlive.Should().BeTrue();
+        w.Get(Role.Button, "Details").Controls!.Node.Should().Be(panel);
         panel.Layout.Height.Should().Be(0);
         ((root.States & NodeStates.Starting) != 0).Should().BeTrue();
         w.Advance(TimeSpan.FromMilliseconds(70));
@@ -338,6 +340,8 @@ public class HeadlessDisclosureTests
         w.Get(Role.TabPanel).Name.Should().Be("A");
         panels["a"].IsAlive.Should().BeTrue();
         panels.ContainsKey("b").Should().BeFalse();
+        w.Get(Role.Tab, "A").Controls!.Node.Should().Be(panels["a"]);
+        w.Get(Role.Tab, "B").Controls.Should().BeNull();
 
         w.Tab();
         FocusedName(w).Should().Be("A");
