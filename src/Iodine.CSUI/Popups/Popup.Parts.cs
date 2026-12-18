@@ -81,6 +81,22 @@ public sealed partial class Popup
             if (_parent is { } parent)
             {
                 Effect(() => parent.NestedOpened(this, Open ? 1 + _nested.Value : 0));
+                Effect(() =>
+                {
+                    if (parent.Open)
+                    {
+                        return;
+                    }
+
+                    using (UntrackScope())
+                    {
+                        if (OpenNow)
+                        {
+                            var reason = parent.ReasonNow;
+                            Request(false, new ChangeDetails(reason == ChangeReason.None ? ChangeReason.ImperativeAction : reason));
+                        }
+                    }
+                });
             }
             host.Overlay(Layer, snapToWindow: false);
             host.PartHidden(() => !_presence.Mounted);
@@ -152,6 +168,7 @@ public sealed partial class Popup
 
     /// <summary>Gets a value indicating whether the popup was built inside another dialog's popup.</summary>
     /// <value><see langword="true"/> if it is nested; otherwise, <see langword="false"/>.</value>
+    /// <remarks>A nested popup closes with the one it was built in, for the same reason.</remarks>
     public bool Nested => _parent is not null;
 
     /// <summary>Gets how many dialogs are open under the popup, one opened from the next.</summary>

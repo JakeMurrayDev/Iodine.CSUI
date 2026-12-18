@@ -304,6 +304,27 @@ public class HeadlessDialogTests
     });
 
     [Fact]
+    public void A_nested_dialog_closes_with_its_parent() => TestWindow.Run(() =>
+    {
+        var dlg = new Dialog();
+        var reasons = new List<ChangeReason>();
+        var inner = new Dialog { OnChange = (bool open, ref ChangeDetails d) => { if (!open) { reasons.Add(d.Reason); } } };
+        using var w = DialogWindow(dlg, out var a, viewport: false, inner: inner);
+        w.Click(a.Trigger).Click(a.InnerTrigger);
+        inner.Open.Should().BeTrue();
+        dlg.Hide();
+        w.Draw();
+        dlg.Open.Should().BeFalse();
+        inner.Open.Should().BeFalse();
+        reasons.Should().ContainSingle();
+        w.Advance(Ms(50));
+        w.Click(a.Trigger);
+        dlg.Open.Should().BeTrue();
+        inner.Open.Should().BeFalse();
+        dlg.NestedOpen.Should().Be(0);
+    });
+
+    [Fact]
     public void A_nested_dialog_shows_its_backdrop_when_asked() => TestWindow.Run(() =>
     {
         var dlg = new Dialog();
