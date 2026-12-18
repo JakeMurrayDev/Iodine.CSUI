@@ -74,6 +74,7 @@ public sealed class NavigationMenu
             Settled = Settled,
             DefaultCollisionAvoidance = new CollisionAvoidance(FallbackAxisSide: FallbackAxisSide.None),
         };
+        _resizing = Ticker(static () => { });
         _list = new Composite { OneTabStop = false, Loop = false };
         _list.Orientation = Iodine.CSUI.Orientation.Horizontal;
         _start = new LateStart(() =>
@@ -363,8 +364,10 @@ public sealed class NavigationMenu
     /// <para>It holds <see cref="NodeStates.Open"/>, <see cref="NodeStates.Instant"/>, <see cref="NodeStates.Starting"/>
     /// and <see cref="NodeStates.Ending"/>.</para>
     /// <para>Moving from one panel to another it is held at the size it had and then given the next panel's, for a
-    /// transition on its width and height to move between them; it goes back to its content's size once that has run. A
-    /// width or height of its own is left alone. It doesn't shrink in its positioner: held bigger, it overflows it.</para>
+    /// transition on its width and height to move between them; it goes back to its content's size once that has run.
+    /// A panel whose content changes size while it shows moves it the same way, except within 100 milliseconds of the
+    /// window changing size, when it follows at once. A width or height of its own is left alone. It doesn't shrink in
+    /// its positioner: held bigger, it overflows it.</para>
     /// </remarks>
     public Node Popup(Node node)
     {
@@ -681,8 +684,9 @@ public sealed class NavigationMenu
     static readonly Size AutoSize = new(float.NaN, float.NaN);
     readonly Signal<Size> _popupSize = Signal(AutoSize), _positionerSize = Signal(AutoSize);
     FrameCallback _sizeFrame = null!;
+    readonly Ticker _resizing;
     Sizing _sizing;
-    Size _current, _measured, _held, _remembered;
+    Size _current, _measured, _held, _remembered, _window;
     long _sizedAt;
 
     static void Size(Node n, Size size, bool width, bool height)
@@ -726,6 +730,24 @@ public sealed class NavigationMenu
     void Laid(Bounds box)
     {
         var size = new Size(box.Width, box.Height);
+        var window = _popup.IsAlive ? _popup.WindowBounds().Window : default;
+        if (window != _window)
+        {
+            if (_window.Width > 0)
+            {
+                _resizing.Start(TimeSpan.FromMilliseconds(100));
+            }
+
+            _window = window;
+        }
+
+        if (_sizing == Sizing.Free && size.Width > 0 && size.Height > 0 && _remembered.Width > 0 && !_resizing.IsRunning
+            && (MathF.Abs(size.Width - _remembered.Width) > 0.5f || MathF.Abs(size.Height - _remembered.Height) > 0.5f) && ShowingStill())
+        {
+            Follow(size);
+            return;
+        }
+
         if (_sizing == Sizing.Measuring && FramesRun == _sizedAt)
         {
             _measured = new Size(size.Width > 0 ? size.Width : _remembered.Width, size.Height > 0 ? size.Height : _remembered.Height);
@@ -743,6 +765,32 @@ public sealed class NavigationMenu
         {
             _remembered = size;
         }
+    }
+
+    bool ShowingStill()
+    {
+        using (UntrackScope())
+        {
+            return _store.IsOpenNow && _store.Status == TransitionStatus.None;
+        }
+    }
+
+    void Follow(Size size)
+    {
+        _current = _remembered;
+        _measured = size;
+        var p = _positioner.IsAlive ? _positioner.Layout : default;
+        _held = p.Width > 0 && p.Height > 0 ? new Size(p.Width, p.Height) : size;
+        _remembered = size;
+        _sizing = Sizing.Held;
+        _sizedAt = FramesRun;
+        using (BatchScope())
+        {
+            _popupSize.Value = _current;
+            _positionerSize.Value = _held;
+        }
+
+        _sizeFrame.Resume();
     }
 
     void SizeTick()
