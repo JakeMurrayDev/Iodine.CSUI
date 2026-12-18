@@ -476,13 +476,21 @@ public sealed class Select<TKey>
     /// <summary>Makes a node an arrow at the top of the list, shown while the list can scroll up.</summary>
     /// <param name="node">The arrow.</param>
     /// <returns>The node.</returns>
-    /// <remarks>The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology.</remarks>
+    /// <remarks>
+    /// The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology. Lay it over
+    /// the list (<c>Absolute().Top(0)</c>): in the list's flow, the other arrow showing would move it from under the pointer,
+    /// which stops it.
+    /// </remarks>
     public Node ScrollUpArrow(Node node) => ScrollArrow(node, -1);
 
     /// <summary>Makes a node an arrow at the bottom of the list, shown while the list can scroll down.</summary>
     /// <param name="node">The arrow.</param>
     /// <returns>The node.</returns>
-    /// <remarks>The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology.</remarks>
+    /// <remarks>
+    /// The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology. Lay it over
+    /// the list (<c>Absolute().Bottom(0)</c>): in the list's flow, the other arrow showing would move it from under the
+    /// pointer, which stops it.
+    /// </remarks>
     public Node ScrollDownArrow(Node node) => ScrollArrow(node, 1);
 
     /// <summary>Opens the list from code; it takes focus as when pressed.</summary>

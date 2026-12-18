@@ -159,8 +159,6 @@ public sealed partial class SignalWindow
             {
                 _store.InvalidateBox(n.Id);
             }
-
-            if (fireHandlers && _store.HoverHandler(n.Id) is { } enter && !_store.IsDisabled(n.Id)) { _handlerNode = n; enter(true); }
         }
         for (int i = 0; i < _hovered.Count; i++)
         {
@@ -180,13 +178,106 @@ public sealed partial class SignalWindow
             {
                 _store.InvalidateBox(n.Id);
             }
-
-            if (fireHandlers && _store.HoverHandler(n.Id) is { } leave && !_store.IsDisabled(n.Id)) { _handlerNode = n; leave(false); }
         }
         (_hovered, _hoveredSpare) = (_hoveredSpare, _hovered);
         _hovered.Clear();
         _hovered.AddRange(_path);
+        if (fireHandlers)
+        {
+            TellHover();
+        }
+        else
+        {
+            _hoverRecheck = true;
+        }
+
         UpdateCursor();
+    }
+
+    /// <summary>
+    /// Tells hover handlers what the pointer came onto and left since they were last told: on a move, and after a frame
+    /// that found the pointer over other nodes without moving, as when a node is built or slides under it.
+    /// </summary>
+    void TellHover()
+    {
+        for (int i = 0; i < _hovered.Count; i++)
+        {
+            var n = At(_hovered, i);
+            if (!n.IsAlive || _hoverTold.Contains(_hovered[i]) || _store.HoverHandler(n.Id) is not { } enter || _store.IsDisabled(n.Id))
+            {
+                continue;
+            }
+
+            _hoverTold.Add(_hovered[i]);
+            _handlerNode = n;
+            enter(true);
+        }
+
+        for (int i = _hoverTold.Count - 1; i >= 0; i--)
+        {
+            if (i >= _hoverTold.Count)
+            {
+                continue;
+            }
+
+            var told = _hoverTold[i];
+            if (_hovered.Contains(told))
+            {
+                continue;
+            }
+
+            _hoverTold.RemoveAt(i);
+            var n = new Node(_store, told.Id, told.Gen);
+            if (n.IsAlive && _store.HoverHandler(n.Id) is { } leave && !_store.IsDisabled(n.Id))
+            {
+                _handlerNode = n;
+                leave(false);
+            }
+        }
+    }
+
+    /// <summary>After a frame: hover handlers hear what the pointer is over now, if that changed while it stood still.</summary>
+    void TellHoverLate()
+    {
+        _hoverRecheck = false;
+        if (_mouse.X < 0 || _contest is { Owner.Kind: DragKind.Scroll or DragKind.Source } || !HoverUntold())
+        {
+            return;
+        }
+
+        using var _ = Reactive.BatchScope();
+        try { TellHover(); }
+        catch (Exception error)
+        {
+            if (!Routed(error))
+            {
+                throw;
+            }
+        }
+
+        _windowHost?.RequestFrame();
+    }
+
+    bool HoverUntold()
+    {
+        for (int i = 0; i < _hoverTold.Count; i++)
+        {
+            if (!_hovered.Contains(_hoverTold[i]))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < _hovered.Count; i++)
+        {
+            var n = At(_hovered, i);
+            if (n.IsAlive && !_hoverTold.Contains(_hovered[i]) && _store.HoverHandler(n.Id) is not null && !_store.IsDisabled(n.Id))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

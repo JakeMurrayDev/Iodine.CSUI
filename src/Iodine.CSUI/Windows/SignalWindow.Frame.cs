@@ -328,6 +328,7 @@ public sealed partial class SignalWindow
                 _hoverMouse = _mouse;
                 _hoverStale = false;
                 SettleHover(scale);
+                _hoverRecheck = true;
                 FindAnimations();
             }
             if (_animated.Count > 0 && (repaint || AnimationDue))
@@ -368,6 +369,11 @@ public sealed partial class SignalWindow
         if (!_textInputSynced || _textInputVersion != _store.TextInputVersion)
         {
             UpdateTextInput();
+        }
+
+        if (_hoverRecheck)
+        {
+            TellHoverLate();
         }
 
         return true;

@@ -87,6 +87,8 @@ public sealed partial class SignalWindow : IDisposable
     int _overlayNow;
     readonly Canvas _canvas = new();
     List<(int Id, int Gen)> _hovered = new(), _hoveredSpare = new(), _paintHovered = new();
+    readonly List<(int Id, int Gen)> _hoverTold = new();
+    bool _hoverRecheck;
     Point _mouse = new(-1, -1);
     Point _hoverMouse = new(-1, -1);
 
@@ -301,6 +303,7 @@ public sealed partial class SignalWindow : IDisposable
         _path.Clear();
         _downPath.Clear();
         _hovered.Clear();
+        _hoverTold.Clear();
         _scrollRequests.Clear();
         _waitingScrolls = 0;
         _inspected = default;
