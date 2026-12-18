@@ -25,7 +25,7 @@ public sealed partial class SignalWindow
             _windowHost.SetHitTest(RegionAt);
         }
 
-        bool drew = DrawFrame();
+        bool drew = Profile is { } profile ? DrawProfiled(profile) : DrawFrame();
         if (drew)
         {
             t_framesDrawn++;
@@ -86,12 +86,14 @@ public sealed partial class SignalWindow
     /// </summary>
     void LayOut(Size vp)
     {
+        Profile?.Layout();
         FlexLayout.Compute(_store.Tree, _root.Id, vp);
         for (int pass = 0; pass < ListPasses && _store.VirtualLists.Count > 0 && MeasureVirtualLists(); pass++)
         {
             _store.BeginTextPass();
             UpdateVirtualLists(vp);
             ResolveQueued();
+            Profile?.Layout();
             FlexLayout.Compute(_store.Tree, _root.Id, vp);
         }
     }
@@ -175,9 +177,10 @@ public sealed partial class SignalWindow
             ResolveQueued();
         }
 
-        if (!Changed && !_host.NeedsPresent)
+        if (!Changed)
         {
-            return false;
+            if (!_host.NeedsPresent) { return false; }
+            Profile?.Reason(FrameReason.Host);
         }
 
         var tree = _store.Tree;
@@ -204,6 +207,7 @@ public sealed partial class SignalWindow
         }
 
         bool repaint = NeedsRepaint || NeedsLayout || vp != _lastViewport || scale != _lastScale || AtlasStale || _ringsReserved != RingShowsHere();
+        if (Profile is { } profile) { RecordReasons(vp, scale, profile); }
         long t0 = Clock.Now, t1;
         _store.BeginTextPass();
         try
@@ -245,22 +249,31 @@ public sealed partial class SignalWindow
 
                     if (NeedsLayout)
                     {
+                        Profile?.Layout();
                         FlexLayout.Compute(tree, _root.Id, vp);
                     }
                 }
                 repaint = NeedsRepaint || NeedsLayout;
+                if (repaint) { Profile?.Reason(FrameReason.Hover); }
             }
             if (_focus.Focused is { IsAlive: true } field && _store.TakeCaretToShow(field.Id) && ShowCaret(field))
             {
+                Profile?.Reason(FrameReason.Caret);
                 repaint = true;
             }
 
             if (_scrollRequests.Count > 0 && ScrollRequested())
             {
+                Profile?.Reason(FrameReason.Scroll);
                 repaint = true;
             }
 
-            if (_dndPreview.IsAlive && !tree.IsLayoutValid(_dndPreview.Id)) { LayoutPreview(vp); repaint = true; }
+            if (_dndPreview.IsAlive && !tree.IsLayoutValid(_dndPreview.Id))
+            {
+                Profile?.Reason(FrameReason.Preview);
+                LayoutPreview(vp);
+                repaint = true;
+            }
             if (!repaint)
             {
                 repaint = !Restyle(scale);
@@ -277,6 +290,7 @@ public sealed partial class SignalWindow
                 _store.MovedCaret = default;
                 if (!repaint && !MoveCaretInPlace(moved, scale))
                 {
+                    Profile?.Reason(FrameReason.Caret);
                     repaint = true;
                 }
             }
@@ -297,12 +311,14 @@ public sealed partial class SignalWindow
                 for (int pass = 0; ; pass++)
                 {
                     int generation = _host.Text.AtlasGeneration;
+                    Profile?.Paint();
                     Paint(vp, scale);
                     if (_host.Text.AtlasGeneration == generation)
                     {
                         _atlasGeneration = generation;
                         break;
                     }
+                    Profile?.Reason(FrameReason.Atlas);
                     if (pass == 1)
                     {
                         throw new InvalidOperationException("Iodine: One frame's glyphs and paths do not fit in the atlas.");
@@ -316,6 +332,7 @@ public sealed partial class SignalWindow
             }
             if (_animated.Count > 0 && (repaint || AnimationDue))
             {
+                Profile?.Reason(FrameReason.Animation);
                 Animate();
             }
 

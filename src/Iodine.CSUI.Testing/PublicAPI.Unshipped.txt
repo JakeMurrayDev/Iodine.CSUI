@@ -20,6 +20,16 @@ Iodine.CSUI.Testing.PictureDifference.Pixels.get -> int
 Iodine.CSUI.Testing.PictureDifference.Pixels.init -> void
 Iodine.CSUI.Testing.PictureDifference.Where.get -> Iodine.CSUI.Bounds
 Iodine.CSUI.Testing.PictureDifference.Where.init -> void
+Iodine.CSUI.Testing.TestScenario
+Iodine.CSUI.Testing.TestScenario.IncludeAccessibility.get -> bool
+Iodine.CSUI.Testing.TestScenario.IncludeAccessibility.set -> void
+Iodine.CSUI.Testing.TestScenario.IncludeFrames.get -> bool
+Iodine.CSUI.Testing.TestScenario.IncludeFrames.set -> void
+Iodine.CSUI.Testing.TestScenario.Replay(System.Func<Iodine.CSUI.Testing.TestWindow!>! open, string! previous, System.Action<string!>! report) -> void
+Iodine.CSUI.Testing.TestScenario.Run(System.Func<Iodine.CSUI.Testing.TestWindow!>! open, System.Action<string!>! report) -> void
+Iodine.CSUI.Testing.TestScenario.Step(string! name, System.Action<Iodine.CSUI.Testing.TestWindow!>! action) -> Iodine.CSUI.Testing.TestScenario!
+Iodine.CSUI.Testing.TestScenario.TestScenario(string! name) -> void
+Iodine.CSUI.Testing.TestScenario.WatchNode(string! name, System.Func<Iodine.CSUI.Node>! resolve, int depth = 3, System.Func<long>? itemKey = null) -> Iodine.CSUI.Testing.TestScenario!
 Iodine.CSUI.Testing.TestWindow.CheckAllocations(System.Action<int>! step, long budget = 0, int steps = 60) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.CheckContrast(double minimum = 4.5) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Picture() -> Iodine.CSUI.Testing.Picture!

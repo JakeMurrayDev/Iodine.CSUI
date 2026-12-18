@@ -56,6 +56,8 @@ public void A_card_dragged_by_role_lands_in_the_next_column() => TestWindow.Run(
 - **Layout rules that never settle** fail the step that drew them, with the window's `LayoutProblem` ([how rules settle](layout.md)).
 - **`TestWindow.Attach`** mounts an app that builds its own `SignalWindow`, such as the sample pages.
 
+[Scenario reports](diagnostic-reports.md) capture named test steps, compare two runs offline and replay a failure. The [frame profiler](frame-profiling.md) records why a window repainted, updated the retained scene or skipped a draw.
+
 **The inspector.** **⌥⌘I** (Ctrl+Alt+I elsewhere) opens it in any `SignalWindow`; the shortcut is `window.InspectorShortcut`, and `null` turns it off. Point at anything, plain boxes and text included, to outline its margin, border, padding and content, with its kind and size above it. A side panel shows its path from the window, text, position and size, the style properties that differ from the defaults, its states (hovered, focused, disabled, the state styles in force, scroll offset) and what it handles (click, keys, drag, drop, actions, key context, role), with the last frame's times and counts. A click keeps the node; the arrow keys walk to its parent, first child and siblings; Enter or Esc stops picking. Once a node is kept, the app has its input back, and the panel follows the node's values live; ⌥⌘I picks again, and again closes.
 
 ![inspector](../assets/inspector-signals.png)

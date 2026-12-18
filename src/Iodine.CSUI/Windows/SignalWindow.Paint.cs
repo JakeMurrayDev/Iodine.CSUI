@@ -76,6 +76,7 @@ public sealed partial class SignalWindow
                 continue;
             }
 
+            if (Profile != null) { Profile.Restyled = true; }
             if ((ui.Flags & UiFlags.Effects) != 0)
             {
                 ref var fx = ref _store.EffectsOf(id);
@@ -89,6 +90,7 @@ public sealed partial class SignalWindow
                 }
                 else if (fx.Opacity != 1 || fx.KeepLayer || fx.Live)
                 {
+                    Profile?.Source(id, gen, FrameReason.LayerFallback, _store.Graph);
                     return false;
                 }
             }
@@ -100,6 +102,7 @@ public sealed partial class SignalWindow
                 var q = _scene.Quad(ui.Quad);
                 if (!Painter.TryRestyle(_scene, ref q, st, background, scale, hovered))
                 {
+                    Profile?.Source(id, gen, FrameReason.QuadFallback, _store.Graph);
                     return false;
                 }
 
@@ -107,6 +110,7 @@ public sealed partial class SignalWindow
             }
             else if (ui.Quad == Painter.NoQuad && Painter.HasQuad(st, background, hovered))
             {
+                Profile?.Source(id, gen, FrameReason.MissingQuad, _store.Graph);
                 return false;
             }
 
@@ -119,6 +123,7 @@ public sealed partial class SignalWindow
                     if (q.BorderWidths.Top != o.Width * scale
                         || MathF.Abs(q.Bounds.Size.Width - (tree.Box(id).Width + 2 * (o.Offset + o.Width)) * scale) > 0.01f)
                     {
+                        Profile?.Source(id, gen, FrameReason.OutlineFallback, _store.Graph);
                         return false;
                     }
 
@@ -127,11 +132,13 @@ public sealed partial class SignalWindow
                 }
                 else if (ui.Outline == 0 && !o.Color.IsTransparent)
                 {
+                    Profile?.Source(id, gen, FrameReason.OutlineFallback, _store.Graph);
                     return false;
                 }
             }
             if ((ui.Flags & UiFlags.Text) != 0 && !_store.RecolorText(id, _scene))
             {
+                Profile?.Source(id, gen, FrameReason.TextFallback, _store.Graph);
                 return false;
             }
         }

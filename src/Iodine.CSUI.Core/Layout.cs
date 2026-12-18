@@ -264,6 +264,7 @@ internal sealed class LayoutTree
 
     /// <summary>Told of each node that reads the other way than it did, once its style has followed.</summary>
     internal Action<int>? Turned;
+    internal Action<int>? Dirtied;
 
     /// <summary>Initializes a new instance of the <see cref="LayoutTree"/> class.</summary>
     /// <remarks>The new tree is empty, with only the default style.</remarks>
@@ -921,6 +922,7 @@ internal sealed class LayoutTree
     /// <param name="id">The node's id.</param>
     public void MarkDirty(int id)
     {
+        Dirtied?.Invoke(id);
         Nodes[id].Flags |= RecordFlags.Changed;
         for (int n = id; n != 0; n = Nodes[n].Parent)
         {

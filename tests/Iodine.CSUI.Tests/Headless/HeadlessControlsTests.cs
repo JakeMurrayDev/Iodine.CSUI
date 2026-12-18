@@ -366,19 +366,24 @@ public class HeadlessControlsTests
         both[0].Has(AccessStates.Focusable).Should().BeFalse();
     });
 
-    static void WaitForPosted(TestWindow w)
-    {
-        var until = DateTime.UtcNow.AddSeconds(10);
-        while (!w.Dispatcher.HasPosted && DateTime.UtcNow < until)
-        {
-            Thread.Sleep(1);
-        }
+    static Task RunAvatarLoad(Action test) => Task.Factory.StartNew(() => TestWindow.Run(test),
+        TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-        w.Advance(TimeSpan.FromMilliseconds(20));
+    static void WaitForLoad(TestWindow w, Avatar avatar)
+    {
+        SpinWait.SpinUntil(() =>
+        {
+            if (w.Dispatcher.HasPosted)
+            {
+                w.Advance(TimeSpan.FromMilliseconds(20));
+            }
+
+            return avatar.Status != ImageLoadingStatus.Loading;
+        }, TimeSpan.FromSeconds(10)).Should().BeTrue("the current avatar load should finish");
     }
 
     [Fact]
-    public void An_avatar_shows_its_fallback_until_the_image_loads_and_again_if_a_new_one_fails() => TestWindow.Run(() =>
+    public Task An_avatar_shows_its_fallback_until_the_image_loads_and_again_if_a_new_one_fails() => RunAvatarLoad(() =>
     {
         var dir = Directory.CreateTempSubdirectory("iodine-avatar-");
         try
@@ -394,14 +399,14 @@ public class HeadlessControlsTests
             avatar.Status.Should().Be(ImageLoadingStatus.Loading);
             w.GetByText("AL").Name.Should().Be("AL");
             w.Query(Role.Image, "Ada").Should().BeNull();
-            WaitForPosted(w);
+            WaitForLoad(w, avatar);
             avatar.Status.Should().Be(ImageLoadingStatus.Loaded);
             w.Query(Role.Image, "Ada").Should().NotBeNull();
             FluentActions.Invoking(() => w.GetByText("AL")).Should().ThrowExactly<InvalidOperationException>();
 
             path.Value = Path.Combine(dir.FullName, "missing.png");
             avatar.Status.Should().Be(ImageLoadingStatus.Loading);
-            WaitForPosted(w);
+            WaitForLoad(w, avatar);
             avatar.Status.Should().Be(ImageLoadingStatus.Error);
             w.Advance(TimeSpan.FromMilliseconds(50));
             w.Query(Role.Image, "Ada").Should().BeNull();
@@ -415,7 +420,7 @@ public class HeadlessControlsTests
     });
 
     [Fact]
-    public void An_avatar_loads_through_the_app_and_its_name_follows_the_person() => TestWindow.Run(() =>
+    public Task An_avatar_loads_through_the_app_and_its_name_follows_the_person() => RunAvatarLoad(() =>
     {
         var person = Signal("ada");
         var asked = new Dictionary<string, (TaskCompletionSource<ImageData> Load, CancellationToken Cancel)>();
@@ -428,7 +433,7 @@ public class HeadlessControlsTests
                 return load.Task;
             }))));
         asked["ada"].Load.SetResult(ImageData.FromRgba(2, 2, new byte[16], premultiplied: true));
-        WaitForPosted(w);
+        WaitForLoad(w, avatar);
         w.Query(Role.Image, "ADA").Should().NotBeNull();
 
         person.Value = "grace";
@@ -436,7 +441,7 @@ public class HeadlessControlsTests
         asked["grace"].Cancel.IsCancellationRequested.Should().BeTrue();
         asked["joan"].Load.SetResult(ImageData.FromRgba(2, 2, new byte[16], premultiplied: true));
         asked["grace"].Load.SetException(new IOException("gone"));
-        WaitForPosted(w);
+        WaitForLoad(w, avatar);
         avatar.Status.Should().Be(ImageLoadingStatus.Loaded);
         w.Query(Role.Image, "JOAN").Should().NotBeNull();
         w.Tree.QueryAll(Role.Image).Should().ContainSingle();
