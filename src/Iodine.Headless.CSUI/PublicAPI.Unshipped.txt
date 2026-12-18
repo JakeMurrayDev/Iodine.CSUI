@@ -14,3 +14,5 @@ Iodine.Headless.CSUI.Slider.ThumbValueText.get -> System.Action<Iodine.CSUI.Text
 Iodine.Headless.CSUI.Slider.ThumbValueText.init -> void
 Iodine.Headless.CSUI.Toasts.Layer.get -> int
 Iodine.Headless.CSUI.Toasts.Layer.init -> void
+Iodine.Headless.CSUI.Tooltip.TrackCursorAxis.get -> Iodine.CSUI.CursorAxis
+Iodine.Headless.CSUI.Tooltip.TrackCursorAxis.init -> void

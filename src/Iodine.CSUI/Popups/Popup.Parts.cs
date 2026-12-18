@@ -193,7 +193,7 @@ public sealed partial class Popup
         _positioner = node;
         node.Fixed().Overlay(o.Layer);
         node.PartHidden(() => !_presence.Mounted);
-        node.PointerPassThrough(() => !Open || !Hoverable);
+        node.PointerPassThrough(() => !Open || !ReachesPopup);
         node.OnHover(on => _overPopup = on);
         node.State(NodeStates.Open | NodeStates.Instant, PartStates);
         node.Bind(() => Place(node, in o, rtl), (n, placed) =>
@@ -233,6 +233,11 @@ public sealed partial class Popup
             }
 
             anchor = trigger.WindowBounds();
+            if (TrackCursor != CursorAxis.None && (Open || _presence.Status == TransitionStatus.Ending)
+                && _openMethod is { } m && MouseLike(m))
+            {
+                anchor = anchor with { Box = AtCursor(anchor.Box, _cursor.Value) };
+            }
         }
         if (!o.TrackAnchor && _anchor.Peek() is { Width: > 0 } kept)
         {
@@ -258,6 +263,13 @@ public sealed partial class Popup
         };
         return (Anchoring.Place(in q), anchor.Box);
     }
+
+    Bounds AtCursor(Bounds trigger, Point at) => TrackCursor switch
+    {
+        CursorAxis.X => new Bounds(at.X, trigger.Y, 0, trigger.Height),
+        CursorAxis.Y => new Bounds(trigger.X, at.Y, trigger.Width, 0),
+        _ => new Bounds(at.X, at.Y, 0, 0),
+    };
 
     /// <summary>Makes <paramref name="node"/> the popup's own box, what it shows.</summary>
     /// <param name="node">The surface's node.</param>

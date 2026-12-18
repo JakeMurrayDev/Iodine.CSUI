@@ -30,6 +30,7 @@ public sealed partial class Popup : IFreeWatcher
     readonly Signal<Bounds> _anchor = Signal(default(Bounds));
     readonly Signal<Node> _popupNode = Signal(default(Node));
     readonly Signal<Bounds> _point = Signal(default(Bounds));
+    readonly Signal<Point> _cursor = Signal(default(Point));
     readonly Presence _presence;
     readonly List<PopupTrigger> _triggers = new();
     readonly Ticker _openTimer, _closeTimer, _intentTimer, _stickTimer;
@@ -175,6 +176,19 @@ public sealed partial class Popup : IFreeWatcher
     /// <value><see langword="true"/>, the default, if the pointer may move onto the popup; otherwise,
     /// <see langword="false"/>.</value>
     public bool Hoverable { get; set; } = true;
+
+    /// <summary>Gets or sets along which axes the popup follows the pointer over its trigger.</summary>
+    /// <value>The axes; <see cref="CursorAxis.None"/>, the default, to sit against the whole trigger.</value>
+    /// <remarks>
+    /// The anchor is the trigger's box narrowed to the pointer along those axes: it is where the pointer rested as the
+    /// popup opened, and follows the pointer while it is open and while it closes, until the pointer is on the popup.
+    /// Opened from the keyboard, the popup sits against the whole trigger. Following both axes, the pointer can't reach
+    /// the popup, as if <see cref="Hoverable"/> were off. The positioner holds <see cref="NodeStates.Instant"/>
+    /// meanwhile, so a transition on its place doesn't trail the pointer.
+    /// </remarks>
+    public CursorAxis TrackCursor { get; set; }
+
+    bool ReachesPopup => Hoverable && TrackCursor != CursorAxis.Both;
 
     /// <summary>Gets or sets a value indicating whether a popup hover opened closes as the pointer leaves.</summary>
     /// <value><see langword="true"/>, the default, to close it; <see langword="false"/> to keep it, as a menubar's
@@ -595,7 +609,8 @@ public sealed partial class Popup : IFreeWatcher
         _pending = null;
     }
 
-    NodeStates PartStates() => (Open ? NodeStates.Open : 0) | (_instant.Value != PopupInstant.None || _dragging.Value ? NodeStates.Instant : 0);
+    NodeStates PartStates() => (Open ? NodeStates.Open : 0)
+        | (_instant.Value != PopupInstant.None || _dragging.Value || TrackCursor != CursorAxis.None ? NodeStates.Instant : 0);
 
     /// <summary>Asks the popup to open, on the trigger <paramref name="details"/> names, or to close.</summary>
     /// <param name="open"><see langword="true"/> to open; <see langword="false"/> to close.</param>

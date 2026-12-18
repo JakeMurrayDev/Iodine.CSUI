@@ -4,6 +4,11 @@
 Iodine.CSUI.AccessNode.Controls.get -> Iodine.CSUI.AccessNode?
 Iodine.CSUI.Canvas.FillArea(System.ReadOnlySpan<Iodine.CSUI.Point> points, float level, Iodine.CSUI.Rgba color) -> void
 Iodine.CSUI.Canvas.StrokeLine(System.ReadOnlySpan<Iodine.CSUI.Point> points, float width, Iodine.CSUI.Rgba color) -> void
+Iodine.CSUI.CursorAxis
+Iodine.CSUI.CursorAxis.Both = 3 -> Iodine.CSUI.CursorAxis
+Iodine.CSUI.CursorAxis.None = 0 -> Iodine.CSUI.CursorAxis
+Iodine.CSUI.CursorAxis.X = 1 -> Iodine.CSUI.CursorAxis
+Iodine.CSUI.CursorAxis.Y = 2 -> Iodine.CSUI.CursorAxis
 Iodine.CSUI.FilteredCollection<TKey>.Limit.get -> int
 Iodine.CSUI.FilteredCollection<TKey>.Limit.set -> void
 Iodine.CSUI.Form.ErrorFocus.get -> Iodine.CSUI.FormErrorFocus
@@ -102,6 +107,8 @@ Iodine.CSUI.Node.ToWindow(Iodine.CSUI.Point local) -> Iodine.CSUI.Point
 Iodine.CSUI.Popup.HoldOpen() -> void
 Iodine.CSUI.Popup.SpansWindow.get -> bool
 Iodine.CSUI.Popup.SurfaceFor(Iodine.CSUI.PopupTrigger! t) -> Iodine.CSUI.Node
+Iodine.CSUI.Popup.TrackCursor.get -> Iodine.CSUI.CursorAxis
+Iodine.CSUI.Popup.TrackCursor.set -> void
 Iodine.CSUI.PositionerOptions.BoundaryIn(Iodine.CSUI.Size window) -> Iodine.CSUI.Bounds
 Iodine.CSUI.PositionerOptions.CollisionBoundary.get -> Iodine.CSUI.Node
 Iodine.CSUI.PositionerOptions.CollisionBoundary.init -> void

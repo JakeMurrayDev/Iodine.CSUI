@@ -140,6 +140,19 @@ public sealed partial class Popup
         }
 
         _lastMove = e.Position;
+        if (TrackCursor != CursorAxis.None && e.Phase == PointerPhase.Move && MouseLike(e.Pointer))
+        {
+            FollowCursor(e.Position);
+        }
+    }
+
+    void FollowCursor(Point at)
+    {
+        bool shown = OpenNow || _presence.Status == TransitionStatus.Ending;
+        if (!shown || _openMethod is { } m && MouseLike(m) && !_overPopup)
+        {
+            _cursor.Value = at;
+        }
     }
 
     void TriggerEnter(PopupTrigger t, in WindowPointerEvent e)
@@ -225,7 +238,7 @@ public sealed partial class Popup
             return false;
         }
 
-        if (Hoverable && CorridorTo.IsAlive && e.Phase == PointerPhase.Move)
+        if (ReachesPopup && CorridorTo.IsAlive && e.Phase == PointerPhase.Move)
         {
             _polygon = true;
             _landed = false;
@@ -241,7 +254,7 @@ public sealed partial class Popup
 
     void PopupLeave()
     {
-        if (!Hoverable || !OpenNow || !HoverOpened || !LeaveCloses)
+        if (!ReachesPopup || !OpenNow || !HoverOpened || !LeaveCloses)
         {
             return;
         }

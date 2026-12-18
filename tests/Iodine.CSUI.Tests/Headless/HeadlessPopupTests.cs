@@ -207,6 +207,48 @@ public class HeadlessPopupTests
     }
 
     [Fact]
+    public void A_tooltip_tracking_the_cursor_shows_where_the_pointer_rests_and_follows_it() => TestWindow.Run(() =>
+    {
+        var tip = new Tooltip { TrackCursorAxis = CursorAxis.X };
+        using var w = TooltipWindow(tip, out var a);
+        w.Hover(new Point(310, 210)).Hover(new Point(325, 212));
+        w.Advance(Ms(700));
+        tip.Open.Should().BeTrue();
+        tip.AnchorBounds.Should().Be(new Bounds(325, 200, 0, 30));
+        a.Positioner.WindowBounds().Box.X.Should().Be(265);
+        ((a.Positioner.States & NodeStates.Instant) != 0).Should().BeTrue();
+
+        w.Hover(new Point(370, 220));
+        tip.AnchorBounds.Should().Be(new Bounds(370, 200, 0, 30));
+        a.Positioner.WindowBounds().Box.X.Should().Be(310);
+
+        tip.Hide();
+        w.Advance(Ms(50)).Hover(a.Far).Advance(Ms(50));
+        w.Click(a.Field).Tab();
+        tip.Open.Should().BeTrue();
+        tip.AnchorBounds.Should().Be(new Bounds(300, 200, 80, 30));
+    });
+
+    [Fact]
+    public void A_tooltip_tracking_the_cursor_on_both_axes_sits_at_the_pointer_out_of_its_reach() => TestWindow.Run(() =>
+    {
+        var tip = new Tooltip { TrackCursorAxis = CursorAxis.Both };
+        var down = new Tooltip { TrackCursorAxis = CursorAxis.Y };
+        using var w = TooltipWindow(tip, out var a);
+        w.Hover(new Point(330, 215)).Advance(Ms(700));
+        tip.Open.Should().BeTrue();
+        tip.AnchorBounds.Should().Be(new Bounds(330, 215, 0, 0));
+        var box = a.Positioner.WindowBounds().Box;
+        w.Hover(new Point(box.X + box.Width / 2, box.Y + box.Height / 2));
+        tip.Open.Should().BeFalse();
+
+        using var v = TooltipWindow(down, out var b);
+        v.Hover(new Point(330, 205)).Hover(new Point(331, 222)).Advance(Ms(700));
+        down.Open.Should().BeTrue();
+        down.AnchorBounds.Should().Be(new Bounds(300, 222, 80, 0));
+    });
+
+    [Fact]
     public void A_tooltip_shows_once_the_pointer_rests_on_its_trigger_above_it() => TestWindow.Run(() =>
     {
         var tip = new Tooltip();

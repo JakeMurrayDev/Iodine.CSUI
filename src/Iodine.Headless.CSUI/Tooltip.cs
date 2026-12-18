@@ -61,6 +61,15 @@ public sealed class Tooltip
     /// <remarks>Off, leaving the trigger closes the tooltip, and the popup lets the pointer through.</remarks>
     public bool HoverablePopup { get => _store.Hoverable; init => _store.Hoverable = value; }
 
+    /// <summary>Gets or initializes along which axes the tooltip follows the pointer over its trigger.</summary>
+    /// <value>The axes; <see cref="CursorAxis.None"/>, the default, to sit against the whole trigger.</value>
+    /// <remarks>
+    /// It shows where the pointer rested and follows it while open, until the pointer is on the popup; opened from the
+    /// keyboard it sits against the whole trigger. Following <see cref="CursorAxis.Both"/>, the pointer can't reach the
+    /// popup. See <see cref="Popup.TrackCursor"/>.
+    /// </remarks>
+    public CursorAxis TrackCursorAxis { get => _store.TrackCursor; init => _store.TrackCursor = value; }
+
     /// <summary>Gets or initializes the handler asked before the tooltip opens or closes, with why.</summary>
     /// <value>The handler, or <see langword="null"/> for none.</value>
     /// <remarks>Canceling the details keeps the tooltip as it is.</remarks>
