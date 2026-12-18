@@ -201,7 +201,8 @@
 
 <ul>
 <li><b>Opening.</b> The pointer resting on the trigger for the platform's tooltip delay (1,000 ms on macOS, 500 ms on Windows and Linux) opens it; moving restarts the wait, and a jitter under 2 pixels doesn't. Focus from the keyboard opens it at once; a press doesn't, and a press stops it opening until the pointer leaves. Touch never opens it.</li>
-<li><b>Closing.</b> The pointer leaving closes it, unless it is crossing to the popup: a corridor from where it left toward the popup keeps it open while the pointer keeps moving, and a pause on the way closes it. <code>HoverablePopup = false</code> closes it on leave. <kbd>Escape</kbd>, a press outside or on the trigger, and focus leaving close it too.</li>
+<li><b>Closing.</b> The pointer leaving closes it, unless it is crossing to the popup: a corridor from where it left toward the popup keeps it open while the pointer keeps moving, and a pause on the way closes it. <code>HoverablePopup = false</code> closes it on leave. <kbd>Escape</kbd>, a press outside or on the trigger, <kbd>Enter</kbd> or <kbd>Space</kbd> on the trigger, and focus leaving close it too.</li>
+<li><b>Following the pointer.</b> <code>TrackCursorAxis</code> places it at the pointer across the trigger (<code>CursorAxis.X</code>), down it (<code>Y</code>) or at the point itself (<code>Both</code>, where the pointer can't reach it), and it follows the pointer while it shows. Opened from the keyboard, it sits against the trigger.</li>
 <li><b>Groups.</b> Tooltips sharing a <code>TooltipGroup</code> show one at a time: once one has shown, the next opens with no wait, until 400 ms after the last one closed. The group's <code>Delay</code> and <code>CloseDelay</code> apply to all of its triggers.</li>
 <li><b>Screen readers.</b> A tooltip adds nothing and never takes focus. Name the trigger with what the tooltip says, and use a popover for anything to act on.</li>
 </ul>
@@ -212,7 +213,9 @@
 
 <p>A popover is a dialog beside the button that opens it. Pressing the trigger opens it and pressing again closes it; a press on another trigger of the same popover moves it there. Opened by a press, it takes focus (its first <kbd>Tab</kbd> stop, else the popup itself) and gives it back to the trigger as it closes. It closes on <kbd>Escape</kbd>, a click outside (a press that began inside and ends outside doesn’t count), focus moving out of it, or a <code>Close</code> part. Its <code>Title</code> names it and its <code>Description</code> describes it to assistive technology; its trigger is a button, expanded while the popover is open on it.</p>
 
-<p>With <code>openOnHover</code> a trigger opens it after the pointer rests for 300 ms. A press within half a second of a hover opening keeps it open, as pressed, rather than closing it. A <code>Backdrop</code> covers the window beneath it; while hover opened it, the backdrop lets the pointer through. Popovers nest: <kbd>Escape</kbd> closes the innermost, and a press inside the inner one is inside the outer.</p>
+<p>With <code>openOnHover</code> a trigger opens it after the pointer rests for 300 ms. A press within half a second of a hover opening keeps it open, as pressed, rather than closing it. A <code>Backdrop</code> covers the window beneath it; while hover opened it, the backdrop lets the pointer through. Popovers nest: <kbd>Escape</kbd> closes the innermost, and a press inside the inner one is inside the outer. <code>InitialFocus</code> and <code>FinalFocus</code> choose where focus goes as it opens and closes, as a dialog's do.</p>
+
+<p>A popover, tooltip or preview card shared by several triggers can show different content for each. A <code>Viewport(node, trigger =&gt; content)</code> in the popup builds the content for the trigger it is open on. Moving to another trigger while it shows, the last content stays a moment, laid over the new one, inert and <code>Ending</code>, while the new one starts, and the popup's size moves from the one to the other: give the popup a transition on its width and height. <code>ActivationDirection</code> says which way the new trigger lies, for content that slides in from that side.</p>
 
 <snippet name="modal-popover"/>
 
@@ -222,7 +225,7 @@
 
 <snippet name="preview-card"/>
 
-<p>A preview card shows what a link leads to, after the pointer rests on the link for 600 ms or the link takes focus from the keyboard. It closes 300 ms after the pointer leaves the link and the card, on <kbd>Escape</kbd>, or on a press outside. Presses on the link are the link's own. It never takes focus, so anything in it must also be reachable where the link goes.</p>
+<p>A preview card shows what a link leads to, after the pointer rests on the link for 600 ms or the link takes focus from the keyboard. It closes 300 ms after the pointer leaves the link and the card, on <kbd>Escape</kbd>, or on a press outside. Presses on the link are the link's own. It never takes focus, so anything in it must also be reachable where the link goes. On a link broken over two lines or more, the card sits beside the line the pointer rested on.</p>
 
 <h2>Placing a popup</h2>
 
@@ -242,7 +245,7 @@
 
 <p>A dialog is a window over the window. Its parts are a <code>Trigger</code>; a <code>Portal</code>; a <code>Backdrop</code> and a <code>Viewport</code>, each over the whole window, the viewport there to centre or scroll the popup; the <code>Popup</code>; its <code>Title</code> and <code>Description</code>; and <code>Close</code> buttons. It is modal by default. Opening moves focus to its first <kbd>Tab</kbd> stop (<code>InitialFocus</code> chooses another) and keeps it there; the rest of the window is hidden from assistive technology and takes no pointer input. Closing gives focus back to the trigger, or to whatever held focus if code opened it (<code>FinalFocus</code> chooses another). It closes on <kbd>Escape</kbd>, a click on its backdrop or viewport, its trigger, or a <code>Close</code> part; <code>DisablePointerDismissal</code> keeps it open through clicks outside.</p>
 
-<p><code>Modal = PopupModal.TrapFocus</code> keeps focus in it and leaves the pointer free, closing it when the pointer is pressed outside; <code>PopupModal.None</code> makes a plain window, which also closes when focus leaves it. A dialog opened from inside another's popup is nested: it is drawn above that one, <kbd>Escape</kbd> and a press outside close only the one on top, and the one under it counts how many are open above it (<code>NestedOpen</code>, also held as the <code>Nested</code> and <code>NestedOpen</code> states). A nested dialog's backdrop isn't drawn unless <code>forceRender</code> says so, as one shade over the window is enough.</p>
+<p><code>Modal = PopupModal.TrapFocus</code> keeps focus in it and leaves the pointer free, closing it when the pointer is pressed outside; <code>PopupModal.None</code> makes a plain window, which also closes when focus leaves it. A dialog opened from inside another's popup is nested: it is drawn above that one, <kbd>Escape</kbd> and a press outside close only the one on top, and the one under it counts how many are open above it (<code>NestedOpen</code>, also held as the <code>Nested</code> and <code>NestedOpen</code> states). A nested dialog's backdrop isn't drawn unless <code>forceRender</code> says so, as one shade over the window is enough. Closing a dialog closes the dialogs opened from it.</p>
 
 <h2>Alert dialogs</h2>
 
@@ -261,7 +264,7 @@
 <li><b>Mouse and finger.</b> A mouse or pen swipes it from what takes no presses of its own: not a button, a field or text that selects, nor its <code>Content</code> part, where a drag selects text. A finger swipes from anywhere once it has moved 4 px mostly along the axis, and the press then clicks nothing. Content that scrolls that way scrolls first, unless it is already at its end.</li>
 <li><b>Signals.</b> <code>Progress</code> (0 off its edge to 1 open, for a backdrop that fades as it is swiped), <code>SwipeMovement</code>, <code>SnapOffset</code>, <code>Height</code> and <code>Swiping</code>.</li>
 <li><b>Pulling it open.</b> A <code>SwipeArea</code> part, a strip you place at the edge, opens the drawer under the pointer as it is dragged away from the edge, and keeps it open if let go past half the drawer's size or flicked. It may be a bar with a button in it: make the button the drawer's <code>Trigger</code>, so the drawer opens without a swipe too.</li>
-<li><b>Nesting.</b> A drawer opened from a drawer tells it its height (<code>FrontmostHeight</code>) and when it is being swiped (<code>NestedSwiping</code>), so the one behind can step back. Only the drawer on top swipes.</li>
+<li><b>Nesting.</b> A drawer opened from a drawer tells it, and every drawer further back, the frontmost drawer's height (<code>FrontmostHeight</code>) and when it is being swiped (<code>NestedSwiping</code>), so the one behind can step back. Only the drawer on top swipes.</li>
 </ul>
 
 <snippet name="drawer-snap"/>
@@ -389,7 +392,7 @@
 
 <p>A toast closes after <code>Timeout</code>, five seconds by default, unless it is loading or its own timeout is zero. The time waits while the pointer is over the stack, while focus from the keyboard is in it, and while the window isn't the active one, then goes on with what was left. The stack is <code>Expanded</code> while the pointer or focus is on it, and its parts hold <code>Open</code>. Each toast's <code>Index</code>, <code>OffsetY</code> and <code>Height</code> are signals, for styles that fan the stack out or fold it. A toast holds <code>Starting</code> for its first frame and <code>Ending</code> as it leaves, so a transition moves it in and out. The Playground’s <code>Toaster.cs</code> stacks them behind the newest, as Base UI’s and Sonner’s are. Past <code>Limit</code>, three by default, older toasts stay but are inert.</p>
 
-<p><kbd>F6</kbd> takes focus to the stack from anywhere in the window. <kbd>Tab</kbd> then walks the toasts, and <kbd>Tab</kbd> out of the stack gives focus back to where it was. <kbd>Escape</kbd> closes the focused toast, and focus moves to the next. A drag of 40 px down or right closes a toast; a shorter one, or one that turns back, springs back. <code>SwipeMovement</code> is the drag, for the transform. Each toast is read out as it shows; a high-priority one interrupts.</p>
+<p><kbd>F6</kbd> takes focus to the stack from anywhere in the window, and <kbd>Tab</kbd> reaches it after the rest of the page. <kbd>Tab</kbd> then walks the toasts, and <kbd>Tab</kbd> out of the stack gives focus back to where it was. <kbd>Escape</kbd> closes the focused toast, and focus moves to the next. A drag of 40 px down or right closes a toast; a shorter one, or one that turns back, springs back. <code>SwipeMovement</code> is the drag, for the transform. Each toast is read out as it shows; a high-priority one interrupts, and is said again as focus leaves the stack. The stack is drawn above popups and dialogs, and stays within reach while a modal dialog holds the window.</p>
 
 <snippet name="toast-promise"/>
 
