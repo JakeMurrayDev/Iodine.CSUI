@@ -494,6 +494,39 @@ public class HeadlessNavigationMenuTests
     });
 
     [Fact]
+    public void A_panel_whose_content_changes_size_moves_the_popup_to_it_unless_the_window_just_changed_size() => TestWindow.Run(() =>
+    {
+        var nav = new NavigationMenu();
+        var tall = Signal(false);
+        Node trigger = default, popup = default;
+        var item = nav.Item(() => Div().W(300).H(() => tall.Value ? 200 : 120));
+        using var w = new TestWindow(() => Div().SizeFull().P(40).Child(nav.Root(Div().FlexCol().Children(
+            nav.List(Div().FlexRow().Child(item.Root(Div().Child(trigger = item.Trigger(Div().W(100).H(30).Label("Products")))))),
+            nav.Portal(() => nav.Positioner(Div()).Child(
+                popup = nav.Popup(Div().Transition(StyleProps.Width | StyleProps.Height, 100, Easing.Linear)
+                    .Child(nav.Viewport(Div())))))))));
+        w.Click(trigger).Advance(Ms(200));
+        popup.Layout.Height.Should().Be(120);
+        tall.Value = true;
+        w.Draw();
+        popup.Layout.Height.Should().Be(120);
+        w.Advance(Ms(50));
+        popup.Layout.Height.Should().BeInRange(121, 199);
+        w.Advance(Ms(120));
+        popup.Layout.Height.Should().Be(200);
+        popup.Style.Height.Kind.Should().Be(LengthKind.Auto);
+
+        w.Resize(new Size(900, 700));
+        tall.Value = false;
+        w.Draw();
+        popup.Layout.Height.Should().Be(120);
+        w.Advance(Ms(150));
+        tall.Value = true;
+        w.Draw();
+        popup.Layout.Height.Should().Be(120);
+    });
+
+    [Fact]
     public void A_panel_leaving_lies_over_the_next_one_and_the_popup_keeps_its_size_as_it_closes() => TestWindow.Run(() =>
     {
         var nav = new NavigationMenu();

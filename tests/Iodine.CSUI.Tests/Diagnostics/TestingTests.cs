@@ -325,6 +325,36 @@ public class TestingTests
             return w.Get(Role.Button).ToString();
         }).Should().Be("button \"Go\" focusable");
 
+    /// <summary>
+    /// The runner gives each of its tests a pool thread, one for each core, and the test blocks it until it ends. Work a
+    /// test waits on needs another, which must be there already: the pool adds one only after nothing has left its queue
+    /// for a while, and a runner moving from test to test keeps taking from it. An image read waited five seconds once.
+    /// </summary>
+    [Fact]
+    public void Work_a_test_waits_on_finds_a_pool_thread_free_whatever_the_runner_holds()
+    {
+        ThreadPool.GetMinThreads(out int workers, out _);
+        workers.Should().BeGreaterThanOrEqualTo(2 * Environment.ProcessorCount, "the runner can hold one pool thread for each core");
+    }
+
+    /// <summary>
+    /// A window borrows a text system some earlier window drew with. It starts with empty atlases, or when they fill would
+    /// depend on which tests ran before: Tide Board's atlas filled while time passed once, after one began nearly full.
+    /// </summary>
+    [Fact]
+    public void A_window_starts_with_empty_atlases_whatever_windows_before_it_drew() => TestWindow.Run(() =>
+    {
+        using (var first = new TestWindow(() => Text("Letters for the atlas")))
+        {
+            first.Host.Text.ColorAtlas.Add(0, 0, 1, 1, new byte[4]);
+            first.Host.Text.Atlas.TileCount.Should().BePositive();
+        }
+
+        using var second = new TestWindow(() => Div().W(40).H(20));
+        second.Host.Text.Atlas.TileCount.Should().Be(0);
+        second.Host.Text.ColorAtlas.TileCount.Should().Be(0);
+    });
+
     [Fact]
     public void The_services_page_reads_as_lists_of_cards_with_headings_and_buttons() => TestWindow.Run(() =>
     {

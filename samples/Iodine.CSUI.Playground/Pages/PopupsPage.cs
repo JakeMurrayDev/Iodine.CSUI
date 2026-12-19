@@ -11,7 +11,7 @@ static class PopupsPage
         "Tooltip, Popover, Preview Card, Dialog, Alert Dialog and Drawer. A popup lives in the tree just after its " +
         "trigger, drawn above everything as an overlay, placed beside its trigger in the same frame the trigger moves. " +
         "Escape closes the innermost one.",
-        Tooltips(), Popovers(app), Previews(), Dialogs_(app), Alerts(app), Drawers());
+        Tooltips(), Popovers(app), SharedPopover(), Previews(), Dialogs_(app), Alerts(app), Drawers());
 
     static Node Fade(Node node, Func<TransitionStatus> status) =>
         node.Opacity(() => status() is TransitionStatus.None ? 1 : 0)
@@ -22,16 +22,18 @@ static class PopupsPage
     {
         var side = Signal(Side.Top);
         var arrow = Signal(true);
+        var follow = Signal(CursorAxis.None);
         return Kit.Section("Tooltip",
             "Rest the pointer on a button for 600 ms, or Tab to it. After one shows, the next in its group opens at " +
-            "once. The pointer can cross to the tooltip without closing it. Touch never opens one.",
+            "once. The pointer can cross to the tooltip without closing it. Touch never opens one. Following the " +
+            "pointer, it shows where the pointer rests and moves with it.",
             Kit.Split(
-                Kit.Rebuild(() => (side.Value, arrow.Value), k =>
+                Kit.Rebuild(() => (side.Value, arrow.Value, follow.Value), k =>
                 {
                     var group = new TooltipGroup();
                     Node Tip(string glyph, string label, string keys)
                     {
-                        var tip = new Tooltip { Group = group };
+                        var tip = new Tooltip { Group = group, TrackCursorAxis = k.Item3 };
                         return Div().Children(
                             tip.Trigger(Kit.ButtonBox(Div()).W(40).Px(0).Label(label).Child(Text(glyph))),
                             tip.Portal(() => tip.Positioner(Div(), new() { Side = k.Item1, SideOffset = 8 }).Child(
@@ -46,7 +48,8 @@ static class PopupsPage
                 }),
                 Kit.Column(
                     Kit.Labelled("Side", Kit.Segmented(side, (Side.Top, "Top"), (Side.Bottom, "Bottom"), (Side.Left, "Left"), (Side.Right, "Right"))),
-                    Kit.Switch("Arrow", arrow))));
+                    Kit.Switch("Arrow", arrow),
+                    Kit.Labelled("Follow the pointer", Kit.Segmented(follow, (CursorAxis.None, "No"), (CursorAxis.X, "Across"), (CursorAxis.Both, "At it"))))));
     }
 
     static Node Popovers(PlaygroundApp app)
@@ -84,6 +87,40 @@ static class PopupsPage
                 Kit.Column(Kit.Switch("Modal", modal), Kit.Switch("Open on hover", hover))));
     }
 
+    static Node SharedPopover()
+    {
+        var pop = new Popover();
+        var triggers = new Node[3];
+        Node Button(int i, string label) => triggers[i] = pop.Trigger(Kit.ButtonBox(Div()).Child(Text(label)), openOnHover: true);
+        Node Content(Node trigger)
+        {
+            var box = trigger == triggers[0]
+                ? Div().W(240).Children(
+                    Text("Ada Lovelace").SemiBold(), Kit.Note("ada@iodine.example"),
+                    Kit.ButtonBox(Div()).SelfStart().Child(Text("Sign out")))
+                : trigger == triggers[1]
+                    ? Div().W(320).Children(
+                        Text("Recent projects").SemiBold(), Kit.Note("Notes on the Analytical Engine"),
+                        Kit.Note("Bernoulli numbers, step by step"), Kit.Note("A table of the engine's moves"))
+                    : Div().W(200).Children(Text("Help").SemiBold(), Kit.Note("Keyboard shortcuts"), Kit.Note("What's new"));
+            return box.P(14).FlexCol().Gap(6)
+                .Transition(StyleProps.Opacity, 160, Easing.EaseOut)
+                .When(NodeStates.Starting, static s => s.Opacity(0))
+                .When(NodeStates.Ending, static s => s.Opacity(0));
+        }
+
+        return Kit.Section("Popover across triggers",
+            "One popover shared by three buttons, opened by resting the pointer on one. Move to the next while it shows: " +
+            "its content fades in over the last one's, and the popup's size moves to fit it.",
+            Div().Py(20).Flex().Gap(8).JustifyCenter().Children(
+                Button(0, "Account"), Button(1, "Projects"), Button(2, "Help"),
+                pop.Portal(() => pop.Positioner(Div(), new() { SideOffset = 8 }).Child(
+                    Fade(pop.Popup(Div().Rounded(10).Border(1).ShadowLg().OverflowHidden()
+                        .BorderColor(static t => t.Border).Bg(static t => t.SurfaceRaised)
+                        .Transition(StyleProps.Width | StyleProps.Height, 200, Easing.EaseOut)
+                        .Child(pop.Viewport(Div(), Content))), () => pop.Status)))));
+    }
+
     static Node Previews()
     {
         Node Card(string handle, string name, string bio)
@@ -99,13 +136,25 @@ static class PopupsPage
                             Div().FlexCol().Children(Text(name).SemiBold(), Text(handle).TextXs().TextColor(static t => t.TextMuted))),
                         Kit.Note(bio))), () => card.Status))));
         }
+        var notes = new PreviewCard();
         return Kit.Section("Preview Card",
-            "What a link leads to, after the pointer rests on it or it takes focus from the keyboard.",
-            Div().Flex().ItemsCenter().Gap(6).Children(
-                Text("Written by").TextSm(), Card("@ada", "Ada Lovelace", "Wrote the first program, for an engine that wasn't built."),
-                Text("and").TextSm(),
-                Div().Flex().ItemsCenter().Children(   // no gap before the full stop
-                    Card("@grace", "Grace Hopper", "Wrote the first compiler and found the first bug."), Text(".").TextSm())));
+            "What a link leads to, after the pointer rests on it or it takes focus from the keyboard. On a link broken " +
+            "over lines, the card sits beside the line the pointer rested on.",
+            Div().FlexCol().Gap(16).Children(
+                Div().Flex().ItemsCenter().Gap(6).Children(
+                    Text("Written by").TextSm(), Card("@ada", "Ada Lovelace", "Wrote the first program, for an engine that wasn't built."),
+                    Text("and").TextSm(),
+                    Div().Flex().ItemsCenter().Children(   // no gap before the full stop
+                        Card("@grace", "Grace Hopper", "Wrote the first compiler and found the first bug."), Text(".").TextSm())),
+                Text("Ada Lovelace is best known for ",
+                    notes.Trigger(Text("her notes on Menabrea's sketch of the Analytical Engine").Role(Role.Link).Focusable()
+                        .TextColor(static t => t.Accent).Underline()),
+                    ", three times the length of the paper they annotate.").TextSm().W(260),
+                notes.Portal(() => notes.Positioner(Div(), new() { SideOffset = 8 }).Child(
+                    Fade(notes.Popup(Kit.Surface(Div()).W(260).P(14).Gap(6).Children(
+                        Text("Sketch of the Analytical Engine").SemiBold(),
+                        Kit.Note("Translated from the French by Ada Lovelace in 1843, with seven notes of her own, A to G."))),
+                        () => notes.Status)))));
     }
 
     static Node DialogBox(Node popup) =>
@@ -120,7 +169,7 @@ static class PopupsPage
         return Kit.Section("Dialog",
             "A window over the window. Modal: focus stays in it, the rest of the window is hidden from screen readers " +
             "and takes no pointer. It closes on Escape and a click on its backdrop, and gives focus back to its " +
-            "trigger. Open the nested dialog from inside it.",
+            "trigger. Open the nested dialog from inside it. A toast stays within reach above it: Keep a draft makes one.",
             Kit.Split(
                 Kit.Rebuild(() => (mode.Value, dismiss.Value), k =>
                 {
@@ -138,6 +187,8 @@ static class PopupsPage
                                     Kit.Labelled("Name", Kit.Field(TextField(name)).WFull()),
                                     Kit.Labelled("Bio", Kit.Field(TextArea("Mathematician.", rows: 3)).WFull().H(80).Py(6)),
                                     Div().Flex().Gap(8).JustifyEnd().Children(
+                                        Kit.Button("Keep a draft", () => app.Toasts.Add(new ToastOptions { Title = "Draft kept", Description = name.Peek() })),
+                                        Div().Flex1(),
                                         confirm.Trigger(Kit.ButtonBox(Div()).Child(Text("Discard…"))),
                                         confirm.Portal(() => Div().Children(
                                             confirm.Backdrop(Div().Bg(static t => t.Overlay)),

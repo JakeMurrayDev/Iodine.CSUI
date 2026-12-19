@@ -207,6 +207,48 @@ public class HeadlessPopupTests
     }
 
     [Fact]
+    public void A_tooltip_tracking_the_cursor_shows_where_the_pointer_rests_and_follows_it() => TestWindow.Run(() =>
+    {
+        var tip = new Tooltip { TrackCursorAxis = CursorAxis.X };
+        using var w = TooltipWindow(tip, out var a);
+        w.Hover(new Point(310, 210)).Hover(new Point(325, 212));
+        w.Advance(Ms(700));
+        tip.Open.Should().BeTrue();
+        tip.AnchorBounds.Should().Be(new Bounds(325, 200, 0, 30));
+        a.Positioner.WindowBounds().Box.X.Should().Be(265);
+        ((a.Positioner.States & NodeStates.Instant) != 0).Should().BeTrue();
+
+        w.Hover(new Point(370, 220));
+        tip.AnchorBounds.Should().Be(new Bounds(370, 200, 0, 30));
+        a.Positioner.WindowBounds().Box.X.Should().Be(310);
+
+        tip.Hide();
+        w.Advance(Ms(50)).Hover(a.Far).Advance(Ms(50));
+        w.Click(a.Field).Tab();
+        tip.Open.Should().BeTrue();
+        tip.AnchorBounds.Should().Be(new Bounds(300, 200, 80, 30));
+    });
+
+    [Fact]
+    public void A_tooltip_tracking_the_cursor_on_both_axes_sits_at_the_pointer_out_of_its_reach() => TestWindow.Run(() =>
+    {
+        var tip = new Tooltip { TrackCursorAxis = CursorAxis.Both };
+        var down = new Tooltip { TrackCursorAxis = CursorAxis.Y };
+        using var w = TooltipWindow(tip, out var a);
+        w.Hover(new Point(330, 215)).Advance(Ms(700));
+        tip.Open.Should().BeTrue();
+        tip.AnchorBounds.Should().Be(new Bounds(330, 215, 0, 0));
+        var box = a.Positioner.WindowBounds().Box;
+        w.Hover(new Point(box.X + box.Width / 2, box.Y + box.Height / 2));
+        tip.Open.Should().BeFalse();
+
+        using var v = TooltipWindow(down, out var b);
+        v.Hover(new Point(330, 205)).Hover(new Point(331, 222)).Advance(Ms(700));
+        down.Open.Should().BeTrue();
+        down.AnchorBounds.Should().Be(new Bounds(300, 222, 80, 0));
+    });
+
+    [Fact]
     public void A_tooltip_shows_once_the_pointer_rests_on_its_trigger_above_it() => TestWindow.Run(() =>
     {
         var tip = new Tooltip();
@@ -360,6 +402,38 @@ public class HeadlessPopupTests
     });
 
     [Fact]
+    public void Enter_or_Space_on_its_trigger_close_it_and_still_press_the_trigger() => TestWindow.Run(() =>
+    {
+        var tip = new Tooltip();
+        int pressed = 0;
+        using var w = TooltipWindow(tip, out var a);
+        a.Trigger.OnClick(_ => pressed++);
+        w.Click(a.Field).Tab();
+        tip.Open.Should().BeTrue();
+        w.Key(Key.Enter);
+        tip.Open.Should().BeFalse();
+        tip.Reason.Should().Be(ChangeReason.TriggerPress);
+        pressed.Should().Be(1);
+        w.Key(Key.Enter);
+        tip.Open.Should().BeFalse();
+        pressed.Should().Be(2);
+        w.Tab(backward: true).Tab();
+        tip.Open.Should().BeTrue();
+        w.Key(Key.Space);
+        tip.Open.Should().BeFalse();
+        var keep = new Tooltip();
+        Node before = default;
+        using var w2 = new TestWindow(() => Div().SizeFull().P(100).FlexRow().Children(
+            before = Div().W(60).H(30).Focusable().Label("Before"),
+            keep.Trigger(Div().W(80).H(30).Label("Save").Focusable().OnClick(_ => { }), closeOnClick: false),
+            keep.Portal(() => keep.Positioner(Div()).Child(keep.Popup(Div().W(100).H(30))))));
+        w2.Click(before).Tab();
+        keep.Open.Should().BeTrue();
+        w2.Key(Key.Enter);
+        keep.Open.Should().BeTrue();
+    });
+
+    [Fact]
     public void Its_exit_lets_it_reopen_at_once_and_it_leaves_the_tree_once_it_has_closed() => TestWindow.Run(() =>
     {
         var tip = new Tooltip();
@@ -488,6 +562,7 @@ public class HeadlessPopupTests
         var pop = new Popover();
         using var w = PopoverWindow(pop, out var a);
         w.Get(Role.Button, "Share").Has(AccessStates.Collapsed).Should().BeTrue();
+        w.Get(Role.Button, "Share").Popup.Should().Be(AccessPopup.Dialog);
         w.Click(a.Trigger);
         pop.Open.Should().BeTrue();
         pop.PressedOpen.Should().BeTrue();
@@ -495,6 +570,13 @@ public class HeadlessPopupTests
         w.Get(Role.Button, "Send").Has(AccessStates.Collapsed).Should().BeTrue();
         var dialog = w.Get(Role.Dialog, "Share this page");
         dialog.Description.Should().Be("Anyone with the link can view it.");
+        w.Get(Role.Button, "Share").Controls!.Node.Should().Be(dialog.Node);
+        w.Get(Role.Button, "Send").Controls.Should().BeNull();
+        if (AccessKit.Available)
+        {
+            w.Window.AccessKitUpdate(full: true).Should().Contain("controls: [#");
+        }
+
         FocusedName(w).Should().Be("Copy");
         a.Positioner.WindowPosition.Y.Should().Be(a.Trigger.WindowPosition.Y + 30);
         ((a.Trigger.States & NodeStates.Open) != 0).Should().BeTrue();
@@ -519,6 +601,50 @@ public class HeadlessPopupTests
         pop.Open.Should().BeFalse();
         pop.Reason.Should().Be(ChangeReason.TriggerPress);
         FocusedName(w).Should().Be("Share");
+    });
+
+    [Fact]
+    public void Its_focus_options_say_where_focus_goes_as_it_opens_and_closes() => TestWindow.Run(() =>
+    {
+        PopApp a = null!;
+        var opened = new List<PointerKind?>();
+        var closed = new List<PointerKind?>();
+        var pop = new Popover
+        {
+            InitialFocus = how => { opened.Add(how); return a.Popup; },
+            FinalFocus = how => { closed.Add(how); return a.After; },
+        };
+        using var w = PopoverWindow(pop, out a);
+        w.Click(a.Trigger);
+        w.Focused.Should().Be(a.Popup);
+        opened.Should().Equal([PointerKind.Mouse]);
+        w.Key(Key.Escape);
+        pop.Open.Should().BeFalse();
+        w.Focused.Should().Be(a.After);
+        closed.Should().Equal([PointerKind.Keyboard]);
+        var stay = new Popover { InitialFocus = _ => default };
+        using var w2 = PopoverWindow(stay, out var b);
+        w2.Click(b.Trigger);
+        stay.Open.Should().BeTrue();
+        w2.Focused.Should().Be(b.Trigger);
+    });
+
+    [Fact]
+    public void Escape_while_an_input_method_composes_in_it_leaves_it_open() => TestWindow.Run(() =>
+    {
+        var pop = new Popover();
+        Node trigger = default, field = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(100).Children(
+            pop.Trigger(trigger = Div().W(80).H(30).Label("Find")),
+            pop.Portal(() => pop.Positioner(Div()).Child(pop.Popup(Div().W(200).P(10).Child(field = TextField().W(150)))))));
+        w.Click(trigger);
+        w.Focused.Should().Be(field);
+        w.Window.Dispatch(new CompositionEvent("か", 1, 0));
+        w.Key(Key.Escape);
+        pop.Open.Should().BeTrue();
+        w.Window.Dispatch(new CompositionEvent(""));
+        w.Key(Key.Escape);
+        pop.Open.Should().BeFalse();
     });
 
     [Fact]
@@ -668,6 +794,99 @@ public class HeadlessPopupTests
     });
 
     [Fact]
+    public void A_popover_viewport_moves_from_one_triggers_content_to_the_next() => TestWindow.Run(() =>
+    {
+        var pop = new Popover();
+        Node share = default, edit = default, positioner = default, popup = default, viewport = default;
+        var built = new List<string>();
+        var contents = new List<Node>();
+        using var w = new TestWindow(() => Div().SizeFull().P(100).FlexRow().Gap(200).ItemsStart().Children(
+            share = pop.Trigger(Div().W(80).H(30).Label("Share")),
+            edit = pop.Trigger(Div().W(80).H(30).Label("Edit")),
+            pop.Portal(() => positioner = pop.Positioner(Div()).Child(
+                popup = pop.Popup(Div().Transition(StyleProps.Width | StyleProps.Height, 100, Easing.Linear).Child(
+                    viewport = pop.Viewport(Div(), t =>
+                    {
+                        bool isShare = t == share;
+                        built.Add(isShare ? "share" : "edit");
+                        var content = isShare ? Div().W(300).H(120).Label("Share options") : Div().W(200).H(80).Label("Edit options");
+                        contents.Add(content);
+                        return content;
+                    })))))));
+        w.Click(share).Advance(Ms(20));
+        built.Should().Equal(["share"]);
+        pop.ActivationDirection.Should().Be(ActivationDirection.None);
+        popup.Layout.Width.Should().Be(300);
+        viewport.ChildNodes.Count().Should().Be(1);
+
+        w.Click(edit);
+        pop.Open.Should().BeTrue();
+        built.Should().Equal(["share", "edit"]);
+        pop.ActivationDirection.Should().Be(ActivationDirection.Right);
+        viewport.ChildNodes.Count().Should().Be(2);
+        var leaving = viewport.ChildNodes.ElementAt(0);
+        var entering = viewport.ChildNodes.ElementAt(1);
+        leaving.Should().Be(contents[0]);
+        entering.Should().Be(contents[1]);
+        ((leaving.States & NodeStates.Ending) != 0).Should().BeTrue();
+        leaving.Style.Position.Should().Be(Position.Absolute);
+        leaving.Layout.Width.Should().Be(300);
+        ((entering.States & NodeStates.Starting) != 0).Should().BeTrue();
+        w.Query(Role.Unknown, "Share options").Should().BeNull();
+        popup.Layout.Width.Should().Be(300);
+        positioner.Layout.Width.Should().Be(200);
+        w.Advance(Ms(67));
+        popup.Layout.Width.Should().BeInRange(201, 299);
+        w.Advance(Ms(100));
+        popup.Layout.Width.Should().Be(200);
+        popup.Layout.Height.Should().Be(80);
+        popup.Style.Width.Kind.Should().Be(LengthKind.Auto);
+        viewport.ChildNodes.Count().Should().Be(1);
+        ((viewport.ChildNodes.ElementAt(0).States & NodeStates.Starting) != 0).Should().BeFalse();
+        entering.Style.Width.Should().Be(Length.Px(200));
+        entering.Style.Position.Should().NotBe(Position.Absolute);
+
+        w.Click(share);
+        pop.ActivationDirection.Should().Be(ActivationDirection.Left);
+        w.Key(Key.Escape).Advance(Ms(50));
+        pop.Open.Should().BeFalse();
+        w.Click(edit).Advance(Ms(20));
+        pop.ActivationDirection.Should().Be(ActivationDirection.None);
+        viewport.ChildNodes.Count().Should().Be(1);
+    });
+
+    [Fact]
+    public void A_popover_opened_on_hover_moves_its_viewport_to_the_trigger_the_pointer_moves_to() => TestWindow.Run(() =>
+    {
+        var pop = new Popover();
+        Node account = default, help = default, viewport = default, shortcuts = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(100).FlexRow().Gap(8).ItemsStart().Children(
+            account = pop.Trigger(Div().W(80).H(30).Label("Account"), openOnHover: true),
+            help = pop.Trigger(Div().W(80).H(30).Label("Help"), openOnHover: true),
+            pop.Portal(() => pop.Positioner(Div()).Child(
+                pop.Popup(Div().Transition(StyleProps.Width | StyleProps.Height, 100, Easing.Linear).Child(
+                    viewport = pop.Viewport(Div(), t => t == account
+                        ? Div().W(240).H(100).Label("Signed in")
+                        : (shortcuts = Div().W(160).H(60).Label("Shortcuts")))))))));
+        w.Hover(account).Advance(Ms(700));
+        pop.Open.Should().BeTrue();
+        pop.ActiveTrigger.Should().Be(account);
+
+        w.Hover(help);
+        pop.Open.Should().BeTrue();
+        pop.ActiveTrigger.Should().Be(help);
+        pop.ActivationDirection.Should().Be(ActivationDirection.Right);
+        viewport.ChildNodes.Count().Should().Be(2);
+        var entering = viewport.ChildNodes.ElementAt(1);
+        entering.Should().Be(shortcuts);
+        ((entering.States & NodeStates.Starting) != 0).Should().BeTrue();
+        w.Advance(Ms(200));
+        viewport.ChildNodes.Count().Should().Be(1);
+        pop.Open.Should().BeTrue();
+        ((entering.States & NodeStates.Starting) != 0).Should().BeFalse();
+    });
+
+    [Fact]
     public void A_preview_card_opens_after_its_delay_and_closes_after_its_close_delay() => TestWindow.Run(() =>
     {
         var card = new PreviewCard();
@@ -695,6 +914,44 @@ public class HeadlessPopupTests
         card.Open.Should().BeTrue();
         w.Hover(far).Advance(Ms(350));
         card.Open.Should().BeFalse();
+    });
+
+    [Fact]
+    public void A_preview_card_on_a_link_broken_over_lines_sits_against_the_line_the_pointer_rested_on() => TestWindow.Run(() =>
+    {
+        var card = new PreviewCard();
+        Node link = default, far = default, before = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(100).FlexCol().Gap(20).ItemsStart().Children(
+            before = Div().W(40).H(20).Focusable().Label("Before"),
+            Text("Read about ", link = card.Trigger(Text("the framework that draws every frame on the GPU").Underline().Role(Role.Link)
+                .Focusable().OnClick(_ => { })), " and more.").W(220),
+            card.Portal(() => card.Positioner(Div()).Child(card.Popup(Div().W(200).H(80)))),
+            far = Div().Fixed().Left(1000).Top(600).W(40).H(40)));
+        w.Draw();
+        var lines = new Bounds[8];
+        int n = link.Store.LinesOf(link, link.WindowBounds().Box, lines);
+        n.Should().BeGreaterThanOrEqualTo(2);
+        var first = lines[0];
+        var last = lines[n - 1];
+
+        w.Hover(new Point(last.X + 4, last.Y + last.Height / 2)).Advance(Ms(650));
+        card.Open.Should().BeTrue();
+        card.AnchorBounds.Should().Be(last);
+        w.Hover(new Point(first.X + 4, first.Y + first.Height / 2));
+        card.AnchorBounds.Should().Be(last);
+
+        w.Hover(far).Advance(Ms(400));
+        card.Open.Should().BeFalse();
+        w.Hover(new Point(first.X + 4, first.Y + first.Height / 2)).Advance(Ms(650));
+        card.Open.Should().BeTrue();
+        card.AnchorBounds.Should().Be(first);
+
+        w.Hover(far).Advance(Ms(400));
+        card.Hide();
+        w.Advance(Ms(50));
+        w.Click(before).Tab().Advance(Ms(650));
+        card.Open.Should().BeTrue();
+        card.AnchorBounds.Should().Be(new Bounds(last.X, first.Y, last.Width, last.Bottom - first.Y));
     });
 
     [Fact]

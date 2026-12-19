@@ -37,11 +37,12 @@ public class HeadlessMenuFilterTests
     static Menu<string> Commanding(App a, MenuFilter filter, bool format = false) =>
         new(Keys(format ? WithFormat : Commands)) { Filter = filter, OnAction = a.Act };
 
-    static TestWindow Window(Menu<string> menu, App a, Menu<string>? format = null, bool keepMounted = false, string? named = null)
+    static TestWindow Window(Menu<string> menu, App a, Menu<string>? format = null, bool keepMounted = false, string? named = null,
+        bool openOnHover = false)
     {
         Node Command(string name) => a.Items[name] = menu.Item(Item(name), name);
         return new TestWindow(() => Div().SizeFull().P(60).FlexCol().Gap(20).ItemsStart().Children(
-            menu.Trigger(a.Trigger = Div().W(80).H(30).Label("Commands")),
+            menu.Trigger(a.Trigger = Div().W(80).H(30).Label("Commands"), openOnHover: openOnHover),
             menu.Popover(() => a.Popup = (named is null ? Div() : Div().Label(named)).W(220).P(6).FlexCol().Children(
                 Div().FlexRow().Children(
                     a.Input = menu.Input(TextField()).Flex1().H(24).Label("Search commands"),
@@ -77,6 +78,23 @@ public class HeadlessMenuFilterTests
         w.Type("andm");
         filter.Value.Should().Be("pasteandm");
         Shown(w).Should().Equal(["Paste and match style"]);
+    });
+
+    [Fact]
+    public void Typing_on_a_trigger_a_hover_opened_goes_on_into_the_field() => TestWindow.Run(() =>
+    {
+        var filter = new MenuFilter();
+        var a = new App();
+        var menu = Commanding(a, filter);
+        using var w = Window(menu, a, openOnHover: true);
+        a.Trigger.Focus();
+        w.Draw().Hover(a.Trigger).Advance(TimeSpan.FromMilliseconds(150));
+        menu.Open.Should().BeTrue();
+        w.Window.Focused.Should().Be(a.Trigger);
+        w.Type("pas");
+        w.Window.Focused.Should().Be(a.Input);
+        filter.Value.Should().Be("pas");
+        Shown(w).Should().Equal(["Paste", "Paste and match style"]);
     });
 
     [Fact]
@@ -299,6 +317,47 @@ public class HeadlessMenuFilterTests
         w.Advance(Ms(50));
         menu.Open.Should().BeTrue();
         w.Window.Focused.Should().NotBe(a.Input);
+    });
+
+    [Fact]
+    public void A_submenu_with_a_filter_of_its_own_takes_focus_into_its_field_and_gives_it_back_to_the_parents() => TestWindow.Run(() =>
+    {
+        var a = new App();
+        var menu = new Menu<string>(Keys("Format")) { Filter = new MenuFilter(), OnAction = a.Act };
+        var styles = new MenuFilter();
+        var format = new Menu<string>(Keys("Bold", "Italic", "Underline")) { Parent = menu, OnAction = a.Act, Filter = styles };
+        Node inner = default;
+        var styleItems = new Dictionary<string, Node>();
+        using var w = new TestWindow(() => Div().SizeFull().P(60).FlexCol().ItemsStart().Children(
+            menu.Trigger(a.Trigger = Div().W(80).H(30).Label("Commands")),
+            menu.Popover(() => Div().W(220).P(6).FlexCol().Children(
+                a.Input = menu.Input(TextField()).H(24).Label("Search commands"),
+                menu.List(Div().FlexCol().Children(
+                    a.Format = format.Trigger(menu.Item(Item("Format"), "Format")),
+                    format.Popover(() => Div().W(160).P(6).FlexCol().Children(
+                        inner = format.Input(TextField()).H(24).Label("Search styles"),
+                        format.List(Div().FlexCol().Children(
+                            new[] { "Bold", "Italic", "Underline" }.Select(n => styleItems[n] = format.Item(Item(n), n)).ToArray()))))))))));
+        w.Click(a.Trigger).Key(Key.Down);
+        Highlighted(menu).Should().Be("Format");
+        w.Key(Key.Right).Advance(Ms(50));
+        format.Open.Should().BeTrue();
+        w.Window.Focused.Should().Be(inner);
+        w.Type("it");
+        styles.Value.Should().Be("it");
+        w.Get(Role.SearchBox, "Search styles").Should().NotBeNull();
+        format.TryGetHighlighted(out _).Should().BeFalse();
+        w.Key(Key.Down).Key(Key.Enter);
+        a.Chosen.Should().Equal("Italic");
+        menu.Open.Should().BeFalse();
+
+        w.Click(a.Trigger).Key(Key.Down).Key(Key.Right).Advance(Ms(50));
+        w.Window.Focused.Should().Be(inner);
+        styles.Value.Should().BeEmpty();
+        w.Key(Key.Escape).Advance(Ms(300));
+        format.Open.Should().BeFalse();
+        menu.Open.Should().BeTrue();
+        w.Window.Focused.Should().Be(a.Input);
     });
 
     [Fact]

@@ -10,6 +10,11 @@
          sets a single TargetFramework, which would otherwise win over the list.) -->
     <TargetFramework></TargetFramework>
     <TargetFrameworks>$(LibraryTargetFrameworks)</TargetFrameworks>
+    <!-- xUnit runs tests on pool threads, one for each core, and a test blocks its thread while
+         TestWindow.Run waits for it. Work the test waits on (an image read, a file watcher's
+         event on Linux .NET 11) then needs another pool thread, and with the pool at its default
+         minimum of one per core it waited seconds for the pool to add one. -->
+    <ThreadPoolMinThreads>64</ThreadPoolMinThreads>
   </PropertyGroup>
   <ItemGroup>
     <!-- Run as Native AOT does: without dynamic code. Some BCL paths change with this switch

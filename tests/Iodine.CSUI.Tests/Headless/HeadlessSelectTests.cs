@@ -65,9 +65,10 @@ public class HeadlessSelectTests
             select.Trigger(a.Trigger = Div().W(160).H(30).Px(10).FlexRow().ItemsCenter().Children(
                 a.Value = select.ValueText(Div(), placeholder: "Pick a fruit"))),
             select.Popover(() => a.Popup = Div().W(180).P(4).FlexCol().Children(
-                a.Up = select.ScrollUpArrow(Div().H(12)),
+                a.Up = select.ScrollUpArrow(Div().Absolute().Top(4).Left(4).Right(4).H(12)),
                 a.List = select.List(Div().MaxH(600).FlexCol().Children(list.Select(Option).ToArray())),
-                a.Down = select.ScrollDownArrow(Div().H(12))), within is null ? null : new() { CollisionBoundary = a.Pane }),
+                a.Down = select.ScrollDownArrow(Div().Absolute().Bottom(4).Left(4).Right(4).H(12))),
+                within is null ? null : new() { CollisionBoundary = a.Pane }),
             a.After = Div().W(60).H(30).Focusable().Label("After")));
     }
 
@@ -102,6 +103,10 @@ public class HeadlessSelectTests
         w.Click(a.Label);
         w.Window.Focused.Should().Be(a.Trigger);
         select.Open.Should().BeFalse();
+        box.Controls.Should().BeNull();
+        w.Key(Key.Down);
+        select.Open.Should().BeTrue();
+        w.Get(Role.ComboBox, "Fruit").Controls!.Node.Should().Be(w.Get(Role.ListBox).Node);
     });
 
     [Fact]
@@ -540,6 +545,28 @@ public class HeadlessSelectTests
         a.Up.Style.Hidden.Should().BeTrue();
         a.Down.Style.Hidden.Should().BeTrue();
         FocusedName(w).Should().Be("Option 30");
+    });
+
+    [Fact]
+    public void A_list_a_touch_opened_narrower_than_the_window_leaves_the_page_to_the_finger() => TestWindow.Run(() =>
+    {
+        var select = Make("Cherry");
+        using var w = Window(select, out var a, within: new Bounds(500, 500, 60, 30));
+        int pressed = 0;
+        a.Pane.OnClick(_ => pressed++);
+        w.PointerKind = PointerKind.Touch;
+        w.Click(a.Trigger).Draw();
+        select.Open.Should().BeTrue();
+        w.Click(a.Pane);
+        select.Open.Should().BeFalse();
+        pressed.Should().Be(1);
+
+        w.PointerKind = PointerKind.Mouse;
+        w.Click(a.Trigger).Advance(Ms(500));
+        select.Open.Should().BeTrue();
+        w.Click(a.Pane);
+        select.Open.Should().BeFalse();
+        pressed.Should().Be(1);
     });
 
     [Fact]

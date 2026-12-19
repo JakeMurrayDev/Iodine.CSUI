@@ -128,7 +128,11 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <param name="handler">The handler, given <see langword="true"/> as the pointer comes over the node and
     /// <see langword="false"/> as it leaves.</param>
     /// <returns>The node.</returns>
-    /// <remarks>Handlers add up, the one added last running first.</remarks>
+    /// <remarks>
+    /// Handlers add up, the one added last running first. A pointer that stands still is heard too: a node built, moved
+    /// or scrolled under it hears it come over it once the frame that shows it is drawn, and one moved away hears it
+    /// leave. A drag in progress holds them back until the pointer moves again.
+    /// </remarks>
     public Node OnHover(Action<bool> handler) { Store.SetHover(this, handler); return this; }
 
     /// <summary>
@@ -252,6 +256,10 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <param name="handler">The handler, given what the keys produced, after the keyboard layout and dead keys. It
     /// returns <see langword="true"/> when it handled the text, to stop it going further up.</param>
     /// <returns>The node.</returns>
+    /// <remarks>
+    /// A handler that moves focus into a text field and doesn't handle the text leaves it to that field, which types it,
+    /// as a page does: a menu's trigger hands what is typed on it to the menu's search field so.
+    /// </remarks>
     public Node OnTextInput(Func<TextInputEvent, bool> handler)
     {
         ref var h = ref Store.InputRef(this);

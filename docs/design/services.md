@@ -155,7 +155,7 @@ using var watch = window.Keymap.Watch("keymap.json", errors => ShowProblems(erro
 - **Actions** are named app-wide with `Keymap.Register`, taking nothing, a string, a number, or true or false; the file gives the argument as `["name", argument]`.
 - **Layering.** A file's bindings count as newer than those made before it loads, so they win among equals. `null` takes the keys away where its section applies, so they go on to `OnKeyDown`. Loading again replaces what the last load bound and leaves the code's bindings alone.
 - **Mistakes.** `Load(json)` returns each problem as a `KeymapError` with its line and column: an unknown action, a wrong argument, a bad keystroke or context. Only the binding or section at fault is left out. A file that is not JSON at all changes nothing, so a half-saved edit keeps the keys working.
-- **Watching.** `Watch(path)` loads now and again when the file changes, on the UI thread, once for each burst of writes an editor makes when saving.
+- **Watching.** `Watch(path)` loads now and again when the file changes, on the UI thread, once the file has gone 100 ms without a change, so the burst of writes an editor makes when saving loads once. Trouble the system reports while watching, such as more changes than it could follow, loads the file again and is reported at line 0 with what that load found. On Linux, .NET 11 tells a `FileSystemWatcher` of a change from the thread pool (.NET 10 did it from the watcher's own thread), so a change is heard only once a pool thread is free.
 - **No reflection.** The file is read with `Utf8JsonReader`, with comments and trailing commas allowed, so it works under Native AOT.
 
 **Drag and drop.**

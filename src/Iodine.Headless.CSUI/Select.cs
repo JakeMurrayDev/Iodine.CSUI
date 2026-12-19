@@ -170,7 +170,9 @@ public sealed class Select<TKey>
     /// <summary>Gets or initializes a value indicating whether the open list keeps the pointer from the rest of the window.</summary>
     /// <value><see langword="true"/> if the open list keeps the pointer; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     /// <remarks>The views behind the list then don't scroll, and a press elsewhere only closes it. A list over its trigger
-    /// always keeps the pointer. Focus isn't trapped.</remarks>
+    /// always keeps the pointer. A list opened by touch keeps it only while it is about as wide as the window
+    /// (<see cref="Popup.SpansWindow"/>), so a narrow one leaves the page to scroll under the finger. Focus isn't
+    /// trapped.</remarks>
     public bool Modal { get; init; } = true;
 
     /// <summary>Gets or initializes a value indicating whether the list opens over the trigger, the chosen option's text where the value text is.</summary>
@@ -287,6 +289,7 @@ public sealed class Select<TKey>
         var t = _store.AddTrigger(node);
         t.Disabled = Disabled;
         node.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open).AccessValue(Shown)
+            .Controls(() => _store.Open ? _scroller.Value : default)
             .State(NodeStates.Filled | NodeStates.ReadOnly | NodeStates.Required, TriggerStates);
         if (_label.IsAlive)
         {
@@ -473,13 +476,21 @@ public sealed class Select<TKey>
     /// <summary>Makes a node an arrow at the top of the list, shown while the list can scroll up.</summary>
     /// <param name="node">The arrow.</param>
     /// <returns>The node.</returns>
-    /// <remarks>The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology.</remarks>
+    /// <remarks>
+    /// The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology. Lay it over
+    /// the list (<c>Absolute().Top(0)</c>): in the list's flow, the other arrow showing would move it from under the pointer,
+    /// which stops it.
+    /// </remarks>
     public Node ScrollUpArrow(Node node) => ScrollArrow(node, -1);
 
     /// <summary>Makes a node an arrow at the bottom of the list, shown while the list can scroll down.</summary>
     /// <param name="node">The arrow.</param>
     /// <returns>The node.</returns>
-    /// <remarks>The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology.</remarks>
+    /// <remarks>
+    /// The pointer resting on it scrolls the list an option at a time. It is hidden from assistive technology. Lay it over
+    /// the list (<c>Absolute().Bottom(0)</c>): in the list's flow, the other arrow showing would move it from under the
+    /// pointer, which stops it.
+    /// </remarks>
     public Node ScrollDownArrow(Node node) => ScrollArrow(node, 1);
 
     /// <summary>Opens the list from code; it takes focus as when pressed.</summary>
@@ -654,7 +665,8 @@ public sealed class Select<TKey>
         return default;
     }
 
-    ModalMode Layer() => Modal || Aligns.Value.On ? ModalMode.BlockPointer : ModalMode.None;
+    ModalMode Layer() => (Modal || Aligns.Value.On) && (_store.OpenMethod != PointerKind.Touch || _store.SpansWindow)
+        ? ModalMode.BlockPointer : ModalMode.None;
 
     void Settled(bool opened)
     {

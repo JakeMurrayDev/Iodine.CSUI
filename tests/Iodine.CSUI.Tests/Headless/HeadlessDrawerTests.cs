@@ -330,6 +330,37 @@ public class HeadlessDrawerTests
     });
 
     [Fact]
+    public void Every_drawer_further_back_is_told_the_frontmost_ones_height() => TestWindow.Run(() =>
+    {
+        var back = new Drawer();
+        var middle = new Drawer();
+        var front = new Drawer();
+        Node openMiddle = default, openFront = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(20).Children(
+            back.Trigger(Div().W(80).H(30).Label("Open")),
+            back.Portal(() => back.Popup(Div().Fixed().Left(0).Top(400).W(1280).H(400).Children(
+                back.Title(Text("Back")),
+                middle.Trigger(openMiddle = Div().W(80).H(30).Label("Middle")),
+                middle.Portal(() => middle.Popup(Div().Fixed().Left(0).Top(500).W(1280).H(300).Children(
+                    middle.Title(Text("Middle")),
+                    front.Trigger(openFront = Div().W(80).H(30).Label("Front")),
+                    front.Portal(() => front.Popup(Div().Fixed().Left(0).Top(650).W(1280).H(150).Child(
+                        front.Title(Text("Front")))))))))))));
+        w.Click(w.Get(Role.Button, "Open")).Advance(Ms(50));
+        w.Click(openMiddle).Advance(Ms(50));
+        back.FrontmostHeight.Should().Be(300);
+        w.Click(openFront).Advance(Ms(50));
+        middle.FrontmostHeight.Should().Be(150);
+        back.FrontmostHeight.Should().Be(150);
+        front.FrontmostHeight.Should().Be(0);
+
+        front.Hide();
+        w.Advance(Ms(50));
+        middle.FrontmostHeight.Should().Be(0);
+        back.FrontmostHeight.Should().Be(300);
+    });
+
+    [Fact]
     public void A_drawer_opened_from_a_drawer_tells_it_its_height_and_its_swipe() => TestWindow.Run(() =>
     {
         var inner = new Drawer();

@@ -39,6 +39,9 @@ internal sealed class AccessInfo
         set { if (value is not null || _more is not null) { (_more ??= new()).PartDescription = value; } }
     }
 
+    /// <summary>How many nodes say they control this one, which keeps it in the accessibility tree for them to point at.</summary>
+    public ushort ControlledBy;
+
     /// <summary>The node's value in words. One that was written makes its string when it is first asked for.</summary>
     public string? Value
     {
@@ -325,6 +328,7 @@ internal sealed partial class UiStore
     internal ReadOnlySpan<Node> DescriptionForOf(int id) => _describedFor is { } d && d.TryGetValue(id, out var of) ? CollectionsMarshal.AsSpan(of) : default;
 
     Dictionary<int, Node>? _activeDescendant;
+    Dictionary<int, Node>? _controls;
 
     internal void Announce(int id, string message, LiveRegion priority)
     {
@@ -357,10 +361,48 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>The node whose content or presence <paramref name="id"/> controls, or default.</summary>
+    internal Node ControlsOf(int id) =>
+        _controls is { } c && c.TryGetValue(id, out var to) && to.IsAlive ? to : default;
+
+    internal void SetControls(Node node, Node controlled)
+    {
+        var was = _controls is { } c && c.TryGetValue(node.Id, out var w) ? w : default;
+        if (was == controlled)
+        {
+            return;
+        }
+
+        AccessRef(node);
+        Untarget(was);
+        if (controlled.IsAlive)
+        {
+            (_controls ??= new())[node.Id] = controlled;
+            AccessRef(controlled).ControlledBy++;
+        }
+        else
+        {
+            _controls?.Remove(node.Id);
+        }
+    }
+
+    void Untarget(Node controlled)
+    {
+        if (controlled.IsAlive && AccessRef(controlled) is { ControlledBy: > 0 } info)
+        {
+            info.ControlledBy--;
+        }
+    }
+
     void FreeAccess(int id)
     {
         _access.Remove(id);
         _activeDescendant?.Remove(id);
+        if (_controls is { } controls && controls.Remove(id, out var target))
+        {
+            Untarget(target);
+        }
+
         if (!AnyLabels)
         {
             return;

@@ -435,6 +435,11 @@ public sealed partial class SignalWindow
                 node.ActiveDescendant(Id(active));
             }
 
+            if (tree.ControlledBy(rec) is { IsAlive: true } controlled && tree.Holds(controlled))
+            {
+                node.Controls(Id(controlled));
+            }
+
             if (n.Range is { } r)
             {
                 node.Range(r.Value, r.Min, r.Max);

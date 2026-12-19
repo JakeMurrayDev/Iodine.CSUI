@@ -36,6 +36,7 @@ public abstract class ComboboxBase<TKey>
     private protected readonly Signal<bool> _typed = Signal(false);
     private protected readonly Signal<string?> _frozen = Signal<string?>(null);
     readonly Signal<int> _itemsVersion = Signal(0);
+    readonly Signal<Node> _listShown = Signal<Node>(default);
     readonly Signal<int> _pending = Signal(PendNone);
     readonly LateStart _start;
     private protected LateStart? _more;
@@ -156,6 +157,19 @@ public abstract class ComboboxBase<TKey>
     /// </value>
     /// <remarks>Use it to match fields of the item the text doesn't show.</remarks>
     public Func<TKey, string, bool>? Filter { get; init; }
+
+    /// <summary>Gets or initializes how many options show at most, the first that match in the options' order.</summary>
+    /// <value>The most options that show, 0 for none; or -1, the default, for no limit.</value>
+    /// <remarks>
+    /// It holds while nothing is typed too, so a long list shows its first options; matching stops once it has as many.
+    /// An option chosen beyond it isn't highlighted as the list opens. It is <see cref="Filtered"/>'s
+    /// <see cref="FilteredCollection{TKey}.Limit"/>.
+    /// </remarks>
+    public int Limit
+    {
+        get => _filtered.Limit;
+        init => _filtered.Limit = value;
+    }
 
     /// <summary>Gets or initializes the culture whose rules the default filter lower cases by.</summary>
     /// <value>The culture, or <see langword="null"/> for the current culture.</value>
@@ -324,7 +338,7 @@ public abstract class ComboboxBase<TKey>
         _input = field;
         _inside = _building;
         _list.Control(field);
-        field.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open)
+        field.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open).Controls(ListShown)
             .State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
         if (_label.IsAlive && !_inside)
         {
@@ -373,6 +387,7 @@ public abstract class ComboboxBase<TKey>
         EnsureStarted();
         _trigger = node;
         _store.AddTrigger(node).Disabled = Disabled;
+        node.Controls(ListShown);
         node.OnMouseDown(TriggerDown).OnClick(TriggerClick).OnKeyDown(TriggerKey);
         Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
         if (_input.IsAlive && !_inside)
@@ -476,10 +491,13 @@ public abstract class ComboboxBase<TKey>
     /// list's node, and the list to <see cref="Layout"/>.</remarks>
     public Node List(Node node) => ListBox(node);
 
+    Node ListShown() => _store.Open ? _listShown.Value : default;
+
     Node ListBox(Node node)
     {
         EnsureStarted();
         _listNode = node;
+        _listShown.Value = node;
         _list.Root(node);
         if (node.Style.OverflowY != Overflow.Scroll)
         {

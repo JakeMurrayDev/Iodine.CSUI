@@ -81,6 +81,22 @@ public sealed partial class Popup
             if (_parent is { } parent)
             {
                 Effect(() => parent.NestedOpened(this, Open ? 1 + _nested.Value : 0));
+                Effect(() =>
+                {
+                    if (parent.Open)
+                    {
+                        return;
+                    }
+
+                    using (UntrackScope())
+                    {
+                        if (OpenNow)
+                        {
+                            var reason = parent.ReasonNow;
+                            Request(false, new ChangeDetails(reason == ChangeReason.None ? ChangeReason.ImperativeAction : reason));
+                        }
+                    }
+                });
             }
             host.Overlay(Layer, snapToWindow: false);
             host.PartHidden(() => !_presence.Mounted);
@@ -152,6 +168,7 @@ public sealed partial class Popup
 
     /// <summary>Gets a value indicating whether the popup was built inside another dialog's popup.</summary>
     /// <value><see langword="true"/> if it is nested; otherwise, <see langword="false"/>.</value>
+    /// <remarks>A nested popup closes with the one it was built in, for the same reason.</remarks>
     public bool Nested => _parent is not null;
 
     /// <summary>Gets how many dialogs are open under the popup, one opened from the next.</summary>
@@ -176,7 +193,7 @@ public sealed partial class Popup
         _positioner = node;
         node.Fixed().Overlay(o.Layer);
         node.PartHidden(() => !_presence.Mounted);
-        node.PointerPassThrough(() => !Open || !Hoverable);
+        node.PointerPassThrough(() => !Open || !ReachesPopup);
         node.OnHover(on => _overPopup = on);
         node.State(NodeStates.Open | NodeStates.Instant, PartStates);
         node.Bind(() => Place(node, in o, rtl), (n, placed) =>
@@ -216,6 +233,16 @@ public sealed partial class Popup
             }
 
             anchor = trigger.WindowBounds();
+            if (AnchorToLine)
+            {
+                anchor = anchor with { Box = LineOf(trigger, anchor.Box, o.Side ?? DefaultSide, rtl) };
+            }
+
+            if (TrackCursor != CursorAxis.None && (Open || _presence.Status == TransitionStatus.Ending)
+                && _openMethod is { } m && MouseLike(m))
+            {
+                anchor = anchor with { Box = AtCursor(anchor.Box, _cursor.Value) };
+            }
         }
         if (!o.TrackAnchor && _anchor.Peek() is { Width: > 0 } kept)
         {
@@ -241,6 +268,80 @@ public sealed partial class Popup
         };
         return (Anchoring.Place(in q), anchor.Box);
     }
+
+    Bounds LineOf(Node trigger, Bounds box, Side side, bool rtl)
+    {
+        _lines ??= new Bounds[8];
+        int n = trigger.Store.LinesOf(trigger, box, _lines);
+        if (n < 2)
+        {
+            return box;
+        }
+
+        var lines = _lines.AsSpan(0, n);
+        var point = _lineFor == trigger && _openMethod is { } m && MouseLike(m) ? _linePoint.Value : new Point(float.NaN, float.NaN);
+        bool pointed = !float.IsNaN(point.X);
+        if (_line >= 0 && _line < n && pointed)
+        {
+            return lines[_line];
+        }
+
+        if (pointed)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                var l = lines[i];
+                if (point.X >= l.X - 2 && point.X <= l.Right + 2 && point.Y >= l.Y - 2 && point.Y <= l.Bottom + 2)
+                {
+                    _line = i;
+                    return lines[i];
+                }
+            }
+
+            if (n == 2 && (lines[0].Right <= lines[1].X || lines[1].Right <= lines[0].X))
+            {
+                return box;
+            }
+        }
+
+        var physical = side switch
+        {
+            Side.InlineStart => rtl ? Side.Right : Side.Left,
+            Side.InlineEnd => rtl ? Side.Left : Side.Right,
+            _ => side,
+        };
+        if (physical is Side.Top or Side.Bottom)
+        {
+            var edge = physical == Side.Top ? lines[0] : lines[^1];
+            return new Bounds(edge.X, lines[0].Y, edge.Width, lines[^1].Bottom - lines[0].Y);
+        }
+
+        float far = physical == Side.Left ? float.MaxValue : float.MinValue;
+        foreach (var l in lines)
+        {
+            far = physical == Side.Left ? MathF.Min(far, l.X) : MathF.Max(far, l.Right);
+        }
+
+        Bounds at = default;
+        bool any = false;
+        foreach (var l in lines)
+        {
+            if (physical == Side.Left ? l.X == far : l.Right == far)
+            {
+                at = any ? at.Union(l) : l;
+                any = true;
+            }
+        }
+
+        return at;
+    }
+
+    Bounds AtCursor(Bounds trigger, Point at) => TrackCursor switch
+    {
+        CursorAxis.X => new Bounds(at.X, trigger.Y, 0, trigger.Height),
+        CursorAxis.Y => new Bounds(trigger.X, at.Y, trigger.Width, 0),
+        _ => new Bounds(at.X, at.Y, 0, 0),
+    };
 
     /// <summary>Makes <paramref name="node"/> the popup's own box, what it shows.</summary>
     /// <param name="node">The surface's node.</param>

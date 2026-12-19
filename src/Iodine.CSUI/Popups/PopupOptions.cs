@@ -132,6 +132,19 @@ public record struct PositionerOptions()
     }
 }
 
+/// <summary>Specifies along which axes a popup follows the pointer over its trigger, rather than sitting against the whole trigger.</summary>
+public enum CursorAxis : byte
+{
+    /// <summary>Specifies a popup placed against its trigger.</summary>
+    None,
+    /// <summary>Specifies a popup placed at the pointer across the trigger, and against the trigger's top and bottom.</summary>
+    X,
+    /// <summary>Specifies a popup placed at the pointer down the trigger, and against the trigger's sides.</summary>
+    Y,
+    /// <summary>Specifies a popup placed at the pointer, which the pointer can't reach.</summary>
+    Both,
+}
+
 /// <summary>Specifies how a dialog or popover holds its window while it is open.</summary>
 public enum PopupModal : byte
 {

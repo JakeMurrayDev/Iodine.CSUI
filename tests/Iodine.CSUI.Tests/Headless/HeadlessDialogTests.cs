@@ -62,6 +62,7 @@ public class HeadlessDialogTests
         var dlg = new Dialog();
         using var w = DialogWindow(dlg, out var a);
         w.Query(Role.Button, "Behind").Should().NotBeNull();
+        w.Get(Role.Button, "Edit").Popup.Should().Be(AccessPopup.Dialog);
         w.Click(a.Trigger);
         dlg.Open.Should().BeTrue();
         FocusedName(w).Should().Be("Name");
@@ -300,6 +301,27 @@ public class HeadlessDialogTests
         dlg.Open.Should().BeTrue();
         w.Click(Away);
         dlg.Open.Should().BeFalse();
+    });
+
+    [Fact]
+    public void A_nested_dialog_closes_with_its_parent() => TestWindow.Run(() =>
+    {
+        var dlg = new Dialog();
+        var reasons = new List<ChangeReason>();
+        var inner = new Dialog { OnChange = (bool open, ref ChangeDetails d) => { if (!open) { reasons.Add(d.Reason); } } };
+        using var w = DialogWindow(dlg, out var a, viewport: false, inner: inner);
+        w.Click(a.Trigger).Click(a.InnerTrigger);
+        inner.Open.Should().BeTrue();
+        dlg.Hide();
+        w.Draw();
+        dlg.Open.Should().BeFalse();
+        inner.Open.Should().BeFalse();
+        reasons.Should().ContainSingle();
+        w.Advance(Ms(50));
+        w.Click(a.Trigger);
+        dlg.Open.Should().BeTrue();
+        inner.Open.Should().BeFalse();
+        dlg.NestedOpen.Should().Be(0);
     });
 
     [Fact]

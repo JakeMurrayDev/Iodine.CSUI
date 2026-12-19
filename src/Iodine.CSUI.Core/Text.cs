@@ -234,10 +234,23 @@ public sealed unsafe class TextSystem : IDisposable
             return tile;
         }
 
+        ResetColorAtlas();
+        return ColorAtlas.Add(left, top, w, h, px);
+    }
+
+    void ResetColorAtlas()
+    {
         ColorAtlas.Reset();
         _colorTiles.Clear();
         _textColorTiles.Clear();
-        return ColorAtlas.Add(left, top, w, h, px);
+    }
+
+    /// <summary>Empty both atlases and forget every tile in them, as in a text system just made.</summary>
+    /// <remarks>Fonts, faces and shaped lines are kept.</remarks>
+    internal void EmptyAtlases()
+    {
+        ResetAtlas();
+        ResetColorAtlas();
     }
 
     /// <summary>Creates a text system with the default atlas size and the platform's subpixel order.</summary>

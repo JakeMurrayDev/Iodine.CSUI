@@ -229,6 +229,8 @@ public sealed class Drawer
 
     /// <summary>Gets the size of the frontmost drawer open above this one, along its axis, read as a signal.</summary>
     /// <value>The size in pixels, or 0 if none is open above it.</value>
+    /// <remarks>The frontmost is the last of the drawers opened one from the next, however many there are, so every
+    /// drawer further back is told the same size.</remarks>
     public float FrontmostHeight => _front.Value;
 
     /// <summary>Gets a value indicating whether a drawer open above this one is being swiped by 10 px or more, read as a signal.</summary>
@@ -299,7 +301,7 @@ public sealed class Drawer
         });
         if (_parent is { } parent)
         {
-            node.Bind(() => Open ? Size() : 0f, (_, size) => parent.FrontOpened(this, size));
+            node.Bind(() => Open ? (_front.Value is var front and > 0 ? front : Size()) : 0f, (_, size) => parent.FrontOpened(this, size));
         }
 
         return part;
