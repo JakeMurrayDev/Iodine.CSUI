@@ -204,7 +204,9 @@ public readonly record struct Target(Point Point)
 /// <para>A window belongs to its thread, and a thread's store, graph and dispatcher outlive one test: run each test in
 /// <see cref="Run(Action)"/>, which gives it a thread of its own on manual time.</para>
 /// <para>A text system shapes on one thread at a time, and tests run on many: each window borrows one that no other
-/// window holds, and gives it back when disposed, so fonts load once per thread that needs them, not per test.</para>
+/// window holds, and gives it back when disposed, so fonts load once per thread that needs them, not per test. A borrowed
+/// one comes with its atlases emptied, so what a window draws into them, and when they fill, doesn't depend on which tests
+/// drew before it.</para>
 /// </remarks>
 public sealed class TestWindow : IDisposable
 {
@@ -262,7 +264,8 @@ public sealed class TestWindow : IDisposable
     /// <param name="app">The function that builds the app's root node.</param>
     /// <param name="size">The window's size in logical pixels, or <see langword="null"/> for 1280 × 800.</param>
     /// <param name="scale">The number of device pixels to a logical pixel.</param>
-    /// <param name="text">The text system to shape with, or <see langword="null"/> to borrow one no other window holds.</param>
+    /// <param name="text">The text system to shape with, or <see langword="null"/> to borrow one no other window holds, with
+    /// its atlases emptied.</param>
     /// <remarks>The app is mounted and its first frame drawn.</remarks>
     public TestWindow(Func<Node> app, Size? size = null, float scale = 2f, TextSystem? text = null)
         : this(h => SignalWindow.Mount(h, app), size, scale, text) { }
@@ -271,7 +274,15 @@ public sealed class TestWindow : IDisposable
     {
         if (text is null)
         {
-            text = _borrowed = SpareText.TryTake(out var spare) ? spare : TextSystem.CreateDefault();
+            if (SpareText.TryTake(out var spare))
+            {
+                spare.EmptyAtlases();
+                text = _borrowed = spare;
+            }
+            else
+            {
+                text = _borrowed = TextSystem.CreateDefault();
+            }
         }
 
         Host = new TestHost(text, size ?? new Size(1280, 800), scale);
@@ -283,7 +294,8 @@ public sealed class TestWindow : IDisposable
     /// <param name="mount">The function that mounts the window on the host.</param>
     /// <param name="size">The window's size in logical pixels, or <see langword="null"/> for 1280 × 800.</param>
     /// <param name="scale">The number of device pixels to a logical pixel.</param>
-    /// <param name="text">The text system to shape with, or <see langword="null"/> to borrow one no other window holds.</param>
+    /// <param name="text">The text system to shape with, or <see langword="null"/> to borrow one no other window holds, with
+    /// its atlases emptied.</param>
     /// <returns>The test window, with its first frame drawn.</returns>
     public static TestWindow Attach(Func<IRenderHost, SignalWindow> mount, Size? size = null, float scale = 2f, TextSystem? text = null) =>
         new(h => mount(h), size, scale, text);
