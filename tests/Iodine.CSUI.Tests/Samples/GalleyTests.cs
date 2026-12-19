@@ -23,12 +23,12 @@ public sealed class GalleyTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
     sealed class Session : IDisposable
     {
-        public Session(string look = "Enamel", Size? size = null, TextDirection direction = TextDirection.LeftToRight, float scale = 1, float words = 1)
+        public Session(string look = "Enamel", Size? size = null, TextDirection direction = TextDirection.LeftToRight, float scale = 1, float words = 1, TextSystem? text = null)
         {
             App = new GalleyApp(new Stores());
             App.Treatment.Value = Look(look);
             App.Words.Value = words;
-            W = new TestWindow(() => direction == TextDirection.RightToLeft ? Provide(ReadingDirection, direction, App.Build) : App.Build(), size ?? Phone, scale) { PointerKind = PointerKind.Touch };
+            W = new TestWindow(() => direction == TextDirection.RightToLeft ? Provide(ReadingDirection, direction, App.Build) : App.Build(), size ?? Phone, scale, text) { PointerKind = PointerKind.Touch };
             W.Window.Announced += (text, _) => Said.Add(text);
             Settle();
         }
@@ -492,6 +492,10 @@ public sealed class GalleyTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         });
     }
 
+    /// <summary>
+    /// Both windows draw from one text system, so the letters sit in the same places in its atlas. Where they sit can move
+    /// a letter on the heeled stove by up to two levels, which is not what this compares.
+    /// </summary>
     [Fact]
     public void A_look_switched_to_is_the_look_started_in_to_the_pixel()
     {
@@ -502,9 +506,10 @@ public sealed class GalleyTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         TestWindow.Run(() =>
         {
-            static Picture Shown(string first, string? then, bool open)
+            using var text = TextSystem.CreateDefault();
+            Picture Shown(string first, string? then, bool open)
             {
-                using var s = new Session(first);
+                using var s = new Session(first, text: text);
                 s.App.Heel.Value = 6;
                 Arrange(s, open);
                 if (then is not null)
