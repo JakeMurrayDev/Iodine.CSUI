@@ -61,8 +61,8 @@ Div().FlexRow().Gap(8).Children(
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
-| build and remove 20 headless buttons, plainly styled (two frames) | 5.17–5.27 | 6.42–7.42 | 1,273 B |
-| build and remove 20 Mac push buttons (two frames) | 8.18–8.40 | 9.31–9.57 | 7,241 / 7,400 B |
+| build and remove 20 headless buttons, plainly styled (two frames) | 5.17–5.27 | 6.42–7.42 | 1,114 B |
+| build and remove 20 Mac push buttons (two frames) | 8.18–8.40 | 9.31–9.57 | 6,604 / 6,764 B |
 | Space flips a headless check box | 0.13 | 0.16–0.17 | 0 B |
 | Space flips a headless switch | 0.16–0.17 | 0.21 | 0 B |
 | Space flips a Mac check box | 0.32–0.33 | 0.43 | 0 B |
@@ -75,21 +75,21 @@ Div().FlexRow().Gap(8).Children(
 | a frame of a sweeping Mac progress bar, with a spinner turning | 0.17 | 0.21 | 0 B |
 | arrow key moves a headless list box of 1,000, plainly styled | 0.54–0.55 | 0.78 | 0 B |
 | arrow key moves a Mac list of 1,000 | 0.70–0.71 | 0.94–0.95 | 0 B |
-| a Mac popover built on open, closed with Escape and removed (four frames) | 9.23–9.25 | 10.8 | 4,152 / 3,752 B |
-| a Mac alert built on show, answered with Return and removed (four frames) | 15.6–16.6 | 17.8 | 5,856 / 5,424 B |
+| a Mac popover built on open, closed with Escape and removed (four frames) | 9.23–9.25 | 10.8 | 4,016 / 3,616 B |
+| a Mac alert built on show, answered with Return and removed (four frames) | 15.6–16.6 | 17.8 | 5,584 / 5,152 B |
 | a headless select of 5 pressed open and closed with Escape (four frames) | 10.5–10.6 | 13.0–13.3 | 0 B |
 | a Mac pop-up button of 5 pressed open and closed with Escape (four frames) | 11.6–12.1 | 14.0–14.1 | 0 B |
-| a headless menu of 5 built on open, closed with Escape and removed (four frames) | 13.0 | 16.0–16.4 | 4,336 / 4,000 B |
-| a Mac pull-down of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 21.4–21.6 | 26.1–26.9 | 7,944 / 7,464 B |
+| a headless menu of 5 built on open, closed with Escape and removed (four frames) | 13.0 | 16.0–16.4 | 4,320 / 3,968 B |
+| a Mac pull-down of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 21.4–21.6 | 26.1–26.9 | 8,408 / 7,832 B |
 | arrow key moves a headless menu's highlight | 0.63–0.65 | 0.83–0.89 | 0 B |
 | arrow key moves a Mac menu's highlight | 0.95 | 1.18–1.20 | 0 B |
-| a Mac context menu of 4 built on a right press, closed with Escape and removed (four frames) | 17.2–17.8 | 20.6–21.1 | 7,176 / 6,712 B |
+| a Mac context menu of 4 built on a right press, closed with Escape and removed (four frames) | 17.2–17.8 | 20.6–21.1 | 7,544 / 7,000 B |
 | a letter typed into a headless autocomplete of 8, or erased | 4.63–4.64 | 5.63–5.68 | 12 B |
 | a letter typed into a Mac combo box of 8, or erased | 7.08–7.13 | 8.70–9.24 | 12 B |
 
 - **The look costs little per interaction.** A Mac control's key press costs 0.1–0.2 µs more than the bare control's under JIT, and 0.15–0.35 under AOT: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. A slider steps within 0.2 µs of the bare one, as its indicator lays out either way.
-- **Building costs what styling costs.** A Mac push button allocates about 300 B more than a plainly styled headless one: three theme bindings and its state styles. A popover and an alert, built on each open, allocate what their headless parts do and the Mac buttons in them.
+- **Building costs what styling costs.** A Mac push button allocates about 270 B more than a plainly styled headless one: three theme bindings and its state styles. A popover and an alert, built on each open, allocate what their headless parts do and the Mac buttons in them.
 - **Animation stays off the main path.** The switch's knob and the progress bar's sweep (a fade, where the person asks for less motion) move their layers in place, and the spinner turns on a timer every 125 ms rather than every frame.
-- **Menus cost their rows' state styles.** A Mac pull-down of five built on open allocates 7.9 KB against 4.3 KB for a plainly styled headless menu, and takes 8.5 µs longer under JIT: each row has state styles, and a node with state styles keeps a copy of its style (see the decisions), and each shortcut is four nodes. Moving the highlight costs 0.3 µs more: two rows restyled to and from the accent, their text recoloured in place. A pop-up button opens over its trigger in 1.1–1.5 µs more than a plainly styled select, and a combo box takes 2.5 µs more a keystroke than a plain autocomplete, as its list opens and its rows are drawn.
+- **Menus cost their rows' state styles.** A Mac pull-down of five built on open allocates 8.4 KB against 4.3 KB for a plainly styled headless menu, and takes 8.5 µs longer under JIT: each row has state styles, and a node with state styles keeps a copy of its style (see the decisions), and each shortcut is four nodes, under a reading direction provided left to right (128 B with its function) so that its glyphs keep their order in a mirrored menu. Moving the highlight costs 0.3 µs more: two rows restyled to and from the accent, their text recoloured in place. A pop-up button opens over its trigger in 1.1–1.5 µs more than a plainly styled select, and a combo box takes 2.5 µs more a keystroke than a plain autocomplete, as its list opens and its rows are drawn.
 
 A/B runs against earlier commits are in [docs/archive/ab-runs.md](../archive/ab-runs.md).

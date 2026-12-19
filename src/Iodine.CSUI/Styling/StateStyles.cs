@@ -216,6 +216,11 @@ internal struct StateEffects
 /// lays out and paints is the base with each variant whose states are all on applied over it, in the order of
 /// <see cref="NodeStates"/> (so pressed wins over hovered, and disabled over everything), then as declared.
 /// </summary>
+/// <remarks>
+/// One is made for every node built with a state style or a state, so each such node pays for its size, which holds a
+/// whole <see cref="Style"/>. Its variants are entries in the store's one array (<see cref="Variant"/>), so they
+/// allocate nothing of their own.
+/// </remarks>
 internal sealed class StateStyles
 {
     public Style Base;
@@ -229,21 +234,22 @@ internal sealed class StateStyles
 
     /// <summary>The computation that keeps what the variants now on read, or 0 when they read nothing that can change.</summary>
     public int Watch, WatchGen;
-    public readonly List<(NodeStates When, Action<StyleScope> Apply)> Variants = new(2);
 
-    public void Add(NodeStates when, Action<StyleScope> apply)
-    {
-        int at = Variants.Count;
-        while (at > 0 && Rank(Variants[at - 1].When) > Rank(when))
-        {
-            at--;
-        }
+    /// <summary>The node's first variant in the store's array, or 0 for none.</summary>
+    public int FirstVariant;
+}
 
-        Variants.Insert(at, (when, apply));
-        Probed = false;
-    }
+/// <summary>One variant of a node's state styles, in the store's array of them.</summary>
+internal struct Variant
+{
+    /// <summary>The states that must all be on.</summary>
+    public NodeStates When;
 
-    static int Rank(NodeStates s) => s == 0 ? 0 : 32 - BitOperations.LeadingZeroCount((uint)s);
+    /// <summary>What the variant writes, or null in a free entry.</summary>
+    public Action<StyleScope>? Apply;
+
+    /// <summary>The node's next variant, in the order they apply, or the next free entry.</summary>
+    public int Next;
 }
 
 /// <summary>Something a node's state styles read changed: they are worked out again at the next frame, which reads it anew.</summary>
@@ -275,13 +281,92 @@ internal sealed partial class UiStore
     internal bool StatesQueued => _stateQueue.Count > 0;
     internal bool AnyDisabled => _disabled > 0;
 
+    /// <summary>
+    /// Every node's variants, in one array: a node's are a list through it, in the order they apply, so a node built with
+    /// state styles allocates nothing for them once the array has room.
+    /// </summary>
+    Variant[] _variants = new Variant[64];
+    int _variantTop = 1, _freeVariant, _liveVariants;
+
     /// <summary>Make <paramref name="n"/> follow its states, and add a variant.</summary>
     internal void AddVariant(Node n, NodeStates when, Action<StyleScope> apply)
     {
+        ArgumentNullException.ThrowIfNull(apply);
         int id = Check(n);
         var ss = StatesOf(id);
-        ss.Add(when, apply);
+        int entry = _freeVariant;
+        if (entry != 0)
+        {
+            _freeVariant = _variants[entry].Next;
+        }
+        else
+        {
+            if (_variantTop == _variants.Length)
+            {
+                Array.Resize(ref _variants, _variants.Length * 2);
+            }
+
+            entry = _variantTop++;
+        }
+
+        _liveVariants++;
+        int rank = Rank(when);
+        ref int at = ref ss.FirstVariant;
+        while (at != 0 && Rank(_variants[at].When) <= rank)
+        {
+            at = ref _variants[at].Next;
+        }
+
+        _variants[entry] = new Variant { When = when, Apply = apply, Next = at };
+        at = entry;
+        ss.Probed = false;
         QueueState(id, ss);
+    }
+
+    /// <summary>Variants apply in the order of their highest state, then as declared.</summary>
+    static int Rank(NodeStates s) => s == 0 ? 0 : 32 - BitOperations.LeadingZeroCount((uint)s);
+
+    /// <summary>The node is freed: give back its variants' entries, and what they write.</summary>
+    void FreeVariants(StateStyles ss)
+    {
+        for (int entry = ss.FirstVariant; entry != 0;)
+        {
+            int next = _variants[entry].Next;
+            _variants[entry] = new Variant { Next = _freeVariant };
+            _freeVariant = entry;
+            entry = next;
+            if (--_liveVariants == 0)
+            {
+                _variantTop = 1;
+                _freeVariant = 0;
+            }
+        }
+
+        ss.FirstVariant = 0;
+    }
+
+    /// <summary>Give back the entries above the last one in use (part of <see cref="TrimExcess"/>).</summary>
+    void TrimVariants()
+    {
+        while (_variantTop > 1 && _variants[_variantTop - 1].Apply is null)
+        {
+            _variantTop--;
+        }
+
+        _freeVariant = 0;
+        for (int entry = _variantTop - 1; entry > 0; entry--)
+        {
+            if (_variants[entry].Apply is null)
+            {
+                _variants[entry].Next = _freeVariant;
+                _freeVariant = entry;
+            }
+        }
+
+        if (Math.Max(64, _variantTop) < _variants.Length)
+        {
+            Array.Resize(ref _variants, Math.Max(64, _variantTop));
+        }
     }
 
     StateStyles StatesOf(int id)
@@ -539,16 +624,20 @@ internal sealed partial class UiStore
         var before = Graph.BeginWatch(0, ss.Owner);
         try
         {
-            foreach (var (when, apply) in ss.Variants)
+            for (int v = ss.FirstVariant; v != 0; v = _variants[v].Next)
             {
-                if ((when & (NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin)) == 0)
+                if ((_variants[v].When & (NodeStates.Focused | NodeStates.FocusVisible | NodeStates.FocusWithin)) == 0)
                 {
                     continue;
                 }
 
                 scope.Begin(ss.Base);
-                apply(scope);
+                _variants[v].Apply!(scope);
                 if (scope.Value.Outline != ss.Base.Outline) { Ui[id].Flags |= UiFlags.NoFocusRing; break; }
+                if (ss.FirstVariant == 0)
+                {
+                    break;
+                }
             }
         }
         finally { Graph.EndWatch(0, before); }
@@ -566,8 +655,9 @@ internal sealed partial class UiStore
         (int, int) before = default;
         try
         {
-            foreach (var (when, apply) in ss.Variants)
+            for (int v = ss.FirstVariant; v != 0; v = _variants[v].Next)
             {
+                var when = _variants[v].When;
                 if ((ss.On & when) != when)
                 {
                     continue;
@@ -584,7 +674,11 @@ internal sealed partial class UiStore
                     running = true;
                 }
 
-                apply(scope);
+                _variants[v].Apply!(scope);
+                if (ss.FirstVariant == 0)
+                {
+                    break;
+                }
             }
         }
         finally
@@ -637,8 +731,17 @@ internal sealed partial class UiStore
             throw new InvalidOperationException("Iodine: a spare computation for state styles was kept past its frame.");
         }
 
+        int variants = 0;
         foreach (var (id, ss) in _states)
         {
+            for (int v = ss.FirstVariant; v != 0; v = _variants[v].Next)
+            {
+                if (++variants > _liveVariants || _variants[v].Apply is null)
+                {
+                    throw new InvalidOperationException($"Iodine: node {id}'s state style variants cycle or hold a freed one.");
+                }
+            }
+
             if (ss.Watch == 0)
             {
                 continue;
@@ -648,6 +751,11 @@ internal sealed partial class UiStore
             {
                 throw new InvalidOperationException($"Iodine: node {id}'s state styles are watched by computation {ss.Watch}, which is freed, another node's or reads nothing.");
             }
+        }
+
+        if (variants != _liveVariants)
+        {
+            throw new InvalidOperationException($"Iodine: {_liveVariants} state style variants are counted live, and {variants} belong to a live node.");
         }
     }
 
@@ -766,6 +874,8 @@ internal sealed partial class UiStore
             {
                 Graph.Dispose(ss.Watch, ss.WatchGen);
             }
+
+            FreeVariants(ss);
         }
 
         if ((f & UiFlags.Disabled) != 0)

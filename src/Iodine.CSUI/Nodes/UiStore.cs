@@ -272,7 +272,7 @@ internal sealed partial class UiStore : ILeafMeasure
         + (long)Ui.Length * Unsafe.SizeOf<UiRecord>() + (long)Clicks.Length * IntPtr.Size
         + (long)Runs.Length * Unsafe.SizeOf<TextRun>()
         + (long)_backgrounds.Length * (Unsafe.SizeOf<Rgba>() + 4) + _freeBackgrounds.Length * 4L
-        + (long)_declarations.Length * Unsafe.SizeOf<Declaration>();
+        + (long)_declarations.Length * Unsafe.SizeOf<Declaration>() + (long)_variants.Length * Unsafe.SizeOf<Variant>();
 
     void Grow()
     {
@@ -360,6 +360,7 @@ internal sealed partial class UiStore : ILeafMeasure
         }
 
         TrimDeclarations();
+        TrimVariants();
         if (_scratchLength == 0 && _scratch.Length > 256)
         {
             _scratch = new char[256];

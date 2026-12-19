@@ -115,6 +115,17 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' }}
         run: dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll shell lifecycle
 
+      # The components and skins benchmarks' allocation check, under JIT: building a part, or typing, allocates within
+      # its row's budget (above the JIT figure, which is above the Native AOT one), and every other row allocates
+      # nothing. While it ran only by hand, seven pull requests added to what each node built costs, until seven rows
+      # were over. On macOS, where the budgets were measured. Publishing with Native AOT takes minutes, so that run
+      # stays local.
+      - name: Benchmark allocation budgets (macOS)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' }}
+        run: |
+          dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll components --alloc-check
+          dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll skins --alloc-check
+
       # What other apps find on Windows's clipboard after the app copies: HTML as HTML Format beside the text, a PNG
       # and the app's own types. Through a hidden window, so it needs no adapter.
       - name: Clipboard (Windows)

@@ -40,7 +40,7 @@ The build and the policy tests enforce the conventions of the Iodine projects ([
 - **Exception messages** start with `Iodine: `.
 - **Public API changes** are recorded in `PublicAPI.Unshipped.txt` against the baseline in `PublicAPI.Shipped.txt`, removals with `*REMOVED*`; the build fails on one that isn't. No public signature names a Silk.NET type, no public field holds an array, and the engine (the scene, the layout tree, the atlases, the shaper and the renderer) stays internal: the framework, the tests, the testing package and the benchmarks reach it through `InternalsVisibleTo`.
 - **Tests** use xUnit and AwesomeAssertions, and packages are pinned centrally.
-- **Steady interaction frames allocate nothing.** The allocation gate measures it in Release, and the components and skins benchmarks check it under Native AOT with `--alloc-check`.
+- **Steady interaction frames allocate nothing.** The allocation gate measures it in Release, and the components and skins benchmarks check it with `--alloc-check`: CI runs them under JIT on macOS, against budgets that hold under Native AOT too, and a change that adds to what building a part allocates must keep it within them.
 - **A defect gets a guard.** Whatever went wrong gets a test, an analyzer rule or a banned API that would have caught it.
 - **README examples are compiled code.** Each C# block in the README quotes a `#region` in `site/snippets` or [ReadmeTests.cs](tests/Iodine.CSUI.Tests/Samples/ReadmeTests.cs) exactly, named by the `<!-- region: … -->` line above it.
 

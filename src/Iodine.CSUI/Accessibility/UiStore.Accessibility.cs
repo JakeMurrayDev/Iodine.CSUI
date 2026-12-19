@@ -3,45 +3,76 @@ using System.Runtime.InteropServices;
 namespace Iodine.CSUI;
 
 /// <summary>What an app said about a node for assistive technology; everything else is worked out from the node.</summary>
+/// <remarks>
+/// One is made for every node an app or a control says anything about, so each node built pays for its size. The rarer
+/// fields (a range, a value written as characters, a library's name or description for the node) sit in an object
+/// made only for a node that has one.
+/// </remarks>
 internal sealed class AccessInfo
 {
     string? _label, _value;
-    char[]? _written;
-    int _writtenLength;
+    More? _more;
+
+    sealed class More
+    {
+        public AccessRange? Range;
+        public string? DefaultLabel, PartDescription;
+        public char[]? Written;
+        public int WrittenLength;
+    }
 
     public Role Role;
 
     /// <summary>The name a library gave the node, for when the app gives none.</summary>
-    public string? DefaultLabel;
+    public string? DefaultLabel
+    {
+        get => _more?.DefaultLabel;
+        set { if (value is not null || _more is not null) { (_more ??= new()).DefaultLabel = value; } }
+    }
 
-    public string? Description, PartDescription;
+    public string? Description;
+
+    /// <summary>What a control says of a part of it, beside the app's description.</summary>
+    public string? PartDescription
+    {
+        get => _more?.PartDescription;
+        set { if (value is not null || _more is not null) { (_more ??= new()).PartDescription = value; } }
+    }
 
     /// <summary>The node's value in words. One that was written makes its string when it is first asked for.</summary>
     public string? Value
     {
-        get => _value ??= _written is { } chars ? new string(chars, 0, _writtenLength) : null;
-        set => (_value, _written) = (value, null);
+        get => _value ??= _more?.Written is { } chars ? new string(chars, 0, _more.WrittenLength) : null;
+        set
+        {
+            _value = value;
+            if (_more is not null)
+            {
+                _more.Written = null;
+            }
+        }
     }
 
     /// <summary>Whether the value was written, and as these characters.</summary>
-    public bool Wrote(ReadOnlySpan<char> value) => _written is { } chars && value.SequenceEqual(chars.AsSpan(0, _writtenLength));
+    public bool Wrote(ReadOnlySpan<char> value) => _more?.Written is { } chars && value.SequenceEqual(chars.AsSpan(0, _more.WrittenLength));
 
     /// <summary>Keeps a value that was written, without making a string of it.</summary>
     public void Write(ReadOnlySpan<char> value)
     {
-        if (_written is null || _written.Length < value.Length)
+        var more = _more ??= new();
+        if (more.Written is null || more.Written.Length < value.Length)
         {
-            _written = new char[Math.Max(16, System.Numerics.BitOperations.RoundUpToPowerOf2((uint)value.Length))];
+            more.Written = new char[Math.Max(16, System.Numerics.BitOperations.RoundUpToPowerOf2((uint)value.Length))];
         }
 
-        value.CopyTo(_written);
-        (_value, _writtenLength) = (null, value.Length);
+        value.CopyTo(more.Written);
+        (_value, more.WrittenLength) = (null, value.Length);
     }
 
     /// <summary>The name the node was given: the app's, or else its library's.</summary>
     public string? Label
     {
-        get => _label ?? DefaultLabel;
+        get => _label ?? _more?.DefaultLabel;
         set => _label = value;
     }
 
@@ -49,7 +80,14 @@ internal sealed class AccessInfo
     public sbyte Expanded = -1;
     public sbyte Selected = -1;
     public int Level;
-    public AccessRange? Range;
+
+    /// <summary>The node's value within its range, for a slider, progress bar or meter.</summary>
+    public AccessRange? Range
+    {
+        get => _more?.Range;
+        set { if (value is not null || _more is not null) { (_more ??= new()).Range = value; } }
+    }
+
     public LiveRegion Live;
     public bool Hidden;
     public bool Inert;
@@ -183,13 +221,13 @@ internal sealed partial class UiStore
         AnyLabels = true;
     }
 
-    static void Relate(Dictionary<int, Node> by, Dictionary<int, List<Node>> of, Node node, Node text)
+    void Relate(Dictionary<int, Node> by, Dictionary<int, List<Node>> of, Node node, Node text)
     {
         Unrelate(by, of, node.Id);
         by[node.Id] = text;
         if (!of.TryGetValue(text.Id, out var all))
         {
-            of.Add(text.Id, all = new List<Node>(1));
+            of.Add(text.Id, all = NodeList());
         }
 
         all.Add(node);
@@ -199,7 +237,37 @@ internal sealed partial class UiStore
     {
         if (by.Remove(id, out var text) && of.TryGetValue(text.Id, out var all))
         {
-            all.RemoveAll(n => n.Id == id);
+            Remove(all, id);
+        }
+    }
+
+    /// <summary>Take node <paramref name="id"/> out of <paramref name="nodes"/>, with no predicate to make.</summary>
+    static void Remove(List<Node> nodes, int id)
+    {
+        for (int i = nodes.Count - 1; i >= 0; i--)
+        {
+            if (nodes[i].Id == id)
+            {
+                nodes.RemoveAt(i);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The lists of the nodes a label or a description named, emptied as it was freed, for the next to take: a popup's title
+    /// built on each open names the popup with no new list.
+    /// </summary>
+    readonly Stack<List<Node>> _spareNodeLists = new();
+
+    List<Node> NodeList() => _spareNodeLists.TryPop(out var list) ? list : new List<Node>(1);
+
+    /// <summary>The node <paramref name="id"/> was freed: keep the list of the nodes it named for the next label.</summary>
+    void FreeNodeList(Dictionary<int, List<Node>> of, int id)
+    {
+        if (of.Remove(id, out var list))
+        {
+            list.Clear();
+            _spareNodeLists.Push(list);
         }
     }
 
@@ -224,7 +292,7 @@ internal sealed partial class UiStore
             AccessRef(description);
             if (!_describedFor.TryGetValue(description.Id, out var all))
             {
-                _describedFor.Add(description.Id, all = new List<Node>(1));
+                _describedFor.Add(description.Id, all = NodeList());
             }
 
             all.Add(node);
@@ -242,7 +310,7 @@ internal sealed partial class UiStore
         {
             if (_describedFor!.TryGetValue(description.Id, out var all))
             {
-                all.RemoveAll(n => n.Id == id);
+                Remove(all, id);
             }
         }
     }
@@ -299,18 +367,24 @@ internal sealed partial class UiStore
         }
 
         Unrelate(_labelledBy!, _labelFor!, id);
-        _labelFor!.Remove(id);
+        FreeNodeList(_labelFor!, id);
         UnlinkDescriptions(id);
-        _describedFor!.Remove(id);
+        FreeNodeList(_describedFor!, id);
     }
 
-    /// <summary>Let windows drop the accessibility trees they keep, where nothing is reading them (idle trim).</summary>
+    /// <summary>
+    /// Let windows drop the accessibility trees they keep, where nothing is reading them, and let go of the spare lists of
+    /// labelled nodes (idle trim).
+    /// </summary>
     void TrimAccess()
     {
         foreach (var window in _windows.Values)
         {
             window.TrimAccess();
         }
+
+        _spareNodeLists.Clear();
+        _spareNodeLists.TrimExcess();
     }
 
     /// <summary>Replace all of an editor's text, as one undo step that its bindings hear of.</summary>
