@@ -552,8 +552,11 @@ public class ServicesTests
         log.Should().Equal(["goto 1", "save"]);
     });
 
+    static Task RunAsync(Action<Dispatcher> body) => Task.Factory.StartNew(() => Run(body),
+        TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     [Fact]
-    public void A_watched_keymap_file_loads_again_when_it_changes() => Run(d =>
+    public Task A_watched_keymap_file_loads_again_when_it_changes() => RunAsync(d =>
     {
         Keymap.Register("test::GoTo", (double line) => new GoTo((int)line));
         var dir = Directory.CreateTempSubdirectory("iodine-keymap-");
@@ -571,12 +574,99 @@ public class ServicesTests
             field.Focus();
             w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
             File.WriteAllText(path, """[ { "bindings": { "ctrl-g": ["test::GoTo", 2] } } ]""");
-            for (int i = 0; i < 400 && heard.Count < 2; i++) { d.RunDue(); Thread.Sleep(10); }
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (heard.Count < 2 && waited.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                d.RunDue();
+                d.AdvanceTime(Keymap.FileWatch.Quiet);
+                Thread.Sleep(5);
+            }
             w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
         }
         dir.Delete(recursive: true);
         log.Should().Equal(["goto 1", "goto 2"]);
         heard.Should().AllSatisfy(n => n.Should().Be(0));
+    });
+
+    [Fact]
+    public void A_watched_keymap_file_loads_once_its_changes_stop_however_late_they_are_heard_and_reports_trouble_watching() => Run(d =>
+    {
+        Keymap.Register("test::GoTo", (double line) => new GoTo((int)line));
+        var dir = Directory.CreateTempSubdirectory("iodine-keymap-");
+        var path = Path.Combine(dir.FullName, "keymap.json");
+        void Save(int line) => File.WriteAllText(path, "[ { \"bindings\": { \"ctrl-g\": [\"test::GoTo\", " + line + "] } } ]");
+        Save(1);
+        var log = new List<string>();
+        var loads = new List<string>();
+        Node field = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().OnAction<GoTo>(g => log.Add("goto " + g.Line))
+            .Child(field = Div().W(100).H(40).Focusable()));
+        var keymap = w.Keymap = new Keymap();
+        var watch = new Keymap.FileWatch(keymap, path, e => loads.Add(string.Join(" | ", e)), listen: false);
+        void Heard(Exception? trouble = null)
+        {
+            var t = new Thread(() => watch.Heard(trouble));
+            t.Start();
+            t.Join();
+            d.RunDue();
+        }
+        string Press()
+        {
+            log.Clear();
+            w.Dispatch(new KeyDownEvent(Key.G, Modifiers.Control));
+            return log.Single();
+        }
+        var quiet = Keymap.FileWatch.Quiet;
+        w.Draw();
+        field.Focus();
+        loads.Should().Equal([""]);
+        Press().Should().Be("goto 1");
+
+        Save(2);
+        Heard();
+        d.AdvanceTime(quiet / 2);
+        Save(3);
+        Heard();
+        d.AdvanceTime(quiet / 2);
+        loads.Should().HaveCount(1);
+        Press().Should().Be("goto 1");
+        d.AdvanceTime(quiet / 2);
+        loads.Should().Equal(["", ""]);
+        Press().Should().Be("goto 3");
+
+        Save(4);
+        d.AdvanceTime(TimeSpan.FromSeconds(30));
+        loads.Should().HaveCount(2);
+        Heard();
+        Heard();
+        d.AdvanceTime(quiet);
+        loads.Should().Equal(["", "", ""]);
+        Press().Should().Be("goto 4");
+
+        Save(5);
+        Heard(new InternalBufferOverflowException("Too many changes at once."));
+        d.AdvanceTime(quiet);
+        loads[^1].Should().Be("0:0: could not watch the file: Too many changes at once.");
+        Press().Should().Be("goto 5");
+        Heard();
+        d.AdvanceTime(quiet);
+        loads[^1].Should().BeEmpty();
+
+        File.Delete(path);
+        Heard();
+        d.AdvanceTime(quiet);
+        loads[^1].Should().StartWith("0:0: could not read the file: ");
+        Press().Should().Be("goto 5");
+
+        Save(6);
+        Heard();
+        watch.Dispose();
+        d.AdvanceTime(quiet);
+        Heard();
+        d.AdvanceTime(quiet);
+        loads.Should().HaveCount(6);
+        Press().Should().Be("goto 5");
+        dir.Delete(recursive: true);
     });
 
     sealed record Card(string Name);

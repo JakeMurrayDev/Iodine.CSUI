@@ -4,8 +4,8 @@ using System.Text.Json;
 namespace Iodine.CSUI;
 
 /// <summary>Represents a problem in a keymap file: where it is and what it is.</summary>
-/// <param name="Line">The line the problem is on, from 1; 0 when the file could not be read.</param>
-/// <param name="Column">The column the problem starts at, in characters from 1; 0 when the file could not be read.</param>
+/// <param name="Line">The line the problem is on, from 1; 0 when the file could not be read or watched.</param>
+/// <param name="Column">The column the problem starts at, in characters from 1; 0 when the file could not be read or watched.</param>
 /// <param name="Message">What is wrong.</param>
 public readonly record struct KeymapError(int Line, int Column, string Message)
 {
@@ -122,49 +122,136 @@ public sealed partial class Keymap
     /// Loads the keymap file at <paramref name="path"/> now, as <see cref="Load"/> does, and again whenever it changes.
     /// </summary>
     /// <remarks>
-    /// Reloads run on this thread's dispatcher, once for each burst of writes an editor makes when saving (write, or
-    /// write elsewhere and rename).
+    /// Reloads run on this thread's dispatcher once the file has gone 100 ms without a change, so the burst of writes
+    /// an editor makes when saving (write, or write elsewhere and rename) loads once. When the system reports trouble
+    /// watching, such as more changes than it could follow, the file loads again and the trouble is reported with
+    /// what that load found.
     /// </remarks>
     /// <param name="path">The path of the keymap file.</param>
     /// <param name="loaded">
     /// A function told what each load found wrong (empty when nothing was), or <see langword="null"/>. A file that
-    /// can't be read is reported as one error at line 0.
+    /// can't be read, and trouble watching it, are each reported as one error at line 0.
     /// </param>
     /// <returns>An object to dispose to stop watching.</returns>
-    public IDisposable Watch(string path, Action<IReadOnlyList<KeymapError>>? loaded = null)
+    public IDisposable Watch(string path, Action<IReadOnlyList<KeymapError>>? loaded = null) =>
+        new FileWatch(this, Path.GetFullPath(path), loaded, listen: true);
+
+    internal sealed class FileWatch : IDisposable
     {
-        var full = Path.GetFullPath(path);
-        var dispatcher = Dispatcher.Current;
-        void Reload()
+        internal static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(100);
+
+        readonly Keymap _keymap;
+        readonly string _path;
+        readonly Action<IReadOnlyList<KeymapError>>? _loaded;
+        readonly Dispatcher _dispatcher;
+        readonly FileSystemWatcher? _watcher;
+        readonly Action _arm, _settle;
+        Exception? _trouble;
+        int _posted;
+        volatile bool _stopped;
+        long _lastHeard;
+        TimerHandle _timer;
+
+        internal FileWatch(Keymap keymap, string path, Action<IReadOnlyList<KeymapError>>? loaded, bool listen)
         {
-            string text;
-            try { text = File.ReadAllText(full); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            _keymap = keymap;
+            _path = path;
+            _loaded = loaded;
+            _dispatcher = Dispatcher.Current;
+            _arm = Arm;
+            _settle = Settle;
+            Reload(null);
+            if (!listen)
             {
-                loaded?.Invoke(new[] { new KeymapError(0, 0, "could not read the file: " + e.Message) });
                 return;
             }
-            var errors = Load(text);
-            loaded?.Invoke(errors);
-        }
-        Reload();
-        var watcher = new FileSystemWatcher(Path.GetDirectoryName(full)!, Path.GetFileName(full))
-        {
-            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime,
-        };
-        int queued = 0;
-        void Changed()
-        {
-            if (Interlocked.Exchange(ref queued, 1) == 0)
+
+            _watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path))
             {
-                dispatcher.Post(() => { Volatile.Write(ref queued, 0); Reload(); });
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.CreationTime,
+            };
+            _watcher.Changed += (_, _) => Heard();
+            _watcher.Created += (_, _) => Heard();
+            _watcher.Renamed += (_, _) => Heard();
+            _watcher.Error += (_, e) => Heard(e.GetException());
+            _watcher.EnableRaisingEvents = true;
+        }
+
+        internal void Heard(Exception? trouble = null)
+        {
+            if (trouble != null)
+            {
+                Volatile.Write(ref _trouble, trouble);
+            }
+
+            if (Interlocked.Exchange(ref _posted, 1) == 0)
+            {
+                _dispatcher.Post(_arm);
             }
         }
-        watcher.Changed += (_, _) => Changed();
-        watcher.Created += (_, _) => Changed();
-        watcher.Renamed += (_, _) => Changed();
-        watcher.EnableRaisingEvents = true;
-        return watcher;
+
+        void Arm()
+        {
+            Volatile.Write(ref _posted, 0);
+            if (_stopped)
+            {
+                return;
+            }
+
+            _lastHeard = _dispatcher.Now;
+            if (!_timer.IsActive)
+            {
+                _timer = _dispatcher.After(Quiet, _settle);
+            }
+        }
+
+        void Settle()
+        {
+            if (_stopped)
+            {
+                return;
+            }
+
+            long quietAt = _lastHeard + Dispatcher.Ticks(Quiet);
+            if (_dispatcher.Now < quietAt)
+            {
+                _timer = _dispatcher.Schedule(quietAt, 0, _settle);
+                return;
+            }
+
+            Reload(Interlocked.Exchange(ref _trouble, null));
+        }
+
+        void Reload(Exception? trouble)
+        {
+            var errors = new List<KeymapError>();
+            if (trouble != null)
+            {
+                errors.Add(new KeymapError(0, 0, "could not watch the file: " + trouble.Message));
+            }
+
+            string text;
+            try { text = File.ReadAllText(_path); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                errors.Add(new KeymapError(0, 0, "could not read the file: " + e.Message));
+                _loaded?.Invoke(errors);
+                return;
+            }
+
+            errors.AddRange(_keymap.Load(text));
+            _loaded?.Invoke(errors);
+        }
+
+        public void Dispose()
+        {
+            _stopped = true;
+            _watcher?.Dispose();
+            if (_dispatcher.CheckAccess())
+            {
+                _timer.Cancel();
+            }
+        }
     }
 
     void ReadFile(ref Utf8JsonReader reader, byte[] bytes, int source, List<KeyBinding> loaded, List<KeymapError> errors)
