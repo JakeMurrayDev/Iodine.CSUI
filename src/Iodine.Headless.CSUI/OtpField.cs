@@ -40,7 +40,8 @@ public enum OtpValidation : byte
 /// arrow keys move between slots (mirrored right to left), Home and Up go to the first, End and Down to the last filled
 /// one. The field is one Tab stop: Tab enters at the first empty slot and leaves from any.</para>
 /// <para>Each slot is a text field (<c>TextField()</c>), so an input method's text, assistive technology setting a
-/// slot's value and the clipboard work as in any field. The field refuses every edit a slot would make to itself and
+/// slot's value and the clipboard work as in any field. Slots made with <c>SecureField()</c> mask the code: each shows
+/// the platform's mask character, refuses copy and cut, and is a password field to assistive technology. The field refuses every edit a slot would make to itself and
 /// makes its own change to the code instead: every character entered (typed, composed, pasted, or set by a screen
 /// reader) loses its whitespace, is kept only if <see cref="Validation"/> takes it, goes through
 /// <see cref="Normalize"/>, and is cut to <see cref="Length"/> characters.</para>
@@ -56,6 +57,7 @@ public sealed class OtpField
     readonly Signal<int> _last = Signal(0);
     readonly Signal<bool> _focused = Signal(false);
     readonly List<Node> _slots = new();
+    Form? _form;
     Node _root, _label;
     string? _rawSeen;
     string _shownSeen = "";
@@ -112,8 +114,9 @@ public sealed class OtpField
     /// <summary>Gets or initializes a function, read as a signal, that says whether the code can't be changed.</summary>
     /// <value>A function returning <see langword="true"/> while the code is read-only, or <see langword="null"/> if it never is.</value>
     /// <remarks>
-    /// The slots of a read-only field still take focus, and the arrow keys still move; Backspace and Delete change
-    /// nothing and go on to the nodes around.
+    /// The slots of a read-only field are read-only text fields: they still take focus, and the arrow keys still move;
+    /// no input method opens, Backspace and Delete change nothing and go on to the nodes around, and assistive technology
+    /// hears that the code can't be changed.
     /// </remarks>
     public Func<bool>? ReadOnly { get; init; }
 
@@ -156,6 +159,17 @@ public sealed class OtpField
     /// <remarks>It is given the code, and <see cref="ChangeReason.InputChange"/> or <see cref="ChangeReason.InputPaste"/>.</remarks>
     public CommitHandler<string>? OnComplete { get; init; }
 
+    /// <summary>
+    /// Gets or initializes a value indicating whether the field submits the form it is built in when
+    /// <see cref="OnComplete"/> is told of a code.
+    /// </summary>
+    /// <value><see langword="true"/> to submit the form; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
+    /// <remarks>
+    /// The form is <see cref="Form.Current"/> where <see cref="Root"/> or the first <see cref="Input"/> is built, submitted
+    /// with <see cref="Form.RequestSubmit"/> after <see cref="OnComplete"/> runs. Outside a form it does nothing.
+    /// </remarks>
+    public bool AutoSubmit { get; init; }
+
     /// <summary>Gets the slots made so far, in the order <see cref="Input"/> made them.</summary>
     /// <value>The slots.</value>
     public IReadOnlyList<Node> Slots => _slots;
@@ -171,6 +185,7 @@ public sealed class OtpField
     public Node Root(Node node)
     {
         _root = node;
+        _form ??= Form.Current;
         node.Role(Role.Group).State(RootStates, () => States(Value));
         if (Disabled is not null)
         {
@@ -208,7 +223,9 @@ public sealed class OtpField
     }
 
     /// <summary>Makes a text field the next slot: it shows its character of the code.</summary>
-    /// <param name="field">The text field, made without a value of its own (<c>TextField()</c>).</param>
+    /// <param name="field">
+    /// The text field, made without a value of its own: <c>TextField()</c>, or <c>SecureField()</c> to mask the code.
+    /// </param>
     /// <returns>The field.</returns>
     /// <remarks>
     /// Slots are numbered in the order they are made, whatever wraps them. A slot holds the field's states, and
@@ -220,6 +237,7 @@ public sealed class OtpField
     {
         int i = _slots.Count;
         _slots.Add(field);
+        _form ??= Form.Current;
         field.Bind(() => RuneAt(Value, i), static (n, rune) =>
         {
             Span<char> chars = stackalloc char[2];
@@ -245,6 +263,11 @@ public sealed class OtpField
         if (Disabled is not null)
         {
             field.Disabled(Disabled);
+        }
+
+        if (ReadOnly is not null)
+        {
+            field.ReadOnly(ReadOnly);
         }
 
         if (_label.IsAlive)
@@ -468,10 +491,14 @@ public sealed class OtpField
         }
         bool wasComplete = Runes(value) == Length;
         _value.Set(code);
-        if (OnComplete is { } complete && reason is ChangeReason.InputChange or ChangeReason.InputPaste
+        if (reason is ChangeReason.InputChange or ChangeReason.InputPaste
             && Runes(code) == Length && (!wasComplete || reason == ChangeReason.InputPaste))
         {
-            complete(code, new ChangeDetails(reason, pointer, modifiers));
+            OnComplete?.Invoke(code, new ChangeDetails(reason, pointer, modifiers));
+            if (AutoSubmit)
+            {
+                _form?.RequestSubmit();
+            }
         }
 
         return true;

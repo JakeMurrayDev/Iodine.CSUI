@@ -26,6 +26,8 @@ namespace Iodine.Headless.CSUI;
 public sealed class Popover
 {
     readonly Popup _store;
+    Signal<ActivationDirection>? _direction;
+    PopupViewport? _viewport;
 
     /// <summary>Initializes a new instance of the <see cref="Popover"/> class.</summary>
     /// <param name="open">Whether the popover starts open.</param>
@@ -50,6 +52,28 @@ public sealed class Popover
     /// <summary>Gets or initializes the handler called once the popover has finished opening or closing, its transitions done.</summary>
     /// <value>The handler, given whether the popover opened, or <see langword="null"/> for none.</value>
     public Action<bool>? OnChangeComplete { get => _store.Completed; init => _store.Completed = value; }
+
+    /// <summary>Gets or initializes the function that says where focus goes as the popover opens.</summary>
+    /// <value>
+    /// A function given what opened the popover (<see langword="null"/> for code) that returns the node to focus, or
+    /// <c>default</c> to leave focus where it is; or <see langword="null"/> for the default.
+    /// </value>
+    /// <remarks>
+    /// By default focus goes to the popover's first Tab stop, else the popup. A popover opened by hover takes no focus,
+    /// whatever this says.
+    /// </remarks>
+    public Func<PointerKind?, Node>? InitialFocus { get => _store.InitialFocusTo; init => _store.InitialFocusTo = value; }
+
+    /// <summary>Gets or initializes the function that says where focus goes as the popover closes.</summary>
+    /// <value>
+    /// A function given what closed the popover (<see langword="null"/> for code) that returns the node to focus, or
+    /// <c>default</c> when it has moved focus itself; or <see langword="null"/> for the default.
+    /// </value>
+    /// <remarks>
+    /// By default focus goes back to the trigger. If the node returned can't take focus, what had focus last outside the
+    /// popover gets it. A press outside that lands on something focusable keeps focus there.
+    /// </remarks>
+    public Func<PointerKind?, Node>? FinalFocus { get => _store.FinalFocusTo; init => _store.FinalFocusTo = value; }
 
     /// <summary>Gets or initializes how the popover holds the window while pressed open.</summary>
     /// <value>
@@ -123,7 +147,8 @@ public sealed class Popover
     /// <param name="disabled">A function, read as a signal, that says whether the trigger is disabled, or <see langword="null"/> if it never is.</param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// The trigger is expanded to assistive technology while the popover is open on it, holding
+    /// The trigger says it opens a dialog, and is expanded to assistive technology while the popover is open on it,
+    /// controlling the popup then and holding
     /// <see cref="NodeStates.Open"/> then. A hover opening closes as the pointer leaves, unless it was pressed open; a
     /// press within 500 ms of a hover opening keeps it open, as pressed.
     /// </remarks>
@@ -135,7 +160,8 @@ public sealed class Popover
         t.Delay = delay;
         t.CloseDelay = closeDelay;
         t.Disabled = disabled;
-        node.Role(Role.Button).Expanded(() => _store.OpenOn(t)).OnClick(e => _store.Press(t, in e));
+        node.Role(Role.Button).HasPopup(AccessPopup.Dialog).Expanded(() => _store.OpenOn(t)).Controls(() => _store.SurfaceFor(t))
+            .OnClick(e => _store.Press(t, in e));
         return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
@@ -160,7 +186,46 @@ public sealed class Popover
     /// It is named by its <see cref="Title"/> and described by its <see cref="Description"/>. It holds Open, Instant,
     /// Starting and Ending, and leaves the tree once its transitions end.
     /// </remarks>
-    public Node Popup(Node node) => _store.Surface(node, Role.Dialog);
+    public Node Popup(Node node)
+    {
+        _viewport?.Popup(node);
+        return _store.Surface(node, Role.Dialog);
+    }
+
+
+    /// <summary>
+    /// Makes a node the box the popover's content shows in, built by <paramref name="content"/> for the trigger it is open
+    /// on.
+    /// </summary>
+    /// <param name="node">The viewport.</param>
+    /// <param name="content">Builds the content shown for a trigger, given the trigger.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <para>Build it inside the popup's node, as the argument of <see cref="Popup"/>. Moving to another trigger while
+    /// it shows, the content built for the last one stays, laid over the new one where it was, inert, with
+    /// <see cref="NodeStates.Ending"/>, until its transitions have run; the new one holds <see cref="NodeStates.Starting"/>
+    /// for its first frame. The popup is held at the size it had, then given the new content's, so a transition on its
+    /// width and height moves between them (a width or height of its own is left alone), and the positioner takes the
+    /// new size at once, keeping the popup to its edge nearest the trigger. <see cref="ActivationDirection"/> says which
+    /// way the new trigger lies.</para>
+    /// <para>Opened afresh, the content is built for its trigger with none of that.</para>
+    /// </remarks>
+    public Node Viewport(Node node, Func<Node, Node> content)
+    {
+        var viewport = PopupViewport.Make(_store, _direction ??= Signal(ActivationDirection.None), node, content);
+        _viewport = viewport;
+        OnCleanup(() => { if (_viewport == viewport) { _viewport = null; } });
+        return node;
+    }
+
+    /// <summary>Gets which way the trigger the popover last moved to lies from the one it left, read as a signal.</summary>
+    /// <value>
+    /// <see cref="ActivationDirection.Left"/> or <see cref="ActivationDirection.Right"/> when their centers are more than
+    /// 5 pixels apart across, otherwise <see cref="ActivationDirection.Up"/> or <see cref="ActivationDirection.Down"/>
+    /// when more than 5 apart down; <see cref="ActivationDirection.None"/> when it opened afresh, or without a
+    /// <see cref="Viewport"/>.
+    /// </value>
+    public ActivationDirection ActivationDirection => _direction?.Value ?? ActivationDirection.None;
 
     /// <summary>Makes a node an arrow pointing at the trigger.</summary>
     /// <param name="node">The arrow.</param>

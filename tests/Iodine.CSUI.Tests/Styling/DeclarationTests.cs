@@ -103,6 +103,8 @@ public class DeclarationTests
         new("TextSize, then a named size", static (n, on) => n.TextSize(() => on() ? 22 : 60), static (n, _) => n.TextXl(), static n => n.Style.FontSize),
         new("ActiveDescendant", static (n, on) => n.ActiveDescendant(() => ChildOf(n, on() ? 0 : 1)), null,
             static n => n.Store.ActiveDescendantOf(n.Id) == ChildOf(n, 0), static () => Div().Focusable().Children(Div().Role(Role.Option), Div().Role(Role.Option))),
+        new("Controls", static (n, on) => n.Controls(() => ChildOf(n, on() ? 0 : 1)), null,
+            static n => n.Store.ControlsOf(n.Id) == ChildOf(n, 0), static () => Div().Role(Role.Button).Children(Div().Role(Role.Group), Div().Role(Role.Group))),
         new("Expanded, then Expandable", static (n, on) => n.Expandable(() => on()), static (n, on) => n.Expanded(() => on), static n => (n.Store.AccessOf(n.Id)!.Expanded, n.Store.StatesNow(n.Id))),
     ];
 

@@ -71,10 +71,76 @@ public static class ModalLayers
 
         return node;
     }
+
+    /// <summary>
+    /// Keeps a node and what it holds within reach while a modal layer holds its window: the pointer reaches it,
+    /// assistive technology finds it, and Tab moves among its stops.
+    /// </summary>
+    /// <param name="node">The node to keep within reach.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// For what has to stay usable over a modal dialog, as a stack of notifications does: draw it above the layer too
+    /// (<see cref="NodeDrawing.Overlay"/> at a higher priority). It doesn't take focus by itself; focus sent into it stays
+    /// there until Tab leaves it. A node that is freed stops being kept.
+    /// </remarks>
+    public static Node OverModals(this Node node)
+    {
+        node.Store.AddOverModal(node);
+        return node;
+    }
 }
 
 internal sealed partial class UiStore
 {
+    List<Node>? _overModals;
+
+    /// <summary>Changes each time a node is kept over the modal layers or stops being, so the accessibility tree is gathered again.</summary>
+    internal int OverModalVersion;
+
+    internal void AddOverModal(Node node)
+    {
+        Check(node);
+        (_overModals ??= new()).Add(node);
+        OverModalVersion++;
+        foreach (var window in _windows.Values)
+        {
+            window.ModalChanged();
+        }
+    }
+
+    /// <summary>The nodes kept over the modal layers, the freed ones dropped.</summary>
+    internal List<Node>? OverModalNodes
+    {
+        get
+        {
+            if (_overModals is { } list && list.RemoveAll(static n => !n.IsAlive) > 0)
+            {
+                OverModalVersion++;
+            }
+
+            return _overModals is { Count: > 0 } ? _overModals : null;
+        }
+    }
+
+    /// <summary>The node kept over the modal layers that holds <paramref name="id"/>, or 0.</summary>
+    internal int OverModalAround(int id)
+    {
+        if (OverModalNodes is not { } list)
+        {
+            return 0;
+        }
+
+        foreach (var n in list)
+        {
+            if (Within(id, n.Id))
+            {
+                return n.Id;
+            }
+        }
+
+        return 0;
+    }
+
     struct ModalEntry
     {
         public int Id, Gen;

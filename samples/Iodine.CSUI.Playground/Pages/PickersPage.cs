@@ -64,9 +64,11 @@ static class PickersPage
                 select.Label(Text("Fruit").TextSm().TextColor(static t => t.TextMuted)),
                 select.Trigger(Field(Div()).Children(select.ValueText(Div().Flex1(), placeholder: "Pick a fruit"), select.Icon(Text("▾").TextXs()))),
                 select.Popover(() => Kit.Surface(Div()).W(240).Children(
-                    select.ScrollUpArrow(Div().Flex().JustifyCenter().Child(Text("▴").TextXs())),
+                    select.ScrollUpArrow(Div().Absolute().Top(4).Left(4).Right(4).Flex().JustifyCenter()
+                        .Bg(static t => t.SurfaceRaised).Child(Text("▴").TextXs())),
                     select.List(Div().FlexCol().MaxH(300).OverflowYScroll().Children(Fruit.Select(f => SelectItem(select, f)).ToArray())),
-                    select.ScrollDownArrow(Div().Flex().JustifyCenter().Child(Text("▾").TextXs()))), new() { SideOffset = 4 }));
+                    select.ScrollDownArrow(Div().Absolute().Bottom(4).Left(4).Right(4).Flex().JustifyCenter()
+                        .Bg(static t => t.SurfaceRaised).Child(Text("▾").TextXs()))), new() { SideOffset = 4 }));
         }
         var many = new Select<string>(Names(Toppings), toppings) { AlignItemWithTrigger = false };
         return Kit.Section("Select",

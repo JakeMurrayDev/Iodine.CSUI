@@ -39,7 +39,7 @@ public sealed class NavigationMenu
     readonly Signal<ActivationDirection> _direction = Signal(ActivationDirection.None);
     readonly Composite _list;
     readonly List<NavigationMenuItem> _items = new();
-    Node _root, _host, _positioner, _popup, _viewport;
+    Node _root, _host, _viewport;
     NavigationMenuItem? _building;
     bool _syncing;
     NavigationMenu? _parent;
@@ -74,17 +74,14 @@ public sealed class NavigationMenu
             Settled = Settled,
             DefaultCollisionAvoidance = new CollisionAvoidance(FallbackAxisSide: FallbackAxisSide.None),
         };
+        _sizes = new PopupSizes(_store);
         _list = new Composite { OneTabStop = false, Loop = false };
         _list.Orientation = Iodine.CSUI.Orientation.Horizontal;
-        _start = new LateStart(() =>
-        {
-            _sizeFrame = EveryFrame(_ => SizeTick());
-            _sizeFrame.Pause();
-            Effect(FollowValue);
-        });
+        _start = new LateStart(() => Effect(FollowValue));
     }
 
     readonly LateStart _start;
+    readonly PopupSizes _sizes;
 
     /// <summary>
     /// Gets or initializes the handler asked before the menu opens, moves to another item or closes, with the item it
@@ -343,16 +340,8 @@ public sealed class NavigationMenu
     /// </remarks>
     public Node Positioner(Node node, PositionerOptions? options = null)
     {
-        _positioner = node;
         _store.Positioner(node, options);
-        node.FlexCol();
-        node.Bind(() => _store.Placement.PhysicalSide, static (n, side) =>
-        {
-            ref var s = ref n.StyleRef;
-            s.JustifyContent = side == Side.Top ? Justify.End : Justify.Start;
-            s.AlignItems = side == Side.Left ? Align.End : Align.Start;
-        });
-        node.Bind(() => _positionerSize.Value, static (n, size) => Size(n, size, true, true));
+        _sizes.Positioner(node);
         return node;
     }
 
@@ -363,19 +352,16 @@ public sealed class NavigationMenu
     /// <para>It holds <see cref="NodeStates.Open"/>, <see cref="NodeStates.Instant"/>, <see cref="NodeStates.Starting"/>
     /// and <see cref="NodeStates.Ending"/>.</para>
     /// <para>Moving from one panel to another it is held at the size it had and then given the next panel's, for a
-    /// transition on its width and height to move between them; it goes back to its content's size once that has run. A
-    /// width or height of its own is left alone. It doesn't shrink in its positioner: held bigger, it overflows it.</para>
+    /// transition on its width and height to move between them; it goes back to its content's size once that has run.
+    /// A panel whose content changes size while it shows moves it the same way, except within 100 milliseconds of the
+    /// window changing size, when it follows at once. A width or height of its own is left alone. It doesn't shrink in
+    /// its positioner: held bigger, it overflows it.</para>
     /// </remarks>
     public Node Popup(Node node)
     {
         _start.Ensure();
-        _popup = node;
-        bool width = node.Style.Width.Kind == LengthKind.Auto, height = node.Style.Height.Kind == LengthKind.Auto;
+        _sizes.Popup(node);
         _store.Surface(node, Role.Navigation);
-        node.StyleRef.FlexShrink = 0;
-        node.Bind(() => _popupSize.Value, (n, size) => Size(n, size, width, height));
-        node.Bind(() => node.BoundsIn(node), (_, box) => Laid(box));
-        OnCleanup(() => { if (_popup == node) { _popup = default; } });
         return node;
     }
 
@@ -459,7 +445,7 @@ public sealed class NavigationMenu
         t.CloseDelay = CloseDelay;
         item.Entry = t;
         item.TriggerNode = node;
-        node.Role(Role.Button).Expanded(() => _store.OpenOn(t));
+        node.Role(Role.Button).Expanded(() => _store.OpenOn(t)).Controls(() => IsOpenOn(item) ? item.PanelNode.Value : default);
         node.OnClick(e => _store.Press(t, in e));
         node.OnKeyDown(k => TriggerKey(t, k));
         (_building?.Group ?? _list).Item(node, disabled, focusableWhenDisabled: true);
@@ -532,6 +518,7 @@ public sealed class NavigationMenu
             try { node = item.Build!(); }
             finally { _building = was; }
             item.Group.Root(node);
+            item.PanelNode.Value = node;
             node.State(NodeStates.Open, () => IsOpenOn(item));
             node.Bind(() => presence.Status == TransitionStatus.Ending && !IsOpenOn(item), static (n, leaving) =>
             {
@@ -634,13 +621,13 @@ public sealed class NavigationMenu
         if (to is null)
         {
             _direction.Value = ActivationDirection.None;
-            Freeze();
+            _sizes.Freeze();
             return;
         }
         _direction.Value = from is null ? ActivationDirection.None : DirectionBetween(from, to);
         if (_store.Mounted && from != to)
         {
-            StartMeasuring();
+            _sizes.Measure();
         }
     }
 
@@ -671,136 +658,7 @@ public sealed class NavigationMenu
             return;
         }
 
-        Release();
-        _remembered = default;
-    }
-
-    enum Sizing : byte { Free, Measuring, Held, Moving }
-
-    static readonly Size AutoSize = new(float.NaN, float.NaN);
-    readonly Signal<Size> _popupSize = Signal(AutoSize), _positionerSize = Signal(AutoSize);
-    FrameCallback _sizeFrame = null!;
-    Sizing _sizing;
-    Size _current, _measured, _held, _remembered;
-    long _sizedAt;
-
-    static void Size(Node n, Size size, bool width, bool height)
-    {
-        ref var s = ref n.StyleRef;
-        if (width)
-        {
-            s.Width = float.IsNaN(size.Width) ? Length.Auto : Length.Px(size.Width);
-        }
-
-        if (height)
-        {
-            s.Height = float.IsNaN(size.Height) ? Length.Auto : Length.Px(size.Height);
-        }
-    }
-
-    void StartMeasuring()
-    {
-        if (!_popup.IsAlive)
-        {
-            return;
-        }
-
-        var box = _popup.Layout;
-        if (box.Width <= 0 || box.Height <= 0)
-        {
-            return;
-        }
-
-        _current = new Size(box.Width, box.Height);
-        _sizing = Sizing.Measuring;
-        _sizedAt = FramesRun;
-        using (BatchScope())
-        {
-            _popupSize.Value = AutoSize;
-            _positionerSize.Value = AutoSize;
-        }
-        _sizeFrame.Resume();
-    }
-
-    void Laid(Bounds box)
-    {
-        var size = new Size(box.Width, box.Height);
-        if (_sizing == Sizing.Measuring && FramesRun == _sizedAt)
-        {
-            _measured = new Size(size.Width > 0 ? size.Width : _remembered.Width, size.Height > 0 ? size.Height : _remembered.Height);
-            var p = _positioner.IsAlive ? _positioner.Layout : default;
-            _held = p.Width > 0 && p.Height > 0 ? new Size(p.Width, p.Height) : _measured;
-            _sizing = Sizing.Held;
-            using (BatchScope())
-            {
-                _popupSize.Value = _current;
-                _positionerSize.Value = _held;
-            }
-            return;
-        }
-        if (size.Width > 0 && size.Height > 0)
-        {
-            _remembered = size;
-        }
-    }
-
-    void SizeTick()
-    {
-        if (FramesRun <= _sizedAt)
-        {
-            return;
-        }
-
-        switch (_sizing)
-        {
-            case Sizing.Held:
-                _sizing = Sizing.Moving;
-                _sizedAt = FramesRun;
-                _popupSize.Value = _measured;
-                return;
-            case Sizing.Moving when _popup.IsAlive && _popup.IsTransitioning():
-                return;
-            default:
-                Release();
-                return;
-        }
-    }
-
-    void Release()
-    {
-        _sizing = Sizing.Free;
-        _sizeFrame.Pause();
-        using (BatchScope())
-        {
-            _popupSize.Value = AutoSize;
-            _positionerSize.Value = AutoSize;
-        }
-    }
-
-    void Freeze()
-    {
-        _sizing = Sizing.Free;
-        _sizeFrame.Pause();
-        if (!_popup.IsAlive)
-        {
-            return;
-        }
-
-        var box = _popup.Layout;
-        var p = _positioner.IsAlive ? _positioner.Layout : default;
-        if (box.Width <= 0 || box.Height <= 0)
-        {
-            return;
-        }
-
-        using (BatchScope())
-        {
-            _popupSize.Value = new Size(box.Width, box.Height);
-            if (p.Width > 0 && p.Height > 0)
-            {
-                _positionerSize.Value = new Size(p.Width, p.Height);
-            }
-        }
+        _sizes.Closed();
     }
 }
 
@@ -816,6 +674,7 @@ public sealed class NavigationMenuItem
     internal readonly Presence Presence;
     internal PopupTrigger? Entry;
     internal Node TriggerNode;
+    internal readonly Signal<Node> PanelNode = Signal<Node>(default);
     internal Composite? Group;
 
     internal NavigationMenuItem(NavigationMenu menu, Func<Node>? build, bool keepMounted)

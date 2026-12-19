@@ -320,6 +320,10 @@ public sealed class Toasts
     /// <remarks>The manager starts with no toasts, closing them after five seconds and showing three at once.</remarks>
     public Toasts() => _ticker = Ticker(Fire);
 
+    /// <summary>Gets or initializes the overlay priority the stack and anchored toasts are drawn at.</summary>
+    /// <value>The priority. The default is 2000, above popups and dialogs (1000).</value>
+    public int Layer { get; init; } = 2000;
+
     /// <summary>Gets or sets how long a toast shows before it closes by itself, unless it says otherwise.</summary>
     /// <value>The time. The default is five seconds.</value>
     /// <remarks>Toasts already shown keep theirs.</remarks>
@@ -1052,6 +1056,14 @@ public sealed class Toasts
             {
                 Resume();
             }
+
+            foreach (var t in _list.Peek())
+            {
+                if (t.PriorityValue.Peek() == ToastPriority.High && t.StatusValue.Peek() != TransitionStatus.Ending)
+                {
+                    Announce(t);
+                }
+            }
         }
     }
 
@@ -1316,11 +1328,16 @@ public sealed class Toasts
     /// <param name="node">The region.</param>
     /// <param name="toast">The function that makes a node for each toast: a <see cref="Root"/>, or a <see cref="Positioner"/> holding one.</param>
     /// <returns>The node.</returns>
-    /// <remarks>It holds the toasts' nodes, newest first, and <see cref="NodeStates.Open"/> while the stack is expanded.
-    /// Place it yourself (fixed in a corner, say).</remarks>
+    /// <remarks>
+    /// It holds the toasts' nodes, newest first, and <see cref="NodeStates.Open"/> while the stack is expanded. Place it
+    /// yourself (fixed in a corner, say). It is drawn above popups and dialogs (an overlay of priority
+    /// <see cref="Layer"/>), and a modal dialog leaves it within reach (<see cref="ModalLayers.OverModals"/>): the
+    /// pointer, assistive technology and F6 still find it.
+    /// </remarks>
     public Node Viewport(Node node, Func<Toast, Node> toast)
     {
         _viewport = node;
+        node.Overlay(Layer).OverModals();
         node.Role(Role.Region).DefaultLabel("Notifications").Focusable().TabStop(false);
         node.State(NodeStates.Open, () => Expanded);
         node.OnHover(on =>
@@ -1359,7 +1376,7 @@ public sealed class Toasts
     /// <para>A drag of 40 px in one of the directions of <paramref name="swipe"/> closes it; one that turns back, or goes a
     /// way it can't, springs back. An anchored toast isn't swiped. It is inert while <see cref="Toast.Limited"/>, and while
     /// it leaves. A high-priority toast is said at once, so it is hidden from assistive technology until focus is in the
-    /// stack.</para>
+    /// stack; focus leaving the stack while it shows says it again.</para>
     /// </remarks>
     public Node Root(Toast t, Node node, SwipeDirection[]? swipe = null)
     {
@@ -1493,13 +1510,14 @@ public sealed class Toasts
     /// </summary>
     /// <param name="t">The toast.</param>
     /// <param name="node">The positioner.</param>
-    /// <param name="options">How it is placed beside the anchor, or <see langword="null"/> for the defaults.</param>
+    /// <param name="options">How it is placed beside the anchor, or <see langword="null"/> for the defaults, drawn at
+    /// <see cref="Layer"/>.</param>
     /// <returns>The node.</returns>
     /// <remarks>It is fixed against the window, drawn above everything, and placed beside the anchor (above it, centered, by
     /// default) as <paramref name="options"/> say, again in the same frame whenever the anchor moves.</remarks>
     public Node Positioner(Toast t, Node node, PositionerOptions? options = null)
     {
-        var o = options ?? new PositionerOptions();
+        var o = options ?? new PositionerOptions { Layer = Layer };
         bool rtl = ReadingDirection.Value == TextDirection.RightToLeft;
         node.Fixed().Overlay(o.Layer);
         node.Bind(() => Place(t, node, o, rtl), static (n, at) =>

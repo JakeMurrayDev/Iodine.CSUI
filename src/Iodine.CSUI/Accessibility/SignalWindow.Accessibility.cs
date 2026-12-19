@@ -64,7 +64,8 @@ public sealed partial class SignalWindow
         var access = _access;
         int hide = _store.HasModals ? _store.ModalLayer(_root.Id, ModalMode.HideOthers, out _) : 0;
         int hideGen = hide == 0 ? 0 : _store.Tree.Generation(hide);
-        if (full || access.Pass == 0 || hide != access.Hide || hideGen != access.HideGen)
+        if (full || access.Pass == 0 || hide != access.Hide || hideGen != access.HideGen
+            || hide != 0 && access.OverVersion != _store.OverModalVersion)
         {
             access.Update(Focused, hide, hideGen);
         }

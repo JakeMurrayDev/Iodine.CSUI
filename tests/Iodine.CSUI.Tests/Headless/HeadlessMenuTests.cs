@@ -85,11 +85,13 @@ public class HeadlessMenuTests
         var button = w.Get(Role.Button, "Edit");
         button.Popup.Should().Be(AccessPopup.Menu);
         button.Has(AccessStates.Collapsed).Should().BeTrue();
+        button.Controls.Should().BeNull();
         w.Click(a.Trigger);
         menu.Open.Should().BeTrue();
         menu.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Get(Role.Button, "Edit").Has(AccessStates.Expanded).Should().BeTrue();
         var list = w.Get(Role.Menu, "Edit");
+        w.Get(Role.Button, "Edit").Controls!.Node.Should().Be(list.Node);
         list.Children[0].Role.Should().Be(Role.MenuItem);
         FocusedName(w).Should().Be("Edit");
         w.Tree.Focus!.Role.Should().Be(Role.Menu);
@@ -434,6 +436,57 @@ public class HeadlessMenuTests
         menu.Reason.Should().Be(ChangeReason.TriggerPress);
         w.Hover(new Point(700, 500)).Advance(Ms(300));
         menu.Open.Should().BeTrue();
+    });
+
+    [Fact]
+    public void A_menu_a_hover_opened_stays_once_a_submenu_opens_from_it_or_it_is_pressed() => TestWindow.Run(() =>
+    {
+        var a = new MenuApp();
+        var menu = EditMenu(a, share: true);
+        var share = ShareMenu(a, menu);
+        using var w = MenuWindow(menu, a, share, openOnHover: true);
+        w.Hover(a.Trigger).Advance(Ms(150));
+        menu.Open.Should().BeTrue();
+        w.Hover(a.Share).Advance(Ms(150));
+        share.Open.Should().BeTrue();
+        w.Hover(a.Email).Hover(new Point(700, 500)).Advance(Ms(500));
+        menu.Open.Should().BeTrue();
+        w.Click(new Point(700, 500));
+        menu.Open.Should().BeFalse();
+
+        w.Hover(a.Trigger).Advance(Ms(150));
+        menu.Open.Should().BeTrue();
+        w.Hover(a.Popup).Click(new Point(a.Popup.WindowPosition.X + 4, a.Popup.WindowPosition.Y + 4));
+        w.Hover(new Point(700, 500)).Advance(Ms(500));
+        menu.Open.Should().BeTrue();
+        w.Key(Key.Escape);
+        menu.Open.Should().BeFalse();
+
+        w.Hover(a.Trigger).Advance(Ms(150));
+        menu.Open.Should().BeTrue();
+        w.Hover(new Point(700, 500)).Advance(Ms(500));
+        menu.Open.Should().BeFalse();
+    });
+
+    [Theory]
+    [InlineData(160, false)]
+    [InlineData(390, true)]
+    public void Opened_by_touch_it_holds_the_window_only_while_about_as_wide_as_it(int width, bool holds) => TestWindow.Run(() =>
+    {
+        var menu = new Menu<string>(Keys("Cut", "Copy"));
+        Node trigger = default, after = default;
+        int afterClicks = 0;
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().ItemsStart().Children(
+            menu.Trigger(trigger = Div().W(80).H(30).Label("Edit")),
+            menu.Popover(() => Div().W(width).FlexCol().Children(menu.Item(Item("Cut"), "Cut"), menu.Item(Item("Copy"), "Copy"))),
+            Div().H(200),
+            after = Div().W(60).H(30).Label("After").OnClick(_ => afterClicks++)), new Size(400, 400));
+        w.PointerKind = PointerKind.Touch;
+        w.Click(trigger).Draw();
+        menu.Open.Should().BeTrue();
+        w.Click(after);
+        menu.Open.Should().BeFalse();
+        afterClicks.Should().Be(holds ? 0 : 1);
     });
 
     [Fact]

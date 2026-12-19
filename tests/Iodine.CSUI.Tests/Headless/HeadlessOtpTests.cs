@@ -17,15 +17,16 @@ public class HeadlessOtpTests
         public Node this[int i] => Field.Slots[i];
     }
 
-    static (TestWindow W, Code C) Make(OtpField field)
+    static (TestWindow W, Code C) Make(OtpField field, Func<Node>? slot = null)
     {
+        slot ??= static () => TextField();
         Code? code = null;
         var w = new TestWindow(() =>
         {
             Node root = default, after = default;
             var tree = Div().SizeFull().Children(
                 root = field.Root(Div().FlexRow().Gap(4).Children(
-                    Enumerable.Range(0, field.Length).Select(_ => field.Input(TextField().W(24).H(24))).ToArray())),
+                    Enumerable.Range(0, field.Length).Select(_ => field.Input(slot().W(24).H(24))).ToArray())),
                 after = Div().W(24).H(24).Focusable());
             code = new Code { Field = field, Root = root, After = after };
             return tree;
@@ -250,14 +251,63 @@ public class HeadlessOtpTests
         using var _ = w;
         w.Click(c[1]).Type("5").Key(Key.Backspace).Key(Key.Delete);
         c.Field.Value.Should().Be("12");
+        w.Host.TextInput.Should().BeFalse();
         w.Key(Key.Left);
         w.Focused.Should().Be(c[0]);
         c.Root.States.HasFlag(NodeStates.ReadOnly).Should().BeTrue();
+        w.QueryAll(Role.TextField).Should().AllSatisfy(slot => slot.States.HasFlag(AccessStates.ReadOnly).Should().BeTrue());
         var (w2, c2) = Make(new OtpField(4, "12") { Disabled = () => true });
         using var __ = w2;
         w2.Click(c2[0]).Type("5");
         c2[0].IsFocused.Should().BeFalse();
         c2.Field.Value.Should().Be("12");
+    });
+
+    [Fact]
+    public void Password_fields_as_slots_mask_the_code_and_refuse_copy() => TestWindow.Run(() =>
+    {
+        var completed = new List<string>();
+        var (w, c) = Make(new OtpField(4) { OnComplete = (v, in _) => completed.Add(v) }, static () => SecureField());
+        using var _ = w;
+        w.QueryAll(Role.PasswordField).Count.Should().Be(4);
+        w.Click(c[0]).Type("1x2");
+        c.Field.Value.Should().Be("12");
+        w.Focused.Should().Be(c[2]);
+        w.Host.ClipboardText = "3456";
+        w.Key("secondary-v");
+        c.Field.Value.Should().Be("1234");
+        completed.Should().Equal(["1234"]);
+        w.Click(c[1]).Key("secondary-c");
+        w.Host.ClipboardText.Should().Be("3456");
+        w.Key(Key.Backspace);
+        c.Field.Value.Should().Be("134");
+        w.Focused.Should().Be(c[0]);
+    });
+
+    [Fact]
+    public void Filling_the_last_slot_submits_the_form_it_is_built_in_when_asked() => TestWindow.Run(() =>
+    {
+        int submitted = 0;
+        var form = new Form { OnSubmit = _ => { submitted++; return ValueTask.CompletedTask; } };
+        OtpField automatic = null!, manual = null!;
+        using var w = new TestWindow(() => form.Root(Div().SizeFull().FlexCol(), () =>
+        {
+            automatic = new OtpField(2) { AutoSubmit = true };
+            manual = new OtpField(2);
+            return Div().FlexCol().Children(
+                automatic.Root(Div().FlexRow().Children(automatic.Input(TextField().W(24).H(24)), automatic.Input(TextField().W(24).H(24)))),
+                manual.Root(Div().FlexRow().Children(manual.Input(TextField().W(24).H(24)), manual.Input(TextField().W(24).H(24)))));
+        }));
+        w.Click(manual.Slots[0]).Type("12");
+        manual.IsComplete.Should().BeTrue();
+        submitted.Should().Be(0);
+        w.Click(automatic.Slots[0]).Type("1");
+        submitted.Should().Be(0);
+        w.Type("2");
+        submitted.Should().Be(1);
+        form.IsSubmitted.Should().BeTrue();
+        w.Type("3");
+        submitted.Should().Be(1);
     });
 
     [Fact]

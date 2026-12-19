@@ -2,3 +2,23 @@
 *REMOVED*Iodine.Headless.CSUI.Avatar.Image(Iodine.CSUI.Node into, System.Func<string?>! path, string? alt = null, Iodine.CSUI.ImageFit fit = Iodine.CSUI.ImageFit.Cover, bool keepMounted = false, System.Action<Iodine.Headless.CSUI.ImageLoadingStatus>? onStatusChange = null) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Avatar.Image(Iodine.CSUI.Node into, System.Func<string?>! path, System.Func<string?>? alt = null, Iodine.CSUI.ImageFit fit = Iodine.CSUI.ImageFit.Cover, bool keepMounted = false, System.Action<Iodine.Headless.CSUI.ImageLoadingStatus>? onStatusChange = null, System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!>? load = null) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Avatar.ImageFrom(Iodine.CSUI.Node into, System.Func<Iodine.CSUI.ImageData?>! image, System.Func<string?>? alt = null, Iodine.CSUI.ImageFit fit = Iodine.CSUI.ImageFit.Cover, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Limit.get -> int
+Iodine.Headless.CSUI.ComboboxBase<TKey>.Limit.init -> void
+Iodine.Headless.CSUI.OtpField.AutoSubmit.get -> bool
+Iodine.Headless.CSUI.OtpField.AutoSubmit.init -> void
+Iodine.Headless.CSUI.Popover.ActivationDirection.get -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.Popover.FinalFocus.get -> System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>?
+Iodine.Headless.CSUI.Popover.FinalFocus.init -> void
+Iodine.Headless.CSUI.Popover.InitialFocus.get -> System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>?
+Iodine.Headless.CSUI.Popover.InitialFocus.init -> void
+Iodine.Headless.CSUI.Popover.Viewport(Iodine.CSUI.Node node, System.Func<Iodine.CSUI.Node, Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.PreviewCard.ActivationDirection.get -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.PreviewCard.Viewport(Iodine.CSUI.Node node, System.Func<Iodine.CSUI.Node, Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Slider.ThumbValueText.get -> System.Action<Iodine.CSUI.TextBuilder, double, int>?
+Iodine.Headless.CSUI.Slider.ThumbValueText.init -> void
+Iodine.Headless.CSUI.Toasts.Layer.get -> int
+Iodine.Headless.CSUI.Toasts.Layer.init -> void
+Iodine.Headless.CSUI.Tooltip.ActivationDirection.get -> Iodine.Headless.CSUI.ActivationDirection
+Iodine.Headless.CSUI.Tooltip.TrackCursorAxis.get -> Iodine.CSUI.CursorAxis
+Iodine.Headless.CSUI.Tooltip.TrackCursorAxis.init -> void
+Iodine.Headless.CSUI.Tooltip.Viewport(Iodine.CSUI.Node node, System.Func<Iodine.CSUI.Node, Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node

@@ -115,6 +115,7 @@ public sealed class Dialog
 
     /// <summary>Gets a value indicating whether the dialog was built inside another dialog's popup, and so opens above that one.</summary>
     /// <value><see langword="true"/> if the dialog is nested; otherwise, <see langword="false"/>.</value>
+    /// <remarks>A nested dialog closes with the dialog it was built in, for the same reason.</remarks>
     public bool Nested => _store.Nested;
 
     /// <summary>Gets how many dialogs are open above this one, each opened from the one under it, read as a signal.</summary>
@@ -332,7 +333,8 @@ static class DialogParts
         var t = store.AddTrigger(node);
         t.OpensOnHover = false;
         t.Disabled = disabled;
-        node.Role(Role.Button).Expanded(() => store.OpenOn(t)).OnClick(e => store.Press(t, in e));
+        node.Role(Role.Button).HasPopup(AccessPopup.Dialog).Expanded(() => store.OpenOn(t)).Controls(() => store.SurfaceFor(t))
+            .OnClick(e => store.Press(t, in e));
         return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 

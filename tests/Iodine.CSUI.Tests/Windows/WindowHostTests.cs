@@ -298,6 +298,33 @@ public class WindowHostTests
     }
 
     [Fact]
+    public void A_node_built_or_moved_under_a_still_pointer_hears_it_come_and_go()
+    {
+        var host = new RecordingHost(Text);
+        var log = new List<bool>();
+        var shown = Signal(false);
+        var left = Signal(0f);
+        Node spot = default;
+        var window = SignalWindow.Mount(host, () => Div().SizeFull().P(10).Children(
+            spot = Div().Absolute().Left(10).Top(10).W(100).H(100),
+            Div().Show(() => shown.Value, () => Div().W(100).H(100).Mx(() => left.Value).OnHover(log.Add))));
+        window.Draw();
+        window.Dispatch(new MouseMoveEvent(Inside(spot)));
+        log.Should().BeEmpty();
+        shown.Value = true;
+        window.Draw();
+        log.Should().Equal([true]);
+        window.Draw();
+        log.Should().Equal([true]);
+        left.Value = 300;
+        window.Draw();
+        log.Should().Equal([true, false]);
+        window.Dispatch(new MouseMoveEvent(Inside(spot, 20)));
+        log.Should().Equal([true, false]);
+        window.Dispose();
+    }
+
+    [Fact]
     public void Losing_window_focus_ends_a_drag_the_release_would_never_reach()
     {
         var host = new RecordingHost(Text);

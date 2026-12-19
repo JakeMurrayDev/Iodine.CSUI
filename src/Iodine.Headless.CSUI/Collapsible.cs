@@ -73,11 +73,11 @@ public sealed class Collapsible
     /// <param name="node">The node.</param>
     /// <param name="disabled">A function, read as a signal, that says whether this trigger is disabled in place of <see cref="Disabled"/>, or <see langword="null"/> to use the collapsible's.</param>
     /// <returns>The node.</returns>
-    /// <remarks>The trigger is expanded or collapsed to assistive technology.</remarks>
+    /// <remarks>The trigger is expanded or collapsed to assistive technology, and controls the panel while it is open.</remarks>
     public Node Trigger(Node node, Func<bool>? disabled = null)
     {
         var off = disabled ?? Disabled;
-        node.Role(Role.Button).Expanded(() => Open).OnClick(e => Press(ChangeDetails.From(e, ChangeReason.TriggerPress, node), off));
+        node.Role(Role.Button).Expanded(() => Open).Controls(() => _motion.Controlled).OnClick(e => Press(ChangeDetails.From(e, ChangeReason.TriggerPress, node), off));
         return Parts.Button(node, off, focusableWhenDisabled: false, inGroup: false);
     }
 
@@ -119,6 +119,7 @@ sealed class PanelMotion
     readonly Func<bool> _open;
     readonly Presence _presence;
     readonly Signal<Size> _held = Signal(new Size(float.NaN, float.NaN));
+    readonly Signal<Node> _shown = Signal<Node>(default);
     readonly LateStart _start;
     Node _panel;
     TransitionStatus _was;
@@ -196,6 +197,8 @@ sealed class PanelMotion
 
     void Hold(Size size) => _held.Value = size;
 
+    public Node Controlled => _open() ? _shown.Value : default;
+
     public Node Panel(Node into, Func<Node> build, bool keepMounted, Role role)
     {
         _start.Ensure();
@@ -203,6 +206,7 @@ sealed class PanelMotion
         {
             var node = build();
             _panel = node;
+            _shown.Value = node;
             node.MeasureContent();
             if (role != Role.Unknown)
             {

@@ -140,6 +140,26 @@ public sealed partial class Popup
         }
 
         _lastMove = e.Position;
+        if (AnchorToLine && now is not null && e.Phase == PointerPhase.Move && (!OpenNow || ActiveNow != now))
+        {
+            _lineFor = now.Node;
+            _line = -1;
+            _linePoint.Value = e.Position;
+        }
+
+        if (TrackCursor != CursorAxis.None && e.Phase == PointerPhase.Move && MouseLike(e.Pointer))
+        {
+            FollowCursor(e.Position);
+        }
+    }
+
+    void FollowCursor(Point at)
+    {
+        bool shown = OpenNow || _presence.Status == TransitionStatus.Ending;
+        if (!shown || _openMethod is { } m && MouseLike(m) && !_overPopup)
+        {
+            _cursor.Value = at;
+        }
     }
 
     void TriggerEnter(PopupTrigger t, in WindowPointerEvent e)
@@ -216,7 +236,7 @@ public sealed partial class Popup
         {
             _focusBlock = null;
         }
-        if (!OpenNow || ActiveNow != t || !HoverOpened || !HoverCloses && !CorridorTarget.IsAlive)
+        if (!OpenNow || ActiveNow != t || !HoverOpened || !LeaveCloses && !CorridorTarget.IsAlive)
         {
             return false;
         }
@@ -225,7 +245,7 @@ public sealed partial class Popup
             return false;
         }
 
-        if (Hoverable && CorridorTo.IsAlive && e.Phase == PointerPhase.Move)
+        if (ReachesPopup && CorridorTo.IsAlive && e.Phase == PointerPhase.Move)
         {
             _polygon = true;
             _landed = false;
@@ -241,7 +261,7 @@ public sealed partial class Popup
 
     void PopupLeave()
     {
-        if (!Hoverable || !OpenNow || !HoverOpened || !HoverCloses)
+        if (!ReachesPopup || !OpenNow || !HoverOpened || !LeaveCloses)
         {
             return;
         }
@@ -385,6 +405,15 @@ public sealed partial class Popup
 
     bool Key(KeyDownEvent k)
     {
+        if (k.Key is Iodine.CSUI.Key.Enter or Iodine.CSUI.Key.Space && OpenNow && !k.IsRepeat
+            && (k.Modifiers & (Modifiers.Control | Modifiers.Alt | Modifiers.Super)) == 0
+            && _focused is { ClosesOnPress: true } pressed && ActiveNow == pressed)
+        {
+            Request(false, new ChangeDetails(ChangeReason.TriggerPress, PointerKind.Keyboard, k.Modifiers, trigger: pressed.Node));
+            _focusBlock = pressed;
+            return false;
+        }
+
         if (k.Key != Iodine.CSUI.Key.Escape || !OpenNow)
         {
             return false;
@@ -772,7 +801,7 @@ public sealed partial class Popup
             Request(true, new ChangeDetails(ChangeReason.TriggerHover, _pointer, trigger: next.Node));
             return;
         }
-        if (OpenNow && HoverOpened && HoverCloses && ActiveNow is { } t)
+        if (OpenNow && HoverOpened && LeaveCloses && ActiveNow is { } t)
         {
             ScheduleClose(CloseDelay(t));
         }

@@ -172,6 +172,7 @@ public sealed class Form : IFormValidationHost
     readonly Signal<int> _membership = new(0);
     CancellationTokenSource? _whole, _submit;
     Node _summary, _summaryTitle;
+    Owner _owner;
     bool _callingSubmit, _refused;
     int _sequence, _wholeLatest, _edits;
 
@@ -312,6 +313,7 @@ public sealed class Form : IFormValidationHost
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node Root(Node node, Func<Node> content)
     {
+        _owner = Graph.Current.CurrentOwnerHandle;
         node.Role(Role.Form);
         return node.Child(UI.Provide(Scope, this, content));
     }
@@ -325,6 +327,13 @@ public sealed class Form : IFormValidationHost
         var owner = Graph.Current.CurrentOwnerHandle;
         return node.DefaultButton().OnClick(_ => Observe(SubmitAsync(), owner));
     }
+
+    /// <summary>Submits the form as its submit button does, for a control that submits it by itself.</summary>
+    /// <remarks>
+    /// A one-time-code field that submits once its last slot fills calls it, say. It runs <see cref="SubmitAsync"/>
+    /// without waiting for it; an error the submit ends with goes to the nearest error boundary around the form.
+    /// </remarks>
+    public void RequestSubmit() => Observe(SubmitAsync(), _owner.Equals(default) ? Graph.Current.CurrentOwnerHandle : _owner);
 
     /// <summary>Makes a node the form's error summary: hidden until a submit finds an error, and while there is none.</summary>
     /// <param name="node">The node, which holds a title and a list of <see cref="Errors"/>.</param>

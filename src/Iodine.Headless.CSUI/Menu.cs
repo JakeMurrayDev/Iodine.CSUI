@@ -27,6 +27,7 @@ public abstract class Menu
     const float ReleaseSlop = 1;
 
     private protected readonly Popup _store;
+    private protected readonly Signal<Node> _menuNode = Signal<Node>(default);
     private protected readonly bool _context;
     readonly List<Menu> _submenus = new();
     readonly Ticker _armTimer, _lateTimer, _graceTimer;
@@ -93,8 +94,9 @@ public abstract class Menu
     /// <value><see langword="true"/> if it holds the window; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     /// <remarks>
     /// While it holds the window, the pointer reaches nothing but the menu and its trigger (the views behind don't
-    /// scroll), and a press elsewhere only closes it. A submenu, and a menu opened by hover, never hold it. A menubar's
-    /// menus follow the bar's <see cref="Menubar.Modal"/>.
+    /// scroll), and a press elsewhere only closes it. A submenu, and a menu opened by hover, never hold it; one opened by
+    /// touch holds it only while it is about as wide as the window (<see cref="Popup.SpansWindow"/>), so a narrow menu
+    /// leaves the page to scroll under the finger. A menubar's menus follow the bar's <see cref="Menubar.Modal"/>.
     /// </remarks>
     public bool Modal { get; init; } = true;
 
@@ -287,7 +289,8 @@ public abstract class Menu
             _trigger = node;
         }
 
-        node.Role(_bar is null ? Role.Button : Role.MenuItem).HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t));
+        node.Role(_bar is null ? Role.Button : Role.MenuItem).HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t))
+            .Controls(() => _store.OpenOn(t) ? _menuNode.Value : default);
         node.OnMouseDown(d => TriggerDown(t, in d)).OnPan(_ => _dragging);
         node.OnClick(e => TriggerClick(t, in e));
         node.OnKeyDown(k => TriggerKey(t, k));
@@ -502,6 +505,8 @@ public abstract class Menu
         {
             return;
         }
+
+        parent._store.HoldOpen();
         foreach (var sibling in parent._submenus)
         {
             if (sibling != this && sibling.IsOpenNow)
@@ -547,7 +552,7 @@ public abstract class Menu
             return bar.Modal ? ModalMode.BlockPointer : ModalMode.None;
         }
 
-        if (!Modal || _store.Reason == ChangeReason.TriggerHover)
+        if (!Modal || _store.Reason == ChangeReason.TriggerHover || _store.OpenMethod == PointerKind.Touch && !_store.SpansWindow)
         {
             return ModalMode.None;
         }
@@ -710,7 +715,7 @@ public abstract class Menu
             _store.FinalFocusTo = _ => parent.FilterField;
         }
 
-        node.HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t));
+        node.HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t)).Controls(() => _store.OpenOn(t) ? _menuNode.Value : default);
         if (!openOnHover)
         {
             node.OnMouseDown(d =>
@@ -856,6 +861,11 @@ public abstract class Menu
         {
             case PointerPhase.Down:
                 s_contextTaken = false;
+                if (InOwn(e.Target))
+                {
+                    _store.HoldOpen();
+                }
+
                 if (_dragStart)
                 {
                     _dragStart = false;
@@ -867,6 +877,11 @@ public abstract class Menu
 
                 break;
             case PointerPhase.Move:
+                if (_parent is not null && InOwn(e.Target))
+                {
+                    _store.HoldOpen();
+                }
+
                 Hover(in e);
                 if (_bar is { } bar && _parent is null)
                 {
@@ -888,6 +903,12 @@ public abstract class Menu
 
                 break;
         }
+    }
+
+    bool InOwn(Node target)
+    {
+        var positioner = _store.PositionerNode;
+        return target.IsAlive && positioner.IsAlive && positioner.Contains(target);
     }
 
     bool InTree(Node target)
@@ -1329,6 +1350,7 @@ public abstract partial class MenuBase<TKey> : Menu
     Node ListRoot(Node node)
     {
         _listNode = node;
+        _menuNode.Value = node;
         Nav.Root(node).TabStop(false);
         node.OnKeyUp(SpaceUp);
         if (Orientation == Iodine.CSUI.Orientation.Horizontal)
@@ -1494,7 +1516,17 @@ public abstract partial class MenuBase<TKey> : Menu
 
     private protected override bool TypeFromTrigger(in TextInputEvent text)
     {
-        if (Filter is not null || !Nav.HandleText(in text))
+        if (Filter is not null)
+        {
+            if (_input.IsAlive && _input.CanFocus)
+            {
+                _input.Focus();
+            }
+
+            return false;
+        }
+
+        if (!Nav.HandleText(in text))
         {
             return false;
         }

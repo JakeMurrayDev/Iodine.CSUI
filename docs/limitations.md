@@ -64,8 +64,9 @@ This is a prototype.
 - **Popups:**
   - **Inside the window.** A popup is placed and kept within its window, never past its edges: a menu near the bottom of a small window flips or shifts rather than hanging below it, as a native popup window could.
   - **Tried through tests.** Tooltips, popovers, preview cards and toasts are driven by pointer, keys and focus in the test window, and have been used by hand on Windows only.
-  - **Toasts reach the stack by F6.** Tab in page order passes over the viewport, which Base UI's guards would stop at.
-  - **Filterable submenus.** Only a menu at the top can have a filter field; a submenu of a filtered menu is a plain one.
+  - **Read where it sits.** A navigation menu's popup is read by assistive technology after the list, where it is in the tree, not after its trigger as Tab reaches it. The trigger says it controls the popup, which a screen reader can go to.
+  - **A trigger built under a still pointer** opens on the pointer's next move, not at once: popups follow the pointer's moves. `OnHover` handlers hear it at once.
+  - **No back gesture.** Android's back gesture closing the top dialog waits for an Android platform; `ChangeReason.CloseWatcher` is ready for it.
 - **Building blocks:**
   - **Conventions.** The Windows and Linux presets are written from those platforms' guidelines. Windows's has been used by hand, Linux's hasn't. iOS and Android are presets for touch, for later. macOS's Keyboard Navigation setting is read once, at start.
   - **Forms.** A field joins the form it is built in, so a field moved to another form keeps the first. `Required` marks a field and checks nothing: say what is missing in `Validate` or a validator. A `Validate` function follows the other fields it reads, but a validator asked about one field says nothing new about the others until they are asked about or the form is submitted.

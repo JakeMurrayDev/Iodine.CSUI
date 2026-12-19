@@ -30,6 +30,11 @@ public sealed partial class Popup : IFreeWatcher
     readonly Signal<Bounds> _anchor = Signal(default(Bounds));
     readonly Signal<Node> _popupNode = Signal(default(Node));
     readonly Signal<Bounds> _point = Signal(default(Bounds));
+    readonly Signal<Point> _cursor = Signal(default(Point));
+    readonly Signal<Point> _linePoint = Signal(new Point(float.NaN, float.NaN));
+    Node _lineFor;
+    int _line = -1;
+    Bounds[]? _lines;
     readonly Presence _presence;
     readonly List<PopupTrigger> _triggers = new();
     readonly Ticker _openTimer, _closeTimer, _intentTimer, _stickTimer;
@@ -46,7 +51,7 @@ public sealed partial class Popup : IFreeWatcher
 
     PopupTrigger? _hovered, _seen, _pending, _focused, _focusBlock;
     ChangeReason _pendingReason;
-    bool _overPopup, _popupSeen, _moveBlocked, _outsideDown, _stick = true;
+    bool _overPopup, _popupSeen, _moveBlocked, _outsideDown, _stick = true, _held;
     PointerKind _pointer = PointerKind.Mouse;
     PointerKind? _openMethod;
     Point _lastMove;
@@ -176,10 +181,52 @@ public sealed partial class Popup : IFreeWatcher
     /// <see langword="false"/>.</value>
     public bool Hoverable { get; set; } = true;
 
+    /// <summary>Gets or sets along which axes the popup follows the pointer over its trigger.</summary>
+    /// <value>The axes; <see cref="CursorAxis.None"/>, the default, to sit against the whole trigger.</value>
+    /// <remarks>
+    /// The anchor is the trigger's box narrowed to the pointer along those axes: it is where the pointer rested as the
+    /// popup opened, and follows the pointer while it is open and while it closes, until the pointer is on the popup.
+    /// Opened from the keyboard, the popup sits against the whole trigger. Following both axes, the pointer can't reach
+    /// the popup, as if <see cref="Hoverable"/> were off. The positioner holds <see cref="NodeStates.Instant"/>
+    /// meanwhile, so a transition on its place doesn't trail the pointer.
+    /// </remarks>
+    public CursorAxis TrackCursor { get; set; }
+
+    bool ReachesPopup => Hoverable && TrackCursor != CursorAxis.Both;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the popup sits against one line of a trigger that is a part of some text
+    /// broken over several lines, such as a link, rather than the box around all of them.
+    /// </summary>
+    /// <value><see langword="true"/> to sit against one line; <see langword="false"/>, the default, for the whole box.</value>
+    /// <remarks>
+    /// The line is the one the pointer was last on before it opened, kept while it is open. Opened another way, it sits
+    /// against the line on its side: the first line's above, the last line's below, the lines reaching furthest to either
+    /// side beside them. A trigger on two lines that don't overlap, opened by the pointer on neither, sits against both.
+    /// </remarks>
+    public bool AnchorToLine { get; set; }
+
     /// <summary>Gets or sets a value indicating whether a popup hover opened closes as the pointer leaves.</summary>
     /// <value><see langword="true"/>, the default, to close it; <see langword="false"/> to keep it, as a menubar's
     /// menus do.</value>
     public bool HoverCloses { get; set; } = true;
+
+    bool LeaveCloses => HoverCloses && !_held;
+
+    /// <summary>Keeps a popup that hover opened from closing as the pointer leaves, until it next closes.</summary>
+    /// <remarks>
+    /// A menu holds itself so once a submenu opens from it, the pointer moves inside a submenu, or a press lands in it:
+    /// the user has gone into it, and a pointer drifting off shouldn't take it away. Escape, a press outside and the
+    /// trigger still close it. Nothing happens while it is closed.
+    /// </remarks>
+    public void HoldOpen()
+    {
+        if (OpenNow && !_held)
+        {
+            _held = true;
+            _closeTimer.Stop();
+        }
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether, once the popup shows, a trigger the pointer crosses on its way to the
@@ -461,6 +508,30 @@ public sealed partial class Popup : IFreeWatcher
     /// <value>The placement. Reading it inside a computation subscribes the computation.</value>
     public AnchorPlacement Placement => _placement.Value;
 
+    /// <summary>Gets a value indicating whether the popup, as last placed, is about as wide as its window.</summary>
+    /// <value>
+    /// <see langword="true"/> if it is at least the window's width less 20 pixels; otherwise, <see langword="false"/>,
+    /// as it is before it is first placed.
+    /// </value>
+    /// <remarks>
+    /// It is read as a signal, changing as the popup is placed. A menu or select opened by touch holds the window
+    /// from the finger only then, so a narrow one leaves the page under it to scroll.
+    /// </remarks>
+    public bool SpansWindow
+    {
+        get
+        {
+            _ = _placement.Value;
+            if (!_positioner.IsAlive)
+            {
+                return false;
+            }
+
+            var at = _positioner.WindowBounds();
+            return at.Box.Width > 0 && at.Box.Width >= at.Window.Width - 20;
+        }
+    }
+
     /// <summary>Gets the trigger's box in the window, as the popup was last placed against it.</summary>
     /// <value>The box. Reading it inside a computation subscribes the computation.</value>
     public Bounds AnchorBox => _anchor.Value;
@@ -497,6 +568,15 @@ public sealed partial class Popup : IFreeWatcher
     /// <see langword="false"/>.</returns>
     /// <remarks>Reading it inside a computation subscribes the computation.</remarks>
     public bool OpenOn(PopupTrigger t) => Open && ActiveEntry() == t;
+
+    /// <summary>Returns the surface while the popup is open on <paramref name="t"/>, for the trigger to say it controls it.</summary>
+    /// <param name="t">The trigger.</param>
+    /// <returns>The surface's node, or <see langword="default"/> while the popup is closed, open on another trigger, or not built.</returns>
+    /// <remarks>
+    /// Reading it inside a computation subscribes the computation:
+    /// <c>trigger.Node.Controls(() =&gt; popup.SurfaceFor(trigger))</c>.
+    /// </remarks>
+    public Node SurfaceFor(PopupTrigger t) => OpenOn(t) ? _popupNode.Value : default;
 
     /// <summary>Returns whether the popup is open on <paramref name="t"/>, read without subscribing.</summary>
     /// <param name="t">The trigger.</param>
@@ -545,7 +625,8 @@ public sealed partial class Popup : IFreeWatcher
         _pending = null;
     }
 
-    NodeStates PartStates() => (Open ? NodeStates.Open : 0) | (_instant.Value != PopupInstant.None || _dragging.Value ? NodeStates.Instant : 0);
+    NodeStates PartStates() => (Open ? NodeStates.Open : 0)
+        | (_instant.Value != PopupInstant.None || _dragging.Value || TrackCursor != CursorAxis.None ? NodeStates.Instant : 0);
 
     /// <summary>Asks the popup to open, on the trigger <paramref name="details"/> names, or to close.</summary>
     /// <param name="open"><see langword="true"/> to open; <see langword="false"/> to close.</param>
@@ -604,6 +685,7 @@ public sealed partial class Popup : IFreeWatcher
         if (!open)
         {
             _polygon = false;
+            _held = false;
             _intentTimer.Stop();
             _stickTimer.Stop();
         }

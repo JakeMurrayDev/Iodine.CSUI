@@ -68,6 +68,7 @@ public sealed class Tabs<T>
     readonly Composite _composite;
     readonly Selector<ValueKey<T>> _selected;
     readonly Signal<int> _version = Signal(0);
+    readonly Signal<int> _panelsVersion = Signal(0);
     readonly Signal<ActivationDirection> _direction = Signal(ActivationDirection.None);
     FrameCallback _check = null!;
     Node _list;
@@ -203,7 +204,7 @@ public sealed class Tabs<T>
         _tabs.Add(entry);
         _entries[node] = entry;
         Func<bool> selected = () => IsSelected(value);
-        node.Role(Role.Tab).Selected(selected).State(NodeStates.Selected, selected)
+        node.Role(Role.Tab).Selected(selected).State(NodeStates.Selected, selected).Controls(() => PanelFor(value))
             .OnClick(e => Activate(entry, ChangeDetails.From(e)));
         if (ActivateOnFocus)
         {
@@ -275,6 +276,7 @@ public sealed class Tabs<T>
         {
             var node = build();
             _panels[new ValueKey<T>(value)] = node;
+            _panelsVersion.Value = _panelsVersion.Peek() + 1;
             node.Role(Role.TabPanel).Focusable();
             var tab = TabFor(value, tracked: false);
             if (tab.IsAlive)
@@ -306,6 +308,12 @@ public sealed class Tabs<T>
         {
             if (Eq.Equals(e.Value, value)) { Activate(e, new ChangeDetails(ChangeReason.None)); return; }
         }
+    }
+
+    Node PanelFor(T value)
+    {
+        _ = _panelsVersion.Value;
+        return _panels.TryGetValue(new ValueKey<T>(value), out var panel) && panel.IsAlive ? panel : default;
     }
 
     Node TabFor(T value, bool tracked = true)
