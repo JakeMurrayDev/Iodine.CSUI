@@ -1,22 +1,22 @@
 # Headless primitives: what they cost
 
-**What it costs**, measured by `bench components` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT, two runs each, or four for the rows the A/B *Against main, for the list's highlight and Tab stop* found faster), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes. The ranges are from the runs named; the latest run's own output is committed beside the main benchmark's, [under JIT](../performance/components.md) and [under Native AOT](../performance/components-aot.md), to compare row by row.
+**What it costs**, measured by `bench components` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT, two runs each, or four for the rows the A/B *Against main, for the list's highlight and Tab stop* found faster), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes. The ranges are from the runs named, and what a row allocates, which each run repeats, from the latest; the latest run's own output is committed beside the main benchmark's, [under JIT](../performance/components.md) and [under Native AOT](../performance/components-aot.md), to compare row by row.
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
-| build and remove a group of 100 toggles (two frames) | 45.1–45.7 | 61.5–63.0 | 125,048 / 115,456 B |
+| build and remove a group of 100 toggles (two frames) | 45.1–45.7 | 61.5–63.0 | 118,632 / 109,040 B |
 | arrow key to the next of 100 toggles | 1.22–1.25 | 1.90–2.04 | 0 B |
 | Enter presses a grouped toggle | 0.30–0.31 | 0.38–0.40 | 0 B |
 | Space presses a grouped toggle (on key down) | 0.29–0.31 | 0.38–0.40 | 0 B |
 | Space presses a toggle on its own (on key up) | 0.26 | 0.33–0.34 | 0 B |
-| build and remove a group of 100 radios (two frames) | 63.7–65.3 | 80.2–80.8 | 153,848 / 142,656 B |
+| build and remove a group of 100 radios (two frames) | 63.7–65.3 | 80.2–80.8 | 147,432 / 131,440 B |
 | arrow key to the next of 100 radios, choosing it | 1.53–1.57 | 2.26–2.34 | 0 B |
 | Space checks a check box (on key up) | 0.25–0.26 | 0.33–0.34 | 0 B |
 | Enter flips a switch | 0.24 | 0.31 | 0 B |
 | Space checks one of 100 grouped check boxes | 0.35–0.36 | 0.45–0.46 | 28 B |
 | the parent box checks all 100, then none | 10.6–15.1 | 18.1 | 0 B |
 | a progress bar and a meter move | 1.68–1.69 | 1.94–2.01 | 0 B |
-| a part opens, animates in, closes and animates out (12 frames) | 2.22–2.31 | 2.84–3.04 | 952 / 872 B |
+| a part opens, animates in, closes and animates out (12 frames) | 2.22–2.31 | 2.84–3.04 | 904 / 824 B |
 | a collapsible slides open, then shut (kept panel; 18 frames) | 15.8–15.9 | 17.5–18.6 | 0 B |
 | an accordion of 20 opens another item (9 frames) | 79.1–80.2 | 82.9–85.9 | 0 B |
 | arrow key to the next of 20 tabs | 0.55–0.56 | 0.76–0.80 | 0 B |
@@ -37,15 +37,15 @@
 | a scroll area's thumb dragged | 11.8–12.3 | 13.4–13.6 | 0 B |
 | the pointer moves on a tooltip's trigger | 0.10–0.11 | 0.13–0.14 | 0 B |
 | a tooltip shown and hidden (kept mounted; two frames) | 2.35–2.43 | 2.78–2.79 | 0 B |
-| a tooltip built on show, removed once hidden (three frames) | 4.77–4.85 | 5.53–5.74 | 2,440 / 2,200 B |
+| a tooltip built on show, removed once hidden (three frames) | 4.77–4.85 | 5.53–5.74 | 2,368 / 2,128 B |
 | the pointer crosses the corridor to an open tooltip | 0.14–0.15 | 0.17–0.19 | 0 B |
 | a popover pressed open, then closed with Escape (kept mounted; two frames) | 3.18–3.20 | 3.81–3.88 | 0 B |
 | a view scrolls under the open popover it holds | 1.74–1.76 | 1.98–2.07 | 0 B |
-| a popover built on open, removed once closed (four frames) | 6.32–6.49 | 7.62–7.84 | 2,960 / 2,688 B |
+| a popover built on open, removed once closed (four frames) | 6.32–6.49 | 7.62–7.84 | 2,848 / 2,576 B |
 | a modal dialog pressed open, then closed with Escape (kept mounted; two frames) | 7.21–7.39 | 8.72–8.73 | 0 B |
 | Tab inside a modal dialog | 0.29 | 0.39–0.42 | 0 B |
 | the pointer moves behind a modal dialog | 0.087–0.092 | 0.11 | 0 B |
-| a modal dialog built on open, removed once closed (three frames) | 9.05–9.13 | 10.8–10.9 | 3,816 / 3,496 B |
+| a modal dialog built on open, removed once closed (three frames) | 9.05–9.13 | 10.8–10.9 | 3,600 / 3,280 B |
 | a drawer swiped 80 px and let spring back (35 frames) | 7.48–8.18 | 9.58–10.00 | 0 B |
 | a drawer swiped between two snap points (45 frames) | 7.14–7.51 | 9.30–9.83 | 0 B |
 | a menu pressed open, then closed with Escape (kept mounted; two frames) | 7.46–7.54 | 8.95–9.05 | 0 B |
@@ -55,10 +55,10 @@
 | a letter typed in an open menu | 0.84–1.16 | 1.89–1.98 | 0 B |
 | the pointer moves along a menubar, switching its menus | 3.82–3.94 | 4.52–4.64 | 0 B |
 | a context menu opened by a right press, closed with Escape (kept mounted; two frames) | 7.86–7.97 | 9.44 (and once 12.3) | 0 B |
-| a menu built on open, removed once closed (three frames) | 11.6–11.8 | 14.3–15.1 | 3,800 / 3,464 B |
+| a menu built on open, removed once closed (three frames) | 11.6–11.8 | 14.3–15.1 | 3,784 / 3,432 B |
 | a navigation menu moved to another trigger's panel by a click (kept panels; three frames) | 12.9–13.0 | 15.2–15.4 | 0 B |
 | Tab into and through an open navigation menu's panel | 0.46–0.48 | 0.73–0.76 | 0 B |
-| a navigation menu built on open, removed once closed (three frames) | 14.4–14.5 | 16.7 | 7,576 / 6,856 B |
+| a navigation menu built on open, removed once closed (three frames) | 14.4–14.5 | 16.7 | 7,496 / 6,760 B |
 | an in-place nested navigation menu moved by the pointer to its other trigger (kept panels) | 9.98–10.15 | 11.3–11.4 | 0 B |
 | a nested navigation menu's own popup moved the same way (kept panels) | 9.52–9.79 | 11.0–11.1 | 0 B |
 | a select pressed open over its trigger, then closed with Escape (kept mounted; two frames) | 19.7–19.9 | 24.7 (and once 30.9) | 0 B |
@@ -78,14 +78,14 @@
 | a toast swiped 30 px and let spring back (11 frames) | 3.04–3.10 | 3.91–4.17 | 0 B |
 | F6 to a stack of three toasts, Tab to the first, through it and out (five frames) | 1.83–1.84 | 2.64–2.69 | 0 B |
 | a toast's description changed | 3.21–3.23 | 3.68–3.74 | 88 B |
-| a toast added, read out, timing out after a second and leaving (62 frames) | 6.03–6.06 | 7.74–8.22 | 4,536 / 4,104 B |
+| a toast added, read out, timing out after a second and leaving (62 frames) | 6.03–6.06 | 7.74–8.22 | 4,840 / 4,376 B |
 | arrow key moves a list box of 1,000 options, choosing | 0.51–0.53 | 0.69–0.74 | 0 B |
 | Shift and an arrow extend a list box's selection | 0.46 | 0.68–0.76 | 0 B |
 | Home and End across 1,000 options | 13.6 | 16.3 | 0 B |
 | a letter typed in a list box jumps to an option (and 2 s of frames) | 18.2 | 23.3 | 0 B |
 | Page Down in a virtual list box of 100,000 options | 7.9 | 8.4 | 0 B |
 | End and Home across 100,000 options, rows made as they come | 10.8–11.8 | 13.3–14.7 | 0 B |
-| Right expands a tree row of 20 children, Left collapses it | 20.9–21.0 | 24.4–24.7 | 8,288–8,303 B |
+| Right expands a tree row of 20 children, Left collapses it | 20.9–21.0 | 24.4–24.7 | 7,728 B |
 | a table of 1,000 rows sorted by a column, ascending then descending | 141–147 | 148–150 | 0 B |
 | the arrow keys move up and down a table's column of cells | 20.0–20.4 | 21.1–21.5 | 0 B |
 | typeahead: a letter matched in 1,000 labels (no frame) | 0.056 | 0.099–0.100 | 0 B |
@@ -104,25 +104,25 @@
 - **Scrolling a scroll area** costs what scrolling any view does, plus its parts following: the wheel over a plain view of 200 rows and over a scroll area of 200 rows differ by 0.1–0.9 µs (run against run, JIT and AOT). Most of the 10–12 µs is the repaint a precise scroll makes of a view with 200 rows of text. The view's state reaches the thumb in the same frame and moves it by a translation, so scrolling lays nothing out, and `Scrolling` is held by one timer per axis started again, so a trackpad's stream of events allocates nothing.
 - **Resting on a trigger** costs 0.09 µs a move under JIT and allocates nothing: the window pointer handler takes the pointer's kind and position, finds it moved more than the 2 px jitter, and starts the rest timer again, a `Ticker` made with the popup.
 - **A kept tooltip shown and hidden** is two frames, 2.2–2.3 µs, and allocates nothing. Showing it, the positioner's binding reads where the trigger is drawn and its own size, places it, and writes its insets, and the window lays out again in the same frame; hiding it, `Presence` keeps it a frame for its exit and then hides it, not removes it.
-- **A tooltip built on each show** allocates 2.2–2.4 KB, what building its positioner, popup and text and removing them once hidden allocates (three frames). Keeping a popup mounted costs its nodes while closed and nothing per show; building it costs nothing while closed. A tooltip shown now and then needs neither.
+- **A tooltip built on each show** allocates 2.1–2.4 KB, what building its positioner, popup and text and removing them once hidden allocates (three frames). Keeping a popup mounted costs its nodes while closed and nothing per show; building it costs nothing while closed. A tooltip shown now and then needs neither.
 - **The corridor** costs 0.13 µs a move: the pointer tested against the rectangle between trigger and popup and the quad toward the popup, its speed worked out from the last move, and the 40 ms intent timer started again. Nothing is drawn while the tooltip stays open.
 - **A kept popover pressed open and closed with Escape** is two frames, 3.1 µs, and allocates nothing: it is placed, focus moves to its first focusable node and back to the trigger, and Escape marks it `Instant`, so it hides with no exit transition.
 - **A view scrolling under an open popover** costs 1.7 µs a wheel step. Scrolling writes the trigger's window bounds, the positioner's binding places the popup again, and the window lays it out before painting: the popup never trails its trigger by a frame.
-- **A popover built on each open** allocates 2.7–3.0 KB, its positioner, popup, title and button, over four frames with focus in and back.
+- **A popover built on each open** allocates 2.6–2.8 KB, its positioner, popup, title and button, over four frames with focus in and back.
 - **A kept modal dialog pressed open and closed with Escape** is two frames, 6.8–7.0 µs, and allocates nothing. Opening adds its layer to the window's modal stack, which the hover state is worked out again against, and moves focus to its first field; closing takes the layer off and gives focus back to the trigger. The accessibility tree, narrowed to the dialog while it is open, is built when assistive technology asks for it, so this row doesn't include it.
 - **Tab inside a modal dialog** costs 0.27–0.28 µs: the next stop is looked for from the layer's root rather than the window's, and the dialog and what holds it, which hold the old focus and the new, keep `FocusWithin` untouched.
 - **The pointer moving behind a modal dialog** costs 0.08 µs a move and allocates nothing: the hit test passes over what is outside the layer, finds nothing, and nothing is hovered or drawn.
-- **A modal dialog built on each open** allocates 3.5–3.8 KB, its backdrop, viewport, popup, title and three buttons built and removed, with focus in and back (three frames).
+- **A modal dialog built on each open** allocates 3.3–3.6 KB, its backdrop, viewport, popup, title and three buttons built and removed, with focus in and back (three frames).
 - **Swiping a drawer** allocates nothing. Each move writes the popup's transform, edited in place on its live layer, and the backdrop's opacity follows `Progress`; letting go starts the transform's transition back. The row is ten moves and the frames between them, then the transition: 35 frames in 7.4 µs. Swiping between snap points also finds the nearest point (over offsets on the stack) and moves the snap point's signal, in 6.7 µs over 45 frames.
 - **A kept menu pressed open and closed with Escape** is two frames, 7.5 µs, and allocates nothing. It costs more than a popover (3.1 µs) because it holds the window while open: its modal layer goes on the window's stack and comes off again, as a modal dialog's does, and focus moves to the popup and back to the trigger. A context menu opened by a right press is the same work, placed against a point: 7.9–8.0 µs.
 - **Moving the highlight** costs 0.54–0.55 µs an arrow key under JIT (once 0.79) and 0.61–0.67 µs a pointer move onto another item, and allocates nothing: focus moves to the item, and the list moves `Highlighted` and its Tab stop from the old item to the new one as it moves focus, rather than through a binding per item or an effect.
 - **A submenu opened with Right and closed with Left** is four frames, 10.1–10.2 µs: the submenu is placed beside its item, focus moves into it and back, and the parent's item keeps its highlight throughout.
 - **A letter typed in an open menu** costs 0.84–1.2 µs under JIT: the items' text is the collection's, so a search is the prefix match over it and the move.
 - **Switching a menubar's menus** by moving the pointer onto the next trigger costs 3.8–3.9 µs: one menu closes and the next opens in the same frame, both without transitions (`Group`), and the bar's Tab stop moves with focus.
-- **A menu built on each open** allocates 3.9 KB under JIT (3.5 KB under AOT): the popover, five items with their row entries, the modal layer, and their removal. An item's highlight is set as focus moves rather than bound, so it holds no state styles until it is first highlighted (see [the decisions](../decisions/components.md)). Each item costs about 300 B, where it cost about 520 B before the pickers and menus moved onto the building blocks.
+- **A menu built on each open** allocates 3.8 KB under JIT (3.4 KB under AOT): the popover, five items with their row entries, the modal layer, and their removal. An item's highlight is set as focus moves rather than bound, so it holds no state styles until it is first highlighted (see [the decisions](../decisions/components.md)). Each item costs about 300 B, where it cost about 520 B before the pickers and menus moved onto the building blocks.
 - **Moving a navigation menu to another panel** by a click is three frames, 12.3–12.5 µs, and allocates nothing: which way the new trigger lies, the kept panels swapped by hiding, the popup measured at the new panel's size and held at the old one, laid out again before paint, with the positioner placed for the new size; then the new size given, and both back to auto. Most of it is layout: the popup and its positioner are laid out twice in the first frame and again in each of the others.
 - **Tab through an open navigation menu** costs 0.47–0.55 µs a key and allocates nothing: with the popup moved after its trigger, the window walks its tree recursively, taking the popup in after the trigger, rather than in its loop. Tab inside a modal dialog, which moves nothing, still walks in the loop.
-- **A navigation menu built on each open** allocates 7,576 B under JIT (6,856 B under AOT): the positioner, popup and viewport, a panel of four links with its own arrow-key group, and their removal, over three frames. A link that doesn't close the menu takes the app's click handler as it is: wrapping it in one that closes the menu cost 288 B more for the four. A leaving panel's position and inertness are one binding: two cost 64 B more under JIT, 48 B under AOT.
+- **A navigation menu built on each open** allocates 7,496 B under JIT (6,760 B under AOT): the positioner, popup and viewport, a panel of four links with its own arrow-key group, and their removal, over three frames. A link that doesn't close the menu takes the app's click handler as it is: wrapping it in one that closes the menu cost 288 B more for the four. A leaving panel's position and inertness are one binding: two cost 64 B more under JIT, 48 B under AOT.
 - **Moving a nested navigation menu to its other trigger** with the pointer, from a link in its open panel, is two pointer moves and a frame and allocates nothing: 9.4–9.5 µs in place, 9.1 µs in its own popup. In place costs more because its viewport is in the parent's panel, so hiding one panel and showing the other lays out the parent's popup again; its own popup is laid out alone.
 - **A kept select pressed open over its trigger and closed with Escape** is two frames, 19.7–19.9 µs, and allocates nothing. It costs about three menus (7.5 µs) for two reasons: it has 20 options to the menu's five, each about 0.9 µs to lay out and paint, and the list is placed by its chosen option's text, which must be laid out first, so the frame lays out and paints twice, about 5 µs (see [the decisions](../decisions/components.md)).
 - **Moving a select's highlight** costs 0.43–0.45 µs an arrow key and 0.51–0.54 µs a pointer move onto another option, and allocates nothing, as a menu's does. An arrow key steps by index through the collection. The pointer's option is looked up by key, and the list moves the highlight and its Tab stop to it as it moves focus.
@@ -136,12 +136,12 @@
 - **A menu's filter field** costs 7.7–7.8 µs a letter, one string for the query, and its highlight 0.30–0.32 µs an arrow key, against 0.54–0.55 for a plain menu's, whose highlight moves focus instead.
 - **Moving through a list box** costs less than moving through a radio group does: 0.5 µs under JIT for an arrow key among 1,000 options, which replaces the selection and restyles the two options whose `Selected` changed, as the selection's readers subscribe one key each. Shift extends from the anchor at the same cost. Home and End scroll the far option into view, so their frame repaints the list. The Tab stop moves with focus, set on the old row and the new by the list as it moves focus.
 - **A virtual list box** pages by what shows: Page Down finds the option a page on from the list's layout, the rows are rebound, and the selection moves, in 8 µs with 100,000 options. End reaches an option whose row didn't exist, which the list then makes by rebinding a row.
-- **Expanding a tree row** flattens the tree again and makes its 20 child rows: about 16.6 KB for the 20, 830 B a row, where the first version took 33 KB, 1.6 KB a row (see [the decisions](../decisions/components.md)). Each row the list behaviour wires keeps one entry, which its bindings (selected; disabled, with a tree item's level and whether it is expanded) are handed, so none needs a closure, and the list's container hears presses and focus for all of its rows. Collapsing frees them and allocates nothing.
+- **Expanding a tree row** flattens the tree again and makes its 20 child rows: about 15.5 KB for the 20, 770 B a row, where the first version took 33 KB, 1.6 KB a row (see [the decisions](../decisions/components.md)). Each row the list behaviour wires keeps one entry, which its bindings (selected; disabled, with a tree item's level and whether it is expanded) are handed, so none needs a closure, and the list's container hears presses and focus for all of its rows. Collapsing frees them and allocates nothing.
 - **Sorting a table** is the app's: the table changes its descriptor, the app's memo hands back its rows sorted, and `For` moves the 1,000 rows into their new order, allocating nothing, as the sorted arrays are made once here. Most of its 141–147 µs is that move and the repaint of what shows.
 - **The text filter** matches a query in 1,000 labels of about 30 characters, accents included, in 48–49 µs, under 50 ns a label, and allocates nothing: the query is folded once and kept while the same query is asked, and each label is folded into a buffer on the stack as it is matched.
 - **Hovering a stack of toasts** costs 0.47 µs a move onto it or off it, and allocates nothing: the stack opens or closes, which is one state on its parts, and the toasts' time is paused, each keeping what is left, or the one ticker is set again for the soonest.
 - **Swiping a toast** 30 px and letting it spring back is 11 frames, 3.0–3.1 µs, and allocates nothing. Each move works out the drag and its direction and writes the movement; the toast's transform binding reads it, and its live layer takes it in place, so nothing is laid out. Letting go puts it back.
 - **F6 and Tab through a stack** of three toasts and out is five frames, 1.8 µs: focus to the stack, which opens and waits, into the first toast and through its close button, then back to where it was, once the window says where Tab would go.
 - **A toast's description changed** is written in place and read out, and the string a screen reader is given is the 88 B.
-- **A toast added and gone** builds its root, title, description and close button, is read out, times out after a second and leaves: 4.5 KB under JIT (4.1 KB under AOT), and 6.0 µs over its 62 frames, most of which have nothing to do.
+- **A toast added and gone** builds its root, title, description and close button, with the handler that keeps a swipe its own, is read out, times out after a second and leaves: 4.8 KB under JIT (4.4 KB under AOT), and 6.0 µs over its 62 frames, most of which have nothing to do.
 - **The first row needs a longer warm-up.** It first measured 327–366 µs under JIT, six times AOT's 63. With dynamic PGO off it took 57, and after three seconds of warm-up 46: under PGO a method passes through an instrumented stage before its optimized code is ready, and the first row of a process ran in that stage through half a second of warm-up. The bench now warms that row for three seconds. The other benchmarks' first rows may be affected the same way.
