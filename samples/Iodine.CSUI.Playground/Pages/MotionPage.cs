@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 
+using C = Iodine.CSUI.Components;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -190,22 +191,21 @@ static class MotionPage
     static Node Appearing()
     {
         var open = Signal(true);
-        var presence = new Presence(() => open.Value);
         return Kit.Section("Enter and exit",
             "Presence keeps a part in the tree while it animates out: it mounts with Starting for one frame, so its " +
             "transitions run from the starting style, and unmounts once its Ending transitions finish.",
             Kit.Split(
-                Div().MinH(120).Show(() => presence.Mounted, () => presence.Part(
+                C.Presence.Root(() => open.Value, static () => Div().MinH(120).Show(static () => C.Presence.Current!.Mounted, static () => C.Presence.Part(
                     Div().P(16).Rounded(10).Bg(static t => t.SurfaceRaised).Border(1).BorderColor(static t => t.Border)
                         .Child(Text("Hello! Toggle me again while I'm still moving."))
-                        .Opacity(() => presence.Status is TransitionStatus.None ? 1 : 0)
-                        .Transform(() => presence.Status switch
+                        .Opacity(static () => C.Presence.Current!.Status is TransitionStatus.None ? 1 : 0)
+                        .Transform(static () => C.Presence.Current!.Status switch
                         {
                             TransitionStatus.Starting => Transform.Translate(0, 16),
                             TransitionStatus.Ending => Transform.Translate(0, -16).Then(Transform.Scale(0.96f)),
                             _ => Transform.Identity,
                         })
-                        .Transition(StyleProps.Opacity | StyleProps.Transform, 300, Easing.EaseOut))),
+                        .Transition(StyleProps.Opacity | StyleProps.Transform, 300, Easing.EaseOut)))),
                 Kit.Column(Kit.Switch("Shown", open))));
     }
 

@@ -11,7 +11,7 @@ Text(() => CurrentUser.Value.Value.Name)                // the nearest value pro
 
 - **How it is found.** Each owner points at the chain of values provided above where it was made, set once when it is created: a provider adds a link, and every other owner shares its parent's chain. A read walks up from the running code to the nearest owner, then along that chain. So the branches of `Show`, the rows of `For` and `VirtualList`, a drag's payload and preview, bindings and effects all see what was provided above where they were made, even when they run much later. What a frame or an event builds later (a virtual list's rows, a drag's preview) is built as the owner that made the list or the source, through `Graph.RunAs`.
 - **Change.** The value itself is fixed for the subtree. Provide a signal, or a `Func<T>`, when it should change; bindings that read through it follow it.
-- **Cost.** A binding that reads a context provided ten owners up re-runs as fast as one that reads none: the walk is a few pointer hops.
+- **Cost.** The link stores its typed value directly. Providing a reference takes one link and an owner slot. A lookup walks links without allocating. The [component tests](tests.md) measure construction separately from interaction frames.
 
 **Error boundaries.** `.ErrorBoundary(content, (error, retry) => fallback)` builds `content`, and shows the fallback in its place if anything in it throws:
 

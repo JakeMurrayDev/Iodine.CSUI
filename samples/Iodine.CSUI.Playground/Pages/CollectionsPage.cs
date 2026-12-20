@@ -1,6 +1,9 @@
 using Iodine.CSUI;
-using Iodine.Headless.CSUI;
+using Iodine.Headless.CSUI.Components;
 
+using C = Iodine.CSUI.Components;
+using SortDescriptor = Iodine.Headless.CSUI.SortDescriptor;
+using SortDirection = Iodine.Headless.CSUI.SortDirection;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -49,19 +52,30 @@ static class CollectionsPage
     static Node ListBoxes()
     {
         var fruit = new ListCollection<Fruit, int>(() => Fruits, static f => f.Id, static f => f.Name, static f => f.Out);
-        var single = new ListBox<int>(fruit);
-        var many = new ListBox<int>(fruit, new SelectionModel<int>(SelectionMode.Multiple));
-        Node Box(ListBox<int> box, string label) => Kit.Column(
-            box.Label(Kit.Heading(label)),
-            box.Root(Div().H(220).TextW(220).OverflowYScroll().FlexCol().P(4).Rounded(8).Border(1).BorderColor(static t => t.Border)
-                .Children(Fruits.Select(f => box.Item(Option(Div(), f.Name, f.Colour), f.Id)).ToArray())));
+        var single = new SelectionModel<int>();
+        var many = new SelectionModel<int>(SelectionMode.Multiple);
+        Node Box(SelectionModel<int> selection, string label)
+        {
+            var caption = Kit.Heading(label);
+            var list = ListBox<int>.Root(fruit, () =>
+            {
+                ListBox<int>.Label(caption);
+                var node = Div().H(220).TextW(220).OverflowYScroll().FlexCol().P(4).Rounded(8).Border(1).BorderColor(static t => t.Border);
+                foreach (var f in Fruits)
+                {
+                    node.Child(ListBox<int>.Item(Option(Div(), f.Name, f.Colour), f.Id));
+                }
+                return node;
+            }, selection);
+            return Kit.Column(caption, list);
+        }
         return Kit.Section("List boxes", "Arrows, Home, End, Page Up and Down, and typing move; Shift extends; the platform's modifier adds; it and A selects all; Escape clears. Date is out of stock: disabled.",
             Kit.Row(
                 Box(single, "One fruit"),
                 Box(many, "Fruit for a smoothie"),
                 Kit.Column(
-                    Kit.Stat("One", t => t.Append(single.Selection.TryGetFirst(out int k) ? Fruits[k - 1].Name : "none")),
-                    Kit.Stat("Several", t => t.Append(many.Selection.Count).Append(" chosen")))));
+                    Kit.Stat("One", t => t.Append(single.TryGetFirst(out int k) ? Fruits[k - 1].Name : "none")),
+                    Kit.Stat("Several", t => t.Append(many.Count).Append(" chosen")))));
     }
 
     static Node Option(Node node, string name, string detail) =>
@@ -93,13 +107,12 @@ static class CollectionsPage
             new("/README.md", "README.md"),
         ];
         var items = new TreeCollection<Entry, string>(() => files, static e => e.Children, static e => e.Path, static e => e.Name);
-        var tree = new Tree<Entry, string>(items);
         return Kit.Section("Trees", "Up and Down move through what shows; Right expands, then enters; Left collapses, then climbs. The triangle expands without taking focus.",
-            tree.Root(Div().W(320).FlexCol().P(4).Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Files")
-                .For(() => items.Items, e => tree.Item(Look(Div()).Children(
+            Tree<Entry, string>.Root(items, () => Div().W(320).FlexCol().P(4).Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Files")
+                .For(() => items.Items, e => Tree<Entry, string>.Item(Look(Div()).Children(
                     Div().Flex().ItemsCenter().Gap(4).Children(
                         Div().W(Depth(e) * 14),
-                        tree.Toggle(Div().W(14).Child(Text(() => items.IsExpanded(e.Path) ? "▾" : "▸")), e.Path),
+                        Tree<Entry, string>.Toggle(Div().W(14).Child(Text(() => items.IsExpanded(e.Path) ? "▾" : "▸")), e.Path),
                         Text(e.Name))), e.Path))));
     }
 
@@ -120,31 +133,37 @@ static class CollectionsPage
             _ => people,
         });
         var rows = new ListCollection<Person, int>(() => sorted.Value, static p => p.Id, static p => p.Name);
-        var table = new Table<int>(rows, new SelectionModel<int>(SelectionMode.Multiple), sort);
-        Node Header(string label, string id, bool sortable, float width) => table.Column(
+        Node Header(string label, string id, bool sortable, float width) => Table<int>.Column(
             Div().TextW(width).Px(8).Py(6).TextSm().SemiBold().Cursor(sortable ? CursorStyle.Pointer : CursorStyle.Arrow)
-                .Child(Text(() => label + (table.DirectionOf(id) switch { SortDirection.Ascending => " ▲", SortDirection.Descending => " ▼", _ => "" }))),
+                .Child(Text(() => label + (Table<int>.Current!.DirectionOf(id) switch { SortDirection.Ascending => " ▲", SortDirection.Descending => " ▼", _ => "" }))),
             id, sortable);
         return Kit.Section("Tables", "Press Name or Commits to sort; the app sorts its data by the descriptor. Rows select as a list does; Right and Left move into a row's cells, and Up and Down keep the column.",
-            table.Root(Div().TextW(440).FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Contributors").Children(
-                table.Header(Div().FlexRow().BorderB(1).BorderColor(static t => t.Border).Children(
+            Table<int>.Root(rows, () => Div().TextW(440).FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Contributors").Children(
+                Table<int>.Header(Div().FlexRow().BorderB(1).BorderColor(static t => t.Border).Children(
                     Header("Name", "name", true, 160), Header("Team", "team", false, 140), Header("Commits", "commits", true, 120))),
-                Div().FlexCol().For(() => sorted.Value, p => table.Row(Look(Div()).Px(0).Py(0).FlexRow().Children(
-                    table.RowHeader(Div().TextW(160).Px(8).Py(6).Child(Text(p.Name))),
-                    table.Cell(Div().TextW(140).Px(8).Py(6).Child(Text(p.Team))),
-                    table.Cell(Div().TextW(120).Px(8).Py(6).Child(Text(p.Commits)))), p.Id)))));
+                Div().FlexCol().For(() => sorted.Value, p => Table<int>.Row(Look(Div()).Px(0).Py(0).FlexRow().Children(
+                    Table<int>.RowHeader(Div().TextW(160).Px(8).Py(6).Child(Text(p.Name))),
+                    Table<int>.Cell(Div().TextW(140).Px(8).Py(6).Child(Text(p.Team))),
+                    Table<int>.Cell(Div().TextW(120).Px(8).Py(6).Child(Text(p.Commits)))), p.Id))),
+                new SelectionModel<int>(SelectionMode.Multiple), sort));
     }
 
     static Node LongList()
     {
         var items = Enumerable.Range(1, 100_000).Select(i => new Fruit(i, "Item " + i.ToString("N0", System.Globalization.CultureInfo.InvariantCulture), "")).ToArray();
         var collection = new ListCollection<Fruit, int>(() => items, static f => f.Id, static f => f.Name);
-        var box = new ListBox<int>(collection, new SelectionModel<int>(SelectionMode.Multiple));
-        var view = VirtualList<Fruit>(() => items, 30, row => box.Item(Look(Div()).Child(Text(() => row.Item.Name)), row, static f => f.Id));
-        box.Layout = view;
+        var selection = new SelectionModel<int>(SelectionMode.Multiple);
+        static Node Row() => ListBox<int>.Item(Look(Div()).Child(Text(static () => C.VirtualList<Fruit>.Required.Item.Name)),
+            static (Fruit fruit) => fruit.Id);
+        Node List()
+        {
+            var view = C.VirtualList<Fruit>.Root(() => items, 30, Row);
+            ListBox<int>.Current!.Layout = view;
+            return view.Node;
+        }
         return Kit.Section("A hundred thousand options", "Rows are made only for what shows; keys, paging and selecting work by key, so End reaches an option whose row didn't exist yet.",
             Kit.Row(
-                box.Root(view.Node).H(300).W(240).P(4).Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Items"),
-                Kit.Stat("Chosen", t => t.Append(box.Selection.Count))));
+                ListBox<int>.Root(collection, List, selection).H(300).W(240).P(4).Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Items"),
+                Kit.Stat("Chosen", t => t.Append(selection.Count))));
     }
 }

@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 
 using Iodine.CSUI;
-using Iodine.Headless.CSUI;
+using Iodine.Headless.CSUI.Components;
 
 using static Iodine.CSUI.UI;
 
@@ -14,15 +14,15 @@ static class ChoicesPage
         "reader. Indicators mount while they show, with Starting and Ending for an animation.",
         Switches(), Checkboxes(), Groups(), Radios());
 
-    static Node SwitchLook(Switch sw, Signal<bool> on, float w, float h) =>
-        sw.Root(Div().W(w).H(h).P(2).Rounded(h / 2).Flex().Cursor(CursorStyle.Pointer)
+    static Node SwitchLook(Signal<bool> on, float w, float h) =>
+        Div().W(w).H(h).P(2).Rounded(h / 2).Flex().Cursor(CursorStyle.Pointer)
             .Bg(static t => t.BorderStrong)
             .When(NodeStates.Checked, static s => s.Bg(static t => t.Success))
             .When(NodeStates.Disabled, static s => s.Bg(static t => t.Border))
             .Transition(StyleProps.Colors, 150)
-            .Child(sw.Thumb(Div().Size(h - 4).Rounded((h - 4) / 2).Bg(Kit.Knob).ShadowSm()
+            .Child(Switch.Thumb(Div().Size(h - 4).Rounded((h - 4) / 2).Bg(Kit.Knob).ShadowSm()
                 .Transform(() => Transform.Translate(on.Value ? w - h : 0, 0))
-                .Transition(StyleProps.Transform, 180, Easing.EaseOut))));
+                .Transition(StyleProps.Transform, 180, Easing.EaseOut)));
 
     static Node Switches()
     {
@@ -31,8 +31,13 @@ static class ChoicesPage
         var airplane = Signal(false);
         static Node Line(string label, Signal<bool> value, float w, float h, Func<bool>? disabled = null)
         {
-            var sw = new Switch(value) { Disabled = disabled };
-            return Div().Flex().ItemsCenter().JustifyBetween().W(280).Children(sw.Label(Text(label).TextSm()), SwitchLook(sw, value, w, h));
+            var caption = Text(label).TextSm();
+            var control = Switch.Root(() =>
+            {
+                Switch.Label(caption);
+                return SwitchLook(value, w, h);
+            }, value, disabled: disabled);
+            return Div().Flex().ItemsCenter().JustifyBetween().W(280).Children(caption, control);
         }
         return Kit.Section("Switch",
             "Space and Enter flip it. Airplane mode turns the other two off and disables them: their switches stay " +
@@ -45,18 +50,21 @@ static class ChoicesPage
                 Kit.Column(Text(() => $"Wi-Fi {(wifi.Value ? "on" : "off")}, Bluetooth {(bluetooth.Value ? "on" : "off")}").TextSm())));
     }
 
-    static Node BoxLook(Checkbox box, Func<Theme, Rgba>? fill = null) =>
-        box.Indicator(box.Root(Div().Size(18).Rounded(4).Border(1).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
+    static Node BoxLook(Node caption)
+    {
+        Checkbox.Label(caption);
+        return Checkbox.Indicator(Div().Size(18).Rounded(4).Border(1).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
                 .BorderColor(static t => t.BorderStrong).Bg(static t => t.Background)
                 // When(a | b) styles the two together; checked and mixed are each their own.
                 .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).BorderColor(static t => t.Accent))
                 .When(NodeStates.Indeterminate, static s => s.Bg(static t => t.Accent).BorderColor(static t => t.Accent))
                 .When(NodeStates.ReadOnly, static s => s.BorderColor(static t => t.Border))
-                .Transition(StyleProps.Colors, 100)),
+                .Transition(StyleProps.Colors, 100),
             // The mark holds the box's states: a tick, or while mixed a bar, its tick hidden by the text colour it passes down.
             static () => Div().Size(12).Flex().ItemsCenter().JustifyCenter().TextColor(static t => t.TextOnAccent)
                 .When(NodeStates.Indeterminate, static s => s.W(8).H(2).Rounded(1).Bg(static t => t.TextOnAccent).TextColor(Rgba.Transparent))
                 .Child(Text("✓").FixedTextSize().TextXs().Bold()));
+    }
 
     static Node Checkboxes()
     {
@@ -64,35 +72,47 @@ static class ChoicesPage
         var mixed = Signal(true);
         var readOnly = Signal(false);
         var news = Signal(true);
-        static Node Line(Checkbox box, string label) => Div().Flex().ItemsCenter().Gap(8).Children(BoxLook(box), box.Label(Text(label).TextSm()));
+        static Node Line(string label, Signal<bool> value, Func<bool>? required = null, Func<bool>? indeterminate = null, Func<bool>? readOnly = null)
+        {
+            var caption = Text(label).TextSm();
+            return Div().Flex().ItemsCenter().Gap(8).Children(
+                Checkbox.Root(() => BoxLook(caption), value, required: required, indeterminate: indeterminate, readOnly: readOnly), caption);
+        }
         return Kit.Section("Checkbox",
             "Space checks on key up; Enter doesn't, as it belongs to a form. Mixed shows a dash; read only takes focus " +
             "and changes nothing.",
             Kit.Split(
                 Div().FlexCol().Gap(10).Children(
-                    Line(new Checkbox(agree) { Required = static () => true }, "I agree to the terms (required)"),
-                    Line(new Checkbox(news) { Indeterminate = () => mixed.Value, ReadOnly = () => readOnly.Value }, "Send me news"),
+                    Line("I agree to the terms (required)", agree, required: static () => true),
+                    Line("Send me news", news, indeterminate: () => mixed.Value, readOnly: () => readOnly.Value),
                     Text(() => $"agree = {agree.Value}, news = {news.Value}, mixed = {mixed.Value}").TextSm().FontMono()),
                 Kit.Column(Kit.Switch("Show news as mixed", mixed), Kit.Switch("News is read only", readOnly))));
     }
 
     static Node Groups()
     {
-        var apples = new CheckboxGroup<string>("gala") { AllValues = ["fuji", "gala", "honeycrisp", "pink lady"] };
+        var apples = Signal(ImmutableArray.Create("gala"));
         var lockFuji = Signal(false);
-        static Node Line(Checkbox box, string label) => Div().Flex().ItemsCenter().Gap(8).Children(BoxLook(box), box.Label(Text(label).TextSm()));
+        static Node Line(string label, string? value = null, Func<bool>? disabled = null)
+        {
+            var caption = Text(label).TextSm();
+            Node Box() => BoxLook(caption);
+            var control = value is null ? CheckboxGroup<string>.Parent(Box) : CheckboxGroup<string>.Checkbox(value, Box, disabled);
+            return Div().Flex().ItemsCenter().Gap(8).Children(control, caption);
+        }
         return Kit.Section("Checkbox Group",
             "The parent box is checked when all are, mixed when some are. Pressing it checks all, then none, then the " +
             "boxes as you left them by hand. A disabled box keeps its state.",
             Kit.Split(
-                apples.Root(Div().FlexCol().Gap(8).Children(
-                    Line(apples.Parent(), "All apples"),
+                CheckboxGroup<string>.Root(() => Div().FlexCol().Gap(8).Children(
+                    Line("All apples"),
                     Div().FlexCol().Gap(8).Pl(26).Children(
-                        Line(apples.Checkbox("fuji", disabled: () => lockFuji.Value), "Fuji"),
-                        Line(apples.Checkbox("gala"), "Gala"),
-                        Line(apples.Checkbox("honeycrisp"), "Honeycrisp"),
-                        Line(apples.Checkbox("pink lady"), "Pink Lady")),
-                    Text(() => "Value: [" + string.Join(", ", apples.Value.Value) + "]").TextSm().FontMono())),
+                        Line("Fuji", "fuji", () => lockFuji.Value),
+                        Line("Gala", "gala"),
+                        Line("Honeycrisp", "honeycrisp"),
+                        Line("Pink Lady", "pink lady")),
+                    Text(() => "Value: [" + string.Join(", ", apples.Value) + "]").TextSm().FontMono()),
+                    apples, allValues: ["fuji", "gala", "honeycrisp", "pink lady"]),
                 Kit.Column(Kit.Switch("Disable Fuji", lockFuji))));
     }
 
@@ -102,25 +122,25 @@ static class ChoicesPage
         var vertical = Signal(true);
         Node Group(bool down)
         {
-            var group = new RadioGroup<string>(plan) { Orientation = down ? Orientation.Vertical : Orientation.Horizontal };
-            Node Choice(string value, string label, string price, bool disabled = false)
+            static Node Choice(string value, string label, string price, bool disabled = false)
             {
-                var radio = group.Radio(value, disabled: disabled ? static () => true : null);
-                return radio.Root(Div().Flex().ItemsCenter().Gap(10).P(10).Rounded(8).Border(1).Cursor(CursorStyle.Pointer).W(240)
+                return RadioGroup<string>.Radio(value, () => Div().Flex().ItemsCenter().Gap(10).P(10).Rounded(8).Border(1).Cursor(CursorStyle.Pointer).W(240)
                     .BorderColor(static t => t.Border)
                     .When(NodeStates.Checked, static s => s.BorderColor(static t => t.Accent).Bg(static t => t.Selection))
                     .When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled))
                     .Children(
-                        radio.Indicator(Div().Size(16).Rounded(8).Border(1).Flex().ItemsCenter().JustifyCenter()
+                        Radio.Indicator(Div().Size(16).Rounded(8).Border(1).Flex().ItemsCenter().JustifyCenter()
                             .BorderColor(static t => t.BorderStrong), () => Div().Size(8).Rounded(4).Bg(static t => t.Accent)),
-                        Div().FlexCol().Children(Text(label).TextSm().SemiBold(), Text(price).TextXs().TextColor(static t => t.TextMuted))));
+                        Div().FlexCol().Children(Text(label).TextSm().SemiBold(), Text(price).TextXs().TextColor(static t => t.TextMuted))),
+                    disabled: disabled ? static () => true : null);
             }
             var row = Div().Gap(8);
             row = down ? row.FlexCol() : row.Flex();
-            return group.Root(row.Children(
+            return RadioGroup<string>.Root(() => row.Children(
                 Choice("monthly", "Monthly", "$9 a month"),
                 Choice("yearly", "Yearly", "$90 a year"),
-                Choice("lifetime", "Lifetime", "Sold out", disabled: true)));
+                Choice("lifetime", "Lifetime", "Sold out", disabled: true)), plan,
+                orientation: down ? Orientation.Vertical : Orientation.Horizontal);
         }
         return Kit.Section("Radio Group",
             "One Tab stop on the chosen radio; the arrow keys of either axis choose as they move, passing over the " +

@@ -1,6 +1,10 @@
 using Iodine.CSUI;
-using Iodine.Headless.CSUI;
+using Iodine.Headless.CSUI.Components;
 
+using ToastOptions = Iodine.Headless.CSUI.ToastOptions;
+using Menu = Iodine.Headless.CSUI.Components.Menu<string>;
+using ContextMenu = Iodine.Headless.CSUI.Components.ContextMenu<string>;
+using ZoomGroup = Iodine.Headless.CSUI.Components.MenuRadioGroup<string, int>;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -11,7 +15,7 @@ static class MenusPage
         "Menu, Context Menu, Menubar and Navigation Menu, drawn in the window (the OS's own menus are on the Native " +
         "shell page). Their items come from data by key. The highlighted item holds focus: the arrows, typing a " +
         "label's first letters and the pointer all move it.",
-        Menus(app), Contexts(app), Bars(app), Navigation(app));
+        Menus(), Contexts(), Bars(), Navigation());
 
     sealed record Entry(string Key, string Label, string? Keys = null);
 
@@ -25,18 +29,18 @@ static class MenusPage
             Text(label).Flex1(),
             keys is null ? Div().Hidden(true) : Text(keys).TextXs().Opacity(0.6f));
 
-    static Node Item(MenuBase<string> m, Entry e) => m.Item(Row(e.Label, e.Keys), e.Key);
+    static Node Line() => Div().H(1).My(4).Bg(static t => t.Border);
 
-    static Node Line(Menu m) => m.Separator(Div().H(1).My(4).Bg(static t => t.Border));
-
-    static Node Panel(Menu m, params ReadOnlySpan<Node> items) =>
+    static Node Panel(params ReadOnlySpan<Node> items) =>
         Kit.Surface(Div()).W(220).Children(items)
-            .Opacity(() => m.Status is TransitionStatus.None ? 1 : 0).Transition(StyleProps.Opacity, 100);
+            .Opacity(static () => (Menu.Current?.Status ?? ContextMenu.Current!.Status) is TransitionStatus.None ? 1 : 0)
+            .Transition(StyleProps.Opacity, 100);
 
-    static void Say(PlaygroundApp app, string what) => app.Toasts.Add(new ToastOptions { Title = what, Description = "Chosen from a menu." });
+    static ToastOptions Chosen(string what) => new() { Title = what, Description = "Chosen from a menu." };
 
-    static Node Menus(PlaygroundApp app)
+    static Node Menus()
     {
+        var toasts = Toast.Manager!;
         var clipboardEmpty = Signal(false);
         var hover = Signal(false);
         var wrap = Signal(true);
@@ -48,121 +52,125 @@ static class MenusPage
                 new("ruler", "Show ruler"), .. sizes.Select(static z => new Entry($"zoom{z}", $"{z}%")), new("share", "Share", "›")]);
         var shareTo = Entries(null, new("email", "Email"), new("messages", "Messages"), new("link", "Copy link"));
 
+        Node Share()
+        {
+            var trigger = Menu.Item(Row("Share", "›"), "share");
+            return Menu.Root(shareTo, () => Div().FlexCol().Children(
+                Menu.Trigger(trigger),
+                Menu.Popover(static () => Panel(
+                    Menu.Item(Row("Email"), "email"),
+                    Menu.Item(Row("Messages"), "messages"),
+                    Menu.Item(Row("Copy link"), "link")))),
+                parent: Menu.Current, onAction: (k, _) => toasts.Add(Chosen("Share › " + LabelOf(shareTo, k))));
+        }
+
+        static Node Size(int z) => ZoomGroup.Item(Kit.Item(Div()).Flex().Gap(8).Children(
+            Menu.Indicator(Div().W(12), () => ZoomGroup.Current!.IsChosen(z), static () => Text("•")),
+            Text($"{z}%")), $"zoom{z}", z);
+        static Node Check(string key, string label, Signal<bool> value) => Menu.CheckboxItem(Kit.Item(Div()).Flex().Gap(8).Children(
+            Menu.Indicator(Div().W(12), () => value.Value, static () => Text("✓")), Text(label)), key, value);
+
         return Kit.Section("Menu",
             "It opens as the button goes down: hold, move to an item and let go to choose it in one gesture. Down on " +
             "the trigger opens it on its first item, Up on its last. Check and radio items stay open as they change. " +
             "Share opens a submenu beside its item; the pointer can cross the corner toward it. The items come from " +
             "data by key; Paste, disabled, is passed by.",
             Kit.Split(
-                Kit.Rebuild(() => hover.Value, h =>
-                {
-                    var menu = new Menu<string>(edit) { OnAction = (k, _) => Say(app, LabelOf(edit, k)) };
-                    var share = new Menu<string>(shareTo) { Parent = menu, OnAction = (k, _) => Say(app, "Share › " + LabelOf(shareTo, k)) };
-                    var zooms = menu.RadioGroup(zoom);
-                    Node Size(int z) => zooms.Item(Kit.Item(Div()).Flex().Gap(8).Children(
-                        menu.Indicator(Div().W(12), () => zooms.IsChosen(z), () => Text("•")),
-                        Text($"{z}%")), $"zoom{z}", z);
-                    Node Check(string key, string label, Signal<bool> value) => menu.CheckboxItem(Kit.Item(Div()).Flex().Gap(8).Children(
-                        menu.Indicator(Div().W(12), () => value.Value, () => Text("✓")), Text(label)), key, value);
-                    return Div().Children(
-                        menu.Trigger(Kit.ButtonBox(Div()).SelfStart().Children(Text("Edit"), Text("▾").TextXs()), openOnHover: h),
-                        menu.Popover(() => Panel(menu,
-                            menu.Item(Row("Cut", Kit.Keys("secondary-x")), "cut"),
-                            menu.Item(Row("Copy", Kit.Keys("secondary-c")), "copy"),
-                            menu.Item(Row("Paste", Kit.Keys("secondary-v")), "paste"),
-                            Line(menu),
-                            Check("wrap", "Word wrap", wrap),
-                            Check("ruler", "Show ruler", ruler),
-                            Line(menu),
-                            menu.Group(zooms.Root(Div().FlexCol().Children(sizes.Select(Size).ToArray()))),
-                            Line(menu),
-                            share.Trigger(menu.Item(Row("Share", "›"), "share")),
-                            share.Popover(() => Panel(share,
-                                share.Item(Row("Email"), "email"),
-                                share.Item(Row("Messages"), "messages"),
-                                share.Item(Row("Copy link"), "link")))), new() { SideOffset = 6, Align = Alignment.Start }));
-                }),
+                Kit.Rebuild(() => hover.Value, h => Menu.Root(edit, () => Div().Children(
+                    Menu.Trigger(Kit.ButtonBox(Div()).SelfStart().Children(Text("Edit"), Text("▾").TextXs()), openOnHover: h),
+                    Menu.Popover(() => Panel(
+                        Menu.Item(Row("Cut", Kit.Keys("secondary-x")), "cut"),
+                        Menu.Item(Row("Copy", Kit.Keys("secondary-c")), "copy"),
+                        Menu.Item(Row("Paste", Kit.Keys("secondary-v")), "paste"),
+                        Menu.Separator(Line()),
+                        Check("wrap", "Word wrap", wrap),
+                        Check("ruler", "Show ruler", ruler),
+                        Menu.Separator(Line()),
+                        Menu.Group(Menu.RadioGroup(zoom, () => Div().FlexCol().Children(sizes.Select(Size).ToArray()))),
+                        Menu.Separator(Line()),
+                        Share()), new() { SideOffset = 6, Align = Alignment.Start })),
+                    onAction: (k, _) => toasts.Add(Chosen(LabelOf(edit, k))))),
                 Kit.Column(
                     Kit.Switch("Paste disabled", clipboardEmpty),
                     Kit.Switch("Open on hover", hover),
                     Text(() => $"wrap = {(wrap.Value ? "on" : "off")}, ruler = {(ruler.Value ? "on" : "off")}, zoom = {zoom.Value}%").TextSm().FontMono())));
     }
 
-    static Node Contexts(PlaygroundApp app)
+    static Node Contexts()
     {
         var board = Entries(null, new("new", "New card", Kit.Keys("secondary-n")), new("paste", "Paste"), new("all", "Select all", Kit.Keys("secondary-a")));
         var last = Signal("Right-click, press and hold with a finger, or focus the area and press Shift+F10.");
-        var menu = new ContextMenu<string>(board) { OnAction = (k, _) => last.Value = LabelOf(board, k) + " chosen." };
         return Kit.Section("Context Menu",
             "Opens at the pointer as the secondary button goes down (on macOS; as it comes up on Windows). Let go over " +
             "an item to choose it in one gesture.",
-            Div().Children(
-                menu.Trigger(Div().H(160).Rounded(10).Border(2).Flex().ItemsCenter().JustifyCenter().Focusable()
+            ContextMenu.Root(board, () => Div().Children(
+                ContextMenu.Trigger(Div().H(160).Rounded(10).Border(2).Flex().ItemsCenter().JustifyCenter().Focusable()
                     .BorderColor(static t => t.Border).Bg(static t => t.Background).Label("Board")
                     .When(NodeStates.Open, static s => s.BorderColor(static t => t.Accent))
                     .Child(Text(last).TextSm().TextColor(static t => t.TextMuted))),
-                menu.Popover(() => Panel(menu,
-                    menu.Item(Row("New card", Kit.Keys("secondary-n")), "new"),
-                    menu.Item(Row("Paste"), "paste"),
-                    Line(menu),
-                    menu.Item(Row("Select all", Kit.Keys("secondary-a")), "all")))));
+                ContextMenu.Popover(static () => Panel(
+                    ContextMenu.Item(Row("New card", Kit.Keys("secondary-n")), "new"),
+                    ContextMenu.Item(Row("Paste"), "paste"),
+                    ContextMenu.Separator(Line()),
+                    ContextMenu.Item(Row("Select all", Kit.Keys("secondary-a")), "all")))),
+                onAction: (k, _) => last.Value = LabelOf(board, k) + " chosen."));
     }
 
-    static Node Bars(PlaygroundApp app)
+    static Node Bars()
     {
-        var bar = new Menubar();
+        var toasts = Toast.Manager!;
         Node Title(string title, params (string Label, string? Keys)[] items)
         {
             var entries = Entries(null, items.Where(static i => i.Label != "-").Select(static i => new Entry(i.Label, i.Label, i.Keys)).ToArray());
-            var menu = new Menu<string>(entries) { Bar = bar, OnAction = (k, _) => Say(app, $"{title} › {k}") };
-            return Div().Children(
-                menu.Trigger(Div().Px(10).MinH(28).Flex().ItemsCenter().Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
+            return Menu.Root(entries, () => Div().Children(
+                Menu.Trigger(Div().Px(10).MinH(28).Flex().ItemsCenter().Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
                     .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                     .When(NodeStates.Open, static s => s.Bg(static t => t.Selection))
                     .Child(Text(title))),
-                menu.Popover(() => Kit.Surface(Div()).W(220).Children(items.Select(i => i.Label == "-" ? Line(menu)
-                    : menu.Item(Row(i.Label, i.Keys), i.Label)).ToArray()), new() { Align = Alignment.Start, SideOffset = 4 }));
+                Menu.Popover(() => Kit.Surface(Div()).W(220).Children(items.Select(i => i.Label == "-" ? Menu.Separator(Line())
+                    : Menu.Item(Row(i.Label, i.Keys), i.Label)).ToArray()), new() { Align = Alignment.Start, SideOffset = 4 })),
+                bar: Menubar.Current, onAction: (k, _) => toasts.Add(Chosen($"{title} › {k}")));
         }
         return Kit.Section("Menubar",
             "One Tab stop whose arrows move between the menus' titles. While one menu is open, the pointer onto " +
             "another title, or Left and Right inside a menu, switches to it at once.",
-            bar.Root(Div().Flex().Gap(2).P(4).Rounded(8).Bg(static t => t.Background).Children(
+            Menubar.Root(() => Div().Flex().Gap(2).P(4).Rounded(8).Bg(static t => t.Background).Children(
                 Title("File", ("New", Kit.Keys("secondary-n")), ("Open…", Kit.Keys("secondary-o")), ("-", null), ("Save", Kit.Keys("secondary-s")), ("Save As…", Kit.Keys("secondary-shift-s"))),
                 Title("Edit", ("Undo", Kit.Keys("secondary-z")), ("Redo", Kit.Keys("secondary-shift-z")), ("-", null), ("Find…", Kit.Keys("secondary-f"))),
                 Title("View", ("Zoom In", Kit.Keys("secondary-=")), ("Zoom Out", Kit.Keys("secondary--")), ("-", null), ("Full Screen", Kit.Keys(OperatingSystem.IsMacOS() ? "ctrl-secondary-f" : "f11"))),
                 Title("Help", ("Search", null), ("Keyboard Shortcuts", null)))));
     }
 
-    static Node Navigation(PlaygroundApp app)
+    static Node Navigation()
     {
-        var nav = new NavigationMenu();
+        var toasts = Toast.Manager!;
         Node Link(string text, string hint) =>
-            nav.Link(Div().FlexCol().Gap(2).Px(10).Py(8).Rounded(6).Cursor(CursorStyle.Pointer)
+            NavigationMenu.Link(Div().FlexCol().Gap(2).Px(10).Py(8).Rounded(6).Cursor(CursorStyle.Pointer)
                     .Hover(static s => s.Bg(static t => t.Background))
                     .Children(Text(text).TextSm().SemiBold(), Text(hint).TextXs().TextColor(static t => t.TextMuted)),
-                _ => Say(app, "Go to " + text), closeOnClick: true);
-        var products = nav.Item(() => Div().P(8).W(420).GridCols(2).Gap(4).Children(
+                _ => toasts.Add(Chosen("Go to " + text)), closeOnClick: true);
+        Node Products() => Div().P(8).W(420).GridCols(2).Gap(4).Children(
             Link("Phones", "Every model, compared"), Link("Laptops", "For work and play"),
-            Link("Tablets", "Draw, read, watch"), Link("Watches", "Health on your wrist")));
-        var docs = nav.Item(() => Div().P(8).W(260).FlexCol().Gap(2).Children(
-            Link("Guides", "Start here"), Link("API", "Every type and member"), Link("Changelog", "What's new")));
-        Node Trigger(NavigationMenuItem item, string text) =>
-            item.Root(Div().Child(item.Trigger(Div().Px(12).MinH(32).Flex().ItemsCenter().Gap(6).Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
+            Link("Tablets", "Draw, read, watch"), Link("Watches", "Health on your wrist"));
+        Node Docs() => Div().P(8).W(260).FlexCol().Gap(2).Children(
+            Link("Guides", "Start here"), Link("API", "Every type and member"), Link("Changelog", "What's new"));
+        static Node Trigger(string text) =>
+            Div().Child(NavigationMenuItem.Trigger(Div().Px(12).MinH(32).Flex().ItemsCenter().Gap(6).Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                 .When(NodeStates.Open, static s => s.Bg(static t => t.SurfaceRaised))
-                .Children(Text(text), Text("▾").TextXs()))));
+                .Children(Text(text), Text("▾").TextXs())));
         return Kit.Section("Navigation Menu",
             "A site's main navigation. Panels open on rest, a click or the arrow keys; once one shows, moving to " +
             "another trigger moves it at once, and the popup's size moves between the panels through a transition.",
-            nav.Root(Div().Children(
-                nav.List(Div().Flex().Gap(2).P(4).Rounded(8).Bg(static t => t.Background).Children(
-                    Trigger(products, "Products"),
-                    Trigger(docs, "Docs"),
-                    nav.Item().Root(Div().Child(nav.Link(Div().Px(12).MinH(32).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
-                        .Hover(static s => s.Bg(static t => t.SurfaceRaised)).Child(Text("Blog")), _ => Say(app, "Go to Blog")))))),
-                nav.Portal(() => nav.Positioner(Div(), new() { SideOffset = 6, Align = Alignment.Start }).Child(
-                    nav.Popup(Kit.Surface(Div()).P(0).OverflowHidden()
+            NavigationMenu.Root(() => Div().Children(
+                NavigationMenu.List(Div().Flex().Gap(2).P(4).Rounded(8).Bg(static t => t.Background).Children(
+                    NavigationMenu.Item(static () => Trigger("Products"), Products),
+                    NavigationMenu.Item(static () => Trigger("Docs"), Docs),
+                    NavigationMenu.Item(() => Div().Child(NavigationMenu.Link(Div().Px(12).MinH(32).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
+                        .Hover(static s => s.Bg(static t => t.SurfaceRaised)).Child(Text("Blog")), _ => toasts.Add(Chosen("Go to Blog"))))))),
+                NavigationMenu.Portal(() => NavigationMenu.Positioner(Div(), new() { SideOffset = 6, Align = Alignment.Start }).Child(
+                    NavigationMenu.Popup(Kit.Surface(Div()).P(0).OverflowHidden()
                         .Transition(StyleProps.Width | StyleProps.Height, 200, Easing.EaseOut)
-                        .Child(nav.Viewport(Div()))))))));
+                        .Child(NavigationMenu.Viewport(Div()))))))));
     }
 }

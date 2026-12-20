@@ -4,6 +4,15 @@
 Iodine.CSUI.AccessNode.Controls.get -> Iodine.CSUI.AccessNode?
 Iodine.CSUI.Canvas.FillArea(System.ReadOnlySpan<Iodine.CSUI.Point> points, float level, Iodine.CSUI.Rgba color) -> void
 Iodine.CSUI.Canvas.StrokeLine(System.ReadOnlySpan<Iodine.CSUI.Point> points, float width, Iodine.CSUI.Rgba color) -> void
+Iodine.CSUI.Components.Composite
+Iodine.CSUI.Components.Form
+Iodine.CSUI.Components.FormField
+Iodine.CSUI.Components.FormGroup
+Iodine.CSUI.Components.Popup
+Iodine.CSUI.Components.Presence
+Iodine.CSUI.Components.SelectableList<TKey>
+Iodine.CSUI.Components.VirtualFocus
+Iodine.CSUI.Components.VirtualList<T>
 Iodine.CSUI.CursorAxis
 Iodine.CSUI.CursorAxis.Both = 3 -> Iodine.CSUI.CursorAxis
 Iodine.CSUI.CursorAxis.None = 0 -> Iodine.CSUI.CursorAxis
@@ -167,6 +176,60 @@ override Iodine.CSUI.FrameSource.GetHashCode() -> int
 override Iodine.CSUI.Node.ToString() -> string!
 override Iodine.CSUI.ProfiledFrame.GetHashCode() -> int
 override Iodine.CSUI.TextPart.GetHashCode() -> int
+static Iodine.CSUI.Components.Composite.Current.get -> Iodine.CSUI.Composite?
+static Iodine.CSUI.Components.Composite.Item(Iodine.CSUI.Node node, System.Func<bool>? disabled = null, bool focusableWhenDisabled = false, System.Func<bool>? active = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Composite.Root(Iodine.CSUI.Composite! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Composite.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Orientation? orientation = null, bool loop = true, bool homeAndEnd = false) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Form.Current.get -> Iodine.CSUI.Form?
+static Iodine.CSUI.Components.Form.ErrorLink(Iodine.CSUI.Node node, Iodine.CSUI.FormError error) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Form.ErrorSummary(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Form.ErrorSummaryTitle(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Form.Root(Iodine.CSUI.Node node, System.Func<Iodine.CSUI.Node>! build, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>? onSubmit = null, Iodine.CSUI.FormValidationTiming timing = Iodine.CSUI.FormValidationTiming.OnSubmit, Iodine.CSUI.FormErrorFocus errorFocus = Iodine.CSUI.FormErrorFocus.Summary, System.Action? onReset = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Form.SubmitButton(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.FormField.Control<T>(Iodine.CSUI.Node node, System.Func<T>! value) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.FormField.Current.get -> Iodine.CSUI.FormField?
+static Iodine.CSUI.Components.FormField.Description(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.FormField.ErrorText(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.FormField.Label(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.FormField.Root(string! name, System.Func<Iodine.CSUI.Node>! build, bool required = false, System.Func<string?>? validate = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.FormGroup.Current.get -> Iodine.CSUI.FormGroup?
+static Iodine.CSUI.Components.FormGroup.Description(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.FormGroup.Legend(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.FormGroup.Root(Iodine.CSUI.Node node, System.Func<Iodine.CSUI.Node>! build, System.Action? reveal = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.AddTrigger(Iodine.CSUI.Node node) -> Iodine.CSUI.PopupTrigger!
+static Iodine.CSUI.Components.Popup.Arrow(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Backdrop(Iodine.CSUI.Node node, System.Func<bool>? passThrough = null, bool always = false) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Close(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Current.get -> Iodine.CSUI.Popup?
+static Iodine.CSUI.Components.Popup.Description(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Popover(Iodine.CSUI.Node node, Iodine.CSUI.Role role, Iodine.CSUI.PositionerOptions? options = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Portal(System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Positioner(Iodine.CSUI.Node node, Iodine.CSUI.PositionerOptions? options = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Root(Iodine.CSUI.Popup! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Root(Iodine.CSUI.Signal<bool>! open, System.Func<Iodine.CSUI.Node>! build, bool anchored = true) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Surface(Iodine.CSUI.Node node, Iodine.CSUI.Role role) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Title(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Popup.Viewport(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Presence.Current.get -> Iodine.CSUI.Presence?
+static Iodine.CSUI.Components.Presence.Part(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Presence.Root(Iodine.CSUI.Presence! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.Presence.Root(System.Func<bool>! open, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.SelectableList<TKey>.Control(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.SelectableList<TKey>.Current.get -> Iodine.CSUI.SelectableList<TKey>?
+static Iodine.CSUI.Components.SelectableList<TKey>.Root(Iodine.CSUI.IKeyedCollection<TKey>! items, System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.SelectionModel<TKey>? selection = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.SelectableList<TKey>.Root(Iodine.CSUI.SelectableList<TKey>! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.SelectableList<TKey>.Row(Iodine.CSUI.Node node, System.Func<TKey>! key) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.SelectableList<TKey>.Row(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.SelectableList<TKey>.Row<T>(Iodine.CSUI.Node node, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.VirtualFocus.Control(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.VirtualFocus.Current.get -> Iodine.CSUI.VirtualFocus?
+static Iodine.CSUI.Components.VirtualFocus.Item(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.VirtualFocus.Root(Iodine.CSUI.VirtualFocus! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.VirtualFocus.Root(System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.CSUI.Components.VirtualList<T>.Current.get -> Iodine.CSUI.VirtualRow<T>?
+static Iodine.CSUI.Components.VirtualList<T>.Required.get -> Iodine.CSUI.VirtualRow<T>!
+static Iodine.CSUI.Components.VirtualList<T>.Root(System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, float itemSize, System.Func<Iodine.CSUI.Node>! build, int overscan = 4, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Vertical) -> Iodine.CSUI.VirtualList<T>!
+static Iodine.CSUI.Components.VirtualList<T>.State<TKey, TValue>(Iodine.CSUI.RowState<T, TKey, TValue>! state) -> Iodine.CSUI.Signal<TValue>!
 static Iodine.CSUI.FormError.operator !=(Iodine.CSUI.FormError left, Iodine.CSUI.FormError right) -> bool
 static Iodine.CSUI.FormError.operator ==(Iodine.CSUI.FormError left, Iodine.CSUI.FormError right) -> bool
 static Iodine.CSUI.FormGroup.Current.get -> Iodine.CSUI.FormGroup?

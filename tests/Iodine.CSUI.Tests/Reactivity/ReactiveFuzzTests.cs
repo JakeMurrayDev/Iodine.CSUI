@@ -105,7 +105,7 @@ public class ReactiveFuzzTests
                 });
             }
 
-            var routed = g.CreateOwner(o.Id, new ContextFrame(ContextFrame.ErrorKey, sink));
+            var routed = g.CreateOwner(o.Id, new Provided<IErrorSink>(ContextFrame.ErrorKey, sink));
             for (int e = 0; e < effects; e++)
             {
                 var w = watchers[e] = new Watcher { Style = (Style)rnd.Next(4), A = rnd.Next(signals + memos), B = rnd.Next(signals + memos) };

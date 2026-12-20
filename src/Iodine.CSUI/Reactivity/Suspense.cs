@@ -29,7 +29,7 @@ internal sealed class SuspenseSegment : Segment
     {
         var g = Graph.Current;
         _outer = g.CurrentOwner;
-        var scope = g.CreateOwner(g.CurrentOwner, new ContextFrame(ContextFrame.SuspenseKey, this));
+        var scope = g.CreateOwner(g.CurrentOwner, new Provided<SuspenseSegment>(ContextFrame.SuspenseKey, this));
         Reactive.RunWithOwner(scope, this, static seg =>
         {
             Reactive.OnCleanup(seg, static s => ((SuspenseSegment)s).Close());

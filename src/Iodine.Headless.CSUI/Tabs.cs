@@ -50,7 +50,7 @@ public enum ActivationDirection : byte
 /// It does this at the start of the next frame, once every tab has been made. A value given at a disabled tab stays
 /// until that tab is seen enabled.</para>
 /// </remarks>
-public sealed class Tabs<T>
+public sealed class Tabs<T> : Components.ITabParts
 {
     static readonly EqualityComparer<T> Eq = EqualityComparer<T>.Default;
 

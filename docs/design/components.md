@@ -17,7 +17,32 @@ align.Root(Div().FlexRow().Gap(2).Children(
     Item(Align.Left, "Left"), Item(Align.Center, "Center"), Item(Align.Right, "Right")));
 ```
 
-- **Parts.** A family is a class: make one where it is built, set its options, and hand each part its node (`Root`, and later `Trigger`, `Panel`, `Thumb`…). The node is yours: style it, label it, add handlers. Options that change are `Func<bool>`, read as signals: `Disabled = () => saving.Value`.
+## Declaring parts
+
+The static declarations in `Iodine.Headless.CSUI.Components` create a component and [provide it](services.md) while the builder runs. The builder returns the app's node. A helper can declare parts without taking the component as an argument. For example, [the tabs demo](../../site/snippets/ScopedComponents.cs) builds its list in a separate method.
+
+- Each family has its own context. Nested roots shadow an outer root of the same family, even when their value types differ. A part with the wrong value type fails at the inner root. `Current` (for tabs, `Current<T>()`) returns null without a matching scope. Event handlers can keep a reference read during construction.
+- Groups can provide individual items. For example, `Accordion<T>.Item` provides the current `AccordionItem<T>` for its trigger and panel. `Toast.Provider` supplies the manager and `Toast.Viewport` supplies the notification. Menu parents, menubars, toolbars and tooltip groups remain explicit options.
+- The same pattern in `Iodine.CSUI.Components` covers forms, groups and fields, composites, virtual focus, selectable lists, popups and presence. `VirtualList<T>.Root` provides the reusable row once per slot. Read the item in a binding or use `VirtualList<T>.State` for state that follows an item as the slot is recycled.
+- Keep the instance API for direct access to state and options. To mix the two styles, use a namespace alias such as `using Parts = Iodine.Headless.CSUI.Components;` and call `Parts.Tabs.Root(tabs, build)` with a configured instance.
+
+The declarations below use the existing behaviours. The four single-part helpers take a node directly and need no context.
+
+| Area | Static declarations |
+|---|---|
+| [Core forms](../../src/Iodine.CSUI/Components/Forms.cs) | `Form`, `FormGroup`, `FormField` |
+| [Core behaviour](../../src/Iodine.CSUI/Components/Behavior.cs) and [virtual rows](../../src/Iodine.CSUI/Components/VirtualList.cs) | `Composite`, `VirtualFocus`, `SelectableList<TKey>`, `Popup`, `Presence`, `VirtualList<T>` |
+| [Tabs](../../src/Iodine.Headless.CSUI/Components/Tabs.cs) and [navigation](../../src/Iodine.Headless.CSUI/Components/Groups.cs) | `Tabs`, `Toolbar`, `ToolbarGroup`, `Menubar`, `NavigationMenu`, `NavigationMenuItem` |
+| [Choices](../../src/Iodine.Headless.CSUI/Components/Choices.cs) | `Accordion<T>`, `AccordionItem<T>`, `ToggleGroup<T>`, `CheckboxGroup<T>`, `RadioGroup<T>`, `Radio` |
+| [Controls](../../src/Iodine.Headless.CSUI/Components/Controls.cs) | `Switch`, `Checkbox`, `Collapsible`, `NumberField`, `OtpField`, `Slider` |
+| [Collections and menus](../../src/Iodine.Headless.CSUI/Components/Collections.cs) | `ListBox<TKey>`, `Table<TKey>`, `Tree<T, TKey>`, `Select<TKey>`, `Combobox<TKey>`, `Autocomplete<TKey>`, `Menu<TKey>`, `ContextMenu<TKey>`, `MenuRadioGroup<TKey, T>` |
+| [Popups](../../src/Iodine.Headless.CSUI/Components/Popups.cs) and [notifications](../../src/Iodine.Headless.CSUI/Components/Toast.cs) | `Dialog`, `AlertDialog`, `Popover`, `Tooltip`, `PreviewCard`, `Drawer`, `DrawerProvider`, `Toast` |
+| [Displays](../../src/Iodine.Headless.CSUI/Components/Displays.cs) | `Avatar`, `Progress`, `Meter`, `ScrollArea` |
+| [Single-part helpers](../../src/Iodine.Headless.CSUI/Components/Buttons.cs) | `Button`, `Toggle`, `Input`, `Separator` |
+
+## Behaviour
+
+- **Parts.** Make a control where it is built, set its options, and hand each part its node (`Root`, and later `Trigger`, `Panel`, `Thumb`…). The node is yours: style it, label it, add handlers. Options that change are `Func<bool>`, read as signals: `Disabled = () => saving.Value`.
 - **Values.** A control's value lives in a signal: give it yours (`new Toggle(isBold)`), or it makes its own (`new Toggle()`, read through `Pressed`). Either way a change asks `OnChange(value, ref details)` first, with the framework's [change details](behavior.md#behaviour-popups-groups-presence-and-placing), and is refused by `details.Cancel()`. A grouped toggle asks its own handler, then the group's, with the same details; a cancel in the first means the second isn't asked.
 - **Made of the framework's behaviour.** Groups are the framework's `Composite`, popups its `Popup` with each family's options, parts that come and go its `Presence`, and menus type ahead with its `Typeahead` ([above](behavior.md#behaviour-popups-groups-presence-and-placing)).
 - **Buttons.** The framework's button already presses on Enter key down and Space key up, as a native button does. The primitives add `FocusableWhenDisabled`, which keeps a button that is busy for a moment in the Tab order with focus, but takes no press; and, inside a group the arrow keys move through, `PressOnKeyDown`, as native toolbar buttons do.

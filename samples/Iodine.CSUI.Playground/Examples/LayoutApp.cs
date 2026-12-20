@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 
+using C = Iodine.CSUI.Components;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Examples;
@@ -78,7 +79,7 @@ public sealed class SignalsLayoutApp : ISignalsPage
                     Button("Top", () => _list.ScrollToIndex(0, ScrollAlign.Start, animate: true)),
                     Button("Middle", () => _list.ScrollToIndex(_messages.Length / 2, ScrollAlign.Center, animate: true)),
                     _jumpEnd = Button("End", () => _list.ScrollToIndex(_messages.Length - 1, ScrollAlign.End))),
-                _list = VirtualList<(string Name, string Text)>(() => _messages, 56, Message).Flex1()));
+                _list = C.VirtualList<(string Name, string Text)>.Root(() => _messages, 56, Message).Flex1()));
 
     static Node Heading(string text) => Div().Child(Text(text)).TextColor(Muted).TextXs();
 
@@ -127,13 +128,16 @@ public sealed class SignalsLayoutApp : ISignalsPage
     static Node Button(string label, Action click) =>
         Div().Px(10).Py(4).Rounded(6).Bg(Line).HoverBg(Accent).Cursor(CursorStyle.Pointer).OnClick(_ => click()).Child(Text(label));
 
-    static Node Message(VirtualRow<(string Name, string Text)> row) =>
-        Div().Flex().Gap(10).Px(12).Py(8).BorderB().BorderColor(Line).Children(
+    static Node Message()
+    {
+        var row = C.VirtualList<(string Name, string Text)>.Required;
+        return Div().Flex().Gap(10).Px(12).Py(8).BorderB().BorderColor(Line).Children(
             Div().Size(28).FlexNone().RoundedFull().Bg(() => Rgba.Hsl(row.Item.Name.Length * 0.13f % 1, 0.5f, 0.45f))
                 .Flex().ItemsCenter().JustifyCenter().Child(Text(t => t.Append(row.Item.Name.AsSpan(0, 1))).SemiBold()),
             Div().Flex1().MinW(0).Gap(2).Children(
                 Text(() => row.Item.Name).SemiBold(),
                 Text(() => row.Item.Text).TextColor(Muted)));
+    }
 
     /// <summary>Wheel the message list, jump through it now and then, and sweep the pointer over the cards.</summary>
     public void Poke(int tick)

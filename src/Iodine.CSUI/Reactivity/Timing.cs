@@ -467,7 +467,7 @@ public sealed class Resource<T>
     /// <summary>Hold up the loading boundary nearest the code reading the value, once, until the first load is over.</summary>
     void HoldUp()
     {
-        if (Graph.Current.FindContext(ContextFrame.SuspenseKey) is not SuspenseSegment boundary)
+        if (Graph.Current.FindContext(ContextFrame.SuspenseKey) is not Provided<SuspenseSegment> { Value: var boundary })
         {
             return;
         }

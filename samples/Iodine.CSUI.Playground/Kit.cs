@@ -1,6 +1,6 @@
 using Iodine.CSUI;
-using Iodine.Headless.CSUI;
 
+using Parts = Iodine.Headless.CSUI.Components;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -129,53 +129,59 @@ static class Kit
     /// <summary>A switch with its label: pressing either flips it.</summary>
     public static Node Switch(string label, Signal<bool> value)
     {
-        var sw = new Switch(value);
-        return Div().Flex().ItemsCenter().Gap(10).Children(
-            sw.Root(Div().W(34).H(20).FlexNone().P(2).Rounded(10).Flex().Cursor(CursorStyle.Pointer)
+        var caption = Text(label).TextSm().FlexShrink().MinW(0);
+        var control = Parts.Switch.Root(() =>
+        {
+            Parts.Switch.Label(caption);
+            return Div().W(34).H(20).FlexNone().P(2).Rounded(10).Flex().Cursor(CursorStyle.Pointer)
                 .Bg(static t => t.BorderStrong)
                 .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
                 .Transition(StyleProps.Colors, 120)
-                .Child(sw.Thumb(Div().Size(16).Rounded(8).Bg(Knob).ShadowSm()
+                .Child(Parts.Switch.Thumb(Div().Size(16).Rounded(8).Bg(Knob).ShadowSm()
                     .Transform(() => Transform.Translate(value.Value ? 14 : 0, 0))
-                    .Transition(StyleProps.Transform, 140, Easing.EaseOut)))),
-            sw.Label(Text(label).TextSm().FlexShrink().MinW(0)));
+                    .Transition(StyleProps.Transform, 140, Easing.EaseOut)));
+        }, value);
+        return Div().Flex().ItemsCenter().Gap(10).Children(control, caption);
     }
 
     /// <summary>A slider with its label and value.</summary>
     public static Node Slider(string label, Signal<double> value, double min, double max, double step = 1, string format = "0")
     {
-        var slider = new Slider(value) { Min = min, Max = max, Step = step, LargeStep = Math.Max(step, (max - min) / 10) };
+        var caption = Text(label).TextSm();
+        var control = Parts.Slider.Root(() =>
+        {
+            Parts.Slider.Label(caption);
+            return Div().WFull().Child(
+                Parts.Slider.Control(Div().H(18).JustifyCenter().Cursor(CursorStyle.Pointer).Child(
+                    Parts.Slider.Track(Div().H(4).Rounded(2).Bg(static t => t.BorderStrong).Children(
+                        Parts.Slider.Indicator(Div().H(4).Rounded(2).Bg(static t => t.Accent)),
+                        Parts.Slider.Thumb(Div().Top(-6).Size(16).Rounded(8).Bg(Knob).Border(1)
+                            .BorderColor(static t => t.BorderStrong).ShadowSm()
+                            .When(NodeStates.Dragging, static s => s.BorderColor(static t => t.Accent))))))));
+        }, value, min: min, max: max, step: step, largeStep: Math.Max(step, (max - min) / 10));
         return Div().FlexCol().Gap(4).Children(
             Div().Flex().FlexWrap().JustifyBetween().GapX(8).Children(
-                slider.Label(Text(label).TextSm()),
-                Text(t => t.Append(value.Value, format)).TextSm().FontMono().TextColor(static t => t.TextMuted)),
-            slider.Root(Div().WFull().Child(
-                slider.Control(Div().H(18).JustifyCenter().Cursor(CursorStyle.Pointer).Child(
-                    slider.Track(Div().H(4).Rounded(2).Bg(static t => t.BorderStrong).Children(
-                        slider.Indicator(Div().H(4).Rounded(2).Bg(static t => t.Accent)),
-                        slider.Thumb(Div().Top(-6).Size(16).Rounded(8).Bg(Knob).Border(1)
-                            .BorderColor(static t => t.BorderStrong).ShadowSm()
-                            .When(NodeStates.Dragging, static s => s.BorderColor(static t => t.Accent))))))))));
+                caption, Text(t => t.Append(value.Value, format)).TextSm().FontMono().TextColor(static t => t.TextMuted)),
+            control);
     }
 
     /// <summary>A choice of one, drawn as segments: a radio group, one Tab stop, the arrows choosing.</summary>
-    public static Node Segmented<T>(Signal<T> value, params ReadOnlySpan<(T Value, string Label)> options)
-    {
-        var group = new RadioGroup<T>(value) { Orientation = Orientation.Horizontal };
-        // Wraps rather than overflows when its choices are wider than the panel.
-        var row = Div().Flex().FlexWrap().P(2).Gap(2).Rounded(7).Bg(static t => t.Background).Border(1).BorderColor(static t => t.Border);
-        foreach (var (v, label) in options)
+    public static Node Segmented<T>(Signal<T> value, params (T Value, string Label)[] options) =>
+        Parts.RadioGroup<T>.Root(() =>
         {
-            var radio = group.Radio(v);
-            row.Child(radio.Root(Div().Px(8).MinH(26).Flex().ItemsCenter().Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
-                .Label(label)
-                .Hover(static s => s.Bg(static t => t.SurfaceRaised))
-                .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent))
-                .Transition(StyleProps.Colors, 100)
-                .Child(Text(label))));
-        }
-        return group.Root(row);
-    }
+            // Wraps rather than overflows when its choices are wider than the panel.
+            var row = Div().Flex().FlexWrap().P(2).Gap(2).Rounded(7).Bg(static t => t.Background).Border(1).BorderColor(static t => t.Border);
+            foreach (var (v, label) in options)
+            {
+                row.Child(Parts.RadioGroup<T>.Radio(v, Div().Px(8).MinH(26).Flex().ItemsCenter().Rounded(5).TextSm().Cursor(CursorStyle.Pointer)
+                    .Label(label)
+                    .Hover(static s => s.Bg(static t => t.SurfaceRaised))
+                    .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent))
+                    .Transition(StyleProps.Colors, 100)
+                    .Child(Text(label))));
+            }
+            return row;
+        }, value, orientation: Orientation.Horizontal);
 
     /// <summary>A control under its caption, which names it for a screen reader.</summary>
     public static Node Labelled(string label, Node control) => Labelled(label, control, control);
