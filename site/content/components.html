@@ -2,15 +2,27 @@
 
 <p class="lead"><code>Iodine.Headless.CSUI</code> holds controls with behaviour and no look: what the keyboard, focus, pointer and assistive technology do, and the states a style reads. You give each part its node and style it as you like. The behaviour is a port of Base UI's. The list box, tree and table are made of the framework's <a href="building-blocks.html">building blocks</a>, and are described there.</p>
 
-<p>Reference it beside the framework, and add <code>using Iodine.Headless.CSUI;</code>:</p>
+<p>Reference it beside the framework.</p>
 
 <codeblock lang="xml" title="Counter.csproj">
 <ProjectReference Include="../Iodine.CSUI/src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
 </codeblock>
 
+<h2>Parts that find their root</h2>
+
+<p>With <code>using Iodine.Headless.CSUI.Components;</code>, call <code>Tabs.Root</code> to create a set of tabs. Pass a function so the root is in place when C# builds the children. A helper like <code>TabList</code> can then build parts without taking a tabs parameter.</p>
+
+<snippet name="scoped-tabs"/>
+
+<p>Pass an initial value, a selection signal or just a builder. With just a builder, <code>Tabs.Root</code> uses integer values and selects the first enabled tab. Use <code>Tabs.Root&lt;string&gt;</code> for string values with that same initial selection rule.</p>
+
+<p>The nearest root wins, even in a panel or portal that opens later. A part outside its root throws. You can read <code>Tabs.Current&lt;string&gt;()</code> while building and keep the result for an event handler. Relationships between separate controls, such as a menu and its parent menu, are still explicit.</p>
+
 <h2>Parts and values</h2>
 
-<p>A control is a class. Make one where you build it, set its options, and hand its parts their nodes. The node stays yours: style it, label it, add handlers. Here is a toggle, a button that is pressed or not, styled while pressed through its <code>Checked</code> state:</p>
+<p>The remaining examples use the instance API with <code>using Iodine.Headless.CSUI;</code>. To use both styles in a file, alias the static declarations with <code>using Parts = Iodine.Headless.CSUI.Components;</code> and call <code>Parts.Tabs.Root</code>. You can pass it an existing <code>Tabs&lt;T&gt;</code> and a builder to share a configured instance with its parts.</p>
+
+<p>Make a control where you build it, set its options, and hand its parts their nodes. The node stays yours: style it, label it, add handlers. Here is a toggle, a button that is pressed or not, styled while pressed through its <code>Checked</code> state:</p>
 
 <snippet name="toggle"/>
 

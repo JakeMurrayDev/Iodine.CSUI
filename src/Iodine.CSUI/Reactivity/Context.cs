@@ -49,7 +49,7 @@ internal static class ContextIds
 }
 
 /// <summary>One provided value in an owner's chain of them, nearest first.</summary>
-internal sealed class ContextFrame(int key, object value)
+internal abstract class ContextFrame(int key)
 {
     /// <summary>The key error boundaries provide themselves under.</summary>
     public const int ErrorKey = -1;
@@ -57,12 +57,11 @@ internal sealed class ContextFrame(int key, object value)
     public const int SuspenseKey = -2;
 
     public readonly int Key = key;
-    public readonly object Value = value;
     public ContextFrame? Next;
 }
 
-/// <summary>A provided value, held in an object so a struct is stored without boxing.</summary>
-internal sealed class Provided<T>(T value)
+/// <summary>The link itself holds the value, including a struct without boxing it.</summary>
+internal sealed class Provided<T>(int key, T value) : ContextFrame(key)
 {
     public readonly T Value = value;
 }
@@ -101,7 +100,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     public void Start()
     {
         var g = Graph.Current;
-        var scope = g.CreateOwner(g.CurrentOwner, new ContextFrame(ContextFrame.ErrorKey, this));
+        var scope = g.CreateOwner(g.CurrentOwner, new Provided<IErrorSink>(ContextFrame.ErrorKey, this));
         Reactive.RunWithOwner(scope, this, static seg =>
         {
             Reactive.OnCleanup(seg, static s => ((BoundarySegment)s).Close());
@@ -243,7 +242,7 @@ public static partial class UI
     public static Node Provide<T>(Context<T> context, T value, Func<Node> content)
     {
         var g = Graph.Current;
-        var owner = g.CreateOwner(g.CurrentOwner, new ContextFrame(context.Id, new Provided<T>(value)));
+        var owner = g.CreateOwner(g.CurrentOwner, new Provided<T>(context.Id, value));
         return value is TextDirection direction && context.Id == ReadingDirection.Id
             ? UiStore.Current.BuildDirected(owner, direction, content)
             : Reactive.RunWithOwner(owner, content);

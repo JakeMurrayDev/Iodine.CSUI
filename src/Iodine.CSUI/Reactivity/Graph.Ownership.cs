@@ -58,13 +58,13 @@ internal sealed partial class Graph
     }
 
     /// <summary>The value provided for <paramref name="key"/> nearest the code running now, or null.</summary>
-    internal object? FindContext(int key)
+    internal ContextFrame? FindContext(int key)
     {
         for (var f = FrameAt(CurrentOwner != 0 ? CurrentOwner : Listener); f != null; f = f.Next)
         {
             if (f.Key == key)
             {
-                return f.Value;
+                return f;
             }
         }
 
@@ -79,7 +79,7 @@ internal sealed partial class Graph
     {
         for (var f = FrameAt(Nodes[effect].Parent); f != null; f = f.Next)
         {
-            if (f.Key == ContextFrame.ErrorKey && Unsafe.As<IErrorSink>(f.Value).Report(error))
+            if (f.Key == ContextFrame.ErrorKey && ((Provided<IErrorSink>)f).Value.Report(error))
             {
                 return true;
             }
@@ -156,7 +156,7 @@ internal sealed partial class Graph
     {
         for (var f = FrameAt(node); f != null; f = f.Next)
         {
-            if (f.Key == ContextFrame.ErrorKey && Unsafe.As<IErrorSink>(f.Value).Report(error))
+            if (f.Key == ContextFrame.ErrorKey && ((Provided<IErrorSink>)f).Value.Report(error))
             {
                 return true;
             }
