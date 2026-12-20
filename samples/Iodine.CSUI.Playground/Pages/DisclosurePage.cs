@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 
 using Iodine.CSUI;
-using Iodine.Headless.CSUI;
+using Iodine.Headless.CSUI.Components;
 
 using static Iodine.CSUI.UI;
 
@@ -26,19 +26,18 @@ static class DisclosurePage
             Kit.Split(
                 Kit.Rebuild(() => (int)duration.Value, ms =>
                 {
-                    var details = new Collapsible(open);
-                    return details.Root(Div().FlexCol().W(420).Rounded(8).Border(1).BorderColor(static t => t.Border).Children(
-                        details.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).MinH(44).Cursor(CursorStyle.Pointer).Rounded(8)
+                    return Collapsible.Root(() => Div().FlexCol().W(420).Rounded(8).Border(1).BorderColor(static t => t.Border).Children(
+                        Collapsible.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).MinH(44).Cursor(CursorStyle.Pointer).Rounded(8)
                             .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                             .Children(Text("Advanced settings").TextSm().SemiBold(), Chevron(() => open.Value))),
-                        details.Panel(Div(), () => Div().OverflowHidden().Children(
+                        Collapsible.Panel(Div(), () => Div().OverflowHidden().Children(
                                 Div().FlexCol().Gap(8).Px(14).Pb(14).Children(
                                     Kit.Switch("Use a proxy", Signal(false)),
                                     Kit.Switch("Keep a cache", Signal(true)),
                                     Kit.Switch("Log every request", Signal(false))))
                             .When(NodeStates.Starting, static s => s.H(0))
                             .When(NodeStates.Ending, static s => s.H(0))
-                            .Transition(StyleProps.Height, ms, Easing.EaseInOut))));
+                            .Transition(StyleProps.Height, ms, Easing.EaseInOut))), open);
                 }),
                 Kit.Column(Kit.Switch("Open", open), Kit.Slider("Duration (ms)", duration, 0, 1000, 20))));
     }
@@ -55,21 +54,23 @@ static class DisclosurePage
         ];
         Node Make(bool many)
         {
-            var accordion = new Accordion<string>("ship") { Multiple = many };
-            var root = Div().FlexCol().W(520).Rounded(8).Border(1).BorderColor(static t => t.Border).OverflowHidden();
-            foreach (var (value, question, answer) in faq)
+            var open = Signal(ImmutableArray.Create("ship"));
+            return Accordion<string>.Root(() =>
             {
-                var item = accordion.Item(value);
-                root.Child(item.Root(Div().BorderB(1).BorderColor(static t => t.Border).Children(
-                    item.Header(Div().Child(item.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).MinH(44).Cursor(CursorStyle.Pointer)
-                        .Hover(static s => s.Bg(static t => t.SurfaceRaised))
-                        .Children(Text(question).TextSm().Medium(), Chevron(() => accordion.Value.Value.Contains(value)))))),
-                    item.Panel(Div(), () => Div().OverflowHidden().Child(Div().Px(14).Pb(14).Child(Text(answer).TextSm().TextColor(static t => t.TextMuted)))
-                        .When(NodeStates.Starting, static s => s.H(0)).When(NodeStates.Ending, static s => s.H(0))
-                        .Transition(StyleProps.Height, 220, Easing.EaseInOut)))));
-            }
-            return accordion.Root(Div().FlexCol().Gap(8).Children(root,
-                Text(() => "Open: [" + string.Join(", ", accordion.Value.Value) + "]").TextSm().FontMono()));
+                var root = Div().FlexCol().W(520).Rounded(8).Border(1).BorderColor(static t => t.Border).OverflowHidden();
+                foreach (var (value, question, answer) in faq)
+                {
+                    root.Child(Accordion<string>.Item(value, () => Div().BorderB(1).BorderColor(static t => t.Border).Children(
+                        AccordionItem<string>.Header(Div().Child(AccordionItem<string>.Trigger(Div().Flex().ItemsCenter().JustifyBetween().Px(14).MinH(44).Cursor(CursorStyle.Pointer)
+                            .Hover(static s => s.Bg(static t => t.SurfaceRaised))
+                            .Children(Text(question).TextSm().Medium(), Chevron(() => open.Value.Contains(value)))))),
+                        AccordionItem<string>.Panel(Div(), () => Div().OverflowHidden().Child(Div().Px(14).Pb(14).Child(Text(answer).TextSm().TextColor(static t => t.TextMuted)))
+                            .When(NodeStates.Starting, static s => s.H(0)).When(NodeStates.Ending, static s => s.H(0))
+                            .Transition(StyleProps.Height, 220, Easing.EaseInOut)))));
+                }
+                return Div().FlexCol().Gap(8).Children(root,
+                    Text(() => "Open: [" + string.Join(", ", open.Value) + "]").TextSm().FontMono());
+            }, open, multiple: many);
         }
         return Kit.Section("Accordion",
             "Collapsibles under headings, one open at a time or several. Each trigger is its own Tab stop, as screen " +
@@ -89,15 +90,14 @@ static class DisclosurePage
             ("billing", "Billing", "Plans, invoices and payment methods."),
             ("notifications", "Notifications", "Which emails and alerts you get, and how often."),
         ];
-        Node Make((bool Activate, bool Down) k)
+        Node Make((bool Activate, bool Down) k) => Tabs.Root(Signal("account"), () =>
         {
-            var set = new Tabs<string>("account") { ActivateOnFocus = k.Activate, Orientation = k.Down ? Orientation.Vertical : Orientation.Horizontal };
             var list = Div().Relative();
             list = k.Down ? list.FlexCol().TextW(170).BorderR(1) : list.Flex().FlexNone().FlexGrow(1).BorderB(1);
             list = list.BorderColor(static t => t.Border);
             foreach (var (value, label, _) in tabs)
             {
-                list.Child(set.Tab(Div().Px(14).MinH(40).Flex().ItemsCenter().TextSm().Cursor(CursorStyle.Pointer)
+                list.Child(Tabs.Tab(Div().Px(14).MinH(40).Flex().ItemsCenter().TextSm().Cursor(CursorStyle.Pointer)
                     .TextColor(static t => t.TextMuted)
                     .Hover(static s => s.TextColor(static t => t.Text))
                     .When(NodeStates.Selected, static s => s.TextColor(static t => t.Text).SemiBold())
@@ -105,18 +105,18 @@ static class DisclosurePage
                     .Child(Text(label)), value, disabled: value == "billing" ? () => lockBilling.Value : null));
             }
 
-            list.Child(set.Indicator(k.Down
+            list.Child(Tabs.Indicator(k.Down
                 ? Div().Right(-1).W(2).Bg(static t => t.Accent).Transition(StyleProps.Transform | StyleProps.Height, 180, Easing.EaseOut)
                 : Div().Bottom(-1).H(2).Bg(static t => t.Accent).Transition(StyleProps.Transform | StyleProps.Width, 180, Easing.EaseOut)));
-            var root = set.Root(Div().Gap(16).Children(k.Down ? set.List(list) : Div().FlexRow().OverflowXScroll().Pb(1).Child(set.List(list))));
+            var root = Div().Gap(16).Children(k.Down ? Tabs.List(list) : Div().FlexRow().OverflowXScroll().Pb(1).Child(Tabs.List(list)));
             root = k.Down ? root.Flex() : root.FlexCol();
             foreach (var (value, label, body) in tabs)
             {
-                set.Panel(root, value, () => Div().P(4).FlexCol().Gap(6).Children(Text(label).SemiBold(), Kit.Note(body)));
+                Tabs.Panel(root, value, () => Div().P(4).FlexCol().Gap(6).Children(Text(label).SemiBold(), Kit.Note(body)));
             }
 
             return root;
-        }
+        }, orientation: k.Down ? Orientation.Vertical : Orientation.Horizontal, activateOnFocus: k.Activate);
         return Kit.Section("Tabs",
             "A tab list is one Tab stop; the arrow keys move along it and select with Enter or Space, or as they move. " +
             "The indicator follows the selected tab in the frame the selection changes, moved by a translation. A " +

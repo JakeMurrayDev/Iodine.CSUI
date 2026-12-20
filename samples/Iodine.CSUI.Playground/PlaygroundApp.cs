@@ -1,6 +1,8 @@
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
 
+using Parts = Iodine.Headless.CSUI.Components;
+using C = Iodine.CSUI.Components;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -274,7 +276,9 @@ public sealed class PlaygroundApp : IDisposable
 
     // ---- the window ----
 
-    Node Root()
+    Node Root() => Parts.Toast.Provider(Content, Toasts);
+
+    Node Content()
     {
         Every(TimeSpan.FromMilliseconds(500), Publish);
         Effect(() => Themes.Mode = _mode.Value);
@@ -303,7 +307,7 @@ public sealed class PlaygroundApp : IDisposable
             .Children(
                 Div().Flex().Flex1().MinH(0).Children(Sidebar(), Main()),
                 StatusBar(),
-                Toaster.Build(Toasts));
+                Toaster.Build());
     }
 
     /// <summary>A theme in another accent: text on it in whichever of white and near-black reads better, and its other shades further from that.</summary>
@@ -330,9 +334,8 @@ public sealed class PlaygroundApp : IDisposable
 
     static Rgba Mix(Rgba a, Rgba b, float t) => new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t, a.A);
 
-    Node Sidebar()
+    Node PageList()
     {
-        var nav = new Composite { Orientation = Orientation.Vertical, HomeAndEnd = true };
         var list = Div().FlexCol().Gap(1).Role(Role.List).Label("Pages");
         string? group = null;
         for (int i = 0; i < Pages.Length; i++)
@@ -345,7 +348,7 @@ public sealed class PlaygroundApp : IDisposable
                     .Px(10).Pt(i == 0 ? 4 : 16).Pb(4));
             }
             int index = i;
-            list.Child(nav.Item(Div().Px(10).MinH(30).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
+            list.Child(C.Composite.Item(Div().Px(10).MinH(30).Flex().ItemsCenter().Rounded(6).TextSm().Cursor(CursorStyle.Pointer)
                     .Role(Role.ListItem).Label(page.Title).Description(page.Hint)
                     .Selected(() => _page.Value == index)
                     .Hover(static s => s.Bg(static t => t.SurfaceRaised))
@@ -355,30 +358,33 @@ public sealed class PlaygroundApp : IDisposable
                 active: () => _page.Value == index));
         }
 
-        return Div().W(() => 232 * MathF.Min(Preferences.TextScale, 1.4f)).FlexNone().FlexCol().BorderR(1).BorderColor(static t => t.Border).Bg(static t => t.Surface).Children(
+        return list;
+    }
+
+    Node Sidebar() =>
+        Div().W(() => 232 * MathF.Min(Preferences.TextScale, 1.4f)).FlexNone().FlexCol().BorderR(1).BorderColor(static t => t.Border).Bg(static t => t.Surface).Children(
             Div().Px(16).Pt(18).Pb(12).FlexCol().Gap(2).Children(
                 Text("Iodine Playground").TextLg().Bold(),
                 Text("Iodine.CSUI · signals · WebGPU").TextXs().TextColor(static t => t.TextMuted)),
             Div().Px(10).Pb(8).Child(Palette()),
-            Div().Flex1().MinH(0).OverflowYScroll().Px(6).Pb(12).Child(nav.Root(list)));
-    }
+            Div().Flex1().MinH(0).OverflowYScroll().Px(6).Pb(12).Child(C.Composite.Root(PageList, orientation: Orientation.Vertical, homeAndEnd: true)));
 
     /// <summary>⌘K: a menu whose field filters the pages, made with the headless Menu and its filter.</summary>
     Node Palette()
     {
         int[] indices = [.. Enumerable.Range(0, Pages.Length)];
         var pages = new ListCollection<int, int>(() => indices, static i => i, static i => Pages[i].Title + " " + Pages[i].Hint);
-        var menu = new Menu<int>(pages, _palette) { Filter = new MenuFilter { AutoHighlight = true }, OnAction = (i, _) => Go(i) };
-        return Div().Children(
-            menu.Trigger(Kit.ButtonBox(Div()).WFull().JustifyBetween().Children(
+        return Parts.Menu<int>.Root(pages, () => Div().Children(
+            Parts.Menu<int>.Trigger(Kit.ButtonBox(Div()).WFull().JustifyBetween().Children(
                 Text("Go to…").TextColor(static t => t.TextMuted), Kit.Kbd(Kit.Keys("secondary-k")))),
-            menu.Popover(() => Kit.Surface(Div()).W(300).MaxH(420).Gap(2).Children(
-                menu.Input(Kit.Field(TextField(placeholder: "Go to a page…")).Label("Go to a page")),
-                menu.Empty(Div().P(10).Child(Kit.Note("No page matches"))),
-                menu.List(Div().FlexCol().Gap(2).Flex1().MinH(0).OverflowYScroll().Children(indices.Select(i => menu.Item(
+            Parts.Menu<int>.Popover(() => Kit.Surface(Div()).W(300).MaxH(420).Gap(2).Children(
+                Parts.Menu<int>.Input(Kit.Field(TextField(placeholder: "Go to a page…")).Label("Go to a page")),
+                Parts.Menu<int>.Empty(Div().P(10).Child(Kit.Note("No page matches"))),
+                Parts.Menu<int>.List(Div().FlexCol().Gap(2).Flex1().MinH(0).OverflowYScroll().Children(indices.Select(i => Parts.Menu<int>.Item(
                     Kit.Item(Div()).FlexCol().Gap(1).Children(Text(Pages[i].Title).Medium(), Text(Pages[i].Hint).TextXs().Opacity(0.7f)),
                     i)).ToArray()))),
-                new() { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 6 }));
+                new() { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 6 })),
+            open: _palette, onAction: (i, _) => Go(i), filter: new MenuFilter { AutoHighlight = true });
     }
 
     Node Main() =>

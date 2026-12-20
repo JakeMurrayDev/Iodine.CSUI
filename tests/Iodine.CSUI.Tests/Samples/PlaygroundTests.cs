@@ -34,6 +34,61 @@ public class PlaygroundTests
         }
     });
 
+    static void OnPage(string title, Action<TestWindow> visit) => TestWindow.Run(() =>
+    {
+        PlaygroundApp app = null!;
+        using var w = TestWindow.Attach(h => (app = new PlaygroundApp(h)).Window, new Size(1360, 3400), 1f);
+        app.Go(Array.FindIndex(PlaygroundApp.Pages, p => p.Title == title));
+        w.Draw();
+        app.PageTitle.Should().Be(title);
+        visit(w);
+    });
+
+    [Fact]
+    public void The_nested_dialog_closes_without_closing_the_editor() => OnPage("Popups", w =>
+    {
+        var settle = TimeSpan.FromMilliseconds(400);
+        w.Click(w.Get(Role.Button, "Edit profile…")).Advance(settle);
+        w.Click(w.Get(Role.Button, "Discard…")).Advance(settle);
+        w.Get(Role.Dialog, "Discard your changes?");
+        w.Click(w.Get(Role.Button, "Keep editing")).Advance(settle);
+        w.Get(Role.Dialog, "Edit profile");
+        w.Click(w.Get(Role.Button, "Save")).Advance(settle);
+        w.Query(Role.Dialog, "Edit profile").Should().BeNull();
+        w.Get(Role.Dialog, "Saved");
+    });
+
+    [Fact]
+    public void Each_choice_keeps_its_label_and_group() => OnPage("Choices", w =>
+    {
+        w.Click(w.Get(Role.Switch, "Airplane mode"));
+        w.Get(Role.Switch, "Wi-Fi").Has(AccessStates.Disabled).Should().BeTrue();
+        w.Get(Role.CheckBox, "All apples").Has(AccessStates.Mixed).Should().BeTrue();
+        w.Click(w.Get(Role.CheckBox, "All apples"));
+        w.Get(Role.CheckBox, "Fuji").Has(AccessStates.Checked).Should().BeTrue();
+        w.Get(Role.CheckBox, "I agree to the terms (required)").Has(AccessStates.Checked).Should().BeFalse();
+    });
+
+    [Fact]
+    public void The_scoped_signup_form_validates_and_resets_its_fields() => OnPage("Forms", w =>
+    {
+        w.Click(w.Get(Role.Button, "Create account"));
+        w.Get(Role.TextField, "Email").Has(AccessStates.Invalid).Should().BeTrue();
+        w.Click(w.Get(Role.Button, "Reset"));
+        w.Get(Role.TextField, "Email").Has(AccessStates.Invalid).Should().BeFalse();
+    });
+
+    [Fact]
+    public void The_edit_menu_tracks_zoom_and_opens_its_share_submenu() => OnPage("Menus", w =>
+    {
+        var settle = TimeSpan.FromMilliseconds(400);
+        w.Click(w.Get(Role.Button, "Edit", exact: false)).Advance(settle);
+        w.Click(w.Get(Role.MenuItemRadio, "150%"));
+        w.Get(Role.MenuItemRadio, "150%").Has(AccessStates.Checked).Should().BeTrue();
+        w.Hover(w.Get(Role.MenuItem, "Share", exact: false)).Advance(settle);
+        w.Get(Role.MenuItem, "Copy link");
+    });
+
     static IEnumerable<string> GlyphLines(string snapshot) =>
         snapshot.Split('\n').Where(l => MacGlyphs.Any(g => l.Contains(g, StringComparison.Ordinal))).Select(l => l.Trim());
 

@@ -1,8 +1,9 @@
 using System.Collections.Immutable;
 
 using Iodine.CSUI;
-using Iodine.Headless.CSUI;
+using Iodine.Headless.CSUI.Components;
 
+using ToastOptions = Iodine.Headless.CSUI.ToastOptions;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -14,22 +15,21 @@ static class ButtonsPage
     public static Node Build(PlaygroundApp app) => Kit.Page("Buttons and toggles",
         "Button, Toggle, Toggle Group and Toolbar: behaviour with no look, given one here. Enter presses on key down " +
         "and Space on key up, as native buttons do; groups are one Tab stop that the arrow keys move through.",
-        Buttons(app), Toggles(), Groups(), Toolbars(app));
+        Buttons(), Toggles(), Groups(), Toolbars());
 
-    static Node Buttons(PlaygroundApp app)
+    static Node Buttons()
     {
         var busy = Signal(false);
         var focusable = Signal(true);
         var presses = Signal(0);
-        Node Make(bool keepFocus) => new Button { Disabled = () => busy.Value, FocusableWhenDisabled = keepFocus }
-            .Root(Kit.ButtonBox(Div()).OnClick(_ =>
+        Node Make(bool keepFocus) => Button.Root(Kit.ButtonBox(Div()).OnClick(_ =>
             {
                 presses.Value++;
                 busy.Value = true;
                 After(TimeSpan.FromSeconds(1.5), () => busy.Value = false);
             })
             .Disabled(() => busy.Value, static s => s.TextColor(static t => t.TextDisabled).Bg(static t => t.Background))
-            .Child(Text(() => busy.Value ? "Saving…" : "Save")));
+            .Child(Text(() => busy.Value ? "Saving…" : "Save")), disabled: () => busy.Value, focusableWhenDisabled: keepFocus);
 
         return Kit.Section("Button",
             "Press Save: it is busy for 1.5 s. A button that is focusable while disabled keeps focus and its place in " +
@@ -50,15 +50,14 @@ static class ButtonsPage
         var bold = Signal(false);
         var italic = Signal(true);
         var locked = Signal(false);
-        Node Toggle(Signal<bool> value, string label, string glyph, Func<Node, Node> style) =>
-            new Toggle(value) { Disabled = () => locked.Value }
-                .Root(ToggleLook(Div()).Label(label).Child(style(Text(glyph))));
+        Node StyledToggle(Signal<bool> value, string label, string glyph, Func<Node, Node> style) =>
+            Toggle.Root(ToggleLook(Div()).Label(label).Child(style(Text(glyph))), value, disabled: () => locked.Value);
         return Kit.Section("Toggle",
             "A button that is pressed or not, read by a screen reader as pressed. Its value is a signal you can set " +
             "from anywhere: the switches below share them.",
             Kit.Split(
                 Div().FlexCol().Gap(12).Children(
-                    Kit.Row(Toggle(bold, "Bold", "B", static n => n.Bold()), Toggle(italic, "Italic", "I", static n => n.Italic())),
+                    Kit.Row(StyledToggle(bold, "Bold", "B", static n => n.Bold()), StyledToggle(italic, "Italic", "I", static n => n.Italic())),
                     Text("The quick brown fox").TextXl()
                         .Bind(() => bold.Value, static (n, b) => n.StyleRef.FontWeight = b ? FontWeight.Bold : FontWeight.Normal)
                         .Bind(() => italic.Value, static (n, i) => n.StyleRef.Italic = i)),
@@ -74,16 +73,11 @@ static class ButtonsPage
 
         Node Group(bool many, bool one, bool down)
         {
-            var group = new ToggleGroup<Align>(single)
-            {
-                Multiple = many,
-                Orientation = down ? Orientation.Vertical : Orientation.Horizontal,
-                OnChange = (value, ref details) => { if (one && value.IsEmpty) { details.Cancel(); } },
-            };
-            Node Item(Align a, string glyph) => group.Toggle(a).Root(ToggleLook(Div()).Label(a.ToString()).Child(Text(glyph)));
-            var row = Div().Gap(2);
-            row = down ? row.FlexCol() : row.Flex();
-            return group.Root(row.Children(Item(Align.Left, "⇤"), Item(Align.Center, "↔"), Item(Align.Right, "⇥"), Item(Align.Justify, "☰")));
+            static Node Item(Align a, string glyph) => ToggleGroup<Align>.Toggle(ToggleLook(Div()).Label(a.ToString()).Child(Text(glyph)), a);
+            return ToggleGroup<Align>.Root(() => (down ? Div().FlexCol() : Div().Flex()).Gap(2).Children(
+                Item(Align.Left, "⇤"), Item(Align.Center, "↔"), Item(Align.Right, "⇥"), Item(Align.Justify, "☰")),
+                single, multiple: many, orientation: down ? Orientation.Vertical : Orientation.Horizontal,
+                onChange: (value, ref details) => { if (one && value.IsEmpty) { details.Cancel(); } });
         }
 
         return Kit.Section("Toggle Group",
@@ -96,29 +90,28 @@ static class ButtonsPage
                 Kit.Column(Kit.Switch("Several at once", multiple), Kit.Switch("Keep one pressed", keepOne), Kit.Switch("Vertical", vertical))));
     }
 
-    static Node Toolbars(PlaygroundApp app)
+    static Node Toolbars()
     {
+        var toasts = Toast.Manager!;
         var zoom = Signal("100%");
         var formats = Signal(ImmutableArray<string>.Empty);
-        var bar = new Toolbar();
-        var format = new ToggleGroup<string>(formats) { Toolbar = bar, Multiple = true };
-        Node Tool(string label) => bar.Button(Kit.ButtonBox(Div()).Child(Text(label)).OnClick(_ =>
-            app.Toasts.Add(new ToastOptions { Title = label, Description = "Pressed in the toolbar." })));
+        Node Tool(string label) => Toolbar.Button(Kit.ButtonBox(Div()).Child(Text(label)).OnClick(_ =>
+            toasts.Add(new ToastOptions { Title = label, Description = "Pressed in the toolbar." })));
         return Kit.Section("Toolbar",
             "Buttons, a toggle group, a link and a field under one Tab stop. The arrow keys pass from the field only " +
             "at the end of its text the arrow points past, so they still move the caret inside it.",
-            bar.Root(Div().Flex().ItemsCenter().Gap(4).P(6).Rounded(8).Bg(static t => t.Background).Children(
-                format.Root(Div().Flex().Gap(2).Children(
-                    format.Toggle("bold").Root(ToggleLook(Div()).Label("Bold").Child(Text("B").Bold())),
-                    format.Toggle("italic").Root(ToggleLook(Div()).Label("Italic").Child(Text("I").Italic())),
-                    format.Toggle("underline").Root(ToggleLook(Div()).Label("Underline").Child(Text("U"))))),
-                bar.Separator(Div().W(1).H(24).Mx(4).Bg(static t => t.Border)),
+            Toolbar.Root(() => Div().Flex().ItemsCenter().Gap(4).P(6).Rounded(8).Bg(static t => t.Background).Children(
+                ToggleGroup<string>.Root(static () => Div().Flex().Gap(2).Children(
+                    ToggleGroup<string>.Toggle(ToggleLook(Div()).Label("Bold").Child(Text("B").Bold()), "bold"),
+                    ToggleGroup<string>.Toggle(ToggleLook(Div()).Label("Italic").Child(Text("I").Italic()), "italic"),
+                    ToggleGroup<string>.Toggle(ToggleLook(Div()).Label("Underline").Child(Text("U")), "underline")), formats, multiple: true, toolbar: Toolbar.Current),
+                Toolbar.Separator(Div().W(1).H(24).Mx(4).Bg(static t => t.Border)),
                 Tool("Share"), Tool("Export"),
-                bar.Separator(Div().W(1).H(24).Mx(4).Bg(static t => t.Border)),
-                bar.Link(Div().Px(8).Role(Role.Link).Cursor(CursorStyle.Pointer).TextSm().TextColor(static t => t.Accent)
-                    .OnClick(_ => app.Toasts.Add(new ToastOptions { Title = "Help", Description = "A link: Enter follows it, Space doesn't." }))
+                Toolbar.Separator(Div().W(1).H(24).Mx(4).Bg(static t => t.Border)),
+                Toolbar.Link(Div().Px(8).Role(Role.Link).Cursor(CursorStyle.Pointer).TextSm().TextColor(static t => t.Accent)
+                    .OnClick(_ => toasts.Add(new ToastOptions { Title = "Help", Description = "A link: Enter follows it, Space doesn't." }))
                     .Child(Text("Help"))),
-                bar.Input(Kit.Field(TextField(zoom)).TextW(80).Label("Zoom")))),
+                Toolbar.Input(Kit.Field(TextField(zoom)).TextW(80).Label("Zoom")))),
             Text(() => "Formats: [" + string.Join(", ", formats.Value) + "]").TextSm().FontMono());
     }
 }

@@ -1,6 +1,6 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Skins.Mac;
-using Iodine.Headless.CSUI;
+using Iodine.Headless.CSUI.Components;
 
 using static Iodine.CSUI.UI;
 
@@ -37,6 +37,57 @@ static partial class MacPage
         var textSize = Signal("normal");
         var city = Signal("");
         var said = Signal("Nothing chosen yet");
+        Node Share()
+        {
+            var parent = Menu<string>.Current!;
+            return Menu<string>.Root(Keyed(ShareItems), () =>
+            {
+                var share = Menu<string>.Current!;
+                return Mac.Submenu(parent, "share", share, () =>
+                    [Mac.MenuItem(share, "mail"), Mac.MenuItem(share, "messages"), Mac.MenuItem(share, "airdrop")]);
+            }, parent: parent, onAction: (k, _) => said.Value = "Share › " + k);
+        }
+
+        Node Edit() => Menu<string>.Root(Keyed(EditItems, static k => k == "undo"), () =>
+        {
+            var edit = Menu<string>.Current!;
+            return Mac.PullDownButton("Edit", edit, () =>
+            [
+                Mac.MenuItem(edit, "cut", "secondary-x"),
+                Mac.MenuItem(edit, "copy", "secondary-c"),
+                Mac.MenuItem(edit, "paste", "secondary-alt-shift-v"),
+                Mac.MenuSeparator(edit),
+                Mac.MenuCheckboxItem(edit, "bold", bold, "secondary-b"),
+                Mac.MenuCheckboxItem(edit, "italic", italic, "secondary-i"),
+                Mac.MenuSeparator(edit),
+                Menu<string>.RadioGroup(textSize, () =>
+                {
+                    var sizing = MenuRadioGroup<string, string>.Current!;
+                    return Mac.MenuSection(edit, "Text Size",
+                        Mac.MenuRadioItem(edit, sizing, "small", "small"),
+                        Mac.MenuRadioItem(edit, sizing, "normal", "normal"),
+                        Mac.MenuRadioItem(edit, sizing, "large", "large"));
+                }),
+                Mac.MenuSeparator(edit),
+                Share(),
+                Mac.MenuItem(edit, "undo", "secondary-z"),
+            ]);
+        }, onAction: (k, _) => said.Value = "Edit › " + k);
+
+        Node Board() => ContextMenu<string>.Root(Keyed(BoardItems), static () =>
+        {
+            var board = ContextMenu<string>.Current!;
+            return Mac.ContextMenu(Div().H(90).Rounded(10).Border(1).BorderColor(static t => t.Border).FlexRow().ItemsCenter().JustifyCenter()
+                .Label("Board").Focusable().Child(Text("Right-click the board").TextColor(static t => t.TextMuted)), board, () =>
+                [
+                    Mac.MenuItem(board, "new", "secondary-n"),
+                    Mac.MenuItem(board, "paste", "secondary-v"),
+                    Mac.MenuSeparator(board),
+                    Mac.MenuItem(board, "all", "secondary-a"),
+                    Mac.MenuItem(board, "delete", "backspace"),
+                ]);
+        }, onAction: (k, _) => said.Value = "Board › " + k);
+
         return Kit.Section("Pop-up buttons, menus and combo boxes",
             "A pop-up button opens its menu over itself, the chosen title over the button's; press, move to an item and " +
             "let go to choose in one gesture. The pull-down's menu has shortcuts, a check box, a group of which one is " +
@@ -44,10 +95,6 @@ static partial class MacPage
             Both(() =>
             {
                 var sizes = Titled(Sizes);
-                var edit = new Menu<string>(Keyed(EditItems, static k => k == "undo")) { OnAction = (k, _) => said.Value = "Edit › " + k };
-                var share = new Menu<string>(Keyed(ShareItems)) { Parent = edit, OnAction = (k, _) => said.Value = "Share › " + k };
-                var board = new ContextMenu<string>(Keyed(BoardItems)) { OnAction = (k, _) => said.Value = "Board › " + k };
-                var sizing = edit.RadioGroup(textSize);
                 return Div().FlexCol().Gap(18).Children(
                     Row(
                         Mac.PopUpButton(sizes, size),
@@ -57,34 +104,9 @@ static partial class MacPage
                     Row(
                         Mac.PopUpButton(sizes, size, MacControlSize.Large),
                         Mac.PopUpButton(sizes, size, disabled: static () => true),
-                        Mac.PullDownButton("Edit", edit, () =>
-                        [
-                            Mac.MenuItem(edit, "cut", "secondary-x"),
-                            Mac.MenuItem(edit, "copy", "secondary-c"),
-                            Mac.MenuItem(edit, "paste", "secondary-alt-shift-v"),
-                            Mac.MenuSeparator(edit),
-                            Mac.MenuCheckboxItem(edit, "bold", bold, "secondary-b"),
-                            Mac.MenuCheckboxItem(edit, "italic", italic, "secondary-i"),
-                            Mac.MenuSeparator(edit),
-                            sizing.Root(Mac.MenuSection(edit, "Text Size",
-                                Mac.MenuRadioItem(edit, sizing, "small", "small"),
-                                Mac.MenuRadioItem(edit, sizing, "normal", "normal"),
-                                Mac.MenuRadioItem(edit, sizing, "large", "large"))),
-                            Mac.MenuSeparator(edit),
-                            Mac.Submenu(edit, "share", share, () =>
-                                [Mac.MenuItem(share, "mail"), Mac.MenuItem(share, "messages"), Mac.MenuItem(share, "airdrop")]),
-                            Mac.MenuItem(edit, "undo", "secondary-z"),
-                        ]),
+                        Edit(),
                         Mac.ComboBox(Titled(Cities), city, "City")),
-                    Mac.ContextMenu(Div().H(90).Rounded(10).Border(1).BorderColor(static t => t.Border).FlexRow().ItemsCenter().JustifyCenter()
-                        .Label("Board").Focusable().Child(Text("Right-click the board").TextColor(static t => t.TextMuted)), board, () =>
-                        [
-                            Mac.MenuItem(board, "new", "secondary-n"),
-                            Mac.MenuItem(board, "paste", "secondary-v"),
-                            Mac.MenuSeparator(board),
-                            Mac.MenuItem(board, "all", "secondary-a"),
-                            Mac.MenuItem(board, "delete", "backspace"),
-                        ]),
+                    Board(),
                     Text(() => $"{said.Value} · bold {(bold.Value ? "on" : "off")} · italic {(italic.Value ? "on" : "off")} · size {textSize.Value} · city “{city.Value}”")
                         .TextColor(static t => t.TextMuted));
             }));

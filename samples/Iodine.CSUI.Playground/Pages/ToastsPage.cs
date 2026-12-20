@@ -1,6 +1,7 @@
 using Iodine.CSUI;
 using Iodine.Headless.CSUI;
 
+using Parts = Iodine.Headless.CSUI.Components;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -9,7 +10,7 @@ static class ToastsPage
 {
     public static Node Build(PlaygroundApp app)
     {
-        var toasts = app.Toasts;
+        var toasts = Parts.Toast.Manager!;
         var title = Signal("Saved");
         var description = Signal("Your changes are in the cloud.");
         var type = Signal("success");

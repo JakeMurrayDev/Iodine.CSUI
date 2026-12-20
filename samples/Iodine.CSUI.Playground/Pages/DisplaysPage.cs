@@ -1,5 +1,5 @@
 using Iodine.CSUI;
-using Iodine.Headless.CSUI;
+using Iodine.Headless.CSUI.Components;
 
 using static Iodine.CSUI.UI;
 
@@ -34,7 +34,6 @@ static class DisplaysPage
             }
         });
 
-        var bar = new Progress(() => indeterminate.Value ? null : value.Value);
         var slide = Signal(0f);
         var slider = EveryFrame(dt => slide.Value = (slide.Peek() + (float)dt.TotalSeconds * 0.8f) % 1);
         Effect(() =>
@@ -53,10 +52,10 @@ static class DisplaysPage
             "A null value makes it indeterminate: its parts hold Indeterminate, and the indicator here slides. At its " +
             "maximum the parts hold Complete.",
             Kit.Split(
-                bar.Root(Div().FlexCol().Gap(8).W(380).Children(
-                    Div().Flex().JustifyBetween().Children(bar.Label(Text("Uploading photos").TextSm()), bar.Value().TextSm().FontMono()),
-                    bar.Track(Div().H(8).Rounded(4).Bg(static t => t.Border).OverflowHidden().Child(
-                        bar.Indicator(Div().HFull().Rounded(4).Bg(static t => t.Accent)
+                Progress.Root(() => indeterminate.Value ? null : value.Value, () => Div().FlexCol().Gap(8).W(380).Children(
+                    Div().Flex().JustifyBetween().Children(Progress.Label(Text("Uploading photos").TextSm()), Progress.Value().TextSm().FontMono()),
+                    Progress.Track(Div().H(8).Rounded(4).Bg(static t => t.Border).OverflowHidden().Child(
+                        Progress.Indicator(Div().HFull().Rounded(4).Bg(static t => t.Accent)
                             .When(NodeStates.Complete, static s => s.Bg(static t => t.Success))
                             .When(NodeStates.Indeterminate, static s => s.W(110))
                             .Transform(() => indeterminate.Value ? Transform.Translate(-110 + slide.Value * 490, 0) : Transform.Identity)))))),
@@ -69,17 +68,17 @@ static class DisplaysPage
     static Node Meters()
     {
         var storage = Signal(62.0);
-        var meter = new Meter(() => storage.Value) { Format = static v => $"{v:0} GB", ValueText = static (text, v) => $"{v:0} of 100 GB used" };
         static Rgba Level(double v) => v > 90 ? Themes.Current.Danger : v > 75 ? Themes.Current.Warning : Themes.Current.Success;
         return Kit.Section("Meter and Separator",
             "A meter is a value within a known range: storage used, a password's strength. A separator says which " +
             "way it runs.",
             Kit.Split(
                 Div().FlexCol().Gap(14).W(380).Children(
-                    meter.Root(Div().FlexCol().Gap(8).Children(
-                        Div().Flex().JustifyBetween().Children(meter.Label(Text("Storage").TextSm()), meter.Value().TextSm().FontMono()),
-                        meter.Track(Div().H(8).Rounded(4).Bg(static t => t.Border).OverflowHidden().Child(
-                            meter.Indicator(Div().HFull().Rounded(4).Bg(() => Level(storage.Value))))))),
+                    Meter.Root(() => storage.Value, () => Div().FlexCol().Gap(8).Children(
+                        Div().Flex().JustifyBetween().Children(Meter.Label(Text("Storage").TextSm()), Meter.Value().TextSm().FontMono()),
+                        Meter.Track(Div().H(8).Rounded(4).Bg(static t => t.Border).OverflowHidden().Child(
+                            Meter.Indicator(Div().HFull().Rounded(4).Bg(() => Level(storage.Value)))))),
+                        format: static v => $"{v:0} GB", valueText: static (_, v) => $"{v:0} of 100 GB used"),
                     Separator.Root(Div().H(1).Bg(static t => t.Border)),
                     Div().Flex().ItemsCenter().Gap(12).MinH(24).Children(
                         Text("Home").TextSm(), Separator.Root(Div().W(1).SelfStretch().Bg(static t => t.Border), Orientation.Vertical),
@@ -125,11 +124,10 @@ static class DisplaysPage
         var delay = Signal(600.0);
         Node Make(int ms, float size)
         {
-            var avatar = new Avatar();
-            return avatar.Root(Div().Size(size).Rounded(size / 2).OverflowHidden().Flex().ItemsCenter().JustifyCenter()
+            return Avatar.Root(() => Div().Size(size).Rounded(size / 2).OverflowHidden().Flex().ItemsCenter().JustifyCenter()
                 .Bg(static t => t.SurfaceRaised).Border(2).BorderColor(static t => t.Border).Children(
-                    avatar.Image(Div().SizeFull(), () => source.Value, alt: static () => "A colourful picture"),
-                    avatar.Fallback(Div(), () => Text("AL").FixedTextSize().TextSize(size * 0.36f).SemiBold(), delay: TimeSpan.FromMilliseconds(ms))));
+                    Avatar.Image(Div().SizeFull(), () => source.Value, alt: static () => "A colourful picture"),
+                    Avatar.Fallback(Div(), () => Text("AL").FixedTextSize().TextSize(size * 0.36f).SemiBold(), delay: TimeSpan.FromMilliseconds(ms))));
         }
         return Kit.Section("Avatar",
             "It loads its picture off the UI thread and shows the fallback until it has, after a delay so a quick load " +

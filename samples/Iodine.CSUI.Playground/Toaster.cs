@@ -1,5 +1,6 @@
-using Iodine.Headless.CSUI;
+using Iodine.Headless.CSUI.Components;
 
+using SwipeDirection = Iodine.Headless.CSUI.SwipeDirection;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -19,15 +20,16 @@ static class Toaster
     /// <summary>Starts at full speed and takes most of its time to settle.</summary>
     static readonly Easing Settle = new(0.22f, 1, 0.36f, 1);
 
-    public static Node Build(Toasts toasts) =>
-        toasts.Viewport(Div().Fixed().Right(16).Bottom(40).W(Width).H(() => HeightOf(toasts)), t => Shown(toasts, t));
+    public static Node Build() => Toast.Viewport(Div().Fixed().Right(16).Bottom(40).W(Width).H(HeightOf), Shown);
 
     /// <summary>
     /// The newest is first in the list and drawn above the rest. Toasts added together are built newest first, so the order
     /// they are built in doesn't say which is in front.
     /// </summary>
-    static int LayerOf(Toasts toasts, Toast t)
+    static int LayerOf()
     {
+        var toasts = Toast.Manager!;
+        var t = Toast.Current!;
         var list = toasts.List;
         for (int i = 0; i < list.Count; i++)
         {
@@ -43,8 +45,9 @@ static class Toaster
     /// <summary>
     /// How tall the stack stands: while it is fanned out it holds the gaps too, so a pointer crossing one doesn't fold it.
     /// </summary>
-    static Length HeightOf(Toasts toasts)
+    static Length HeightOf()
     {
+        var toasts = Toast.Manager!;
         float tall = 0;
         int count = 0;
         foreach (var t in toasts.List)
@@ -59,8 +62,10 @@ static class Toaster
         return count == 0 ? 0 : toasts.Expanded ? tall + (count - 1) * Gap : toasts.FrontmostHeight + (count - 1) * Peek;
     }
 
-    static Node Shown(Toasts toasts, Toast t)
+    static Node Shown()
     {
+        var toasts = Toast.Manager!;
+        var t = Toast.Current!;
         bool Folded() => t.Index > 0 && !toasts.Expanded;
         float tall = 0;
         Length Tall()
@@ -69,9 +74,9 @@ static class Toaster
             return tall = now > 0 ? now : tall;
         }
 
-        return toasts.Root(t, Div().Absolute().Right(0).Bottom(0).W(Width).Rounded(10)
-            .Bind(() => LayerOf(toasts, t), static (n, layer) => n.Overlay(layer, snapToWindow: false))
-            .Transform(() => Place(toasts, t))
+        return Toast.Root(Div().Absolute().Right(0).Bottom(0).W(Width).Rounded(10)
+            .Bind(LayerOf, static (n, layer) => n.Overlay(layer, snapToWindow: false))
+            .Transform(Place)
             .Opacity(() => t.Status is TransitionStatus.None && !t.Limited ? 1 : 0)
             .Transition(StyleProps.Transform, 500, Settle)
             .Transition(StyleProps.Opacity, 300, Easing.EaseOut)
@@ -80,17 +85,17 @@ static class Toaster
                     .Bg(static th => th.SurfaceRaised)
                     .BorderColor(() => t.Swiping ? Themes.Current.Accent : Themes.Current.Border)
                     .Transition(StyleProps.Height, 200, Settle),
-                toasts.Content(t, Div().P(14).FlexCol().Gap(6)
+                Toast.Content(Div().P(14).FlexCol().Gap(6)
                     .Opacity(() => Folded() ? 0 : 1)
                     .Transition(StyleProps.Opacity, 250, Easing.EaseOut)
                     .Children(
                         Div().Flex().ItemsCenter().Gap(8).Children(
                             Div().Size(8).Rounded(4).Bg(() => TypeColor(t.Type)),
-                            toasts.Title(t).SemiBold().TextSm().Flex1(),
-                            toasts.Close(t, Div().Size(22).Rounded(4).Flex().ItemsCenter().JustifyCenter().Label("Close")
+                            Toast.Title().SemiBold().TextSm().Flex1(),
+                            Toast.Close(Div().Size(22).Rounded(4).Flex().ItemsCenter().JustifyCenter().Label("Close")
                                 .Hover(static s => s.Bg(static th => th.Border)).Child(Text("×").FixedTextSize()))),
-                        toasts.Description(t).TextSm().TextColor(static th => th.TextMuted),
-                        toasts.Action(t).SelfStart().Px(10).MinH(26).Flex().ItemsCenter().Rounded(5).TextSm().Medium()
+                        Toast.Description().TextSm().TextColor(static th => th.TextMuted),
+                        Toast.Action().SelfStart().Px(10).MinH(26).Flex().ItemsCenter().Rounded(5).TextSm().Medium()
                             .Bg(static th => th.Accent).TextColor(static th => th.TextOnAccent)))));
     }
 
@@ -99,8 +104,10 @@ static class Toaster
     /// in shrinking about its own foot. One that leaves goes on the way it was swiped, sinks from the front, and fades
     /// where it is from further back.
     /// </summary>
-    static Transform Place(Toasts toasts, Toast t)
+    static Transform Place()
     {
+        var toasts = Toast.Manager!;
+        var t = Toast.Current!;
         var swipe = t.SwipeMovement;
         if (t.Status == TransitionStatus.Starting)
         {

@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 
+using C = Iodine.CSUI.Components;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Playground;
@@ -41,10 +42,11 @@ static class ListsPage
         var rows = Signal(0);
         var inbox = Inbox;
 
-        var list = VirtualList<Message>(() => inbox, 64, row =>
+        var list = C.VirtualList<Message>.Root(() => inbox, 64, () =>
         {
-            var open = expanded.For(row);
-            var star = starred.For(row);
+            var row = C.VirtualList<Message>.Required;
+            var open = C.VirtualList<Message>.State(expanded);
+            var star = C.VirtualList<Message>.State(starred);
             return Div().Px(14).Py(10).FlexCol().Gap(3).BorderB(1).BorderColor(static t => t.Border).Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised))
                 .OnClick(_ => open.Value = !open.Peek())
@@ -100,11 +102,11 @@ static class ListsPage
     {
         var count = 10_000;
         var items = Enumerable.Range(0, count).ToArray();
-        var list = VirtualList<int>(() => items, 132, row =>
+        var list = C.VirtualList<int>.Root(() => items, 132, static () =>
             Div().TextW(120).M(6).FlexCol().Rounded(10).OverflowHidden().Bg(static t => t.Background).Children(
-                Div().H(80).Bind(() => row.Item, static (n, i) =>
+                Div().H(80).Bind(static () => C.VirtualList<int>.Required.Item, static (n, i) =>
                     n.StyleRef.BackgroundGradient = Gradient.Linear(135, Rgba.Hsl(i * 0.031f % 1, 0.6f, 0.55f), Rgba.Hsl((i * 0.031f + 0.15f) % 1, 0.6f, 0.4f))),
-                Div().P(8).Child(Text(t => t.Append($"{row.Item + 1:N0}")).TextSm().SemiBold())),
+                Div().P(8).Child(Text(static t => t.Append($"{C.VirtualList<int>.Required.Item + 1:N0}")).TextSm().SemiBold())),
             orientation: Orientation.Horizontal);
         return Kit.Section("Sideways",
             "The same list, running left to right: 10,000 cards. Scroll with a trackpad, or Shift and the wheel.",
