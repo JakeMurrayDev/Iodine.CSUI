@@ -39,4 +39,5 @@ The public namespace stays `Iodine.CSUI` across those folders.
 - [Test coverage and allocation gates](design/tests.md) complement the [repository policy checks](../tests/Iodine.CSUI.Policy.Tests). The [engineering scripts](../eng) handle packaging, consumer checks and Unicode generation.
 - [Benchmark methodology](design/performance.md) and [component costs](design/components-costs.md) refer to [reviewed measurements](performance). Local runs go to `out/bench`.
 - [Audit 2](audits/2-ui-fundamentals/README.md) tests whether an app can build its own design system from public API, with [its probes](../eng/audit-2/README.md).
+- [Audit 4](audits/4-authoring/README.md) follows a package consumer from the template to a responsive app and compares scoped pickers in Bridge and Charter, with [runnable probes](../eng/audit-4/README.md).
 - [Optimization history](archive/optimizations.md) and [comparisons with earlier commits](archive/ab-runs.md) record earlier experiments. See [limitations](limitations.md) for current gaps and the [glossary](CONTEXT.md) for terminology.

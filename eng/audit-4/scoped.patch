@@ -1,0 +1,84 @@
+--- original/Bridge/BridgeApp.cs
++++ trial/Bridge/BridgeApp.cs
+@@ -0,0 +1 @@
++using Audit;
+@@ -301 +301,0 @@
+-        var berth = new Select<string>(new ListCollection<string, string>(() => _berths, static b => b, static b => b), Berthed(id));
+@@ -310,4 +310,5 @@
+-                    Div().FlexCol().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 2)).Children(
+-                        Recipes.Labelled("Berth", berth.Trigger(Div().ControlLook().Children(berth.ValueText(Div().Flex1()), berth.Icon(Text("▾"))))),
+-                        berth.Popover(() => Div().W(160).PopupLook().Child(BerthList(berth))),
+-                        Recipes.Check(cleared, "Cleared to leave"))));
++                    Picker.Root(_berths, Berthed(id), () => Div().FlexCol()
++                        .Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 2)).Children(
++                            Recipes.Labelled("Berth", Picker.Trigger(Div().ControlLook(), Div().Flex1(), Text("▾"))),
++                            Picker.VirtualPopup(_berths, static () => Div().W(160).PopupLook(), static () => Div().LineLook(), 28),
++                            Recipes.Check(cleared, "Cleared to leave")))));
+@@ -330,7 +330,0 @@
+-
+-    Node BerthList(Select<string> berth)
+-    {
+-        var rows = VirtualList(() => _berths, 28, row => berth.Item(Div().LineLook().Child(berth.ItemText(Text(() => row.Item))), row, static b => b));
+-        berth.Layout = rows;
+-        return berth.List(rows.Node).H(240);
+-    }
+--- original/Charter/CharterApp.cs
++++ trial/Charter/CharterApp.cs
+@@ -274,7 +273,0 @@
+-        var boat = new Select<string>(Names(static () => [.. Catalogue.Boats.Select(static b => b.Name)]), Answers.Boat);
+-        var boatField = new FormField("boat")
+-        {
+-            Required = true,
+-            Validate = () => Answers.Chosen is not { } chosen ? "Choose a boat"
+-                : Aboard() > chosen.Berths ? $"The {chosen.Name} sleeps {chosen.Berths}, and you are {Aboard()}" : null,
+-        };
+@@ -299,2 +292,5 @@
+-            Recipes.Line(boatField, "Boat", boatField.Control(boat.Pick("Choose a boat"), () => Answers.Picked(Answers.Boat))),
+-            boat.Lines([.. Catalogue.Boats.Select(static b => b.Name)], static name => Catalogue.Boats.First(b => b.Name == name).Says),
++            Recipes.PickerField("boat", "Boat", "Choose a boat", Answers.Boat,
++                [.. Catalogue.Boats.Select(static b => b.Name)],
++                () => Answers.Chosen is not { } chosen ? "Choose a boat"
++                    : Aboard() > chosen.Berths ? $"The {chosen.Name} sleeps {chosen.Berths}, and you are {Aboard()}" : null,
++                static name => Catalogue.Boats.First(b => b.Name == name).Says),
+@@ -363,6 +358,0 @@
+-                var field = new FormField("certificate")
+-                {
+-                    Required = true,
+-                    Validate = () => Answers.Picked(Answers.Certificate) is var held && held.Length == 0 ? "Choose your certificate"
+-                        : Answers.Voyage.Value == Voyage.Expedition && !held.StartsWith("Yachtmaster", StringComparison.Ordinal) ? "An expedition needs a Yachtmaster" : null,
+-                };
+@@ -375 +364,0 @@
+-                var list = new Select<string>(Names(static () => Catalogue.Certificates), Answers.Certificate);
+@@ -377,2 +366,3 @@
+-                    Recipes.Line(field, "Certificate", field.Control(list.Pick("Choose a certificate"), () => Answers.Picked(Answers.Certificate))),
+-                    list.Lines(Catalogue.Certificates),
++                    Recipes.PickerField("certificate", "Certificate", "Choose a certificate", Answers.Certificate, Catalogue.Certificates,
++                        () => Answers.Picked(Answers.Certificate) is var held && held.Length == 0 ? "Choose your certificate"
++                            : Answers.Voyage.Value == Voyage.Expedition && !held.StartsWith("Yachtmaster", StringComparison.Ordinal) ? "An expedition needs a Yachtmaster" : null),
+--- original/Charter/Recipes.cs
++++ trial/Charter/Recipes.cs
+@@ -0,0 +1,3 @@
++using Audit;
++using Field = Iodine.CSUI.Components.FormField;
++using PickList = Iodine.Headless.CSUI.Components.Select<string>;
+@@ -116,10 +119,10 @@
+-    /// <summary>What shows the line picked from a list, and opens it.</summary>
+-    public static Node Pick(this Select<string> list, string placeholder) => list.Trigger(Div().PickerLook().MaxW(320)
+-        .Children(list.ValueText(Div().Flex1().MinW(0), placeholder).TextColor(t => list.Selection.IsEmpty ? t.TextMuted : t.Text), list.Icon(Text("▾").FixedTextSize().AccessibilityHidden())));
+-
+-    /// <summary>The lines of such a list, no taller than the room there is.</summary>
+-    public static Node Lines(this Select<string> list, IReadOnlyList<string> lines, Func<string, string>? aside = null) => list.Popover(
+-        () => Div().W(280).PopupLook().Child(list.List(Div().FlexCol().OverflowYScroll()).MaxH(() => Room(list.Placement)).Children(
+-            [.. lines.Select(line => list.Item(Div().LineLook().Children(
+-                [list.ItemText(Text(line).Flex1()), .. aside is null ? [] : new[] { Text(aside(line)).Soft() }]), line))])),
+-        new PositionerOptions { Align = Alignment.Start, SideOffset = 4 });
++    public static Node PickerField(string name, string label, string placeholder, SelectionModel<string> selected,
++        IReadOnlyList<string> items, Func<string?> validate, Func<string, string>? aside = null) =>
++        Field.Root(name, () => Picker.Root(items, selected, () =>
++            Line(Field.Current!, label, Field.Control(Picker.Trigger(Div().PickerLook().MaxW(320),
++                Div().Flex1().MinW(0).TextColor(t => selected.IsEmpty ? t.TextMuted : t.Text),
++                Text("▾").FixedTextSize().AccessibilityHidden(), placeholder), () => Answers.Picked(selected)))
++            .Child(Picker.Popup(items, static () => Div().W(280).PopupLook(),
++                key => Div().LineLook().Children([PickList.ItemText(Text(key).Flex1()),
++                    .. aside is null ? [] : new[] { Text(aside(key)).Soft() }]), Room))),
++            required: true, validate: validate);
