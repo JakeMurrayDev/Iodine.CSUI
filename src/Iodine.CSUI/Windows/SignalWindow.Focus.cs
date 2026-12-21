@@ -2,6 +2,9 @@ namespace Iodine.CSUI;
 
 public sealed partial class SignalWindow
 {
+    /// <summary>An opening popup whose holder was still hidden until the frame resolved its styles.</summary>
+    internal Popup? PendingPopupFocus { get; set; }
+
     /// <summary>
     /// Move focus to <paramref name="n"/> (or nowhere, for <c>default</c>), telling both nodes. Focus shows as
     /// visible when it came from the keyboard, or lands on a text field.

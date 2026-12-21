@@ -374,7 +374,8 @@ public sealed partial class Popup
     }
 
     /// <summary>Names a box by what names its trigger, the trigger's label or its words, unless the app names it.</summary>
-    void NameAsTrigger(Node node)
+    /// <param name="node">The popup part to name.</param>
+    public void NameAsTrigger(Node node)
     {
         var store = node.Store;
         var trigger = ActiveTriggerNow is { IsAlive: true } active ? active : _triggers.Count > 0 ? _triggers[0].Node : default;
@@ -424,13 +425,7 @@ public sealed partial class Popup
         }
         if (TakesFocus)
         {
-            node.Bind(() => node.BoundsIn(node), (_, _) =>
-            {
-                if (_focusWanted && InitialFocus())
-                {
-                    _focusWanted = false;
-                }
-            });
+            node.Bind(() => node.BoundsIn(node), (_, _) => RetryFocus());
         }
 
         OnCleanup(() => { if (_popupNode.Peek() == node) { _popupNode.Value = default; } });

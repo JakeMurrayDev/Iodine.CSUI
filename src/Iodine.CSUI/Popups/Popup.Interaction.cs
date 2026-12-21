@@ -548,6 +548,14 @@ public sealed partial class Popup
 
     Node Holder => Anchored ? _positioner : _host;
 
+    internal void RetryFocus()
+    {
+        if (_focusWanted && InitialFocus())
+        {
+            _focusWanted = false;
+        }
+    }
+
     bool InitialFocus()
     {
         var popup = _popupNode.Peek();

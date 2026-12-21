@@ -492,6 +492,14 @@ internal sealed partial class UiStore
     /// <summary><paramref name="host"/> holds the parts of <paramref name="popup"/>.</summary>
     internal void HoldPopup(Node host, Popup popup) => (_popups ??= new())[host.Id] = (host, popup);
 
+    internal void FocusPopupInFrame(Node host, Popup popup)
+    {
+        if (_windows.TryGetValue(RootOf(host.Id), out var window))
+        {
+            window.PendingPopupFocus = popup;
+        }
+    }
+
     internal void DropPopup(Node host)
     {
         if (_popups!.TryGetValue(host.Id, out var held) && held.Host == host)

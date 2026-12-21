@@ -77,9 +77,13 @@ public sealed class Select<TKey>
     bool _chooseArmed, _dragArmed;
     bool _fellBack;
     bool _sized;
-    bool _aimed;
+    bool _aimed, _userScrolled;
     Node _alignTo;
+    TKey _alignKey = default!;
+    /// <summary>The last box of the text that opened the list. A recycled row may now show another key.</summary>
+    Bounds _alignBounds;
     float _pressY, _dragged;
+    float _contentHeight, _viewHeight;
     Point _lastMove;
     int _arrow;
     Length _height, _maxHeight;
@@ -363,9 +367,9 @@ public sealed class Select<TKey>
     /// <summary>Makes a node the list box holding the options, the part that scrolls.</summary>
     /// <param name="node">The list box.</param>
     /// <returns>The node.</returns>
-    /// <remarks>It is a list box to assistive technology, named by the label. The part is optional: without it, the
-    /// popover is the list box. For a <see cref="Iodine.CSUI.VirtualList{T}"/>, give it the list's node, and the list to
-    /// <see cref="Layout"/>.</remarks>
+    /// <remarks>It is a list box to assistive technology, named by the label or, by default, by what names the
+    /// trigger. Without this part the popover is the list box. For a <see cref="Iodine.CSUI.VirtualList{T}"/>,
+    /// give it the list's node, and the list to <see cref="Layout"/>.</remarks>
     public Node List(Node node) => ListBox(node);
 
     Node ListBox(Node node)
@@ -381,6 +385,10 @@ public sealed class Select<TKey>
         if (_label.IsAlive)
         {
             node.LabelledBy(_label);
+        }
+        else
+        {
+            _store.NameAsTrigger(node);
         }
 
         if (ReadOnly is not null)
@@ -615,6 +623,7 @@ public sealed class Select<TKey>
     {
         if (to.IsAlive && _popup.IsAlive && _popup.Contains(to) && _list.TryGetKey(to, out _))
         {
+            _userScrolled = false;
             Reveal(to);
             return;
         }
@@ -679,6 +688,8 @@ public sealed class Select<TKey>
         _arrowTimer.Stop();
         _pressing = _pressStart = _chooseArmed = _dragArmed = _fellBack = _openLast = _aimed = false;
         _alignTo = default;
+        _alignKey = default!;
+        _alignBounds = default;
         _grow.Value = default;
         _arrow = 0;
         _typeahead.Reset();
@@ -972,7 +983,11 @@ public sealed class Select<TKey>
         float listTop, x, originX;
         if (text.IsAlive)
         {
-            var tx = text.BoundsIn(scroller);
+            if (Layout is null || _list.RowOf(_alignKey) is { IsAlive: true } row && row.Contains(text))
+            {
+                _alignBounds = text.BoundsIn(scroller);
+            }
+            var tx = _alignBounds;
             listTop = v.Y + v.Height / 2 - (tx.Y + tx.Height / 2);
             x = _rtl ? v.Right - (inside.X + tx.Right) : v.X - (inside.X + tx.X);
             originX = _rtl ? inside.X + tx.Right : inside.X + tx.X;
@@ -1009,13 +1024,13 @@ public sealed class Select<TKey>
     Node AlignText()
     {
         using var _u = UntrackScope();
-        int i = ChosenIndex();
-        if (i < 0)
+        if (Items.Count == 0)
         {
-            i = Items.Count > 0 ? 0 : -1;
+            return default;
         }
 
-        var row = i >= 0 ? _list.RowOf(Items.KeyAt(i)) : default;
+        _alignKey = Items.KeyAt(Math.Max(0, ChosenIndex()));
+        var row = _list.RowOf(_alignKey);
         if (!row.IsAlive)
         {
             return default;
@@ -1099,15 +1114,34 @@ public sealed class Select<TKey>
         return true;
     }
 
-    bool Wheel(ScrollWheelEvent e) => Scroll(-e.Delta.Y);
+    bool Wheel(ScrollWheelEvent e)
+    {
+        if (!Scroll(-e.Delta.Y))
+        {
+            return false;
+        }
+
+        _userScrolled = true;
+        return true;
+    }
 
     void Scrolled(Node view, ScrollState state)
     {
+        bool resized = _contentHeight != state.Content.Height || _viewHeight != state.View.Height;
+        _contentHeight = state.Content.Height;
+        _viewHeight = state.View.Height;
         if (!state.ByUser)
         {
+            if (resized && !_userScrolled && _store.IsOpenNow && _list.TryGetFocused(out var key)
+                && _list.RowOf(key) is { IsAlive: true, IsFocused: true } row)
+            {
+                Reveal(row);
+                row.ScrollIntoView();
+            }
             return;
         }
 
+        _userScrolled = true;
         Overlap a;
         using (UntrackScope())
         {
