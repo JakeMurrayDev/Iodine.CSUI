@@ -17,31 +17,18 @@ packages.remove(headless)
 packages.remove(packages.find("PackageReference[@Include='Iodine.CSUI.Testing']"))
 project.find("PropertyGroup/OutputType").text = "Library"
 project.find("PropertyGroup/PublishAot").text = "false"
-example = re.search(r'<(?:Package|Project)Reference Include="[^"]*Iodine.Headless.CSUI[^"]*"[^>]+/>', guide)
+example = re.search(r'<PackageReference Include="Iodine\.Headless\.CSUI"[^>]+/>', guide)
 if not example:
-    raise SystemExit("Check the guide's reference by hand. The example changed.")
-
-
-def build(reference):
-    packages.append(reference)
-    project.write(folder / "Guide.csproj")
-    packages.remove(reference)
-    return subprocess.run(["dotnet", "build", "-c", "Release"], cwd=folder,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-
+    raise SystemExit("Show the Headless PackageReference in the guide")
+reference = ET.fromstring(example.group())
+if reference.get("Version") != headless.get("Version"):
+    raise SystemExit("The guide and template must use the same version")
+packages.append(reference)
 
 with TemporaryDirectory() as tmp:
     folder = Path(tmp)
     shutil.copyfile(source.parents[1] / "NuGet.config", folder / "NuGet.config")
     shutil.copyfile(site / "snippets/ScopedComponents.cs", folder / "ScopedComponents.cs")
-    shown = build(ET.fromstring(example.group()))
-    if not shown.returncode:
-        print("Guide reference builds from the feed")
-    elif "MSB9008" in shown.stdout and "CS0234" in shown.stdout:
-        print("GAP guide needs a sibling checkout (MSB9008, CS0234)")
-    else:
-        raise SystemExit(shown.stdout)
-    fixed = build(headless)
-    if fixed.returncode:
-        raise SystemExit(fixed.stdout)
-    print("Package reference builds the same examples")
+    project.write(folder / "Guide.csproj")
+    subprocess.run(["dotnet", "build", "-c", "Release", "-warnaserror"], cwd=folder, check=True)
+    print("Scoped guide examples build against the feed")

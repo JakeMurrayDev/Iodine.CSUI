@@ -11,13 +11,17 @@ root = here.parents[1]
 
 
 def check_feed(feed):
-    for name in ("Iodine.CSUI.Core", "Iodine.CSUI", "Iodine.Headless.CSUI", "Iodine.CSUI.Testing"):
+    for name in ("Iodine.CSUI.Core", "Iodine.CSUI", "Iodine.Headless.CSUI", "Iodine.CSUI.Testing",
+                 "Iodine.Validation.CSUI", "Iodine.CSUI.Skins.Mac", "Iodine.CSUI.Templates"):
         package, = feed.glob(f"{name}.[0-9]*.nupkg")
         with zipfile.ZipFile(package) as archive:
             files = archive.namelist()
             metadata = ET.fromstring(archive.read(name + ".nuspec"))
-            if metadata.find(".//{*}readme") is None:
-                print("MISSING readme", name, flush=True)
+            readme = metadata.findtext(".//{*}readme")
+            if readme not in files or not archive.read(readme).strip():
+                raise SystemExit(f"Missing package readme for {name}")
+            if name == "Iodine.CSUI.Templates":
+                continue
             for tfm in ("net10.0", "net11.0"):
                 for suffix in ("dll", "xml"):
                     path = f"lib/{tfm}/{name}.{suffix}"
@@ -27,10 +31,11 @@ def check_feed(feed):
                 for rid, filename in (("osx-arm64", "libaccesskit.dylib"), ("osx-x64", "libaccesskit.dylib"),
                                       ("win-x64", "accesskit.dll"), ("win-arm64", "accesskit.dll"),
                                       ("linux-x64", "libaccesskit.so")):
-                    present = f"runtimes/{rid}/native/{filename}" in files
-                    print("present" if present else "MISSING", "AccessKit", rid, flush=True)
-                    if not present and (rid != "linux-x64" or args.require_linux):
-                        raise SystemExit("Incomplete AccessKit assets")
+                    member = f"runtimes/{rid}/native/{filename}"
+                    native = root / "src/Iodine.CSUI.Core/native/accesskit" / rid / filename
+                    if member not in files or not archive.getinfo(member).file_size or archive.read(member) != native.read_bytes():
+                        raise SystemExit(f"Missing or mismatched {member}")
+    print("Verified package readmes, assemblies, XML docs and AccessKit libraries", flush=True)
 
 
 def prepare(name):
@@ -70,7 +75,6 @@ def prepare(name):
 parser = argparse.ArgumentParser()
 parser.add_argument("feed", type=Path)
 parser.add_argument("destination", type=Path)
-parser.add_argument("--require-linux", action="store_true")
 args = parser.parse_args()
 feed, work = args.feed.resolve(), args.destination.resolve()
 if work.is_relative_to(root):

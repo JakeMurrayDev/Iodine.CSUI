@@ -191,7 +191,22 @@ public sealed partial class ProjectPolicyTests
         string core = Path.Combine(Repository.Root, "src", "Iodine.CSUI.Core", "Iodine.CSUI.Core.csproj");
         var natives = XDocument.Load(core).Descendants("None").Where(e => (string?)e.Attribute("Pack") == "true")
             .ToDictionary(e => (string)e.Attribute("Include")!, e => (string?)e.Attribute("PackagePath") ?? "");
-        foreach (string rid in Directory.EnumerateDirectories(Path.Combine(Path.GetDirectoryName(core)!, "native", "accesskit")).Select(d => Path.GetFileName(d)))
+        string adapters = Path.Combine(Path.GetDirectoryName(core)!, "native", "accesskit");
+        foreach (var (rid, library) in new[]
+        {
+            ("linux-x64", "libaccesskit.so"),
+            ("osx-x64", "libaccesskit.dylib"), ("osx-arm64", "libaccesskit.dylib"),
+            ("win-x64", "accesskit.dll"), ("win-arm64", "accesskit.dll"),
+        })
+        {
+            string path = Path.Combine(adapters, rid, library);
+            if (!File.Exists(path) || new FileInfo(path).Length == 0)
+            {
+                violations.Add(Repository.Relative(path), "must ship the AccessKit library for " + rid + ".");
+            }
+        }
+
+        foreach (string rid in Directory.EnumerateDirectories(adapters).Select(d => Path.GetFileName(d)))
         {
             if (!natives.TryGetValue("native/accesskit/" + rid + "/*", out string? target) || target != "runtimes/" + rid + "/native/")
             {

@@ -19,8 +19,7 @@
     <PackageReference Include="StbImageSharp" />
   </ItemGroup>
   <!-- AccessKit's native library (see native/accesskit/README.md): the build machine's, or the publish target's,
-       next to the app. Packed for every platform it ships for, with its licences. Linux's is packed when present:
-       CI downloads and strips it, and it isn't committed yet. -->
+       next to the app. Packed for every platform it ships for, with its licences. -->
   <PropertyGroup>
     <_AccessKitArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</_AccessKitArch>
     <_AccessKitRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_AccessKitRid>
@@ -45,4 +44,7 @@
     <InternalsVisibleTo Include="Iodine.CSUI.Testing" />
     <InternalsVisibleTo Include="Iodine.CSUI.Playground" />
   </ItemGroup>
+  <Target Name="CheckLinuxAccessKit" BeforeTargets="GenerateNuspec" Condition="'$(IodineAllNatives)' == 'true'">
+    <Error Condition="!Exists('native/accesskit/linux-x64/libaccesskit.so')" Text="Iodine: the full package requires native/accesskit/linux-x64/libaccesskit.so." />
+  </Target>
 </Project>

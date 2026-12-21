@@ -39,7 +39,7 @@ static class DispatchChecks
 
     static void Journey(string? output)
     {
-        var story = new TestScenario("dispatch-v1") { IncludeAccessibility = true }
+        var story = new TestScenario("dispatch-v2") { IncludeAccessibility = true }
             .Step("submit", w => w.Click(w.Get(Role.Button, "Assign berth")))
             .Step("errors", w =>
             {
@@ -70,8 +70,8 @@ static class DispatchChecks
             {
                 w.Key(Key.Down);
                 Settle(w);
-                Require(w.Get(Role.ComboBox, "Destination").Node.IsFocused, "CHANGED: remove the extra Down if reopen is fixed");
-                w.Key(Key.Down).Key(Key.End).Key(Key.Enter);
+                Require(w.Get(Role.Option, "Pier 001").Node.IsFocused, "reopen at first choice");
+                w.Key(Key.End).Key(Key.Enter);
                 Settle(w);
                 var box = w.Get(Role.ComboBox, "Destination");
                 Require(box.Node.IsFocused && box.Value == "Pier 1000" && !box.Has(AccessStates.Invalid), "selection");
@@ -189,8 +189,8 @@ static class DispatchChecks
         Require(field.IsDirty, "typed value dirty");
         form.Reset();
         w.Draw();
-        Require(!field.IsDirty && value.Value == "Ada", "verify guide if reset starts restoring values");
-        Console.WriteLine("GAP reset without OnReset keeps the new value and clears dirty");
+        Require(!field.IsDirty && value.Value == "Ada", "reset rebases the current value");
+        Console.WriteLine("Reset without OnReset keeps the new value and clears dirty");
     }
 
     static void Popup(bool recycle, bool align, bool reopen)
@@ -198,7 +198,6 @@ static class DispatchChecks
         string[] names = [.. Enumerable.Range(1, 48).Select(i => i.ToString())];
         var data = new ListCollection<string, string>(() => names, s => s, s => s);
         var height = Signal(28f);
-        var width = Signal(160f);
         Node Row() => Div().MinH(() => height.Value).FlexRow().ItemsCenter();
         Node List()
         {
@@ -214,7 +213,7 @@ static class DispatchChecks
         }
         using var w = new TestWindow(() => Select.Root(data, () => Div().FlexCol().P(100).Children(
             Select.Trigger(Div().Label("Number").W(160).H(36).Child(Select.ValueText(Div(), "Pick"))),
-            Select.Popover(() => Div().W(() => width.Value).Child(List()))), alignItemWithTrigger: align), new Size(760, 600), 1);
+            Select.Popover(() => Div().W(160).Child(List()))), alignItemWithTrigger: align), new Size(760, 600), 1);
         bool Visible()
         {
             var box = w.Get(Role.ListBox).Bounds;
@@ -235,14 +234,17 @@ static class DispatchChecks
             Require(trigger.IsFocused && w.Query(Role.ListBox) is null, "closed");
             w.Key(Key.Down);
             Settle(w);
-            Require(w.Query(Role.ListBox) != null && trigger.IsFocused, $"CHANGED: reopen focus {id}");
+            Require(w.Get(Role.Option, "1").Node.IsFocused, $"reopen {id}");
             w.Key(Key.End);
             Settle(w);
-            Require(trigger.IsFocused, "CHANGED: End on reopen");
-            width.Value = 164;
+            Require(Visible(), $"End on reopen {id}");
+            w.Key(Key.Enter);
             Settle(w);
-            Require(w.Get(Role.Option, "1").Node.IsFocused, "width control");
-            Console.WriteLine($"GAP reopen {id} focus moves only after the width changes");
+            Require(trigger.IsFocused && w.Get(Role.ComboBox, "Number").Value == "48", $"commit {id}");
+            w.Key(Key.Down);
+            Settle(w);
+            Require(Visible(), $"reopen with selection {id}");
+            Console.WriteLine($"Reopen and commit {id}");
             return;
         }
         w.Click(w.Get(Role.ComboBox)).Key(Key.End);
@@ -250,11 +252,7 @@ static class DispatchChecks
         Require(Visible(), "last row initially visible");
         height.Value = 48;
         Settle(w);
-        bool after = Visible();
-        w.Key(Key.Up).Key(Key.End);
-        Settle(w);
-        Require(!after, $"CHANGED: focus after density change {id}");
-        Require(Visible(), "navigation restores visibility");
-        Console.WriteLine($"GAP density {id} focused option outside list after growth");
+        Require(Visible(), $"focus after density change {id}");
+        Console.WriteLine($"Density {id} focused option in view after growth");
     }
 }

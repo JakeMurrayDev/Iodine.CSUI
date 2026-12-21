@@ -32,9 +32,10 @@ static class Samples
 
     static void Capture(TestWindow w, string? output, string key)
     {
-        var box = w.Get(Role.ListBox);
-        Require(box.Name == "" && box.Parent?.Name == (key.StartsWith("boat-", StringComparison.Ordinal) ? "Boat" : "Berth"),
-            "CHANGED: review popup and list names");
+        var name = key.StartsWith("boat-", StringComparison.Ordinal) ? "Boat" : "Berth";
+        var box = w.Get(Role.ListBox, name);
+        Require(box.Parent?.Name == name && w.Get(Role.ComboBox, name).Controls?.Node == box.Node,
+            "named popup and controlled list");
         if (output is null) return;
         File.WriteAllText(Path.Combine(output, key + ".txt"), w.Snapshot());
         w.Picture().Save(Path.Combine(output, key + ".png"));
@@ -62,13 +63,7 @@ static class Samples
         {
             app.Treatment.Value = look;
             Settle(w);
-            bool visible = Visible(w, "48");
-            if (look == Bridge.Treatments.Deck)
-            {
-                Require(!visible, "CHANGED: check whether Deck now keeps focus in view");
-                Console.WriteLine("GAP berth.focus-after-density");
-            }
-            else Require(visible, "highlight clipped after colour change");
+            Require(Visible(w, "48"), $"highlight clipped after switching to {look.Name}");
             Capture(w, output, "berth-" + look.Name);
         }
         w.Key(Key.Enter);

@@ -2,10 +2,10 @@
 
 <p class="lead"><code>Iodine.Headless.CSUI</code> holds controls with behaviour and no look: what the keyboard, focus, pointer and assistive technology do, and the states a style reads. You give each part its node and style it as you like. The behaviour is a port of Base UI's. The list box, tree and table are made of the framework's <a href="building-blocks.html">building blocks</a>, and are described there.</p>
 
-<p>Reference it beside the framework.</p>
+<p>In the app the <a href="getting-started.html">template</a> made, put this in the same <code>ItemGroup</code> as <code>Iodine.CSUI</code>. Use the same version for both. The template's <code>--feed</code> already maps Headless to your package folder.</p>
 
 <codeblock lang="xml" title="Counter.csproj">
-<ProjectReference Include="../Iodine.CSUI/src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
+<PackageReference Include="Iodine.Headless.CSUI" Version="0.1.0-preview.1" />
 </codeblock>
 
 <h2>Parts that find their root</h2>
@@ -17,6 +17,14 @@
 <p>Pass an initial value, a selection signal or just a builder. With just a builder, <code>Tabs.Root</code> uses integer values and selects the first enabled tab. Use <code>Tabs.Root&lt;string&gt;</code> for string values with that same initial selection rule.</p>
 
 <p>The nearest root wins, even in a panel or portal that opens later. A part outside its root throws. You can read <code>Tabs.Current&lt;string&gt;()</code> while building and keep the result for an event handler. Relationships between separate controls, such as a menu and its parent menu, are still explicit.</p>
+
+<h3>A picker with recycled rows</h3>
+
+<p>Here <code>Select&lt;string&gt;</code> comes from <code>Iodine.Headless.CSUI.Components</code> and <code>using C = Iodine.CSUI.Components;</code> gives the virtual list its shorter name. Use unique names as keys in this example. The trigger's label also names the list box. Inside a form, a field label attached to the trigger through <code>FormField.Control</code> serves the same purpose.</p>
+
+<snippet name="scoped-picker"/>
+
+<p>The popup builds when the trigger first gets focus. Give the select its <code>Layout</code> there so <kbd>End</kbd> can reach an item before it has a row. Read <code>Required.Item</code> inside the text binding because the same row can show a different item after scrolling. Press <kbd>Down</kbd> to open, <kbd>Escape</kbd> to cancel, then <kbd>Down</kbd>, <kbd>End</kbd> and <kbd>Enter</kbd> to choose the last item and return to the trigger.</p>
 
 <h2>Parts and values</h2>
 

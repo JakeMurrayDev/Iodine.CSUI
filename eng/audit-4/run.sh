@@ -39,4 +39,4 @@ if [[ "${AUDIT_GPU:-1}" != 0 ]]; then
         python3 -I "$here/../csui-report.py" compare "$work/$target/Dispatch/run.json" "$work/$target/Dispatch/replay.json"
     done
 fi
-echo "Recorded outcomes reproduced. Review GAP and MISSING lines before release."
+echo "Audit 4 package, authoring and interaction checks passed."

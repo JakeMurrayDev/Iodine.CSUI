@@ -81,7 +81,7 @@ sealed class Dispatch
             Picker.Root(Berths, _destination, () =>
                 Field("berth", "Destination", () => Selected, "Choose a berth",
                     () => Picker.Trigger(Surface(Div().FlexRow().ItemsCenter().Gap(6).Cursor(CursorStyle.Pointer)),
-                        Div().Flex1().MinW(0), Text("▾").AccessibilityHidden(), "Choose a berth"), Parts.Select<string>.Label)
+                        Div().Flex1().MinW(0), Text("▾").AccessibilityHidden(), "Choose a berth"))
                 .Child(Picker.VirtualPopup(Berths, static () => Surface(Div().W(220).ShadowLg()),
                     static () => Div().MinH(36).Px(8).FlexRow().ItemsCenter()
                         .When(NodeStates.Highlighted, s => s.Bg(t => t.Selection)), 36))),
@@ -91,9 +91,9 @@ sealed class Dispatch
                 Parts.Button.Root(Action("Reset")).OnClick(_ => form.Reset())));
     }
 
-    static Node Field(string name, string label, Func<string> value, string error, Func<Node> control, Func<Node, Node>? labelPart = null) =>
+    static Node Field(string name, string label, Func<string> value, string error, Func<Node> control) =>
         C.FormField.Root(name, () => Div().FlexCol().MinW(0).Gap(6).Children(
-            C.FormField.Label(labelPart is null ? Text(label).SemiBold() : labelPart(Text(label).SemiBold())),
+            C.FormField.Label(Text(label).SemiBold()),
             C.FormField.Control(control(), value),
             C.FormField.ErrorText(Div().TextSm().TextColor(t => t.Danger))),
             required: true, validate: () => string.IsNullOrWhiteSpace(value()) ? error : null);
