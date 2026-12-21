@@ -107,6 +107,29 @@ public class PopupTests
     });
 
     [Fact]
+    public void A_pending_open_does_not_take_focus_after_dismissal_or_a_focus_move() => TestWindow.Run(() =>
+    {
+        var panel = new Popup(Signal(false)) { TakesFocus = true };
+        using var w = PanelWindow(panel, out var a);
+        panel.KeepMounted();
+        a.Trigger.Focus();
+        a.Elsewhere.Focusable();
+        w.Draw();
+        panel.Show(a.Trigger);
+        panel.Hide();
+        a.Elsewhere.Focus();
+        w.Draw().Advance(Ms(500)).Draw();
+        panel.Open.Should().BeFalse();
+        a.Elsewhere.IsFocused.Should().BeTrue();
+        a.Trigger.Focus();
+        panel.Show(a.Trigger);
+        a.Elsewhere.Focus();
+        w.Draw().Advance(Ms(500)).Draw();
+        panel.Open.Should().BeFalse();
+        a.Elsewhere.IsFocused.Should().BeTrue();
+    });
+
+    [Fact]
     public void A_change_it_cancels_never_happens() => TestWindow.Run(() =>
     {
         var panel = new Popup(Signal(false)) { TakesFocus = true, OnChange = (open, ref d) => { if (!open) { d.Cancel(); } } };

@@ -80,7 +80,7 @@
 
 <p>A <code>Form</code> keeps what each field holds for the person filling it in: whether it is dirty, touched or filled, and the messages its validators give. It knows no validation library. A <code>FormField</code> joins the form it is built in; its control holds <code>Dirty</code>, <code>Touched</code>, <code>Filled</code>, <code>Valid</code> and <code>Invalid</code> for styles, and its label, description and error text name and describe it to assistive technology.</p>
 
-<p>With <code>using C = Iodine.CSUI.Components;</code>, the field finds its form, and the label, control and error text find the field. The helper needs no form parameter.</p>
+<p>With <code>using C = Iodine.CSUI.Components;</code>, the field finds its form, and the label, control and error text find the field. Capture <code>C.Form.Current</code> while building so the click handler can call the same form later.</p>
 
 <snippet name="scoped-field"/>
 
@@ -90,7 +90,8 @@
 
 <ul>
   <li><code>Timing</code> says when messages show: on submit, once a field is left, or as it changes.</li>
-  <li>Submitting touches every field, asks every validator, moves focus to what is wrong, and calls <code>OnSubmit</code> only when there is none. <code>Reset</code> puts the fields back.</li>
+  <li>Submitting touches every field, asks every validator, moves focus to what is wrong, and calls <code>OnSubmit</code> only when there is none.</li>
+  <li><code>Reset()</code> clears messages and touched state, calls <code>onReset</code>, then treats the resulting values as clean. Restore your signals and selections in that callback. Without it the current values stay in place.</li>
   <li>A field's <code>Validate</code> function gives its error. Once it has run, it runs again whenever a signal it reads changes, so a field can hang on another.</li>
   <li><code>Required</code> marks a field, for styles and for a screen reader. It checks nothing: say what is missing in <code>Validate</code>.</li>
   <li>A validator for the whole form is anything that implements <code>IFormValidator</code>.</li>

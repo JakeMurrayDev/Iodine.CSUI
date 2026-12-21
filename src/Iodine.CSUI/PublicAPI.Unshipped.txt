@@ -116,6 +116,7 @@ Iodine.CSUI.Node.ToWindow(Iodine.CSUI.Point local) -> Iodine.CSUI.Point
 Iodine.CSUI.Popup.AnchorToLine.get -> bool
 Iodine.CSUI.Popup.AnchorToLine.set -> void
 Iodine.CSUI.Popup.HoldOpen() -> void
+Iodine.CSUI.Popup.NameAsTrigger(Iodine.CSUI.Node node) -> void
 Iodine.CSUI.Popup.SpansWindow.get -> bool
 Iodine.CSUI.Popup.SurfaceFor(Iodine.CSUI.PopupTrigger! t) -> Iodine.CSUI.Node
 Iodine.CSUI.Popup.TrackCursor.get -> Iodine.CSUI.CursorAxis

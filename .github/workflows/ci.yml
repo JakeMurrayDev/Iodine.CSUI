@@ -4,8 +4,8 @@
 # the testing package. Tests that need a GPU run on macOS and on Linux, which gets Mesa's software Vulkan
 # (lavapipe); IODINE_GPU_TESTS=on makes them fail there rather than skip if the adapter goes missing. Linux also
 # runs the policy tests, macOS opens real windows to check them closing and the app quitting, Windows checks what other
-# apps find on its clipboard, and a job of its own builds the guide into an empty output. The AOT jobs also pack the libraries and publish an app made from the
-# packages alone, for each OS. Pixel `verify` needs a real GPU and stays a local step.
+# apps find on its clipboard, and a job of its own builds the guide into an empty output. All three Native AOT
+# consumers use the same packages. Pixel `verify` needs a real GPU and stays a local step.
 name: ci
 
 on:
@@ -46,20 +46,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji mesa-vulkan-drivers libvulkan1 vulkan-tools
-
-      # The adapter's library for this run, and an artifact to commit under src/Iodine.CSUI.Core/native/accesskit.
-      - name: AccessKit library (Linux)
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/accesskit-linux
-        with:
-          token: ${{ github.token }}
-
-      - name: Stripped AccessKit library (Linux)
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: accesskit-linux
-          path: src/Iodine.CSUI.Core/native/accesskit/linux-x64/libaccesskit.so
 
       - name: Restore
         run: dotnet restore Iodine.CSUI.slnx
@@ -164,7 +150,25 @@ jobs:
             test-net*.log
           if-no-files-found: ignore
 
+  packages:
+    name: packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+      - name: Pack all platforms
+        run: bash eng/pack.sh "$RUNNER_TEMP/feed"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: csui-packages
+          path: ${{ runner.temp }}/feed/*.nupkg
+          if-no-files-found: error
+
   aot:
+    needs: packages
     name: native AOT (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -198,20 +202,23 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-dejavu-core
-      - name: AccessKit library (Linux)
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/accesskit-linux
+      - uses: actions/download-artifact@v4
         with:
-          token: ${{ github.token }}
+          name: csui-packages
+          path: ${{ runner.temp }}/feed
+      - name: Verify the package contents, guide and picker journeys (macOS)
+        if: runner.os == 'macOS'
+        env:
+          AUDIT_GPU: '0'
+        run: bash eng/audit-4/run.sh "$RUNNER_TEMP/feed"
       # The packages, with every OS's native libraries, and an app outside the repository that knows the framework only
       # through them: published with Native AOT for this OS, it must find SDL3, wgpu, HarfBuzz and AccessKit beside it,
       # load them, and build, shape, click and read back a window headless. Then apps made from the dotnet new template
       # in the same folder: one runs its test and publishes with Native AOT, one made without tests builds.
-      - name: Pack, and publish apps from the packages and the template
+      - name: Publish apps from the packages and the template
         shell: bash
         run: |
           case "$RUNNER_OS" in macOS) rid=osx-arm64 ;; Linux) rid=linux-x64 ;; Windows) rid=win-x64 ;; esac
-          bash eng/pack.sh "$RUNNER_TEMP/feed"
           bash eng/consumer/run.sh "$RUNNER_TEMP/feed" "$rid"
           bash eng/template/run.sh "$RUNNER_TEMP/feed" "$rid"
 

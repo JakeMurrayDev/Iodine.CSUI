@@ -716,6 +716,10 @@ public sealed partial class Popup : IFreeWatcher
             if (TakesFocus && d.Reason != ChangeReason.TriggerHover && (!was || openedBy == ChangeReason.TriggerHover))
             {
                 _focusWanted = !InitialFocus();
+                if (_focusWanted && _host.IsAlive)
+                {
+                    _host.Store.FocusPopupInFrame(_host, this);
+                }
             }
 
             Group?.Opened(this);

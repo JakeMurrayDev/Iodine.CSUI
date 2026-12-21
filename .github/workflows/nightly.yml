@@ -54,12 +54,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji mesa-vulkan-drivers libvulkan1 vulkan-tools
 
-      - name: AccessKit library (Linux)
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/accesskit-linux
-        with:
-          token: ${{ github.token }}
-
       # Days since 1970 times a thousand: each night's seeds are new, and no suite runs a thousand of them.
       - name: Seed base
         shell: bash

@@ -268,9 +268,10 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
     }
 
-    /// <summary>Lets the focus go from every item.</summary>
+    /// <summary>Lets the focus go from every item and forgets the typed prefix.</summary>
     public void ClearFocus()
     {
+        _typeahead.Reset();
         if (!_hasFocused)
         {
             return;

@@ -84,6 +84,28 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         return data;
     }
 
+    [Fact]
+    public void The_last_berth_stays_in_view_as_the_open_picker_changes_density() => TestWindow.Run(() =>
+    {
+        using var s = new Session();
+        var w = s.W;
+        var trigger = w.Get(Role.ComboBox, "Berth").Node;
+        w.Click(trigger).Key(Key.End);
+        foreach (var look in new[] { Treatments.Desk, Treatments.Night, Treatments.Deck })
+        {
+            s.App.Treatment.Value = look;
+            w.Draw().Advance(TimeSpan.FromMilliseconds(500)).Draw();
+            var list = w.Get(Role.ListBox, "Berth");
+            var last = w.Get(Role.Option, "48");
+            last.Node.IsFocused.Should().BeTrue();
+            last.Bounds.Y.Should().BeGreaterThanOrEqualTo(list.Bounds.Y - 1);
+            last.Bounds.Bottom.Should().BeLessThanOrEqualTo(list.Bounds.Bottom + 1);
+        }
+        w.Key(Key.Enter);
+        s.App[4].Berth.Should().Be(48);
+        trigger.IsFocused.Should().BeTrue();
+    });
+
     [Theory]
     [MemberData(nameof(Switches))]
     public void A_look_switched_to_is_the_look_started_in_to_the_pixel(string from, string to)

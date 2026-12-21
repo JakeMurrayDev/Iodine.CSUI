@@ -196,6 +196,13 @@ public sealed partial class SignalWindow
             }
         }
 
+        if (PendingPopupFocus is { } popup)
+        {
+            PendingPopupFocus = null;
+            popup.RetryFocus();
+            ResolveQueued();
+        }
+
         if (_focus.Settle() && _store.StatesQueued)
         {
             ResolveQueued();

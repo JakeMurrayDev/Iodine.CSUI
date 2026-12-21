@@ -145,10 +145,12 @@ public class HeadlessSelectTests
         w.Click(trigger);
         string Box() => w.Tree.All.Single(n => n.Node == popup).Name;
         Box().Should().Be("Fruit");
+        w.Get(Role.ListBox).Name.Should().Be("Fruit");
         name.Value = "Obst";
         w.Draw();
         w.Get(Role.ComboBox).Name.Should().Be("Obst");
         Box().Should().Be("Obst");
+        w.Get(Role.ListBox).Name.Should().Be("Obst");
     });
 
     [Fact]
@@ -246,6 +248,159 @@ public class HeadlessSelectTests
         w.Press(a.Trigger).Hover(new Point(900, 700)).Release();
         select.Open.Should().BeFalse();
         select.Reason.Should().Be(ChangeReason.CancelOpen);
+    });
+
+    [Fact]
+    public void A_field_label_names_the_controlled_list_unless_the_app_names_it() => TestWindow.Run(() =>
+    {
+        var label = Signal("Fruit");
+        var select = Make("Cherry");
+        using var w = new TestWindow(() => new Form().Root(Div(), () =>
+        {
+            var field = new FormField("fruit");
+            return Div().FlexCol().P(40).Children(
+                field.Label(Text(() => label.Value)),
+                field.Control(select.Trigger(Div().W(160).H(30).Child(select.ValueText(Div()))), () => Value(select) ?? ""),
+                select.Popover(() => Div().W(180).Child(select.List(Div().FlexCol().Children(
+                    [.. Fruits.Select(f => select.Item(Div().H(24).Child(Text(f)), f))])))));
+        }));
+        w.Click(w.Get(Role.ComboBox, "Fruit"));
+        var list = w.Get(Role.ListBox, "Fruit").Node;
+        w.Get(Role.ComboBox).Controls!.Node.Should().Be(list);
+        label.Value = "Obst";
+        w.Draw();
+        w.Get(Role.ListBox).Name.Should().Be("Obst");
+        list.Label("Choices");
+        w.Draw();
+        w.Get(Role.ListBox).Name.Should().Be("Choices");
+    });
+
+    [Fact]
+    public void A_styled_popup_accepts_the_next_key_on_the_first_frame_after_reopening() => TestWindow.Run(() =>
+    {
+        var select = Make();
+        using var w = new TestWindow(() => Div().FlexCol().P(40).Children(
+            select.Trigger(Div().Label("Fruit").W(160).H(30).Child(select.ValueText(Div()))),
+            select.Popover(() => Div().W(180).FlexCol().When(NodeStates.Open, s => s.Bg(t => t.Surface)).Children(
+                [.. Fruits.Select(f => select.Item(Div().H(24).Child(Text(f)), f))]))));
+        var trigger = w.Get(Role.ComboBox).Node;
+        trigger.Focus();
+        w.Key(Key.Down).Key(Key.Escape);
+        Settle(w);
+        w.Key(Key.Down).Key(Key.End);
+        FocusedName(w).Should().Be("Elderberry");
+    });
+
+    static TestWindow NumberPicker(bool recycle, bool align, Func<Length> height)
+    {
+        string[] names = [.. Enumerable.Range(1, 48).Select(i => $"Option {i}")];
+        var select = new Select<string>(Options(names)) { AlignItemWithTrigger = align };
+        Node Row() => Div().MinH(height).FlexRow().ItemsCenter();
+        Node List()
+        {
+            if (!recycle)
+            {
+                return select.List(Div().H(240).FlexCol().Children(
+                    [.. names.Select(s => select.Item(Row().FlexNone().Child(select.ItemText(Text(s))), s))]));
+            }
+
+            var view = VirtualList<string>(() => names, 28, row =>
+                select.Item(Row().Child(select.ItemText(Text(() => row.Item))), row, static s => s));
+            select.Layout = view;
+            return select.List(view.Node.H(240));
+        }
+
+        return new TestWindow(() => Div().FlexCol().P(100).Children(
+            select.Trigger(Div().Label("Number").W(160).H(36).Child(select.ValueText(Div(), "Pick"))),
+            select.Popover(() => Div().W(160).Child(List()))), new Size(760, 600), 1);
+    }
+
+    static void Settle(TestWindow w) => w.Draw().Advance(Ms(500)).Draw();
+
+    [Fact]
+    public void A_virtual_picker_can_align_by_the_row_when_there_is_no_item_text_part() => TestWindow.Run(() =>
+    {
+        var select = Make("Cherry");
+        using var w = new TestWindow(() => Div().FlexCol().P(200).Children(
+            select.Trigger(Div().Label("Fruit").W(160).H(36).FlexRow().ItemsCenter().Child(select.ValueText(Div()))),
+            select.Popover(() =>
+            {
+                var view = VirtualList<string>(() => Fruits, 28, row =>
+                    select.Item(Div().H(28).Child(Text(() => row.Item)), row, static s => s));
+                select.Layout = view;
+                return Div().W(160).Child(select.List(view.Node.H(140)));
+            })));
+        w.Get(Role.ComboBox).Node.Focus();
+        w.Key(Key.Down);
+        Settle(w);
+        select.Aligned.Should().BeTrue();
+        FocusedName(w).Should().Be("Cherry");
+        CenterY(w.Get(Role.Option, "Cherry").Node).Should().BeApproximately(CenterY(w.Get(Role.ComboBox).Node), 1);
+    });
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Reopening_after_escape_or_selection_focuses_the_option_at_the_same_size(bool recycle, bool align) => TestWindow.Run(() =>
+    {
+        using var w = NumberPicker(recycle, align, static () => 28);
+        var trigger = w.Get(Role.ComboBox).Node;
+        trigger.Focus();
+        w.Key(Key.Down);
+        Settle(w);
+        FocusedName(w).Should().Be("Option 1");
+        w.Key(Key.Escape);
+        Settle(w);
+        trigger.IsFocused.Should().BeTrue();
+        w.Query(Role.ListBox).Should().BeNull();
+        w.Key(Key.Down);
+        Settle(w);
+        FocusedName(w).Should().Be("Option 1");
+        w.Key(Key.End).Key(Key.Enter);
+        Settle(w);
+        trigger.IsFocused.Should().BeTrue();
+        w.Get(Role.ComboBox).Value.Should().Be("Option 48");
+        w.Key(Key.Down);
+        Settle(w);
+        FocusedName(w).Should().Be("Option 48");
+    });
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Taller_rows_keep_the_highlight_visible_and_still_allow_scrolling_away(bool recycle, bool align) => TestWindow.Run(() =>
+    {
+        var height = Signal(28f);
+        using var w = NumberPicker(recycle, align, () => height.Value);
+        w.Click(w.Get(Role.ComboBox)).Key(Key.End);
+        Settle(w);
+        void CheckHighlight()
+        {
+            FocusedName(w).Should().Be("Option 48");
+            var row = w.Get(Role.Option, "Option 48").Bounds;
+            var box = w.Get(Role.ListBox).Bounds;
+            row.Y.Should().BeGreaterThanOrEqualTo(box.Y - 1);
+            row.Bottom.Should().BeLessThanOrEqualTo(box.Bottom + 1);
+        }
+        CheckHighlight();
+        height.Value = 48;
+        Settle(w);
+        CheckHighlight();
+        var list = w.Get(Role.ListBox).Node;
+        float before = list.ScrollOffset.Y;
+        w.Wheel(list, -144);
+        Settle(w);
+        list.ScrollOffset.Y.Should().BeLessThan(before);
+        height.Value = 52;
+        Settle(w);
+        list.ScrollOffset.Y.Should().BeLessThan(list.ScrollState().Range.Height - 1);
+        w.Key(Key.Up).Key(Key.End);
+        Settle(w);
+        CheckHighlight();
     });
 
     [Fact]
