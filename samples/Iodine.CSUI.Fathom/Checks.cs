@@ -110,14 +110,22 @@ sealed class Checks : IDisposable
         _failed += ok ? 0 : 1;
     }
 
-    public void Dispose()
+    public void Dispose() => Delete(_folder);
+
+    /// <summary>Deletes a folder with a repository in it.</summary>
+    public static void Delete(string folder)
     {
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+
         // git makes its objects read-only, which stops Windows from deleting them
-        foreach (string file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
+        foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
         {
             File.SetAttributes(file, FileAttributes.Normal);
         }
 
-        Directory.Delete(_folder, recursive: true);
+        Directory.Delete(folder, recursive: true);
     }
 }

@@ -12,9 +12,6 @@ namespace Iodine.CSUI.Fathom;
 /// </summary>
 sealed class History
 {
-    /// <summary>How many of the newest commits are listed at once where git must walk all of them before it can put them in order.</summary>
-    const int FirstLook = 1000;
-
     /// <summary>How long a selection must rest before what it names is read, so that a held arrow key reads one commit, not all it passes.</summary>
     static readonly TimeSpan s_rest = TimeSpan.FromMilliseconds(40);
 
@@ -105,13 +102,21 @@ sealed class History
         });
     }
 
+    /// <summary>Lists the newest commits, with the one checked out chosen, and reads all of them in their order.</summary>
+    public void Begin(FirstLook look)
+    {
+        Names = NamesOf(look.State).GetAlternateLookup<ReadOnlySpan<char>>();
+        _wanted = look.State.Head is { } head ? (head, false) : null;
+        Take(look.Newest, look.Newest.Read);
+        Reload(look.State);
+    }
+
     /// <summary>Reads the commits again after a name moved. The ones listed stay until there are as many new ones as the view needs.</summary>
     public void Reload(RepositoryState state)
     {
         _reading?.Cancel();
         Names = NamesOf(state).GetAlternateLookup<ReadOnlySpan<char>>();
-        bool first = _read.Peek().Count == 0;
-        if (first && state.Head is { } head)
+        if (_read.Peek().Count == 0 && state.Head is { } head)
         {
             _wanted = (head, false);
         }
@@ -119,13 +124,6 @@ sealed class History
         CommitLog log = new();
         _reading = _workspace.Run(async ctx =>
         {
-            if (first && !_workspace.Repository.ListsInOrderAtOnce)
-            {
-                CommitLog look = new();
-                await ctx.Background(cancel => _workspace.Repository.ReadLog(state, look.Parse, inOrder: false, most: FirstLook, cancel: cancel));
-                Take(look, look.Read);
-            }
-
             var progress = new Progress(ctx.Dispatcher, read =>
             {
                 if (!ctx.CancellationToken.IsCancellationRequested && (_log.Peek() == log || read >= LastShown() + 100))

@@ -15,14 +15,17 @@ enum Page : byte
 /// </summary>
 sealed class Workspace : IDisposable
 {
+    readonly Opening _opening;
     SignalWindow? _window;
     FolderWatcher? _watcher;
     Task _acting = Task.CompletedTask;
     bool _refreshing, _again;
 
-    public Workspace(Repository repository)
+    /// <exception cref="GitException">The folder isn't in a repository.</exception>
+    public Workspace(Opening opening)
     {
-        Repository = repository;
+        _opening = opening;
+        Repository = opening.Repository.GetAwaiter().GetResult();
         History = new History(this);
         Changes = new Changes(this);
     }
@@ -44,16 +47,33 @@ sealed class Workspace : IDisposable
     /// <summary>What went wrong, for the window to say; <see langword="null"/> once it is dismissed.</summary>
     public Signal<string?> Problem { get; } = Signal<string?>(null);
 
-    /// <summary>Starts reading, once the window that shows it is there.</summary>
+    /// <summary>Shows what was read while the window was made, and reads the rest.</summary>
     public void Start(SignalWindow window, bool watch = true)
     {
         _window = window;
-        Refresh();
-        if (watch)
+        var dispatcher = Dispatcher.Current;
+        _watcher = watch ? new FolderWatcher(Repository.Root, Repository.GitDirectory, () => dispatcher.Post(Refresh)) : null;
+        Run(async ctx =>
         {
-            var dispatcher = Dispatcher.Current;
-            _watcher = new FolderWatcher(Repository.Root, Repository.GitDirectory, () => dispatcher.Post(Refresh));
-        }
+            try
+            {
+                var look = await _opening.First;
+                using var _ = BatchScope();
+                State.Value = look.State;
+                Opened.Value = true;
+                History.Begin(look);
+            }
+            finally
+            {
+                // what changed since the first look shows too: the folder is watched before it is read again
+                if (_watcher is { } watcher)
+                {
+                    await ctx.Background(_ => watcher.Start());
+                }
+
+                Refresh();
+            }
+        });
     }
 
     /// <summary>Runs work that ends with the window. A failure of git's is shown; anything else is a defect.</summary>

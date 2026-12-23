@@ -51,7 +51,9 @@ public sealed class FathomTests
             CopyOf(commits, bigLines, _folder.Path);
             before?.Invoke(this);
             Mac.UseThemes(MacAccent.Blue);
-            Workspace = new Workspace(Repository.Open(_folder.Path, cancel: Stop));
+            var opening = new Opening(_folder.Path);
+            opening.First.Wait(Stop);
+            Workspace = new Workspace(opening);
             W = TestWindow.Deterministic(() => new RepositoryView(Workspace).Build(), 1, new Size(1200, 800));
             W.Window.Keymap = RepositoryView.Keys();
             Workspace.Start(W.Window, watch: false);
@@ -400,6 +402,48 @@ public sealed class FathomTests
         }
     });
 
+    /// <summary>
+    /// The repository is read while its window is made, so the first frame has commits in it; and what happened to the
+    /// repository in between shows as soon as it is read again.
+    /// </summary>
+    [Fact]
+    public void The_first_frame_lists_the_newest_commits_and_what_came_since_follows() => TestWindow.Run(() =>
+    {
+        using var folder = new FathomGitTests.Folder();
+        CopyOf(120, 400, folder.Path);
+        var opening = new Opening(folder.Path);
+        opening.First.Wait(Stop);
+        folder.Git.Text(["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Made meanwhile"], cancel: Stop, writes: true);
+
+        using var workspace = new Workspace(opening);
+        using var w = TestWindow.Deterministic(() => new RepositoryView(workspace).Build(), 1, new Size(1200, 800));
+        workspace.Start(w.Window, watch: false);
+        w.Draw();
+        int first = workspace.History.Read;
+        first.Should().BeGreaterThan(100);
+        w.QueryAll(Role.Row).Should().HaveCountGreaterThan(10);
+        w.QueryAll(Role.Row).Should().NotContain(static r => r.Name.Contains("Made meanwhile", StringComparison.Ordinal));
+
+        w.RunAsyncUntilIdle();
+        w.Draw();
+        workspace.History.Read.Should().Be(first + 1);
+        w.QueryAll(Role.Row).Should().Contain(static r => r.Name.Contains("Made meanwhile", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void A_folder_is_no_longer_watched_by_a_window_that_closed_before_the_watching_began()
+    {
+        using var folder = new FathomGitTests.Folder();
+        Directory.CreateDirectory(Path.Combine(folder.Path, ".git"));
+        int told = 0;
+        var watcher = new FolderWatcher(folder.Path, Path.Combine(folder.Path, ".git"), () => Interlocked.Increment(ref told));
+        watcher.Dispose();
+        watcher.Start();
+        File.WriteAllText(Path.Combine(folder.Path, "new.txt"), "new");
+        Thread.Sleep(400);
+        told.Should().Be(0);
+    }
+
     [Fact]
     public void A_window_at_rest_draws_nothing() => Run(s =>
     {
@@ -422,6 +466,7 @@ public sealed class FathomTests
         var repository = Repository.Open(folder.Path, cancel: Stop);
         using var changed = new SemaphoreSlim(0);
         using var watcher = new FolderWatcher(repository.Root, repository.GitDirectory, () => changed.Release());
+        watcher.Start();
         await Quiet();
 
         await File.WriteAllTextAsync(Path.Combine(folder.Path, "Fresh.cs"), "class Fresh;\n", Stop);

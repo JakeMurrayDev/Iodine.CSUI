@@ -14,14 +14,15 @@ sealed class FolderWatcher : IDisposable
 
     readonly List<FileSystemWatcher> _watchers = [];
     readonly Timer _timer;
-    readonly Lock _gate = new();
-    readonly string _gitDirectory;
+    readonly Lock _gate = new(), _starting = new();
+    readonly string _root, _gitDirectory;
     long _first;
+    bool _ended;
 
     public FolderWatcher(string root, string gitDirectory, Action changed)
     {
         // the OS names files by where they are, so a folder reached through a link is watched by its own path
-        root = Real(root);
+        _root = Real(root);
         _gitDirectory = Real(gitDirectory);
         _timer = new Timer(_ =>
         {
@@ -32,10 +33,23 @@ sealed class FolderWatcher : IDisposable
 
             changed();
         });
-        Watch(root);
-        if (!IsIn(_gitDirectory, root))
+    }
+
+    /// <summary>Starts watching. The OS takes some 50 ms to, so it is for a background thread.</summary>
+    public void Start()
+    {
+        lock (_starting)
         {
-            Watch(_gitDirectory);
+            if (_ended)
+            {
+                return;
+            }
+
+            Watch(_root);
+            if (!IsIn(_gitDirectory, _root))
+            {
+                Watch(_gitDirectory);
+            }
         }
     }
 
@@ -91,9 +105,13 @@ sealed class FolderWatcher : IDisposable
 
     public void Dispose()
     {
-        foreach (var watcher in _watchers)
+        lock (_starting)
         {
-            watcher.Dispose();
+            _ended = true;
+            foreach (var watcher in _watchers)
+            {
+                watcher.Dispose();
+            }
         }
 
         _timer.Dispose();

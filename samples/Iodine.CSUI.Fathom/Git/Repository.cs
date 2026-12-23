@@ -97,10 +97,6 @@ sealed class Repository
         return new Repository(said[0], said[1]);
     }
 
-    /// <summary>Whether git can list commits children first without walking them all, which takes a file it writes when it tidies up.</summary>
-    public bool ListsInOrderAtOnce =>
-        File.Exists(Path.Combine(GitDirectory, "objects", "info", "commit-graph")) || Directory.Exists(Path.Combine(GitDirectory, "objects", "info", "commit-graphs"));
-
     public RepositoryState ReadState(CancellationToken cancel = default)
     {
         string branch = _git.Text(["symbolic-ref", "--quiet", "--short", "HEAD"], cancel, mayFail: true);

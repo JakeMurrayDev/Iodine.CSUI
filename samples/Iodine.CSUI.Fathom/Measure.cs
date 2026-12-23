@@ -1,46 +1,57 @@
 using System.Diagnostics;
+using System.Globalization;
+
+using Iodine.Headless.CSUI;
 
 namespace Iodine.CSUI.Fathom;
 
 /// <summary>
-/// How long a repository takes to show, counted from the start of the process: <c>--measure FOLDER</c>. A time is taken
-/// once the frame that shows it has been handed to the display.
+/// What a person would notice of a repository in a real window: <c>--measure FOLDER</c>. How long it takes to show, from
+/// the start of the process; how long the diff of the newest commit takes once it is chosen; how many refreshes of the
+/// display go by without a frame while the history and that diff scroll; and how long an input takes to reach the screen.
+/// A time is taken once the frame that shows it has been handed to the display.
 /// </summary>
-sealed class Measure(App app, string folder)
+/// <param name="app">The app.</param>
+/// <param name="opening">The repository.</param>
+/// <param name="each">How long to scroll the history, scroll the diff, and give input.</param>
+sealed class Measure(App app, Opening opening, TimeSpan each)
 {
-    readonly List<(string What, double Ms)> _times = [];
-    readonly Queue<(string What, Func<bool> Shown)> _wanted = new();
+    const int Choices = 5;
 
-    /// <summary>What the process returns: 0 once everything has shown.</summary>
+    readonly List<(string What, long At)> _times = [];
+    readonly Queue<(string What, Func<bool> Shown)> _wanted = new();
+    AppWindow _window = null!;
+    IEnumerator<bool> _script = null!;
+
+    /// <summary>What the process returns: 0 once everything has been measured.</summary>
     public int Result { get; private set; } = 1;
 
-    static double SinceStart => (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
+    History History => _window.Workspace!.History;
 
     public bool Start()
     {
-        double main = SinceStart;
-        if (app.Open(folder) is { } problem)
+        if (app.Open(opening) is { } problem)
         {
             Console.Error.WriteLine(problem);
             return false;
         }
 
-        _times.Add(("Main runs", main));
-        var workspace = app.Windows[0].Workspace!;
-        var (history, diff) = (workspace.History, workspace.History.Diff);
+        _window = app.Windows[0];
+        var diff = History.Diff;
         _wanted.Enqueue(("the window shows", static () => true));
-        _wanted.Enqueue(("the first commits show", () => history.Read > 0));
+        _wanted.Enqueue(("the first commits show", () => History.Read > 0));
         _wanted.Enqueue(("the newest commit's diff shows its first lines", () => diff.Read > 0));
         _wanted.Enqueue(("the diff is whole", () => diff.Read > 0 && !diff.Reading.Peek()));
-        _wanted.Enqueue(("the history is whole", () => history.Read > 0 && !history.Reading.Peek()));
-        app.Windows[0].Platform.Frame += () =>
+        _wanted.Enqueue(("the history is whole", () => History.Read > 0 && !History.Reading.Peek()));
+        _script = Script().GetEnumerator();
+        _window.Platform.Frame += () =>
         {
             for (int left = _wanted.Count; left > 0; left--)
             {
                 var (what, shown) = _wanted.Dequeue();
                 if (shown())
                 {
-                    _times.Add((what, SinceStart));
+                    _times.Add((what, Stopwatch.GetTimestamp()));
                 }
                 else
                 {
@@ -48,25 +59,193 @@ sealed class Measure(App app, string folder)
                 }
             }
 
-            if (_wanted.Count == 0 && Result != 0)
+            if (_wanted.Count == 0 && !_script.MoveNext())
             {
-                Result = 0;
-                Report(workspace);
+                Platform.Quit();
             }
         };
         return true;
     }
 
-    void Report(Workspace workspace)
+    /// <summary>What is done after the launch. It goes on once a frame, after the frame has been handed to the display.</summary>
+    IEnumerable<bool> Script()
     {
-        foreach (var (what, ms) in _times.OrderBy(static t => t.Ms))
+        SayLaunch();
+        if (each <= TimeSpan.Zero)
         {
-            Console.WriteLine($"{ms,8:N0} ms  {what}");
+            Result = 0;
+            yield break;
         }
 
-        GC.Collect();
-        Console.WriteLine($"{workspace.History.Read,8:N0} commits, {workspace.History.Diff.Read:N0} lines of diff");
-        Console.WriteLine($"{GC.GetTotalMemory(true) / 1e6,8:N0} MB of objects, {Environment.WorkingSet / 1e6:N0} MB resident");
-        Platform.Quit();
+        // the diff of the newest commit, from the moment it is chosen
+        var waits = new List<double>();
+        for (int i = 0; i < Choices; i++)
+        {
+            foreach (int row in new[] { i + 3, 0 })
+            {
+                long chosen = Stopwatch.GetTimestamp();
+                History.PointAt(row);
+                string? hash = History.Selected;
+                while (History.Details.Peek()?.Hash != hash || (History.Files.Files.Count > 0 && (History.Diff.Commit != hash || History.Diff.Read == 0)))
+                {
+                    yield return Soon();
+                }
+
+                if (row == 0)
+                {
+                    waits.Add(Stopwatch.GetElapsedTime(chosen).TotalMilliseconds);
+                }
+
+                while (History.Diff.Reading.Peek())
+                {
+                    yield return Soon();
+                }
+            }
+        }
+
+        waits.Sort();
+        Say($"{waits[Choices / 2],8:N0} ms  from choosing the newest commit to the first lines of its diff, the longest of {Choices} {waits[^1]:N0}");
+        foreach (bool more in Scroll("the history", (VirtualList<int>)History.Table.Layout!))
+        {
+            yield return more;
+        }
+
+        foreach (bool more in Scroll("the diff", (VirtualList<int>)History.Diff.Selection.Layout!))
+        {
+            yield return more;
+        }
+
+        foreach (bool more in Input((VirtualList<int>)History.Table.Layout!))
+        {
+            yield return more;
+        }
+
+        SayMemory();
+        Result = 0;
     }
+
+    /// <summary>Goes on at the next pass of the loop, whether or not anything changes what shows until then.</summary>
+    bool Soon()
+    {
+        _window.Platform.RequestFrame();
+        return true;
+    }
+
+    static Point Middle(Node view)
+    {
+        var (at, box) = (view.WindowPosition, view.Layout);
+        return new Point(at.X + (box.Width / 2), at.Y + (box.Height / 2));
+    }
+
+    void Wheel(Point at, float by) => _window.Page.Dispatch(new ScrollWheelEvent(at, new Point(0, by), Precise: true));
+
+    /// <summary>Scrolls at every frame, slowly and up to 600 points a frame, down and up again, as a finger that keeps flinging does.</summary>
+    IEnumerable<bool> Scroll(string what, VirtualList<int> list)
+    {
+        var at = Middle(list);
+        list.ScrollToIndex(list.Rendered.End + 200, ScrollAlign.Center);
+        long began = Stopwatch.GetTimestamp(), start = 0, allocated = 0, last = 0;
+        int collected = 0;
+        var gaps = new List<double>((int)(each.TotalSeconds * 260) + 1024);
+        // its first second reaches every speed once, which is when what is reused grows to its size
+        for (int i = 0; start == 0 || Stopwatch.GetElapsedTime(start) < each; i++)
+        {
+            if (start == 0 && Stopwatch.GetElapsedTime(began) > TimeSpan.FromSeconds(4))
+            {
+                (start, allocated, collected) = (Stopwatch.GetTimestamp(), GC.GetAllocatedBytesForCurrentThread(), GC.CollectionCount(0));
+                last = start;
+            }
+
+            Wheel(at, 300 * (1 - MathF.Cos(i / 60f)) * (i / 377 % 2 == 0 ? -1 : 1));
+            yield return Soon();
+            if (start != 0)
+            {
+                long now = Stopwatch.GetTimestamp();
+                gaps.Add(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+                last = now;
+            }
+        }
+
+        long used = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        collected = GC.CollectionCount(0) - collected;
+        double period = gaps.Order().ElementAt(gaps.Count / 2);
+        int missed = gaps.Sum(gap => gap > period * 1.5 ? (int)Math.Round(gap / period) - 1 : 0);
+        Say($"scrolling {what} for {each.TotalSeconds:N0} s at {1000 / period:N0} Hz: {gaps.Count:N0} frames, {missed} missed, the longest wait {gaps.Max():N1} ms, {used:N0} bytes allocated, {collected} collections");
+    }
+
+    /// <summary>Gives an input every 30 to 70 ms from another thread, a wheel turn or an arrow key, each of which changes what shows.</summary>
+    IEnumerable<bool> Input(VirtualList<int> list)
+    {
+        var at = Middle(list);
+        list.ScrollToIndex(0);
+        History.PointAt(10);
+        ((Node)list).Focus();
+        yield return Soon();
+        var given = new List<long>(64);
+        var waits = new List<double>((int)(each.TotalSeconds * 40));
+        var ended = new CancellationTokenSource(each);
+        var giver = new Thread(() =>
+        {
+            var random = new Random(11);
+            for (int i = 0; !ended.IsCancellationRequested; i++)
+            {
+                Thread.Sleep(30 + random.Next(41));
+                long now = Stopwatch.GetTimestamp();
+                int step = i;
+                Platform.Post(() =>
+                {
+                    given.Add(now);
+                    if (step % 2 == 0)
+                    {
+                        Wheel(at, step % 4 == 0 ? -40 : 40);
+                    }
+                    else
+                    {
+                        _window.Page.Dispatch(new KeyDownEvent(step % 4 == 1 ? Key.Down : Key.Up, Modifiers.None));
+                    }
+                });
+            }
+
+            Platform.Post(_window.Platform.RequestFrame);
+        }) { IsBackground = true };
+        giver.Start();
+        long drawn = UI.FramesDrawn;
+        while (!ended.IsCancellationRequested)
+        {
+            yield return true;
+            if (UI.FramesDrawn != drawn)
+            {
+                drawn = UI.FramesDrawn;
+                waits.AddRange(given.Select(static t => Stopwatch.GetElapsedTime(t).TotalMilliseconds));
+                given.Clear();
+            }
+        }
+
+        giver.Join();
+        ended.Dispose();
+        waits.Sort();
+        double At(double share) => waits[(int)(share * (waits.Count - 1))];
+        Say($"{waits.Count:N0} inputs in {each.TotalSeconds:N0} s reached the screen in {At(0.5):N1} ms at the median, {At(0.95):N1} at the 95th percentile, {At(1):N1} at most");
+    }
+
+    void SayLaunch()
+    {
+        // the clock of the day is asked only now: its first answer takes 10 ms, for the time zone
+        var sinceStart = DateTime.Now - Process.GetCurrentProcess().StartTime;
+        long now = Stopwatch.GetTimestamp();
+        foreach (var (what, at) in _times.OrderBy(static t => t.At))
+        {
+            Say($"{(sinceStart - Stopwatch.GetElapsedTime(at, now)).TotalMilliseconds,8:N0} ms  {what}");
+        }
+
+        Say($"{History.Read:N0} commits, {History.Diff.Read:N0} lines of diff");
+    }
+
+    static void SayMemory()
+    {
+        GC.Collect();
+        Say($"{GC.GetTotalMemory(true) / 1e6:N1} MB of objects, {Environment.WorkingSet / 1e6:N0} MB resident");
+    }
+
+    static void Say(FormattableString what) => Console.WriteLine(what.ToString(CultureInfo.InvariantCulture));
 }

@@ -8,7 +8,9 @@
 //   --make DIR        makes a repository to try it on in an empty folder, and quits
 //   --commits N       how many commits a made one has (default 300000; 20000 for --demo)
 //   --seed N          the seed it is made from (default 1)
-//   --measure FOLDER  says how long a repository takes to show, from the start of the process, and quits
+//   --measure FOLDER  says how long a repository takes to show, how it scrolls and how soon input shows, and quits
+//   --seconds N       how long it scrolls each list and gives input (default 10; 0 for the launch alone)
+//   --soak MINUTES    uses the app offscreen until the time is up: 0 if memory stayed flat
 //   --smoke           drives the app in real windows, checks what it should, and quits: 0 if all held
 
 using System.Globalization;
@@ -52,9 +54,15 @@ static class Program
             }
         }
 
-        Mac.UseThemes();
+        if (Arg("--soak") is { } minutes)
+        {
+            Mac.UseThemes();
+            return Soak.Run(TextSystem.CreateDefault(), TimeSpan.FromMinutes(double.Parse(minutes, CultureInfo.InvariantCulture)));
+        }
+
         if (args.Contains("--smoke"))
         {
+            Mac.UseThemes();
             // what the user opened last is none of the checks' business
             var checkedApp = new App(TextSystem.CreateDefault(), null);
             using var checks = new Checks(checkedApp);
@@ -64,20 +72,25 @@ static class Program
             return checks.Result;
         }
 
-        if (Arg("--measure") is { } measured)
+        if (Arg("--measure") is { } measure)
         {
-            var measure = new Measure(new App(TextSystem.CreateDefault(), null), measured);
-            if (measure.Start())
+            var measured = new Opening(measure);
+            Mac.UseThemes();
+            var times = new Measure(new App(TextSystem.CreateDefault(), null), measured, TimeSpan.FromSeconds(Number("--seconds", 10)));
+            if (times.Start())
             {
                 Platform.Run();
             }
 
-            return measure.Result;
+            return times.Result;
         }
 
         var app = new App(TextSystem.CreateDefault(), data);
         folder ??= app.Recent.Folders is [{ } last, ..] ? last : null;
-        string? problem = folder is null ? null : app.Open(folder);
+        // git reads while the OS loads what windows are made of, which takes longer
+        var opening = folder is null ? null : new Opening(folder);
+        Mac.UseThemes();
+        string? problem = opening is null ? null : app.Open(opening);
         if (app.Windows.Count == 0)
         {
             app.Welcome(problem);

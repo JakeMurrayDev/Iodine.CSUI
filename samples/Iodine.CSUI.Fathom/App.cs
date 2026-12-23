@@ -22,19 +22,23 @@ sealed class App(TextSystem text, string? dataFolder)
 
     /// <summary>Opens the repository a folder is in, in a window of its own, or brings its window forward.</summary>
     /// <returns>What went wrong, or <see langword="null"/>.</returns>
-    public string? Open(string folder)
+    public string? Open(string folder) => Open(new Opening(folder));
+
+    /// <inheritdoc cref="Open(string)"/>
+    public string? Open(Opening opening)
     {
-        Repository repository;
+        Workspace workspace;
         try
         {
-            repository = Repository.Open(folder);
+            workspace = new Workspace(opening);
         }
         catch (GitException e)
         {
-            Recent.Forget(folder);
+            Recent.Forget(opening.Folder);
             return e.Message;
         }
 
+        var repository = workspace.Repository;
         if (_windows.Find(w => w.Workspace?.Repository.Root == repository.Root) is { } open)
         {
             open.Platform.Activate();
@@ -42,7 +46,6 @@ sealed class App(TextSystem text, string? dataFolder)
         }
 
         Recent.Add(repository.Root);
-        var workspace = new Workspace(repository);
         var window = Show(new WindowOptions
         {
             Title = repository.Name,
