@@ -1230,7 +1230,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         SurfaceTexture st;
+        long asked = Clock.Now;
         api.SurfaceGetCurrentTexture(_surface, &st);
+        double waited = Clock.Between(asked, Clock.Now);
         if (st.Status != SurfaceGetCurrentTextureStatus.Success)
         {
             if (st.Texture != null)
@@ -1253,6 +1255,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         try
         {
             var stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
+            stats.SurfaceWaitMs = waited;
             api.SurfacePresent(_surface);
             _presented = true;
             _backgroundChanged = false;

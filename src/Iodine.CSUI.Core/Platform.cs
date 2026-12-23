@@ -25,6 +25,13 @@ public record struct FrameStats
     /// <summary>Represents the milliseconds spent waiting for the GPU to finish.</summary>
     public double GpuWaitMs;
 
+    /// <summary>Represents the milliseconds a window spent waiting for the system to give it a surface to draw on.</summary>
+    /// <remarks>
+    /// It is long when the display hasn't taken the frames before this one yet. None of it is the app's own work, so a frame
+    /// that comes late with most of its time here wasn't made late by the app.
+    /// </remarks>
+    public double SurfaceWaitMs;
+
     /// <summary>Represents the number of quads drawn.</summary>
     public int Quads;
 

@@ -390,6 +390,7 @@ public sealed partial class SignalWindow
         var gpu = _host.Present(_scene);
         stats.GpuEncodeMs = gpu.EncodeMs;
         stats.GpuWaitMs = gpu.GpuWaitMs;
+        stats.SurfaceWaitMs = gpu.SurfaceWaitMs;
         stats.DrawCalls = gpu.DrawCalls;
         stats.UploadedBytes = gpu.UploadedBytes;
         stats.Quads = _scene.QuadCount;

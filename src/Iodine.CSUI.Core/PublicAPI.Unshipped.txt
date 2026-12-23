@@ -52,6 +52,7 @@ Iodine.CSUI.FontFeatures.ProportionalFigures = 2 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.SlashedZero = 16 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.SmallCapitals = 32 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.TabularFigures = 1 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.FrameStats.SurfaceWaitMs -> double
 Iodine.CSUI.HeadlessHost.Cursor.get -> Iodine.CSUI.CursorStyle
 Iodine.CSUI.HeadlessHost.CursorChanged -> System.Action<Iodine.CSUI.CursorStyle>?
 Iodine.CSUI.HeadlessHost.TextInput.get -> Iodine.CSUI.TextInputArea?

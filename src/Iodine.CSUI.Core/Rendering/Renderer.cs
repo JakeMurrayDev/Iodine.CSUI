@@ -790,6 +790,9 @@ internal record struct GpuFrameStats
     /// <summary>Represents the time, in milliseconds, from submitting the frame until the GPU finished it; 0 unless the renderer waited.</summary>
     public double GpuWaitMs;
 
+    /// <summary>Represents the time, in milliseconds, a window waited for a surface to draw on; 0 for a target of the app's own.</summary>
+    public double SurfaceWaitMs;
+
     /// <summary>Represents how many draw calls the frame made.</summary>
     public int DrawCalls;
 
