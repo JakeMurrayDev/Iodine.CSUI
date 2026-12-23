@@ -27,6 +27,8 @@ public class MacMirrorTests
         return model;
     }
 
+    static bool ReadsRight(TestWindow w) => !w.Get(Role.Slider).Node.Store.Tree.IsRightToLeft(w.Get(Role.Slider).Node.Id);
+
     static readonly Case[] All =
     [
         new(nameof(Mac.Button), static () => Div().FlexRow().Gap(5).Children(Mac.Button("Cancel", MacButtonRole.Cancel), Mac.Button("Continue", MacButtonRole.Default))),
@@ -50,6 +52,28 @@ public class MacMirrorTests
         new(nameof(Mac.Table), static () => Mac.Table(Titles("Naima", "Giant Steps"),
             [new MacColumn<string>("Title", static s => Text(s), 160, "title"), new MacColumn<string>("Again", static s => Text(s))], label: "Songs"),
             static w => w.Click(w.Get(Role.ColumnHeader, "Title"))),
+        new(nameof(Mac.SplitView), static () => Div().W(400).H(200).Child(
+            Mac.SplitView(Text("Folders"), Text("Files"), Signal(120f), 80, 200, "Folders' width")),
+            static w =>
+            {
+                w.Get(Role.Slider).Node.Focus();
+                w.Key(ReadsRight(w) ? Key.Right : Key.Left);
+            }),
+        new($"{nameof(Mac.Toolbar)} {nameof(Mac.ToolbarButton)}", static () =>
+        {
+            var bar = new Toolbar();
+            var icon = SvgDocument.Parse("<svg viewBox='0 0 16 16'><path d='M3 8 L13 8' stroke='currentColor'/></svg>");
+            return Div().W(400).Child(Mac.Toolbar(bar, Text("Notes"), Div().Flex1(), Mac.ToolbarButton(bar, icon, "Add"), Mac.ToolbarButton(bar, icon, "Delete", static () => true)));
+        }),
+        new(nameof(Mac.Sidebar), static () =>
+        {
+            string[] folders = ["Inbox", "Folders"], inside = ["Work", "Home"], deeper = ["Taxes"];
+            var items = new TreeCollection<string, string>(() => folders, s => s == "Folders" ? inside : s == "Home" ? deeper : null, static s => s, static s => s);
+            items.Expanded.Add("Folders");
+            items.Expanded.Add("Home");
+            var tree = new Tree<string, string>(items, Chosen("Work"));
+            return Div().W(200).H(220).Child(Mac.Sidebar(tree, static row => Text(() => row.Item)).Label("Mailboxes"));
+        }),
         new(nameof(Mac.PopUpButton), static () => Mac.PopUpButton(Titles("Small", "Extra large"), Chosen("Small")),
             static w => w.Click(w.Get(Role.ComboBox))),
         new(nameof(Mac.ComboBox), static () => Mac.ComboBox(Titles("Berlin", "Lisbon"), Signal(""), "City"),

@@ -44,6 +44,8 @@ internal static class MacColors
 
     public static Rgba SelectedLabel(Theme theme) => Theirs ? theme.TextOnAccent : theme.Text;
 
+    public static Rgba ToolbarLabel(Theme theme) => Strong ? theme.Text : Ink(theme, 0.7f);
+
     public static Rgba TertiaryLabel(Theme theme) => Strong ? theme.TextDisabled : Ink(theme, 0.26f);
 
     public static Rgba Knob(Theme theme) => Strong ? theme.Background : Rgba.White;

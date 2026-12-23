@@ -637,6 +637,79 @@ public class MacSkinTests
         heard.Should().Be(1);
     });
 
+    static void DragBy(TestWindow w, AccessNode grip, Point by)
+    {
+        var box = grip.Node.WindowBounds().Box;
+        var from = new Point(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        w.Drag(from, from + by);
+    }
+
+    [Fact]
+    public void A_divider_sizes_its_pane_by_a_drag_or_the_arrow_keys_within_its_limits() => TestWindow.Run(() =>
+    {
+        var width = Signal(200f);
+        var height = Signal(150f);
+        Node folders = default, files = default, notes = default;
+        using var w = Window(() => Div().W(500).H(400).Child(
+            Mac.SplitView(
+                folders = Text("Folders"),
+                Mac.SplitView(files = Text("Files"), notes = Text("Notes"), height, 50, 300, "Notes' height", Orientation.Vertical, sizesSecond: true),
+                width, 100, 300, "Folders' width")));
+        var across = w.Get(Role.Slider, "Folders' width");
+        var down = w.Get(Role.Slider, "Notes' height");
+        float left = folders.WindowPosition.X, top = folders.WindowPosition.Y;
+        files.WindowPosition.X.Should().Be(left + 201);
+        notes.WindowPosition.Y.Should().Be(top + 400 - 150);
+
+        DragBy(w, across, new Point(40, 5));
+        width.Value.Should().Be(240);
+        DragBy(w, across, new Point(400, 0));
+        width.Value.Should().Be(300);
+        files.WindowPosition.X.Should().Be(left + 301);
+        DragBy(w, down, new Point(0, -60));
+        height.Value.Should().Be(210);
+        across.Node.Focus();
+        w.Key(Key.Left);
+        width.Value.Should().Be(290);
+        down.Node.Focus();
+        w.Key(Key.Up);
+        height.Value.Should().Be(220);
+    });
+
+    [Fact]
+    public void A_pane_gives_way_in_a_window_too_narrow_for_both() => TestWindow.Run(() =>
+    {
+        var width = Signal(300f);
+        Node files = default;
+        using var w = Window(() => Div().W(250).H(100).Child(Mac.SplitView(Text("Folders"), files = Text("Files"), width, 100, 300, "Folders' width")));
+        width.Value.Should().Be(300);
+        DragBy(w, w.Get(Role.Slider), new Point(-50, 0));
+        width.Value.Should().BeInRange(195, 200);
+    });
+
+    [Fact]
+    public void A_sidebar_folds_its_headings_and_makes_rows_only_for_the_items_in_view() => TestWindow.Run(() =>
+    {
+        string[] roots = ["Inbox", "Tags"], tags = [.. Enumerable.Range(0, 5000).Select(static i => "tag " + i)];
+        var items = new TreeCollection<string, string>(() => roots, s => s == "Tags" ? tags : null, static s => s, static s => s);
+        var tree = new Tree<string, string>(items);
+        using var w = Window(() => Div().W(200).H(300).Child(Mac.Sidebar(tree, static row => Text(() => row.Item)).Label("Mailboxes")));
+        w.QueryAll(Role.TreeItem).Should().HaveCount(2);
+        w.Get(Role.TreeItem, "Tags").Node.Focus();
+        w.Key(Key.Right);
+        w.Draw();
+        w.QueryAll(Role.TreeItem).Count.Should().BeInRange(10, 24);
+        w.Click(w.Get(Role.TreeItem, "tag 3"));
+        tree.Selection.IsSelected("tag 3").Should().BeTrue();
+        w.Key(Key.End);
+        w.Get(Role.TreeItem, "tag 4999").Should().NotBeNull();
+        w.Key(Key.Home);
+        var chevron = w.Get(Role.TreeItem, "Tags").Node.WindowBounds().Box;
+        w.Click(new Point(chevron.Right - 14, chevron.Y + 14));
+        w.Draw();
+        w.QueryAll(Role.TreeItem).Should().HaveCount(2);
+    });
+
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {

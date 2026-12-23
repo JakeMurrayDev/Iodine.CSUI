@@ -103,6 +103,21 @@ public sealed class Tree<T, TKey>
         .State(NodeStates.Open, () => Items.IsExpanded(key))
         .PartHidden(() => Items.IndexOf(key) is var i && (i < 0 || !Items.HasChildrenAt(i)));
 
+    /// <summary>
+    /// Makes a node the button that expands and collapses the item of a row a virtual list gives one item and then
+    /// another, as <see cref="Toggle(Node, TKey)"/> does for one item.
+    /// </summary>
+    /// <param name="node">The button.</param>
+    /// <param name="row">The virtual list's row.</param>
+    /// <returns>The node.</returns>
+    public Node Toggle(Node node, VirtualRow<T> row) => node
+        .OnClick(_ => Items.Expanded.Toggle(Items.KeyOf(row.Item)))
+        .Focusable(false)
+        .KeepsFocus()
+        .AccessibilityHidden()
+        .State(NodeStates.Open, () => Items.IsExpanded(Items.KeyOf(row.Item)))
+        .PartHidden(() => Items.IndexOf(Items.KeyOf(row.Item)) is var i && (i < 0 || !Items.HasChildrenAt(i)));
+
     /// <summary>Expands an item.</summary>
     /// <param name="key">The item's key.</param>
     public void Expand(TKey key) => Items.Expanded.Add(key);
