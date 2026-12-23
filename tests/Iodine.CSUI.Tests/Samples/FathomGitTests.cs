@@ -19,9 +19,10 @@ public sealed class FathomGitTests(FathomGitTests.Shared shared) : IClassFixture
         public void Dispose() => Folder.Dispose();
     }
 
-    internal sealed class Folder : IDisposable
+    /// <param name="under">The folder to be made in, or <see langword="null"/> for the temporary one.</param>
+    internal sealed class Folder(string? under = null) : IDisposable
     {
-        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fathom-test-" + Guid.NewGuid().ToString("N"));
+        public string Path { get; } = System.IO.Path.Combine(under ?? System.IO.Path.GetTempPath(), "fathom-test-" + Guid.NewGuid().ToString("N"));
 
         public GitProcess Git => new(Path);
 
@@ -336,11 +337,12 @@ public sealed class FathomGitTests(FathomGitTests.Shared shared) : IClassFixture
     [Fact]
     public void Git_is_found_only_in_the_whole_folders_of_the_path()
     {
-        using var folder = new Folder();
+        using var folder = new Folder(Directory.GetCurrentDirectory());
         Directory.CreateDirectory(folder.Path);
         string git = Path.Combine(folder.Path, OperatingSystem.IsWindows() ? "git.exe" : "git");
         File.WriteAllText(git, "");
-        string here = Path.GetRelativePath(Directory.GetCurrentDirectory(), folder.Path);
+        string here = Path.GetFileName(folder.Path);
+        File.Exists(Path.Combine(here, Path.GetFileName(git))).Should().BeTrue();
         GitProcess.Find(string.Join(Path.PathSeparator, "", ".", here)).Should().BeNull();
         GitProcess.Find(string.Join(Path.PathSeparator, "", here, folder.Path)).Should().Be(git);
         GitProcess.Find(null).Should().BeNull();
