@@ -21,8 +21,14 @@ sealed class GitProcess(string directory)
 
     static readonly (string Key, string Value)[] s_always = [("core.quotePath", "false"), ("color.ui", "false"), ("log.showSignature", "false"), ("core.fsmonitor", "false"), ("diff.submodule", "short")];
 
-    /// <summary>Commands that look at commits and names only, never at the files of the working copy, so that no filter can run.</summary>
-    static readonly string[] s_filterless = ["rev-parse", "symbolic-ref", "for-each-ref", "log"];
+    /// <summary>
+    /// What reading turns off besides: hooks that are files of the repository, and the writing of the index that a diff
+    /// otherwise ends with when a file's time changed and its text didn't, which has a hook of its own.
+    /// </summary>
+    static readonly (string Key, string Value)[] s_reading = [("core.hooksPath", OperatingSystem.IsWindows() ? "NUL" : "/dev/null"), ("diff.autoRefreshIndex", "false")];
+
+    /// <summary>Commands that look at commits and names only and write nothing, never at the files of the working copy, so that no filter or hook can run.</summary>
+    static readonly string[] s_harmless = ["rev-parse", "symbolic-ref", "for-each-ref", "log"];
 
     static readonly UTF8Encoding s_strict = new(false, throwOnInvalidBytes: true);
 
@@ -41,20 +47,26 @@ sealed class GitProcess(string directory)
 
     /// <summary>
     /// The settings that stop git from running what the repository names while it is only read, or none for a command that
-    /// writes or can't run a filter. Filters set up in the user's own settings, as Git LFS is, still run.
+    /// writes. Filters set up in the user's own settings, as Git LFS is, still run.
     /// </summary>
     /// <remarks>
     /// The names are asked for before every command, as the settings can change while the app is open. Without a certain
     /// answer nothing is read: git failing, or a name that isn't UTF-8 and so couldn't be given back to it as it is.
+    /// Hooks can be named in settings since git 2.54, and <c>core.hooksPath</c> doesn't stop those.
     /// </remarks>
     (string Key, string Value)[] Quiet(string command, bool writes, CancellationToken cancel)
     {
-        if (writes || s_filterless.Contains(command))
+        if (writes)
         {
             return [];
         }
 
-        var (code, bytes) = Run(["config", "--show-scope", "--includes", "--name-only", "-z", "--get-regexp", @"^filter\."], [], cancel, null, mayFail: true);
+        if (s_harmless.Contains(command))
+        {
+            return s_reading;
+        }
+
+        var (code, bytes) = Run(["config", "--show-scope", "--includes", "--name-only", "-z", "--get-regexp", @"^(filter|hook)\."], s_reading, cancel, null, mayFail: true);
         const int NoneFound = 1;
         if (code is not (0 or NoneFound))
         {
@@ -68,17 +80,19 @@ sealed class GitProcess(string directory)
         }
         catch (DecoderFallbackException)
         {
-            throw new GitException("The repository names a filter in letters that aren't UTF-8, so its files aren't read");
+            throw new GitException("The repository names a filter or a hook in letters that aren't UTF-8, so its files aren't read");
         }
 
-        var quiet = new List<(string, string)>();
+        var quiet = new List<(string, string)>(s_reading);
         for (int i = 0; i + 1 < said.Length; i += 2)
         {
             int dot = said[i + 1].LastIndexOf('.');
             if (said[i] is "local" or "worktree" && dot > 0)
             {
-                string filter = said[i + 1][..dot];
-                quiet.AddRange([(filter + ".clean", ""), (filter + ".smudge", ""), (filter + ".process", ""), (filter + ".required", "false")]);
+                string name = said[i + 1][..dot];
+                quiet.AddRange(name.StartsWith("hook.", StringComparison.Ordinal)
+                    ? [(name + ".enabled", "false")]
+                    : [(name + ".clean", ""), (name + ".smudge", ""), (name + ".process", ""), (name + ".required", "false")]);
             }
         }
 

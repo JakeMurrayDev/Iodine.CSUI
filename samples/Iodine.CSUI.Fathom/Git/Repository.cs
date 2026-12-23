@@ -338,7 +338,8 @@ sealed class Repository
         _git.Bytes(["apply", "--cached", "--whitespace=nowarn", .. reverse ? new[] { "--reverse" } : [], "-"], cancel, to => to.Write(patch), writes: true);
 
     /// <summary>Puts a file git knows back as the index has it. What was changed in it is lost.</summary>
-    public void Discard(FileChange file, CancellationToken cancel = default) => _git.Bytes(["checkout-index", "--force", "--", file.Path], cancel, writes: true);
+    /// <remarks>The index takes the file's new time too: reading never writes it, so git would compare the file's text at every look.</remarks>
+    public void Discard(FileChange file, CancellationToken cancel = default) => _git.Bytes(["checkout-index", "--force", "--index", "--", file.Path], cancel, writes: true);
 
     /// <summary>Commits what is staged.</summary>
     /// <returns>What git said, when a hook or a setting stopped it; <see langword="null"/> when it is done.</returns>

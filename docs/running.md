@@ -104,7 +104,7 @@ Fathom is a Git client in the Mac skin, made to find the framework's limits: his
 - **Files dragged out** of the lists go to the Finder or another app.
 - `--smoke` drives the app in real windows, in repositories it makes for this and deletes, and quits with 0 if everything held.
 
-It doesn't push, pull, merge or rebase. Looking at a repository runs nothing that repository names: no hooks, filters, diff tools or file watchers of its own.
+It doesn't push, pull, merge or rebase. Looking at a repository runs nothing that repository names: no hooks, filters, diff tools or file watchers of its own. Staging and committing do run its filters and hooks, as they do from the command line.
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/FathomTests.cs) check what the window shows and does against what git says of the same repository, and that scrolling the history and a diff allocates nothing.
 

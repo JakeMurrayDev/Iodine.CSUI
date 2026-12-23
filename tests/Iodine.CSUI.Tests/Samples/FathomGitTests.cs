@@ -225,6 +225,59 @@ public sealed class FathomGitTests(FathomGitTests.Shared shared) : IClassFixture
         File.Exists(ran).Should().BeTrue();
     }
 
+    /// <summary>
+    /// Git writes its index again when a diff finds a file whose time changed and whose text didn't, and then runs the
+    /// repository's hook for that. A hook is a file of the repository or, since git 2.54, a program its settings name.
+    /// </summary>
+    [Theory]
+    [InlineData(false), InlineData(true)]
+    public void Looking_at_a_repository_runs_none_of_its_hooks(bool named)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var folder = new Folder();
+        TestRepository.Make(folder.Path, 20, bigLines: 20, cancel: Stop);
+        string ran = Path.Combine(folder.Path, ".git", "ran");
+        foreach (string hook in new[] { "post-index-change", "reference-transaction", "pre-auto-gc" })
+        {
+            if (named)
+            {
+                folder.Git.Text(["config", $"hook.on.{hook}=x.event", hook], cancel: Stop, writes: true);
+                folder.Git.Text(["config", $"hook.on.{hook}=x.command", $"touch '{ran}'"], cancel: Stop, writes: true);
+            }
+            else
+            {
+                string file = Path.Combine(Directory.CreateDirectory(Path.Combine(folder.Path, ".git", "hooks")).FullName, hook);
+                File.WriteAllText(file, $"#!/bin/sh\ntouch '{ran}'\n");
+                File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        const string Same = "src/Generated/Big.cs";
+        File.SetLastWriteTimeUtc(Path.Combine(folder.Path, Same), DateTime.UtcNow.AddMinutes(-5));
+        var repository = Repository.Open(folder.Path, cancel: Stop);
+        var state = repository.ReadState(cancel: Stop);
+        Read(repository).Read.Should().BeGreaterThan(20);
+        repository.ReadCommit(state.Head!, cancel: Stop);
+        repository.ReadWorkingCopy(cancel: Stop).Unstaged.Should().NotContain(static f => f.Path == Same);
+        foreach (var source in new[] { DiffSource.Unstaged, DiffSource.Staged })
+        {
+            var diff = new DiffDocument(Same);
+            repository.ReadDiff(source, null, new FileChange(Same, null, ChangeKind.Modified), diff.Parse, cancel: Stop);
+            diff.Finish();
+            diff.Read.Should().Be(0);
+        }
+
+        File.Exists(ran).Should().BeFalse();
+
+        var version = Version.Parse(folder.Git.Text(["version"], cancel: Stop).Split(' ')[2]);
+        folder.Git.Text(["diff", "--", Same], cancel: Stop, writes: true);
+        File.Exists(ran).Should().Be(!named || version >= new Version(2, 54), "the same diff does run it where hooks aren't turned off");
+    }
+
     /// <summary>A submodule has settings of its own: its changes show as the commits it moved between, and nothing it names runs.</summary>
     [Fact]
     public void Looking_at_a_submodule_that_moved_runs_nothing_it_names()
