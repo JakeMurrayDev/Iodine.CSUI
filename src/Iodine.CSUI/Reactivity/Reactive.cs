@@ -62,6 +62,8 @@ public static class Reactive
     /// <param name="line">The caller's line, filled in by the compiler.</param>
     /// <returns>The effect, owned by the current owner.</returns>
     /// <remarks>
+    /// Where no owner runs, as in an event handler, nothing takes the effect down: it runs, and keeps what it uses, until
+    /// it is disposed.
     /// An exception <paramref name="fn"/> throws goes to the nearest error boundary around where the effect was made.
     /// The caller's file and line are kept only while <see cref="DevTools"/> records.
     /// </remarks>
