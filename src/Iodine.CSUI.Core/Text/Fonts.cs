@@ -5,8 +5,8 @@ namespace Iodine.CSUI.Typography;
 
 
 /// <summary>
-/// A face in a font file, memory-mapped by HarfBuzz (so a large file, such as a colour emoji font, costs
-/// address space rather than memory until its pages are read). Whether it has each code point is cached.
+/// A face in a font file, mapped into memory (so a large file, such as a colour emoji font, costs address space rather
+/// than memory until its pages are read). Whether it has each code point is cached.
 /// </summary>
 internal sealed unsafe class FontFace : IDisposable
 {
@@ -107,13 +107,7 @@ internal sealed unsafe class FontFace : IDisposable
     /// <summary>Open face <paramref name="index"/> of a font file, or the face whose PostScript name is <paramref name="postScriptName"/>.</summary>
     public static FontFace? Open(string path, int index = 0, string? postScriptName = null)
     {
-        var bytes = Encoding.UTF8.GetBytes(path + "\0");
-        IntPtr blob;
-        fixed (byte* p = bytes)
-        {
-            blob = HB.BlobCreateFromFileOrFail(p);
-        }
-
+        var blob = FontFile.Map(path);
         return blob == IntPtr.Zero ? null : Open(blob, path, index, postScriptName);
     }
 
@@ -135,11 +129,7 @@ internal sealed unsafe class FontFace : IDisposable
         IntPtr blob;
         if (path != null)
         {
-            var bytes = Encoding.UTF8.GetBytes(path + "\0");
-            fixed (byte* p = bytes)
-            {
-                blob = HB.BlobCreateFromFileOrFail(p);
-            }
+            blob = FontFile.Map(path);
         }
         else
         {
@@ -233,6 +223,7 @@ internal sealed unsafe class FontFace : IDisposable
         HB.FontDestroy(_probe);
         HB.FaceDestroy(Face);
         HB.BlobDestroy(_blob);
+        NativeCallback.Rethrow();
     }
 }
 

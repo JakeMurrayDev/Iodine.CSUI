@@ -24,6 +24,54 @@ public sealed class SystemFontTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
+    /// <summary>
+    /// A font file is mapped, not read: what is written to it after it was opened shows in what was opened. Read whole,
+    /// macOS's emoji font took 190 MB of memory and 20 ms of the frame that showed an app's first emoji.
+    /// </summary>
+    [Fact]
+    public unsafe void A_font_file_is_mapped_into_memory_not_read()
+    {
+        string path = Font("large.ttf");
+        long font = new FileInfo(path).Length, last = font + 100_000;
+        using (var file = File.OpenWrite(path))
+        {
+            file.SetLength(last + 1);
+        }
+
+        var blob = FontFile.Map(path);
+        try
+        {
+            byte* data = HB.BlobGetData(blob, out uint length);
+            length.Should().Be((uint)last + 1);
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+            {
+                file.Position = last;
+                file.WriteByte(42);
+            }
+
+            data[last].Should().Be(42);
+        }
+        finally
+        {
+            HB.BlobDestroy(blob);
+        }
+
+        using var face = FontFace.Open(path)!;
+        face.Covers('A').Should().BeTrue();
+        FontFace.CountFaces(path, default).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_font_file_that_is_empty_missing_or_a_folder_does_not_open()
+    {
+        File.WriteAllBytes(Path.Combine(_folder, "empty.ttf"), []);
+        foreach (string name in new[] { "empty.ttf", "missing.ttf", "" })
+        {
+            FontFace.Open(Path.Combine(_folder, name)).Should().BeNull();
+            FontFace.CountFaces(Path.Combine(_folder, name), default).Should().Be(0);
+        }
+    }
+
     static string? FileOf(SystemFontRef? font) => font is { } f ? Path.GetFileName(f.Path) : null;
 
     [Fact]
