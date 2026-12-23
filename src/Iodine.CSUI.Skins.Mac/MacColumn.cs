@@ -2,7 +2,7 @@ using Iodine.CSUI;
 
 namespace Iodine.CSUI.Skins.Mac;
 
-/// <summary>Represents a column of a <see cref="Mac.Table{T, TKey}"/>: its title, how a row's cell is built, and whether pressing its header sorts by it.</summary>
+/// <summary>Represents a column of a <see cref="Mac.Table{T, TKey}(ListCollection{T, TKey}, ReadOnlySpan{MacColumn{T}}, SelectionModel{TKey}, Signal{Iodine.Headless.CSUI.SortDescriptor?}, string, Action{TKey}, float)"/>: its title, how a row's cell is built, and whether pressing its header sorts by it.</summary>
 /// <typeparam name="T">The type of the items the table's rows show.</typeparam>
 /// <param name="Title">The column's title, in its header.</param>
 /// <param name="Cell">Builds a row's cell from its item.</param>

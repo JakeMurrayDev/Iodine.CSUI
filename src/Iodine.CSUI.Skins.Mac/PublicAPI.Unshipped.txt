@@ -1,1 +1,27 @@
 #nullable enable
+*REMOVED*static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null) -> Iodine.CSUI.Node
+*REMOVED*static Iodine.CSUI.Skins.Mac.Mac.Table<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! rows, System.ReadOnlySpan<Iodine.CSUI.Skins.Mac.MacColumn<T>!> columns, Iodine.CSUI.SelectionModel<TKey>? selection = null, Iodine.CSUI.Signal<Iodine.Headless.CSUI.SortDescriptor?>? sort = null, string? label = null, System.Action<TKey>? onAction = null) -> Iodine.CSUI.Node
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.<Clone>$() -> Iodine.CSUI.Skins.Mac.MacRowColumn<T>!
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Cell.get -> System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>!
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Cell.init -> void
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Deconstruct(out string! Title, out System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! Cell, out float Width, out string? SortId, out bool Fills) -> void
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Equals(Iodine.CSUI.Skins.Mac.MacRowColumn<T>? other) -> bool
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Fills.get -> bool
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Fills.init -> void
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.MacRowColumn(string! Title, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! Cell, float Width = 120, string? SortId = null, bool Fills = false) -> void
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.SortId.get -> string?
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.SortId.init -> void
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Title.get -> string!
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Title.init -> void
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Width.get -> float
+Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Width.init -> void
+override Iodine.CSUI.Skins.Mac.MacRowColumn<T>.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.Mac.MacRowColumn<T>.GetHashCode() -> int
+override Iodine.CSUI.Skins.Mac.MacRowColumn<T>.ToString() -> string!
+static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 24) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.Headless.CSUI.ListBox<TKey>! list, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, float rowHeight, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Table<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! rows, System.ReadOnlySpan<Iodine.CSUI.Skins.Mac.MacColumn<T>!> columns, Iodine.CSUI.SelectionModel<TKey>? selection = null, Iodine.CSUI.Signal<Iodine.Headless.CSUI.SortDescriptor?>? sort = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 24) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Table<T, TKey>(Iodine.Headless.CSUI.Table<TKey>! table, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, float rowHeight, System.ReadOnlySpan<Iodine.CSUI.Skins.Mac.MacRowColumn<T>!> columns) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.MacRowColumn<T>.operator !=(Iodine.CSUI.Skins.Mac.MacRowColumn<T>? left, Iodine.CSUI.Skins.Mac.MacRowColumn<T>? right) -> bool
+static Iodine.CSUI.Skins.Mac.MacRowColumn<T>.operator ==(Iodine.CSUI.Skins.Mac.MacRowColumn<T>? left, Iodine.CSUI.Skins.Mac.MacRowColumn<T>? right) -> bool
