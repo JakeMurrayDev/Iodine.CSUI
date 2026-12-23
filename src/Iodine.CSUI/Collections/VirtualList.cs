@@ -731,11 +731,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <summary>
     /// The first item in view that a new list still has beside the item after it, and how many places it moved; or -1 when
     /// the view has nothing to follow. A list at its start stays at its start, so what arrives at the top shows there, unless
-    /// it stays at its end; one sorted another way, or of other items, stays at its offset.
+    /// it stays at its end; one sorted another way, or of other items, stays at its offset. As many items as came or went,
+    /// however many, are tried first, and then every distance up to 10,000, as a list of other items has none to find.
     /// </summary>
     (int Seen, int By) Follow(IReadOnlyList<T> items)
     {
-        const int Tries = 3;
+        const int Tries = 3, Farthest = 10_000;
         double y = _active.Count == 0 || !_node.IsAlive ? 0 : Along(_node.Store.ScrollOf(_node.Id));
         if ((y <= 0 && !_staysAtEnd) || _active.Count == 0 || _count == 0 || items.Count == 0)
         {
@@ -758,7 +759,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         for (int i = first; i < end && i < first + Tries; i++)
         {
-            for (int away = 1; away < items.Count; away++)
+            for (int away = 1; away < Math.Min(items.Count, Farthest); away++)
             {
                 if (Beside(items, i + away, i, end))
                 {

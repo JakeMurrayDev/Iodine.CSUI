@@ -86,6 +86,40 @@ public sealed class EndOfListTests
 
     static void ShouldBeAtEnd(Log log, string because) => log.Left.Should().BeApproximately(0, 0.1f, because);
 
+    sealed class Counted(int of, int count) : IReadOnlyList<(int Of, int At)>
+    {
+        public int Reads { get; private set; }
+
+        public int Count => count;
+
+        public (int Of, int At) this[int index]
+        {
+            get
+            {
+                Reads++;
+                return (of, index);
+            }
+        }
+
+        public IEnumerator<(int Of, int At)> GetEnumerator() => Enumerable.Range(0, count).Select(i => (of, i)).GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
+    public void Going_to_another_very_long_list_does_not_read_all_of_it() => TestWindow.Run(static () =>
+    {
+        var items = Signal<IReadOnlyList<(int Of, int At)>>(new Counted(0, 1_000_000));
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().Child(
+            VirtualList(items, 20, static row => Div().H(20).Child(Text(() => row.Item.Of + "/" + row.Item.At))).StayAtEnd().Flex1().MinH(0)), new Size(300, 400));
+        w.Draw();
+        var other = new Counted(1, 1_000_000);
+        items.Value = other;
+        w.Draw();
+        w.GetByText("1/999999").Should().NotBeNull();
+        other.Reads.Should().BeLessThan(100_000);
+    });
+
     [Fact]
     public void It_opens_at_its_end_and_stays_there_in_the_frame_that_changes_it() => TestWindow.Run(() =>
     {
