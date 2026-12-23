@@ -573,6 +573,11 @@ internal sealed partial class UiStore
             PaintSelection(id, ref run, view, boxWidth, ts.Align, content, scene, mask, scale);
         }
 
+        if (_marks.Count != 0)
+        {
+            PaintMark(id, ref run, view, boxWidth, ts.Align, origin, content, scene, mask, scale);
+        }
+
         int first = scene.SpriteCount, colorFirst = scene.ColorSpriteCount;
         if (run.Rich != 0)
         {

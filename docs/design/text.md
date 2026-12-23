@@ -79,6 +79,22 @@ A change to a box's size, line height, letter spacing, family, weight, italics, 
 - **Keys.** ⌘C (Ctrl+C elsewhere) copies and ⌘A selects all.
 - **State.** The selection is read and set with `node.Selection` and `node.Select(anchor, caret)`, as for text fields, and clears when the node loses focus.
 
+**Selecting across lines.** A log, a chat, a file or its diff is many text nodes, one for each line, and most lines of a long one have no node at all. `LineSelection` selects across them:
+
+```csharp
+var selection = new LineSelection(() => log.Count, i => log[i]);
+var list = VirtualList(items, 20, row => Div().Children(selection.Line(Text(() => row.Item), row)));
+selection.Layout = list;
+return selection.Root(list);
+```
+
+- **Positions, not nodes.** The selection is two `LinePosition`s, a line and a column. A drag past the edge scrolls the list and goes on, and ⌘A takes 20,000 lines while about 40 have nodes. Each line's node carries a mark for its part, set by an effect, so a drag repaints the lines whose part changed.
+- **What is hit.** A point is looked up among the lines that show, by their boxes, and past the last one the nearest counts. Asking the list for the line at an offset would go wrong by rounding far down a long one.
+- **Marks touch.** A mark fills its line's box from top to bottom, and to the far edge where the selection goes on, so the marks on lines one under another make one shape.
+- **Focus.** The view takes focus, not the lines, so a row that scrolls away takes nothing with it. The selection stays when focus leaves, drawn at half its strength.
+- **Copying something else.** `CopyLine` gives the text of part of a line, for lines that show something else than they stand for, as a tab drawn as spaces.
+- **A finger scrolls.** The drag is a pan the view takes only after a press of the mouse or a pen, so dragging by touch still scrolls.
+
 **What it costs**, measured by `bench text` on one thread after warm-up (Apple M5 Pro, .NET 10). Medians, with the managed bytes each operation allocates:
 
 | operation | median µs | per unit | allocated |

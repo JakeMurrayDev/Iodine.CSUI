@@ -122,6 +122,37 @@ Iodine.CSUI.IListLayout.Columns.get -> int
 Iodine.CSUI.LateStart
 Iodine.CSUI.LateStart.Ensure() -> void
 Iodine.CSUI.LateStart.LateStart(System.Action! start) -> void
+Iodine.CSUI.LinePosition
+Iodine.CSUI.LinePosition.Column.get -> int
+Iodine.CSUI.LinePosition.Column.init -> void
+Iodine.CSUI.LinePosition.CompareTo(Iodine.CSUI.LinePosition other) -> int
+Iodine.CSUI.LinePosition.Deconstruct(out int Line, out int Column) -> void
+Iodine.CSUI.LinePosition.Equals(Iodine.CSUI.LinePosition other) -> bool
+Iodine.CSUI.LinePosition.Line.get -> int
+Iodine.CSUI.LinePosition.Line.init -> void
+Iodine.CSUI.LinePosition.LinePosition() -> void
+Iodine.CSUI.LinePosition.LinePosition(int Line, int Column) -> void
+Iodine.CSUI.LineSelection
+Iodine.CSUI.LineSelection.Anchor.get -> Iodine.CSUI.LinePosition
+Iodine.CSUI.LineSelection.Caret.get -> Iodine.CSUI.LinePosition
+Iodine.CSUI.LineSelection.Clear() -> void
+Iodine.CSUI.LineSelection.Copy() -> bool
+Iodine.CSUI.LineSelection.CopyLine.get -> System.Func<int, int, int, string!>?
+Iodine.CSUI.LineSelection.CopyLine.init -> void
+Iodine.CSUI.LineSelection.End.get -> Iodine.CSUI.LinePosition
+Iodine.CSUI.LineSelection.GetText() -> string!
+Iodine.CSUI.LineSelection.Highlight.get -> System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>!
+Iodine.CSUI.LineSelection.Highlight.init -> void
+Iodine.CSUI.LineSelection.IsEmpty.get -> bool
+Iodine.CSUI.LineSelection.Layout.get -> Iodine.CSUI.IListLayout?
+Iodine.CSUI.LineSelection.Layout.set -> void
+Iodine.CSUI.LineSelection.Line(Iodine.CSUI.Node text, System.Func<int>! line) -> Iodine.CSUI.Node
+Iodine.CSUI.LineSelection.Line<T>(Iodine.CSUI.Node text, Iodine.CSUI.VirtualRow<T>! row) -> Iodine.CSUI.Node
+Iodine.CSUI.LineSelection.LineSelection(System.Func<int>! count, System.Func<int, string!>! text) -> void
+Iodine.CSUI.LineSelection.Root(Iodine.CSUI.Node view) -> Iodine.CSUI.Node
+Iodine.CSUI.LineSelection.Select(Iodine.CSUI.LinePosition anchor, Iodine.CSUI.LinePosition caret) -> void
+Iodine.CSUI.LineSelection.SelectAll() -> void
+Iodine.CSUI.LineSelection.Start.get -> Iodine.CSUI.LinePosition
 Iodine.CSUI.Node.OnClick<TState>(TState! state, System.Action<TState!, Iodine.CSUI.ClickEvent>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnClick<TState>(TState! state, int arg, System.Action<TState!, int, Iodine.CSUI.ClickEvent>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnLongPress(System.Func<Iodine.CSUI.LongPressEvent, bool>! handler) -> Iodine.CSUI.Node
@@ -203,6 +234,7 @@ Iodine.CSUI.VirtualList<T>.ScrollToEnd(bool animate = false) -> void
 Iodine.CSUI.VirtualList<T>.StayAtEnd(bool stays = true) -> Iodine.CSUI.VirtualList<T>!
 override Iodine.CSUI.FormError.GetHashCode() -> int
 override Iodine.CSUI.FrameSource.GetHashCode() -> int
+override Iodine.CSUI.LinePosition.GetHashCode() -> int
 override Iodine.CSUI.Node.ToString() -> string!
 override Iodine.CSUI.ProfiledFrame.GetHashCode() -> int
 override Iodine.CSUI.TextPart.GetHashCode() -> int
@@ -267,6 +299,12 @@ static Iodine.CSUI.FrameSource.operator !=(Iodine.CSUI.FrameSource left, Iodine.
 static Iodine.CSUI.FrameSource.operator ==(Iodine.CSUI.FrameSource left, Iodine.CSUI.FrameSource right) -> bool
 static Iodine.CSUI.IdleTrim.TrimOnClose.get -> bool
 static Iodine.CSUI.IdleTrim.TrimOnClose.set -> void
+static Iodine.CSUI.LinePosition.operator !=(Iodine.CSUI.LinePosition left, Iodine.CSUI.LinePosition right) -> bool
+static Iodine.CSUI.LinePosition.operator <(Iodine.CSUI.LinePosition left, Iodine.CSUI.LinePosition right) -> bool
+static Iodine.CSUI.LinePosition.operator <=(Iodine.CSUI.LinePosition left, Iodine.CSUI.LinePosition right) -> bool
+static Iodine.CSUI.LinePosition.operator ==(Iodine.CSUI.LinePosition left, Iodine.CSUI.LinePosition right) -> bool
+static Iodine.CSUI.LinePosition.operator >(Iodine.CSUI.LinePosition left, Iodine.CSUI.LinePosition right) -> bool
+static Iodine.CSUI.LinePosition.operator >=(Iodine.CSUI.LinePosition left, Iodine.CSUI.LinePosition right) -> bool
 static Iodine.CSUI.ModalLayers.OverModals(this Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.AccessValue(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.TextBuilder>! write) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Bg<T, TKey>(this T node, Iodine.CSUI.Selector<TKey>! selector, TKey key, Iodine.CSUI.Rgba selected, Iodine.CSUI.Rgba otherwise) -> T
@@ -351,6 +389,8 @@ static Iodine.CSUI.UI.Text(params System.ReadOnlySpan<Iodine.CSUI.TextPart> part
 ~override Iodine.CSUI.FormError.ToString() -> string
 ~override Iodine.CSUI.FrameSource.Equals(object obj) -> bool
 ~override Iodine.CSUI.FrameSource.ToString() -> string
+~override Iodine.CSUI.LinePosition.Equals(object obj) -> bool
+~override Iodine.CSUI.LinePosition.ToString() -> string
 ~override Iodine.CSUI.ProfiledFrame.Equals(object obj) -> bool
 ~override Iodine.CSUI.ProfiledFrame.ToString() -> string
 ~override Iodine.CSUI.TextPart.Equals(object obj) -> bool
