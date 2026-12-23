@@ -402,6 +402,9 @@ sealed class Measure(IStage app, Action done, string part, TimeSpan each)
                 Fleet.LookAt(Still());
             }
 
+            // a message under the pointer shows its buttons, and one of their emoji moves
+            app.Page.Dispatch(new MouseMoveEvent(new Point(-10, -10)));
+
             foreach (bool more in Pause(4))
             {
                 yield return more;
@@ -427,19 +430,27 @@ sealed class Measure(IStage app, Action done, string part, TimeSpan each)
         }
     }
 
-    /// <summary>A channel whose last messages hold nothing that moves.</summary>
+    /// <summary>The channel that goes on longest, from its last message back, without anything that moves. The frames drawn tell whether that fills the window.</summary>
     ChannelState Still()
     {
         var world = new World(1, WorldSize.Full);
-        for (int id = 1; ; id++)
+        int StillFor(ChannelState channel)
         {
-            int count = Fleet.ChannelOf(id).Shape.Count;
-            if (count > 50 && Enumerable.Range(count - 40, 40).All(i => world.Message(id, i, default) is { Picture: null or { Media.Kind: MediaKind.Photo } } m
-                && !m.Pieces.Any(static p => p.Kind == PieceKind.Emoji && World.IsAnimated(p.Id)) && !m.Reactions.Any(static r => World.IsAnimated(r.Emoji))))
+            int count = channel.Shape.Count, still = 0;
+            while (still < Math.Min(count, 60) && !Moves(world.Message(channel.Shape.Id, count - 1 - still, default)))
             {
-                return Fleet.ChannelOf(id);
+                still++;
             }
+
+            return still;
         }
+
+        var stillest = Enumerable.Range(1, world.Channels - 1).Select(Fleet.ChannelOf).Where(static c => !c.Shape.Voice).MaxBy(StillFor)!;
+        Say($"            {stillest.Shape.Name} of community {stillest.Community.Shape.Id}: nothing moves in its last {StillFor(stillest)} messages");
+        return stillest;
+
+        static bool Moves(Message m) => m.Picture is { Media.Kind: not MediaKind.Photo }
+            || m.Pieces.Any(static p => p.Kind == PieceKind.Emoji && World.IsAnimated(p.Id)) || m.Reactions.Any(static r => World.IsAnimated(r.Emoji));
     }
 
     /// <summary>What Activity Monitor calls the process's memory: with what the GPU holds for it, and without what it shares.</summary>
