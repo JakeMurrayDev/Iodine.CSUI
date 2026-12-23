@@ -318,4 +318,50 @@ internal sealed partial class Graph
         o.Marks |= NodeMarks.Cleanups;
         LiveCleanups++;
     }
+
+    /// <summary>
+    /// Takes back the cleanup of something that is over before its owner is: a window left open for a day would keep
+    /// every task and timer it ever started. Looks from the newest on. Does nothing for a cleanup that has run, one
+    /// running now, or an owner that is gone.
+    /// </summary>
+    internal void RemoveCleanup(Owner owner, object state)
+    {
+        if (!IsLive(owner.Id, owner.Gen) || (Nodes[owner.Id].Marks & NodeMarks.Cleanups) == 0)
+        {
+            return;
+        }
+
+        int newer = 0, c = _cleanupHeads[owner.Id];
+        while (c != 0 && !ReferenceEquals(_cleanupState[c], state))
+        {
+            newer = c;
+            c = _cleanupNext[c];
+        }
+
+        if (c == 0)
+        {
+            return;
+        }
+
+        int older = _cleanupNext[c];
+        if (newer != 0)
+        {
+            _cleanupNext[newer] = older;
+        }
+        else if (older != 0)
+        {
+            _cleanupHeads[owner.Id] = older;
+        }
+        else
+        {
+            _cleanupHeads.Remove(owner.Id);
+            Nodes[owner.Id].Marks &= ~NodeMarks.Cleanups;
+        }
+
+        _cleanupFn[c] = null;
+        _cleanupState[c] = null;
+        _cleanupNext[c] = _freeCleanup;
+        _freeCleanup = c;
+        LiveCleanups--;
+    }
 }

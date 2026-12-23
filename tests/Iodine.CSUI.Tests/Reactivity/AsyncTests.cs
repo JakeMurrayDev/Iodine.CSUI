@@ -331,4 +331,120 @@ public class AsyncTests
             threads.Should().Equal(uiThread, uiThread, uiThread);
         });
     }
+
+    [Fact]
+    public void A_window_keeps_nothing_of_the_tasks_that_have_finished()
+    {
+        TestWindow.Run(() =>
+        {
+            using var w = new TestWindow(() => Div());
+            w.UseDeterministicAsync(3);
+            int before = Graph.Current.LiveCleanups;
+            for (int i = 0; i < 20; i++)
+            {
+                w.Window.Spawn(static _ => Task.CompletedTask);
+                w.Window.Spawn(async ctx => await ctx.Background(static () => 1));
+                w.Window.Spawn(async ctx => { await ctx.Yield(); return 2; });
+                w.Window.Spawn(async ctx => await ctx.Spawn(async inner => await inner.Yield()).Task);
+                w.Window.Spawn(async ctx => { await ctx.Background(static () => { }); throw new OperationCanceledException(ctx.CancellationToken); });
+                w.Window.Spawn(async ctx => await ctx.Delay(TimeSpan.FromSeconds(9))).Cancel();
+            }
+
+            Graph.Current.LiveCleanups.Should().BeGreaterThan(before, "what is under way goes with the window");
+            Graph.Current.Validate();
+            w.RunAsyncUntilIdle();
+            Graph.Current.LiveCleanups.Should().Be(before);
+            Graph.Current.Validate();
+        });
+    }
+
+    [Fact]
+    public void Work_that_outlives_the_task_that_started_it_still_goes_with_the_window()
+    {
+        TestWindow.Run(() =>
+        {
+            CancellationToken background = default, child = default;
+            using var release = new ManualResetEventSlim();
+            using var started = new ManualResetEventSlim();
+            Task? work = null;
+            var w = new TestWindow(() => Div());
+            var first = w.Window.Spawn(ctx =>
+            {
+                work = ctx.Background(ct =>
+                {
+                    background = ct;
+                    started.Set();
+                    release.Wait(ct);
+                });
+                return Task.CompletedTask;
+            });
+            var second = w.Window.Spawn(ctx =>
+            {
+                ctx.Spawn(async inner => { child = inner.CancellationToken; await inner.Delay(TimeSpan.FromMinutes(5)); });
+                return Task.CompletedTask;
+            });
+
+            first.IsCompleted.Should().BeTrue();
+            second.IsCompleted.Should().BeTrue();
+            started.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken).Should().BeTrue();
+            background.IsCancellationRequested.Should().BeFalse();
+            child.IsCancellationRequested.Should().BeFalse();
+            w.Dispose();
+            background.IsCancellationRequested.Should().BeTrue();
+            child.IsCancellationRequested.Should().BeTrue();
+            FluentActions.Invoking(() => work!.Wait(TimeSpan.FromSeconds(5))).Should().Throw<AggregateException>().WithInnerException<OperationCanceledException>();
+        });
+    }
+
+    [Fact]
+    public void A_task_spawned_by_another_is_cancelled_with_it()
+    {
+        TestWindow.Run(() =>
+        {
+            TaskHandle? child = null;
+            using var w = new TestWindow(() => Div());
+            var parent = w.Window.Spawn(async ctx =>
+            {
+                child = ctx.Spawn(async inner => await inner.Delay(TimeSpan.FromMinutes(5)));
+                await ctx.Delay(TimeSpan.FromMinutes(5));
+            });
+
+            parent.Cancel();
+            child!.IsCanceled.Should().BeTrue();
+        });
+    }
+
+    [Fact]
+    public void An_owner_keeps_nothing_of_the_timers_that_have_run_or_were_cancelled()
+    {
+        TestWindow.Run(() =>
+        {
+            int ticks = 0, frames = 0;
+            using var w = new TestWindow(() =>
+            {
+                Again();
+                return Div();
+
+                void Again() => After(TimeSpan.FromMilliseconds(10), () =>
+                {
+                    ticks++;
+                    After(TimeSpan.FromMinutes(1), static () => { }).Cancel();
+                    Every(TimeSpan.FromMinutes(1), static () => { }).Cancel();
+                    EveryFrame(_ => frames++).Dispose();
+                    Again();
+                });
+            });
+            w.Advance(TimeSpan.FromMilliseconds(15));
+            ticks.Should().Be(1);
+            int before = Graph.Current.LiveCleanups;
+            for (int i = 0; i < 20; i++)
+            {
+                w.Advance(TimeSpan.FromMilliseconds(10));
+            }
+
+            ticks.Should().Be(21);
+            Graph.Current.LiveCleanups.Should().Be(before);
+            Graph.Current.Validate();
+        });
+    }
 }

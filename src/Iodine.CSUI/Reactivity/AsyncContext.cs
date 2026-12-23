@@ -12,12 +12,90 @@ namespace Iodine.CSUI;
 public sealed class AsyncContext
 {
     readonly Owner _owner;
+    readonly CancellationTokenRegistration _parent;
+    object? _handle;
+    int _open = 1;
 
-    internal AsyncContext(Dispatcher dispatcher, Owner owner, CancellationToken cancellationToken)
+    internal AsyncContext(Dispatcher dispatcher, Owner owner, CancellationToken parentToken, CancellationTokenSource source)
     {
         Dispatcher = dispatcher;
         _owner = owner;
-        CancellationToken = cancellationToken;
+        CancellationToken = source.Token;
+        _parent = parentToken.UnsafeRegister(static s =>
+        {
+            try { ((CancellationTokenSource)s!).Cancel(); }
+            catch (ObjectDisposedException) { }
+        }, source);
+    }
+
+    /// <summary>
+    /// Ties the task to its owner, so that it is cancelled when the owner goes, unless it is over already.
+    /// </summary>
+    internal void Own(object handle, Action<object> cancel)
+    {
+        if (_owner.Id == 0 || Volatile.Read(ref _open) == 0)
+        {
+            return;
+        }
+
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Post(() => Own(handle, cancel));
+        }
+        else if (Graph.Current is var graph && graph.IsLive(_owner.Id, _owner.Gen))
+        {
+            _handle = handle;
+            graph.AddCleanup(_owner.Id, cancel, handle);
+        }
+        else
+        {
+            cancel(handle);
+        }
+    }
+
+    /// <summary>
+    /// The task, or background work it started, is over. With the last of them its owner lets go of it: work nobody
+    /// waits for can outlive the task, and still has to be cancelled with the owner.
+    /// </summary>
+    internal void Leave()
+    {
+        if (Interlocked.Decrement(ref _open) != 0)
+        {
+            return;
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            Release();
+        }
+        else
+        {
+            Dispatcher.Post(Release);
+        }
+    }
+
+    void Release()
+    {
+        _parent.Unregister();
+        if (_handle is { } handle)
+        {
+            _handle = null;
+            Graph.Current.RemoveCleanup(_owner, handle);
+        }
+    }
+
+    Task<T> Track<T>(Task<T> work)
+    {
+        Track((Task)work);
+        return work;
+    }
+
+    Task Track(Task work)
+    {
+        Interlocked.Increment(ref _open);
+        work.ContinueWith(static (_, ctx) => ((AsyncContext)ctx!).Leave(), this, CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return work;
     }
 
     /// <summary>Gets the UI thread's dispatcher.</summary>
@@ -34,7 +112,7 @@ public sealed class AsyncContext
     public Task Background(Action work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return Task.Factory.StartNew(work, CancellationToken, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler);
+        return Track(Task.Factory.StartNew(work, CancellationToken, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler));
     }
 
     /// <summary>Runs <paramref name="work"/> on a background thread with <see cref="CancellationToken"/> and resumes on the UI thread when awaited.</summary>
@@ -44,7 +122,7 @@ public sealed class AsyncContext
     {
         ArgumentNullException.ThrowIfNull(work);
         var ct = CancellationToken;
-        return Task.Factory.StartNew(() => work(ct), ct, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler);
+        return Track(Task.Factory.StartNew(() => work(ct), ct, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler));
     }
 
     /// <summary>Runs <paramref name="work"/> on a background thread and returns its result on the UI thread when awaited.</summary>
@@ -54,7 +132,7 @@ public sealed class AsyncContext
     public Task<T> Background<T>(Func<T> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return Task.Factory.StartNew(work, CancellationToken, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler);
+        return Track(Task.Factory.StartNew(work, CancellationToken, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler));
     }
 
     /// <summary>Runs <paramref name="work"/> on a background thread with <see cref="CancellationToken"/> and returns its result on the UI thread.</summary>
@@ -65,7 +143,7 @@ public sealed class AsyncContext
     {
         ArgumentNullException.ThrowIfNull(work);
         var ct = CancellationToken;
-        return Task.Factory.StartNew(() => work(ct), ct, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler);
+        return Track(Task.Factory.StartNew(() => work(ct), ct, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler));
     }
 
     /// <summary>Runs asynchronous <paramref name="work"/> on the background scheduler and resumes on the UI thread when awaited.</summary>
@@ -75,7 +153,7 @@ public sealed class AsyncContext
     {
         ArgumentNullException.ThrowIfNull(work);
         var ct = CancellationToken;
-        return Task.Factory.StartNew(() => work(ct), ct, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler).Unwrap();
+        return Track(Task.Factory.StartNew(() => work(ct), ct, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler).Unwrap());
     }
 
     /// <summary>Runs asynchronous <paramref name="work"/> on the background scheduler and returns its result on the UI thread when awaited.</summary>
@@ -86,7 +164,7 @@ public sealed class AsyncContext
     {
         ArgumentNullException.ThrowIfNull(work);
         var ct = CancellationToken;
-        return Task.Factory.StartNew(() => work(ct), ct, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler).Unwrap();
+        return Track(Task.Factory.StartNew(() => work(ct), ct, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler).Unwrap());
     }
 
     /// <summary>Waits for <paramref name="delay"/> on the UI dispatcher's clock, honouring manual time in tests.</summary>
@@ -274,23 +352,23 @@ internal static class AsyncRunner
     internal static TaskHandle Start(Dispatcher dispatcher, Owner owner, CancellationToken parentToken, Func<AsyncContext, Task> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        var cts = parentToken.CanBeCanceled
-            ? CancellationTokenSource.CreateLinkedTokenSource(parentToken)
-            : new CancellationTokenSource();
-        var ctx = new AsyncContext(dispatcher, owner, cts.Token);
+        var cts = new CancellationTokenSource();
+        var ctx = new AsyncContext(dispatcher, owner, parentToken, cts);
         var task = RunVoid(dispatcher, owner, cts, ctx, work);
-        return new TaskHandle(cts, task);
+        var handle = new TaskHandle(cts, task);
+        ctx.Own(handle, static h => ((TaskHandle)h).Dispose());
+        return handle;
     }
 
     internal static TaskHandle<T> Start<T>(Dispatcher dispatcher, Owner owner, CancellationToken parentToken, Func<AsyncContext, Task<T>> work)
     {
         ArgumentNullException.ThrowIfNull(work);
-        var cts = parentToken.CanBeCanceled
-            ? CancellationTokenSource.CreateLinkedTokenSource(parentToken)
-            : new CancellationTokenSource();
-        var ctx = new AsyncContext(dispatcher, owner, cts.Token);
+        var cts = new CancellationTokenSource();
+        var ctx = new AsyncContext(dispatcher, owner, parentToken, cts);
         var task = RunValue(dispatcher, owner, cts, ctx, work);
-        return new TaskHandle<T>(cts, task);
+        var handle = new TaskHandle<T>(cts, task);
+        ctx.Own(handle, static h => ((TaskHandle<T>)h).Dispose());
+        return handle;
     }
 
     static Task RunVoid(Dispatcher dispatcher, Owner owner, CancellationTokenSource cts, AsyncContext ctx, Func<AsyncContext, Task> work)
@@ -331,6 +409,10 @@ internal static class AsyncRunner
             {
                 throw;
             }
+        }
+        finally
+        {
+            ctx.Leave();
         }
     }
 
@@ -376,6 +458,10 @@ internal static class AsyncRunner
 
             throw;
         }
+        finally
+        {
+            ctx.Leave();
+        }
     }
 
     static bool RouteError(Owner owner, Exception error)
@@ -403,15 +489,7 @@ public static partial class UI
     /// </remarks>
     public static TaskHandle Spawn(Func<AsyncContext, Task> work)
     {
-        var g = Graph.Current;
-        var owner = g.CurrentOwnerHandle;
-        var handle = AsyncRunner.Start(Dispatcher.Current, owner, CancellationToken.None, work);
-        if (owner.Id != 0)
-        {
-            Reactive.OnCleanup(handle, static h => ((TaskHandle)h).Dispose());
-        }
-
-        return handle;
+        return AsyncRunner.Start(Dispatcher.Current, Graph.Current.CurrentOwnerHandle, CancellationToken.None, work);
     }
 
     /// <summary>
@@ -422,15 +500,7 @@ public static partial class UI
     /// <returns>A handle that exposes the task and cancels it when cancelled or disposed.</returns>
     public static TaskHandle<T> Spawn<T>(Func<AsyncContext, Task<T>> work)
     {
-        var g = Graph.Current;
-        var owner = g.CurrentOwnerHandle;
-        var handle = AsyncRunner.Start(Dispatcher.Current, owner, CancellationToken.None, work);
-        if (owner.Id != 0)
-        {
-            Reactive.OnCleanup(handle, static h => ((TaskHandle<T>)h).Dispose());
-        }
-
-        return handle;
+        return AsyncRunner.Start(Dispatcher.Current, Graph.Current.CurrentOwnerHandle, CancellationToken.None, work);
     }
 
     /// <summary>Runs <paramref name="work"/> on the current dispatcher's background scheduler.</summary>

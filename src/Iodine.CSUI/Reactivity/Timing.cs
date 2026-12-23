@@ -394,6 +394,7 @@ public sealed class FrameCallback : IAnimation, IDisposable
     {
         _disposed = true;
         Animator.Current.Stop(this);
+        Graph.Current.RemoveCleanup(_owner, this);
     }
 }
 
@@ -650,7 +651,7 @@ public static partial class UI
             return repeat ? dispatcher.Every(time, action) : dispatcher.After(time, action);
         }
 
-        var timer = new OwnedTimer(owner, action);
+        var timer = new OwnedTimer(owner, action, repeat);
         timer.Handle = repeat ? dispatcher.Every(time, timer.Run) : dispatcher.After(time, timer.Run);
         Reactive.OnCleanup(timer, static t => ((OwnedTimer)t).Handle.Cancel());
         return timer.Handle;
@@ -675,11 +676,25 @@ public static partial class UI
         return ticker;
     }
 
-    /// <summary>A timer made inside an owner: it runs as if inside it, and goes when it does.</summary>
-    sealed class OwnedTimer(Owner owner, Action action)
+    /// <summary>
+    /// A timer made inside an owner: it runs as if inside it, and goes when it does. The owner lets go of it once it
+    /// has run for the last time or is cancelled.
+    /// </summary>
+    sealed class OwnedTimer(Owner owner, Action action, bool repeat) : ICancelledTimer
     {
         public TimerHandle Handle;
-        public void Run() => Graph.Current.RunAs(owner, static a => a(), action);
+
+        public void Run()
+        {
+            if (!repeat)
+            {
+                Cancelled();
+            }
+
+            Graph.Current.RunAs(owner, static a => a(), action);
+        }
+
+        public void Cancelled() => Graph.Current.RemoveCleanup(owner, this);
     }
 
     /// <summary>Makes a value that animates when told to; see <see cref="Animated{T}"/>.</summary>
