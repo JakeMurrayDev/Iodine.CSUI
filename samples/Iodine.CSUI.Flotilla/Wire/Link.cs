@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Channels;
 
@@ -99,6 +100,8 @@ sealed class Link : ILink
 {
     readonly Process _server;
     readonly Inbox _inbox;
+    // only the two processes know it, so nothing else on the machine, a web page included, can speak to the server
+    readonly string _word = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     readonly CancellationTokenSource _over = new();
     readonly Channel<Request> _asking = Channel.CreateUnbounded<Request>(new UnboundedChannelOptions { SingleReader = true });
 
@@ -134,6 +137,8 @@ sealed class Link : ILink
     {
         try
         {
+            await _server.StandardInput.WriteLineAsync(_word.AsMemory(), _over.Token).ConfigureAwait(false);
+            await _server.StandardInput.FlushAsync(_over.Token).ConfigureAwait(false);
             string? ready = await _server.StandardOutput.ReadLineAsync(_over.Token).ConfigureAwait(false);
             if (ready is null || !ready.StartsWith(Serve.Ready, StringComparison.Ordinal))
             {
@@ -142,6 +147,7 @@ sealed class Link : ILink
 
             using var socket = new ClientWebSocket();
             socket.Options.Proxy = null;
+            socket.Options.SetRequestHeader(Serve.Word, _word);
             await socket.ConnectAsync(new Uri("ws://127.0.0.1:" + ready[Serve.Ready.Length..]), _over.Token).ConfigureAwait(false);
             var sending = Send(socket);
             await Receive(socket).ConfigureAwait(false);

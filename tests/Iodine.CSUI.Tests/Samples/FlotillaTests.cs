@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Text;
 
 using AwesomeAssertions;
 
@@ -93,6 +94,25 @@ public sealed class FlotillaTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var back = Codec.ReadEvent(from);
         from.BaseStream.Position.Should().Be(from.BaseStream.Length);
         return back;
+    }
+
+    [Theory]
+    [InlineData("Sec-WebSocket-Key: a2V5|X-Flotilla-Word: right", true)]
+    [InlineData("sec-websocket-key: a2V5|x-flotilla-word: right", true)]
+    [InlineData("Sec-WebSocket-Key: a2V5", false)]
+    [InlineData("Sec-WebSocket-Key: a2V5|X-Flotilla-Word: wrong", false)]
+    [InlineData("Sec-WebSocket-Key: a2V5|X-Flotilla-Word:", false)]
+    [InlineData("Sec-WebSocket-Key: a2V5|X-Flotilla-Word: right|Origin: https://example.com", false)]
+    [InlineData("X-Flotilla-Word: right", false)]
+    public async Task Its_server_answers_only_the_app_that_started_it(string headers, bool answers)
+    {
+        byte[] asked = Encoding.ASCII.GetBytes("GET / HTTP/1.1\r\n" + headers.Replace("|", "\r\n", StringComparison.Ordinal) + "\r\n\r\n");
+        using var stream = new MemoryStream();
+        stream.Write(asked);
+        stream.Position = 0;
+        using var socket = await Serve.Shake(stream, "right");
+        (socket is not null).Should().Be(answers);
+        Encoding.ASCII.GetString(stream.ToArray()[asked.Length..]).StartsWith("HTTP/1.1 101", StringComparison.Ordinal).Should().Be(answers);
     }
 
     [Fact]
