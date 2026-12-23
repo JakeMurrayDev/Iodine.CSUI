@@ -380,6 +380,28 @@ sealed class Measure(IStage app, Action done, string part, TimeSpan each)
         }
 
         Say($"{Footprint / 1e6,8:N0} MB  after {Visits} channels with their pictures (limit 290), as the system counts it; {Environment.WorkingSet / 1e6:N0} resident");
+        // the graphics driver gives most of what it holds back some seconds after the last frame, so whether anything moves decides what is counted
+        app.Page.Dispatch(new MouseMoveEvent(new Point(-10, -10)));
+        foreach (bool still in new[] { false, true })
+        {
+            if (still)
+            {
+                Fleet.LookAt(Still());
+            }
+
+            long frames = 0;
+            foreach (double seconds in new[] { 2.0, 10.0 })
+            {
+                frames = FramesDrawn;
+                foreach (bool more in Pause(seconds))
+                {
+                    yield return more;
+                }
+            }
+
+            Say($"{Footprint / 1e6,8:N0} MB  ten seconds later, {(still ? "in a channel where nothing moves" : "in the same channel")}; {FramesDrawn - frames} frames in that time");
+        }
+
         var info = GC.GetGCMemoryInfo();
         Say($"            {GC.GetTotalMemory(false) / 1e6:N0} MB of objects, {info.TotalCommittedBytes / 1e6:N0} MB held for them; {Fleet.Pictures.Count} pictures of {Fleet.Pictures.Bytes / 1e6:N0} MB");
         foreach (int generation in new[] { 0, 1, 2, 3, 4 })

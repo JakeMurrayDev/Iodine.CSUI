@@ -2,7 +2,7 @@
 
 [Flotilla](../../samples/Iodine.CSUI.Flotilla) is a community chat made to find the framework's limits: many people in many channels, custom emoji, stickers, calls, and more arriving each second than anyone can read. [Channel 16](../running.md#channel-16) is a chat already, and [Fathom](fathom.md) has the long lists. This one is about what changes while nobody touches it, and about pictures.
 
-The limits below were written on 2026-12-23, before any of Flotilla's code. None is moved afterwards: one that is missed says so.
+The limits below were written on 2026-12-23, before any of Flotilla's code, and none was moved afterwards. Thirteen of the fourteen hold. [One doesn't](#still-missed): after 50 channels it takes about 460 MB where 290 were allowed, and about 285 once it has stopped drawing.
 
 ## What it runs against
 
@@ -20,33 +20,40 @@ Flotilla · Native AOT · .NET 10 · Apple M5 Pro (Metal), 18 cores, 24 GB · ma
 <!-- table: limits -->
 | what | limit | measured | |
 |---|---:|---:|---|
-| start of the process to the first messages on screen | 400 ms | 287 ms | held |
-| choosing a channel not seen before to its messages, 95th percentile | 100 ms | 19.7 ms | held |
-| choosing one seen before to its messages, 95th percentile | 25 ms | 4.0 ms | held |
-| the UI thread's own work in a frame as the channel scrolls in the storm, 99th percentile | 4 ms | 1.87 ms | held |
-| refreshes missed there because of that work, over 60 s | 0 | 0 in 20 s | not measured for 60 s yet |
-| an event leaving the server to the frame that shows it, in the storm, 95th percentile | 25 ms | 16.0 ms | held |
+| start of the process to the first messages on screen | 400 ms | 203 ms | held |
+| choosing a channel not seen before to its messages, 95th percentile | 100 ms | 29.3 ms | held |
+| choosing one seen before to its messages, 95th percentile | 25 ms | 5.8 ms | held |
+| the UI thread's own work in a frame as the channel scrolls in the storm, 99th percentile | 4 ms | 1.80 ms | held |
+| refreshes missed there because of that work, over 60 s | 0 | 0 | held |
+| an event leaving the server to the frame that shows it, in the storm, 95th percentile | 25 ms | 16.1 ms | held |
 | a key pressed to the frame that shows its letter, in the storm, 95th percentile | 17 ms | 15.8 ms | held |
 | allocated on the UI thread as the channel scrolls with no events | 0 B | 0 B | held |
-| allocated on the UI thread for each event of the storm | 512 B | 101 B | held |
-| pictures of the call never shown, of those sent | 1 % | 0.00 % | held |
-| the processor in the call | 25 % of a core | 14.6 % | held |
-| memory after 50 channels with their media | 290 MB | 255 MB | held |
+| allocated on the UI thread for each event of the storm | 512 B | 146 B | held |
+| pictures of the call never shown, of those sent | 1 % | 0.29 % | held |
+| the processor in the call | 25 % of a core | 16.9 % | held |
+| memory after 50 channels with their media | 290 MB | 449 to 475 MB | **missed** |
 | memory over an hour's worth of the storm | flat | flat | held |
-| CPU at rest for 60 s with no events | 0 % | | not measured yet |
+| CPU at rest for 60 s with no events | 0 % | 0.0 % | held |
 <!-- /table -->
 
-- **In a window**, but for scrolling with no events and the hours of the storm, which are offscreen. The build was the evening's, before its last changes; the two lines without a verdict wait for a display that is unlocked.
-- **Launch** is the median of three (237 to 358 ms), after one of 534 that isn't counted: macOS checks a new executable the first time it runs.
+- **In a window**, on an unlocked display with the machine about 90 % idle, but for the hours of the storm, which are offscreen. `--measure` gives them.
+- **Launch** is the median of five (195 to 218 ms), after one of 648 that isn't counted: macOS checks a new executable the first time it runs, so that is what the first start of a new version takes.
+- **Scrolling with no events** goes over 14,100 points whose pictures are all kept. Over 113,100 points it allocated 398 KB, as pictures and pages of messages were let go of and asked for again.
+- **At rest** nothing in view moves: 0.01 % and not one frame. With moving emoji in view it is 2.7 %, for 20 frames a second. A message under the pointer shows a few emoji to react with, which can be enough.
 - **290 MB** is what Discord's CTO showed for an early build of its own client on GPUI, with two accounts signed in. What that build was doing wasn't said, so it is a mark to aim at and not a comparison.
 - **Missed because of that work** means a frame that came late and in which the UI thread itself worked for longer than a refresh. The others are counted and given too, without a limit: see below.
+
+## Still missed
+
+- **Memory.** Right after the 50 channels four runs gave 449, 459, 465 and 475 MB. Ten seconds after the last frame two of them had 278 and 294, on either side of the limit. The difference is the graphics driver's: about 230 MB while the app draws, 74 once it has stopped. The measurement looks three seconds after the last scroll, about when the driver gives it back, which is probably why two earlier runs read 255 and 260. A program without the framework is charged 212 MB while it draws, as below, so an app that keeps drawing has little of the 290 left for itself.
+- **Refreshes missed for other reasons** have no limit, and come and go: 38 of 7,174 in the storm's minute, the longest gap 18.6 ms, and none in the minute measured half an hour before. In the call's minute they were 147 and 92. The UI thread was at work for less than a refresh in each. [Why](#why-fathom-missed-refreshes), as far as it is known, is below.
 
 ## Memory
 
 `phys_footprint`, which Activity Monitor and `footprint` show, is what the limit is held to: it counts what the graphics driver holds for the app as well.
 
 - **At first it was 1,080 MB.** The framework kept up to 256 MB of pictures on the GPU, and each of them in the app's memory too, whether or not anything still showed them. It now keeps 64 MB beside what is on screen, and holds on to no picture the app has let go of. The app kept the members of every community it had been to (43 MB), and nine cameras' pictures with nobody in a call (17 MB).
-- **The driver takes about 170 MB while an app keeps drawing.** A program of a few lines in Swift, without the framework, that copies 20 MB to textures and draws once a frame is charged 212 MB, of which 40 are on the device. It gets the rest back about three seconds after its last frame. Moving emoji keep Flotilla drawing; Fathom at rest is charged 14 MB for graphics.
+- **The driver takes about 170 MB while an app keeps drawing.** A program of a few lines in Swift, without the framework, that copies 20 MB to textures and draws once a frame is charged 212 MB, of which 40 are on the device. It gets the rest back about three seconds after its last frame. Moving emoji keep Flotilla drawing, and then it has all of that; Fathom at rest is charged 14 MB for graphics.
 - **Closing the gaps between large objects.** Pictures come and go all the time, and leave gaps in the heap that the next one may not fit. Flotilla asks the collector to close them (`System.GC.ConserveMemory` at 7). Offscreen, that takes 284 MB after 50 channels down to 220. In the storm it makes for 188 collections in 40 s where there were 43, and the UI thread's work a frame stays as it was: 1.83 ms at the 99th percentile against 1.80, with no refresh missed either way.
 
 ## Hours of the storm
@@ -77,7 +84,7 @@ The 400 MB are more than the limit for memory, which is for 50 channels in a win
 
 ## Missed at first
 
-- **Memory**, as above.
+- **Memory**, by far more than now: see above.
 - **The storm for an hour.** The first soak grew by 176 MB in ten minutes' worth. An effect made by a click belongs to nothing that is taken down, and the one that gives a call its portraits held on to the call's nine cameras for as long as the app ran. The call ends it now.
 - **Scrolling with no events** allocated: the names of emoji and reactions for a screen reader were put together for each row that came into view.
 
@@ -93,6 +100,9 @@ Each has a test.
 | A still picture could vanish from the screen while another moved beside it, with more pictures than the framework keeps on the GPU | `AnimatedImageTests.An_image_in_view_keeps_its_page_over_budget_while_another_plays_or_another_window_draws` |
 | Pictures the app had let go of stayed in memory | `AnimatedImageTests.An_image_nothing_else_has_is_let_go_of_within_the_budget_once_no_window_shows_it` |
 | Going from one list to another of a million items read all of it three times over, 44 ms | `EndOfListTests.Going_to_another_very_long_list_does_not_read_all_of_it` |
+| An animated picture of a few kilobytes could ask for any amount of memory, as every frame is kept whole | `AnimatedPngTests.A_small_file_that_asks_for_a_great_deal_is_turned_down_before_any_of_it_is_taken`, `Frames_a_GIF_hides_from_a_first_look_count_too` |
+| Back at a list's end, what watched how far it had scrolled had its length a hundredth of a pixel out; only Windows showed it, where lines of text aren't whole pixels tall | `EndOfListTests.Back_at_its_end_what_watches_it_knows_how_long_it_is` |
+| The contrast check measured wrong over a video, as a frame could come between the pictures it compares | `PictureTests.Contrast_over_a_video_is_that_of_one_of_its_frames` |
 
 `FrameStats.SurfaceWaitMs` is new too: how long a frame waited for the system's next surface, which tells an app's late frame from the system's. No test sees it, as only a window on a display waits.
 
@@ -103,6 +113,7 @@ Each has a test.
 | The first message of each fifty showed empty until the server had been asked for it again | `FlotillaTests.What_is_written_is_said_with_return_and_a_reaction_goes_on_and_off` |
 | A message with more than twelve changes of style lost what came after the twelfth, if that was an emoji | `FlotillaTests.A_message_of_more_stretches_than_a_row_has_shows_all_of_its_words` |
 | In a small window the strip's last figures and its buttons were out of sight | `FlotillaTests.The_engines_figures_and_rates_all_show_at_any_width` |
+| Any program on the machine, a web page included, could speak to the server in the app's place | `FlotillaTests.Its_server_answers_only_the_app_that_started_it` |
 | Text was cut off for a person who asks for it large, and some was too faint | `FlotillaTests.Everything_fits_for_a_person_who_asks_for_large_text`, `Everything_stands_out_in_both_themes` |
 
 ## Why Fathom missed refreshes
