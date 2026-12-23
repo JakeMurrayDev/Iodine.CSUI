@@ -20,7 +20,7 @@ sealed class CommitLog
     /// <summary>The rows between two lane snapshots, from which a page of the graph is worked out again.</summary>
     public const int PageRows = 256;
 
-    const int MostSubject = 1000;
+    public const int MostSubject = 1000;
     const int HashesABlock = 2048;
 
     struct Row
@@ -239,6 +239,9 @@ sealed class CommitLog
             return found == 0 ? -1 : _rowOf[found - 1];
         }
     }
+
+    /// <summary>How many letters a hash has, once a commit has been read.</summary>
+    public int HashLength => _hashSize * 2;
 
     /// <summary>Writes a commit's hash, or as much of it as there is room for.</summary>
     public void WriteHash(int row, Span<char> into)

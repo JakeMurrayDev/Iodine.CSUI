@@ -310,13 +310,28 @@ sealed class Repository
     /// <summary>A path as git takes it: from the top of the working copy, with nothing in it read as a pattern.</summary>
     static string Exactly(string path) => ":(top,literal)" + path;
 
-    public void Stage(IEnumerable<FileChange> files, CancellationToken cancel = default) => _git.Bytes(["add", "--all", "--", .. Paths(files)], cancel, writes: true);
+    public void Stage(IEnumerable<FileChange> files, CancellationToken cancel = default) =>
+        _git.Bytes(["add", "--all", .. s_pathsFromInput], cancel, to => WritePaths(to, files), writes: true);
 
     public void Unstage(IEnumerable<FileChange> files, bool hasCommits, CancellationToken cancel = default) =>
-        _git.Bytes(hasCommits ? ["reset", "--quiet", "HEAD", "--", .. Paths(files)] : ["rm", "--quiet", "--cached", "-r", "--", .. Paths(files)], cancel, writes: true);
+        _git.Bytes([.. hasCommits ? (ReadOnlySpan<string>)["reset", "--quiet"] : ["rm", "--quiet", "--cached", "-r"], .. s_pathsFromInput], cancel, to => WritePaths(to, files), writes: true);
 
-    static IEnumerable<string> Paths(IEnumerable<FileChange> files) =>
-        files.SelectMany(static f => f.OldPath is { } old ? new[] { Exactly(old), Exactly(f.Path) } : [Exactly(f.Path)]);
+    /// <summary>Paths are written to git, not given as arguments, since there can be more than a command line holds.</summary>
+    static readonly string[] s_pathsFromInput = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+
+    static void WritePaths(Stream to, IEnumerable<FileChange> files)
+    {
+        using var writer = new StreamWriter(to, new UTF8Encoding(false), leaveOpen: true);
+        foreach (var file in files)
+        {
+            if (file.OldPath is { } old)
+            {
+                writer.Write(Exactly(old) + '\0');
+            }
+
+            writer.Write(Exactly(file.Path) + '\0');
+        }
+    }
 
     /// <summary>Puts part of a diff in the index, or with <paramref name="reverse"/> takes it out.</summary>
     public void ApplyToIndex(byte[] patch, bool reverse, CancellationToken cancel = default) =>

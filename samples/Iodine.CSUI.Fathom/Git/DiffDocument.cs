@@ -56,6 +56,9 @@ sealed class DiffDocument(string path)
 
     public int Removed { get; private set; }
 
+    /// <summary>The most columns a line can take as it is shown: a little over for text that isn't ASCII.</summary>
+    public int Widest { get; private set; }
+
     /// <summary>The lines that start a hunk.</summary>
     public IReadOnlyList<int> Hunks => _hunks;
 
@@ -81,6 +84,25 @@ sealed class DiffDocument(string path)
                 _lineStart = _end;
             }
         }
+    }
+
+    /// <summary>Whether two diffs that have been read in full say the same.</summary>
+    public bool SameAs(DiffDocument other)
+    {
+        if (_end != other._end || _lines.Count != other._lines.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _blocks.Count; i++)
+        {
+            if (!_blocks[i].AsSpan().SequenceEqual(other._blocks[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Ends the diff. A last line without a line break counts too.</summary>
@@ -133,6 +155,7 @@ sealed class DiffDocument(string path)
 
         var line = _line.AsSpan(0, shown);
         Copy(at, line);
+        Widest = Math.Max(Widest, line.Length + (line.Count((byte)'\t') * 3));
         if (_oldLeft > 0 || _newLeft > 0)
         {
             switch (line.Length > 0 ? line[0] : (byte)' ')
@@ -247,18 +270,16 @@ sealed class DiffDocument(string path)
     /// <param name="count">How many lines the diff has.</param>
     public (int First, int End) HunkOf(int line, int count)
     {
-        int first = 0, end = count;
-        foreach (int hunk in _hunks)
+        // from the lines, as a background thread may be adding to the list of hunks
+        int first = line, end = line + 1;
+        while (first > 0 && _lines[first].Kind != DiffLineKind.Hunk)
         {
-            if (hunk <= line)
-            {
-                first = hunk;
-            }
-            else
-            {
-                end = hunk;
-                break;
-            }
+            first--;
+        }
+
+        while (end < count && _lines[end].Kind != DiffLineKind.Hunk)
+        {
+            end++;
         }
 
         return (first, end);
