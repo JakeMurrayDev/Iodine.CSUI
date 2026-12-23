@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 using Iodine.Headless.CSUI;
 
@@ -30,6 +31,12 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
 
     public bool Start()
     {
+        if (DisplayAsleep)
+        {
+            Console.Error.WriteLine("the display is asleep, and would take frames when it likes: wake it and keep it awake, with caffeinate -d for one");
+            return false;
+        }
+
         if (app.Open(opening) is { } problem)
         {
             Console.Error.WriteLine(problem);
@@ -121,8 +128,22 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
         }
 
         SayMemory();
+        if (DisplayAsleep)
+        {
+            Say($"the display went to sleep meanwhile: none of this counts");
+            yield break;
+        }
+
         Result = 0;
     }
+
+    static bool DisplayAsleep => OperatingSystem.IsMacOS() && CGDisplayIsAsleep(CGMainDisplayID()) != 0;
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    static extern uint CGMainDisplayID();
+
+    [DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    static extern int CGDisplayIsAsleep(uint display);
 
     /// <summary>Goes on at the next pass of the loop, whether or not anything changes what shows until then.</summary>
     bool Soon()
