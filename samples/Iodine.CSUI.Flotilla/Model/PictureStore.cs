@@ -27,6 +27,9 @@ sealed class PictureStore(Fleet fleet)
 
     public int Count => _pictures.Count;
 
+    /// <summary>How many were asked for and aren't here yet.</summary>
+    public int Awaited => _pictures.Values.Count(static p => p.Bytes == 0);
+
     /// <summary>A picture now, or <see langword="null"/> until it is here.</summary>
     public ImageData? Of(Media media)
     {

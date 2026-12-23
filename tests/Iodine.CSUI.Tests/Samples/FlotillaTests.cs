@@ -374,18 +374,34 @@ public sealed class FlotillaTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
+        const int UpAndDown = 200;
+
         [Fact]
         public void Scrolling_messages_already_here_allocates_nothing() => Run(static s =>
         {
             Node view = s.Shell.Talk.List;
-            void Step(int i) => s.W.Wheel(view, i % 200 < 100 ? 40 : -40);
-            for (int i = 0; i < 400; i++)
+            void Step(int i) => s.W.Wheel(view, i % UpAndDown < UpAndDown / 2 ? 40 : -40);
+            for (int i = 0; i < UpAndDown; i++)
             {
                 Step(i);
                 s.Until(static () => true);
             }
 
-            s.W.CheckAllocations(Step, steps: 800);
+            s.Until(() => s.Fleet.Pictures.Awaited == 0);
+            int clean = 0;
+            for (int passes = 0; clean < 5; passes++)
+            {
+                passes.Should().BeLessThan(80, "each row grows once, when it first gets one of the longest messages");
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < UpAndDown; i++)
+                {
+                    Step(i);
+                }
+
+                clean = GC.GetAllocatedBytesForCurrentThread() == before ? clean + 1 : 0;
+            }
+
+            s.W.CheckAllocations(Step, steps: 4 * UpAndDown);
         });
     }
 }
