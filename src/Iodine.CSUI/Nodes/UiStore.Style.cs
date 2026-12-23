@@ -394,17 +394,37 @@ internal sealed partial class UiStore
         PartMayHaveChanged(id);
     }
 
-    /// <summary>Flag the root above <paramref name="id"/> for repaint.</summary>
+    /// <summary>
+    /// Flag the root above <paramref name="id"/> for repaint. A hidden node, or one in something hidden, asks for none:
+    /// nothing of it is drawn, and showing it again lays it out, which repaints.
+    /// </summary>
     internal void InvalidatePaint(int id)
     {
-        int n = id;
-        for (int p = Tree.Parent(n); p != 0; p = Tree.Parent(p))
+        int n = ShownRoot(id);
+        if (n == 0)
         {
-            n = p;
+            return;
         }
 
         Ui[n].Flags |= UiFlags.PaintDirty;
         if (_profiles != 0) { RecordSource(n, id, FrameReason.NodePaint); }
+    }
+
+    /// <summary>The root above a node, or 0 if the node or anything around it is hidden.</summary>
+    int ShownRoot(int id)
+    {
+        int root = id;
+        for (int n = id; n != 0; n = Tree.Parent(n))
+        {
+            if (Tree.StyleOf(n).Hidden)
+            {
+                return 0;
+            }
+
+            root = n;
+        }
+
+        return root;
     }
 
     /// <summary>
@@ -415,16 +435,21 @@ internal sealed partial class UiStore
 
     void InvalidateBox(int id, FrameReason reason)
     {
-        if (_profiles != 0) { RecordSource(RootOf(id), id, reason); }
-        if ((Ui[id].Flags & UiFlags.BoxQueued) != 0)
+        if (_profiles == 0 && (Ui[id].Flags & UiFlags.BoxQueued) != 0)
         {
             return;
         }
 
-        int root = id;
-        for (int p = Tree.Parent(root); p != 0; p = Tree.Parent(p))
+        int root = ShownRoot(id);
+        if (root == 0)
         {
-            root = p;
+            return;
+        }
+
+        if (_profiles != 0) { RecordSource(root, id, reason); }
+        if ((Ui[id].Flags & UiFlags.BoxQueued) != 0)
+        {
+            return;
         }
 
         if (_windows.ContainsKey(root))

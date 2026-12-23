@@ -74,6 +74,8 @@
 
 <p>Frame callbacks are per thread, not per window: one keeps every window on its thread drawing.</p>
 
+<p>What is hidden draws no frame when it moves, fades or changes colour, but the callback that moves it still runs. Stop it while nobody can see the node: <code>IsShowing()</code> is a signal that is false while a node is hidden, scrolled away or out of its window, and <code>Pause()</code> and <code>Resume()</code> stop the callback and start it again.</p>
+
 <div class="note">
   <p>Animations read the time a frame starts, not when it will reach the display, so uneven frames can show up to a frame of jitter.</p>
 </div>

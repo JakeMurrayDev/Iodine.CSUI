@@ -93,6 +93,7 @@ Each has a test.
 | A hidden list given more items made rows until each had one | `VirtualListTests.A_hidden_list_given_more_items_makes_no_rows_until_it_shows` |
 | A window kept a record of every finished task | `AsyncTests.A_window_keeps_nothing_of_the_tasks_that_have_finished` |
 | An owner kept a record of every timer that had run or was cancelled | `AsyncTests.An_owner_keeps_nothing_of_the_timers_that_have_run_or_were_cancelled` |
+| A hidden spinner drew eight frames a second at rest, and a hidden progress bar every frame | `MacSkinTests.What_turns_or_sweeps_rests_while_it_doesnt_show`, `DrawingTests.What_is_hidden_changes_without_drawing_a_frame` |
 | Font files were read whole | `SystemFontTests.A_font_file_is_mapped_into_memory_not_read` |
 | `Mac.List` and `Mac.Table` made every row | `MacSkinTests.A_long_list_makes_rows_for_what_shows_and_selects_and_moves_as_a_short_one_does` |
 | An alert couldn't say what is so as it opens, and a toolbar button had no action of its own | `MacSkinTests.An_alerts_message_says_what_is_so_as_it_opens`, `A_toolbars_button_is_pressed_by_the_pointer_and_by_Space_and_its_arrows_move_between_buttons` |
@@ -101,7 +102,6 @@ Each has a test.
 |---|---|
 | Looking at a repository could run its filters, its submodules' settings and its hooks | `FathomGitTests.Looking_at_a_repository_runs_nothing_it_names`, `Looking_at_a_submodule_that_moved_runs_nothing_it_names`, `Looking_at_a_repository_runs_none_of_its_hooks` |
 | A file both staged and not said "Stage Hunk" on its staged diff | `FathomTests.A_hunk_is_staged_and_unstaged_by_its_button` |
-| A hidden spinner drew eight frames a second at rest | `FathomTests.A_window_at_rest_draws_nothing` |
 | The history made an object for each row it reused | `FathomTests.Scrolling_allocates_nothing` |
 | What changed on disk between reading a folder and watching it was missed | `FathomTests.The_first_frame_lists_the_newest_commits_and_what_came_since_follows` |
 

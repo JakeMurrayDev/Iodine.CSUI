@@ -233,6 +233,54 @@ public class MacSkinTests
         w.QueryAll(Role.ProgressBar)[0].Range!.Value.Value.Should().Be(100);
     });
 
+    /// <summary>
+    /// A spinner or a sweeping bar that is hidden, in something hidden or scrolled away draws nothing and wakes nothing,
+    /// and goes on once it shows. The timer that trims memory after a quiet while is off, so that none is left.
+    /// </summary>
+    [Theory]
+    [InlineData("spinner", "hidden"), InlineData("spinner", "around it hidden"), InlineData("spinner", "scrolled away")]
+    [InlineData("sweep", "hidden"), InlineData("sweep", "around it hidden"), InlineData("sweep", "scrolled away")]
+    public void What_turns_or_sweeps_rests_while_it_doesnt_show(string control, string how) => TestWindow.Run(() =>
+    {
+        IdleTrim.Delay = Timeout.InfiniteTimeSpan;
+        var away = Signal(false);
+        Node view = default;
+        using var w = Window(() =>
+        {
+            var node = control == "spinner" ? Mac.Spinner() : Mac.ProgressBar(static () => null);
+            if (how == "hidden")
+            {
+                node.Hidden(away);
+            }
+
+            return view = Div().H(100).FlexCol().OverflowYScroll().Children(
+                Div().FlexNone().Hidden(() => how == "around it hidden" && away.Value).Child(node),
+                Div().FlexNone().H(1000));
+        });
+        foreach (bool rests in new[] { false, true, false, true })
+        {
+            away.Value = rests;
+            if (how == "scrolled away")
+            {
+                w.Window.SetScroll(view.Id, new Point(0, rests ? 500 : 0), byUser: false);
+            }
+
+            w.Advance(TimeSpan.FromSeconds(4));
+            long drawn = UI.FramesDrawn;
+            w.Advance(TimeSpan.FromSeconds(2));
+            if (rests)
+            {
+                (UI.FramesDrawn - drawn).Should().Be(0);
+                Animator.Current.HasActive.Should().BeFalse();
+                Dispatcher.Current.NextDue.Should().Be(long.MaxValue, "a thread with nothing to show sleeps");
+            }
+            else
+            {
+                (UI.FramesDrawn - drawn).Should().BeGreaterThan(10);
+            }
+        }
+    });
+
     [Fact]
     public void A_segmented_control_is_a_radio_group_that_chooses_by_click_and_arrows() => TestWindow.Run(() =>
     {

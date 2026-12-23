@@ -38,6 +38,87 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
     static WindowHostTests.RecordingHost NewHost() => new(TextSystem.CreateDefault());
 
+    /// <summary>
+    /// A binding on whether a node shows runs when that changes and not when it only moves: hidden, in something hidden,
+    /// scrolled away, moved out of the window or taken out of it.
+    /// </summary>
+    [Fact]
+    public void A_binding_is_told_when_a_node_shows_and_when_it_doesnt() => Run(d =>
+    {
+        var (hidden, around, x, there) = (Signal(false), Signal(false), Signal(0f), Signal(true));
+        var told = new List<bool>();
+        Node view = default, box = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().FlexCol().Child(
+            view = Div().H(100).OverflowYScroll().Children(
+                Div().FlexNone().Hidden(around).Show(() => there.Value, () =>
+                {
+                    box = Div().Size(20).Hidden(hidden).Transform(() => Transform.Translate(x.Value, 0));
+                    var mine = box;
+                    Effect(() => told.Add(mine.IsShowing()));
+                    return box;
+                }),
+                Div().FlexNone().H(1000))));
+        w.Draw();
+        told.Should().Equal([false, true], "nothing shows before the first layout");
+
+        void Then(bool? now, Action change)
+        {
+            told.Clear();
+            change();
+            w.Draw();
+            told.Should().Equal(now is { } n ? [n] : []);
+            box.IsShowing().Should().Be(now ?? true);
+        }
+
+        Then(false, () => hidden.Value = true);
+        Then(true, () => hidden.Value = false);
+        Then(false, () => around.Value = true);
+        Then(true, () => around.Value = false);
+        Then(null, () => x.Value = 50);
+        Then(false, () => x.Value = 5000);
+        Then(true, () => x.Value = 10);
+        Then(null, () => w.SetScroll(view.Id, new Point(0, 10), byUser: false));
+        Then(false, () => w.SetScroll(view.Id, new Point(0, 500), byUser: false));
+        Then(true, () => w.SetScroll(view.Id, default, byUser: false));
+        told.Clear();
+        there.Value = false;
+        w.Draw();
+        told.Should().BeEmpty("its binding went with it");
+        w.CheckInvariants();
+    });
+
+    /// <summary>Moving, fading or recolouring what is hidden draws no frame, and it shows as it was last set.</summary>
+    [Theory]
+    [InlineData(false), InlineData(true)]
+    public void What_is_hidden_changes_without_drawing_a_frame(bool around) => Run(d =>
+    {
+        var hidden = Signal(true);
+        var step = Signal(0);
+        Node box = default;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            Div().Hidden(() => around && hidden.Value).Child(
+                box = Div().Size(20).Hidden(() => !around && hidden.Value).Bg(() => step.Value == 0 ? Red : Green)
+                    .Opacity(() => 1 - step.Value * 0.1f).Transform(() => Transform.Translate(step.Value * 10, 0)))));
+        w.Draw();
+        long drawn = UI.FramesDrawn;
+        for (int i = 1; i <= 5; i++)
+        {
+            step.Value = i;
+            w.Draw();
+        }
+
+        (UI.FramesDrawn - drawn).Should().Be(0);
+        hidden.Value = false;
+        w.Draw();
+        (UI.FramesDrawn - drawn).Should().Be(1);
+        box.WindowBounds().Box.X.Should().Be(50);
+        box.Store.EffectsRef(box.Id).Opacity.Should().Be(0.5f);
+        w.Scene.SortedQuads[..w.Scene.QuadCount].Should().Contain(static q => q.Background.G > 0 && q.Background.R == 0);
+        step.Value = 6;
+        w.Draw();
+        (UI.FramesDrawn - drawn).Should().Be(2, "it shows now");
+    });
+
     static void Click(SignalWindow w, Point p)
     {
         w.Dispatch(new MouseDownEvent(p, MouseButton.Left));
