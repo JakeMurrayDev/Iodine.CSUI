@@ -1019,7 +1019,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             return info?.Label is { Length: > 0 } ? Role.Image : Role.Generic;
         }
 
-        if (store.Clicks[id] != null)
+        if (store.HasClick(id))
         {
             return Role.Button;
         }

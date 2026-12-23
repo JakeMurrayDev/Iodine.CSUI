@@ -153,6 +153,11 @@ public sealed partial class SignalWindow
 
     bool DrawFrame()
     {
+        if (_store.Graph.HasCrossThreadWrites)
+        {
+            _store.Graph.DrainCrossThreadWrites();
+        }
+
         IdleTrim.Touch();
         var animator = Animator.Current;
         bool asked = false;

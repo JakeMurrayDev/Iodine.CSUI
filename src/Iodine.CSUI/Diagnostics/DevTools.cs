@@ -403,7 +403,7 @@ public sealed class DevTools : IDisposable
             Add("scroll");
         }
 
-        if (_store.Clicks[id] != null)
+        if (_store.HasClick(id))
         {
             Add("click");
         }

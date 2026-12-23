@@ -21,7 +21,7 @@ internal struct Declaration
 /// </summary>
 internal sealed partial class UiStore
 {
-    Declaration[] _declarations = new Declaration[64];
+    readonly NativeBuffer<Declaration> _declarations = new(64);
     int _declarationTop = 1, _freeDeclaration, _liveDeclarations;
 
     /// <summary>Declare properties kept in a node's style, and get the style to write them in.</summary>
@@ -67,6 +67,21 @@ internal sealed partial class UiStore
         Keep(n, properties, Reactive.Bind(n, state, apply));
     }
 
+    /// <summary>Declare properties as a background binding to a selector key.</summary>
+    internal void DeclareSelectorBg<TKey>(Node n, Selector<TKey> selector, TKey key, Rgba selected, Rgba otherwise)
+        where TKey : notnull
+    {
+        Replace(n, Declared.Background);
+        Keep(n, Declared.Background, Reactive.BindSelectorBg(n, selector, key, selected, otherwise));
+    }
+
+    /// <summary>Declare properties as a background binding computed from <paramref name="state"/>.</summary>
+    internal void DeclareStateBg<TState>(Node n, TState state, Func<TState, Rgba> color) where TState : class
+    {
+        Replace(n, Declared.Background);
+        Keep(n, Declared.Background, Reactive.BindStateBg(n, state, color));
+    }
+
     /// <summary>A plain value is about to go in the style: a colour kept beside the style would hide it.</summary>
     void ReplaceStyle(Node n, Declared properties)
     {
@@ -106,7 +121,7 @@ internal sealed partial class UiStore
         }
 
         ref var r = ref Graph.Nodes[running];
-        return r.Kind == NodeKind.Effect && r.Slot == n.Id && r.Aux == n.Gen && r.Ops is { BindsNode: true };
+        return r.Kind == NodeKind.Effect && r.Slot == n.Id && r.Aux == n.Gen && ComputeOps.ById(r.OpsId) is { BindsNode: true };
     }
 
     /// <summary>The node's first declaration, or 0. It is kept where the slot of the node's own background would be, or with that slot.</summary>
@@ -165,7 +180,7 @@ internal sealed partial class UiStore
         {
             if (_declarationTop == _declarations.Length)
             {
-                Array.Resize(ref _declarations, _declarations.Length + _declarations.Length / 2);
+                _declarations.Resize(_declarations.Length + _declarations.Length / 2);
             }
 
             entry = _declarationTop++;
@@ -321,7 +336,7 @@ internal sealed partial class UiStore
 
         if (Math.Max(64, _declarationTop) < _declarations.Length)
         {
-            Array.Resize(ref _declarations, Math.Max(64, _declarationTop));
+            _declarations.Resize(Math.Max(64, _declarationTop));
         }
     }
 

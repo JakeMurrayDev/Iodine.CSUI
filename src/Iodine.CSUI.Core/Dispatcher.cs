@@ -44,6 +44,7 @@ public sealed class Dispatcher
         public Action? Action;
         public SendOrPostCallback? Callback;
         public object? State;
+        public bool RestoreSync;
     }
 
     struct TimerSlot
@@ -68,6 +69,18 @@ public sealed class Dispatcher
     /// <summary>Gets or sets code to run around each pass of due work, for instance to batch the reactive updates it makes.</summary>
     /// <value>The scope, or <see langword="null"/> for none.</value>
     internal IDispatchScope? Scope { get; set; }
+
+    /// <summary>Optional synchronization context installed by deterministic test schedulers.</summary>
+    internal SynchronizationContext? CustomSynchronizationContext { get; set; }
+
+    /// <summary>Gets the active synchronization context for async continuations on this dispatcher.</summary>
+    internal SynchronizationContext ActiveSynchronizationContext => CustomSynchronizationContext ?? SynchronizationContext;
+
+    /// <summary>Gets or sets the scheduler used for background work spawned from this dispatcher.</summary>
+    internal TaskScheduler BackgroundScheduler { get; set; } = TaskScheduler.Default;
+
+    /// <summary>Optional hook intercepting posted actions for deterministic test scheduling.</summary>
+    internal Action<Action>? PostHook { get; set; }
 
     /// <summary>Determines whether the caller is on this dispatcher's thread.</summary>
     /// <returns><see langword="true"/> if the caller is on the dispatcher's thread; otherwise, <see langword="false"/>.</returns>
@@ -122,10 +135,32 @@ public sealed class Dispatcher
             return;
         }
 
+        if (PostHook is { } hook)
+        {
+            hook(action);
+            return;
+        }
+
         _posted.Enqueue(new WorkItem { Action = action });
         WakeHook?.Invoke();
     }
 
+    internal void PostContinuation(SendOrPostCallback callback, object? state)
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        if (PostHook is { } hook)
+        {
+            hook(() => callback(state));
+            return;
+        }
+
+        _posted.Enqueue(new WorkItem { Callback = callback, State = state, RestoreSync = true });
+        WakeHook?.Invoke();
+    }
     /// <summary>Runs a callback with a state on this dispatcher's thread at its next pass.</summary>
     /// <remarks>It is safe to call from any thread.</remarks>
     /// <param name="callback">The callback to run.</param>
@@ -134,6 +169,12 @@ public sealed class Dispatcher
     {
         if (_shutDown)
         {
+            return;
+        }
+
+        if (PostHook is { } hook)
+        {
+            hook(() => callback(state));
             return;
         }
 
@@ -342,6 +383,15 @@ public sealed class Dispatcher
         }
 
         int ran = 0;
+        SynchronizationContext? prevCustom = null;
+        bool restoreCustom = false;
+        if (CustomSynchronizationContext is { } custom && !ReferenceEquals(SynchronizationContext.Current, custom))
+        {
+            prevCustom = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(custom);
+            restoreCustom = true;
+        }
+
         var scope = Scope;
         scope?.Enter();
         try
@@ -349,6 +399,29 @@ public sealed class Dispatcher
             for (int n = _posted.Count; n > 0 && _posted.TryDequeue(out var w); n--)
             {
                 ran++;
+                if (w.RestoreSync && !restoreCustom)
+                {
+                    var prev = SynchronizationContext.Current;
+                    var active = ActiveSynchronizationContext;
+                    bool swapped = !ReferenceEquals(prev, active);
+                    if (swapped)
+                    {
+                        SynchronizationContext.SetSynchronizationContext(active);
+                    }
+
+                    try { w.Callback!(w.State); }
+                    catch (Exception error) when (Diagnostics.Handled(error)) { }
+                    finally
+                    {
+                        if (swapped)
+                        {
+                            SynchronizationContext.SetSynchronizationContext(prev);
+                        }
+                    }
+
+                    continue;
+                }
+
                 try
                 {
                     if (w.Action != null)
@@ -388,7 +461,15 @@ public sealed class Dispatcher
                 catch (Exception error) when (Diagnostics.Handled(error)) { }
             }
         }
-        finally { scope?.Exit(); }
+        finally
+        {
+            scope?.Exit();
+            if (restoreCustom)
+            {
+                SynchronizationContext.SetSynchronizationContext(prevCustom);
+            }
+        }
+
         return ran;
     }
 
@@ -439,7 +520,7 @@ public sealed class Dispatcher
 
     sealed class DispatcherSynchronizationContext(Dispatcher dispatcher) : SynchronizationContext
     {
-        public override void Post(SendOrPostCallback d, object? state) => dispatcher.Post(d, state);
+        public override void Post(SendOrPostCallback d, object? state) => dispatcher.PostContinuation(d, state);
 
         public override void Send(SendOrPostCallback d, object? state)
         {

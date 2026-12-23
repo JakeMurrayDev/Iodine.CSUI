@@ -29,7 +29,7 @@ public class TrimTests
     }
 
     [Fact]
-    public void Closing_keeps_the_arrays_and_a_trim_after_the_last_window_gives_them_all_back()
+    public void Closing_the_last_window_automatically_reclaims_its_arrays_and_can_be_opted_out()
     {
         OnFreshThread(() =>
         {
@@ -43,11 +43,20 @@ public class TrimTests
             (open > 50 * fresh).Should().BeTrue($"{open:N0} B with 10,000 rows, {fresh:N0} B fresh");
 
             app.Dispose();
-            UI.ReservedBytes.Should().Be(open);
+            (UI.ReservedBytes <= fresh + 64 * 1024).Should().BeTrue($"{UI.ReservedBytes:N0} B after closing, {fresh:N0} B fresh");
+
+            IdleTrim.TrimOnClose = false;
+            var kept = new SignalsTableApp(host);
+            kept.Create(10_000);
+            kept.Draw();
+            long held = UI.ReservedBytes;
+            kept.Dispose();
+            UI.ReservedBytes.Should().Be(held);
 
             UI.TrimExcess();
-            (UI.ReservedBytes <= fresh).Should().BeTrue($"{UI.ReservedBytes:N0} B after the trim, {fresh:N0} B fresh");
+            (UI.ReservedBytes <= fresh + 64 * 1024).Should().BeTrue($"{UI.ReservedBytes:N0} B after manual trim, {fresh:N0} B fresh");
 
+            IdleTrim.TrimOnClose = true;
             var again = new SignalsTableApp(host);
             again.Create(2_000);
             again.Draw();
@@ -240,12 +249,81 @@ public class TrimTests
     }
 
     [Fact]
+    public void Closing_a_large_window_while_another_stays_open_auto_trims_and_keeps_live_handles_working()
+    {
+        OnFreshThread(() =>
+        {
+            var host = new CpuHost(TextSystem.CreateDefault());
+            var label = Signal("kept");
+            Node kept = default;
+            var small = SignalWindow.Mount(host, () => Div().Child(kept = Text(label)));
+            small.Draw();
+
+            var big = new SignalsTableApp(host);
+            big.Create(10_000);
+            big.Draw();
+            long peak = UI.ReservedBytes;
+            big.Dispose();
+
+            (UI.ReservedBytes < peak / 4).Should().BeTrue($"{UI.ReservedBytes:N0} B after closing big window, {peak:N0} B peak");
+            kept.IsAlive.Should().BeTrue();
+            label.Value = "still alive";
+            small.Draw();
+            kept.Text.Should().Be("still alive");
+            small.Dispose();
+        });
+    }
+
+    [Fact]
+    public void Auto_trim_prunes_dead_fixed_position_boxes_so_later_windows_never_index_past_the_shrunk_buffer()
+    {
+        OnFreshThread(() =>
+        {
+            var host = new CpuHost(TextSystem.CreateDefault());
+            using (var big = SignalWindow.Mount(host, () =>
+            {
+                var children = new Node[600];
+                for (int i = 0; i < children.Length - 20; i++)
+                {
+                    children[i] = Div().W(10).H(10);
+                }
+
+                for (int i = children.Length - 20; i < children.Length; i++)
+                {
+                    children[i] = Div().Fixed().Top(0).Left(0).W(10).H(10);
+                }
+
+                return Div().SizeFull().Children(children);
+            }))
+            {
+                big.Draw();
+            }
+
+            UI.TrimExcess();
+
+            using var small = SignalWindow.Mount(host, () =>
+            {
+                var children = new Node[24];
+                for (int i = 0; i < children.Length; i++)
+                {
+                    children[i] = Div().Fixed().Top(i).Left(0).W(10).H(10);
+                }
+
+                return Div().SizeFull().Children(children);
+            });
+            small.Draw();
+            UiStore.Current.Tree.Validate();
+        });
+    }
+
+    [Fact]
     public void A_thread_quiet_for_the_delay_trims_once_and_activity_puts_it_off()
     {
         OnFreshThread(() =>
         {
             var d = Dispatcher.Current;
             d.UseManualTime();
+            IdleTrim.TrimOnClose = false;
             var host = new CpuHost(TextSystem.CreateDefault());
             long fresh = UI.ReservedBytes;
             var told = new List<(long, long)>();

@@ -1115,6 +1115,7 @@ public abstract partial class MenuBase<TKey> : Menu
     readonly Dictionary<TKey, Menu> _opens = new();
     SelectableList<TKey>? _list;
     Func<KeyDownEvent, bool>? _popupKey;
+    Func<KeyUpEvent, bool>? _spaceUp;
     IListLayout? _layout;
     Node _surface, _listNode, _pointerItem;
     Point _lastMove;
@@ -1352,7 +1353,7 @@ public abstract partial class MenuBase<TKey> : Menu
         _listNode = node;
         _menuNode.Value = node;
         Nav.Root(node).TabStop(false);
-        node.OnKeyUp(SpaceUp);
+        node.OnKeyUp(_spaceUp ??= SpaceUp);
         if (Orientation == Iodine.CSUI.Orientation.Horizontal)
         {
             node.AccessOrientation(Iodine.CSUI.Orientation.Horizontal);

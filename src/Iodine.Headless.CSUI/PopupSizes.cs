@@ -23,6 +23,9 @@ internal sealed class PopupSizes
     Size _current, _measured, _held, _remembered, _window;
     long _sizedAt;
     Node _popup, _positioner;
+    int _popupCount;
+    bool _autoWidth, _autoHeight;
+    Action? _clearPopup;
 
     public PopupSizes(Popup store)
     {
@@ -41,13 +44,16 @@ internal sealed class PopupSizes
         _start.Ensure();
         _positioner = node;
         node.FlexCol();
-        node.Bind(() => _store.Placement.PhysicalSide, static (n, side) =>
-        {
-            ref var s = ref n.StyleRef;
-            s.JustifyContent = side == Side.Top ? Justify.End : Justify.Start;
-            s.AlignItems = side == Side.Left ? Align.End : Align.Start;
-        });
-        node.Bind(() => _positionerSize.Value, static (n, size) => Size(n, size, true, true));
+        Reactive.Bind(node, this, static (n, p) => p.ApplySide(n));
+        node.Bind(_positionerSize, static (n, size) => Size(n, size, true, true));
+    }
+
+    void ApplySide(Node n)
+    {
+        var side = _store.Placement.PhysicalSide;
+        ref var s = ref n.StyleRef;
+        s.JustifyContent = side == Side.Top ? Justify.End : Justify.Start;
+        s.AlignItems = side == Side.Left ? Align.End : Align.Start;
     }
 
     /// <summary>Makes the popup's surface the box whose size moves, unless it has a width or height of its own.</summary>
@@ -55,11 +61,13 @@ internal sealed class PopupSizes
     {
         _start.Ensure();
         _popup = node;
-        bool width = node.Style.Width.Kind == LengthKind.Auto, height = node.Style.Height.Kind == LengthKind.Auto;
+        _popupCount++;
+        _autoWidth = node.Style.Width.Kind == LengthKind.Auto;
+        _autoHeight = node.Style.Height.Kind == LengthKind.Auto;
         node.StyleRef.FlexShrink = 0;
-        node.Bind(() => _popupSize.Value, (n, size) => Size(n, size, width, height));
-        node.Bind(() => node.BoundsIn(node), (_, box) => Laid(box));
-        OnCleanup(() => { if (_popup == node) { _popup = default; } });
+        Reactive.Bind(node, this, static (n, p) => Size(n, p._popupSize.Value, p._autoWidth, p._autoHeight));
+        Reactive.Bind(node, this, static (n, p) => p.Laid(n.BoundsIn(n)));
+        OnCleanup(_clearPopup ??= () => { if (--_popupCount == 0) { _popup = default; } });
     }
 
     static void Size(Node n, Size size, bool width, bool height)

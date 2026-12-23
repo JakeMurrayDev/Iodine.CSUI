@@ -9,7 +9,7 @@ internal sealed partial class Graph
         {
             node = AllocNode(NodeKind.Source, parent: 0);
             gen = Nodes[node].Gen;
-            Nodes[node].Fn = signal;
+            SetFn(node, signal);
         }
         Track(node);
     }
@@ -81,7 +81,7 @@ internal sealed partial class Graph
     internal int CreateWatch(ComputeOps ops)
     {
         int id = AllocNode(NodeKind.Effect, parent: 0);
-        Nodes[id].Ops = ops;
+        Nodes[id].OpsId = ops.Id;
         return id;
     }
 
@@ -145,7 +145,7 @@ internal sealed partial class Graph
         {
             if (_linkCount == Links.Length)
             {
-                Array.Resize(ref Links, _linkCount + _linkCount / 2);
+                Links.Resize(_linkCount < 8192 ? _linkCount * 2 : _linkCount + _linkCount / 2);
             }
 
             l = _linkCount++;
@@ -187,7 +187,7 @@ internal sealed partial class Graph
 
         if (Nodes[dep].SubsHead == 0 && Nodes[dep].Kind == NodeKind.Source)
         {
-            (Nodes[dep].Target as IKeyedSource)?.Release(Nodes[dep].Slot);
+            (FnOf(dep) as IKeyedSource)?.Release(Nodes[dep].Slot);
             FreeNode(dep);
         }
     }
@@ -277,7 +277,7 @@ internal sealed partial class Graph
     {
         if (_queueCount == _queue.Length)
         {
-            Array.Resize(ref _queue, _queueCount * 2);
+            _queue.Resize(_queueCount * 2);
         }
 
         _queue[_queueCount++] = (id, gen);

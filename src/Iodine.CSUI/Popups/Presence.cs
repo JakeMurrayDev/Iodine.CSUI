@@ -48,7 +48,9 @@ public sealed class Presence
     readonly Signal<TransitionStatus> _status;
     readonly LateStart _start;
     FrameCallback _frame = null!;
+    Func<NodeStates>? _partStates;
     Node _node;
+    int _partCount;
     bool _clearing, _ending, _closing, _opening, _started;
     long _armedAt;
 
@@ -133,11 +135,25 @@ public sealed class Presence
     {
         Follows();
         _node = node;
-        node.State(NodeStates.Starting, () => _status.Value == TransitionStatus.Starting);
-        node.State(NodeStates.Ending, () => _status.Value == TransitionStatus.Ending);
-        OnCleanup(() => { if (_node == node) { _node = default; } });
+        _partCount++;
+        node.State(NodeStates.Starting | NodeStates.Ending, _partStates ??= PartStates);
+        Reactive.OnCleanup(this, static s =>
+        {
+            var p = (Presence)s;
+            if (--p._partCount == 0)
+            {
+                p._node = default;
+            }
+        });
         return node;
     }
+
+    NodeStates PartStates() => _status.Value switch
+    {
+        TransitionStatus.Starting => NodeStates.Starting,
+        TransitionStatus.Ending => NodeStates.Ending,
+        _ => NodeStates.None,
+    };
 
     void Follow()
     {

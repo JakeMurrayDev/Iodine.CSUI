@@ -270,6 +270,7 @@ internal sealed class StateStyleOps : ComputeOps
 internal sealed partial class UiStore
 {
     readonly Dictionary<int, StateStyles> _states = new();
+    readonly Stack<StateStyles> _spareStates = new();
 
     /// <summary>A computation for the next node whose variants run, given to it if they read something that can change. 0 between frames.</summary>
     int _spareWatch;
@@ -367,6 +368,9 @@ internal sealed partial class UiStore
         {
             Array.Resize(ref _variants, Math.Max(64, _variantTop));
         }
+
+        _spareStates.Clear();
+        _spareStates.TrimExcess();
     }
 
     StateStyles StatesOf(int id)
@@ -377,7 +381,9 @@ internal sealed partial class UiStore
             return _states[id];
         }
 
-        var ss = new StateStyles { Base = Tree.StyleOf(id), Owner = Graph.NearestOwner() };
+        var ss = _spareStates.TryPop(out var spare) ? spare : new StateStyles();
+        ss.Base = Tree.StyleOf(id);
+        ss.Owner = Graph.NearestOwner();
         int declarations = FirstDeclaration(id);
         bool moved = (ui.Flags & (UiFlags.OwnBackground | UiFlags.OwnTextColor)) != 0;
         if ((ui.Flags & UiFlags.OwnBackground) != 0)
@@ -876,6 +882,19 @@ internal sealed partial class UiStore
             }
 
             FreeVariants(ss);
+            if (_spareStates.Count < 256)
+            {
+                ss.Base = default;
+                ss.On = NodeStates.None;
+                ss.Queued = false;
+                ss.Probed = false;
+                ss.Effects = false;
+                ss.Owner = default;
+                ss.Watch = 0;
+                ss.WatchGen = 0;
+                ss.FirstVariant = 0;
+                _spareStates.Push(ss);
+            }
         }
 
         if ((f & UiFlags.Disabled) != 0)
@@ -1021,7 +1040,8 @@ public static partial class NodeExtensions
     public static Node State(this Node node, NodeStates states, Func<bool> on)
     {
         CheckComponent(states);
-        return node.Bind(on, (n, v) => n.Store.SetComponentStates(n, states, v ? states : NodeStates.None));
+        Reactive.BindStateBool(node, states, on);
+        return node;
     }
 
     /// <summary>
@@ -1040,7 +1060,8 @@ public static partial class NodeExtensions
     public static Node State(this Node node, NodeStates mask, Func<NodeStates> states)
     {
         CheckComponent(mask);
-        return node.Bind(states, (n, v) => n.Store.SetComponentStates(n, mask, v & mask));
+        Reactive.BindStateMask(node, mask, states);
+        return node;
     }
 
     static void CheckComponent(NodeStates states)

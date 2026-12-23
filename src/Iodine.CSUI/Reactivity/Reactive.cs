@@ -157,6 +157,34 @@ public static class Reactive
     internal static Effect BindText(Node target, Action<TextBuilder> write) =>
         target.Store.Graph.CreateEffect(NodeTextOps.Instance, write, null, null, target.Id, target.Gen);
 
+    internal static Effect BindTextSignal(Node target, Signal<string> text) =>
+        target.Store.Graph.CreateEffect(NodeBindTextSignalOps.Instance, text, null, null, target.Id, target.Gen);
+
+    internal static Effect BindSelectorBg<TKey>(Node target, Selector<TKey> selector, TKey key, Rgba selected, Rgba otherwise)
+        where TKey : notnull
+    {
+        var g = target.Store.Graph;
+        var binding = selector.ColorBinding(selected, otherwise);
+        if (typeof(TKey) == typeof(int))
+        {
+            return g.CreateEffect(NodeBindIntSelectorBgOps.Instance, binding, null, null, target.Id, target.Gen, Unsafe.As<TKey, int>(ref key));
+        }
+
+        var store = g.Store<TKey>();
+        int keySlot = store.Alloc();
+        store.Values[keySlot] = key;
+        return g.CreateEffect(NodeBindSelectorBgOps<TKey>.Instance, binding, null, null, target.Id, target.Gen, keySlot);
+    }
+
+    internal static Effect BindStateBg<TState>(Node target, TState state, Func<TState, Rgba> color) where TState : class =>
+        target.Store.Graph.CreateEffect(NodeStateBgOps<TState>.Instance, color, Unsafe.As<TState, object>(ref state), null, target.Id, target.Gen);
+
+    internal static Effect BindStateBool(Node target, NodeStates states, Func<bool> on) =>
+        target.Store.Graph.CreateEffect(NodeStateBoolOps.Instance, on, null, null, target.Id, target.Gen, (int)states);
+
+    internal static Effect BindStateMask(Node target, NodeStates mask, Func<NodeStates> states) =>
+        target.Store.Graph.CreateEffect(NodeStateMaskOps.Instance, states, null, null, target.Id, target.Gen, (int)mask);
+
     /// <summary>Runs <paramref name="fn"/>, untracked, under a new owner that belongs to nothing.</summary>
     /// <typeparam name="T">The type of the result.</typeparam>
     /// <param name="fn">The function to run, given the new owner. What it makes lives until that owner is

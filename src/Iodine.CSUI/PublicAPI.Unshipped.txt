@@ -2,6 +2,19 @@
 *REMOVED*Iodine.CSUI.ScrollState.Deconstruct(out Iodine.CSUI.Point Offset, out Iodine.CSUI.Size Content, out Iodine.CSUI.Size View, out bool ByUser) -> void
 *REMOVED*Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size Content, Iodine.CSUI.Size View, bool ByUser) -> void
 Iodine.CSUI.AccessNode.Controls.get -> Iodine.CSUI.AccessNode?
+Iodine.CSUI.AsyncContext
+Iodine.CSUI.AsyncContext.Background(System.Action! work) -> System.Threading.Tasks.Task!
+Iodine.CSUI.AsyncContext.Background(System.Action<System.Threading.CancellationToken>! work) -> System.Threading.Tasks.Task!
+Iodine.CSUI.AsyncContext.Background(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! work) -> System.Threading.Tasks.Task!
+Iodine.CSUI.AsyncContext.Background<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! work) -> System.Threading.Tasks.Task<T>!
+Iodine.CSUI.AsyncContext.Background<T>(System.Func<System.Threading.CancellationToken, T>! work) -> System.Threading.Tasks.Task<T>!
+Iodine.CSUI.AsyncContext.Background<T>(System.Func<T>! work) -> System.Threading.Tasks.Task<T>!
+Iodine.CSUI.AsyncContext.CancellationToken.get -> System.Threading.CancellationToken
+Iodine.CSUI.AsyncContext.Delay(System.TimeSpan delay) -> System.Threading.Tasks.Task!
+Iodine.CSUI.AsyncContext.Dispatcher.get -> Iodine.CSUI.Dispatcher!
+Iodine.CSUI.AsyncContext.Spawn(System.Func<Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task!>! work) -> Iodine.CSUI.TaskHandle!
+Iodine.CSUI.AsyncContext.Spawn<T>(System.Func<Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task<T>!>! work) -> Iodine.CSUI.TaskHandle<T>!
+Iodine.CSUI.AsyncContext.Yield() -> System.Threading.Tasks.Task!
 Iodine.CSUI.Canvas.FillArea(System.ReadOnlySpan<Iodine.CSUI.Point> points, float level, Iodine.CSUI.Rgba color) -> void
 Iodine.CSUI.Canvas.StrokeLine(System.ReadOnlySpan<Iodine.CSUI.Point> points, float width, Iodine.CSUI.Rgba color) -> void
 Iodine.CSUI.Components.Composite
@@ -109,6 +122,8 @@ Iodine.CSUI.IListLayout.Columns.get -> int
 Iodine.CSUI.LateStart
 Iodine.CSUI.LateStart.Ensure() -> void
 Iodine.CSUI.LateStart.LateStart(System.Action! start) -> void
+Iodine.CSUI.Node.OnClick<TState>(TState! state, System.Action<TState!, Iodine.CSUI.ClickEvent>! handler) -> Iodine.CSUI.Node
+Iodine.CSUI.Node.OnClick<TState>(TState! state, int arg, System.Action<TState!, int, Iodine.CSUI.ClickEvent>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnLongPress(System.Func<Iodine.CSUI.LongPressEvent, bool>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnPan(System.Func<Iodine.CSUI.PanEvent, bool>! handler, Iodine.CSUI.Orientation? along = null) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.ToLocal(Iodine.CSUI.Point window) -> Iodine.CSUI.Point
@@ -153,7 +168,21 @@ Iodine.CSUI.ScrollState.RightToLeft.get -> bool
 Iodine.CSUI.ScrollState.RightToLeft.init -> void
 Iodine.CSUI.ScrollState.ScrollState(Iodine.CSUI.Point Offset, Iodine.CSUI.Size Content, Iodine.CSUI.Size View, bool ByUser, bool RightToLeft = false) -> void
 Iodine.CSUI.SignalWindow.LayoutProblem.get -> string?
+Iodine.CSUI.SignalWindow.Spawn(System.Func<Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task!>! work) -> Iodine.CSUI.TaskHandle!
+Iodine.CSUI.SignalWindow.Spawn<T>(System.Func<Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task<T>!>! work) -> Iodine.CSUI.TaskHandle<T>!
 Iodine.CSUI.SignalWindow.StartFrameProfile(int capacity = 120) -> Iodine.CSUI.FrameProfile!
+Iodine.CSUI.TaskHandle
+Iodine.CSUI.TaskHandle.Cancel() -> void
+Iodine.CSUI.TaskHandle.Dispose() -> void
+Iodine.CSUI.TaskHandle.IsCanceled.get -> bool
+Iodine.CSUI.TaskHandle.IsCompleted.get -> bool
+Iodine.CSUI.TaskHandle.Task.get -> System.Threading.Tasks.Task!
+Iodine.CSUI.TaskHandle<T>
+Iodine.CSUI.TaskHandle<T>.Cancel() -> void
+Iodine.CSUI.TaskHandle<T>.Dispose() -> void
+Iodine.CSUI.TaskHandle<T>.IsCanceled.get -> bool
+Iodine.CSUI.TaskHandle<T>.IsCompleted.get -> bool
+Iodine.CSUI.TaskHandle<T>.Task.get -> System.Threading.Tasks.Task<T>!
 Iodine.CSUI.TextFieldColors.Text.get -> Iodine.CSUI.Rgba
 Iodine.CSUI.TextFieldColors.Text.init -> void
 Iodine.CSUI.TextFormatting.Change(System.Func<Iodine.CSUI.TextFormat, Iodine.CSUI.TextFormat>! change) -> void
@@ -236,8 +265,12 @@ static Iodine.CSUI.FormError.operator ==(Iodine.CSUI.FormError left, Iodine.CSUI
 static Iodine.CSUI.FormGroup.Current.get -> Iodine.CSUI.FormGroup?
 static Iodine.CSUI.FrameSource.operator !=(Iodine.CSUI.FrameSource left, Iodine.CSUI.FrameSource right) -> bool
 static Iodine.CSUI.FrameSource.operator ==(Iodine.CSUI.FrameSource left, Iodine.CSUI.FrameSource right) -> bool
+static Iodine.CSUI.IdleTrim.TrimOnClose.get -> bool
+static Iodine.CSUI.IdleTrim.TrimOnClose.set -> void
 static Iodine.CSUI.ModalLayers.OverModals(this Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.AccessValue(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.TextBuilder>! write) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.Bg<T, TKey>(this T node, Iodine.CSUI.Selector<TKey>! selector, TKey key, Iodine.CSUI.Rgba selected, Iodine.CSUI.Rgba otherwise) -> T
+static Iodine.CSUI.NodeExtensions.Bg<T, TState>(this T node, TState! state, System.Func<TState!, Iodine.CSUI.Rgba>! color) -> T
 static Iodine.CSUI.NodeExtensions.BorderBColor(this Iodine.CSUI.StyleScope! scope, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> Iodine.CSUI.StyleScope!
 static Iodine.CSUI.NodeExtensions.BorderBColor<T>(this T node, System.Func<Iodine.CSUI.Rgba>! color) -> T
 static Iodine.CSUI.NodeExtensions.BorderBColor<T>(this T node, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! token) -> T
@@ -307,6 +340,12 @@ static Iodine.CSUI.TextPart.operator !=(Iodine.CSUI.TextPart left, Iodine.CSUI.T
 static Iodine.CSUI.TextPart.operator ==(Iodine.CSUI.TextPart left, Iodine.CSUI.TextPart right) -> bool
 static Iodine.CSUI.Themes.MoreContrast.get -> System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Theme!>!
 static Iodine.CSUI.Themes.MoreContrast.set -> void
+static Iodine.CSUI.UI.Background(System.Action! work) -> System.Threading.Tasks.Task!
+static Iodine.CSUI.UI.Background(System.Action! work, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+static Iodine.CSUI.UI.Background<T>(System.Func<T>! work) -> System.Threading.Tasks.Task<T>!
+static Iodine.CSUI.UI.Background<T>(System.Func<T>! work, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<T>!
+static Iodine.CSUI.UI.Spawn(System.Func<Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task!>! work) -> Iodine.CSUI.TaskHandle!
+static Iodine.CSUI.UI.Spawn<T>(System.Func<Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task<T>!>! work) -> Iodine.CSUI.TaskHandle<T>!
 static Iodine.CSUI.UI.Text(params System.ReadOnlySpan<Iodine.CSUI.TextPart> parts) -> Iodine.CSUI.Node
 ~override Iodine.CSUI.FormError.Equals(object obj) -> bool
 ~override Iodine.CSUI.FormError.ToString() -> string

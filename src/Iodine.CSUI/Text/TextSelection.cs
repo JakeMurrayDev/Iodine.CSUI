@@ -209,7 +209,7 @@ internal sealed partial class UiStore
             case EditCommand.Copy when s.Start != s.End:
                 if (run)
                 {
-                    clipboard.SetText(new string(Arena.Chars, text.Offset + s.Start, s.End - s.Start));
+                    clipboard.SetText(new string(Arena.Chars.AsSpan(text.Offset + s.Start, s.End - s.Start)));
                 }
 
                 return true;

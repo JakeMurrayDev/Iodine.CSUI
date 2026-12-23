@@ -573,7 +573,11 @@ public sealed class Resource<T>
         try { task = Reactive.Untrack(() => load(cancel.Token)); }
         catch (Exception e) { task = Task.FromException<T>(e); }
         if (task.IsCompleted) { Land(version, task); return; }
-        task.ConfigureAwait(false).GetAwaiter().UnsafeOnCompleted(() => _dispatcher.Post(() => Land(version, task)));
+        _ = task.ContinueWith(
+            t => _dispatcher.Post(() => Land(version, t)),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     void Land(int version, Task<T> task)

@@ -63,7 +63,7 @@ public static partial class UI
     public static Node Text(Signal<string> text)
     {
         var node = UiStore.Current.NewText(text.Peek());
-        Reactive.Bind(node, text, static (n, s) => n.Text = s);
+        Reactive.BindTextSignal(node, text);
         return node;
     }
 

@@ -1,4 +1,15 @@
 #nullable enable
+Iodine.CSUI.Testing.DeterministicScheduler
+Iodine.CSUI.Testing.DeterministicScheduler.BackgroundScheduler.get -> System.Threading.Tasks.TaskScheduler!
+Iodine.CSUI.Testing.DeterministicScheduler.DeterministicScheduler(int seed) -> void
+Iodine.CSUI.Testing.DeterministicScheduler.Dispose() -> void
+Iodine.CSUI.Testing.DeterministicScheduler.ForegroundContext.get -> System.Threading.SynchronizationContext!
+Iodine.CSUI.Testing.DeterministicScheduler.PendingCount.get -> int
+Iodine.CSUI.Testing.DeterministicScheduler.RunUntilIdle(int maxSteps = 10000) -> int
+Iodine.CSUI.Testing.DeterministicScheduler.Seed.get -> int
+Iodine.CSUI.Testing.DeterministicScheduler.Step() -> bool
+Iodine.CSUI.Testing.DeterministicScheduler.Step(int maxSteps) -> int
+Iodine.CSUI.Testing.DeterministicScheduler.StepsExecuted.get -> int
 Iodine.CSUI.Testing.Picture
 Iodine.CSUI.Testing.Picture.ColorAt(Iodine.CSUI.Point at) -> Iodine.CSUI.Rgba
 Iodine.CSUI.Testing.Picture.DifferenceFrom(Iodine.CSUI.Testing.Picture! other, int tolerance = 0) -> Iodine.CSUI.Testing.PictureDifference
@@ -30,13 +41,17 @@ Iodine.CSUI.Testing.TestScenario.Run(System.Func<Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestScenario.Step(string! name, System.Action<Iodine.CSUI.Testing.TestWindow!>! action) -> Iodine.CSUI.Testing.TestScenario!
 Iodine.CSUI.Testing.TestScenario.TestScenario(string! name) -> void
 Iodine.CSUI.Testing.TestScenario.WatchNode(string! name, System.Func<Iodine.CSUI.Node>! resolve, int depth = 3, System.Func<long>? itemKey = null) -> Iodine.CSUI.Testing.TestScenario!
+Iodine.CSUI.Testing.TestWindow.AsyncScheduler.get -> Iodine.CSUI.Testing.DeterministicScheduler?
 Iodine.CSUI.Testing.TestWindow.CheckAllocations(System.Action<int>! step, long budget = 0, int steps = 60) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.CheckContrast(double minimum = 4.5) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Picture() -> Iodine.CSUI.Testing.Picture!
 Iodine.CSUI.Testing.TestWindow.PointerKind.get -> Iodine.CSUI.PointerKind
 Iodine.CSUI.Testing.TestWindow.PointerKind.set -> void
 Iodine.CSUI.Testing.TestWindow.Resize(Iodine.CSUI.Size size) -> Iodine.CSUI.Testing.TestWindow!
+Iodine.CSUI.Testing.TestWindow.RunAsyncUntilIdle(int maxSteps = 10000) -> Iodine.CSUI.Testing.TestWindow!
+Iodine.CSUI.Testing.TestWindow.StepAsync(int steps = 1) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.TextContrasts() -> System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Testing.TextContrast>!
+Iodine.CSUI.Testing.TestWindow.UseDeterministicAsync(int seed) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TextContrast
 Iodine.CSUI.Testing.TextContrast.Background.get -> Iodine.CSUI.Rgba
 Iodine.CSUI.Testing.TextContrast.Background.init -> void
@@ -57,6 +72,7 @@ override Iodine.CSUI.Testing.TextContrast.ToString() -> string!
 static Iodine.CSUI.Testing.Picture.Load(string! path, float scale = 1) -> Iodine.CSUI.Testing.Picture!
 static Iodine.CSUI.Testing.PictureDifference.operator !=(Iodine.CSUI.Testing.PictureDifference left, Iodine.CSUI.Testing.PictureDifference right) -> bool
 static Iodine.CSUI.Testing.PictureDifference.operator ==(Iodine.CSUI.Testing.PictureDifference left, Iodine.CSUI.Testing.PictureDifference right) -> bool
+static Iodine.CSUI.Testing.TestWindow.Deterministic(System.Func<Iodine.CSUI.Node>! app, int seed, Iodine.CSUI.Size? size = null, float scale = 2, Iodine.CSUI.TextSystem? text = null) -> Iodine.CSUI.Testing.TestWindow!
 static Iodine.CSUI.Testing.TextContrast.Between(Iodine.CSUI.Rgba a, Iodine.CSUI.Rgba b) -> double
 static Iodine.CSUI.Testing.TextContrast.operator !=(Iodine.CSUI.Testing.TextContrast left, Iodine.CSUI.Testing.TextContrast right) -> bool
 static Iodine.CSUI.Testing.TextContrast.operator ==(Iodine.CSUI.Testing.TextContrast left, Iodine.CSUI.Testing.TextContrast right) -> bool

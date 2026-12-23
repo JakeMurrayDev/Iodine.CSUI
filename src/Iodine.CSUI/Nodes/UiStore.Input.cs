@@ -5,12 +5,380 @@ namespace Iodine.CSUI;
 
 internal sealed partial class UiStore
 {
+    internal struct ClickEntry
+    {
+        public int Slot;
+        public int Arg;
+    }
+
+    abstract class ClickInvoker
+    {
+        public abstract void Invoke(Delegate fn, object state, int arg, ClickEvent e);
+    }
+
+    sealed class StateClickInvoker<TState> : ClickInvoker where TState : class
+    {
+        public static readonly StateClickInvoker<TState> Instance = new();
+
+        public override void Invoke(Delegate fn, object state, int arg, ClickEvent e) =>
+            Unsafe.As<Action<TState, ClickEvent>>(fn)(Unsafe.As<TState>(state), e);
+    }
+
+    sealed class StateArgClickInvoker<TState> : ClickInvoker where TState : class
+    {
+        public static readonly StateArgClickInvoker<TState> Instance = new();
+
+        public override void Invoke(Delegate fn, object state, int arg, ClickEvent e) =>
+            Unsafe.As<Action<TState, int, ClickEvent>>(fn)(Unsafe.As<TState>(state), arg, e);
+    }
+
+    struct SharedClick
+    {
+        public ClickInvoker? Invoker;
+        public Delegate? Fn;
+        public object? State;
+        public int RefCount;
+        public int NextFree;
+    }
+
+    Action<ClickEvent>?[] _plainClicks = new Action<ClickEvent>?[32];
+    int[] _plainClickNext = new int[32];
+    int _plainClickTop = 1, _freePlainClick, _livePlainClicks;
+
+    SharedClick[] _sharedClicks = new SharedClick[16];
+    int _sharedClickTop = 1, _freeSharedClick, _liveSharedClicks;
+    readonly Dictionary<(Delegate Fn, object State), int> _sharedClickIndex = new();
+    Delegate? _mruClickFn0, _mruClickFn1;
+    object? _mruClickState0, _mruClickState1;
+    int _mruClickSlot0, _mruClickSlot1;
+    Dictionary<int, List<ClickEntry>>? _extraClicks;
+    readonly List<ClickEntry> _clickSnapshot = new();
+
+    long ClicksReservedBytes =>
+        (long)_clicks.Length * Unsafe.SizeOf<ClickEntry>()
+        + (long)_plainClicks.Length * (IntPtr.Size + sizeof(int))
+        + (long)_sharedClicks.Length * Unsafe.SizeOf<SharedClick>();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool HasClick(int id) => (Ui[id].Flags & UiFlags.Click) != 0;
+
     internal void SetClick(Node n, Action<ClickEvent> handler)
     {
         int id = Check(n);
-        Clicks[id] = Clicks[id] is { } earlier ? handler + earlier : handler;
+        int slot = _freePlainClick;
+        if (slot != 0)
+        {
+            _freePlainClick = _plainClickNext[slot];
+        }
+        else
+        {
+            if (_plainClickTop == _plainClicks.Length)
+            {
+                int next = _plainClicks.Length + _plainClicks.Length / 2;
+                Array.Resize(ref _plainClicks, next);
+                Array.Resize(ref _plainClickNext, next);
+            }
+
+            slot = _plainClickTop++;
+        }
+
+        _plainClicks[slot] = handler;
+        _plainClickNext[slot] = 0;
+        _livePlainClicks++;
+        AttachClick(id, new ClickEntry { Slot = slot });
+    }
+
+    internal void SetClick<TState>(Node n, TState state, Action<TState, ClickEvent> handler) where TState : class
+    {
+        int id = Check(n);
+        int slot = RetainSharedClick(StateClickInvoker<TState>.Instance, handler, Unsafe.As<TState, object>(ref state));
+        AttachClick(id, new ClickEntry { Slot = -slot });
+    }
+
+    internal void SetClick<TState>(Node n, TState state, int arg, Action<TState, int, ClickEvent> handler) where TState : class
+    {
+        int id = Check(n);
+        int slot = RetainSharedClick(StateArgClickInvoker<TState>.Instance, handler, Unsafe.As<TState, object>(ref state));
+        AttachClick(id, new ClickEntry { Slot = -slot, Arg = arg });
+    }
+
+    int RetainSharedClick(ClickInvoker invoker, Delegate handler, object state)
+    {
+        if (_mruClickSlot0 != 0 && ReferenceEquals(_mruClickFn0, handler) && ReferenceEquals(_mruClickState0, state))
+        {
+            _sharedClicks[_mruClickSlot0].RefCount++;
+            return _mruClickSlot0;
+        }
+
+        if (_mruClickSlot1 != 0 && ReferenceEquals(_mruClickFn1, handler) && ReferenceEquals(_mruClickState1, state))
+        {
+            _sharedClicks[_mruClickSlot1].RefCount++;
+            return _mruClickSlot1;
+        }
+
+        var key = (handler, state);
+        if (_sharedClickIndex.TryGetValue(key, out int slot))
+        {
+            _sharedClicks[slot].RefCount++;
+            CacheSharedClick(handler, state, slot);
+            return slot;
+        }
+
+        slot = _freeSharedClick;
+        if (slot != 0)
+        {
+            _freeSharedClick = _sharedClicks[slot].NextFree;
+        }
+        else
+        {
+            if (_sharedClickTop == _sharedClicks.Length)
+            {
+                Array.Resize(ref _sharedClicks, _sharedClicks.Length * 2);
+            }
+
+            slot = _sharedClickTop++;
+        }
+
+        _sharedClicks[slot] = new SharedClick { Invoker = invoker, Fn = handler, State = state, RefCount = 1 };
+        _sharedClickIndex[key] = slot;
+        _liveSharedClicks++;
+        CacheSharedClick(handler, state, slot);
+        return slot;
+    }
+
+    void CacheSharedClick(Delegate handler, object state, int slot)
+    {
+        _mruClickFn1 = _mruClickFn0;
+        _mruClickState1 = _mruClickState0;
+        _mruClickSlot1 = _mruClickSlot0;
+        _mruClickFn0 = handler;
+        _mruClickState0 = state;
+        _mruClickSlot0 = slot;
+    }
+
+    void AttachClick(int id, ClickEntry entry)
+    {
+        ref var current = ref _clicks[id];
+        if (current.Slot != 0)
+        {
+            var extra = _extraClicks ??= new();
+            if (!extra.TryGetValue(id, out var list))
+            {
+                extra[id] = list = new List<ClickEntry>(2);
+            }
+
+            list.Add(current);
+        }
+
+        current = entry;
         GainHandler(id, (Ui[id].Flags & UiFlags.NotFocusable) != 0 ? UiFlags.Click : UiFlags.Click | UiFlags.Focusable);
         Tree.MarkChanged(id);
+    }
+
+    internal void InvokeClick(int id, ClickEvent e)
+    {
+        var first = _clicks[id];
+        if (first.Slot == 0)
+        {
+            return;
+        }
+
+        if (_extraClicks is not { Count: > 0 } extra || !extra.TryGetValue(id, out var list) || list.Count == 0)
+        {
+            InvokeClickEntry(first, e);
+            return;
+        }
+
+        int start = _clickSnapshot.Count;
+        _clickSnapshot.Add(first);
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            _clickSnapshot.Add(list[i]);
+        }
+
+        int end = _clickSnapshot.Count;
+        try
+        {
+            for (int i = start; i < end; i++)
+            {
+                InvokeClickEntry(_clickSnapshot[i], e);
+            }
+        }
+        finally
+        {
+            _clickSnapshot.RemoveRange(start, end - start);
+        }
+    }
+
+    void InvokeClickEntry(ClickEntry entry, ClickEvent e)
+    {
+        if (entry.Slot > 0)
+        {
+            _plainClicks[entry.Slot]?.Invoke(e);
+        }
+        else if (entry.Slot < 0)
+        {
+            ref readonly var sh = ref _sharedClicks[-entry.Slot];
+            sh.Invoker?.Invoke(sh.Fn!, sh.State!, entry.Arg, e);
+        }
+    }
+
+    void FreeClick(int id)
+    {
+        ref var current = ref _clicks[id];
+        if (current.Slot != 0)
+        {
+            ReleaseClickSlot(current.Slot);
+            current = default;
+        }
+
+        if (_extraClicks is { Count: > 0 } extra && extra.Remove(id, out var list))
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                ReleaseClickSlot(list[i].Slot);
+            }
+        }
+    }
+
+    void ReleaseClickSlot(int slot)
+    {
+        if (slot > 0)
+        {
+            _plainClicks[slot] = null;
+            _plainClickNext[slot] = _freePlainClick;
+            _freePlainClick = slot;
+            if (--_livePlainClicks == 0)
+            {
+                _plainClickTop = 1;
+                _freePlainClick = 0;
+            }
+        }
+        else if (slot < 0)
+        {
+            int s = -slot;
+            ref var sh = ref _sharedClicks[s];
+            if (--sh.RefCount == 0)
+            {
+                if (_mruClickSlot0 == s)
+                {
+                    _mruClickFn0 = null;
+                    _mruClickState0 = null;
+                    _mruClickSlot0 = 0;
+                }
+
+                if (_mruClickSlot1 == s)
+                {
+                    _mruClickFn1 = null;
+                    _mruClickState1 = null;
+                    _mruClickSlot1 = 0;
+                }
+
+                _sharedClickIndex.Remove((sh.Fn!, sh.State!));
+                sh = new SharedClick { NextFree = _freeSharedClick };
+                _freeSharedClick = s;
+                if (--_liveSharedClicks == 0)
+                {
+                    _sharedClickTop = 1;
+                    _freeSharedClick = 0;
+                }
+            }
+        }
+    }
+
+    void TrimClicks()
+    {
+        int top = _plainClickTop;
+        while (top > 1 && _plainClicks[top - 1] is null)
+        {
+            top--;
+        }
+
+        if (top < _plainClickTop)
+        {
+            int head = 0, tail = 0;
+            for (int f = _freePlainClick; f != 0;)
+            {
+                int next = _plainClickNext[f];
+                if (f < top)
+                {
+                    if (tail == 0)
+                    {
+                        head = f;
+                    }
+                    else
+                    {
+                        _plainClickNext[tail] = f;
+                    }
+
+                    tail = f;
+                }
+
+                f = next;
+            }
+
+            if (tail != 0)
+            {
+                _plainClickNext[tail] = 0;
+            }
+
+            _freePlainClick = head;
+            _plainClickTop = top;
+        }
+
+        int pCap = Math.Max(32, top);
+        if (pCap < _plainClicks.Length)
+        {
+            Array.Resize(ref _plainClicks, pCap);
+            Array.Resize(ref _plainClickNext, pCap);
+        }
+
+        int sTop = _sharedClickTop;
+        while (sTop > 1 && _sharedClicks[sTop - 1].RefCount == 0)
+        {
+            sTop--;
+        }
+
+        if (sTop < _sharedClickTop)
+        {
+            int head = 0, tail = 0;
+            for (int f = _freeSharedClick; f != 0;)
+            {
+                int next = _sharedClicks[f].NextFree;
+                if (f < sTop)
+                {
+                    if (tail == 0)
+                    {
+                        head = f;
+                    }
+                    else
+                    {
+                        _sharedClicks[tail].NextFree = f;
+                    }
+
+                    tail = f;
+                }
+
+                f = next;
+            }
+
+            if (tail != 0)
+            {
+                _sharedClicks[tail].NextFree = 0;
+            }
+
+            _freeSharedClick = head;
+            _sharedClickTop = sTop;
+        }
+
+        int sCap = Math.Max(16, sTop);
+        if (sCap < _sharedClicks.Length)
+        {
+            Array.Resize(ref _sharedClicks, sCap);
+        }
+
+        _sharedClickIndex.TrimExcess();
+        _extraClicks?.TrimExcess();
     }
 
     internal void SetMouseDown(Node n, Action<MouseDownEvent> handler)
@@ -212,7 +580,7 @@ internal sealed partial class UiStore
     internal void Click(Node n)
     {
         int id = Check(n);
-        if (Clicks[id] is null || IsDisabled(id))
+        if (!HasClick(id) || IsDisabled(id))
         {
             return;
         }
@@ -223,7 +591,7 @@ internal sealed partial class UiStore
         }
         else
         {
-            Clicks[id]!(new ClickEvent(default, MouseButton.Left, Pointer: PointerKind.Keyboard));
+            InvokeClick(id, new ClickEvent(default, MouseButton.Left, Pointer: PointerKind.Keyboard));
         }
     }
 

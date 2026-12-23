@@ -48,6 +48,12 @@ public sealed partial class Popup : IFreeWatcher
     readonly Signal<int> _closeParts = Signal(0);
     readonly Signal<bool> _dragging = Signal(false);
     bool _childDown;
+    PositionerOptions _posOptions;
+    bool _posRtl;
+    int _surfaceCount;
+    Func<bool>? _notMounted, _passThrough, _isModal, _backdropHidden;
+    Action<bool>? _onPopupHover;
+    Func<NodeStates>? _partStates, _dialogStates, _coverStates;
 
     PopupTrigger? _hovered, _seen, _pending, _focused, _focusBlock;
     ChangeReason _pendingReason;

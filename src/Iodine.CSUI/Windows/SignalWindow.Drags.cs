@@ -97,7 +97,7 @@ public sealed partial class SignalWindow
             bool enabled = !_store.IsDisabled(n.Id);
             if (enabled)
             {
-                clicks |= _store.Clicks[n.Id] != null;
+                clicks |= _store.HasClick(n.Id);
                 holds |= _store.LongPressHandler(n.Id) != null;
             }
 

@@ -168,8 +168,8 @@ internal sealed partial class UiStore
 
         if (_backgroundTop == _backgrounds.Length)
         {
-            Array.Resize(ref _backgrounds, _backgrounds.Length + _backgrounds.Length / 2);
-            Array.Resize(ref _slotDeclarations, _backgrounds.Length);
+            _backgrounds.Resize(_backgrounds.Length + _backgrounds.Length / 2);
+            _slotDeclarations.Resize(_backgrounds.Length);
         }
 
         return _backgroundTop++;
@@ -180,7 +180,7 @@ internal sealed partial class UiStore
         if (--_liveBackgrounds == 0) { _backgroundTop = 0; _freeBackgroundCount = 0; return; }
         if (_freeBackgroundCount == _freeBackgrounds.Length)
         {
-            Array.Resize(ref _freeBackgrounds, _freeBackgrounds.Length * 2);
+            _freeBackgrounds.Resize(_freeBackgrounds.Length * 2);
         }
 
         _freeBackgrounds[_freeBackgroundCount++] = slot;

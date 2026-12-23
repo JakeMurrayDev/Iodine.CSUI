@@ -76,8 +76,8 @@ internal sealed partial class UiStore
                 Tree.AppendChild(parent, single);
                 continue;
             }
-            var nodes = segment.Nodes;
-            for (int i = 0; i < nodes.Count; i++)
+            var nodes = segment.NodeSpan;
+            for (int i = 0; i < nodes.Length; i++)
             {
                 Tree.AppendChild(parent, nodes[i].Id);
             }
@@ -108,8 +108,8 @@ internal sealed partial class UiStore
                 Link(parent, single);
                 continue;
             }
-            var nodes = segment.Nodes;
-            for (int i = 0; i < nodes.Count; i++)
+            var nodes = segment.NodeSpan;
+            for (int i = 0; i < nodes.Length; i++)
             {
                 Link(parent, nodes[i].Id);
             }

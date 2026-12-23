@@ -8,31 +8,72 @@ internal sealed partial class UiStore
 {
     sealed class LayoutWatch(Node node, Node ancestor, Bounds now)
     {
-        public readonly Node Node = node, Ancestor = ancestor;
+        public Node Node = node, Ancestor = ancestor;
         public readonly Signal<Bounds> Bounds = UI.Signal(now);
     }
 
     Dictionary<(Node, Node), LayoutWatch>? _watches;
     readonly List<LayoutWatch> _watchList = new();
+    readonly Stack<LayoutWatch> _spareWatches = new();
 
     sealed class ScrollWatch(Node node, ScrollState now)
     {
-        public readonly Node Node = node;
+        public Node Node = node;
         public readonly Signal<ScrollState> State = UI.Signal(now);
     }
 
     Dictionary<int, ScrollWatch>? _scrollWatches;
     readonly List<ScrollWatch> _scrollWatchList = new();
+    readonly Stack<ScrollWatch> _spareScrollWatches = new();
     HashSet<int>? _ownBars;
 
     sealed class WindowWatch(Node node, WindowBounds now)
     {
-        public readonly Node Node = node;
+        public Node Node = node;
         public readonly Signal<WindowBounds> Bounds = UI.Signal(now);
     }
 
     Dictionary<int, WindowWatch>? _windowWatches;
     readonly List<WindowWatch> _windowWatchList = new();
+    readonly Stack<WindowWatch> _spareWindowWatches = new();
+
+    void TrimLayoutWatches()
+    {
+        _spareWatches.Clear();
+        _spareWatches.TrimExcess();
+        _spareWindowWatches.Clear();
+        _spareWindowWatches.TrimExcess();
+        _spareScrollWatches.Clear();
+        _spareScrollWatches.TrimExcess();
+    }
+
+    void Recycle(LayoutWatch w)
+    {
+        if (!w.Bounds.HasReaders && _spareWatches.Count < 64)
+        {
+            w.Node = default;
+            w.Ancestor = default;
+            _spareWatches.Push(w);
+        }
+    }
+
+    void Recycle(WindowWatch w)
+    {
+        if (!w.Bounds.HasReaders && _spareWindowWatches.Count < 64)
+        {
+            w.Node = default;
+            _spareWindowWatches.Push(w);
+        }
+    }
+
+    void Recycle(ScrollWatch w)
+    {
+        if (!w.State.HasReaders && _spareScrollWatches.Count < 64)
+        {
+            w.Node = default;
+            _spareScrollWatches.Push(w);
+        }
+    }
 
     internal bool HasLayoutWatches => _watchList.Count != 0 || _scrollWatchList.Count != 0 || _windowWatchList.Count != 0 || _textWatchList.Count != 0;
 
@@ -55,9 +96,19 @@ internal sealed partial class UiStore
             if (w is not null)
             {
                 _windowWatchList.Remove(w);
+                Recycle(w);
             }
 
-            w = new WindowWatch(node, now);
+            if (_spareWindowWatches.TryPop(out var spare))
+            {
+                spare.Node = node;
+                w = spare;
+            }
+            else
+            {
+                w = new WindowWatch(node, now);
+            }
+
             _windowWatches[id] = w;
             _windowWatchList.Add(w);
         }
@@ -109,6 +160,7 @@ internal sealed partial class UiStore
                 }
 
                 _windowWatchList.RemoveAt(i);
+                Recycle(w);
                 continue;
             }
             if (w.Bounds.HasReaders && WindowBoundsOf(w.Node.Id) is var now && now != w.Bounds.Peek())
@@ -204,9 +256,19 @@ internal sealed partial class UiStore
             if (w is not null)
             {
                 _scrollWatchList.Remove(w);
+                Recycle(w);
             }
 
-            w = new ScrollWatch(node, now);
+            if (_spareScrollWatches.TryPop(out var spare))
+            {
+                spare.Node = node;
+                w = spare;
+            }
+            else
+            {
+                w = new ScrollWatch(node, now);
+            }
+
             _scrollWatches[id] = w;
             _scrollWatchList.Add(w);
         }
@@ -281,7 +343,17 @@ internal sealed partial class UiStore
 
         if (!(_watches ??= new()).TryGetValue(key, out w))
         {
-            w = new LayoutWatch(node, ancestor, now);
+            if (_spareWatches.TryPop(out var spare))
+            {
+                spare.Node = node;
+                spare.Ancestor = ancestor;
+                w = spare;
+            }
+            else
+            {
+                w = new LayoutWatch(node, ancestor, now);
+            }
+
             _watches[key] = w;
             _watchList.Add(w);
         }
@@ -323,6 +395,7 @@ internal sealed partial class UiStore
             {
                 _watches!.Remove((w.Node, w.Ancestor));
                 _watchList.RemoveAt(i);
+                Recycle(w);
                 continue;
             }
             if (!w.Bounds.HasReaders)
@@ -350,6 +423,7 @@ internal sealed partial class UiStore
                 }
 
                 _windowWatchList.RemoveAt(i);
+                Recycle(w);
                 continue;
             }
             if (!w.Bounds.HasReaders)
@@ -377,6 +451,7 @@ internal sealed partial class UiStore
                 }
 
                 _scrollWatchList.RemoveAt(i);
+                Recycle(w);
                 continue;
             }
             if (!w.State.HasReaders)

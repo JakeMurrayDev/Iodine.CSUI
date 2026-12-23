@@ -119,7 +119,7 @@ internal static unsafe partial class LinuxSettings
 
             return bus;
         }
-        catch (DllNotFoundException)
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             return 0;
         }

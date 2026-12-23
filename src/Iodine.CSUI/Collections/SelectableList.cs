@@ -31,6 +31,13 @@ public sealed class SelectableList<TKey> : IKeyedSource
     Action<bool>? _onWindowActive;
     Action<Node>? _onFocusMoved;
     Action<Edit.SelectAll>? _selectAll;
+    Func<KeyDownEvent, bool>? _onKeyDown;
+    Action<MouseDownEvent>? _onMouseDown;
+    Action<MouseUpEvent>? _onMouseUp;
+    Func<TextInputEvent, bool>? _onTextInput;
+    Action<bool>? _onRootFocus;
+    Func<Node>? _activeRow;
+    readonly Stack<RowEntry> _spareEntries = new();
     readonly Typeahead _typeahead;
     TKey _focused = default!;
     TKey _tab = default!;
@@ -309,17 +316,17 @@ public sealed class SelectableList<TKey> : IKeyedSource
         }
 
         node.Focusable();
-        node.OnKeyDown(HandleKey);
-        node.OnMouseDown(PressedIn).OnMouseUp(ReleasedIn);
+        node.OnKeyDown(_onKeyDown ??= HandleKey);
+        node.OnMouseDown(_onMouseDown ??= PressedIn).OnMouseUp(_onMouseUp ??= ReleasedIn);
         if (TypeToSelect)
         {
-            node.OnTextInput(t => _typeahead.Text(in t));
+            node.OnTextInput(_onTextInput ??= t => _typeahead.Text(in t));
         }
 
         node.OnWindowActive(_onWindowActive ??= WindowActive);
         if (UsesVirtualFocus)
         {
-            node.ActiveDescendant(ActiveRow);
+            node.ActiveDescendant(_activeRow ??= ActiveRow);
             node.OnWindowFocus(_onFocusMoved ??= FocusMoved);
         }
         else
@@ -332,7 +339,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
             if (!RootHoldsFocus)
             {
-                node.OnFocus(f =>
+                node.OnFocus(_onRootFocus ??= f =>
                 {
                     if (f)
                     {
@@ -364,7 +371,21 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <param name="node">The row.</param>
     /// <param name="key">The item's key.</param>
     /// <returns>The node.</returns>
-    public Node Row(Node node, TKey key) => Wire(node, new RowEntry(this, node, key));
+    public Node Row(Node node, TKey key)
+    {
+        RowEntry entry;
+        if (_spareEntries.TryPop(out var spare))
+        {
+            spare.Reuse(node, key);
+            entry = spare;
+        }
+        else
+        {
+            entry = new RowEntry(this, node, key);
+        }
+
+        return Wire(node, entry);
+    }
 
     /// <summary>Makes a node the row a virtual list gives one item and then another, keyed by its item.</summary>
     /// <typeparam name="T">The type of the items.</typeparam>
@@ -1334,7 +1355,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
         public readonly SelectableList<TKey> List;
         public readonly Func<TKey>? Source;
         readonly Func<bool>? _parked;
-        readonly Node _node;
+        Node _node;
         TKey _key;
         bool _has;
 
@@ -1342,6 +1363,13 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
         public RowEntry(SelectableList<TKey> list, Node node, Func<TKey> source, Func<bool>? parked = null) =>
             (List, _node, Source, _parked, _key) = (list, node, source, parked, default!);
+
+        public void Reuse(Node node, TKey key)
+        {
+            _node = node;
+            _key = key;
+            _has = false;
+        }
 
         public bool Parked => _parked?.Invoke() == true;
 
@@ -1381,6 +1409,14 @@ public sealed class SelectableList<TKey> : IKeyedSource
             if (_has)
             {
                 List.Unregister(_node, _key);
+            }
+
+            if (Source is null && List._spareEntries.Count < 64)
+            {
+                _node = default;
+                _key = default!;
+                _has = false;
+                List._spareEntries.Push(this);
             }
         }
 

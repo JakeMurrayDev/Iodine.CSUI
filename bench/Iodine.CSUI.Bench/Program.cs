@@ -34,6 +34,40 @@ static class Program
             return AppBench.Run(TextSystem.CreateDefault(), args.Skip(1).ToArray());
         }
 
+        switch (cmd)
+        {
+            case "components":
+                return ComponentsBench.Run(opts) ? 0 : 1;
+            case "skins":
+                return SkinsBench.Run(opts) ? 0 : 1;
+            case "text":
+                {
+                    var cpuText = TextSystem.CreateDefault();
+                    Console.WriteLine($"CPU headless · font {Path.GetFileName(cpuText.PrimaryFontPath)} · .NET {Environment.Version}");
+                    TextBench.Run(cpuText, opts);
+                    return 0;
+                }
+            case "timing":
+                {
+                    var cpuText = TextSystem.CreateDefault();
+                    Console.WriteLine($"CPU headless · font {Path.GetFileName(cpuText.PrimaryFontPath)} · .NET {Environment.Version}");
+                    TimingBench.Run(cpuText, opts);
+                    return 0;
+                }
+            case "gpu":
+            case "screenshot":
+            case "verify":
+            case "run":
+            case "drawing":
+            case "layout":
+            case "services":
+            case "tools":
+                break;
+            default:
+                Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|skins|app|shell] [--iterations N] [--warmup N] [--filter text] [--out dir] [--alloc-check]");
+                return 2;
+        }
+
         using var gpu = GpuContext.CreateHeadless();
         var text = TextSystem.CreateDefault();
         Console.WriteLine($"GPU: {gpu.AdapterName} ({gpu.Backend} via wgpu, {gpu.AdapterType}) · font {Path.GetFileName(text.PrimaryFontPath)} · .NET {Environment.Version}");
@@ -60,12 +94,6 @@ static class Program
             case "run":
                 Runner.Run(gpu, text, opts);
                 break;
-            case "text":
-                TextBench.Run(text, opts);
-                break;
-            case "timing":
-                TimingBench.Run(text, opts);
-                break;
             case "drawing":
                 DrawingBench.Run(gpu, text, opts);
                 break;
@@ -78,13 +106,6 @@ static class Program
             case "tools":
                 ToolsBench.Run(gpu, text, opts);
                 break;
-            case "components":
-                return ComponentsBench.Run(opts) ? 0 : 1;
-            case "skins":
-                return SkinsBench.Run(opts) ? 0 : 1;
-            default:
-                Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|skins|app|shell] [--iterations N] [--warmup N] [--filter text] [--out dir] [--alloc-check]");
-                return 2;
         }
         return 0;
     }

@@ -479,20 +479,27 @@ public class ReactiveFailureTests
     });
 
     [Fact]
-    public void A_signal_written_on_another_thread_throws_and_keeps_its_value() => InGraph(before =>
+    public void A_signal_written_on_another_thread_queues_the_write_and_applies_it_on_the_UI_thread() => InGraph(before =>
     {
         var s = Signal(0);
-        int seen = -1;
+        var list = Signal(new List<int>());
+        int seen = -1, listCount = -1, notifications = 0;
         var owner = Root(o =>
         {
-            Effect(() => seen = s.Value);
+            Effect(() => { seen = s.Value; notifications++; });
+            Effect(() => listCount = list.Value.Count);
             return o;
         });
-        OnFreshThread(() => s.Value = 42).Should().BeOfType<InvalidOperationException>()
-            .Which.Message.Should().StartWith("Iodine: a Signal<int> was used on a thread other than");
-        OnFreshThread(() => s.Mutate(_ => { })).Should().BeOfType<InvalidOperationException>();
-        OnFreshThread(() => s.Notify()).Should().BeOfType<InvalidOperationException>();
-        (s.Peek(), seen).Should().Be((0, 0));
+        OnFreshThread(() => s.Value = 42).Should().BeNull();
+        OnFreshThread(() => s.Update(static n => n + 8)).Should().BeNull();
+        OnFreshThread(() => list.Mutate(static xs => xs.Add(7))).Should().BeNull();
+        OnFreshThread(() => s.Notify()).Should().BeNull();
+        (s.Peek(), seen).Should().Be((0, 0), "writes wait until the owning UI thread drains its queue");
+
+        Dispatcher.Current.RunDue();
+        (s.Peek(), seen, listCount).Should().Be((50, 50, 1));
+        notifications.Should().Be(2, "writes drained in one batch flush observers once");
+
         s.Value = 1;
         seen.Should().Be(1);
         owner.Dispose();
@@ -553,7 +560,7 @@ public class ReactiveFailureTests
                 return o;
             });
             var write = () => a.Value = 99;
-            write.Should().Throw<InvalidOperationException>().WithMessage("Iodine: *");
+            write.Should().NotThrow();
             runs.Should().Be(1);
             var read = () => Root(o =>
             {

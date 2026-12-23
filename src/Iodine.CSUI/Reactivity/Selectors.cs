@@ -20,6 +20,7 @@ public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
     readonly LateStart _start;
     TKey _current = default!;
     bool _has;
+    SelectorColorBinding<TKey>? _lastColorBinding;
 
     /// <summary>Initializes a new instance of the <see cref="Selector{TKey}"/> class.</summary>
     /// <param name="source">Gives the selected key; the selector follows it as it changes.</param>
@@ -28,6 +29,17 @@ public sealed class Selector<TKey> : IKeyedSource where TKey : notnull
     /// <summary>Initializes a new instance of the <see cref="Selector{TKey}"/> class.</summary>
     /// <param name="source">The signal holding the selected key.</param>
     public Selector(Signal<TKey> source) => _start = new LateStart(() => Reactive.Bind(this, source, static (s, v) => s.Select(v)));
+
+    internal SelectorColorBinding<TKey> ColorBinding(Rgba selected, Rgba otherwise)
+    {
+        var last = _lastColorBinding;
+        if (last is not null && last.Selected == selected && last.Otherwise == otherwise)
+        {
+            return last;
+        }
+
+        return _lastColorBinding = new SelectorColorBinding<TKey>(this, selected, otherwise);
+    }
 
     void Select(TKey v)
     {
@@ -147,24 +159,261 @@ public sealed class SetSelector<TKey> : IKeyedSource where TKey : notnull
     void IKeyedSource.Release(int slot) => _keys.Release(slot);
 }
 
+/// <summary>Open-addressed native-memory hash table for integer-keyed reactive sources.</summary>
+internal sealed class IntKeyedTable
+{
+    struct Slot
+    {
+        public int Key;
+        public int Node;
+        public int NextFree;
+        public byte Live;
+    }
+
+    readonly NativeBuffer<Slot> _slots = new();
+    readonly NativeBuffer<int> _buckets = new();
+    int _slotCount, _freeSlot = -1, _live, _usedBuckets;
+
+    public long ReservedBytes =>
+        (long)_slots.Length * Unsafe.SizeOf<Slot>() + (long)_buckets.Length * sizeof(int);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static uint Mix(int key)
+    {
+        uint x = (uint)key;
+        x ^= x >> 16;
+        x *= 0x7feb352du;
+        x ^= x >> 15;
+        x *= 0x846ca68bu;
+        x ^= x >> 16;
+        return x;
+    }
+
+    public bool TryGetNode(int key, out int node)
+    {
+        int len = _buckets.Length;
+        if (len == 0)
+        {
+            node = 0;
+            return false;
+        }
+
+        int mask = len - 1;
+        int idx = (int)(Mix(key) & (uint)mask);
+        while (true)
+        {
+            int entry = _buckets[idx];
+            if (entry == 0)
+            {
+                node = 0;
+                return false;
+            }
+
+            if (entry > 0)
+            {
+                ref readonly var s = ref _slots[entry - 1];
+                if (s.Key == key)
+                {
+                    node = s.Node;
+                    return true;
+                }
+            }
+
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    public int Add(int key, int node)
+    {
+        if (_buckets.Length == 0 || (_usedBuckets + 1) * 4 >= _buckets.Length * 3)
+        {
+            int nextBuckets = _buckets.Length == 0 ? 32 : (_live * 2 >= _buckets.Length ? _buckets.Length * 2 : _buckets.Length);
+            Rehash(nextBuckets);
+        }
+
+        int slot = _freeSlot;
+        if (slot >= 0)
+        {
+            _freeSlot = _slots[slot].NextFree;
+        }
+        else
+        {
+            if (_slotCount == _slots.Length)
+            {
+                _slots.Resize(Math.Max(16, _slots.Length * 2));
+            }
+
+            slot = _slotCount++;
+        }
+
+        _slots[slot] = new Slot { Key = key, Node = node, NextFree = -1, Live = 1 };
+        InsertBucket(key, slot);
+        _live++;
+        return slot;
+    }
+
+    public void Release(int slot)
+    {
+        ref var s = ref _slots[slot];
+        int key = s.Key;
+        s.Live = 0;
+        s.Node = 0;
+        if (--_live == 0)
+        {
+            _slotCount = 0;
+            _freeSlot = -1;
+            _usedBuckets = 0;
+            _buckets.Clear();
+            return;
+        }
+
+        RemoveBucket(key, slot);
+        s.NextFree = _freeSlot;
+        _freeSlot = slot;
+    }
+
+    public void TrimExcess()
+    {
+        if (_live == 0)
+        {
+            _slotCount = 0;
+            _freeSlot = -1;
+            _usedBuckets = 0;
+            _slots.Resize(0);
+            _buckets.Resize(0);
+            return;
+        }
+
+        int top = _slotCount;
+        while (top > 0 && _slots[top - 1].Live == 0)
+        {
+            top--;
+        }
+
+        _freeSlot = -1;
+        for (int i = top - 1; i >= 0; i--)
+        {
+            if (_slots[i].Live == 0)
+            {
+                _slots[i].NextFree = _freeSlot;
+                _freeSlot = i;
+            }
+        }
+
+        _slotCount = top;
+        if (top < _slots.Length)
+        {
+            _slots.Resize(top);
+        }
+
+        int targetBuckets = 32;
+        while (targetBuckets < _live * 2)
+        {
+            targetBuckets <<= 1;
+        }
+
+        if (targetBuckets < _buckets.Length || _usedBuckets > _live)
+        {
+            Rehash(targetBuckets);
+        }
+    }
+
+    void InsertBucket(int key, int slot)
+    {
+        int mask = _buckets.Length - 1;
+        int idx = (int)(Mix(key) & (uint)mask);
+        int firstTombstone = -1;
+        while (true)
+        {
+            int entry = _buckets[idx];
+            if (entry == 0)
+            {
+                if (firstTombstone >= 0)
+                {
+                    _buckets[firstTombstone] = slot + 1;
+                }
+                else
+                {
+                    _buckets[idx] = slot + 1;
+                    _usedBuckets++;
+                }
+
+                return;
+            }
+
+            if (entry < 0 && firstTombstone < 0)
+            {
+                firstTombstone = idx;
+            }
+
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    void RemoveBucket(int key, int slot)
+    {
+        int mask = _buckets.Length - 1;
+        int idx = (int)(Mix(key) & (uint)mask);
+        int target = slot + 1;
+        while (true)
+        {
+            int entry = _buckets[idx];
+            if (entry == target)
+            {
+                _buckets[idx] = -1;
+                return;
+            }
+
+            if (entry == 0)
+            {
+                return;
+            }
+
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    void Rehash(int newSize)
+    {
+        _buckets.Resize(newSize);
+        _buckets.Clear();
+        _usedBuckets = 0;
+        for (int i = 0; i < _slotCount; i++)
+        {
+            if (_slots[i].Live != 0)
+            {
+                InsertBucket(_slots[i].Key, i);
+            }
+        }
+    }
+}
+
 /// <summary>
 /// The graph records of a keyed source, one per observed key. A key's graph node keeps the key's slot here (in its
 /// Slot), so releasing a node finds its key without a second dictionary. Freed slots chain through a free list.
 /// </summary>
 internal sealed class KeyedNodes<TKey> : ITrimmable where TKey : notnull
 {
-    readonly Dictionary<TKey, int> _nodes = new();
+    readonly IntKeyedTable? _intTable = typeof(TKey) == typeof(int) ? new IntKeyedTable() : null;
+    readonly Dictionary<TKey, int>? _nodes = typeof(TKey) == typeof(int) ? null : new();
     TKey[] _keys = [];
     int[] _nextFree = [];
     int _slots, _freeSlot = -1;
     bool _kept;
 
-    public long ReservedBytes =>
-        (long)_keys.Length * (Unsafe.SizeOf<TKey>() + sizeof(int)) + (long)_nodes.EnsureCapacity(0) * (Unsafe.SizeOf<TKey>() + 4 * sizeof(int));
+    public long ReservedBytes => _intTable is not null
+        ? _intTable.ReservedBytes
+        : (long)_keys.Length * (Unsafe.SizeOf<TKey>() + sizeof(int)) + (long)_nodes!.EnsureCapacity(0) * (Unsafe.SizeOf<TKey>() + 4 * sizeof(int));
 
     /// <summary>Give back the key slots above the highest one in use, and the map's spare room.</summary>
     public void TrimExcess()
     {
+        if (_intTable is not null)
+        {
+            _intTable.TrimExcess();
+            return;
+        }
+
         var free = new bool[_slots];
         for (int f = _freeSlot; f >= 0; f = _nextFree[f])
         {
@@ -194,7 +443,7 @@ internal sealed class KeyedNodes<TKey> : ITrimmable where TKey : notnull
             Array.Resize(ref _nextFree, top);
         }
 
-        _nodes.TrimExcess();
+        _nodes!.TrimExcess();
     }
 
     /// <summary>Subscribe the running computation to <paramref name="key"/>, if one is running.</summary>
@@ -206,10 +455,31 @@ internal sealed class KeyedNodes<TKey> : ITrimmable where TKey : notnull
             return;
         }
 
-        if (!_nodes.TryGetValue(key, out var node))
+        if (_intTable is not null)
+        {
+            int intKey = Unsafe.As<TKey, int>(ref key);
+            if (!_intTable.TryGetNode(intKey, out int intNode))
+            {
+                if (!_kept)
+                {
+                    _kept = true;
+                    g.Keep(this);
+                }
+
+                intNode = g.CreateKeyedSource(owner);
+                int slot = _intTable.Add(intKey, intNode);
+                g.Nodes[intNode].Slot = slot;
+            }
+
+            g.Track(intNode);
+            return;
+        }
+
+        var nodes = _nodes!;
+        if (!nodes.TryGetValue(key, out var node))
         {
             node = g.CreateKeyedSource(owner);
-            _nodes[key] = node;
+            nodes[key] = node;
             int slot = _freeSlot;
             if (slot >= 0)
             {
@@ -240,7 +510,17 @@ internal sealed class KeyedNodes<TKey> : ITrimmable where TKey : notnull
     /// <summary>Re-run what reads <paramref name="key"/>.</summary>
     public void Mark(TKey key)
     {
-        if (_nodes.TryGetValue(key, out var node))
+        if (_intTable is not null)
+        {
+            if (_intTable.TryGetNode(Unsafe.As<TKey, int>(ref key), out int intNode))
+            {
+                Graph.Current.MarkSubscribers(intNode, State.Dirty);
+            }
+
+            return;
+        }
+
+        if (_nodes!.TryGetValue(key, out var node))
         {
             Graph.Current.MarkSubscribers(node, State.Dirty);
         }
@@ -248,7 +528,13 @@ internal sealed class KeyedNodes<TKey> : ITrimmable where TKey : notnull
 
     public void Release(int slot)
     {
-        _nodes.Remove(_keys[slot]);
+        if (_intTable is not null)
+        {
+            _intTable.Release(slot);
+            return;
+        }
+
+        _nodes!.Remove(_keys[slot]);
         _keys[slot] = default!;
         _nextFree[slot] = _freeSlot;
         _freeSlot = slot;

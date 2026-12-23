@@ -297,7 +297,7 @@ internal static class GraphQuery
         for (int id = 1, end = g.NodeLimit; id < end; id++)
         {
             ref var n = ref g.Nodes[id];
-            if (n.Kind == NodeKind.Effect && n.Slot == ui && n.Aux == uiGen && n.Ops is { BindsNode: true })
+            if (n.Kind == NodeKind.Effect && n.Slot == ui && n.Aux == uiGen && ComputeOps.ById(n.OpsId) is { BindsNode: true })
             {
                 into.Add(new(id, n.Gen));
             }
@@ -329,8 +329,8 @@ internal static class GraphQuery
         ref var n = ref g.Nodes[id];
         return n.Kind switch
         {
-            NodeKind.Source => n.Target is IKeyedSource ? "selector key" : "signal",
-            NodeKind.Memo or NodeKind.Effect => n.Ops!.Kind,
+            NodeKind.Source => g.FnOf(id) is IKeyedSource ? "selector key" : "signal",
+            NodeKind.Memo or NodeKind.Effect => ComputeOps.ById(n.OpsId)!.Kind,
             NodeKind.Owner => "owner",
             _ => "freed",
         };
@@ -342,7 +342,7 @@ internal static class GraphQuery
         ref var n = ref g.Nodes[id];
         if (n.Kind == NodeKind.Source)
         {
-            return n.Fn is { } s ? GraphNotes.SignalNoteOf(s)?.Name : null;
+            return g.FnOf(id) is { } s ? GraphNotes.SignalNoteOf(s)?.Name : null;
         }
 
         return g.Notes is { } notes && notes.TryGet(id, n.Gen, out var note) ? note.Name : null;
@@ -354,7 +354,7 @@ internal static class GraphQuery
         ref var n = ref g.Nodes[id];
         if (n.Kind == NodeKind.Source)
         {
-            return n.Fn is { } s && GraphNotes.SignalNoteOf(s) is { } sn ? GraphNotes.Site(sn.File, sn.Line) : null;
+            return g.FnOf(id) is { } s && GraphNotes.SignalNoteOf(s) is { } sn ? GraphNotes.Site(sn.File, sn.Line) : null;
         }
 
         return g.Notes is { } notes && notes.TryGet(id, n.Gen, out var note) ? GraphNotes.Site(note.File, note.Line) : null;
@@ -369,14 +369,14 @@ internal static class GraphQuery
         ref var n = ref g.Nodes[id];
         return n.Kind switch
         {
-            NodeKind.Source => (n.Fn as IDescribedSource)?.Describe(),
-            NodeKind.Memo => n.Ops!.Describe(g, id),
+            NodeKind.Source => (g.FnOf(id) as IDescribedSource)?.Describe(),
+            NodeKind.Memo => ComputeOps.ById(n.OpsId)!.Describe(g, id),
             _ => null,
         };
     }
 
     /// <summary>A signal's value type, by name.</summary>
-    internal static string? TypeOf(Graph g, int id) => g.Nodes[id].Kind == NodeKind.Source ? (g.Nodes[id].Fn as IDescribedSource)?.TypeName : null;
+    internal static string? TypeOf(Graph g, int id) => g.Nodes[id].Kind == NodeKind.Source ? (g.FnOf(id) as IDescribedSource)?.TypeName : null;
 
     /// <summary>How often it has run while recording.</summary>
     internal static int Runs(Graph g, int id) => g.Notes?.Runs(id, g.Nodes[id].Gen) ?? 0;
@@ -385,6 +385,6 @@ internal static class GraphQuery
     internal static (int Id, int Gen) Target(Graph g, int id)
     {
         ref var n = ref g.Nodes[id];
-        return n.Kind == NodeKind.Effect && n.Ops is { BindsNode: true } ? (n.Slot, n.Aux) : (0, 0);
+        return n.Kind == NodeKind.Effect && ComputeOps.ById(n.OpsId) is { BindsNode: true } ? (n.Slot, n.Aux) : (0, 0);
     }
 }

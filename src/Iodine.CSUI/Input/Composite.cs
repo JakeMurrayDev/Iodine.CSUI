@@ -168,7 +168,7 @@ public sealed class Composite
         }
 
         node.OnFocus(entry.Focused);
-        OnCleanup(entry.Removed);
+        Reactive.OnCleanup(entry, static e => ((Entry)e).Removed());
         _version.Set(_version.Peek() + 1);
         return node;
     }

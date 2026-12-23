@@ -427,7 +427,7 @@ public sealed partial class SignalWindow
     {
         var flags = _store.Ui[id].Flags;
         var handlers = new List<string>();
-        if (_store.Clicks[id] != null)
+        if (_store.HasClick(id))
         {
             handlers.Add("click");
         }
