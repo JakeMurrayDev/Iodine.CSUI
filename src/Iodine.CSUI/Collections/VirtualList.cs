@@ -639,11 +639,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         double extent = Extent;
         _pinned = null;
         _items = items;
-        if (items.Count != _count || by % _columns != 0)
-        {
-            _heights = null;
-        }
-
+        KeepHeights(items.Count, seen >= 0 ? by : items.Count == _count ? 0 : MovedInPlace(items));
         _count = items.Count;
         _stale = true;
         using (Reactive.BatchScope())
@@ -777,6 +773,18 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         return (-1, 0);
+    }
+
+    /// <summary>How many places the items the rows show moved, where the view follows none: none or as many as came or went, or <see langword="null"/> when it is neither.</summary>
+    int? MovedInPlace(IReadOnlyList<T> items)
+    {
+        if (_active.Count == 0 || _count == 0 || _first >= _count)
+        {
+            return null;
+        }
+
+        int end = Math.Min(_first + _active.Count, _count), grown = items.Count - _count;
+        return Beside(items, _first, _first, end) ? 0 : Beside(items, _first + grown, _first, end) ? grown : null;
     }
 
     /// <summary>
@@ -1109,6 +1117,70 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         return sum;
+    }
+
+    /// <summary>
+    /// The list is about to have <paramref name="count"/> items, those that stay <paramref name="moved"/> places along: the
+    /// heights measured go with them. Lines that come are as tall as the estimate. Where the items went isn't known, or
+    /// they no longer share the lines they did, all are.
+    /// </summary>
+    void KeepHeights(int count, int? moved)
+    {
+        if (_heights == null)
+        {
+            return;
+        }
+
+        if (moved is not { } by || by % _columns != 0)
+        {
+            _heights = null;
+            return;
+        }
+
+        int was = Lines, now = (count + _columns - 1) / _columns, shift = by / _columns;
+        if (shift == 0 && now <= was)
+        {
+            return;
+        }
+
+        if (_heights.Length <= now)
+        {
+            Array.Resize(ref _heights, now + 1 + (now / 4));
+            _heightsMade = _heights;
+        }
+
+        var h = _heights;
+        if (shift == 0)
+        {
+            for (int k = was + 1; k <= now; k++)
+            {
+                h[k] = _estimate + Prefix(k - 1) - Prefix(k - (k & -k));
+            }
+
+            return;
+        }
+
+        for (int k = was; k > 0; k--)
+        {
+            int parent = k + (k & -k);
+            if (parent <= was)
+            {
+                h[parent] -= h[k];
+            }
+        }
+
+        int from = Math.Max(0, -shift), to = Math.Max(0, shift), kept = Math.Max(0, Math.Min(was - from, now - to));
+        Array.Copy(h, from + 1, h, to + 1, kept);
+        h.AsSpan(1, Math.Min(to, now)).Fill(_estimate);
+        h.AsSpan(Math.Min(to + kept, now) + 1, now - Math.Min(to + kept, now)).Fill(_estimate);
+        for (int k = 1; k <= now; k++)
+        {
+            int parent = k + (k & -k);
+            if (parent <= now)
+            {
+                h[parent] += h[k];
+            }
+        }
     }
 
     void SetHeight(int line, double height)

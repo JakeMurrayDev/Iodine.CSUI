@@ -131,6 +131,94 @@ public class VirtualListTests
         clicked.Should().Be(102);
     });
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Heights_measured_go_with_the_items_as_others_come_and_go_at_either_end(int columns) => Run(_ =>
+    {
+        const float Assumed = 20;
+        var random = new Random(41);
+        int next = 0;
+        string New() => $"Item {next++}";
+        static float TallOf(string item) => 21 + (int.Parse(item.AsSpan(5)) * 7 % 40);
+        var items = new Signal<string[]>([.. Enumerable.Range(0, (400 * columns) + 1).Select(_ => New())]);
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = UI.VirtualList<string>(() => items.Value, Assumed, r => Div().H(() => TallOf(r.Item)).Child(Text(() => r.Item))).W(400).H(400)));
+        if (columns > 1)
+        {
+            list.Node.GridCols(columns);
+        }
+
+        w.Draw();
+        for (int i = 0; i < 60; i++)
+        {
+            Scroll(w, 380);
+        }
+
+        for (int step = 0; step < 60; step++)
+        {
+            list.ScrollToIndex(random.Next(columns * 40, items.Peek().Length - (columns * 60)), ScrollAlign.Start);
+            w.Draw();
+            var before = Lines(items.Peek());
+            int by = columns * random.Next(1, 40);
+            var now = items.Peek().ToList();
+            switch (step % 4)
+            {
+                case 0: now.AddRange(Enumerable.Range(0, by).Select(_ => New())); break;
+                case 1: now.InsertRange(0, Enumerable.Range(0, by).Select(_ => New())); break;
+                case 2: now.RemoveRange(0, by); break;
+                default: now.RemoveRange(now.Count - by, by); break;
+            }
+
+            items.Value = [.. now];
+            var after = Lines(items.Peek());
+            foreach (var (first, height) in after)
+            {
+                if (before.TryGetValue(first, out float was))
+                {
+                    height.Should().BeApproximately(was, 0.02f, $"the line of {first} was measured before step {step}");
+                }
+            }
+
+            w.Draw();
+        }
+
+        Dictionary<string, float> Lines(string[] shown)
+        {
+            var found = new Dictionary<string, float>();
+            for (int i = 0; i + columns <= shown.Length; i += columns)
+            {
+                found[shown[i]] = list.OffsetOf(i + columns) - list.OffsetOf(i);
+            }
+
+            return found;
+        }
+    });
+
+    [Fact]
+    public void A_chat_that_gets_a_message_keeps_the_heights_of_those_above() => Run(_ =>
+    {
+        var items = new Signal<string[]>(Labels(1000));
+        VirtualList<string> list = null!;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            list = UI.VirtualList<string>(() => items.Value, 20, r => Div().H(50).Child(Text(() => r.Item))).StayAtEnd().W(400).H(400)));
+        w.Draw();
+        for (int i = 0; i < 10; i++)
+        {
+            Scroll(w, -300);
+        }
+
+        float above = list.OffsetOf(1000) - list.OffsetOf(950);
+        above.Should().BeApproximately(50 * 50, 0.01f);
+        items.Value = Labels(1001);
+        w.Draw();
+        (list.OffsetOf(1000) - list.OffsetOf(950)).Should().BeApproximately(above, 0.01f);
+        items.Value = ["Earlier", .. Labels(1001)];
+        w.Draw();
+        (list.OffsetOf(1001) - list.OffsetOf(951)).Should().BeApproximately(above, 0.01f);
+    });
+
     [Fact]
     public void Rows_taller_than_assumed_are_measured_and_the_view_stays_on_its_row() => Run(_ =>
     {
