@@ -675,7 +675,7 @@ public sealed partial class SignalWindow
         inner = new Bounds(inner.X + p.Left, inner.Y + p.Top, MathF.Max(0, inner.Width - p.Horizontal), MathF.Max(0, inner.Height - p.Vertical));
         switch (c.Kind)
         {
-            case ContentKind.Image when c.Image is { } image:
+            case ContentKind.Image when c.Image != null || c.Stream != null:
                 {
                     var dest = UiStore.Fit(inner, c.Natural, c.Fit);
                     bool clip = !st.CornerRadii.IsZero || !inner.Contains(dest);
@@ -684,7 +684,15 @@ public sealed partial class SignalWindow
                         _scene.PushClip(inner.Scale(scale), Painter.InnerRadii(st).Scale(scale));
                     }
 
-                    UiStore.PaintImage(_scene, _host.Text, image, dest.Scale(scale), mask, 1);
+                    if (c.Stream is { } stream)
+                    {
+                        UiStore.PaintStream(_scene, _host.Text, stream, dest.Scale(scale), mask);
+                    }
+                    else
+                    {
+                        UiStore.PaintImage(_scene, _host.Text, c.Image!, dest.Scale(scale), mask, 1);
+                    }
+
                     if (clip)
                     {
                         _scene.PopLayer();
@@ -829,13 +837,14 @@ public sealed partial class SignalWindow
     /// A drawn caret blinks: set a timer for when it next shows or hides, so a sleeping loop wakes then and
     /// the frame after restyles it. One timer, moved only when the time changes.
     /// </summary>
-    /// <summary>The animated images' pages among the images the scene draws (none to look for, most of the time).</summary>
+    /// <summary>The animated images' and the streams' pages among the images the scene draws (none to look for, most of the time).</summary>
     void FindAnimations()
     {
         _animated.Clear();
         var pages = _host.Text.Images;
         if (pages.AnimationCount == 0)
         {
+            WatchStreams(pages);
             return;
         }
 
@@ -843,12 +852,56 @@ public sealed partial class SignalWindow
         for (int i = 0; i < _scene.ImageCount; i++)
         {
             int page = (int)images[i].Texture;
-            if (pages.IsAnimated(page) && !_animated.Contains(page))
+            if ((pages.IsAnimated(page) || pages.StreamOn(page) != null) && !_animated.Contains(page))
             {
                 _animated.Add(page);
             }
         }
+
+        WatchStreams(pages);
     }
+
+    /// <summary>Have the streams drawn now wake this window with each frame, and those drawn before and not now leave it be.</summary>
+    void WatchStreams(ImagePages? pages)
+    {
+        _streamsBefore.AddRange(_streams);
+        _streams.Clear();
+        for (int i = 0; pages != null && i < _animated.Count; i++)
+        {
+            if (pages.StreamOn(_animated[i]) is not { } stream)
+            {
+                continue;
+            }
+
+            _streams.Add(stream);
+            if (!_streamsBefore.Remove(stream))
+            {
+                stream.Add(_streamWatch ??= new ImageStreamWatch(_dispatcher, StreamFrameCame));
+            }
+        }
+
+        foreach (var gone in _streamsBefore)
+        {
+            gone.Remove(_streamWatch!);
+        }
+
+        _streamsBefore.Clear();
+    }
+
+    void StreamFrameCame()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _streamDue = true;
+        _windowHost?.RequestFrame();
+    }
+
+    readonly List<ImageStream> _streams = new(), _streamsBefore = new();
+    ImageStreamWatch? _streamWatch;
+    bool _streamDue;
 
     /// <summary>Move each animated image drawn to its frame for now: a layer chosen or a frame uploaded, nothing repainted.</summary>
     void Animate()
@@ -861,6 +914,8 @@ public sealed partial class SignalWindow
         }
 
         _animationDue = due;
+        _streamDue = false;
+        _streamWatch?.Answer();
     }
 
     void AskForNextAnimationFrame()

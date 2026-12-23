@@ -138,6 +138,7 @@ internal sealed class NodeContent
 {
     public ContentKind Kind;
     public ImageData? Image;
+    public ImageStream? Stream;
     public float PixelScale = 1;
     public SvgDocument? Svg;
     public ICanvasDraw? Draw;
@@ -146,7 +147,7 @@ internal sealed class NodeContent
 
     public Size Natural => Kind switch
     {
-        ContentKind.Image => Image is { } i ? new Size(i.Width / PixelScale, i.Height / PixelScale) : Size.Zero,
+        ContentKind.Image => Stream is { } s ? new Size(s.Width / PixelScale, s.Height / PixelScale) : Image is { } i ? new Size(i.Width / PixelScale, i.Height / PixelScale) : Size.Zero,
         ContentKind.Svg => Svg?.Size ?? Size.Zero,
         _ => Size.Zero,
     };
@@ -439,8 +440,8 @@ internal sealed partial class UiStore
         if (c.Natural != before)
         {
             Tree.MarkDirty(id);
-        }
             PartChanged(id);
+        }
 
         InvalidatePaint(id);
     }
@@ -500,12 +501,23 @@ internal sealed partial class UiStore
     /// <summary>Draw an image's texels over <paramref name="device"/> (device px).</summary>
     internal static void PaintImage(Scene scene, TextSystem text, ImageData image, in Bounds device, in Bounds mask, float opacity)
     {
-        if (device.Width <= 0 || device.Height <= 0)
+        if (device.Width > 0 && device.Height > 0)
         {
-            return;
+            PaintSlot(scene, text.Images.Place(image), device, mask, opacity);
         }
+    }
 
-        var slot = text.Images.Place(image);
+    /// <summary>Draw a stream over <paramref name="device"/> (device px): whichever frame is the newest as the window presents.</summary>
+    internal static void PaintStream(Scene scene, TextSystem text, ImageStream stream, in Bounds device, in Bounds mask)
+    {
+        if (device.Width > 0 && device.Height > 0)
+        {
+            PaintSlot(scene, text.Images.Place(stream), device, mask, 1);
+        }
+    }
+
+    static void PaintSlot(Scene scene, ImageSlot slot, in Bounds device, in Bounds mask, float opacity)
+    {
         var s = new SpritePrim
         {
             Bounds = device,
@@ -784,6 +796,15 @@ public static partial class UI
         Reactive.Bind(n, image, static (node, v) => node.Store.SetImage(node, v));
         return n;
     }
+
+    /// <summary>Makes a node that shows a stream of frames, such as a video, always the newest.</summary>
+    /// <remarks>
+    /// It is sized, fitted and rounded as an image is, with a frame's pixel a logical pixel. A new frame repaints nothing:
+    /// it is uploaded as the window next presents. While the node is out of sight, new frames don't wake the window.
+    /// </remarks>
+    /// <param name="stream">The stream.</param>
+    /// <returns>The new node.</returns>
+    public static Node Image(ImageStream stream) => UiStore.Current.NewContent(new NodeContent { Kind = ContentKind.Image, Stream = stream });
 
     /// <summary>Makes a node that shows an SVG drawing, fitted into its box.</summary>
     /// <remarks>

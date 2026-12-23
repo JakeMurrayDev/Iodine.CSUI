@@ -845,6 +845,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         public TextureView* View;
         public BindGroup* BindGroup;
         public int Generation, Uploaded;
+        public long StreamFrame;
         public ImagePages.Page? Source;
         public nint[]? LayerViews, LayerGroups;
 
@@ -1094,6 +1095,23 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 t.Source = page;
                 _pages.Add(id, t);
             }
+            if (page.Stream is { } stream)
+            {
+                lock (stream.Reading)
+                {
+                    if (stream.FramesWritten != t.StreamFrame)
+                    {
+                        t.StreamFrame = stream.FramesWritten;
+                        fixed (byte* p = stream.Show())
+                        {
+                            WriteTexels(t.Texture, 0, 0, 0, page.Width, page.Height, p, page.Width * page.Height * 4);
+                        }
+                    }
+                }
+
+                continue;
+            }
+
             if (t.Generation != page.Generation) { t.Generation = page.Generation; t.Uploaded = 0; }
             var uploads = page.Uploads;
             for (; t.Uploaded < uploads.Count; t.Uploaded++)

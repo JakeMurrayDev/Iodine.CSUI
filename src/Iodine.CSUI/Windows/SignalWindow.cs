@@ -165,7 +165,7 @@ public sealed partial class SignalWindow : IDisposable
 
     bool CaretMovedHere => _store.MovedCaret.IsAlive && Contains(_store.MovedCaret.Id);
 
-    bool Changed => _store.Graph.HasCrossThreadWrites || CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _scrollRequests.Count > 0;
+    bool Changed => _store.Graph.HasCrossThreadWrites || CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _streamDue || _scrollRequests.Count > 0;
 
     int _atlasGeneration = -1;
     bool AtlasStale => _host.Text.AtlasGeneration != _atlasGeneration;
@@ -462,6 +462,8 @@ public sealed partial class SignalWindow : IDisposable
             _blinkTimer.Cancel();
             _contest?.Clear();
             _animationTimer.Cancel();
+            _animated.Clear();
+            WatchStreams(null);
             _barTimer.Cancel();
             _motion.StopAll();
             _store.ClearRestyles(_root.Id);

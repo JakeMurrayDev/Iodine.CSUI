@@ -365,7 +365,7 @@ public sealed partial class SignalWindow
                 _hoverRecheck = true;
                 FindAnimations();
             }
-            if (_animated.Count > 0 && (repaint || AnimationDue))
+            if (_animated.Count > 0 ? repaint || AnimationDue || _streamDue : _streamDue)
             {
                 Profile?.Reason(FrameReason.Animation);
                 Animate();

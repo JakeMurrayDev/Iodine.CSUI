@@ -7,7 +7,7 @@ namespace Iodine.CSUI;
 /// </summary>
 /// <remarks>
 /// An image is immutable, so it can be decoded on any thread and drawn by any window. PNG, JPEG, GIF, BMP, TGA, PSD
-/// and HDR decode through stb_image, color profiles are honored, and an animated GIF keeps its frames (see
+/// and HDR decode through stb_image, color profiles are honored, and an animated GIF or PNG keeps its frames (see
 /// <see cref="Decode"/>).
 /// </remarks>
 public sealed class ImageData
@@ -42,7 +42,7 @@ public sealed class ImageData
 
     /// <summary>Gets the image's frames, if it is animated.</summary>
     /// <value>
-    /// The frames of a GIF of more than one image, this image being the first; or <see langword="null"/> for a still
+    /// The frames of a GIF or a PNG of more than one image, this image being the first; or <see langword="null"/> for a still
     /// image. It is set once, as the image is decoded.
     /// </value>
     public ImageAnimation? Animation { get; internal set; }
@@ -52,14 +52,14 @@ public sealed class ImageData
     /// <returns>The decoded image, converted to sRGB and premultiplied.</returns>
     /// <remarks>
     /// Pixels in a color space other than sRGB (a PNG's or JPEG's ICC profile of the matrix and curve kind, or a PNG's
-    /// gamma and primaries) are converted to sRGB. Every frame of an animated GIF is decoded, each composed as it
+    /// gamma and primaries) are converted to sRGB. Every frame of an animated GIF or PNG is decoded, each composed as it
     /// shows, into <see cref="Animation"/>. A still image over 256 pixels a side also gets the smaller versions it is
     /// drawn from when it is shown small, a third more memory, so decode large images off the UI thread and drawing one
     /// for the first time holds nothing up.
     /// </remarks>
     public static ImageData Decode(ReadOnlySpan<byte> encoded)
     {
-        if (ImageAnimation.DecodeGif(encoded) is { } animated)
+        if ((ImageAnimation.DecodeGif(encoded) ?? ImageAnimation.DecodePng(encoded)) is { } animated)
         {
             return animated;
         }
@@ -240,6 +240,8 @@ internal readonly record struct ImageSlot(int Page, int X, int Y, int Width, int
 /// together take at most <see cref="ResidentAnimationBytes"/>, they are all uploaded once, one texture layer each, and
 /// a new frame is only a different layer drawn. A larger one keeps one frame on the GPU and uploads the next as it
 /// comes.</para>
+/// <para>An <see cref="ImageStream"/> gets a page of its own too. Renderers upload its newest frame straight from it, just
+/// before they draw.</para>
 /// </remarks>
 internal sealed class ImagePages
 {
@@ -311,6 +313,7 @@ internal sealed class ImagePages
         internal int ShelfX, ShelfY, ShelfH, Live;
         internal long Bytes;
         internal ImageData? Animated;
+        internal ImageStream? Stream;
         internal long Start;
         internal bool Started;
         internal int Frame;
@@ -324,9 +327,9 @@ internal sealed class ImagePages
 
     readonly Dictionary<int, Page> _pages = new();
     readonly List<Page> _list = new();
-    readonly Dictionary<ImageData, Entry> _placed = new(ReferenceEqualityComparer.Instance);
-    readonly List<ImageData> _scratch = new();
-    Comparison<ImageData>? _byLastDrawn;
+    readonly Dictionary<object, Entry> _placed = new(ReferenceEqualityComparer.Instance);
+    readonly List<object> _scratch = new();
+    Comparison<object>? _byLastDrawn;
     long _frame;
     long _bytes;
     int _nextPage = 1;
@@ -358,8 +361,8 @@ internal sealed class ImagePages
     /// <value>The number of images placed.</value>
     public int ImageCount => _placed.Count;
 
-    /// <summary>Gets how many animated images are placed.</summary>
-    /// <value>The number of animated images placed. While it is 0, windows need not look for any to play.</value>
+    /// <summary>Gets how many animated images and streams are placed.</summary>
+    /// <value>The number of animated images and streams placed. While it is 0, windows need not look for any to play.</value>
     public int AnimationCount { get; private set; }
 
     /// <summary>Finds where an image is, placing it first if it isn't placed yet, and marks it drawn this frame.</summary>
@@ -375,6 +378,26 @@ internal sealed class ImagePages
         var slot = image.Animation is not null ? PlaceAnimated(image)
             : image.IsLarge ? PlaceLarge(image) : PlaceSmall(image);
         _placed[image] = new Entry { Slot = slot, LastFrame = _frame };
+        return slot;
+    }
+
+    /// <summary>Finds where a stream is, making its page first if it has none yet, and marks it drawn this frame.</summary>
+    /// <param name="stream">The stream to place.</param>
+    /// <returns>The stream's page, all of it.</returns>
+    public ImageSlot Place(ImageStream stream)
+    {
+        if (_placed.TryGetValue(stream, out var e))
+        {
+            e.LastFrame = _frame;
+            return e.Slot;
+        }
+
+        var page = AddPage(stream.Width, stream.Height, 1, shelves: false);
+        page.Stream = stream;
+        page.Live = 1;
+        AnimationCount++;
+        var slot = new ImageSlot(page.Id, 0, 0, stream.Width, stream.Height);
+        _placed[stream] = new Entry { Slot = slot, LastFrame = _frame };
         return slot;
     }
 
@@ -456,6 +479,11 @@ internal sealed class ImagePages
         return new ImageSlot(page.Id, 0, 0, w, h);
     }
 
+    /// <summary>Finds the stream a page holds.</summary>
+    /// <param name="pageId">The page's <see cref="Page.Id"/>.</param>
+    /// <returns>The stream, or <see langword="null"/> if the page isn't held or holds images.</returns>
+    public ImageStream? StreamOn(int pageId) => _pages.TryGetValue(pageId, out var p) ? p.Stream : null;
+
     /// <summary>Tells whether a page holds an animated image.</summary>
     /// <param name="pageId">The page's <see cref="Page.Id"/>.</param>
     /// <returns><see langword="true"/> if the page is held and holds an animated image; otherwise, <see langword="false"/>.</returns>
@@ -475,7 +503,18 @@ internal sealed class ImagePages
     /// </remarks>
     public long Animate(int pageId, long now)
     {
-        if (!_pages.TryGetValue(pageId, out var page) || page.Animated is not { } image)
+        if (!_pages.TryGetValue(pageId, out var page))
+        {
+            return long.MaxValue;
+        }
+
+        if (page.Stream is { } stream)
+        {
+            _placed[stream].LastFrame = _frame;
+            return long.MaxValue;
+        }
+
+        if (page.Animated is not { } image)
         {
             return long.MaxValue;
         }
@@ -520,7 +559,9 @@ internal sealed class ImagePages
     /// <summary>Lets an image go now, as its texels are no longer needed.</summary>
     /// <param name="image">The image to let go; nothing happens if it isn't placed.</param>
     /// <remarks>An image drawn again after this is placed again.</remarks>
-    public void Release(ImageData image)
+    public void Release(ImageData image) => LetGo(image);
+
+    void LetGo(object image)
     {
         if (!_placed.Remove(image, out var e))
         {
@@ -546,7 +587,7 @@ internal sealed class ImagePages
             page.Generation++;
             return;
         }
-        if (page.Animated is not null)
+        if (page.Animated is not null || page.Stream is not null)
         {
             AnimationCount--;
         }
@@ -583,7 +624,7 @@ internal sealed class ImagePages
                     break;
                 }
 
-                Release(image);
+                LetGo(image);
             }
             _scratch.Clear();
         }
