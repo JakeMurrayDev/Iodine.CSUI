@@ -8,8 +8,8 @@ namespace Iodine.CSUI.Fathom;
 
 /// <summary>
 /// The app used offscreen for as long as asked, checking that nothing grows: <c>--soak MINUTES</c>. One window stays open
-/// all along. Each round chooses commits, scrolls, searches, edits a file, stages it, takes it back and commits it there, and
-/// opens and closes a second window. The repository is made for this in the temporary folder, and deleted at the end.
+/// all along. Each round chooses commits, scrolls, searches, leaves a long diff half read, edits a file, stages it, takes it
+/// back and commits it there, and opens and closes a second window. The repository is made for this in the temporary folder, and deleted at the end.
 /// </summary>
 sealed class Soak
 {
@@ -22,6 +22,9 @@ sealed class Soak
     readonly GpuContext _gpu;
     readonly string _folder;
     readonly Random _random = new(1);
+
+    /// <summary>How many commits the repository had, the first of which has the long diff.</summary>
+    int _commits;
 
     Soak(TextSystem text, GpuContext gpu, string folder) => (_text, _gpu, _folder) = (text, gpu, folder);
 
@@ -106,8 +109,10 @@ sealed class Soak
         Reactive.TrimExcess();
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        GC.Collect();
-        return new Sample(clock.Elapsed.TotalMinutes, rounds, commits, GC.GetTotalMemory(true), Environment.WorkingSet, UI.LiveCounts.Nodes, Reactive.LiveCounts.Nodes);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        // what is free inside the heap is used again, and comes and goes with where a collection happens to find things
+        var heap = GC.GetGCMemoryInfo(GCKind.FullBlocking);
+        return new Sample(clock.Elapsed.TotalMinutes, rounds, commits, heap.HeapSizeBytes - heap.FragmentedBytes, Environment.WorkingSet, UI.LiveCounts.Nodes, Reactive.LiveCounts.Nodes);
     }
 
     int Go(TimeSpan length)
@@ -115,6 +120,7 @@ sealed class Soak
         const int WarmUp = 10;
         using var kept = new Page(this);
         Whole(kept);
+        _commits = kept.Workspace.History.Read;
         var samples = new List<Sample>();
         var clock = Stopwatch.StartNew();
         int round = 0;
@@ -141,7 +147,7 @@ sealed class Soak
         // the commits made are listed, and each takes room
         double grown = (last.Objects - first.Objects - ((last.Commits - first.Commits) * 200.0)) / Megabyte, resident = (last.Resident - first.Resident) / Megabyte;
         bool flat = grown < 2 && resident < 64 && last.Nodes <= first.Nodes * 1.1 && last.Graph <= first.Graph * 1.1;
-        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"soak: {round:N0} rounds in {clock.Elapsed.TotalMinutes:N1} min; objects {grown:+0.0;-0.0} MB, resident {resident:+0;-0} MB: {(flat ? "flat" : "GREW")}"));
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"soak: {round:N0} rounds in {clock.Elapsed.TotalMinutes:N1} min; objects {Math.Round(grown, 1):+0.0;-0.0;0} MB, resident {Math.Round(resident):+0;-0;0} MB: {(flat ? "flat" : "GREW")}"));
         return flat ? 0 : 1;
     }
 
@@ -165,6 +171,9 @@ sealed class Soak
         history.Query.Value = "";
         kept.Until("every commit is listed again", () => history.Rows.Count == history.Read);
 
+        // the page is left while a long diff is half read
+        history.PointAt(history.Read - _commits);
+        kept.Until("the long diff begins", () => history.Diff is { Read: > 1_000 });
         kept.Workspace.Page.Value = Fathom.Page.Changes;
         File.WriteAllText(Path.Combine(_folder, "Soak.cs"), string.Create(CultureInfo.InvariantCulture, $"class Round{round};\n"));
         kept.Until("the edited file shows by itself", () => changes.Unstaged.Files.Any(static f => f.Path == "Soak.cs"));
