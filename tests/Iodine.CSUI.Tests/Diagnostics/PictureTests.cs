@@ -149,6 +149,45 @@ public sealed class PictureTests(GpuFixture gpu) : IClassFixture<GpuFixture>, ID
     }
 
     [Fact]
+    public void Contrast_over_a_video_is_that_of_one_of_its_frames()
+    {
+        var video = new ImageStream(8, 8);
+        byte[] Grey(byte level) => [.. Enumerable.Range(0, 8 * 8 * 4).Select(i => i % 4 == 3 ? (byte)255 : level)];
+        byte[] dark = Grey(0), light = Grey(0x70);
+        using var over = new CancellationTokenSource();
+        var camera = new Thread(() =>
+        {
+            while (!over.IsCancellationRequested)
+            {
+                video.Write(dark);
+                Thread.Sleep(1);
+                video.Write(light);
+                Thread.Sleep(1);
+            }
+        });
+        camera.Start();
+        try
+        {
+            Show(() => Page().P(0).Child(Div().Relative().W(200).H(40).Children(
+                Image(video).Fit(ImageFit.Fill).SizeFull(),
+                Div().Absolute().Left(0).Top(0).W(200).H(40).Child(Text("Somebody's name").TextColor(White)))), w =>
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    w.Advance(TimeSpan.FromMilliseconds(16)).CheckContrast();
+                }
+            });
+        }
+        finally
+        {
+            over.Cancel();
+            camera.Join();
+        }
+
+        video.FramesShown.Should().BeGreaterThan(1);
+    }
+
+    [Fact]
     public void Text_that_does_not_show_has_no_contrast_to_check_and_text_the_color_of_its_background_fails()
     {
         Show(() => Page().P(0).Children(
