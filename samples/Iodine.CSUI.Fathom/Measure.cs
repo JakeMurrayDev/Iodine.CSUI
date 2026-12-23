@@ -122,7 +122,7 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
             yield return more;
         }
 
-        foreach (bool more in Input((VirtualList<int>)History.Table.Layout!))
+        foreach (bool more in Input((VirtualList<int>)History.Table.Layout!, (VirtualList<int>)History.Diff.Selection.Layout!))
         {
             yield return more;
         }
@@ -136,6 +136,14 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
 
         Result = 0;
     }
+
+    /// <summary>The processor time this thread has used, in nanoseconds: its waits for the display aren't in it.</summary>
+    static long Worked => OperatingSystem.IsMacOS() ? (long)ThreadTime(ClockThreadProcessorTime) : 0;
+
+    const int ClockThreadProcessorTime = 16;
+
+    [DllImport("/usr/lib/libSystem.dylib", EntryPoint = "clock_gettime_nsec_np")]
+    static extern ulong ThreadTime(int clock);
 
     static bool DisplayAsleep => OperatingSystem.IsMacOS() && CGDisplayIsAsleep(CGMainDisplayID()) != 0;
 
@@ -168,13 +176,16 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
         long began = Stopwatch.GetTimestamp(), start = 0, allocated = 0, last = 0;
         int collected = 0;
         var gaps = new List<double>((int)(each.TotalSeconds * 260) + 1024);
+        // what this thread spent on each frame tells a frame that took long from one the system took late
+        var spent = new List<double>(gaps.Capacity);
+        long worked = Worked;
         // its first second reaches every speed once, which is when what is reused grows to its size
         for (int i = 0; start == 0 || Stopwatch.GetElapsedTime(start) < each; i++)
         {
             if (start == 0 && Stopwatch.GetElapsedTime(began) > TimeSpan.FromSeconds(4))
             {
                 (start, allocated, collected) = (Stopwatch.GetTimestamp(), GC.GetAllocatedBytesForCurrentThread(), GC.CollectionCount(0));
-                last = start;
+                (last, worked) = (start, Worked);
             }
 
             Wheel(at, 300 * (1 - MathF.Cos(i / 60f)) * (i / 377 % 2 == 0 ? -1 : 1));
@@ -184,6 +195,9 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
                 long now = Stopwatch.GetTimestamp();
                 gaps.Add(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
                 last = now;
+                long until = Worked;
+                spent.Add((until - worked) / 1e6);
+                worked = until;
             }
         }
 
@@ -192,12 +206,21 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
         double period = gaps.Order().ElementAt(gaps.Count / 2);
         int missed = gaps.Sum(gap => gap > period * 1.5 ? (int)Math.Round(gap / period) - 1 : 0);
         Say($"scrolling {what} for {each.TotalSeconds:N0} s at {1000 / period:N0} Hz: {gaps.Count:N0} frames, {missed} missed, the longest wait {gaps.Max():N1} ms, {used:N0} bytes allocated, {collected} collections");
+        if (OperatingSystem.IsMacOS())
+        {
+            string late = string.Join(", ", gaps.Zip(spent).Where(x => x.First > period * 1.5).Select(static x => string.Create(CultureInfo.InvariantCulture, $"{x.First:N1} ({x.Second:N1})")));
+            Say($"  a frame took {spent.Order().ElementAt(spent.Count / 2):N1} ms of this thread's time at the median, {spent.Max():N1} at most; the waits over a refresh and a half, with the time spent in them: {(late.Length == 0 ? "none" : late)}");
+        }
     }
 
-    /// <summary>Gives an input every 30 to 70 ms from another thread, a wheel turn or an arrow key, each of which changes what shows.</summary>
-    IEnumerable<bool> Input(VirtualList<int> list)
+    /// <summary>
+    /// Gives an input every 30 to 70 ms from another thread, a wheel turn or an arrow key, each of which changes what shows.
+    /// The diff moves at every frame meanwhile, so that an input waits for the display as it does in a window that is busy:
+    /// one at rest hands its frame over at once, whenever the display then shows it.
+    /// </summary>
+    IEnumerable<bool> Input(VirtualList<int> list, VirtualList<int> moving)
     {
-        var at = Middle(list);
+        var (at, beside) = (Middle(list), Middle(moving));
         list.ScrollToIndex(0);
         History.PointAt(10);
         ((Node)list).Focus();
@@ -231,9 +254,10 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
         }) { IsBackground = true };
         giver.Start();
         long drawn = UI.FramesDrawn;
-        while (!ended.IsCancellationRequested)
+        for (int i = 0; !ended.IsCancellationRequested; i++)
         {
-            yield return true;
+            Wheel(beside, i % 60 < 30 ? -2 : 2);
+            yield return Soon();
             if (UI.FramesDrawn != drawn)
             {
                 drawn = UI.FramesDrawn;

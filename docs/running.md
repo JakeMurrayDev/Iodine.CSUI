@@ -103,12 +103,12 @@ Fathom is a Git client in the Mac skin, made to find the framework's limits: his
 - **Text dragged over in a diff** is selected across lines, and **⌘C** copies it as the file has it, tabs included.
 - **Files dragged out** of the lists go to the Finder or another app.
 - `--smoke` drives the app in real windows, in repositories it makes for this and deletes, and quits with 0 if everything held.
-- `--measure FOLDER` says how long a repository takes to show from the start of the process, and then scrolls its history and its newest diff and gives input, for `--seconds N` each (10 unless told otherwise, 0 for the launch alone): frames missed, bytes allocated and how soon an input shows. Publish with Native AOT for the times a user would see.
+- `--measure FOLDER` says how long a repository takes to show from the start of the process, and then scrolls its history and its newest diff and gives input, for `--seconds N` each (10 unless told otherwise, 0 for the launch alone): frames missed, bytes allocated and how soon an input shows. On macOS it also gives the time the app itself spent on each late frame. Publish with Native AOT for the times a user would see.
 - `--soak MINUTES` uses the app offscreen until the time is up, in a repository it makes for this and deletes, and quits with 0 if memory and the counts of live nodes stayed flat.
 
 It doesn't push, pull, merge or rebase. Looking at a repository runs nothing that repository names: no hooks, filters, diff tools or file watchers of its own. Staging and committing do run its filters and hooks, as they do from the command line.
 
-[Its tests](../tests/Iodine.CSUI.Tests/Samples/FathomTests.cs) check what the window shows and does against what git says of the same repository, and that scrolling the history and a diff allocates nothing.
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/FathomTests.cs) check what the window shows and does against what git says of the same repository, and that scrolling the history and a diff allocates nothing. [What it measured](performance/fathom.md) has the limits, the comparison with other apps and the defects it found.
 
 ## Bridge
 
