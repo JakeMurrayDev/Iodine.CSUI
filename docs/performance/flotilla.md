@@ -101,7 +101,7 @@ Each has a test.
 | Pictures the app had let go of stayed in memory | `AnimatedImageTests.An_image_nothing_else_has_is_let_go_of_within_the_budget_once_no_window_shows_it` |
 | Going from one list to another of a million items read all of it three times over, 44 ms | `EndOfListTests.Going_to_another_very_long_list_does_not_read_all_of_it` |
 | An animated picture of a few kilobytes could ask for any amount of memory, as every frame is kept whole | `AnimatedPngTests.A_small_file_that_asks_for_a_great_deal_is_turned_down_before_any_of_it_is_taken`, `Frames_a_GIF_hides_from_a_first_look_count_too` |
-| Back at a list's end, what watched how far it had scrolled had its length a hundredth of a pixel out; only Windows showed it, where lines of text aren't whole pixels tall | `EndOfListTests.Back_at_its_end_what_watches_it_knows_how_long_it_is` |
+| What watches a list's scrolling could have its offset or its length a hundredth of a pixel out, after the list moved itself or counted its rows with no layout to follow; only Windows and Linux showed it, where lines of text aren't whole pixels tall | `EndOfListTests.However_a_list_moves_what_watches_it_is_told_what_the_frame_shows` |
 | The contrast check measured wrong over a video, as a frame could come between the pictures it compares | `PictureTests.Contrast_over_a_video_is_that_of_one_of_its_frames` |
 
 `FrameStats.SurfaceWaitMs` is new too: how long a frame waited for the system's next surface, which tells an app's late frame from the system's. No test sees it, as only a window on a display waits.

@@ -449,6 +449,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     bool _staysAtEnd, _atEnd;
     double _endAt;
 
+    /// <summary>
+    /// Whether the list has moved its view or counted its content anew since what watches the view was last told. If no
+    /// layout follows, nothing else tells it.
+    /// </summary>
+    bool _untold;
+
     /// <summary>The item the view was sent to, and where the view was put for it, until what shows there has been measured.</summary>
     (int Index, ScrollAlign Align, double At)? _landing;
 
@@ -989,7 +995,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         double at = _atEnd ? Held(End) : LandingOf(_landing!.Value.Index, _landing.Value.Align, view);
-        bool recounted = CountContent(view);
+        CountContent(view);
         if (store.GlideTarget(_node.Id) is { } to)
         {
             store.MoveGlide(_node.Id, PointAlong(to, at));
@@ -997,11 +1003,6 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         else
         {
             ScrollAlong(store, at);
-        }
-
-        if (recounted)
-        {
-            store.ScrollMoved(_node.Id, byUser: false);
         }
 
         (_endAt, _landing) = (at, _landing is { } l ? l with { At = at } : null);
@@ -1016,17 +1017,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     }
 
     /// <summary>
-    /// Count the content as long as the list has it, before the layout that will find it so. Returns whether that is news: a
-    /// layout adds the same heights up in another order, and rounds them otherwise.
+    /// Count the content as long as the list has it, before the layout that will find it so. That can be news with no layout
+    /// to follow: one adds the same heights up in another order, and rounds them otherwise.
     /// </summary>
-    bool CountContent(float view)
+    void CountContent(float view)
     {
         var tree = _node.Store.Tree;
         var content = tree.ContentSize(_node.Id);
         ref readonly var box = ref tree.Box(_node.Id);
         double around = (_horizontal ? box.Width : box.Height) - view, was = _horizontal ? content.Width : content.Height;
         tree.GrowContent(_node.Id, _horizontal, (float)(Extent - _origin + around - was));
-        return tree.ContentSize(_node.Id) != content;
+        _untold |= tree.ContentSize(_node.Id) != content;
     }
 
     /// <summary>
@@ -1289,6 +1290,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         scroll = to;
+        _untold = true;
         store.Tree.MarkMoved(_node.Id, MoveMarks.Scrolled);
     }
 
@@ -1327,6 +1329,19 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     bool Covers(int from, int to) => _first <= from && _first + _active.Count >= to;
 
     bool IVirtualList.Update()
+    {
+        bool changed = Fill();
+        if (_untold && _node.IsAlive)
+        {
+            _untold = false;
+            _node.Store.ScrollMoved(_node.Id, byUser: false);
+        }
+
+        return changed;
+    }
+
+    /// <summary>Put the view where it belongs, and make rows for what it shows. Returns whether that took other rows.</summary>
+    bool Fill()
     {
         if (!_node.IsAlive)
         {

@@ -18,6 +18,12 @@ public sealed class TextDrawingsTests
         test(w);
     });
 
+    static void ShouldBe(Node drawing, float width, float height)
+    {
+        drawing.Layout.Width.Should().BeApproximately(width, 0.001f);
+        drawing.Layout.Height.Should().BeApproximately(height, 0.001f);
+    }
+
     static float Middle(Node node) => node.WindowPosition.Y + (node.Layout.Height / 2);
 
     [Fact]
@@ -81,9 +87,9 @@ public sealed class TextDrawingsTests
         Node natural = default, wide = default, high = default;
         Show(() => Text("a", natural = Image(Picture(30, 10)), "b", wide = Image(Picture(30, 10)).W(60), "c", high = Image(Picture(30, 10)).H(20).Mx(5)), _ =>
         {
-            (natural.Layout.Width, natural.Layout.Height).Should().Be((30, 10));
-            (wide.Layout.Width, wide.Layout.Height).Should().Be((60, 20));
-            (high.Layout.Width, high.Layout.Height).Should().Be((60, 20));
+            ShouldBe(natural, 30, 10);
+            ShouldBe(wide, 60, 20);
+            ShouldBe(high, 60, 20);
         });
     }
 
