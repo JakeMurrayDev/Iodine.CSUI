@@ -176,8 +176,8 @@ public static partial class Mac
 
     /// <summary>Builds a spinning progress indicator, as AppKit draws one, for work whose length is not known.</summary>
     /// <remarks>
-    /// It turns an eighth of a turn eight times a second on a timer, so it wakes the window only when it moves. It turns for
-    /// as long as it exists, hidden or not: build it with <c>Show</c> while the work goes on, so a window at rest stays asleep.
+    /// It turns an eighth of a turn eight times a second on a timer, so it wakes the window only when it moves, and it rests
+    /// while it is hidden or out of view.
     /// </remarks>
     /// <param name="size">The indicator's size: 10, 16 or 32 points across.</param>
     /// <param name="label">What it says to assistive technology.</param>
@@ -187,9 +187,20 @@ public static partial class Mac
         float across = size switch { MacControlSize.Mini => 10, MacControlSize.Small => 16, _ => 32 };
         var turn = Signal(0);
         var ticker = Ticker(() => turn.Value = (turn.Peek() + 1) & 7);
-        ticker.Start(TimeSpan.FromMilliseconds(125), TimeSpan.FromMilliseconds(125));
-        return Svg(Glyphs.Spinner).Size(across).TextColor(MacColors.SecondaryLabel).Role(Role.ProgressBar).Label(label)
+        var spinner = Svg(Glyphs.Spinner).Size(across).TextColor(MacColors.SecondaryLabel).Role(Role.ProgressBar).Label(label)
             .Transform(() => Transform.Rotate(turn.Value * 45));
+        Effect(() =>
+        {
+            if (spinner.IsShowing())
+            {
+                ticker.Start(TimeSpan.FromMilliseconds(125), TimeSpan.FromMilliseconds(125));
+            }
+            else
+            {
+                ticker.Stop();
+            }
+        });
+        return spinner;
     }
 
     static Node Field(Node field, MacControlSize size, Func<bool>? disabled)
@@ -212,7 +223,18 @@ public static partial class Mac
     {
         var phase = Signal(0f);
         int onward = Mirrored ? -1 : 1;
-        EveryFrame(dt => phase.Value = (phase.Peek() + (float)dt.TotalSeconds / 1.4f) % 1f);
+        var frames = EveryFrame(dt => phase.Value = (phase.Peek() + (float)dt.TotalSeconds / 1.4f) % 1f);
+        Effect(() =>
+        {
+            if (track.IsShowing())
+            {
+                frames.Resume();
+            }
+            else
+            {
+                frames.Pause();
+            }
+        });
         return Div().Absolute().Start(0).Top(0).W(() => Length.Percent(Preferences.ReduceMotion ? 1 : 0.3f)).H(height).Rounded(height / 2).Bg(static t => t.Accent)
             .Opacity(() => Preferences.ReduceMotion ? 0.65f + 0.35f * MathF.Cos(phase.Value * MathF.Tau) : 1)
             .Transform(() =>

@@ -18,6 +18,10 @@
 - **Types.** It animates `float`, `double`, `Point`, `Size`, `Bounds` and `Rgba`, as up to four floats, with no boxing. Colours move with premultiplied alpha, so a fade in from transparent stays the colour it fades to and does not pass through grey.
 - **Per-frame callbacks.** `UI.EveryFrame(dt => …)` runs at the start of every frame until disposed or until its owner is. An exception in one goes to the error boundary around where it was made.
 
+**What nobody sees.** A hidden node, or one in something hidden, asks for no repaint: moving, fading or recolouring it draws no frame, and showing it lays it out and paints it as it was last set. A change to its text or size still does, since layout looks at the whole tree.
+- **Resting.** Drawing nothing isn't sleeping: a callback or a timer that goes on still wakes the thread. `node.IsShowing()` says, as a signal, whether any of a node shows, so what moves it can stop while it is hidden, scrolled away or out of the window: `Effect(() => { if (dial.IsShowing()) { frames.Resume(); } else { frames.Pause(); } })`. A binding on it runs only when the answer changes, not each time the node moves.
+- **The Mac skin's own.** The spinner and the progress bar's sweep rest this way, so one that is hidden leaves its window asleep. Before, a hidden spinner drew 8 frames a second and a hidden sweep every frame.
+
 **Tasks.** `UI.Spawn(async ctx => …)` and `window.Spawn(…)` run asynchronous work on the UI thread, with `ctx.Background(…)` for the parts that belong on another. A task is cancelled when its owner goes.
 - **What an owner keeps.** Only tasks under way. A finished one is let go of, unless background work it started and didn't wait for still runs: that is cancelled with the owner too, as is a task it spawned with `ctx.Spawn`.
 

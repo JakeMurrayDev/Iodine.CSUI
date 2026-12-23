@@ -31,6 +31,9 @@ internal sealed partial class UiStore
     {
         public Node Node = node;
         public readonly Signal<WindowBounds> Bounds = UI.Signal(now);
+        public readonly Signal<bool> Showing = UI.Signal(false);
+
+        public bool HasReaders => Bounds.HasReaders || Showing.HasReaders;
     }
 
     Dictionary<int, WindowWatch>? _windowWatches;
@@ -59,7 +62,7 @@ internal sealed partial class UiStore
 
     void Recycle(WindowWatch w)
     {
-        if (!w.Bounds.HasReaders && _spareWindowWatches.Count < 64)
+        if (!w.HasReaders && _spareWindowWatches.Count < 64)
         {
             w.Node = default;
             _spareWindowWatches.Push(w);
@@ -91,7 +94,39 @@ internal sealed partial class UiStore
             return now;
         }
 
-        if (!(_windowWatches ??= new()).TryGetValue(id, out w) || w.Node != node)
+        w = WindowWatchOf(node, now);
+        w.Bounds.Renew(now);
+        return w.Bounds.Value;
+    }
+
+    internal bool WatchShowing(Node node)
+    {
+        int id = Check(node);
+        if (_windowWatches is not null && _windowWatches.TryGetValue(id, out var w) && w.Node == node && w.Showing.HasReaders)
+        {
+            return w.Showing.Value;
+        }
+
+        var at = WindowBoundsOf(id);
+        bool now = Showing(id, at);
+        if (Graph.Listener == 0)
+        {
+            return now;
+        }
+
+        w = WindowWatchOf(node, at);
+        w.Showing.Renew(now);
+        return w.Showing.Value;
+    }
+
+    /// <summary>Whether any of a node drawn at <paramref name="at"/> shows: it is in a window, nothing hides it, and it isn't clipped away.</summary>
+    bool Showing(int id, in WindowBounds at) => ShownRoot(id) is var root and not 0 && _windows.ContainsKey(root) && !at.IsHidden;
+
+    /// <summary>What the bindings reading where a node is drawn, or whether it shows, were told: made for the first of them.</summary>
+    WindowWatch WindowWatchOf(Node node, WindowBounds now)
+    {
+        int id = node.Id;
+        if (!(_windowWatches ??= new()).TryGetValue(id, out var w) || w.Node != node)
         {
             if (w is not null)
             {
@@ -113,8 +148,32 @@ internal sealed partial class UiStore
             _windowWatchList.Add(w);
         }
 
-        w.Bounds.Renew(now);
-        return w.Bounds.Value;
+        return w;
+    }
+
+    /// <summary>Tells the bindings reading a place in the window what changed of it. Returns whether anything did.</summary>
+    bool Tell(WindowWatch w)
+    {
+        if (!w.HasReaders)
+        {
+            return false;
+        }
+
+        bool changed = false;
+        var now = WindowBoundsOf(w.Node.Id);
+        if (w.Bounds.HasReaders && now != w.Bounds.Peek())
+        {
+            w.Bounds.Value = now;
+            changed = true;
+        }
+
+        if (w.Showing.HasReaders && Showing(w.Node.Id, now) is var showing && showing != w.Showing.Peek())
+        {
+            w.Showing.Value = showing;
+            changed = true;
+        }
+
+        return changed;
     }
 
     /// <summary>Where the node is drawn in its window, after scrolling and through the transforms around it, and the part of the window it can show in.</summary>
@@ -163,10 +222,8 @@ internal sealed partial class UiStore
                 Recycle(w);
                 continue;
             }
-            if (w.Bounds.HasReaders && WindowBoundsOf(w.Node.Id) is var now && now != w.Bounds.Peek())
-            {
-                w.Bounds.Value = now;
-            }
+
+            Tell(w);
         }
     }
 
@@ -199,6 +256,11 @@ internal sealed partial class UiStore
             if (w.Bounds.HasReaders && Here(w.Node) && Differs(w.Node, "place in the window", w.Bounds.Peek(), WindowBoundsOf(w.Node.Id)) is { } place)
             {
                 return place;
+            }
+
+            if (w.Showing.HasReaders && Here(w.Node) && Differs(w.Node, "showing", w.Showing.Peek(), Showing(w.Node.Id, WindowBoundsOf(w.Node.Id))) is { } showing)
+            {
+                return showing;
             }
         }
 
@@ -426,19 +488,8 @@ internal sealed partial class UiStore
                 Recycle(w);
                 continue;
             }
-            if (!w.Bounds.HasReaders)
-            {
-                continue;
-            }
 
-            var now = WindowBoundsOf(w.Node.Id);
-            if (now == w.Bounds.Peek())
-            {
-                continue;
-            }
-
-            w.Bounds.Value = now;
-            changed = true;
+            changed |= Tell(w);
         }
         for (int i = _scrollWatchList.Count - 1; i >= 0; i--)
         {
@@ -541,6 +592,19 @@ public static class NodeLayout
     /// <param name="node">The node.</param>
     /// <returns>Where the node is drawn, what it can show in, and the window's size.</returns>
     public static WindowBounds WindowBounds(this Node node) => node.Store.WatchWindow(node);
+
+    /// <summary>
+    /// Returns whether any of a node shows in its window, read as a signal: for what should rest while nobody can see it,
+    /// such as a callback run every frame or a timer that turns something.
+    /// </summary>
+    /// <remarks>
+    /// It doesn't while it or something around it is hidden, while it is scrolled or moved out of what the boxes around it
+    /// let show, before its first layout, and while it isn't in a window. A binding that reads it runs again only when that
+    /// changes, in the same frame. It says nothing of what other nodes or other windows cover, nor of a node's opacity.
+    /// </remarks>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> if some of the node's box shows; otherwise, <see langword="false"/>.</returns>
+    public static bool IsShowing(this Node node) => node.Store.WatchShowing(node);
 }
 
 /// <summary>

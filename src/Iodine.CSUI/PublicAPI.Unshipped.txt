@@ -357,6 +357,7 @@ static Iodine.CSUI.NodeExtensions.Py<T>(this T node, System.Func<float>! padding
 static Iodine.CSUI.NodeExtensions.Size<T>(this T node, System.Func<Iodine.CSUI.Length>! size) -> T
 static Iodine.CSUI.NodeExtensions.TextSize<T>(this T node, System.Func<float>! px) -> T
 static Iodine.CSUI.NodeExtensions.W<T>(this T node, System.Func<Iodine.CSUI.Length>! width) -> T
+static Iodine.CSUI.NodeLayout.IsShowing(this Iodine.CSUI.Node node) -> bool
 static Iodine.CSUI.NodeLayout.TextBounds(this Iodine.CSUI.Node node, int start, int length, Iodine.CSUI.Node ancestor = default(Iodine.CSUI.Node)) -> Iodine.CSUI.Bounds
 static Iodine.CSUI.Preferences.ContrastColors.get -> Iodine.CSUI.ContrastColors?
 static Iodine.CSUI.Preferences.ContrastColors.set -> void

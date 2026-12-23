@@ -133,8 +133,7 @@ sealed class RepositoryView
                 Text(_workspace.Repository.Name).SemiBold().TextSize(15).NoWrap().Truncate(),
                 Look.Line(() => Where(_workspace)).TextSize(11).TextColor(static t => t.TextMuted)),
             Div().Flex1(),
-            // made only while it turns: a hidden one would still wake the window
-            Div().Size(16).FlexNone().Show(() => history.Reading.Value || history.Searching.Value, static () => Mac.Spinner(MacControlSize.Small, "Reading")),
+            Div().Size(16).FlexNone().Child(Mac.Spinner(MacControlSize.Small, "Reading").Hidden(() => !history.Reading.Value && !history.Searching.Value)),
             Mac.ToolbarButton(bar, Icons.Refresh, "Read Again", _workspace.Refresh),
             _search = Mac.SearchField(history.Query, "Search Commits").W(220).Hidden(() => _workspace.Page.Value != Page.History));
     }
