@@ -1184,7 +1184,9 @@ internal sealed class FontListing
         return [.. dirs];
     }
 
-    public static FontListing OfThisSystem() => OperatingSystem.IsWindows() ? Windows() : Linux();
+    static readonly FontListing s_system = OperatingSystem.IsWindows() ? Windows() : Linux();
+
+    public static FontListing OfThisSystem() => s_system;
 }
 
 /// <summary>
@@ -1194,11 +1196,17 @@ internal sealed class FontListing
 /// </summary>
 internal sealed class ListedFonts(FontListing listing) : SystemFonts
 {
+    static readonly Lock s_systemLock = new();
+    static Dictionary<string, string>? s_systemInstalled;
+    static (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[]? s_systemSearched;
+
     readonly Dictionary<string, FontFace?> _opened = new(StringComparer.Ordinal);
     Dictionary<string, string>? _installed;
-    (string Path, int Index, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[]? _searched;
+    (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[]? _searched;
 
     public ListedFonts() : this(FontListing.OfThisSystem()) { }
+
+    bool IsSystemDefault => ReferenceEquals(listing, FontListing.OfThisSystem());
 
     /// <summary>
     /// Where the font file of a name is. Only a bare name is looked for: a family can come from an SVG someone else wrote,
@@ -1213,6 +1221,12 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
 
         if (_installed == null)
         {
+            if (IsSystemDefault && Volatile.Read(ref s_systemInstalled) is { } cached)
+            {
+                _installed = cached;
+                return _installed.GetValueOrDefault(file);
+            }
+
             foreach (var directory in listing.Directories)
             {
                 if (string.IsNullOrWhiteSpace(directory))
@@ -1227,10 +1241,28 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
                 }
             }
 
-            _installed = Installed();
+            _installed = GetInstalled();
         }
 
         return _installed.GetValueOrDefault(file);
+    }
+
+    Dictionary<string, string> GetInstalled()
+    {
+        if (!IsSystemDefault)
+        {
+            return Installed();
+        }
+
+        if (Volatile.Read(ref s_systemInstalled) is { } cached)
+        {
+            return cached;
+        }
+
+        lock (s_systemLock)
+        {
+            return s_systemInstalled ??= Installed();
+        }
     }
 
     /// <summary>Every file under the font directories by its name, the first directory's first.</summary>
@@ -1296,7 +1328,7 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
     {
         SystemFontRef? asciiOther = null;
         SystemFontRef? any = null;
-        foreach (var (path, index, leans, coversAscii, covers) in _searched ??= ReadInstalled())
+        foreach (var (path, leans, coversAscii, covers) in GetSearched())
         {
             if (covers.Length == 0)
             {
@@ -1305,15 +1337,15 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
 
             if (coversAscii && leans == italic)
             {
-                return new SystemFontRef(path, index, null);
+                return new SystemFontRef(path, 0, null);
             }
 
             if (coversAscii)
             {
-                asciiOther ??= new SystemFontRef(path, index, null);
+                asciiOther ??= new SystemFontRef(path, 0, null);
             }
 
-            any ??= new SystemFontRef(path, index, null);
+            any ??= new SystemFontRef(path, 0, null);
         }
 
         return asciiOther ?? any;
@@ -1411,7 +1443,7 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
     SystemFontRef? Search(uint cp)
     {
         SystemFontRef? italic = null;
-        foreach (var (path, index, leans, _, covers) in _searched ??= ReadInstalled())
+        foreach (var (path, leans, _, covers) in GetSearched())
         {
             if (!Holds(covers, cp))
             {
@@ -1420,13 +1452,36 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
 
             if (!leans)
             {
-                return new SystemFontRef(path, index, null);
+                return new SystemFontRef(path, 0, null);
             }
 
-            italic ??= new SystemFontRef(path, index, null);
+            italic ??= new SystemFontRef(path, 0, null);
         }
 
         return italic;
+    }
+
+    (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[] GetSearched()
+    {
+        if (_searched is not null)
+        {
+            return _searched;
+        }
+
+        if (!IsSystemDefault)
+        {
+            return _searched = ReadInstalled();
+        }
+
+        if (Volatile.Read(ref s_systemSearched) is { } cached)
+        {
+            return _searched = cached;
+        }
+
+        lock (s_systemLock)
+        {
+            return _searched = s_systemSearched ??= ReadInstalled();
+        }
     }
 
     static bool Holds((uint First, uint Last)[] ranges, uint cp)
@@ -1452,50 +1507,40 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
         return false;
     }
 
-    /// <summary>What every installed font face with outlines covers, the files read side by side, in the order of their paths and face indices.</summary>
-    (string Path, int Index, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[] ReadInstalled()
+    static bool CoversPrintableAscii((uint First, uint Last)[] ranges)
     {
-        _installed ??= Installed();
+        for (int i = 0; i < ranges.Length; i++)
+        {
+            var (first, last) = ranges[i];
+            if (first > 0x20)
+            {
+                return false;
+            }
+
+            if (last >= 0x7E)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>What every installed font with outlines covers, the files read side by side, in the order of their paths.</summary>
+    (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[] ReadInstalled()
+    {
+        _installed ??= GetInstalled();
         string[] paths = _installed.Values
             .Where(static p => System.IO.Path.GetExtension(p).ToLowerInvariant() is ".ttf" or ".ttc" or ".otf" or ".otc")
             .Order(StringComparer.Ordinal).ToArray();
-        var perFile = new List<(string Path, int Index, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)>[paths.Length];
+        var fonts = new (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[paths.Length];
         Parallel.For(0, paths.Length, i =>
         {
-            string path = paths[i];
-            string ext = System.IO.Path.GetExtension(path);
-            bool collection = ext.Equals(".ttc", StringComparison.OrdinalIgnoreCase) || ext.Equals(".otc", StringComparison.OrdinalIgnoreCase);
-            int count = collection ? Math.Max(1, FontFace.CountFaces(path, default)) : 1;
-            var entries = new List<(string, int, bool, bool, (uint, uint)[])>(count);
-            for (int index = 0; index < count; index++)
-            {
-                using var face = FontFace.Open(path, index);
-                if (face is { HasOutlines: true, IsColor: false })
-                {
-                    entries.Add((path, index, face.IsItalic, face.CoversPrintableAscii, face.Ranges()));
-                }
-            }
-
-            perFile[i] = entries;
+            using var face = FontFace.Open(paths[i]);
+            bool usable = face is { HasOutlines: true, IsColor: false };
+            var ranges = usable ? face!.Ranges() : [];
+            fonts[i] = (paths[i], usable && face!.IsItalic, usable && CoversPrintableAscii(ranges), ranges);
         });
-
-        int total = 0;
-        for (int i = 0; i < perFile.Length; i++)
-        {
-            total += perFile[i].Count;
-        }
-
-        var fonts = new (string Path, int Index, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[total];
-        int at = 0;
-        for (int i = 0; i < perFile.Length; i++)
-        {
-            var list = perFile[i];
-            for (int j = 0; j < list.Count; j++)
-            {
-                fonts[at++] = list[j];
-            }
-        }
-
         return fonts;
     }
 
