@@ -123,6 +123,21 @@ public sealed class AnimatedPngTests
     }
 
     [Fact]
+    public void Frames_a_GIF_hides_from_a_first_look_count_too()
+    {
+        byte[] seen = AnimatedImageTests.Gif(8, 8, 0, new AnimatedImageTests.GifFrame(0, 0, 8, 8, new byte[64], 10), new AnimatedImageTests.GifFrame(0, 0, 8, 8, new byte[64], 10));
+        seen[^1].Should().Be(0x3B);
+        byte[] hidden = [0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 32, 0x44, 0x01, .. new byte[30], 0];
+        hidden.Should().HaveCount(45, "what looks for frames takes 0x2C here for the length of a block of 44 bytes");
+        byte[] gif = [.. seen[..^1], 0x21, 0xF9, 1, 0, .. Enumerable.Repeat(hidden, 10).SelectMany(static h => h), 0x3B];
+        ImageAnimation.ReadGif(gif, out int count, out _).Should().BeTrue();
+        count.Should().Be(2);
+        const long Twelve = 8 * 8 * 4 * 12;
+        ImageAnimation.DecodeGif(gif, Twelve)!.Animation!.FrameCount.Should().Be(12);
+        ImageAnimation.DecodeGif(gif, Twelve - 1).Should().BeNull();
+    }
+
+    [Fact]
     public void Its_frames_go_on_each_other_with_their_delays_and_plays()
     {
         var image = ImageData.Decode(Png(4, 4, 3,

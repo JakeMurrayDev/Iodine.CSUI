@@ -222,6 +222,11 @@ public sealed class ImageAnimation
                 {
                     foreach (var f in ImageResult.AnimatedGifFramesFromStream(stream, ColorComponents.RedGreenBlueAlpha))
                     {
+                        if (BytesOf(f.Width, f.Height, frames.Count + 1) > most)
+                        {
+                            return null;
+                        }
+
                         frames.Add(ImageData.WithoutLevels(f.Width, f.Height, f.Data, premultiplied: false));
                         delays.Add(f.DelayInMs);
                     }
