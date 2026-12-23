@@ -251,6 +251,7 @@ internal sealed class LayoutTree
     }
 
     readonly Dictionary<int, Size> _content = new();
+    Dictionary<int, float>? _origins;
     int _top = 1, _live;
 
     readonly NativeBuffer<ulong> _freeBits = new(256 / 64);
@@ -388,6 +389,7 @@ internal sealed class LayoutTree
         if (_content.Count != 0 && KeepsContent(Styles.Get(n.Style)))
         {
             _content.Remove(id);
+            _origins?.Remove(id);
         }
 
         Styles.Release(n.Style);
@@ -578,8 +580,9 @@ internal sealed class LayoutTree
     {
         ref readonly var box = ref Box(id);
         var content = ContentSize(id);
-        float x = MathF.Max(0, content.Width - box.Width), y = MathF.Max(0, content.Height - box.Height);
-        return new Point(IsRightToLeft(id) ? Math.Clamp(offset.X, -x, 0) : Math.Clamp(offset.X, 0, x), Math.Clamp(offset.Y, 0, y));
+        float top = -OriginOf(id);
+        float x = MathF.Max(0, content.Width - box.Width), y = MathF.Max(top, content.Height - box.Height);
+        return new Point(IsRightToLeft(id) ? Math.Clamp(offset.X, -x, 0) : Math.Clamp(offset.X, 0, x), Math.Clamp(offset.Y, top, y));
     }
 
     /// <summary>
@@ -953,6 +956,30 @@ internal sealed class LayoutTree
     {
         var size = ContentSize(id);
         SetContentSize(id, sideways ? new Size(MathF.Max(0, size.Width + by), size.Height) : new Size(size.Width, MathF.Max(0, size.Height + by)));
+    }
+
+    /// <summary>
+    /// Gets how much of a scroll container's content lies above where layout starts it. It is 0 but for a very long virtual
+    /// list, which lays its rows out near an origin that moves with the view: a place millions of pixels down is too large
+    /// for a <see cref="float"/> to tell from the pixel beside it. Offsets, boxes and <see cref="ContentSize"/> count from it.
+    /// </summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The origin, down from the content's top, in whole pixels.</returns>
+    internal float OriginOf(int id) => _origins is not null && _origins.TryGetValue(id, out float at) ? at : 0;
+
+    /// <summary>Moves where layout starts a scroll container's content. The caller moves its offset and lays it out again.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <param name="at">The origin, down from the content's top.</param>
+    internal void SetOrigin(int id, float at)
+    {
+        if (at != 0)
+        {
+            (_origins ??= new())[id] = at;
+        }
+        else
+        {
+            _origins?.Remove(id);
+        }
     }
 
     /// <summary>Whether layout keeps the node's content extent: a scroll container, or a node that measures its content.</summary>

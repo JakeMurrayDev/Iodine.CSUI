@@ -418,7 +418,7 @@ public sealed partial class SignalWindow
             states.Add("styled as " + on.ToString().ToLowerInvariant().Replace(",", " +"));
         }
 
-        if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(_store.Tree.StyleOf(id))) { var s = _store.ScrollOf(id); states.Add($"scrolled {Num(s.X)}, {Num(s.Y)}"); }
+        if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(_store.Tree.StyleOf(id))) { var s = _store.WholeOffset(id, _store.ScrollOf(id)); states.Add($"scrolled {Num(s.X)}, {Num(s.Y)}"); }
         return string.Join(", ", states);
     }
 

@@ -498,6 +498,15 @@ public sealed partial class SignalWindow
     static Point Moved(in DrawnPlace node, Point from, Point to) =>
         node.Transformed ? node.Untransformed(to) - node.Untransformed(from) : to - from;
 
+    /// <summary>A view that a drag scrolls counts its offsets from a place <paramref name="by"/> further down.</summary>
+    void ShiftDrags(int id, float by)
+    {
+        if (_contest is { Owner.Kind: DragKind.Scroll } c && c.Owner.Node.IsAlive && c.Owner.Node.Id == id)
+        {
+            c.ScrollStart = new Point(c.ScrollStart.X, c.ScrollStart.Y - by);
+        }
+    }
+
     void DragScrollTo(DragContest c, int id, Point at)
     {
         var by = Moved(id, c.Start, at);

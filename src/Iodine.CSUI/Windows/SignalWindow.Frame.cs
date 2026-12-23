@@ -99,6 +99,26 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>
+    /// A view was scrolled after the lists had made rows for what showed: make those for what shows now. Without them the
+    /// frame draws an empty list, and nothing asks for another.
+    /// </summary>
+    void FillLists(Size vp)
+    {
+        if (_store.VirtualLists.Count == 0)
+        {
+            return;
+        }
+
+        UpdateVirtualLists(vp);
+        ResolveQueued();
+        if (NeedsLayout)
+        {
+            LayOut(vp);
+            TellWatches(vp);
+        }
+    }
+
+    /// <summary>
     /// Tell the bindings watching where nodes are laid out and drawn what a layout changed, and lay out again for what they
     /// do, until they know what the frame shows. A virtual list can move its view without needing a layout, so one that did
     /// is looked at again too. Bindings that undo their own condition never agree: they are left after three layouts with
@@ -272,12 +292,14 @@ public sealed partial class SignalWindow
             {
                 Profile?.Reason(FrameReason.Caret);
                 repaint = true;
+                FillLists(vp);
             }
 
             if (_scrollRequests.Count > 0 && ScrollRequested())
             {
                 Profile?.Reason(FrameReason.Scroll);
                 repaint = true;
+                FillLists(vp);
             }
 
             if (_dndPreview.IsAlive && !tree.IsLayoutValid(_dndPreview.Id))

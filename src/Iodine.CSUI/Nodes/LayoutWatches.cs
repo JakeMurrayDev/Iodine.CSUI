@@ -281,8 +281,8 @@ internal sealed partial class UiStore
     ScrollState ScrollStateOf(int id, bool byUser)
     {
         ref readonly var box = ref Tree.Box(id);
-        var content = Tree.ContentSize(id);
-        return new ScrollState(Tree.ClampScroll(id, ScrollOf(id)), content, new Size(box.Width, box.Height), byUser, Tree.IsRightToLeft(id));
+        var content = WholeContent(id);
+        return new ScrollState(WholeOffset(id, Tree.ClampScroll(id, ScrollOf(id))), content, new Size(box.Width, box.Height), byUser, Tree.IsRightToLeft(id));
     }
 
     /// <summary>

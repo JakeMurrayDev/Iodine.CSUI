@@ -635,7 +635,14 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </summary>
     /// <value>The size a scroll container scrolls over, or what a node whose style has
     /// <see cref="Style.MeasureContent"/> holds. Any other node gives its own size.</value>
-    public Size ContentSize => Store.Tree.ContentSize(Store.Check(this));
+    public Size ContentSize
+    {
+        get
+        {
+            var store = Store;
+            return store.WholeContent(store.Check(this));
+        }
+    }
 
     /// <summary>Gets or sets how far a scroll container's content is scrolled.</summary>
     /// <value>The offset, clamped to the content at the next paint.</value>
@@ -644,19 +651,21 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         get
         {
             var store = Store;
-            return store.ScrollOf(store.Check(this));
+            int id = store.Check(this);
+            return store.WholeOffset(id, store.ScrollOf(id));
         }
         set
         {
             var store = Store;
             int id = store.Check(this);
+            var to = new Point(value.X, value.Y - store.Tree.OriginOf(id));
             ref var s = ref store.ScrollRef(id);
-            if (s == value)
+            if (s == to)
             {
                 return;
             }
 
-            s = value;
+            s = to;
             store.Tree.MarkMoved(id, MoveMarks.Scrolled);
             store.InvalidatePaint(id);
             store.ScrollMoved(id, byUser: false);
