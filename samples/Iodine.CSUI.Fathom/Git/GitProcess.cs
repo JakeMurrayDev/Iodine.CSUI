@@ -19,9 +19,12 @@ sealed class GitProcess(string directory)
 {
     static readonly Lazy<string> s_git = new(static () => Find(Environment.GetEnvironmentVariable("PATH")) ?? throw new GitException("git isn't installed, or isn't on the PATH"));
 
-    static readonly (string Key, string Value)[] s_always = [("core.quotePath", "false"), ("color.ui", "false"), ("log.showSignature", "false"), ("core.fsmonitor", "false")];
+    static readonly (string Key, string Value)[] s_always = [("core.quotePath", "false"), ("color.ui", "false"), ("log.showSignature", "false"), ("core.fsmonitor", "false"), ("diff.submodule", "short")];
 
-    (string Key, string Value)[]? _quiet;
+    /// <summary>Commands that look at commits and names only, never at the files of the working copy, so that no filter can run.</summary>
+    static readonly string[] s_filterless = ["rev-parse", "symbolic-ref", "for-each-ref", "log"];
+
+    static readonly UTF8Encoding s_strict = new(false, throwOnInvalidBytes: true);
 
     /// <summary>
     /// Finds git by the folders of a PATH, and only there: started by its name alone, one in the folder the app runs in, such
@@ -37,18 +40,38 @@ sealed class GitProcess(string directory)
     }
 
     /// <summary>
-    /// The settings that stop git from running what the repository names while it is only read. Filters set up in the user's
-    /// own settings, as Git LFS is, still run.
+    /// The settings that stop git from running what the repository names while it is only read, or none for a command that
+    /// writes or can't run a filter. Filters set up in the user's own settings, as Git LFS is, still run.
     /// </summary>
-    (string Key, string Value)[] Quiet(CancellationToken cancel)
+    /// <remarks>
+    /// The names are asked for before every command, as the settings can change while the app is open. Without a certain
+    /// answer nothing is read: git failing, or a name that isn't UTF-8 and so couldn't be given back to it as it is.
+    /// </remarks>
+    (string Key, string Value)[] Quiet(string command, bool writes, CancellationToken cancel)
     {
-        if (_quiet is { } known)
+        if (writes || s_filterless.Contains(command))
         {
-            return known;
+            return [];
+        }
+
+        var (code, bytes) = Run(["config", "--show-scope", "--includes", "--name-only", "-z", "--get-regexp", @"^filter\."], [], cancel, null, mayFail: true);
+        const int NoneFound = 1;
+        if (code is not (0 or NoneFound))
+        {
+            throw new GitException("The repository's settings can't be read, so its files aren't either");
+        }
+
+        string[] said;
+        try
+        {
+            said = s_strict.GetString(bytes).Split('\0');
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new GitException("The repository names a filter in letters that aren't UTF-8, so its files aren't read");
         }
 
         var quiet = new List<(string, string)>();
-        string[] said = Encoding.UTF8.GetString(Run(["config", "--show-scope", "--includes", "--name-only", "-z", "--get-regexp", @"^filter\."], [], cancel, null, mayFail: true).Bytes).Split('\0');
         for (int i = 0; i + 1 < said.Length; i += 2)
         {
             int dot = said[i + 1].LastIndexOf('.');
@@ -59,7 +82,7 @@ sealed class GitProcess(string directory)
             }
         }
 
-        return _quiet = [.. quiet.Distinct()];
+        return [.. quiet.Distinct()];
     }
 
     /// <summary>The folder git runs in.</summary>
@@ -73,7 +96,7 @@ sealed class GitProcess(string directory)
     /// <param name="mayFail">Whether ending with something else than 0 is an answer, not a failure.</param>
     /// <param name="writes">Whether this changes the repository because the user said so, with its own filters.</param>
     public int Read(ReadOnlySpan<string> args, ReadBytes read, CancellationToken cancel = default, Action<Stream>? input = null, bool mayFail = false, bool writes = false) =>
-        Run(args, writes ? [] : Quiet(cancel), cancel, input, mayFail, read).Code;
+        Run(args, Quiet(args[0], writes, cancel), cancel, input, mayFail, read).Code;
 
     (int Code, byte[] Bytes) Run(ReadOnlySpan<string> args, (string Key, string Value)[] quiet, CancellationToken cancel, Action<Stream>? input, bool mayFail, ReadBytes? read = null)
     {
@@ -144,7 +167,7 @@ sealed class GitProcess(string directory)
 
     /// <summary>Runs git and returns everything it writes.</summary>
     public byte[] Bytes(ReadOnlySpan<string> args, CancellationToken cancel = default, Action<Stream>? input = null, bool mayFail = false, bool writes = false) =>
-        Run(args, writes ? [] : Quiet(cancel), cancel, input, mayFail).Bytes;
+        Run(args, Quiet(args[0], writes, cancel), cancel, input, mayFail).Bytes;
 
     /// <summary>Runs git and returns everything it writes, as text without the space around it.</summary>
     public string Text(ReadOnlySpan<string> args, CancellationToken cancel = default, bool mayFail = false, bool writes = false) =>

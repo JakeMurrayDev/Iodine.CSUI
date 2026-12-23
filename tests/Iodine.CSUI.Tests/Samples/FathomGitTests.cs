@@ -225,6 +225,61 @@ public sealed class FathomGitTests(FathomGitTests.Shared shared) : IClassFixture
         File.Exists(ran).Should().BeTrue();
     }
 
+    /// <summary>A submodule has settings of its own: its changes show as the commits it moved between, and nothing it names runs.</summary>
+    [Fact]
+    public void Looking_at_a_submodule_that_moved_runs_nothing_it_names()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var inner = new Folder();
+        using var folder = new Folder();
+        TestRepository.Make(inner.Path, 5, bigLines: 20, cancel: Stop);
+        TestRepository.Make(folder.Path, 5, bigLines: 20, cancel: Stop);
+        folder.Git.Text(["-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner.Path, "inside"], cancel: Stop, writes: true);
+        folder.Git.Text(["-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "--quiet", "-am", "Add it"], cancel: Stop, writes: true);
+        var inside = new GitProcess(Path.Combine(folder.Path, "inside"));
+        string ran = Path.Combine(folder.Path, ".git", "ran");
+        inside.Text(["checkout", "--quiet", "HEAD~1"], cancel: Stop, writes: true);
+        inside.Text(["config", "diff.external", $"touch '{ran}'; cat"], cancel: Stop);
+        inside.Text(["config", "core.fsmonitor", $"touch '{ran}'; cat"], cancel: Stop);
+        folder.Git.Text(["config", "diff.submodule", "diff"], cancel: Stop);
+        var repository = Repository.Open(folder.Path, cancel: Stop);
+        var moved = repository.ReadWorkingCopy(cancel: Stop).Unstaged.Single(static f => f.Path == "inside");
+        var diff = new DiffDocument(moved.Path);
+        repository.ReadDiff(DiffSource.Unstaged, null, moved, diff.Parse, cancel: Stop);
+        diff.Finish();
+        (diff.Added, diff.Removed).Should().Be((1, 1));
+        File.Exists(ran).Should().BeFalse();
+    }
+
+    /// <summary>The settings are asked for again each time, and a repository whose settings can't be read, or name a filter that can't be turned off, isn't read.</summary>
+    [Fact]
+    public void Filters_that_come_later_are_off_too_and_ones_that_cannot_be_turned_off_stop_the_reading()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var folder = new Folder();
+        TestRepository.Make(folder.Path, 5, bigLines: 20, cancel: Stop);
+        var repository = Repository.Open(folder.Path, cancel: Stop);
+        repository.ReadWorkingCopy(cancel: Stop);
+        string ran = Path.Combine(folder.Path, ".git", "ran"), config = Path.Combine(folder.Path, ".git", "config");
+        File.WriteAllText(Path.Combine(folder.Path, ".git", "info", "attributes"), "*.cs filter=late\n");
+        folder.Git.Text(["config", "filter.late.clean", $"touch '{ran}'; cat"], cancel: Stop);
+        repository.ReadWorkingCopy(cancel: Stop).Unstaged.Should().HaveCount(3);
+        File.Exists(ran).Should().BeFalse();
+        byte[] good = File.ReadAllBytes(config);
+        File.WriteAllBytes(config, [.. good, .. "[filter \"a"u8, 0xFF, .. "\"]\n\tclean = cat\n"u8]);
+        FluentActions.Invoking(() => repository.ReadWorkingCopy(cancel: Stop)).Should().Throw<GitException>();
+        File.WriteAllBytes(config, [.. good, .. "[filter \"broken\n"u8]);
+        FluentActions.Invoking(() => repository.ReadWorkingCopy(cancel: Stop)).Should().Throw<GitException>();
+    }
+
     [Fact]
     public void Git_is_found_only_in_the_whole_folders_of_the_path()
     {

@@ -282,7 +282,7 @@ sealed class Repository
             args.Add("--no-index");
         }
 
-        args.AddRange(["--patch", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames"]);
+        args.AddRange(["--patch", "--submodule=short", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames"]);
         if (source == DiffSource.Commit)
         {
             args.Add(commit!);
