@@ -44,7 +44,6 @@ internal static unsafe partial class HB
     public struct ColorLayer { public uint Glyph, ColorIndex; }
 
     [LibraryImport(Lib, EntryPoint = "hb_blob_create")] public static partial IntPtr BlobCreate(void* data, uint length, int mode, void* userData, IntPtr destroy);
-    [LibraryImport(Lib, EntryPoint = "hb_blob_create_from_file_or_fail")] public static partial IntPtr BlobCreateFromFileOrFail(byte* path);
     [LibraryImport(Lib, EntryPoint = "hb_blob_destroy")] public static partial void BlobDestroy(IntPtr blob);
     [LibraryImport(Lib, EntryPoint = "hb_blob_get_data")] public static partial byte* BlobGetData(IntPtr blob, out uint length);
     [LibraryImport(Lib, EntryPoint = "hb_blob_get_length")] public static partial uint BlobGetLength(IntPtr blob);

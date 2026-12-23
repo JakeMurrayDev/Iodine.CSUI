@@ -88,6 +88,28 @@ What was saved is kept as a journal of changes over a seeded store, in the user'
 - `--smoke` drives the app in a real window through the same input a person gives, checks what it should and quits with 0 if everything held. On macOS it also checks what VoiceOver is given.
 - `--soak MINUTES` opens, uses and closes it offscreen until the time is up, and fails unless managed memory, the live counts of graph records and nodes, and GPU memory stay flat.
 
+## Fathom
+
+```bash
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Fathom -- --demo
+```
+
+Fathom is a Git client in the Mac skin, made to find the framework's limits: histories of any length, diffs of any length, and a working copy that changes while you look. It needs `git` 2.31 or later on the path.
+- **A folder** given in place of `--demo` opens the repository it is in. Without either, the one opened last opens, or a window to choose one from. **⌘O** opens another in a window of its own, and so does a folder dropped on a window.
+- **`--demo`** opens a repository of 20,000 commits made for trying it out, making it the first time in the user's local app data under `Iodine Fathom`. `--commits N` and `--seed N` choose another. `--make DIR` makes one in a folder of your own, of 300,000 commits unless told otherwise, and quits.
+- **History** (**⌘2**) lists the commits with their graph from the first ones git writes, and shows the chosen one's message, files and diffs. **⌘F** searches subjects, authors and the start of a hash. A branch or tag in the sidebar leads to its commit.
+- **Changes** (**⌘1**) lists what isn't staged and what is, and follows the folder by itself. Double-click a file, or press **Return** on it, to move it to the other list. A hunk has a button of its own, and lines you drag over can be staged without the rest.
+- **⌘⏎** commits what is staged. **⌘⌫** throws a file's changes away after asking. It never offers that for a file git doesn't know, which couldn't be put back.
+- **Text dragged over in a diff** is selected across lines, and **⌘C** copies it as the file has it, tabs included.
+- **Files dragged out** of the lists go to the Finder or another app.
+- `--smoke` drives the app in real windows, in repositories it makes for this and deletes, and quits with 0 if everything held.
+- `--measure FOLDER` says how long a repository takes to show from the start of the process, and then scrolls its history and its newest diff and gives input, for `--seconds N` each (10 unless told otherwise, 0 for the launch alone): frames missed, bytes allocated and how soon an input shows. On macOS it also gives the time the app itself spent on each late frame. Publish with Native AOT for the times a user would see.
+- `--soak MINUTES` uses the app offscreen until the time is up, in a repository it makes for this and deletes, and quits with 0 if memory and the counts of live nodes stayed flat.
+
+It doesn't push, pull, merge or rebase. Looking at a repository runs nothing that repository names: no hooks, filters, diff tools or file watchers of its own. Staging and committing do run its filters and hooks, as they do from the command line.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/FathomTests.cs) check what the window shows and does against what git says of the same repository, and that scrolling the history and a diff allocates nothing. [What it measured](performance/fathom.md) has the limits, the comparison with other apps and the defects it found.
+
 ## Bridge
 
 ```bash

@@ -333,11 +333,14 @@ public sealed class Dispatcher
         }
 
         VerifyAccess();
+        var target = _timers[slot].Callback!.Target;
         Free(slot);
         if (++_stale > 32 && _stale > _liveTimers)
         {
             Rebuild();
         }
+
+        (target as ICancelledTimer)?.Cancelled();
     }
 
     void Rebuild()
@@ -540,6 +543,13 @@ internal interface IDispatchScope
 
     /// <summary>Runs after a pass of due work, even if the work threw.</summary>
     void Exit();
+}
+
+/// <summary>What a timer's callback belongs to, when it has something to let go of once the timer is cancelled.</summary>
+internal interface ICancelledTimer
+{
+    /// <summary>Runs after the timer is cancelled, on the dispatcher's thread.</summary>
+    void Cancelled();
 }
 
 /// <summary>Represents a scheduled timer.</summary>

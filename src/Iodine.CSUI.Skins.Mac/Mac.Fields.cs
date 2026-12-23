@@ -175,7 +175,10 @@ public static partial class Mac
     }
 
     /// <summary>Builds a spinning progress indicator, as AppKit draws one, for work whose length is not known.</summary>
-    /// <remarks>It turns an eighth of a turn eight times a second on a timer, so it wakes the window only when it moves.</remarks>
+    /// <remarks>
+    /// It turns an eighth of a turn eight times a second on a timer, so it wakes the window only when it moves. It turns for
+    /// as long as it exists, hidden or not: build it with <c>Show</c> while the work goes on, so a window at rest stays asleep.
+    /// </remarks>
     /// <param name="size">The indicator's size: 10, 16 or 32 points across.</param>
     /// <param name="label">What it says to assistive technology.</param>
     /// <returns>The indicator's node.</returns>

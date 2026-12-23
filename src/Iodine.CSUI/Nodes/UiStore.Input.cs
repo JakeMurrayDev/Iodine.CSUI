@@ -577,6 +577,22 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>
+    /// Layout starts a view's content <paramref name="by"/> further down than it did, so its offset, and every place in it a
+    /// glide or a drag keeps, is that much less. Nothing moves on screen.
+    /// </summary>
+    internal void MoveOrigin(int id, float by)
+    {
+        Tree.SetOrigin(id, Tree.OriginOf(id) + by);
+        Tree.GrowContent(id, sideways: false, -by);
+        ref var at = ref ScrollRef(id);
+        at = new Point(at.X, at.Y - by);
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            window.OriginMoved(id, by);
+        }
+    }
+
     internal void Click(Node n)
     {
         int id = Check(n);

@@ -904,4 +904,35 @@ public class VirtualListTests
         w.Tree.Dump().Should().Contain("row 12").And.Contain("row 15");
         w.Window.CheckInvariants();
     });
+
+    [Fact]
+    public void A_hidden_list_given_more_items_makes_no_rows_until_it_shows() => TestWindow.Run(() =>
+    {
+        var hidden = Signal(false);
+        var items = Signal<IReadOnlyList<int>>(Enumerable.Range(0, 3).ToArray());
+        VirtualList<int> list = null!;
+        using var w = new TestWindow(() => Div().SizeFull().Child(Div().Hidden(() => hidden.Value).Child(
+            list = VirtualList(items, 20, static row => Div().H(20).Child(Text(() => "row " + row.Item))).H(200))));
+        w.Draw();
+        list.RowCount.Should().Be(3);
+
+        hidden.Value = true;
+        items.Value = Enumerable.Range(0, 100_000).ToArray();
+        list.ScrollToIndex(5_000, ScrollAlign.Start);
+        for (int i = 0; i < 10; i++)
+        {
+            w.Draw();
+        }
+
+        list.RowCount.Should().Be(3);
+
+        hidden.Value = false;
+        w.Draw();
+        list.Rendered.First.Should().BeInRange(4_980, 5_000);
+        list.Rendered.End.Should().BeInRange(5_010, 5_030);
+        list.RowCount.Should().BeLessThan(50);
+        list.Node.ScrollOffset.Y.Should().Be(100_000);
+        list.OffsetOf(100_000).Should().Be(2_000_000, "no row was measured while nothing was laid out");
+        w.Window.CheckInvariants();
+    });
 }

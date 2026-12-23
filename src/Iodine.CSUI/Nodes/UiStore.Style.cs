@@ -186,7 +186,17 @@ internal sealed partial class UiStore
         _freeBackgrounds[_freeBackgroundCount++] = slot;
     }
 
-    /// <summary>A node's scroll offset; zero for a node never scrolled.</summary>
+    /// <summary>An offset within a scroll view, from the top of its content rather than from where layout starts it.</summary>
+    internal Point WholeOffset(int id, Point s) => Tree.OriginOf(id) is var above && above == 0 ? s : new Point(s.X, s.Y + above);
+
+    /// <summary>All of a node's content, what lies above where layout starts it included.</summary>
+    internal Size WholeContent(int id)
+    {
+        var content = Tree.ContentSize(id);
+        return Tree.OriginOf(id) is var above && above == 0 ? content : new Size(content.Width, content.Height + above);
+    }
+
+    /// <summary>A node's scroll offset, from where layout starts its content; zero for a node never scrolled.</summary>
     internal Point ScrollOf(int id) => (Ui[id].Flags & UiFlags.Scroll) != 0 ? _scroll[id] : default;
 
     /// <summary>A node's scroll offset, made if it has none. Valid until the scroll table next changes size.</summary>

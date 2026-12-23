@@ -21,6 +21,7 @@ A change to a box's size, line height, letter spacing, family, weight, italics, 
 
 **Fonts and fallback.**
 - **Families.** The system UI font, monospace and serif (SF, SF Mono and New York on macOS), or any installed family by name. A name is only ever a name: one holding a path's separators is refused, so an SVG's `font-family` can't open a file or a network share. Bold and italic come from the family's own files, or from its variable axes. A family with no italic has its upright glyphs slanted by 0.2, as browsers do; colour glyphs stay upright. `Fonts.Register(path)` and `Fonts.Register(data)` add a font file's faces, which a style finds by their family's name and fallback tries before the system's fonts; it returns the families added, and refuses what is not a font.
+- **Files are mapped, not read.** A font costs memory only for the pages text touches. HarfBuzz's own way to open a file maps it only in some builds, and the one in use read it whole: an app's first emoji on macOS took 194 MB and 29 ms, and now takes 2 MB and 8.
 - **Fallback.** A grapheme cluster the font cannot draw goes, whole, to the font the system picks for it (CoreText on macOS), so an emoji sequence or a base letter with its marks stays in one font. Windows and Linux try a list of the system's own fonts by script, opened as each is first needed. When none has a character, every installed font is searched for one, once (45 to 115 ms for a Mac's 371 files), except for private-use characters, which mean something else in each font.
   - The first missing code point is used to check registered fonts and validate the platform’s choice. The platform receives the whole cluster. If a fallback has the mark but lacks a letter the primary covers, the primary draws the letter.
   - Fallback choices depend on the primary face, weight, emoji presentation and exact cluster. A Thai mark on its own can need a different face from the same mark on a space. Single code points use numeric keys. For longer clusters, a span lookup reuses the cached choice without allocating. Private text bypasses this cache, and registering a font clears both sets of choices.
@@ -78,6 +79,22 @@ A change to a box's size, line height, letter spacing, family, weight, italics, 
 - **Selecting.** `.Selectable()` lets the user drag a selection across a text's lines. A double click selects a word and a triple click the paragraph.
 - **Keys.** ⌘C (Ctrl+C elsewhere) copies and ⌘A selects all.
 - **State.** The selection is read and set with `node.Selection` and `node.Select(anchor, caret)`, as for text fields, and clears when the node loses focus.
+
+**Selecting across lines.** A log, a chat, a file or its diff is many text nodes, one for each line, and most lines of a long one have no node at all. `LineSelection` selects across them:
+
+```csharp
+var selection = new LineSelection(() => log.Count, i => log[i]);
+var list = VirtualList(items, 20, row => Div().Children(selection.Line(Text(() => row.Item), row)));
+selection.Layout = list;
+return selection.Root(list);
+```
+
+- **Positions, not nodes.** The selection is two `LinePosition`s, a line and a column. A drag past the edge scrolls the list and goes on, and ⌘A takes 20,000 lines while about 40 have nodes. Each line's node carries a mark for its part, set by an effect, so a drag repaints the lines whose part changed.
+- **What is hit.** A point is looked up among the lines that show, by their boxes, and past the last one the nearest counts. Asking the list for the line at an offset would go wrong by rounding far down a long one.
+- **Marks touch.** A mark fills its line's box from top to bottom, and to the far edge where the selection goes on, so the marks on lines one under another make one shape.
+- **Focus.** The view takes focus, not the lines, so a row that scrolls away takes nothing with it. The selection stays when focus leaves, drawn at half its strength.
+- **Copying something else.** `CopyLine` gives the text of part of a line, for lines that show something else than they stand for, as a tab drawn as spaces.
+- **A finger scrolls.** The drag is a pan the view takes only after a press of the mouse or a pen, so dragging by touch still scrolls.
 
 **What it costs**, measured by `bench text` on one thread after warm-up (Apple M5 Pro, .NET 10). Medians, with the managed bytes each operation allocates:
 

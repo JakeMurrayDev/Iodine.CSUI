@@ -91,16 +91,17 @@ public static partial class Mac
     /// <param name="selection">The selection; <see langword="null"/> for one row at a time.</param>
     /// <param name="label">What the list is called, for assistive technology; <see langword="null"/> for nothing.</param>
     /// <param name="onAction">What Return or a double click does to a row; <see langword="null"/> for nothing.</param>
+    /// <param name="rowHeight">The height of a row in points.</param>
     /// <returns>The list's node, a scroll view 220 points wide and 200 high unless the app sizes it.</returns>
     public static Node List<T, TKey>(ListCollection<T, TKey> items, Func<T, Node> content, SelectionModel<TKey>? selection = null,
-        string? label = null, Action<TKey>? onAction = null)
+        string? label = null, Action<TKey>? onAction = null, float rowHeight = 24)
         where T : notnull
         where TKey : notnull
     {
         var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction };
         var root = Div().W(220).H(200).FixedTextSize().FlexCol().P(6).Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background)
             .OverflowYScroll()
-            .For(() => items.Items, item => list.Item(Row(Div().Px(6).Child(content(item))), items.KeyOf(item)));
+            .For(() => items.Items, item => list.Item(Row(Div().Px(6).Child(content(item))).H(rowHeight), items.KeyOf(item)));
         if (label is not null)
         {
             root.Label(label);
@@ -122,9 +123,10 @@ public static partial class Mac
     /// <param name="sort">The signal that holds which column the rows are sorted by; <see langword="null"/> for one of the table's own.</param>
     /// <param name="label">What the table is called, for assistive technology; <see langword="null"/> for nothing.</param>
     /// <param name="onAction">What Return or a double click does to a row; <see langword="null"/> for nothing.</param>
+    /// <param name="rowHeight">The height of a row in points.</param>
     /// <returns>The table's node, 200 points high unless the app sizes it.</returns>
     public static Node Table<T, TKey>(ListCollection<T, TKey> rows, ReadOnlySpan<MacColumn<T>> columns, SelectionModel<TKey>? selection = null,
-        Signal<HL.SortDescriptor?>? sort = null, string? label = null, Action<TKey>? onAction = null)
+        Signal<HL.SortDescriptor?>? sort = null, string? label = null, Action<TKey>? onAction = null, float rowHeight = 24)
         where T : notnull
         where TKey : notnull
     {
@@ -133,21 +135,16 @@ public static partial class Mac
         var header = Div().FlexRow().H(26).Px(6).BorderB(1).BorderColor(static t => t.Border).TextSize(11).TextColor(MacColors.SecondaryLabel);
         foreach (var column in cols)
         {
-            header.Child(Header(table, column));
+            header.Child(Header(table, column.Title, column.Width, fills: false, column.SortId));
         }
 
         var body = Div().FlexCol().Flex1().P(6).OverflowYScroll()
             .For(() => rows.Items, item =>
             {
-                var row = Row(Div());
+                var row = Row(Div()).H(rowHeight);
                 for (int i = 0; i < cols.Length; i++)
                 {
-                    var cell = Div().W(cols[i].Width).Px(6).FlexRow().ItemsCenter().OverflowHidden().Child(cols[i].Cell(item));
-                    row.Child(i == 0 ? table.RowHeader(cell) : table.Cell(cell));
-                    if (i == 0)
-                    {
-                        row.LabelledBy(cell);
-                    }
+                    AddCell(table, row, Div().W(cols[i].Width), cols[i].Cell(item), first: i == 0);
                 }
 
                 return table.Row(row, rows.KeyOf(item));
@@ -161,6 +158,87 @@ public static partial class Mac
 
         return table.Root(root);
     }
+
+    /// <summary>Builds a list of any length in AppKit's inset style, with rows only for the items in view.</summary>
+    /// <remarks>
+    /// It behaves and looks as the list <see cref="List{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float)"/>
+    /// builds. Rows are reused as the list scrolls, so <paramref name="content"/> reads its item in bindings. The list box's
+    /// <see cref="HL.ListBox{TKey}.Layout"/> scrolls it to an item.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="list">The list box, which holds the items' keys, the selection and what an action does.</param>
+    /// <param name="items">The items, in the order of the list box's keys.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <param name="rowHeight">The height of a row in points: 24 for AppKit's own.</param>
+    /// <param name="content">Builds a row's content.</param>
+    /// <returns>The list's node, a scroll view 220 points wide and 200 high unless the app sizes it.</returns>
+    public static Node List<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight,
+        Func<VirtualRow<T>, Node> content)
+        where T : notnull
+        where TKey : notnull
+    {
+        var rows = VirtualList(items, rowHeight, row => list.Item(Row(Div().Px(6).Child(content(row))).H(rowHeight), row, key));
+        list.Layout = rows;
+        Node root = rows;
+        return list.Root(root.W(220).H(200).FixedTextSize().P(6).Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background));
+    }
+
+    /// <summary>Builds a table of any length, with rows only for the items in view, as AppKit draws one.</summary>
+    /// <remarks>
+    /// It behaves and looks as the table
+    /// <see cref="Table{T, TKey}(ListCollection{T, TKey}, ReadOnlySpan{MacColumn{T}}, SelectionModel{TKey}, Signal{HL.SortDescriptor?}, string, Action{TKey}, float)"/>
+    /// builds. Rows are reused as the table scrolls, so its columns' cells read their item in bindings. The table's
+    /// <see cref="HL.Table{TKey}.Layout"/> scrolls it to an item.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items the rows show.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="table">The table, which holds the items' keys, the selection, the sort and what an action does.</param>
+    /// <param name="items">The items, in the order of the table's keys.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <param name="rowHeight">The height of a row in points: 24 for AppKit's own.</param>
+    /// <param name="columns">The columns, in order.</param>
+    /// <returns>The table's node, 200 points high unless the app sizes it.</returns>
+    public static Node Table<T, TKey>(HL.Table<TKey> table, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight,
+        ReadOnlySpan<MacRowColumn<T>> columns)
+        where T : notnull
+        where TKey : notnull
+    {
+        var cols = columns.ToArray();
+        var header = Div().FlexRow().H(26).FlexShrink(0).Px(6).BorderB(1).BorderColor(static t => t.Border).TextSize(11).TextColor(MacColors.SecondaryLabel);
+        foreach (var column in cols)
+        {
+            header.Child(Header(table, column.Title, column.Width, column.Fills, column.SortId));
+        }
+
+        var rows = VirtualList(items, rowHeight, item =>
+        {
+            var row = Row(Div()).H(rowHeight);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                AddCell(table, row, Width(Div(), cols[i].Width, cols[i].Fills), cols[i].Cell(item), first: i == 0);
+            }
+
+            return table.Row(row, item, key);
+        });
+        table.Layout = rows;
+        Node body = rows;
+        return table.Root(Div().H(200).FixedTextSize().FlexCol().Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background)
+            .OverflowHidden().Children(table.Header(header), body.Flex1().P(6)));
+    }
+
+    static void AddCell<TKey>(HL.Table<TKey> table, Node row, Node cell, Node content, bool first)
+        where TKey : notnull
+    {
+        cell.Px(6).FlexRow().ItemsCenter().OverflowHidden().Child(content);
+        row.Child(first ? table.RowHeader(cell) : table.Cell(cell));
+        if (first)
+        {
+            row.LabelledBy(cell);
+        }
+    }
+
+    static Node Width(Node node, float width, bool fills) => fills ? node.Flex1().MinW(width) : node.W(width).FlexShrink(0);
 
     static Node Segment(HL.Radio radio, string title, Metrics m) =>
         radio.Root(SegmentLook(Div(), title, m)).When(NodeStates.Checked, static s => s.Bg(MacColors.Selected).TextColor(MacColors.SelectedLabel));
@@ -178,13 +256,14 @@ public static partial class Mac
             .When(NodeStates.Emphasized, static s => s.Bg(MacColors.SelectedContent).TextColor(static t => t.TextOnAccent))
             .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel));
 
-    static Node Header<T, TKey>(HL.Table<TKey> table, MacColumn<T> column)
+    static Node Header<TKey>(HL.Table<TKey> table, string name, float width, bool fills, string? sortId)
         where TKey : notnull
     {
-        var title = Div().W(column.Width).Px(6).FlexRow().ItemsCenter().JustifyBetween().Gap(4).Child(Text(column.Title));
-        if (column.SortId is not { } id)
+        var title = Div().Px(6).FlexRow().ItemsCenter().JustifyBetween().Gap(4).Child(Text(name));
+        _ = fills ? title.Flex1().MinW(width) : title.W(width);
+        if (sortId is not { } id)
         {
-            return table.Column(title, column.Title);
+            return table.Column(title, name);
         }
 
         title.Children(

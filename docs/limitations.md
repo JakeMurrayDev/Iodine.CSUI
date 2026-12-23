@@ -78,7 +78,7 @@ This is a prototype.
   - **Window materials stay see-through** with opaque surfaces asked for.
 - **The Mac skin:**
   - **Not every control yet.** There is no Mac secure text field yet, though the framework now has `SecureField`, nor a menu bar drawn in the window, which a Mac app gets from the OS (`NativeMenuBar`).
-  - **Glass and materials.** Menus are drawn flat in AppKit's fallback colours, without the glass macOS 27 draws them with, and the sidebar's translucent materials aren't drawn. Menus open and close at once, without AppKit's fade.
+  - **Glass and materials.** Menus are drawn flat in AppKit's fallback colours, without the glass macOS 27 draws them with, and the sidebar draws no translucent material of its own: give it a transparent background over a window with the OS's (`WindowBackground.Material`). Menus open and close at once, without AppKit's fade.
   - **The accent** is read on macOS only; elsewhere it is AppKit's blue unless the app picks one.
   - **A menu's highlight** wasn't compared with AppKit's, which couldn't be photographed (see [the decisions](design/skins.md)).
   - **Shortcuts** show in a menu but aren't told to assistive technology.

@@ -340,6 +340,9 @@ internal interface IVirtualList
 
     /// <summary>For <see cref="SignalWindow.CheckInvariants"/>: a row kept for reuse that is still linked into the tree, or default.</summary>
     Node ParkedInTree();
+
+    /// <summary>How far above where layout has it a row belongs: one kept for focus whose place is above the list's origin.</summary>
+    float AboveOrigin(int row);
 }
 
 /// <summary>
@@ -423,7 +426,20 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     float _between;
 
     /// <summary>The item kept at the top of the view as the number of columns changes, and where the view was put for it.</summary>
-    (int Index, float At)? _pinned;
+    (int Index, double At)? _pinned;
+
+    /// <summary>
+    /// Where layout starts the list's content, down from its top, so that what shows is never far from it. A float holds
+    /// every quarter of a pixel up to 4 million only, and at 33 million every fourth pixel: scrolling by less did nothing there,
+    /// and rows had nowhere to be but on one. It is 0 for all but very long lists, and a whole number of <see cref="Stretch"/>es.
+    /// </summary>
+    float _origin;
+
+    /// <summary>How far above where layout has it the row kept for its focus belongs.</summary>
+    float _keptAbove;
+
+    /// <summary>The step the origin moves by: the view stays within two of it, where a float holds an eighth of a pixel.</summary>
+    const double Stretch = 1 << 20;
     bool _stale = true;
     double[]? _heights;
 
@@ -431,10 +447,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// Whether the list stays at its end, whether its view was there when that was last asked, and where the end was then.
     /// </summary>
     bool _staysAtEnd, _atEnd;
-    float _endAt;
+    double _endAt;
 
     /// <summary>The item the view was sent to, and where the view was put for it, until what shows there has been measured.</summary>
-    (int Index, ScrollAlign Align, float At)? _landing;
+    (int Index, ScrollAlign Align, double At)? _landing;
 
     /// <summary>What shows first in a row that the view's top cuts through, and the row.</summary>
     Marks _marks;
@@ -551,7 +567,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     Node IVirtualList.ParkedInTree()
     {
-        foreach (var s in _stale ? [] : _spare)
+        if (_stale)
+        {
+            return default;
+        }
+
+        foreach (var s in _spare)
         {
             if (s.Node.IsAlive && s.Node.Store.Tree.Parent(s.Node.Id) != 0)
             {
@@ -902,10 +923,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     {
         var store = _node.Store;
         var from = store.ScrollOf(_node.Id);
-        ScrollAlong(store, (float)Math.Max(0, Offset(LineOf(view.Index)) + view.Into));
+        ScrollAlong(store, Math.Max(0, Offset(LineOf(view.Index)) + view.Into));
         if (glide is { } to)
         {
-            store.MoveGlide(_node.Id, PointAlong(from, (float)Math.Max(0, Offset(LineOf(to.Index)) + to.Into)));
+            store.MoveGlide(_node.Id, PointAlong(from, Math.Max(0, Offset(LineOf(to.Index)) + to.Into)));
         }
     }
 
@@ -925,7 +946,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         var store = _node.Store;
-        float at = Along(store.GlideTarget(_node.Id) ?? store.ScrollOf(_node.Id));
+        double at = Along(store.GlideTarget(_node.Id) ?? store.ScrollOf(_node.Id));
         if (_landing is { } l && Math.Abs(at - l.At) > 0.5f)
         {
             _landing = null;
@@ -945,7 +966,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         var content = store.Tree.ContentSize(_node.Id);
         ref readonly var box = ref store.Tree.Box(_node.Id);
-        (_atEnd, _endAt) = (at >= (_horizontal ? content.Width - box.Width : content.Height - box.Height) - 0.5f, at);
+        (_atEnd, _endAt) = (at >= (_horizontal ? content.Width - box.Width : _origin + (double)content.Height - box.Height) - 0.5, at);
     }
 
     /// <summary>Put the view at the list's end, or where the item it was sent to now is, if it is kept at either.</summary>
@@ -958,7 +979,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             return;
         }
 
-        float at = _atEnd ? (float)End : LandingOf(_landing!.Value.Index, _landing.Value.Align, view);
+        double at = _atEnd ? Held(End) : LandingOf(_landing!.Value.Index, _landing.Value.Align, view);
         CountContent(view);
         if (store.GlideTarget(_node.Id) is { } to)
         {
@@ -973,11 +994,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     }
 
     /// <summary>The offset that shows an item by <paramref name="align"/>, which is not <see cref="ScrollAlign.Nearest"/>.</summary>
-    float LandingOf(int index, ScrollAlign align, float view)
+    double LandingOf(int index, ScrollAlign align, float view)
     {
         int line = LineOf(index);
         double spare = _count == 0 ? 0 : view - Height(line);
-        return (float)Math.Clamp(Offset(line) - (align == ScrollAlign.Start ? 0 : align == ScrollAlign.End ? spare : spare / 2), 0, End);
+        return Held(Math.Clamp(Offset(line) - (align == ScrollAlign.Start ? 0 : align == ScrollAlign.End ? spare : spare / 2), 0, End));
     }
 
     /// <summary>Count the content as long as the list has it, before the layout that will find it so.</summary>
@@ -987,7 +1008,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         var content = tree.ContentSize(_node.Id);
         ref readonly var box = ref tree.Box(_node.Id);
         double around = (_horizontal ? box.Width : box.Height) - view, was = _horizontal ? content.Width : content.Height;
-        tree.GrowContent(_node.Id, _horizontal, (float)(Extent + around - was));
+        tree.GrowContent(_node.Id, _horizontal, (float)(Extent - _origin + around - was));
     }
 
     /// <summary>
@@ -998,7 +1019,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     void Arrange(int columns, float between)
     {
         var store = _node.Store;
-        float y = Along(store.ScrollOf(_node.Id));
+        double y = Along(store.ScrollOf(_node.Id));
         bool follows = y > 0 && _count > 0;
         var view = !follows ? default : _pinned is { } p && p.At == y && Tops(p.Index, y) ? new Place(p.Index, y - Offset(LineOf(p.Index))) : PlaceAt(y);
         var glide = follows ? Gliding() : null;
@@ -1161,14 +1182,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     }
 
     /// <summary>How far the view is scrolled along the list, from where the list starts.</summary>
-    float Along(Point scroll) => !_horizontal ? scroll.Y : _node.Store.Tree.IsRightToLeft(_node.Id) ? -scroll.X : scroll.X;
+    double Along(Point scroll) => !_horizontal ? _origin + (double)scroll.Y : _node.Store.Tree.IsRightToLeft(_node.Id) ? -scroll.X : scroll.X;
+
+    /// <summary>The place nearest <paramref name="at"/> that the view's offset can hold.</summary>
+    double Held(double at) => _origin + (double)(float)(at - _origin);
 
     /// <summary><paramref name="scroll"/> with <paramref name="at"/> for its place along the list.</summary>
-    Point PointAlong(Point scroll, float at) =>
-        !_horizontal ? new Point(scroll.X, at) : new Point(_node.Store.Tree.IsRightToLeft(_node.Id) ? -at : at, scroll.Y);
+    Point PointAlong(Point scroll, double at) =>
+        !_horizontal ? new Point(scroll.X, (float)(at - _origin)) : new Point((float)(_node.Store.Tree.IsRightToLeft(_node.Id) ? -at : at), scroll.Y);
 
     /// <summary>Scroll the view to <paramref name="at"/> along the list, keeping the other axis.</summary>
-    void ScrollAlong(UiStore store, float at)
+    void ScrollAlong(UiStore store, double at)
     {
         ref var scroll = ref store.ScrollRef(_node.Id);
         var to = PointAlong(scroll, at);
@@ -1179,7 +1203,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         if (_pinned is { } p)
         {
-            _pinned = p.At == Along(scroll) ? p with { At = at } : null;
+            _pinned = p.At == Along(scroll) ? p with { At = Held(at) } : null;
         }
 
         scroll = to;
@@ -1244,11 +1268,18 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         Hold();
         double y = Along(store.ScrollOf(_node.Id));
         double max = Math.Max(0, Extent - view);
-        if (y > max)
+        if (y > max || y < 0)
         {
-            y = max;
-            ScrollAlong(store, (float)max);
+            y = Math.Clamp(y, 0, max);
+            ScrollAlong(store, y);
         }
+
+        if (KeepOriginNear(y))
+        {
+            Hold();
+            y = Along(store.ScrollOf(_node.Id));
+        }
+
         NoteMarks(y);
         var (from, to) = Needed(y, view);
         if (!_stale && Covers(from, to))
@@ -1267,6 +1298,49 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             (List: this, First: Math.Max(0, from - spare), Last: Math.Min(_count, to + spare)));
         return true;
     }
+
+    /// <summary>
+    /// Move where layout starts the content, if the view is far from it. Everything kept of the view's place goes with it, so
+    /// nothing moves on screen.
+    /// </summary>
+    bool KeepOriginNear(double y)
+    {
+        if (_horizontal || (y - _origin <= 2 * Stretch && (_origin == 0 || y - _origin >= Stretch / 4)))
+        {
+            return false;
+        }
+
+        var store = _node.Store;
+        float origin = (float)(Math.Max(0, Math.Floor((y / Stretch) - 0.5)) * Stretch);
+        var glide = store.GlideTarget(_node.Id);
+        bool atEnd = Along(glide ?? store.ScrollOf(_node.Id)) == _endAt, pinned = _pinned is { } p && p.At == y;
+        store.MoveOrigin(_node.Id, origin - _origin);
+        _origin = origin;
+        _stale = true;
+        if (glide is { } was)
+        {
+            float coarse = MathF.BitIncrement(MathF.Abs(was.Y)) - MathF.Abs(was.Y);
+            double to = Along(store.GlideTarget(_node.Id)!.Value);
+            if (coarse > 0.5f && Math.Abs(End - to) <= coarse)
+            {
+                store.MoveGlide(_node.Id, PointAlong(was, End));
+            }
+        }
+
+        if (atEnd)
+        {
+            _endAt = Along(store.GlideTarget(_node.Id) ?? store.ScrollOf(_node.Id));
+        }
+
+        if (pinned)
+        {
+            _pinned = (_pinned!.Value.Index, Along(store.ScrollOf(_node.Id)));
+        }
+
+        return true;
+    }
+
+    float IVirtualList.AboveOrigin(int row) => _kept is { } kept && kept.Node.Id == row ? _keptAbove : 0;
 
     /// <summary>
     /// Give rows to items [first, last): rows already showing one of them keep it, the rest are reused or made. If
@@ -1441,14 +1515,22 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     {
         var store = _node.Store;
         int first = LineOf(_first), end = LineOf(_first + _active.Count + _columns - 1), lines = Lines;
-        double above = Span(0, first), below = Span(end, lines);
+        double above = Span(0, first) - _origin, below = Span(end, lines);
+        _keptAbove = 0;
         if (_kept is not null)
         {
             int kept = LineOf(_keptAt);
             if (_keptAt < _first)
             {
-                above = Span(0, kept);
-                Size(store, _gap, Span(kept + 1, first));
+                double between = Span(kept + 1, first);
+                if (Offset(kept) < _origin)
+                {
+                    _keptAbove = (float)(_origin - Offset(kept));
+                    between = Offset(first) - _origin - Height(kept) - (2 * _between);
+                }
+
+                above = Span(0, kept) - _origin;
+                Size(store, _gap, between);
             }
             else
             {
@@ -1462,7 +1544,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         void Size(UiStore store, Node spacer, double size)
         {
-            var length = Length.Px((float)size);
+            var length = Length.Px((float)Math.Max(0, size));
             bool hidden = size <= 0 && _between > 0;
             ref readonly var now = ref store.Tree.StyleOf(spacer.Id);
             if ((_horizontal ? now.Width : now.Height) == length && now.Hidden == hidden)
@@ -1499,7 +1581,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         var store = _node.Store;
-        float y = Along(store.ScrollOf(_node.Id));
+        double y = Along(store.ScrollOf(_node.Id));
         var place = PlaceOfShown(y);
         double cut = Height(LineOf(place.Index));
         ref readonly var box = ref store.Tree.Box(_node.Id);
@@ -1582,7 +1664,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         _request = null;
         int i = Math.Clamp(r.Index, 0, Math.Max(0, _count - 1));
-        float at = Along(from), start = LandingOf(i, ScrollAlign.Start, view), end = LandingOf(i, ScrollAlign.End, view);
+        double at = Along(from), start = LandingOf(i, ScrollAlign.Start, view), end = LandingOf(i, ScrollAlign.End, view);
         var align = r.Align;
         if (align == ScrollAlign.Nearest)
         {

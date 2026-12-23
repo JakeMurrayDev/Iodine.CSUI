@@ -161,9 +161,9 @@ public sealed partial class SignalWindow
         }
 
         var tree = _store.Tree;
-        var content = tree.ContentSize(id);
+        var content = _store.WholeContent(id);
         ref readonly var box = ref tree.Box(id);
-        var s = _store.ScrollOf(id);
+        var s = _store.WholeOffset(id, _store.ScrollOf(id));
         float maxY = content.Height - box.Height, maxX = content.Width - box.Width;
         bool vertical = st.OverflowY == Overflow.Scroll && maxY > 0.5f;
         bool horizontal = st.OverflowX == Overflow.Scroll && maxX > 0.5f;
@@ -415,14 +415,14 @@ public sealed partial class SignalWindow
         int id = drag.Id;
         var tree = _store.Tree;
         ref readonly var box = ref tree.Box(id);
-        var content = tree.ContentSize(id);
+        var content = _store.WholeContent(id);
         var s = _store.ScrollOf(id);
         var at = OnBar(drag, m.Position);
         if (_barDragVertical)
         {
             float room = drag.TrackY.Height - drag.ThumbY.Height;
             float f = room > 0 ? (at.Y - _barGrab - drag.TrackY.Y) / room : 0;
-            s = new Point(s.X, f * (content.Height - box.Height));
+            s = new Point(s.X, f * (content.Height - box.Height) - tree.OriginOf(id));
         }
         else
         {
@@ -644,7 +644,7 @@ public sealed partial class SignalWindow
                 Key.PageUp => new(from.X, from.Y - page),
                 Key.PageDown => new(from.X, from.Y + page),
                 Key.Space => new(from.X, from.Y + (mods == Modifiers.Shift ? -page : page)),
-                Key.Home => st.OverflowY == Overflow.Scroll ? new(from.X, 0) : new(0, from.Y),
+                Key.Home => st.OverflowY == Overflow.Scroll ? new(from.X, -tree.OriginOf(id)) : new(0, from.Y),
                 Key.End => st.OverflowY == Overflow.Scroll ? new(from.X, end.Y) : new(end.X, from.Y),
                 _ => from,
             };
@@ -690,7 +690,7 @@ public sealed partial class SignalWindow
         {
             var list = lists[i];
             var node = list.Node;
-            if (!node.IsAlive || !Contains(node.Id))
+            if (!LaysOut(node))
             {
                 continue;
             }
@@ -725,8 +725,7 @@ public sealed partial class SignalWindow
         bool again = false;
         for (int i = 0; i < lists.Count; i++)
         {
-            var node = lists[i].Node;
-            if (node.IsAlive && Contains(node.Id))
+            if (LaysOut(lists[i].Node))
             {
                 again |= lists[i].Measure();
             }
@@ -734,9 +733,42 @@ public sealed partial class SignalWindow
         return again;
     }
 
+    /// <summary>
+    /// Whether layout gives a node a place: it is in this window, and neither it nor anything around it is hidden. The
+    /// rows of a hidden list have no height, so making more to fill its view would go on until every item had one.
+    /// </summary>
+    bool LaysOut(Node node)
+    {
+        if (!node.IsAlive)
+        {
+            return false;
+        }
+
+        var tree = _store.Tree;
+        int top = 0;
+        for (int n = node.Id; n != 0; n = tree.Parent(n))
+        {
+            if (tree.StyleOf(n).Hidden)
+            {
+                return false;
+            }
+
+            top = n;
+        }
+
+        return top == _root.Id;
+    }
+
     internal Point? GlideTarget(int id) => _motion.TargetOf(id);
 
     internal void MoveGlide(int id, Point to) => _motion.Move(id, to);
+
+    /// <summary>Layout starts a view's content further down: what is kept of places in it counts from there.</summary>
+    internal void OriginMoved(int id, float by)
+    {
+        _motionField?.Shift(id, by);
+        ShiftDrags(id, by);
+    }
 
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate, bool byUser = false)
     {
@@ -805,7 +837,7 @@ public sealed partial class SignalWindow
             opening |= Opening(c);
 
             ref readonly var cb = ref tree.Box(c);
-            var by = new Point(cb.X, cb.Y);
+            var by = new Point(cb.X, cb.Y - AboveOrigin(p, c));
             r = r.Offset(by);
             caret = caret?.Offset(by);
             ref readonly var st = ref tree.StyleOf(p);
@@ -843,6 +875,28 @@ public sealed partial class SignalWindow
         }
 
         return moved;
+    }
+
+    /// <summary>
+    /// How far above its box a row of a long virtual list belongs. One kept for its focus, whose place is above where layout
+    /// starts the list's content, is laid out at the origin instead.
+    /// </summary>
+    float AboveOrigin(int view, int row)
+    {
+        if (_store.Tree.OriginOf(view) == 0)
+        {
+            return 0;
+        }
+
+        foreach (var list in _store.VirtualLists)
+        {
+            if (list.Node.Id == view)
+            {
+                return list.AboveOrigin(row);
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>The user moved a field's caret, or wrote at it: scroll the views around the field so its line shows.</summary>
@@ -940,6 +994,21 @@ public sealed partial class SignalWindow
                     float left = MathF.Max(1e-3f, 1 - it.Eased);
                     it.From = new Point(to.X + (now.X - to.X) / left, to.Y + (now.Y - to.Y) / left);
                     it.To = to;
+                    _items[i] = it;
+                }
+            }
+        }
+
+        /// <summary>A glide's view counts its offsets from a place <paramref name="by"/> further down.</summary>
+        public void Shift(int id, float by)
+        {
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (_items[i].Id == id && !_items[i].Fling)
+                {
+                    var it = _items[i];
+                    it.From = new Point(it.From.X, it.From.Y - by);
+                    it.To = new Point(it.To.X, it.To.Y - by);
                     _items[i] = it;
                 }
             }

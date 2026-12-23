@@ -137,7 +137,7 @@ public static class Tree<T, TKey> where TKey : notnull
     /// <returns>The row.</returns>
     public static Node Item(Node node) => Required.Item(node, Core.VirtualList<T>.Required);
 
-    /// <inheritdoc cref="H.Tree{T, TKey}.Toggle"/>
+    /// <inheritdoc cref="H.Tree{T, TKey}.Toggle(Node, TKey)"/>
     public static Node Toggle(Node node, TKey key) => Required.Toggle(node, key);
 }
 

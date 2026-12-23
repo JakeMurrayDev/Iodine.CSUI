@@ -395,13 +395,7 @@ public sealed partial class SignalWindow : IDisposable
             throw new ObjectDisposedException(nameof(SignalWindow), "Iodine: Cannot spawn a task on a disposed window.");
         }
 
-        var handle = AsyncRunner.Start(_dispatcher, _owner, CancellationToken.None, work);
-        if (_store.Graph.IsLive(_owner.Id, _owner.Gen))
-        {
-            _store.Graph.AddCleanup(_owner.Id, (Action<object>)(static h => ((TaskHandle)h).Dispose()), handle);
-        }
-
-        return handle;
+        return AsyncRunner.Start(_dispatcher, _owner, CancellationToken.None, work);
     }
 
     /// <summary>
@@ -417,13 +411,7 @@ public sealed partial class SignalWindow : IDisposable
             throw new ObjectDisposedException(nameof(SignalWindow), "Iodine: Cannot spawn a task on a disposed window.");
         }
 
-        var handle = AsyncRunner.Start(_dispatcher, _owner, CancellationToken.None, work);
-        if (_store.Graph.IsLive(_owner.Id, _owner.Gen))
-        {
-            _store.Graph.AddCleanup(_owner.Id, (Action<object>)(static h => ((TaskHandle<T>)h).Dispose()), handle);
-        }
-
-        return handle;
+        return AsyncRunner.Start(_dispatcher, _owner, CancellationToken.None, work);
     }
 
     /// <summary>Runs the component function once and mounts its tree in a new window.</summary>

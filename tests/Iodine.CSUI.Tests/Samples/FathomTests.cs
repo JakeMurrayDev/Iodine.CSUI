@@ -1,0 +1,519 @@
+using System.Diagnostics;
+using System.Text;
+
+using AwesomeAssertions;
+
+using Iodine.CSUI.Fathom;
+using Iodine.CSUI.Skins.Mac;
+using Iodine.CSUI.Testing;
+
+using Page = Iodine.CSUI.Fathom.Page;
+
+namespace Iodine.CSUI.Tests;
+
+/// <summary>Fathom as a person uses it: its window over a generated repository, checked against what git says afterwards.</summary>
+public sealed class FathomTests
+{
+    static CancellationToken Stop => TestContext.Current.CancellationToken;
+
+    static readonly Lock s_making = new();
+    static readonly Dictionary<(int, int), List<(string Path, byte[] Bytes)>> s_made = [];
+
+    /// <summary>Puts a generated repository in a folder. Each kind is generated once and then copied, which is far faster.</summary>
+    static void CopyOf(int commits, int bigLines, string folder)
+    {
+        List<(string Path, byte[] Bytes)>? files;
+        lock (s_making)
+        {
+            if (!s_made.TryGetValue((commits, bigLines), out files))
+            {
+                using var made = new FathomGitTests.Folder();
+                TestRepository.Make(made.Path, commits, seed: 5, bigLines: bigLines, cancel: Stop);
+                files = [.. Directory.EnumerateFiles(made.Path, "*", SearchOption.AllDirectories).Select(f => (Path.GetRelativePath(made.Path, f), File.ReadAllBytes(f)))];
+                s_made.Add((commits, bigLines), files);
+            }
+        }
+
+        foreach (var (path, bytes) in files)
+        {
+            string to = Path.Combine(folder, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.WriteAllBytes(to, bytes);
+        }
+    }
+
+    sealed class Fixture : IDisposable
+    {
+        readonly FathomGitTests.Folder _folder = new();
+
+        public Fixture(int commits = 120, int bigLines = 400, Action<Fixture>? before = null)
+        {
+            CopyOf(commits, bigLines, _folder.Path);
+            before?.Invoke(this);
+            Mac.UseThemes(MacAccent.Blue);
+            var opening = new Opening(_folder.Path);
+            opening.First.Wait(Stop);
+            Workspace = new Workspace(opening);
+            W = TestWindow.Deterministic(() => new RepositoryView(Workspace).Build(), 1, new Size(1200, 800));
+            W.Window.Keymap = RepositoryView.Keys();
+            Workspace.Start(W.Window, watch: false);
+            Settle();
+        }
+
+        public TestWindow W { get; }
+
+        public Workspace Workspace { get; }
+
+        public History History => Workspace.History;
+
+        public Changes Changes => Workspace.Changes;
+
+        /// <summary>Runs what is under way to its end, the waits of the app's own included.</summary>
+        public Fixture Settle()
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                W.RunAsyncUntilIdle();
+                W.Advance(TimeSpan.FromMilliseconds(60));
+            }
+
+            W.Draw();
+            return this;
+        }
+
+        public Fixture ShowChanges()
+        {
+            W.Key("secondary-1");
+            return Settle();
+        }
+
+        public string Git(params string[] arguments) => _folder.Git.Text(arguments, cancel: Stop).TrimEnd('\n');
+
+        public string PathOf(string file) => Path.Combine(_folder.Path, file);
+
+        public AccessNode File(string name) => W.QueryAll(Role.Option).First(n => n.Name.Contains(name, StringComparison.Ordinal));
+
+        /// <summary>Where a character of a line of the diff shown is, in the window.</summary>
+        public Point At(DiffModel diff, int line, int column)
+        {
+            var list = (VirtualList<int>)diff.Selection.Layout!;
+            Node view = list;
+            var origin = view.WindowPosition;
+            return new Point(origin.X + 110 + (column * 7.2f) + 1, origin.Y + list.OffsetOf(line) - view.ScrollOffset.Y + 9);
+        }
+
+        public void Dispose()
+        {
+            W.Dispose();
+            Workspace.Dispose();
+            _folder.Dispose();
+        }
+    }
+
+    static void Run(Action<Fixture> test, int commits = 120, int bigLines = 400, Action<Fixture>? before = null) => TestWindow.Run(() =>
+    {
+        using var s = new Fixture(commits, bigLines, before: before);
+        test(s);
+    });
+
+    [Fact]
+    public void The_history_lists_every_commit_and_shows_the_newest() => Run(s =>
+    {
+        s.History.Read.Should().Be(int.Parse(s.Git("rev-list", "--count", "--all"), System.Globalization.CultureInfo.InvariantCulture));
+        s.History.Selected.Should().Be(s.Git("rev-parse", "HEAD"));
+        s.History.Details.Value!.Message.Should().StartWith("Change every other line of a very long file");
+        s.History.Files.Files.Should().ContainSingle().Which.Path.Should().Be("src/Generated/Big.cs");
+        s.History.Diff.Document!.Added.Should().Be(200);
+        s.W.Get(Role.Grid, "Commits").Should().NotBeNull();
+        s.W.GetByText("+200").Should().NotBeNull();
+        s.Workspace.Problem.Value.Should().BeNull();
+        s.Workspace.History.Reading.Value.Should().BeFalse();
+    });
+
+    [Fact]
+    public void Moving_through_the_history_shows_each_commit_it_rests_on() => Run(s =>
+    {
+        s.W.Click(s.W.QueryAll(Role.Row).First(r => r.Name.Contains("Add a very long file", StringComparison.Ordinal)));
+        s.Settle();
+        s.History.Selected.Should().Be(s.Git("rev-parse", "HEAD~1"));
+        s.History.Diff.File.Value!.Kind.Should().Be(ChangeKind.Added);
+
+        for (int i = 0; i < 9; i++)
+        {
+            s.W.Key(Key.Down);
+        }
+
+        s.History.Details.Value!.Hash.Should().Be(s.Git("rev-parse", "HEAD~1"), "a commit passed over isn't read");
+        s.Settle();
+        s.History.Details.Value!.Hash.Should().Be(s.History.Log.HashOf(10));
+    });
+
+    [Fact]
+    public void A_search_lists_what_matches_and_clearing_it_keeps_the_commit_chosen() => Run(s =>
+    {
+        s.W.Key("secondary-f");
+        s.Settle();
+        s.W.Type("scroll");
+        s.Settle();
+        int found = s.History.Rows.Count;
+        found.Should().BeInRange(1, 119);
+        string[] subjects = s.Git("log", "--all", "--format=%s").Split('\n');
+        found.Should().Be(subjects.Count(t => t.Contains("scroll", StringComparison.OrdinalIgnoreCase)));
+
+        s.W.Click(s.W.QueryAll(Role.Row)[^1]);
+        s.Settle();
+        string chosen = s.History.Selected!;
+        s.W.Key("secondary-f");
+        s.Settle();
+        s.W.Key(Key.Escape);
+        s.Settle();
+        s.History.Rows.Count.Should().Be(s.History.Read);
+        s.History.Selected.Should().Be(chosen);
+        s.History.Selection.IsSelected(s.History.Log.Find(chosen)).Should().BeTrue();
+    });
+
+    [Fact]
+    public void A_search_finds_an_author_and_the_start_of_a_hash() => Run(s =>
+    {
+        s.History.Query.Value = "émile";
+        s.Settle();
+        s.History.Rows.Count.Should().Be(s.Git("log", "--all", "--format=%an").Split('\n').Count(static n => n.Contains("Émile", StringComparison.Ordinal))).And.BePositive();
+
+        string hash = s.History.Log.HashOf(40);
+        s.History.Query.Value = hash[..10].ToUpperInvariant();
+        s.Settle();
+        s.History.Rows.Should().Equal(40);
+
+        s.History.Query.Value = "no commit says this";
+        s.Settle();
+        s.W.GetByText("No commits match").Should().NotBeNull();
+    });
+
+    [Fact]
+    public void A_branch_in_the_sidebar_leads_to_its_commit_and_a_heading_only_opens() => Run(s =>
+    {
+        s.W.Click(s.W.Get(Role.TreeItem, "Tags"));
+        s.Settle();
+        s.Workspace.Page.Value.Should().Be(Page.History);
+        s.W.Click(s.W.Get(Role.TreeItem, "Changes 5"));
+        s.Settle();
+        s.Workspace.Page.Value.Should().Be(Page.Changes);
+
+        string branch = s.Git("for-each-ref", "--format=%(refname:short)", "refs/heads").Split('\n').First(static b => b != "main");
+        s.W.Click(s.W.Get(Role.TreeItem, branch));
+        s.Settle();
+        s.Workspace.Page.Value.Should().Be(Page.History);
+        s.History.Selected.Should().Be(s.Git("rev-parse", branch));
+        s.W.QueryAll(Role.Row).Should().Contain(r => r.Name.Contains(branch, StringComparison.Ordinal), "the table scrolls to the commit");
+    });
+
+    [Fact]
+    public void Text_dragged_over_in_a_diff_is_copied_as_the_file_has_it() => Run(s =>
+    {
+        var diff = s.History.Diff;
+        int first = Enumerable.Range(0, diff.Read).First(i => diff.Document![i].Kind == DiffLineKind.Added);
+        s.W.Drag(s.At(diff, first, 0), s.At(diff, first + 2, 200));
+        s.W.Key("secondary-c");
+        string copied = s.W.Host.ClipboardText!.ReplaceLineEndings("\n");
+        string[] lines = copied.Split('\n');
+        lines.Should().HaveCount(3);
+        s.Git("show", "HEAD:src/Generated/Big.cs").Should().Contain(lines[0]).And.Contain(lines[1]);
+        lines[0].Should().StartWith("    int Value1 = ").And.NotContain("+");
+    });
+
+    [Fact]
+    public void Lines_chosen_in_a_diff_are_staged_without_the_rest() => Run(s =>
+    {
+        s.ShowChanges();
+        var diff = s.Changes.Diff;
+        s.W.Click(s.File("modified "));
+        s.Settle();
+        string path = diff.File.Value!.Path;
+        int added = Enumerable.Range(0, diff.Read).First(i => diff.Document![i].Kind == DiffLineKind.Added);
+        s.W.Drag(s.At(diff, added, 0), s.At(diff, added, 5));
+        s.W.Click(s.W.Get(Role.Button, "Stage Selected Lines"));
+        s.Settle();
+
+        s.Workspace.Problem.Value.Should().BeNull();
+        string[] staged = [.. s.Git("diff", "--cached", "--unified=0", "--", path).Split('\n').Where(static l => l.Length > 1 && l[0] is '+' or '-' && !l.StartsWith("+++", StringComparison.Ordinal) && !l.StartsWith("---", StringComparison.Ordinal))];
+        staged.Should().ContainSingle().Which.Should().StartWith("+");
+        s.Changes.Staged.Files.Should().Contain(f => f.Path == path);
+        s.Changes.Unstaged.Files.Should().Contain(f => f.Path == path, "the rest of the file isn't staged");
+    });
+
+    [Fact]
+    public void A_hunk_is_staged_and_unstaged_by_its_button() => Run(s =>
+    {
+        s.ShowChanges();
+        s.W.Click(s.File("modified "));
+        s.Settle();
+        string path = s.Changes.Diff.File.Value!.Path;
+        int hunks = s.W.QueryAll(Role.Button, "Stage Hunk").Count;
+        hunks.Should().BeGreaterThan(1);
+        s.W.Click(s.W.QueryAll(Role.Button, "Stage Hunk")[0]);
+        s.Settle();
+        s.W.QueryAll(Role.Button, "Stage Hunk").Should().HaveCount(hunks - 1);
+        s.Git("diff", "--cached", "--unified=3", "--", path).Split("\n@@ ").Should().HaveCount(2);
+
+        s.W.Click(s.W.Get(Role.ListBox, "Staged").QueryAll(Role.Option).First(n => n.Name.Contains(Path.GetFileName(path), StringComparison.Ordinal)));
+        s.Settle();
+        s.Changes.Diff.Source.Should().Be(DiffSource.Staged);
+        s.W.QueryAll(Role.Button, "Unstage Hunk").Should().ContainSingle("the same file is in both lists, and this is the staged one");
+        s.W.Click(s.W.QueryAll(Role.Button, "Unstage Hunk")[0]);
+        s.Settle();
+        s.Git("diff", "--cached", "--", path).Should().BeEmpty();
+    });
+
+    [Fact]
+    public void A_double_click_stages_a_file_and_one_in_the_other_list_takes_it_back() => Run(s =>
+    {
+        s.ShowChanges();
+        s.W.DoubleClick(s.File("NOTES.md"));
+        s.Settle();
+        s.Changes.Staged.Files.Should().Contain(static f => f.Path == "NOTES.md" && f.Kind == ChangeKind.Added);
+        s.W.DoubleClick(s.File("NOTES.md"));
+        s.Settle();
+        s.Changes.Unstaged.Files.Should().Contain(static f => f.Path == "NOTES.md" && f.Kind == ChangeKind.Untracked);
+    });
+
+    [Fact]
+    public void A_commit_takes_what_is_staged_and_shows_first_in_the_history() => Run(s =>
+    {
+        s.ShowChanges();
+        s.W.Get(Role.Button, "Commit 2 Files").Has(AccessStates.Disabled).Should().BeTrue("there is no message yet");
+        s.W.Click(s.W.Get(Role.Button, "Stage All"));
+        s.Settle();
+        s.W.Click(s.W.Get(Role.TextArea, "Commit message"));
+        s.W.Type("Try Fathom");
+        s.W.Key("secondary-enter");
+        s.Settle();
+
+        s.Workspace.Problem.Value.Should().BeNull();
+        s.Git("log", "-1", "--format=%s").Should().Be("Try Fathom");
+        s.Git("status", "--porcelain").Should().BeEmpty();
+        s.Changes.Message.Value.Should().BeEmpty();
+        s.Changes.Count.Should().Be(0);
+        s.W.GetByText("Everything is staged or committed").Should().NotBeNull();
+        s.W.Key("secondary-2");
+        s.Settle();
+        s.W.QueryAll(Role.Row).Should().Contain(static r => r.Name.Contains("Try Fathom", StringComparison.Ordinal));
+        s.History.Selected.Should().Be(s.Git("rev-parse", "HEAD~1"), "the commit that was chosen stays so");
+    }, before: static s => s.Git("config", "commit.gpgsign", "false"));
+
+    [Fact]
+    public void A_commit_that_git_refuses_keeps_its_message_and_says_why() => Run(s =>
+    {
+        s.ShowChanges();
+        s.Changes.Message.Value = "Never made";
+        s.W.Draw();
+        File.WriteAllText(s.PathOf(".git/index.lock"), "");
+        s.W.Click(s.W.Get(Role.Button, "Commit 2 Files"));
+        s.Settle();
+        s.W.Get(Role.AlertDialog, "Git couldn't do that").Description.Should().Contain("index.lock");
+        s.W.Key(Key.Enter);
+        s.Settle();
+        s.Workspace.Problem.Value.Should().BeNull();
+        s.Changes.Message.Value.Should().Be("Never made");
+        s.Changes.Committing.Value.Should().BeFalse();
+        s.Git("log", "-1", "--format=%s").Should().NotBe("Never made");
+    });
+
+    [Fact]
+    public void Discarding_asks_first_and_puts_back_only_what_was_asked_about() => Run(s =>
+    {
+        s.ShowChanges();
+        s.W.Click(s.File("modified "));
+        s.Settle();
+        string path = s.Changes.Unstaged.Chosen!.Path, changed = File.ReadAllText(s.PathOf(path));
+        s.W.Key("secondary-backspace");
+        s.Settle();
+        s.W.Get(Role.AlertDialog, "Discard the changes?").Description.Should().Contain(Path.GetFileName(path));
+        s.W.Click(s.W.Get(Role.Button, "Cancel"));
+        s.Settle();
+        File.ReadAllText(s.PathOf(path)).Should().Be(changed);
+
+        s.W.Key("secondary-backspace");
+        s.Settle();
+        s.W.Click(s.W.Get(Role.Button, "Discard"));
+        s.Settle();
+        File.ReadAllText(s.PathOf(path)).Should().NotBe(changed);
+        s.Git("diff", "--name-only", "--", path).Should().BeEmpty();
+        s.Changes.Unstaged.Files.Should().HaveCount(2, "the deleted and the new file weren't asked about");
+        File.Exists(s.PathOf("NOTES.md")).Should().BeTrue();
+    });
+
+    [Fact]
+    public void A_new_file_is_never_offered_for_discarding() => Run(s =>
+    {
+        s.ShowChanges();
+        s.W.Click(s.File("NOTES.md"));
+        s.Settle();
+        s.W.Key("secondary-backspace");
+        s.Settle();
+        s.W.Query(Role.AlertDialog).Should().BeNull();
+        s.W.Click(s.File("NOTES.md"), MouseButton.Right);
+        s.Settle();
+        s.W.Get(Role.MenuItem, "Discard Changes…").Has(AccessStates.Disabled).Should().BeTrue();
+        s.W.Click(s.W.Get(Role.MenuItem, "Copy Path"));
+        s.W.Host.ClipboardText.Should().Be("NOTES.md");
+    });
+
+    [Fact]
+    public void A_menu_acts_on_the_row_under_the_pointer() => Run(s =>
+    {
+        var row = s.W.QueryAll(Role.Row).First(static r => r.Name.Contains("Add a very long file", StringComparison.Ordinal));
+        s.W.Click(row, MouseButton.Right);
+        s.Settle();
+        s.History.Selected.Should().Be(s.Git("rev-parse", "HEAD~1"));
+        s.W.Click(s.W.Get(Role.MenuItem, "Copy Commit Hash"));
+        s.W.Host.ClipboardText.Should().Be(s.Git("rev-parse", "HEAD~1"));
+    });
+
+    [Fact]
+    public void The_same_change_read_again_keeps_the_diffs_place_and_selection() => Run(s =>
+    {
+        s.ShowChanges();
+        s.W.Click(s.File("modified "));
+        s.Settle();
+        var diff = s.Changes.Diff;
+        var document = diff.Document;
+        s.W.Drag(s.At(diff, 2, 0), s.At(diff, 4, 3));
+        s.Workspace.Refresh();
+        s.Settle();
+        diff.Document.Should().BeSameAs(document);
+        diff.Selection.IsEmpty.Should().BeFalse();
+
+        File.AppendAllText(s.PathOf(diff.File.Value!.Path), "// one more\n");
+        s.Workspace.Refresh();
+        s.Settle();
+        diff.Document.Should().NotBeSameAs(document);
+        diff.Read.Should().BeGreaterThan(document!.Read);
+    });
+
+    [Fact]
+    public void Pages_fit_their_window_and_say_what_their_parts_are() => Run(s =>
+    {
+        foreach (var page in new[] { Page.History, Page.Changes })
+        {
+            s.Workspace.Page.Value = page;
+            s.Settle();
+            s.W.Boxes().Should().NotBeEmpty();
+            s.W.QueryAll(Role.Button).Should().OnlyContain(static b => b.Name.Length > 0);
+        }
+    });
+
+    /// <summary>
+    /// The repository is read while its window is made, so the first frame has commits in it; and what happened to the
+    /// repository in between shows as soon as it is read again.
+    /// </summary>
+    [Fact]
+    public void The_first_frame_lists_the_newest_commits_and_what_came_since_follows() => TestWindow.Run(() =>
+    {
+        using var folder = new FathomGitTests.Folder();
+        CopyOf(120, 400, folder.Path);
+        var opening = new Opening(folder.Path);
+        opening.First.Wait(Stop);
+        folder.Git.Text(["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "Made meanwhile"], cancel: Stop, writes: true);
+
+        using var workspace = new Workspace(opening);
+        using var w = TestWindow.Deterministic(() => new RepositoryView(workspace).Build(), 1, new Size(1200, 800));
+        workspace.Start(w.Window, watch: false);
+        w.Draw();
+        int first = workspace.History.Read;
+        first.Should().BeGreaterThan(100);
+        w.QueryAll(Role.Row).Should().HaveCountGreaterThan(10);
+        w.QueryAll(Role.Row).Should().NotContain(static r => r.Name.Contains("Made meanwhile", StringComparison.Ordinal));
+
+        w.RunAsyncUntilIdle();
+        w.Draw();
+        workspace.History.Read.Should().Be(first + 1);
+        w.QueryAll(Role.Row).Should().Contain(static r => r.Name.Contains("Made meanwhile", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void A_folder_is_no_longer_watched_by_a_window_that_closed_before_the_watching_began()
+    {
+        using var folder = new FathomGitTests.Folder();
+        Directory.CreateDirectory(Path.Combine(folder.Path, ".git"));
+        int told = 0;
+        var watcher = new FolderWatcher(folder.Path, Path.Combine(folder.Path, ".git"), () => Interlocked.Increment(ref told));
+        watcher.Dispose();
+        watcher.Start();
+        File.WriteAllText(Path.Combine(folder.Path, "new.txt"), "new");
+        Thread.Sleep(400);
+        told.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_window_at_rest_draws_nothing() => Run(s =>
+    {
+        foreach (var page in new[] { Page.History, Page.Changes })
+        {
+            s.Workspace.Page.Value = page;
+            s.Settle();
+            s.W.Advance(TimeSpan.FromSeconds(1));
+            long drawn = UI.FramesDrawn;
+            s.W.Advance(TimeSpan.FromSeconds(3));
+            (UI.FramesDrawn - drawn).Should().Be(0, $"nothing on {page} moves");
+        }
+    });
+
+    [Fact]
+    public async Task What_changes_on_disk_shows_by_itself()
+    {
+        using var folder = new FathomGitTests.Folder();
+        TestRepository.Make(folder.Path, 20, seed: 5, bigLines: 20, cancel: Stop);
+        var repository = Repository.Open(folder.Path, cancel: Stop);
+        using var changed = new SemaphoreSlim(0);
+        using var watcher = new FolderWatcher(repository.Root, repository.GitDirectory, () => changed.Release());
+        watcher.Start();
+        await Quiet();
+
+        await File.WriteAllTextAsync(Path.Combine(folder.Path, "Fresh.cs"), "class Fresh;\n", Stop);
+        (await changed.WaitAsync(10_000, Stop)).Should().BeTrue("a new file is a change");
+        await Quiet();
+
+        repository.ReadState(cancel: Stop);
+        repository.ReadWorkingCopy(cancel: Stop);
+        (await changed.WaitAsync(1200, Stop)).Should().BeFalse("looking at the repository must not lead to looking again");
+
+        repository.Stage([new FileChange("Fresh.cs", null, ChangeKind.Untracked)], cancel: Stop);
+        (await changed.WaitAsync(10_000, Stop)).Should().BeTrue("staging changes git's index");
+
+        async Task Quiet()
+        {
+            while (await changed.WaitAsync(600, Stop))
+            {
+            }
+        }
+    }
+
+    /// <summary>Scrolling the history and a long diff, their rows reused, allocates nothing, frames included.</summary>
+    [Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
+    {
+        [Theory]
+        [InlineData("history"), InlineData("diff"), InlineData("diff sideways")]
+        public void Scrolling_allocates_nothing(string what) => Run(
+            s =>
+            {
+                Node view = what == "history" ? (VirtualList<int>)s.History.Table.Layout! : (VirtualList<int>)s.History.Diff.Selection.Layout!;
+                void Step(int i)
+                {
+                    float by = i % 400 < 200 ? 33 : -33;
+                    if (what == "diff sideways")
+                    {
+                        s.W.Wheel(view, 0, i % 20 < 10 ? 9 : -9);
+                    }
+                    else
+                    {
+                        s.W.Wheel(view, -by);
+                    }
+                }
+
+                s.W.CheckAllocations(Step, steps: 800);
+            },
+            commits: 3000,
+            bigLines: 6000);
+    }
+}
