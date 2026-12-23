@@ -496,10 +496,16 @@ public sealed partial class SignalWindow
     {
         var inline = _store.PlacedParts(id, in ts, out var content);
         content += at;
-        bool outlines = false;
+        bool outlines = false, drawings = false;
         for (int i = 0; i < inline.PartCount; i++)
         {
             ref readonly var part = ref inline.Parts[i];
+            if (part.Drawn)
+            {
+                drawings = true;
+                continue;
+            }
+
             ref var ui = ref _store.Ui[part.Id];
             ref readonly var st = ref _store.Tree.StyleOf(part.Id);
             ui.PaintStamp = _stamp;
@@ -532,9 +538,19 @@ public sealed partial class SignalWindow
         }
 
         _store.PaintText(id, _host.Text, _scene, at, ts, mask, scale);
+        if (drawings)
+        {
+            PaintDrawings(inline, at, content, mask, scale);
+        }
+
         for (int i = 0; outlines && i < inline.PartCount; i++)
         {
             ref readonly var part = ref inline.Parts[i];
+            if (part.Drawn)
+            {
+                continue;
+            }
+
             ref readonly var st = ref _store.Tree.StyleOf(part.Id);
             var flags = _store.Ui[part.Id].Flags;
             if (!UiStore.HasOutline(flags, in st) || _store.OutlineOf(part.Id, flags, in st) is not { Color.IsTransparent: false } outline)
@@ -550,6 +566,30 @@ public sealed partial class SignalWindow
 
             PopFade(part.Opacity);
         }
+    }
+
+    /// <summary>The drawings in a paragraph, each as the node it is: with its own background, effects and handlers.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintDrawings(InlineText inline, Point at, Point content, Bounds mask, float scale)
+    {
+        bool noHits = _noHits;
+        for (int i = 0; i < inline.PartCount; i++)
+        {
+            ref readonly var part = ref inline.Parts[i];
+            if (!part.Drawn || part.First < 0)
+            {
+                continue;
+            }
+
+            var from = part.Parent < 0 ? at : content + inline.Parts[part.Parent].Box.Origin;
+            float around = part.Parent < 0 ? 1 : inline.Parts[part.Parent].Opacity;
+            _noHits = noHits || part.Parent >= 0 && inline.Parts[part.Parent].NoHits;
+            PushFade(around);
+            PaintNode(part.Id, from, mask, part.Style, scale);
+            PopFade(around);
+        }
+
+        _noHits = noHits;
     }
 
     void PushFade(float opacity)

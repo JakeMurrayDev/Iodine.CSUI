@@ -21,7 +21,13 @@ public readonly record struct TextFont(FontFamily Family, FontWeight Weight = Fo
 /// <param name="Font">The font the run is shaped in.</param>
 /// <param name="Size">The font size in logical pixels.</param>
 /// <param name="Spacing">The space added after each letter, in logical pixels.</param>
-internal readonly record struct FontRun(int End, TextFont Font, float Size, float Spacing = 0);
+/// <param name="Drawing">The width of the drawing the run's one character, <see cref="Stand"/>, stands for, in logical pixels; negative for a run of text.</param>
+internal readonly record struct FontRun(int End, TextFont Font, float Size, float Spacing = 0, float Drawing = -1)
+{
+    /// <summary>Represents the character that stands for a drawing in text: Unicode's object replacement character.</summary>
+    /// <remarks>A line can break before and after it, and it has no direction of its own.</remarks>
+    public const char Stand = '\uFFFC';
+}
 
 /// <summary>Represents a glyph of a shaped paragraph.</summary>
 /// <remarks>
@@ -236,7 +242,7 @@ internal sealed unsafe class TextShaper : IDisposable
             throw new ArgumentException("Iodine: At least one run is needed.", nameof(runs));
         }
 
-        if (runs.Length == 1)
+        if (runs.Length == 1 && runs[0].Drawing < 0)
         {
             return Shape(text, runs[0].Font, runs[0].Size, direction, runs[0].Spacing);
         }
@@ -268,6 +274,15 @@ internal sealed unsafe class TextShaper : IDisposable
                 continue;
             }
 
+            if (runs[r].Drawing >= 0)
+            {
+                state.Pass(text, start);
+                _fontOf.AsSpan(start, end - start).Fill(primary);
+                _scriptOf.AsSpan(start, end - start).Fill(UnicodeData.CommonScript);
+                start = end;
+                continue;
+            }
+
             var f = runs[r].Font;
             var face = _fonts.FaceFor(f.Family, f.Weight, f.Italic);
             Itemize(text, start, end, face, _fonts.SlotFor(face, (int)f.Weight, runs[r].Size, f.Italic), (int)f.Weight, runs[r].Size, ref state);
@@ -284,6 +299,14 @@ internal sealed unsafe class TextShaper : IDisposable
             }
 
             int runEnd = run == runs.Length - 1 ? n : runs[run].End;
+            if (runs[run].Drawing >= 0)
+            {
+                AddControls(text, w, runEnd, _levels[w], 0, pen);
+                pen += runs[run].Drawing;
+                w = runEnd;
+                continue;
+            }
+
             byte slot = _fontOf[w], script = _scriptOf[w], level = _levels[w];
             int end = w + 1;
             while (end < runEnd && _breaks[end] == LineBreakKind.None && _fontOf[end] == slot && _scriptOf[end] == script && _levels[end] == level)
@@ -390,6 +413,16 @@ internal sealed unsafe class TextShaper : IDisposable
         public bool HardBreaks;
 
         public static ItemizeState Start => new() { LastScript = -1 };
+
+        /// <summary>Go past the character at <paramref name="i"/>, which has no script: it may be the first of a paragraph.</summary>
+        public void Pass(ReadOnlySpan<char> text, int i)
+        {
+            if (i > 0 && EndsParagraph(text, i - 1))
+            {
+                LastScript = -1;
+                Paragraph = PendingCommon = i;
+            }
+        }
     }
 
     /// <summary>Characters [<paramref name="from"/>, <paramref name="to"/>) of the paragraph, in one font run.</summary>

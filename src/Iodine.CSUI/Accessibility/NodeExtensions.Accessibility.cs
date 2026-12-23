@@ -292,7 +292,7 @@ public static partial class NodeExtensions
                 }
 
                 if (info is { Label: { } label }) { Space(sb); sb.Append(label); }
-                else if ((store.Ui[c].Flags & UiFlags.Text) != 0) { Space(sb); sb.Append(store.TextChars(c)); }
+                else if ((store.Ui[c].Flags & UiFlags.Text) != 0) { Space(sb); sb.Append(store.WordsIn(c, 0, store.TextChars(c).Length)); }
                 else if ((store.Ui[c].Flags & UiFlags.Editor) == 0)
                 {
                     Gather(store, c, sb);

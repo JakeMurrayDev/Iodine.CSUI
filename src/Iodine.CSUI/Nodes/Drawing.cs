@@ -440,6 +440,7 @@ internal sealed partial class UiStore
         {
             Tree.MarkDirty(id);
         }
+            PartChanged(id);
 
         InvalidatePaint(id);
     }

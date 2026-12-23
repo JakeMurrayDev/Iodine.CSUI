@@ -63,9 +63,14 @@ A change to a box's size, line height, letter spacing, family, weight, italics, 
 - **The parts are nodes.** Each has the style around it and its own on top, its own bindings, states, handlers, focus and role. Its box is what it covers of all the lines together; the pointer, its background and its outline use the stretches of line it covers.
 - **What changes.** A part's new text reshapes the paragraph (between hard breaks) it is in; a part's new size or weight reshapes the whole text; a colour or a line repaints. A part with `For` or `Show` works as in any node.
 - **What parts don't have:** what lays a box out (size, padding, margin, alignment, wrapping, a line limit) or a transform. Set those on the outer text.
+- **Drawings among the words.** An image, an SVG drawing or a canvas can be a part too, such as an emoji of the app's own. One character stands for it, U+FFFC, which Unicode keeps for this: a line may break before and after it, and it has no direction of its own.
+  - It takes the room of its size and margins, with its middle level with the letters', and its line grows only if it is taller. It paints as the node it is, so it can have a background, corners, handlers and an animation.
+  - Where words are wanted, as when the text is copied or read out, it is its `Label`, or nothing.
 - **Assistive technology** reads text of only words as one sentence. Once a part has a role or takes focus, the text is a group of its parts in order, with the link a node of its own.
 
 > **Decision: parts are text nodes, not a list of styled ranges.** A span type would need its own handlers, states, focus, role, binding and inspector support, each a second way to do what a node does. Nodes cost more memory a part (a node record and a run), and text has few parts. The rich text area keeps its ranges, since there the person makes them.
+
+> **Decision: only drawings go among words, not any box.** A drawing's size comes from its style and its picture alone. A row or a column would have to be laid out before the text that holds it can be, once for each width the text is tried at, and nobody has needed one yet.
 
 **Rendering.**
 - **Rasterizing.** HarfBuzz walks each glyph's outline with the font's variations applied, and a rasterizer accumulates exact area coverage.

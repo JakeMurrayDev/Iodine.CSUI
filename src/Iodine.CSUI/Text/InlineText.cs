@@ -2,7 +2,7 @@ using Iodine.CSUI.Typography;
 
 namespace Iodine.CSUI;
 
-/// <summary>A text node inside another: which characters of the whole are its own, and how it paints.</summary>
+/// <summary>A node inside text: which characters of the whole are its own, and how it paints.</summary>
 internal struct InlinePart
 {
     public int Id, Gen;
@@ -26,6 +26,10 @@ internal struct InlinePart
 
     /// <summary>Whether the pointer goes through it.</summary>
     public bool NoHits;
+
+    /// <summary>Whether it is a drawing, which one character stands for, and the room it takes with its margins.</summary>
+    public bool Drawn;
+    public Size Room;
 }
 
 /// <summary>A stretch of one line that a part covers, from the top-left of the paragraph's content.</summary>
@@ -36,7 +40,7 @@ internal struct InlinePiece
 }
 
 /// <summary>
-/// A paragraph of static text made of other text nodes. The paragraph is shaped, broken into lines and drawn as one; each
+/// A paragraph of static text made of other text nodes, and of drawings among them. The paragraph is shaped, broken into lines and drawn as one; each
 /// part is a node like any other, with a style, handlers and a role, whose box is what it covers of the lines.
 /// <para>Format 0 is the paragraph's own text style, and format n that of part n - 1. Parts are in the order of the tree, one
 /// with parts of its own before them.</para>
@@ -74,7 +78,7 @@ internal sealed class InlineText(UiStore store) : MixedText
     }
 
     /// <summary>List a part that starts at character <paramref name="start"/>. One that is new here, or has moved, is looked at afresh.</summary>
-    public int Add(int id, int gen, int parent, int start)
+    public int Add(int id, int gen, int parent, int start, bool drawn = false)
     {
         if (PartCount == Parts.Length)
         {
@@ -90,7 +94,7 @@ internal sealed class InlineText(UiStore store) : MixedText
             _relisted = true;
         }
 
-        (part.Id, part.Gen, part.Parent, part.Start, part.End) = (id, gen, parent, start, start);
+        (part.Id, part.Gen, part.Parent, part.Start, part.End, part.Drawn) = (id, gen, parent, start, start, drawn);
         return PartCount++;
     }
 
@@ -158,7 +162,17 @@ internal sealed class InlineText(UiStore store) : MixedText
             part.NoHits = inside && Parts[part.Parent].NoHits;
             part.Opacity = inside ? Parts[part.Parent].Opacity : 1;
             part.Style = store.PartStyle(part.Id, inside ? Parts[part.Parent].Style : style, ref part.Opacity, ref part.NoHits);
-            if (i >= _known || !part.Style.SameLayout(was))
+            if (part.Drawn)
+            {
+                var room = store.RoomOfDrawing(part.Id);
+                if (i >= _known || room != part.Room || !part.Style.SameLayout(was))
+                {
+                    part.Room = room;
+                    PutDrawing(i + 1, text, part.Style, room);
+                    reshape = true;
+                }
+            }
+            else if (i >= _known || !part.Style.SameLayout(was))
             {
                 Put(i + 1, text, part.Style);
                 reshape = true;
@@ -178,7 +192,7 @@ internal sealed class InlineText(UiStore store) : MixedText
         {
             ref readonly var part = ref Parts[i];
             var color = part.Style.Color;
-            Paint(i + 1, color with { A = color.A * part.Opacity }, part.Style.Underline, part.Style.Strikethrough);
+            Paint(i + 1, color with { A = color.A * part.Opacity }, part.Style.Underline && !part.Drawn, part.Style.Strikethrough && !part.Drawn);
         }
 
         return Painted(PartCount + 1);

@@ -71,6 +71,11 @@ internal sealed partial class UiStore
     /// <summary>Check that a node can go inside text, and note that it is there.</summary>
     void JoinText(int child)
     {
+        if ((Ui[child].Flags & UiFlags.Content) != 0)
+        {
+            return;
+        }
+
         if ((Ui[child].Flags & UiFlags.Text) == 0)
         {
             ThrowNotInline();
@@ -86,7 +91,7 @@ internal sealed partial class UiStore
 
     [DoesNotReturn]
     static void ThrowNotInline() =>
-        throw new InvalidOperationException("Iodine: Only text can go inside text. Put the text and the other nodes side by side in a row instead.");
+        throw new InvalidOperationException("Iodine: Only text can go inside text, and images, SVG drawings and canvases. Put the text and other nodes side by side in a row instead.");
 
     [DoesNotReturn]
     static void ThrowPartSelectable() =>
@@ -111,7 +116,7 @@ internal sealed partial class UiStore
     /// <summary>A text node's text, style or parts changed: the text it is in, if any, looks again before it is next used.</summary>
     void PartChanged(int id)
     {
-        if (!Runs[Tree.Payload(id)].Part)
+        if ((Ui[id].Flags & UiFlags.Text) != 0 && !Runs[Tree.Payload(id)].Part)
         {
             return;
         }
@@ -122,10 +127,68 @@ internal sealed partial class UiStore
         }
     }
 
-    /// <summary>As <see cref="PartChanged"/>, for a node that may not be text.</summary>
+    /// <summary>The room a drawing in text takes: the size its style gives, or its natural one, and its margins. One side alone keeps its shape.</summary>
+    internal Size RoomOfDrawing(int id)
+    {
+        ref readonly var st = ref Tree.StyleOf(id);
+        var natural = _contents[id].Natural;
+        float aroundX = st.Padding.Horizontal + st.BorderWidths.Horizontal, aroundY = st.Padding.Vertical + st.BorderWidths.Vertical;
+        float shape = !float.IsNaN(st.AspectRatio) && st.AspectRatio > 0 ? st.AspectRatio : natural.Height > 0 ? natural.Width / natural.Height : float.NaN;
+        float w = st.Width.Resolve(float.NaN), h = st.Height.Resolve(float.NaN);
+        if (float.IsNaN(w))
+        {
+            w = float.IsNaN(h) || float.IsNaN(shape) ? natural.Width + aroundX : (h - aroundY) * shape + aroundX;
+        }
+
+        w = Within(w, st.MinWidth.Resolve(float.NaN), st.MaxWidth.Resolve(float.NaN));
+        if (float.IsNaN(h))
+        {
+            h = float.IsNaN(shape) ? natural.Height + aroundY : (w - aroundX) / shape + aroundY;
+        }
+
+        h = Within(h, st.MinHeight.Resolve(float.NaN), st.MaxHeight.Resolve(float.NaN));
+        return new Size(MathF.Max(0, w + st.Margin.Horizontal), MathF.Max(0, h + st.Margin.Vertical));
+
+        static float Within(float size, float min, float max)
+        {
+            size = float.IsNaN(max) ? size : MathF.Min(size, max);
+            return MathF.Max(0, float.IsNaN(min) ? size : MathF.Max(size, min));
+        }
+    }
+
+    /// <summary>What a drawing in text says where words are wanted, as when the text is copied: its label, or nothing.</summary>
+    ReadOnlySpan<char> WordsOfDrawing(int id) => AccessOf(id) is { Unheard: false, Label: { } label } ? label : default;
+
+    /// <summary>
+    /// Characters [<paramref name="start"/>, <paramref name="end"/>) of a text node as words alone: each drawing in it is its
+    /// label.
+    /// </summary>
+    internal string WordsIn(int id, int start, int end)
+    {
+        var chars = TextChars(id)[start..end];
+        if (InlineOf(id) is not { } inline || !chars.Contains(FontRun.Stand))
+        {
+            return chars.ToString();
+        }
+
+        var said = new System.Text.StringBuilder(chars.Length + 32);
+        int at = start;
+        foreach (ref readonly var part in inline.Parts.AsSpan(0, inline.PartCount))
+        {
+            if (part.Drawn && part.Start >= start && part.End <= end)
+            {
+                said.Append(chars[(at - start)..(part.Start - start)]).Append(WordsOfDrawing(part.Id));
+                at = part.End;
+            }
+        }
+
+        return said.Append(chars[(at - start)..]).ToString();
+    }
+
+    /// <summary>As <see cref="PartChanged"/>, for a node that may be neither text nor a drawing.</summary>
     void PartMayHaveChanged(int id)
     {
-        if ((Ui[id].Flags & UiFlags.Text) != 0)
+        if ((Ui[id].Flags & (UiFlags.Text | UiFlags.Content)) != 0)
         {
             PartChanged(id);
         }
@@ -178,6 +241,14 @@ internal sealed partial class UiStore
                 if (Tree.StyleOf(c).Hidden)
                 {
                     FlexLayout.Place(Tree, Tree.Nodes, c, 0, 0, 0, 0);
+                    continue;
+                }
+
+                if ((Ui[c].Flags & UiFlags.Content) != 0)
+                {
+                    int drawing = inline.Add(c, Tree.Generation(c), index, _scratchLength - start, drawn: true);
+                    ScratchAppend([FontRun.Stand]);
+                    inline.Close(drawing, _scratchLength - start, text: true);
                     continue;
                 }
 
@@ -244,6 +315,17 @@ internal sealed partial class UiStore
         {
             ref readonly var part = ref inline.Parts[i];
             var at = part.Box.Offset(part.Parent < 0 ? content : new Point(0, 0) - inline.Parts[part.Parent].Box.Origin);
+            if (part.Drawn && part.First >= 0)
+            {
+                ref readonly var own = ref Tree.StyleOf(part.Id);
+                var m = own.Margin;
+                at = new Bounds(at.X + m.Left, at.Y + m.Top, MathF.Max(0, at.Width - m.Horizontal), MathF.Max(0, at.Height - m.Vertical));
+                if (Tree.Ink is { } ink)
+                {
+                    ink[part.Id] = FlexLayout.OwnInk(own, at.Width, at.Height);
+                }
+            }
+
             FlexLayout.Place(Tree, Tree.Nodes, part.Id, at.X, at.Y, at.Width, at.Height);
         }
     }
