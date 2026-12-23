@@ -32,6 +32,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../samples/Iodine.CSUI.Bridge/Iodine.CSUI.Bridge.csproj" />
+    <ProjectReference Include="../../samples/Iodine.CSUI.Fathom/Iodine.CSUI.Fathom.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.Channel16/Iodine.CSUI.Channel16.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.Chandlery/Iodine.CSUI.Chandlery.csproj" />
     <ProjectReference Include="../../samples/Iodine.CSUI.Galley/Iodine.CSUI.Galley.csproj" />
