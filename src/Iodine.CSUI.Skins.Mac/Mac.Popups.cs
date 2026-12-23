@@ -60,7 +60,17 @@ public static partial class Mac
     /// <param name="message">What the alert says under its title, which describes it to assistive technology.</param>
     /// <param name="buttons">The alert's buttons, in the order AppKit shows them: the default button first.</param>
     /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
-    public static Node Alert(Signal<bool> open, string title, string message, ReadOnlySpan<MacAlertButton> buttons)
+    public static Node Alert(Signal<bool> open, string title, string message, ReadOnlySpan<MacAlertButton> buttons) =>
+        Alert(open, title, () => message, buttons);
+
+    /// <summary>Builds an alert whose message is worked out as it opens, such as one that says what went wrong or names what will be deleted.</summary>
+    /// <remarks>It behaves and looks as the alert <see cref="Alert(Signal{bool}, string, string, ReadOnlySpan{MacAlertButton})"/> builds.</remarks>
+    /// <param name="open">The signal that holds whether the alert shows; set it to show the alert.</param>
+    /// <param name="title">The alert's title, which names it to assistive technology.</param>
+    /// <param name="message">A function that gives what the alert says under its title, read as a signal.</param>
+    /// <param name="buttons">The alert's buttons, in the order AppKit shows them: the default button first.</param>
+    /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
+    public static Node Alert(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<MacAlertButton> buttons)
     {
         var answers = buttons.ToArray();
         MacAlertButton? cancel = null;

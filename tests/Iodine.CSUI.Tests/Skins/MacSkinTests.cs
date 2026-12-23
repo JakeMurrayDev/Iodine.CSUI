@@ -637,6 +637,33 @@ public class MacSkinTests
         heard.Should().Be(1);
     });
 
+    [Fact]
+    public void A_toolbars_button_is_pressed_by_the_pointer_and_by_Space_and_its_arrows_move_between_buttons() => TestWindow.Run(() =>
+    {
+        int reads = 0, adds = 0;
+        var icon = SvgDocument.Parse("<svg viewBox='0 0 16 16'><path d='M3 8 L13 8' stroke='currentColor'/></svg>");
+        var bar = new Toolbar();
+        using var w = Window(() => Mac.Toolbar(bar, Mac.ToolbarButton(bar, icon, "Read", () => reads++), Mac.ToolbarButton(bar, icon, "Add", () => adds++)));
+        w.Click(w.Get(Role.Button, "Read"));
+        reads.Should().Be(1);
+        w.Tab();
+        w.Key(Key.Right);
+        w.Key(Key.Space);
+        (reads, adds).Should().Be((1, 1));
+    });
+
+    [Fact]
+    public void An_alerts_message_says_what_is_so_as_it_opens() => TestWindow.Run(() =>
+    {
+        var open = Signal(false);
+        string files = "a file";
+        using var w = Window(() => Mac.Alert(open, "Discard?", () => files + " will be lost", [new MacAlertButton("Cancel", MacButtonRole.Cancel)]));
+        files = "two files";
+        open.Value = true;
+        w.Draw();
+        w.GetByText("two files will be lost").Should().NotBeNull();
+    });
+
     static void DragBy(TestWindow w, AccessNode grip, Point by)
     {
         var box = grip.Node.WindowBounds().Box;

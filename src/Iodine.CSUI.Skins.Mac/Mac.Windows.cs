@@ -130,13 +130,14 @@ public static partial class Mac
     /// <param name="toolbar">The toolbar the button is in.</param>
     /// <param name="icon">The icon, drawn 18 points high in the label color.</param>
     /// <param name="name">The button's name, for its tooltip and assistive technology.</param>
+    /// <param name="pressed">What pressing the button does.</param>
     /// <param name="disabled">A function that says whether the button is disabled, read as a signal; <see langword="null"/> for never.</param>
-    /// <returns>The button's node, to give a click handler.</returns>
-    public static Node ToolbarButton(HL.Toolbar toolbar, SvgDocument icon, string name, Func<bool>? disabled = null) =>
+    /// <returns>A node holding the button and its tooltip.</returns>
+    public static Node ToolbarButton(HL.Toolbar toolbar, SvgDocument icon, string name, Action pressed, Func<bool>? disabled = null) =>
         Tooltip(toolbar.Button(Div().W(34).H(28).FlexNone().Rounded(6).FlexRow().ItemsCenter().JustifyCenter().Label(name).ActivateOnEnter(false)
             .TextColor(MacColors.ToolbarLabel)
             .Hover(static s => s.Bg(MacColors.TertiaryFill))
             .Active(static s => s.Bg(MacColors.Fill))
             .When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel).Bg(Rgba.Transparent))
-            .Child(Svg(icon).Size(18)), disabled), name);
+            .Child(Svg(icon).Size(18)), disabled).OnClick(_ => pressed()), name);
 }

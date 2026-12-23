@@ -567,7 +567,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     Node IVirtualList.ParkedInTree()
     {
-        foreach (var s in _stale ? [] : _spare)
+        if (_stale)
+        {
+            return default;
+        }
+
+        foreach (var s in _spare)
         {
             if (s.Node.IsAlive && s.Node.Store.Tree.Parent(s.Node.Id) != 0)
             {
