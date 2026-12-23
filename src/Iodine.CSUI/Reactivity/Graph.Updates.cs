@@ -120,7 +120,7 @@ internal sealed partial class Graph
             {
                 if (_ancestorCount == _ancestors.Length)
                 {
-                    Array.Resize(ref _ancestors, _ancestorCount * 2);
+                    _ancestors.Resize(_ancestorCount * 2);
                 }
 
                 _ancestors[_ancestorCount++] = (n, Nodes[n].Gen);
@@ -223,7 +223,7 @@ internal sealed partial class Graph
         bool changed;
         try
         {
-            changed = starting.Ops!.Execute(this, c);
+            changed = ComputeOps.ById(starting.OpsId)!.Execute(this, c);
         }
         catch (Exception error)
         {

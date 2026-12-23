@@ -1,13 +1,13 @@
 namespace Iodine.CSUI;
 
 /// <summary>
-/// Gives memory back when the UI on a thread has shrunk and gone quiet.
+/// Gives memory back when the UI on a thread closes a window or shrinks and goes quiet.
 /// </summary>
 /// <remarks>
-/// <para>A thread keeps its node, text and binding arrays at the size its largest UI needed, so a window that comes
-/// back, or a list that grows again, costs no gen-2 collections. Once the thread has drawn nothing, taken no input and
-/// closed no window for <see cref="Delay"/>, and its arrays are mostly empty, it trims them, as
-/// <see cref="UI.TrimExcess"/> does.</para>
+/// <para>Closing a window automatically reclaims unused thread-local UI and reactive graph capacity when
+/// <see cref="TrimOnClose"/> is enabled and occupancy falls below its watermark. When a window stays open and shrinks
+/// (such as clearing a large list), once the thread has drawn nothing, taken no input and closed no window for
+/// <see cref="Delay"/>, and its arrays are mostly empty, it trims them, as <see cref="UI.TrimExcess"/> does.</para>
 /// <para>Frames only note the time: one timer waits out the delay, and an idle app wakes once, not on a period. The
 /// trim runs after the dispatcher's batch has finished, never inside an effect or a build. Every setting here is per
 /// thread.</para>
@@ -18,12 +18,15 @@ public static class IdleTrim
     {
         public TimeSpan Delay = TimeSpan.FromSeconds(30);
         public long MinBytes = 4 << 20;
+        public bool TrimOnClose = true;
         public long Last;
         public bool Armed;
         public int Trims;
-        public readonly Action Fire, TrimNow;
-        public State() { Fire = OnTimer; TrimNow = Trim; }
+        public readonly Action Fire, TrimNow, CloseTrimNow;
+        public State() { Fire = OnTimer; TrimNow = Trim; CloseTrimNow = CloseTrim; }
     }
+
+    const long CloseFloor = 256 << 10;
 
     [ThreadStatic] static State? t_state;
     static State S => t_state ??= new State();
@@ -51,6 +54,17 @@ public static class IdleTrim
     {
         get => S.MinBytes;
         set => S.MinBytes = value;
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether closing a window automatically trims unused capacity on this thread.
+    /// </summary>
+    /// <value><see langword="true"/> to reclaim unused capacity on window close; <see langword="false"/> to keep it
+    /// until idle or an explicit <see cref="UI.TrimExcess"/>. <see langword="true"/> by default.</value>
+    public static bool TrimOnClose
+    {
+        get => S.TrimOnClose;
+        set => S.TrimOnClose = value;
     }
 
     /// <summary>
@@ -93,6 +107,70 @@ public static class IdleTrim
         d.Schedule(s.Last + Dispatcher.Ticks(s.Delay), 0, s.Fire);
     }
 
+    /// <summary>A window closed on this thread: reclaim unused capacity now if safe and worthwhile, else defer.</summary>
+    internal static void OnWindowClosed(UiStore store)
+    {
+        var s = S;
+        if (!s.TrimOnClose)
+        {
+            Touch();
+            return;
+        }
+
+        var g = Graph.Current;
+        if (g.Listener != 0 || g.CurrentOwner != 0 || g.BatchDepth != 0 || g.IsFlushing)
+        {
+            if (g.BatchDepth != 0 && g.AfterBatch is null)
+            {
+                g.AfterBatch = s.CloseTrimNow;
+            }
+            else
+            {
+                Touch();
+            }
+
+            return;
+        }
+
+        CloseTrimCore(store, g, s);
+    }
+
+    static void CloseTrim()
+    {
+        var s = S;
+        if (!s.TrimOnClose)
+        {
+            Touch();
+            return;
+        }
+
+        var g = Graph.Current;
+        if (g.Listener != 0 || g.CurrentOwner != 0 || g.BatchDepth != 0 || g.IsFlushing)
+        {
+            Touch();
+            return;
+        }
+
+        CloseTrimCore(UiStore.Current, g, s);
+    }
+
+    static void CloseTrimCore(UiStore store, Graph g, State s)
+    {
+        long before = UI.ReservedBytes;
+        bool shouldTrim = store.WindowCount == 0
+            ? before >= CloseFloor && (store.Tree.LiveCount == 0 || MostlyEmpty())
+            : before >= s.MinBytes && MostlyEmpty();
+        if (!shouldTrim)
+        {
+            Touch();
+            return;
+        }
+
+        store.TrimExcess();
+        g.TrimExcess();
+        ForScratch.TrimLarge(2048);
+    }
+
     static void OnTimer()
     {
         var s = S;
@@ -125,7 +203,7 @@ public static class IdleTrim
     {
         var s = S;
         var g = Graph.Current;
-        if (g.Listener != 0 || g.CurrentOwner != 0 || g.BatchDepth != 0)
+        if (g.Listener != 0 || g.CurrentOwner != 0 || g.BatchDepth != 0 || g.IsFlushing)
         {
             return;
         }

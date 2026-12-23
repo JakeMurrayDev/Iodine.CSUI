@@ -545,7 +545,7 @@ public sealed partial class SignalWindow
                 node.Action(AccessKit.ActionFocus);
             }
 
-            if (store.Clicks[id] != null || Has(AccessAction.Click)
+            if (store.HasClick(id) || Has(AccessAction.Click)
                 || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab
                     or Role.MenuItemCheckBox or Role.MenuItemRadio or Role.ComboBox or Role.Option)
             {

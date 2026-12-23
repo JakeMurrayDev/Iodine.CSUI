@@ -195,7 +195,7 @@ public class FieldOptionsTests
 
         shown.Value = true;
         window.Draw();
-        new string(store.Arena.Chars).Should().Contain(Secret);
+        new string(store.Arena.Chars.AsSpan()).Should().Contain(Secret);
         Host.Text.Shaper.CacheStats.Words.Should().Be(words);
         Host.Text.Shaper.Glyphs.AsSpan(0, Secret.Length).IndexOfAnyExcept(default(Iodine.CSUI.Typography.ShapedGlyph)).Should().Be(-1);
         window.Accessibility().Get(Role.PasswordField).Value.Should().Be(new string(mask, Secret.Length));
@@ -204,13 +204,13 @@ public class FieldOptionsTests
         window.Draw();
         shown.Value = false;
         window.Draw();
-        new string(store.Arena.Chars).Should().NotContain(Secret[..4]);
+        new string(store.Arena.Chars.AsSpan()).Should().NotContain(Secret[..4]);
         field.Text.Should().Be(new string(mask, Secret.Length + 1));
 
         shown.Value = true;
         window.Draw();
         window.Dispose();
-        new string(store.Arena.Chars).Should().NotContain(Secret[..4]);
+        new string(store.Arena.Chars.AsSpan()).Should().NotContain(Secret[..4]);
     }
 
     [Fact]

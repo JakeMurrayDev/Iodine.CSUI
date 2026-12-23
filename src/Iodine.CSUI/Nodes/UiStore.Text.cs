@@ -262,12 +262,12 @@ internal sealed partial class UiStore
         var items = Glyphs.Items;
         if (after > 0)
         {
-            Array.Copy(items, from + g1, items, to + g0 + m, after);
+            items.AsSpan(from + g1, after).CopyTo(items.AsSpan(to + g0 + m, after));
         }
 
         if (move && g0 > 0)
         {
-            Array.Copy(items, from, items, to, g0);
+            items.AsSpan(from, g0).CopyTo(items.AsSpan(to, g0));
         }
 
         for (int g = to + g0 + m, end = to + n; g < end; g++)
@@ -363,12 +363,12 @@ internal sealed partial class UiStore
         var items = Lines.Items;
         if (tail > 0)
         {
-            Array.Copy(items, from + l1, items, to + l0 + k, tail);
+            items.AsSpan(from + l1, tail).CopyTo(items.AsSpan(to + l0 + k, tail));
         }
 
         if (to != from && l0 > 0)
         {
-            Array.Copy(items, from, items, to, l0);
+            items.AsSpan(from, l0).CopyTo(items.AsSpan(to, l0));
         }
 
         for (int i = to + l0 + k, end = to + count; i < end; i++)

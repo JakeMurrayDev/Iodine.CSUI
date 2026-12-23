@@ -21,10 +21,32 @@ public enum State : byte
 /// <typeparam name="T">The type of the value.</typeparam>
 /// <remarks>
 /// A signal is ordinary data: a small object the garbage collector owns, safe to keep in any model. It joins the
-/// dependency graph only while something observes it, and leaves when its last observer goes.
+/// dependency graph only while something observes it, and leaves when its last observer goes. Writes from the owning UI
+/// thread are lock-free and immediate; writes from any other thread enqueue onto a lock-free queue and apply on the
+/// owning UI thread at the next dispatcher pass or frame start.
 /// </remarks>
 public sealed class Signal<T> : IDescribedSource
 {
+    sealed class SetWrite(Signal<T> signal, T value) : Graph.PendingWrite
+    {
+        public override void Apply() => signal.Set(value);
+    }
+
+    sealed class UpdateWrite(Signal<T> signal, Func<T, T> fn) : Graph.PendingWrite
+    {
+        public override void Apply() => signal.Update(fn);
+    }
+
+    sealed class MutateWrite(Signal<T> signal, Action<T> fn) : Graph.PendingWrite
+    {
+        public override void Apply() => signal.Mutate(fn);
+    }
+
+    sealed class NotifyWrite(Signal<T> signal) : Graph.PendingWrite
+    {
+        public override void Apply() => signal.Notify();
+    }
+
     T _value;
     readonly IEqualityComparer<T>? _eq;
     Graph? _graph;
@@ -63,9 +85,9 @@ public sealed class Signal<T> : IDescribedSource
     /// <value>The value. Reading it inside a computation subscribes the computation; setting it does what
     /// <see cref="Set"/> does.</value>
     /// <remarks>
-    /// A signal belongs to the thread whose computations first read it, the UI thread. Writing it on another thread,
-    /// or reading it in a computation there, throws <see cref="InvalidOperationException"/>: post the write to the UI
-    /// thread with <see cref="Dispatcher.Post(Action)"/>. Reading it outside a computation works on any thread.
+    /// A signal belongs to the UI thread whose computations first read it. Reading it inside a computation on another
+    /// UI thread throws <see cref="InvalidOperationException"/>. Writing it from another thread enqueues the write onto
+    /// the owning UI thread without blocking or throwing, and reading it outside a computation works on any thread.
     /// </remarks>
     public T Value
     {
@@ -101,18 +123,7 @@ public sealed class Signal<T> : IDescribedSource
             throw OtherThread();
         }
 
-        _graph = g;
-    }
-
-    /// <summary>Throws when the signal belongs to another thread's computations than this one's.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    void CheckThread()
-    {
-        var g = _graph;
-        if (g != null && g != Graph.Existing)
-        {
-            throw OtherThread();
-        }
+        Volatile.Write(ref _graph, g);
     }
 
     /// <summary>Whether a computation reads the signal, so a write would run something: its record goes with the last.</summary>
@@ -122,7 +133,7 @@ public sealed class Signal<T> : IDescribedSource
     internal void Renew(T value) => _value = value;
 
     static InvalidOperationException OtherThread() => new(
-        $"Iodine: a Signal<{GraphNotes.TypeName<T>()}> was used on a thread other than the one whose UI reads it. Write it on that thread: Dispatcher.Post, or await InvokeAsync, from the thread doing the work.");
+        $"Iodine: a Signal<{GraphNotes.TypeName<T>()}> cannot be read by computations on a thread other than the one whose UI owns it.");
 
     /// <summary>Reads the value without subscribing the running computation.</summary>
     /// <returns>The value.</returns>
@@ -132,17 +143,29 @@ public sealed class Signal<T> : IDescribedSource
     /// Sets the value, and notifies the signal's observers if it differs from the current one by the signal's comparer.
     /// </summary>
     /// <param name="value">The new value.</param>
-    /// <exception cref="InvalidOperationException">The signal belongs to another thread's UI.</exception>
+    /// <remarks>
+    /// When called from a thread other than the signal's owning UI thread, the write is enqueued onto a lock-free queue
+    /// and applied on the owning UI thread at the next dispatcher pass or frame start.
+    /// </remarks>
     public void Set(T value)
     {
-        CheckThread();
+        var g = _graph;
+        if (g is not null && g != Graph.Existing)
+        {
+            g.EnqueueWrite(new SetWrite(this, value));
+            return;
+        }
+
         if (_eq is null ? EqualityComparer<T>.Default.Equals(_value, value) : _eq.Equals(_value, value))
         {
             return;
         }
 
         _value = value;
-        Notify();
+        if (g is not null)
+        {
+            NotifyOnGraph(g);
+        }
     }
 
     /// <summary>
@@ -150,24 +173,62 @@ public sealed class Signal<T> : IDescribedSource
     /// <c>state.Update(static s => s with { Filter = f })</c>.
     /// </summary>
     /// <param name="f">Computes the new value from the current one.</param>
-    public void Update(Func<T, T> f) => Set(f(_value));
+    /// <remarks>
+    /// When called from another thread, <paramref name="f"/> is queued and evaluated serially on the owning UI thread so
+    /// concurrent updates are never lost.
+    /// </remarks>
+    public void Update(Func<T, T> f)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        var g = _graph;
+        if (g is not null && g != Graph.Existing)
+        {
+            g.EnqueueWrite(new UpdateWrite(this, f));
+            return;
+        }
+
+        var next = f(_value);
+        if (_eq is null ? EqualityComparer<T>.Default.Equals(_value, next) : _eq.Equals(_value, next))
+        {
+            return;
+        }
+
+        _value = next;
+        if (g is not null)
+        {
+            NotifyOnGraph(g);
+        }
+    }
 
     /// <summary>
     /// Changes the held value in place, such as a list, and notifies the signal's observers whether or not it changed.
     /// </summary>
     /// <param name="f">Changes the value.</param>
-    /// <exception cref="InvalidOperationException">The signal belongs to another thread's UI.</exception>
+    /// <remarks>
+    /// When called from another thread, <paramref name="f"/> is queued and executed on the owning UI thread.
+    /// </remarks>
     public void Mutate(Action<T> f)
     {
-        CheckThread();
+        ArgumentNullException.ThrowIfNull(f);
+        var g = _graph;
+        if (g is not null && g != Graph.Existing)
+        {
+            g.EnqueueWrite(new MutateWrite(this, f));
+            return;
+        }
+
         f(_value);
-        Notify();
+        if (g is not null)
+        {
+            NotifyOnGraph(g);
+        }
     }
 
     /// <summary>Tells the signal's observers that its value changed.</summary>
-    /// <remarks>For a value changed in place without <see cref="Mutate"/>. A signal no computation has read yet has no
-    /// one to tell.</remarks>
-    /// <exception cref="InvalidOperationException">The signal belongs to another thread's UI.</exception>
+    /// <remarks>
+    /// For a value changed in place without <see cref="Mutate"/>. A signal no computation has read yet has no one to
+    /// tell. When called from another thread, the notification is queued onto the owning UI thread.
+    /// </remarks>
     public void Notify()
     {
         var g = _graph;
@@ -178,9 +239,16 @@ public sealed class Signal<T> : IDescribedSource
 
         if (g != Graph.Existing)
         {
-            throw OtherThread();
+            g.EnqueueWrite(new NotifyWrite(this));
+            return;
         }
 
+        NotifyOnGraph(g);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    void NotifyOnGraph(Graph g)
+    {
         if (g.IsLive(Node, NodeGen))
         {
             g.MarkSubscribers(Node, State.Dirty);

@@ -28,6 +28,7 @@ public sealed class Popover
     readonly Popup _store;
     Signal<ActivationDirection>? _direction;
     PopupViewport? _viewport;
+    Func<bool>? _backdropPassThrough;
 
     /// <summary>Initializes a new instance of the <see cref="Popover"/> class.</summary>
     /// <param name="open">Whether the popover starts open.</param>
@@ -237,7 +238,7 @@ public sealed class Popover
     /// <param name="node">The backdrop.</param>
     /// <returns>The node.</returns>
     /// <remarks>It lets the pointer through while the popover was opened by hover. It holds Open, Starting and Ending.</remarks>
-    public Node Backdrop(Node node) => _store.Backdrop(node, () => _store.Reason == ChangeReason.TriggerHover);
+    public Node Backdrop(Node node) => _store.Backdrop(node, _backdropPassThrough ??= () => _store.Reason == ChangeReason.TriggerHover);
 
     /// <summary>Makes a node the popover's heading: it names the popup to assistive technology.</summary>
     /// <param name="node">The title.</param>

@@ -40,6 +40,9 @@ public sealed class NavigationMenu
     readonly Composite _list;
     readonly List<NavigationMenuItem> _items = new();
     Node _root, _host, _viewport;
+    int _viewportCount;
+    Func<bool>? _backdropPassThrough;
+    Action? _clearViewport;
     NavigationMenuItem? _building;
     bool _syncing;
     NavigationMenu? _parent;
@@ -379,6 +382,7 @@ public sealed class NavigationMenu
     {
         _start.Ensure();
         _viewport = node;
+        _viewportCount++;
         if (!_portaled)
         {
             _store.HoverCloses = false;
@@ -395,7 +399,7 @@ public sealed class NavigationMenu
             }
         }
 
-        OnCleanup(() => { if (_viewport == node) { _viewport = default; } });
+        OnCleanup(_clearViewport ??= () => { if (--_viewportCount == 0) { _viewport = default; } });
         return node;
     }
 
@@ -409,7 +413,7 @@ public sealed class NavigationMenu
     /// <param name="node">The backdrop.</param>
     /// <returns>The node.</returns>
     /// <remarks>A click on it is a click outside. It lets the pointer through while the pointer opened the menu.</remarks>
-    public Node Backdrop(Node node) => _store.Backdrop(node, () => _store.Reason == ChangeReason.TriggerHover);
+    public Node Backdrop(Node node) => _store.Backdrop(node, _backdropPassThrough ??= () => _store.Reason == ChangeReason.TriggerHover);
 
     /// <summary>Opens the menu from code on an item, or closes it, as the app's own action.</summary>
     /// <param name="item">The item to open it on, or <see langword="null"/> to close it.</param>
@@ -508,36 +512,37 @@ public sealed class NavigationMenu
 
     void AddPanel(Node viewport, NavigationMenuItem item)
     {
-        var presence = item.Presence;
-        Node Make()
-        {
-            var was = _building;
-            _building = item;
-            item.Group = new Composite { OneTabStop = false, Loop = true };
-            Node node;
-            try { node = item.Build!(); }
-            finally { _building = was; }
-            item.Group.Root(node);
-            item.PanelNode.Value = node;
-            node.State(NodeStates.Open, () => IsOpenOn(item));
-            node.Bind(() => presence.Status == TransitionStatus.Ending && !IsOpenOn(item), static (n, leaving) =>
-            {
-                ref var s = ref n.StyleRef;
-                s.Position = leaving ? Position.Absolute : Position.Relative;
-                s.Inset.Top = leaving ? 0 : float.NaN;
-                n.Start(leaving ? 0 : float.NaN);
-                n.Inert(leaving);
-            });
-            return presence.Part(node);
-        }
         if (item.KeepMounted)
         {
-            viewport.Child(Make().PartHidden(() => !presence.Mounted));
+            viewport.Child(item.BuildPanel().PartHidden(item.NotMountedFn));
         }
         else
         {
-            viewport.Show(() => presence.Mounted, Make);
+            viewport.Show(item.MountedFn, item.BuildPanelFn);
         }
+    }
+
+    internal Node BuildItemPanel(NavigationMenuItem item)
+    {
+        var was = _building;
+        _building = item;
+        item.Group ??= new Composite { OneTabStop = false, Loop = true };
+        Node node;
+        try { node = item.Build!(); }
+        finally { _building = was; }
+        item.Group.Root(node);
+        item.PanelNode.Value = node;
+        node.State(NodeStates.Open, item.IsOpenFn);
+        Reactive.Bind(node, item, static (n, it) =>
+        {
+            bool leaving = it.Presence.Status == TransitionStatus.Ending && !it.Menu.IsOpenOn(it);
+            ref var s = ref n.StyleRef;
+            s.Position = leaving ? Position.Absolute : Position.Relative;
+            s.Inset.Top = leaving ? 0 : float.NaN;
+            n.Start(leaving ? 0 : float.NaN);
+            n.Inert(leaving);
+        });
+        return item.Presence.Part(node);
     }
 
     bool IsInside(Node to) => _root.IsAlive && _root.Contains(to) || _host.IsAlive && _host.Contains(to);
@@ -676,6 +681,14 @@ public sealed class NavigationMenuItem
     internal Node TriggerNode;
     internal readonly Signal<Node> PanelNode = Signal<Node>(default);
     internal Composite? Group;
+    Func<bool>? _mountedFn, _notMountedFn, _isOpenFn;
+    Func<Node>? _buildPanelFn;
+
+    internal Func<bool> MountedFn => _mountedFn ??= () => Presence.Mounted;
+    internal Func<bool> NotMountedFn => _notMountedFn ??= () => !Presence.Mounted;
+    internal Func<bool> IsOpenFn => _isOpenFn ??= () => Menu.IsOpenOn(this);
+    internal Func<Node> BuildPanelFn => _buildPanelFn ??= BuildPanel;
+    internal Node BuildPanel() => Menu.BuildItemPanel(this);
 
     internal NavigationMenuItem(NavigationMenu menu, Func<Node>? build, bool keepMounted)
     {

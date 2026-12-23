@@ -104,11 +104,45 @@ internal sealed class AccessInfo
     /// <summary>Whether the node whose text names this one is the framework's choice, which a <see cref="Label"/> of its own wins over.</summary>
     public bool NamedByDefault;
     public List<(AccessAction Action, Action<string?> Run)>? Handlers;
+
+    internal void Reset()
+    {
+        _label = null;
+        _value = null;
+        if (_more is not null)
+        {
+            _more.Range = null;
+            _more.DefaultLabel = null;
+            _more.PartDescription = null;
+            _more.Written = null;
+            _more.WrittenLength = 0;
+        }
+
+        Role = Role.Unknown;
+        Description = null;
+        ControlledBy = 0;
+        Checked = -1;
+        Expanded = -1;
+        Selected = -1;
+        Level = 0;
+        Live = LiveRegion.Off;
+        Hidden = false;
+        Inert = false;
+        Modal = false;
+        Orientation = -1;
+        Popup = AccessPopup.None;
+        Current = false;
+        Multiselectable = false;
+        NamedByDefault = false;
+        Handlers?.Clear();
+    }
 }
 
 internal sealed partial class UiStore
 {
     readonly Dictionary<int, AccessInfo> _access = new();
+    readonly Stack<AccessInfo> _spareAccess = new();
+    readonly Stack<Node[]> _spareSingleDesc = new();
 
     /// <summary>A text node's characters, without making a string.</summary>
     internal ReadOnlySpan<char> TextChars(int id)
@@ -178,7 +212,7 @@ internal sealed partial class UiStore
         }
 
         Ui[id].Flags |= UiFlags.Access;
-        return _access[id] = new AccessInfo();
+        return _access[id] = _spareAccess.TryPop(out var spare) ? spare : new AccessInfo();
     }
 
     /// <summary>Run <paramref name="write"/> into the scratch buffer, then keep what it wrote as the node's value.</summary>
@@ -289,7 +323,18 @@ internal sealed partial class UiStore
             return;
         }
 
-        _describedBy[node.Id] = descriptions.ToArray();
+        Node[] copy;
+        if (descriptions.Length == 1 && _spareSingleDesc.TryPop(out var single))
+        {
+            single[0] = descriptions[0];
+            copy = single;
+        }
+        else
+        {
+            copy = descriptions.ToArray();
+        }
+
+        _describedBy[node.Id] = copy;
         foreach (var description in descriptions)
         {
             AccessRef(description);
@@ -315,6 +360,12 @@ internal sealed partial class UiStore
             {
                 Remove(all, id);
             }
+        }
+
+        if (descriptions.Length == 1 && _spareSingleDesc.Count < 32)
+        {
+            descriptions[0] = default;
+            _spareSingleDesc.Push(descriptions);
         }
     }
 
@@ -396,7 +447,12 @@ internal sealed partial class UiStore
 
     void FreeAccess(int id)
     {
-        _access.Remove(id);
+        if (_access.Remove(id, out var info) && _spareAccess.Count < 256)
+        {
+            info.Reset();
+            _spareAccess.Push(info);
+        }
+
         _activeDescendant?.Remove(id);
         if (_controls is { } controls && controls.Remove(id, out var target))
         {
@@ -427,6 +483,10 @@ internal sealed partial class UiStore
 
         _spareNodeLists.Clear();
         _spareNodeLists.TrimExcess();
+        _spareAccess.Clear();
+        _spareAccess.TrimExcess();
+        _spareSingleDesc.Clear();
+        _spareSingleDesc.TrimExcess();
     }
 
     /// <summary>Replace all of an editor's text, as one undo step that its bindings hear of.</summary>

@@ -1129,18 +1129,20 @@ internal sealed class FontListing
 
     static FontListing Linux() => new()
     {
-        Directories =
-        [
-            "/usr/share/fonts", "/usr/local/share/fonts",
-            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/fonts"),
-        ],
+        Directories = LinuxDirectories(),
         Interface =
         [
             new("InterVariable.ttf", Italic: "InterVariable-Italic.ttf"),
+            new("AdwaitaSans-Regular.ttf", Italic: "AdwaitaSans-Italic.ttf"),
+            new("Cantarell-Regular.otf", "Cantarell-Bold.otf", "Cantarell-Oblique.otf", "Cantarell-BoldOblique.otf"),
+            new("Cantarell-VF.otf"),
             new("NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "NotoSans-Italic.ttf", "NotoSans-BoldItalic.ttf"),
             new("NotoSans[wdth,wght].ttf", Italic: "NotoSans-Italic[wdth,wght].ttf"),
+            new("Ubuntu-Regular.ttf", "Ubuntu-Bold.ttf", "Ubuntu-Italic.ttf", "Ubuntu-BoldItalic.ttf"),
+            new("Ubuntu-R.ttf", "Ubuntu-B.ttf", "Ubuntu-RI.ttf", "Ubuntu-BI.ttf"),
             new("DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSans-Oblique.ttf", "DejaVuSans-BoldOblique.ttf"),
             new("LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf", "LiberationSans-BoldItalic.ttf"),
+            new("FreeSans.ttf", "FreeSansBold.ttf", "FreeSansOblique.ttf", "FreeSansBoldOblique.ttf"),
         ],
         Monospace =
         [
@@ -1164,7 +1166,27 @@ internal sealed class FontListing
         ],
     };
 
-    public static FontListing OfThisSystem() => OperatingSystem.IsWindows() ? Windows() : Linux();
+    static string[] LinuxDirectories()
+    {
+        var dirs = new List<string>(5) { "/usr/share/fonts", "/usr/local/share/fonts" };
+        if (Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } xdg)
+        {
+            dirs.Add(System.IO.Path.Combine(xdg, "fonts"));
+        }
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            dirs.Add(System.IO.Path.Combine(home, ".local/share/fonts"));
+            dirs.Add(System.IO.Path.Combine(home, ".fonts"));
+        }
+
+        return [.. dirs];
+    }
+
+    static readonly FontListing s_system = OperatingSystem.IsWindows() ? Windows() : Linux();
+
+    public static FontListing OfThisSystem() => s_system;
 }
 
 /// <summary>
@@ -1174,11 +1196,17 @@ internal sealed class FontListing
 /// </summary>
 internal sealed class ListedFonts(FontListing listing) : SystemFonts
 {
+    static readonly Lock s_systemLock = new();
+    static Dictionary<string, string>? s_systemInstalled;
+    static (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[]? s_systemSearched;
+
     readonly Dictionary<string, FontFace?> _opened = new(StringComparer.Ordinal);
     Dictionary<string, string>? _installed;
-    (string Path, bool Italic, (uint First, uint Last)[] Covers)[]? _searched;
+    (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[]? _searched;
 
     public ListedFonts() : this(FontListing.OfThisSystem()) { }
+
+    bool IsSystemDefault => ReferenceEquals(listing, FontListing.OfThisSystem());
 
     /// <summary>
     /// Where the font file of a name is. Only a bare name is looked for: a family can come from an SVG someone else wrote,
@@ -1193,8 +1221,19 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
 
         if (_installed == null)
         {
+            if (IsSystemDefault && Volatile.Read(ref s_systemInstalled) is { } cached)
+            {
+                _installed = cached;
+                return _installed.GetValueOrDefault(file);
+            }
+
             foreach (var directory in listing.Directories)
             {
+                if (string.IsNullOrWhiteSpace(directory))
+                {
+                    continue;
+                }
+
                 var direct = System.IO.Path.Combine(directory, file);
                 if (File.Exists(direct))
                 {
@@ -1202,10 +1241,28 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
                 }
             }
 
-            _installed = Installed();
+            _installed = GetInstalled();
         }
 
         return _installed.GetValueOrDefault(file);
+    }
+
+    Dictionary<string, string> GetInstalled()
+    {
+        if (!IsSystemDefault)
+        {
+            return Installed();
+        }
+
+        if (Volatile.Read(ref s_systemInstalled) is { } cached)
+        {
+            return cached;
+        }
+
+        lock (s_systemLock)
+        {
+            return s_systemInstalled ??= Installed();
+        }
     }
 
     /// <summary>Every file under the font directories by its name, the first directory's first.</summary>
@@ -1215,7 +1272,7 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
         var everywhere = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
         foreach (var directory in listing.Directories)
         {
-            if (!Directory.Exists(directory))
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
             {
                 continue;
             }
@@ -1258,25 +1315,62 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
 
     public override SystemFontRef? Find(string family, int weight, bool italic) => family.ToLowerInvariant() switch
     {
-        "system-ui" => First(listing.Interface, weight, italic),
+        "system-ui" => First(listing.Interface, weight, italic) ?? AnyInstalled(italic),
         "monospace" => First(listing.Monospace, weight, italic),
         "serif" => First(listing.Serif, weight, italic),
         _ => Named(family, weight, italic) ?? (family.Contains(' ') ? Named(family.Replace(" ", ""), weight, italic) : null),
     };
 
     /// <summary>
-    /// A family by its file's name, in the two ways files are named: <c>Name-BoldItalic.ttf</c>, and Windows' own
-    /// <c>name.ttf</c>, <c>nameb.ttf</c> or <c>namebd.ttf</c>, <c>namei.ttf</c>, and <c>namez.ttf</c> or <c>namebi.ttf</c>.
+    /// Falls back to the first installed outline font when a minimal system lacks every listed interface family.
     /// </summary>
+    SystemFontRef? AnyInstalled(bool italic)
+    {
+        SystemFontRef? asciiOther = null;
+        SystemFontRef? any = null;
+        foreach (var (path, leans, coversAscii, covers) in GetSearched())
+        {
+            if (covers.Length == 0)
+            {
+                continue;
+            }
+
+            if (coversAscii && leans == italic)
+            {
+                return new SystemFontRef(path, 0, null);
+            }
+
+            if (coversAscii)
+            {
+                asciiOther ??= new SystemFontRef(path, 0, null);
+            }
+
+            any ??= new SystemFontRef(path, 0, null);
+        }
+
+        return asciiOther ?? any;
+    }
+
+    /// <summary>
+    /// A family by its file's name, across TrueType, OpenType and collection extensions, in the two ways files are named:
+    /// <c>Name-BoldItalic.ttf</c>, and Windows' own <c>name.ttf</c>, <c>nameb.ttf</c> or <c>namebd.ttf</c>, <c>namei.ttf</c>,
+    /// and <c>namez.ttf</c> or <c>namebi.ttf</c>.
+    /// </summary>
+    static readonly string[] s_fontExtensions = [".ttf", ".otf", ".ttc", ".otc"];
+
     SystemFontRef? Named(string name, int weight, bool italic)
     {
         string? Suffixed(params ReadOnlySpan<string> suffixes)
         {
             foreach (var suffix in suffixes)
             {
-                if (Locate(name + suffix + ".ttf") is not null)
+                foreach (var ext in s_fontExtensions)
                 {
-                    return name + suffix + ".ttf";
+                    var candidate = name + suffix + ext;
+                    if (Locate(candidate) is not null)
+                    {
+                        return candidate;
+                    }
                 }
             }
 
@@ -1348,8 +1442,8 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
     /// </summary>
     SystemFontRef? Search(uint cp)
     {
-        string? italic = null;
-        foreach (var (path, leans, covers) in _searched ??= ReadInstalled())
+        SystemFontRef? italic = null;
+        foreach (var (path, leans, _, covers) in GetSearched())
         {
             if (!Holds(covers, cp))
             {
@@ -1361,10 +1455,33 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
                 return new SystemFontRef(path, 0, null);
             }
 
-            italic ??= path;
+            italic ??= new SystemFontRef(path, 0, null);
         }
 
-        return italic is null ? null : new SystemFontRef(italic, 0, null);
+        return italic;
+    }
+
+    (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[] GetSearched()
+    {
+        if (_searched is not null)
+        {
+            return _searched;
+        }
+
+        if (!IsSystemDefault)
+        {
+            return _searched = ReadInstalled();
+        }
+
+        if (Volatile.Read(ref s_systemSearched) is { } cached)
+        {
+            return _searched = cached;
+        }
+
+        lock (s_systemLock)
+        {
+            return _searched = s_systemSearched ??= ReadInstalled();
+        }
     }
 
     static bool Holds((uint First, uint Last)[] ranges, uint cp)
@@ -1390,19 +1507,39 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
         return false;
     }
 
-    /// <summary>What every installed font with outlines covers, the files read side by side, in the order of their paths.</summary>
-    (string Path, bool Italic, (uint First, uint Last)[] Covers)[] ReadInstalled()
+    static bool CoversPrintableAscii((uint First, uint Last)[] ranges)
     {
-        _installed ??= Installed();
+        for (int i = 0; i < ranges.Length; i++)
+        {
+            var (first, last) = ranges[i];
+            if (first > 0x20)
+            {
+                return false;
+            }
+
+            if (last >= 0x7E)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>What every installed font with outlines covers, the files read side by side, in the order of their paths.</summary>
+    (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[] ReadInstalled()
+    {
+        _installed ??= GetInstalled();
         string[] paths = _installed.Values
             .Where(static p => System.IO.Path.GetExtension(p).ToLowerInvariant() is ".ttf" or ".ttc" or ".otf" or ".otc")
             .Order(StringComparer.Ordinal).ToArray();
-        var fonts = new (string Path, bool Italic, (uint First, uint Last)[] Covers)[paths.Length];
+        var fonts = new (string Path, bool Italic, bool CoversAscii, (uint First, uint Last)[] Covers)[paths.Length];
         Parallel.For(0, paths.Length, i =>
         {
             using var face = FontFace.Open(paths[i]);
             bool usable = face is { HasOutlines: true, IsColor: false };
-            fonts[i] = (paths[i], usable && face!.IsItalic, usable ? face!.Ranges() : []);
+            var ranges = usable ? face!.Ranges() : [];
+            fonts[i] = (paths[i], usable && face!.IsItalic, usable && CoversPrintableAscii(ranges), ranges);
         });
         return fonts;
     }

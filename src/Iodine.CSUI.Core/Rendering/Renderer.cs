@@ -221,6 +221,24 @@ public sealed unsafe class GpuContext : IDisposable
         Api.InstanceRequestAdapter(Instance, &opts, new PfnRequestAdapterCallback(&AdapterAnswered), &answer);
         NativeCallback.Rethrow();
         var adapter = (Adapter*)answer.Result;
+        if ((!answer.Answered || answer.Status != (int)RequestAdapterStatus.Success || adapter == null) && !forceFallbackAdapter)
+        {
+            if (adapter != null)
+            {
+                Api.AdapterRelease(adapter);
+            }
+
+            answer = default;
+            opts.ForceFallbackAdapter = true;
+            Api.InstanceRequestAdapter(Instance, &opts, new PfnRequestAdapterCallback(&AdapterAnswered), &answer);
+            NativeCallback.Rethrow();
+            adapter = (Adapter*)answer.Result;
+            if (answer.Answered && answer.Status == (int)RequestAdapterStatus.Success && adapter != null)
+            {
+                _fallback = true;
+            }
+        }
+
         if (!answer.Answered || answer.Status != (int)RequestAdapterStatus.Success || adapter == null)
         {
             if (adapter != null)

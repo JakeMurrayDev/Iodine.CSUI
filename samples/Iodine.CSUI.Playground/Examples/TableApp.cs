@@ -56,12 +56,12 @@ public sealed class SignalsTableApp : IDisposable
     Node RowNode(Row r) =>
         Div().Flex().ItemsCenter().H(AppTheme.RowHeight).Px(16).BorderB(1).BorderColor(AppTheme.RowBorder)
             .HoverBg(AppTheme.RowHover)
-            .Bg(() => _isSelected.IsSelected(r.Id) ? AppTheme.Selected : Rgba.Transparent)
-            .OnClick(_ => _selected.Value = r.Id)
+            .Bg(_isSelected, r.Id, AppTheme.Selected, Rgba.Transparent)
+            .OnClick(this, r.Id, static (app, id, _) => app._selected.Value = id)
             .Child(Div().W(72).TextColor(AppTheme.Muted).Child(Text(r.Id)))
             .Child(Div().Flex1().Child(Text(r.Label)))
             .Child(Div().Flex().ItemsCenter().JustifyCenter().Size(22).Rounded(4)
-                .TextColor(AppTheme.Danger).HoverBg(AppTheme.DangerHover).OnClick(_ => RemoveId(r.Id)).Child(Text("×")));
+                .TextColor(AppTheme.Danger).HoverBg(AppTheme.DangerHover).OnClick(this, r.Id, static (app, id, _) => app.RemoveId(id)).Child(Text("×")));
 
     Node App()
     {

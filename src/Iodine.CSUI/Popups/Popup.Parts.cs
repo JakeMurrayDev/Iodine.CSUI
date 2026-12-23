@@ -188,26 +188,34 @@ public sealed partial class Popup
     /// </remarks>
     public Node Positioner(Node node, PositionerOptions? options = null)
     {
-        var o = options ?? new PositionerOptions();
-        bool rtl = ReadingDirection.Value == TextDirection.RightToLeft;
+        _posOptions = options ?? new PositionerOptions();
+        _posRtl = ReadingDirection.Value == TextDirection.RightToLeft;
         _positioner = node;
-        node.Fixed().Overlay(o.Layer);
-        node.PartHidden(() => !_presence.Mounted);
-        node.PointerPassThrough(() => !Open || !ReachesPopup);
-        node.OnHover(on => _overPopup = on);
-        node.State(NodeStates.Open | NodeStates.Instant, PartStates);
-        node.Bind(() => Place(node, in o, rtl), (n, placed) =>
-        {
-            ref var s = ref n.StyleRef;
-            s.Inset.Left = placed.At.Position.X;
-            s.Inset.Top = placed.At.Position.Y;
-            using (BatchScope())
-            {
-                _placement.Value = placed.At;
-                _anchor.Value = placed.Anchor;
-            }
-        });
+        node.Fixed().Overlay(_posOptions.Layer);
+        node.PartHidden(_notMounted ??= () => !_presence.Mounted);
+        node.PointerPassThrough(_passThrough ??= () => !Open || !ReachesPopup);
+        node.OnHover(_onPopupHover ??= on => _overPopup = on);
+        node.State(NodeStates.Open | NodeStates.Instant, _partStates ??= PartStates);
+        Reactive.Bind(node, this, static (n, p) => p.ApplyPlace(n));
         return node;
+    }
+
+    void ApplyPlace(Node n)
+    {
+        var placed = Place(n, in _posOptions, _posRtl);
+        if (!n.IsAlive)
+        {
+            return;
+        }
+
+        ref var s = ref n.StyleRef;
+        s.Inset.Left = placed.At.Position.X;
+        s.Inset.Top = placed.At.Position.Y;
+        using (BatchScope())
+        {
+            _placement.Value = placed.At;
+            _anchor.Value = placed.Anchor;
+        }
     }
 
     (AnchorPlacement At, Bounds Anchor) Place(Node positioner, in PositionerOptions o, bool rtl)
@@ -397,7 +405,7 @@ public sealed partial class Popup
 
         if (states)
         {
-            node.State(NodeStates.Open | NodeStates.Instant, PartStates);
+            node.State(NodeStates.Open | NodeStates.Instant, _partStates ??= PartStates);
         }
 
         if (_title.IsAlive)
@@ -413,8 +421,8 @@ public sealed partial class Popup
         if (!Anchored)
         {
             node.State(NodeStates.Nested | NodeStates.NestedOpen | NodeStates.Dragging,
-                () => NestStates() | (_dragging.Value ? NodeStates.Dragging : 0));
-            node.AccessibilityModal(() => Modality != PopupModal.None && Open);
+                _dialogStates ??= () => NestStates() | (_dragging.Value ? NodeStates.Dragging : 0));
+            node.AccessibilityModal(_isModal ??= () => Modality != PopupModal.None && Open);
             using (UntrackScope())
             {
                 if (Open)
@@ -425,10 +433,22 @@ public sealed partial class Popup
         }
         if (TakesFocus)
         {
-            node.Bind(() => node.BoundsIn(node), (_, _) => RetryFocus());
+            Reactive.Bind(node, this, static (n, p) =>
+            {
+                _ = n.BoundsIn(n);
+                p.RetryFocus();
+            });
         }
 
-        OnCleanup(() => { if (_popupNode.Peek() == node) { _popupNode.Value = default; } });
+        _surfaceCount++;
+        Reactive.OnCleanup(this, static s =>
+        {
+            var p = (Popup)s;
+            if (--p._surfaceCount == 0)
+            {
+                p._popupNode.Value = default;
+            }
+        });
         return _presence.Part(node);
     }
 
@@ -442,8 +462,8 @@ public sealed partial class Popup
     {
         _arrow = node;
         node.Absolute().AccessibilityHidden();
-        node.State(NodeStates.Open | NodeStates.Instant, PartStates);
-        node.Bind(() => _placement.Value, static (n, p) =>
+        node.State(NodeStates.Open | NodeStates.Instant, _partStates ??= PartStates);
+        node.Bind(_placement, static (n, p) =>
         {
             ref var s = ref n.StyleRef;
             bool across = p.PhysicalSide is Side.Top or Side.Bottom;
@@ -467,13 +487,17 @@ public sealed partial class Popup
     {
         _backdrop = node;
         node.Fixed().Left(0).Top(0).Right(0).Bottom(0);
-        if (!Anchored)
+        if (!Anchored && !always)
         {
-            node.PartHidden(() => !_presence.Mounted || _parent is not null && !always);
+            node.PartHidden(_backdropHidden ??= () => !_presence.Mounted || _parent is not null);
+        }
+        else if (!Anchored)
+        {
+            node.PartHidden(_notMounted ??= () => !_presence.Mounted);
         }
         else
         {
-            node.Overlay(999).PartHidden(() => !_presence.Mounted);
+            node.Overlay(999).PartHidden(_notMounted ??= () => !_presence.Mounted);
         }
 
         if (passThrough is not null)
@@ -481,7 +505,7 @@ public sealed partial class Popup
             node.PointerPassThrough(passThrough);
         }
 
-        node.State(CoverMask, CoverStates);
+        node.State(CoverMask, _coverStates ??= CoverStates);
         return node;
     }
 
@@ -495,7 +519,7 @@ public sealed partial class Popup
     {
         _viewport = node;
         node.Fixed().Left(0).Top(0).Right(0).Bottom(0);
-        node.State(CoverMask, CoverStates);
+        node.State(CoverMask, _coverStates ??= CoverStates);
         return node;
     }
 
@@ -516,13 +540,13 @@ public sealed partial class Popup
     /// <remarks>It is counted in <see cref="CloseParts"/> while it is in the popup.</remarks>
     public Node Close(Node node)
     {
-        node.OnClick(e => ClosePress(in e));
+        node.OnClick(this, static (p, e) => p.ClosePress(in e));
         using (UntrackScope())
         {
             _closeParts.Value++;
         }
 
-        OnCleanup(() => _closeParts.Value--);
+        Reactive.OnCleanup(this, static s => ((Popup)s)._closeParts.Value--);
         return node;
     }
 

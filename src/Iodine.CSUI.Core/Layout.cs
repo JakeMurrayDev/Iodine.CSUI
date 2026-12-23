@@ -162,7 +162,7 @@ internal sealed class LayoutTree
         public float SizeW, SizeH;
     }
 
-    internal Record[] Nodes = new Record[256];
+    internal readonly NativeBuffer<Record> Nodes = new(256);
 
     /// <summary>A size result and the constraints it was worked out for.</summary>
     internal struct SizeEntry
@@ -253,7 +253,7 @@ internal sealed class LayoutTree
     readonly Dictionary<int, Size> _content = new();
     int _top = 1, _live;
 
-    ulong[] _freeBits = new ulong[256 / 64];
+    readonly NativeBuffer<ulong> _freeBits = new(256 / 64);
     int _freeCount, _freeHint;
 
     /// <summary>Represents the styles the tree's nodes refer to.</summary>
@@ -272,7 +272,7 @@ internal sealed class LayoutTree
     {
     }
 
-    internal FlexLayout.Item[] FlexItems = new FlexLayout.Item[64];
+    internal readonly NativeBuffer<FlexLayout.Item> FlexItems = new(64);
     internal int FlexItemTop;
 
     /// <summary>The lines of the containers being laid out that wrap. The shared pool would let them go at a collection, and a later frame allocate.</summary>
@@ -296,14 +296,25 @@ internal sealed class LayoutTree
     /// <see cref="ILeafMeasure.Ink"/> reports. A painter may skip a subtree whose ink misses the clip. It is
     /// <see langword="null"/> unless <see cref="TrackInk"/> is set.
     /// </remarks>
-    public Bounds[]? Ink;
+    public NativeBuffer<Bounds>? Ink;
 
     /// <summary>Gets or sets a value indicating whether the tree keeps <see cref="Ink"/> for every node from the next layout on.</summary>
     /// <value><see langword="true"/> to keep ink; otherwise, <see langword="false"/>.</value>
     public bool TrackInk
     {
         get => Ink != null;
-        set => Ink = value ? Ink ?? new Bounds[Nodes.Length] : null;
+        set
+        {
+            if (value)
+            {
+                Ink ??= new NativeBuffer<Bounds>(Nodes.Length);
+            }
+            else if (Ink != null)
+            {
+                Ink.Dispose();
+                Ink = null;
+            }
+        }
     }
 
     /// <summary>Gets the number of live nodes.</summary>
@@ -318,7 +329,8 @@ internal sealed class LayoutTree
     /// <value>The bytes reserved, used or not.</value>
     public long ReservedBytes =>
         (long)Nodes.Length * Unsafe.SizeOf<Record>() + _freeBits.Length * 8L + (Ink?.Length ?? 0) * (long)Unsafe.SizeOf<Bounds>()
-        + EarlierSizes.Length * (long)Unsafe.SizeOf<SizeEntry>();
+        + EarlierSizes.Length * (long)Unsafe.SizeOf<SizeEntry>()
+        + FlexItems.Length * (long)Unsafe.SizeOf<FlexLayout.Item>();
 
     /// <summary>Allocates a node, with the default style and no children.</summary>
     /// <remarks>
@@ -389,7 +401,7 @@ internal sealed class LayoutTree
         n.Gen = gen;
         if (--_live == 0)
         {
-            Array.Clear(_freeBits, 0, (_top + 63) >> 6);
+            _freeBits.Clear(0, (_top + 63) >> 6);
             _freeCount = 0;
             _freeHint = 0;
             _top = 1;
@@ -410,14 +422,11 @@ internal sealed class LayoutTree
     void Grow()
     {
         int old = Nodes.Length;
-        int n = old + Math.Max(256, old / 2);
+        int n = old < 8192 ? old * 2 : old + old / 2;
         n = (n + 63) & ~63;
-        Array.Resize(ref Nodes, n);
-        Array.Resize(ref _freeBits, n / 64);
-        if (Ink != null)
-        {
-            Array.Resize(ref Ink, n);
-        }
+        Nodes.Resize(n);
+        _freeBits.Resize(n / 64);
+        Ink?.Resize(n);
         if (_genFloor != 0)
         {
             for (int i = old; i < n; i++)
@@ -457,6 +466,45 @@ internal sealed class LayoutTree
 
         _content.TrimExcess();
         CompactEarlier();
+        if (_fixed != null)
+        {
+            PruneFixed();
+        }
+
+        if (FixedPlaced is { Count: > 0 } placed)
+        {
+            int kept = 0;
+            for (int i = 0; i < placed.Count; i++)
+            {
+                var entry = placed[i];
+                if (IsLive(entry.Id, entry.Gen))
+                {
+                    placed[kept++] = entry;
+                }
+            }
+
+            placed.RemoveRange(kept, placed.Count - kept);
+        }
+
+        if (_viewports is { Count: > 0 } viewports)
+        {
+            int kept = 0;
+            for (int i = 0; i < viewports.Count; i++)
+            {
+                var entry = viewports[i];
+                if ((uint)entry.Root < (uint)_top && (Nodes[entry.Root].Flags & RecordFlags.Live) != 0)
+                {
+                    viewports[kept++] = entry;
+                }
+            }
+
+            viewports.RemoveRange(kept, viewports.Count - kept);
+        }
+
+        if (FlexItemTop == 0 && FlexItems.Length > 64)
+        {
+            FlexItems.Resize(64);
+        }
 
         int n = Math.Max(256, (top + headroom + 63) & ~63);
         if (n >= Nodes.Length)
@@ -469,12 +517,9 @@ internal sealed class LayoutTree
             _genFloor = Math.Max(_genFloor, Nodes[id].Gen);
         }
 
-        Array.Resize(ref Nodes, n);
-        Array.Resize(ref _freeBits, n / 64);
-        if (Ink != null)
-        {
-            Array.Resize(ref Ink, n);
-        }
+        Nodes.Resize(n);
+        _freeBits.Resize(n / 64);
+        Ink?.Resize(n);
     }
 
     /// <summary>Determines whether a handle still names a live node.</summary>
@@ -1055,7 +1100,7 @@ internal sealed class LayoutTree
 
     void PruneFixed()
     {
-        _fixed!.RemoveWhere(_isFreed ??= f => (Nodes[f.Id].Flags & RecordFlags.Live) == 0 || Nodes[f.Id].Gen != f.Gen);
+        _fixed!.RemoveWhere(_isFreed ??= f => !IsLive(f.Id, f.Gen));
         _fixedKept = _fixed.Count;
     }
 
@@ -1215,7 +1260,7 @@ internal static class FlexLayout
 
     /// <summary>Write a node's whole box, marking it moved if that changes it and the tree tracks moves.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void Place(LayoutTree t, LayoutTree.Record[] nodes, int id, float x, float y, float w, float h)
+    internal static void Place(LayoutTree t, NativeBuffer<LayoutTree.Record> nodes, int id, float x, float y, float w, float h)
     {
         ref var b = ref nodes[id].Box;
         if (t.TracksMoves && (b.X != x || b.Y != y || b.Width != w || b.Height != h))
@@ -1228,7 +1273,7 @@ internal static class FlexLayout
 
     /// <summary>Write a node's size, marking it moved if that changes it and the tree tracks moves.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void Resize(LayoutTree t, LayoutTree.Record[] nodes, int id, float w, float h)
+    internal static void Resize(LayoutTree t, NativeBuffer<LayoutTree.Record> nodes, int id, float w, float h)
     {
         ref var b = ref nodes[id].Box;
         if (t.TracksMoves && (b.Width != w || b.Height != h))
@@ -1241,7 +1286,7 @@ internal static class FlexLayout
 
     /// <summary>Write a node's position, marking it moved if that changes it and the tree tracks moves.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void Move(LayoutTree t, LayoutTree.Record[] nodes, int id, float x, float y)
+    internal static void Move(LayoutTree t, NativeBuffer<LayoutTree.Record> nodes, int id, float x, float y)
     {
         ref var b = ref nodes[id].Box;
         if (t.TracksMoves && (b.X != x || b.Y != y))
@@ -1595,7 +1640,7 @@ internal static class FlexLayout
         int itemTop = t.FlexItemTop;
         if (itemTop + count > t.FlexItems.Length)
         {
-            Array.Resize(ref t.FlexItems, Math.Max(itemTop + count, t.FlexItems.Length * 2));
+            t.FlexItems.Resize(Math.Max(itemTop + count, t.FlexItems.Length * 2));
         }
 
         Span<Item> items = t.FlexItems.AsSpan(itemTop, count);
@@ -1614,7 +1659,8 @@ internal static class FlexLayout
                     continue;
                 }
 
-                ref var it = ref items[ni++];
+                int itemIndex = ni++;
+                ref var it = ref items[itemIndex];
                 it.Node = c;
                 var m = cs.Margin;
                 if (rtl)
@@ -1653,6 +1699,8 @@ internal static class FlexLayout
                     float cAvailW = (row ? availMain : availCross) - (row ? it.MarginMainStart + it.MarginMainEnd : marginCross);
                     float cAvailH = (row ? availCross : availMain) - (row ? marginCross : it.MarginMainStart + it.MarginMainEnd);
                     var (cw, ch) = Layout(t, c, row ? float.NaN : it.KnownCross, row ? it.KnownCross : float.NaN, cAvailW, cAvailH, false);
+                    items = t.FlexItems.AsSpan(itemTop, count);
+                    it = ref items[itemIndex];
                     basis = row ? cw : ch;
                     contentBased = !part;
                 }
@@ -1758,6 +1806,8 @@ internal static class FlexLayout
                     float cAvailH = row ? cAvailCross : it.Room(share);
                     bool final = perform && !it.DeferredStretch;
                     var (cw, ch) = Layout(t, c, row ? it.Main : it.KnownCross, row ? it.KnownCross : it.Main, cAvailW, cAvailH, final);
+                    items = t.FlexItems.AsSpan(itemTop, count);
+                    it = ref items[i];
                     it.Cross = row ? ch : cw;
                     if (final)
                     {
@@ -1766,7 +1816,10 @@ internal static class FlexLayout
 
                     if (row && it.Align == Align.Baseline)
                     {
-                        it.Baseline = it.MarginCrossStart + Baseline(t, c, cw, ch);
+                        float foundBase = it.MarginCrossStart + Baseline(t, c, cw, ch);
+                        items = t.FlexItems.AsSpan(itemTop, count);
+                        it = ref items[i];
+                        it.Baseline = foundBase;
                         above = MathF.Max(above, it.Baseline);
                         below = MathF.Max(below, it.Cross + marginCross - it.Baseline);
                     }
@@ -1865,6 +1918,8 @@ internal static class FlexLayout
                     var c = it.Node;
                     float cross = MathF.Max(0, line.Cross - it.MarginCrossStart - it.MarginCrossEnd);
                     var (cw, ch) = Layout(t, c, row ? it.Main : cross, row ? cross : it.Main, row ? it.Room(share) : cross, row ? cross : it.Room(share), perform);
+                    items = t.FlexItems.AsSpan(itemTop, count);
+                    it = ref items[i];
                     it.Cross = row ? ch : cw;
                     if (perform)
                     {
@@ -1920,6 +1975,8 @@ internal static class FlexLayout
                         {
                             float top = row ? cpos : pos;
                             t.FoundBaseline = top + (shared ? it.Baseline - it.MarginCrossStart : Baseline(t, it.Node, row ? it.Main : it.Cross, row ? it.Cross : it.Main));
+                            items = t.FlexItems.AsSpan(itemTop, count);
+                            it = ref items[i];
                         }
 
                         if (shared || !row || i == line.End - 1)

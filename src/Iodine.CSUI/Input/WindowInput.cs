@@ -259,7 +259,7 @@ public static class WindowInput
         var store = node.Store;
         int id = store.Check(node);
         return (store.Ui[id].Flags & (UiFlags.Focusable | UiFlags.Editor | UiFlags.Selectable)) != 0
-            || store.Clicks[id] != null || store.MouseDownHandler(id) != null;
+            || store.HasClick(id) || store.MouseDownHandler(id) != null;
     }
 
     /// <summary>

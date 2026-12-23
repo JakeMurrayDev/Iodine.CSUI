@@ -19,23 +19,23 @@ internal sealed partial class UiStore : ILeafMeasure
 
     /// <summary>The reactive graph of the store's thread, so code holding a node reaches it without a thread-static read.</summary>
     internal readonly Graph Graph;
-    internal UiRecord[] Ui;
+    internal readonly NativeBuffer<UiRecord> Ui;
 
-    Rgba[] _backgrounds = new Rgba[64];
+    readonly NativeBuffer<Rgba> _backgrounds = new(64);
 
     /// <summary>For a slot in <see cref="_backgrounds"/> that is a node's background, the node's first declaration, or 0.</summary>
-    int[] _slotDeclarations = new int[64];
-    int[] _freeBackgrounds = new int[64];
+    readonly NativeBuffer<int> _slotDeclarations = new(64);
+    readonly NativeBuffer<int> _freeBackgrounds = new(64);
     int _backgroundTop, _freeBackgroundCount, _liveBackgrounds;
 
     readonly Dictionary<int, Point> _scroll = new();
-    internal Action<ClickEvent>?[] Clicks;
+    readonly NativeBuffer<ClickEntry> _clicks;
 
     internal readonly TextArena Arena = new();
     internal readonly SlotArena<ShapedGlyph> Glyphs = new(1024);
     internal readonly SlotArena<TextLine> Lines = new(64);
     TextLine[]? _lineScratch = new TextLine[16];
-    internal TextRun[] Runs = new TextRun[256];
+    internal readonly NativeBuffer<TextRun> Runs = new(256);
     int _runTop = 1, _freeRun, _liveRuns;
     char[] _scratch = new char[256];
     int _scratchLength;
@@ -70,8 +70,8 @@ internal sealed partial class UiStore : ILeafMeasure
         Tree.Turned = Turned;
         Tree.TrackInk = true;
         int n = Tree.Capacity;
-        Ui = new UiRecord[n];
-        Clicks = new Action<ClickEvent>?[n];
+        Ui = new NativeBuffer<UiRecord>(n);
+        _clicks = new NativeBuffer<ClickEntry>(n);
     }
 
     public (int Nodes, int Styles, int TextRuns, int Backgrounds) LiveCounts =>
@@ -203,7 +203,7 @@ internal sealed partial class UiStore : ILeafMeasure
         {
             if (_runTop == Runs.Length)
             {
-                Array.Resize(ref Runs, Runs.Length + Runs.Length / 2);
+                Runs.Resize(Runs.Length + Runs.Length / 2);
             }
 
             r = _runTop++;
@@ -269,7 +269,7 @@ internal sealed partial class UiStore : ILeafMeasure
 
     internal long ReservedBytes =>
         Tree.ReservedBytes + Arena.ReservedBytes + Glyphs.ReservedBytes + Lines.ReservedBytes
-        + (long)Ui.Length * Unsafe.SizeOf<UiRecord>() + (long)Clicks.Length * IntPtr.Size
+        + (long)Ui.Length * Unsafe.SizeOf<UiRecord>() + ClicksReservedBytes
         + (long)Runs.Length * Unsafe.SizeOf<TextRun>()
         + (long)_backgrounds.Length * (Unsafe.SizeOf<Rgba>() + 4) + _freeBackgrounds.Length * 4L
         + (long)_declarations.Length * Unsafe.SizeOf<Declaration>() + (long)_variants.Length * Unsafe.SizeOf<Variant>();
@@ -277,8 +277,8 @@ internal sealed partial class UiStore : ILeafMeasure
     void Grow()
     {
         int n = Tree.Capacity;
-        Array.Resize(ref Ui, n);
-        Array.Resize(ref Clicks, n);
+        Ui.Resize(n);
+        _clicks.Resize(n);
     }
 
     /// <summary>
@@ -294,9 +294,11 @@ internal sealed partial class UiStore : ILeafMeasure
         TrimTransitions();
         if (Ui.Length > Tree.Capacity)
         {
-            Array.Resize(ref Ui, Tree.Capacity);
-            Array.Resize(ref Clicks, Tree.Capacity);
+            Ui.Resize(Tree.Capacity);
+            _clicks.Resize(Tree.Capacity);
         }
+
+        TrimClicks();
 
         int top = _runTop;
         while (top > 1 && Runs[top - 1].GlyphCount == FreeRunMark)
@@ -335,14 +337,14 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         if (Math.Max(256, top) < Runs.Length)
         {
-            Array.Resize(ref Runs, Math.Max(256, top));
+            Runs.Resize(Math.Max(256, top));
         }
 
         Arena.TrimExcess();
         Glyphs.TrimExcess();
         Lines.TrimExcess();
 
-        Array.Sort(_freeBackgrounds, 0, _freeBackgroundCount);
+        _freeBackgrounds.AsSpan(0, _freeBackgroundCount).Sort();
         while (_freeBackgroundCount > 0 && _freeBackgrounds[_freeBackgroundCount - 1] == _backgroundTop - 1)
         {
             _freeBackgroundCount--;
@@ -350,17 +352,18 @@ internal sealed partial class UiStore : ILeafMeasure
         }
         if (Math.Max(64, _backgroundTop) < _backgrounds.Length)
         {
-            Array.Resize(ref _backgrounds, Math.Max(64, _backgroundTop));
-            Array.Resize(ref _slotDeclarations, _backgrounds.Length);
+            _backgrounds.Resize(Math.Max(64, _backgroundTop));
+            _slotDeclarations.Resize(_backgrounds.Length);
         }
 
         if (Math.Max(64, _freeBackgroundCount) < _freeBackgrounds.Length)
         {
-            Array.Resize(ref _freeBackgrounds, Math.Max(64, _freeBackgroundCount));
+            _freeBackgrounds.Resize(Math.Max(64, _freeBackgroundCount));
         }
 
         TrimDeclarations();
         TrimVariants();
+        TrimLayoutWatches();
         if (_scratchLength == 0 && _scratch.Length > 256)
         {
             _scratch = new char[256];
@@ -398,7 +401,7 @@ internal sealed partial class UiStore : ILeafMeasure
 
             if ((f & UiFlags.Click) != 0)
             {
-                Clicks[id] = null;
+                FreeClick(id);
             }
 
             if ((f & UiFlags.MouseDown) != 0)

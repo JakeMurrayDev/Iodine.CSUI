@@ -6,8 +6,8 @@ internal sealed partial class Graph
 {
     /// <summary>
     /// A new owner. It sees the context values the code creating it sees: those of its parent, or for a
-    /// detached owner (a list row, a branch) those of the owner running now. An owner's record keeps them in
-    /// <see cref="NodeData.Target"/>, which owners do not otherwise use. A detached owner made while a computation
+    /// detached owner (a list row, a branch) those of the owner running now. An owner's record keeps them via
+    /// <see cref="SetFn"/>, which owners do not otherwise use. A detached owner made while a computation
     /// runs keeps that computation in <see cref="NodeData.Slot"/> and <see cref="NodeData.Aux"/>, also unused by
     /// owners, so that <see cref="RunTop"/> brings it up to date before anything the owner holds.
     /// </summary>
@@ -21,14 +21,19 @@ internal sealed partial class Graph
         }
         int id = AllocNode(NodeKind.Owner, parent);
         ref var n = ref Nodes[id];
-        n.Target = frame;
         if (parent == 0 && CurrentOwner != 0)
         {
             n.Slot = CurrentOwner;
             n.Aux = Nodes[CurrentOwner].Gen;
         }
 
-        return new Owner(id, n.Gen);
+        int gen = n.Gen;
+        if (frame is not null)
+        {
+            SetFn(id, frame);
+        }
+
+        return new Owner(id, gen);
     }
 
     /// <summary>
@@ -50,7 +55,7 @@ internal sealed partial class Graph
         {
             if (Nodes[n].Kind == NodeKind.Owner)
             {
-                return Unsafe.As<ContextFrame>(Nodes[n].Target);
+                return Unsafe.As<ContextFrame>(FnOf(n));
             }
         }
 
@@ -166,18 +171,28 @@ internal sealed partial class Graph
     }
 
     /// <summary>Creates an effect. <paramref name="apply"/> is only for a binding to an object (<paramref name="target"/>); it goes in the side table.</summary>
-    internal Effect CreateEffect(ComputeOps ops, object fn, object? target, object? apply, int slot = 0, int aux = 0)
+    internal Effect CreateEffect(ComputeOps ops, object fn, object? target, object? apply, int slot = 0, int aux = 0, int arg = 0)
     {
         int id = AllocNode(NodeKind.Effect, CurrentOwner);
         ref var n = ref Nodes[id];
-        n.Ops = ops; n.Fn = fn; n.Target = target;
+        n.OpsId = ops.Id;
+        n.Slot = slot;
+        n.Aux = aux;
+        n.Arg = arg;
+        int gen = n.Gen;
         if (apply != null)
         {
             _applies[id] = apply;
             n.Marks |= NodeMarks.Apply;
         }
-        n.Slot = slot; n.Aux = aux;
-        int gen = n.Gen, starting = Starting;
+
+        SetFn(id, fn);
+        if (target != null)
+        {
+            SetTarget(id, target);
+        }
+
+        int starting = Starting;
         Starting = id;
         try { Update(id); }
         finally { Starting = starting; }
@@ -190,16 +205,23 @@ internal sealed partial class Graph
         int id = AllocNode(NodeKind.Memo, CurrentOwner);
         int slot = Store<T>().Alloc();
         ref var n = ref Nodes[id];
-        n.Ops = MemoOps<T>.Instance; n.Fn = fn; n.Target = eq;
+        n.OpsId = MemoOps<T>.Instance.Id;
         n.Slot = slot;
         n.State = State.Dirty;
-        return new Memo<T>(id, n.Gen);
+        int gen = n.Gen;
+        SetFn(id, fn);
+        if (eq != null)
+        {
+            SetTarget(id, eq);
+        }
+
+        return new Memo<T>(id, gen);
     }
 
     internal int CreateKeyedSource(IKeyedSource owner)
     {
         int id = AllocNode(NodeKind.Source, parent: 0);
-        Nodes[id].Target = owner;
+        SetFn(id, owner);
         return id;
     }
 

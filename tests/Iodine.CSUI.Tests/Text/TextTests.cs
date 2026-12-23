@@ -52,7 +52,7 @@ public class TextTests
         "abcd".CopyTo(arena.Chars.AsSpan(a));
         var runs = Enumerable.Range(0, 50).Select(_ => (Offset: arena.Alloc(30, out int c), Class: c)).ToList();
         (arena.Capacity >= 4 + 50 * 32).Should().BeTrue();
-        new string(arena.Chars, a, 4).Should().Be("abcd");
+        new string(arena.Chars.AsSpan(a, 4)).Should().Be("abcd");
 
         arena.Free(a, ca);
         foreach (var r in runs)

@@ -34,7 +34,7 @@ internal sealed partial class Graph
                 cn.Parent = 0; cn.PrevSibling = 0; cn.NextSibling = 0;
                 if (_disposeCount == _dispose.Length)
                 {
-                    Array.Resize(ref _dispose, _disposeCount * 2);
+                    _dispose.Resize(_disposeCount * 2);
                 }
 
                 _dispose[_disposeCount++] = (child, cn.Gen);
@@ -167,7 +167,7 @@ internal sealed partial class Graph
 
             return;
         }
-        Nodes[id].Ops?.Release(this, id);
+        ComputeOps.ById(Nodes[id].OpsId)?.Release(this, id);
         FreeNode(id);
     }
 
@@ -182,7 +182,7 @@ internal sealed partial class Graph
         finally
         {
             DetachLinks(id);
-            Nodes[id].Ops?.Release(this, id);
+            ComputeOps.ById(Nodes[id].OpsId)?.Release(this, id);
             FreeNode(id);
         }
     }

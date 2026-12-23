@@ -165,7 +165,7 @@ public sealed partial class SignalWindow : IDisposable
 
     bool CaretMovedHere => _store.MovedCaret.IsAlive && Contains(_store.MovedCaret.Id);
 
-    bool Changed => CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _scrollRequests.Count > 0;
+    bool Changed => _store.Graph.HasCrossThreadWrites || CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _scrollRequests.Count > 0;
 
     int _atlasGeneration = -1;
     bool AtlasStale => _host.Text.AtlasGeneration != _atlasGeneration;
@@ -383,6 +383,49 @@ public sealed partial class SignalWindow : IDisposable
     /// <summary>Repaints the whole window on the next frame instead of restyling what changed.</summary>
     public void InvalidatePaint() => _repaint = true;
 
+    /// <summary>
+    /// Spawns a foreground asynchronous task bound to this window's lifetime.
+    /// </summary>
+    /// <param name="work">The asynchronous work, given an <see cref="AsyncContext"/>.</param>
+    /// <returns>A handle that cancels the task when cancelled, disposed, or when this window closes.</returns>
+    public TaskHandle Spawn(Func<AsyncContext, Task> work)
+    {
+        if (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(SignalWindow), "Iodine: Cannot spawn a task on a disposed window.");
+        }
+
+        var handle = AsyncRunner.Start(_dispatcher, _owner, CancellationToken.None, work);
+        if (_store.Graph.IsLive(_owner.Id, _owner.Gen))
+        {
+            _store.Graph.AddCleanup(_owner.Id, (Action<object>)(static h => ((TaskHandle)h).Dispose()), handle);
+        }
+
+        return handle;
+    }
+
+    /// <summary>
+    /// Spawns a value-returning foreground asynchronous task bound to this window's lifetime.
+    /// </summary>
+    /// <typeparam name="T">The type of the task's result.</typeparam>
+    /// <param name="work">The asynchronous work, given an <see cref="AsyncContext"/>.</param>
+    /// <returns>A handle that exposes the task and cancels it when cancelled, disposed, or when this window closes.</returns>
+    public TaskHandle<T> Spawn<T>(Func<AsyncContext, Task<T>> work)
+    {
+        if (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(SignalWindow), "Iodine: Cannot spawn a task on a disposed window.");
+        }
+
+        var handle = AsyncRunner.Start(_dispatcher, _owner, CancellationToken.None, work);
+        if (_store.Graph.IsLive(_owner.Id, _owner.Gen))
+        {
+            _store.Graph.AddCleanup(_owner.Id, (Action<object>)(static h => ((TaskHandle<T>)h).Dispose()), handle);
+        }
+
+        return handle;
+    }
+
     /// <summary>Runs the component function once and mounts its tree in a new window.</summary>
     /// <param name="host">Where the window draws and gets its input: an OS window, or a host with no GPU for
     /// tests.</param>
@@ -441,7 +484,7 @@ public sealed partial class SignalWindow : IDisposable
             }
 
             _store.SweepWindowHandlers();
-            IdleTrim.Touch();
+            IdleTrim.OnWindowClosed(_store);
         }
     }
 }

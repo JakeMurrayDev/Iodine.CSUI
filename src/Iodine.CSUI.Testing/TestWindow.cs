@@ -268,10 +268,11 @@ public sealed class TestWindow : IDisposable
     /// its atlases emptied.</param>
     /// <remarks>The app is mounted and its first frame drawn.</remarks>
     public TestWindow(Func<Node> app, Size? size = null, float scale = 2f, TextSystem? text = null)
-        : this(h => SignalWindow.Mount(h, app), size, scale, text) { }
+        : this(h => SignalWindow.Mount(h, app), size, scale, text, scheduler: null) { }
 
-    TestWindow(Func<TestHost, SignalWindow> mount, Size? size, float scale, TextSystem? text)
+    TestWindow(Func<TestHost, SignalWindow> mount, Size? size, float scale, TextSystem? text, DeterministicScheduler? scheduler)
     {
+        AsyncScheduler = scheduler;
         if (text is null)
         {
             if (SpareText.TryTake(out var spare))
@@ -286,8 +287,36 @@ public sealed class TestWindow : IDisposable
         }
 
         Host = new TestHost(text, size ?? new Size(1280, 800), scale);
-        Window = mount(Host);
-        Draw();
+        try
+        {
+            Window = mount(Host);
+            Draw();
+        }
+        catch
+        {
+            AsyncScheduler?.Dispose();
+            AsyncScheduler = null;
+            if (_borrowed is { } borrowed) { _borrowed = null; SpareText.Add(borrowed); }
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Creates a test window with a seeded <see cref="DeterministicScheduler"/> attached before the component function
+    /// runs, so even initial <see cref="UI.Spawn(Func{AsyncContext, Task})"/> and <see cref="Resource{T}"/> loads are
+    /// deterministically scheduled.
+    /// </summary>
+    /// <param name="app">The function that builds the app's root node.</param>
+    /// <param name="seed">The random seed controlling continuation and background task ordering.</param>
+    /// <param name="size">The window's size in logical pixels, or <see langword="null"/> for 1280 × 800.</param>
+    /// <param name="scale">The number of device pixels to a logical pixel.</param>
+    /// <param name="text">The text system to shape with, or <see langword="null"/> to borrow one.</param>
+    /// <returns>The test window, with its first frame drawn and <see cref="AsyncScheduler"/> installed.</returns>
+    public static TestWindow Deterministic(Func<Node> app, int seed, Size? size = null, float scale = 2f, TextSystem? text = null)
+    {
+        var scheduler = new DeterministicScheduler(seed);
+        scheduler.Attach(Dispatcher.Current);
+        return new TestWindow(h => SignalWindow.Mount(h, app), size, scale, text, scheduler);
     }
 
     /// <summary>Tests a window that code under test mounts itself, given the host: <c>Attach(h => new MyApp(h).Window)</c>.</summary>
@@ -298,7 +327,7 @@ public sealed class TestWindow : IDisposable
     /// its atlases emptied.</param>
     /// <returns>The test window, with its first frame drawn.</returns>
     public static TestWindow Attach(Func<IRenderHost, SignalWindow> mount, Size? size = null, float scale = 2f, TextSystem? text = null) =>
-        new(h => mount(h), size, scale, text);
+        new(h => mount(h), size, scale, text, scheduler: null);
 
     /// <summary>Gets the host the window draws on.</summary>
     /// <value>The test host.</value>
@@ -311,6 +340,47 @@ public sealed class TestWindow : IDisposable
     /// <summary>Gets the dispatcher of the test's thread, which holds its manual time.</summary>
     /// <value>The current thread's dispatcher.</value>
     public Dispatcher Dispatcher => Dispatcher.Current;
+
+    /// <summary>Gets the deterministic async scheduler attached to this test window, or <see langword="null"/> if not enabled.</summary>
+    /// <value>The scheduler, or <see langword="null"/>.</value>
+    public DeterministicScheduler? AsyncScheduler { get; private set; }
+
+    /// <summary>
+    /// Installs a seeded <see cref="DeterministicScheduler"/> on this test window's dispatcher so foreground
+    /// continuations and background tasks execute in deterministic, replayable interleavings.
+    /// </summary>
+    /// <param name="seed">The random seed controlling continuation and background task ordering.</param>
+    /// <returns>This test window.</returns>
+    public TestWindow UseDeterministicAsync(int seed)
+    {
+        AsyncScheduler?.Dispose();
+        var scheduler = new DeterministicScheduler(seed);
+        scheduler.Attach(Dispatcher);
+        AsyncScheduler = scheduler;
+        return this;
+    }
+
+    /// <summary>Runs up to <paramref name="steps"/> pending async continuations or background tasks and draws a frame.</summary>
+    /// <param name="steps">The maximum number of scheduled items to execute.</param>
+    /// <returns>This test window.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="UseDeterministicAsync"/> has not been called on this window.</exception>
+    public TestWindow StepAsync(int steps = 1)
+    {
+        var scheduler = AsyncScheduler ?? throw new InvalidOperationException("Iodine: Call UseDeterministicAsync(seed) before stepping deterministic async work.");
+        scheduler.Step(steps);
+        return Draw();
+    }
+
+    /// <summary>Runs all pending deterministic async continuations and background tasks until idle, then draws a frame.</summary>
+    /// <param name="maxSteps">The safety limit on executed steps.</param>
+    /// <returns>This test window.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="UseDeterministicAsync"/> has not been called on this window.</exception>
+    public TestWindow RunAsyncUntilIdle(int maxSteps = 10_000)
+    {
+        var scheduler = AsyncScheduler ?? throw new InvalidOperationException("Iodine: Call UseDeterministicAsync(seed) before running deterministic async work.");
+        scheduler.RunUntilIdle(maxSteps);
+        return Draw();
+    }
 
     /// <summary>Gets the focused node.</summary>
     /// <value>The focused node, or <c>default</c> if nothing has focus.</value>
@@ -729,6 +799,8 @@ public sealed class TestWindow : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        AsyncScheduler?.Dispose();
+        AsyncScheduler = null;
         Window.Dispose();
         Host.Close();
         if (_borrowed is { } text) { _borrowed = null; SpareText.Add(text); }

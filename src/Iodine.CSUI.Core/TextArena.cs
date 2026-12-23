@@ -25,12 +25,11 @@ internal class SlotArena<T> where T : unmanaged
     /// <summary>Represents the capacity of the smallest size class, in slots.</summary>
     public const int MinCapacity = 4;
 
-    /// <summary>Represents the array of values that every run is a slice of.</summary>
+    /// <summary>Represents the slab of values that every run is a slice of.</summary>
     /// <remarks>
-    /// Growing or trimming the arena replaces the array, so read this field again after <see cref="Alloc"/> or
-    /// <see cref="TrimExcess"/>. Offsets stay valid across the change.
+    /// Growing or trimming the arena resizes the slab; offsets stay valid across the change.
     /// </remarks>
-    public T[] Items;
+    public readonly NativeBuffer<T> Items;
 
     int _top;
     readonly int[] _free = new int[64];
@@ -47,7 +46,7 @@ internal class SlotArena<T> where T : unmanaged
             throw new NotSupportedException("Iodine: A run must hold a free-list link.");
         }
 
-        Items = new T[Math.Max(initialSlots, MinCapacity)];
+        Items = new NativeBuffer<T>(Math.Max(initialSlots, MinCapacity));
     }
 
     /// <summary>Gets the number of runs handed out and not yet freed.</summary>
@@ -204,14 +203,14 @@ internal class SlotArena<T> where T : unmanaged
     /// <summary>A free run's link to the next free run of its class, in its first bytes.</summary>
     ref byte LinkAt(int offset) => ref Unsafe.As<T, byte>(ref Items[offset]);
 
-    void Resize(int n) => Array.Resize(ref Items, n);
+    void Resize(int n) => Items.Resize(n);
 }
 
 /// <summary>Holds the characters of text nodes: a <see cref="SlotArena{T}"/> of characters.</summary>
 /// <param name="initialSlots">The array's first length; at least <see cref="SlotArena{T}.MinCapacity"/>.</param>
 internal sealed class TextArena(int initialSlots = 4096) : SlotArena<char>(initialSlots)
 {
-    /// <summary>Gets the array of characters that every run is a slice of.</summary>
-    /// <value>The same array as <see cref="SlotArena{T}.Items"/>.</value>
-    public char[] Chars => Items;
+    /// <summary>Gets the slab of characters that every run is a slice of.</summary>
+    /// <value>The same slab as <see cref="SlotArena{T}.Items"/>.</value>
+    public NativeBuffer<char> Chars => Items;
 }

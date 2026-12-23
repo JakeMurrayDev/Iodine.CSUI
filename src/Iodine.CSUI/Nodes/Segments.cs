@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Iodine.CSUI;
 
 /// <summary>A run of children that is rebuilt as a unit (a For list or a Show branch).</summary>
@@ -8,6 +10,9 @@ internal abstract class Segment
     /// store reference per row: half the bytes of a list of handles.
     /// </summary>
     public List<(int Id, int Gen)> Nodes = new();
+
+    /// <summary>Gets the segment's current nodes without exposing the backing container.</summary>
+    public virtual ReadOnlySpan<(int Id, int Gen)> NodeSpan => CollectionsMarshal.AsSpan(Nodes);
 }
 
 /// <summary>The order of a node's children when some of them come from segments.</summary>
@@ -16,20 +21,16 @@ internal sealed class ChildPlan
     public readonly List<(int Static, Segment? Segment)> Entries = new();
 }
 
-/// <summary>
-/// Scratch space for keyed-list diffs: one set per thread and item type, shared by every list of that
-/// type. A diff rents it and gives it back, so a thread keeps one set however many lists it shows, and a
-/// new window's first reorder finds it already grown.
-/// <para>A diff runs inside an effect, and the graph runs effects one at a time (a write from a map
-/// function is queued until the running effect ends), so two diffs never overlap today. Renting keeps
-/// that from mattering if one ever does: a second diff would find no spare and make its own.</para>
-/// </summary>
 /// <summary>The thread's list-diff buffers of every item type, so a trim can let them all go.</summary>
 internal static class ForScratch
 {
     [ThreadStatic] static List<IDroppable>? t_made;
 
-    internal interface IDroppable { void Drop(); }
+    internal interface IDroppable
+    {
+        void Drop();
+        bool DropIfLargerThan(int maxCapacity);
+    }
 
     internal static void Made(IDroppable s) => (t_made ??= new()).Add(s);
 
@@ -48,8 +49,30 @@ internal static class ForScratch
 
         t_made = null;
     }
+
+    /// <summary>Forget spare buffers whose capacity exceeds <paramref name="maxCapacity"/> items.</summary>
+    internal static void TrimLarge(int maxCapacity)
+    {
+        if (t_made == null)
+        {
+            return;
+        }
+
+        for (int i = t_made.Count - 1; i >= 0; i--)
+        {
+            if (t_made[i].DropIfLargerThan(maxCapacity))
+            {
+                t_made.RemoveAt(i);
+            }
+        }
+    }
 }
 
+/// <summary>
+/// Scratch space for keyed-list diffs: one set per thread and item type, shared by every list of that
+/// type. A diff rents it and gives it back, so a thread keeps one set however many lists it shows, and a
+/// new window's first reorder finds it already grown.
+/// </summary>
 internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
 {
     [ThreadStatic] static ForScratch<T>? t_spare;
@@ -60,6 +83,22 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
         {
             t_spare = null;
         }
+    }
+
+    public bool DropIfLargerThan(int maxCapacity)
+    {
+        if (t_spare != this)
+        {
+            return false;
+        }
+
+        if (Items.Capacity > maxCapacity || Chain.Length > maxCapacity)
+        {
+            t_spare = null;
+            return true;
+        }
+
+        return false;
     }
 
     public readonly List<T> Items = new();
@@ -112,7 +151,11 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     static readonly EqualityComparer<T> Eq = EqualityComparer<T>.Default;
 
     readonly List<T> _items = new();
-    readonly List<Owner> _owners = new();
+    readonly NativeBuffer<(int Id, int Gen)> _rowNodes = new();
+    readonly NativeBuffer<Owner> _owners = new();
+    int _count;
+
+    public override ReadOnlySpan<(int Id, int Gen)> NodeSpan => _rowNodes.AsSpan(0, _count);
 
     public ForSegment(Node parent, Func<T, Node> map)
     {
@@ -141,14 +184,16 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     void DisposeAll()
     {
         var g = _store.Graph;
-        foreach (var o in _owners)
+        for (int i = 0; i < _count; i++)
         {
+            var o = _owners[i];
             g.Dispose(o.Id, o.Gen);
         }
 
-        _owners.Clear();
+        _count = 0;
         _items.Clear();
-        Nodes.Clear();
+        _owners.Dispose();
+        _rowNodes.Dispose();
     }
 
     (Node, Owner) Create(T item)
@@ -160,10 +205,10 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     }
 
     /// <summary>A map threw part way through a pass: undo the rows this pass made, which nothing else holds.</summary>
-    void Undo(List<Owner> owners, List<(int Id, int Gen)> nodes, int from)
+    void Undo(ReadOnlySpan<Owner> owners, ReadOnlySpan<(int Id, int Gen)> nodes)
     {
         var store = _store;
-        for (int i = from; i < owners.Count; i++)
+        for (int i = 0; i < owners.Length; i++)
         {
             store.Graph.Dispose(owners[i].Id, owners[i].Gen);
             var (id, gen) = nodes[i];
@@ -174,10 +219,20 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         }
     }
 
+    void EnsureCapacity(int required)
+    {
+        if (required > _rowNodes.Length)
+        {
+            int cap = Math.Max(required, Math.Max(16, _rowNodes.Length * 2));
+            _rowNodes.Resize(cap);
+            _owners.Resize(cap);
+        }
+    }
+
     void Reconcile(IReadOnlyList<T> next)
     {
         var store = _store;
-        int newLen = next.Count, oldLen = _items.Count;
+        int newLen = next.Count, oldLen = _count;
         if (newLen == 0)
         {
             if (oldLen == 0)
@@ -186,17 +241,22 @@ internal sealed class ForSegment<T> : Segment where T : notnull
             }
 
             var g = store.Graph;
-            foreach (var o in _owners)
+            for (int i = 0; i < oldLen; i++)
             {
+                var o = _owners[i];
                 g.Dispose(o.Id, o.Gen);
             }
 
-            _owners.Clear(); _items.Clear();
+            _items.Clear();
             var s = ForScratch<T>.Rent();
             try
             {
-                s.Dropped.AddRange(Nodes);
-                Nodes.Clear();
+                for (int i = 0; i < oldLen; i++)
+                {
+                    s.Dropped.Add(_rowNodes[i]);
+                }
+
+                _count = 0;
                 store.RebuildChildren(_parent);
                 foreach (var n in s.Dropped)
                 {
@@ -208,19 +268,24 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         }
         if (oldLen == 0)
         {
-            _items.EnsureCapacity(newLen); Nodes.EnsureCapacity(newLen); _owners.EnsureCapacity(newLen);
+            _items.EnsureCapacity(newLen);
+            EnsureCapacity(newLen);
             try
             {
                 for (int i = 0; i < newLen; i++)
                 {
                     var (n, o) = Create(next[i]);
-                    _items.Add(next[i]); Nodes.Add((n.Id, n.Gen)); _owners.Add(o);
+                    _items.Add(next[i]);
+                    _rowNodes[_count] = (n.Id, n.Gen);
+                    _owners[_count] = o;
+                    _count++;
                 }
             }
             catch
             {
-                Undo(_owners, Nodes, 0);
-                _items.Clear(); _owners.Clear(); Nodes.Clear();
+                Undo(_owners.AsSpan(0, _count), _rowNodes.AsSpan(0, _count));
+                _items.Clear();
+                _count = 0;
                 throw;
             }
 
@@ -249,10 +314,10 @@ internal sealed class ForSegment<T> : Segment where T : notnull
 
     void Diff(UiStore store, IReadOnlyList<T> next, ForScratch<T> s, int start, int endOld, int endNew)
     {
-        int newLen = next.Count, oldLen = _items.Count;
+        int newLen = next.Count, oldLen = _count;
         var items = s.Items; var nodes = s.Nodes; var owners = s.Owners;
         items.EnsureCapacity(newLen); nodes.EnsureCapacity(newLen); owners.EnsureCapacity(newLen);
-        for (int i = 0; i < start; i++) { items.Add(_items[i]); nodes.Add(Nodes[i]); owners.Add(_owners[i]); }
+        for (int i = 0; i < start; i++) { items.Add(_items[i]); nodes.Add(_rowNodes[i]); owners.Add(_owners[i]); }
 
         int midOld = endOld - start + 1;
         var head = s.Head;
@@ -277,7 +342,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                 {
                     head[item] = s.Chain[i - start];
                     s.Used[i - start] = true;
-                    items.Add(item); nodes.Add(Nodes[i]); owners.Add(_owners[i]);
+                    items.Add(item); nodes.Add(_rowNodes[i]); owners.Add(_owners[i]);
                 }
                 else
                 {
@@ -289,7 +354,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         }
         catch
         {
-            Undo(made, madeNodes, 0);
+            Undo(CollectionsMarshal.AsSpan(made), CollectionsMarshal.AsSpan(madeNodes));
             throw;
         }
         for (int i = 0; i < midOld; i++)
@@ -299,17 +364,20 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                 continue;
             }
 
-            store.Graph.Dispose(_owners[start + i].Id, _owners[start + i].Gen);
-            s.Dropped.Add(Nodes[start + i]);
+            var o = _owners[start + i];
+            store.Graph.Dispose(o.Id, o.Gen);
+            s.Dropped.Add(_rowNodes[start + i]);
         }
         for (int i = endOld + 1; i < oldLen; i++)
         {
-            items.Add(_items[i]); nodes.Add(Nodes[i]); owners.Add(_owners[i]);
+            items.Add(_items[i]); nodes.Add(_rowNodes[i]); owners.Add(_owners[i]);
         }
 
         _items.Clear(); _items.EnsureCapacity(newLen); _items.AddRange(items);
-        _owners.Clear(); _owners.EnsureCapacity(newLen); _owners.AddRange(owners);
-        Nodes.Clear(); Nodes.EnsureCapacity(newLen); Nodes.AddRange(nodes);
+        EnsureCapacity(newLen);
+        CollectionsMarshal.AsSpan(owners).CopyTo(_owners.AsSpan(0, newLen));
+        CollectionsMarshal.AsSpan(nodes).CopyTo(_rowNodes.AsSpan(0, newLen));
+        _count = newLen;
         store.RebuildChildren(_parent);
         foreach (var n in s.Dropped)
         {

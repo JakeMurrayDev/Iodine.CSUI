@@ -584,9 +584,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     IntPtr _metalView;
     Surface* _surface;
     SceneRenderer _renderer;
-    readonly TextureFormat _format = TextureFormat.Bgra8Unorm;
+    TextureFormat _format = TextureFormat.Bgra8Unorm;
     int _pixelWidth, _pixelHeight, _configuredWidth, _configuredHeight;
-    float _scale = 1, _toLogical = 1;
+    float _scale = 1, _toLogical = 1, _density = 1;
     long _frameInterval, _frameStart;
     bool _frameRequested, _presented, _backgroundChanged, _visible = true, _closing, _textInput, _disposed, _secureKeyboard, _copyable;
     Scene? _unpresented;
@@ -860,6 +860,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 Gpu.Initialize(_surface);
             }
 
+            _format = NegotiateFormat();
             _renderer = new SceneRenderer(Gpu, _format, Text);
         }
         catch
@@ -944,10 +945,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             var props = SDL_GetWindowProperties(_window);
             if (OperatingSystem.IsWindows())
             {
+                var hwnd = Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER);
+                ValidateSurfaceHandles(isWindows: true, hwnd, 0, 0, 0, 0);
                 var win = new SurfaceDescriptorFromWindowsHWND
                 {
                     Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromWindowsHwnd },
-                    Hwnd = (void*)Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER),
+                    Hwnd = (void*)hwnd,
                     Hinstance = (void*)Pointer(props, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER),
                 };
                 var desc = new SurfaceDescriptor { NextInChain = &win.Chain };
@@ -955,10 +958,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             }
             else if (Pointer(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER) is var wl and not 0)
             {
+                var display = Pointer(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER);
+                ValidateSurfaceHandles(isWindows: false, 0, wl, display, 0, 0);
                 var wayland = new SurfaceDescriptorFromWaylandSurface
                 {
                     Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromWaylandSurface },
-                    Display = (void*)Pointer(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER),
+                    Display = (void*)display,
                     Surface = (void*)wl,
                 };
                 var desc = new SurfaceDescriptor { NextInChain = &wayland.Chain };
@@ -972,10 +977,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                     window = SDL_GetNumberProperty(props, name, 0);
                 }
 
+                var display = Pointer(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER);
+                ValidateSurfaceHandles(isWindows: false, 0, 0, 0, display, window);
                 var x11 = new SurfaceDescriptorFromXlibWindow
                 {
                     Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromXlibWindow },
-                    Display = (void*)Pointer(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER),
+                    Display = (void*)display,
                     Window = (ulong)window,
                 };
                 var desc = new SurfaceDescriptor { NextInChain = &x11.Chain };
@@ -988,6 +995,99 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         return surface;
+    }
+
+    /// <summary>Checks that SDL returned the native handles needed to create a WebGPU surface on Windows, Wayland or X11.</summary>
+    internal static void ValidateSurfaceHandles(bool isWindows, IntPtr hwnd, IntPtr waylandSurface, IntPtr waylandDisplay, IntPtr x11Display, long x11Window)
+    {
+        if (isWindows)
+        {
+            if (hwnd == 0)
+            {
+                throw new InvalidOperationException("Iodine: Could not create a WebGPU surface: SDL did not provide a Win32 HWND.");
+            }
+
+            return;
+        }
+
+        if (waylandSurface != 0)
+        {
+            if (waylandDisplay == 0)
+            {
+                throw new InvalidOperationException("Iodine: Could not create a WebGPU surface: SDL provided a Wayland surface without a wl_display handle.");
+            }
+
+            return;
+        }
+
+        if (x11Display == 0 || x11Window == 0)
+        {
+            throw new InvalidOperationException("Iodine: Could not create a WebGPU surface: SDL did not provide a Wayland or X11 window handle.");
+        }
+    }
+
+    /// <summary>Picks a non-sRGB swapchain format supported by the surface, preferring BGRA8 then RGBA8 for Vulkan and Wayland drivers.</summary>
+    internal static TextureFormat SelectSurfaceFormat(ReadOnlySpan<TextureFormat> formats)
+    {
+        bool hasRgba = false;
+        var firstUsable = TextureFormat.Undefined;
+        for (int i = 0; i < formats.Length; i++)
+        {
+            var format = formats[i];
+            if (format == TextureFormat.Bgra8Unorm)
+            {
+                return TextureFormat.Bgra8Unorm;
+            }
+
+            if (format == TextureFormat.Rgba8Unorm)
+            {
+                hasRgba = true;
+            }
+            else if (firstUsable == TextureFormat.Undefined && format != TextureFormat.Undefined)
+            {
+                firstUsable = format;
+            }
+        }
+
+        return hasRgba ? TextureFormat.Rgba8Unorm : firstUsable != TextureFormat.Undefined ? firstUsable : TextureFormat.Bgra8Unorm;
+    }
+
+    TextureFormat NegotiateFormat()
+    {
+        SurfaceCapabilities caps = default;
+        Gpu.Api.SurfaceGetCapabilities(_surface, Gpu.Adapter, &caps);
+        try
+        {
+            var span = caps.Formats != null && caps.FormatCount > 0
+                ? new ReadOnlySpan<TextureFormat>(caps.Formats, (int)Math.Min(caps.FormatCount, (nuint)int.MaxValue))
+                : default;
+            return SelectSurfaceFormat(span);
+        }
+        finally
+        {
+            Gpu.Api.SurfaceCapabilitiesFreeMembers(caps);
+        }
+    }
+
+    /// <summary>Computes the window's logical scale, pointer-to-logical ratio and pixel density from SDL's reported values.</summary>
+    internal static (float Scale, float ToLogical, float Density) ComputeWindowScale(float density, float displayScale)
+    {
+        if (!float.IsFinite(density) || density <= 0)
+        {
+            density = 1;
+        }
+
+        float scale = float.IsFinite(displayScale) && displayScale > 0 ? displayScale : density;
+        return (scale, density / scale, density);
+    }
+
+    /// <summary>Converts SDL window bounds and frame borders into physical pixel rectangles for AccessKit on Linux.</summary>
+    internal static (Bounds Outer, Bounds Inner) ScaleAccessBounds(int x, int y, int w, int h, int top, int left, int bottom, int right, float density)
+    {
+        float factor = float.IsFinite(density) && density > 0 ? density : 1;
+        return (
+            new Bounds((x - left) * factor, (y - top) * factor, (w + left + right) * factor, (h + top + bottom) * factor),
+            new Bounds(x * factor, y * factor, w * factor, h * factor));
     }
 
     static IntPtr Pointer(SDL_PropertiesID props, ReadOnlySpan<byte> name)
@@ -1003,22 +1103,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     {
         int w, h;
         SDL_GetWindowSizeInPixels(_window, &w, &h);
-        float density = SDL_GetWindowPixelDensity(_window), scale = SDL_GetWindowDisplayScale(_window);
-        if (density <= 0)
-        {
-            density = 1;
-        }
-
-        if (scale <= 0)
-        {
-            scale = density;
-        }
+        var (scale, toLogical, density) = ComputeWindowScale(SDL_GetWindowPixelDensity(_window), SDL_GetWindowDisplayScale(_window));
 
         bool changed = w != _pixelWidth || h != _pixelHeight || scale != _scale;
         _pixelWidth = w;
         _pixelHeight = h;
         _scale = scale;
-        _toLogical = density / scale;
+        _toLogical = toLogical;
+        _density = density;
         var mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(_window));
         float hz = mode != null && mode->refresh_rate > 0 ? mode->refresh_rate : 60;
         _frameInterval = (long)(System.Diagnostics.Stopwatch.Frequency / hz);
@@ -1187,7 +1279,6 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             return false;
         }
 
-        var renderer = new SceneRenderer(Gpu, _format, Text) { ClearColor = _renderer.ClearColor };
         if (!OperatingSystem.IsMacOS() && _surface != null)
         {
             Gpu.Api.SurfaceRelease(_surface);
@@ -1195,6 +1286,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             _surface = CreateSurface();
             SurfacesMade++;
         }
+
+        _format = NegotiateFormat();
+        var renderer = new SceneRenderer(Gpu, _format, Text) { ClearColor = _renderer.ClearColor };
 
         if (_background != WindowBackground.Opaque)
         {
@@ -1363,7 +1457,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             top = left = bottom = right = 0;
         }
 
-        Accessibility.WindowBounds(new Bounds(x - left, y - top, w + left + right, h + top + bottom), new Bounds(x, y, w, h));
+        var (outer, inner) = ScaleAccessBounds(x, y, w, h, top, left, bottom, right, _density);
+        Accessibility.WindowBounds(outer, inner);
     }
 
     Point ToLogical(float x, float y) => new(x * _toLogical, y * _toLogical);

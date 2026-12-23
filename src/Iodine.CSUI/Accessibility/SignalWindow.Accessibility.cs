@@ -179,7 +179,7 @@ public sealed partial class SignalWindow
             switch (action)
             {
                 case AccessAction.Click:
-                    if (_store.Clicks[id] != null)
+                    if (_store.HasClick(id))
                     {
                         Press(node);
                         return true;

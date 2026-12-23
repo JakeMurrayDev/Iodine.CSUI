@@ -118,6 +118,34 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </remarks>
     public Node OnClick(Action<ClickEvent> handler) { Store.SetClick(this, handler); return this; }
 
+    /// <summary>
+    /// Adds a click handler passing <paramref name="state"/> so that a <c>static</c> lambda allocates no closure.
+    /// </summary>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="state">The object passed to <paramref name="handler"/>.</param>
+    /// <param name="handler">The handler, given <paramref name="state"/> and the click.</param>
+    /// <returns>The node.</returns>
+    public Node OnClick<TState>(TState state, Action<TState, ClickEvent> handler) where TState : class
+    {
+        Store.SetClick(this, state, handler);
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a click handler passing <paramref name="state"/> and an integer key <paramref name="arg"/> so that
+    /// repeated rows share one handler without allocating closures.
+    /// </summary>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="state">The object passed to <paramref name="handler"/>.</param>
+    /// <param name="arg">The integer argument passed to <paramref name="handler"/>.</param>
+    /// <param name="handler">The handler, given <paramref name="state"/>, <paramref name="arg"/> and the click.</param>
+    /// <returns>The node.</returns>
+    public Node OnClick<TState>(TState state, int arg, Action<TState, int, ClickEvent> handler) where TState : class
+    {
+        Store.SetClick(this, state, arg, handler);
+        return this;
+    }
+
     /// <summary>Adds a handler called when a mouse button, finger or pen presses the node.</summary>
     /// <param name="handler">The handler, given the press.</param>
     /// <returns>The node.</returns>

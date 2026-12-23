@@ -41,18 +41,12 @@ internal sealed partial class Graph
         "Iodine: an owner, effect or memo was used on a thread with no UI. Use it on the UI thread: Dispatcher.Post, or await InvokeAsync, from the thread doing the work.");
 
     /// <summary>
-    /// Everything about one node in one record (72 bytes), so running an effect touches one or two
-    /// cache lines. (Splitting the references into parallel arrays measured about 30% slower on cold
-    /// caches, which is what a UI update after a full frame sees.) What few nodes have lives in side
-    /// tables, flagged in <see cref="Marks"/>: cleanups (owners of a list or a branch), the apply
-    /// function of a binding to an object (a list, a branch, a selector), and the error a memo threw.
-    /// A binding to a UI node keeps its apply function in <see cref="Target"/>.
+    /// Everything unmanaged about one node in one 56-byte record (within one 64-byte cache line), stored in native memory.
+    /// References (<c>Fn</c> and rare <c>Target</c>) live in SOH-chunked arrays dropped on trim.
     /// </summary>
     internal struct NodeData
     {
-        public ComputeOps? Ops;
-        public object? Fn;
-        public object? Target;
+        public ushort OpsId;
         public NodeKind Kind;
         public State State;
         public bool HasValue;
@@ -63,15 +57,232 @@ internal sealed partial class Graph
         public int Parent, FirstChild, PrevSibling, NextSibling;
         public int Slot;
         public int Aux;
+        public int Arg;
     }
 
     /// <summary>
-    /// What a node has in the side tables (<see cref="Cleanups"/>, <see cref="Apply"/>, <see cref="Error"/>), and
-    /// whether its function is running now (<see cref="Running"/>): a computation disposed while it runs keeps its
-    /// slot until the run ends, so what the rest of the run reads and makes is not tied to a slot given to another.
+    /// What a node has in the side tables (<see cref="Cleanups"/>, <see cref="Apply"/>, <see cref="Error"/>),
+    /// its chunked reference slots (<see cref="HasFn"/>, <see cref="HasTarget"/>), and whether its function is running
+    /// now (<see cref="Running"/>).
     /// </summary>
     [Flags]
-    internal enum NodeMarks : byte { None = 0, Cleanups = 1, Apply = 2, Error = 4, Running = 8 }
+    internal enum NodeMarks : byte { None = 0, Cleanups = 1, Apply = 2, Error = 4, Running = 8, HasFn = 16, HasTarget = 32 }
+
+    const int RefShift = 10;
+    const int RefChunkSize = 1 << RefShift;
+    const int RefMask = RefChunkSize - 1;
+
+    object?[]?[] _fns = [new object?[256]];
+    object?[]?[] _targets = [null];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal object? FnOf(int id) => (Nodes[id].Marks & NodeMarks.HasFn) != 0 ? _fns[id >> RefShift]![id & RefMask] : null;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal object? FnUnsafe(int id) => _fns[id >> RefShift]![id & RefMask];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal object? TargetOf(int id) => (Nodes[id].Marks & NodeMarks.HasTarget) != 0 ? _targets[id >> RefShift]![id & RefMask] : null;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal object? TargetUnsafe(int id) => _targets[id >> RefShift]![id & RefMask];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetFn(int id, object? value)
+    {
+        int c = id >> RefShift;
+        int i = id & RefMask;
+        if (value is null)
+        {
+            if ((Nodes[id].Marks & NodeMarks.HasFn) != 0)
+            {
+                _fns[c]![i] = null;
+                Nodes[id].Marks &= ~NodeMarks.HasFn;
+            }
+
+            return;
+        }
+
+        EnsureRefChunk(ref _fns, c, i);
+        _fns[c]![i] = value;
+        Nodes[id].Marks |= NodeMarks.HasFn;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetTarget(int id, object? value)
+    {
+        int c = id >> RefShift;
+        int i = id & RefMask;
+        if (value is null)
+        {
+            if ((Nodes[id].Marks & NodeMarks.HasTarget) != 0)
+            {
+                _targets[c]![i] = null;
+                Nodes[id].Marks &= ~NodeMarks.HasTarget;
+            }
+
+            return;
+        }
+
+        EnsureRefChunk(ref _targets, c, i);
+        _targets[c]![i] = value;
+        Nodes[id].Marks |= NodeMarks.HasTarget;
+    }
+
+    static void EnsureRefChunk(ref object?[]?[] chunks, int chunk, int index)
+    {
+        if (chunk >= chunks.Length)
+        {
+            Array.Resize(ref chunks, Math.Max(chunk + 1, chunks.Length * 2));
+        }
+
+        var arr = chunks[chunk];
+        if (arr is null)
+        {
+            chunks[chunk] = new object?[chunk == 0 && index < 256 ? 256 : RefChunkSize];
+        }
+        else if (index >= arr.Length)
+        {
+            Array.Resize(ref chunks[chunk], RefChunkSize);
+        }
+    }
+
+    static long RefBytes(object?[]?[] chunks)
+    {
+        long total = (long)chunks.Length * IntPtr.Size;
+        for (int i = 0; i < chunks.Length; i++)
+        {
+            if (chunks[i] is { } c)
+            {
+                total += (long)c.Length * IntPtr.Size;
+            }
+        }
+
+        return total;
+    }
+
+    static void TrimRefTable(ref object?[]?[] chunks, int cap, bool keepChunk0)
+    {
+        int needed = Math.Max(1, (cap + RefMask) >> RefShift);
+        if (chunks.Length > needed)
+        {
+            Array.Resize(ref chunks, needed);
+        }
+
+        if (chunks[0] is { } c0 && needed == 1)
+        {
+            if (!keepChunk0 && IsAllNull(c0, Math.Min(cap, c0.Length)))
+            {
+                chunks[0] = null;
+            }
+            else if (cap < c0.Length)
+            {
+                Array.Resize(ref chunks[0], cap);
+            }
+        }
+    }
+
+    static bool IsAllNull(object?[] arr, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (arr[i] is not null)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal readonly ref struct SuspendedGraph : IDisposable
+    {
+        readonly Graph? _previous;
+        internal SuspendedGraph(Graph? previous) => _previous = previous;
+        public void Dispose() => t_current = _previous;
+    }
+
+    internal static SuspendedGraph SuspendForBackground()
+    {
+        var previous = t_current;
+        t_current = null;
+        return new SuspendedGraph(previous);
+    }
+
+    internal abstract class PendingWrite
+    {
+        public PendingWrite? Next;
+        public abstract void Apply();
+    }
+
+    readonly Dispatcher _dispatcher;
+    readonly Action _drainAction;
+    PendingWrite? _crossHead;
+    int _drainScheduled;
+
+    internal bool HasCrossThreadWrites
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => Volatile.Read(ref _crossHead) is not null;
+    }
+
+    internal void EnqueueWrite(PendingWrite write)
+    {
+        PendingWrite? head;
+        do
+        {
+            head = Volatile.Read(ref _crossHead);
+            write.Next = head;
+        }
+        while (Interlocked.CompareExchange(ref _crossHead, write, head) != head);
+
+        if (Interlocked.Exchange(ref _drainScheduled, 1) == 0)
+        {
+            _dispatcher.Post(_drainAction);
+        }
+    }
+
+    internal void DrainCrossThreadWrites()
+    {
+        Volatile.Write(ref _drainScheduled, 0);
+        var head = Interlocked.Exchange(ref _crossHead, null);
+        if (head is null)
+        {
+            return;
+        }
+
+        PendingWrite? reversed = null;
+        while (head is not null)
+        {
+            var next = head.Next;
+            head.Next = reversed;
+            reversed = head;
+            head = next;
+        }
+
+        BatchDepth++;
+        try
+        {
+            for (var cur = reversed; cur is not null; cur = cur.Next)
+            {
+                cur.Apply();
+            }
+        }
+        finally
+        {
+            if (--BatchDepth == 0)
+            {
+                Flush();
+                if (AfterBatch is { } after)
+                {
+                    AfterBatch = null;
+                    after();
+                }
+            }
+        }
+    }
+
+    internal bool IsFlushing => _flushing;
 
     readonly Dictionary<int, int> _cleanupHeads = new();
     readonly Dictionary<int, object> _applies = new();
@@ -86,10 +297,10 @@ internal sealed partial class Graph
         public int PrevSub, NextSub;
     }
 
-    internal NodeData[] Nodes = new NodeData[256];
+    internal readonly NativeBuffer<NodeData> Nodes = new(256);
     int _nodeCount = 1, _freeNode;
 
-    internal Link[] Links = new Link[1024];
+    internal readonly NativeBuffer<Link> Links = new(1024);
     int _linkCount = 1, _freeLink;
 
     Delegate?[] _cleanupFn = new Delegate?[64];
@@ -109,11 +320,11 @@ internal sealed partial class Graph
     internal int BatchDepth;
     internal Action? AfterBatch;
     bool _flushing;
-    (int Id, int Gen)[] _queue = new (int, int)[64], _running = new (int, int)[64];
+    NativeBuffer<(int Id, int Gen)> _queue = new(64), _running = new(64);
     int _queueCount;
-    (int Id, int Gen)[] _ancestors = new (int, int)[32];
+    readonly NativeBuffer<(int Id, int Gen)> _ancestors = new(32);
     int _ancestorCount;
-    (int Id, int Gen)[] _dispose = new (int, int)[64];
+    readonly NativeBuffer<(int Id, int Gen)> _dispose = new(64);
     int _disposeCount;
 
     internal long EffectRuns;
@@ -121,7 +332,9 @@ internal sealed partial class Graph
 
     Graph()
     {
-        Dispatcher.Current.Scope ??= BatchingScope.Instance;
+        _dispatcher = Dispatcher.Current;
+        _drainAction = DrainCrossThreadWrites;
+        _dispatcher.Scope ??= BatchingScope.Instance;
         Records = GraphNotes.RecordingFromStart();
     }
 
@@ -206,7 +419,7 @@ internal sealed partial class Graph
     void GrowNodes()
     {
         int old = Nodes.Length;
-        Array.Resize(ref Nodes, old + old / 2);
+        Nodes.Resize(old < 8192 ? old * 2 : old + old / 2);
         if (_genFloor != 0)
         {
             for (int i = old; i < Nodes.Length; i++)
@@ -228,6 +441,7 @@ internal sealed partial class Graph
         get
         {
             long bytes = (long)Nodes.Length * Unsafe.SizeOf<NodeData>() + (long)Links.Length * Unsafe.SizeOf<Link>()
+                + RefBytes(_fns) + RefBytes(_targets)
                 + (long)_cleanupFn.Length * (2 * IntPtr.Size + sizeof(int))
                 + (long)(_queue.Length + _running.Length + _ancestors.Length + _dispose.Length) * 2 * sizeof(int)
                 + (Notes?.ReservedBytes ?? 0);
@@ -315,8 +529,11 @@ internal sealed partial class Graph
         int cap = Math.Max(256, top);
         if (cap < Nodes.Length)
         {
-            Array.Resize(ref Nodes, cap);
+            Nodes.Resize(cap);
         }
+
+        TrimRefTable(ref _fns, cap, keepChunk0: true);
+        TrimRefTable(ref _targets, cap, keepChunk0: false);
 
         int ltop = _linkCount;
         while (ltop > 1 && Links[ltop - 1].Dep == 0)
@@ -356,16 +573,16 @@ internal sealed partial class Graph
         int lcap = Math.Max(256, ltop);
         if (lcap < Links.Length)
         {
-            Array.Resize(ref Links, lcap);
+            Links.Resize(lcap);
         }
 
         _cleanupHeads.TrimExcess();
         _applies.TrimExcess();
         TrimCleanups();
-        TrimStack(ref _queue, _queueCount, 64);
-        TrimStack(ref _running, 0, 64);
-        TrimStack(ref _ancestors, _ancestorCount, 32);
-        TrimStack(ref _dispose, _disposeCount, 64);
+        TrimStack(_queue, _queueCount, 64);
+        TrimStack(_running, 0, 64);
+        TrimStack(_ancestors, _ancestorCount, 32);
+        TrimStack(_dispose, _disposeCount, 64);
         foreach (var store in _stores)
         {
             (store as ITrimmable)?.TrimExcess();
@@ -374,11 +591,11 @@ internal sealed partial class Graph
         Notes?.TrimExcess(_nodeCount);
     }
 
-    static void TrimStack(ref (int Id, int Gen)[] stack, int count, int floor)
+    static void TrimStack(NativeBuffer<(int Id, int Gen)> stack, int count, int floor)
     {
         if (Math.Max(floor, count) < stack.Length)
         {
-            Array.Resize(ref stack, Math.Max(floor, count));
+            stack.Resize(Math.Max(floor, count));
         }
     }
 
@@ -432,7 +649,18 @@ internal sealed partial class Graph
     void FreeNode(int id)
     {
         ref var n = ref Nodes[id];
-        if ((n.Marks & (NodeMarks.Apply | NodeMarks.Error)) != 0)
+        var marks = n.Marks;
+        if ((marks & NodeMarks.HasFn) != 0)
+        {
+            _fns[id >> RefShift]![id & RefMask] = null;
+        }
+
+        if ((marks & NodeMarks.HasTarget) != 0)
+        {
+            _targets[id >> RefShift]![id & RefMask] = null;
+        }
+
+        if ((marks & (NodeMarks.Apply | NodeMarks.Error)) != 0)
         {
             _applies.Remove(id);
             _errors.Remove(id);

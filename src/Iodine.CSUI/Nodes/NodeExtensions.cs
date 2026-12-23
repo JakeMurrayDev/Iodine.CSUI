@@ -69,6 +69,42 @@ public static partial class NodeExtensions
         return node;
     }
 
+    /// <summary>
+    /// Binds the node's background to whether <paramref name="key"/> is selected in <paramref name="selector"/>,
+    /// without allocating a closure.
+    /// </summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <typeparam name="TKey">The type of the selector's keys.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="selector">The selector to follow.</param>
+    /// <param name="key">The key whose selection picks between <paramref name="selected"/> and <paramref name="otherwise"/>.</param>
+    /// <param name="selected">The background colour while <paramref name="key"/> is selected.</param>
+    /// <param name="otherwise">The background colour while <paramref name="key"/> is not selected.</param>
+    /// <returns>The node.</returns>
+    public static T Bg<T, TKey>(this T node, Selector<TKey> selector, TKey key, Rgba selected, Rgba otherwise)
+        where T : IStyledNode where TKey : notnull
+    {
+        node.Node.Store.DeclareSelectorBg(node.Node, selector, key, selected, otherwise);
+        return node;
+    }
+
+    /// <summary>
+    /// Binds the node's background to <paramref name="color"/>, passing <paramref name="state"/> so that a
+    /// <c>static</c> lambda needs no closure.
+    /// </summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <typeparam name="TState">The type of the state.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="state">The object passed to <paramref name="color"/>.</param>
+    /// <param name="color">Computes the background colour from <paramref name="state"/>.</param>
+    /// <returns>The node.</returns>
+    public static T Bg<T, TState>(this T node, TState state, Func<TState, Rgba> color)
+        where T : IStyledNode where TState : class
+    {
+        node.Node.Store.DeclareStateBg(node.Node, state, color);
+        return node;
+    }
+
     /// <summary>Binds the node's text colour to <paramref name="color"/>.</summary>
     /// <typeparam name="T">The type of the styled node.</typeparam>
     /// <param name="node">The node to style.</param>

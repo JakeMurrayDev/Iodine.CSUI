@@ -460,11 +460,10 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            var click = _store.Clicks[n.Id];
-            if (click != null && pressed && u.Button == MouseButton.Left && _downClicks > 0 && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
+            if (_store.HasClick(n.Id) && pressed && u.Button == MouseButton.Left && _downClicks > 0 && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
             {
                 _handlerNode = n;
-                click(new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks, u.Pointer) { LocalPosition = LocalAt(n.Id, u.Position) });
+                _store.InvokeClick(n.Id, new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks, u.Pointer) { LocalPosition = LocalAt(n.Id, u.Position) });
                 break;
             }
         }
@@ -624,7 +623,7 @@ public sealed partial class SignalWindow
             && _store.AccessKeyIn(DialogScope(), letter) is var keyed and not 0)
         {
             var target = _store.NodeOf(keyed);
-            if ((_store.Ui[keyed].Flags & UiFlags.Editor) != 0 || _store.Clicks[keyed] is null)
+            if ((_store.Ui[keyed].Flags & UiFlags.Editor) != 0 || !_store.HasClick(keyed))
             {
                 SetFocus(target);
             }
@@ -696,13 +695,13 @@ public sealed partial class SignalWindow
     bool TakesActivation(int id, Key key, Modifiers modifiers) =>
         key is Key.Enter or Key.Space && modifiers == Modifiers.None
         && (_store.Ui[id].Flags & (key == Key.Enter ? UiFlags.Editor | UiFlags.NoEnterActivation : UiFlags.Editor)) == 0
-        && _store.Clicks[id] != null && !_store.IsDisabled(id)
+        && _store.HasClick(id) && !_store.IsDisabled(id)
         && (key == Key.Enter || _store.AccessOf(id)?.Role != Role.Link);
 
     /// <summary>Click <paramref name="node"/> at its centre with the primary button, as a key or an assistive technology presses it.</summary>
     internal void Press(Node node)
     {
-        if (_store.Clicks[node.Id] is not { } click)
+        if (!_store.HasClick(node.Id))
         {
             return;
         }
@@ -710,7 +709,7 @@ public sealed partial class SignalWindow
         ref readonly var box = ref _store.Tree.Box(node.Id);
         var centre = new Point(box.Width / 2, box.Height / 2);
         _handlerNode = node;
-        click(new ClickEvent(node.ToWindow(centre), MouseButton.Left, Pointer: PointerKind.Keyboard) { LocalPosition = centre });
+        _store.InvokeClick(node.Id, new ClickEvent(node.ToWindow(centre), MouseButton.Left, Pointer: PointerKind.Keyboard) { LocalPosition = centre });
     }
 
     Node _spaceHeld;
