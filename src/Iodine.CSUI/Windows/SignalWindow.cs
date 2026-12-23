@@ -464,6 +464,8 @@ public sealed partial class SignalWindow : IDisposable
             _animationTimer.Cancel();
             _animated.Clear();
             WatchStreams(null);
+            (_imagesShown, _imagesShownBefore) = (_imagesShownBefore, _imagesShown);
+            LeaveImages(_host.Text.Images);
             _barTimer.Cancel();
             _motion.StopAll();
             _store.ClearRestyles(_root.Id);

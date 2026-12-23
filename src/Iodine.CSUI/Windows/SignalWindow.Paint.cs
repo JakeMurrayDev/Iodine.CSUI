@@ -833,32 +833,44 @@ public sealed partial class SignalWindow
         }
     }
 
-    /// <summary>
-    /// A drawn caret blinks: set a timer for when it next shows or hides, so a sleeping loop wakes then and
-    /// the frame after restyles it. One timer, moved only when the time changes.
-    /// </summary>
-    /// <summary>The animated images' and the streams' pages among the images the scene draws (none to look for, most of the time).</summary>
-    void FindAnimations()
+    /// <summary>The images' pages the scene draws, which stay while it does, and among them those that move.</summary>
+    void FindImages()
     {
         _animated.Clear();
+        (_imagesShown, _imagesShownBefore) = (_imagesShownBefore, _imagesShown);
         var pages = _host.Text.Images;
-        if (pages.AnimationCount == 0)
-        {
-            WatchStreams(pages);
-            return;
-        }
-
         var images = _scene.SortedImages;
+        int last = 0;
         for (int i = 0; i < _scene.ImageCount; i++)
         {
             int page = (int)images[i].Texture;
-            if ((pages.IsAnimated(page) || pages.StreamOn(page) != null) && !_animated.Contains(page))
+            if (page == last || _imagesShown.Contains(page))
+            {
+                continue;
+            }
+
+            last = page;
+            _imagesShown.Add(page);
+            pages.Hold(page);
+            if (pages.IsAnimated(page) || pages.StreamOn(page) != null)
             {
                 _animated.Add(page);
             }
         }
 
+        LeaveImages(pages);
         WatchStreams(pages);
+    }
+
+    /// <summary>Let go of the pages the scene before drew.</summary>
+    void LeaveImages(ImagePages pages)
+    {
+        foreach (int page in _imagesShownBefore)
+        {
+            pages.Drop(page);
+        }
+
+        _imagesShownBefore.Clear();
     }
 
     /// <summary>Have the streams drawn now wake this window with each frame, and those drawn before and not now leave it be.</summary>
@@ -899,6 +911,7 @@ public sealed partial class SignalWindow
         _windowHost?.RequestFrame();
     }
 
+    List<int> _imagesShown = new(), _imagesShownBefore = new();
     readonly List<ImageStream> _streams = new(), _streamsBefore = new();
     ImageStreamWatch? _streamWatch;
     bool _streamDue;
@@ -936,6 +949,10 @@ public sealed partial class SignalWindow
         _animationTimer = _dispatcher.Schedule(_animationDue, 0, s_wake);
     }
 
+    /// <summary>
+    /// A drawn caret blinks: set a timer for when it next shows or hides, so a sleeping loop wakes then and
+    /// the frame after restyles it. One timer, moved only when the time changes.
+    /// </summary>
     void AskForNextBlink()
     {
         long period = BlinkTicks;

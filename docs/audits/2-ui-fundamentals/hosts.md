@@ -91,7 +91,7 @@ host.ReadPixels(intoMine);                       // no 8 MB a frame
 |---|---|---|---|
 | Desktop | The current code | – | allocation tests |
 | Offscreen, Godot | The same, driven by the host | The engine owns the clock and frame budget. Image levels on its main thread would show as hitches | Nothing today; a budget report would be new |
-| Android, iOS | The same | Image pages need a smaller budget and a trim on a memory warning. `UI.TrimExcess` exists; the image budget is fixed at 256 MB and isn't public | Not specified |
+| Android, iOS | The same | Image pages need a smaller budget and a trim on a memory warning. `UI.TrimExcess` exists; the image budget is fixed, at 64 MB since Flotilla, and isn't public | Not specified |
 | Browser | The same stores; not the loaders | One thread: `Task.Run` can't make decoding disappear | Loading would have to say it runs in steps |
 
 No host needs a named profile. Two need a *setting* that doesn't exist: the image budget. One needs loading in steps.

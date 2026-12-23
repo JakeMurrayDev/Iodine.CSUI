@@ -1098,7 +1098,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 t.Source = page;
                 _pages.Add(id, t);
             }
-            if (page.Stream is { } stream)
+            if (page.Image is ImageStream stream)
             {
                 lock (stream.Reading)
                 {

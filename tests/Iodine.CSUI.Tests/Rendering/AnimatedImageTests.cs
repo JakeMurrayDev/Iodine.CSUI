@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 using Iodine.CSUI;
@@ -137,6 +138,90 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         culled.IsDirty.Should().BeFalse();
         culled.Dispose();
     });
+
+    [Fact]
+    public void An_image_in_view_keeps_its_page_over_budget_while_another_plays_or_another_window_draws() => Run(d =>
+    {
+        var text = TextSystem.CreateDefault();
+        text.Images.Budget = 0;
+        var gif = ImageData.Decode(ThreeFrames(loops: 0));
+        var still = ImageData.FromRgba(300, 300, new byte[300 * 300 * 4], true);
+        var shown = Signal(true);
+        var w = SignalWindow.Mount(new WindowHostTests.RecordingHost(text), () => Div().SizeFull()
+            .Child(Image(gif).W(40).H(40)).Child(Image(still).W(40).H(40).Hidden(() => !shown.Value)));
+        w.Draw();
+        text.Images.PageCount.Should().Be(2);
+        int drawn = w.Scene.ImageCount, version = w.Scene.Version;
+
+        for (int frame = 0; frame < 3; frame++)
+        {
+            d.UseManualTime(d.Now + Stopwatch.Frequency / 1000 * 210);
+            w.Draw().Should().BeTrue();
+        }
+
+        w.Scene.Version.Should().Be(version, "nothing was painted again");
+        text.Images.PageCount.Should().Be(2);
+
+        var other = SignalWindow.Mount(new WindowHostTests.RecordingHost(text), () => Div().SizeFull().Bg(Rgba.Hex(0xFF0000)));
+        other.Draw();
+        text.Images.PageCount.Should().Be(2);
+
+        shown.Value = false;
+        w.Draw();
+        w.Scene.ImageCount.Should().Be(drawn - 1);
+        text.Images.PageCount.Should().Be(1, "the one out of view is let go of");
+
+        w.Dispose();
+        other.InvalidatePaint();
+        other.Draw();
+        text.Images.PageCount.Should().Be(0, "a closed window shows nothing");
+        other.Dispose();
+    });
+
+    [Fact]
+    public void An_image_nothing_else_has_is_let_go_of_within_the_budget_once_no_window_shows_it() => Run(d =>
+    {
+        var text = TextSystem.CreateDefault();
+        var picture = Signal<ImageData?>(null);
+        var w = SignalWindow.Mount(new WindowHostTests.RecordingHost(text), () => Div().SizeFull().Child(Image(() => picture.Value).W(40).H(40)));
+        var kept = ImageData.FromRgba(300, 300, new byte[300 * 300 * 4], true);
+        var first = Show(w, picture);
+        Collect(w);
+        first.IsAlive.Should().BeTrue("the window shows it");
+        text.Images.ImageCount.Should().Be(1);
+
+        picture.Value = kept;
+        w.Draw();
+        Collect(w);
+        first.IsAlive.Should().BeFalse("nothing has it any more");
+        text.Images.ImageCount.Should().Be(1);
+
+        picture.Value = null;
+        w.Draw();
+        Collect(w);
+        text.Images.ImageCount.Should().Be(1, "the test still has it");
+        text.Images.Place(kept).Page.Should().Be(text.Images.PageAt(0).Id);
+        GC.KeepAlive(kept);
+        w.Dispose();
+    });
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static WeakReference Show(SignalWindow w, Signal<ImageData?> picture)
+    {
+        var image = ImageData.FromRgba(300, 300, new byte[300 * 300 * 4], true);
+        picture.Value = image;
+        w.Draw();
+        return new WeakReference(image);
+    }
+
+    static void Collect(SignalWindow w)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        w.InvalidatePaint();
+        w.Draw();
+    }
 
     [Theory]
     [InlineData(true)]

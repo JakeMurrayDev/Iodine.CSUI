@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 using StbImageSharp;
 
 namespace Iodine.CSUI;
@@ -75,8 +77,10 @@ public sealed class ImageData
                 }
             }
         }
-        ColorProfile.Of(encoded)?.ToSrgb(r.Data.AsSpan(0, r.Width * r.Height * 4));
-        return FromRgba(r.Width, r.Height, r.Data, premultiplied: false);
+        var pixels = r.Data.AsSpan(0, r.Width * r.Height * 4);
+        ColorProfile.Of(encoded)?.ToSrgb(pixels);
+        Premultiply(pixels, pixels);
+        return FromRgba(r.Width, r.Height, r.Data, premultiplied: true);
     }
 
     /// <summary>Whether the image gets a page of its own, with mipmaps, rather than sharing one.</summary>
@@ -162,14 +166,7 @@ public sealed class ImageData
         if (!premultiplied)
         {
             var p = new byte[width * height * 4];
-            for (int i = 0; i < p.Length; i += 4)
-            {
-                int a = rgba[i + 3];
-                p[i] = (byte)((rgba[i] * a + 127) / 255);
-                p[i + 1] = (byte)((rgba[i + 1] * a + 127) / 255);
-                p[i + 2] = (byte)((rgba[i + 2] * a + 127) / 255);
-                p[i + 3] = (byte)a;
-            }
+            Premultiply(rgba.AsSpan(0, p.Length), p);
             rgba = p;
         }
         if (width > MaxSide || height > MaxSide)
@@ -181,6 +178,19 @@ public sealed class ImageData
             return new ImageData(w, h, scaled);
         }
         return new ImageData(width, height, rgba);
+    }
+
+    /// <summary>Multiply colors by their alpha, into <paramref name="to"/>, which may be the same pixels.</summary>
+    static void Premultiply(ReadOnlySpan<byte> rgba, Span<byte> to)
+    {
+        for (int i = 0; i < to.Length; i += 4)
+        {
+            int a = rgba[i + 3];
+            to[i] = (byte)((rgba[i] * a + 127) / 255);
+            to[i + 1] = (byte)((rgba[i + 1] * a + 127) / 255);
+            to[i + 2] = (byte)((rgba[i + 2] * a + 127) / 255);
+            to[i + 3] = (byte)a;
+        }
     }
 
     /// <summary>
@@ -234,8 +244,11 @@ internal readonly record struct ImageSlot(int Page, int X, int Y, int Width, int
 /// with mipmaps, so it stays smooth drawn small. Renderers upload what was placed since they last looked, as they do
 /// for glyph atlases.</para>
 /// <para>Placed images stay until the pages hold more than <see cref="Budget"/> bytes. Then, at the end of a frame,
-/// the images not drawn longest are let go: a large one's page at once, a shared page once nothing on it is left. An
-/// image drawn again is placed again.</para>
+/// the images not drawn longest are let go: a large one's page at once, a shared page once nothing on it is left. A
+/// page a window shows, which it says with <see cref="Hold"/>, stays with all it has. An image drawn again is placed
+/// again, which costs its upload.</para>
+/// <para>The pages don't keep an image: one that nothing else has any more is let go of too, at the end of the first frame
+/// after the garbage collector found that out, whatever the budget.</para>
 /// <para>An animated image gets a page of its own, and plays as windows call <see cref="Animate"/>. If its frames
 /// together take at most <see cref="ResidentAnimationBytes"/>, they are all uploaded once, one texture layer each, and
 /// a new frame is only a different layer drawn. A larger one keeps one frame on the GPU and uploads the next as it
@@ -252,8 +265,8 @@ internal sealed class ImagePages
     public const int SharedPageSize = 1024;
 
     /// <summary>Gets or sets how many bytes the pages may hold before images not drawn lately are let go.</summary>
-    /// <value>The budget in bytes, mipmaps included; 256 MB by default.</value>
-    public long Budget { get; set; } = 256L << 20;
+    /// <value>The budget in bytes, mipmaps included; 64 MB by default.</value>
+    public long Budget { get; set; } = 64L << 20;
 
     /// <summary>Gets or sets the most bytes an animated image's frames may take together for all of them to be kept on the GPU.</summary>
     /// <value>The limit in bytes; 32 MB by default.</value>
@@ -310,26 +323,32 @@ internal sealed class ImagePages
         /// <value>Each upload's mip level, layer and rectangle, and its premultiplied RGBA rows.</value>
         public List<(int Level, int Layer, int X, int Y, int W, int H, byte[] Pixels)> Uploads { get; } = new();
         internal bool _shelves;
-        internal int ShelfX, ShelfY, ShelfH, Live;
+        internal int ShelfX, ShelfY, ShelfH, Live, Held;
+        internal long LastHeld;
         internal long Bytes;
-        internal ImageData? Animated;
-        internal ImageStream? Stream;
+        /// <summary>The image on a page of its own, from when it is placed until no window shows it.</summary>
+        internal object? Image;
+        internal bool Moves;
         internal long Start;
         internal bool Started;
         internal int Frame;
     }
 
-    sealed class Entry
+    sealed class Entry(object image, ImageSlot slot, long frame)
     {
-        public ImageSlot Slot;
-        public long LastFrame;
+        public readonly WeakReference<object> Image = new(image);
+        public readonly ImageSlot Slot = slot;
+        public long LastFrame = frame;
+        public int Index;
     }
 
     readonly Dictionary<int, Page> _pages = new();
     readonly List<Page> _list = new();
-    readonly Dictionary<object, Entry> _placed = new(ReferenceEqualityComparer.Instance);
-    readonly List<object> _scratch = new();
-    Comparison<object>? _byLastDrawn;
+    readonly ConditionalWeakTable<object, Entry> _placed = new();
+    readonly List<Entry> _entries = new();
+    readonly List<Entry> _scratch = new();
+    static readonly Comparison<Entry> s_byLastDrawn = static (a, b) => a.LastFrame.CompareTo(b.LastFrame);
+    int _collections;
     long _frame;
     long _bytes;
     int _nextPage = 1;
@@ -359,7 +378,7 @@ internal sealed class ImagePages
 
     /// <summary>Gets how many images are placed.</summary>
     /// <value>The number of images placed.</value>
-    public int ImageCount => _placed.Count;
+    public int ImageCount => _entries.Count;
 
     /// <summary>Gets how many animated images and streams are placed.</summary>
     /// <value>The number of animated images and streams placed. While it is 0, windows need not look for any to play.</value>
@@ -370,15 +389,41 @@ internal sealed class ImagePages
     /// <returns>The page and rectangle that hold the image's texels.</returns>
     public ImageSlot Place(ImageData image)
     {
-        if (_placed.TryGetValue(image, out var e))
+        if (Placed(image, out var placed))
         {
-            e.LastFrame = _frame;
-            return e.Slot;
+            return placed;
         }
+
         var slot = image.Animation is not null ? PlaceAnimated(image)
             : image.IsLarge ? PlaceLarge(image) : PlaceSmall(image);
-        _placed[image] = new Entry { Slot = slot, LastFrame = _frame };
+        Remember(image, slot);
         return slot;
+    }
+
+    bool Placed(object image, out ImageSlot slot)
+    {
+        if (!_placed.TryGetValue(image, out var e))
+        {
+            slot = default;
+            return false;
+        }
+
+        e.LastFrame = _frame;
+        slot = e.Slot;
+        var page = _pages[slot.Page];
+        if (!page._shelves)
+        {
+            page.Image = image;
+        }
+
+        return true;
+    }
+
+    void Remember(object image, ImageSlot slot)
+    {
+        var e = new Entry(image, slot, _frame) { Index = _entries.Count };
+        _entries.Add(e);
+        _placed.Add(image, e);
     }
 
     /// <summary>Finds where a stream is, making its page first if it has none yet, and marks it drawn this frame.</summary>
@@ -386,18 +431,18 @@ internal sealed class ImagePages
     /// <returns>The stream's page, all of it.</returns>
     public ImageSlot Place(ImageStream stream)
     {
-        if (_placed.TryGetValue(stream, out var e))
+        if (Placed(stream, out var placed))
         {
-            e.LastFrame = _frame;
-            return e.Slot;
+            return placed;
         }
 
         var page = AddPage(stream.Width, stream.Height, 1, shelves: false);
-        page.Stream = stream;
+        page.Image = stream;
+        page.Moves = true;
         page.Live = 1;
         AnimationCount++;
         var slot = new ImageSlot(page.Id, 0, 0, stream.Width, stream.Height);
-        _placed[stream] = new Entry { Slot = slot, LastFrame = _frame };
+        Remember(stream, slot);
         return slot;
     }
 
@@ -447,6 +492,7 @@ internal sealed class ImagePages
             page.Uploads.Add((i + 1, 0, 0, 0, w, h, levels[i]));
         }
 
+        page.Image = image;
         page.Live = 1;
         return new ImageSlot(page.Id, 0, 0, image.Width, image.Height);
     }
@@ -461,7 +507,8 @@ internal sealed class ImagePages
         int w = image.Width, h = image.Height;
         bool resident = a.FrameCount <= MaxLayers && (long)w * h * 4 * a.FrameCount <= ResidentAnimationBytes;
         var page = AddPage(w, h, 1, shelves: false, layers: resident ? a.FrameCount : 1);
-        page.Animated = image;
+        page.Image = image;
+        page.Moves = true;
         if (resident)
         {
             for (int i = 0; i < a.FrameCount; i++)
@@ -482,12 +529,12 @@ internal sealed class ImagePages
     /// <summary>Finds the stream a page holds.</summary>
     /// <param name="pageId">The page's <see cref="Page.Id"/>.</param>
     /// <returns>The stream, or <see langword="null"/> if the page isn't held or holds images.</returns>
-    public ImageStream? StreamOn(int pageId) => _pages.TryGetValue(pageId, out var p) ? p.Stream : null;
+    public ImageStream? StreamOn(int pageId) => _pages.TryGetValue(pageId, out var p) ? p.Image as ImageStream : null;
 
     /// <summary>Tells whether a page holds an animated image.</summary>
     /// <param name="pageId">The page's <see cref="Page.Id"/>.</param>
     /// <returns><see langword="true"/> if the page is held and holds an animated image; otherwise, <see langword="false"/>.</returns>
-    public bool IsAnimated(int pageId) => _pages.TryGetValue(pageId, out var p) && p.Animated is not null;
+    public bool IsAnimated(int pageId) => _pages.TryGetValue(pageId, out var p) && p.Moves && p.Image is ImageData;
 
     /// <summary>Moves an animated image's page to the frame that shows at a given time.</summary>
     /// <param name="pageId">The page's <see cref="Page.Id"/>.</param>
@@ -508,13 +555,17 @@ internal sealed class ImagePages
             return long.MaxValue;
         }
 
-        if (page.Stream is { } stream)
+        if (page.Image is not { } shown || !page.Moves)
         {
-            _placed[stream].LastFrame = _frame;
             return long.MaxValue;
         }
 
-        if (page.Animated is not { } image)
+        if (_placed.TryGetValue(shown, out var e))
+        {
+            e.LastFrame = _frame;
+        }
+
+        if (shown is not ImageData image)
         {
             return long.MaxValue;
         }
@@ -537,12 +588,24 @@ internal sealed class ImagePages
                 page.Generation++;
             }
         }
-        if (_placed.TryGetValue(image, out var e))
-        {
-            e.LastFrame = _frame;
-        }
 
         return nextMs == long.MaxValue ? long.MaxValue : page.Start + (nextMs * f + 999) / 1000;
+    }
+
+    /// <summary>Keeps a page while a window shows it, whether or not the window paints it again.</summary>
+    /// <param name="pageId">The page's <see cref="Page.Id"/>.</param>
+    /// <remarks>Each call is undone by one to <see cref="Drop"/>.</remarks>
+    public void Hold(int pageId) => _pages[pageId].Held++;
+
+    /// <summary>Undoes a <see cref="Hold"/>, as the window shows the page no more.</summary>
+    /// <param name="pageId">The page's <see cref="Page.Id"/>.</param>
+    public void Drop(int pageId)
+    {
+        if (_pages.TryGetValue(pageId, out var page) && --page.Held == 0)
+        {
+            page.LastHeld = _frame - 1;
+            page.Image = null;
+        }
     }
 
     Page AddPage(int w, int h, int levels, bool shelves, int layers = 1)
@@ -559,17 +622,27 @@ internal sealed class ImagePages
     /// <summary>Lets an image go now, as its texels are no longer needed.</summary>
     /// <param name="image">The image to let go; nothing happens if it isn't placed.</param>
     /// <remarks>An image drawn again after this is placed again.</remarks>
-    public void Release(ImageData image) => LetGo(image);
-
-    void LetGo(object image)
+    public void Release(ImageData image)
     {
-        if (!_placed.Remove(image, out var e))
+        if (_placed.TryGetValue(image, out var e))
         {
-            return;
+            LetGo(e);
+        }
+    }
+
+    void LetGo(Entry e)
+    {
+        if (e.Image.TryGetTarget(out object? image))
+        {
+            _placed.Remove(image);
         }
 
+        var last = _entries[^1];
+        _entries[last.Index = e.Index] = last;
+        _entries.RemoveAt(_entries.Count - 1);
         Free(e.Slot.Page);
     }
+
 
     void Free(int pageId)
     {
@@ -587,7 +660,7 @@ internal sealed class ImagePages
             page.Generation++;
             return;
         }
-        if (page.Animated is not null || page.Stream is not null)
+        if (page.Moves)
         {
             AnimationCount--;
         }
@@ -598,36 +671,52 @@ internal sealed class ImagePages
         Version++;
     }
 
-    /// <summary>Ends a frame, letting images go if the pages hold more than <see cref="Budget"/>.</summary>
+    /// <summary>Ends a frame, letting go of images nothing has any more, and of others if the pages hold more than <see cref="Budget"/>.</summary>
     /// <remarks>
-    /// The images drawn longest ago go first, never one drawn this frame, until the pages are within the budget or
+    /// The images drawn longest ago go first, never one drawn this frame or on a page held, until the pages are within the budget or
     /// nothing is left to let go.
     /// </remarks>
     public void EndFrame()
     {
-        if (_bytes > Budget && _placed.Count > 0)
+        if (GC.CollectionCount(2) is var collections && collections != _collections)
         {
-            _scratch.Clear();
-            foreach (var (image, e) in _placed)
+            _collections = collections;
+            for (int i = _entries.Count - 1; i >= 0; i--)
             {
-                if (e.LastFrame < _frame)
+                var e = _entries[i];
+                if (_pages[e.Slot.Page].Held == 0 && !e.Image.TryGetTarget(out _))
                 {
-                    _scratch.Add(image);
+                    LetGo(e);
+                }
+            }
+        }
+
+        if (_bytes > Budget)
+        {
+            foreach (var e in _entries)
+            {
+                var page = _pages[e.Slot.Page];
+                e.LastFrame = Math.Max(e.LastFrame, page.LastHeld);
+                if (e.LastFrame < _frame && page.Held == 0)
+                {
+                    _scratch.Add(e);
                 }
             }
 
-            _scratch.Sort(_byLastDrawn ??= (a, b) => _placed[a].LastFrame.CompareTo(_placed[b].LastFrame));
-            foreach (var image in _scratch)
+            _scratch.Sort(s_byLastDrawn);
+            foreach (var e in _scratch)
             {
                 if (_bytes <= Budget)
                 {
                     break;
                 }
 
-                LetGo(image);
+                LetGo(e);
             }
+
             _scratch.Clear();
         }
+
         _frame++;
     }
 }

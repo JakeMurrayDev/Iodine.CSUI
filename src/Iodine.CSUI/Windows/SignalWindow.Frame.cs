@@ -363,7 +363,7 @@ public sealed partial class SignalWindow
                 _hoverStale = false;
                 SettleHover(scale);
                 _hoverRecheck = true;
-                FindAnimations();
+                FindImages();
             }
             if (_animated.Count > 0 ? repaint || AnimationDue || _streamDue : _streamDue)
             {
