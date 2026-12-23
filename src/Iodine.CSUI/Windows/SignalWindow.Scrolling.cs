@@ -690,7 +690,7 @@ public sealed partial class SignalWindow
         {
             var list = lists[i];
             var node = list.Node;
-            if (!node.IsAlive || !Contains(node.Id))
+            if (!LaysOut(node))
             {
                 continue;
             }
@@ -725,13 +725,38 @@ public sealed partial class SignalWindow
         bool again = false;
         for (int i = 0; i < lists.Count; i++)
         {
-            var node = lists[i].Node;
-            if (node.IsAlive && Contains(node.Id))
+            if (LaysOut(lists[i].Node))
             {
                 again |= lists[i].Measure();
             }
         }
         return again;
+    }
+
+    /// <summary>
+    /// Whether layout gives a node a place: it is in this window, and neither it nor anything around it is hidden. The
+    /// rows of a hidden list have no height, so making more to fill its view would go on until every item had one.
+    /// </summary>
+    bool LaysOut(Node node)
+    {
+        if (!node.IsAlive)
+        {
+            return false;
+        }
+
+        var tree = _store.Tree;
+        int top = 0;
+        for (int n = node.Id; n != 0; n = tree.Parent(n))
+        {
+            if (tree.StyleOf(n).Hidden)
+            {
+                return false;
+            }
+
+            top = n;
+        }
+
+        return top == _root.Id;
     }
 
     internal Point? GlideTarget(int id) => _motion.TargetOf(id);
