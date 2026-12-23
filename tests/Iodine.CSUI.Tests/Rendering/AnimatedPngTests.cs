@@ -10,13 +10,13 @@ public sealed class AnimatedPngTests
 
     readonly record struct Frame(int X, int Y, int W, int H, Rgba Color, int Delay = 1, int DelayOf = 10, byte Dispose = 0, byte Blend = 0);
 
-    static byte[] Png(int width, int height, int? plays, Frame[] frames, bool stillFirst = false)
+    static byte[] Png(int width, int height, int? plays, Frame[] frames, bool stillFirst = false, int? says = null)
     {
         var file = new List<byte>([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
         Chunk("IHDR", [.. Int(width), .. Int(height), 8, 6, 0, 0, 0]);
         if (plays is { } n)
         {
-            Chunk("acTL", [.. Int(frames.Length), .. Int(n)]);
+            Chunk("acTL", [.. Int(says ?? frames.Length), .. Int(n)]);
         }
 
         if (stillFirst)
@@ -89,6 +89,37 @@ public sealed class AnimatedPngTests
     {
         var p = image.Pixels.Span[(((y * image.Width) + x) * 4)..];
         return (p[0], p[1], p[2], p[3]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void Frames_that_would_take_too_much_together_leave_its_still_image(int? says)
+    {
+        var small = Enumerable.Repeat(new Frame(0, 0, 1, 1, Red), 10).ToArray();
+        byte[] png = Png(64, 64, 0, small, says: says);
+        const long Ten = 64 * 64 * 4 * 10;
+        ImageAnimation.DecodePng(png, Ten)!.Animation!.FrameCount.Should().Be(10);
+        ImageAnimation.DecodePng(png, Ten - 1).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_small_file_that_asks_for_a_great_deal_is_turned_down_before_any_of_it_is_taken()
+    {
+        byte[] png = Png(8192, 8192, 0, [.. Enumerable.Repeat(new Frame(0, 0, 1, 1, Red), 100)]);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ImageAnimation.DecodePng(png).Should().BeNull();
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(1 << 20);
+    }
+
+    [Fact]
+    public void A_GIF_whose_frames_would_take_too_much_together_is_its_first()
+    {
+        byte[] gif = AnimatedImageTests.Gif(8, 8, 0, new AnimatedImageTests.GifFrame(0, 0, 8, 8, new byte[64], 10), new AnimatedImageTests.GifFrame(0, 0, 8, 8, new byte[64], 10));
+        const long Two = 8 * 8 * 4 * 2;
+        ImageAnimation.DecodeGif(gif, Two)!.Animation!.FrameCount.Should().Be(2);
+        ImageAnimation.DecodeGif(gif, Two - 1).Should().BeNull();
     }
 
     [Fact]

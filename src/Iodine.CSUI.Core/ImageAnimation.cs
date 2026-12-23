@@ -19,6 +19,10 @@ public sealed class ImageAnimation
     /// <remarks>Browsers show such frames this long, and images made for them count on it.</remarks>
     public static readonly TimeSpan ShortestDelay = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>The most bytes of pixels an animation's frames may take together, as all of them are kept.</summary>
+    /// <remarks>A file of a few kilobytes can ask for any amount: frames that change nothing take no room in it.</remarks>
+    internal const long MostBytes = 512L << 20;
+
     readonly ImageData[] _frames;
     readonly long[] _ends;
 
@@ -196,10 +200,14 @@ public sealed class ImageAnimation
         return false;
     }
 
-    /// <summary>Decode every frame of an animated GIF, composed as each shows. Null if it holds one image.</summary>
-    internal static ImageData? DecodeGif(ReadOnlySpan<byte> gif)
+    /// <summary>
+    /// Decode every frame of an animated GIF, composed as each shows. Null if it holds one image, or its frames would take
+    /// more than <paramref name="most"/> bytes: its first is then all there is to it.
+    /// </summary>
+    internal static ImageData? DecodeGif(ReadOnlySpan<byte> gif, long most = MostBytes)
     {
-        if (!ReadGif(gif, out int count, out int iterations) || count < 2)
+        if (!ReadGif(gif, out int count, out int iterations) || count < 2
+            || BytesOf(BinaryPrimitives.ReadUInt16LittleEndian(gif[6..]), BinaryPrimitives.ReadUInt16LittleEndian(gif[8..]), count) > most)
         {
             return null;
         }
@@ -230,6 +238,8 @@ public sealed class ImageAnimation
         return all[0];
     }
 
+    static long BytesOf(int width, int height, int frames) => (long)width * height * 4 * frames;
+
     /// <summary>What an animated PNG says of one of its frames.</summary>
     readonly record struct PngFrame(int X, int Y, int Width, int Height, int DelayMs, byte Dispose, byte Blend)
     {
@@ -238,9 +248,10 @@ public sealed class ImageAnimation
 
     /// <summary>
     /// Decode every frame of an animated PNG, composed as each shows, up to one that is cut short or doesn't make sense.
-    /// Null if that leaves fewer than two: its still image is then all there is to it.
+    /// Null if that leaves fewer than two, or they would take more than <paramref name="most"/> bytes: its still image is
+    /// then all there is to it.
     /// </summary>
-    internal static ImageData? DecodePng(ReadOnlySpan<byte> png)
+    internal static ImageData? DecodePng(ReadOnlySpan<byte> png, long most = MostBytes)
     {
         if (png.Length < 33 || !png.StartsWith(PngSignature) || !png.Slice(12, 4).SequenceEqual("IHDR"u8))
         {
@@ -267,10 +278,11 @@ public sealed class ImageAnimation
 
             var kind = png.Slice(at + 4, 4);
             var body = png.Slice(at + 8, length);
-            if (kind.SequenceEqual("acTL"u8) && length == 8)
+            if (kind.SequenceEqual("acTL"u8) && length == 8 && canvas == null)
             {
                 plays = BinaryPrimitives.ReadInt32BigEndian(body[4..]);
-                if (width is < 1 or > ImageData.MaxSide || height is < 1 or > ImageData.MaxSide)
+                if (width is < 1 or > ImageData.MaxSide || height is < 1 or > ImageData.MaxSide
+                    || BytesOf(width, height, Math.Max(2, BinaryPrimitives.ReadInt32BigEndian(body))) > most)
                 {
                     return null;
                 }
@@ -291,6 +303,11 @@ public sealed class ImageAnimation
             }
             else if (kind.SequenceEqual("fcTL"u8) && length == 26 && canvas != null)
             {
+                if (BytesOf(width, height, frames.Count + (next == null ? 1 : 2)) > most)
+                {
+                    return null;
+                }
+
                 if (next is { } ended && !Finish(ended, header))
                 {
                     next = null;
