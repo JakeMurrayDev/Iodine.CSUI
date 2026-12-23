@@ -178,6 +178,66 @@ public sealed class FathomGitTests(FathomGitTests.Shared shared) : IClassFixture
         Encoding.UTF8.GetString(Read(repository).SubjectOf(0)).Should().Be("First");
     }
 
+    /// <summary>
+    /// A repository's settings can name programs: looking at its history, its changes and its diffs runs none of them, and
+    /// staging runs its filter, as git would.
+    /// </summary>
+    [Fact]
+    public void Looking_at_a_repository_runs_nothing_it_names()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var folder = new Folder();
+        TestRepository.Make(folder.Path, 20, bigLines: 20, cancel: Stop);
+        string ran = Path.Combine(folder.Path, ".git", "ran");
+        string run = $"touch '{ran}'; cat";
+        foreach (var (key, value) in new[]
+        {
+            ("filter.a=b.clean", run), ("filter.a=b.smudge", run), ("filter.a=b.required", "true"), ("filter.p.process", run),
+            ("core.fsmonitor", run), ("diff.external", run), ("diff.t.textconv", run), ("diff.t.command", run), ("core.pager", run),
+            ("log.showSignature", "true"), ("gpg.program", run),
+        })
+        {
+            folder.Git.Text(["config", key, value], cancel: Stop);
+        }
+
+        File.WriteAllText(Path.Combine(folder.Path, ".git", "info", "attributes"), "*.cs filter=a=b diff=t\n*.md filter=p diff=t\n");
+        File.WriteAllText(Path.Combine(folder.Path, ".git", "info", "exclude"), "none\n");
+        var repository = Repository.Open(folder.Path, cancel: Stop);
+        var state = repository.ReadState(cancel: Stop);
+        Read(repository).Read.Should().BeGreaterThan(20);
+        repository.ReadCommit(state.Head!, cancel: Stop);
+        var copy = repository.ReadWorkingCopy(cancel: Stop);
+        copy.Unstaged.Should().HaveCount(3);
+        foreach (var file in copy.Unstaged)
+        {
+            var diff = new DiffDocument(file.Path);
+            repository.ReadDiff(DiffSource.Unstaged, null, file, diff.Parse, cancel: Stop);
+            diff.Finish();
+            diff.Read.Should().BeGreaterThan(0);
+        }
+
+        File.Exists(ran).Should().BeFalse();
+        repository.Stage([copy.Unstaged.Single(static f => f.Kind == ChangeKind.Modified)], cancel: Stop);
+        File.Exists(ran).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Git_is_found_only_in_the_whole_folders_of_the_path()
+    {
+        using var folder = new Folder();
+        Directory.CreateDirectory(folder.Path);
+        string git = Path.Combine(folder.Path, OperatingSystem.IsWindows() ? "git.exe" : "git");
+        File.WriteAllText(git, "");
+        string here = Path.GetRelativePath(Directory.GetCurrentDirectory(), folder.Path);
+        GitProcess.Find(string.Join(Path.PathSeparator, "", ".", here)).Should().BeNull();
+        GitProcess.Find(string.Join(Path.PathSeparator, "", here, folder.Path)).Should().Be(git);
+        GitProcess.Find(null).Should().BeNull();
+    }
+
     public static TheoryData<int> Seeds() => [.. Enumerable.Range(1, 12)];
 
     /// <summary>

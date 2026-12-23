@@ -10,18 +10,74 @@ sealed class GitException(string message) : Exception(message);
 /// Runs git in one repository. Every call blocks its thread until git is done, so callers are on a background thread;
 /// cancelling ends the process.
 /// </summary>
+/// <remarks>
+/// A repository can come from anyone, and its settings can name programs for git to run. Looking at one must run none of
+/// them, so reading turns off every setting that could: see <see cref="Quiet"/>. Staging and committing run the
+/// repository's filters and hooks, as git does when the user types the command.
+/// </remarks>
 sealed class GitProcess(string directory)
 {
+    static readonly Lazy<string> s_git = new(static () => Find(Environment.GetEnvironmentVariable("PATH")) ?? throw new GitException("git isn't installed, or isn't on the PATH"));
+
+    static readonly (string Key, string Value)[] s_always = [("core.quotePath", "false"), ("color.ui", "false"), ("log.showSignature", "false"), ("core.fsmonitor", "false")];
+
+    (string Key, string Value)[]? _quiet;
+
+    /// <summary>
+    /// Finds git by the folders of a PATH, and only there: started by its name alone, one in the folder the app runs in, such
+    /// as a repository's own, would come first.
+    /// </summary>
+    internal static string? Find(string? path)
+    {
+        string name = OperatingSystem.IsWindows() ? "git.exe" : "git";
+        return (path ?? "").Split(Path.PathSeparator)
+            .Where(static folder => Path.IsPathFullyQualified(folder))
+            .Select(folder => Path.Combine(folder, name))
+            .FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>
+    /// The settings that stop git from running what the repository names while it is only read. Filters set up in the user's
+    /// own settings, as Git LFS is, still run.
+    /// </summary>
+    (string Key, string Value)[] Quiet(CancellationToken cancel)
+    {
+        if (_quiet is { } known)
+        {
+            return known;
+        }
+
+        var quiet = new List<(string, string)>();
+        string[] said = Encoding.UTF8.GetString(Run(["config", "--show-scope", "--includes", "--name-only", "-z", "--get-regexp", @"^filter\."], [], cancel, null, mayFail: true).Bytes).Split('\0');
+        for (int i = 0; i + 1 < said.Length; i += 2)
+        {
+            int dot = said[i + 1].LastIndexOf('.');
+            if (said[i] is "local" or "worktree" && dot > 0)
+            {
+                string filter = said[i + 1][..dot];
+                quiet.AddRange([(filter + ".clean", ""), (filter + ".smudge", ""), (filter + ".process", ""), (filter + ".required", "false")]);
+            }
+        }
+
+        return _quiet = [.. quiet.Distinct()];
+    }
+
     /// <summary>The folder git runs in.</summary>
     public string Directory { get; } = directory;
 
-    /// <summary>
-    /// Runs git and hands over what it writes as it comes. A repository's own settings can name programs for git to run, so
-    /// the ones a viewer doesn't need are turned off; and git takes no lock of its own just to be read.
-    /// </summary>
-    public int Read(ReadOnlySpan<string> args, ReadBytes read, CancellationToken cancel = default, Action<Stream>? input = null, bool mayFail = false)
+    /// <summary>Runs git and hands over what it writes as it comes.</summary>
+    /// <param name="args">The command and what it is given.</param>
+    /// <param name="read">Takes what git writes.</param>
+    /// <param name="cancel">Ends git.</param>
+    /// <param name="input">Writes what git reads.</param>
+    /// <param name="mayFail">Whether ending with something else than 0 is an answer, not a failure.</param>
+    /// <param name="writes">Whether this changes the repository because the user said so, with its own filters.</param>
+    public int Read(ReadOnlySpan<string> args, ReadBytes read, CancellationToken cancel = default, Action<Stream>? input = null, bool mayFail = false, bool writes = false) =>
+        Run(args, writes ? [] : Quiet(cancel), cancel, input, mayFail, read).Code;
+
+    (int Code, byte[] Bytes) Run(ReadOnlySpan<string> args, (string Key, string Value)[] quiet, CancellationToken cancel, Action<Stream>? input, bool mayFail, ReadBytes? read = null)
     {
-        var info = new ProcessStartInfo("git")
+        var info = new ProcessStartInfo(s_git.Value)
         {
             WorkingDirectory = Directory,
             RedirectStandardOutput = true,
@@ -30,20 +86,28 @@ sealed class GitProcess(string directory)
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+        // git takes no lock just to be read, asks nothing, and fetches nothing it finds missing
         info.Environment["GIT_OPTIONAL_LOCKS"] = "0";
         info.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        info.Environment["GIT_NO_LAZY_FETCH"] = "1";
         info.Environment["LC_ALL"] = "C";
-        foreach (string setting in (ReadOnlySpan<string>)["core.fsmonitor=false", "core.quotePath=false", "color.ui=false", "log.showSignature=false"])
+        // by number, not as arguments, where a name with "=" in it would be read as something else
+        int settings = 0;
+        foreach (var (key, value) in (ReadOnlySpan<(string, string)>)[.. s_always, .. quiet])
         {
-            info.ArgumentList.Add("-c");
-            info.ArgumentList.Add(setting);
+            string number = settings++.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            info.Environment["GIT_CONFIG_KEY_" + number] = key;
+            info.Environment["GIT_CONFIG_VALUE_" + number] = value;
         }
 
+        info.Environment["GIT_CONFIG_COUNT"] = settings.ToString(System.Globalization.CultureInfo.InvariantCulture);
         foreach (string arg in args)
         {
             info.ArgumentList.Add(arg);
         }
 
+        var all = read is null ? new MemoryStream() : null;
+        read ??= all!.Write;
         cancel.ThrowIfCancellationRequested();
         using var process = Process.Start(info) ?? throw new GitException("git didn't start");
         using var stop = cancel.Register(static p => End((Process)p!), process);
@@ -75,20 +139,16 @@ sealed class GitProcess(string directory)
             throw new GitException(said.Length > 0 ? said : $"git {args[0]} ended with {process.ExitCode}");
         }
 
-        return process.ExitCode;
+        return (process.ExitCode, all?.ToArray() ?? []);
     }
 
     /// <summary>Runs git and returns everything it writes.</summary>
-    public byte[] Bytes(ReadOnlySpan<string> args, CancellationToken cancel = default, Action<Stream>? input = null, bool mayFail = false)
-    {
-        var all = new MemoryStream();
-        Read(args, all.Write, cancel, input, mayFail);
-        return all.ToArray();
-    }
+    public byte[] Bytes(ReadOnlySpan<string> args, CancellationToken cancel = default, Action<Stream>? input = null, bool mayFail = false, bool writes = false) =>
+        Run(args, writes ? [] : Quiet(cancel), cancel, input, mayFail).Bytes;
 
     /// <summary>Runs git and returns everything it writes, as text without the space around it.</summary>
-    public string Text(ReadOnlySpan<string> args, CancellationToken cancel = default, bool mayFail = false) =>
-        Encoding.UTF8.GetString(Bytes(args, cancel, mayFail: mayFail)).Trim();
+    public string Text(ReadOnlySpan<string> args, CancellationToken cancel = default, bool mayFail = false, bool writes = false) =>
+        Encoding.UTF8.GetString(Bytes(args, cancel, mayFail: mayFail, writes: writes)).Trim();
 
     static void Write(Process process, Action<Stream>? input)
     {

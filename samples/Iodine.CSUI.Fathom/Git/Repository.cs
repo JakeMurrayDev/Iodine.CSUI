@@ -210,7 +210,8 @@ sealed class Repository
 
     public WorkingCopy ReadWorkingCopy(CancellationToken cancel = default)
     {
-        ReadOnlySpan<byte> bytes = _git.Bytes(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--find-renames"], cancel);
+        ReadOnlySpan<byte> bytes = _git.Bytes(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--find-renames", "--ignore-submodules=dirty"], cancel);
+        // a submodule is looked at only for the commit it is on: git would read inside it by that one's settings
         List<FileChange> staged = [], unstaged = [];
         while (Next(ref bytes) is { } line)
         {
@@ -269,10 +270,10 @@ sealed class Repository
                 args.AddRange(["diff-tree", "--root", "-r", "-m", "--first-parent", "--no-commit-id"]);
                 break;
             case DiffSource.Staged:
-                args.AddRange(["diff", "--cached"]);
+                args.AddRange(["diff", "--cached", "--ignore-submodules=dirty"]);
                 break;
             case DiffSource.Unstaged:
-                args.Add("diff");
+                args.AddRange(["diff", "--ignore-submodules=dirty"]);
                 break;
         }
 
@@ -309,20 +310,20 @@ sealed class Repository
     /// <summary>A path as git takes it: from the top of the working copy, with nothing in it read as a pattern.</summary>
     static string Exactly(string path) => ":(top,literal)" + path;
 
-    public void Stage(IEnumerable<FileChange> files, CancellationToken cancel = default) => _git.Bytes(["add", "--all", "--", .. Paths(files)], cancel);
+    public void Stage(IEnumerable<FileChange> files, CancellationToken cancel = default) => _git.Bytes(["add", "--all", "--", .. Paths(files)], cancel, writes: true);
 
     public void Unstage(IEnumerable<FileChange> files, bool hasCommits, CancellationToken cancel = default) =>
-        _git.Bytes(hasCommits ? ["reset", "--quiet", "HEAD", "--", .. Paths(files)] : ["rm", "--quiet", "--cached", "-r", "--", .. Paths(files)], cancel);
+        _git.Bytes(hasCommits ? ["reset", "--quiet", "HEAD", "--", .. Paths(files)] : ["rm", "--quiet", "--cached", "-r", "--", .. Paths(files)], cancel, writes: true);
 
     static IEnumerable<string> Paths(IEnumerable<FileChange> files) =>
         files.SelectMany(static f => f.OldPath is { } old ? new[] { Exactly(old), Exactly(f.Path) } : [Exactly(f.Path)]);
 
     /// <summary>Puts part of a diff in the index, or with <paramref name="reverse"/> takes it out.</summary>
     public void ApplyToIndex(byte[] patch, bool reverse, CancellationToken cancel = default) =>
-        _git.Bytes(["apply", "--cached", "--whitespace=nowarn", .. reverse ? new[] { "--reverse" } : [], "-"], cancel, to => to.Write(patch));
+        _git.Bytes(["apply", "--cached", "--whitespace=nowarn", .. reverse ? new[] { "--reverse" } : [], "-"], cancel, to => to.Write(patch), writes: true);
 
     /// <summary>Puts a file git knows back as the index has it. What was changed in it is lost.</summary>
-    public void Discard(FileChange file, CancellationToken cancel = default) => _git.Bytes(["checkout-index", "--force", "--", file.Path], cancel);
+    public void Discard(FileChange file, CancellationToken cancel = default) => _git.Bytes(["checkout-index", "--force", "--", file.Path], cancel, writes: true);
 
     /// <summary>Commits what is staged.</summary>
     /// <returns>What git said, when a hook or a setting stopped it; <see langword="null"/> when it is done.</returns>
@@ -330,7 +331,7 @@ sealed class Repository
     {
         try
         {
-            _git.Bytes(["commit", "--quiet", "--file=-", "--cleanup=strip"], cancel, to => to.Write(Encoding.UTF8.GetBytes(message)));
+            _git.Bytes(["commit", "--quiet", "--file=-", "--cleanup=strip"], cancel, to => to.Write(Encoding.UTF8.GetBytes(message)), writes: true);
             return null;
         }
         catch (GitException e)
