@@ -106,6 +106,29 @@ public sealed class EndOfListTests
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    [Theory]
+    [InlineData(1 / 3f)]
+    [InlineData(0.1f)]
+    [InlineData(0.55f)]
+    public void Back_at_its_end_what_watches_it_knows_how_long_it_is(float part) => TestWindow.Run(() =>
+    {
+        using var log = new Log(4000, height: id => 20 + (id * 7 % 5 * 13) + part);
+        ScrollState told = default;
+        var watching = Effect(() => told = log.List.Node.ScrollState());
+        foreach (int notches in new[] { 1, 3, 10, 40 })
+        {
+            for (int i = 0; i < 2 * notches; i++)
+            {
+                log.W.Wheel(log.List.Node, i < notches ? -40 : 40);
+            }
+
+            told.Offset.Y.Should().Be(told.Range.Height);
+            told.Content.Should().Be(log.List.Node.ContentSize);
+        }
+
+        watching.Dispose();
+    });
+
     [Fact]
     public void Going_to_another_very_long_list_does_not_read_all_of_it() => TestWindow.Run(static () =>
     {

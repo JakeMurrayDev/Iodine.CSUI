@@ -989,7 +989,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         double at = _atEnd ? Held(End) : LandingOf(_landing!.Value.Index, _landing.Value.Align, view);
-        CountContent(view);
+        bool recounted = CountContent(view);
         if (store.GlideTarget(_node.Id) is { } to)
         {
             store.MoveGlide(_node.Id, PointAlong(to, at));
@@ -997,6 +997,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         else
         {
             ScrollAlong(store, at);
+        }
+
+        if (recounted)
+        {
+            store.ScrollMoved(_node.Id, byUser: false);
         }
 
         (_endAt, _landing) = (at, _landing is { } l ? l with { At = at } : null);
@@ -1010,14 +1015,18 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return Held(Math.Clamp(Offset(line) - (align == ScrollAlign.Start ? 0 : align == ScrollAlign.End ? spare : spare / 2), 0, End));
     }
 
-    /// <summary>Count the content as long as the list has it, before the layout that will find it so.</summary>
-    void CountContent(float view)
+    /// <summary>
+    /// Count the content as long as the list has it, before the layout that will find it so. Returns whether that is news: a
+    /// layout adds the same heights up in another order, and rounds them otherwise.
+    /// </summary>
+    bool CountContent(float view)
     {
         var tree = _node.Store.Tree;
         var content = tree.ContentSize(_node.Id);
         ref readonly var box = ref tree.Box(_node.Id);
         double around = (_horizontal ? box.Width : box.Height) - view, was = _horizontal ? content.Width : content.Height;
         tree.GrowContent(_node.Id, _horizontal, (float)(Extent - _origin + around - was));
+        return tree.ContentSize(_node.Id) != content;
     }
 
     /// <summary>
