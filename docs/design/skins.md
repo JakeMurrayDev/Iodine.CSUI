@@ -1,6 +1,8 @@
-# Skins: `Iodine.CSUI.Skins.Mac`
+# Skins
 
-A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. The Mac skin is the first.
+A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. There are two so far, for the Mac and for Windows. Each runs on every platform, so either can be tried and tested on any machine.
+
+## The Mac skin: `Iodine.CSUI.Skins.Mac`
 
 ```csharp
 using Iodine.CSUI.Skins.Mac;
@@ -50,7 +52,7 @@ Div().FlexRow().Gap(8).Children(
 > - *Changed, in the framework: the focus ring's size is the theme's.* The skin first gave each control a focus-visible style with an outline of its own. A node with an outline of its own repaints when it gains it, where the default ring is restyled in place, so each arrow key in a segmented control repainted the window: 3.07 µs against 0.56 for the bare radio group. With the size in the theme the skin draws the default ring: 0.69 µs. A theme switch to a ring of another size repaints the rings showing.
 > - *Changed, in the framework: a state style that changes the text colour as well as box colours restyles in place.* It repainted, so each arrow key in a Mac list of 1,000 rows, whose selected row turns blue with white text, repainted the list: 17.2 µs against 0.56 for the bare list box. The window now restyles the row's quad and recolours the text under it where it lies, as it does for a bound text colour: 0.72 µs. A test checks the scene against a repaint.
 > - *Chosen: each accent's shades measured, not worked out.* The Swift program drew a selected row, a focus ring and selected text under each of AppKit's eight accents, in light and dark, each process given its accent with `-AppleAccentColor`, which changes only that process's. AppKit darkens each accent by its own amount for a selected row (purple's is 7D2A7E against 953D96, green's 4DA033 against 62BA46), and graphite's focus ring is opaque where the others' are at half, so the skin keeps a table. An accent the OS reports that isn't in it, a future one, is read as the nearest.
-> - *Chosen: the accent read from AppKit, through Core.* `NSColor.controlAccentColor`, converted to sRGB, and `NSSystemColorsDidChangeNotification`, heard by an observer class of our own with an `[UnmanagedCallersOnly]` method, as the menus' target is. On Windows and Linux `AccentColor` is null for now, and the skin keeps AppKit's blue.
+> - *Chosen: the accent read from AppKit, through Core.* `NSColor.controlAccentColor`, converted to sRGB, and `NSSystemColorsDidChangeNotification`, heard by an observer class of our own with an `[UnmanagedCallersOnly]` method, as the menus' target is. On Windows `AccentColor` is the accent picked in Settings, which this skin reads as the nearest of AppKit's; on Linux it is null for now, and the skin keeps AppKit's blue.
 > - *Chosen, in the framework: `NodeStates.Emphasized` for every selected row while its list holds focus.* AppKit draws all of a list's selected rows in the accent while the list is the window's focus, which needs both the selection and where focus is. The skin first styled `Selected` and `Focused` together, and only the row with focus turned blue. Now the list sets `Emphasized` on its selected rows while focus is in it, or in the field it serves, and the window is active, in the binding that already sets `Selected`, so a row that isn't selected reads nothing more. Bits 26 to 30 of `NodeStates` were free.
 > - *Chosen: menus drawn flat, in the colours AppKit uses where it draws no glass.* A menu on macOS 27 is glass over what is behind it, which the renderer doesn't draw. The menu takes the background AppKit falls back to (#FBFBFB light, #1C1C1C dark), a 13-point radius and a hairline border.
 > - *Chosen: the highlight 8 points round, 5 points in.* AppKit's highlight couldn't be photographed: drawing a menu's window off screen draws only its glass, and highlighting an item through AppKit's private call or a posted event didn't. Inset 5 points in a menu 13 points round, the highlight is concentric at 8.
@@ -59,39 +61,116 @@ Div().FlexRow().Gap(8).Children(
 > - *Measured: a Mac pull-down of five built on open allocates 7,944 B, a plainly styled headless menu 4,336.* Each row has state styles, for its highlight and for being disabled, and a node with state styles keeps a copy of its style to apply them over, about 500 B; a row's shortcut adds four nodes. Push buttons pay the same for their state styles.
 > - *Deferred:* a menu item's shortcut told to assistive technology (AccessKit has a keyboard-shortcut property, which would grow every kept record); menus fading in and out; glass.
 
-**What it costs**, measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and each Mac row follows the same interaction on the bare headless control. The latest run's own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
+## The Windows skin: `Iodine.CSUI.Skins.Windows`
+
+```csharp
+using Iodine.CSUI.Skins.Windows;
+
+Win.UseThemes();                                                   // Windows 11's light and dark, and the person's accent
+SignalWindow.Mount(host, () => Win.Root(Div().FlexCol().Gap(12).P(24).Children(
+    Win.TextBox(name, header: "Name"),
+    Win.CheckBox("Remember me", remember),
+    Win.SelectorBar(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month")]),
+    Div().FlexRow().Gap(8).Children(
+        Win.Button("Save", WinButtonStyle.Accent).OnClick(_ => Save()),
+        Win.Button("Cancel").OnClick(_ => Close())))));
+```
+
+![The Windows skin's buttons, check boxes, radio buttons, toggle switches, slider, text box and number box, in light and dark](../assets/win-skin.png)
+
+- **What it is made of.** The same as the Mac skin: each method takes what the app holds, makes the headless control, styles its parts and returns the node. The methods are named for WinUI's controls and take their options.
+- **The controls.** `Button` (standard, accent, subtle), `ToggleButton`, `HyperlinkButton`, `CheckBox`, `RadioButtons`, `ToggleSwitch`, `TextBox`, `SearchBox`, `NumberBox`, `Slider`, `ProgressBar` and `ProgressRing`; `ComboBox`, `EditableComboBox` and `AutoSuggestBox`; `DropDownButton`, `ContextMenu` and `MenuBar` with their items; `SelectorBar`, `Expander`, `ListView` and `Table`; `ToolTip`, `Flyout`, `ContentDialog` and `InfoBar`; `TextBlock` in the type ramp's sizes. A window's parts are `TitleBar`, `NavigationView` with its `NavigationPane`, and `CommandBar`.
+- **Sizes and colours from WinUI's source.** WinUI 3 is open source (MIT; its notice is in `THIRD-PARTY-NOTICES.md`), so colours, sizes, spacings and durations are those of its theme resources: a button is 32 pixels high with corners of 4, a check box 20, a toggle switch 40 × 20 with a 12-pixel knob, a menu's corners 8. Most of its colours are black or white at a few per cent, so controls take on what is behind them.
+- **As WinUI behaves.** Space and Enter both press the focused button. A content dialog's default button has focus as it opens, so Enter presses it, and Escape does what the last button does. A text box's bottom line is the accent colour while it has focus, from a click too, and it draws no ring. A combo box's list opens over the box, the chosen item on the box's own text. A selected row has a short line in the accent colour at its start, whether or not the list has focus. Expanders, dialogs and flyouts open with WinUI's durations and curve, and only fade where the person asks for less motion.
+- **The gap between rows takes the pointer.** Rows are drawn 4 pixels apart, and a click between two chooses one, through [`HitOutset`](drawing.md). Menu items do the same, so the highlight doesn't go out on the way from one to the next.
+- **Text size.** Controls grow with the text size the person asks for, as WinUI's do: their heights are least heights, and a table's columns widen with the text.
+- **More contrast.** The faint shades give way to the theme's own, disabled controls get an outline where they had only a faint fill, and under a contrast theme everything is in the person's own colours, a selected row in the highlight colour, as in Windows.
+- **The accent.** `Win.UseThemes()` follows the accent picked in Settings, with the seven shades Windows makes of it: controls are filled with a darker one in light mode and a lighter one in dark. They come through `Platform.AccentShades`, which reads what Windows keeps. `Win.UseThemes(color)` takes a colour of the app's and works out shades that text reads on at 4.5:1 or more, and `Win.ThemeFor(shades, dark)` gives the theme for a part of the window. On macOS and Linux the accent is the blue Windows 11 starts with.
+- **The title bar.** `Win.TitleBar` is for a window made with `TitleBarStyle.Hidden`: an icon, a title, what the app puts beside them, and buttons to minimise, maximise and close, the last red under the pointer. A window that can't be resized has no button to maximise it. On macOS, where the window keeps its own buttons, the bar leaves them room and draws none.
+
+```csharp
+string[] parts = ["Cut", "Copy", "Bold", "Share"];
+var edit = new Menu<string>(new ListCollection<string, string>(() => parts, s => s, s => s));
+var share = new Menu<string>(new ListCollection<string, string>(() => ["Mail", "Chat"], s => s, s => s)) { Parent = edit };
+Div().FlexRow().Gap(8).Children(
+    Win.DropDownButton("Edit", edit, () => [
+        Win.MenuFlyoutItem(edit, "Cut", "secondary-x"),              // Ctrl+X
+        Win.MenuFlyoutItem(edit, "Copy", "secondary-c"),
+        Win.MenuFlyoutSeparator(edit),
+        Win.ToggleMenuFlyoutItem(edit, "Bold", bold, "secondary-b"),
+        Win.MenuFlyoutSubItem(edit, "Share", share, () => [Win.MenuFlyoutItem(share, "Mail"), Win.MenuFlyoutItem(share, "Chat")])]),
+    Win.ComboBox(sizes, chosenSize),                                 // a collection and a selection
+    Win.EditableComboBox(cities, city, "City"));                     // a collection and a Signal<string>
+```
+
+![A Windows drop-down menu with shortcuts, a check mark and an open submenu, beside a combo box and an editable one, in light and dark](../assets/win-menus.png)
+
+Both pictures were drawn on a Mac, so their letters are its system font's and not Segoe UI's.
+
+> **Decisions for the Windows skin**
+> - *Chosen: a class called `Win`.* `Windows` would clash with the `Windows.*` namespaces an app has once it uses a Windows API.
+> - *Chosen: WinUI's source over measuring.* AppKit's numbers had to be read from pixels. WinUI's are written down, in the theme resources and templates of its public repository.
+> - *Chosen: the accent's shades read from Windows, not worked out.* Windows makes them by no rule it publishes. It keeps them in the registry, eight colours in `AccentPalette`, which `Platform.AccentShades` reads and whose key it watches, so a change in Settings is heard. That value isn't documented either, so where it is missing or too short there are no shades, and the skin takes the default blue's.
+> - *Chosen: the link shades beside the theme, not on it.* A theme with tokens of its own keeps to light or dark under a contrast theme (see [services](services.md)). With WinUI's link colours as such a token, the light half of a window stayed light under a black contrast theme. Now the skin finds them from the theme's accent.
+> - *Added, in the framework: `Node.HitOutset`.* A press reaches the nodes whose own boxes are under the pointer, so a row drawn 4 pixels from the next one left a gap where a click did nothing. The row could have been a clear box around a drawn one, but then its hover, selection and ring would each sit on the wrong one of the two.
+> - *Fixed, in the framework: a node disabled before its first state style never showed its `Disabled` style.* State styles took up whether the node was hovered or had focus as they were added, but not whether it was disabled.
+> - *Changed: a selected row's line fades and doesn't hide.* Hiding it laid out the whole list on each arrow key: 29.8 µs in a list of 1,000, against 0.98 now. A line coloured only while its row is selected had no quad until then, so each row's first selection repainted the list, which a benchmark that goes back and forth over two rows didn't show. A test now selects a row for the first time and checks that nothing is laid out or repainted.
+> - *Chosen: icons drawn for the skin.* Segoe Fluent Icons comes with Windows 11 and may not be shipped with an app, so the skin draws its few glyphs (chevrons, a check, a cross) as SVG.
+> - *Chosen: menus and flyouts flat, in the colours WinUI falls back to without acrylic.* The renderer draws no acrylic.
+> - *Chosen: a shortcut in the running platform's keys.* `secondary-x` shows as Ctrl+X on Windows and Cmd+X on a Mac, where Ctrl+X would do nothing.
+> - *Chosen: a table, which WinUI doesn't have.* It is WinUI's list with columns and a header.
+> - *Left out for now:* the 83 ms fade of a button under the pointer, the white line inside WinUI's focus ring, the slide of a navigation pane that folds, a tooltip with a place's name while the pane shows icons alone, a password box, and Windows 11's snap layouts on resting over the maximise button.
+
+## What they cost
+
+Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The quietest run's own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
-| build and remove 20 headless buttons, plainly styled (two frames) | 5.17–5.27 | 6.42–7.42 | 1,114 B |
-| build and remove 20 Mac push buttons (two frames) | 8.18–8.40 | 9.31–9.57 | 6,604 / 6,764 B |
-| Space flips a headless check box | 0.13 | 0.16–0.17 | 0 B |
-| Space flips a headless switch | 0.16–0.17 | 0.21 | 0 B |
-| Space flips a Mac check box | 0.32–0.33 | 0.43 | 0 B |
-| Space flips a Mac switch | 0.33–0.36 | 0.44–0.45 | 0 B |
-| a Mac switch flipped and its knob moved (11 frames) | 2.66–2.71 | 3.29–3.33 | 0 B |
-| arrow key through a headless radio group of 3 | 0.54–0.56 | 0.67–0.70 | 0 B |
-| arrow key through a Mac segmented control of 3 | 0.68 | 0.87–0.88 | 0 B |
-| arrow key steps a headless slider | 2.31–2.53 | 2.67–2.69 | 0 B |
-| arrow key steps a Mac slider | 2.41–2.50 | 2.76–2.78 | 0 B |
-| a frame of a sweeping Mac progress bar, with a spinner turning | 0.17 | 0.21 | 0 B |
-| arrow key moves a headless list box of 1,000, plainly styled | 0.54–0.55 | 0.78 | 0 B |
-| arrow key moves a Mac list of 1,000 | 0.70–0.71 | 0.94–0.95 | 0 B |
-| a Mac popover built on open, closed with Escape and removed (four frames) | 9.23–9.25 | 10.8 | 4,016 / 3,616 B |
-| a Mac alert built on show, answered with Return and removed (four frames) | 15.6–16.6 | 17.8 | 5,584 / 5,152 B |
-| a headless select of 5 pressed open and closed with Escape (four frames) | 10.5–10.6 | 13.0–13.3 | 0 B |
-| a Mac pop-up button of 5 pressed open and closed with Escape (four frames) | 11.6–12.1 | 14.0–14.1 | 0 B |
-| a headless menu of 5 built on open, closed with Escape and removed (four frames) | 13.0 | 16.0–16.4 | 4,320 / 3,968 B |
-| a Mac pull-down of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 21.4–21.6 | 26.1–26.9 | 8,408 / 7,832 B |
-| arrow key moves a headless menu's highlight | 0.63–0.65 | 0.83–0.89 | 0 B |
-| arrow key moves a Mac menu's highlight | 0.95 | 1.18–1.20 | 0 B |
-| a Mac context menu of 4 built on a right press, closed with Escape and removed (four frames) | 17.2–17.8 | 20.6–21.1 | 7,544 / 7,000 B |
-| a letter typed into a headless autocomplete of 8, or erased | 4.63–4.64 | 5.63–5.68 | 12 B |
-| a letter typed into a Mac combo box of 8, or erased | 7.08–7.13 | 8.70–9.24 | 12 B |
+| build and remove 20 headless buttons, plainly styled (two frames) | 12.7 | 16.1 | 640 B |
+| build and remove 20 Mac push buttons (two frames) | 20.5 | 24.7 | 1,760 / 2,080 B |
+| Space flips a headless check box | 0.17 | 0.22 | 0 B |
+| Space flips a headless switch | 0.22 | 0.28 | 0 B |
+| Space flips a Mac check box | 0.45 | 0.57 | 0 B |
+| Space flips a Mac switch | 0.45 | 0.60 | 0 B |
+| a Mac switch flipped and its knob moved (11 frames) | 3.25 | 4.04 | 0 B |
+| arrow key through a headless radio group of 3 | 0.68 | 0.87 | 0 B |
+| arrow key through a Mac segmented control of 3 | 0.97 | 1.17 | 0 B |
+| arrow key steps a headless slider | 2.64 | 2.89 | 0 B |
+| arrow key steps a Mac slider | 2.70 | 3.05 | 0 B |
+| a frame of a sweeping Mac progress bar, with a spinner turning | 0.40 | 0.36 | 0 B |
+| arrow key moves a headless list box of 1,000, plainly styled | 0.64 | 0.87 | 0 B |
+| arrow key moves a Mac list of 1,000 | 0.99 | 1.14 | 0 B |
+| a Mac popover built on open, closed with Escape and removed (four frames) | 14.1 | 13.1 | 424 / 344 B |
+| a Mac alert built on show, answered with Return and removed (four frames) | 20.1 | 22.3 | 864 / 784 B |
+| a headless select of 5 pressed open and closed with Escape (four frames) | 13.1 | 16.0 | 0 B |
+| a Mac pop-up button of 5 pressed open and closed with Escape (four frames) | 14.7 | 18.6 | 0 B |
+| a headless menu of 5 built on open, closed with Escape and removed (four frames) | 15.2 | 18.2 | 864 / 832 B |
+| a Mac pull-down of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 25.6 | 31.0 | 2,000 / 1,744 B |
+| arrow key moves a headless menu's highlight | 0.67 | 0.82 | 0 B |
+| arrow key moves a Mac menu's highlight | 1.00 | 1.25 | 0 B |
+| a Mac context menu of 4 built on a right press, closed with Escape and removed (four frames) | 21.0 | 24.2 | 1,768 / 1,544 B |
+| a letter typed into a headless autocomplete of 8, or erased | 5.10 | 6.20 | 12 B |
+| a letter typed into a Mac combo box of 8, or erased | 7.88 | 9.85 | 12 B |
+| build and remove 20 Windows buttons (two frames) | 31.0 | 37.0 | 7,680 / 6,400 B |
+| Space flips a Windows check box | 0.46 | 0.60 | 0 B |
+| Space flips a Windows toggle switch | 3.37 | 3.99 | 0 B |
+| a Windows toggle switch flipped and its knob moved (11 frames) | 5.97 | 7.26 | 0 B |
+| arrow key through a Windows selector bar of 3 | 1.23 | 1.46 | 0 B |
+| arrow key steps a Windows slider | 3.29 | 3.99 | 0 B |
+| a frame of a sweeping Windows progress bar, with a ring turning | 0.34 | 0.42 | 0 B |
+| arrow key moves a Windows list view of 1,000 | 0.98 | 1.33 | 0 B |
+| a Windows flyout built on open, closed with Escape and removed (four frames) | 11.4 | 19.0 | 424 / 344 B |
+| a Windows content dialog built on show, answered with Enter and removed (four frames) | 22.2 | 35.2 | 1,544 / 1,288 B |
+| a Windows combo box of 5 pressed open and closed with Escape (four frames) | 13.9 | 24.5 | 0 B |
+| a Windows menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 23.2 | 36.6 | 2,488 / 2,168 B |
+| arrow key moves a Windows menu's highlight | 0.86 | 1.39 | 0 B |
+| a letter typed into a Windows editable combo box of 8, or erased | 5.58 | 10.8 | 12 B |
 
-- **The look costs little per interaction.** A Mac control's key press costs 0.1–0.2 µs more than the bare control's under JIT, and 0.15–0.35 under AOT: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. A slider steps within 0.2 µs of the bare one, as its indicator lays out either way.
-- **Building costs what styling costs.** A Mac push button allocates about 270 B more than a plainly styled headless one: three theme bindings and its state styles. A popover and an alert, built on each open, allocate what their headless parts do and the Mac buttons in them.
-- **Animation stays off the main path.** The switch's knob and the progress bar's sweep (a fade, where the person asks for less motion) move their layers in place, and the spinner turns on a timer every 125 ms rather than every frame.
-- **Menus cost their rows' state styles.** A Mac pull-down of five built on open allocates 8.4 KB against 4.3 KB for a plainly styled headless menu, and takes 8.5 µs longer under JIT: each row has state styles, and a node with state styles keeps a copy of its style (see the decisions), and each shortcut is four nodes, under a reading direction provided left to right (128 B with its function) so that its glyphs keep their order in a mirrored menu. Moving the highlight costs 0.3 µs more: two rows restyled to and from the accent, their text recoloured in place. A pop-up button opens over its trigger in 1.1–1.5 µs more than a plainly styled select, and a combo box takes 2.5 µs more a keystroke than a plain autocomplete, as its list opens and its rows are drawn.
+- **The look costs little per interaction.** A key press on a skinned control costs a few tenths of a microsecond more than on the bare one: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. Moving a menu's highlight restyles two rows to and from the accent, their text recoloured in place.
+- **A Windows toggle switch costs more to flip than the Mac's,** by about 3 µs, as the word beside it changes from Off to On and is laid out. One made with neither word has none to lay out.
+- **Building costs what styling costs.** A colour bound to the theme allocates 88 B under JIT. A plainly styled headless button allocates 32 B, a Mac push button 88 and a Windows one 384: its fill and its border's sides, top and bottom are four such colours. Building happens as a part appears, not on each frame.
+- **What opens is built on each open.** A popover, a flyout, an alert and a dialog allocate what their headless parts do and the buttons in them. A menu of five with shortcuts allocates 2,000 B in the Mac skin and 2,488 in the Windows one, against 864 for a plainly styled headless menu. A select, a pop-up button and a combo box are built once and then only shown, so opening one allocates nothing.
+- **Animation stays off the main path.** The switches' knobs and the progress bars' sweeps (a fade, where the person asks for less motion) move their layers in place. The Mac spinner turns on a timer every 125 ms rather than every frame.
 
 A/B runs against earlier commits are in [docs/archive/ab-runs.md](../archive/ab-runs.md).
