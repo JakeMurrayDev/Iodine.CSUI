@@ -67,6 +67,8 @@ PAGES = [
      "Controls with behaviour and no look, a port of Base UI: toggles, check boxes, tabs, sliders, popovers, dialogs and menus."),
     ("skins", "The Mac skin", "Interface",
      "The headless controls drawn as AppKit draws its own, in light and dark: buttons, fields, lists, tables and popups."),
+    ("windows-skin", "The Windows skin", "Interface",
+     "The headless controls drawn as WinUI 3 draws its own, in light and dark: buttons, fields, lists, menus and dialogs."),
     ("shell", "Menus, dialogs and the tray", "Interface",
      "Menu bars, file dialogs, the tray, notifications, and dragging files and text between apps."),
     ("tools", "Accessibility, testing and tools", "Shipping",
@@ -87,6 +89,8 @@ SCREENSHOTS = {
     "devtools-graph-signals": 1350,
     "mac-skin": 1600,
     "mac-menus": 1600,
+    "win-skin": 1600,
+    "win-menus": 1600,
 }
 
 SITE_NAME = "Iodine.CSUI"

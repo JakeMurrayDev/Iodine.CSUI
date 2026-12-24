@@ -1,6 +1,6 @@
 <h1>The Mac skin</h1>
 
-<p class="lead"><code>Iodine.CSUI.Skins.Mac</code> draws the <a href="components.html">headless primitives</a> as AppKit draws its own controls, in light and dark. Each platform's look is a library of its own: a Mac push button and a Windows one differ in more than colour, in their sizes, the keys that press them and where a dialog puts its default button, so each skin takes its own platform's options and no others.</p>
+<p class="lead"><code>Iodine.CSUI.Skins.Mac</code> draws the <a href="components.html">headless primitives</a> as AppKit draws its own controls, in light and dark. Each platform's look is a library of its own: a Mac push button and a Windows one differ in more than colour, in their sizes, the keys that press them and where a dialog puts its default button, so each skin takes its own platform's options and no others. The other so far is <a href="windows-skin.html">the Windows skin</a>.</p>
 
 <img src="assets/mac-skin.png" width="1600" height="417" alt="Two panels of Mac controls, light and dark: Cancel, OK, Small, Large, Mini and Disabled push buttons; Delete and Borderless buttons; check boxes checked, off, mixed and disabled; a radio group with Medium chosen; Wi-Fi and Bluetooth switches on and off; and small and mini check boxes and radio buttons.">
 
@@ -67,6 +67,6 @@
 
 <h2>The accent</h2>
 
-<p><code>Mac.UseThemes()</code> follows the accent chosen in System Settings, which the framework reads from AppKit (<code>Platform.AccentColor</code>, and <code>Platform.AccentColorChanged</code> when it changes). AppKit doesn't derive a selected row, a focus ring or selected text from the accent by one rule, so each of its eight accents carries shades measured from AppKit in light and dark. On Windows and Linux there is no accent to read, and the themes keep AppKit's blue unless you pick one.</p>
+<p><code>Mac.UseThemes()</code> follows the accent chosen in System Settings, which the framework reads from AppKit (<code>Platform.AccentColor</code>, and <code>Platform.AccentColorChanged</code> when it changes). AppKit doesn't derive a selected row, a focus ring or selected text from the accent by one rule, so each of its eight accents carries shades measured from AppKit in light and dark. On Windows the themes take the nearest of the eight to the accent picked there. On Linux there is none to read, and they keep AppKit's blue unless you pick one.</p>
 
 <snippet name="mac-accent"/>
