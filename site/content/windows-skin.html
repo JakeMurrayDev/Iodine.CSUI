@@ -1,0 +1,82 @@
+<h1>The Windows skin</h1>
+
+<p class="lead"><code>Iodine.CSUI.Skins.Windows</code> draws the <a href="components.html">headless primitives</a> as WinUI 3 draws its controls on Windows 11, in light and dark. It is a library of its own beside <a href="skins.html">the Mac skin</a>, with no API shared between them, and takes WinUI's options and names.</p>
+
+<img src="assets/win-skin.png" width="1600" height="513" alt="Two panels of Windows controls, light and dark: Standard, Accent, Toggle, Save and Link buttons; check boxes checked, mixed, off and disabled; radio buttons with Medium chosen; toggle switches on and off beside a slider; and a Name text box with a line in the accent colour under it beside a Guests number box.">
+
+<p>Reference it beside the framework, and add <code>using Iodine.CSUI.Skins.Windows;</code>:</p>
+
+<codeblock lang="xml" title="Notes.csproj">
+<ProjectReference
+    Include="../Iodine.CSUI/src/Iodine.CSUI.Skins.Windows/Iodine.CSUI.Skins.Windows.csproj" />
+</codeblock>
+
+<h2>Controls</h2>
+
+<p>Each method of <code>Win</code> takes what your app holds (a signal, a title, a collection), makes the headless control, styles its parts and returns its node. The node is yours as any other is: chain a handler on it, size it, label it. <code>Win.UseThemes()</code> makes <code>Win.Light</code> and <code>Win.Dark</code> the app's themes, and <code>Win.Root</code> gives a node the window's background, text colour and 14-pixel text.</p>
+
+<snippet name="win-app"/>
+
+<table>
+  <thead><tr><th>Kind</th><th>Methods</th></tr></thead>
+  <tbody>
+    <tr><td>Buttons and choices</td><td><code>Button</code> (standard, accent and subtle), <code>ToggleButton</code>, <code>HyperlinkButton</code>, <code>CheckBox</code>, <code>RadioButtons</code>, <code>ToggleSwitch</code></td></tr>
+    <tr><td>Fields and values</td><td><code>TextBox</code>, <code>SearchBox</code>, <code>NumberBox</code>, <code>Slider</code>, <code>ProgressBar</code>, <code>ProgressRing</code></td></tr>
+    <tr><td>Groups and lists</td><td><code>SelectorBar</code>, <code>Expander</code>, <code>ListView</code>, <code>Table</code></td></tr>
+    <tr><td>Menus and pickers</td><td><code>ComboBox</code>, <code>EditableComboBox</code>, <code>AutoSuggestBox</code>, <code>DropDownButton</code>, <code>ContextMenu</code>, <code>MenuBar</code>; in a menu, <code>MenuFlyoutItem</code>, <code>ToggleMenuFlyoutItem</code>, <code>RadioMenuFlyoutItem</code>, <code>MenuFlyoutSubItem</code> and <code>MenuFlyoutSeparator</code></td></tr>
+    <tr><td>Popups and messages</td><td><code>ToolTip</code>, <code>Flyout</code>, <code>ContentDialog</code>, <code>InfoBar</code></td></tr>
+    <tr><td>A window's parts</td><td><code>TitleBar</code>, <code>NavigationView</code>, <code>NavigationPane</code>, <code>CommandBar</code> with <code>AppBarButton</code> and <code>AppBarSeparator</code></td></tr>
+    <tr><td>Text</td><td><code>TextBlock</code>, in the sizes of Windows 11's type ramp</td></tr>
+  </tbody>
+</table>
+
+<h2>As Windows behaves</h2>
+
+<p>The behaviour is the headless family's, with what WinUI does differently:</p>
+
+<ul>
+  <li><kbd>Space</kbd> and <kbd>Enter</kbd> both press the focused button.</li>
+  <li>A content dialog opens with focus on its default button, so <kbd>Enter</kbd> presses it. <kbd>Escape</kbd> does what the last button does, and a click outside does nothing.</li>
+  <li>A text box's bottom line turns to the accent colour while it has focus, from a click as well as from the keyboard.</li>
+  <li>A combo box's list opens over the box, the chosen item on the box's own text.</li>
+  <li>A selected row has a short line in the accent colour at its start, whether or not the list has focus. A click in the gap between two rows still chooses one of them.</li>
+  <li>Controls grow with the text size the person asks for in Settings.</li>
+</ul>
+
+<h2>Lists and tables</h2>
+
+<p>Lists and tables take a <a href="building-blocks.html#collections-and-selection">collection</a> and, if you want to read or set it, a selection. WinUI has no table of its own, so this one is its list with columns: a title, a cell for each row, a width that grows with the person's text size, and the sort id of a column its header sorts by. One with <code>Fills: true</code> takes the room the others leave. The table holds the sort descriptor; your rows read it and come back sorted.</p>
+
+<snippet name="win-table"/>
+
+<h2>Menus and combo boxes</h2>
+
+<p>A combo box chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection, and is as wide as its widest item. A drop-down button, a context menu and a menu bar's item take a headless <a href="components.html">menu</a> and a function that builds its items. An editable combo box and an auto-suggest box are text boxes bound to a signal with a list under them; their value is whatever is typed.</p>
+
+<snippet name="win-menus"/>
+
+<img src="assets/win-menus.png" width="1600" height="591" alt="Two panels, light and dark: an Edit menu open under its button, with Cut, Copy and Paste and their shortcuts, Bold checked, Italic, Share highlighted with its submenu of Mail, Chat and Nearby sharing open beside it, and a disabled Undo typing; a Medium combo box and an empty City combo box sit beside the Edit button.">
+
+<p>Menus and flyouts are flat, in the colours WinUI falls back to where it draws no acrylic. Shortcuts show the keys of the platform the app runs on. Both pictures on this page were drawn on a Mac, so their letters are not Segoe UI's.</p>
+
+<h2>Tooltips, flyouts, dialogs and info bars</h2>
+
+<p>A tooltip and a flyout wrap their trigger. A content dialog and an info bar show while their signal holds. Pressing any of a dialog's buttons runs what it does and closes the dialog.</p>
+
+<snippet name="win-popups"/>
+
+<h2>A window's parts</h2>
+
+<p>A navigation pane draws a headless tree: an icon and a title for each place, any of which may hold others. The signal it takes says whether it shows titles or folds to its icons. The title bar is for a window that hides its own; on macOS, where the window keeps its buttons, it leaves them room and draws none.</p>
+
+<snippet name="win-window"/>
+
+<h2>Sizes and colours</h2>
+
+<p>WinUI 3 is open source, and the sizes, spacings, colours and durations here are those of its theme resources. A button is 32 pixels high with corners of 4; a check box is 20 pixels; a toggle switch is 40 by 20 with a 12-pixel knob. With more contrast asked for, the faint shades give way to stronger ones, and under one of Windows's contrast themes every control is in that theme's colours.</p>
+
+<h2>The accent</h2>
+
+<p>Windows makes three lighter and three darker shades of the accent picked in Settings, and WinUI fills controls with a darker one in light mode and a lighter one in dark. <code>Win.UseThemes()</code> takes those shades from Windows (<code>Platform.AccentShades</code>) and follows them as they change. Given a colour of yours, it works out shades that text reads on. On macOS and Linux, which have no such shades, the accent is the blue Windows 11 starts with.</p>
+
+<snippet name="win-accent"/>

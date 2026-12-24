@@ -670,7 +670,7 @@ public class MacSkinTests
     {
         if (!OperatingSystem.IsMacOS())
         {
-            Platform.AccentColor.Should().BeNull();
+            Platform.AccentColor.Should().Be(Platform.AccentShades?.Accent);
             return;
         }
 

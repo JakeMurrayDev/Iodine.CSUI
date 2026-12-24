@@ -71,7 +71,10 @@ public static unsafe class Platform
     }
 
     /// <summary>Occurs when the user picks another accent color, on the UI thread.</summary>
-    /// <remarks>It is raised on macOS, when AppKit says its system colors changed; elsewhere, never yet.</remarks>
+    /// <remarks>
+    /// It is raised on macOS when AppKit says its system colors changed, and on Windows when <see cref="AccentShades"/> has
+    /// another value than before. On Linux it never is yet.
+    /// </remarks>
     public static event Action? AccentColorChanged
     {
         add
@@ -93,11 +96,18 @@ public static unsafe class Platform
 
     /// <summary>Gets the accent color the user picked for controls, in sRGB.</summary>
     /// <value>
-    /// The color, as the OS shows it now: AppKit's control accent color on macOS. <see langword="null"/> where the OS
-    /// doesn't say, which is Windows and Linux for now.
+    /// The color, as the OS shows it now: AppKit's control accent color on macOS, and the one picked in Settings on Windows.
+    /// <see langword="null"/> where the OS doesn't say, which is Linux for now.
     /// </value>
     /// <remarks>It is read each time, and needs no window.</remarks>
     public static Rgba? AccentColor => SystemAccent.Read();
+
+    /// <summary>Gets the accent color the user picked with the lighter and darker shades Windows makes of it, in sRGB.</summary>
+    /// <value>
+    /// The shades, as Windows keeps them now; <see langword="null"/> on an OS that has none, which is every other.
+    /// </value>
+    /// <remarks>They are read each time, and need no window. <see cref="AccentColorChanged"/> says when they change.</remarks>
+    public static AccentShades? AccentShades => SystemAccent.Shades();
 
     /// <summary>Occurs when the person changes an accessibility display setting, on the UI thread.</summary>
     /// <remarks>

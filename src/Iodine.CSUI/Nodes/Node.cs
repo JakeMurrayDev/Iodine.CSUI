@@ -397,6 +397,43 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     }
 
     /// <summary>
+    /// Has the node take the pointer beyond its box too, so that what is drawn small or apart from its neighbors is easy to hit.
+    /// </summary>
+    /// <param name="x">How far to its left and right, in pixels.</param>
+    /// <param name="y">How far above and below, in pixels.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Layout and what is drawn stay as they were. A node drawn later keeps its own part of the room, as it does of the box,
+    /// and an ancestor that clips its content clips the room too. Rows with a gap between them take the whole of it with half
+    /// the gap each.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="x"/> or <paramref name="y"/> is negative or isn't a finite number.</exception>
+    public Node HitOutset(float x, float y)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(x);
+        ArgumentOutOfRangeException.ThrowIfNegative(y);
+        if (!float.IsFinite(x) || !float.IsFinite(y))
+        {
+            throw new ArgumentOutOfRangeException(float.IsFinite(x) ? nameof(y) : nameof(x));
+        }
+
+        int id = Store.Check(this);
+        var outset = new Size(x, y);
+        if (outset != default || (Store.Ui[id].Flags & UiFlags.Input) != 0)
+        {
+            ref var input = ref Store.InputRef(this);
+            if (input.HitOutset != outset)
+            {
+                input.HitOutset = outset;
+                Store.HasHitOutset = true;
+                Store.InvalidatePaint(id);
+            }
+        }
+
+        return this;
+    }
+
+    /// <summary>
     /// Makes the node a place that moves its window when dragged, as a title bar does: a press on it, or on what it holds
     /// that takes no press of its own, drags the window through the OS, and a double click there does what one on the
     /// platform's title bars does (on macOS by the choice in System Settings, on Windows maximize or restore).

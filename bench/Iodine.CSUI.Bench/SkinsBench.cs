@@ -8,12 +8,12 @@ using static Iodine.CSUI.UI;
 namespace Iodine.CSUI.Bench;
 
 /// <summary>
-/// The Mac skin: each interaction on a Mac control beside the same interaction on the headless control under it with
+/// The skins: each interaction on a Mac or a Windows control beside the same interaction on the headless control under it with
 /// a plain style, so the difference is what the look costs. Each operation includes the frame it causes, drawn by the
 /// test host (layout and the scene, no GPU). Medians of many runs on one thread; allocation is managed bytes per
 /// operation. With <see cref="Options.AllocCheck"/> it fails when a row allocated more than its budget.
 /// </summary>
-static class SkinsBench
+static partial class SkinsBench
 {
     sealed record Song(int Id, string Title);
 
@@ -48,7 +48,7 @@ static class SkinsBench
 
                     return row;
                 })));
-            Action rebuild = () => { shown.Value = !shown.Value; w.Draw(); };
+            Action rebuild = () => { shown.Value = false; w.Draw(); shown.Value = true; w.Draw(); };
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             while (System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(3))
             {
@@ -73,7 +73,7 @@ static class SkinsBench
 
                 return row;
             })));
-            Action rebuild = () => { shown.Value = !shown.Value; w.Draw(); };
+            Action rebuild = () => { shown.Value = false; w.Draw(); shown.Value = true; w.Draw(); };
             Add($"build and remove {Count} Mac push buttons (two frames)", Micro.Time(rebuild, 200, warmup: 20),
                 "each: a node, its title, three theme bindings, state styles", budget: 60_000);
         });
@@ -303,6 +303,8 @@ static class SkinsBench
             Add("a letter typed into a Mac combo box of 8, or erased", Micro.Time(type, 4000),
                 "one string for the text, the list opened, frame", budget: 64);
         });
+
+        Windows(Add);
 
         var md = new System.Text.StringBuilder();
         md.AppendLine($"Skins · .NET {Environment.Version}");

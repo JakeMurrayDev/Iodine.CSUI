@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Iodine.CSUI.Skins.Windows</RootNamespace>
+    <PackageId>Iodine.CSUI.Skins.Windows</PackageId>
+    <Description>Windows 11's look for Iodine.CSUI: the headless controls drawn as WinUI 3 draws its own, in light and dark.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Iodine.CSUI.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Iodine.Headless.CSUI\Iodine.Headless.CSUI.csproj" />
+  </ItemGroup>
+
+</Project>

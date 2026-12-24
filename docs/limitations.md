@@ -79,10 +79,18 @@ This is a prototype.
 - **The Mac skin:**
   - **Not every control yet.** There is no Mac secure text field yet, though the framework now has `SecureField`, nor a menu bar drawn in the window, which a Mac app gets from the OS (`NativeMenuBar`).
   - **Glass and materials.** Menus are drawn flat in AppKit's fallback colours, without the glass macOS 27 draws them with, and the sidebar draws no translucent material of its own: give it a transparent background over a window with the OS's (`WindowBackground.Material`). Menus open and close at once, without AppKit's fade.
-  - **The accent** is read on macOS only; elsewhere it is AppKit's blue unless the app picks one.
+  - **The accent** is the nearest of AppKit's eight to the one picked on Windows, and AppKit's blue on Linux, unless the app picks one.
   - **A menu's highlight** wasn't compared with AppKit's, which couldn't be photographed (see [the decisions](design/skins.md)).
   - **Shortcuts** show in a menu but aren't told to assistive technology.
   - **Compared by eye.** The skin was matched against AppKit's renders side by side, at the same scale, in both modes; no test compares their pixels.
+- **The Windows skin:**
+  - **Not seen beside WinUI.** Its colours and sizes come from WinUI's source, and it has been looked at on a Mac only. Nobody has compared it with WinUI's controls on a Windows PC, or changed the accent there while an app ran.
+  - **Not every control yet.** There is no password box, tree view, tab view, calendar or colour picker, nor WinUI's teaching tips and split buttons.
+  - **Acrylic and Mica.** Menus, flyouts and tooltips are flat, in the colours WinUI falls back to. For Mica, give the window the OS's material (`WindowBackground.Material`) and the skin's root no background.
+  - **Icons** are the skin's own drawings, not Segoe Fluent Icons.
+  - **The title bar.** Resting the pointer on the maximise button doesn't show Windows 11's snap layouts.
+  - **The navigation pane** folds at once, without WinUI's slide, and shows no tooltip with a place's name while it is folded.
+  - **Shortcuts** show in a menu but aren't told to assistive technology.
 - **Native shell:**
   - **Windows** has been gone through by hand once, on one PC in December 2026: windows, the menu bar, dialogs, the tray, the clipboard and drags worked. Alt and F10 have since been made to reach the menu bar, which CI checks and nobody has tried by hand. The right Alt doesn't, since it is AltGr on many keyboards, nor do Alt with a menu's letter and Alt+Space for the window's own menu, which SDL keeps from Windows. Pasting from a rich text area into Word keeps bold, italic and underline; whether it keeps colours and sizes is Word's choice: its "Merge Formatting" drops them, and "Keep Source Formatting" keeps them.
   - **Linux is untried.** Tray icons need a StatusNotifier host there, and dialogs a portal or zenity.

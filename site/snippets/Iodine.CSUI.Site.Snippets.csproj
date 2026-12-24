@@ -12,6 +12,7 @@
     <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
     <ProjectReference Include="../../src/Iodine.Validation.CSUI/Iodine.Validation.CSUI.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Skins.Mac/Iodine.CSUI.Skins.Mac.csproj" />
+    <ProjectReference Include="../../src/Iodine.CSUI.Skins.Windows/Iodine.CSUI.Skins.Windows.csproj" />
     <PackageReference Include="Iodine.Validation" />
   </ItemGroup>
 </Project>

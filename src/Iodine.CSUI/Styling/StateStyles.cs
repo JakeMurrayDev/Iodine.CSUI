@@ -409,6 +409,11 @@ internal sealed partial class UiStore
             ss.On |= NodeStates.Focused;
         }
 
+        if ((ui.Flags & UiFlags.Disabled) != 0)
+        {
+            ss.On |= NodeStates.Disabled;
+        }
+
         _states[id] = ss;
         ui.Flags |= UiFlags.StateStyled;
         if (moved)

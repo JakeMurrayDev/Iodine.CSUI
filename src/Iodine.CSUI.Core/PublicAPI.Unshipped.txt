@@ -8,6 +8,25 @@
 *REMOVED*Iodine.CSUI.TextStyle.TextStyle(Iodine.CSUI.Rgba Color, float FontSize, Iodine.CSUI.FontFamily Family = default(Iodine.CSUI.FontFamily), Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, float LineHeight = 1.3, Iodine.CSUI.TextAlign Align = Iodine.CSUI.TextAlign.Start, Iodine.CSUI.TextWrap Wrap = Iodine.CSUI.TextWrap.Wrap, int MaxLines = 0, Iodine.CSUI.TextOverflow Overflow = Iodine.CSUI.TextOverflow.Clip, float LetterSpacing = 0, bool Underline = false, bool Strikethrough = false) -> void
 *REMOVED*Iodine.CSUI.Typography.TextFont.Deconstruct(out Iodine.CSUI.FontFamily Family, out Iodine.CSUI.FontWeight Weight, out bool Italic) -> void
 *REMOVED*Iodine.CSUI.Typography.TextFont.TextFont(Iodine.CSUI.FontFamily Family, Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false) -> void
+Iodine.CSUI.AccentShades
+Iodine.CSUI.AccentShades.Accent.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.AccentShades.Accent.init -> void
+Iodine.CSUI.AccentShades.AccentShades() -> void
+Iodine.CSUI.AccentShades.AccentShades(Iodine.CSUI.Rgba Light3, Iodine.CSUI.Rgba Light2, Iodine.CSUI.Rgba Light1, Iodine.CSUI.Rgba Accent, Iodine.CSUI.Rgba Dark1, Iodine.CSUI.Rgba Dark2, Iodine.CSUI.Rgba Dark3) -> void
+Iodine.CSUI.AccentShades.Dark1.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.AccentShades.Dark1.init -> void
+Iodine.CSUI.AccentShades.Dark2.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.AccentShades.Dark2.init -> void
+Iodine.CSUI.AccentShades.Dark3.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.AccentShades.Dark3.init -> void
+Iodine.CSUI.AccentShades.Deconstruct(out Iodine.CSUI.Rgba Light3, out Iodine.CSUI.Rgba Light2, out Iodine.CSUI.Rgba Light1, out Iodine.CSUI.Rgba Accent, out Iodine.CSUI.Rgba Dark1, out Iodine.CSUI.Rgba Dark2, out Iodine.CSUI.Rgba Dark3) -> void
+Iodine.CSUI.AccentShades.Equals(Iodine.CSUI.AccentShades other) -> bool
+Iodine.CSUI.AccentShades.Light1.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.AccentShades.Light1.init -> void
+Iodine.CSUI.AccentShades.Light2.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.AccentShades.Light2.init -> void
+Iodine.CSUI.AccentShades.Light3.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.AccentShades.Light3.init -> void
 Iodine.CSUI.Align.Baseline = 4 -> Iodine.CSUI.Align
 Iodine.CSUI.BoxShadow.BoxShadow(Iodine.CSUI.Rgba Color, Iodine.CSUI.Point Offset, float Blur, float Spread, bool Inset = false) -> void
 Iodine.CSUI.BoxShadow.Deconstruct(out Iodine.CSUI.Rgba Color, out Iodine.CSUI.Point Offset, out float Blur, out float Spread, out bool Inset) -> void
@@ -177,6 +196,7 @@ Iodine.CSUI.Typography.TextFont.Features.get -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.Typography.TextFont.Features.init -> void
 Iodine.CSUI.Typography.TextFont.TextFont(Iodine.CSUI.FontFamily Family, Iodine.CSUI.FontWeight Weight = Iodine.CSUI.FontWeight.Normal, bool Italic = false, Iodine.CSUI.FontFeatures Features = Iodine.CSUI.FontFeatures.None) -> void
 const Iodine.CSUI.BoxShadows.MaxCount = 4 -> int
+override Iodine.CSUI.AccentShades.GetHashCode() -> int
 override Iodine.CSUI.BoxShadows.GetHashCode() -> int
 override Iodine.CSUI.ContrastColors.Equals(object? obj) -> bool
 override Iodine.CSUI.ContrastColors.GetHashCode() -> int
@@ -187,6 +207,8 @@ override Iodine.CSUI.SystemPreferences.Equals(object? obj) -> bool
 override Iodine.CSUI.SystemPreferences.GetHashCode() -> int
 override Iodine.CSUI.SystemPreferences.ToString() -> string!
 override Iodine.CSUI.TextInputArea.GetHashCode() -> int
+static Iodine.CSUI.AccentShades.operator !=(Iodine.CSUI.AccentShades left, Iodine.CSUI.AccentShades right) -> bool
+static Iodine.CSUI.AccentShades.operator ==(Iodine.CSUI.AccentShades left, Iodine.CSUI.AccentShades right) -> bool
 static Iodine.CSUI.BoxShadows.operator !=(Iodine.CSUI.BoxShadows left, Iodine.CSUI.BoxShadows right) -> bool
 static Iodine.CSUI.BoxShadows.operator ==(Iodine.CSUI.BoxShadows left, Iodine.CSUI.BoxShadows right) -> bool
 static Iodine.CSUI.ContrastColors.operator !=(Iodine.CSUI.ContrastColors? left, Iodine.CSUI.ContrastColors? right) -> bool
@@ -195,6 +217,7 @@ static Iodine.CSUI.LongPressEvent.operator !=(Iodine.CSUI.LongPressEvent left, I
 static Iodine.CSUI.LongPressEvent.operator ==(Iodine.CSUI.LongPressEvent left, Iodine.CSUI.LongPressEvent right) -> bool
 static Iodine.CSUI.PanEvent.operator !=(Iodine.CSUI.PanEvent left, Iodine.CSUI.PanEvent right) -> bool
 static Iodine.CSUI.PanEvent.operator ==(Iodine.CSUI.PanEvent left, Iodine.CSUI.PanEvent right) -> bool
+static Iodine.CSUI.Platform.AccentShades.get -> Iodine.CSUI.AccentShades?
 static Iodine.CSUI.Platform.Preferences.get -> Iodine.CSUI.SystemPreferences!
 static Iodine.CSUI.Platform.PreferencesChanged -> System.Action?
 static Iodine.CSUI.StyledExtensions.BorderBColor<T>(this T e, Iodine.CSUI.Rgba c) -> T
@@ -227,6 +250,8 @@ static Iodine.CSUI.SystemPreferences.operator !=(Iodine.CSUI.SystemPreferences? 
 static Iodine.CSUI.SystemPreferences.operator ==(Iodine.CSUI.SystemPreferences? left, Iodine.CSUI.SystemPreferences? right) -> bool
 static Iodine.CSUI.TextInputArea.operator !=(Iodine.CSUI.TextInputArea left, Iodine.CSUI.TextInputArea right) -> bool
 static Iodine.CSUI.TextInputArea.operator ==(Iodine.CSUI.TextInputArea left, Iodine.CSUI.TextInputArea right) -> bool
+~override Iodine.CSUI.AccentShades.Equals(object obj) -> bool
+~override Iodine.CSUI.AccentShades.ToString() -> string
 ~override Iodine.CSUI.BoxShadows.Equals(object obj) -> bool
 ~override Iodine.CSUI.BoxShadows.ToString() -> string
 ~override Iodine.CSUI.LongPressEvent.Equals(object obj) -> bool

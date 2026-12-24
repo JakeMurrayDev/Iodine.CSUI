@@ -15,5 +15,6 @@
     <ProjectReference Include="../../src/Iodine.CSUI.Testing/Iodine.CSUI.Testing.csproj" />
     <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Skins.Mac/Iodine.CSUI.Skins.Mac.csproj" />
+    <ProjectReference Include="../../src/Iodine.CSUI.Skins.Windows/Iodine.CSUI.Skins.Windows.csproj" />
   </ItemGroup>
 </Project>
