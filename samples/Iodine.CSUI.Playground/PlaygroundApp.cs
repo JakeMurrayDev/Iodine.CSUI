@@ -52,6 +52,7 @@ public sealed class PlaygroundApp : IDisposable
         new("Components", "Pickers", "Select, Combobox, Autocomplete, filtered menus", Playground.PickersPage.Build),
         new("Components", "Toasts", "Toasts: timing, stacking, swiping, promises", Playground.ToastsPage.Build),
         new("Skins", "Mac", "macOS's look: AppKit's controls, light and dark", Playground.MacPage.Build),
+        new("Skins", "Windows", "Windows 11's look: WinUI's controls, light and dark", Playground.WindowsPage.Build),
     ];
 
     readonly PlatformWindow? _platform;
