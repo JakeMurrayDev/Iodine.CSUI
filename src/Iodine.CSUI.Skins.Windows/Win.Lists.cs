@@ -15,7 +15,7 @@ public static partial class Win
     public static Node SelectorBar<T>(Signal<T> value, ReadOnlySpan<(T Value, string Title)> choices)
     {
         var group = new HL.RadioGroup<T>(value) { Orientation = Orientation.Horizontal };
-        var bar = Div().FlexRow();
+        var bar = Div().FlexRow().FlexWrap();
         foreach (var (choice, title) in choices)
         {
             bar.Child(group.Radio(choice).Root(SelectorItem(title, value, choice)));
@@ -33,7 +33,7 @@ public static partial class Win
     public static Node SelectorBar<T>(Signal<T> value, ReadOnlySpan<(T Value, string Title, Func<Node> Content)> pages)
     {
         var view = new HL.Tabs<T>(value);
-        var bar = Div().FlexRow();
+        var bar = Div().FlexRow().FlexWrap();
         var page = Div().FlexCol().Flex1().MinH(0);
         foreach (var (choice, title, content) in pages)
         {
@@ -179,7 +179,7 @@ public static partial class Win
         var header = HeaderRow();
         foreach (var column in cols)
         {
-            header.Child(Header(table, column.Title, column.Width, fills: false, column.SortId));
+            header.Child(Header(table, column.Title, column.Width, column.Fills, column.SortId));
         }
 
         var body = Div().FlexCol().Flex1().OverflowYScroll()
@@ -189,7 +189,7 @@ public static partial class Win
                 var row = Row(rowHeight, () => chosen.IsSelected(key));
                 for (int i = 0; i < cols.Length; i++)
                 {
-                    AddCell(table, row, Div().W(cols[i].Width).FlexNone(), cols[i].Cell(item), first: i == 0);
+                    AddCell(table, row, Width(Div(), cols[i].Width, cols[i].Fills), cols[i].Cell(item), first: i == 0);
                 }
 
                 return table.Row(row, key);
@@ -252,7 +252,7 @@ public static partial class Win
     static Node Header<TKey>(HL.Table<TKey> table, string name, float width, bool fills, string? sortId)
         where TKey : notnull
     {
-        var title = Width(Div().MinH(32).Pe(12).FlexRow().ItemsCenter().Gap(6).Child(Text(name)), width, fills);
+        var title = Width(Div().MinH(32).Pe(12).FlexRow().ItemsCenter().Gap(6).Child(Text(name).MinW(0).Truncate()), width, fills);
         if (sortId is not { } id)
         {
             return table.Column(title, name);
@@ -275,17 +275,20 @@ public static partial class Win
         }
     }
 
-    static Node Width(Node node, float width, bool fills) => fills ? node.Flex1().MinW(width) : node.W(width).FlexNone();
+    static Node Width(Node node, float width, bool fills) => fills ? node.Flex1().MinW(width) : node.W(() => width * Preferences.TextSizeOf(14) / 14).FlexNone();
 
     /// <summary>A list's row, drawn 4 pixels in from the list's sides and 2 from its neighbours, with the accent's line at its start while it is selected.</summary>
     static Node Row(float height, Func<bool> selected) =>
         RowLook(Div().FlexRow().ItemsCenter().MinH(height - 4).Mx(4).My(2).Ps(12).Pe(8).Rounded(4).HitOutset(4, 2), selected);
 
+    /// <remarks>The line fades rather than hides: hiding it would lay the whole list out on each arrow key, and a line
+    /// colored only while its row is selected would repaint it the first time.</remarks>
     static Node RowLook(Node row, Func<bool> selected) =>
         row.Hover(static s => s.Bg(WinColors.Hovered))
             .Active(static s => s.Bg(WinColors.Pressed).TextColor(static t => t.TextMuted))
             .When(NodeStates.Selected, static s => s.Bg(WinColors.Selected).TextColor(WinColors.SelectedText))
             .When(NodeStates.Selected | NodeStates.Hover, static s => s.Bg(WinColors.SelectedHovered))
             .When(NodeStates.Disabled, static s => s.Bg(Rgba.Transparent).TextColor(static t => t.TextDisabled))
-            .Child(Div().Absolute().Start(0).Top(0).Bottom(0).FlexRow().ItemsCenter().Hidden(() => !selected()).Child(Pill()));
+            .Child(Div().Absolute().Start(0).Top(0).Bottom(0).FlexRow().ItemsCenter()
+                .Child(Pill().Opacity(() => selected() ? 1 : 0)));
 }

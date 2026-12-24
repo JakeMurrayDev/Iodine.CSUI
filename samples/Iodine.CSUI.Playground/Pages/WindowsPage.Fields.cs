@@ -22,9 +22,9 @@ static partial class WindowsPage
             "takes only digits and steps with Up, Down and its buttons. The bar sweeps and the ring turns while Busy is on.",
             Both(() => Div().FlexCol().Gap(18).Children(
                 Row(
-                    Win.TextBox(name, header: "Name").W(150),
-                    Win.TextBox(empty, "Placeholder", "Empty").W(150),
-                    Win.TextBox(Signal("Disabled"), header: "Disabled", disabled: static () => true).W(120)),
+                    Win.TextBox(name, header: "Name").W(140),
+                    Win.TextBox(empty, "Placeholder", "Empty").W(140),
+                    Win.TextBox(Signal("Disabled"), header: "Disabled", disabled: static () => true).W(140)),
                 Row(Win.SearchBox(search).W(220), Win.NumberBox(count, 0, 99, header: "Count")),
                 Win.TextBox(notes, header: "Notes", rows: 3).W(360),
                 Row(

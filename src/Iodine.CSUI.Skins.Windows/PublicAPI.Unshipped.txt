@@ -8,15 +8,17 @@ Iodine.CSUI.Skins.Windows.WinColumn<T>
 Iodine.CSUI.Skins.Windows.WinColumn<T>.<Clone>$() -> Iodine.CSUI.Skins.Windows.WinColumn<T>!
 Iodine.CSUI.Skins.Windows.WinColumn<T>.Cell.get -> System.Func<T, Iodine.CSUI.Node>!
 Iodine.CSUI.Skins.Windows.WinColumn<T>.Cell.init -> void
-Iodine.CSUI.Skins.Windows.WinColumn<T>.Deconstruct(out string! Title, out System.Func<T, Iodine.CSUI.Node>! Cell, out float Width, out string? SortId) -> void
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Deconstruct(out string! Title, out System.Func<T, Iodine.CSUI.Node>! Cell, out float Width, out string? SortId, out bool Fills) -> void
 Iodine.CSUI.Skins.Windows.WinColumn<T>.Equals(Iodine.CSUI.Skins.Windows.WinColumn<T>? other) -> bool
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Fills.get -> bool
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Fills.init -> void
 Iodine.CSUI.Skins.Windows.WinColumn<T>.SortId.get -> string?
 Iodine.CSUI.Skins.Windows.WinColumn<T>.SortId.init -> void
 Iodine.CSUI.Skins.Windows.WinColumn<T>.Title.get -> string!
 Iodine.CSUI.Skins.Windows.WinColumn<T>.Title.init -> void
 Iodine.CSUI.Skins.Windows.WinColumn<T>.Width.get -> float
 Iodine.CSUI.Skins.Windows.WinColumn<T>.Width.init -> void
-Iodine.CSUI.Skins.Windows.WinColumn<T>.WinColumn(string! Title, System.Func<T, Iodine.CSUI.Node>! Cell, float Width = 140, string? SortId = null) -> void
+Iodine.CSUI.Skins.Windows.WinColumn<T>.WinColumn(string! Title, System.Func<T, Iodine.CSUI.Node>! Cell, float Width = 140, string? SortId = null, bool Fills = false) -> void
 Iodine.CSUI.Skins.Windows.WinDialogButton
 Iodine.CSUI.Skins.Windows.WinDialogButton.<Clone>$() -> Iodine.CSUI.Skins.Windows.WinDialogButton!
 Iodine.CSUI.Skins.Windows.WinDialogButton.Deconstruct(out string! Title, out System.Action? Pressed, out bool IsDefault) -> void

@@ -63,13 +63,11 @@ internal static class WinColors
 
     public static Rgba OnAccentDisabled(Theme theme) => Strong ? theme.TextDisabled : Of(theme, 0xFFFFFFFF, 0x87FFFFFF);
 
-    public static Rgba AccentText(Theme theme) => Links(theme)?.Rest ?? theme.Accent;
+    public static Rgba AccentText(Theme theme) => Strong ? theme.Accent : Accents.LinksOf(theme).Rest;
 
-    public static Rgba AccentTextHover(Theme theme) => Links(theme)?.Hovered ?? theme.AccentHover;
+    public static Rgba AccentTextHover(Theme theme) => Strong ? theme.AccentHover : Accents.LinksOf(theme).Hovered;
 
-    public static Rgba AccentTextPressed(Theme theme) => Links(theme)?.Pressed ?? theme.AccentPressed;
-
-    static WinLinks? Links(Theme theme) => Strong ? null : Accents.LinksOf(theme);
+    public static Rgba AccentTextPressed(Theme theme) => Strong ? theme.AccentPressed : Accents.LinksOf(theme).Pressed;
 
     public static Rgba Edge(Theme theme) => Line(theme, 0x0F000000, 0x12FFFFFF);
 
@@ -121,4 +119,4 @@ internal static class WinColors
 }
 
 /// <summary>The accent's shades that WinUI writes links in, which fill nothing and so are no token of the theme.</summary>
-internal sealed record WinLinks(Rgba Rest, Rgba Hovered, Rgba Pressed);
+internal readonly record struct WinLinks(Rgba Rest, Rgba Hovered, Rgba Pressed);

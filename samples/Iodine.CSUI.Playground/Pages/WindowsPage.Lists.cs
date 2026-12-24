@@ -56,7 +56,7 @@ static partial class WindowsPage
                 Row(
                     Win.ListView(songs, static x => Text(x.Title).Flex1().MinW(0).Truncate(), choice, "Songs").W(160).H(212),
                     Win.Table(rows, [
-                        new WinColumn<Song>("Title", static x => Text(x.Title).Flex1().MinW(0).Truncate(), 170, "title"),
+                        new WinColumn<Song>("Title", static x => Text(x.Title).Flex1().MinW(0).Truncate(), 100, "title", Fills: true),
                         new WinColumn<Song>("Time", static x => Text(t => t.Append(x.Seconds / 60).Append(':').Append(x.Seconds % 60, "00")), 60, "time"),
                     ], picked, sort, "Songs by time").W(280).H(212)))));
     }

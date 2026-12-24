@@ -19,7 +19,11 @@ internal static class Accents
         var (fill, links) = dark
             ? (accent.Light2, new WinLinks(accent.Light3, accent.Light3, accent.Light2))
             : (accent.Dark1, new WinLinks(accent.Dark2, accent.Dark3, accent.Dark1));
-        s_links[(fill, dark)] = links;
+        if (links != LinksBeside(fill, dark))
+        {
+            s_links[(fill, dark)] = links;
+        }
+
         return (dark ? Win.DarkBase : Win.LightBase) with
         {
             Accent = fill,
@@ -30,12 +34,23 @@ internal static class Accents
     }
 
     /// <summary>
-    /// The shades links are written in beside each accent a theme was made with. They are no tokens on the theme, since a
-    /// theme with tokens of an app's own keeps to light or dark whatever the person's contrast theme is.
+    /// The shades links are written in beside a fill that Windows made with them; those beside any other are worked out
+    /// from it. They are no tokens on the theme, since a theme with tokens of an app's own keeps to light or dark whatever
+    /// the person's contrast theme is.
     /// </summary>
-    static readonly ConcurrentDictionary<(Rgba Accent, bool Dark), WinLinks> s_links = new();
+    static readonly ConcurrentDictionary<(Rgba Fill, bool Dark), WinLinks> s_links = new();
 
-    public static WinLinks? LinksOf(Theme theme) => s_links.GetValueOrDefault((theme.Accent, theme.IsDark));
+    public static WinLinks LinksOf(Theme theme) =>
+        s_links.TryGetValue((theme.Accent, theme.IsDark), out var links) ? links : LinksBeside(theme.Accent, theme.IsDark);
+
+    static WinLinks LinksBeside(Rgba fill, bool dark) =>
+        dark ? new WinLinks(Lightest(fill), Lightest(fill), fill) : new WinLinks(Darker(fill), Darkest(fill), fill);
+
+    static Rgba Lightest(Rgba light2) => Until(Mix(light2, Rgba.White, 0.5f), Rgba.White, s_darkPage);
+
+    static Rgba Darker(Rgba dark1) => Until(Mix(dark1, Rgba.Black, 0.35f), Rgba.Black, s_lightPage);
+
+    static Rgba Darkest(Rgba dark1) => Mix(dark1, Rgba.Black, 0.65f);
 
     public static AccentShades ShadesOf(Rgba accent)
     {
@@ -48,8 +63,7 @@ internal static class Accents
         var dark1 = Until(Mix(accent, Rgba.Black, 0.14f), Rgba.Black, Rgba.White);
         var light2 = Until(Mix(accent, Rgba.White, 0.4f), Rgba.White, Rgba.Black);
         return new AccentShades(
-            Until(Mix(light2, Rgba.White, 0.5f), Rgba.White, s_darkPage), light2, Mix(accent, Rgba.White, 0.15f), accent,
-            dark1, Until(Mix(dark1, Rgba.Black, 0.35f), Rgba.Black, s_lightPage), Mix(dark1, Rgba.Black, 0.65f));
+            Lightest(light2), light2, Mix(accent, Rgba.White, 0.15f), accent, dark1, Darker(dark1), Darkest(dark1));
     }
 
     /// <summary>A color moved on towards <paramref name="end"/> until it and <paramref name="other"/> read on each other.</summary>

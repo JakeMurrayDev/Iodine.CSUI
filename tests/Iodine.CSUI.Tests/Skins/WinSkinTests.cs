@@ -171,6 +171,19 @@ public class WinSkinTests
     });
 
     [Fact]
+    public void Links_are_in_the_shades_Windows_gives_beside_an_accent_and_in_ones_worked_out_beside_a_color_of_the_apps() => TestWindow.Run(() =>
+    {
+        var system = new AccentShades(Rgba.Hex(0xF0E0FF), Rgba.Hex(0xD0B0F0), Rgba.Hex(0xA080D0), Rgba.Hex(0x744DA9),
+            Rgba.Hex(0x613F8E), Rgba.Hex(0x412A60), Rgba.Hex(0x221632));
+        foreach (var shades in new[] { Win.Accent, system, Win.ShadesOf(Rgba.Hex(0x107C10)) })
+        {
+            Theme light = Win.ThemeFor(shades, dark: false), dark = Win.ThemeFor(shades, dark: true);
+            (WinColors.AccentText(light), WinColors.AccentTextHover(light), WinColors.AccentTextPressed(light)).Should().Be((shades.Dark2, shades.Dark3, shades.Dark1));
+            (WinColors.AccentText(dark), WinColors.AccentTextHover(dark), WinColors.AccentTextPressed(dark)).Should().Be((shades.Light3, shades.Light3, shades.Light2));
+        }
+    });
+
+    [Fact]
     public void A_text_box_is_32_pixels_high_named_by_its_header_and_lights_its_bottom_line_with_focus() => TestWindow.Run(() =>
     {
         var name = Signal("");
@@ -340,6 +353,51 @@ public class WinSkinTests
         w.Get(Role.RowHeader, "Naima").Bounds.X.Should().Be(w.Get(Role.ColumnHeader, "Title").Bounds.X);
         w.Click(w.Get(Role.ColumnHeader, "Time"));
         sort.Value!.Value.Column.Should().Be("title");
+    });
+
+    [Fact]
+    public void A_tables_columns_widen_with_the_text_and_one_that_fills_takes_what_is_left() => TestWindow.Run(() =>
+    {
+        var rows = new ListCollection<Song, int>(static () => Songs, static s => s.Id, static s => s.Title);
+        using var w = Window(() => Win.Table(rows, [
+            new WinColumn<Song>("Title", static s => Text(s.Title), 100, Fills: true),
+            new WinColumn<Song>("Time", static s => Text(s.Seconds), 60),
+        ], label: "Songs").W(328));
+        foreach (float scale in new[] { 1, 2.25f })
+        {
+            Preferences.TextScale = scale;
+            w.Draw();
+            (w.Get(Role.ColumnHeader, "Title").Bounds.Width, w.Get(Role.ColumnHeader, "Time").Bounds.Width).Should().Be((300 - 60 * scale, 60 * scale));
+            w.Get(Role.RowHeader, "Naima").Bounds.Width.Should().Be(300 - 60 * scale);
+        }
+    });
+
+    /// <summary>Each row is selected for the first time here: a line that had nothing drawn until then would repaint the list.</summary>
+    [Theory]
+    [InlineData(Role.Option)]
+    [InlineData(Role.Row)]
+    public void Selecting_a_row_for_the_first_time_restyles_it_in_place(Role role) => TestWindow.Run(() =>
+    {
+        var songs = new ListCollection<Song, int>(static () => Songs, static s => s.Id, static s => s.Title);
+        using var w = Window(() => role == Role.Option
+            ? Win.ListView(songs, static s => Text(s.Title), label: "Songs")
+            : Win.Table(songs, [new WinColumn<Song>("Title", static s => Text(s.Title), 160)], label: "Songs"));
+        w.Click(w.QueryAll(role)[0]).Key(Key.Down).Advance(Settled);
+        using var profile = w.Window.StartFrameProfile();
+        w.Key(Key.Down);
+        profile[0].Outcome.Should().Be(FrameOutcome.Restyled, "{0}", profile[0].Reasons);
+        profile[0].LayoutPasses.Should().Be(0);
+    });
+
+    [Fact]
+    public void A_selector_bar_whose_items_have_each_been_chosen_once_restyles_in_place() => TestWindow.Run(() =>
+    {
+        using var w = Window(static () => Win.SelectorBar(Signal(0), [(0, "Day"), (1, "Week"), (2, "Month")]));
+        w.Click(w.Get(Role.RadioButton, "Day")).Key(Key.Right).Key(Key.Right).Key(Key.Left).Key(Key.Left).Advance(Settled);
+        using var profile = w.Window.StartFrameProfile();
+        w.Key(Key.Right);
+        profile[0].Outcome.Should().Be(FrameOutcome.Restyled, "{0}", profile[0].Reasons);
+        profile[0].LayoutPasses.Should().Be(0);
     });
 
     static Song[] ManySongs(int count) => [.. Enumerable.Range(1, count).Select(static i => new Song(i, "Song " + i, i % 600))];

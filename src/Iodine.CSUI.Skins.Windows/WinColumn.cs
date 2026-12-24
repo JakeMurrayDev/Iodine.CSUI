@@ -6,6 +6,7 @@ namespace Iodine.CSUI.Skins.Windows;
 /// <typeparam name="T">The type of the items the table's rows show.</typeparam>
 /// <param name="Title">The column's title, in its header.</param>
 /// <param name="Cell">Builds a row's cell from its item.</param>
-/// <param name="Width">The column's width in pixels.</param>
+/// <param name="Width">The column's width in pixels at the usual text size, growing with it, or the least it may have where it fills the table.</param>
 /// <param name="SortId">The id the table's sort descriptor names this column by, or <see langword="null"/> when pressing its header does not sort.</param>
-public sealed record WinColumn<T>(string Title, Func<T, Node> Cell, float Width = 140, string? SortId = null);
+/// <param name="Fills">Whether the column takes the room the others leave.</param>
+public sealed record WinColumn<T>(string Title, Func<T, Node> Cell, float Width = 140, string? SortId = null, bool Fills = false);
