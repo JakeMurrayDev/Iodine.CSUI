@@ -166,6 +166,17 @@ internal sealed partial class UiStore
     /// <summary>Whether a node of this store was ever made sticky, so painting looks for sticky nodes.</summary>
     internal bool HasSticky;
 
+    /// <summary>Whether a node of this store ever took the pointer beyond its box, so painting asks each node it leaves a hitbox for.</summary>
+    internal bool HasHitOutset;
+
+    /// <summary>A node's box with the room round it that takes the pointer too.</summary>
+    internal Bounds HitBoundsOf(int id, in Bounds box)
+    {
+        ref var input = ref InputOf(id);
+        return System.Runtime.CompilerServices.Unsafe.IsNullRef(ref input) || input.HitOutset == default ? box
+            : new Bounds(box.X - input.HitOutset.Width, box.Y - input.HitOutset.Height, box.Width + (2 * input.HitOutset.Width), box.Height + (2 * input.HitOutset.Height));
+    }
+
     /// <summary>Whether the node drags its window.</summary>
     internal bool IsWindowDrag(int id)
     {

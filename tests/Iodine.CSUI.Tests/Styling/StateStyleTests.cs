@@ -19,6 +19,21 @@ public class StateStyleTests
     static Node Box(Action<StyleScope> hover) => Div().Size(60).Bg(Red).Hover(hover);
 
     [Fact]
+    public void A_state_style_sees_that_its_node_was_disabled_before_it() => TestWindow.Run(() =>
+    {
+        Node before = default, after = default;
+        var off = Signal(true);
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            before = Div().Size(10).When(NodeStates.Disabled, static s => s.Bg(Rgba.Black)).Disabled(() => off.Value),
+            after = Div().Size(10).Disabled(() => off.Value).When(NodeStates.Disabled, static s => s.Bg(Rgba.Black))));
+        (before.Style.Background, after.Style.Background).Should().Be((Rgba.Black, Rgba.Black));
+        after.States.Should().Be(NodeStates.Disabled);
+        off.Value = false;
+        w.Draw();
+        after.Style.Background.IsTransparent.Should().BeTrue();
+    });
+
+    [Fact]
     public void A_signal_it_reads_restyles_the_node_while_the_state_lasts()
     {
         var tint = Signal(Green);

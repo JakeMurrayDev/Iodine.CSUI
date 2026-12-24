@@ -153,6 +153,7 @@ Iodine.CSUI.LineSelection.Root(Iodine.CSUI.Node view) -> Iodine.CSUI.Node
 Iodine.CSUI.LineSelection.Select(Iodine.CSUI.LinePosition anchor, Iodine.CSUI.LinePosition caret) -> void
 Iodine.CSUI.LineSelection.SelectAll() -> void
 Iodine.CSUI.LineSelection.Start.get -> Iodine.CSUI.LinePosition
+Iodine.CSUI.Node.HitOutset(float x, float y) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnClick<TState>(TState! state, System.Action<TState!, Iodine.CSUI.ClickEvent>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnClick<TState>(TState! state, int arg, System.Action<TState!, int, Iodine.CSUI.ClickEvent>! handler) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.OnLongPress(System.Func<Iodine.CSUI.LongPressEvent, bool>! handler) -> Iodine.CSUI.Node

@@ -49,6 +49,7 @@ internal struct InputHandlers
     public Action<MouseMoveEvent>? MouseMove;
     public bool PressOnKeyDown;
     public bool WindowDrag;
+    public Size HitOutset;
     public DialogButtonRole DialogRole;
     public char AccessKey;
 }
