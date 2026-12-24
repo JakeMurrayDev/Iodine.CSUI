@@ -1,4 +1,5 @@
 using Iodine.CSUI.Skins.Mac;
+using Iodine.CSUI.Skins.Windows;
 using Iodine.CSUI.Testing;
 using Iodine.Headless.CSUI;
 
@@ -72,6 +73,14 @@ public class PreferencesTests
                 return (Skinned(() => Mac.Popover(Mac.Button("Rename…"), static () => Text("Popover content"))), static w => w.Click(w.Get(Role.Button, "Rename…")));
             case "progress bar":
                 return (Skinned(static () => Mac.ProgressBar(static () => null)), static _ => { });
+            case "Windows switch":
+                return (Skinned(() => Win.ToggleSwitch(Signal(false), "Wi-Fi")), static w => w.Click(w.Get(Role.Switch, "Wi-Fi")));
+            case "Windows expander":
+                return (Skinned(() => Win.Expander("Details", static () => Div().H(80).Child(Text("Hidden detail"))).W(300)), static w => w.Click(w.Get(Role.Button, "Details")));
+            case "Windows flyout":
+                return (Skinned(() => Win.Flyout(Win.Button("Sound"), static () => Text("Flyout content"), Side.Bottom)), static w => w.Click(w.Get(Role.Button, "Sound")));
+            case "Windows progress bar":
+                return (Skinned(static () => Win.ProgressBar(static () => null)), static _ => { });
             case "drawer":
                 {
                     var drawer = new Drawer();
@@ -171,6 +180,10 @@ public class PreferencesTests
     [InlineData("disclosure")]
     [InlineData("popover")]
     [InlineData("progress bar")]
+    [InlineData("Windows switch")]
+    [InlineData("Windows expander")]
+    [InlineData("Windows flyout")]
+    [InlineData("Windows progress bar")]
     [InlineData("drawer")]
     [InlineData("wheel")]
     [InlineData("page key")]
@@ -323,6 +336,33 @@ public class PreferencesTests
     [InlineData(null, 1), InlineData(100, 1), InlineData(125, 1.25f), InlineData(225, 2.25f), InlineData(0, 1), InlineData(900, 1)]
     public void Windows_keeps_the_text_size_as_a_percentage_and_nothing_until_it_changes(int? percent, float scale) =>
         SystemDisplay.OfPercent(percent).Should().Be(scale);
+
+    [Fact]
+    public void Windows_keeps_the_accents_seven_shades_from_the_lightest_as_red_green_blue_and_a_byte_it_doesnt_use()
+    {
+        byte[] palette =
+        [
+            0x99, 0xEB, 0xFF, 0x00, 0x4C, 0xC2, 0xFF, 0x00, 0x00, 0x91, 0xF8, 0x00, 0x00, 0x78, 0xD4, 0x00,
+            0x00, 0x67, 0xC0, 0x00, 0x00, 0x3E, 0x92, 0x00, 0x00, 0x1A, 0x68, 0x00, 0xF7, 0x63, 0x0C, 0x00,
+        ];
+        SystemAccent.OfPalette(palette).Should().Be(new AccentShades(Rgba.Hex(0x99EBFF), Rgba.Hex(0x4CC2FF), Rgba.Hex(0x0091F8),
+            Rgba.Hex(0x0078D4), Rgba.Hex(0x0067C0), Rgba.Hex(0x003E92), Rgba.Hex(0x001A68)));
+        SystemAccent.OfPalette(palette.AsSpan(0, 27)).Should().BeNull();
+        SystemAccent.OfPalette([]).Should().BeNull();
+    }
+
+    [Fact]
+    public void The_accents_shades_are_there_with_the_accent_on_Windows_and_nowhere_else() => TestWindow.Run(() =>
+    {
+        if (OperatingSystem.IsWindows() && Platform.AccentShades is { } shades)
+        {
+            Platform.AccentColor.Should().Be(shades.Accent);
+        }
+        else
+        {
+            Platform.AccentShades.Should().BeNull();
+        }
+    });
 
     public static TheoryData<string, double, SystemPreferences> Desktops => new()
     {
