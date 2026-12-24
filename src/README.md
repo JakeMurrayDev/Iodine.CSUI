@@ -9,6 +9,7 @@ Build a desktop UI in C# with signals, GPU rendering and Native AOT. Use the .NE
 | Iodine.CSUI.Core | Provides the engine and native assets used by Iodine.CSUI. |
 | Iodine.Headless.CSUI | Add controls with keyboard, focus and accessibility behaviour. Supply your own styles. |
 | Iodine.CSUI.Skins.Mac | Apply the Mac skin to headless controls. |
+| Iodine.CSUI.Skins.Windows | Apply the Windows 11 skin to headless controls. |
 | Iodine.CSUI.Testing | Exercise the app with simulated input and inspect its accessibility tree. |
 | Iodine.Validation.CSUI | Connect Iodine.Validation validators to forms. |
 

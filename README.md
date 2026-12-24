@@ -99,7 +99,7 @@ An app can also reference `src/Iodine.CSUI/Iodine.CSUI.csproj` in the clone inst
 - **Layout.** Flexbox with wrapping, grids with named areas and subgrids, sticky boxes, and virtual lists of 100,000 rows.
 - **Text.** HarfBuzz shaping, system font fallback, colour emoji, bidirectional text and Unicode 17 line breaking; text fields, text areas and rich text, with undo and input methods.
 - **Drawing.** Gradients, rounded clips, shadows, images with colour profiles and animated GIFs, SVG, a canvas and backdrop blur.
-- **Controls.** `Iodine.Headless.CSUI` has behaviour without a look, ported from Base UI: buttons, check boxes, tabs, sliders, menus, selects, combo boxes, dialogs, toasts, list boxes, trees and tables. `Iodine.CSUI.Skins.Mac` draws them as AppKit draws its own.
+- **Controls.** `Iodine.Headless.CSUI` has behaviour without a look, ported from Base UI: buttons, check boxes, tabs, sliders, menus, selects, combo boxes, dialogs, toasts, list boxes, trees and tables. `Iodine.CSUI.Skins.Mac` draws them as AppKit draws its own, and `Iodine.CSUI.Skins.Windows` as WinUI 3 does.
 - **The OS around the window.** Native menus, file dialogs, the tray, notifications, the clipboard in several formats, drags to and from other apps, and windows with hidden title bars and materials.
 - **Accessibility and tools.** Screen readers through AccessKit; a testing package that finds nodes by role and name; an inspector, DevTools and hot reload.
 
@@ -188,7 +188,7 @@ dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --services
 
 ## Documentation
 
-- **The guide**, a page per area from getting started to the Mac skin, is in [site/content](site/content). `python3 -I site/build.py` builds it into `site/public`.
+- **The guide**, a page per area from getting started to the skins, is in [site/content](site/content). `python3 -I site/build.py` builds it into `site/public`.
 - [The repository map](docs/README.md) links the source, design notes, decisions and benchmark results.
 - **Performance**: [docs/design/performance.md](docs/design/performance.md) describes the table and grid benchmarks, their method and the recorded results.
 - **Terms**: [docs/CONTEXT.md](docs/CONTEXT.md).

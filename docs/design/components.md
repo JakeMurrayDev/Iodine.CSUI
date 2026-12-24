@@ -1,6 +1,6 @@
 # Headless primitives: `Iodine.Headless.CSUI`
 
-Controls with behaviour and no look: keyboard, focus, pointer and assistive-technology behaviour, and the states a style reads, with no colour, size or shape of their own. A skin (Mac, Fluent, Adwaita; later) or the app styles them. The behaviour is a port of [Base UI](https://base-ui.com) v1.9.0's (MIT; its notice is in `THIRD-PARTY-NOTICES.md`), taken from the requirement documents of the sister project Iodine.Headless.Blazor; what only a browser needs (element substitution, render modes, server rendering) is left out. The library uses only the framework's public API: where it needed more, the framework gained it (below), so an app or another library can build controls the same way.
+Controls with behaviour and no look: keyboard, focus, pointer and assistive-technology behaviour, and the states a style reads, with no colour, size or shape of their own. A [skin](skins.md) (the Mac's, Windows's) or the app styles them. The behaviour is a port of [Base UI](https://base-ui.com) v1.9.0's (MIT; its notice is in `THIRD-PARTY-NOTICES.md`), taken from the requirement documents of the sister project Iodine.Headless.Blazor; what only a browser needs (element substitution, render modes, server rendering) is left out. The library uses only the framework's public API: where it needed more, the framework gained it (below), so an app or another library can build controls the same way.
 
 ```csharp
 enum Align { Left, Center, Right }

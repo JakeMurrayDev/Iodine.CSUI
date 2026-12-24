@@ -11,7 +11,8 @@ For an application, follow the [guide](../site/content) or [run Playground and T
 | [Iodine.CSUI.Core](../src/Iodine.CSUI.Core) | [Layout](design/layout.md), [text shaping](design/text.md), rendering, platform bindings and the [desktop shell](design/shell.md) |
 | [Iodine.CSUI](../src/Iodine.CSUI) | Reactive state, retained nodes, windows, input and the services below |
 | [Iodine.Headless.CSUI](../src/Iodine.Headless.CSUI) | [Component behavior](design/components.md), focus and accessibility |
-| [Iodine.CSUI.Skins.Mac](../src/Iodine.CSUI.Skins.Mac) | [Mac appearance](design/skins.md) over the headless components |
+| [Iodine.CSUI.Skins.Mac](../src/Iodine.CSUI.Skins.Mac) | [Mac appearance](design/skins.md#the-mac-skin-iodinecsuiskinsmac) over the headless components |
+| [Iodine.CSUI.Skins.Windows](../src/Iodine.CSUI.Skins.Windows) | [Windows 11 appearance](design/skins.md#the-windows-skin-iodinecsuiskinswindows) over the headless components |
 | [Iodine.Validation.CSUI](../src/Iodine.Validation.CSUI) | Forms adapter. Once CSUI has a public preview, move the adapter and its tests to Iodine.Validation and reference CSUI as a package. |
 | [Iodine.CSUI.Testing](../src/Iodine.CSUI.Testing) | [TestWindow](design/tools.md) and simulated input for application tests |
 
