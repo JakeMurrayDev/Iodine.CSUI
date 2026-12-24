@@ -16,7 +16,7 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 
 **Node:** a handle to a record in the thread's node store (`UiStore`): a box, a text, an image, a field. Built once, then patched in place.
 **Store:** the thread's arrays of node records, text runs and side tables. Its windows share it; `UI.TrimExcess` gives back what lies above the highest live slot.
-**Text part:** a text node inside another text node: it wraps, is selected and is drawn with the text around it, and is otherwise a node.
+**Text part:** a text node, or a drawing (an image, an SVG drawing or a canvas), inside a text node: it wraps and is selected with the text around it, and is otherwise a node.
 **Restyle:** a frame that only changes colours, rewriting quads or glyphs in the kept scene.
 **Repaint:** a frame that walks the tree again and builds a new scene, skipping subtrees whose ink can't reach the visible area.
 **Ink:** everywhere a node's subtree can draw, which can reach outside its box.

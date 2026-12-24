@@ -52,10 +52,18 @@ Iodine.CSUI.FontFeatures.ProportionalFigures = 2 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.SlashedZero = 16 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.SmallCapitals = 32 -> Iodine.CSUI.FontFeatures
 Iodine.CSUI.FontFeatures.TabularFigures = 1 -> Iodine.CSUI.FontFeatures
+Iodine.CSUI.FrameStats.SurfaceWaitMs -> double
 Iodine.CSUI.HeadlessHost.Cursor.get -> Iodine.CSUI.CursorStyle
 Iodine.CSUI.HeadlessHost.CursorChanged -> System.Action<Iodine.CSUI.CursorStyle>?
 Iodine.CSUI.HeadlessHost.TextInput.get -> Iodine.CSUI.TextInputArea?
 Iodine.CSUI.HeadlessHost.TextInputChanged -> System.Action<Iodine.CSUI.TextInputArea?>?
+Iodine.CSUI.ImageStream
+Iodine.CSUI.ImageStream.FramesShown.get -> long
+Iodine.CSUI.ImageStream.FramesWritten.get -> long
+Iodine.CSUI.ImageStream.Height.get -> int
+Iodine.CSUI.ImageStream.ImageStream(int width, int height) -> void
+Iodine.CSUI.ImageStream.Width.get -> int
+Iodine.CSUI.ImageStream.Write(System.ReadOnlySpan<byte> pixels) -> void
 Iodine.CSUI.LongPressEvent
 Iodine.CSUI.LongPressEvent.Deconstruct(out Iodine.CSUI.Point Position, out Iodine.CSUI.PointerKind Pointer) -> void
 Iodine.CSUI.LongPressEvent.Equals(Iodine.CSUI.LongPressEvent other) -> bool

@@ -55,14 +55,23 @@
 </ul>
 <p>On macOS the window tells the system its pixels are sRGB, so they are shown correctly on a wide-gamut display.</p>
 
-<h3>Animated GIFs</h3>
+<h3>Animated GIFs and PNGs</h3>
 
-<p>An animated GIF plays wherever an image is drawn. <code>Image(path)</code> or <code>Image(imageData)</code> needs nothing more. The decoded image is the GIF's first frame, and <code>imageData.Animation</code> holds the rest: frames, their delays, and how many times it plays.</p>
+<p>An animated GIF or PNG plays wherever an image is drawn. <code>Image(path)</code> or <code>Image(imageData)</code> needs nothing more. The decoded image is the first frame, and <code>imageData.Animation</code> holds the rest: frames, their delays, and how many times it plays.</p>
 <ul>
   <li>A new frame does not repaint the window. A timer wakes it when the frame is due, and it shows the scene it already has with the new frame in it.</li>
-  <li>A GIF scrolled out of view, or in a window not drawing, is not played, and costs nothing. Its clock keeps time, so it comes back where it would be.</li>
-  <li>Frames that fit in 32 MB together stay on the GPU, so a new frame costs almost nothing. A larger GIF keeps one frame there and uploads the next as it comes. <code>ImagePages.ResidentAnimationBytes</code> sets the limit.</li>
-  <li>All of a GIF's frames are decoded when it loads, so a long, large one takes memory for each. Animated PNG and WebP are not read.</li>
+  <li>One scrolled out of view, or in a window not drawing, is not played, and costs nothing. Its clock keeps time, so it comes back where it would be.</li>
+  <li>Frames that fit in 32 MB together stay on the GPU, so a new frame costs almost nothing. A larger animation keeps one frame there and uploads the next as it comes. <code>ImagePages.ResidentAnimationBytes</code> sets the limit.</li>
+  <li>All frames of an animated GIF or PNG are decoded when it loads, so a long, large one takes memory for each. WebP is not read.</li>
+</ul>
+
+<h3>Pictures that keep changing</h3>
+
+<p>For a camera, a video or anything else that makes its own pixels, create an <code>ImageStream</code> of the size of its frames, show it with <code>Image(stream)</code>, and call <code>stream.Write(pixels)</code> for each frame. Any thread can write.</p>
+<ul>
+  <li>The window draws the newest frame at its next refresh. One written over before then is never shown. <code>FramesWritten</code> and <code>FramesShown</code> count both.</li>
+  <li>A new frame lays out and repaints nothing, and writing one allocates nothing.</li>
+  <li>Pixels are RGBA, eight bits a channel, with the colour multiplied by the alpha.</li>
 </ul>
 
 <h2>SVG</h2>

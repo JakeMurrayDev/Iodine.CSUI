@@ -496,10 +496,16 @@ public sealed partial class SignalWindow
     {
         var inline = _store.PlacedParts(id, in ts, out var content);
         content += at;
-        bool outlines = false;
+        bool outlines = false, drawings = false;
         for (int i = 0; i < inline.PartCount; i++)
         {
             ref readonly var part = ref inline.Parts[i];
+            if (part.Drawn)
+            {
+                drawings = true;
+                continue;
+            }
+
             ref var ui = ref _store.Ui[part.Id];
             ref readonly var st = ref _store.Tree.StyleOf(part.Id);
             ui.PaintStamp = _stamp;
@@ -532,9 +538,19 @@ public sealed partial class SignalWindow
         }
 
         _store.PaintText(id, _host.Text, _scene, at, ts, mask, scale);
+        if (drawings)
+        {
+            PaintDrawings(inline, at, content, mask, scale);
+        }
+
         for (int i = 0; outlines && i < inline.PartCount; i++)
         {
             ref readonly var part = ref inline.Parts[i];
+            if (part.Drawn)
+            {
+                continue;
+            }
+
             ref readonly var st = ref _store.Tree.StyleOf(part.Id);
             var flags = _store.Ui[part.Id].Flags;
             if (!UiStore.HasOutline(flags, in st) || _store.OutlineOf(part.Id, flags, in st) is not { Color.IsTransparent: false } outline)
@@ -550,6 +566,30 @@ public sealed partial class SignalWindow
 
             PopFade(part.Opacity);
         }
+    }
+
+    /// <summary>The drawings in a paragraph, each as the node it is: with its own background, effects and handlers.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintDrawings(InlineText inline, Point at, Point content, Bounds mask, float scale)
+    {
+        bool noHits = _noHits;
+        for (int i = 0; i < inline.PartCount; i++)
+        {
+            ref readonly var part = ref inline.Parts[i];
+            if (!part.Drawn || part.First < 0)
+            {
+                continue;
+            }
+
+            var from = part.Parent < 0 ? at : content + inline.Parts[part.Parent].Box.Origin;
+            float around = part.Parent < 0 ? 1 : inline.Parts[part.Parent].Opacity;
+            _noHits = noHits || part.Parent >= 0 && inline.Parts[part.Parent].NoHits;
+            PushFade(around);
+            PaintNode(part.Id, from, mask, part.Style, scale);
+            PopFade(around);
+        }
+
+        _noHits = noHits;
     }
 
     void PushFade(float opacity)
@@ -635,7 +675,7 @@ public sealed partial class SignalWindow
         inner = new Bounds(inner.X + p.Left, inner.Y + p.Top, MathF.Max(0, inner.Width - p.Horizontal), MathF.Max(0, inner.Height - p.Vertical));
         switch (c.Kind)
         {
-            case ContentKind.Image when c.Image is { } image:
+            case ContentKind.Image when c.Image != null || c.Stream != null:
                 {
                     var dest = UiStore.Fit(inner, c.Natural, c.Fit);
                     bool clip = !st.CornerRadii.IsZero || !inner.Contains(dest);
@@ -644,7 +684,15 @@ public sealed partial class SignalWindow
                         _scene.PushClip(inner.Scale(scale), Painter.InnerRadii(st).Scale(scale));
                     }
 
-                    UiStore.PaintImage(_scene, _host.Text, image, dest.Scale(scale), mask, 1);
+                    if (c.Stream is { } stream)
+                    {
+                        UiStore.PaintStream(_scene, _host.Text, stream, dest.Scale(scale), mask);
+                    }
+                    else
+                    {
+                        UiStore.PaintImage(_scene, _host.Text, c.Image!, dest.Scale(scale), mask, 1);
+                    }
+
                     if (clip)
                     {
                         _scene.PopLayer();
@@ -785,30 +833,88 @@ public sealed partial class SignalWindow
         }
     }
 
-    /// <summary>
-    /// A drawn caret blinks: set a timer for when it next shows or hides, so a sleeping loop wakes then and
-    /// the frame after restyles it. One timer, moved only when the time changes.
-    /// </summary>
-    /// <summary>The animated images' pages among the images the scene draws (none to look for, most of the time).</summary>
-    void FindAnimations()
+    /// <summary>The images' pages the scene draws, which stay while it does, and among them those that move.</summary>
+    void FindImages()
     {
         _animated.Clear();
+        (_imagesShown, _imagesShownBefore) = (_imagesShownBefore, _imagesShown);
         var pages = _host.Text.Images;
-        if (pages.AnimationCount == 0)
-        {
-            return;
-        }
-
         var images = _scene.SortedImages;
+        int last = 0;
         for (int i = 0; i < _scene.ImageCount; i++)
         {
             int page = (int)images[i].Texture;
-            if (pages.IsAnimated(page) && !_animated.Contains(page))
+            if (page == last || _imagesShown.Contains(page))
+            {
+                continue;
+            }
+
+            last = page;
+            _imagesShown.Add(page);
+            pages.Hold(page);
+            if (pages.IsAnimated(page) || pages.StreamOn(page) != null)
             {
                 _animated.Add(page);
             }
         }
+
+        LeaveImages(pages);
+        WatchStreams(pages);
     }
+
+    /// <summary>Let go of the pages the scene before drew.</summary>
+    void LeaveImages(ImagePages pages)
+    {
+        foreach (int page in _imagesShownBefore)
+        {
+            pages.Drop(page);
+        }
+
+        _imagesShownBefore.Clear();
+    }
+
+    /// <summary>Have the streams drawn now wake this window with each frame, and those drawn before and not now leave it be.</summary>
+    void WatchStreams(ImagePages? pages)
+    {
+        _streamsBefore.AddRange(_streams);
+        _streams.Clear();
+        for (int i = 0; pages != null && i < _animated.Count; i++)
+        {
+            if (pages.StreamOn(_animated[i]) is not { } stream)
+            {
+                continue;
+            }
+
+            _streams.Add(stream);
+            if (!_streamsBefore.Remove(stream))
+            {
+                stream.Add(_streamWatch ??= new ImageStreamWatch(_dispatcher, StreamFrameCame));
+            }
+        }
+
+        foreach (var gone in _streamsBefore)
+        {
+            gone.Remove(_streamWatch!);
+        }
+
+        _streamsBefore.Clear();
+    }
+
+    void StreamFrameCame()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _streamDue = true;
+        _windowHost?.RequestFrame();
+    }
+
+    List<int> _imagesShown = new(), _imagesShownBefore = new();
+    readonly List<ImageStream> _streams = new(), _streamsBefore = new();
+    ImageStreamWatch? _streamWatch;
+    bool _streamDue;
 
     /// <summary>Move each animated image drawn to its frame for now: a layer chosen or a frame uploaded, nothing repainted.</summary>
     void Animate()
@@ -821,6 +927,8 @@ public sealed partial class SignalWindow
         }
 
         _animationDue = due;
+        _streamDue = false;
+        _streamWatch?.Answer();
     }
 
     void AskForNextAnimationFrame()
@@ -841,6 +949,10 @@ public sealed partial class SignalWindow
         _animationTimer = _dispatcher.Schedule(_animationDue, 0, s_wake);
     }
 
+    /// <summary>
+    /// A drawn caret blinks: set a timer for when it next shows or hides, so a sleeping loop wakes then and
+    /// the frame after restyles it. One timer, moved only when the time changes.
+    /// </summary>
     void AskForNextBlink()
     {
         long period = BlinkTicks;

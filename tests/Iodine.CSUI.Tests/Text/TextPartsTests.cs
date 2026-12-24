@@ -312,7 +312,7 @@ public sealed class TextPartsTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         Show(() => Div(), _ =>
         {
-            FluentActions.Invoking(() => Text("a", Div())).Should().Throw<InvalidOperationException>().WithMessage("*Only text can go inside text*");
+            FluentActions.Invoking(() => Text("a", Div())).Should().Throw<InvalidOperationException>().WithMessage("*Only text can go inside text, and images*");
             FluentActions.Invoking(() => Text("a", Text("b").Selectable())).Should().Throw<InvalidOperationException>().WithMessage("*Make the text around it selectable*");
             var part = Text("b");
             var parts = Text("a", part);

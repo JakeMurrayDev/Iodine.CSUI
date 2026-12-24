@@ -86,6 +86,122 @@ public sealed class EndOfListTests
 
     static void ShouldBeAtEnd(Log log, string because) => log.Left.Should().BeApproximately(0, 0.1f, because);
 
+    sealed class Counted(int of, int count) : IReadOnlyList<(int Of, int At)>
+    {
+        public int Reads { get; private set; }
+
+        public int Count => count;
+
+        public (int Of, int At) this[int index]
+        {
+            get
+            {
+                Reads++;
+                return (of, index);
+            }
+        }
+
+        public IEnumerator<(int Of, int At)> GetEnumerator() => Enumerable.Range(0, count).Select(i => (of, i)).GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Theory]
+    [InlineData(1 / 3f, true)]
+    [InlineData(0.1f, true)]
+    [InlineData(0.55f, true)]
+    [InlineData(51 / 61f, true)]
+    [InlineData(8 / 61f, false)]
+    [InlineData(18 / 61f, false)]
+    [InlineData(28 / 61f, false)]
+    public void Back_at_its_end_what_watches_it_knows_where_it_is_and_how_long(float part, bool stays) => TestWindow.Run(() =>
+    {
+        using var log = new Log(4000, stays, id => 20 + (id * 7 % 5 * 13) + part);
+        log.List.ScrollToEnd();
+        log.W.Draw();
+        ScrollState told = default;
+        var watching = Effect(() => told = log.List.Node.ScrollState());
+        foreach (int notches in new[] { 1, 3, 10, 40 })
+        {
+            for (int i = 0; i < 2 * notches; i++)
+            {
+                log.W.Wheel(log.List.Node, i < notches ? -40 : 40);
+            }
+
+            told.Offset.Y.Should().BeApproximately(told.Range.Height, 0.1f);
+            told.Should().BeEquivalentTo(log.List.Node.ScrollState(), static o => o.Including(static s => s.Offset).Including(static s => s.Content));
+        }
+
+        watching.Dispose();
+    });
+
+    [Theory]
+    [InlineData(Orientation.Vertical, true)]
+    [InlineData(Orientation.Vertical, false)]
+    [InlineData(Orientation.Horizontal, true)]
+    [InlineData(Orientation.Horizontal, false)]
+    public void However_a_list_moves_what_watches_it_is_told_what_the_frame_shows(Orientation orientation, bool stays) => TestWindow.Run(() =>
+    {
+        bool sideways = orientation == Orientation.Horizontal;
+        for (int seed = 0; seed < 12; seed++)
+        {
+            var rng = new Random(seed);
+            bool rightToLeft = rng.Next(2) == 0;
+            float gap = rng.Next(3) * 3.3f, around = rng.Next(3) * 5.7f, side = 300 + (rng.NextSingle() * 100);
+            float[] sizes = [.. Enumerable.Range(0, 3200).Select(_ => 15 + (rng.NextSingle() * 60))];
+            var items = Signal<IReadOnlyList<int>>([.. Enumerable.Range(0, 3000)]);
+            VirtualList<int> list = null!;
+            Node Content() => Div().SizeFull().Child(Div().W(side).H(side).FlexCol().Children(
+                (list = VirtualList(items, 30, row => sideways ? Div().HFull().Child(Div().W(() => sizes[row.Item])) : Div().Child(Div().H(() => sizes[row.Item])), orientation: orientation))
+                    .StayAtEnd(stays).Flex1().MinH(0).Gap(gap).P(around)));
+            using var w = new TestWindow(() => rightToLeft ? Provide(ReadingDirection, TextDirection.RightToLeft, Content) : Content(), new Size(500, 500));
+            w.Draw();
+            var node = list.Node;
+            ScrollState told = default;
+            var watching = Effect(() => told = node.ScrollState());
+            for (int step = 0; step < 160; step++)
+            {
+                switch (rng.Next(12))
+                {
+                    case 0:
+                        items.Value = [.. items.Peek(), items.Peek().Count];
+                        w.Draw();
+                        break;
+                    case 1:
+                        list.ScrollToEnd();
+                        w.Draw();
+                        break;
+                    case 2:
+                        node.ScrollOffset = sideways ? new Point(rng.Next(-90_000, 90_000), 0) : new Point(0, rng.Next(200_000));
+                        w.Draw();
+                        break;
+                    default:
+                        float by = (rng.NextSingle() * 300) - 100;
+                        w.Wheel(node, sideways ? 0 : by, !sideways ? 0 : rightToLeft ? -by : by);
+                        break;
+                }
+
+                told.Content.Should().Be(node.ContentSize, $"seed {seed}, step {step}");
+            }
+
+            watching.Dispose();
+        }
+    });
+
+    [Fact]
+    public void Going_to_another_very_long_list_does_not_read_all_of_it() => TestWindow.Run(static () =>
+    {
+        var items = Signal<IReadOnlyList<(int Of, int At)>>(new Counted(0, 1_000_000));
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().Child(
+            VirtualList(items, 20, static row => Div().H(20).Child(Text(() => row.Item.Of + "/" + row.Item.At))).StayAtEnd().Flex1().MinH(0)), new Size(300, 400));
+        w.Draw();
+        var other = new Counted(1, 1_000_000);
+        items.Value = other;
+        w.Draw();
+        w.GetByText("1/999999").Should().NotBeNull();
+        other.Reads.Should().BeLessThan(100_000);
+    });
+
     [Fact]
     public void It_opens_at_its_end_and_stays_there_in_the_frame_that_changes_it() => TestWindow.Run(() =>
     {

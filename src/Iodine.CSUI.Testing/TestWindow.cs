@@ -71,6 +71,21 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
         }
     }
 
+    /// <summary>The streams the scene draws, each once.</summary>
+    internal List<ImageStream> Streams()
+    {
+        var streams = new List<ImageStream>();
+        for (int i = 0; i < Scene!.ImageCount; i++)
+        {
+            if (text.Images.StreamOn((int)Scene.SortedImages[i].Texture) is { } stream && !streams.Contains(stream))
+            {
+                streams.Add(stream);
+            }
+        }
+
+        return streams;
+    }
+
     internal void Resize(Size to)
     {
         if (to != _size)
@@ -561,12 +576,29 @@ public sealed class TestWindow : IDisposable
     /// <remarks>
     /// It reads what is drawn, so a background that comes from a binding, a state, a gradient or a picture counts as it
     /// looks. A shadow or a dimming drawn over the text isn't counted. Placeholders and the text of disabled controls are
-    /// measured too; icons aren't.
+    /// measured too; icons aren't. The window is drawn several times for it, and an <see cref="ImageStream"/> it shows stands
+    /// still meanwhile: a frame written then waits.
     /// </remarks>
     public IReadOnlyList<TextContrast> TextContrasts()
     {
         var tree = Tree;
-        return TextContrast.Measure(tree, Host.Scene!, Host.Draw);
+        var streams = Host.Streams();
+        foreach (var stream in streams)
+        {
+            stream.Reading.Enter();
+        }
+
+        try
+        {
+            return TextContrast.Measure(tree, Host.Scene!, Host.Draw);
+        }
+        finally
+        {
+            foreach (var stream in streams)
+            {
+                stream.Reading.Exit();
+            }
+        }
     }
 
     /// <summary>Checks that all the text showing stands out from what is behind it, and throws naming what doesn't.</summary>

@@ -449,6 +449,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     bool _staysAtEnd, _atEnd;
     double _endAt;
 
+    /// <summary>
+    /// Whether the list has moved its view or counted its content anew since what watches the view was last told. If no
+    /// layout follows, nothing else tells it.
+    /// </summary>
+    bool _untold;
+
     /// <summary>The item the view was sent to, and where the view was put for it, until what shows there has been measured.</summary>
     (int Index, ScrollAlign Align, double At)? _landing;
 
@@ -639,11 +645,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         double extent = Extent;
         _pinned = null;
         _items = items;
-        if (items.Count != _count || by % _columns != 0)
-        {
-            _heights = null;
-        }
-
+        KeepHeights(items.Count, seen >= 0 ? by : items.Count == _count ? 0 : MovedInPlace(items));
         _count = items.Count;
         _stale = true;
         using (Reactive.BatchScope())
@@ -735,11 +737,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <summary>
     /// The first item in view that a new list still has beside the item after it, and how many places it moved; or -1 when
     /// the view has nothing to follow. A list at its start stays at its start, so what arrives at the top shows there, unless
-    /// it stays at its end; one sorted another way, or of other items, stays at its offset.
+    /// it stays at its end; one sorted another way, or of other items, stays at its offset. As many items as came or went,
+    /// however many, are tried first, and then every distance up to 10,000, as a list of other items has none to find.
     /// </summary>
     (int Seen, int By) Follow(IReadOnlyList<T> items)
     {
-        const int Tries = 3;
+        const int Tries = 3, Farthest = 10_000;
         double y = _active.Count == 0 || !_node.IsAlive ? 0 : Along(_node.Store.ScrollOf(_node.Id));
         if ((y <= 0 && !_staysAtEnd) || _active.Count == 0 || _count == 0 || items.Count == 0)
         {
@@ -762,7 +765,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         for (int i = first; i < end && i < first + Tries; i++)
         {
-            for (int away = 1; away < items.Count; away++)
+            for (int away = 1; away < Math.Min(items.Count, Farthest); away++)
             {
                 if (Beside(items, i + away, i, end))
                 {
@@ -777,6 +780,18 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         return (-1, 0);
+    }
+
+    /// <summary>How many places the items the rows show moved, where the view follows none: none or as many as came or went, or <see langword="null"/> when it is neither.</summary>
+    int? MovedInPlace(IReadOnlyList<T> items)
+    {
+        if (_active.Count == 0 || _count == 0 || _first >= _count)
+        {
+            return null;
+        }
+
+        int end = Math.Min(_first + _active.Count, _count), grown = items.Count - _count;
+        return Beside(items, _first, _first, end) ? 0 : Beside(items, _first + grown, _first, end) ? grown : null;
     }
 
     /// <summary>
@@ -1001,7 +1016,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return Held(Math.Clamp(Offset(line) - (align == ScrollAlign.Start ? 0 : align == ScrollAlign.End ? spare : spare / 2), 0, End));
     }
 
-    /// <summary>Count the content as long as the list has it, before the layout that will find it so.</summary>
+    /// <summary>
+    /// Count the content as long as the list has it, before the layout that will find it so. That can be news with no layout
+    /// to follow: one adds the same heights up in another order, and rounds them otherwise.
+    /// </summary>
     void CountContent(float view)
     {
         var tree = _node.Store.Tree;
@@ -1009,6 +1027,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         ref readonly var box = ref tree.Box(_node.Id);
         double around = (_horizontal ? box.Width : box.Height) - view, was = _horizontal ? content.Width : content.Height;
         tree.GrowContent(_node.Id, _horizontal, (float)(Extent - _origin + around - was));
+        _untold |= tree.ContentSize(_node.Id) != content;
     }
 
     /// <summary>
@@ -1111,6 +1130,70 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return sum;
     }
 
+    /// <summary>
+    /// The list is about to have <paramref name="count"/> items, those that stay <paramref name="moved"/> places along: the
+    /// heights measured go with them. Lines that come are as tall as the estimate. Where the items went isn't known, or
+    /// they no longer share the lines they did, all are.
+    /// </summary>
+    void KeepHeights(int count, int? moved)
+    {
+        if (_heights == null)
+        {
+            return;
+        }
+
+        if (moved is not { } by || by % _columns != 0)
+        {
+            _heights = null;
+            return;
+        }
+
+        int was = Lines, now = (count + _columns - 1) / _columns, shift = by / _columns;
+        if (shift == 0 && now <= was)
+        {
+            return;
+        }
+
+        if (_heights.Length <= now)
+        {
+            Array.Resize(ref _heights, now + 1 + (now / 4));
+            _heightsMade = _heights;
+        }
+
+        var h = _heights;
+        if (shift == 0)
+        {
+            for (int k = was + 1; k <= now; k++)
+            {
+                h[k] = _estimate + Prefix(k - 1) - Prefix(k - (k & -k));
+            }
+
+            return;
+        }
+
+        for (int k = was; k > 0; k--)
+        {
+            int parent = k + (k & -k);
+            if (parent <= was)
+            {
+                h[parent] -= h[k];
+            }
+        }
+
+        int from = Math.Max(0, -shift), to = Math.Max(0, shift), kept = Math.Max(0, Math.Min(was - from, now - to));
+        Array.Copy(h, from + 1, h, to + 1, kept);
+        h.AsSpan(1, Math.Min(to, now)).Fill(_estimate);
+        h.AsSpan(Math.Min(to + kept, now) + 1, now - Math.Min(to + kept, now)).Fill(_estimate);
+        for (int k = 1; k <= now; k++)
+        {
+            int parent = k + (k & -k);
+            if (parent <= now)
+            {
+                h[parent] += h[k];
+            }
+        }
+    }
+
     void SetHeight(int line, double height)
     {
         int lines = Lines;
@@ -1207,6 +1290,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         scroll = to;
+        _untold = true;
         store.Tree.MarkMoved(_node.Id, MoveMarks.Scrolled);
     }
 
@@ -1245,6 +1329,19 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     bool Covers(int from, int to) => _first <= from && _first + _active.Count >= to;
 
     bool IVirtualList.Update()
+    {
+        bool changed = Fill();
+        if (_untold && _node.IsAlive)
+        {
+            _untold = false;
+            _node.Store.ScrollMoved(_node.Id, byUser: false);
+        }
+
+        return changed;
+    }
+
+    /// <summary>Put the view where it belongs, and make rows for what it shows. Returns whether that took other rows.</summary>
+    bool Fill()
     {
         if (!_node.IsAlive)
         {

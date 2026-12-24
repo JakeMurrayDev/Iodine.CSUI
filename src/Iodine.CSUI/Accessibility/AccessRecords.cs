@@ -991,7 +991,9 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 continue;
             }
 
-            if ((store.Ui[c].Flags & UiFlags.Focusable) != 0 || RoleOf(c, store.AccessOf(c)) is not (Role.Label or Role.Generic))
+            var role = RoleOf(c, store.AccessOf(c));
+            bool said = role is Role.Label or Role.Generic || role == Role.Image && !store.HasClick(c);
+            if ((store.Ui[c].Flags & UiFlags.Focusable) != 0 || !said)
             {
                 return true;
             }
@@ -1168,7 +1170,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                     continue;
                 }
 
-                var words = info?.Label is { } label ? label : store.TextChars(c);
+                var words = info?.Label is { } label ? label : (store.Ui[c].Flags & UiFlags.Content) != 0 ? default : store.TextChars(c);
                 if (length + words.Length > _said.Length)
                 {
                     Array.Resize(ref _said, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(length + words.Length)));
@@ -1184,7 +1186,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     {
         for (int c = store.Tree.FirstChild(id); c != 0; c = store.Tree.NextSibling(c))
         {
-            if (store.AccessOf(c) is { } info && (info.Unheard || info.Label != null) || SaysOtherwise(c))
+            if ((store.Ui[c].Flags & UiFlags.Content) != 0 || store.AccessOf(c) is { } info && (info.Unheard || info.Label != null) || SaysOtherwise(c))
             {
                 return true;
             }

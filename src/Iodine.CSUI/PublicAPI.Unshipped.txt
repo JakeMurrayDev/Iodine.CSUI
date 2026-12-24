@@ -383,6 +383,7 @@ static Iodine.CSUI.UI.Background(System.Action! work) -> System.Threading.Tasks.
 static Iodine.CSUI.UI.Background(System.Action! work, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 static Iodine.CSUI.UI.Background<T>(System.Func<T>! work) -> System.Threading.Tasks.Task<T>!
 static Iodine.CSUI.UI.Background<T>(System.Func<T>! work, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<T>!
+static Iodine.CSUI.UI.Image(Iodine.CSUI.ImageStream! stream) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Spawn(System.Func<Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task!>! work) -> Iodine.CSUI.TaskHandle!
 static Iodine.CSUI.UI.Spawn<T>(System.Func<Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task<T>!>! work) -> Iodine.CSUI.TaskHandle<T>!
 static Iodine.CSUI.UI.Text(params System.ReadOnlySpan<Iodine.CSUI.TextPart> parts) -> Iodine.CSUI.Node

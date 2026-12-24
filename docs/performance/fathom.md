@@ -34,7 +34,7 @@ The repository is one Fathom makes (`--make DIR`): 300,002 commits on branches t
 
 ## Still missed
 
-- **Four and five refreshes a minute.** Each late frame came one refresh late, after 15.5 to 16.8 ms, and Fathom's own thread had worked for 1.3 to 2.3 ms of that, no more than for any other frame. The minute measured before it gave five and five, the longest wait 29 ms. The framework's [own benchmark](../design/performance.md#app-metrics) of 1,000 rows, run right after, missed nine in a minute, so it isn't the length of the list or the diff. Where the rest of the wait goes isn't known: it takes Apple's Instruments, which this machine doesn't have.
+- **Four and five refreshes a minute.** Each late frame came one refresh late, after 15.5 to 16.8 ms, and Fathom's own thread had worked for 1.3 to 2.3 ms of that, no more than for any other frame. The minute measured before it gave five and five, the longest wait 29 ms. The framework's [own benchmark](../design/performance.md#app-metrics) of 1,000 rows, run right after, missed nine in a minute, so it isn't the length of the list or the diff. The rest of the wait is for the system's next surface to draw on, and a bare window without the framework misses some too: [how that was found](flotilla.md#why-fathom-missed-refreshes).
 - **On a busy machine it is far worse.** With another program's browser tests running on most of the cores, the same minute missed 115 refreshes in the history and 200 in the diff.
 - **367 bytes a commit above the empty app.** Of the 110 MB, 69 are there with 2,002 commits already: the window with its lists and its diff, and the fonts and buffers they draw with. The commits add 41.
 
@@ -78,7 +78,7 @@ From outside, each opening the same repository: the time until a window is on sc
 - **These are different jobs.** Zed and VS Code are editors that can do far more, and GitHub Desktop pushes, pulls and merges, which Fathom doesn't.
 - **A window on screen may still be empty.** Only Fathom's is known to show its commits in its first frame. The others weren't looked into, so this isn't a race to the same point.
 - **The median of five launches** after one that isn't counted; memory and CPU are one reading over 20 s, 15 s after the last launch, or 8 s for Fathom and 30 for VS Code, which was still settling at 15.
-- **Missed refreshes weren't compared.** That takes Instruments as well.
+- **Missed refreshes weren't compared.**
 - Zed ran as a second copy beside one that was open already, with `ZED_STATELESS=1`, which keeps its state in memory.
 
 ## Defects found

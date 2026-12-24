@@ -110,6 +110,22 @@ It doesn't push, pull, merge or rebase. Looking at a repository runs nothing tha
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/FathomTests.cs) check what the window shows and does against what git says of the same repository, and that scrolling the history and a diff allocates nothing. [What it measured](performance/fathom.md) has the limits, the comparison with other apps and the defects it found.
 
+## Flotilla
+
+```bash
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Flotilla
+```
+
+Flotilla is a community chat made to find the framework's limits in what changes while nobody touches it: messages, people, reactions, moving emoji and calls. Its server is a second process it starts by itself, over a WebSocket on this machine. Everybody and everything in it is made up from a seed, and nothing goes to the internet.
+- **Events a second**, at the end of the strip along the bottom, sets how much happens: **Calm**, **100**, **1,000** or **5,000**. The strip shows the last 240 frames, what a frame costs, how long an event takes to reach the screen, and memory. **⌘⇧E** or **Engine** hides it.
+- **⌥↓** and **⌥↑** go to the next channel and the one before. **⌘⇧P** or **People** hides the people, who show in a window at least 940 points wide.
+- **Return** sends a message and **⇧Return** starts a line. The buttons that appear at a message the pointer is on put a reaction on it.
+- **A channel under Calls** is joined by a click: up to nine cameras, drawn by the app, each 30 pictures a second.
+- `--seed N` chooses another world, and `--storm N` how much happens from the start.
+- `--measure PART` measures one thing in a real window and quits: `launch`, `channels`, `storm`, `calm`, `call`, `memory` or `rest`, for `--seconds N` where it goes on for a while. `--offscreen` does it without a window. Publish with Native AOT for the times a user would see. [What it measured](performance/flotilla.md).
+- `--soak MINUTES` uses the app offscreen for that many minutes' worth of a storm of 1,000 events a second, at thirty times the speed, and quits with 0 if memory and the counts of live nodes stayed flat.
+- `--shots DIR` saves pictures of the app.
+
 ## Bridge
 
 ```bash

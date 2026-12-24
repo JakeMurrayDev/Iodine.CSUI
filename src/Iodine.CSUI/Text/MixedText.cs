@@ -17,7 +17,7 @@ internal abstract class MixedText
     public bool BoxesStale = true;
 
     /// <summary>What shaping and lines need to know of a format: how far it reaches up and down, as its letters do and as its line does.</summary>
-    record struct Metrics(TextFont Font, float Size, float Spacing, float LineHeight, float Above, float Below, float Ascent, float Descent, byte Slot);
+    record struct Metrics(TextFont Font, float Size, float Spacing, float LineHeight, float Above, float Below, float Ascent, float Descent, byte Slot, float Drawing = -1);
 
     Metrics[] _metrics = new Metrics[4];
     RunPaint[] _paints = new RunPaint[4];
@@ -80,6 +80,18 @@ internal abstract class MixedText
         BoxesStale = true;
     }
 
+    /// <summary>
+    /// Format <paramref name="n"/> is a drawing of this size among text in <paramref name="around"/>: its middle is level
+    /// with that of the letters, and its line makes room for it.
+    /// </summary>
+    protected void PutDrawing(int n, TextSystem text, in TextStyle around, Size size)
+    {
+        Put(n, text, around);
+        ref var m = ref _metrics[n];
+        float above = (m.Ascent - m.Descent + size.Height) / 2;
+        m = m with { LineHeight = size.Height, Above = above, Below = size.Height - above, Ascent = above, Descent = size.Height - above, Drawing = size.Width };
+    }
+
     /// <summary>Format <paramref name="n"/> paints in this colour, with these lines.</summary>
     protected void Paint(int n, Rgba color, bool underline, bool strikethrough) =>
         _paints[n] = _paints[n] with { Color = color, Underline = underline, Strikethrough = strikethrough };
@@ -100,7 +112,7 @@ internal abstract class MixedText
         {
             ref readonly var m = ref _metrics[Formats[k]];
             int end = Math.Min(End(k), to) - from;
-            if (n > 0 && _fontRuns[n - 1].Font == m.Font && _fontRuns[n - 1].Size == m.Size && _fontRuns[n - 1].Spacing == m.Spacing)
+            if (n > 0 && m.Drawing < 0 && _fontRuns[n - 1].Drawing < 0 && _fontRuns[n - 1].Font == m.Font && _fontRuns[n - 1].Size == m.Size && _fontRuns[n - 1].Spacing == m.Spacing)
             {
                 _fontRuns[n - 1] = _fontRuns[n - 1] with { End = end };
                 continue;
@@ -110,7 +122,7 @@ internal abstract class MixedText
                 Array.Resize(ref _fontRuns, n * 2);
             }
 
-            _fontRuns[n++] = new FontRun(end, m.Font, m.Size, m.Spacing);
+            _fontRuns[n++] = new FontRun(end, m.Font, m.Size, m.Spacing, m.Drawing);
         }
         return _fontRuns.AsSpan(0, n);
     }

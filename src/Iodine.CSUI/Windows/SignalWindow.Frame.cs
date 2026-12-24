@@ -363,9 +363,9 @@ public sealed partial class SignalWindow
                 _hoverStale = false;
                 SettleHover(scale);
                 _hoverRecheck = true;
-                FindAnimations();
+                FindImages();
             }
-            if (_animated.Count > 0 && (repaint || AnimationDue))
+            if (_animated.Count > 0 ? repaint || AnimationDue || _streamDue : _streamDue)
             {
                 Profile?.Reason(FrameReason.Animation);
                 Animate();
@@ -390,6 +390,7 @@ public sealed partial class SignalWindow
         var gpu = _host.Present(_scene);
         stats.GpuEncodeMs = gpu.EncodeMs;
         stats.GpuWaitMs = gpu.GpuWaitMs;
+        stats.SurfaceWaitMs = gpu.SurfaceWaitMs;
         stats.DrawCalls = gpu.DrawCalls;
         stats.UploadedBytes = gpu.UploadedBytes;
         stats.Quads = _scene.QuadCount;

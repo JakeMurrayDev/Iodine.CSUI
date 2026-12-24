@@ -100,7 +100,7 @@
 
 <snippet name="untrack"/>
 
-<p>Event handlers do not track at all: they are not effects. <code>Peek()</code> in a handler only says so plainly.</p>
+<p>Event handlers do not track at all: they are not effects. <code>Peek()</code> in a handler only says so plainly. An effect made in one belongs to nothing that goes away, so keep what <code>Effect</code> returns and dispose of it when it is done; until then it runs, and what it uses stays in memory.</p>
 
 <h2>Selectors</h2>
 
