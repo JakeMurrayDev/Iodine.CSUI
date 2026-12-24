@@ -10,13 +10,15 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// What the person asks for in Windows's Accessibility settings. Animation effects and contrast themes are system
-/// parameters, and a contrast theme's colours are the system colours; transparency effects and the text size are kept in the registry. Windows tells every top-level window
-/// when a parameter changes, so a hidden one listens, and the two registry keys are watched.
+/// parameters, and a contrast theme's colours are the system colours; transparency effects and the text size are kept in the registry,
+/// as is the accent colour. Windows tells every top-level window when a parameter changes, so a hidden one listens, and the registry's
+/// keys are watched.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static unsafe partial class WinSettings
 {
-    internal const string TextSize = @"Software\Microsoft\Accessibility", Colors = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    internal const string TextSize = @"Software\Microsoft\Accessibility", Colors = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        Accent = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
     const uint GetHighContrast = 0x0042, GetClientAreaAnimation = 0x1042, HighContrastOn = 1;
     const uint SettingChange = 0x001A, KeyCame = 0x0401, ToolWindow = 0x80, NoActivate = 0x08000000, Popup = 0x80000000;
 
@@ -67,12 +69,17 @@ internal static unsafe partial class WinSettings
         return SystemParametersInfo(GetHighContrast, now.Size, &now, 0) != 0 && (now.Flags & HighContrastOn) != 0;
     }
 
-    static int? Number(string key, string name)
+    /// <summary>The accent colour's shades as Explorer keeps them, or null where no one has signed in to it.</summary>
+    public static byte[]? AccentPalette() => Value(Accent, "AccentPalette") as byte[];
+
+    static int? Number(string key, string name) => Value(key, name) as int?;
+
+    static object? Value(string key, string name)
     {
         try
         {
             using var open = Registry.CurrentUser.OpenSubKey(key);
-            return open?.GetValue(name) as int?;
+            return open?.GetValue(name);
         }
         catch (Exception e) when (e is IOException or SecurityException or UnauthorizedAccessException)
         {
@@ -125,13 +132,13 @@ internal static unsafe partial class WinSettings
     internal static void Post() => SendMessage(s_listener, SettingChange, 0, 0);
 
     /// <summary>
-    /// Watch both keys. The text size's may not be there until the size is first changed, so the key it goes in is
+    /// Watch every key. The text size's may not be there until the size is first changed, so the key it goes in is
     /// watched for it meanwhile, and the listener is told on its own thread when a key comes. It is told with a message
     /// of its own, since Windows refuses to post <c>WM_SETTINGCHANGE</c>.
     /// </summary>
     static void WatchKeys()
     {
-        foreach (string key in (ReadOnlySpan<string>)[TextSize, Colors])
+        foreach (string key in (ReadOnlySpan<string>)[TextSize, Colors, Accent])
         {
             if (s_watches.ContainsKey(key))
             {

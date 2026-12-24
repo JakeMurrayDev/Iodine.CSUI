@@ -56,7 +56,7 @@ internal static unsafe partial class SystemDisplay
 {
     const string Changed = "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification";
 
-    static bool s_observing;
+    static bool s_observing, s_listening;
     static Action? s_changed;
     static SystemPreferences? s_told;
 
@@ -104,13 +104,7 @@ internal static unsafe partial class SystemDisplay
         if (OperatingSystem.IsWindows())
         {
             s_observing = true;
-            Platform.Post(static () =>
-            {
-                if (OperatingSystem.IsWindows())
-                {
-                    WinSettings.Listen(static () => Platform.Post(Tell));
-                }
-            });
+            ListenOnWindows();
             return;
         }
 
@@ -131,6 +125,28 @@ internal static unsafe partial class SystemDisplay
     }
 
     public static void Remove(Action handler) => s_changed -= handler;
+
+    /// <summary>Hear once of every setting Windows says has changed, for these and for the accent colour.</summary>
+    internal static void ListenOnWindows()
+    {
+        if (s_listening)
+        {
+            return;
+        }
+
+        s_listening = true;
+        Platform.Post(static () =>
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                WinSettings.Listen(static () => Platform.Post(static () =>
+                {
+                    Tell();
+                    SystemAccent.Tell();
+                }));
+            }
+        });
+    }
 
     public static void Post()
     {
