@@ -12,7 +12,8 @@ root = here.parents[1]
 
 def check_feed(feed):
     for name in ("Iodine.CSUI.Core", "Iodine.CSUI", "Iodine.Headless.CSUI", "Iodine.CSUI.Testing",
-                 "Iodine.Validation.CSUI", "Iodine.CSUI.Skins.Mac", "Iodine.CSUI.Templates"):
+                 "Iodine.Validation.CSUI", "Iodine.CSUI.Skins.Mac", "Iodine.CSUI.Skins.Windows",
+                 "Iodine.CSUI.Templates"):
         package, = feed.glob(f"{name}.[0-9]*.nupkg")
         with zipfile.ZipFile(package) as archive:
             files = archive.namelist()

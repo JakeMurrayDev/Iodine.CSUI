@@ -12,7 +12,7 @@ if [ "${2:-}" = "--this-os" ]; then
 fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$feed"
-for project in Iodine.CSUI.Core Iodine.CSUI Iodine.CSUI.Testing Iodine.Headless.CSUI Iodine.Validation.CSUI Iodine.CSUI.Skins.Mac; do
+for project in Iodine.CSUI.Core Iodine.CSUI Iodine.CSUI.Testing Iodine.Headless.CSUI Iodine.Validation.CSUI Iodine.CSUI.Skins.Mac Iodine.CSUI.Skins.Windows; do
   dotnet pack "$root/src/$project" -c Release -o "$feed" "${natives[@]}"
 done
 dotnet pack "$root/templates/Iodine.CSUI.Templates" -c Release -o "$feed"
