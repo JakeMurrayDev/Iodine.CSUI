@@ -13,17 +13,16 @@ Build a desktop UI in C# with signals, GPU rendering and Native AOT. Use the .NE
 | Iodine.CSUI.Testing | Exercise the app with simulated input and inspect its accessibility tree. |
 | Iodine.Validation.CSUI | Connect Iodine.Validation validators to forms. |
 
-## Start from a local feed
+## Start
 
-From the [repository](https://github.com/JakeMurrayDev/Iodine.CSUI), pack the libraries and template into an empty directory. In Bash, run
+Install the template, make an app and run it:
 
 ```sh
-feed="$(mktemp -d)"
-bash eng/pack.sh "$feed"
-dotnet new install "$feed"/Iodine.CSUI.Templates.*.nupkg
-app="$(mktemp -d)/Counter"
-dotnet new iodine-app -n Counter -o "$app" --feed "$feed"
-dotnet run --project "$app/src/Counter" -c Release
+dotnet new install Iodine.CSUI.Templates
+dotnet new iodine-app -n Counter
+dotnet run --project Counter/src/Counter -c Release
 ```
+
+This is an early preview, and until 1.0 any version can change the API. It runs on macOS and has been gone through by hand on one Windows PC. The Linux code passes its tests but hasn't run on a real machine yet. The [limitations](https://github.com/JakeMurrayDev/Iodine.CSUI/blob/main/docs/limitations.md) list what doesn't work.
 
 See [Getting started](https://github.com/JakeMurrayDev/Iodine.CSUI/blob/main/site/content/getting-started.html) and the [samples](https://github.com/JakeMurrayDev/Iodine.CSUI/tree/main/samples) for the next steps. The AccessKit adapter ships for macOS and Windows on x64 and Arm64, and for Linux on x64. Linux Arm64 has no adapter in this release.

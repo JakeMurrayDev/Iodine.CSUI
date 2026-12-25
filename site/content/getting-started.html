@@ -6,24 +6,22 @@
 <ul>
   <li>The .NET 11 SDK. Apps target <code>net10.0</code> or <code>net11.0</code>; the newer compiler is needed for the event patterns below.</li>
   <li>macOS, or Windows, where the framework has been tried by hand on one PC. Linux is written but untried.</li>
-  <li>A copy of the Iodine.CSUI repository. The packages aren't on nuget.org yet, so you pack them from it into a folder.</li>
 </ul>
 
 <p>The packages include SDL3, wgpu-native and HarfBuzz. They also carry AccessKit for macOS and Windows on x64 and Arm64, and for Linux on x64. Linux Arm64 runs without a screen reader adapter.</p>
 
 <h2>A project</h2>
 
-<p>From the repository, pack the libraries and the project template into a folder, then install the template from it. <code>--this-os</code> packs this machine's native libraries alone; without it the packages carry every OS's, which means fetching HarfBuzz for the other two.</p>
+<p>Install the project template from nuget.org:</p>
 
 <codeblock lang="shell">
-bash eng/pack.sh ~/iodine-packages --this-os
-dotnet new install ~/iodine-packages/Iodine.CSUI.Templates.0.1.0-preview.1.nupkg
+dotnet new install Iodine.CSUI.Templates
 </codeblock>
 
 <p>Then, wherever you keep your projects, make an app from the template and run it:</p>
 
 <codeblock lang="shell">
-dotnet new iodine-app -n Counter --feed ~/iodine-packages
+dotnet new iodine-app -n Counter
 cd Counter
 dotnet run --project src/Counter -c Release
 dotnet test
@@ -33,10 +31,23 @@ dotnet test
 <ul>
   <li><code>src/Counter</code>, the app. It references the <code>Iodine.CSUI</code> package, which brings <code>Iodine.CSUI.Core</code>: the platform layer, the renderer, layout and text. <code>LangVersion</code> <code>latest</code> lets the compiler match input events with patterns, as the next section does, and <code>PublishAot</code> is on, since the framework uses no reflection and generates no code at run time.</li>
   <li><code>tests/Counter.Tests</code>, a test that clicks the button twice in a window with no GPU and checks the text. <code>--tests false</code> leaves it out.</li>
-  <li><code>NuGet.config</code>, written because of <code>--feed</code>, lists the folder as a package source and maps the Iodine.CSUI packages to it alone, so a package of the same name elsewhere can't stand in for them. The packages the framework depends on come from nuget.org. <code>--iodine-version</code> picks another version from the folder.</li>
 </ul>
 
+<p>The app references the packages of the template's own version. <code>--iodine-version</code> picks another.</p>
+
+<h3>What isn't released yet</h3>
+
 <p>An app can instead reference the framework's project in a copy of the repository, with <code>&lt;ProjectReference Include="../Iodine.CSUI/src/Iodine.CSUI/Iodine.CSUI.csproj" /&gt;</code> in place of the package. A change to the framework then shows up at the next build, with no packing.</p>
+
+<p>Or pack the repository into a folder, and make the app from what is there. <code>--this-os</code> packs this machine's native libraries alone; without it the packages carry every OS's, which means fetching HarfBuzz for the other two:</p>
+
+<codeblock lang="shell">
+bash eng/pack.sh ~/iodine-packages --this-os
+dotnet new install ~/iodine-packages/Iodine.CSUI.Templates.*.nupkg
+dotnet new iodine-app -n Counter --feed ~/iodine-packages
+</codeblock>
+
+<p><code>--feed</code> adds a <code>NuGet.config</code> that lists the folder as a package source and maps the Iodine.CSUI packages to it alone, so a package of the same name elsewhere can't stand in for them. The packages the framework depends on still come from nuget.org.</p>
 
 <h2>A window and a counter</h2>
 

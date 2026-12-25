@@ -20,6 +20,7 @@ git clone https://github.com/JakeMurrayDev/Iodine.CSUI.git
 | Record public API added or removed in a project's `PublicAPI.Unshipped.txt` | `bash eng/update-public-api.sh src/Iodine.CSUI` (the project's folder) |
 | Native AOT check (exactly six Silk.NET warnings) | `dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/aot` |
 | Pack every library, with every OS's native libraries, and the `dotnet new` template into a folder | `bash eng/pack.sh out/feed` (`--this-os` packs this machine's natives alone, for a quick local check) |
+| Check a folder of packages as a release does: names, version, commit, icon, symbols | `python3 -I eng/check-packages.py out/feed $(git rev-parse HEAD)` |
 | An app made from the packages alone: Native AOT for a RID, run | `bash eng/consumer/run.sh out/feed osx-arm64` |
 | Apps made from the template package: built, tested, published with Native AOT | `bash eng/template/run.sh out/feed osx-arm64` (a third argument replaces nuget.org as the source of everything else) |
 | Compare incremental frames with full repaints | `dotnet run -c Release --project bench/Iodine.CSUI.Bench -- verify` |
@@ -43,6 +44,20 @@ The build and the policy tests enforce the conventions of the Iodine projects ([
 - **Steady interaction frames allocate nothing.** The allocation gate measures it in Release, and the components and skins benchmarks check it with `--alloc-check`: CI runs them under JIT on macOS, against budgets that hold under Native AOT too, and a change that adds to what building a part allocates must keep it within them.
 - **A defect gets a guard.** Whatever went wrong gets a test, an analyzer rule or a banned API that would have caught it.
 - **README examples are compiled code.** Each C# block in the README quotes a `#region` in `site/snippets` or [ReadmeTests.cs](tests/Iodine.CSUI.Tests/Samples/ReadmeTests.cs) exactly, named by the `<!-- region: … -->` line above it.
+
+## Releasing
+
+A release is a tag on `main` whose packages [release.yml](.github/workflows/release.yml) publishes to nuget.org. It builds nothing: it takes the packages CI made and tested at that commit. All packages share one version, and a version on nuget.org can't be replaced.
+
+1. In a pull request, set the version in `src/Directory.Build.props` and the template (a policy test names every place), and mark the API as shipped: `python3 -I eng/ship-public-api.py`.
+2. Once it is merged and CI has passed on `main`, tag that commit `v<version>` and push the tag.
+3. Run the workflow from `main`: `gh workflow run release.yml -f tag=v<version>`. Its first job checks the tag, CI's result, the API files and every package, and only then does the second ask for approval and publish.
+4. In the next pull request, raise the version, so a package built from `main` can't be taken for the published one.
+
+Before the first release, once:
+
+- On GitHub, make an environment named `nuget` with a required reviewer, open to `main` only, and a repository variable `NUGET_USER` holding the nuget.org profile name.
+- On nuget.org, add a [trusted publishing policy](https://www.nuget.org/account/trustedpublishing): owner `JakeMurrayDev`, repository `Iodine.CSUI`, workflow `release.yml`, environment `nuget`. No API key is stored.
 
 ## Repository layout
 

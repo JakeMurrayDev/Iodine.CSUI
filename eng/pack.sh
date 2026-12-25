@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packs every package into a folder: eng/pack.sh <feed folder> [--this-os].
+# Packs every package eng/packages.txt lists into a folder: eng/pack.sh <feed folder> [--this-os].
 #
 # A package carries every platform's native libraries, so the pack restores HarfBuzz for all three OSes
 # (IodineAllNatives=true). --this-os packs only the build machine's, for a quick local check of the chain;
@@ -12,8 +12,9 @@ if [ "${2:-}" = "--this-os" ]; then
 fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$feed"
-for project in Iodine.CSUI.Core Iodine.CSUI Iodine.CSUI.Testing Iodine.Headless.CSUI Iodine.Validation.CSUI Iodine.CSUI.Skins.Mac Iodine.CSUI.Skins.Windows; do
-  dotnet pack "$root/src/$project" -c Release -o "$feed" "${natives[@]}"
+for package in $(cat "$root/eng/packages.txt"); do
+  project="$root/src/$package"
+  [ -d "$project" ] || project="$root/templates/$package"
+  dotnet pack "$project" -c Release -o "$feed" "${natives[@]}"
 done
-dotnet pack "$root/templates/Iodine.CSUI.Templates" -c Release -o "$feed"
 ls -la "$feed"
