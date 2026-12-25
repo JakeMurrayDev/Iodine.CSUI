@@ -2,6 +2,7 @@ bin/
 obj/
 *.png
 !docs/assets/*.png
+!src/icon.png
 TestResults/
 docs/performance/*.tmp
 .DS_Store
