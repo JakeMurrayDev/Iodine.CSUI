@@ -1,0 +1,8 @@
+Iodine.CSUI.Core
+Iodine.CSUI
+Iodine.CSUI.Testing
+Iodine.Headless.CSUI
+Iodine.Validation.CSUI
+Iodine.CSUI.Skins.Mac
+Iodine.CSUI.Skins.Windows
+Iodine.CSUI.Templates

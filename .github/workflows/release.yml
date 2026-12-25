@@ -1,0 +1,129 @@
+# Publishes a tag's packages to nuget.org by trusted publishing. Manual and per tag: a release is a tag on main, and the
+# publish is the owner's act, approved in the `nuget` environment (required reviewer, main only).
+# Nothing is built here. CI packed the tag's commit, tested it on every OS and made apps from those packages, so the
+# release takes the packages of that run. The first job refuses unless CI passed on the commit, the API is marked shipped
+# and the packages are the tag's; only then is anyone asked to approve the second, the only one that can get a key.
+# NuGet/login exchanges that job's GitHub OIDC token for a nuget.org key valid one hour; no key is stored anywhere.
+# nuget.org holds the matching policy: owner JakeMurrayDev, repository Iodine.CSUI, workflow release.yml, environment
+# nuget. The repository variable NUGET_USER is the nuget.org profile name (not the email).
+# CONTRIBUTING.md has the steps.
+name: release
+run-name: release ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to publish, for example v0.1.0-preview.1. It must be on main, with CI passed there.
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # CI's runs and their packages, and the environment's rules
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the tag name
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "$TAG is not a v<semver> tag"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0 # main, to check the tag is on it
+      - name: Check the tag is on main
+        id: tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          commit=$(git rev-parse "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" origin/main || { echo "$TAG ($commit) is not on main"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "Publishing $TAG ($commit)" >> "$GITHUB_STEP_SUMMARY"
+      # Without the environment, GitHub would make one that asks nobody.
+      - name: Check a publish needs approval
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/nuget" --jq '[.protection_rules[].type] | join(" ")') || { echo "There is no nuget environment"; exit 1; }
+          [[ " $rules " == *" required_reviewers "* ]] || { echo "The nuget environment has no required reviewer"; exit 1; }
+      - name: Check the public API is marked shipped
+        run: python3 -I eng/ship-public-api.py --check
+      - name: Find the CI run that passed on the commit
+        id: ci
+        env:
+          COMMIT: ${{ steps.tag.outputs.commit }}
+        run: |
+          run=$(gh run list --workflow ci.yml --branch main --event push --commit "$COMMIT" --json databaseId,conclusion \
+            --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')
+          [ -n "$run" ] || { echo "CI has not passed on main at $COMMIT"; exit 1; }
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Packages of CI run $run" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@v4
+        with:
+          name: csui-packages
+          path: ${{ runner.temp }}/feed
+          run-id: ${{ steps.ci.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Check the packages are the tag's
+        env:
+          COMMIT: ${{ steps.tag.outputs.commit }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: python3 -I eng/check-packages.py "$RUNNER_TEMP/feed" "$COMMIT" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-packages
+          path: ${{ runner.temp }}/feed/*
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write # the OIDC token NuGet/login exchanges
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-packages
+          path: ${{ runner.temp }}/feed
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      # Each .snupkg beside its .nupkg is pushed with it. --skip-duplicate makes a re-run after a partial push safe.
+      # eng/packages.txt lists a package after those it depends on.
+      - name: Push the packages and their symbols
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          for package in $(cat eng/packages.txt); do
+            dotnet nuget push "$RUNNER_TEMP/feed/$package.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+            echo "Pushed $package $VERSION: https://www.nuget.org/packages/$package/$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          done
