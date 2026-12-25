@@ -1,6 +1,6 @@
 # Limitations
 
-This is a prototype.
+This is an early preview.
 - **Text:**
   - **Colour fonts.** COLR version 1 clips are coverage masks multiplied together, so where two clip edges fall on the same pixel the edge comes out lighter than exact: on the test font at 37 px, one pixel per edge by up to 28 levels of 255. (Chrome is lighter still there.) Painted glyphs larger than 2,048 px are cut to that size.
   - **Font files.** A registered font file is tried in fallback before the system's fonts, but a family named in a style must be one of its faces' names: a registered face isn't matched by its PostScript name or a family's localized names.

@@ -167,10 +167,32 @@ public sealed partial class ProjectPolicyTests
 
         if (!Property("VersionPrefix").StartsWith("0.", StringComparison.Ordinal) || Property("VersionSuffix").Length == 0)
         {
-            violations.Add("src/Directory.Build.props", "must version the packages 0.x with a prerelease suffix until the API is shipped.");
+            violations.Add("src/Directory.Build.props", "must version the packages 0.x with a prerelease suffix until 1.0.");
+        }
+
+        foreach (var (name, value) in new[]
+        {
+            ("IncludeSymbols", "true"), ("SymbolPackageFormat", "snupkg"), ("PublishRepositoryUrl", "true"),
+            ("PackageIcon", "icon.png"), ("PackageReadmeFile", "README.md"),
+        })
+        {
+            if (Property(name) != value)
+            {
+                violations.Add("src/Directory.Build.props", "must set " + name + " to " + value + ".");
+            }
+        }
+
+        if (Property("PackageTags").Length == 0)
+        {
+            violations.Add("src/Directory.Build.props", "must tag the packages, which is how nuget.org's search finds them.");
         }
 
         var packed = props.Descendants("None").Where(e => (string?)e.Attribute("Pack") == "true").Select(e => (string)e.Attribute("Include")!).ToArray();
+        if (!packed.Any(p => p.EndsWith("icon.png", StringComparison.Ordinal)))
+        {
+            violations.Add("src/Directory.Build.props", "must pack icon.png into every package.");
+        }
+
         foreach (string notice in new[] { "LICENSE", "THIRD-PARTY-NOTICES.md" })
         {
             if (!packed.Any(p => p.EndsWith("../" + notice, StringComparison.Ordinal)))
@@ -226,6 +248,73 @@ public sealed partial class ProjectPolicyTests
     }
 
     [Fact]
+    public void The_release_list_names_every_package_after_those_it_depends_on()
+    {
+        const string List = "eng/packages.txt";
+        var violations = new Violations();
+        string[] listed = File.ReadAllLines(Path.Combine(Repository.Root, "eng", "packages.txt"));
+        var projects = Repository.Projects("src")
+            .Append(Path.Combine(Repository.Root, "templates", "Iodine.CSUI.Templates", "Iodine.CSUI.Templates.csproj"))
+            .Where(p => !NotPacked.Contains(Path.GetFileNameWithoutExtension(p), StringComparer.Ordinal))
+            .ToDictionary(p => Path.GetFileNameWithoutExtension(p), StringComparer.Ordinal);
+        foreach (string missing in projects.Keys.Except(listed, StringComparer.Ordinal))
+        {
+            violations.Add(List, "must list " + missing + ", or it is neither packed nor published.");
+        }
+
+        for (int i = 0; i < listed.Length; i++)
+        {
+            if (!projects.TryGetValue(listed[i], out string? project))
+            {
+                violations.Add(List + ":" + (i + 1), "lists \"" + listed[i] + "\", which isn't a package here.");
+                continue;
+            }
+
+            foreach (var reference in XDocument.Load(project).Descendants("ProjectReference"))
+            {
+                string target = Path.GetFileNameWithoutExtension(((string)reference.Attribute("Include")!).Replace('\\', '/'));
+                if (Array.IndexOf(listed, target, 0, i) < 0)
+                {
+                    violations.Add(List + ":" + (i + 1), listed[i] + " must come after " + target + ", which it depends on.");
+                }
+            }
+        }
+
+        violations.AssertNone("The release list");
+    }
+
+    [Fact]
+    public void The_package_readme_installs_from_nuget_org()
+    {
+        const string Readme = "src/README.md";
+        var violations = new Violations();
+        string path = Path.Combine(Repository.Root, "src", "README.md");
+        string text = File.ReadAllText(path);
+        if (!File.ReadAllLines(path).Contains("dotnet new install Iodine.CSUI.Templates", StringComparer.Ordinal))
+        {
+            violations.Add(Readme, "must install the template from nuget.org, where it is read.");
+        }
+
+        foreach (string local in new[] { "pack.sh", "--feed" })
+        {
+            if (text.Contains(local, StringComparison.Ordinal))
+            {
+                violations.Add(Readme, "mentions " + local + ", which needs a clone: it ships in the packages, and a published one can't be corrected.");
+            }
+        }
+
+        foreach (string package in File.ReadAllLines(Path.Combine(Repository.Root, "eng", "packages.txt")))
+        {
+            if (!text.Contains("| " + package + " |", StringComparison.Ordinal))
+            {
+                violations.Add(Readme, "must say what " + package + " is for.");
+            }
+        }
+
+        violations.AssertNone("The package readme");
+    }
+
+    [Fact]
     public void The_app_template_references_the_packed_version_and_quotes_the_guide()
     {
         var violations = new Violations();
@@ -257,6 +346,19 @@ public sealed partial class ProjectPolicyTests
                 if ((string?)reference.Attribute("Version") != wanted)
                 {
                     violations.Add(Path.GetRelativePath(app, project), id + " must be " + wanted + ", as the repository builds and tests against.");
+                }
+            }
+        }
+
+        foreach (string page in Directory.EnumerateFiles(Path.Combine(Repository.Root, "site", "content"), "*.html"))
+        {
+            string[] lines = File.ReadAllLines(page);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Contains("<PackageReference Include=\"Iodine.", StringComparison.Ordinal)
+                    && !lines[i].Contains(" Version=\"" + version + "\"", StringComparison.Ordinal))
+                {
+                    violations.Add(Repository.Relative(page) + ":" + (i + 1), "must reference " + version + ", as the template's app does.");
                 }
             }
         }

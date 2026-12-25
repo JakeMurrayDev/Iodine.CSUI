@@ -6,7 +6,7 @@ A C# UI framework for desktop apps: drawn on the GPU, updated through fine-grain
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![.NET 10 and 11](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4)
 
-> **Early and unreleased.** It runs on macOS, and has been gone through by hand once on a Windows PC. Its Linux code builds and passes its tests in CI but hasn't run on a real machine yet. Nothing is on nuget.org, and any commit can change the API.
+> **An early preview.** It runs on macOS, and has been gone through by hand once on a Windows PC. Its Linux code builds and passes its tests in CI but hasn't run on a real machine yet. Until 1.0, any version can change the API.
 
 ![A board app in the dark theme, with a card being dragged between columns](docs/assets/services-signals.png)
 
@@ -59,24 +59,16 @@ static void Main()
 
 You need the .NET 11 SDK and a Mac. Apps target `net10.0` or `net11.0`; the newer compiler is what matches input events with patterns, as above.
 
-The packages aren't on nuget.org yet, so pack them from a clone into a folder, with the project template beside them (`--this-os` packs this Mac's native libraries alone):
+Install the project template from nuget.org:
 
 ```bash
-git clone https://github.com/JakeMurrayDev/Iodine.CSUI.git
+dotnet new install Iodine.CSUI.Templates
 ```
 
-```bash
-bash Iodine.CSUI/eng/pack.sh ~/iodine-packages --this-os
-```
+Then make an app from it. It holds the counter above and a test that clicks it without a GPU:
 
 ```bash
-dotnet new install ~/iodine-packages/Iodine.CSUI.Templates.0.1.0-preview.1.nupkg
-```
-
-Then make an app from the template. It holds the counter above, a test that clicks it without a GPU, and a `NuGet.config` that lists the folder:
-
-```bash
-dotnet new iodine-app -n Counter --feed ~/iodine-packages
+dotnet new iodine-app -n Counter
 ```
 
 ```bash
@@ -89,7 +81,7 @@ The native libraries (SDL3, wgpu-native, HarfBuzz and AccessKit) come inside the
 dotnet publish Counter/src/Counter -c Release -r osx-arm64 -o out
 ```
 
-An app can also reference `src/Iodine.CSUI/Iodine.CSUI.csproj` in the clone instead of the package, to pick up changes to the framework without packing. The guide's getting-started page (`site/content/getting-started.html`) goes through the template step by step.
+To try what isn't released yet, reference `src/Iodine.CSUI/Iodine.CSUI.csproj` in a clone instead of the package, or [pack the clone](CONTRIBUTING.md#commands) into a folder and give the template that folder with `--feed`. The guide's getting-started page (`site/content/getting-started.html`) goes through the template step by step.
 
 ## What's in it
 
@@ -106,7 +98,7 @@ An app can also reference `src/Iodine.CSUI/Iodine.CSUI.csproj` in the clone inst
 Not yet:
 
 - Linux on a real machine, and most of what a screen reader does on Windows. Mobile is further off.
-- Packages on nuget.org, releases and a stable API. The libraries and the `dotnet new` template pack as 0.1.0 previews (`eng/pack.sh`), and CI builds apps from those packages on each OS, but nothing is published.
+- A stable API. The packages are 0.1.0 previews.
 - VoiceOver by hand: the macOS adapter is checked through AppKit's accessibility API.
 
 [docs/limitations.md](docs/limitations.md) lists everything known not to work.
@@ -199,6 +191,6 @@ dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --services
 
 ## Versioning and license
 
-Nothing is released yet, and until 1.0 any commit may change the public API. Each project's `PublicAPI.Shipped.txt` holds the API as of December 2026, the baseline later changes are measured against: an addition goes in `PublicAPI.Unshipped.txt`, a removal is marked there with `*REMOVED*`, and the build fails on a change that isn't recorded, or on a second overload with optional parameters.
+The packages share one version, and until 1.0 any version may change the public API. Each project's `PublicAPI.Shipped.txt` holds the API as of the last release, the baseline later changes are measured against: an addition goes in `PublicAPI.Unshipped.txt`, a removal is marked there with `*REMOVED*`, and the build fails on a change that isn't recorded, or on a second overload with optional parameters.
 
 Iodine.CSUI is under the [MIT license](LICENSE). [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has the notices of the code it ports and the libraries it ships.
