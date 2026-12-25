@@ -1,1 +1,130 @@
 #nullable enable
+Iodine.CSUI.Skins.Windows.Win
+Iodine.CSUI.Skins.Windows.WinButtonStyle
+Iodine.CSUI.Skins.Windows.WinButtonStyle.Accent = 1 -> Iodine.CSUI.Skins.Windows.WinButtonStyle
+Iodine.CSUI.Skins.Windows.WinButtonStyle.Standard = 0 -> Iodine.CSUI.Skins.Windows.WinButtonStyle
+Iodine.CSUI.Skins.Windows.WinButtonStyle.Subtle = 2 -> Iodine.CSUI.Skins.Windows.WinButtonStyle
+Iodine.CSUI.Skins.Windows.WinColumn<T>
+Iodine.CSUI.Skins.Windows.WinColumn<T>.<Clone>$() -> Iodine.CSUI.Skins.Windows.WinColumn<T>!
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Cell.get -> System.Func<T, Iodine.CSUI.Node>!
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Cell.init -> void
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Deconstruct(out string! Title, out System.Func<T, Iodine.CSUI.Node>! Cell, out float Width, out string? SortId, out bool Fills) -> void
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Equals(Iodine.CSUI.Skins.Windows.WinColumn<T>? other) -> bool
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Fills.get -> bool
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Fills.init -> void
+Iodine.CSUI.Skins.Windows.WinColumn<T>.SortId.get -> string?
+Iodine.CSUI.Skins.Windows.WinColumn<T>.SortId.init -> void
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Title.get -> string!
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Title.init -> void
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Width.get -> float
+Iodine.CSUI.Skins.Windows.WinColumn<T>.Width.init -> void
+Iodine.CSUI.Skins.Windows.WinColumn<T>.WinColumn(string! Title, System.Func<T, Iodine.CSUI.Node>! Cell, float Width = 140, string? SortId = null, bool Fills = false) -> void
+Iodine.CSUI.Skins.Windows.WinDialogButton
+Iodine.CSUI.Skins.Windows.WinDialogButton.<Clone>$() -> Iodine.CSUI.Skins.Windows.WinDialogButton!
+Iodine.CSUI.Skins.Windows.WinDialogButton.Deconstruct(out string! Title, out System.Action? Pressed, out bool IsDefault) -> void
+Iodine.CSUI.Skins.Windows.WinDialogButton.Equals(Iodine.CSUI.Skins.Windows.WinDialogButton? other) -> bool
+Iodine.CSUI.Skins.Windows.WinDialogButton.IsDefault.get -> bool
+Iodine.CSUI.Skins.Windows.WinDialogButton.IsDefault.init -> void
+Iodine.CSUI.Skins.Windows.WinDialogButton.Pressed.get -> System.Action?
+Iodine.CSUI.Skins.Windows.WinDialogButton.Pressed.init -> void
+Iodine.CSUI.Skins.Windows.WinDialogButton.Title.get -> string!
+Iodine.CSUI.Skins.Windows.WinDialogButton.Title.init -> void
+Iodine.CSUI.Skins.Windows.WinDialogButton.WinDialogButton(string! Title, System.Action? Pressed = null, bool IsDefault = false) -> void
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.<Clone>$() -> Iodine.CSUI.Skins.Windows.WinRowColumn<T>!
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Cell.get -> System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>!
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Cell.init -> void
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Deconstruct(out string! Title, out System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! Cell, out float Width, out string? SortId, out bool Fills) -> void
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Equals(Iodine.CSUI.Skins.Windows.WinRowColumn<T>? other) -> bool
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Fills.get -> bool
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Fills.init -> void
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.SortId.get -> string?
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.SortId.init -> void
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Title.get -> string!
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Title.init -> void
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Width.get -> float
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Width.init -> void
+Iodine.CSUI.Skins.Windows.WinRowColumn<T>.WinRowColumn(string! Title, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! Cell, float Width = 140, string? SortId = null, bool Fills = false) -> void
+Iodine.CSUI.Skins.Windows.WinSeverity
+Iodine.CSUI.Skins.Windows.WinSeverity.Error = 3 -> Iodine.CSUI.Skins.Windows.WinSeverity
+Iodine.CSUI.Skins.Windows.WinSeverity.Informational = 0 -> Iodine.CSUI.Skins.Windows.WinSeverity
+Iodine.CSUI.Skins.Windows.WinSeverity.Success = 1 -> Iodine.CSUI.Skins.Windows.WinSeverity
+Iodine.CSUI.Skins.Windows.WinSeverity.Warning = 2 -> Iodine.CSUI.Skins.Windows.WinSeverity
+Iodine.CSUI.Skins.Windows.WinTextStyle
+Iodine.CSUI.Skins.Windows.WinTextStyle.Body = 0 -> Iodine.CSUI.Skins.Windows.WinTextStyle
+Iodine.CSUI.Skins.Windows.WinTextStyle.BodyLarge = 3 -> Iodine.CSUI.Skins.Windows.WinTextStyle
+Iodine.CSUI.Skins.Windows.WinTextStyle.BodyStrong = 2 -> Iodine.CSUI.Skins.Windows.WinTextStyle
+Iodine.CSUI.Skins.Windows.WinTextStyle.Caption = 1 -> Iodine.CSUI.Skins.Windows.WinTextStyle
+Iodine.CSUI.Skins.Windows.WinTextStyle.Display = 7 -> Iodine.CSUI.Skins.Windows.WinTextStyle
+Iodine.CSUI.Skins.Windows.WinTextStyle.Subtitle = 4 -> Iodine.CSUI.Skins.Windows.WinTextStyle
+Iodine.CSUI.Skins.Windows.WinTextStyle.Title = 5 -> Iodine.CSUI.Skins.Windows.WinTextStyle
+Iodine.CSUI.Skins.Windows.WinTextStyle.TitleLarge = 6 -> Iodine.CSUI.Skins.Windows.WinTextStyle
+override Iodine.CSUI.Skins.Windows.WinColumn<T>.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.Windows.WinColumn<T>.GetHashCode() -> int
+override Iodine.CSUI.Skins.Windows.WinColumn<T>.ToString() -> string!
+override Iodine.CSUI.Skins.Windows.WinDialogButton.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.Windows.WinDialogButton.GetHashCode() -> int
+override Iodine.CSUI.Skins.Windows.WinDialogButton.ToString() -> string!
+override Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.Windows.WinRowColumn<T>.GetHashCode() -> int
+override Iodine.CSUI.Skins.Windows.WinRowColumn<T>.ToString() -> string!
+static Iodine.CSUI.Skins.Windows.Win.Accent.get -> Iodine.CSUI.AccentShades
+static Iodine.CSUI.Skins.Windows.Win.AppBarButton(Iodine.Headless.CSUI.Toolbar! toolbar, Iodine.CSUI.SvgDocument! icon, string! name, System.Action! pressed, bool showsName = false, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.AppBarSeparator(Iodine.Headless.CSUI.Toolbar! toolbar) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.AutoSuggestBox<TKey>(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.Signal<string!>! text, string! placeholder = "Search", string? header = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Button(Iodine.CSUI.Node content, Iodine.CSUI.Skins.Windows.WinButtonStyle style, System.Func<bool>? disabled) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Button(string! title, Iodine.CSUI.Skins.Windows.WinButtonStyle style = Iodine.CSUI.Skins.Windows.WinButtonStyle.Standard, System.Func<bool>? disabled = null, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.CheckBox(string! title, Iodine.CSUI.Signal<bool>! value, System.Func<bool>? indeterminate = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ComboBox<TKey>(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.SelectionModel<TKey>! selection, string? placeholder = null, string? header = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.CommandBar(Iodine.Headless.CSUI.Toolbar! toolbar, params System.ReadOnlySpan<Iodine.CSUI.Node> items) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ContentDialog(Iodine.CSUI.Signal<bool>! open, string! title, System.Func<Iodine.CSUI.Node>! content, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinDialogButton!> buttons) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ContentDialog(Iodine.CSUI.Signal<bool>! open, string! title, System.Func<string!>! message, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinDialogButton!> buttons) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ContentDialog(Iodine.CSUI.Signal<bool>! open, string! title, string! message, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinDialogButton!> buttons) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ContextMenu<TKey>(Iodine.CSUI.Node area, Iodine.Headless.CSUI.ContextMenu<TKey>! menu, System.Func<Iodine.CSUI.Node[]!>! items) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Dark.get -> Iodine.CSUI.Theme!
+static Iodine.CSUI.Skins.Windows.Win.DropDownButton<TKey>(string! title, Iodine.Headless.CSUI.Menu<TKey>! menu, System.Func<Iodine.CSUI.Node[]!>! items, Iodine.CSUI.Skins.Windows.WinButtonStyle style = Iodine.CSUI.Skins.Windows.WinButtonStyle.Standard, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.EditableComboBox<TKey>(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.Signal<string!>! text, string? placeholder = null, string? header = null, bool completes = true, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Expander(string! header, System.Func<Iodine.CSUI.Node>! content, Iodine.CSUI.Signal<bool>? open = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Flyout(Iodine.CSUI.Node trigger, System.Func<Iodine.CSUI.Node>! content, Iodine.CSUI.Side side = Iodine.CSUI.Side.Top, Iodine.CSUI.Signal<bool>? open = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.HyperlinkButton(string! title, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.InfoBar(Iodine.CSUI.Signal<bool>! open, string! title, string! message, Iodine.CSUI.Skins.Windows.WinSeverity severity = Iodine.CSUI.Skins.Windows.WinSeverity.Informational, System.Func<Iodine.CSUI.Node>? action = null, bool closable = true) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Light.get -> Iodine.CSUI.Theme!
+static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 40) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.Headless.CSUI.ListBox<TKey>! list, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, float rowHeight, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.MenuBar(Iodine.Headless.CSUI.Menubar! bar, params System.ReadOnlySpan<Iodine.CSUI.Node> items) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.MenuBarItem<TKey>(Iodine.Headless.CSUI.Menu<TKey>! menu, string! title, System.Func<Iodine.CSUI.Node[]!>! items) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.MenuFlyoutItem<TKey>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, string? shortcut = null, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.MenuFlyoutSeparator(Iodine.Headless.CSUI.Menu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.MenuFlyoutSubItem<TKey>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, Iodine.Headless.CSUI.Menu<TKey>! submenu, System.Func<Iodine.CSUI.Node[]!>! items, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.NavigationPane<T, TKey>(Iodine.Headless.CSUI.Tree<T, TKey>! tree, System.Func<T, Iodine.CSUI.SvgDocument?>? icon = null, Iodine.CSUI.Signal<bool>? open = null, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>? trailing = null, float width = 320) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.NavigationView(Iodine.CSUI.Node pane, Iodine.CSUI.Node page) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.NumberBox(Iodine.CSUI.Signal<double?>! value, double? min = null, double? max = null, double step = 1, Iodine.Headless.CSUI.NumberFormat? format = null, string? header = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ProgressBar(System.Func<double?>! value, double min = 0, double max = 100) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ProgressRing(System.Func<double?>? value = null, float size = 32, string! label = "Busy") -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.RadioButtons<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title)> choices, string? header = null, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Vertical, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.RadioMenuFlyoutItem<TKey, T>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>! group, TKey key, T value, string? shortcut = null, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.SearchBox(Iodine.CSUI.Signal<string!>! value, string! placeholder = "Search") -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.SelectorBar<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title)> choices) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.SelectorBar<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title, System.Func<Iodine.CSUI.Node>! Content)> pages) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ShadesOf(Iodine.CSUI.Rgba accent) -> Iodine.CSUI.AccentShades
+static Iodine.CSUI.Skins.Windows.Win.Slider(Iodine.CSUI.Signal<double>! value, double min = 0, double max = 100, double step = 1, int tickMarks = 0, string? header = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Table<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! rows, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinColumn<T>!> columns, Iodine.CSUI.SelectionModel<TKey>? selection = null, Iodine.CSUI.Signal<Iodine.Headless.CSUI.SortDescriptor?>? sort = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 36) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Table<T, TKey>(Iodine.Headless.CSUI.Table<TKey>! table, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, float rowHeight, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinRowColumn<T>!> columns) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.TextBlock(System.Func<string!>! text, Iodine.CSUI.Skins.Windows.WinTextStyle style) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.TextBlock(string! text, Iodine.CSUI.Skins.Windows.WinTextStyle style) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.TextBox(Iodine.CSUI.Signal<string!>! value, string? placeholder = null, string? header = null, int rows = 1, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ThemeFor(Iodine.CSUI.AccentShades accent, bool dark) -> Iodine.CSUI.Theme!
+static Iodine.CSUI.Skins.Windows.Win.TitleBar(Iodine.CSUI.PlatformWindow! window, System.Func<string!>! title, Iodine.CSUI.SvgDocument? icon = null, System.Func<Iodine.CSUI.Node>? content = null, System.Action? close = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ToggleButton(string! title, Iodine.CSUI.Signal<bool>! value, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ToggleMenuFlyoutItem<TKey>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, Iodine.CSUI.Signal<bool>! isChecked, string? shortcut = null, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ToggleSwitch(Iodine.CSUI.Signal<bool>! value, string? header = null, string? on = "On", string? off = "Off", System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ToolTip(Iodine.CSUI.Node trigger, string! text) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.UseThemes() -> void
+static Iodine.CSUI.Skins.Windows.Win.UseThemes(Iodine.CSUI.Rgba accent) -> void
+static Iodine.CSUI.Skins.Windows.WinColumn<T>.operator !=(Iodine.CSUI.Skins.Windows.WinColumn<T>? left, Iodine.CSUI.Skins.Windows.WinColumn<T>? right) -> bool
+static Iodine.CSUI.Skins.Windows.WinColumn<T>.operator ==(Iodine.CSUI.Skins.Windows.WinColumn<T>? left, Iodine.CSUI.Skins.Windows.WinColumn<T>? right) -> bool
+static Iodine.CSUI.Skins.Windows.WinDialogButton.operator !=(Iodine.CSUI.Skins.Windows.WinDialogButton? left, Iodine.CSUI.Skins.Windows.WinDialogButton? right) -> bool
+static Iodine.CSUI.Skins.Windows.WinDialogButton.operator ==(Iodine.CSUI.Skins.Windows.WinDialogButton? left, Iodine.CSUI.Skins.Windows.WinDialogButton? right) -> bool
+static Iodine.CSUI.Skins.Windows.WinRowColumn<T>.operator !=(Iodine.CSUI.Skins.Windows.WinRowColumn<T>? left, Iodine.CSUI.Skins.Windows.WinRowColumn<T>? right) -> bool
+static Iodine.CSUI.Skins.Windows.WinRowColumn<T>.operator ==(Iodine.CSUI.Skins.Windows.WinRowColumn<T>? left, Iodine.CSUI.Skins.Windows.WinRowColumn<T>? right) -> bool
