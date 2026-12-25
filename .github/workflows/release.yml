@@ -24,6 +24,11 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# Named, bash runs with pipefail; GitHub's default doesn't, and a check that fails into a pipe would pass.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   check:
     name: check
