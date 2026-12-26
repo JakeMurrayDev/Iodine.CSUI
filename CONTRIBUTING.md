@@ -57,7 +57,7 @@ A release is a tag on `main` whose packages [release.yml](.github/workflows/rele
 Before the first release, once:
 
 - On GitHub, make an environment named `nuget` with a required reviewer, open to `main` only, and a repository variable `NUGET_USER` holding the nuget.org profile name.
-- On nuget.org, add a [trusted publishing policy](https://www.nuget.org/account/trustedpublishing): owner `JakeMurrayDev`, repository `Iodine.CSUI`, workflow `release.yml`, environment `nuget`. No API key is stored.
+- On nuget.org, add a [trusted publishing policy](https://www.nuget.org/account/trustedpublishing): owner `JakeMurrayDev`, repository `Iodine.CSUI`, workflow `release.yml`, environment `nuget`, free to push new packages, with every ID in `eng/packages.txt` listed. No API key is stored. Add a new package to the policy before its first release: nuget.org refuses one the policy doesn't list.
 
 ## Repository layout
 

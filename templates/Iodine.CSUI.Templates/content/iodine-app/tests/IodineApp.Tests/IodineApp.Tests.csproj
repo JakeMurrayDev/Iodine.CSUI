@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Iodine.CSUI.Testing" Version="0.1.0-preview.1" />
+    <PackageReference Include="Iodine.CSUI.Testing" Version="0.1.0-preview.2" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
     <Using Include="Xunit" />

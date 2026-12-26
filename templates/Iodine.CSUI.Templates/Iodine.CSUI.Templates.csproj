@@ -11,7 +11,7 @@
     <PackageIcon>icon.png</PackageIcon>
     <PackageProjectUrl>https://github.com/JakeMurrayDev/Iodine.CSUI</PackageProjectUrl>
     <VersionPrefix>0.1.0</VersionPrefix>
-    <VersionSuffix>preview.1</VersionSuffix>
+    <VersionSuffix>preview.2</VersionSuffix>
     <RepositoryUrl>https://github.com/JakeMurrayDev/Iodine.CSUI</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <EnableDefaultItems>false</EnableDefaultItems>

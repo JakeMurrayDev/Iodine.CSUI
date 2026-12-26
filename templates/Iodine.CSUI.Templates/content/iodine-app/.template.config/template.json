@@ -17,8 +17,8 @@
     "IodineVersion": {
       "type": "parameter",
       "datatype": "string",
-      "defaultValue": "0.1.0-preview.1",
-      "replaces": "0.1.0-preview.1",
+      "defaultValue": "0.1.0-preview.2",
+      "replaces": "0.1.0-preview.2",
       "description": "The version of the Iodine.CSUI packages to reference."
     },
     "feed": {
