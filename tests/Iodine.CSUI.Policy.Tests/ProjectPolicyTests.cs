@@ -356,9 +356,9 @@ public sealed partial class ProjectPolicyTests
             for (int i = 0; i < lines.Length; i++)
             {
                 if (lines[i].Contains("<PackageReference Include=\"Iodine.", StringComparison.Ordinal)
-                    && !lines[i].Contains(" Version=\"" + version + "\"", StringComparison.Ordinal))
+                    && lines[i].Contains(" Version=\"", StringComparison.Ordinal))
                 {
-                    violations.Add(Repository.Relative(page) + ":" + (i + 1), "must reference " + version + ", as the template's app does.");
+                    violations.Add(Repository.Relative(page) + ":" + (i + 1), "must add the package with dotnet add --prerelease: the source's version isn't on nuget.org until it is released.");
                 }
             }
         }
