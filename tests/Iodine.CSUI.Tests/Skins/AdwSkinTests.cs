@@ -114,7 +114,7 @@ public class AdwSkinTests
         var title = w.Get(Role.CheckBox, "Locked").Node.NextSibling;
         w.Click(title);
         locked.Value.Should().BeTrue();
-        (Opacity(w.Get(Role.CheckBox, "Locked").Node), Opacity(title)).Should().Be((0.5f, 0.5f));
+        Opacity(title).Should().Be(0.5f);
     });
 
     [Fact]
@@ -371,6 +371,63 @@ public class AdwSkinTests
         w.Get(Role.TextField, "Display name").Bounds.Height.Should().BeGreaterThan(14, "the text shows under the title");
         (w.Get(Role.Button, "Elsewhere").Bounds.Y - 8).Should().Be(height, "the row keeps its height as its title moves");
         w.QueryAll(Role.TextField).Should().ContainSingle();
+    });
+
+    [Fact]
+    public void An_entry_row_has_a_pencil_at_its_end_until_it_is_typed_in() => TestWindow.Run(() =>
+    {
+        var name = Signal("Ada");
+        using var w = Window(() => Div().W(360).FlexCol().Children(
+            Adw.BoxedList(Adw.EntryRow("Display name", name), Adw.EntryRow("Nickname", Signal("")), Adw.EntryRow("Off", Signal("x"), static () => true)),
+            Adw.Button("Elsewhere")));
+        Node Pencil(string row) => w.Get(Role.TextField, row).Node.Parent.NextSibling;
+        foreach (string row in new[] { "Display name", "Nickname", "Off" })
+        {
+            var pencil = Pencil(row).WindowBounds().Box;
+            (pencil.Width, pencil.Height, pencil.Right).Should().Be((16, 16, 8 + 360 - 21), row);
+            w.Get(Role.TextField, row).Bounds.Width.Should().Be(360 - 12 - 52, "text stops before the pencil");
+        }
+
+        var title = w.Get(Role.TextField, "Nickname").Node.NextSibling.FirstChild;
+        title.Store.TextColorOf(title.Id).Should().Be(Themes.App.TextMuted, "a title that stands for the text is as faint as one over it");
+
+        var at = Pencil("Display name").WindowBounds().Box;
+        w.Click(new Point(at.X + 8, at.Y + 8));
+        w.Tree.Focus!.Name.Should().Be("Display name");
+        Pencil("Display name").Style.Hidden.Should().BeTrue();
+        w.Get(Role.TextField, "Display name").Bounds.Width.Should().Be(360 - 24, "text takes the pencil's room");
+        w.Type("!");
+        w.Click(w.Get(Role.Button, "Elsewhere"));
+        Pencil("Display name").Style.Hidden.Should().BeFalse();
+        w.QueryAll(Role.Image).Should().BeEmpty("the pencil says nothing to assistive technology");
+    });
+
+    [Fact]
+    public void A_boxed_lists_first_and_last_rows_take_its_corners_so_their_focus_rings_follow_them() => TestWindow.Run(() =>
+    {
+        Corners all = new(12, 12, 12, 12), top = new(12, 12, 0, 0), bottom = new(0, 0, 12, 12), none = default;
+        var open = Signal(false);
+        using var w = Window(() => Div().W(360).FlexCol().Gap(8).Children(
+            Adw.BoxedList(Adw.SwitchRow("Alone", Signal(true))),
+            Adw.BoxedList(Adw.SwitchRow("First", Signal(true)), Adw.SwitchRow("Second", Signal(true)),
+                Adw.ExpanderRow("Advanced", static () => [Adw.SwitchRow("Inside", Signal(true)), Adw.SwitchRow("Last", Signal(true))], open: open)),
+            Adw.BoxedList(Adw.ExpanderRow("At the top", static () => [Adw.SwitchRow("Within", Signal(true))], open: Signal(true)), Adw.SwitchRow("Under", Signal(true))),
+            Adw.BoxedList(Adw.ExpanderRow("Open", static () =>
+                [Adw.SwitchRow("Before", Signal(true)), Adw.ExpanderRow("Deeper", static () => [Adw.SwitchRow("Deepest", Signal(true))], open: Signal(true))], open: Signal(true))),
+            Adw.BoxedList(Div().H(20).Rounded(4).Role(Role.Group).Label("Its own"))));
+        w.Advance(Settled);
+        Corners Of(Role role, string name) => w.Get(role, name).Node.Style.CornerRadii;
+        (Of(Role.Switch, "Alone"), Of(Role.Switch, "First"), Of(Role.Switch, "Second")).Should().Be((all, top, none));
+        Of(Role.Button, "Advanced").Should().Be(bottom);
+        (Of(Role.Button, "At the top"), Of(Role.Switch, "Within"), Of(Role.Switch, "Under")).Should().Be((top, none, bottom));
+        (Of(Role.Button, "Open"), Of(Role.Switch, "Before"), Of(Role.Button, "Deeper"), Of(Role.Switch, "Deepest")).Should().Be((top, none, none, bottom), "a list open from the start");
+        Of(Role.Group, "Its own").Should().Be(new Corners(4, 4, 4, 4));
+        open.Value = true;
+        w.Advance(Settled);
+        (Of(Role.Button, "Advanced"), Of(Role.Switch, "Inside"), Of(Role.Switch, "Last")).Should().Be((none, none, bottom));
+        open.Value = false;
+        w.Advance(Settled);
+        Of(Role.Button, "Advanced").Should().Be(bottom);
     });
 
     [Fact]

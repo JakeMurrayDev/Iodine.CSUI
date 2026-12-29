@@ -45,6 +45,16 @@ internal static class AdwColors
 
     public static Rgba Share40(Theme theme) => Share(theme, 40);
 
+    /// <summary>A fill of what can't be used: half as strong.</summary>
+    public static Rgba Faded(Rgba fill) => fill.WithAlpha(fill.A / 2);
+
+    /// <summary>
+    /// What lies on a fill that is <see cref="Faded"/>, such as a button's title. libadwaita fades a control as one picture,
+    /// so the fill never shows through its title. An opacity here fades each part by itself, so this is the color such a
+    /// title has over the page, solid.
+    /// </summary>
+    public static Rgba OnFaded(Theme theme, Rgba color) => Accents.Mix(theme.Background, color, 0.5f);
+
     public static Rgba Trough(Theme theme) => Strong ? theme.Border : Share(theme, 15);
 
     public static Rgba TroughHover(Theme theme) => Strong ? theme.Border : Share(theme, 20);

@@ -60,9 +60,10 @@ public static partial class Adw
         Eased(node.Border(1).BorderColor(Rgba.Transparent));
         return style switch
         {
-            AdwButtonStyle.Suggested => Dims(RingOutside(node.TextColor(static t => t.TextOnAccent).Bg(static t => t.Accent)
+            AdwButtonStyle.Suggested => RingOutside(node.TextColor(static t => t.TextOnAccent).Bg(static t => t.Accent)
                 .Hover(static s => s.Bg(static t => t.AccentHover))
-                .Active(static s => s.Bg(static t => t.AccentPressed)))),
+                .Active(static s => s.Bg(static t => t.AccentPressed))
+                .When(NodeStates.Disabled, static s => s.Bg(static t => AdwColors.Faded(t.Accent)).TextColor(static t => AdwColors.OnFaded(t, t.TextOnAccent)))),
             AdwButtonStyle.Destructive => Dims(node.TextColor(static t => t.Danger).Bg(static t => AdwColors.Red(t, 0.15f))
                 .Hover(static s => s.Bg(static t => AdwColors.Red(t, 0.2f)))
                 .Active(static s => s.Bg(static t => AdwColors.Red(t, 0.35f)))),

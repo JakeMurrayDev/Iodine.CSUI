@@ -162,10 +162,22 @@ public static partial class Adw
 
     static Node Eased(Node node) => node.Transition(StyleProps.Background, Change, s_ease);
 
-    /// <summary>What can't be used is drawn at half its strength, whatever it holds.</summary>
+    /// <summary>
+    /// What can't be used is drawn at half its strength, whatever it holds. It is for what has no fill or a faint one: what
+    /// lies on a fill as strong as the accent would let it show through, so that takes <see cref="AdwColors.OnFaded"/>.
+    /// </summary>
     static Node Dims(Node node) => node.When(NodeStates.Disabled, static s => s.Opacity(0.5f));
 
     static Node Dimmed(Node text, Func<bool>? disabled) => disabled is null ? text : Dims(text.Disabled(disabled));
+
+    /// <summary>Gives a switch's or a scale's knob its look while it can't be used: solid, and flat on the control.</summary>
+    static void KnobOff(Node knob, Func<bool>? disabled, Func<Theme, Rgba> color, BoxShadows edge)
+    {
+        if (disabled is not null)
+        {
+            knob.Disabled(disabled, s => s.Bg(AdwColors.OnFaded(s.Theme, color(s.Theme))).Shadow(edge));
+        }
+    }
 
     /// <summary>The focus ring of what is filled with a color of its own: a pixel out from it, where it shows.</summary>
     static Node RingOutside(Node node) => node.FocusVisible(static s => s.Outline(2, 1, static t => t.Focus));

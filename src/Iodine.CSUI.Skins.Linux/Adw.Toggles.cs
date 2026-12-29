@@ -26,7 +26,7 @@ public static partial class Adw
             ? () => Glyph(Glyphs.Check, 14).Opacity(() => value.Value ? 1 : 0)
             : () => Div().Size(14).Opacity(() => value.Value || indeterminate() ? 1 : 0).Children(
                 Glyph(Glyphs.Check, 14).Hidden(indeterminate),
-                Glyph(Glyphs.Dash, 14).Hidden(() => !indeterminate())),
+                Glyph(Glyphs.Mixed, 14).Hidden(() => !indeterminate())),
             keepMounted: true);
         return Div().FlexRow().ItemsCenter().Gap(4).MinH(28).Px(4).Children(checkbox.Root(box), checkbox.Label(Dimmed(Text(title), disabled)));
     }
@@ -63,9 +63,9 @@ public static partial class Adw
     /// <param name="disabled">A function that says whether the switch is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The switch's node.</returns>
     public static Node Switch(Signal<bool> value, string? label = null, Func<bool>? disabled = null) =>
-        Named(new HL.Switch(value) { Disabled = disabled }.Root(Dims(RingOutside(Track(value)))), label);
+        Named(new HL.Switch(value) { Disabled = disabled }.Root(RingOutside(Track(value, disabled))), label);
 
-    static Node Track(Signal<bool> value)
+    static Node Track(Signal<bool> value, Func<bool>? disabled)
     {
         float travel = Mirrored ? -20 : 20;
         var over = Signal(false);
@@ -73,23 +73,28 @@ public static partial class Adw
             .Bg(t => value.Value ? AdwColors.KnobOn(t) : over.Value ? AdwColors.KnobHover(t) : AdwColors.Knob(t))
             .Transform(() => Transform.Translate(value.Value ? travel : 0, 0))
             .Transition(StyleProps.Transform, Change, s_ease);
+        KnobOff(knob, disabled, t => value.Value ? AdwColors.KnobOn(t) : AdwColors.Knob(t), default);
         return Eased(On(Div().W(46).H(26).P(3).FlexNone().Rounded(13).FlexRow().ItemsCenter().JustifyStart().Bg(AdwColors.Trough)
             .Hover(static s => s.Bg(AdwColors.TroughHover))
             .Active(static s => s.Bg(AdwColors.TroughActive))
+            .When(NodeStates.Disabled, static s => s.Bg(static t => AdwColors.Faded(AdwColors.Trough(t))))
             .OnHover(h => over.Value = h).Child(knob), NodeStates.Checked));
     }
 
     /// <summary>What a check button's box and a radio button's ring share: a ring while off, filled with the accent color while on.</summary>
     static Node Mark(Node node) =>
-        Dims(RingOutside(Eased(Lit(node.Size(20).FlexNone().FlexRow().ItemsCenter().JustifyCenter().Border(2).BorderColor(AdwColors.Trough)
+        RingOutside(Eased(Lit(node.Size(20).FlexNone().FlexRow().ItemsCenter().JustifyCenter().Border(2).BorderColor(AdwColors.Trough)
             .TextColor(static t => t.TextOnAccent)
             .Hover(static s => s.BorderColor(AdwColors.TroughHover))
-            .Active(static s => s.Bg(AdwColors.TroughActive).BorderColor(Rgba.Transparent)), NodeStates.Checked))));
+            .Active(static s => s.Bg(AdwColors.TroughActive).BorderColor(Rgba.Transparent))
+            .When(NodeStates.Disabled, static s => s.BorderColor(static t => AdwColors.Faded(AdwColors.Trough(t)))), NodeStates.Checked)));
 
-    static Node Lit(Node node, NodeStates on) => On(node.When(on, static s => s.BorderColor(Rgba.Transparent)), on);
+    static Node Lit(Node node, NodeStates on) =>
+        On(node.When(on, static s => s.BorderColor(Rgba.Transparent)).When(on | NodeStates.Disabled, static s => s.BorderColor(Rgba.Transparent)), on);
 
     static Node On(Node node, NodeStates on) =>
         node.When(on, static s => s.Bg(static t => t.Accent))
             .When(on | NodeStates.Hover, static s => s.Bg(static t => t.AccentHover))
-            .When(on | NodeStates.Active, static s => s.Bg(static t => t.AccentPressed));
+            .When(on | NodeStates.Active, static s => s.Bg(static t => t.AccentPressed))
+            .When(on | NodeStates.Disabled, static s => s.Bg(static t => AdwColors.Faded(t.Accent)).TextColor(static t => AdwColors.OnFaded(t, t.TextOnAccent)));
 }

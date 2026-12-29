@@ -75,7 +75,7 @@ public static partial class Adw
         };
         return number.Root(number.Group(Dims(Frame().W(140).OverflowHidden().Children(
             number.Input(Named(Bare(UI.TextField()).W(0).Px(9).TabularNums(), label)),
-            number.Decrement(Step(Glyphs.Dash)),
+            number.Decrement(Step(Glyphs.Minus)),
             number.Increment(Step(Glyphs.Plus))))));
     }
 
@@ -101,7 +101,7 @@ public static partial class Adw
     public static Node Scale(Signal<double> value, double min = 0, double max = 100, double step = 1, int marks = 0,
         string? label = null, Func<bool>? disabled = null)
     {
-        const float Knob = 20, Trough = 10, Pad = 12;
+        const float Knob = 20, Trough = 4, High = 34, Pad = 12, MarksTop = 28;
         var slider = new HL.Slider(value)
         {
             Min = min,
@@ -111,13 +111,14 @@ public static partial class Adw
             Disabled = disabled,
         };
         var over = Signal(false);
-        var area = Div().H(Trough + 2 * Pad).Px(Pad).FlexCol().JustifyCenter().OnHover(h => over.Value = h);
+        bool Off() => disabled is not null && disabled();
+        var area = Div().H(High).Px(Pad).FlexCol().JustifyCenter().OnHover(h => over.Value = h);
         if (marks > 1)
         {
-            var row = Div().Absolute().Start(Pad).End(Pad).Top(Pad + Trough + 6).FlexRow().JustifyBetween();
+            var row = Div().Absolute().Start(Pad).End(Pad).Top(MarksTop).FlexRow().JustifyBetween();
             for (int i = 0; i < marks; i++)
             {
-                row.Child(Div().W(1).H(6).Bg(static t => t.TextMuted));
+                row.Child(Div().W(1).H(6).Bg(t => Off() ? AdwColors.Faded(t.TextMuted) : t.TextMuted));
             }
 
             area.Child(row);
@@ -135,11 +136,13 @@ public static partial class Adw
                 .Shadow(new BoxShadow(AdwColors.Ink.WithAlpha(0.1f), default, 0, 1), new BoxShadow(AdwColors.Ink.WithAlpha(0.2f), new Point(0, 2), 4, 0));
         }
 
-        var root = slider.Root(Dims(Div().W(200).FlexCol().Child(slider.Control(area.Child(
-            slider.Track(Eased(Div().H(Trough).Rounded(Trough / 2).Bg(t => over.Value ? AdwColors.TroughHover(t) : AdwColors.Trough(t)).Children(
-                slider.Indicator(Eased(Div().H(Trough).Rounded(Trough / 2).Bg(t => over.Value ? t.AccentHover : t.Accent))),
+        KnobOff(knob, disabled, AdwColors.Knob, new BoxShadows(new BoxShadow(AdwColors.Ink.WithAlpha(0.05f), default, 0, 1)));
+        var root = slider.Root(Div().W(200).FlexCol().Child(slider.Control(area.Child(
+            slider.Track(Eased(Div().H(Trough).Rounded(Trough / 2)
+                .Bg(t => Off() ? AdwColors.Faded(AdwColors.Trough(t)) : over.Value ? AdwColors.TroughHover(t) : AdwColors.Trough(t)).Children(
+                slider.Indicator(Eased(Div().H(Trough).Rounded(Trough / 2).Bg(t => Off() ? AdwColors.OnFaded(t, t.Accent) : over.Value ? t.AccentHover : t.Accent))),
                 Named(slider.Thumb(Div().Top((Trough - Knob) / 2).Size(Knob).RoundedFull()
-                    .FocusVisible(static s => s.Outline(2, 0, static t => t.Focus)).Child(knob)), label)))))))));
+                    .FocusVisible(static s => s.Outline(2, 0, static t => t.Focus)).Child(knob)), label))))))));
         return Named(root, label);
     }
 
