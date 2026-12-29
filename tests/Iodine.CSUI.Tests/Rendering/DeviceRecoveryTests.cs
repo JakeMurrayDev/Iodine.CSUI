@@ -130,6 +130,66 @@ public unsafe class DeviceRecoveryTests(GpuFixture gpu) : IClassFixture<GpuFixtu
         window.Dispose();
     }
 
+    [Fact]
+    public void A_context_that_lost_a_device_with_a_renderer_that_never_drew_draws_after_losing_the_next()
+    {
+        _ = Gpu;
+        using var context = GpuContext.CreateHeadless();
+        LoseUnderARendererThatNeverDrew(context, recover: true);
+        using var shown = new OffscreenTarget(context, 8, 8);
+        context.Lose(GpuLossReason.Unknown, "Lost on purpose, again.");
+        Thread.Sleep((int)GpuContext.Wait(1) + 100);
+
+        context.TryRecover(null).Should().BeTrue();
+
+        DrawsRed(context);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_context_made_after_another_lost_its_device_draws_on_its_first_device_and_its_next(bool recovered)
+    {
+        _ = Gpu;
+        using (var other = GpuContext.CreateHeadless())
+        {
+            LoseUnderARendererThatNeverDrew(other, recovered);
+        }
+
+        using var context = GpuContext.CreateHeadless();
+        DrawsRed(context);
+        context.Lose(GpuLossReason.Unknown, "Lost on purpose.");
+
+        context.TryRecover(null).Should().BeTrue();
+
+        DrawsRed(context);
+    }
+
+    static void LoseUnderARendererThatNeverDrew(GpuContext context, bool recover)
+    {
+        using var renderer = new SceneRenderer(context, OffscreenTarget.Format, TextSystem.CreateDefault());
+        context.Lose(GpuLossReason.Unknown, "Lost on purpose.");
+        if (recover)
+        {
+            context.TryRecover(null).Should().BeTrue();
+        }
+    }
+
+    static void DrawsRed(GpuContext context)
+    {
+        using var renderer = new SceneRenderer(context, OffscreenTarget.Format, TextSystem.CreateDefault());
+        using var target = new OffscreenTarget(context, 8, 8);
+        var scene = new Scene();
+        scene.Begin(new Size(8, 8));
+        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(0, 0, 8, 8), ContentMask = new Bounds(0, 0, 8, 8), Background = Rgba.Hex(0xFF0000) });
+        scene.Finish();
+
+        renderer.Render(scene, target.Texture, target.View, wait: true).DrawCalls.Should().BeGreaterThan(0);
+
+        target.ReadPixels()[..4].Should().Equal(255, 0, 0, 255);
+        context.ErrorCount.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(1, 500)]
     [InlineData(2, 1_000)]
