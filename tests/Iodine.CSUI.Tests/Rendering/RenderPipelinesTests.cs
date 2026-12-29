@@ -41,6 +41,7 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
     [Fact]
     public void Renderers_of_one_device_and_format_draw_with_the_same_pipelines()
     {
+        _ = Gpu;
         using var context = GpuContext.CreateHeadless();
         var first = context.Pipelines(OffscreenTarget.Format, subpixel: false, shortcuts: true);
 
@@ -53,6 +54,7 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
     [Fact]
     public void A_recovered_context_makes_its_pipelines_again_and_lets_go_of_the_lost_devices()
     {
+        _ = Gpu;
         using var context = GpuContext.CreateHeadless();
         var text = TextSystem.CreateDefault();
         var renderer = new SceneRenderer(context, OffscreenTarget.Format, text);
