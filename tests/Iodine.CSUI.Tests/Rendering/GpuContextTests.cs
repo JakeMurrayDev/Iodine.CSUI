@@ -89,7 +89,11 @@ public unsafe class GpuContextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         other.Dispose();
 
         using var context = GpuContext.CreateHeadless();
-        ((nint)context.Instance).Should().NotBe(instance, "the target still holds the other's device");
+        if (OperatingSystem.IsLinux())
+        {
+            ((nint)context.Instance).Should().NotBe(instance, "one is never released there, and the target still holds the other's device");
+        }
+
         using var target = new OffscreenTarget(context, 8, 8);
 
         target.ReadPixels().Should().HaveCount(8 * 8 * 4);
