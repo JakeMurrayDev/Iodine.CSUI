@@ -342,7 +342,9 @@ jobs:
       - name: Release with Native AOT, for an iPhone, unsigned
         run: dotnet publish samples/Iodine.CSUI.Phone -c Release -p:EnableCodeSigning=false
       - name: An app from the packages, in a simulator
-        run: bash eng/consumer/ios/run.sh "$RUNNER_TEMP/feed"
+        run: |
+          dotnet build-server shutdown
+          bash eng/consumer/ios/run.sh "$RUNNER_TEMP/feed"
 
   site:
     name: guide

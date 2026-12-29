@@ -6,8 +6,9 @@
 # nuget.org, or the extra source) into a folder of its own, and is built with Native AOT. Its bundle must hold the three
 # native libraries and nothing of the desktop's, a privacy manifest for each that needs one, and the Info.plist entries
 # the package adds beside the app's own. Then it must start, say that it drew a frame, and end when it quits.
-# The simulator is a name or an identifier; without one, the first iPhone there is. One that isn't running is started,
-# and shut down again at the end. It needs a Mac with Xcode and the .NET iOS workload.
+# The simulator is a name or an identifier; without one, the first iPhone of the newest iOS there is. One that isn't
+# running is started, and shut down again at the end. Each thing asked of it has a time limit, since one that hangs takes
+# the log with it on GitHub's machines. It needs a Mac with Xcode and the .NET iOS workload.
 set -euo pipefail
 export LC_ALL=C
 usage="usage: run.sh <feed> [simulator] [extra source]"
@@ -18,16 +19,32 @@ here="$(cd "$(dirname "$0")" && pwd)"
 id=dev.iodine.csui.consumer
 version="$(ls "$feed" | sed -nE 's/^Iodine\.CSUI\.iOS\.([0-9].*)\.nupkg$/\1/p' | head -1)"
 test -n "$version" || { echo "no Iodine.CSUI.iOS package in $feed"; exit 1; }
-devices="$(xcrun simctl list devices available | grep -E 'iPhone.*\([0-9A-F-]{36}\)')"
-[ -z "$simulator" ] || devices="$(grep -F -- "$simulator" <<< "$devices")" || { echo "no iPhone simulator $simulator"; exit 1; }
-udid="$(head -1 <<< "$devices" | grep -oE '[0-9A-F-]{36}')"
+# The newest iOS first: GitHub's image of 2026-12-16 has iOS 27.0 simulators that hang the whole machine as they start
+# (github.com/actions/runner-images/issues/15553). An iPhone Duo, with its two screens, only when there is no other.
+found="$(xcrun simctl list -j devices available | python3 -I -c '
+import json, re, sys
+phones = [(tuple(-int(n) for n in re.findall(r"\d+", runtime)), "Duo" in d["name"], i, d["udid"], d["name"], runtime.split(".")[-1])
+          for runtime, devices in json.load(sys.stdin)["devices"].items() for i, d in enumerate(devices)
+          if d["name"].startswith("iPhone") and sys.argv[1] in (d["udid"], d["name"], "")]
+print(*min(phones)[3:] if phones else "")' "$simulator")"
+test -n "$found" || { echo "no iPhone simulator $simulator"; exit 1; }
+udid="${found%% *}"
 
 work="$(mktemp -d)"
 started=
+console=
+limited() { perl -e 'alarm shift; exec @ARGV' "$1" xcrun simctl "${@:2}"; } # seconds, then what to ask simctl
+step() { # what it does, seconds, then what to ask simctl
+  local from=$SECONDS status=0
+  limited "${@:2}" > /dev/null || status=$?
+  echo "$1: $((SECONDS - from)) s, load $(sysctl -n vm.loadavg)"
+  [ "$status" -eq 0 ] || { echo "FAIL  $1: status $status, limit $2 s"; exit 1; }
+}
 finish() {
-  xcrun simctl terminate "$udid" "$id" > /dev/null 2>&1 || true
-  xcrun simctl uninstall "$udid" "$id" > /dev/null 2>&1 || true
-  [ -z "$started" ] || xcrun simctl shutdown "$udid" || true
+  [ -z "$console" ] || kill "$console" 2> /dev/null || true
+  limited 60 terminate "$udid" "$id" > /dev/null 2>&1 || true
+  limited 60 uninstall "$udid" "$id" > /dev/null 2>&1 || true
+  [ -z "$started" ] || limited 60 shutdown "$udid" || true
   rm -rf "$work"
 }
 trap finish EXIT
@@ -53,9 +70,10 @@ cat > "$work/NuGet.config" <<XML
   </packageSourceMapping>
 </configuration>
 XML
-echo "Iodine.CSUI.iOS $version in $(head -1 <<< "$devices" | sed 's/^ *//')"
+echo "Iodine.CSUI.iOS $version in ${found#* }"
 # dotnet publish refuses simulators; _IsPublishing is the iOS SDK's way to build one with Native AOT all the same.
-dotnet build "$work/app/Consumer.csproj" -c Release -r iossimulator-arm64 -p:_IsPublishing=true
+# No build servers: they would keep the memory the simulator is about to need.
+dotnet build "$work/app/Consumer.csproj" -c Release -r iossimulator-arm64 -p:_IsPublishing=true --disable-build-servers
 app="$work/app/bin/Release/net11.0-ios/iossimulator-arm64/Consumer.app"
 
 failures=0
@@ -76,24 +94,25 @@ check "the app's own frame rate wins" plist CADisableMinimumFrameDurationOnPhone
 
 if ! xcrun simctl list devices booted | grep -qF "$udid"; then
   started=yes
-  xcrun simctl boot "$udid"
+  step "started the simulator" 120 boot "$udid"
 fi
-xcrun simctl bootstatus "$udid" > /dev/null
-xcrun simctl install "$udid" "$app"
+step "it is ready" 600 bootstatus "$udid"
+step "installed the app" 300 install "$udid" "$app"
 xcrun simctl launch --console --terminate-running-process "$udid" "$id" > "$work/app.log" 2>&1 &
 console=$!
-for _ in $(seq 120); do
+for _ in $(seq 600); do
   grep -q "consumer drew a frame" "$work/app.log" && break
+  kill -0 "$console" 2> /dev/null || break
   sleep 1
 done
-for _ in $(seq 20); do
+for _ in $(seq 120); do
   kill -0 "$console" 2> /dev/null || break
   sleep 1
 done
 cat "$work/app.log"
 check "the app started and drew a frame" grep "consumer drew a frame" "$work/app.log"
 check "the app has no JIT" grep "dynamic code False" "$work/app.log"
-left() { ! xcrun simctl spawn "$udid" launchctl list | grep -F "$id"; }
+left() { local running; running="$(limited 120 spawn "$udid" launchctl list)" && ! grep -F "$id" <<< "$running"; }
 check "the app ends when it quits" left
 [ "$failures" -eq 0 ] || { echo "iPhone consumer failed: $failures check(s)"; exit 1; }
 echo "iPhone consumer passed"
