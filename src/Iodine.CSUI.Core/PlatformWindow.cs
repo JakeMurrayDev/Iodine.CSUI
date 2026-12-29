@@ -73,7 +73,7 @@ public static unsafe class Platform
     /// <summary>Occurs when the user picks another accent color, on the UI thread.</summary>
     /// <remarks>
     /// It is raised on macOS when AppKit says its system colors changed, and on Windows when <see cref="AccentShades"/> has
-    /// another value than before. On Linux it never is yet.
+    /// another value than before. On Linux it is raised when the desktop portal first gives a color, and when it gives another.
     /// </remarks>
     public static event Action? AccentColorChanged
     {
@@ -96,8 +96,9 @@ public static unsafe class Platform
 
     /// <summary>Gets the accent color the user picked for controls, in sRGB.</summary>
     /// <value>
-    /// The color, as the OS shows it now: AppKit's control accent color on macOS, and the one picked in Settings on Windows.
-    /// <see langword="null"/> where the OS doesn't say, which is Linux for now.
+    /// The color, as the OS shows it now: AppKit's control accent color on macOS, the one picked in Settings on Windows, and
+    /// the one the desktop portal gives on Linux. <see langword="null"/> where the OS doesn't say, such as a Linux desktop
+    /// whose portal has none.
     /// </value>
     /// <remarks>It is read each time, and needs no window.</remarks>
     public static Rgba? AccentColor => SystemAccent.Read();

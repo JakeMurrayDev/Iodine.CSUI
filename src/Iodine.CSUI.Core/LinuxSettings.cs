@@ -5,7 +5,7 @@ using System.Runtime.InteropServices.Marshalling;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// What the person asks for in a Linux desktop's settings, from the desktop portal over D-Bus, which answers in a
+/// What the person asks for and the accent color picked in a Linux desktop's settings, from the desktop portal over D-Bus, which answers in a
 /// sandbox too: the settings the desktops agreed on (<c>org.freedesktop.appearance</c>), then GNOME's and KDE's own. A
 /// thread of its own waits for the portal to say one changed. No desktop has a setting for opaque surfaces.
 /// </summary>
@@ -18,10 +18,18 @@ internal static unsafe partial class LinuxSettings
     /// <summary>How long a first answer is waited for on the UI thread, and by the listening thread, which has time: the portal starts when first asked.</summary>
     const int Briefly = 300, Patiently = 25_000;
 
-    static volatile SystemPreferences? s_known;
+    static volatile Answer? s_known;
+
+    /// <summary>What the portal answers: the accessibility settings, and the accent color where one is picked.</summary>
+    internal sealed record Answer(SystemPreferences Preferences, Rgba? Accent);
 
     /// <summary>The settings, as the listening thread last heard them, or asked for now.</summary>
-    public static SystemPreferences Read()
+    public static SystemPreferences Read() => Known()?.Preferences ?? SystemPreferences.None;
+
+    /// <summary>The accent color the desktop's settings have, heard or asked for as the others are, or null where they have none.</summary>
+    public static Rgba? Accent() => Known()?.Accent;
+
+    static Answer? Known()
     {
         if (s_known is { } known)
         {
@@ -31,10 +39,10 @@ internal static unsafe partial class LinuxSettings
         var bus = Connect();
         if (bus == 0)
         {
-            return SystemPreferences.None;
+            return null;
         }
 
-        try { return Ask(bus, Briefly) ?? SystemPreferences.None; }
+        try { return Ask(bus, Briefly); }
         finally { Disconnect(bus); }
     }
 
@@ -132,7 +140,7 @@ internal static unsafe partial class LinuxSettings
     }
 
     /// <summary>The portal's settings, or null if it doesn't answer in <paramref name="milliseconds"/>.</summary>
-    static SystemPreferences? Ask(IntPtr bus, int milliseconds)
+    static Answer? Ask(IntPtr bus, int milliseconds)
     {
         var call = NewCall(Portal, PortalPath, Settings, "ReadAll");
         if (call == 0)
@@ -158,24 +166,32 @@ internal static unsafe partial class LinuxSettings
             return null;
         }
 
-        try
-        {
-            Dictionary<string, double> found = [];
-            Iterator root;
-            if (BeginRead(reply, &root) != 0)
-            {
-                Each(&root, (name, values) => Each((Iterator*)values, (key, value) =>
-                {
-                    if (Number((Iterator*)value) is { } number)
-                    {
-                        found[name + " " + key] = number;
-                    }
-                }));
-            }
-
-            return Understand(found);
-        }
+        try { return Read(reply); }
         finally { Release(reply); }
+    }
+
+    /// <summary>What the portal's reply says, a dictionary of each namespace's settings.</summary>
+    internal static Answer Read(IntPtr reply)
+    {
+        Dictionary<string, double> found = [];
+        Rgba? accent = null;
+        Iterator root;
+        if (BeginRead(reply, &root) != 0)
+        {
+            Each(&root, (name, values) => Each((Iterator*)values, (key, value) =>
+            {
+                if (Number((Iterator*)value) is { } number)
+                {
+                    found[name + " " + key] = number;
+                }
+                else if (name == Appearance && key == "accent-color")
+                {
+                    accent = Color((Iterator*)value);
+                }
+            }));
+        }
+
+        return new Answer(Understand(found), accent);
     }
 
     /// <summary>What the settings found mean, each under its namespace and key. Booleans are 0 or 1.</summary>
@@ -190,6 +206,10 @@ internal static unsafe partial class LinuxSettings
             TextScale = found.TryGetValue(Gnome + " text-scaling-factor", out double scale) && scale is >= 0.5 and <= 3 ? (float)scale : 1,
         };
     }
+
+    /// <summary>The accent color the portal gives as red, green and blue from 0 to 1 in sRGB, or null for a value out of that range, which says none is picked.</summary>
+    internal static Rgba? Understand(double red, double green, double blue) =>
+        red is >= 0 and <= 1 && green is >= 0 and <= 1 && blue is >= 0 and <= 1 ? new Rgba((float)red, (float)green, (float)blue, 1) : null;
 
     /// <summary>Visit the entries of the dictionary at <paramref name="at"/>: each key, and where its value is.</summary>
     static void Each(Iterator* at, Action<string, IntPtr> visit)
@@ -216,8 +236,8 @@ internal static unsafe partial class LinuxSettings
         }
     }
 
-    /// <summary>The number a value holds, a boolean or a text that is one included, or null. A value may be wrapped more than once.</summary>
-    static double? Number(Iterator* at)
+    /// <summary>The value inside <paramref name="at"/>, which may be wrapped more than once.</summary>
+    static Iterator Unwrapped(Iterator* at)
     {
         Iterator inner = *at;
         while (TypeAt(&inner) == 'v')
@@ -227,6 +247,38 @@ internal static unsafe partial class LinuxSettings
             inner = next;
         }
 
+        return inner;
+    }
+
+    /// <summary>The color a value holds as three numbers, or null.</summary>
+    static Rgba? Color(Iterator* at)
+    {
+        var value = Unwrapped(at);
+        if (TypeAt(&value) != 'r')
+        {
+            return null;
+        }
+
+        Iterator part;
+        Recurse(&value, &part);
+        double* parts = stackalloc double[3];
+        for (int i = 0; i < 3; i++, Next(&part))
+        {
+            if (TypeAt(&part) != 'd')
+            {
+                return null;
+            }
+
+            GetBasic(&part, parts + i);
+        }
+
+        return Understand(parts[0], parts[1], parts[2]);
+    }
+
+    /// <summary>The number a value holds, a boolean or a text that is one included, or null.</summary>
+    static double? Number(Iterator* at)
+    {
+        var inner = Unwrapped(at);
         long bits = 0;
         switch (TypeAt(&inner))
         {
