@@ -80,6 +80,33 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void A_test_that_makes_a_GPU_context_asks_for_the_fixtures_first()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            if (!Repository.Relative(path).StartsWith("tests/Iodine.CSUI.Tests/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var test in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(static m => m.AttributeLists.Count > 0))
+            {
+                var made = test.DescendantNodes().OfType<IdentifierNameSyntax>().FirstOrDefault(static n => n.Identifier.Text == "GpuContext"
+                    && n.Parent is MemberAccessExpressionSyntax { Name.Identifier.Text: "CreateHeadless" or "CreateOffscreen" } or ObjectCreationExpressionSyntax);
+                bool asked = made is not null && test.DescendantNodes().OfType<IdentifierNameSyntax>()
+                    .Any(n => n.Identifier.Text == "Gpu" && n.SpanStart < made.SpanStart);
+                if (made is not null && !asked)
+                {
+                    violations.Add(Location(path, made.GetLocation()), "makes a GpuContext before reading Gpu, so it runs where IODINE_GPU_TESTS is off. Start with _ = Gpu;");
+                }
+            }
+        }
+
+        violations.AssertNone("GPU tests skip where they are turned off");
+    }
+
+    [Fact]
     public void Code_has_no_warning_suppressions()
     {
         var violations = new Violations();
