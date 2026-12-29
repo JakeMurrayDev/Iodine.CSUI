@@ -11,6 +11,17 @@ namespace Iodine.CSUI.Rendering;
 /// </summary>
 static class Shaders
 {
+    /// <summary>Gets the source for a glyph atlas, with the shortcuts for pixels well inside a primitive or without them.</summary>
+    /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
+    /// <param name="shortcuts"><see langword="false"/> to work every pixel out in full, which draws the same more slowly:
+    /// tests compare the two.</param>
+    /// <returns>The WGSL.</returns>
+    public static string For(bool subpixel, bool shortcuts)
+    {
+        var source = subpixel ? Source.Replace("const SUBPIXEL_ATLAS: bool = false;", "const SUBPIXEL_ATLAS: bool = true;") : Source;
+        return shortcuts ? source : source.Replace("const SHORTCUTS: bool = true;", "const SHORTCUTS: bool = false;");
+    }
+
     public const string Source = """
 struct Globals { viewport: vec2<f32>, _pad: vec2<f32> };
 @group(0) @binding(0) var<uniform> globals: Globals;
@@ -112,6 +123,31 @@ fn layer_alpha(l: Layer, w: vec2<f32>, mask: vec4<f32>) -> f32 {
 
 fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(c.rgb * c.a, c.a); }
 
+const SHORTCUTS: bool = true;
+
+// Most pixels of a box or a glyph lie well inside its mask and its clips, where layer_alpha is the layer's opacity and
+// nothing else. This is that part of the window, from its least corner to its greatest: worked out once a primitive, in the
+// vertex shader, it saves each of those pixels from reading the primitive, its layer and its clips. It keeps a pixel away
+// from every antialiased edge, and is empty under a turned clip.
+fn whole_area(l: Layer, mask: vec4<f32>) -> vec4<f32> {
+    if (!SHORTCUTS) { return vec4<f32>(0.0); }
+    var area = vec4<f32>(mask.xy, mask.xy + mask.zw);
+    var c = l.clip;
+    for (var i = 0; i < 16; i = i + 1) {
+        if (c == 0u) { break; }
+        let k = clips[c];
+        let half_size = k.bounds.zw * 0.5;
+        let r = min(max(max(k.radii.x, k.radii.y), max(k.radii.z, k.radii.w)), min(half_size.x, half_size.y));
+        let inset = max(r, 0.0) + 1.0 / max(k.scale, 1e-4);
+        if (k.inv.x == 0.0 || k.inv.w == 0.0 || k.inv.y != 0.0 || k.inv.z != 0.0 || min(half_size.x, half_size.y) <= inset) { return vec4<f32>(0.0); }
+        let a = (k.bounds.xy + vec2<f32>(inset, inset) - k.inv_t) / vec2<f32>(k.inv.x, k.inv.w);
+        let b = (k.bounds.xy + k.bounds.zw - vec2<f32>(inset, inset) - k.inv_t) / vec2<f32>(k.inv.x, k.inv.w);
+        area = vec4<f32>(max(area.xy, min(a, b)), min(area.zw, max(a, b)));
+        c = k.parent;
+    }
+    return area;
+}
+
 // Where along a gradient q (in its own space) lies: 0 at its start, 1 at its end.
 fn gradient_t(g: Gradient, q: vec2<f32>) -> f32 {
     if (g.kind == 0u) {
@@ -164,7 +200,33 @@ struct QuadOut {
     @location(0) @interpolate(flat) id: u32,
     @location(1) p: vec2<f32>,
     @location(2) w: vec2<f32>,
+    @location(3) @interpolate(flat) plain: vec2<u32>,
+    @location(4) @interpolate(flat) fill: vec4<f32>,
 };
+
+// The first pixel across and the first down whose middle is not before p, in the low and the high half of a number.
+fn first_pixel(p: vec2<f32>) -> u32 {
+    let n = vec2<u32>(clamp(ceil(p - vec2<f32>(0.5, 0.5)), vec2<f32>(0.0, 0.0), vec2<f32>(65535.0, 65535.0)));
+    return n.x | (n.y << 16u);
+}
+
+// Where a box is its background and nothing else: the window pixels from plain's first number up to its second, which
+// leave out the box's corners and keep a pixel away from its edge and the inside of its border. There are none for a
+// gradient, a canvas's shapes and a turned box. Two numbers and not two rectangles: a graphics card spends time on every
+// value a box carries to its pixels.
+fn plain_quad(q: Quad, l: Layer, o: ptr<function, QuadOut>) {
+    if (q.shape != 0u || (q.gradient != 0u && q.gradient < 0x80000000u) || l.m.y != 0.0 || l.m.z != 0.0) { return; }
+    let half_size = q.bounds.zw * 0.5;
+    let border = max(max(max(q.border.x, q.border.y), max(q.border.z, q.border.w)), 0.0);
+    let r = min(max(max(q.radii.x, q.radii.y), max(q.radii.z, q.radii.w)), min(half_size.x, half_size.y));
+    let inset = max(border, r) + 1.0 / layer_scale(l);
+    let center = q.bounds.xy + half_size;
+    let a = layer_point(l, min(q.bounds.xy + vec2<f32>(inset, inset), center));
+    let b = layer_point(l, max(q.bounds.xy + q.bounds.zw - vec2<f32>(inset, inset), center));
+    let area = whole_area(l, q.mask);
+    (*o).plain = vec2<u32>(first_pixel(max(area.xy, min(a, b))), first_pixel(min(area.zw, max(a, b))));
+    (*o).fill = premul(q.bg) * l.opacity;
+}
 
 @vertex fn vs_quad(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> QuadOut {
     let q = quads[iid];
@@ -177,6 +239,7 @@ struct QuadOut {
     o.id = iid;
     o.p = p;
     o.w = w;
+    plain_quad(q, l, &o);
     return o;
 }
 
@@ -241,6 +304,8 @@ fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
 }
 
 @fragment fn fs_quad(i: QuadOut) -> @location(0) vec4<f32> {
+    let at = vec2<u32>(i.pos.xy);
+    if (at.x >= (i.plain.x & 0xFFFFu) && at.x < (i.plain.y & 0xFFFFu) && at.y >= (i.plain.x >> 16u) && at.y < (i.plain.y >> 16u)) { return i.fill; }
     let q = quads[i.id];
     let l = layers[q.layer];
     let s = layer_scale(l);
@@ -378,13 +443,19 @@ struct SpriteOut {
     @location(1) p: vec2<f32>,
     @location(2) w: vec2<f32>,
     @location(3) uv: vec2<f32>,
+    @location(4) @interpolate(flat) tile: vec4<f32>,
+    @location(5) @interpolate(flat) color: vec4<f32>,
+    @location(6) @interpolate(flat) luminance: f32,
+    @location(7) @interpolate(flat) whole: f32,
+    @location(8) @interpolate(flat) gradient: u32,
 };
 
 fn texels(packed: u32) -> vec2<f32> {
     return vec2<f32>(f32(packed & 0xFFFFu), f32(packed >> 16u));
 }
 
-fn sprite_vertex(s: Sprite, vid: u32, iid: u32, dims: vec2<f32>) -> SpriteOut {
+// The tile is where the sprite may be read from: reach texels past its own on each side.
+fn sprite_vertex(s: Sprite, vid: u32, iid: u32, dims: vec2<f32>, reach: f32) -> SpriteOut {
     let l = layers[s.layer];
     let pad = layer_pad(s.layer, l);
     // The quad grows by the pad; texture coordinates grow with it, at the sprite's own texel rate.
@@ -399,6 +470,18 @@ fn sprite_vertex(s: Sprite, vid: u32, iid: u32, dims: vec2<f32>) -> SpriteOut {
     o.p = p;
     o.w = w;
     o.uv = (texels(s.uv_origin) + k * texels(s.uv_size)) / dims;
+    o.tile = vec4<f32>(texels(s.uv_origin) - vec2<f32>(reach, reach), texels(s.uv_origin) + texels(s.uv_size) + vec2<f32>(reach, reach)) / vec4<f32>(dims, dims);
+    o.color = premul(s.color);
+    o.luminance = select(dot(s.color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0, s.texture != 0u);
+    // A path's texture says so in its top bit, and which gradient fills it in the rest.
+    o.gradient = s.texture & 0x7FFFFFFFu;
+    o.whole = -1.0;
+    if (l.m.y == 0.0 && l.m.z == 0.0) {
+        let a = layer_point(l, s.bounds.xy - vec2<f32>(pad, pad));
+        let b = layer_point(l, s.bounds.xy + s.bounds.zw + vec2<f32>(pad, pad));
+        let area = whole_area(l, s.mask);
+        if (all(min(a, b) >= area.xy) && all(max(a, b) <= area.zw)) { o.whole = l.opacity; }
+    }
     return o;
 }
 
@@ -408,13 +491,12 @@ fn sprite_vertex(s: Sprite, vid: u32, iid: u32, dims: vec2<f32>) -> SpriteOut {
 // proportion to the text's luminance; dark text keeps its coverage.
 const TEXT_GAMMA: f32 = 1.6;
 
-fn text_coverage(coverage: f32, color: vec3<f32>) -> f32 {
-    let luminance = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
+fn text_coverage(coverage: f32, luminance: f32) -> f32 {
     return mix(coverage, pow(coverage, 1.0 / TEXT_GAMMA), luminance);
 }
 
 @vertex fn vs_sprite(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> SpriteOut {
-    return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(atlas_tex)));
+    return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(atlas_tex)), 0.5);
 }
 
 // A coverage atlas texel as one coverage. The atlas is R8, or RGBA with a subpixel coverage in each colour
@@ -428,22 +510,26 @@ fn flat_coverage(t: vec4<f32>) -> f32 {
 
 // Where to read a tile of an atlas. A transformed sprite's quad is larger than its tile: past the tile it reads the
 // middle of the empty texel that is left around each one, and never the tile next to it.
-fn tile_uv(i: SpriteOut, dims: vec2<u32>) -> vec2<f32> {
+fn tile_uv(i: SpriteOut) -> vec2<f32> {
+    return clamp(i.uv, i.tile.xy, i.tile.zw);
+}
+
+// A sprite's opacity at a pixel: its layer's, where the whole sprite is inside its mask and clips.
+fn sprite_alpha(i: SpriteOut) -> f32 {
+    if (i.whole >= 0.0) { return i.whole; }
     let s = sprites[i.id];
-    let lo = texels(s.uv_origin) - vec2<f32>(0.5, 0.5);
-    let hi = texels(s.uv_origin) + texels(s.uv_size) + vec2<f32>(0.5, 0.5);
-    return clamp(i.uv, lo / vec2<f32>(dims), hi / vec2<f32>(dims));
+    return layer_alpha(layers[s.layer], i.w, s.mask);
 }
 
 @fragment fn fs_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
-    return sprite_fragment(i, flat_coverage(textureSampleLevel(atlas_tex, atlas_sampler, tile_uv(i, textureDimensions(atlas_tex)), 0.0)));
+    return sprite_fragment(i, flat_coverage(textureSampleLevel(atlas_tex, atlas_sampler, tile_uv(i), 0.0)));
 }
 
 // Subpixel text is drawn in three passes, each writing one colour channel of the target and blending it by that
 // channel's coverage, so each subpixel gets its own antialiasing (paths, grey in all three, come out as in one
 // pass). A turned or skewed glyph's subpixels no longer line up with the display's, so it is drawn in grey.
 fn subpixel_coverage(i: SpriteOut) -> vec3<f32> {
-    let t = textureSampleLevel(atlas_tex, atlas_sampler, tile_uv(i, textureDimensions(atlas_tex)), 0.0);
+    let t = textureSampleLevel(atlas_tex, atlas_sampler, tile_uv(i), 0.0);
     let m = layers[sprites[i.id].layer].m;
     if (abs(m.y) > 1e-4 || abs(m.z) > 1e-4) { return vec3<f32>(flat_coverage(t)); }
     return t.rgb;
@@ -454,42 +540,33 @@ fn subpixel_coverage(i: SpriteOut) -> vec3<f32> {
 @fragment fn fs_sprite_b(i: SpriteOut) -> @location(0) vec4<f32> { return sprite_fragment(i, subpixel_coverage(i).b); }
 
 fn sprite_fragment(i: SpriteOut, coverage: f32) -> vec4<f32> {
-    let s = sprites[i.id];
-    if (s.texture != 0u) {
-        // A path's coverage, taken as it is (a mask or clip can leave any amount): times its colour, or the
-        // colour of the gradient it is filled with there at its opacity.
-        let g = s.texture & 0x7FFFFFFFu;
-        var c = premul(s.color);
-        if (g != 0u) { c = gradient_color(gradients[g], i.p, i.pos.xy) * s.color.a; }
-        return c * (coverage * layer_alpha(layers[s.layer], i.w, s.mask));
+    if (coverage <= 0.0) { return vec4<f32>(0.0); }
+    if (i.gradient != 0u) {
+        return gradient_color(gradients[i.gradient], i.p, i.pos.xy) * i.color.a * (coverage * sprite_alpha(i));
     }
-    let a = text_coverage(coverage, s.color.rgb);
-    return premul(s.color) * (a * layer_alpha(layers[s.layer], i.w, s.mask));
+    // A path's coverage is taken as it is (a mask or clip can leave any amount): its luminance is given as none.
+    return i.color * (text_coverage(coverage, i.luminance) * sprite_alpha(i));
 }
 
 @vertex fn vs_color_sprite(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> SpriteOut {
-    return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(color_atlas_tex)));
+    return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(color_atlas_tex)), 0.5);
 }
 
 @fragment fn fs_color_sprite(i: SpriteOut) -> @location(0) vec4<f32> {
-    let s = sprites[i.id];
-    let texel = textureSampleLevel(color_atlas_tex, atlas_sampler, tile_uv(i, textureDimensions(color_atlas_tex)), 0.0);   // premultiplied
-    return texel * (s.color.a * layer_alpha(layers[s.layer], i.w, s.mask));
+    let texel = textureSampleLevel(color_atlas_tex, atlas_sampler, tile_uv(i), 0.0);   // premultiplied
+    return texel * (i.color.a * sprite_alpha(i));
 }
 
 @vertex fn vs_image(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> SpriteOut {
-    return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(image_tex)));
+    return sprite_vertex(sprites[iid], vid, iid, vec2<f32>(textureDimensions(image_tex)), -0.5);
 }
 
 // An image samples inside its own texels only (half a texel in from their edge, so a neighbour in a shared
 // page never bleeds in), with mipmaps when drawn smaller; a turned image's edge is antialiased.
 @fragment fn fs_image(i: SpriteOut) -> @location(0) vec4<f32> {
+    let texel = textureSample(image_tex, atlas_sampler, tile_uv(i));   // premultiplied
     let s = sprites[i.id];
     let l = layers[s.layer];
-    let dims = vec2<f32>(textureDimensions(image_tex));
-    let lo = (texels(s.uv_origin) + vec2<f32>(0.5, 0.5)) / dims;
-    let hi = (texels(s.uv_origin) + texels(s.uv_size) - vec2<f32>(0.5, 0.5)) / dims;
-    let texel = textureSample(image_tex, atlas_sampler, clamp(i.uv, lo, hi));   // premultiplied
     let half_size = s.bounds.zw * 0.5;
     let edge = saturate(0.5 - rrect_sdf(i.p - (s.bounds.xy + half_size), half_size, 0.0) * layer_scale(l));
     return texel * (s.color.a * edge * layer_alpha(l, i.w, s.mask));

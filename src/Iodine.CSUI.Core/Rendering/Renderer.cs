@@ -61,13 +61,20 @@ public sealed unsafe class GpuContext : IDisposable
     static readonly Dictionary<nint, WeakReference<GpuContext>> s_contexts = [];
     static nint s_nextId;
 
-    /// <summary>The one instance every context uses on Linux, made with the first and never released.</summary>
+    /// <summary>The instances on Linux whose contexts are gone, for the next contexts: none is released there.</summary>
     /// <remarks>
-    /// wgpu's OpenGL backend shuts the process's EGL display down as an instance is released, whoever else is using it.
-    /// The next adapter asked for from another instance then ends the process, on any thread, even where Vulkan does
-    /// the drawing.
+    /// <para>wgpu's OpenGL backend shuts the process's EGL display down as an instance is released, whoever else is
+    /// using it. The next adapter asked for from another instance then ends the process, on any thread, even where
+    /// Vulkan does the drawing.</para>
+    /// <para>Two contexts can't share an instance either. wgpu tells a device's own queue by its number, and an instance
+    /// numbers devices and queues apart. The numbers agree only while it makes and frees one device at a time: contexts
+    /// made at the same moment get them crossed, and so does one made after another was disposed before what it drew
+    /// with. The next submission then ends the process. So an instance has one context at a time, and goes to the next
+    /// only once nothing made on it is left.</para>
     /// </remarks>
-    static Instance* s_linuxInstance;
+    static readonly Stack<nint> s_idleInstances = [];
+
+    static (WebGPU Api, Wgpu Ext)? s_native;
 
     nint _id;
     int _errors;
@@ -78,6 +85,7 @@ public sealed unsafe class GpuContext : IDisposable
     readonly Lock _holdLock = new();
     readonly Dictionary<int, int> _holders = [];
     readonly Dictionary<int, (nint Queue, nint Device, nint Adapter)> _retired = [];
+    readonly Dictionary<(int Generation, TextureFormat Format, bool Subpixel, bool Shortcuts), RenderPipelines> _pipelines = [];
 
     /// <summary>How long a recovered device must last for a loss after it to count as a fresh one, in milliseconds.</summary>
     const long QuickLossMs = 10_000;
@@ -164,12 +172,28 @@ public sealed unsafe class GpuContext : IDisposable
     /// <exception cref="InvalidOperationException">WebGPU could not make an instance.</exception>
     internal GpuContext()
     {
-        Api = WebGPU.GetApi();
-        Ext = new Wgpu(Api.Context);
-        Instance = OperatingSystem.IsLinux() ? LinuxInstance(Api) : MakeInstance(Api);
+        (Api, Ext) = Native();
+        Instance = OperatingSystem.IsLinux() ? TakeInstance(Api) : MakeInstance(Api);
         if (Instance == null)
         {
             throw new InvalidOperationException("Iodine: WebGPU could not make an instance.");
+        }
+    }
+
+    /// <summary>The bindings to wgpu-native, loaded once: finding the library and its functions takes milliseconds.</summary>
+    static (WebGPU Api, Wgpu Ext) Native()
+    {
+        lock (s_lock)
+        {
+            if (s_native is { } native)
+            {
+                return native;
+            }
+
+            var api = WebGPU.GetApi();
+            native = (api, new Wgpu(api.Context));
+            s_native = native;
+            return native;
         }
     }
 
@@ -179,17 +203,32 @@ public sealed unsafe class GpuContext : IDisposable
         return api.CreateInstance(&desc);
     }
 
-    static Instance* LinuxInstance(WebGPU api)
+    static Instance* TakeInstance(WebGPU api)
     {
         lock (s_lock)
         {
-            if (s_linuxInstance == null)
-            {
-                s_linuxInstance = MakeInstance(api);
-            }
-
-            return s_linuxInstance;
+            return s_idleInstances.TryPop(out nint idle) ? (Instance*)idle : MakeInstance(api);
         }
+    }
+
+    /// <summary>Ends the context's use of its instance: released, or on Linux kept for the next context.</summary>
+    /// <param name="left">Whether a renderer or target made on it is still there. The instance is then given up, since
+    /// the next device made on it couldn't draw.</param>
+    void ReturnInstance(bool left)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Api.InstanceRelease(Instance);
+        }
+        else if (!left)
+        {
+            lock (s_lock)
+            {
+                s_idleInstances.Push((nint)Instance);
+            }
+        }
+
+        Instance = null;
     }
 
     /// <summary>Creates a context for rendering offscreen, with no surface to present to.</summary>
@@ -411,6 +450,49 @@ public sealed unsafe class GpuContext : IDisposable
         return true;
     }
 
+    /// <summary>Gets what renderers of a format draw with on the device there is now, made for the first that asks.</summary>
+    /// <param name="format">The texture format of the targets drawn into.</param>
+    /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
+    /// <param name="shortcuts">Whether pixels well inside a primitive skip what can't change them.</param>
+    /// <returns>The pipelines, which last as long as anything holds their device.</returns>
+    internal RenderPipelines Pipelines(TextureFormat format, bool subpixel, bool shortcuts)
+    {
+        lock (_holdLock)
+        {
+            var key = (Generation, format, subpixel, shortcuts);
+            if (!_pipelines.TryGetValue(key, out var made))
+            {
+                made = new RenderPipelines(Api, Device, format, subpixel, shortcuts, ahead: OperatingSystem.IsLinux());
+                _pipelines.Add(key, made);
+            }
+
+            return made;
+        }
+    }
+
+    /// <summary>Releases the pipelines made on a device, before its own handles are.</summary>
+    /// <param name="generation">The device's <see cref="Generation"/>, or <see langword="null"/> for every device's.</param>
+    void ReleasePipelines(int? generation)
+    {
+        var gone = new List<RenderPipelines>();
+        lock (_holdLock)
+        {
+            foreach (var (key, made) in _pipelines)
+            {
+                if (generation is null || key.Generation == generation)
+                {
+                    gone.Add(made);
+                    _pipelines.Remove(key);
+                }
+            }
+        }
+
+        foreach (var made in gone)
+        {
+            made.Release();
+        }
+    }
+
     /// <summary>Counts a renderer or target made on a device, which keeps that device's handles until it is disposed.</summary>
     /// <param name="generation">The device's <see cref="Generation"/>.</param>
     internal void Hold(int generation)
@@ -446,6 +528,7 @@ public sealed unsafe class GpuContext : IDisposable
             }
         }
 
+        ReleasePipelines(generation);
         Release(handles);
     }
 
@@ -484,6 +567,7 @@ public sealed unsafe class GpuContext : IDisposable
             }
         }
 
+        ReleasePipelines(generation);
         Release(handles);
     }
 
@@ -606,12 +690,15 @@ public sealed unsafe class GpuContext : IDisposable
         }
 
         (nint, nint, nint)[] retired;
+        bool left;
         lock (_holdLock)
         {
+            left = _holders.Count > 0;
             retired = [.. _retired.Values];
             _retired.Clear();
         }
 
+        ReleasePipelines(null);
         foreach (var handles in retired)
         {
             Release(handles);
@@ -637,12 +724,7 @@ public sealed unsafe class GpuContext : IDisposable
 
         if (Instance != null)
         {
-            if (!OperatingSystem.IsLinux())
-            {
-                Api.InstanceRelease(Instance);
-            }
-
-            Instance = null;
+            ReturnInstance(left);
         }
     }
 
@@ -860,10 +942,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     readonly WebGPU _api;
     readonly GlyphAtlas _atlas, _colorAtlas;
     readonly ImagePages _images;
-    readonly RenderPipeline* _quadPipe, _shadowPipe, _spritePipe, _colorSpritePipe, _imagePipe;
-    readonly RenderPipeline* _spriteRed, _spriteGreen, _spriteBlue;
+    readonly RenderPipelines _pipelines;
     readonly bool _subpixel;
-    readonly BindGroupLayout* _bgl, _imageBgl;
     readonly Texture* _atlasTex, _colorAtlasTex;
     readonly TextureView* _atlasView, _colorAtlasView;
     readonly Sampler* _sampler;
@@ -911,7 +991,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <param name="gpu">The GPU context to draw with.</param>
     /// <param name="format">The texture format of the targets it will draw into.</param>
     /// <param name="text">The text system whose glyph atlases and image pages the scenes draw from.</param>
-    public SceneRenderer(GpuContext gpu, TextureFormat format, TextSystem text)
+    /// <param name="shortcuts"><see langword="false"/> to work out every pixel in full, for tests that check the shader's shortcuts change none.</param>
+    public SceneRenderer(GpuContext gpu, TextureFormat format, TextSystem text, bool shortcuts = true)
     {
         _gpu = gpu;
         _generation = gpu.Generation;
@@ -925,56 +1006,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         var device = gpu.Device;
 
         _subpixel = atlas.BytesPerPixel == 4;
-        var source = _subpixel ? Shaders.Source.Replace("const SUBPIXEL_ATLAS: bool = false;", "const SUBPIXEL_ATLAS: bool = true;") : Shaders.Source;
-        var code = Marshal.StringToHGlobalAnsi(source);
-        var wgsl = new ShaderModuleWGSLDescriptor { Chain = new ChainedStruct { SType = SType.ShaderModuleWgslDescriptor }, Code = (byte*)code };
-        var smd = new ShaderModuleDescriptor { NextInChain = (ChainedStruct*)&wgsl };
-        var module = _api.DeviceCreateShaderModule(device, &smd);
-        Marshal.FreeHGlobal(code);
-
-        var vf = ShaderStage.Vertex | ShaderStage.Fragment;
-        var entries = stackalloc BindGroupLayoutEntry[11];
-        entries[0] = new BindGroupLayoutEntry { Binding = 0, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.Uniform } };
-        for (uint i = 1; i <= 3; i++)
-        {
-            entries[i] = new BindGroupLayoutEntry { Binding = i, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
-        }
-
-        entries[4] = new BindGroupLayoutEntry { Binding = 4, Visibility = ShaderStage.Fragment, Texture = new TextureBindingLayout { SampleType = TextureSampleType.Float, ViewDimension = TextureViewDimension.Dimension2D } };
-        entries[5] = new BindGroupLayoutEntry { Binding = 5, Visibility = ShaderStage.Fragment, Sampler = new SamplerBindingLayout { Type = SamplerBindingType.Filtering } };
-        entries[6] = new BindGroupLayoutEntry { Binding = 6, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
-        entries[7] = new BindGroupLayoutEntry { Binding = 7, Visibility = vf, Texture = new TextureBindingLayout { SampleType = TextureSampleType.Float, ViewDimension = TextureViewDimension.Dimension2D } };
-        entries[4].Visibility = vf;
-        for (uint i = 8; i <= 10; i++)
-        {
-            entries[i] = new BindGroupLayoutEntry { Binding = i, Visibility = vf, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
-        }
-
-        var bgld = new BindGroupLayoutDescriptor { EntryCount = 11, Entries = entries };
-        _bgl = _api.DeviceCreateBindGroupLayout(device, &bgld);
-        var imageEntry = new BindGroupLayoutEntry { Binding = 0, Visibility = vf, Texture = new TextureBindingLayout { SampleType = TextureSampleType.Float, ViewDimension = TextureViewDimension.Dimension2D } };
-        var ibgld = new BindGroupLayoutDescriptor { EntryCount = 1, Entries = &imageEntry };
-        _imageBgl = _api.DeviceCreateBindGroupLayout(device, &ibgld);
-        var bgls = stackalloc BindGroupLayout*[2] { _bgl, _imageBgl };
-        var pld = new PipelineLayoutDescriptor { BindGroupLayoutCount = 2, BindGroupLayouts = bgls };
-        var layout = _api.DeviceCreatePipelineLayout(device, &pld);
-
-        _quadPipe = CreatePipeline(device, module, layout, "vs_quad", "fs_quad");
-        _shadowPipe = CreatePipeline(device, module, layout, "vs_shadow", "fs_shadow");
-        _spritePipe = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite");
-        _colorSpritePipe = CreatePipeline(device, module, layout, "vs_color_sprite", "fs_color_sprite");
-        _imagePipe = CreatePipeline(device, module, layout, "vs_image", "fs_image");
-        _backdropPipe = CreatePipeline(device, module, layout, "vs_quad", "fs_backdrop");
-        if (_subpixel)
-        {
-            _spriteRed = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_r", ColorWriteMask.Red);
-            _spriteGreen = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_g", ColorWriteMask.Green);
-            _spriteBlue = CreatePipeline(device, module, layout, "vs_sprite", "fs_sprite_b", ColorWriteMask.Blue | ColorWriteMask.Alpha);
-        }
-
-        _api.PipelineLayoutRelease(layout);
-        _api.ShaderModuleRelease(module);
-
+        _pipelines = gpu.Pipelines(format, _subpixel, shortcuts);
         var td = new TextureDescriptor
         {
             Usage = TextureUsage.TextureBinding | TextureUsage.CopyDst,
@@ -1064,7 +1096,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     BindGroup* ImageGroup(TextureView* view)
     {
         var e = new BindGroupEntry { Binding = 0, TextureView = view };
-        var d = new BindGroupDescriptor { Layout = _imageBgl, EntryCount = 1, Entries = &e };
+        var d = new BindGroupDescriptor { Layout = _pipelines.ImageBindings, EntryCount = 1, Entries = &e };
         return _api.DeviceCreateBindGroup(_gpu.Device, &d);
     }
 
@@ -1158,31 +1190,6 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
     }
 
-    RenderPipeline* CreatePipeline(Device* device, ShaderModule* module, PipelineLayout* layout, string vs, string fs, ColorWriteMask writes = ColorWriteMask.All)
-    {
-        var vsName = Marshal.StringToHGlobalAnsi(vs);
-        var fsName = Marshal.StringToHGlobalAnsi(fs);
-        var blend = new BlendState
-        {
-            Color = new BlendComponent { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.OneMinusSrcAlpha, Operation = BlendOperation.Add },
-            Alpha = new BlendComponent { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.OneMinusSrcAlpha, Operation = BlendOperation.Add },
-        };
-        var target = new ColorTargetState { Format = Format, Blend = &blend, WriteMask = writes };
-        var frag = new FragmentState { Module = module, EntryPoint = (byte*)fsName, TargetCount = 1, Targets = &target };
-        var desc = new RenderPipelineDescriptor
-        {
-            Layout = layout,
-            Vertex = new VertexState { Module = module, EntryPoint = (byte*)vsName },
-            Primitive = new PrimitiveState { Topology = PrimitiveTopology.TriangleStrip, CullMode = CullMode.None, FrontFace = FrontFace.Ccw },
-            Multisample = new MultisampleState { Count = 1, Mask = ~0u },
-            Fragment = &frag,
-        };
-        var p = _api.DeviceCreateRenderPipeline(device, &desc);
-        Marshal.FreeHGlobal(vsName);
-        Marshal.FreeHGlobal(fsName);
-        return p;
-    }
-
     void RebuildBindGroup()
     {
         if (_bindGroup != null)
@@ -1202,7 +1209,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         e[8] = new BindGroupEntry { Binding = 8, Buffer = _layers.Buffer, Size = _layers.Size };
         e[9] = new BindGroupEntry { Binding = 9, Buffer = _clips.Buffer, Size = _clips.Size };
         e[10] = new BindGroupEntry { Binding = 10, Buffer = _gradients.Buffer, Size = _gradients.Size };
-        var d = new BindGroupDescriptor { Layout = _bgl, EntryCount = 11, Entries = e };
+        var d = new BindGroupDescriptor { Layout = _pipelines.Bindings, EntryCount = 11, Entries = e };
         _bindGroup = _api.DeviceCreateBindGroup(_gpu.Device, &d);
     }
 
@@ -1467,7 +1474,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                     }
 
                     _api.RenderPassEncoderSetBindGroup(pass, 1, group, 0, null);
-                    _api.RenderPassEncoderSetPipeline(pass, _backdropPipe);
+                    _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.Backdrop));
                     _api.RenderPassEncoderDraw(pass, 4, 1, 0, (uint)(scene.QuadCount + i));
                     stats.DrawCalls++;
                 }
@@ -1479,11 +1486,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
             if (subpixel && b.Kind == PrimitiveKind.Sprite)
             {
-                _api.RenderPassEncoderSetPipeline(pass, _spriteRed);
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteRed));
                 _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
-                _api.RenderPassEncoderSetPipeline(pass, _spriteGreen);
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteGreen));
                 _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
-                _api.RenderPassEncoderSetPipeline(pass, _spriteBlue);
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteBlue));
                 _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
                 stats.DrawCalls += 3;
                 current = null;
@@ -1491,14 +1498,14 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             }
             if (b.Kind != current)
             {
-                _api.RenderPassEncoderSetPipeline(pass, b.Kind switch
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(b.Kind switch
                 {
-                    PrimitiveKind.Quad => _quadPipe,
-                    PrimitiveKind.Shadow => _shadowPipe,
-                    PrimitiveKind.ColorSprite => _colorSpritePipe,
-                    PrimitiveKind.Image => _imagePipe,
-                    _ => _spritePipe,
-                });
+                    PrimitiveKind.Quad => PipelineKind.Quad,
+                    PrimitiveKind.Shadow => PipelineKind.Shadow,
+                    PrimitiveKind.ColorSprite => PipelineKind.ColorSprite,
+                    PrimitiveKind.Image => PipelineKind.Image,
+                    _ => PipelineKind.Sprite,
+                }));
                 current = b.Kind;
             }
             if (b.Kind != PrimitiveKind.Image)
@@ -1617,8 +1624,6 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         _pages.Clear();
         ReleasePageTexture(_noImage);
-        _api.BindGroupLayoutRelease(_imageBgl);
-        _api.BindGroupLayoutRelease(_bgl);
         GpuBytes.Releasing(_api, _globals);
         _api.BufferRelease(_globals);
         _api.TextureViewRelease(_atlasView);
@@ -1628,18 +1633,6 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         GpuBytes.Releasing(_api, _colorAtlasTex);
         _api.TextureRelease(_colorAtlasTex);
         _api.SamplerRelease(_sampler);
-        _api.RenderPipelineRelease(_quadPipe);
-        _api.RenderPipelineRelease(_shadowPipe);
-        _api.RenderPipelineRelease(_spritePipe);
-        _api.RenderPipelineRelease(_colorSpritePipe);
-        _api.RenderPipelineRelease(_imagePipe);
-        if (_subpixel)
-        {
-            _api.RenderPipelineRelease(_spriteRed);
-            _api.RenderPipelineRelease(_spriteGreen);
-            _api.RenderPipelineRelease(_spriteBlue);
-        }
-
         _gpu.Let(_generation);
     }
 

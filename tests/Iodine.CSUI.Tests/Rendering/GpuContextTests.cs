@@ -70,6 +70,33 @@ public unsafe class GpuContextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void Two_contexts_never_share_an_instance()
+    {
+        _ = Gpu;
+        using var context = GpuContext.CreateHeadless();
+        using var other = GpuContext.CreateHeadless();
+
+        ((nint)other.Instance).Should().NotBe((nint)context.Instance);
+    }
+
+    [Fact]
+    public void A_context_draws_after_another_was_disposed_before_what_was_made_on_it()
+    {
+        _ = Gpu;
+        var other = GpuContext.CreateHeadless();
+        nint instance = (nint)other.Instance;
+        using var left = new OffscreenTarget(other, 8, 8);
+        other.Dispose();
+
+        using var context = GpuContext.CreateHeadless();
+        ((nint)context.Instance).Should().NotBe(instance, "the target still holds the other's device");
+        using var target = new OffscreenTarget(context, 8, 8);
+
+        target.ReadPixels().Should().HaveCount(8 * 8 * 4);
+        context.ErrorCount.Should().Be(0);
+    }
+
+    [Fact]
     public void A_lost_context_recovers_after_another_was_disposed()
     {
         _ = Gpu;
@@ -84,7 +111,7 @@ public unsafe class GpuContextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
-    public void Contexts_made_and_disposed_on_several_threads_at_once_each_get_a_device()
+    public void Contexts_made_and_disposed_on_several_threads_at_once_each_draw()
     {
         _ = Gpu;
         const int Threads = 6, Each = 4;
@@ -99,7 +126,9 @@ public unsafe class GpuContextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 try
                 {
                     using var context = GpuContext.CreateHeadless();
-                    if (context.Device != null)
+                    using var target = new OffscreenTarget(context, 8, 8);
+                    target.ReadPixels();
+                    if (context.ErrorCount == 0)
                     {
                         Interlocked.Increment(ref made);
                     }
