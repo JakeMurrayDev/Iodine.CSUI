@@ -69,6 +69,8 @@ PAGES = [
      "The headless controls drawn as AppKit draws its own, in light and dark: buttons, fields, lists, tables and popups."),
     ("windows-skin", "The Windows skin", "Interface",
      "The headless controls drawn as WinUI 3 draws its own, in light and dark: buttons, fields, lists, menus and dialogs."),
+    ("linux-skin", "The Linux skin", "Interface",
+     "The headless controls drawn as GNOME's libadwaita draws its own, in light and dark: buttons, rows, lists, menus and dialogs."),
     ("shell", "Menus, dialogs and the tray", "Interface",
      "Menu bars, file dialogs, the tray, notifications, and dragging files and text between apps."),
     ("tools", "Accessibility, testing and tools", "Shipping",
@@ -91,6 +93,8 @@ SCREENSHOTS = {
     "mac-menus": 1600,
     "win-skin": 1600,
     "win-menus": 1600,
+    "adw-skin": 1600,
+    "adw-menus": 1600,
 }
 
 SITE_NAME = "Iodine.CSUI"
