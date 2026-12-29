@@ -2,6 +2,24 @@
 
 ## Framework
 
+**Against main, for frames paced by the loop on Linux** ([how](../design/shell.md#frame-pacing-on-linux)): `bench app --launches 1 --seconds 8 --cycles 1` was run four times a side on each of Wayland and X11, in turn, under JIT, on an RTX 4070 Ti SUPER (driver 620.85.02) with a 180 Hz display and KWin 6.6.7. A browser was open, and nothing else was at work. The range of the four runs, and their totals:
+
+| | Wayland, main | Wayland, paced | X11, main | X11, paced |
+|---|---:|---:|---:|---:|
+| input to present, median | 7.5–7.9 ms | 2.8–3.3 | 6.6–7.6 | 3.0–3.3 |
+| 95th percentile | 14.5–15.2 ms | 5.5–5.7 | 13.3–14.6 | 5.5–5.8 |
+| 99th percentile | 15.7–17.0 ms | 5.7–5.8 | 14.8–17.0 | 5.7–8.9 |
+| frames presented in about 5,760 refreshes | 5,739 | 5,757 | 5,742 | 5,749 |
+| late presents | 2,254 | 3 | 2,310 | 7 |
+| processor time of a run | 2.35–2.38 s | 2.48–2.50 | 2.46–2.49 | 2.54–2.60 |
+
+Allocation on the UI thread is what main's is, 0.1 KB a run or less. Input to present ends as the present returns, not when the display shows the frame.
+
+- **In Flotilla's storm** (`--measure storm --seconds 8`, twice a side on each), a message reaches its frame in 6.2–6.5 ms at the 95th percentile against 11.5–18.0, and a key its letter in 6.1–6.6 against 11.5–18.3. One of main's four runs is left out, as other work held the processor.
+- **Main has two paces.** In most runs its frames came two at a time. In some, with other windows drawing or other work running, they came evenly, with a 95th percentile of 11–15 ms. In eight such pairs, run with an earlier step after a wait (half a refresh), paced frames took 5.5–6.5 ms. They came to 11,403 against 11,355, but were fewer in two pairs: 1,404 against 1,425 and 1,409 against 1,433.
+- **The cause was tried the other way round.** With the driver's sleep cut from 10 ms to 0.1 by a library loaded over it, main's late presents in 3 s fell from 209–213 to 19–21, on Wayland. Input still took 12.1–12.6 ms at the 95th percentile: it is read before the wait.
+- **Not measured:** AMD and Intel cards, other compositors, displays at other rates and AOT.
+
 **Against main, for the five example apps and what they found**: `bench layout` and `text` were run six times a side, `drawing` four and `components` three, in turn, all compiled ahead of time. The fastest run of each:
 
 | | Main | This change |
