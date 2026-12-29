@@ -34,12 +34,82 @@ sealed class Meter
     bool _shown, _ticking;
 
     /// <summary>The processor time the calling thread has used, in nanoseconds: its waits aren't in it.</summary>
-    public static long Worked => OperatingSystem.IsMacOS() ? (long)ThreadTime(ClockThreadProcessorTime) : (long)(Stopwatch.GetTimestamp() * (1e9 / Stopwatch.Frequency));
+    public static unsafe long Worked
+    {
+        get
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                return (long)ThreadTime(MacThreadProcessorTime);
+            }
 
-    const int ClockThreadProcessorTime = 16;
+            if (OperatingSystem.IsWindows())
+            {
+                return (long)(Cycles / s_cyclesPerNanosecond);
+            }
+
+            TimeSpec time;
+            _ = ThreadTime(LinuxThreadProcessorTime, &time);
+            return (time.Seconds * 1_000_000_000L) + time.Nanoseconds;
+        }
+    }
+
+    const int MacThreadProcessorTime = 16, LinuxThreadProcessorTime = 3;
+
+    // GetThreadTimes would be in units of time already, but it moves on only at the system's clock ticks, 15.6 ms apart,
+    // and a refresh at 120 Hz is 8.3. Cycles are fine enough, and how many there are to a nanosecond has to be measured.
+    // Where the processor counts them faster as it speeds up, the time is only as steady as its speed.
+    static readonly double s_cyclesPerNanosecond = OperatingSystem.IsWindows() ? MeasureCycles() : 1;
+
+    /// <summary>
+    /// How many cycles Windows counts for a thread in a nanosecond of work, which it doesn't say: the most in any of a few
+    /// short spins, 2 ms in all, as one in which another thread had the processor has fewer.
+    /// </summary>
+    static double MeasureCycles()
+    {
+        double most = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            long from = Stopwatch.GetTimestamp();
+            ulong before = Cycles;
+            while (Stopwatch.GetElapsedTime(from).TotalMilliseconds < 0.25)
+            {
+            }
+
+            ulong used = Cycles - before;
+            most = Math.Max(most, used / Stopwatch.GetElapsedTime(from).TotalNanoseconds);
+        }
+
+        return most;
+    }
+
+    static unsafe ulong Cycles
+    {
+        get
+        {
+            ulong cycles;
+            _ = QueryThreadCycleTime(GetCurrentThread(), &cycles);
+            return cycles;
+        }
+    }
+
+    /// <summary>C's <c>timespec</c>, whose two fields are each as wide as a pointer on Linux.</summary>
+    struct TimeSpec
+    {
+        public nint Seconds, Nanoseconds;
+    }
 
     [DllImport("/usr/lib/libSystem.dylib", EntryPoint = "clock_gettime_nsec_np")]
     static extern ulong ThreadTime(int clock);
+
+    [DllImport("libc", EntryPoint = "clock_gettime")]
+    static extern unsafe int ThreadTime(int clock, TimeSpec* time);
+
+    [DllImport("kernel32.dll")]
+    static extern nint GetCurrentThread();
+
+    [DllImport("kernel32.dll")]
+    static extern unsafe int QueryThreadCycleTime(nint thread, ulong* cycles);
 
     /// <summary>Told of every frame, once it has been handed to the display.</summary>
     public Action<FrameNote>? Watch { get; set; }

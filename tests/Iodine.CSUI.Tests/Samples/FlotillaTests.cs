@@ -335,6 +335,30 @@ public sealed class FlotillaTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     });
 
     [Fact]
+    public void Its_meter_counts_what_a_thread_works_and_not_what_it_waits()
+    {
+        long before = Meter.Worked;
+        Thread.Sleep(200);
+        double waited = (Meter.Worked - before) / 1e6;
+        waited.Should().BeInRange(0, 10, "of 200 ms asleep");
+
+        double most = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            long from = Stopwatch.GetTimestamp();
+            before = Meter.Worked;
+            while (Stopwatch.GetElapsedTime(from).TotalMilliseconds < 5)
+            {
+            }
+
+            double worked = (Meter.Worked - before) / 1e6;
+            most = Math.Max(most, worked / Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+        }
+
+        most.Should().BeInRange(0.8, 1.1, "of the time it spins, where nothing else takes the processor");
+    }
+
+    [Fact]
     public void A_call_shows_whoever_is_in_it_and_leaving_it_stops_its_pictures() => Run(static s =>
     {
         var call = s.Open!.Community.Channels.First(static c => c.Shape.Voice);
@@ -375,6 +399,19 @@ public sealed class FlotillaTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     public sealed class Budgets
     {
         const int UpAndDown = 200;
+
+        [Fact]
+        public void Reading_what_a_thread_worked_allocates_nothing()
+        {
+            long worked = Meter.Worked, before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1_000; i++)
+            {
+                worked = Math.Max(worked, Meter.Worked);
+            }
+
+            (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+            worked.Should().BePositive();
+        }
 
         [Fact]
         public void Scrolling_messages_already_here_allocates_nothing() => Run(static s =>

@@ -55,6 +55,7 @@ dotnet test --project tests/Iodine.CSUI.Policy.Tests -c Release
   - each community showing its own messages and people, however quickly one follows another;
   - a storm showing all that was said in the open channel, and counting what was said elsewhere;
   - a call showing whoever is in it, and leaving nothing of its pictures in memory once it is over;
+  - its meter counting the time a thread works and not the time it sleeps, on every system;
   - the strip's figures and buttons all inside the window at 760, 1,000 and 1,320 points;
   - text at 4.5:1 or more in both themes, with more contrast and in two contrast themes, and room for it at 225 %;
   - scrolling messages already here allocating nothing.
