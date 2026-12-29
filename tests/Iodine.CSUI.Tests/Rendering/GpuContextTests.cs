@@ -57,6 +57,107 @@ public unsafe class GpuContextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void A_context_gets_its_device_after_another_was_disposed()
+    {
+        _ = Gpu;
+        var other = GpuContext.CreateHeadless();
+        using var context = new GpuContext();
+        other.Dispose();
+
+        context.Initialize(null);
+
+        ((nint)context.Device).Should().NotBe(0);
+    }
+
+    [Fact]
+    public void Two_contexts_never_share_an_instance()
+    {
+        _ = Gpu;
+        using var context = GpuContext.CreateHeadless();
+        using var other = GpuContext.CreateHeadless();
+
+        ((nint)other.Instance).Should().NotBe((nint)context.Instance);
+    }
+
+    [Fact]
+    public void A_context_draws_after_another_was_disposed_before_what_was_made_on_it()
+    {
+        _ = Gpu;
+        var other = GpuContext.CreateHeadless();
+        nint instance = (nint)other.Instance;
+        using var left = new OffscreenTarget(other, 8, 8);
+        other.Dispose();
+
+        using var context = GpuContext.CreateHeadless();
+        if (OperatingSystem.IsLinux())
+        {
+            ((nint)context.Instance).Should().NotBe(instance, "one is never released there, and the target still holds the other's device");
+        }
+
+        using var target = new OffscreenTarget(context, 8, 8);
+
+        target.ReadPixels().Should().HaveCount(8 * 8 * 4);
+        context.ErrorCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_lost_context_recovers_after_another_was_disposed()
+    {
+        _ = Gpu;
+        var other = GpuContext.CreateHeadless();
+        using var context = GpuContext.CreateHeadless();
+        other.Dispose();
+        context.Lose(GpuLossReason.Unknown, "Lost on purpose.");
+
+        context.TryRecover(null).Should().BeTrue();
+
+        ((nint)context.Device).Should().NotBe(0);
+    }
+
+    [Fact]
+    public void Contexts_made_and_disposed_on_several_threads_at_once_each_draw()
+    {
+        _ = Gpu;
+        const int Threads = 6, Each = 4;
+        int made = 0;
+        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        using var start = new Barrier(Threads);
+        var threads = Enumerable.Range(0, Threads).Select(_ => new Thread(() =>
+        {
+            start.SignalAndWait();
+            for (int i = 0; i < Each; i++)
+            {
+                try
+                {
+                    using var context = GpuContext.CreateHeadless();
+                    using var target = new OffscreenTarget(context, 8, 8);
+                    target.ReadPixels();
+                    if (context.ErrorCount == 0)
+                    {
+                        Interlocked.Increment(ref made);
+                    }
+                }
+                catch (Exception e)
+                {
+                    errors.Enqueue(e);
+                }
+            }
+        })).ToArray();
+        foreach (var t in threads)
+        {
+            t.Start();
+        }
+
+        foreach (var t in threads)
+        {
+            t.Join();
+        }
+
+        errors.Should().BeEmpty();
+        made.Should().Be(Threads * Each);
+    }
+
+    [Fact]
     public void Disposing_a_headless_host_twice_is_harmless_and_its_device_draws_on()
     {
         var device = Gpu;

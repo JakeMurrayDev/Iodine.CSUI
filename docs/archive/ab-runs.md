@@ -20,6 +20,47 @@ Allocation on the UI thread is what main's is, 0.1 KB a run or less. Input to pr
 - **The cause was tried the other way round.** With the driver's sleep cut from 10 ms to 0.1 by a library loaded over it, main's late presents in 3 s fell from 209–213 to 19–21, on Wayland. Input still took 12.1–12.6 ms at the 95th percentile: it is read before the wait.
 - **Not measured:** AMD and Intel cards, other compositors, displays at other rates and AOT.
 
+**Against the commit before, for the shaders' shortcuts and shared pipelines, drawn by a graphics card**: on Linux with an NVIDIA RTX 4070 Ti SUPER (driver 620.85.02) and a Ryzen 7 5800X, under JIT. One scene was drawn 200 times back to back at 2560 × 1600 and waited for once, which keeps the card at 2.6 to 2.8 GHz. Three runs a side, in turn, the median of each:
+
+| A frame | Before | This change |
+|---|---:|---:|
+| table of 1,000 rows | 0.0974 ms | 0.0695 |
+| grid of 10,000 cells | 0.0970 ms | 0.0817 |
+| gallery page | 0.0830 ms | 0.0608 |
+| layout page | 0.1458 ms | 0.1109 |
+| 40 translucent panels of 1100 × 640 on each other | 1.1777 ms | 0.6614 |
+
+- **`bench run` doesn't show it.** Over six runs a side its rows came out 0.67 to 1.07 times as fast, and runs of one side lay further apart than that (the counter's frame took 0.54 to 1.47 ms before). It sends a frame and waits, so the card falls to 210 MHz between frames. A single waited frame, timed right after 30 that keep the clock up, takes 0.122 ms against 0.159 for the table, 0.158 against 0.167 for the grid and 0.136 against 0.166 for the gallery; at 180 frames a second, 0.129 against 0.166, 0.158 against 0.184 and 0.657 against 0.812.
+- **A real window shows nothing of it either.** Twice a side for eight seconds at 180 Hz, Wayland presents 1,438 frames against 1,428 and X11 1,410 against 1,403, with 2.5 and 2.6 s of processor time on both sides and an input presented within 14.8 ms against 15.4, and 12.0 against 12.2, at the 95th percentile. Flotilla's storm draws 1,795 frames in ten seconds against 1,792. Most of a frame waits for the display.
+- **A renderer after the first** draws its first frame in 3.5 ms against 6.6. A context made while another is in use takes 90 ms against 68, for the wgpu instance of its own.
+- **The crash** that sharing one instance brought happens here as well: a context drawing after another was disposed too early ended the process in 4 runs of 4 before, and in none now. The one sharing fixed stays fixed: with another context disposed first, a context that asks for its adapter, or recovers, ends the process in 5 runs of 5 on main, and in none before this change or now.
+
+**The same change, drawn by a CPU**: the same machine with Mesa's llvmpipe. `bench run` was run twice a side under JIT, in turn. The mean of the two medians of each whole frame:
+
+| | Before | This change |
+|---|---:|---:|
+| create 1,000 rows | 27.83 ms | 11.16 |
+| replace all 1,000 rows | 28.22 ms | 11.48 |
+| update every 10th row | 24.09 ms | 7.19 |
+| select row | 23.71 ms | 6.75 |
+| swap rows | 23.97 ms | 7.01 |
+| remove row | 23.91 ms | 6.98 |
+| create 10,000 rows | 60.32 ms | 43.74 |
+| append 1,000 rows to 1,000 | 27.91 ms | 11.05 |
+| clear 1,000 rows | 13.69 ms | 3.65 |
+| counter +1 (1,000 rows mounted) | 23.84 ms | 6.88 |
+| hover next row (1,000 rows) | 23.76 ms | 6.79 |
+| scroll 2 rows (1,000 rows) | 23.89 ms | 6.89 |
+| grid 100×100: recolor all cells | 31.75 ms | 22.30 |
+| grid 100×100: recolor 1% of cells | 30.81 ms | 21.28 |
+| grid 100×100: recolor 1 cell | 30.48 ms | 20.69 |
+
+- **Creating 10,000 rows** gains least: 36 of its 44 ms are state, layout and painting on the CPU, which didn't change. Allocation is the same in every row.
+- **In a real window** of 960 × 640 at 180 Hz, eight seconds of input take 67 s of processor time against 175 on Wayland and 73 against 188 on X11, once a side. The median time from an input to presenting rose by about 1 ms on both (9.8 to 10.6, and 7.7 to 8.8), as in the runs before. Why wasn't worked out; frames wait for the display either way.
+- **Flotilla's storm**, twice a side for ten seconds each: 1,219 frames against 649, and a typed letter shown within 17 ms against 30 at the 95th percentile.
+- **Opening** a second window on the same context takes 7 ms against 67, and a renderer after the first 0.7 against 61. A cold start to the first frame takes 320 ms against 372, the median of 25 launches. With Mesa's shader cache off both take about 3.4 s, which is what the first launch after a change to the shaders takes.
+- **Contexts side by side** each have a wgpu instance of their own. Eight threads drawing on a context each made 67,000 frames in 6 s, against 24,000 sharing one instance, which made them wait for each other. This figure and those for opening were taken before a box's values were packed (see [Optimization history](optimizations.md#fragment-shaders-fewer-values-to-a-pixel)).
+
 **Against main, for the five example apps and what they found**: `bench layout` and `text` were run six times a side, `drawing` four and `components` three, in turn, all compiled ahead of time. The fastest run of each:
 
 | | Main | This change |

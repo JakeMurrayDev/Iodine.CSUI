@@ -18,11 +18,6 @@ internal sealed unsafe partial class SceneRenderer
     /// <summary>How wide, in shrunk texels, the Gaussian may be before the region is shrunk further.</summary>
     const float SmallSigma = 6;
 
-    readonly RenderPipeline* _backdropPipe;
-    ShaderModule* _blurModule;
-    BindGroupLayout* _blurBgl;
-    PipelineLayout* _blurLayout;
-    RenderPipeline* _blurBox, _blurGauss;
     WgpuBuffer* _blurParams;
     byte* _paramData;
     int _paramSlots;
@@ -47,7 +42,7 @@ internal sealed unsafe partial class SceneRenderer
         public float Sigma;
     }
 
-    const string BlurSource = """
+    internal const string BlurSource = """
 struct Params { texel: vec2<f32>, half_step: f32, sigma: f32, dir: vec2<f32>, _p: vec2<f32> };
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -99,27 +94,6 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
     void EnsureBlur(int slots)
     {
         var device = _gpu.Device;
-        if (_blurModule == null)
-        {
-            var code = Marshal.StringToHGlobalAnsi(BlurSource);
-            var wgsl = new ShaderModuleWGSLDescriptor { Chain = new ChainedStruct { SType = SType.ShaderModuleWgslDescriptor }, Code = (byte*)code };
-            var smd = new ShaderModuleDescriptor { NextInChain = (ChainedStruct*)&wgsl };
-            _blurModule = _api.DeviceCreateShaderModule(device, &smd);
-            Marshal.FreeHGlobal(code);
-
-            var entries = stackalloc BindGroupLayoutEntry[3];
-            entries[0] = new BindGroupLayoutEntry { Binding = 0, Visibility = ShaderStage.Fragment, Texture = new TextureBindingLayout { SampleType = TextureSampleType.Float, ViewDimension = TextureViewDimension.Dimension2D } };
-            entries[1] = new BindGroupLayoutEntry { Binding = 1, Visibility = ShaderStage.Fragment, Sampler = new SamplerBindingLayout { Type = SamplerBindingType.Filtering } };
-            entries[2] = new BindGroupLayoutEntry { Binding = 2, Visibility = ShaderStage.Fragment, Buffer = new BufferBindingLayout { Type = BufferBindingType.Uniform, HasDynamicOffset = true, MinBindingSize = 32 } };
-            var bgld = new BindGroupLayoutDescriptor { EntryCount = 3, Entries = entries };
-            _blurBgl = _api.DeviceCreateBindGroupLayout(device, &bgld);
-            var bgl = _blurBgl;
-            var pld = new PipelineLayoutDescriptor { BindGroupLayoutCount = 1, BindGroupLayouts = &bgl };
-            _blurLayout = _api.DeviceCreatePipelineLayout(device, &pld);
-            _blurBox = CreateBlurPipeline("fs_box");
-            _blurGauss = CreateBlurPipeline("fs_gauss");
-        }
-
         if (slots <= _paramSlots)
         {
             return;
@@ -138,26 +112,6 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
         var bd = new BufferDescriptor { Size = (ulong)(_paramSlots * ParamStride), Usage = BufferUsage.Uniform | BufferUsage.CopyDst };
         _blurParams = GpuBytes.Create(_api, device, &bd);
         _paramData = (byte*)NativeMemory.AllocZeroed((nuint)(_paramSlots * ParamStride));
-    }
-
-    RenderPipeline* CreateBlurPipeline(string fs)
-    {
-        var vsName = Marshal.StringToHGlobalAnsi("vs_full");
-        var fsName = Marshal.StringToHGlobalAnsi(fs);
-        var target = new ColorTargetState { Format = Format, WriteMask = ColorWriteMask.All };
-        var frag = new FragmentState { Module = _blurModule, EntryPoint = (byte*)fsName, TargetCount = 1, Targets = &target };
-        var desc = new RenderPipelineDescriptor
-        {
-            Layout = _blurLayout,
-            Vertex = new VertexState { Module = _blurModule, EntryPoint = (byte*)vsName },
-            Primitive = new PrimitiveState { Topology = PrimitiveTopology.TriangleList, CullMode = CullMode.None, FrontFace = FrontFace.Ccw },
-            Multisample = new MultisampleState { Count = 1, Mask = ~0u },
-            Fragment = &frag,
-        };
-        var p = _api.DeviceCreateRenderPipeline(_gpu.Device, &desc);
-        Marshal.FreeHGlobal(vsName);
-        Marshal.FreeHGlobal(fsName);
-        return p;
     }
 
     /// <summary>Scratch texture <paramref name="n"/> of a size, made the first time it is asked for and kept while frames use it.</summary>
@@ -181,7 +135,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             e[0] = new BindGroupEntry { Binding = 0, TextureView = s.View };
             e[1] = new BindGroupEntry { Binding = 1, Sampler = _sampler };
             e[2] = new BindGroupEntry { Binding = 2, Buffer = _blurParams, Size = 32 };
-            var d = new BindGroupDescriptor { Layout = _blurBgl, EntryCount = 3, Entries = e };
+            var d = new BindGroupDescriptor { Layout = _pipelines.BlurBindings, EntryCount = 3, Entries = e };
             s.BlurGroup = _api.DeviceCreateBindGroup(_gpu.Device, &d);
             s.ImageGroup = ImageGroup(s.View);
             _scratch[(w, h, n)] = s;
@@ -241,17 +195,6 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
     void DisposeBackdrops()
     {
         ReleaseAllScratch();
-        _api.RenderPipelineRelease(_backdropPipe);
-        if (_blurModule != null)
-        {
-            _api.RenderPipelineRelease(_blurBox);
-            _api.RenderPipelineRelease(_blurGauss);
-            _api.PipelineLayoutRelease(_blurLayout);
-            _api.BindGroupLayoutRelease(_blurBgl);
-            _api.ShaderModuleRelease(_blurModule);
-            _blurModule = null;
-        }
-
         if (_blurParams != null)
         {
             GpuBytes.Releasing(_api, _blurParams);
@@ -385,14 +328,14 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             int step = left >= 4 ? 4 : 2;
             int nw = (w + step - 1) / step, nh = (h + step - 1) / step;
             var to = ScratchOf(nw, nh);
-            Pass(enc, _blurBox, from, to, w, h, slot++, halfStep: step / 2);
+            Pass(enc, _pipelines.Get(PipelineKind.BlurBox), from, to, w, h, slot++, halfStep: step / 2);
             (from, w, h) = (to, nw, nh);
             left /= step;
         }
 
         var across = ScratchOf(w, h, 1);
-        Pass(enc, _blurGauss, from, across, w, h, slot++, sigma: blur.Sigma, dx: 1);
-        Pass(enc, _blurGauss, across, from, w, h, slot++, sigma: blur.Sigma, dy: 1);
+        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), from, across, w, h, slot++, sigma: blur.Sigma, dx: 1);
+        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), across, from, w, h, slot++, sigma: blur.Sigma, dy: 1);
         return from.ImageGroup;
     }
 
