@@ -61,6 +61,14 @@ public sealed unsafe class GpuContext : IDisposable
     static readonly Dictionary<nint, WeakReference<GpuContext>> s_contexts = [];
     static nint s_nextId;
 
+    /// <summary>The one instance every context uses on Linux, made with the first and never released.</summary>
+    /// <remarks>
+    /// wgpu's OpenGL backend shuts the process's EGL display down as an instance is released, whoever else is using it.
+    /// The next adapter asked for from another instance then ends the process, on any thread, even where Vulkan does
+    /// the drawing.
+    /// </remarks>
+    static Instance* s_linuxInstance;
+
     nint _id;
     int _errors;
     volatile bool _lost;
@@ -158,11 +166,29 @@ public sealed unsafe class GpuContext : IDisposable
     {
         Api = WebGPU.GetApi();
         Ext = new Wgpu(Api.Context);
-        var desc = new InstanceDescriptor();
-        Instance = Api.CreateInstance(&desc);
+        Instance = OperatingSystem.IsLinux() ? LinuxInstance(Api) : MakeInstance(Api);
         if (Instance == null)
         {
             throw new InvalidOperationException("Iodine: WebGPU could not make an instance.");
+        }
+    }
+
+    static Instance* MakeInstance(WebGPU api)
+    {
+        var desc = new InstanceDescriptor();
+        return api.CreateInstance(&desc);
+    }
+
+    static Instance* LinuxInstance(WebGPU api)
+    {
+        lock (s_lock)
+        {
+            if (s_linuxInstance == null)
+            {
+                s_linuxInstance = MakeInstance(api);
+            }
+
+            return s_linuxInstance;
         }
     }
 
@@ -611,7 +637,11 @@ public sealed unsafe class GpuContext : IDisposable
 
         if (Instance != null)
         {
-            Api.InstanceRelease(Instance);
+            if (!OperatingSystem.IsLinux())
+            {
+                Api.InstanceRelease(Instance);
+            }
+
             Instance = null;
         }
     }

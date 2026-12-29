@@ -57,6 +57,74 @@ public unsafe class GpuContextTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void A_context_gets_its_device_after_another_was_disposed()
+    {
+        _ = Gpu;
+        var other = GpuContext.CreateHeadless();
+        using var context = new GpuContext();
+        other.Dispose();
+
+        context.Initialize(null);
+
+        ((nint)context.Device).Should().NotBe(0);
+    }
+
+    [Fact]
+    public void A_lost_context_recovers_after_another_was_disposed()
+    {
+        _ = Gpu;
+        var other = GpuContext.CreateHeadless();
+        using var context = GpuContext.CreateHeadless();
+        other.Dispose();
+        context.Lose(GpuLossReason.Unknown, "Lost on purpose.");
+
+        context.TryRecover(null).Should().BeTrue();
+
+        ((nint)context.Device).Should().NotBe(0);
+    }
+
+    [Fact]
+    public void Contexts_made_and_disposed_on_several_threads_at_once_each_get_a_device()
+    {
+        _ = Gpu;
+        const int Threads = 6, Each = 4;
+        int made = 0;
+        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        using var start = new Barrier(Threads);
+        var threads = Enumerable.Range(0, Threads).Select(_ => new Thread(() =>
+        {
+            start.SignalAndWait();
+            for (int i = 0; i < Each; i++)
+            {
+                try
+                {
+                    using var context = GpuContext.CreateHeadless();
+                    if (context.Device != null)
+                    {
+                        Interlocked.Increment(ref made);
+                    }
+                }
+                catch (Exception e)
+                {
+                    errors.Enqueue(e);
+                }
+            }
+        })).ToArray();
+        foreach (var t in threads)
+        {
+            t.Start();
+        }
+
+        foreach (var t in threads)
+        {
+            t.Join();
+        }
+
+        errors.Should().BeEmpty();
+        made.Should().Be(Threads * Each);
+    }
+
+    [Fact]
     public void Disposing_a_headless_host_twice_is_harmless_and_its_device_draws_on()
     {
         var device = Gpu;
