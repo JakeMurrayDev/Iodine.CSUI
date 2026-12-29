@@ -69,8 +69,8 @@ public sealed unsafe class GpuContext : IDisposable
     /// <para>Two contexts can't share an instance either. wgpu tells a device's own queue by its number, and an instance
     /// numbers devices and queues apart. The numbers agree only while it makes and frees one device at a time: contexts
     /// made at the same moment get them crossed, and so does one made after another was disposed before what it drew
-    /// with. The next submission then ends the process. So an instance has one context at a time, and goes to the next
-    /// only once nothing made on it is left.</para>
+    /// with, or after one that lost a device. The next submission then ends the process. So an instance has one context at
+    /// a time, and goes to the next only if it never lost a device and nothing made on it is left.</para>
     /// </remarks>
     static readonly Stack<nint> s_idleInstances = [];
 
@@ -85,6 +85,8 @@ public sealed unsafe class GpuContext : IDisposable
     readonly Lock _holdLock = new();
     readonly Dictionary<int, int> _holders = [];
     readonly Dictionary<int, (nint Queue, nint Device, nint Adapter)> _retired = [];
+    readonly HashSet<int> _unsent = [];
+    readonly List<(nint Queue, nint Device, nint Adapter)> _kept = [];
     readonly Dictionary<(int Generation, TextureFormat Format, bool Subpixel, bool Shortcuts), RenderPipelines> _pipelines = [];
 
     /// <summary>How long a recovered device must last for a loss after it to count as a fresh one, in milliseconds.</summary>
@@ -212,15 +214,15 @@ public sealed unsafe class GpuContext : IDisposable
     }
 
     /// <summary>Ends the context's use of its instance: released, or on Linux kept for the next context.</summary>
-    /// <param name="left">Whether a renderer or target made on it is still there. The instance is then given up, since
-    /// the next device made on it couldn't draw.</param>
-    void ReturnInstance(bool left)
+    /// <param name="spoiled">Whether a renderer or target made on it is still there, or a device made on it was lost.
+    /// The instance is then given up, since the next device made on it might not draw.</param>
+    void ReturnInstance(bool spoiled)
     {
         if (!OperatingSystem.IsLinux())
         {
             Api.InstanceRelease(Instance);
         }
-        else if (!left)
+        else if (!spoiled)
         {
             lock (s_lock)
             {
@@ -505,11 +507,17 @@ public sealed unsafe class GpuContext : IDisposable
 
     /// <summary>Lets go of a renderer or target made on a device; the last one on a lost device releases its handles.</summary>
     /// <param name="generation">The device's <see cref="Generation"/>.</param>
-    internal void Let(int generation)
+    /// <param name="unsent">Whether it wrote to the device's queue and no submission followed.</param>
+    internal void Let(int generation, bool unsent = false)
     {
         (nint Queue, nint Device, nint Adapter) handles = default;
         lock (_holdLock)
         {
+            if (unsent)
+            {
+                _unsent.Add(generation);
+            }
+
             if (!_holders.TryGetValue(generation, out int held))
             {
                 return;
@@ -528,13 +536,12 @@ public sealed unsafe class GpuContext : IDisposable
             }
         }
 
-        ReleasePipelines(generation);
-        Release(handles);
+        End(generation, handles);
     }
 
-    /// <summary>Gets how many devices the context has replaced and not yet released, for checks that a recovery lets
-    /// go of the old device once nothing made on it is left.</summary>
-    /// <value>The count of lost devices whose handles are still held.</value>
+    /// <summary>Gets how many devices the context has replaced while something made on them is left, for checks that a
+    /// recovery lets go of the old device.</summary>
+    /// <value>The count of lost devices that a renderer or target still holds.</value>
     internal int RetiredDevices
     {
         get
@@ -547,7 +554,7 @@ public sealed unsafe class GpuContext : IDisposable
     }
 
     /// <summary>
-    /// Puts a lost device's handles aside until the last renderer and target made on it is disposed, or releases them
+    /// Puts a lost device's handles aside until the last renderer and target made on it is disposed, or lets go of them
     /// now if there are none.
     /// </summary>
     /// <param name="generation">The lost device's <see cref="Generation"/>.</param>
@@ -567,7 +574,31 @@ public sealed unsafe class GpuContext : IDisposable
             }
         }
 
+        End(generation, handles);
+    }
+
+    /// <summary>Releases a lost device's handles once nothing made on it is left, or keeps them until the context is
+    /// disposed if something was written to its queue and never submitted.</summary>
+    /// <param name="generation">The lost device's <see cref="Generation"/>.</param>
+    /// <param name="handles">Its queue, device and adapter.</param>
+    /// <remarks>
+    /// wgpu matches a queue to its device by the numbers it gives them, and gives a released one's number to the next. A
+    /// device whose queue has writes that no submission followed never gives its number back, though the queue does, and
+    /// nothing can be submitted to a lost device. The next device would get another number than its queue, and its first
+    /// submission would end the process. While both handles are kept, neither number is given again.
+    /// </remarks>
+    void End(int generation, (nint Queue, nint Device, nint Adapter) handles)
+    {
         ReleasePipelines(generation);
+        lock (_holdLock)
+        {
+            if (_unsent.Remove(generation))
+            {
+                _kept.Add(handles);
+                return;
+            }
+        }
+
         Release(handles);
     }
 
@@ -689,17 +720,18 @@ public sealed unsafe class GpuContext : IDisposable
             s_contexts.Remove(_id);
         }
 
-        (nint, nint, nint)[] retired;
-        bool left;
+        (nint, nint, nint)[] replaced;
+        bool spoiled;
         lock (_holdLock)
         {
-            left = _holders.Count > 0;
-            retired = [.. _retired.Values];
+            replaced = [.. _retired.Values, .. _kept];
+            spoiled = _lost || _generation > 0 || _holders.Count > 0;
             _retired.Clear();
+            _kept.Clear();
         }
 
         ReleasePipelines(null);
-        foreach (var handles in retired)
+        foreach (var handles in replaced)
         {
             Release(handles);
         }
@@ -724,7 +756,7 @@ public sealed unsafe class GpuContext : IDisposable
 
         if (Instance != null)
         {
-            ReturnInstance(left);
+            ReturnInstance(spoiled);
         }
     }
 
@@ -950,7 +982,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     readonly WgpuBuffer* _globals;
     GrowBuffer _quads, _shadows, _sprites, _layers, _clips, _gradients, _stops;
     BindGroup* _bindGroup;
-    bool _disposed;
+    bool _disposed, _unsent = true;
 
     sealed class PageTexture
     {
@@ -1295,6 +1327,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             return stats;
         }
 
+        _unsent = true;
         int errors = _gpu.ErrorCount;
         long t0 = Stopwatch.GetTimestamp();
         UploadAtlas();
@@ -1545,6 +1578,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         var cb = _api.CommandEncoderFinish(enc, null);
         _api.QueueSubmit(_gpu.Queue, 1, &cb);
+        _unsent = false;
         Submissions++;
         _api.CommandBufferRelease(cb);
         _api.RenderPassEncoderRelease(pass);
@@ -1607,6 +1641,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         if (!Stale)
         {
             _api.QueueSubmit(_gpu.Queue, 0, null);
+            _unsent = false;
         }
 
         DisposeBackdrops();
@@ -1633,7 +1668,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         GpuBytes.Releasing(_api, _colorAtlasTex);
         _api.TextureRelease(_colorAtlasTex);
         _api.SamplerRelease(_sampler);
-        _gpu.Let(_generation);
+        _gpu.Let(_generation, _unsent);
     }
 
     struct GrowBuffer : IDisposable
