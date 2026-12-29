@@ -165,6 +165,7 @@ public sealed class PictureTests(GpuFixture gpu) : IClassFixture<GpuFixture>, ID
                 Thread.Sleep(1);
             }
         });
+        video.Write(dark);
         camera.Start();
         try
         {
