@@ -358,7 +358,16 @@ public static unsafe class Platform
         Start();
         SDL_Event e;
         var dispatcher = s_dispatcher!;
-        int timeout = wait && s_posted.IsEmpty && !dispatcher.HasPosted ? Timeout(Clock.Now) : 0;
+        int timeout = 0;
+        if (wait && s_posted.IsEmpty && !dispatcher.HasPosted)
+        {
+            timeout = Timeout(Clock.Now, out ulong rest);
+            if (rest > 0)
+            {
+                SDL_DelayNS(rest);
+            }
+        }
+
         if (SDL_WaitEventTimeout(&e, timeout))
         {
             Guarded(&e);
@@ -391,6 +400,12 @@ public static unsafe class Platform
             {
                 for (int i = 0; i < count; i++)
                 {
+                    if (pass[i]!.HoldsFrame(now))
+                    {
+                        pass[i]!.RequestFrame();
+                        continue;
+                    }
+
                     try { pass[i]!.RunFrame(); }
                     catch (Exception error) when (Diagnostics.Handled(error)) { }
                 }
@@ -408,14 +423,23 @@ public static unsafe class Platform
     }
 
     /// <summary>How long the loop may sleep: until the next requested frame or wake, or for good (-1).</summary>
-    static int Timeout(long now)
+    /// <param name="now">The time now.</param>
+    /// <param name="rest">
+    /// How many nanoseconds to sleep first when a paced frame is due within the millisecond that SDL's wait can't count,
+    /// so the loop doesn't spin until then; otherwise 0.
+    /// </param>
+    /// <returns>The time to wait for events, in milliseconds.</returns>
+    static int Timeout(long now, out ulong rest)
     {
+        rest = 0;
+        bool paced = false;
         long until = long.MaxValue;
         foreach (var w in s_windows)
         {
             if (w.WantsFrame)
             {
                 until = Math.Min(until, w.NextFrameAt);
+                paced |= w.HoldsFrame(now);
             }
         }
 
@@ -431,6 +455,12 @@ public static unsafe class Platform
         }
 
         double ms = Clock.Between(now, until);
+        if (paced && ms is > 0 and < 1)
+        {
+            rest = (ulong)(ms * 1_000_000);
+            return 0;
+        }
+
         return ms <= 0 ? 0 : (int)Math.Min(ms, int.MaxValue);
     }
 
@@ -460,6 +490,13 @@ public static unsafe class Platform
                 return;
             case SDL_EventType.SDL_EVENT_SYSTEM_THEME_CHANGED:
                 ThemeChanged?.Invoke();
+                return;
+            case SDL_EventType.SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+                foreach (var w in s_windows)
+                {
+                    w.SyncRefreshRate();
+                }
+
                 return;
         }
         bool pinch = e->type is (uint)SDL_EventType.SDL_EVENT_PINCH_BEGIN or (uint)SDL_EventType.SDL_EVENT_PINCH_UPDATE or (uint)SDL_EventType.SDL_EVENT_PINCH_END;
@@ -597,7 +634,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     TextureFormat _format = TextureFormat.Bgra8Unorm;
     int _pixelWidth, _pixelHeight, _configuredWidth, _configuredHeight;
     float _scale = 1, _toLogical = 1, _density = 1;
-    long _frameInterval, _frameStart;
+    long _frameInterval, _paceInterval, _frameStart;
+    FramePacer _pacer;
     bool _frameRequested, _presented, _backgroundChanged, _visible = true, _closing, _textInput, _disposed, _secureKeyboard, _copyable;
     Scene? _unpresented;
     TextInputKind _textKind;
@@ -747,11 +785,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     internal bool WantsFrame => _frameRequested && _visible && !_closing;
 
     /// <summary>
-    /// When the requested frame should run. Right away if the last frame presented, since the present itself
-    /// waited for the display; otherwise one refresh after the last frame began, so a frame request that
-    /// draws nothing can't spin the loop.
+    /// When the requested frame should run. If the last frame presented, when the pacer lets it: right away where the
+    /// present itself waits for the display. Otherwise one refresh after the last frame began, so a frame request
+    /// that draws nothing can't spin the loop.
     /// </summary>
-    internal long NextFrameAt => _presented ? 0 : _frameStart + _frameInterval;
+    internal long NextFrameAt => _presented ? _pacer.Due : _frameStart + _frameInterval;
+
+    /// <summary>Whether the window presented so lately that its next frame should wait, whatever woke the loop.</summary>
+    internal bool HoldsFrame(long now) => _pacer.Holds(now);
 
     /// <summary>Occurs when input arrives for this window: keys, text, the pointer and window focus.</summary>
     /// <remarks>
@@ -1121,9 +1162,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _scale = scale;
         _toLogical = toLogical;
         _density = density;
-        var mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(_window));
-        float hz = mode != null && mode->refresh_rate > 0 ? mode->refresh_rate : 60;
-        _frameInterval = (long)(System.Diagnostics.Stopwatch.Frequency / hz);
+        SyncRefreshRate();
         if (w != _configuredWidth || h != _configuredHeight)
         {
             Configure();
@@ -1133,6 +1172,18 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         {
             Resized?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// Read the refresh rate of the window's display. Frames are paced to it on Linux, and nowhere if SDL doesn't know
+    /// it: a guess would hold a faster display back.
+    /// </summary>
+    internal void SyncRefreshRate()
+    {
+        var mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(_window));
+        float hz = mode != null ? mode->refresh_rate : 0;
+        _frameInterval = (long)(System.Diagnostics.Stopwatch.Frequency / (hz > 0 ? hz : 60));
+        _paceInterval = OperatingSystem.IsLinux() && hz > 0 ? _frameInterval : 0;
     }
 
     void Configure()
@@ -1242,7 +1293,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         SurfaceTexture st;
         long asked = Clock.Now;
         api.SurfaceGetCurrentTexture(_surface, &st);
-        double waited = Clock.Between(asked, Clock.Now);
+        long got = Clock.Now;
         if (st.Status != SurfaceGetCurrentTextureStatus.Success)
         {
             if (st.Texture != null)
@@ -1265,9 +1316,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         try
         {
             var stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
-            stats.SurfaceWaitMs = waited;
+            stats.SurfaceWaitMs = Clock.Between(asked, got);
             api.SurfacePresent(_surface);
             _presented = true;
+            _pacer.Presented(_frameStart, asked, got, _paceInterval);
             _backgroundChanged = false;
             return stats;
         }

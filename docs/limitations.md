@@ -28,6 +28,7 @@ This is an early preview.
   - **Keymaps** are one per window, set by the app. A keymap file can only name actions registered in code.
   - **Drag and drop.** A drag held over the window from another app lights a node that takes files or text whatever its filter says, since the OS says what it holds only as it drops. Dragging out works on macOS and Windows, not on Linux, and has been tried by hand on Windows, on macOS only by its parts (see [the decisions](design/shell.md)); the dragged image is the system's icon, not the app's preview. On Windows, while a drag is outside the window, the app waits for it: nothing in the window draws, and the preview stays where the pointer left until it comes back or drops.
 - **Timing:**
+  - **Uneven frames on Linux.** With an NVIDIA card up to one animated frame in 400 still comes two refreshes late, when the driver sleeps while it waits for a surface. Pacing has been tried on one card, one display and KWin only.
   - **Frame time.** Animations read the time `Draw` starts, not the display's predicted present time, so motion can show up to a frame of jitter when frames are uneven.
   - **Transitions** move between matrices, so a full turn is the same as none: spin with an `Animated<float>` or a frame callback. Sizes move only between two lengths of one kind.
   - **Loading boundaries** wait only for `Resource`s: a task awaited in a handler holds none up.

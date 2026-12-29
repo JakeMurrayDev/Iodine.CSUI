@@ -17,7 +17,7 @@ Windows, input, the clipboard and cursors come from SDL3, through ppy's SDL3-CS 
 - a timer falling due, or a wake asked for at a time (`Platform.WakeAt`, `Platform.WakeAfter`);
 - a frame asked for (`window.RequestFrame()`, for animation).
 
-It then delivers the input and raises `Frame` on each visible window, where the app draws if anything changed (`SignalWindow.Draw` returns at once when nothing did). A window that asked for a frame and presented one doesn't sleep at all: its present waits for the display (`Fifo`), which paces animation to the refresh rate. One that asked but drew nothing waits a refresh interval, so a stray request cannot spin the loop. Hidden, minimized and fully covered windows don't draw, because on macOS presenting to a covered window can block for up to a second. While the user drags a window's edge, macOS and Windows run a loop of their own; SDL sends a live-resize expose for each step, and an event watch draws it, so the content follows the edge.
+It then delivers the input and raises `Frame` on each visible window, where the app draws if anything changed (`SignalWindow.Draw` returns at once when nothing did). A window that asked for a frame and presented one doesn't sleep at all on macOS and Windows: its present waits for the display (`Fifo`), which paces animation to the refresh rate. On Linux the loop [paces it](#frame-pacing-on-linux). One that asked but drew nothing waits a refresh interval, so a stray request cannot spin the loop. Hidden, minimized and fully covered windows don't draw, because on macOS presenting to a covered window can block for up to a second. While the user drags a window's edge, macOS and Windows run a loop of their own; SDL sends a live-resize expose for each step, and an event watch draws it, so the content follows the edge.
 
 **Text input follows focus.** A signal window turns text input on only while what has focus takes text: a text field, or a node in the focus path with `.OnTextInput`. Elsewhere keys arrive as keys alone, so an input method doesn't open over shortcuts such as Playground's **M**. The input method's candidate window opens under the caret's line, at the caret.
 
@@ -46,6 +46,21 @@ Measured on an Apple M5 Pro with a 120 Hz display, with `--exit-after 6` and `--
 | Posted → frame presented (hover restyle, 1,000 rows) | not measured | median 0.52 ms, p95 0.74 ms | median 0.41 ms, p95 0.59 ms |
 
 The old loop was replaced before its animation and latency were measured. It used a whole core even idle, so its animation could cost no less. Rendering is unchanged: `verify` still finds identical frames across the models.
+
+### Frame pacing on Linux
+
+A window that has just presented begins its next frame a refresh after the last one began (`FramePacer`). The loop sleeps until then, reads the input that came meanwhile and only then draws, so a frame shows input from a fraction of a millisecond before it. A frame after a pause begins at once.
+
+> **Decisions**
+> - *Kept: the loop waits, not the driver.* A frame that began as soon as the last was presented read its input and then waited in `SurfaceGetCurrentTexture` for a surface. wgpu 0.19 takes a surface with a fence and waits for it on the CPU. If the compositor's GPU work on that surface isn't done at that moment, NVIDIA's driver sleeps 10 ms (`poll` with no files) before it looks again. The work was done 0.02 ms into that sleep at the median on Wayland and 0.2 ms on X11, 2.7 ms at most. At 180 Hz the sleep is nearly two refreshes: two frames came together, then none for two or three refreshes, and what they showed was that old.
+> - *Kept: a grid.* The next time is a refresh after the last time, not after the frame's own start, so the timer's lateness doesn't add up to a missed refresh every few dozen frames.
+> - *Kept: a wait moves the grid.* A frame that had to wait asked about when the compositor lets a surface go, so the next begins a quarter of a refresh past a later release. Over Wayland and X11 together, frames ran into the sleep 25 times in 9 runs of 6 s with that step, 46 in 9 with half a refresh, 35 in 9 with 0.62 of one and 36 in 8 with none.
+> - *Kept: Linux only, and only where SDL knows the refresh rate.* macOS and Windows weren't measured, and a guessed rate would hold a faster display back. The rate is read again when the window changes display or the display its mode.
+> - *Rejected: a lower maximum frame latency.* At 1 rather than wgpu's 2, with frames beginning at once, Wayland presented 625 frames in 720 refreshes in the one run made, with a 95th percentile of 21 ms.
+> - *Rejected: a higher one.* Paced frames ran into the sleep no less often at 3 or 4. In a trace the driver took a surface just let go while another had been free for longer.
+> - *Left: a few sleeps.* Between one frame in 400 and one in 1,200 still asks at the wrong moment and comes two refreshes late. Later versions of wgpu may wait for the surface on the GPU instead; Silk.NET 2.23 has 0.19.
+
+Measured against the loop before it in [A/B runs](../archive/ab-runs.md#framework).
 
 ### What the person asks for
 
