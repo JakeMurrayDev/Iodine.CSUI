@@ -46,6 +46,8 @@ Div().FlexRow().Gap(8).Children(
 
 ![A Mac pull-down menu with shortcuts, a check mark, a section and an open submenu, beside a pop-up button and a combo box, in light and dark](../assets/mac-menus.png)
 
+![A Mac popover above, below, left and right of its button, its arrow pointing at it, in light and dark](../assets/mac-popover.png)
+
 > **Decisions for the Mac skin**
 > - *Chosen: a library per platform, a static class of methods.* `Mac.Button(…)` returns the headless button's node, styled. A shared skin interface would make every control take the options of every platform; methods named for AppKit's controls take AppKit's options and no others.
 > - *Chosen: AppKit's look measured, not remembered.* A small Swift program drew each control in light and dark off screen, and the skin was compared with it by eye at the same scale, light and dark, until they matched.
@@ -56,6 +58,7 @@ Div().FlexRow().Gap(8).Children(
 > - *Chosen, in the framework: `NodeStates.Emphasized` for every selected row while its list holds focus.* AppKit draws all of a list's selected rows in the accent while the list is the window's focus, which needs both the selection and where focus is. The skin first styled `Selected` and `Focused` together, and only the row with focus turned blue. Now the list sets `Emphasized` on its selected rows while focus is in it, or in the field it serves, and the window is active, in the binding that already sets `Selected`, so a row that isn't selected reads nothing more. Bits 26 to 30 of `NodeStates` were free.
 > - *Chosen: menus drawn flat, in the colours AppKit uses where it draws no glass.* A menu on macOS 27 is glass over what is behind it, which the renderer doesn't draw. The menu takes the background AppKit falls back to (#FBFBFB light, #1C1C1C dark), a 13-point radius and a hairline border.
 > - *Chosen: the highlight 8 points round, 5 points in.* AppKit's highlight couldn't be photographed: drawing a menu's window off screen draws only its glass, and highlighting an item through AppKit's private call or a posted event didn't. Inset 5 points in a menu 13 points round, the highlight is concentric at 8.
+> - *Fixed: a popover's arrow didn't show.* `Popup.Arrow` places an arrow along the popup's edge and leaves where it goes across it to the skin, which never said, so the arrow lay inside the panel in the panel's own colour. It is a 12-point square turned by 45°, now half out of the edge facing the trigger, 8.5 of the 10 points between them. Its two outer sides have the panel's border, and its fill covers the border under it, so the edge runs around the arrow without a line across. It follows `Placement.PhysicalSide`, so it changes edges with a popover that flips, and beside a small trigger at the window's edge it stops short of the panel's rounded corner.
 > - *Chosen: the skin writes shortcuts in Mac glyphs itself, once per shortcut.* `Keystroke.ToString` writes the running platform's style, so a Mac skin tested on Linux would print Ctrl+C. The glyphs for a shortcut's text are kept per thread: a menu is built on each open, and parsing every shortcut again cost 640 B an open of five items.
 > - *Fixed, in the headless library: an autocomplete whose mode doesn't narrow, made with text in its field, hid every option.* Its constructor started an effect that read the query, and C# runs a constructor before the object initializer that sets `Mode`, so the query was worked out as the default mode's, the text itself, and nothing told it to change. The effect now waits for the popup to be mounted before it reads anything an initializer sets. A Mac combo box with text in it found it, and a headless test makes one in each mode that doesn't narrow.
 > - *Measured: a Mac pull-down of five built on open allocates 7,944 B, a plainly styled headless menu 4,336.* Each row has state styles, for its highlight and for being disabled, and a node with state styles keeps a copy of its style to apply them over, about 500 B; a row's shortcut adds four nodes. Push buttons pay the same for their state styles.
@@ -141,7 +144,7 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | a frame of a sweeping Mac progress bar, with a spinner turning | 0.40 | 0.36 | 0 B |
 | arrow key moves a headless list box of 1,000, plainly styled | 0.64 | 0.87 | 0 B |
 | arrow key moves a Mac list of 1,000 | 0.99 | 1.14 | 0 B |
-| a Mac popover built on open, closed with Escape and removed (four frames) | 14.1 | 13.1 | 424 / 344 B |
+| a Mac popover built on open, closed with Escape and removed (four frames) | 14.1 | 13.1 | 512 / 416 B |
 | a Mac alert built on show, answered with Return and removed (four frames) | 20.1 | 22.3 | 864 / 784 B |
 | a headless select of 5 pressed open and closed with Escape (four frames) | 13.1 | 16.0 | 0 B |
 | a Mac pop-up button of 5 pressed open and closed with Escape (four frames) | 14.7 | 18.6 | 0 B |

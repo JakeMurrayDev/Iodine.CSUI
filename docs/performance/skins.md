@@ -16,7 +16,7 @@ Skins · .NET 10.0.9
 | a frame of a sweeping Mac progress bar, with a spinner turning | 0.422 | 0 B | the sweep's layer moved in place; the spinner turns every 7.5 frames |
 | arrow key moves a headless list box of 1,000, plainly styled | 0.644 | 0 B | for comparison |
 | arrow key moves a Mac list of 1,000 | 0.994 | 0 B | selection and focus moved, two rows restyled, frame |
-| a Mac popover built on open, closed with Escape and removed (four frames) | 14.063 | 424 B | positioner, popup, arrow and content built, focus in and back |
+| a Mac popover built on open, closed with Escape and removed (four frames) | 14.063 | 512 B | positioner, popup, arrow and content built, focus in and back |
 | a Mac alert built on show, answered with Return and removed (four frames) | 20.084 | 864 B | backdrop, viewport, popup and two Mac buttons built, focus in and back |
 | a headless select of 5 pressed open and closed with Escape (four frames) | 13.121 | 0 B | for comparison; its options are built as the trigger first takes focus, and kept |
 | a Mac pop-up button of 5 pressed open and closed with Escape (four frames) | 14.663 | 0 B | the menu placed over the button by the chosen title, focus in and back |

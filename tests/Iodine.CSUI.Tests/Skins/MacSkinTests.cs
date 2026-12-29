@@ -461,6 +461,58 @@ public class MacSkinTests
         (arrow.X + arrow.Width / 2).Should().BeApproximately(trigger.X + trigger.Width / 2, 0.01f);
     });
 
+    [Theory]
+    [InlineData(Side.Top), InlineData(Side.Bottom), InlineData(Side.Left), InlineData(Side.Right)]
+    public void A_popovers_arrow_straddles_its_edge_and_points_at_its_trigger(Side side) => TestWindow.Run(() =>
+    {
+        using var w = Window(() => Div().P(150).Child(Mac.Popover(Mac.Button("Rename…"), static () => Text("Popover content"), side)));
+        w.Click(w.Get(Role.Button, "Rename…")).Advance(TimeSpan.FromSeconds(1));
+        CheckArrow(w, "Rename…", side);
+        Bounds box = w.GetByText("Popover content").Node.Parent.BoundsIn(), trigger = w.Get(Role.Button, "Rename…").Bounds;
+        (side switch { Side.Top => trigger.Y - box.Bottom, Side.Bottom => box.Y - trigger.Bottom, Side.Left => trigger.X - box.Right, _ => box.X - trigger.Right })
+            .Should().BeApproximately(10, 0.5f, "the half of the arrow outside, 8.5 high, fits between them");
+    });
+
+    [Fact]
+    public void A_popovers_arrow_changes_edges_with_it_when_the_window_leaves_no_room_on_its_side() => TestWindow.Run(() =>
+    {
+        using var w = Window(() => Div().P(150).Child(Mac.Popover(Mac.Button("Rename…"), static () => Text("Popover content"))));
+        w.Resize(new Size(500, 400));
+        w.Click(w.Get(Role.Button, "Rename…")).Advance(TimeSpan.FromSeconds(1));
+        CheckArrow(w, "Rename…", Side.Bottom);
+        w.Resize(new Size(500, 200)).Advance(TimeSpan.FromSeconds(1));
+        CheckArrow(w, "Rename…", Side.Top);
+        w.Resize(new Size(500, 400)).Advance(TimeSpan.FromSeconds(1));
+        CheckArrow(w, "Rename…", Side.Bottom);
+    });
+
+    [Fact]
+    public void A_popovers_arrow_stays_clear_of_its_rounded_corner_beside_a_small_trigger_at_the_windows_edge() => TestWindow.Run(() =>
+    {
+        using var w = Window(static () => Mac.Popover(Mac.Button("i"), static () => Text("Popover content")));
+        w.Click(w.Get(Role.Button, "i")).Advance(TimeSpan.FromSeconds(1));
+        var popup = w.GetByText("Popover content").Node.Parent;
+        (popup.FirstChild.MiddleInWindow.X - popup.BoundsIn().X).Should().BeGreaterThan(12 + 8.5f, "the corner's radius and half of the arrow");
+    });
+
+    static void CheckArrow(TestWindow w, string trigger, Side side)
+    {
+        var popup = w.GetByText("Popover content").Node.Parent;
+        var (box, at) = (popup.BoundsIn(), w.Get(Role.Button, trigger).Bounds);
+        var (middle, tip) = (popup.FirstChild.MiddleInWindow, popup.FirstChild.ToWindow(default));
+        var (edge, x, y) = side switch
+        {
+            Side.Top => (box.Bottom, 0, 1),
+            Side.Bottom => (box.Y, 0, -1),
+            Side.Left => (box.Right, 1, 0),
+            _ => (box.X, -1, 0),
+        };
+        (y != 0 ? middle.Y : middle.X).Should().BeApproximately(edge, 0.5f, "half of the arrow is outside the popover");
+        (y != 0 ? middle.X - at.X - at.Width / 2 : middle.Y - at.Y - at.Height / 2).Should().BeApproximately(0, 1);
+        (tip.X - middle.X).Should().BeApproximately(x * 8.49f, 0.1f, "the corner between the two sides with a border points at the trigger");
+        (tip.Y - middle.Y).Should().BeApproximately(y * 8.49f, 0.1f);
+    }
+
     [Fact]
     public void An_alert_holds_the_window_and_Return_and_Escape_answer_it() => TestWindow.Run(() =>
     {
