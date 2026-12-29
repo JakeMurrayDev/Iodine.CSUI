@@ -54,11 +54,12 @@ internal static class StyleEdit
 
     internal static int Count => Fields.Length;
 
-    /// <summary>The property's value on node <paramref name="id"/>, as the pane shows it: what the node draws with, bound colours included.</summary>
+    /// <summary>The property's value on node <paramref name="id"/>, as the pane shows it: what the node draws with, bound colours included. The padding is the node's own, without its window's insets, as an edit writes it.</summary>
     internal static string Read(UiStore store, int id, StyleField f) => f switch
     {
         StyleField.Background => Color(store.BackgroundOf(id)),
         StyleField.TextColor => store.TextColorOf(id) is { } tc ? Color(tc) : "inherit",
+        StyleField.Padding => Edges(store.OwnPadding(id, store.Tree.StyleOf(id).Padding)),
         _ => Format(f, store.Tree.StyleOf(id)),
     };
 

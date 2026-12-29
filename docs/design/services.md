@@ -114,7 +114,7 @@ sealed record Save;
 sealed record GoToLine(int Line);
 
 window.Keymap = new Keymap()
-    .Bind("secondary-s", new Save())                         // ⌘S on macOS, Ctrl+S elsewhere
+    .Bind("secondary-s", new Save())                         // ⌘S on macOS and iOS, Ctrl+S elsewhere
     .Bind("ctrl-g", new GoToLine(1), context: "Editor")
     .Bind("secondary-k secondary-s", new ShowShortcuts());   // a sequence of two keystrokes
 
@@ -169,7 +169,7 @@ Column(n).OnDrop<Card>((card, at) => Move(card, n), accept: card => card.Column 
 Div().OnDrop<DroppedFile>((file, at) => Import(file.Path))     // files dropped from the system
 ```
 
-- **Starting.** A press on a draggable node that then moves 4 px picks up its payload. The press is then not a click, and not a drag-scroll of the list it began in. A finger in a view that scrolls by dragging picks it up by a long press (500 ms) instead, since its drag scrolls. A press on a text field or selectable text inside the node selects.
+- **Starting.** A press on a draggable node that then moves 4 px picks up its payload. The press is then not a click, and not a drag-scroll of the list it began in. One thing is carried at a time: another finger can't pick up a second. A finger in a view that scrolls by dragging picks it up by a long press (500 ms) instead, since its drag scrolls. A mouse's press on a text field or selectable text inside the node selects; a finger's goes through to the node.
 - **Targets.** While dragging, the drop target is the innermost node under the pointer that takes the payload's type and accepts it. It is in the `DragOver` state, and letting go drops there. Escape, or the window losing focus, cancels.
 - **If making the payload or the preview throws,** there is no drag, and the error goes to the boundary around the source.
 - **The preview** is a node built for the drag, laid out at its own size and drawn under the pointer where it was grabbed, above everything, at 85 % opacity (`SignalWindow.DragPreviewOpacity`). It is never hit, and it is freed when the drag ends.
@@ -208,6 +208,7 @@ Div().Bg(t => Preferences.ReduceTransparency ? t.Surface : t.Surface.WithAlpha(0
 
 - **What the framework does with them.** Its own motion obeys `ReduceMotion` ([Less motion](animation.md)). All text follows `TextScale`, and every theme has more contrast while `IncreaseContrast` is on. `ReduceTransparency` changes nothing by itself: which surface is see-through is the app's to say.
 - **Text size.** A size given in the style is the usual one, and text is drawn larger by the scale. The first 20 px of a size grow by all of it and the rest stays, so at 225 % text of 14 px is drawn at 31.5 and a title of 32 px at 57, not 72. Text fields grow too. `FixedTextSize()` keeps the size given, for that node and what is inside it: marks such as a ✓, and the Mac skin's controls, which are as large as AppKit's. The Windows skin's grow, as WinUI's do. `Preferences.TextSizeOf(px)` gives the size drawn, for what has to keep up with it, a column's width say. Boxes grow only if they may, so give what holds text `MinH` rather than `H`, and let rows of controls wrap.
+- **Text size on an iPhone** goes further than on a desktop, from 0.82 to 3.12. The scale is that of the system's body text, so 17 px is always the system's size. Other sizes come close to UIKit's own table, measured at all twelve steps: 15 to 17 px within 5 %, titles of 20 to 34 px within 4 % up to the largest ordinary step and up to 27 % larger at the largest accessibility step (76 px where UIKit has 60), and captions of 11 to 13 px up to 14 % smaller when enlarged. At 3.12 a line holds a third of the letters, so a screen has to scroll, its text has to wrap, and what sits beside text may have to go below it.
 - **More contrast.** `Themes.MoreContrast` turns each theme the app shows, those of `ProvideTheme` too, into the one drawn. Where the person picked a contrast theme, on Windows, it takes their colours (`Theme.WithContrastColors`). Elsewhere it moves the theme's own (`Theme.WithMoreContrast`): text goes to black or white, muted text, the accent and the status colours move that way until each reads on every surface at 7:1, a field's border shows at 4.5:1 and the others at 3:1. Colours the app writes itself, and its own tokens, stay as they are, unless it sets `Themes.MoreContrast`.
 - **A theme of the other kind.** Under a dark contrast theme a light theme given to part of the window takes the person's dark colours as well. One with tokens of its own (`With`) stays light, with more contrast, as those tokens were picked to go with it.
 - **Following the OS.** As with the theme's mode, a window on the platform reads them when it opens and listens for changes; headless hosts and tests set them.

@@ -36,6 +36,16 @@ public readonly record struct WindowPointerEvent(PointerPhase Phase, Point Posit
     /// A modal dialog closes on a press its own layer blocked, not on one a menu opened inside it blocked.
     /// </remarks>
     public Node BlockedBy { get; init; }
+
+    /// <summary>Gets or initializes which pointer it was, so that several fingers can be told apart.</summary>
+    /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer; 1 and up for the fingers of a platform that tracks each touch. The default is 0.</value>
+    /// <remarks>What follows a press through its moves to its release checks that each is of the pointer that pressed.</remarks>
+    public byte PointerId { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether the platform took the touch back, for <see cref="PointerPhase.Up"/>.</summary>
+    /// <value><see langword="true"/> if the press ended without being let go (<see cref="MouseUpEvent.IsCanceled"/>); otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
+    /// <remarks>End what the press began, and do none of what letting go would do.</remarks>
+    public bool IsCanceled { get; init; }
 }
 
 /// <summary>
@@ -266,7 +276,7 @@ public static class WindowInput
     /// Lets the press going on in the node's window click nothing when it is let go, because it became something else,
     /// such as a drawer swiped by it.
     /// </summary>
-    /// <param name="node">A node in the window.</param>
+    /// <param name="node">A node in the window. Where several fingers press, it is the presses on this node that click nothing; if none is, every press in the window.</param>
     /// <remarks>The nodes the press went through still hear the button come up.</remarks>
     public static void CancelClick(this Node node) => node.Store.CancelClick(node.Store.Check(node));
 }
@@ -673,7 +683,7 @@ internal sealed partial class UiStore
     {
         if (_windows.TryGetValue(RootOf(id), out var window))
         {
-            window.CancelClick();
+            window.CancelClick(id);
         }
     }
 }

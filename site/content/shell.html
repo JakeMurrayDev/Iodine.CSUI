@@ -113,3 +113,17 @@
 <snippet name="ui-thread"/>
 
 <p>An <code>await</code> comes back to the UI thread by itself, because the UI thread's synchronization context is its dispatcher. <code>Platform.Post</code> is safe to call from any thread, and wakes the loop.</p>
+
+<h2 id="iphone-and-ipad">iPhone and iPad</h2>
+
+<p>The same app runs on iOS, from a project of its own that targets <code>net11.0-ios</code> and adds the package <code>Iodine.CSUI.iOS</code>. iOS starts an app itself, so <code>Main</code> hands over to <code>Platform.Launch</code>:</p>
+
+<snippet name="phone"/>
+
+<ul>
+  <li><strong>The app is put away, not closed.</strong> <code>Platform.AppState</code> is <code>Inactive</code> while a call or Control Center covers the app, which goes on drawing, and <code>Background</code> once nobody sees it. iOS then gives it a few seconds, and may end it later without telling it. So save in <code>AppStateChanged</code>, not after <code>Platform.Run</code>. On a desktop the state is always <code>Active</code>.</li>
+  <li><strong>Memory is short.</strong> <code>Platform.MemoryLow</code> asks for what the app can load again. The framework gives back its own.</li>
+  <li><strong>The camera, the home bar and the keyboard</strong> cover part of the window. The root keeps clear of them by itself; see <a href="layout.html#safe-area">Layout</a> for a page that draws to the edges.</li>
+  <li><strong>Every finger presses for itself.</strong> Events say which with <code>PointerId</code>; see <a href="nodes.html">Nodes</a>.</li>
+  <li><strong>The rest of iOS</strong> is a call away: an iOS project can use UIKit through .NET's own bindings beside Iodine, for a share sheet or the camera.</li>
+</ul>

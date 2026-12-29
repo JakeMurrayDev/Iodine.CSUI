@@ -1,1 +1,1 @@
-Directory.Build.props|WarningsNotAsErrors
+Directory.Build.targets|WarningsNotAsErrors

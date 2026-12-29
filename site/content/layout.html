@@ -127,6 +127,24 @@
 
 <p>It is worked out as the window paints, so scrolling lays nothing out. Without a view that scrolls it, the window's edges count.</p>
 
+<h2 id="safe-area">Phones: bars and the keyboard</h2>
+
+<p>A phone draws its status bar, notch and home indicator over the app's window, and its keyboard slides over it. The window's root adds what they cover, its insets, to its own padding: its background reaches every edge and its content stays clear. An app written for a desktop, where the insets are 0, needs nothing more.</p>
+
+<p>To let content run under the bars, turn that off on the root and call <code>SafeArea</code> on the nodes at the edges instead:</p>
+
+<snippet name="safe-area"/>
+
+<ul>
+  <li><strong>It adds to the padding the node has,</strong> whether set before or after, bound, or set by a state style, and follows the insets as they change. With both <code>Bottom</code> and <code>Keyboard</code>, the larger counts.</li>
+  <li><strong>On a scroll view</strong> the padding scrolls with the content, which shows under the bars on its way. Sticky boxes and scrollbars stay between them.</li>
+  <li><strong>On a fixed box,</strong> <code>SafeAreaMode.Offset</code> moves the box in from the edges it is placed from, as the button above.</li>
+</ul>
+
+<p>When the keyboard comes up over a focused text field, or focus moves while it is up, the views around the field scroll its caret into sight. Popups, dialogs, drawers and toasts keep clear by themselves.</p>
+
+<p>For anything else, read the insets as signals: <code>window.SafeArea</code> and <code>window.KeyboardInset</code>, or <code>node.WindowBounds().Insets</code> in a component that has no window at hand.</p>
+
 <h2>Right to left</h2>
 
 <p>Provide <code>ReadingDirection</code> around a part of the tree, or all of it, and that part is laid out from the right: rows, wrapped lines, grid columns and what a column holds at its start. Children keep their order, so <kbd>Tab</kbd> and screen readers follow the reading.</p>

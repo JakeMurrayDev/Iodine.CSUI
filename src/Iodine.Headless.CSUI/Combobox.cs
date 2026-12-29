@@ -44,7 +44,7 @@ public abstract class ComboboxBase<TKey>
     TextFilter? _matcher;
     private protected Node _input, _trigger, _group, _listNode, _popup, _label, _chips, _clear;
     private protected bool _inside;
-    bool _building, _hovering;
+    bool _building, _hovering, _tapped;
     Point _lastMove;
     string? _accepted;
 
@@ -319,7 +319,7 @@ public abstract class ComboboxBase<TKey>
         EnsureStarted();
         _group = node;
         _store.AddTrigger(node).Disabled = Disabled;
-        return node.Role(Role.Group).KeepsFocus().State(NodeStates.Open, () => _store.Open);
+        return node.Role(Role.Group).KeepsFocus().State(NodeStates.Open, () => _store.Open).OnMouseUp(GroupUp);
     }
 
     /// <summary>
@@ -365,7 +365,7 @@ public abstract class ComboboxBase<TKey>
         {
             _store.TakesFocus = false;
             _store.AddTrigger(field).Disabled = Disabled;
-            field.OnMouseDown(InputDown);
+            field.OnMouseDown(InputDown).OnMouseUp(InputUp);
             if (_trigger.IsAlive)
             {
                 Outside(_trigger);
@@ -1023,16 +1023,35 @@ public abstract class ComboboxBase<TKey>
 
     void InputDown(MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || !OpenOnInputClick || IsDisabled || _store.IsOpenNow)
+        if (d.Pointer != PointerKind.Touch)
+        {
+            InputPressed(d.Button, d.Pointer, d.Modifiers);
+        }
+    }
+
+    /// <summary>A finger opens the list as it lifts: until then it may be scrolling what is around the field.</summary>
+    void InputUp(MouseUpEvent u)
+    {
+        if (u.Pointer == PointerKind.Touch && !u.IsCanceled && _input.WindowBounds().Box.Contains(u.Position))
+        {
+            InputPressed(u.Button, u.Pointer, u.Modifiers);
+        }
+    }
+
+    void InputPressed(MouseButton button, PointerKind by, Modifiers modifiers)
+    {
+        if (button != MouseButton.Left || !OpenOnInputClick || IsDisabled || _store.IsOpenNow)
         {
             return;
         }
 
-        if (OpenList(ChangeReason.InputPress, d.Pointer, d.Modifiers))
+        if (OpenList(ChangeReason.InputPress, by, modifiers))
         {
             Pend(PendRevealChosen);
         }
     }
+
+    void GroupUp(MouseUpEvent u) => _tapped = u.Pointer == PointerKind.Touch && !u.IsCanceled;
 
     void TriggerDown(MouseDownEvent d)
     {
@@ -1099,7 +1118,14 @@ public abstract class ComboboxBase<TKey>
             return;
         }
 
-        if (e.Phase != PointerPhase.Down || e.Button != MouseButton.Left || !_group.IsAlive || !_group.Contains(e.Target))
+        bool tapped = _tapped;
+        _tapped = false;
+        if (e.Pointer == PointerKind.Touch ? !tapped : e.Phase != PointerPhase.Down)
+        {
+            return;
+        }
+
+        if (e.Button != MouseButton.Left || !_group.IsAlive || !_group.Contains(e.Target))
         {
             return;
         }

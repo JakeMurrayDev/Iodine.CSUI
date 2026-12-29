@@ -71,11 +71,27 @@ Measured against the loop before it in [A/B runs](../archive/ab-runs.md#framewor
 | macOS | Reduce motion | Increase contrast | Reduce transparency | none for every app | `NSWorkspace`'s notification |
 | Windows | Animation effects off (`SPI_GETCLIENTAREAANIMATION`) | a contrast theme (`SPI_GETHIGHCONTRAST`) | Transparency effects off (registry) | Text size, 1 to 2.25 (registry) | `WM_SETTINGCHANGE`, and a watch on each registry key |
 | Linux | `reduced-motion`, GNOME's animations off, KDE's animation speed at instant | `contrast`, GNOME's high contrast | no such setting | GNOME's text scaling factor | the portal's `SettingChanged` |
+| iOS | Reduce Motion | Increase Contrast | Reduce Transparency | Text Size and Larger Text, 0.82 to 3.12 | a UIKit notification for each |
 
 - **Windows sends `WM_SETTINGCHANGE` to top-level windows** rather than posting it, so SDL's message hook never sees it. A hidden window of our own listens, on the UI thread. The two registry values have no message of their own that is documented, so their keys are watched (`RegNotifyChangeKeyValue`), which calls back on a pool thread; the settings are then read on the UI thread. The text size may have no key until it is first changed, so until then the key above it is watched for it.
 - **Linux asks the desktop portal** (`org.freedesktop.portal.Settings`) over D-Bus, through the system's `libdbus-1`, which SDL uses too. It answers in a sandbox, and for GNOME and KDE alike. The first read waits up to 0.3 seconds for it. Then a thread of its own waits for changes, so a slow portal never holds a frame. With no session bus, library or portal, everything keeps its default.
 - **A contrast theme's colours** are read with `GetSysColor`: window and its text, disabled text, highlight and its text, buttons and links (`SystemPreferences.ContrastColors`). macOS and the portal say only that more contrast is wanted.
+- **iOS has a text size, not a factor**: twelve steps, each with a table of sizes for UIKit's text styles. The factor is the size UIKit draws body text at (`UIFontTextStyleBody`) over the 17 points it has at the usual step, so text of 17 px is as large as the system's at every step. It is asked of UIKit, not looked up in a table of ours, so a step Apple adds or changes is followed. [What that does to other sizes](services.md#framework-services-context-error-and-loading-boundaries-state-styles-transitions-focus-rings-actions-drag-and-drop-themes).
+- **iOS tells a suspended app nothing** until it is in front again. Three settings and the appearance changed behind a suspended app came as one `PreferencesChanged` and one `ThemeChanged` when it came back. The notifications arrive on the main thread, but perhaps outside a turn of the loop, so the settings are read and the event raised in the next turn.
 - **The event is raised only for a change in one of the four, or in those colours.** Windows and the portal tell of settings of every kind.
+
+### On an iPhone
+
+iOS starts the app, sleeps in its own loop, says when a frame may begin and when the app is put away. All of it is in [iPhone and iPad](ios.md).
+
+### What the system covers
+
+A phone draws its bars over the app's window, and its keyboard slides over it. `WindowInsets` says how much: `SafeArea`, how far the bars, the notch and the round corners reach in from each edge, and `Keyboard`, how far up from the bottom edge a docked keyboard reaches. `PlatformWindow.Insets` holds it, all 0 on a desktop.
+
+- **The host changes it and asks for a frame.** The window compares it with what it last followed at the start of each frame, as it does the window's size, so a keyboard sliding in is one change a frame.
+- **The keyboard overlaps the bottom bar.** Both are measured from the window's edge, so what stands above the two takes the larger.
+- **An app reads it as signals:** `window.SafeArea` and `window.KeyboardInset`, or `node.WindowBounds().Insets` in a component that has no window at hand.
+- **What follows it by itself** is in [Layout](layout.md) (padding, scrolling, the caret) and [Behaviour](behavior.md) (popups, dialogs, toasts, drawers).
 
 ## Native app shell: windows, menus, dialogs, the tray, notifications and drags between apps
 
@@ -138,7 +154,7 @@ if (window.Clipboard.Get("application/x-board-card") is { } bytes) Paste(Card.Re
 else if (window.Clipboard.GetText() is { } text) Paste(new Card(text));
 ```
 
-`ClipboardItem` makes text, HTML, a PNG and a list of files (a `text/uri-list` of `file://` URLs); `Formats` lists the kinds there now. The items are copied into one native block that the OS reads from only as another app pastes, and frees when the clipboard changes. On macOS text, HTML and PNG reach other apps as AppKit's own types for them, and a type of the app's own as one of AppKit's dynamic types, which another app reading the same MIME type finds. On Windows text, a PNG and HTML reach other apps, HTML as the registered format "HTML Format", and HTML another app copied is read back from it; an app's own types stay in the app, as SDL keeps them there. SDL takes every type that starts with `text` for plain text on Windows, so an app's own type should start with something else. On Linux text is also offered under the names X11 apps ask for. A clipboard that keeps only text (`IClipboard` with `GetText` and `SetText`) takes the text of what is set.
+`ClipboardItem` makes text, HTML, a PNG and a list of files (a `text/uri-list` of `file://` URLs); `Formats` lists the kinds there now. The items are copied into one native block that the OS reads from only as another app pastes, and frees when the clipboard changes. On macOS text, HTML and PNG reach other apps as AppKit's own types for them, and a type of the app's own as one of AppKit's dynamic types, which another app reading the same MIME type finds. Files go both ways as the file URLs Finder copies and pastes, and are read as `text/uri-list`. On Windows text, a PNG and HTML reach other apps, HTML as the registered format "HTML Format", and HTML another app copied is read back from it; an app's own types stay in the app, as SDL keeps them there. SDL takes every type that starts with `text` for plain text on Windows, so an app's own type should start with something else. On Linux text is also offered under the names X11 apps ask for. A clipboard that keeps only text (`IClipboard` with `GetText` and `SetText`) takes the text of what is set.
 
 **Tray.** `Tray.Create(icon, tooltip, menu, target)` puts an icon in the menu bar's status area or the taskbar's notification area, with a menu of the same items. A tray's menu opens without telling the app, so its items' `.Enabled`, `.Checked` and `.Label` functions run in effects that update each entry when a signal they read changes. `Tooltip` and `SetIcon` change it, and disposing it takes it away.
 

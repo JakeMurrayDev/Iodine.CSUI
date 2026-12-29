@@ -337,6 +337,20 @@ public class PreferencesTests
     public void Windows_keeps_the_text_size_as_a_percentage_and_nothing_until_it_changes(int? percent, float scale) =>
         SystemDisplay.OfPercent(percent).Should().Be(scale);
 
+    [Theory]
+    [InlineData(14, 0.82f), InlineData(15, 0.88f), InlineData(16, 0.94f), InlineData(17, 1), InlineData(19, 1.12f), InlineData(21, 1.24f)]
+    [InlineData(23, 1.35f), InlineData(28, 1.65f), InlineData(33, 1.94f), InlineData(40, 2.35f), InlineData(47, 2.76f), InlineData(53, 3.12f)]
+    public void Body_text_is_as_large_as_an_iPhone_draws_its_own_at_each_of_its_twelve_text_sizes(double body, float scale)
+    {
+        SystemDisplay.OfBody(body).Should().BeApproximately(scale, 0.006f);
+        TextStyle.Scaled(17, SystemDisplay.OfBody(body) - 1).Should().BeApproximately((float)body, 0.001f);
+    }
+
+    [Theory]
+    [InlineData(0), InlineData(-17), InlineData(double.NaN), InlineData(double.PositiveInfinity)]
+    public void A_body_size_that_isnt_one_leaves_text_at_its_usual_size(double body) =>
+        SystemDisplay.OfBody(body).Should().Be(1);
+
     [Fact]
     public void Windows_keeps_the_accents_seven_shades_from_the_lightest_as_red_green_blue_and_a_byte_it_doesnt_use()
     {

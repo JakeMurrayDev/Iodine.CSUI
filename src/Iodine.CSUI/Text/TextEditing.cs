@@ -716,7 +716,7 @@ internal sealed partial class UiStore
             case Key.Z:
                 EditorCommand(box, shift ? EditCommand.Redo : EditCommand.Undo, clipboard, run: true);
                 return true;
-            case Key.Y when !OperatingSystem.IsMacOS():
+            case Key.Y when !ApplePlatforms.Running:
                 EditorCommand(box, EditCommand.Redo, clipboard, run: true);
                 return true;
         }
@@ -1342,20 +1342,28 @@ internal sealed partial class UiStore
         }
     }
 
-    /// <summary>Scroll a text area by a wheel's delta. Returns whether it moved.</summary>
-    internal bool EditorScroll(int box, Point delta)
+    /// <summary>How far a text area can scroll: what of its text is taller than it.</summary>
+    internal float EditorScrollRoom(int box)
     {
         ref var ed = ref EditorRef(box);
         if (!ed.Multiline)
         {
-            return false;
+            return 0;
         }
 
         ref var run = ref EditorRun(ed.Line);
         TextLine single = default;
-        float content = Paragraph(ref run, ref single).Height(run.LineHeight);
-        float max = MathF.Max(0, content - VisibleHeight(box));
-        float y = Math.Clamp(ed.ScrollY - delta.Y, 0, max);
+        return MathF.Max(0, Paragraph(ref run, ref single).Height(run.LineHeight) - VisibleHeight(box));
+    }
+
+    /// <summary>Scroll a text area by a wheel's delta. Returns whether it moved.</summary>
+    internal bool EditorScroll(int box, Point delta) => EditorScrollTo(box, EditorRef(box).ScrollY - delta.Y);
+
+    /// <summary>Scroll a text area to an offset, as far as its text goes. Returns whether it moved.</summary>
+    internal bool EditorScrollTo(int box, float y)
+    {
+        y = Math.Clamp(y, 0, EditorScrollRoom(box));
+        ref var ed = ref EditorRef(box);
         if (y == ed.ScrollY)
         {
             return false;

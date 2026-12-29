@@ -2,8 +2,9 @@
 
 The folder must hold exactly the packages eng/packages.txt lists, all at one version (the one given, if any) and built
 from the commit. Each carries its readme, icon, licence and tags. Each library has a symbol package with a PDB for every
-assembly, whose Source Link points at that commit on GitHub. CI runs this on what it packs, and a release on what it is
-about to publish.
+assembly, whose Source Link points at that commit on GitHub. The iOS package holds wgpu for the device and the simulator,
+each with its privacy manifest, what the app's build takes from it, and wgpu's licences. CI runs this on what it packs,
+and a release on what it is about to publish.
 """
 import pathlib
 import re
@@ -20,11 +21,34 @@ source = f"https://raw.githubusercontent.com/JakeMurrayDev/Iodine.CSUI/{commit}/
 problems = []
 
 expected = {f"{name}.{version}.nupkg" for name in names}
-libraries = [name for name in names if name != "Iodine.CSUI.Templates"]
+ios = "Iodine.CSUI.iOS"
+libraries = [name for name in names if name not in (ios, "Iodine.CSUI.Templates")]
 expected |= {f"{name}.{version}.snupkg" for name in libraries}
 found = {p.name for p in feed.iterdir() if p.suffix in (".nupkg", ".snupkg")}
 problems += [f"{name}: missing" for name in sorted(expected - found)]
 problems += [f"{name}: not in eng/packages.txt at {version}" for name in sorted(found - expected)]
+
+
+def ios_problems(package, files, nuspec):
+    """What an app's build for iOS would miss in the package."""
+    framework = "net11.0-ios26.0"
+    build = f"buildTransitive/{framework}/"
+    wanted = {f"lib/{framework}/_._", f"{build}{ios}.props", f"{build}{ios}.targets", "licenses/wgpu/LICENSES.txt"}
+    source = pathlib.Path(__file__).resolve().parent.parent / "src" / ios / "buildTransitive"
+    wanted |= {build + file.name for file in source.iterdir()}
+    wgpu = "runtimes/ios/native/libwgpu_native.xcframework/"
+    slices = [f"{wgpu}{name}/libwgpu_native.framework/" for name in ("ios-arm64", "ios-arm64-simulator")]
+    wanted |= {f"{wgpu}Info.plist"} | {f"{s}{file}" for s in slices for file in ("Info.plist", "PrivacyInfo.xcprivacy", "libwgpu_native")}
+    found = [f"{ios}: no {file} in it" for file in sorted(wanted - files)]
+    with zipfile.ZipFile(package) as archive:
+        for library in (f"{s}libwgpu_native" for s in slices):
+            if library in files and archive.read(library)[:8] != bytes.fromhex("cffaedfe0c000001"):
+                found.append(f"{ios}: {library} isn't a library for arm64")
+    for dependency in (f'<dependency id="Iodine.CSUI" version="[{version}]"', '<dependency id="HarfBuzzSharp.NativeAssets.iOS"'):
+        if dependency not in nuspec:
+            found.append(f"{ios}: doesn't say {dependency}")
+    return found
+
 
 for name in names:
     package = feed / f"{name}.{version}.nupkg"
@@ -44,6 +68,8 @@ for name in names:
         if wanted not in nuspec:
             problems.append(f"{name}: its {what} isn't {wanted}")
     problems += [f"{name}: no {file} in it" for file in ("icon.png", "README.md", "LICENSE") if file not in files]
+    if name == ios:
+        problems += ios_problems(package, files, nuspec)
     symbols = feed / f"{name}.{version}.snupkg"
     if name not in libraries or not symbols.exists():
         continue

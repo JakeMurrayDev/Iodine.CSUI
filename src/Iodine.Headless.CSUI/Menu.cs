@@ -870,7 +870,7 @@ public abstract class Menu
                 {
                     _dragStart = false;
                 }
-                else
+                else if (e.PointerId == 0)
                 {
                     _dragging = false;
                 }
@@ -896,7 +896,7 @@ public abstract class Menu
                     _store.IgnoreOutsidePress = false;
                 }
 
-                if (_parent is null)
+                if (_parent is null && e.PointerId == 0)
                 {
                     Release(in e);
                 }
@@ -931,7 +931,7 @@ public abstract class Menu
 
         _dragging = false;
         _armTimer.Stop();
-        if (!_armed || e.Button != MouseButton.Left || !_store.IsOpenNow)
+        if (!_armed || e.Button != MouseButton.Left || e.IsCanceled || !_store.IsOpenNow)
         {
             return;
         }
@@ -1063,7 +1063,7 @@ public abstract class Menu
         }
 
         _releaseArmed = false;
-        if (e.Button != MouseButton.Right || !_store.IsOpenNow)
+        if (e.Button != MouseButton.Right || e.IsCanceled || !_store.IsOpenNow)
         {
             return;
         }

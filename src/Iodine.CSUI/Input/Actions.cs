@@ -10,7 +10,7 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
     /// <summary>Parses one keystroke: modifiers and a key joined by <c>-</c>.</summary>
     /// <remarks>
     /// Examples are <c>cmd-s</c>, <c>ctrl-shift-p</c>, <c>alt-left</c> and <c>escape</c>. <c>secondary</c> (or
-    /// <c>mod</c>) is ⌘ on macOS and Ctrl elsewhere. A trailing <c>-</c> names the minus key: <c>ctrl--</c>.
+    /// <c>mod</c>) is ⌘ on macOS and iOS and Ctrl elsewhere. A trailing <c>-</c> names the minus key: <c>ctrl--</c>.
     /// </remarks>
     /// <param name="text">The keystroke as text.</param>
     /// <returns>The keystroke.</returns>
@@ -98,12 +98,16 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
     }
 
     /// <inheritdoc />
-    /// <remarks>The keystroke reads as the platform's menus show it: <c>⇧⌘P</c> on macOS, <c>Ctrl+Shift+P</c> elsewhere.</remarks>
-    public override string ToString()
+    /// <remarks>The keystroke reads as the platform's menus show it: <c>⇧⌘P</c> on macOS and iOS, <c>Ctrl+Shift+P</c> elsewhere.</remarks>
+    public override string ToString() => TextOn(PlatformConventions.RunningPlatform);
+
+    /// <summary>The keystroke as a platform's menus show it.</summary>
+    internal string TextOn(PlatformKind platform)
     {
         var sb = new StringBuilder();
-        string key = KeyLabel(Key);
-        if (OperatingSystem.IsMacOS())
+        bool apple = platform.IsApple();
+        string key = KeyLabel(Key, apple);
+        if (apple)
         {
             if ((Modifiers & Modifiers.Control) != 0)
             {
@@ -150,15 +154,15 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
         return sb.Append(key).ToString();
     }
 
-    static string KeyLabel(Key k) => k switch
+    static string KeyLabel(Key k, bool apple) => k switch
     {
         >= Key.A and <= Key.Z => ((char)('A' + (k - Key.A))).ToString(),
         >= Key.D0 and <= Key.D9 => ((char)('0' + (k - Key.D0))).ToString(),
         >= Key.F1 and <= Key.F12 => "F" + (k - Key.F1 + 1),
-        Key.Enter => OperatingSystem.IsMacOS() ? "↩" : "Enter",
-        Key.Escape => OperatingSystem.IsMacOS() ? "⎋" : "Esc",
-        Key.Backspace => OperatingSystem.IsMacOS() ? "⌫" : "Backspace",
-        Key.Delete => OperatingSystem.IsMacOS() ? "⌦" : "Del",
+        Key.Enter => apple ? "↩" : "Enter",
+        Key.Escape => apple ? "⎋" : "Esc",
+        Key.Backspace => apple ? "⌫" : "Backspace",
+        Key.Delete => apple ? "⌦" : "Del",
         Key.Left => "←",
         Key.Right => "→",
         Key.Up => "↑",

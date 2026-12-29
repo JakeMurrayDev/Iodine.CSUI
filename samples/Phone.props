@@ -1,0 +1,31 @@
+<Project>
+  <!-- What the samples for iPhone and iPad share. A project imports this and adds its name, its identifier and its
+       sources. It takes the package Iodine.CSUI.iOS apart: the package's own props and targets from its folder, and wgpu
+       from where eng/ios/build-wgpu.sh leaves it. It needs the .NET iOS workload and Xcode, so no such project is in
+       Iodine.CSUI.slnx. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <PublishAot>true</PublishAot>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
+    <IodineIosNatives>$(MSBuildThisFileDirectory)../out/ios/</IodineIosNatives>
+  </PropertyGroup>
+  <Import Project="../src/Iodine.CSUI.iOS/buildTransitive/Iodine.CSUI.iOS.props" />
+  <Import Project="../src/Iodine.CSUI.iOS/buildTransitive/Iodine.CSUI.iOS.targets" />
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Iodine.CSUI/Iodine.CSUI.csproj" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.iOS" />
+    <NativeReference Include="$(IodineIosNatives)libwgpu_native.xcframework" Kind="Framework" />
+  </ItemGroup>
+  <Target Name="CheckWgpu" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(IodineIosNatives)libwgpu_native.xcframework')" Text="Iodine: run eng/ios/build-wgpu.sh first; it makes wgpu for iOS." />
+  </Target>
+  <!-- A project reference to Core brings the build machine's AccessKit along. The package keeps it to the desktop. -->
+  <Target Name="DropDesktopNatives" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'libaccesskit'" />
+    </ItemGroup>
+  </Target>
+</Project>

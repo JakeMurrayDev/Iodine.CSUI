@@ -1,0 +1,94 @@
+# iPhone and iPad
+
+What is different on iOS, and why. What an iPhone app needs altogether, and what comes next, is in [audit 5](../audits/5-iphone/README.md). How the libraries and `Info.plist` get into an app is in [packaging](ios-packaging.md).
+
+Drawing, text, layout, signals and components are the same code as on the desktop: a Metal layer tagged sRGB, and CoreText for finding fonts. This page is about the parts that meet the system.
+
+![Galley on an iPhone 18 Pro, clear of the camera, its stove leaning, with a bar at the foot that pulls up](../assets/iphone-galley.png)
+
+## Starting
+
+iOS starts an app itself, and only then may it open a window. So an iPhone app's `Main` is `Platform.Launch(Run)`: SDL starts the app through its own scene delegate, then calls `Run`, which opens a window and runs the loop as on the desktop. On the desktop `Launch` just calls `Run`, so one `Main` does for both.
+
+- **The app's `Info.plist` names SDL's scene delegate.** An app built with the iOS 27 SDK that has no scene manifest crashes at launch.
+- **`Run` is called once,** for the first scene. SDL leaves a second display to the system, which mirrors the phone on it.
+- **What is behind the drawing has the window's background.** An empty Metal layer is black, so half a second of black stood between the launch screen and the first frame. `SetBackground` paints the window, the controller's view and the Metal view, which also show at the edges while the phone turns.
+- **The app ends when `Run` returns.** UIKit's loop never does, so an app that called `Platform.Quit` stayed on the screen, black, with no window. `Launch` ends the process, as returning from `Main` does on a desktop. Apple asks apps not to quit by themselves, so an iPhone app has no Quit.
+- **Native libraries are frameworks.** .NET doesn't look inside an app's `Frameworks` folder, so `AppFrameworks` finds SDL and HarfBuzz there, and `GpuContext` gives Silk.NET the path of wgpu.
+- **wgpu is built here,** by [eng/ios/build-wgpu.sh](../../eng/ios/build-wgpu.sh). Silk.NET's package has none for iOS, and the first iOS builds wgpu-native published have another API than its bindings. The script pins the commit the desktop library matches, which lies between releases: the tag `v0.19.4.1` has the same wgpu but older structs, and aborts at the first render pass.
+
+## The loop sleeps in the system's own
+
+SDL's wait on iOS looks for events a thousand times a second. An app that did nothing used 8 % of a core. `MainRunLoop` sleeps in the main thread's `CFRunLoop` instead, and SDL is asked for events only after something woke it.
+
+- **Three things wake it:** a source of the system's, such as a touch; the time of the next timer or frame; and `Platform.Wake` from any thread, through a source of ours. That source stays signalled until the loop runs, so a wake between looking for work and falling asleep isn't lost. It queues no event, as elsewhere: SDL holds a lock while it says that the app goes to the background, and queuing takes the same lock. A save on another thread that posted to the UI thread while that waited for it never ended.
+- **SDL's event watch wakes it too.** Hardware keyboards and mice queue their events on another thread, which the run loop knows nothing of. SDL calls the watch just before the event is in the queue, so for 20 ms after one from another thread the loop only naps, 2 ms at a time.
+- **Each pass has an autorelease pool.** `Run` never returns to UIKit, so nothing else would empty it.
+- **`Run` still blocks.** UIKit could own the loop, with the app's `Main` returning after it opened a window. Then `using var window` would close it, and a phone's `Main` would be written unlike a desktop's. The rest is the same either way.
+
+## Frames start with the display
+
+`DisplayLink` and `RefreshPacer`. A frame asked for while nothing moves is drawn at once. The next waits for the refresh after it, so its input is as late as it can be and the main thread doesn't wait for a surface.
+
+- **The link belongs to the window's scene** on iOS 27, which follows the window to another display. Before that it is the main display's.
+- **It stops** three refreshes after the last frame, so an idle app isn't woken by it. SDL starts a link of its own on fast displays and never stops it; the window stops that one.
+- **120 Hz for three seconds after a touch**, about as long as a flung list coasts. Otherwise the system chooses the rate. The app's `Info.plist` must have `CADisableMinimumFrameDurationOnPhone`, or an iPhone stays at 60.
+- **A refresh that doesn't come** holds a frame for 100 ms at most.
+
+## Active, inactive, background
+
+`Platform.AppState` and `AppStateChanged`. On a desktop it is always `Active`.
+
+| State | When | What the framework does |
+| --- | --- | --- |
+| `Active` | In front | Everything |
+| `Inactive` | Under Control Center, a call, the app switcher, a system prompt | Goes on drawing |
+| `Background` | Not seen | Starts no frame, stops the display link, and waits for the GPU before the event |
+
+- **Handlers run before the system goes on,** inside SDL's event watch: SDL never puts these events in its queue. iOS gives an app about five seconds, then suspends it, and may end it later without a word. So an app saves in `AppStateChanged`, not at the end of `Main`.
+- **Inactive isn't background.** SDL calls it "will enter background" and marks the window minimized. Stopping there would freeze the app under Control Center.
+- **SDL says everything twice**, from the scene and from a notification. Only a change of state is passed on.
+- **`Platform.MemoryLow`** comes when iOS is short of memory. The framework trims its arrays as [an idle app does](tools.md#tools-accessibility-testing-the-inspector-and-idle-memory), however full they are, and collects garbage after the handlers, as what they let go of isn't free until then.
+
+## Links and documents
+
+`Platform.Opened` has the URL of a link the app takes, or the path of a document. What the app was started with waits for the first handler. iOS gives it only once, as the scene connects, which is before the app has built anything.
+
+Web links the app takes for its own (universal links) come the same way, at launch and while it runs.
+
+## What the system covers
+
+`PlatformWindow.Insets`: the safe area on each side, and how far up the keyboard reaches. A node keeps clear of them with [`SafeArea()`](layout.md), and the root does by itself.
+
+![The Phone sample with the keyboard up: the list above it is shorter, and the text field has the caret](../assets/iphone-keyboard.png)
+
+- **Every side is separate.** An iPhone Duo has 84 points at the right and none at the top, where the status bar stands on its side.
+- **They are read as a frame starts,** so a frame never has the insets of one place and the size of another for longer than UIKit does itself: an iPhone Duo reports one odd set as it unfolds.
+- **The keyboard is followed, not predicted.** iOS announces the keyboard's last frame, a length and a curve that no document explains. A hidden view tied to UIKit's `keyboardLayoutGuide` is moved with the keyboard by UIKit, so where it is drawn is where the keyboard is, on each frame, also while the phone turns. The window goes on asking until it has stood still for 200 ms and ten frames. The slide begins once the pass that caused it is over, and UIKit takes 300 ms of that pass to load the first keyboard in a simulator: by time alone it would look at rest before it had set off.
+- **SDL's own answer is off.** It pushes the whole window up, top bar and all, if the text area it was given would be covered. It is given one without height.
+- **A keyboard the person puts away** takes the focus with it, so that a tap in the same field brings it back. One that goes because a hardware keyboard was connected doesn't.
+- **What is typed goes through a hidden field of SDL's,** which it fills with 64 spaces so that there is always something to delete. The field had an undo of its own: ⌘Z on a hardware keyboard brought the spaces back and typed them into the app's field. It has none now, so ⌘Z is the app's field's alone. The next step for [text editing](../audits/5-iphone/README.md) replaces the field.
+
+## Fingers
+
+SDL's mouse made from the first finger is off, as it turns a touch that iOS takes back into a click. Each finger comes with a number, the lowest free from 1. How presses, scrolling and pinching share them is in [text and input](text-input.md).
+
+- **An event says when it happened.** Touches wait for the frame before them, some longer than others, so a fling measured from when they were handled would coast at the wrong speed. SDL's clock starts when it does, so the time is counted back from now.
+- **Taps are counted here,** as iOS counts none for a window that takes raw touches: within 350 ms and 40 points of the last.
+- **UIKit's pinch is a trackpad's only.** It sees one in two fingers on the glass as well, which the window has already made a pinch of.
+
+## The status bar
+
+Its text is light or dark by the window's background. SDL owns the view controller that UIKit asks, so the window adds the method to SDL's class.
+
+## What it costs
+
+Measured over 10 seconds in the simulator on an M-series Mac, with the Phone sample.
+
+| | Processor | Woken |
+| --- | --- | --- |
+| Nothing changes | none measurable | about once a second |
+| A clock redraws once a second, Native AOT | 0.5 % of a core | |
+| The same on the ordinary runtime | 1 %; 8 % before the loop slept in the system's | |
+
+While a list coasts, frames come 16 to 17 ms apart, with a rare one of 26 to 66. Under Native AOT the app has 20 MB of memory of its own. The simulator draws at 60 Hz with the Mac's GPU, so a phone's own numbers are still to be measured.

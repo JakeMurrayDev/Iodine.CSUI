@@ -49,6 +49,7 @@ public sealed class NumberField
     int _holdDirection;
     Modifiers _holdModifiers;
     PointerKind _holdPointer;
+    byte _holdFinger, _scrubFinger;
     Node _holdButton;
 
     float _scrubbed;
@@ -253,7 +254,7 @@ public sealed class NumberField
         node.Role(Role.Generic);
         node.OnMouseDown(e => ScrubStart(e));
         node.OnPan(e => ScrubMove(e, direction == Orientation.Vertical, pixelSensitivity), direction);
-        node.OnMouseUp(e => ScrubEnd(e.IsCanceled));
+        node.OnMouseUp(ScrubEnd);
         node.State(NodeStates.Dragging, () => _scrubbing.Value);
         return Mirror(node);
     }
@@ -676,8 +677,9 @@ public sealed class NumberField
         node.Focusable(false).KeepsFocus();
         node.Disabled(() => StepperDisabled(direction));
         node.OnMouseDown(e => HoldStart(node, direction, e));
-        node.OnMouseUp(_ => HoldEnd());
+        node.OnMouseUp(e => HoldEnd(e.PointerId));
         node.OnHover(over => HoldOver(node, over));
+        node.OnPan(e => HoldMoved(node, e));
         if (ReadOnly is not null || Required is not null)
         {
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
@@ -734,7 +736,7 @@ public sealed class NumberField
 
     void HoldStart(Node button, int direction, in MouseDownEvent e)
     {
-        if (e.Button != MouseButton.Left || Inert())
+        if (e.Button != MouseButton.Left || _holding && e.PointerId != _holdFinger || Inert())
         {
             return;
         }
@@ -748,6 +750,7 @@ public sealed class NumberField
         _holdDirection = direction;
         _holdModifiers = e.Modifiers;
         _holdPointer = e.Pointer;
+        _holdFinger = e.PointerId;
         _holdButton = button;
         _hold ??= Ticker(HoldTick);
         if (e.Pointer == PointerKind.Mouse)
@@ -789,9 +792,9 @@ public sealed class NumberField
         }
     }
 
-    void HoldEnd()
+    void HoldEnd(byte pointer)
     {
-        if (!_holding)
+        if (!_holding || pointer != _holdFinger)
         {
             return;
         }
@@ -802,6 +805,26 @@ public sealed class NumberField
         {
             Commit(PressReason(_holdDirection), _lastChanged ?? _value.Peek(), _holdPointer);
         }
+    }
+
+    /// <summary>A finger hovers nothing, so its moves say whether it is still on the button. It drags nothing here.</summary>
+    bool HoldMoved(Node button, in PanEvent e)
+    {
+        if (e.Pointer != PointerKind.Touch || !_holding || e.PointerId != _holdFinger || e.Phase != PanPhase.Began)
+        {
+            return false;
+        }
+
+        if (!button.WindowBounds().Box.Contains(e.Position))
+        {
+            _hold!.Stop();
+        }
+        else if (!_hold!.IsRunning)
+        {
+            _hold.Start(_holdTicked ? HoldDelay : TouchSettle, _holdTicked ? HoldPeriod : default);
+        }
+
+        return false;
     }
 
     void HoldOver(Node button, bool over)
@@ -823,11 +846,12 @@ public sealed class NumberField
 
     void ScrubStart(in MouseDownEvent e)
     {
-        if (e.Button != MouseButton.Left || Inert())
+        if (e.Button != MouseButton.Left || _scrubbing.Peek() && e.PointerId != _scrubFinger || Inert())
         {
             return;
         }
 
+        _scrubFinger = e.PointerId;
         if (e.Pointer == PointerKind.Mouse && _input.IsAlive && _input.CanFocus)
         {
             if (!_input.IsFocused)
@@ -845,7 +869,7 @@ public sealed class NumberField
 
     bool ScrubMove(in PanEvent m, bool vertical, float sensitivity)
     {
-        if (!_scrubbing.Peek())
+        if (!_scrubbing.Peek() || m.PointerId != _scrubFinger)
         {
             return false;
         }
@@ -864,15 +888,15 @@ public sealed class NumberField
         return true;
     }
 
-    void ScrubEnd(bool canceled)
+    void ScrubEnd(MouseUpEvent e)
     {
-        if (!_scrubbing.Peek())
+        if (!_scrubbing.Peek() || e.PointerId != _scrubFinger)
         {
             return;
         }
 
         _scrubbing.Set(false);
-        if (canceled && _lastChanged is null)
+        if (e.IsCanceled && _lastChanged is null)
         {
             return;
         }

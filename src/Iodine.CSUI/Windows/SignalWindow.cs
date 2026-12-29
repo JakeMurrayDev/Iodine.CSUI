@@ -62,12 +62,8 @@ public sealed partial class SignalWindow : IDisposable
     bool _disposed;
     bool _answersHitTest;
     readonly List<(int Id, int Gen)> _path = new();
-    readonly List<(int Id, int Gen)> _downPath = new();
-    int _downClicks;
-    MouseButton _downButton = NoButton;
     const MouseButton NoButton = (MouseButton)byte.MaxValue;
     readonly FocusManager _focus;
-    Node _capture;
 
     Hitbox[] _hits = new Hitbox[64];
     int _hitCount;
@@ -163,9 +159,18 @@ public sealed partial class SignalWindow : IDisposable
     /// <see langword="false"/>.</value>
     public bool IsDirty => !_disposed && (Changed || Animator.Current.HasActive);
 
+    /// <summary>The person put the on-screen keyboard away: the field it typed into lets go of the focus, so a tap brings it back.</summary>
+    void TextInputEnded()
+    {
+        if (!_disposed && Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0)
+        {
+            ClearFocus();
+        }
+    }
+
     bool CaretMovedHere => _store.MovedCaret.IsAlive && Contains(_store.MovedCaret.Id);
 
-    bool Changed => _store.Graph.HasCrossThreadWrites || CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _streamDue || _scrollRequests.Count > 0;
+    bool Changed => _store.Graph.HasCrossThreadWrites || CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || HostInsets != InsetsNow || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _streamDue || _scrollRequests.Count > 0;
 
     int _atlasGeneration = -1;
     bool AtlasStale => _host.Text.AtlasGeneration != _atlasGeneration;
@@ -200,7 +205,18 @@ public sealed partial class SignalWindow : IDisposable
             Preferences.FollowSystem();
         }
 
+        if (host is PlatformWindow platform)
+        {
+            platform.TextInputEnded += TextInputEnded;
+            IdleTrim.FollowSystem();
+        }
+
         Clipboard = host as IClipboard ?? new LocalClipboard();
+        if (HostInsets is var insets && insets != default)
+        {
+            _covering = new(insets);
+        }
+
         Build();
         if (host is PlatformWindow { Accessibility: { } access })
         {
@@ -252,6 +268,11 @@ public sealed partial class SignalWindow : IDisposable
         _root = root;
         _store.Tree.MarkDirty(root.Id);
         _store.AddWindow(root.Id, this);
+        if (InsetsNow != default)
+        {
+            _store.InsetsChanged(root);
+        }
+
         TakePendingFocus();
     }
 
@@ -291,7 +312,7 @@ public sealed partial class SignalWindow : IDisposable
         try { _owner.Dispose(); }
         catch (Exception e) { error = e; }
         _store.RemoveWindow(_root.Id);
-        _capture = default;
+        DropPresses();
         _focus.Reset();
         _motion.StopAll();
         _store.ClearRestyles(_root.Id);
@@ -301,7 +322,6 @@ public sealed partial class SignalWindow : IDisposable
         }
 
         _path.Clear();
-        _downPath.Clear();
         _hovered.Clear();
         _hoverTold.Clear();
         _scrollRequests.Clear();
@@ -457,10 +477,9 @@ public sealed partial class SignalWindow : IDisposable
         finally
         {
             _store.RemoveWindow(_root.Id);
-            _capture = default;
+            DropPresses();
             _focus.Reset();
             _blinkTimer.Cancel();
-            _contest?.Clear();
             _animationTimer.Cancel();
             _animated.Clear();
             WatchStreams(null);
@@ -473,6 +492,11 @@ public sealed partial class SignalWindow : IDisposable
             if (_root.IsAlive)
             {
                 _store.FreeSubtree(_root.Id);
+            }
+
+            if (_host is PlatformWindow platform)
+            {
+                platform.TextInputEnded -= TextInputEnded;
             }
 
             _store.SweepWindowHandlers();

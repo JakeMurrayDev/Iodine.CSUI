@@ -196,13 +196,46 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/ChandleryTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-chandlery-found).
 
+## Phone
+
+[Phone](../samples/Iodine.CSUI.Phone) is one screen for iPhone and iPad: words in several scripts, a card that grows as two fingers spread on it, a text field for the on-screen keyboard, a button, and a list to fling. [What is different there](design/ios.md). It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
+
+```bash
+bash eng/ios/build-wgpu.sh
+```
+
+Then the app, any of these ways, in any order:
+
+| Build | Command |
+|---|---|
+| Debug, for the simulator | `dotnet build samples/Iodine.CSUI.Phone` |
+| Release on the ordinary runtime, for the simulator | `dotnet build samples/Iodine.CSUI.Phone -c Release` |
+| Release with Native AOT, for the simulator | `dotnet build samples/Iodine.CSUI.Phone -c Release -r iossimulator-arm64 -p:_IsPublishing=true` |
+| Release with Native AOT, for an iPhone, unsigned | `dotnet publish samples/Iodine.CSUI.Phone -c Release -p:EnableCodeSigning=false` |
+
+`dotnet publish` compiles with Native AOT and refuses the simulator. `_IsPublishing` is how the iOS SDK does the same there; without the `-r` it builds for an iPhone. Leave out `EnableCodeSigning` once Xcode has an Apple account and a certificate to sign with.
+
+Install and start what a build left, in a simulator that is running:
+
+```bash
+xcrun simctl install booted out/bin/Iodine.CSUI.Phone/Release/net11.0-ios/iossimulator-arm64/Iodine.CSUI.Phone.app
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone
+```
+
+[What an app for iOS takes from its package](design/ios-packaging.md) says what the build adds to it.
+
+[Galley](#galley) has a project for the phone too, with the same sources: build `samples/Iodine.CSUI.Galley.Phone` the same way. What the two projects share is in [Phone.props](../samples/Phone.props).
+
 ## Galley
 
 ```bash
 dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Galley
 ```
 
-Galley is a ship's cook's tablet, made to be worked by a finger, from public API alone. A mouse drags as a finger does.
+Galley is a ship's cook's tablet, made to be worked by a finger, from public API alone. A mouse drags as a finger does. It also [runs on an iPhone or an iPad](#phone), where several fingers can turn as many knobs at once.
 
 - The stove hangs as a ship's does, so its knobs are scaled and lean. "Hang free" holds it straight.
 - Push a row of the store aside: one way uses one up, the other puts it on the list to buy. The buttons do the same.

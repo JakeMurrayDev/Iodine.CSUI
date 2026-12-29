@@ -64,6 +64,11 @@ public sealed partial class SignalWindow
     /// <summary>Nodes whose states or base style changed get their style, so layout and paint see it.</summary>
     void ResolveQueued()
     {
+        if (_store.SafeAreasStale)
+        {
+            _store.FollowInsets();
+        }
+
         if (_store.StatesQueued)
         {
             _store.ResolveStates();
@@ -191,6 +196,7 @@ public sealed partial class SignalWindow
             }
         }
         var vp = _host.LogicalSize;
+        TakeInsets();
         ResolveQueued();
         if (_store.TransitionsRunning > 0)
         {
@@ -215,7 +221,7 @@ public sealed partial class SignalWindow
         if (_store.VirtualLists.Count > 0)
         {
             UpdateVirtualLists(vp);
-            if (_store.StatesQueued)
+            if (_store.StatesQueued || _store.SafeAreasStale)
             {
                 ResolveQueued();
             }

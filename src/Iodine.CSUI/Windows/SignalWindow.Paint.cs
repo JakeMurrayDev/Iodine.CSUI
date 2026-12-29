@@ -406,7 +406,7 @@ public sealed partial class SignalWindow
 
             if (_store.HasSticky)
             {
-                PaintChildrenSticky(in st, b, first, origin, cmask, cts, scale);
+                PaintChildrenSticky(id, in st, b, first, origin, cmask, cts, scale);
             }
             else
             {
@@ -627,13 +627,13 @@ public sealed partial class SignalWindow
     /// positioned boxes after the boxes in flow, and with the node's inside as where they stick if it scrolls them.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    void PaintChildrenSticky(in Style st, Bounds b, int first, Point origin, Bounds cmask, TextStyle cts, float scale)
+    void PaintChildrenSticky(int id, in Style st, Bounds b, int first, Point origin, Bounds cmask, TextStyle cts, float scale)
     {
         var sticky = _sticky ??= new();
         var port = sticky.Port;
         if (LayoutTree.IsScrollContainer(st))
         {
-            sticky.Port = Painter.Inner(st, b);
+            sticky.Port = _store.ClearOf(id, Painter.Inner(st, b));
         }
 
         var tree = _store.Tree;

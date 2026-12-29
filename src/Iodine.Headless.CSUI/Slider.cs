@@ -65,6 +65,9 @@ public sealed class Slider
 
     int _pressed = -1;
     int _pressedThumb = -1;
+
+    /// <summary>The number of the pointer that has the slider, or -1. Another finger does nothing to it meanwhile.</summary>
+    int _hand = -1;
     MouseDownEvent? _touched;
     float _grab;
     bool _changed;
@@ -288,6 +291,12 @@ public sealed class Slider
 
         node.OnMouseDown(e =>
         {
+            if (!InHand(e.PointerId))
+            {
+                return;
+            }
+
+            _hand = e.PointerId;
             if (e.Pointer == PointerKind.Touch)
             {
                 _touched = e;
@@ -300,6 +309,12 @@ public sealed class Slider
         node.OnPan(Pan, Orientation);
         node.OnMouseUp(u =>
         {
+            if (_hand != u.PointerId)
+            {
+                return;
+            }
+
+            _hand = -1;
             if (u.IsCanceled)
             {
                 _touched = null;
@@ -418,7 +433,7 @@ public sealed class Slider
 
         node.OnFocus(focused => _active.Set(focused ? i : -1));
         node.OnKeyDown(k => Key(i, k));
-        node.OnMouseDown(e => { if (e.Button == MouseButton.Left) { _pressedThumb = i; } });
+        node.OnMouseDown(e => { if (e.Button == MouseButton.Left && InHand(e.PointerId)) { _pressedThumb = i; } });
         node.Bind(() => ThumbCentre(i, node), (n, c) =>
         {
             float size = Vertical ? n.Layout.Height : n.Layout.Width;
@@ -856,8 +871,15 @@ public sealed class Slider
         }
     }
 
+    bool InHand(byte pointer) => _hand < 0 || _hand == pointer;
+
     bool Pan(PanEvent m)
     {
+        if (m.PointerId != _hand)
+        {
+            return false;
+        }
+
         if (m.Phase == PanPhase.Began)
         {
             Touched();

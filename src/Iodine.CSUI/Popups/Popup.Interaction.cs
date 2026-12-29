@@ -276,7 +276,7 @@ public sealed partial class Popup
 
     void Down(in WindowPointerEvent e)
     {
-        _outsideDown = false;
+        _outsideDown &= e.PointerId != 0;
         if (TriggerAround(e.Target) is { } t)
         {
             TriggerPress(t);
@@ -307,13 +307,13 @@ public sealed partial class Popup
 
     void Up(in WindowPointerEvent e)
     {
-        if (!_outsideDown)
+        if (!_outsideDown || e.PointerId != 0)
         {
             return;
         }
 
         _outsideDown = false;
-        if (!OpenNow || e.Button != MouseButton.Left || TriggerAround(e.Target) is not null)
+        if (!OpenNow || e.IsCanceled || e.Button != MouseButton.Left || TriggerAround(e.Target) is not null)
         {
             return;
         }

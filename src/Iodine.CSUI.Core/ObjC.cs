@@ -102,6 +102,19 @@ internal static unsafe partial class ObjC
         }
     }
 
+    /// <summary>Add a method to a class there already. False, changing nothing, if the class has its own by that name.</summary>
+    public static bool TryAddMethod(IntPtr cls, string selector, IntPtr imp, string types)
+    {
+        var utf8 = Encoding.UTF8.GetBytes(types + "\0");
+        fixed (byte* t = utf8)
+        {
+            return AddMethod(cls, Selector(selector), imp, t);
+        }
+    }
+
+    /// <summary>Whether an object has a method by a name, which one new in a later system may not.</summary>
+    public static bool Responds(IntPtr obj, IntPtr selector) => Send(obj, Selector("respondsToSelector:"), selector) is var yes && ((long)yes & 0xFF) != 0;
+
     /// <summary>A new NSString holding <paramref name="s"/>, owned by the caller (release it).</summary>
     public static IntPtr NewString(string s)
     {
@@ -124,11 +137,17 @@ internal static unsafe partial class ObjC
     /// </summary>
     public static void Observe(IntPtr center, string notification, string className, IntPtr heard)
     {
+        var name = NewString(notification);
+        Observe(center, name, className, heard);
+        Release(name);
+    }
+
+    /// <summary>The same, for a notification named by an NSString.</summary>
+    public static void Observe(IntPtr center, IntPtr notification, string className, IntPtr heard)
+    {
         var cls = DefineClass("NSObject", className, c => AddMethod(c, "heard:", heard, "v@:@"));
         var observer = Send(Send(cls, Selector("alloc")), Selector("init"));
-        var name = NewString(notification);
-        Send(center, Selector("addObserver:selector:name:object:"), observer, Selector("heard:"), name, 0);
-        Release(name);
+        Send(center, Selector("addObserver:selector:name:object:"), observer, Selector("heard:"), notification, 0);
     }
 
     public static void Post(IntPtr center, string notification)

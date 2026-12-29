@@ -306,10 +306,14 @@ public sealed class Toasts
     readonly Ticker _ticker;
     TimeSpan _timeout = TimeSpan.FromSeconds(5);
     int _limit = 3, _counter;
-    bool _windowActive = true, _paused, _touch, _leaveDeferred;
+    bool _windowActive = true, _paused, _leaveDeferred;
     Node _viewport, _previous;
 
     Toast? _swiped;
+
+    /// <summary>The pointer that swipes, and a bit for each finger that is down on the stack.</summary>
+    byte _swiper;
+    uint _touches;
     Point _origin, _baseline, _last, _initial;
     bool _real, _firstMove, _cancelled;
     byte _lock;
@@ -641,7 +645,7 @@ public sealed class Toasts
                 ClearInteraction();
             }
 
-            if (_leaveDeferred && !_touch && !AnyEnding(list))
+            if (_leaveDeferred && _touches == 0 && !AnyEnding(list))
             {
                 Collapse();
             }
@@ -897,7 +901,7 @@ public sealed class Toasts
 
     void Leave()
     {
-        if (_touch || AnyEnding(_list.Peek()))
+        if (_touches != 0 || AnyEnding(_list.Peek()))
         {
             _leaveDeferred = true;
             return;
@@ -1082,17 +1086,17 @@ public sealed class Toasts
 
     void Pointer(WindowPointerEvent e)
     {
-        if (_swiped is { } swiped)
+        if (_swiped is { } swiped && e.PointerId == _swiper)
         {
             if (e.Phase == PointerPhase.Move)
             {
                 SwipeMove(swiped, e.Position);
             }
-            else if (e.Phase == PointerPhase.Up)
+            else if (e.Phase == PointerPhase.Up && !e.IsCanceled)
             {
                 SwipeUp(swiped);
             }
-            else if (e.Phase == PointerPhase.Leave)
+            else if (e.Phase is PointerPhase.Leave or PointerPhase.Up)
             {
                 SnapBack(swiped);
             }
@@ -1105,7 +1109,8 @@ public sealed class Toasts
                 {
                     if (inside)
                     {
-                        _touch = true;
+                        _touches |= 1u << e.PointerId;
+                        Enter();
                     }
                     else if (_list.Peek().Length > 0)
                     {
@@ -1114,7 +1119,7 @@ public sealed class Toasts
                         Resume();
                     }
                 }
-                if (inside && e.Button == MouseButton.Left)
+                if (inside && e.Button == MouseButton.Left && (_swiped is null || e.PointerId == _swiper))
                 {
                     SwipeDown(in e);
                 }
@@ -1128,10 +1133,10 @@ public sealed class Toasts
 
                 break;
             case PointerPhase.Up:
-                if (e.Pointer == PointerKind.Touch && _touch)
+                if (e.Pointer == PointerKind.Touch && _touches != 0)
                 {
-                    _touch = false;
-                    if (_leaveDeferred && !AnyEnding(_list.Peek()))
+                    _touches &= ~(1u << e.PointerId);
+                    if (_leaveDeferred && _touches == 0 && !AnyEnding(_list.Peek()))
                     {
                         Collapse();
                     }
@@ -1153,11 +1158,6 @@ public sealed class Toasts
             return;
         }
 
-        if (e.Pointer == PointerKind.Touch)
-        {
-            Pause();
-        }
-
         if (toast.Swipe.Length == 0)
         {
             return;
@@ -1171,6 +1171,7 @@ public sealed class Toasts
         }
 
         _swiped = toast;
+        _swiper = e.PointerId;
         _origin = _baseline = _last = e.Position;
         _initial = toast.MovementValue.Peek();
         _real = _cancelled = false;
@@ -1330,14 +1331,15 @@ public sealed class Toasts
     /// <returns>The node.</returns>
     /// <remarks>
     /// It holds the toasts' nodes, newest first, and <see cref="NodeStates.Open"/> while the stack is expanded. Place it
-    /// yourself (fixed in a corner, say). It is drawn above popups and dialogs (an overlay of priority
+    /// yourself (fixed in a corner, say): one that is fixed stands that far from the window's insets and the on-screen
+    /// keyboard, unless it says otherwise with <see cref="NodeExtensions.SafeArea"/>. It is drawn above popups and dialogs (an overlay of priority
     /// <see cref="Layer"/>), and a modal dialog leaves it within reach (<see cref="ModalLayers.OverModals"/>): the
     /// pointer, assistive technology and F6 still find it.
     /// </remarks>
     public Node Viewport(Node node, Func<Toast, Node> toast)
     {
         _viewport = node;
-        node.Overlay(Layer).OverModals();
+        node.Overlay(Layer).OverModals().DefaultSafeArea(mode: SafeAreaMode.Offset);
         node.Role(Role.Region).DefaultLabel("Notifications").Focusable().TabStop(false);
         node.State(NodeStates.Open, () => Expanded);
         node.OnHover(on =>
@@ -1396,7 +1398,7 @@ public sealed class Toasts
         node.AccessibilityHidden(() => t.Priority == ToastPriority.High && !_focused.Value);
         node.State(NodeStates.Open | NodeStates.Dragging | NodeStates.Instant,
             () => (Expanded ? NodeStates.Open : 0) | (t.Swiping ? NodeStates.Dragging | NodeStates.Instant : 0));
-        node.OnPan(_ => _swiped == t);
+        node.OnPan(e => _swiped == t && e.PointerId == _swiper);
         node.OnKeyDown(k =>
         {
             if (k.Key != Key.Escape || k.Modifiers != Modifiers.None)
@@ -1540,7 +1542,7 @@ public sealed class Toasts
         var at = anchor.WindowBounds();
         var size = positioner.BoundsIn(positioner);
         var arrow = t.ArrowNode.IsAlive ? t.ArrowNode.BoundsIn(t.ArrowNode) : default;
-        var q = new AnchorRequest(at.Box, new Size(size.Width, size.Height), o.BoundaryIn(at.Window))
+        var q = new AnchorRequest(at.Box, new Size(size.Width, size.Height), o.BoundaryIn(in at))
         {
             AnchorClip = at.Clip,
             Side = o.Side ?? Side.Top,

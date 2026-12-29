@@ -34,33 +34,26 @@ public sealed partial class SignalWindow
         }
     }
 
-    /// <summary>Focus moved: the caret blinks from the start, and text input and the accessibility tree follow.</summary>
+    /// <summary>
+    /// Focus moved: the caret blinks from the start, and text input and the accessibility tree follow. With the on-screen
+    /// keyboard up, the views around a field scroll its caret clear of it.
+    /// </summary>
     internal void FocusMoved()
     {
         ResetBlink();
         UpdateTextInput();
+        if (HostInsets.Keyboard > 0)
+        {
+            KeepCaretClear();
+        }
+
         _accessDirty = true;
     }
 
     /// <summary>Gets the id of the window's root, where the focus states stop.</summary>
     internal int RootId => _root.Id;
 
-    readonly List<(int Id, int Gen)> _pressed = new();
-
-    void ClearPressed()
-    {
-        foreach (var (id, gen) in _pressed)
-        {
-            if (_store.Tree.IsLive(id, gen))
-            {
-                _store.SetState(id, NodeStates.Active, false);
-            }
-        }
-
-        _pressed.Clear();
-    }
-
-    /// <summary>A node was disabled: focus, a held press and pointer capture inside it end.</summary>
+    /// <summary>A node was disabled: focus, a held press and pointer capture inside it end, whichever pointers press it.</summary>
     internal void Disabled(int id)
     {
         bool Inside(Node n)
@@ -90,17 +83,25 @@ public sealed partial class SignalWindow
             ReleaseSpace();
         }
 
-        if (Inside(_capture))
+        foreach (var p in Presses)
         {
-            _capture = default;
-        }
-
-        for (int i = _pressed.Count - 1; i >= 0; i--)
-        {
-            if (Inside(At(_pressed, i)))
+            if (p == null)
             {
-                _store.SetState(_pressed[i].Id, NodeStates.Active, false);
-                _pressed.RemoveAt(i);
+                continue;
+            }
+
+            if (Inside(p.Capture))
+            {
+                p.Capture = default;
+            }
+
+            for (int i = p.Active.Count - 1; i >= 0; i--)
+            {
+                if (Inside(At(p.Active, i)))
+                {
+                    _store.SetState(p.Active[i].Id, NodeStates.Active, false);
+                    p.Active.RemoveAt(i);
+                }
             }
         }
     }

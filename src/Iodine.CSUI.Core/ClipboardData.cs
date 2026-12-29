@@ -195,6 +195,10 @@ internal static unsafe partial class ClipboardData
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Release(nint userdata) => NativeMemory.Free((void*)userdata);
 
+    /// <summary>
+    /// Gets one kind of what the clipboard holds. SDL ends the list of files it makes from a Mac's pasteboard with a zero, which
+    /// a text's own bytes never have at the end.
+    /// </summary>
     public static byte[]? Get(string mimeType)
     {
         if (OperatingSystem.IsWindows() && IsHtml(mimeType))
@@ -217,7 +221,13 @@ internal static unsafe partial class ClipboardData
 
         try
         {
-            return size == 0 ? null : new ReadOnlySpan<byte>(data, checked((int)size)).ToArray();
+            var bytes = new ReadOnlySpan<byte>(data, checked((int)size));
+            if (name.AsSpan().StartsWith("text/"u8))
+            {
+                bytes = bytes.TrimEnd((byte)0);
+            }
+
+            return bytes.IsEmpty ? null : bytes.ToArray();
         }
         finally
         {

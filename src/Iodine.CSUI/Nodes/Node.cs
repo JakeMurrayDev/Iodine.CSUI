@@ -159,7 +159,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <remarks>
     /// Handlers add up, the one added last running first. A pointer that stands still is heard too: a node built, moved
     /// or scrolled under it hears it come over it once the frame that shows it is drawn, and one moved away hears it
-    /// leave. A drag in progress holds them back until the pointer moves again.
+    /// leave. A drag in progress holds them back until the pointer moves again. A finger hovers nothing: nothing is said
+    /// of it, so show nothing on hover alone that a touch screen would miss.
     /// </remarks>
     public Node OnHover(Action<bool> handler) { Store.SetHover(this, handler); return this; }
 
@@ -209,7 +210,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <remarks>
     /// <para>A drag has one owner. Once the pointer has moved 4 pixels, the innermost node the press went through that is
     /// dragged that way is asked first: one that pans, one that can be picked up (<c>Draggable</c>), or a view that
-    /// scrolls by dragging (<c>DragScroll</c>) and isn't already at that end. Where one node alone wants the drag and
+    /// scrolls, for a finger or with <c>DragScroll</c>, and isn't already at that end. Where one node alone wants the drag and
     /// nothing wants a click or a long press, its pan begins with the first move.</para>
     /// <para>The owner hears every move until the button comes up, wherever the pointer goes, and then
     /// <see cref="PanPhase.Ended"/>, or <see cref="PanPhase.Canceled"/>. The other nodes hear <see cref="OnMouseUp"/>,
@@ -504,7 +505,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <returns>The node.</returns>
     /// <remarks>
     /// Drag to select, double-press for a word, triple-press for a paragraph, and copy with ⌘C (Ctrl+C elsewhere). The
-    /// node takes focus when pressed.
+    /// node takes focus when pressed. A finger's drag scrolls what is around the node instead, and its taps select as it
+    /// lifts.
     /// </remarks>
     public Node Selectable(Rgba? highlight = null) { Store.MakeSelectable(this, highlight ?? UiStore.DefaultSelectionColor); return this; }
 

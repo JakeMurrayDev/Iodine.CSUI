@@ -364,6 +364,7 @@ internal sealed partial class UiStore : ILeafMeasure
         TrimDeclarations();
         TrimVariants();
         TrimLayoutWatches();
+        _safeAreas?.TrimExcess();
         if (_scratchLength == 0 && _scratch.Length > 256)
         {
             _scratch = new char[256];
@@ -493,6 +494,11 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Transitions) != 0)
             {
                 FreeTransitions(id);
+            }
+
+            if (_safeAreas is { Count: > 0 })
+            {
+                FreeSafeArea(id);
             }
 
             if ((f & UiFlags.Focusable) != 0 && _ringThemes.Count > 0)

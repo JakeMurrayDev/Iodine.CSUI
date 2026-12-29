@@ -229,6 +229,9 @@ internal sealed class StateStyles
     public bool Probed;
     public bool Effects;
 
+    /// <summary>The node keeps clear of its window's edges: something is added to the style worked out here.</summary>
+    public bool AddsSafeArea;
+
     /// <summary>The owner the node was built in: its variants run as if inside, so they see its contexts and its theme.</summary>
     public Owner Owner;
 
@@ -295,6 +298,11 @@ internal sealed partial class UiStore
         ArgumentNullException.ThrowIfNull(apply);
         int id = Check(n);
         var ss = StatesOf(id);
+        if (ss.Owner.Id == 0)
+        {
+            ss.Owner = Graph.NearestOwner();
+        }
+
         int entry = _freeVariant;
         if (entry != 0)
         {
@@ -591,6 +599,11 @@ internal sealed partial class UiStore
         if (ss.Effects || scope.OpacityValue != null || scope.TransformValue != null)
         {
             ResolveEffects(id, ss, scope);
+        }
+
+        if (ss.AddsSafeArea)
+        {
+            AddSafeArea(id, ref scope.Value);
         }
 
         ref readonly var current = ref Tree.StyleOf(id);
@@ -894,6 +907,7 @@ internal sealed partial class UiStore
                 ss.Queued = false;
                 ss.Probed = false;
                 ss.Effects = false;
+                ss.AddsSafeArea = false;
                 ss.Owner = default;
                 ss.Watch = 0;
                 ss.WatchGen = 0;

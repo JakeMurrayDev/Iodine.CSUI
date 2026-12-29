@@ -176,7 +176,7 @@ public sealed partial class SignalWindow
     public static float DragPreviewOpacity { get; set; } = 0.85f;
 
     Node _dndSource, _dndTarget, _dndPreview;
-    Point _dndGrab;
+    Point _dndGrab, _dndAt;
     bool _dndActive, _noHits, _dndOutTried;
     object? _dndPayload;
     int _dndType;
@@ -194,15 +194,22 @@ public sealed partial class SignalWindow
     /// <value>The drop target under the pointer, or the default node when there is none.</value>
     public Node DropTarget => _dndTarget.IsAlive ? _dndTarget : default;
 
+    /// <summary>
+    /// Whether what a node gave is still carried: a drag may end before the pointer that began it lifts, and another pointer
+    /// carry something else since.
+    /// </summary>
+    bool Carries(Node source) => _dndActive && _dndSource == source;
+
     /// <summary>The pointer moved with something carried; <see langword="false"/> once nothing is.</summary>
-    bool DndMoved(Point at)
+    bool DndMoved(PointerPress p, Point at)
     {
         if (!_dndActive)
         {
             return false;
         }
 
-        if (LeavingApp(at))
+        _dndAt = at;
+        if (LeavingApp(p, at))
         {
             return true;
         }
@@ -221,10 +228,10 @@ public sealed partial class SignalWindow
     /// and the press it began with. Tried once each time the pointer leaves. Where the OS gives the drag back as the pointer
     /// returns (Windows), it has gone on all along: its preview and the card itself are still here.
     /// </summary>
-    bool LeavingApp(Point p)
+    bool LeavingApp(PointerPress p, Point at)
     {
         var vp = _host.LogicalSize;
-        bool outside = p.X < 0 || p.Y < 0 || p.X >= vp.Width || p.Y >= vp.Height;
+        bool outside = at.X < 0 || at.Y < 0 || at.X >= vp.Width || at.Y >= vp.Height;
         if (!outside) { _dndOutTried = false; return false; }
         if (_dndOutTried || _windowHost == null || _store.DragSourceOf(_dndSource.Id)?.Out is not { } carry)
         {
@@ -237,7 +244,7 @@ public sealed partial class SignalWindow
             return false;
         }
 
-        AbandonPress(p, Modifiers.None);
+        AbandonPress(p, at, Modifiers.None);
         return true;
     }
 
@@ -332,6 +339,7 @@ public sealed partial class SignalWindow
         var source = _store.DragSourceOf(from.Id)!;
         _dndSource = from;
         _dndGrab = from.ToLocal(pressed);
+        _dndAt = pressed;
         _dndOutTried = false;
         _handlerNode = from;
         try { _store.Graph.RunAs(source.Home, static a => a.Window.PickUp(a.Source), (Window: this, Source: source)); }
@@ -433,7 +441,7 @@ public sealed partial class SignalWindow
             return;
         }
 
-        var origin = new Point(_mouse.X - _dndGrab.X, _mouse.Y - _dndGrab.Y);
+        var origin = new Point(_dndAt.X - _dndGrab.X, _dndAt.Y - _dndGrab.Y);
         _noHits = true;
         _scene.PushLayer(Matrix3x2.Identity, DragPreviewOpacity);
         PaintNode(_dndPreview.Id, origin, window, UiStore.RootTextStyle, scale);
