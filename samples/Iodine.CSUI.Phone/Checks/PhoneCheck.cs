@@ -150,10 +150,13 @@ static partial class PhoneCheck
     /// <summary>The view the framework draws in.</summary>
     public static UIView Root => RootOf(s_host!);
 
-    /// <summary>The view the framework draws a window in: the system lists the window's scene by the window's title.</summary>
+    /// <summary>
+    /// The view the framework draws a window in. The system lists the window's scene by the window's title, and may have windows
+    /// of its own in the scene, before the framework's once that has left the scene and come back.
+    /// </summary>
     public static UIView RootOf(PlatformWindow window) =>
         UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().Where(s => s.Title == window.Title).SelectMany(static s => s.Windows)
-            .First(static w => w.RootViewController != null).RootViewController!.View!;
+            .Select(static w => w.RootViewController?.View).First(static v => v != null && Views("SDL_uikitmetalview", v).Count > 0)!;
 
     /// <summary>Every view of a class in the window, those in others too.</summary>
     public static List<UIView> Views(string className) => Views(className, Root);

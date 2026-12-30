@@ -17,4 +17,18 @@ internal static class TestConventions
         PlatformConventions.Default = TestWindow.Conventions;
         SignalWindow.ChecksEachDraw = true;
     }
+
+    /// <summary>
+    /// Loads AppKit before any test, as SDL does in an app before it opens a window. A process that has used a Core Animation
+    /// layer first never gets what AppKit adds to layers (macOS 27.2), and its first view ends it: whether the tests got through
+    /// depended on which of them came first.
+    /// </summary>
+    [ModuleInitializer]
+    internal static void LoadAppKit()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            ObjC.LoadAppKit();
+        }
+    }
 }
