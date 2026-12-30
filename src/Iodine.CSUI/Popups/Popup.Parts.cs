@@ -230,7 +230,7 @@ public sealed partial class Popup
         if (AnchorsToPoint)
         {
             var at = _point.Value;
-            anchor = new WindowBounds(at, Bounds.Infinite, positioner.WindowBounds().Window);
+            anchor = positioner.WindowBounds() with { Box = at, Clip = Bounds.Infinite };
         }
         else
         {
@@ -258,7 +258,7 @@ public sealed partial class Popup
         }
 
         var arrow = _arrow.IsAlive ? _arrow.BoundsIn(_arrow) : default;
-        var q = new AnchorRequest(anchor.Box, new Size(size.Width, size.Height), o.BoundaryIn(anchor.Window))
+        var q = new AnchorRequest(anchor.Box, new Size(size.Width, size.Height), o.BoundaryIn(in anchor))
         {
             AnchorClip = anchor.Clip,
             Side = o.Side ?? DefaultSide,
@@ -515,10 +515,14 @@ public sealed partial class Popup
     /// </summary>
     /// <param name="node">The viewport's node.</param>
     /// <returns>The node.</returns>
+    /// <remarks>
+    /// What it holds keeps clear of the window's insets and the on-screen keyboard, unless the app says otherwise with
+    /// <see cref="NodeExtensions.SafeArea"/>.
+    /// </remarks>
     public Node Viewport(Node node)
     {
         _viewport = node;
-        node.Fixed().Left(0).Top(0).Right(0).Bottom(0);
+        node.Fixed().Left(0).Top(0).Right(0).Bottom(0).DefaultSafeArea();
         node.State(CoverMask, _coverStates ??= CoverStates);
         return node;
     }

@@ -259,7 +259,14 @@ public sealed class OtpField
             k.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.Backspace or Key.Delete);
         field.OnKeyDown(k => KeyDown(i, k));
         field.OnFocus(focused => Focused(i, focused));
-        field.OnMouseDown(e => { if (e.Button == MouseButton.Left) { FocusSlot(i); } });
+        field.OnMouseDown(e => { if (e.Button == MouseButton.Left && e.Pointer != PointerKind.Touch) { FocusSlot(i); } });
+        field.OnMouseUp(e =>
+        {
+            if (e.Pointer == PointerKind.Touch && !e.IsCanceled && field.WindowBounds().Box.Contains(e.Position))
+            {
+                FocusSlot(i);
+            }
+        });
         if (Disabled is not null)
         {
             field.Disabled(Disabled);

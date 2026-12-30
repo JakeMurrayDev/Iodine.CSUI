@@ -23,6 +23,9 @@ internal struct DrawnPlace
     /// <summary>The window's size.</summary>
     public Size Window;
 
+    /// <summary>What the system covers of the window.</summary>
+    public WindowInsets Insets;
+
     /// <summary>The box around the node as drawn.</summary>
     public readonly Bounds Drawn => Around(Box);
 
@@ -100,6 +103,7 @@ internal sealed partial class UiStore
         if (p == 0)
         {
             d.Window = new Size(box.Width, box.Height);
+            d.Insets = _insetsSeen && _windows.TryGetValue(id, out var window) ? window.InsetsNow : default;
             d.Clip = d.Port = new Bounds(0, 0, box.Width, box.Height);
             d.Transform = Matrix3x2.Identity;
         }
@@ -114,7 +118,7 @@ internal sealed partial class UiStore
 
             if (HasSticky && LayoutTree.IsScrollContainer(ps))
             {
-                d.Port = Painter.Inner(ps, d.Box);
+                d.Port = ClearOf(p, Painter.Inner(ps, d.Box));
             }
 
             var shift = ScrollShift(p);

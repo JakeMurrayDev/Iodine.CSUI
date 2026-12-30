@@ -103,16 +103,6 @@ public sealed partial class SignalWindow
     Node Blocked() => _path.Count == 0 && _store.HasModals
         && _store.ModalLayer(_root.Id, ModalMode.BlockPointer, out _) is var layer and not 0 ? _store.NodeOf(layer) : default;
 
-    /// <summary>
-    /// The press going on became something else (a swipe): letting go clicks nothing. Its click count goes to 0, which
-    /// no real press has, rather than a flag of its own, so the window stays the size it was.
-    /// </summary>
-    internal void CancelClick()
-    {
-        _downClicks = 0;
-        ClearPressed();
-    }
-
     int Reaches(in Hitbox h, int layer, Node reach)
     {
         if (!_store.Tree.IsLive(h.Id, h.Gen))
@@ -138,6 +128,18 @@ public sealed partial class SignalWindow
     {
         _hoverStale = true;
         _windowHost?.RequestFrame();
+    }
+
+    /// <summary>A finger landed. It hovers nothing itself, and what the mouse was left on stops being hovered.</summary>
+    void StopHover()
+    {
+        if (_mouse.X < 0 && _hovered.Count == 0)
+        {
+            return;
+        }
+
+        _mouse = new Point(-1, -1);
+        UpdateHover(fireHandlers: true);
     }
 
     void UpdateHover(bool fireHandlers)
@@ -245,7 +247,7 @@ public sealed partial class SignalWindow
     void TellHoverLate()
     {
         _hoverRecheck = false;
-        if (_mouse.X < 0 || _contest is { Owner.Kind: DragKind.Scroll or DragKind.Source } || !HoverUntold())
+        if (_mouse.X < 0 || HoverWaits || !HoverUntold())
         {
             return;
         }
@@ -299,10 +301,10 @@ public sealed partial class SignalWindow
 
         var cursor = _dndActive ? CursorStyle.Grabbing : CursorStyle.Auto;
         if (_dndActive) { }
-        else if (_capture.IsAlive)
+        else if (HeldNode is { IsAlive: true } held)
         {
             var tree = _store.Tree;
-            for (int id = _capture.Id; id != 0 && cursor == CursorStyle.Auto; id = id == _root.Id ? 0 : tree.Parent(id))
+            for (int id = held.Id; id != 0 && cursor == CursorStyle.Auto; id = id == _root.Id ? 0 : tree.Parent(id))
             {
                 cursor = CursorOf(id);
             }

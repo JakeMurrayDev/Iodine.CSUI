@@ -30,25 +30,29 @@ public enum Modifiers : byte
     /// <summary>Specifies Control.</summary>
     Control = 2,
 
-    /// <summary>Specifies Alt, which is ⌥ (Option) on macOS.</summary>
+    /// <summary>Specifies Alt, which is ⌥ (Option) on Apple's keyboards.</summary>
     Alt = 4,
 
-    /// <summary>Specifies Super: ⌘ on macOS, the Windows key elsewhere.</summary>
+    /// <summary>Specifies Super: ⌘ on Apple's keyboards, the Windows key elsewhere.</summary>
     Super = 8,
 }
 
 /// <summary>Provides the modifiers whose meaning depends on the platform.</summary>
 public static class ModifierKeys
 {
-    /// <summary>Represents the command modifier for shortcuts such as copy and select all: ⌘ on macOS, Ctrl elsewhere.</summary>
-    public static readonly Modifiers Primary = OperatingSystem.IsMacOS() ? Modifiers.Super : Modifiers.Control;
+    /// <summary>Represents the command modifier for shortcuts such as copy and select all: ⌘ on macOS and iOS, Ctrl elsewhere.</summary>
+    public static readonly Modifiers Primary = On(PlatformConventions.RunningPlatform).Primary;
 
-    /// <summary>Represents the modifier that moves or deletes by word with the arrow and delete keys: ⌥ on macOS, Ctrl elsewhere.</summary>
-    public static readonly Modifiers Word = OperatingSystem.IsMacOS() ? Modifiers.Alt : Modifiers.Control;
+    /// <summary>Represents the modifier that moves or deletes by word with the arrow and delete keys: ⌥ on macOS and iOS, Ctrl elsewhere.</summary>
+    public static readonly Modifiers Word = On(PlatformConventions.RunningPlatform).Word;
 
-    /// <summary>Represents the modifier that moves to the start or end of the line with the arrow keys: ⌘ on macOS.</summary>
+    /// <summary>Represents the modifier that moves to the start or end of the line with the arrow keys: ⌘ on macOS and iOS.</summary>
     /// <remarks>Elsewhere Home and End do this, and no modifier does, so it is <see cref="Modifiers.None"/>.</remarks>
-    public static readonly Modifiers Line = OperatingSystem.IsMacOS() ? Modifiers.Super : Modifiers.None;
+    public static readonly Modifiers Line = On(PlatformConventions.RunningPlatform).Line;
+
+    /// <summary>What the three are on a platform.</summary>
+    internal static (Modifiers Primary, Modifiers Word, Modifiers Line) On(PlatformKind platform) =>
+        platform.IsApple() ? (Modifiers.Super, Modifiers.Alt, Modifiers.Super) : (Modifiers.Control, Modifiers.Control, Modifiers.None);
 
     /// <summary>Determines whether a set of modifiers includes every modifier of another.</summary>
     /// <param name="m">The modifiers held.</param>
@@ -307,10 +311,10 @@ public enum Key : ushort
     /// <summary>Specifies the right Alt (Option) key.</summary>
     AltRight,
 
-    /// <summary>Specifies the left Super key: ⌘ on macOS, the Windows key elsewhere.</summary>
+    /// <summary>Specifies the left Super key: ⌘ on Apple's keyboards, the Windows key elsewhere.</summary>
     SuperLeft,
 
-    /// <summary>Specifies the right Super key: ⌘ on macOS, the Windows key elsewhere.</summary>
+    /// <summary>Specifies the right Super key: ⌘ on Apple's keyboards, the Windows key elsewhere.</summary>
     SuperRight,
 
     /// <summary>Specifies the Caps Lock key.</summary>
@@ -405,6 +409,10 @@ public readonly record struct MouseMoveEvent(Point Position, Modifiers Modifiers
     /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
     public Point LocalPosition { get; init; }
+
+    /// <summary>Gets or initializes which pointer moved, so that several fingers can be told apart.</summary>
+    /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer. The fingers of a platform that tracks each touch count from 1, and a finger that lifts gives its number to the next to land. The default is 0.</value>
+    public byte PointerId { get; init; }
 }
 
 /// <summary>Represents a button pressed over the window.</summary>
@@ -418,6 +426,10 @@ public readonly record struct MouseDownEvent(Point Position, MouseButton Button,
     /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
     public Point LocalPosition { get; init; }
+
+    /// <summary>Gets or initializes which pointer pressed, so that several fingers can be told apart.</summary>
+    /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer. The fingers of a platform that tracks each touch count from 1, and a finger that lifts gives its number to the next to land. The default is 0.</value>
+    public byte PointerId { get; init; }
 }
 
 /// <summary>Represents a button let go.</summary>
@@ -431,9 +443,17 @@ public readonly record struct MouseUpEvent(Point Position, MouseButton Button, M
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
     public Point LocalPosition { get; init; }
 
+    /// <summary>Gets or initializes which pointer let go, so that several fingers can be told apart.</summary>
+    /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer. The fingers of a platform that tracks each touch count from 1, and a finger that lifts gives its number to the next to land. The default is 0.</value>
+    public byte PointerId { get; init; }
+
     /// <summary>Gets or initializes a value indicating whether the press ended without the button coming up on it.</summary>
-    /// <value><see langword="true"/> if the press became something else: a view scrolled, another node panned or took a long press, something was picked up, another button went down, or the window lost focus; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
-    /// <remarks>End what the press began, and do none of what letting go would do.</remarks>
+    /// <value><see langword="true"/> if the press became something else: a view scrolled, another node panned or took a long press, two fingers pinched, something was picked up, another button went down, the platform took the touch back, or the window lost focus; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
+    /// <remarks>
+    /// End what the press began, and do none of what letting go would do. A platform that takes a touch back, as a phone
+    /// does for a call or its own swipe from an edge, sends the release with this set: it clicks nothing, a pan hears
+    /// <see cref="PanPhase.Canceled"/>, and a view that was scrolled doesn't coast.
+    /// </remarks>
     public bool IsCanceled { get; init; }
 }
 
@@ -565,6 +585,10 @@ public readonly record struct ClickEvent(Point Position, MouseButton Button, Mod
     /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
     public Point LocalPosition { get; init; }
+
+    /// <summary>Gets or initializes which pointer clicked, so that several fingers can be told apart.</summary>
+    /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer. The fingers of a platform that tracks each touch count from 1, and a finger that lifts gives its number to the next to land. The default is 0.</value>
+    public byte PointerId { get; init; }
 }
 
 /// <summary>Represents a drag a node has taken, from where it takes it until the button comes up.</summary>
@@ -577,6 +601,10 @@ public readonly record struct PanEvent(Point Position, PanPhase Phase, Modifiers
     /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
     public Point LocalPosition { get; init; }
+
+    /// <summary>Gets or initializes which pointer drags, so that several fingers can be told apart.</summary>
+    /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer. The fingers of a platform that tracks each touch count from 1, and a finger that lifts gives its number to the next to land. The default is 0.</value>
+    public byte PointerId { get; init; }
 
     /// <summary>Gets or initializes how far the pointer has moved since the press.</summary>
     /// <value>The distance, in the node's own logical pixels: a node shown at half size moves twice as far to stay under the pointer. It stays the pointer's even when the node moves with it. The default is <see cref="Point.Zero"/>.</value>
@@ -599,7 +627,7 @@ public enum PanPhase : byte
     /// <summary>Specifies the button coming up.</summary>
     Ended,
 
-    /// <summary>Specifies the pan ending without the button coming up: the window lost focus, another button went down, or the node was disabled.</summary>
+    /// <summary>Specifies the pan ending without the button coming up: the window lost focus, another button went down, two fingers pinched, the platform took the touch back, or the node was disabled.</summary>
     Canceled,
 }
 
@@ -611,6 +639,10 @@ public readonly record struct LongPressEvent(Point Position, PointerKind Pointer
     /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
     public Point LocalPosition { get; init; }
+
+    /// <summary>Gets or initializes which pointer presses, so that several fingers can be told apart.</summary>
+    /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer. The fingers of a platform that tracks each touch count from 1, and a finger that lifts gives its number to the next to land. The default is 0.</value>
+    public byte PointerId { get; init; }
 }
 
 /// <summary>Specifies which case an <see cref="InputEvent"/> holds.</summary>
@@ -692,23 +724,24 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     readonly Modifiers _modifiers;
     readonly bool _repeat;
     readonly PointerKind _pointer;
+    readonly byte _pointerId;
 
-    InputEvent(InputKind kind, Point position, Modifiers modifiers, Point delta = default, MouseButton button = default, Key key = default, int value = 0, bool repeat = false, string? text = null, PointerKind pointer = default)
+    InputEvent(InputKind kind, Point position, Modifiers modifiers, Point delta = default, MouseButton button = default, Key key = default, int value = 0, bool repeat = false, string? text = null, PointerKind pointer = default, byte pointerId = 0)
     {
-        _kind = kind; _position = position; _modifiers = modifiers; _delta = delta; _button = button; _key = key; _value = value; _repeat = repeat; _text = text; _pointer = pointer;
+        _kind = kind; _position = position; _modifiers = modifiers; _delta = delta; _button = button; _key = key; _value = value; _repeat = repeat; _text = text; _pointer = pointer; _pointerId = pointerId;
     }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a mouse move.</param>
-    public InputEvent(MouseMoveEvent e) : this(InputKind.MouseMove, e.Position, e.Modifiers, pointer: e.Pointer) { }
+    public InputEvent(MouseMoveEvent e) : this(InputKind.MouseMove, e.Position, e.Modifiers, pointer: e.Pointer, pointerId: e.PointerId) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a press.</param>
-    public InputEvent(MouseDownEvent e) : this(InputKind.MouseDown, e.Position, e.Modifiers, button: e.Button, value: e.ClickCount, pointer: e.Pointer) { }
+    public InputEvent(MouseDownEvent e) : this(InputKind.MouseDown, e.Position, e.Modifiers, button: e.Button, value: e.ClickCount, pointer: e.Pointer, pointerId: e.PointerId) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a release.</param>
-    public InputEvent(MouseUpEvent e) : this(InputKind.MouseUp, e.Position, e.Modifiers, button: e.Button, pointer: e.Pointer) { }
+    public InputEvent(MouseUpEvent e) : this(InputKind.MouseUp, e.Position, e.Modifiers, button: e.Button, repeat: e.IsCanceled, pointer: e.Pointer, pointerId: e.PointerId) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a scroll.</param>
@@ -863,20 +896,24 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <value>What moved or pressed, for a mouse move, press or release; <see cref="PointerKind.Mouse"/> otherwise.</value>
     public PointerKind Pointer => _pointer;
 
+    /// <summary>Gets which pointer moved or pressed.</summary>
+    /// <value>The pointer's number, for a mouse move, press or release: 0 for the mouse, 1 and up for fingers the platform tracks; 0 otherwise.</value>
+    public byte PointerId => _pointerId;
+
     /// <summary>Gets the event as a mouse move, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a mouse move, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a mouse move; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out MouseMoveEvent e) { e = new(_position, _modifiers, _pointer); return _kind == InputKind.MouseMove; }
+    public bool TryGetValue(out MouseMoveEvent e) { e = new(_position, _modifiers, _pointer) { PointerId = _pointerId }; return _kind == InputKind.MouseMove; }
 
     /// <summary>Gets the event as a press, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a press, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a press; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out MouseDownEvent e) { e = new(_position, _button, _modifiers, _value, _pointer); return _kind == InputKind.MouseDown; }
+    public bool TryGetValue(out MouseDownEvent e) { e = new(_position, _button, _modifiers, _value, _pointer) { PointerId = _pointerId }; return _kind == InputKind.MouseDown; }
 
     /// <summary>Gets the event as a release, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a release, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a release; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out MouseUpEvent e) { e = new(_position, _button, _modifiers, _pointer); return _kind == InputKind.MouseUp; }
+    public bool TryGetValue(out MouseUpEvent e) { e = new(_position, _button, _modifiers, _pointer) { PointerId = _pointerId, IsCanceled = _repeat }; return _kind == InputKind.MouseUp; }
 
     /// <summary>Gets the event as a scroll, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a scroll, if it is one.</param>
@@ -982,14 +1019,14 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <inheritdoc />
     public bool Equals(InputEvent o) =>
         _kind == o._kind && _position == o._position && _delta == o._delta && _value == o._value
-        && _key == o._key && _button == o._button && _modifiers == o._modifiers && _repeat == o._repeat && _pointer == o._pointer
+        && _key == o._key && _button == o._button && _modifiers == o._modifiers && _repeat == o._repeat && _pointer == o._pointer && _pointerId == o._pointerId
         && string.Equals(_text, o._text);
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is InputEvent o && Equals(o);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(_kind, _position, _delta, _value, _key, _button, _modifiers, _repeat), _pointer, _text);
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(_kind, _position, _delta, _value, _key, _button, _modifiers, _repeat), _pointer, _pointerId, _text);
 
     /// <summary>Determines whether two input events are equal.</summary>
     /// <param name="a">The first event.</param>
@@ -1139,6 +1176,14 @@ internal interface IWindowHost
     /// <remarks>A host with no title keeps the default, an empty one.</remarks>
     /// <value>The title as it is now.</value>
     string Title => "";
+
+    /// <summary>Gets what the system covers of the window.</summary>
+    /// <remarks>
+    /// The window looks at it at each frame, so a host that changes it asks for one, as at each step of a keyboard sliding
+    /// in. A host nothing covers keeps the default, no insets.
+    /// </remarks>
+    /// <value>The insets as they are now, in logical pixels.</value>
+    WindowInsets Insets => default;
 }
 
 /// <summary>Specifies what a press at a point of a window does.</summary>

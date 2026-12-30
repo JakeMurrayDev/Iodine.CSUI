@@ -250,6 +250,17 @@ static class Boxes
         #endregion
     }
 
+    static Node Phone(Node[] rows)
+    {
+        #region safe-area
+        return Div().SizeFull().SafeArea(SafeAreaEdges.None).FlexCol().Children(
+            Div().P(12).Bg(Panel).SafeArea(SafeAreaEdges.Top | SafeAreaEdges.Horizontal).Child(Text("Inbox")),
+            Div().Flex1().MinH(0).OverflowYScroll()
+                .SafeArea(SafeAreaEdges.Bottom | SafeAreaEdges.Horizontal | SafeAreaEdges.Keyboard).Children(rows),
+            Div().Fixed().Right(16).Bottom(16).Size(56).RoundedFull().Bg(Accent).SafeArea(mode: SafeAreaMode.Offset));
+        #endregion
+    }
+
     static Node Mirrored(Func<Node> icon, string name)
     {
         #region right-to-left

@@ -218,4 +218,36 @@ static class Windows
         }
         #endregion
     }
+
+    static class Phone
+    {
+        static Node Notes() => Div();
+
+        static void SaveDraft() { }
+
+        static void OpenNote(string link) { }
+
+        #region phone
+        [STAThread]
+        static void Main() => Platform.Launch(Run);      // on a desktop, this just calls Run
+
+        static void Run()
+        {
+            Platform.AppStateChanged += () =>
+            {
+                if (Platform.AppState == AppState.Background)
+                {
+                    SaveDraft();                         // the app may never run again
+                }
+            };
+            Platform.Opened += OpenNote;                 // a link or a document, also the one that started the app
+
+            using var window = new PlatformWindow("Notes", 400, 800, TextSystem.CreateDefault());
+            using var ui = SignalWindow.Mount(window, Notes);
+            window.Input += e => ui.Dispatch(e);
+            window.Frame += () => ui.Draw();
+            Platform.Run();
+        }
+        #endregion
+    }
 }

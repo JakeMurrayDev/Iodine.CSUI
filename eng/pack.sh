@@ -4,6 +4,8 @@
 # A package carries every platform's native libraries, so the pack restores HarfBuzz for all three OSes
 # (IodineAllNatives=true). --this-os packs only the build machine's, for a quick local check of the chain;
 # such packages are not for anyone else.
+# Iodine.CSUI.iOS carries wgpu for iOS, which only a Mac can build: run eng/ios/build-wgpu.sh first, or copy out/ios from
+# a Mac that did, as CI does. Without it the pack stops; --this-os leaves the package out and says so.
 set -euo pipefail
 feed="${1:?usage: eng/pack.sh <feed folder> [--this-os]}"
 natives=(-p:IodineAllNatives=true)
@@ -13,6 +15,10 @@ fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$feed"
 for package in $(cat "$root/eng/packages.txt"); do
+  if [ "$package" = Iodine.CSUI.iOS ] && [ "${2:-}" = "--this-os" ] && [ ! -d "$root/out/ios/libwgpu_native.xcframework" ]; then
+    echo "Left out $package: out/ios has no wgpu for iOS."
+    continue
+  fi
   project="$root/src/$package"
   [ -d "$project" ] || project="$root/templates/$package"
   dotnet pack "$project" -c Release -o "$feed" "${natives[@]}"

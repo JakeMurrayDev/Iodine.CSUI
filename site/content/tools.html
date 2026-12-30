@@ -77,9 +77,13 @@
 
 <snippet name="test-input"/>
 
-<p>Key text is written as keymaps take it, so <code>"secondary-k secondary-t"</code> is a sequence, pressed with <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> elsewhere. <code>Type</code> sends one text event per character.</p>
+<p>Key text is written as keymaps take it, so <code>"secondary-k secondary-t"</code> is a sequence, pressed with <kbd>⌘</kbd> on macOS and iOS and <kbd>Ctrl</kbd> elsewhere. <code>Type</code> sends one text event per character.</p>
 
 <p><code>Resize</code> gives the window another size and draws a frame. Step through the widths your app supports, and check at each that what had focus, the selection and the scroll position are still there.</p>
+
+<p><code>SetInsets</code> covers the window's edges as a phone's <a href="layout.html#safe-area">bars and keyboard</a> do, and draws a frame. The keyboard comes up when the test says so, not when a field takes focus:</p>
+
+<snippet name="test-insets"/>
 
 <h3>Time</h3>
 

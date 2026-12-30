@@ -8,8 +8,9 @@ For an application, follow the [guide](../site/content) or [run Playground and T
 
 | Project | Responsibilities |
 | --- | --- |
-| [Iodine.CSUI.Core](../src/Iodine.CSUI.Core) | [Layout](design/layout.md), [text shaping](design/text.md), rendering, platform bindings and the [desktop shell](design/shell.md) |
+| [Iodine.CSUI.Core](../src/Iodine.CSUI.Core) | [Layout](design/layout.md), [text shaping](design/text.md), rendering, platform bindings, the [desktop shell](design/shell.md) and [the iPhone](design/ios.md) |
 | [Iodine.CSUI](../src/Iodine.CSUI) | Reactive state, retained nodes, windows, input and the services below |
+| [Iodine.CSUI.iOS](../src/Iodine.CSUI.iOS) | [What an app for iPhone and iPad needs beside the framework](design/ios-packaging.md): native libraries, Info.plist entries and privacy manifests. No assembly |
 | [Iodine.Headless.CSUI](../src/Iodine.Headless.CSUI) | [Component behavior](design/components.md), focus and accessibility |
 | [Iodine.CSUI.Skins.Mac](../src/Iodine.CSUI.Skins.Mac) | [Mac appearance](design/skins.md#the-mac-skin-iodinecsuiskinsmac) over the headless components |
 | [Iodine.CSUI.Skins.Windows](../src/Iodine.CSUI.Skins.Windows) | [Windows 11 appearance](design/skins.md#the-windows-skin-iodinecsuiskinswindows) over the headless components |
@@ -41,4 +42,5 @@ The public namespace stays `Iodine.CSUI` across those folders.
 - [Benchmark methodology](design/performance.md) and [component costs](design/components-costs.md) refer to [reviewed measurements](performance). Local runs go to `out/bench`.
 - [Audit 2](audits/2-ui-fundamentals/README.md) tests whether an app can build its own design system from public API, with [its probes](../eng/audit-2/README.md).
 - [Audit 4](audits/4-authoring/README.md) follows a package consumer from the template to a responsive app and compares scoped pickers in Bridge and Charter, with [runnable probes](../eng/audit-4/README.md).
+- [Audit 5](audits/5-iphone/README.md) lists what an app needs to use an iPhone fully: what the foundation has, what comes next and what stays with the app.
 - [Optimization history](archive/optimizations.md) and [comparisons with earlier commits](archive/ab-runs.md) record earlier experiments. See [limitations](limitations.md) for current gaps and the [glossary](CONTEXT.md) for terminology.

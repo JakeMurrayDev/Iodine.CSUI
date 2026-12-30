@@ -136,6 +136,14 @@ static class Tests
         #endregion
     }
 
+    static void Insets(TestWindow w)
+    {
+        #region test-insets
+        w.Resize(new Size(402, 874)).SetInsets(new WindowInsets(new Edges(62, 0, 34, 0), 0));
+        w.Click(w.Get(Role.TextField, "Message")).SetInsets(w.Insets with { Keyboard = 336 });
+        #endregion
+    }
+
     static void Pictures(TestWindow w)
     {
         #region test-pictures

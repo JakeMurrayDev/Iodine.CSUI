@@ -616,10 +616,11 @@ internal abstract class SystemFonts : IDisposable
 {
     public static string LastResort =>
         OperatingSystem.IsMacOS() ? "/System/Library/Fonts/Supplemental/Arial.ttf"
+        : OperatingSystem.IsIOS() ? "/System/Library/Fonts/Core/Helvetica.ttc"
         : OperatingSystem.IsWindows() ? "C:/Windows/Fonts/arial.ttf"
         : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
 
-    public static SystemFonts Create() => OperatingSystem.IsMacOS() ? new CoreTextFonts() : new ListedFonts();
+    public static SystemFonts Create() => OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() ? new CoreTextFonts() : new ListedFonts();
 
     public abstract SystemFontRef? Find(string family, int weight, bool italic);
     public abstract SystemFontRef? EmojiFont();
@@ -658,7 +659,7 @@ internal abstract class SystemFonts : IDisposable
 }
 
 /// <summary>
-/// macOS: CoreText resolves family names and picks fallback fonts (the same cascade native text uses).
+/// macOS and iOS: CoreText resolves family names and picks fallback fonts (the same cascade native text uses).
 /// Each answer comes back as a font file and PostScript name, which HarfBuzz then opens.
 /// </summary>
 internal sealed unsafe partial class CoreTextFonts : SystemFonts

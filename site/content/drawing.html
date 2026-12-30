@@ -127,7 +127,7 @@
 
 <h3>Pinching</h3>
 
-<p>Two fingers pinching or spreading on a trackpad reach <code>OnPinch</code>. The innermost node under the pointer that takes the pinch as it begins hears the rest of it, until the fingers lift, wherever the pointer goes; each event's <code>Scale</code> is the factor since the last. Scaling through a transform, as here, moves a live layer, so a frame of pinching paints nothing again.</p>
+<p>Two fingers pinching or spreading, on a trackpad or on the screen, reach <code>OnPinch</code>. The innermost node under the pointer that takes the pinch as it begins hears the rest of it, until the fingers lift, wherever the pointer goes; each event's <code>Scale</code> is the factor since the last. Scaling through a transform, as here, moves a live layer, so a frame of pinching paints nothing again.</p>
 
 <snippet name="pinch"/>
 
@@ -157,7 +157,7 @@
 
 <h2>Scroll views</h2>
 
-<p>A box with <code>OverflowYScroll()</code> or <code>OverflowXScroll()</code> scrolls, as the <a href="layout.html#scrolling">Layout</a> page shows. A few more things can be asked of it. With <code>DragScroll()</code>, a press and drag on its content scrolls it, as on a touch screen, and it coasts when let go:</p>
+<p>A box with <code>OverflowYScroll()</code> or <code>OverflowXScroll()</code> scrolls, as the <a href="layout.html#scrolling">Layout</a> page shows. A few more things can be asked of it. A finger scrolls it by dragging its content, and it coasts when let go; with <code>DragScroll()</code>, a mouse does too. Several fingers scroll it together, and where the platform's own views stretch at their ends, a finger stretches this one:</p>
 
 <snippet name="drag-scroll"/>
 

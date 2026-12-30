@@ -29,6 +29,27 @@ public class TrimTests
     }
 
     [Fact]
+    public void A_system_short_of_memory_gets_back_what_a_quiet_app_would_keep()
+    {
+        OnFreshThread(() =>
+        {
+            var host = new CpuHost(TextSystem.CreateDefault());
+            IdleTrim.MinBytes = long.MaxValue;
+            IdleTrim.TrimOnClose = false;
+            var app = new SignalsTableApp(host);
+            app.Create(10_000);
+            app.Draw();
+            app.Dispose();
+            long held = UI.ReservedBytes;
+
+            IdleTrim.OnMemoryLow();
+
+            (UI.ReservedBytes < held / 10).Should().BeTrue($"{UI.ReservedBytes:N0} B of {held:N0} B");
+            IdleTrim.Count.Should().Be(1);
+        });
+    }
+
+    [Fact]
     public void Closing_the_last_window_automatically_reclaims_its_arrays_and_can_be_opted_out()
     {
         OnFreshThread(() =>

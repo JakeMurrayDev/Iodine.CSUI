@@ -42,7 +42,8 @@ public sealed class SelectableList<TKey> : IKeyedSource
     TKey _focused = default!;
     TKey _tab = default!;
     bool _hasFocused, _hasTab, _pendingFocus, _following, _focusIn, _windowActive = true;
-    (RowEntry Row, TKey Key, MouseDownEvent Press)? _touched;
+    /// <summary>What each finger that is down pressed.</summary>
+    List<(RowEntry Row, TKey Key, MouseDownEvent Press)>? _touched;
     int _focusedAt = -1;
     Effect _followTab;
     Node _root;
@@ -576,7 +577,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
     void PressedIn(MouseDownEvent e)
     {
-        _touched = null;
+        TryTakeTouched(e.PointerId, out _);
         if (e.Button != MouseButton.Left || PressedRow() is not { } entry)
         {
             return;
@@ -584,7 +585,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
 
         if (e.Pointer == PointerKind.Touch)
         {
-            _touched = (entry, entry.Key, e);
+            (_touched ??= []).Add((entry, entry.Key, e));
         }
         else
         {
@@ -595,16 +596,26 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <summary>A finger chooses as it lifts, from the item it pressed: until then it may be scrolling the list.</summary>
     void ReleasedIn(MouseUpEvent e)
     {
-        if (_touched is not var (entry, key, press))
+        if (TryTakeTouched(e.PointerId, out var touched) && !e.IsCanceled && PressedRow() == touched.Row && Eq.Equals(touched.Row.Key, touched.Key))
         {
-            return;
+            touched.Row.Pressed(touched.Press);
+        }
+    }
+
+    bool TryTakeTouched(byte finger, out (RowEntry Row, TKey Key, MouseDownEvent Press) touched)
+    {
+        for (int i = 0; _touched is { } all && i < all.Count; i++)
+        {
+            if (all[i].Press.PointerId == finger)
+            {
+                touched = all[i];
+                all.RemoveAt(i);
+                return true;
+            }
         }
 
-        _touched = null;
-        if (!e.IsCanceled && PressedRow() == entry && Eq.Equals(entry.Key, key))
-        {
-            entry.Pressed(press);
-        }
+        touched = default;
+        return false;
     }
 
     RowEntry? PressedRow()

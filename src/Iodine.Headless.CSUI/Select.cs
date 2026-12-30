@@ -819,8 +819,14 @@ public sealed class Select<TKey>
         return false;
     }
 
+    /// <summary>What the pointer that pressed the trigger does until it lets go. Fingers tap the options and the trigger instead.</summary>
     void Pointer(WindowPointerEvent e)
     {
+        if (e.PointerId != 0)
+        {
+            return;
+        }
+
         switch (e.Phase)
         {
             case PointerPhase.Down:
@@ -904,7 +910,7 @@ public sealed class Select<TKey>
     {
         _pressing = false;
         _chooseTimer.Stop();
-        if (e.Button != MouseButton.Left || !_store.IsOpenNow)
+        if (e.Button != MouseButton.Left || e.IsCanceled || !_store.IsOpenNow)
         {
             return;
         }
@@ -959,7 +965,7 @@ public sealed class Select<TKey>
         }
 
         var t = tb.Box;
-        var room = _options.BoundaryIn(tb.Window);
+        var room = _options.BoundaryIn(in tb);
         if (t.Y < room.Y + Clearance || t.Bottom > room.Bottom - Clearance)
         {
             return FallBack();
