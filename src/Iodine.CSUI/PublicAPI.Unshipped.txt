@@ -4,6 +4,7 @@ Iodine.CSUI.AccessAction.ScrollLeft = 10 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollRight = 11 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollUp = 8 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessNode.Actions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Iodine.CSUI.Animated<T>.SpringOn(T target, T speed, Iodine.CSUI.SpringOptions? spring = null) -> void
 Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.Anywhere = 0 -> Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.Edge = 1 -> Iodine.CSUI.BackSwipe

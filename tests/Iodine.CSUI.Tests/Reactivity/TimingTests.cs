@@ -292,6 +292,14 @@ public class TimingTests
         d.AdvanceTime(TimeSpan.FromSeconds(1 / 60.0));
         animator.Tick(d.Now);
         (s.Peek() > at).Should().BeTrue($"{s.Peek()} after {at}");
+
+        var thrown = Animated(0f);
+        thrown.SpringOn(0, 60, new SpringOptions(196, 28));
+        d.AdvanceTime(TimeSpan.FromSeconds(1 / 60.0));
+        animator.Tick(d.Now);
+        thrown.Peek().Should().BeInRange(0.6f, 1, "it sets out at the speed, though it is where it is going");
+        Settle(thrown, out float far, out _).Should().Be(0f);
+        far.Should().BeInRange(1.2f, 2, "a critically damped spring goes speed / (e * omega) far");
     });
 
     [Fact]

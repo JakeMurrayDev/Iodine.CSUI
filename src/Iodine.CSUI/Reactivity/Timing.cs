@@ -222,11 +222,12 @@ public sealed class Animated<T> : IAnimation where T : struct
         Animator.Current.Start(this);
     }
 
-    /// <summary>Springs toward <paramref name="target"/> from the value now, setting out at a speed.</summary>
+    /// <summary>Moves to <paramref name="target"/> as a spring would, setting out at a speed: what a finger was dragging goes on as it lets go.</summary>
     /// <param name="target">The value to move to.</param>
-    /// <param name="speed">How fast it goes at first, in its own units a second: a finger's as it lets go.</param>
-    /// <param name="spring">The spring to use.</param>
-    internal void SpringOn(T target, T speed, SpringOptions spring)
+    /// <param name="speed">How fast it goes at first, in the value's own units a second, as <see cref="PanEvent.Velocity"/> gives a finger's.</param>
+    /// <param name="spring">How the spring moves, or <see langword="null"/> for
+    /// <see cref="SpringOptions.Default"/>.</param>
+    public void SpringOn(T target, T speed, SpringOptions? spring = null)
     {
         _velocity = Vec.To(speed);
         SpringTo(target, spring);
