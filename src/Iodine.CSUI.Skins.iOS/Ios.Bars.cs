@@ -116,9 +116,9 @@ public static partial class Ios
 
         if (page.Pull is { } pull)
         {
-            node.OnKeyDown(e =>
+            node.OnWindowKeyDown(e =>
             {
-                if (e is not { Key: Key.R, IsRepeat: false } || e.Modifiers != ModifierKeys.Primary)
+                if (e is not { Key: Key.R, IsRepeat: false } || e.Modifiers != ModifierKeys.Primary || !node.IsInReach())
                 {
                     return false;
                 }
@@ -243,7 +243,7 @@ public static partial class Ios
     static Node TopBar(PageBar page)
     {
         var bar = page.Bar;
-        var parts = new BarParts(toolbar: false);
+        var parts = new BarParts(toolbar: false, page);
         bool back = page.Screen is { Index: > 0 };
         Node start = default, end = default, title = default;
         var row = Div().Relative().H(BarHeight).FlexNone().WFull().FlexRow().ItemsStart().JustifyBetween().KeepsFocus();
@@ -388,6 +388,7 @@ public static partial class Ios
     }
 
     /// <summary>Builds a bar's main button, which finishes what the page is for: on glass in the app's tint, with a check mark.</summary>
+    /// <remarks>⌘Return presses it from anywhere on the page. Return alone doesn't, so that it can end a field without sending what is half written.</remarks>
     /// <param name="label">What VoiceOver calls the button.</param>
     /// <param name="onClick">What the button does.</param>
     /// <param name="icon">A picture in the check mark's place; <see langword="null"/> for the check mark.</param>
@@ -396,7 +397,17 @@ public static partial class Ios
     public static Node BarDone(string label, Action onClick, SvgDocument? icon = null, Func<bool>? disabled = null)
     {
         ArgumentNullException.ThrowIfNull(onClick);
-        var button = BarButton(label, onClick, icon ?? BarGlyphs.Done, disabled).DefaultButton();
+        var button = BarButton(label, onClick, icon ?? BarGlyphs.Done, disabled);
+        button.OnWindowKeyDown(e =>
+        {
+            if (e is not { Key: Key.Enter, IsRepeat: false } || e.Modifiers != ModifierKeys.Primary || !button.IsInReach())
+            {
+                return false;
+            }
+
+            onClick();
+            return true;
+        });
         BarParts.Current.Value?.Prominent.Add(button, disabled);
         return button;
     }
@@ -408,7 +419,13 @@ public static partial class Ios
     public static Node BarClose(string label, Action onClick)
     {
         ArgumentNullException.ThrowIfNull(onClick);
-        return BarButton(label, onClick, BarGlyphs.Close).CancelButton();
+        var button = BarButton(label, onClick, BarGlyphs.Close).CancelButton();
+        if (BarParts.Current.Value?.Page is { } page)
+        {
+            page.Close = (button, onClick);
+        }
+
+        return button;
     }
 
     /// <summary>Builds a group of buttons that belong together, on one piece of glass.</summary>
@@ -440,7 +457,7 @@ public static partial class Ios
             return floor;
         }
 
-        var parts = new BarParts(toolbar: true);
+        var parts = new BarParts(toolbar: true, page);
         page.Room.Clear(floor, SafeAreaEdges.Horizontal);
         var row = Div().FlexRow().ItemsCenter().FlexNone().Px(28).Pb(() => page.Room.Below(floor));
         List<Node> pieces = bar.Toolbar is { } build ? Within(page, parts, build) : [];

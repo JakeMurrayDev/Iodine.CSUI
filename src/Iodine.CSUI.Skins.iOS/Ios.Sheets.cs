@@ -35,14 +35,16 @@ public static partial class Ios
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(content);
+        TabPage? shows = null;
+        Node popup = default;
         var cover = new HL.Drawer(open)
         {
             Spring = SheetMoves.Spring,
             Resistance = static _ => 0,
             DisablePointerDismissal = true,
-            OnChange = static (wanted, ref details) =>
+            OnChange = (wanted, ref details) =>
             {
-                if (!wanted)
+                if (!wanted && !Escaped(popup, shows, ref details))
                 {
                     details.Cancel();
                 }
@@ -50,10 +52,34 @@ public static partial class Ios
         };
         return cover.Portal(() =>
         {
-            var shows = new TabPage();
-            return cover.Popup(Font(Div().Fixed().Top(0).Left(0).Right(0).Bottom(0).SafeArea(SafeAreaEdges.None), IosTextStyle.Body).Bg(static t => t.Background))
+            shows = new TabPage();
+            return popup = cover.Popup(Font(Div().Fixed().Top(0).Left(0).Right(0).Bottom(0).SafeArea(SafeAreaEdges.None), IosTextStyle.Body).Bg(static t => t.Background))
                 .Label(() => label ?? shows.Front?.Title ?? "").Child(Alone(content, new BarRoom(BarRoom.Around, null), shows));
         });
+    }
+
+    /// <summary>
+    /// Escape comes to whatever is open, and first to what was built last. If something lies over this one the key goes on to
+    /// that; otherwise it is the button that closes the page's, or goes back a page. Returns whether it was used up so.
+    /// </summary>
+    static bool Escaped(Node popup, TabPage? shows, ref ChangeDetails details)
+    {
+        if (details.Reason != ChangeReason.EscapeKey)
+        {
+            return false;
+        }
+
+        if (!popup.IsInReach())
+        {
+            details.AllowPropagation();
+        }
+        else if (shows?.Escape(details) != true)
+        {
+            return false;
+        }
+
+        details.Cancel();
+        return true;
     }
 
     /// <summary>Builds what lies over the app's screens: the bars around the place it is opened from aren't its own.</summary>
@@ -80,7 +106,8 @@ public static partial class Ios
         readonly IosDetent[] _detents;
         readonly HL.Drawer _drawer;
         readonly bool _large;
-        Node _host;
+        Node _host, _popup;
+        TabPage? _shows;
 
         public SheetMoves(Signal<bool> open, IosSheet sheet)
         {
@@ -106,7 +133,7 @@ public static partial class Ios
                 },
                 OnChange = (wanted, ref details) =>
                 {
-                    if (!wanted && Untrack(IsLocked))
+                    if (!wanted && !Escaped(_popup, _shows, ref details) && Untrack(IsLocked))
                     {
                         details.Cancel();
                         sheet.OnLocked?.Invoke();
@@ -241,7 +268,7 @@ public static partial class Ios
         Node Surface(Func<Node> content)
         {
             _host = _drawer.Viewport(Div());
-            var shows = new TabPage();
+            var shows = _shows = new TabPage();
             var room = new BarRoom(SafeAreaEdges.None, () => new(Roomy ? 10 : 16, Roomy ? 0 : Insets.SafeArea.Right, Cut(Roomy ? 0 : Insets.SafeArea.Bottom), Roomy ? 0 : Insets.SafeArea.Left))
             {
                 Ground = t => Rgba.Transparent,
@@ -263,7 +290,7 @@ public static partial class Ios
                 .Bind(() => Box(_drawer.Position), static (n, b) => n.Left(b.X).W(b.Width).H(b.Height)).Child(inside);
             var popup = _drawer.Popup(Font(Div().Absolute().Bottom(0).SafeArea(SafeAreaEdges.None), IosTextStyle.Body))
                 .Bind(() => ((Window.Width - Width) / 2, Width, All), static (n, b) => n.Left(b.Item1).W(b.Width).H(b.All)).Child(glass);
-            popup.Label(() => _sheet.Label ?? shows.Front?.Title ?? "");
+            _popup = popup.Label(() => _sheet.Label ?? shows.Front?.Title ?? "");
             return Div().Children(
                 _drawer.Backdrop(Div().Bg(static t => Rgba.Black.WithAlpha(t.IsDark ? 0.48f : 0.2f)).Opacity(() => 1 - (_detents.Length == 1 && _large ? Math.Clamp(_drawer.Position / Math.Max(1, All), 0, 1) : Out(_drawer.Position)))),
                 _host.Child(popup));

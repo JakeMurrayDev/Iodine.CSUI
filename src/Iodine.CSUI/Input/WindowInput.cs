@@ -269,6 +269,18 @@ public static class WindowInput
     /// <see langword="false"/>.</returns>
     public static bool IsInWindow(this Node node) => node.IsAlive && node.Store.InWindow(node.Id);
 
+    /// <summary>
+    /// Returns whether a person can get to the node now: it is in a window, and neither hidden, disabled nor inert, nor in
+    /// something that is, nor shut out by a dialog.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> if the person can get to the node; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Ask it in a handler from <see cref="OnWindowKeyDown"/>, which hears keys whatever covers the node: a page's shortcut
+    /// isn't meant for it while a sheet lies over it, or another tab shows.
+    /// </remarks>
+    public static bool IsInReach(this Node node) => node.IsAlive && node.Store.InReachOfPerson(node.Id);
+
     /// <summary>Returns the node that holds focus in <paramref name="node"/>'s window.</summary>
     /// <param name="node">A node in the window.</param>
     /// <returns>The focused node; <see langword="default"/> when none is or the node is in no window.</returns>
@@ -705,6 +717,8 @@ internal sealed partial class UiStore
         }
         return 0;
     }
+
+    internal bool InReachOfPerson(int id) => _windows.TryGetValue(RootOf(id), out var window) && InReach(id, window.DialogScope());
 
     internal bool InWindow(int id) => _windows.ContainsKey(RootOf(id));
 

@@ -189,7 +189,12 @@ internal sealed class RowSwipe
         switch (e.Phase)
         {
             case PanPhase.Began:
-                if (Leaves || e.Pointer == PointerKind.Mouse && PlatformConventions.Current.Platform == PlatformKind.IOS)
+                if (Leaves)
+                {
+                    return true;
+                }
+
+                if (e.Pointer == PointerKind.Mouse && PlatformConventions.Current.Platform == PlatformKind.IOS)
                 {
                     return false;
                 }

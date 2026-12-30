@@ -43,6 +43,11 @@ public static partial class Ios
         ArgumentNullException.ThrowIfNull(tabs);
         var root = Font(Div().SizeFull().Relative().OverflowHidden(), IosTextStyle.Body);
         var set = new TabSet(tabs, root, BarRoom.Current.Value);
+        if (TabPage.Current.Value is { } around)
+        {
+            around.Tabs.Value = () => tabs.Chosen.Value is >= 0 and var i && i < set.Pages.Length ? set.Pages[i] : null;
+        }
+
         var list = set.List;
         for (int i = 0; i < set.Pages.Length; i++)
         {
@@ -424,10 +429,18 @@ internal sealed class TabPage
 
     public readonly Signal<PageBar?> Page = Signal<PageBar?>(null);
 
+    /// <summary>If it has tabs of its own, what the chosen one shows.</summary>
+    public readonly Signal<Func<TabPage?>?> Tabs = Signal<Func<TabPage?>?>(null);
+
     public PageBar? Front
     {
         get
         {
+            if (Tabs.Value is { } tabs)
+            {
+                return tabs()?.Front;
+            }
+
             if (Host.Value is not { } host)
             {
                 return Page.Value;
@@ -443,6 +456,33 @@ internal sealed class TabPage
 
             return null;
         }
+    }
+
+    /// <summary>Escape, or VoiceOver's scrub: presses the button that closes the page, or goes back from it. Returns whether there was either.</summary>
+    public bool Escape(ChangeDetails details)
+    {
+        if (Tabs.Peek() is { } tabs)
+        {
+            return Untrack(tabs)?.Escape(details) ?? false;
+        }
+
+        if (Untrack(() => Front)?.Close is { Press: { } press, Button: { IsAlive: true } button })
+        {
+            if (button.IsInReach())
+            {
+                press();
+            }
+
+            return true;
+        }
+
+        if (Host.Peek()?.Stack is not { } stack || !Untrack(() => stack.CanGoBack))
+        {
+            return false;
+        }
+
+        stack.GoBack(ref details);
+        return true;
     }
 
     /// <summary>Its tab was pressed while it shows: back to the root, and from there to the top.</summary>

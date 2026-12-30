@@ -2,6 +2,7 @@ using Iodine.CSUI;
 using Iodine.CSUI.Skins.iOS;
 using Iodine.CSUI.Testing;
 
+using static Iodine.CSUI.Tests.ScreenStackTests;
 using static Iodine.CSUI.UI;
 using HL = Iodine.Headless.CSUI;
 
@@ -229,5 +230,22 @@ public partial class IosScreensTests
         Settle(w);
         w.QueryAll(Role.Option).Select(static o => o.Bounds.Height).Should().OnlyContain(static h => h == 60);
         w.Query(Role.Option, "Row 4").Should().NotBeNull();
+    });
+
+    [Fact]
+    public void A_swipe_on_a_row_that_leaves_goes_back_no_screen() => OnPhone(() =>
+    {
+        var items = Signal<IReadOnlyList<string>>(["Ana", "Ben", "Cleo"]);
+        var path = new ScreenPath<string>("Boxes", "Inbox");
+        using var w = Stack(path, _ => Ios.Page(new(), () => Ios.List(IosListStyle.Plain, () => Ios.Section(() => items.Value, name =>
+            Ios.SwipeActions(Ios.Row(name), () => [new("Delete", () => items.Value = [.. items.Peek().Where(i => i != name)]) { Destructive = true }])))));
+        Settle(w);
+        var ben = Middle(w.Get(Role.ListItem, "Ben"));
+        Finger(w, ben, -300, rests: true);
+        w.Advance(TimeSpan.FromMilliseconds(16)).Draw();
+        items.Value.Should().HaveCount(3, "it is still on its way out");
+        Finger(w, new(60, ben.Y), 250, steps: 6);
+        Settle(w);
+        (path.Current, string.Join(' ', items.Value)).Should().Be(("Inbox", "Ana Cleo"));
     });
 }

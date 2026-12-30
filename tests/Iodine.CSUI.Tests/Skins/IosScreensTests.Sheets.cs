@@ -191,7 +191,6 @@ public partial class IosScreensTests
         Settle(w);
         ShouldBeAt(cover.WindowBounds().Box, 0, 0, 402, 874);
         Finger(w, new(200, 80), 0, 500);
-        w.Key(Key.Escape);
         Settle(w);
         open.Value.Should().BeTrue();
         cover.WindowBounds().Box.Y.Should().Be(0);

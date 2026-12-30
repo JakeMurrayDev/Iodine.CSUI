@@ -72,11 +72,13 @@ internal sealed record BarRoom(SafeAreaEdges Edges, Func<Edges>? More)
 }
 
 /// <summary>What of the bars is being built: buttons are a little larger in a toolbar than at the top.</summary>
-internal sealed class BarParts(bool toolbar)
+internal sealed class BarParts(bool toolbar, PageBar? page = null)
 {
     public static readonly Context<BarParts?> Current = new(null);
 
     public bool Toolbar => toolbar;
+
+    public PageBar? Page => page;
 
     /// <summary>How high its glass is, from the glass to a button, and what a button leaves beside a picture and beside words.</summary>
     public float Height => toolbar ? 48 : 44;
@@ -128,6 +130,9 @@ internal sealed class PageBar
 
     /// <summary>The pull that loads the page again, if it can be.</summary>
     public PagePull? Pull { get; private set; }
+
+    /// <summary>The button that closes the page, if its bars have one, and what it does.</summary>
+    public (Node Button, Action? Press) Close { get; set; }
 
     /// <summary>What a page that is loading has above its content.</summary>
     public float Above => Pull?.Room ?? 0;
