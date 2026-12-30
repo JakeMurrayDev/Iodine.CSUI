@@ -1,6 +1,44 @@
+using Iodine.CSUI;
+using Iodine.CSUI.Skins.iOS;
+using Iodine.CSUI.Testing;
+
+using static Iodine.CSUI.UI;
+
+using HL = Iodine.Headless.CSUI;
+
 namespace Iodine.CSUI.Tests;
 
 public partial class IosMirrorTests
 {
-    static Case[] Screens => [];
+    static Case[] Screens =>
+    [
+        new($"{nameof(Ios.List)} {nameof(Ios.Section)} {nameof(Ios.Row)}", static () => Ios.List(IosListStyle.InsetGrouped,
+            static () => Ios.Section("Sound", "What plays when.", Ios.Row("Ringtone", value: static () => "Harbor", icon: Icon(), accessory: IosAccessory.Chevron),
+                Ios.Row("Alarm", "Every day", selected: static () => true, accessory: IosAccessory.Checkmark, onInfo: static () => { })),
+            static () => Ios.Section(null, null, Ios.Row(Div().H(60), IosAccessory.Chevron))).W(400)),
+        new(nameof(Ios.List), static () => Ios.List(IosListStyle.Sidebar, static () => Ios.Section("Mail", null, Ios.Row("Inbox", icon: Icon(), selected: static () => true))).W(300)),
+        new(nameof(Ios.List), static () => VirtualRows().H(300)),
+        new(nameof(Ios.SwipeActions), static () => Edited().W(400), static w =>
+        {
+            w.Advance(TimeSpan.FromSeconds(1));
+            w.Get(Role.ListItem, "Two").Get(Role.Button, "Delete").Node.Click();
+            w.Draw().Advance(TimeSpan.FromMilliseconds(100)).Draw().Advance(TimeSpan.FromSeconds(1)).Draw();
+            w.Get(Role.ListItem, "Two").QueryAll(Role.Button).Should().HaveCount(3);
+        }),
+    ];
+
+    static Node Edited()
+    {
+        var items = Signal<IReadOnlyList<string>>(["One", "Two"]);
+        return Ios.List(IosListStyle.InsetGrouped, () => Ios.Section(() => items.Value,
+            static name => Ios.SwipeActions(Ios.Row(name, accessory: IosAccessory.Chevron), static () => [new("Delete", static () => { }) { Destructive = true }, new("Flag", static () => { })]),
+            editing: static () => true, onMove: static (_, _) => { }));
+    }
+
+    static Node VirtualRows()
+    {
+        var items = Enumerable.Range(0, 40).ToArray();
+        var list = new HL.ListBox<int>(new ListCollection<int, int>(() => items, static i => i, static i => $"Row {i}"));
+        return Ios.List(IosListStyle.Plain, list, () => items, static i => i, 52, static row => Ios.Row(Text(() => $"Row {row.Item}"), IosAccessory.Chevron));
+    }
 }
