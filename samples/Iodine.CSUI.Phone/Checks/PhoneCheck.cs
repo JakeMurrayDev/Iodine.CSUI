@@ -18,6 +18,7 @@ static partial class PhoneCheck
 {
     static int s_passed, s_failed;
     static SignalWindow? s_window;
+    static PlatformWindow? s_host;
 
     /// <summary>The check an argument names, or null.</summary>
     public static Func<Task>? Named(IEnumerable<string> args) =>
@@ -27,11 +28,16 @@ static partial class PhoneCheck
         : args.Contains("show") ? () => TextCheck.Show(args.Last()) : null;
 
     /// <summary>Runs a check and ends the app: with 0 if everything was as it should be.</summary>
-    public static async void Run(Func<Task> check, SignalWindow window)
+    public static async void Run(Func<Task> check, PlatformWindow window)
     {
-        s_window = window;
+        (s_host, s_window) = (window, WindowsPage.ContentOf(window));
         try
         {
+            for (int waits = 0; window.State == WindowState.Minimized && waits < 100; waits++)
+            {
+                await Task.Delay(100);
+            }
+
             await Task.Delay(1000);
             await check();
         }
@@ -59,6 +65,15 @@ static partial class PhoneCheck
 
     /// <summary>Lets a few frames pass.</summary>
     public static Task Frames() => Task.Delay(150);
+
+    /// <summary>Waits until something is so, for five seconds at most: how long a dialog takes to come and go depends on how busy the machine is.</summary>
+    public static async Task Until(Func<bool> so)
+    {
+        for (int i = 0; i < 100 && !so(); i++)
+        {
+            await Task.Delay(50);
+        }
+    }
 
     /// <summary>The window the check looks at.</summary>
     public static SignalWindow Window => s_window!;
@@ -128,9 +143,10 @@ static partial class PhoneCheck
         public override string CharactersIgnoringModifiers => "";
     }
 
-    /// <summary>The view the framework draws in.</summary>
+    /// <summary>The view the framework draws in: the system lists the window's scene by the window's title.</summary>
     public static UIView Root =>
-        UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().SelectMany(static s => s.Windows).First(static w => w.RootViewController != null).RootViewController!.View!;
+        UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().Where(static s => s.Title == s_host!.Title).SelectMany(static s => s.Windows)
+            .First(static w => w.RootViewController != null).RootViewController!.View!;
 
     /// <summary>Every view of a class in the window, those in others too.</summary>
     public static List<UIView> Views(string className)

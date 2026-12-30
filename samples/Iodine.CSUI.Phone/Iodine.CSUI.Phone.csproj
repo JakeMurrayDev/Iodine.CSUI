@@ -6,6 +6,7 @@
     <ApplicationTitle>Iodine Phone</ApplicationTitle>
   </PropertyGroup>
   <ItemGroup>
+    <PartialAppManifest Include="Documents.plist" />
     <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
   </ItemGroup>
 </Project>
