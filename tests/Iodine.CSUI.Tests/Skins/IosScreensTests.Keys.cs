@@ -76,6 +76,89 @@ public partial class IosScreensTests
         Press().Should().Equal("load Mail", "done Mail");
     });
 
+    [Fact]
+    public void A_bar_is_met_before_its_page_with_Back_first_though_it_lies_over_it() => OnPhone(() =>
+    {
+        var path = new ScreenPath<string>("Inbox", "Letter");
+        using var w = Settle(Stack(path, static s => Ios.Page(new() { Trailing = static () => [Ios.BarButton("Reply", static () => { })], Toolbar = static () => [Ios.BarButton("File", static () => { })] },
+            static () => Div().FlexCol().Children(Div().H(700).FlexNone().Role(Role.Button).Label("First").Focusable(), Div().H(700).FlexNone()))));
+        string[] read = [.. w.Tree.All.Where(static n => n.Role is Role.Button or Role.Heading).Select(static n => n.Name)];
+        read.Should().Equal("Inbox", "Letter", "Reply", "First", "File");
+        var met = new List<string?>();
+        for (int i = 0; i < 4; i++)
+        {
+            w.Key(Key.Tab).Draw();
+            met.Add(w.Tree.Focus?.Name);
+        }
+
+        met.Should().Equal("Inbox", "Reply", "First", "File");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_has_one_heading_with_its_name_and_it_is_in_sight(bool refreshes) => OnPhone(() =>
+    {
+        using var w = Settle(Stack(new("Mail"), s => Ios.Page(new() { Large = true, Refresh = refreshes ? static () => Task.CompletedTask : null }, () => Tall(s))));
+        float large = w.Get(Role.Heading, "Mail").Bounds.Y;
+        Finger(w, new(200, 700), 0, -500, rests: true);
+        Settle(w);
+        var small = w.Get(Role.Heading, "Mail");
+        small.Bounds.Y.Should().BeInRange(62, large);
+        small.Actions.Should().HaveCount(refreshes ? 1 : 0);
+        Finger(w, new(200, 300), 0, 500, rests: true);
+        Settle(w);
+        w.Get(Role.Heading, "Mail").Bounds.Y.Should().Be(large);
+    });
+
+    [Fact]
+    public void A_button_that_another_takes_the_place_of_leaves_it_the_focus() => OnPhone(() =>
+    {
+        var editing = Signal(false);
+        using var w = Whole(() => Ios.Page(new()
+        {
+            Title = static () => "Boxes",
+            Trailing = () => [Div().Show(() => editing.Value, () => Ios.BarDone("Done", () => editing.Value = false), () => Ios.BarButton("Edit", () => editing.Value = true))],
+        }, static () => Tall("Boxes")));
+        w.Get(Role.Button, "Edit").Node.Focus();
+        foreach (string next in new[] { "Done", "Edit", "Done" })
+        {
+            Settle(w.Key(Key.Enter));
+            w.Tree.Focus?.Name.Should().Be(next);
+        }
+    });
+
+    [Theory]
+    [InlineData(834, 1210)]
+    [InlineData(1210, 834)]
+    public void A_sidebar_takes_the_focus_along_and_nothing_under_it_can_be_reached(float width, float height) => OnPhone(() =>
+    {
+        bool covers = width < 1000;
+        var side = Signal(false);
+        using var w = Whole(() => Ios.Tabs(new(Signal(0),
+            [new(static () => "Mail", s_dot, static () => Ios.Page(new() { Title = static () => "Mail", Trailing = static () => [Ios.BarButton("Write", static () => { })] }, static () => Tall("Mail"))), new(static () => "Files", s_dot, static () => Tall("Files"))])
+        { Sidebar = true, SidebarOpen = side }), new(width, height));
+        w.Get(Role.Button, IosStrings.Sidebar).Node.Focus();
+        Settle(w.Key(Key.Enter));
+        side.Value.Should().BeTrue();
+        (w.Tree.Focus?.Name, w.Tree.Focus?.States.HasFlag(AccessStates.Expanded)).Should().Be((IosStrings.Sidebar, true));
+        (w.Query(Role.Button, "Write") is null).Should().Be(covers);
+        w.QueryAll(Role.Tab).Should().HaveCount(2, "the bar's are the sidebar's now");
+        Settle(w.Key(Key.Escape));
+        side.Value.Should().Be(!covers, "one beside the page is a part of the window");
+        if (!covers)
+        {
+            Settle(w.Key(Key.Enter));
+        }
+
+        (w.Tree.Focus?.Name, w.Tree.Focus?.States.HasFlag(AccessStates.Expanded)).Should().Be((IosStrings.Sidebar, false));
+
+        w.Get(Role.Button, "Write").Node.Focus();
+        side.Value = true;
+        Settle(w);
+        (w.Tree.Focus?.Name).Should().Be(covers ? IosStrings.Sidebar : "Write", "what is covered can't keep it");
+    });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

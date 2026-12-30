@@ -67,6 +67,43 @@ public partial class IosScreensTests
         public void Dispose() => Window.Dispose();
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void An_iPads_search_field_lies_beside_its_first_pages_buttons_and_leaves_the_bar_to_the_next(bool mirrored, bool sidebar) => OnPhone(() =>
+    {
+        var path = new ScreenPath<string>("Search");
+        using var w = new TestWindow(() => Provide(ReadingDirection, mirrored ? TextDirection.RightToLeft : TextDirection.LeftToRight, () =>
+            Ios.Root(Div().SizeFull().SafeArea(SafeAreaEdges.None).Child(Ios.Tabs(new(Signal(1), [new(static () => "Mail", s_dot, static () => Tall("Mail"))])
+            {
+                Search = new(Signal(""), () => Ios.NavigationStack(new ScreenStack<string>(path, s => Ios.Page(new() { Trailing = () => [Ios.BarButton("In " + s.Value, static () => { })] }, () => Tall(s.Value))) { Title = static s => s })),
+                Sidebar = true, SidebarOpen = Signal(sidebar),
+            })))), new Size(1210, 834)).SetInsets(new(new Edges(32, 0, 20, 0), 0));
+        Settle(w);
+        var (field, button) = (w.Get(Role.SearchBox).Bounds, w.Get(Role.Button, "In Search").Bounds);
+        (mirrored ? field.Right < button.X : button.Right < field.X).Should().BeTrue("{0} and {1}", button, field);
+        path.Push("Letter");
+        Settle(w);
+        w.Query(Role.SearchBox).Should().BeNull("the page has the bar to itself");
+        var next = w.Get(Role.Button, "In Letter").Bounds;
+        (mirrored ? next.X : 1210 - next.Right).Should().BeLessThan(20);
+        path.Pop();
+        Settle(w);
+        w.Get(Role.SearchBox).Bounds.Should().Be(field);
+    });
+
+    [Fact]
+    public void A_tab_that_the_app_chooses_under_a_finger_stays_chosen() => OnPhone(() =>
+    {
+        using var a = new Tabbed();
+        Finger(a.Window, Middle(a.Tab("Mail, 3")), 20, 0, lifts: false, rests: true);
+        a.Chosen.Value = 2;
+        a.Window.Draw().TouchUp(1, canceled: true);
+        Settle(a.Window);
+        a.Chosen.Value.Should().Be(2);
+    });
+
     [Fact]
     public void Each_tab_keeps_its_place_and_pressing_it_again_goes_back_in_it() => OnPhone(() =>
     {

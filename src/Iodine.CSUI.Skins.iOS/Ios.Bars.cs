@@ -39,11 +39,12 @@ public static partial class Ios
             tab.Host.Value = host;
         }
 
-        var node = Div().SizeFull().Relative().OverflowHidden();
-        node.Child(Provide(BarHost.Current, host, () => stack.Host(Div().Absolute().Top(0).Left(0).Right(0).Bottom(0))));
-        node.Child(Div().Absolute().Top(0).Left(0).Right(0).For(() => host.Pages.Value, static page => TopBar(page)));
-        node.Child(Div().Absolute().Bottom(0).Left(0).Right(0).For(() => host.Pages.Value, static page => BottomBar(page)));
-        return node.Child(room.Clear(Div().Absolute().Top(0).Start(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal | SafeAreaEdges.RowCorners).Child(BackButton(stack)));
+        return Div().SizeFull().Relative().OverflowHidden().Children(
+            Div().Absolute().Top(0).Left(0).Right(0).OverSiblings().Children(
+                room.Clear(Div().Absolute().Top(0).Start(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal | SafeAreaEdges.RowCorners).OverSiblings().Child(BackButton(stack)),
+                Div().Absolute().Top(0).Left(0).Right(0).For(() => host.Pages.Value, static page => TopBar(page))),
+            Provide(BarHost.Current, host, () => stack.Host(Div().Absolute().Top(0).Left(0).Right(0).Bottom(0))),
+            Div().Absolute().Bottom(0).Left(0).Right(0).For(() => host.Pages.Value, static page => BottomBar(page)));
     }
 
     static Node BackButton(ScreenStack stack)
@@ -77,7 +78,22 @@ public static partial class Ios
             float s = shown();
             return s >= 1 || Preferences.ReduceMotion ? Transform.Identity : Transform.Scale(1 + (1 - s) * Grows / BarGlass);
         });
-        return Div().FlexNone().KeepsFocus().Child(glass);
+        return KeepsPlace(Div().FlexNone().KeepsFocus().Child(glass));
+    }
+
+    /// <summary>A button of a bar that another takes the place of, as Edit becomes Done, leaves the keyboard's focus to that one.</summary>
+    static Node KeepsPlace(Node place)
+    {
+        Node had = default;
+        return place.OnWindowFocus(now =>
+        {
+            bool gone = had != default && !had.IsAlive;
+            had = place.Contains(now) ? now : default;
+            if (gone && !now.IsAlive)
+            {
+                place.FocusFirst();
+            }
+        });
     }
 
     /// <summary>Builds a page: content that scrolls under the bars, and what it has in them.</summary>
@@ -99,7 +115,8 @@ public static partial class Ios
         var screen = host is null ? null : Screen.Current;
         var page = new PageBar(bar, host, screen, room);
         var held = Provide(BarHost.Current, null, () => Provide(TabPage.Current, null, () => Provide(PageBar.Current, page, content)));
-        var node = Font(Div().SizeFull().Relative().OverflowHidden(), IosTextStyle.Body).Bg(page.Fill);
+        var top = Div().Absolute().Top(0).Left(0).Right(0).OverSiblings();
+        var node = Font(Div().SizeFull().Relative().OverflowHidden(), IosTextStyle.Body).Bg(page.Fill).Child(top);
         bool scrolls = held.Style.Scrolls;
         var scroller = (scrolls ? held.SizeFull() : Div().SizeFull().OverflowYScroll().FlexCol()).AlwaysStretches();
         page.Follow(scroller);
@@ -158,7 +175,8 @@ public static partial class Ios
         node.Child(TopEdge(page));
         if (host is null)
         {
-            node.Children(TopBar(page), BottomBar(page));
+            top.Child(TopBar(page));
+            node.Child(BottomBar(page));
             if (TabPage.Current.Value is { } tab)
             {
                 tab.Page.Value = page;
@@ -203,7 +221,7 @@ public static partial class Ios
         {
             var large = Font(Text(() => page.Title), IosTextStyle.LargeTitle).Bold().Truncate().Bind(() => SideOf(page.Scroller), static (n, side) => n.Px(side)).Heading().Pt(() => OverTitle(bar))
                 .H(() => bar.Subtitle is null ? TitleZone : OverTitle(bar) + TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale));
-            header.Child(page.Pull?.Reach(large) ?? large);
+            header.Child((page.Pull?.Reach(large) ?? large).AccessibilityHidden(() => page.Small >= 0.5f));
             if (bar.Subtitle is { } subtitle)
             {
                 header.Child(Div().Relative().FlexNone().H(() => LargeZone(bar) - OverTitle(bar) - TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale)).Child(
@@ -247,22 +265,22 @@ public static partial class Ios
         bool back = page.Screen is { Index: > 0 };
         Node start = default, end = default, title = default;
         var row = Div().Relative().H(BarHeight).FlexNone().WFull().FlexRow().ItemsStart().JustifyBetween().KeepsFocus();
+        var place = Div().Absolute().Top(0).H(BarGlass).FlexCol().JustifyCenter().PointerPassThrough();
         row.Children(
             start = Pieces(page, parts, bar.Leading).Bind(() => SideOfBar(row) + (back ? BarGlass + (bar.Leading is null ? 0 : BarGap) : 0), static (n, side) => n.Ps(side)),
-            end = Pieces(page, parts, bar.Trailing).Bind(() => SideOfBar(row), static (n, side) => n.Pe(side)));
+            place,
+            end = Pieces(page, parts, bar.Trailing).Bind(() => SideOfBar(row) + (back ? 0 : page.Room.AtEnd?.Invoke() ?? 0), static (n, side) => n.Pe(side)));
         title = Div().FlexCol();
         bool two = bar.Subtitle is not null;
         var name = InBar(Text(() => page.Title), two ? IosTextStyle.Subheadline : IosTextStyle.Headline).SemiBold().Truncate();
-        title.Child(bar.Large ? name.AccessibilityHidden() : page.Pull is { } pull ? pull.Reach(name.Heading()) : name.Heading());
+        title.Child((page.Pull?.Reach(name) ?? name).Heading().AccessibilityHidden(() => page.Small < 0.5f));
         if (bar.Subtitle is { } subtitle)
         {
             title.Child(InBar(Text(subtitle), IosTextStyle.Caption1).TextColor(IosColors.SecondaryLabel).Truncate());
         }
 
         title.MaxW(() => Math.Max(0, Free().Width));
-        var place = Div().Absolute().Top(0).H(BarGlass).FlexCol().JustifyCenter().PointerPassThrough().Child(title);
-        row.Child(place);
-        place.Bind(() =>
+        place.Child(title).Bind(() =>
         {
             var free = Free();
             float all = row.BoundsIn(row).Width, width = title.BoundsIn(place).Width, middle = (all - width) / 2;

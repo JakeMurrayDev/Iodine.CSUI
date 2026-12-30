@@ -22,7 +22,10 @@ public static partial class Ios
     static bool IsRoomy(Bounds box) => box.Width >= 600 && box.Height >= 500;
 
     /// <summary>From a bar's side to its glass: less in a roomy window, where UIKit's bars stand ten points in.</summary>
-    static float SideOfBar(Node bar) => bar.WindowBounds().Window is var window && IsRoomy(new(0, 0, window.Width, window.Height)) ? 10 : BarSide;
+    static float SideOfBar(Node bar) => bar.WindowBounds().Window is var window && IsRoomy(new(0, 0, window.Width, window.Height)) ? RoomyBarSide : BarSide;
+
+    /// <summary>From the window's side to a bar's first piece of glass in a roomy window, and to the search field at its end.</summary>
+    const float RoomyBarSide = 10, FieldEnd = 20;
 
     /// <summary>From a page's side to what is on it: UIKit leaves more where there is more.</summary>
     static float SideOf(Node page) => page.BoundsIn(page).Width >= 600 ? 20 : BarSide;
@@ -49,6 +52,12 @@ public static partial class Ios
         }
 
         var list = set.List;
+        root.Show(() => set.Wide.Value, () => TopTabs(set).OverSiblings());
+        if (tabs.Sidebar)
+        {
+            root.Show(() => set.Wide.Value, () => TabSidebar(set).OverSiblings());
+        }
+
         for (int i = 0; i < set.Pages.Length; i++)
         {
             int at = i;
@@ -57,12 +66,11 @@ public static partial class Ios
             var content = at < tabs.Tabs.Length ? tabs.Tabs[at].Content : tabs.Search!.Content;
             Node panel = default;
             list.Panel(root, at, () => panel = Div().Absolute().Top(0).Left(0).Right(0).Bottom(0).Show(() => built.Value,
-                () => Provide(BarRoom.Current, set.Room, () => Provide(TabPage.Current, set.Pages[at], content))), keepMounted: true);
-            panel.TabStop(false);
+                () => Provide(BarRoom.Current, at < tabs.Tabs.Length ? set.Room : set.Room with { AtEnd = () => set.TakenByField }, () => Provide(TabPage.Current, set.Pages[at], content))), keepMounted: true);
+            panel.TabStop(false).Inert(() => set.IsCovered);
         }
 
-        root.Show(() => set.Wide.Value, () => TopTabs(set), () => BottomTabs(set));
-        return list.Root(tabs.Sidebar ? root.Show(() => set.Wide.Value, () => TabSidebar(set)) : root);
+        return list.Root(root.Show(() => !set.Wide.Value, () => BottomTabs(set)));
     }
 
     /// <summary>The bar at the bottom: glass with the tabs, which shrinks to the chosen one, and the search apart from it.</summary>
@@ -102,7 +110,7 @@ public static partial class Ios
             int index = i;
             var tab = tabs.Tabs[i];
             bool On() => Shown() == index;
-            var cell = Div().Relative().Flex1().H(TabHeight).TextColor(t => On() ? t.Accent : t.Text).Children(
+            var cell = Div().Relative().Flex1().H(TabHeight).TextColor(t => On() ? OnChosenTab(t) : t.Text).Children(
                 Div().Absolute().Top(10.7f).Left(0).Right(0).FlexRow().JustifyCenter().Child(TabPicture(tab, On)),
                 Div().Absolute().Top(39).Left(0).Right(0).FlexRow().JustifyCenter()
                     .Child(Text(tab.Title).FixedTextSize().TextSize(10).Leading(1.2f).Tracking(TextSizes.Tracking(10)).NoWrap()
@@ -117,11 +125,12 @@ public static partial class Ios
 
         bar.OnPan(e =>
         {
+            using var untracked = UntrackScope();
             if (e.Phase is PanPhase.Began or PanPhase.Changed)
             {
-                int now = Untrack(() => (int)MathF.Floor((e.LocalPosition.X - pad) / Math.Max(1, Pitch())));
+                int now = (int)MathF.Floor((e.LocalPosition.X - pad) / Math.Max(1, Pitch()));
                 now = Math.Clamp(onward < 0 ? count - 1 - now : now, 0, count - 1);
-                if (now != Untrack(Shown))
+                if (now != Shown())
                 {
                     Haptics.Answer(e.Pointer, Haptic.Selection);
                 }
@@ -184,6 +193,9 @@ public static partial class Ios
 
     /// <summary>The capsule under the chosen tab: UIKit darkens the glass there in both modes.</summary>
     static Rgba ChosenTab(Theme theme) => Rgba.Black.WithAlpha(theme.IsDark ? IosColors.Strong ? 0.42f : 0.27f : IosColors.Strong ? 0.18f : 0.11f);
+
+    /// <summary>The chosen tab's own color: the accent, or as much darker as it takes to read on the capsule for someone who asks for more contrast.</summary>
+    static Rgba OnChosenTab(Theme theme) => Themed.Readable(theme, theme.Accent, ChosenTab(theme));
 
     static Node TabPicture(IosTab tab, Func<bool> on)
     {
@@ -253,7 +265,7 @@ public static partial class Ios
         var glass = Capsule(Div().FlexRow().ItemsCenter().FlexNone().H(BarGlass).Px(4)).Glass(Iodine.CSUI.Glass.Regular with { Interactive = true });
         if (tabs.Sidebar)
         {
-            glass.Child(SidebarButton(set).W(56).H(36));
+            glass.Child(set.Opens = SidebarButton(set).W(56).H(36));
         }
 
         var list = set.List.List(Div().Relative().FlexRow().ItemsCenter().FlexNone().H(BarGlass));
@@ -263,7 +275,7 @@ public static partial class Ios
             var tab = tabs.Tabs[i];
             int index = i;
             bool On() => tabs.Chosen.Value == index;
-            var cell = Capsule(Div().Relative().FlexNone().H(36).Px(16).FlexRow().ItemsCenter().JustifyCenter().TextColor(t => On() ? t.Accent : t.Text)).HitOutset(0, 4)
+            var cell = Capsule(Div().Relative().FlexNone().H(36).Px(16).FlexRow().ItemsCenter().JustifyCenter().TextColor(t => On() ? OnChosenTab(t) : t.Text)).HitOutset(0, 4)
                 .Child(InBar(Text(tab.Title), IosTextStyle.Body).NoWrap().State(NodeStates.Selected, On).Medium().When(NodeStates.Selected, static s => s.SemiBold()));
             if (tab.Badge is { } badge)
             {
@@ -276,18 +288,20 @@ public static partial class Ios
         if (tabs.Search is { } find)
         {
             list.Child(set.List.Tab(Capsule(Div().FlexNone().W(48.5f).H(36).FlexRow().ItemsCenter().JustifyCenter()).HitOutset(0, 4)
-                .TextColor(t => set.Searching ? t.Accent : t.Text).Label(find.Placeholder ?? IosStrings.Search).Child(Directed(ScreenGlyphs.Search, 19)), count));
+                .TextColor(t => set.Searching ? OnChosenTab(t) : t.Text).Label(find.Placeholder ?? IosStrings.Search).Child(Directed(ScreenGlyphs.Search, 19)), count));
         }
 
         set.Middle.Value = glass.Child(list);
         var row = Div().Relative().WFull().H(BarHeight).FlexRow().ItemsStart().JustifyCenter().Child(glass.Hidden(() => set.HasSidebar));
         if (tabs.Search is { } search)
         {
-            float Beside() => (row.BoundsIn(row).Width - (set.HasSidebar ? 0 : glass.BoundsIn(row).Width)) / 2 - 20 - BarGap;
-            row.Child(SearchField(search.Text, search.Placeholder ?? IosStrings.Search).W(() => Math.Clamp(Beside(), 120, 240)).H(BarGlass).Absolute().Top(0).End(20).Hidden(() => !set.Searching));
+            float Beside() => (row.BoundsIn(row).Width - (set.HasSidebar ? 0 : glass.BoundsIn(row).Width)) / 2 - FieldEnd - BarGap;
+            var shown = Motion.Follow(() => set.Finds ? 1 : 0, TabShrinks);
+            row.Child(set.Field.Value = Fading(SearchField(search.Text, search.Placeholder ?? IosStrings.Search).SizeFull(), () => Math.Clamp(shown.Value, 0, 1))
+                .W(() => Math.Clamp(Beside(), 120, 240)).H(BarGlass).Absolute().Top(0).End(FieldEnd).Hidden(() => !set.Searching || shown.Value <= 0));
         }
 
-        return set.Around.Clear(Div().Absolute().Top(0).Left(0).Right(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal).Child(row);
+        return set.Around.Clear(Div().Absolute().Top(0).Left(0).Right(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal).Inert(() => set.IsCovered).Child(row);
     }
 
     static Node SidebarButton(TabSet set) => Capsule(Div().FlexNone().FlexRow().ItemsCenter().JustifyCenter()).TextColor(static t => t.Text).Role(Role.Button)
@@ -328,12 +342,33 @@ public static partial class Ios
         var panel = Div().Absolute().Top(0).Bottom(0).Start(0).W(SidebarWidth).Glass().FlexCol()
             .Transform(() => Transform.Translate((Mirrored ? 1 : -1) * (1 - open.Value) * SidebarWidth, 0));
         set.Around.Clear(panel, SafeAreaEdges.Vertical).Children(
-            Div().FlexNone().H(BarGlass).Pe(16).FlexRow().JustifyEnd().Child(SidebarButton(set).Size(BarGlass)),
+            Div().FlexNone().H(BarGlass).Pe(16).FlexRow().JustifyEnd().Child(set.Closes = SidebarButton(set).Size(BarGlass)),
             Div().Flex1().MinH(0).OverflowYScroll().FlexCol().Child(rows));
-        return Div().Absolute().Top(0).Left(0).Right(0).Bottom(0).Hidden(() => open.Value <= 0).Children(
+        panel.OnWindowKeyDown(e =>
+        {
+            if (e.Key != Key.Escape || !Untrack(() => set.IsCovered) || !panel.IsInReach())
+            {
+                return false;
+            }
+
+            tabs.SidebarOpen.Value = false;
+            return true;
+        });
+        Effect(() => MovesFocus(set, panel, set.HasSidebar));
+        return Div().Absolute().Top(0).Left(0).Right(0).Bottom(0).Hidden(() => open.Value <= 0 && !tabs.SidebarOpen.Value).Children(
             Div().Absolute().Top(0).Left(0).Right(0).Bottom(0).Bg(Rgba.Black.WithAlpha(0.2f)).Opacity(() => Math.Clamp(open.Value, 0, 1)).Hidden(() => set.IsTiled)
                 .AccessibilityHidden().OnClick(_ => tabs.SidebarOpen.Value = false),
             panel);
+    }
+
+    /// <summary>The focus stays with what a person was at: from the button that opens the sidebar to the one that closes it, back again, and out of a page it covers.</summary>
+    static void MovesFocus(TabSet set, Node panel, bool open)
+    {
+        using var untracked = UntrackScope();
+        if (panel.IsInWindow() && panel.FocusedInWindow() is { IsAlive: true } at && (open ? at == set.Opens || set.IsCovered && !panel.Contains(at) : panel.Contains(at)))
+        {
+            (open ? set.Closes : set.Opens).Focus();
+        }
     }
 
     /// <summary>What the two bars and the sidebar have in common.</summary>
@@ -393,12 +428,28 @@ public static partial class Ios
         /// <summary>The bar at the top while there is one.</summary>
         public Signal<Node> Middle { get; } = Signal<Node>(default);
 
+        /// <summary>The search field in the bar at the top while there is one.</summary>
+        public Signal<Node> Field { get; } = Signal<Node>(default);
+
+        /// <summary>Whether the search shows its first page, which the field in the bar at the top is part of: a page it leads to has the bar to itself.</summary>
+        public bool Finds => Searching && Pages[^1].Host.Value?.Stack.CanGoBack != true;
+
+        public float TakenByField => Wide.Value && Field.Value is { IsAlive: true } search ? FieldEnd + search.BoundsIn(search).Width + BarGap - RoomyBarSide : 0;
+
+        /// <summary>The buttons that open the sidebar, in the bar at the top, and close it, in the sidebar.</summary>
+        public Node Opens { get; set; }
+
+        public Node Closes { get; set; }
+
         public bool Searching => Tabs.Chosen.Value >= Tabs.Tabs.Length;
 
         public bool HasSidebar => Tabs.Sidebar && Tabs.SidebarOpen.Value;
 
         /// <summary>Whether the window has room for the sidebar beside a page.</summary>
         public bool IsTiled => _tiled.Value;
+
+        /// <summary>Whether the sidebar lies over the pages, under its veil, so that they can't be reached until it closes.</summary>
+        public bool IsCovered => HasSidebar && Wide.Value && !IsTiled;
 
         /// <summary>The page that shows.</summary>
         public PageBar? Front => Tabs.Chosen.Value is >= 0 and var i && i < Pages.Length ? Pages[i].Front : null;

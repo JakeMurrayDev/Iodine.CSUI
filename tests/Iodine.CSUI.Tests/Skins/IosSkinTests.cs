@@ -680,7 +680,7 @@ public class IosSkinTests
         /// <summary>Pressing, flipping, sliding, stepping, choosing and turning the skin's controls allocates nothing, frames included.</summary>
         [Theory]
         [InlineData("button"), InlineData("glass"), InlineData("switch"), InlineData("slider"), InlineData("segmented"), InlineData("pages"), InlineData("picker"), InlineData("dates"), InlineData("days"), InlineData("years"), InlineData("spinner"), InlineData("switch slid"), InlineData("menu")]
-        [InlineData("row"), InlineData("row swiped"), InlineData("tab"), InlineData("sheet"), InlineData("page"), InlineData("page pulled"), InlineData("back")]
+        [InlineData("row"), InlineData("row swiped"), InlineData("row moved"), InlineData("row moved at the edge"), InlineData("tab"), InlineData("tabs slid"), InlineData("sheet"), InlineData("page"), InlineData("page pulled"), InlineData("back")]
         public void Using_a_control_allocates_nothing(string scenario) => TestWindow.Run(() =>
         {
             int presses = 0;
@@ -695,10 +695,13 @@ public class IosSkinTests
             Node Rows() => Ios.List(IosListStyle.Plain, () => Ios.Section(null, null, [.. Enumerable.Range(1, 40).Select(n =>
                 Ios.SwipeActions(Ios.Row($"Row {n}", accessory: IosAccessory.Chevron).OnClick(_ => presses++), static () => [new("Delete", static () => { }) { Destructive = true }]))]));
             Node Page(string title) => Ios.Page(new() { Title = () => title, Large = true, Refresh = static () => Task.CompletedTask, Trailing = static () => [Ios.BarButton("Edit", static () => { })] }, Rows);
+            string[] songs = [.. Enumerable.Range(1, 40).Select(static n => $"Song {n}")];
             using var w = scenario switch
             {
                 "row" or "row swiped" or "page" or "page pulled" => Screen(() => Page("Mail")),
-                "tab" => Screen(() => Ios.Tabs(new(view, [.. Titles("One", "Two", "Three").Items.Select(t => new IosTab(() => t, s_dot, () => Page(t)))]))),
+                "row moved" or "row moved at the edge" => Screen(() => Ios.Page(new() { Title = static () => "Songs" }, () => Ios.List(IosListStyle.InsetGrouped,
+                    () => Ios.Section(() => songs, static s => Ios.Row(s), editing: static () => true, onMove: static (_, _) => { })))),
+                "tab" or "tabs slid" => Screen(() => Ios.Tabs(new(view, [.. Titles("One", "Two", "Three").Items.Select(t => new IosTab(() => t, s_dot, () => Page(t)))]))),
                 "sheet" => Screen(() => Div().SizeFull().Children(Page("Mail"), Ios.Sheet(open, () => Page("Letter"), new() { Detents = [IosDetent.Medium, IosDetent.Large] }))),
                 "back" => Screen(() => Ios.NavigationStack(new ScreenStack<string>(path, s => Page(s.Value)) { Title = static s => s })),
                 _ => Window(Control),
@@ -775,6 +778,21 @@ public class IosSkinTests
                     w.TouchDown(1, new Point(300, 300)).TouchMove(1, new Point(240, 300));
                     step = i => w.TouchMove(1, new Point(240 - i % 100, 300)).Advance(Ms(16));
                     changes = () => w.QueryAll(Role.Button, "Delete").Sum(static b => b.Bounds.X);
+                    break;
+                case "row moved" or "row moved at the edge":
+                    var lines = w.QueryAll(Role.Image, IosStrings.Reorder)[2].Bounds;
+                    float x = lines.X + lines.Width / 2, y = lines.Y + lines.Height / 2;
+                    w.TouchDown(1, new Point(x, y)).TouchMove(1, new Point(x, y + 20));
+                    bool edge = scenario != "row moved";
+                    step = i => w.TouchMove(1, new Point(x, edge ? (i % 200 < 100 ? 830 : 125) + i % 2 : y + 20 + i % 60 * 4)).Advance(Ms(16));
+                    changes = () => w.QueryAll(Role.ListItem).Sum(static r => r.Node.WindowBounds().Box.Y);
+                    break;
+                case "tabs slid":
+                    Point from = By(w.Get(Role.Tab, "One"), 0), over = By(w.Get(Role.Tab, "Three"), 0);
+                    w.TouchDown(1, from).TouchMove(1, new Point(from.X + 20, from.Y));
+                    step = i => w.TouchMove(1, new Point(float.Lerp(from.X + 20, over.X, i % 60 / 59f), from.Y)).Advance(Ms(16));
+                    var two = w.Get(Role.Tab, "Two").Node;
+                    changes = () => two.Store.TextColorOf(two.Id).GetHashCode();
                     break;
                 case "tab":
                     Point first = By(w.Get(Role.Tab, "One"), 0), second = By(w.Get(Role.Tab, "Two"), 0);

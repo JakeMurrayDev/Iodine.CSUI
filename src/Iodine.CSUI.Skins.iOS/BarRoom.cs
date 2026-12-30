@@ -27,6 +27,9 @@ internal sealed record BarRoom(SafeAreaEdges Edges, Func<Edges>? More)
     /// <summary>How wide what lies in the middle of the bar at the top is, read as a signal: an iPad's tabs.</summary>
     public Func<float>? Middle { get; init; }
 
+    /// <summary>How much of a tab's first page's end of the bar at the top is taken, read as a signal: by an iPad's search field.</summary>
+    public Func<float>? AtEnd { get; init; }
+
     /// <summary>What all the bars around cover beyond the system's own, read as a signal.</summary>
     public Edges Covered => More?.Invoke() ?? Iodine.CSUI.Edges.Zero;
 
