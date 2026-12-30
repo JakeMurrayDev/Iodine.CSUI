@@ -110,6 +110,23 @@ public class HeadlessSelectTests
     });
 
     [Fact]
+    public void A_screen_reader_is_told_what_a_trigger_says_though_it_edits_no_text()
+    {
+        if (!AccessKit.Available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("AccessKit's native library isn't shipped for this platform yet");
+        }
+
+        TestWindow.Run(() =>
+        {
+            using var w = Window(Make("Fig"), out var a);
+            w.Window.AccessKitUpdate(full: true).Should().Contain("role: ComboBox").And.Contain("value: \"Fig\"");
+            w.Click(a.Label);
+            w.Window.AccessKitUpdate(full: false).Should().Contain("focus: #");
+        });
+    }
+
+    [Fact]
     public void A_label_that_changes_renames_everything_it_names() => TestWindow.Run(() =>
     {
         var label = Signal("Fruit");

@@ -11,6 +11,21 @@ internal static class Themed
 
     public static Rgba Lighter(Rgba c, float part) => new(c.R + (1 - c.R) * part, c.G + (1 - c.G) * part, c.B + (1 - c.B) * part, c.A);
 
+    /// <summary>A color on the way from one to another, as one drawn over the other as far as it has come.</summary>
+    public static Rgba Between(Rgba from, Rgba to, float part)
+    {
+        part = Math.Clamp(part, 0, 1);
+        float a = float.Lerp(from.A, to.A, part);
+        float Mix(float x, float y) => a == 0 ? 0 : float.Lerp(x * from.A, y * to.A, part) / a;
+        return new(Mix(from.R, to.R), Mix(from.G, to.G), Mix(from.B, to.B), a);
+    }
+
+    /// <summary>
+    /// A color as half of what is under it shows through, as UIKit draws a disabled control. What covered the rest of the control
+    /// goes on covering it, so it is mixed with the background rather than faint itself.
+    /// </summary>
+    public static Rgba Half(Theme theme, Rgba color) => color.A == 1 ? Mix(theme.Background, color, 0.5f) : color.WithAlpha(color.A / 2);
+
     public static Theme WithTint(Theme theme, Func<Theme, Rgba> tint) => WithTint(theme, tint(theme));
 
     static Theme WithTint(Theme theme, Rgba tint) => theme with
@@ -80,6 +95,9 @@ internal static class Themed
 
         return part == 0 ? color : Mix(color, end, part);
     }
+
+    /// <summary>A color for text on a fill: white as UIKit's, and black for someone who asks for more contrast where white doesn't read.</summary>
+    public static Rgba On(Rgba fill) => !IosColors.Strong || Between(Rgba.White, fill) >= Reads ? Rgba.White : Rgba.Black;
 
     static Rgba Mix(Rgba from, Rgba to, float part) =>
         new(from.R + (to.R - from.R) * part, from.G + (to.G - from.G) * part, from.B + (to.B - from.B) * part, 1);

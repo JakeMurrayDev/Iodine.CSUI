@@ -1,6 +1,7 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Skins.iOS;
 using Iodine.CSUI.Testing;
+using Iodine.Headless.CSUI;
 
 using static Iodine.CSUI.UI;
 
@@ -88,4 +89,354 @@ public class IosSkinTests
         w.Key(Key.Escape);
         (saves, cancels).Should().Be((1, 1));
     });
+
+    static TimeSpan Ms(int ms) => TimeSpan.FromMilliseconds(ms);
+
+    static Point By(AccessNode node, float x, float y = 0)
+    {
+        var box = node.Bounds;
+        return new(box.X + box.Width / 2 + x, box.Y + box.Height / 2 + y);
+    }
+
+    /// <summary>Runs a test as on an iPhone, with what a hand would feel noted down.</summary>
+    static void OnPhone(Action<List<Haptic>> test) => TestWindow.Run(() =>
+    {
+        var felt = new List<Haptic>();
+        PlatformConventions.Current = PlatformConventions.IOS;
+        Haptics.t_heard = (haptic, _) => felt.Add(haptic);
+        try { test(felt); }
+        finally { Haptics.t_heard = null; }
+    });
+
+    static ListCollection<string, string> Titles(params string[] titles) => new(() => titles, static t => t, static t => t);
+
+    [Fact]
+    public void A_switch_flips_by_a_tap_or_by_sliding_its_knob_and_a_finger_feels_it_once() => OnPhone(felt =>
+    {
+        var on = Signal(false);
+        using var w = Window(() => Ios.Switch(on, "Wi-Fi"));
+        var node = w.Get(Role.Switch, "Wi-Fi");
+        (node.Bounds.Width, node.Bounds.Height).Should().Be((63, 28));
+        w.TouchDown(1, By(node, -20, -21)).TouchUp(1);
+        on.Value.Should().BeTrue("44 points take the finger");
+        felt.Should().ContainSingle();
+        felt.Clear();
+
+        w.TouchDown(1, By(node, 14)).TouchMove(1, By(node, 0)).TouchMove(1, By(node, -14)).Advance(Ms(500));
+        on.Value.Should().BeTrue("it flips as the finger lets go");
+        w.TouchUp(1).Advance(Ms(500));
+        on.Value.Should().BeFalse();
+        felt.Should().ContainSingle();
+        felt.Clear();
+        w.TouchDown(1, By(node, -14)).TouchMove(1, By(node, 0)).TouchMove(1, By(node, 14)).TouchMove(1, By(node, -14)).TouchUp(1);
+        on.Value.Should().BeFalse("the knob is back where it was");
+        felt.Should().BeEmpty();
+    });
+
+    [Fact]
+    public void A_stepper_steps_within_its_range_and_goes_on_while_it_is_held() => OnPhone(felt =>
+    {
+        var guests = Signal(2.0);
+        using var w = Window(() => Ios.Stepper(guests, 1, 8));
+        w.TouchDown(1, w.Get(Role.Button, "Decrement")).TouchUp(1);
+        guests.Value.Should().Be(1);
+        w.Draw();
+        w.Get(Role.Button, "Decrement").Has(AccessStates.Disabled).Should().BeTrue();
+        felt.Should().Equal(Haptic.Selection);
+        w.TouchDown(1, w.Get(Role.Button, "Increment")).Advance(Ms(3000)).TouchUp(1);
+        guests.Value.Should().Be(8);
+        guests.Value = 4;
+        w.Draw().Click(w.Get(Role.Button, "Increment"));
+        guests.Value.Should().Be(5, "it goes on from what the app set");
+    });
+
+    [Fact]
+    public void A_segmented_control_chooses_by_a_tap_the_arrows_and_the_segment_a_finger_lets_go_of() => OnPhone(felt =>
+    {
+        var view = Signal("Day");
+        using var w = Window(() => Ios.Segmented(view, [("Day", "Day"), ("Week", "Week"), ("Month", "Month")]).W(300).Label("View"));
+        w.Click(w.Get(Role.RadioButton, "Week"));
+        view.Value.Should().Be("Week");
+        w.Key(Key.Right);
+        view.Value.Should().Be("Month");
+        felt.Should().BeEmpty("no finger did it");
+
+        w.TouchDown(1, w.Get(Role.RadioButton, "Month")).TouchMove(1, w.Get(Role.RadioButton, "Week")).TouchMove(1, w.Get(Role.RadioButton, "Day"));
+        view.Value.Should().Be("Month");
+        w.TouchUp(1);
+        view.Value.Should().Be("Day");
+        felt.Should().Equal(Haptic.Selection, Haptic.Selection);
+    });
+
+    [Fact]
+    public void A_screen_reader_hears_the_name_an_app_gives_a_slider_and_what_a_field_is_for() => OnPhone(_ =>
+    {
+        using var w = Window(static () => Div().FlexCol().W(300).Children(
+            Ios.Slider(Signal(30.0)).Label("Volume"),
+            Ios.TextField(Signal(""), "Name"), Ios.SecureField(Signal(""), "Password"), Ios.TextArea(Signal(""), "Notes")));
+        w.Get(Role.Slider).Name.Should().Be("Volume");
+        w.Get(Role.TextField).Name.Should().Be("Name");
+        w.Get(Role.PasswordField).Name.Should().Be("Password");
+        w.Get(Role.TextArea).Name.Should().Be("Notes");
+    });
+
+    [Fact]
+    public void A_page_control_turns_a_page_by_a_press_beside_the_dot_by_sliding_and_for_a_screen_reader() => OnPhone(felt =>
+    {
+        var page = Signal(1);
+        using var w = Window(() => Ios.PageControl(page, 5, background: true).Label("Page"));
+        var node = w.Get(Role.Slider, "Page");
+        node.Value.Should().Be("page 2 of 5");
+        w.TouchDown(1, By(node, 40, 20)).TouchUp(1);
+        page.Value.Should().Be(2);
+        w.TouchDown(1, By(node, -40)).TouchUp(1);
+        page.Value.Should().Be(1);
+        w.TouchDown(1, By(node, 0)).TouchMove(1, By(node, 17)).TouchMove(1, By(node, 36)).TouchUp(1);
+        page.Value.Should().Be(4);
+        felt.Should().NotBeEmpty().And.OnlyContain(static h => h == Haptic.Selection);
+        w.Do(node, AccessAction.Increment);
+        page.Value.Should().Be(4, "it is the last");
+        w.Do(node, AccessAction.Decrement);
+        page.Value.Should().Be(3);
+    });
+
+    [Fact]
+    public void A_search_field_clears_with_its_cross_and_keeps_the_focus() => TestWindow.Run(() =>
+    {
+        var search = Signal("");
+        using var w = Window(() => Ios.SearchField(search).W(300));
+        w.QueryAll(Role.Button).Should().BeEmpty();
+        w.Click(w.Get(Role.SearchBox)).Type("milk");
+        search.Value.Should().Be("milk");
+        w.Draw().Click(w.Get(Role.Button));
+        search.Value.Should().BeEmpty();
+        w.Get(Role.SearchBox).Node.IsFocused.Should().BeTrue();
+    });
+
+    [Fact]
+    public void A_picker_takes_the_row_it_stops_on_and_follows_the_app() => OnPhone(felt =>
+    {
+        var fruit = Signal("Cherry");
+        using var w = Window(() => Ios.Picker(fruit, [("Apple", "Apple"), ("Banana", "Banana"), ("Cherry", "Cherry"), ("Fig", "Fig")], "Fruit"));
+        var node = w.Get(Role.SpinButton, "Fruit");
+        (node.Value, node.Bounds.Height).Should().Be(("Cherry", 216));
+        w.TouchDown(1, By(node, 0)).TouchMove(1, By(node, 0, 20)).TouchMove(1, By(node, 0, 64)).Advance(Ms(200)).TouchUp(1).Advance(Ms(1000));
+        fruit.Value.Should().Be("Apple");
+        felt.Should().Equal(Haptic.Selection, Haptic.Selection);
+        fruit.Value = "Fig";
+        w.Advance(Ms(1000));
+        w.Get(Role.SpinButton, "Fruit").Value.Should().Be("Fig");
+    });
+
+    [Fact]
+    public void A_date_picker_keeps_the_day_in_the_month_and_the_date_in_its_range() => TestWindow.Run(() =>
+    {
+        var when = Signal(new DateTime(2027, 1, 31, 9, 30, 0));
+        using var w = Window(() => Ios.DatePicker(when, IosDatePickerMode.Date, IosDatePickerStyle.Wheels, min: new DateTime(2026, 12, 25), max: new DateTime(2027, 6, 30)));
+        var wheels = w.QueryAll(Role.SpinButton);
+        wheels.Should().HaveCount(3);
+        w.Do(wheels[0], AccessAction.Increment).Advance(Ms(1000));
+        when.Value.Should().Be(new DateTime(2027, 2, 28, 9, 30, 0), "February has no 31st, and the time stays");
+        w.Do(w.QueryAll(Role.SpinButton)[2], AccessAction.Decrement).Advance(Ms(1000));
+        when.Value.Should().Be(new DateTime(2026, 12, 25, 9, 30, 0), "the range starts there");
+    });
+
+    [Fact]
+    public void A_compact_date_opens_a_calendar_whose_day_it_takes() => TestWindow.Run(() =>
+    {
+        var when = Signal(new DateTime(2026, 12, 30, 9, 30, 0));
+        using var w = Window(() => Ios.DatePicker(when, IosDatePickerMode.DateAndTime));
+        var parts = w.QueryAll(Role.Button);
+        parts.Should().HaveCount(2);
+        w.Click(parts[0]).Advance(Ms(1000));
+        w.Click(w.QueryAll(Role.Button).Single(static b => b.Name?.Contains("15", StringComparison.Ordinal) == true)).Advance(Ms(1000));
+        when.Value.Should().Be(new DateTime(2026, 12, 15, 9, 30, 0));
+    });
+
+    [Fact]
+    public void A_menu_covers_its_button_and_a_tap_on_an_item_does_it_and_closes() => OnPhone(_ =>
+    {
+        string did = "";
+        var menu = new Menu<string>(Titles("Copy", "Delete")) { OnAction = (k, _) => did = k };
+        using var w = Window(() => Ios.PullDownButton("Options", menu, () => [Ios.MenuItem(menu, "Copy"), Ios.MenuItem(menu, "Delete", role: IosButtonRole.Destructive)]));
+        var button = w.Get(Role.Button, "Options");
+        w.TouchDown(1, button);
+        menu.Open.Should().BeFalse();
+        w.TouchUp(1).Advance(Ms(1000));
+        var opened = w.Get(Role.Menu);
+        opened.Bounds.Width.Should().Be(250);
+        opened.Bounds.Y.Should().BeLessThanOrEqualTo(button.Bounds.Bottom);
+        w.Get(Role.MenuItem, "Copy").Bounds.Height.Should().Be(42);
+        w.TouchDown(1, w.Get(Role.MenuItem, "Delete")).TouchUp(1).Advance(Ms(1000));
+        did.Should().Be("Delete");
+        w.QueryAll(Role.Menu).Should().BeEmpty();
+    });
+
+    [Fact]
+    public void A_pop_up_button_shows_what_is_chosen_from_it() => OnPhone(_ =>
+    {
+        var repeat = new SelectionModel<string>();
+        using var w = Window(() => Ios.PopUpButton(Titles("Daily", "Weekly"), repeat, IosButtonStyle.Gray, placeholder: "Never", label: "Repeat"));
+        w.TouchDown(1, w.Get(Role.Button, "Repeat")).TouchUp(1).Advance(Ms(1000));
+        w.TouchDown(1, w.Get(Role.Option, "Weekly")).TouchUp(1).Advance(Ms(1000));
+        repeat.IsSelected("Weekly").Should().BeTrue();
+        w.Get(Role.Button, "Repeat").Value.Should().Be("Weekly");
+
+        w.TouchDown(1, w.Get(Role.Button, "Repeat")).TouchUp(1).Advance(Ms(1000));
+        bool Shaded(string title) => w.Get(Role.Option, title).Node.Style.Background is { A: > 0 };
+        Shaded("Weekly").Should().BeFalse("UIKit's says what is chosen with the check mark alone");
+        w.Key(Key.Up);
+        (Shaded("Daily"), Shaded("Weekly")).Should().Be((true, false));
+        w.Key(Key.Down);
+        Shaded("Weekly").Should().BeTrue();
+    });
+
+    [Fact]
+    public void A_context_menu_opens_under_a_finger_that_holds_and_is_felt() => OnPhone(felt =>
+    {
+        var menu = new ContextMenu<string>(Titles("Open", "Share"));
+        using var w = Window(() => Ios.ContextMenu(Div().Size(200).Label("Card").Role(Role.Group), menu, () => [Ios.MenuItem(menu, "Open"), Ios.MenuItem(menu, "Share")]));
+        w.TouchDown(1, w.Get(Role.Group, "Card")).Advance(Ms(100));
+        w.QueryAll(Role.Menu).Should().BeEmpty();
+        w.Advance(Ms(900));
+        w.Get(Role.MenuItem, "Share").Should().NotBeNull();
+        felt.Should().Equal(Haptic.MediumImpact);
+        w.TouchUp(1).Advance(Ms(1000));
+        w.Get(Role.MenuItem, "Share").Should().NotBeNull("lifting leaves it open");
+    });
+
+    [Fact]
+    public void An_alert_asks_in_the_middle_and_only_a_button_answers_it() => OnPhone(_ =>
+    {
+        string did = "";
+        var open = Signal(false);
+        using var w = Window(() => Ios.Alert(open, "Delete it?", "It is deleted everywhere.",
+            [new("Cancel", IosButtonRole.Cancel, () => did += "cancel "), new("Delete", IosButtonRole.Destructive, () => did += "delete ")]));
+        open.Value = true;
+        w.Advance(Ms(1000));
+        var alert = w.Get(Role.AlertDialog, "Delete it?");
+        alert.Bounds.Width.Should().Be(320);
+        (alert.Bounds.X + alert.Bounds.Width / 2).Should().BeApproximately(640, 0.5f);
+        Bounds cancel = w.Get(Role.Button, "Cancel").Bounds, delete = w.Get(Role.Button, "Delete").Bounds;
+        (cancel.Width, cancel.Height, delete.X - cancel.Right).Should().Be((140, 48, 8));
+        w.TouchDown(1, new Point(5, 5)).TouchUp(1).Advance(Ms(1000));
+        open.Value.Should().BeTrue("a tap outside doesn't answer it");
+        w.TouchDown(1, w.Get(Role.Button, "Delete")).TouchUp(1).Advance(Ms(1000));
+        (open.Value, did).Should().Be((false, "delete "));
+        open.Value = true;
+        w.Advance(Ms(1000)).Key(Key.Escape).Advance(Ms(1000));
+        (open.Value, did).Should().Be((false, "delete cancel "));
+    });
+
+    [Fact]
+    public void An_action_sheet_by_its_button_leaves_the_cancel_button_out_and_a_tap_outside_cancels() => OnPhone(_ =>
+    {
+        string did = "";
+        using var w = Window(() => Ios.ActionSheet(Ios.Button("Delete"), null, null,
+            [new("Delete Photo", IosButtonRole.Destructive, () => did += "delete "), new("Cancel", IosButtonRole.Cancel, () => did += "cancel ")]));
+        w.TouchDown(1, w.Get(Role.Button, "Delete")).TouchUp(1).Advance(Ms(1000));
+        w.QueryAll(Role.Button, "Cancel").Should().BeEmpty();
+        w.TouchDown(1, new Point(900, 700)).TouchUp(1).Advance(Ms(1000));
+        did.Should().Be("cancel ");
+        w.TouchDown(1, w.Get(Role.Button, "Delete")).TouchUp(1).Advance(Ms(1000));
+        w.TouchDown(1, w.Get(Role.Button, "Delete Photo")).TouchUp(1).Advance(Ms(1000));
+        did.Should().Be("cancel delete ");
+    });
+
+    [Fact]
+    public void Someone_who_asks_for_less_motion_sees_no_knob_slide_and_no_alert_grow() => TestWindow.Run(() =>
+    {
+        Preferences.ReduceMotion = true;
+        Signal<bool> on = Signal(false), open = Signal(false);
+        using var w = Window(() => Div().Children(Ios.Switch(on, "Wi-Fi"), Ios.Alert(open, "Sure?", (string?)null, [new("Yes", IosButtonRole.Primary)])));
+        w.Draw();
+        var knob = w.Get(Role.Switch).Node.FirstChild;
+        float off = knob.WindowBounds().Box.X;
+        on.Value = true;
+        open.Value = true;
+        w.Draw().Draw();
+        knob.WindowBounds().Box.X.Should().Be(off + 22, "it is there at once");
+        w.Get(Role.AlertDialog, "Sure?").Node.WindowBounds().Box.Width.Should().Be(320, "it doesn't grow into place");
+    });
+
+    [Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
+    {
+        /// <summary>Pressing, flipping, sliding, stepping, choosing and turning the skin's controls allocates nothing, frames included.</summary>
+        [Theory]
+        [InlineData("button"), InlineData("glass"), InlineData("switch"), InlineData("slider"), InlineData("segmented"), InlineData("pages"), InlineData("picker"), InlineData("dates"), InlineData("spinner"), InlineData("switch slid"), InlineData("menu")]
+        public void Using_a_control_allocates_nothing(string scenario) => TestWindow.Run(() =>
+        {
+            int presses = 0;
+            var on = Signal(false);
+            var volume = Signal(50.0);
+            var view = Signal(1);
+            var page = Signal(1);
+            var when = Signal(new DateTime(2026, 12, 15, 9, 30, 0));
+            var menu = new Menu<string>(Titles("Copy", "Paste", "Delete"));
+            using var w = Window(() => scenario switch
+            {
+                "button" => Ios.Button("Save", IosButtonStyle.Filled).OnClick(_ => presses++),
+                "glass" => Ios.Button("Save", IosButtonStyle.Glass).OnClick(_ => presses++),
+                "switch" or "switch slid" => Ios.Switch(on, "Wi-Fi"),
+                "slider" => Ios.Slider(volume).W(300),
+                "segmented" => Ios.Segmented(view, [(0, "Day"), (1, "Week"), (2, "Month")]),
+                "pages" => Ios.PageControl(page, 5),
+                "picker" => Ios.Picker(view, [(0, "Apple"), (1, "Banana"), (2, "Cherry"), (3, "Fig")], "Fruit"),
+                "dates" => Ios.DatePicker(when, style: IosDatePickerStyle.Wheels),
+                "menu" => Ios.PullDownButton("Edit", menu, () => [Ios.MenuItem(menu, "Copy"), Ios.MenuItem(menu, "Paste"), Ios.MenuItem(menu, "Delete")]),
+                _ => Ios.ActivityIndicator(),
+            });
+            Action<int> arrows = i => w.Key(i % 4 < 2 ? Key.Down : Key.Up);
+            Action<int> step;
+            switch (scenario)
+            {
+                case "button" or "glass":
+                    var save = w.Get(Role.Button, "Save");
+                    step = i => { if (i % 2 == 0) { w.Press(save); } else { w.Release(); } };
+                    break;
+                case "switch":
+                    w.Get(Role.Switch).Node.Focus();
+                    step = i => { if (i % 20 == 0) { w.Key(Key.Space); } w.Advance(TimeSpan.FromMilliseconds(16)); };
+                    break;
+                case "switch slid":
+                    var knob = w.Get(Role.Switch);
+                    w.TouchDown(1, By(knob, 0));
+                    step = i => w.TouchMove(1, By(knob, i % 40 - 20)).Advance(TimeSpan.FromMilliseconds(16));
+                    break;
+                case "slider":
+                    var slider = w.Get(Role.Slider);
+                    var middle = slider.Bounds;
+                    w.TouchDown(1, By(slider, 0));
+                    step = i => w.TouchMove(1, new Point(middle.X + 40 + i % 60 * 3, middle.Y + 5));
+                    break;
+                case "segmented":
+                    w.Click(w.Get(Role.RadioButton, "Week"));
+                    step = i => { if (i % 20 == 0) { w.Key(i % 40 == 0 ? Key.Right : Key.Left); } w.Advance(TimeSpan.FromMilliseconds(16)); };
+                    break;
+                case "pages":
+                    w.Get(Role.Slider).Node.Focus();
+                    step = i => w.Key(i % 4 < 2 ? Key.Right : Key.Left);
+                    break;
+                case "picker":
+                    w.Get(Role.SpinButton).Node.Focus();
+                    step = i => { if (i % 20 == 0) { arrows(i / 20); } w.Advance(TimeSpan.FromMilliseconds(16)); };
+                    break;
+                case "dates":
+                    w.QueryAll(Role.SpinButton)[1].Node.Focus();
+                    step = i => { if (i % 20 == 0) { arrows(i / 20); } w.Advance(TimeSpan.FromMilliseconds(16)); };
+                    break;
+                case "menu":
+                    w.Click(w.Get(Role.Button, "Edit")).Advance(Ms(1000));
+                    step = arrows;
+                    break;
+                default:
+                    step = _ => w.Advance(TimeSpan.FromMilliseconds(16));
+                    break;
+            }
+
+            long bytes = Allocation.Steady(step, 240, 320);
+            (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 320 steps");
+        });
+    }
 }

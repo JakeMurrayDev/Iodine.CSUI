@@ -422,7 +422,7 @@ public sealed class ScrollArea
     /// <summary>Whether a press takes a scrollbar: not while another pointer has one, nor a finger's where fingers scroll the view itself.</summary>
     bool Takes(in MouseDownEvent e) =>
         e.Button == MouseButton.Left && _viewport.IsAlive && !IsHeld
-        && !(e.Pointer == PointerKind.Touch && PlatformConventions.Current.Platform is PlatformKind.IOS or PlatformKind.Android);
+        && !(Pointers.Taps(e.Pointer) && PlatformConventions.Current.Platform is PlatformKind.IOS or PlatformKind.Android);
 
     /// <summary>Whether a pointer has a scrollbar that is there: one taken away doesn't hear its pointer lift.</summary>
     bool IsHeld => _dragging.Peek() is var axis and not 0 && (axis == 2 ? _scrollbarY : _scrollbarX).IsAlive;

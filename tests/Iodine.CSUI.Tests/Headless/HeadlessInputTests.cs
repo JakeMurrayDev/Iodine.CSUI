@@ -437,6 +437,19 @@ public class HeadlessInputTests
     });
 
     [Fact]
+    public void A_screen_reader_moves_a_slider_by_its_large_step_and_no_further_than_its_ends() => TestWindow.Run(() =>
+    {
+        var commits = new List<double>();
+        var s = new Slider(75) { LargeStep = 20, OnCommit = (ReadOnlySpan<double> v, in ChangeDetails _) => commits.Add(v[0]) };
+        using var w = new TestWindow(() => Track(s, out _, s.Thumb(Div().W(20).H(20))));
+        w.Do(w.Get(Role.Slider), AccessAction.Increment).Do(w.Get(Role.Slider), AccessAction.Increment);
+        s.Value.Should().Be(100);
+        w.Do(w.Get(Role.Slider), AccessAction.Decrement);
+        s.Value.Should().Be(80);
+        commits.Should().Equal(95, 100, 80);
+    });
+
+    [Fact]
     public void A_range_slider_pushes_a_thumb_it_meets_and_lets_it_back() => TestWindow.Run(() =>
     {
         var s = new Slider(20, 40);

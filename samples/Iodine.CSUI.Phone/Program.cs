@@ -31,12 +31,15 @@ static class Program
     static readonly TextSystem s_text = TextSystem.CreateDefault();
     static bool s_prints, s_fills;
 
+    /// <summary>How many pages there are, each with a tab.</summary>
+    public static int PageCount => s_pages.Length;
+
     [STAThread]
     static void Main() => Platform.Launch(static () => Run(Foundation.NSProcessInfo.ProcessInfo.Arguments));
 
     static void Run(string[] args)
     {
-        Diagnostics.Message += static m => Console.WriteLine("Iodine: " + m);
+        Diagnostics.Message += static m => Console.WriteLine($"Iodine: {m}{(m.Error is null ? "" : "\n" + m.Error)}");
         (s_prints, s_fills) = (args.Contains("--events"), args.Contains("fill"));
         Platform.WindowRequested += static request => Open(new WindowOptions { Title = "Phone", RestoreKey = request.RestoreKey });
         Platform.Opened += WindowsPage.Opened;

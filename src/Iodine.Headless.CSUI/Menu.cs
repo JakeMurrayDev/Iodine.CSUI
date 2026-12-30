@@ -552,7 +552,7 @@ public abstract class Menu
             return bar.Modal ? ModalMode.BlockPointer : ModalMode.None;
         }
 
-        if (!Modal || _store.Reason == ChangeReason.TriggerHover || _store.OpenMethod == PointerKind.Touch && !_store.SpansWindow)
+        if (!Modal || _store.Reason == ChangeReason.TriggerHover || Pointers.Taps(_store.OpenMethod) && !_store.SpansWindow)
         {
             return ModalMode.None;
         }
@@ -580,7 +580,7 @@ public abstract class Menu
 
     void TriggerDown(PopupTrigger t, in MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch)
+        if (d.Button != MouseButton.Left || Pointers.Taps(d.Pointer))
         {
             return;
         }
@@ -603,7 +603,7 @@ public abstract class Menu
 
     void TriggerClick(PopupTrigger t, in ClickEvent e)
     {
-        if (e.Pointer is PointerKind.Mouse or PointerKind.Pen)
+        if (Pointers.Clicks(e.Pointer))
         {
             if (!_clickCloses)
             {
@@ -720,7 +720,7 @@ public abstract class Menu
         {
             node.OnMouseDown(d =>
             {
-                if (d.Button == MouseButton.Left && d.Pointer != PointerKind.Touch)
+                if (d.Button == MouseButton.Left && !Pointers.Taps(d.Pointer))
                 {
                     Toggle(new ChangeDetails(ChangeReason.TriggerPress, d.Pointer, d.Modifiers, node));
                 }
@@ -756,7 +756,7 @@ public abstract class Menu
 
     internal void SubmenuPress(in ChangeDetails pressed)
     {
-        if (pressed.Pointer is PointerKind.Mouse or PointerKind.Pen)
+        if (Pointers.Clicks(pressed.Pointer))
         {
             return;
         }
@@ -1041,13 +1041,14 @@ public abstract class Menu
 
     bool LongPressed(LongPressEvent e)
     {
-        if (!PlatformConventions.Current.Touches(e.Pointer) || AreaDisabled)
+        if (!Pointers.Taps(e.Pointer) || AreaDisabled)
         {
             return false;
         }
 
-        if (ContextOpen(e.Position, PointerKind.Touch, Modifiers.None, press: false, box: new Bounds(e.Position.X, e.Position.Y, 10, 10)))
+        if (ContextOpen(e.Position, e.Pointer, Modifiers.None, press: false, box: new Bounds(e.Position.X, e.Position.Y, 10, 10)))
         {
+            Haptics.Answer(e.Pointer, Haptic.MediumImpact);
             _store.IgnoreOutsidePress = true;
             _graceTimer.Start(ReleaseWindow);
         }
@@ -1587,7 +1588,7 @@ public abstract partial class MenuBase<TKey> : Menu
 
     private protected override void Hover(in WindowPointerEvent e)
     {
-        if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !IsOpenNow || !_surface.IsAlive || _list is not { } list)
+        if (!HighlightOnHover || !Pointers.Hovers(e.Pointer) || !IsOpenNow || !_surface.IsAlive || _list is not { } list)
         {
             return;
         }

@@ -8,6 +8,7 @@
 
 static NSMutableArray<Made *> *s_made;
 static NSMutableDictionary<NSString *, void (^)(UIView *, void (^)(void))> *s_motions;
+static NSMutableDictionary<NSString *, void (^)(UIView *)> *s_opens;
 static NSMutableString *s_said;
 
 NSString *Arg(NSString *n, NSString *d) { return [NSUserDefaults.standardUserDefaults stringForKey:n] ?: d; }
@@ -20,6 +21,7 @@ static void Add(NSString *page, NSString *name, CGFloat width, BOOL beside, UIVi
 void Specimen(NSString *page, NSString *name, CGFloat width, UIView *(^make)(void)) { Add(page, name, width, NO, make); }
 void Beside(NSString *page, NSString *name, CGFloat width, UIView *(^make)(void)) { Add(page, name, width, YES, make); }
 void Motion(NSString *name, void (^run)(UIView *, void (^)(void))) { if (!s_motions) s_motions = [NSMutableDictionary new]; s_motions[name] = run; }
+void Opens(NSString *page, void (^run)(UIView *)) { if (!s_opens) s_opens = [NSMutableDictionary new]; s_opens[page] = run; }
 void Say(NSString *format, ...) { va_list a; va_start(a, format); [s_said appendFormat:@"%@\n", [[NSString alloc] initWithFormat:format arguments:a]]; va_end(a); }
 
 NSString *Hex(UIColor *color, UITraitCollection *traits) {
@@ -87,13 +89,13 @@ static void Describe(UIView *v, UIView *within, int depth) {
 }
 - (void)viewDidAppear:(BOOL)a {
   [super viewDidAppear:a]; NSString *page = Arg(@"page", @"buttons"); s_said = [NSMutableString new];
-  double x = 20, y = Num(@"top", 70), row = 0; UIView *root = self.view; NSString *only = Arg(@"only", nil);
+  double left = Num(@"left", 20), x = left, y = Num(@"top", 70), row = 0; UIView *root = self.view; NSString *only = Arg(@"only", nil);
   for (Made *m in s_made) {
     if (![m.page isEqual:page] || (only && ![m.name isEqual:only])) continue;
     UIView *v = m.make(); m.view = v; [root addSubview:v]; CGSize s = v.bounds.size;
     CGSize fit = [v systemLayoutSizeFittingSize:CGSizeMake(m.width ?: UILayoutFittingCompressedSize.width, UILayoutFittingCompressedSize.height) withHorizontalFittingPriority:m.width ? UILayoutPriorityRequired : UILayoutPriorityFittingSizeLevel verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
     if (v.tag == 1) fit = s; if (m.width) fit.width = m.width;
-    if (m.beside) x += 0; else { x = 20; y += row; row = 0; }
+    if (m.beside) x += 0; else { x = left; y += row; row = 0; }
     v.translatesAutoresizingMaskIntoConstraints = YES; v.frame = CGRectMake(x, y, fit.width, fit.height); x = ceil(x + fit.width) + 16; row = MAX(row, ceil(fit.height) + 14);
   }
   [root layoutIfNeeded];
@@ -104,6 +106,15 @@ static void Describe(UIView *v, UIView *within, int depth) {
     };
     NSString *motion = Arg(@"motion", nil);
     if (motion) { if (!s_motions[motion]) { Say(@"no motion %@: %@", motion, s_motions.allKeys); end(); } else s_motions[motion](root, end); return; }
+    if (s_opens[page]) {
+      s_opens[page](root);
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        Say(@"= %@ 0 0 %.3f %.3f 0", page, root.bounds.size.width, root.bounds.size.height);
+        for (UIWindow *w in root.window.windowScene.windows) { if (w.hidden) continue; Say(@"- window %@", w.class); for (UIView *v in w.subviews) if (![root isDescendantOfView:v]) Describe(v, w, 1); }
+        end();
+      });
+      return;
+    }
     for (Made *m in s_made) if (m.view) { CGRect f = m.view.frame; Say(@"= %@ %.3f %.3f %.3f %.3f %.3f", m.name, f.origin.x, f.origin.y, f.size.width, f.size.height, m.width); Describe(m.view, m.view, 1); }
     end();
   });

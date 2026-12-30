@@ -1,0 +1,314 @@
+using Iodine.CSUI;
+using static Iodine.CSUI.UI;
+using HL = Iodine.Headless.CSUI;
+
+namespace Iodine.CSUI.Skins.iOS;
+
+public static partial class Ios
+{
+    /// <summary>Builds a pull-down button: a button that opens a menu of actions over itself, as a <c>UIButton</c> with a menu does.</summary>
+    /// <remarks>
+    /// Make the items with <see cref="MenuItem"/> and the other menu parts here, in the order they show. The button is out of sight while
+    /// the menu lies over it, as UIKit's turns into its menu. A finger opens the
+    /// menu as it lifts; a pointer opens it as it presses, and can be let go over an item to choose it.
+    /// </remarks>
+    /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+    /// <param name="title">The button's title.</param>
+    /// <param name="menu">The menu the button opens, whose <see cref="HL.MenuBase{TKey}.OnAction"/> does what items say.</param>
+    /// <param name="items">Builds the menu's items, each time it opens.</param>
+    /// <param name="style">How the button is drawn.</param>
+    /// <param name="size">The button's size.</param>
+    /// <param name="icon">A picture before the title, or in its place if that is empty; <see langword="null"/> for none.</param>
+    /// <param name="disabled">A function that says whether the button is disabled, read as a signal; <see langword="null"/> for never.</param>
+    /// <returns>A node holding the button and its menu, to place where the button goes.</returns>
+    public static Node PullDownButton<TKey>(string title, HL.Menu<TKey> menu, Func<Node[]> items, IosButtonStyle style = IosButtonStyle.Plain,
+        IosControlSize size = IosControlSize.Medium, SvgDocument? icon = null, Func<bool>? disabled = null)
+        where TKey : notnull
+    {
+        var m = Metrics.Of(size);
+        var content = Opener(m);
+        if (icon is not null)
+        {
+            content.Child(Glyph(icon, m.Text, IconShare));
+        }
+
+        return MenuButton(Dress(content.Child(Text(title).NoWrap()), style, IosButtonRole.Normal, size, disabled), menu, items, disabled);
+    }
+
+    /// <summary>Gives a button of the app's own a menu that opens over it, as a <c>UIButton</c>'s does.</summary>
+    /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+    /// <param name="button">The node that opens the menu, which becomes a button.</param>
+    /// <param name="menu">The menu, whose <see cref="HL.MenuBase{TKey}.OnAction"/> does what items say.</param>
+    /// <param name="items">Builds the menu's items, each time it opens.</param>
+    /// <param name="disabled">A function that says whether the button is disabled, read as a signal; <see langword="null"/> for never.</param>
+    /// <returns>A node holding the button and its menu, to place where the button goes.</returns>
+    public static Node MenuButton<TKey>(Node button, HL.Menu<TKey> menu, Func<Node[]> items, Func<bool>? disabled = null)
+        where TKey : notnull =>
+        Div().FlexNone().FlexRow().Children(
+            menu.Trigger(button.Opacity(() => menu.Open ? 0 : 1), disabled: disabled),
+            menu.Popover(() => MenuSurface(items, () => menu.Status, () => menu.Placement), Over(button)));
+
+    /// <summary>Builds a pop-up button: a button that shows the chosen one of its items and opens a menu of them over itself.</summary>
+    /// <remarks>
+    /// It looks as a <c>UIButton</c> whose <c>changesSelectionAsPrimaryAction</c> is set. It is as wide as the chosen title.
+    /// The chosen item has a check mark, and no highlight until a key or a pointer has moved to another.
+    /// </remarks>
+    /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+    /// <param name="items">The items, with their titles.</param>
+    /// <param name="selection">The model that holds which item is chosen.</param>
+    /// <param name="style">How the button is drawn.</param>
+    /// <param name="size">The button's size.</param>
+    /// <param name="placeholder">The text shown while nothing is chosen; <see langword="null"/> for none.</param>
+    /// <param name="label">What is chosen with it, such as "Repeat", which assistive technology says before the chosen title; <see langword="null"/> for none.</param>
+    /// <param name="disabled">A function that says whether the button is disabled, read as a signal; <see langword="null"/> for never.</param>
+    /// <returns>A node holding the button and its menu, to place where the button goes.</returns>
+    public static Node PopUpButton<TKey>(IKeyedCollection<TKey> items, SelectionModel<TKey> selection, IosButtonStyle style = IosButtonStyle.Plain,
+        IosControlSize size = IosControlSize.Medium, string? placeholder = null, string? label = null, Func<bool>? disabled = null)
+        where TKey : notnull
+    {
+        var m = Metrics.Of(size);
+        var quiet = Signal(false);
+        var select = new HL.Select<TKey>(items, selection)
+        {
+            Disabled = disabled,
+            AlignItemWithTrigger = false,
+            OnOpenChange = (open, ref details) => quiet.Value = open && details.Pointer != PointerKind.Keyboard,
+        };
+        var keys = Memo(() => KeysOf(items));
+        var button = Dress(Opener(m).Gap(5).Children(select.ValueText(Div().NoWrap(), placeholder), Glyph(Glyphs.UpDown, m.Text, 0.86f)),
+            style, IosButtonRole.Normal, size, disabled);
+        if (label is not null)
+        {
+            button.Label(label);
+        }
+
+        return Div().FlexNone().FlexRow().Children(
+            select.Trigger(button.Opacity(() => select.Open ? 0 : 1)).Role(Role.Button),
+            select.Popover(() => MenuPanel(() => select.Status, () => select.Placement, columns =>
+            {
+                columns.Checks.Value = true;
+                Effect(() =>
+                {
+                    if (select.TryGetHighlighted(out var at) && !selection.IsSelected(at))
+                    {
+                        quiet.Value = false;
+                    }
+                });
+                return Div().FlexCol().For(() => keys.Value, key => select.Item(
+                    MenuRow(select.ItemText(TitleOf(items, key)), null, columns, select.ItemIndicator(Div(), key, CheckMark), quiet: quiet), key));
+            }), Over(button)));
+    }
+
+    /// <summary>Gives an area a context menu, as a <c>UIContextMenuInteraction</c> does: held down for half a second, it opens a menu by the finger.</summary>
+    /// <remarks>A pointer opens it with the secondary button, and a keyboard with Shift+F10 or the menu key.</remarks>
+    /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+    /// <param name="area">The area the menu opens over.</param>
+    /// <param name="menu">The menu, whose <see cref="HL.MenuBase{TKey}.OnAction"/> does what items say.</param>
+    /// <param name="items">Builds the menu's items, each time it opens.</param>
+    /// <returns>A node holding the area and its menu, to place where the area goes.</returns>
+    public static Node ContextMenu<TKey>(Node area, HL.ContextMenu<TKey> menu, Func<Node[]> items)
+        where TKey : notnull =>
+        Div().FlexCol().Children(
+            menu.Trigger(area),
+            menu.Popover(() => MenuSurface(items, () => menu.Status, () => menu.Placement), new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 8, CollisionPadding = Edges.All(MenuMargin) }));
+
+    /// <summary>Builds a menu item that does something when chosen, titled by its item's text in the menu's collection.</summary>
+    /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+    /// <param name="menu">The menu the item is in.</param>
+    /// <param name="key">The item's key.</param>
+    /// <param name="icon">A picture before the title, drawn in its color; <see langword="null"/> for none.</param>
+    /// <param name="role">What the item does. A destructive one is red.</param>
+    /// <param name="subtitle">A smaller line under the title; <see langword="null"/> for none.</param>
+    /// <returns>The item's node.</returns>
+    public static Node MenuItem<TKey>(HL.MenuBase<TKey> menu, TKey key, SvgDocument? icon = null, IosButtonRole role = IosButtonRole.Normal, string? subtitle = null)
+        where TKey : notnull =>
+        menu.Item(MenuRow(TitleOf(menu.Items, key), icon, s_columns.Value, default, subtitle, role == IosButtonRole.Destructive), key);
+
+    /// <summary>Builds a menu item that is on or off, with a check mark while it is on; choosing it turns it over.</summary>
+    /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+    /// <param name="menu">The menu the item is in.</param>
+    /// <param name="key">The item's key.</param>
+    /// <param name="isChecked">The signal that holds whether the item is on.</param>
+    /// <param name="icon">A picture before the title; <see langword="null"/> for none.</param>
+    /// <param name="subtitle">A smaller line under the title; <see langword="null"/> for none.</param>
+    /// <returns>The item's node.</returns>
+    public static Node MenuCheckboxItem<TKey>(HL.MenuBase<TKey> menu, TKey key, Signal<bool> isChecked, SvgDocument? icon = null, string? subtitle = null)
+        where TKey : notnull =>
+        menu.CheckboxItem(MenuRow(TitleOf(menu.Items, key), icon, s_columns.Value, menu.Indicator(Div(), () => isChecked.Value, CheckMark), subtitle),
+            key, isChecked, closeOnClick: true);
+
+    /// <summary>Builds one item of a group of which one is chosen, with a check mark on the chosen one.</summary>
+    /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+    /// <typeparam name="T">The type of the group's values.</typeparam>
+    /// <param name="menu">The menu the item is in.</param>
+    /// <param name="group">The group, made with the menu's <see cref="HL.MenuBase{TKey}.RadioGroup{T}"/>; give its root the node holding its items.</param>
+    /// <param name="key">The item's key.</param>
+    /// <param name="value">The value choosing the item gives the group.</param>
+    /// <param name="icon">A picture before the title; <see langword="null"/> for none.</param>
+    /// <returns>The item's node.</returns>
+    public static Node MenuRadioItem<TKey, T>(HL.MenuBase<TKey> menu, HL.MenuRadioGroup<TKey, T> group, TKey key, T value, SvgDocument? icon = null)
+        where TKey : notnull =>
+        group.Item(MenuRow(TitleOf(menu.Items, key), icon, s_columns.Value, menu.Indicator(Div(), () => group.IsChosen(value), CheckMark)), key, value, closeOnClick: true);
+
+    /// <summary>Builds a menu item that opens a submenu over itself, whose first row goes back.</summary>
+    /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+    /// <param name="menu">The menu the item is in.</param>
+    /// <param name="key">The item's key, in <paramref name="menu"/>'s collection.</param>
+    /// <param name="submenu">The submenu, made with <see cref="HL.Menu.Parent"/> set to <paramref name="menu"/>.</param>
+    /// <param name="items">Builds the submenu's items, each time it opens.</param>
+    /// <param name="icon">A picture before the title; <see langword="null"/> for none.</param>
+    /// <returns>A node holding the item and its submenu.</returns>
+    public static Node Submenu<TKey>(HL.MenuBase<TKey> menu, TKey key, HL.Menu<TKey> submenu, Func<Node[]> items, SvgDocument? icon = null)
+        where TKey : notnull
+    {
+        bool mirrored = Mirrored;
+        var row = MenuRow(TitleOf(menu.Items, key), icon, s_columns.Value, default)
+            .Child(Glyph(mirrored ? Glyphs.LeftBold : Glyphs.RightBold, IosTextStyle.Body, 0.75f));
+        Node[] Items() =>
+        [
+            MenuRow(TitleOf(menu.Items, key).SemiBold(), mirrored ? Glyphs.RightBold : Glyphs.LeftBold, s_columns.Value, default)
+                .Role(Role.Button).OnClick(_ => submenu.Hide()),
+            MenuSeparator(submenu),
+            .. items(),
+        ];
+        return Div().FlexCol().Children(
+            submenu.Trigger(menu.Item(row, key), openOnHover: false),
+            submenu.Popover(() => MenuSurface(Items, () => submenu.Status, () => submenu.Placement), new PositionerOptions
+            {
+                Side = Side.Bottom,
+                Align = Alignment.Start,
+                SideOffsetBy = static info => -info.Anchor.Height - MenuPadding,
+                AlignOffset = -MenuPadding,
+                CollisionPadding = Edges.All(MenuMargin),
+            }));
+    }
+
+    /// <summary>Builds a line between a menu's items, as UIKit draws one between two groups.</summary>
+    /// <param name="menu">The menu the line is in.</param>
+    /// <returns>The line's node.</returns>
+    public static Node MenuSeparator(HL.Menu menu) =>
+        menu.Separator(Div().H(21).Px(24).FlexRow().ItemsCenter().Child(Div().H(1).Flex1().Bg(static t => (t.IsDark ? Rgba.White : Rgba.Black).WithAlpha(IosColors.Strong ? 0.4f : 0.08f))));
+
+    /// <summary>Builds a section of a menu: a small heading over its items, as UIKit draws an inline menu's title.</summary>
+    /// <typeparam name="TKey">The type of the items' keys.</typeparam>
+    /// <param name="menu">The menu the section is in.</param>
+    /// <param name="title">The heading, which names the section's group to assistive technology.</param>
+    /// <param name="items">The section's items.</param>
+    /// <returns>The section's node.</returns>
+    public static Node MenuSection<TKey>(HL.MenuBase<TKey> menu, string title, params Node[] items)
+        where TKey : notnull
+    {
+        var heading = menu.GroupLabel(Font(Div().Mx(MenuPadding).Pt(2).Ps(Lead(s_columns.Value, icon: false)).Pe(18), IosTextStyle.Footnote).Weight(FontWeight.Medium)
+            .TextColor(static t => t.TextMuted).MinH(static () => TextSizes.Height(IosTextStyle.Footnote, Preferences.TextScale) + 12.667f).Child(Text(title)));
+        return menu.Group(Div().FlexCol().Child(heading).Children(items), heading);
+    }
+
+    const float MenuWidth = 250, MenuPadding = 10, MenuMargin = 27;
+
+    /// <summary>Which columns a menu's items have before their titles. An item with a check mark or a picture moves the titles of all of them, as in UIKit.</summary>
+    sealed class MenuColumns
+    {
+        public readonly Signal<bool> Checks = Signal(false), Icons = Signal(false);
+    }
+
+    static readonly Context<MenuColumns?> s_columns = new();
+
+    /// <summary>Where a title starts, or the picture before it.</summary>
+    static Func<float> Lead(MenuColumns? columns, bool icon) =>
+        () => (columns?.Checks.Value == true ? 33 + 15 * (Grown - 1) : 18) + (!icon && columns?.Icons.Value == true ? 36 * Grown : 0);
+
+    /// <summary>How much larger than usual the menu's text is.</summary>
+    static float Grown => TextSizes.Of(IosTextStyle.Body, Preferences.TextScale) / 17;
+
+    static Node MenuSurface(Func<Node[]> items, Func<TransitionStatus> status, Func<AnchorPlacement> placement) =>
+        MenuPanel(status, placement, _ => Div().FlexCol().Children(items()));
+
+    static Node MenuPanel(Func<TransitionStatus> status, Func<AnchorPlacement> placement, Func<MenuColumns, Node> items)
+    {
+        var columns = new MenuColumns();
+        var panel = Panel(Font(Div().FlexCol().W(MenuWidth).Py(MenuPadding), IosTextStyle.Body).TextColor(static t => t.Text));
+        panel.MaxH(() => placement().Available.Height).OverflowYScroll();
+        return Opened(panel.Child(Provide(s_columns, columns, () => items(columns))), status, placement);
+    }
+
+    static Node MenuRow(Node title, SvgDocument? icon, MenuColumns? columns, Node mark, string? subtitle = null, bool destructive = false, Signal<bool>? quiet = null)
+    {
+        var row = Corners(Div().Relative().FlexRow().ItemsCenter().Mx(MenuPadding), 21)
+            .Py(static () => 10 + 12.278f * (Grown - 1)).Ps(Lead(columns, icon: false)).Pe(14.667f)
+            .When(NodeStates.Highlighted, s => s.Bg(t => quiet?.Value == true ? Rgba.Transparent : IosColors.TertiarySystemFill(t))).Active(static s => s.Bg(IosColors.TertiarySystemFill))
+            .When(NodeStates.Disabled, static s => s.TextColor(IosColors.TertiaryLabel));
+        if (destructive)
+        {
+            row.TextColor(IosColors.SystemRed);
+        }
+
+        if (mark.IsAlive)
+        {
+            columns?.Checks.Value = true;
+            row.Child(mark.Absolute().Start(10.3f).Top(0).Bottom(0).W(16).FlexRow().ItemsCenter());
+        }
+
+        if (icon is not null)
+        {
+            columns?.Icons.Value = true;
+            row.Child(Div().Absolute().Start(0).Top(0).Bottom(0).Ps(Lead(columns, icon: true)).FlexRow().ItemsCenter()
+                .Child(Div().W(static () => 24.3f * Grown).FlexRow().JustifyCenter().Child(Glyph(icon, IosTextStyle.Body, IconShare))));
+        }
+
+        if (subtitle is null)
+        {
+            return row.Child(title.Flex1());
+        }
+
+        return row.Child(Div().Flex1().FlexCol().Children(title,
+            Font(Div(), IosTextStyle.Footnote).TextColor(static t => t.TextMuted).Child(Text(subtitle))));
+    }
+
+    static Node CheckMark() => Glyph(Glyphs.Check, IosTextStyle.Body, 0.93f);
+
+    static Node Opener(Metrics m) => Div().FlexRow().ItemsCenter().JustifyCenter().Gap(Metrics.IconGap).Px(m.PaddingX)
+        .MinH(() => TextSizes.Height(m.Text, Preferences.TextScale) + 2 * m.PaddingY);
+
+    /// <summary>
+    /// Over the button, as UIKit opens a menu: from its top down, or from its bottom up where there is no room, and by the
+    /// button's start, middle or end as the button is in the window's first, second or last third.
+    /// </summary>
+    static PositionerOptions Over(Node button)
+    {
+        bool mirrored = Mirrored;
+        return new PositionerOptions
+        {
+            Side = Side.Bottom,
+            Align = Alignment.Start,
+            SideOffsetBy = static info => -info.Anchor.Height,
+            AlignOffsetBy = info =>
+            {
+                var at = button.WindowBounds();
+                float share = (at.Box.X + at.Box.Width / 2) / Math.Max(1, at.Window.Width), room = info.Anchor.Width - info.Positioner.Width;
+                share = mirrored ? 1 - share : share;
+                return share < 1 / 3f ? 0 : share < 2 / 3f ? room / 2 : room;
+            },
+            CollisionPadding = Edges.All(MenuMargin),
+        };
+    }
+
+    static Node TitleOf<TKey>(IKeyedCollection<TKey> items, TKey key)
+        where TKey : notnull =>
+        Text(() =>
+        {
+            int i = items.IndexOf(key);
+            return i < 0 ? "" : items.TextAt(i) ?? "";
+        });
+
+    static TKey[] KeysOf<TKey>(IKeyedCollection<TKey> items)
+        where TKey : notnull
+    {
+        var keys = new TKey[items.Count];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            keys[i] = items.KeyAt(i);
+        }
+
+        return keys;
+    }
+}

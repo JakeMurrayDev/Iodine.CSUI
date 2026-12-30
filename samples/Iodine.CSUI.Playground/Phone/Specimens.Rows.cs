@@ -40,7 +40,7 @@ static partial class Specimens
 
     static readonly SvgDocument Trash = Stroke("M3 5 H17 M7.5 5 V3.2 H12.5 V5 M4.6 5 L5.6 18 H14.4 L15.4 5 M8.2 8 L8.5 15 M11.8 8 L11.5 15");
     static readonly SvgDocument Flag = Stroke("M4 18.4 V2.4 C8 0.6 11 5 16 2.8 V11.4 C11 13.6 8 9.4 4 11.2");
-    static readonly SvgDocument Dots = SvgDocument.Parse(
+    static readonly SvgDocument Ellipsis = SvgDocument.Parse(
         """<svg viewBox="0 0 20 20"><path d="M4 10 h0.01 M10 10 h0.01 M16 10 h0.01" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>""");
 
     /// <summary>The same lists while they are edited, and with a row whose red button has been pressed.</summary>
@@ -66,7 +66,7 @@ static partial class Specimens
         bool drawn = row % 2 == 1;
         IosSwipeAction delete = new(IosStrings.Delete, static () => { }) { Destructive = true, Icon = drawn ? Trash : null };
         IosSwipeAction flag = new("Flag", static () => { }) { Color = IosColors.SystemOrange, Icon = drawn ? Flag : null };
-        IosSwipeAction more = new("More", static () => { }) { Icon = drawn ? Dots : null };
+        IosSwipeAction more = new("More", static () => { }) { Icon = drawn ? Ellipsis : null };
         return section == 1 ? [delete] : row == 2 ? [delete, flag] : [delete, flag, more];
     }
 

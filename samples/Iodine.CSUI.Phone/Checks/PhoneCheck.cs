@@ -12,7 +12,8 @@ namespace Iodine.CSUI.Phone;
 
 /// <summary>
 /// Checks run inside the app on a phone or a simulator, as what UIKit and VoiceOver ask of a window can only be asked there. The
-/// arguments "check-text", "check-voiceover", "check-native-views" and "check-screens" run one: it says a line for each thing it looked at, then ends the app.
+/// arguments "check-text", "check-voiceover", "check-native-views", "check-screens" and "check-skin" run one: it says a line for
+/// each thing it looked at, then ends the app. "tap=" and a name taps that and leaves the app running.
 /// </summary>
 static partial class PhoneCheck
 {
@@ -26,8 +27,12 @@ static partial class PhoneCheck
         : args.Contains("check-voiceover") ? VoiceOverCheck.Run
         : args.Contains("check-native-views") ? NativeViewsCheck.Run
         : args.Contains("check-screens") ? ScreensCheck.Run
+        : args.Contains("check-skin") ? SkinCheck.Run
+        : args.Any(IsTap) ? () => SkinCheck.Taps(args.Where(IsTap).Select(static a => a["tap=".Length..]))
         : !args.Contains("show") ? null
         : args.Contains("Screens") ? () => ScreensCheck.Show(args.Last()) : () => TextCheck.Show(args.Last());
+
+    static bool IsTap(string argument) => argument.StartsWith("tap=", StringComparison.Ordinal);
 
     /// <summary>Runs a check and ends the app: with 0 if everything was as it should be.</summary>
     public static async void Run(Func<Task> check, PlatformWindow window)
@@ -49,7 +54,7 @@ static partial class PhoneCheck
         }
 
         Console.WriteLine($"Iodine check: {s_passed} passed, {s_failed} failed");
-        if (!NSProcessInfo.ProcessInfo.Arguments.Contains("show"))
+        if (!NSProcessInfo.ProcessInfo.Arguments.Any(static a => a == "show" || IsTap(a)))
         {
             Environment.Exit(s_failed == 0 ? 0 : 1);
         }

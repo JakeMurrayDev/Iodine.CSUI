@@ -63,6 +63,7 @@ static class BesideUIKit
         string[] words = name.Split('-');
         bool Has(string word) => words.Contains(word, StringComparer.Ordinal);
         Preferences.IncreaseContrast = Has("contrast");
+        Preferences.ReduceMotion = true;
         Preferences.TextScale = ScaleOf(words.First(w => w is "L" || ScaleOf(w) != 1));
         Ios.UseThemes();
         Themes.Mode = Has("dark") ? ThemeMode.Dark : ThemeMode.Light;
@@ -101,6 +102,12 @@ static class BesideUIKit
             })));
         for (int i = 0; i < 40; i++)
         {
+            if (i == 2 && found.Any(static f => Specimens.OpensByPress(f.Name)))
+            {
+                window.Dispatch(new MouseDownEvent(Specimens.Opener, MouseButton.Left));
+                window.Dispatch(new MouseUpEvent(Specimens.Opener, MouseButton.Left));
+            }
+
             Dispatcher.Current.RunDue();
             window.Draw();
         }

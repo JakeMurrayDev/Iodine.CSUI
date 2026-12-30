@@ -1023,7 +1023,7 @@ public abstract class ComboboxBase<TKey>
 
     void InputDown(MouseDownEvent d)
     {
-        if (d.Pointer != PointerKind.Touch)
+        if (!Pointers.Taps(d.Pointer))
         {
             InputPressed(d.Button, d.Pointer, d.Modifiers);
         }
@@ -1032,7 +1032,7 @@ public abstract class ComboboxBase<TKey>
     /// <summary>A finger opens the list as it lifts: until then it may be scrolling what is around the field.</summary>
     void InputUp(MouseUpEvent u)
     {
-        if (u.Pointer == PointerKind.Touch && !u.IsCanceled && _input.WindowBounds().Box.Contains(u.Position))
+        if (Pointers.Taps(u.Pointer) && !u.IsCanceled && _input.WindowBounds().Box.Contains(u.Position))
         {
             InputPressed(u.Button, u.Pointer, u.Modifiers);
         }
@@ -1051,11 +1051,11 @@ public abstract class ComboboxBase<TKey>
         }
     }
 
-    void GroupUp(MouseUpEvent u) => _tapped = u.Pointer == PointerKind.Touch && !u.IsCanceled;
+    void GroupUp(MouseUpEvent u) => _tapped = Pointers.Taps(u.Pointer) && !u.IsCanceled;
 
     void TriggerDown(MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch || IsDisabled)
+        if (d.Button != MouseButton.Left || Pointers.Taps(d.Pointer) || IsDisabled)
         {
             return;
         }
@@ -1065,7 +1065,7 @@ public abstract class ComboboxBase<TKey>
 
     void TriggerClick(ClickEvent click)
     {
-        if (click.Pointer is PointerKind.Keyboard or PointerKind.Touch && !IsDisabled)
+        if (!Pointers.Clicks(click.Pointer) && !IsDisabled)
         {
             Toggle(click.Pointer, click.Modifiers);
         }
@@ -1120,7 +1120,7 @@ public abstract class ComboboxBase<TKey>
 
         bool tapped = _tapped;
         _tapped = false;
-        if (e.Pointer == PointerKind.Touch ? !tapped : e.Phase != PointerPhase.Down)
+        if (Pointers.Taps(e.Pointer) ? !tapped : e.Phase != PointerPhase.Down)
         {
             return;
         }
@@ -1148,7 +1148,7 @@ public abstract class ComboboxBase<TKey>
 
     void Hover(in WindowPointerEvent e)
     {
-        if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !_store.IsOpenNow || e.Position == _lastMove)
+        if (!HighlightOnHover || !Pointers.Hovers(e.Pointer) || !_store.IsOpenNow || e.Position == _lastMove)
         {
             return;
         }

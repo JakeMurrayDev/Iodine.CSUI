@@ -1,4 +1,5 @@
 using Iodine.CSUI.Skins.iOS;
+using Iodine.Headless.CSUI;
 using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
@@ -14,7 +15,53 @@ public sealed class IosContrastTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Ios.Button("Later"),
         Ios.Button("Copy", IosButtonStyle.Gray),
         Ios.Button("Share", IosButtonStyle.Tinted),
-        Ios.Button("Delete", IosButtonStyle.Tinted, IosButtonRole.Destructive));
+        Ios.Button("Delete", IosButtonStyle.Tinted, IosButtonRole.Destructive),
+        Ios.Button("Erase", IosButtonStyle.Filled, IosButtonRole.Destructive),
+        Ios.Switch(Signal(true), "Wi-Fi"),
+        Ios.Segmented(Signal("Day"), [("Day", "Day"), ("Week", "Week")]).W(300).Label("View"),
+        Ios.Badge(static () => "12"),
+        Ios.TextField(Signal("Ana"), "Name").W(300),
+        Ios.TextField(Signal(""), "City").W(300),
+        Ios.SearchField(Signal("")).W(300),
+        Ios.DatePicker(Signal(new DateTime(2026, 12, 30, 9, 30, 0)), IosDatePickerMode.DateAndTime));
+
+    static Node Calendar() => Ios.Root(Div().SizeFull().FlexCol().ItemsStart().Gap(8).P(8)).Children(
+        Ios.DatePicker(Signal(new DateTime(2026, 12, 30)), style: IosDatePickerStyle.Inline));
+
+    static Node Menu()
+    {
+        string[] titles = ["Copy", "Hidden", "Delete"];
+        var menu = new Menu<string>(new ListCollection<string, string>(() => titles, static t => t, static t => t));
+        return Ios.Root(Div().SizeFull().FlexCol().ItemsStart().P(8)).Children(Ios.PullDownButton("Edit", menu, () =>
+        [
+            Ios.MenuItem(menu, "Copy", subtitle: "All of it"),
+            Ios.MenuSection(menu, "Show", Ios.MenuCheckboxItem(menu, "Hidden", Signal(true))),
+            Ios.MenuItem(menu, "Delete", role: IosButtonRole.Destructive),
+        ]));
+    }
+
+    static Node Alert() => Ios.Root(Div().SizeFull()).Children(Ios.Alert(Signal(true), "Delete it?", "It is deleted everywhere.",
+        [new("Delete", IosButtonRole.Destructive), new("Keep", IosButtonRole.Primary), new("Cancel", IosButtonRole.Cancel)]));
+
+    [Theory]
+    [InlineData(ThemeMode.Light)]
+    [InlineData(ThemeMode.Dark)]
+    public void A_calendars_a_menus_and_an_alerts_text_stands_out_too(ThemeMode mode) => TestWindow.Run(() =>
+    {
+        Ios.UseThemes();
+        Themes.Mode = mode;
+        foreach (var build in new Func<Node>[] { Calendar, Menu, Alert })
+        {
+            using var w = new TestWindow(build, new Size(500, 980));
+            if (w.QueryAll(Role.Button, "Edit") is [var edit])
+            {
+                w.Click(edit);
+            }
+
+            w.Advance(TimeSpan.FromSeconds(1));
+            w.ShouldStandOutWhenAsked(gpu);
+        }
+    });
 
     [Theory]
     [InlineData(ThemeMode.Light)]
