@@ -230,8 +230,13 @@ public record struct Corners(float TopLeft, float TopRight, float BottomRight, f
     public readonly bool IsZero => TopLeft == 0 && TopRight == 0 && BottomRight == 0 && BottomLeft == 0;
 }
 
-/// <summary>Represents a color that isn't premultiplied, with each channel a float from 0 to 1.</summary>
-/// <remarks>The channels hold sRGB-encoded values.</remarks>
+/// <summary>Represents a color that isn't premultiplied, with a float for each channel.</summary>
+/// <remarks>
+/// <para>The channels hold sRGB-encoded values: from 0 to 1 for the colors sRGB has, which every window shows.</para>
+/// <para>A channel below 0 or above 1 is a color sRGB doesn't have, as in extended sRGB: a stronger one, from
+/// <see cref="P3"/>, or one brighter than white, from <see cref="Brighten"/>. A window shows them if it asked for them
+/// with its <see cref="ColorRange"/>, as far as its screen can.</para>
+/// </remarks>
 /// <param name="R">The red channel.</param>
 /// <param name="G">The green channel.</param>
 /// <param name="B">The blue channel.</param>
@@ -280,6 +285,28 @@ public readonly record struct Rgba(float R, float G, float B, float A)
         return new Rgba(r + m, g + m, b + m, a);
     }
 
+    /// <summary>Creates a color from its channels in Display P3, which has stronger reds and greens than sRGB.</summary>
+    /// <param name="r">The red channel in Display P3, from 0 to 1.</param>
+    /// <param name="g">The green channel in Display P3, from 0 to 1.</param>
+    /// <param name="b">The blue channel in Display P3, from 0 to 1.</param>
+    /// <param name="a">The alpha channel, from 0 to 1.</param>
+    /// <returns>The same color in sRGB's terms: a channel is below 0 or above 1 if sRGB doesn't have the color.</returns>
+    /// <remarks>
+    /// Where a window or its screen can't show the color, it shows the one sRGB has nearest to it: <c>P3(1, 0, 0)</c> is
+    /// then the red of <c>Hex(0xFF0000)</c>.
+    /// </remarks>
+    public static Rgba P3(float r, float g, float b, float a = 1f) => WideColor.FromP3(r, g, b, a);
+
+    /// <summary>Returns the color at another brightness, as if more or less light shone on it.</summary>
+    /// <param name="times">How many times as bright: 1 is the color as it is, 2 twice the light, 0 black.</param>
+    /// <returns>The color with every channel's light multiplied by <paramref name="times"/>, and its alpha as it was.</returns>
+    /// <remarks>
+    /// White made brighter is brighter than anything in the interface. A window whose <see cref="ColorRange"/> is
+    /// <see cref="ColorRange.High"/> shows it so, up to the screen's headroom at that moment: a color past that is dimmed
+    /// until it fits, and keeps its hue. In a <see cref="ColorRange.Standard"/> window each channel stops at 1.
+    /// </remarks>
+    public Rgba Brighten(float times) => WideColor.Scale(this, times);
+
     /// <summary>Returns the color with another alpha.</summary>
     /// <param name="a">The new alpha channel, from 0 to 1.</param>
     /// <returns>The color with <paramref name="a"/> as its alpha.</returns>
@@ -289,14 +316,27 @@ public readonly record struct Rgba(float R, float G, float B, float A)
     /// <value><see langword="true"/> if the alpha is zero or less; otherwise, <see langword="false"/>.</value>
     public bool IsTransparent => A <= 0;
 
-    /// <summary>The color at 8 bits a channel, red in the lowest byte.</summary>
+    /// <summary>Whether sRGB doesn't have the color, by more than an 8-bit channel tells apart.</summary>
+    internal bool IsWide
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => MathF.Min(R, MathF.Min(G, B)) < -Rounding || MathF.Max(R, MathF.Max(G, B)) > 1 + Rounding;
+    }
+
+    const float Rounding = 0.5f / 255;
+
+    /// <summary>
+    /// The color at 8 bits a channel, red in the lowest byte, in sRGB if that has it. If not, <paramref name="wide"/>
+    /// says so, and the 32 bits are <see cref="WideColor"/>'s.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal uint Pack() => Byte(R) | (uint)Byte(G) << 8 | (uint)Byte(B) << 16 | (uint)Byte(A) << 24;
+    internal uint Pack(out bool wide) =>
+        (wide = IsWide) ? WideColor.Pack(this) : Byte(R) | (uint)Byte(G) << 8 | (uint)Byte(B) << 16 | (uint)Byte(A) << 24;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static byte Byte(float v) => (byte)MathF.Round(Math.Clamp(float.IsNaN(v) ? 0 : v, 0, 1) * 255);
 
-    /// <summary>The color <see cref="Pack"/> made <paramref name="c"/> from.</summary>
-    internal static Rgba Unpack(uint c) =>
-        new((c & 0xFF) / 255f, (c >> 8 & 0xFF) / 255f, (c >> 16 & 0xFF) / 255f, (c >> 24) / 255f);
+    /// <summary>The color <see cref="Pack"/> made <paramref name="c"/> and <paramref name="wide"/> from.</summary>
+    internal static Rgba Unpack(uint c, bool wide) =>
+        wide ? WideColor.Unpack(c) : new((c & 0xFF) / 255f, (c >> 8 & 0xFF) / 255f, (c >> 16 & 0xFF) / 255f, (c >> 24) / 255f);
 }

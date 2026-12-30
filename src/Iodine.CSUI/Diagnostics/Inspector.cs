@@ -783,6 +783,12 @@ public sealed partial class SignalWindow
         : $"{Num(e.Top)} {Num(e.Right)} {Num(e.Bottom)} {Num(e.Left)}";
     internal static string Hex(Rgba c)
     {
+        if (c.IsWide)
+        {
+            var p3 = WideColor.P3FromSrgb(new(WideColor.ToLinear(c.R), WideColor.ToLinear(c.G), WideColor.ToLinear(c.B)));
+            return $"P3 {Num(WideColor.FromLinear(p3.X), 2)} {Num(WideColor.FromLinear(p3.Y), 2)} {Num(WideColor.FromLinear(p3.Z), 2)}{(c.A < 1 ? " " + Num(c.A, 2) : "")}";
+        }
+
         var sb = new StringBuilder("#");
         foreach (var v in (ReadOnlySpan<float>)[c.R, c.G, c.B])
         {

@@ -599,6 +599,34 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         finally { dir.Delete(recursive: true); }
     });
 
+    [Theory]
+    [InlineData(ColorRange.Standard)]
+    [InlineData(ColorRange.Wide)]
+    public void An_image_from_a_file_keeps_its_colors_when_asked_to(ColorRange range) => Run(d =>
+    {
+        var dir = Directory.CreateTempSubdirectory("iodine-image-");
+        try
+        {
+            var file = Path.Combine(dir.FullName, "red.png");
+            File.WriteAllBytes(file, ColorTests.Png(1, 1, 6, [255, 0, 0, 255], ("iCCP", ColorTests.Iccp(ColorTests.DisplayP3))));
+            Node img = default;
+            var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().ItemsStart().Child(img = Image(file, range).Fit(ImageFit.Cover)));
+            w.Draw();
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (!d.HasPosted && DateTime.UtcNow < until)
+            {
+                Thread.Sleep(1);
+            }
+
+            d.RunDue();
+            w.Draw();
+            w.Scene.ImageCount.Should().Be(1);
+            var content = img.Store.ContentOf(img.Id)!;
+            (content.Image!.Range, content.Fit).Should().Be((range, ImageFit.Cover));
+        }
+        finally { dir.Delete(recursive: true); }
+    });
+
     [Fact]
     public void Covering_a_box_clips_the_image_to_it() => Run(d =>
     {

@@ -55,6 +55,7 @@ internal sealed unsafe class NativeStack : IDisposable
     double _width, _height, _density;
     bool _resized, _disposed;
     int _stamp;
+    bool _bright;
 
     /// <summary>A Metal layer over some of the views, and what is drawn into it this frame.</summary>
     sealed class Overlay
@@ -64,6 +65,7 @@ internal sealed unsafe class NativeStack : IDisposable
         public SurfaceTexture Got;
         public TextureView* Target;
         public int Width, Height;
+        public TextureFormat Format;
         public bool Copyable, Used;
     }
 
@@ -260,9 +262,9 @@ internal sealed unsafe class NativeStack : IDisposable
             var o = _overlays[used++];
             o.Used = true;
             bool reads = o.Copyable || scene.LevelReads(level);
-            if (o.Width != width || o.Height != height || o.Copyable != reads)
+            if (o.Width != width || o.Height != height || o.Copyable != reads || o.Format != format)
             {
-                (o.Width, o.Height, o.Copyable) = (width, height, reads);
+                (o.Width, o.Height, o.Copyable, o.Format) = (width, height, reads, format);
                 Configure(o, format);
             }
 
@@ -383,7 +385,6 @@ internal sealed unsafe class NativeStack : IDisposable
     {
         var o = new Overlay { View = AppleView.New(AppleView.Plain, new AppleView.Rect(0, 0, _width, _height)) };
         o.Layer = AppleView.NewMetalLayer(o.View, _width, _height, _density);
-        DisplayColor.TagSrgb(o.Layer);
         var metal = new SurfaceDescriptorFromMetalLayer
         {
             Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromMetalLayer },
@@ -407,6 +408,21 @@ internal sealed unsafe class NativeStack : IDisposable
             AlphaMode = CompositeAlphaMode.Unpremultiplied,
         };
         _gpu.Api.SurfaceConfigure(o.Surface, &cfg);
+        DisplayColor.TagSrgb(o.Layer, extended: format == SceneRenderer.WideFormat);
+        AppleScreen.SetExtended(o.Layer, _bright);
+    }
+
+    /// <summary>The lowest layer over the views, for checks.</summary>
+    internal IntPtr FirstLayer => _overlays[0].Layer;
+
+    /// <summary>Has the layers over the views show what is brighter than white, as the window's own does, or stop at it.</summary>
+    internal void Brighten(bool on)
+    {
+        _bright = on;
+        foreach (var o in _overlays)
+        {
+            AppleScreen.SetExtended(o.Layer, on);
+        }
     }
 
     void Drop(Overlay o)

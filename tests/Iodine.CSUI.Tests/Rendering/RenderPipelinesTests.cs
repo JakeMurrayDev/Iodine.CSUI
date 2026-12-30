@@ -124,7 +124,7 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
         context.Pipelines(OffscreenTarget.Format, subpixel: false, shortcuts: true).Should().BeSameAs(first);
         context.Pipelines(OffscreenTarget.Format, subpixel: true, shortcuts: true).Should().NotBeSameAs(first);
         context.Pipelines(Silk.NET.WebGPU.TextureFormat.Bgra8Unorm, subpixel: false, shortcuts: true).Should().NotBeSameAs(first);
-        ((nint)first.Get(PipelineKind.Quad)).Should().NotBe(0);
+        ((nint)first.Get(PipelineKind.Quad, curves: false)).Should().NotBe(0);
     }
 
     [Fact]
@@ -139,9 +139,9 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
         context.TryRecover(null).Should().BeTrue();
 
         context.Pipelines(OffscreenTarget.Format, subpixel: false, shortcuts: true).Should().NotBeSameAs(lost);
-        ((nint)lost.Get(PipelineKind.Quad)).Should().NotBe(0, "a renderer still holds the lost device");
+        ((nint)lost.Get(PipelineKind.Quad, curves: false)).Should().NotBe(0, "a renderer still holds the lost device");
         renderer.Dispose();
-        ((nint)lost.Get(PipelineKind.Quad)).Should().Be(0);
+        ((nint)lost.Get(PipelineKind.Quad, curves: false)).Should().Be(0);
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
             var made = context.Pipelines(OffscreenTarget.Format, subpixel: false, shortcuts: true);
             new SceneRenderer(context, OffscreenTarget.Format, text).Dispose();
             context.Dispose();
-            ((nint)made.Get(PipelineKind.Image)).Should().Be(0, "they are released");
+            ((nint)made.Get(PipelineKind.Image, curves: false)).Should().Be(0, "they are released");
             errors.Should().BeEmpty();
         }
     }

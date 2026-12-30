@@ -1,10 +1,15 @@
 #nullable enable
+*REMOVED*static Iodine.CSUI.ImageData.LoadAsync(string! path, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
 Iodine.CSUI.AppState
 Iodine.CSUI.AppState.Active = 0 -> Iodine.CSUI.AppState
 Iodine.CSUI.AppState.Background = 2 -> Iodine.CSUI.AppState
 Iodine.CSUI.AppState.Inactive = 1 -> Iodine.CSUI.AppState
 Iodine.CSUI.ClickEvent.PointerId.get -> byte
 Iodine.CSUI.ClickEvent.PointerId.init -> void
+Iodine.CSUI.ColorRange
+Iodine.CSUI.ColorRange.High = 2 -> Iodine.CSUI.ColorRange
+Iodine.CSUI.ColorRange.Standard = 0 -> Iodine.CSUI.ColorRange
+Iodine.CSUI.ColorRange.Wide = 1 -> Iodine.CSUI.ColorRange
 Iodine.CSUI.CornerCurve
 Iodine.CSUI.CornerCurve.Circular = 0 -> Iodine.CSUI.CornerCurve
 Iodine.CSUI.CornerCurve.Continuous = 1 -> Iodine.CSUI.CornerCurve
@@ -20,12 +25,19 @@ Iodine.CSUI.Haptic.SoftImpact = 4 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptic.Success = 6 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptic.Warning = 7 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptics
+Iodine.CSUI.HeadlessHost.ColorRange.get -> Iodine.CSUI.ColorRange
+Iodine.CSUI.HeadlessHost.ColorRange.set -> void
+Iodine.CSUI.HeadlessHost.ReadColors() -> System.Half[]!
+Iodine.CSUI.HeadlessHost.ScreenColors.get -> Iodine.CSUI.ScreenColors
+Iodine.CSUI.HeadlessHost.ScreenColors.set -> void
 Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Critical = 3 -> Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Fair = 1 -> Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Normal = 0 -> Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Serious = 2 -> Iodine.CSUI.HeatLevel
 Iodine.CSUI.IClipboard.HasText.get -> bool
+Iodine.CSUI.ImageData.Brightest.get -> float
+Iodine.CSUI.ImageData.Range.get -> Iodine.CSUI.ColorRange
 Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.PenGestureEvent e) -> void
 Iodine.CSUI.InputEvent.PointerId.get -> byte
 Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.PenGestureEvent e) -> bool
@@ -125,7 +137,7 @@ Iodine.CSUI.PenSettings
 Iodine.CSUI.PickedFiles
 Iodine.CSUI.PickedMedia
 Iodine.CSUI.PickedMedia.IsVideo.get -> bool
-Iodine.CSUI.PickedMedia.LoadImage(int maxSide = 2048, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
+Iodine.CSUI.PickedMedia.LoadImage(int maxSide = 2048, Iodine.CSUI.ColorRange range = Iodine.CSUI.ColorRange.Standard, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
 Iodine.CSUI.PickedMedia.Name.get -> string!
 Iodine.CSUI.PickedMedia.Save(string! folder, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
 Iodine.CSUI.PlatformConventions.PenTouches.get -> bool
@@ -133,10 +145,13 @@ Iodine.CSUI.PlatformConventions.PenTouches.init -> void
 Iodine.CSUI.PlatformConventions.TouchFeedback.get -> bool
 Iodine.CSUI.PlatformConventions.TouchFeedback.init -> void
 Iodine.CSUI.PlatformConventions.Touches(Iodine.CSUI.PointerKind pointer) -> bool
+Iodine.CSUI.PlatformWindow.ColorRange.get -> Iodine.CSUI.ColorRange
+Iodine.CSUI.PlatformWindow.ColorRange.set -> void
 Iodine.CSUI.PlatformWindow.HasText.get -> bool
 Iodine.CSUI.PlatformWindow.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.PlatformWindow.RestoreKey.get -> string?
 Iodine.CSUI.PlatformWindow.RestoreKey.set -> void
+Iodine.CSUI.PlatformWindow.ScreenColors.get -> Iodine.CSUI.ScreenColors
 Iodine.CSUI.PointerEffect
 Iodine.CSUI.PointerEffect.Automatic = 1 -> Iodine.CSUI.PointerEffect
 Iodine.CSUI.PointerEffect.Highlight = 2 -> Iodine.CSUI.PointerEffect
@@ -163,6 +178,18 @@ Iodine.CSUI.ReturnKey.Next = 2 -> Iodine.CSUI.ReturnKey
 Iodine.CSUI.ReturnKey.Route = 8 -> Iodine.CSUI.ReturnKey
 Iodine.CSUI.ReturnKey.Search = 3 -> Iodine.CSUI.ReturnKey
 Iodine.CSUI.ReturnKey.Send = 4 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.Rgba.Brighten(float times) -> Iodine.CSUI.Rgba
+Iodine.CSUI.ScreenColors
+Iodine.CSUI.ScreenColors.Deconstruct(out bool IsWide, out float Headroom, out float MostHeadroom) -> void
+Iodine.CSUI.ScreenColors.Equals(Iodine.CSUI.ScreenColors other) -> bool
+Iodine.CSUI.ScreenColors.Headroom.get -> float
+Iodine.CSUI.ScreenColors.Headroom.init -> void
+Iodine.CSUI.ScreenColors.IsWide.get -> bool
+Iodine.CSUI.ScreenColors.IsWide.init -> void
+Iodine.CSUI.ScreenColors.MostHeadroom.get -> float
+Iodine.CSUI.ScreenColors.MostHeadroom.init -> void
+Iodine.CSUI.ScreenColors.ScreenColors() -> void
+Iodine.CSUI.ScreenColors.ScreenColors(bool IsWide, float Headroom, float MostHeadroom) -> void
 Iodine.CSUI.ScrollPhase.Ended = 4 -> Iodine.CSUI.ScrollPhase
 Iodine.CSUI.ScrollWheelEvent.Velocity.get -> Iodine.CSUI.Point
 Iodine.CSUI.ScrollWheelEvent.Velocity.init -> void
@@ -265,6 +292,8 @@ Iodine.CSUI.WindowInsets.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.WindowInsets.SafeArea.init -> void
 Iodine.CSUI.WindowInsets.WindowInsets() -> void
 Iodine.CSUI.WindowInsets.WindowInsets(Iodine.CSUI.Edges SafeArea, float Keyboard) -> void
+Iodine.CSUI.WindowOptions.ColorRange.get -> Iodine.CSUI.ColorRange
+Iodine.CSUI.WindowOptions.ColorRange.init -> void
 Iodine.CSUI.WindowOptions.ExternalDisplay.get -> bool
 Iodine.CSUI.WindowOptions.ExternalDisplay.init -> void
 Iodine.CSUI.WindowOptions.RestoreKey.get -> string?
@@ -280,6 +309,7 @@ override Iodine.CSUI.OpenRequest.GetHashCode() -> int
 override Iodine.CSUI.PenGestureEvent.GetHashCode() -> int
 override Iodine.CSUI.PenSample.GetHashCode() -> int
 override Iodine.CSUI.PowerState.GetHashCode() -> int
+override Iodine.CSUI.ScreenColors.GetHashCode() -> int
 override Iodine.CSUI.ShareItem.GetHashCode() -> int
 override Iodine.CSUI.ShareResult.GetHashCode() -> int
 override Iodine.CSUI.TextTraits.GetHashCode() -> int
@@ -290,6 +320,10 @@ static Iodine.CSUI.Haptics.Answer(Iodine.CSUI.PointerKind? pointer, Iodine.CSUI.
 static Iodine.CSUI.Haptics.Expect(Iodine.CSUI.PointerKind? pointer, Iodine.CSUI.Haptic haptic) -> void
 static Iodine.CSUI.Haptics.Play(Iodine.CSUI.Haptic haptic, float strength = 1) -> void
 static Iodine.CSUI.Haptics.Prepare(Iodine.CSUI.Haptic haptic) -> void
+static Iodine.CSUI.ImageData.Decode(System.ReadOnlySpan<byte> encoded, Iodine.CSUI.ColorRange range) -> Iodine.CSUI.ImageData!
+static Iodine.CSUI.ImageData.FromColors(int width, int height, System.ReadOnlySpan<Iodine.CSUI.Rgba> colors) -> Iodine.CSUI.ImageData!
+static Iodine.CSUI.ImageData.LoadAsync(string! path, Iodine.CSUI.ColorRange range = Iodine.CSUI.ColorRange.Standard, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
+static Iodine.CSUI.ImageData.LoadAsync(string! path, System.Threading.CancellationToken cancel) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
 static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.PenGestureEvent e) -> Iodine.CSUI.InputEvent
 static Iodine.CSUI.MediaPicker.Pick(Iodine.CSUI.MediaKinds kinds = Iodine.CSUI.MediaKinds.Images, int limit = 1, Iodine.CSUI.PlatformWindow? owner = null) -> System.Threading.Tasks.Task<Iodine.CSUI.PickedMedia![]?>!
 static Iodine.CSUI.OpenRequest.operator !=(Iodine.CSUI.OpenRequest left, Iodine.CSUI.OpenRequest right) -> bool
@@ -314,6 +348,9 @@ static Iodine.CSUI.Platform.SupportsMultipleWindows.get -> bool
 static Iodine.CSUI.Platform.WindowRequested -> System.Action<Iodine.CSUI.WindowRequest>?
 static Iodine.CSUI.PowerState.operator !=(Iodine.CSUI.PowerState left, Iodine.CSUI.PowerState right) -> bool
 static Iodine.CSUI.PowerState.operator ==(Iodine.CSUI.PowerState left, Iodine.CSUI.PowerState right) -> bool
+static Iodine.CSUI.Rgba.P3(float r, float g, float b, float a = 1) -> Iodine.CSUI.Rgba
+static Iodine.CSUI.ScreenColors.operator !=(Iodine.CSUI.ScreenColors left, Iodine.CSUI.ScreenColors right) -> bool
+static Iodine.CSUI.ScreenColors.operator ==(Iodine.CSUI.ScreenColors left, Iodine.CSUI.ScreenColors right) -> bool
 static Iodine.CSUI.ShareItem.File(string! path) -> Iodine.CSUI.ShareItem
 static Iodine.CSUI.ShareItem.Image(Iodine.CSUI.ImageData! image) -> Iodine.CSUI.ShareItem
 static Iodine.CSUI.ShareItem.Link(System.Uri! link) -> Iodine.CSUI.ShareItem
@@ -331,6 +368,7 @@ static Iodine.CSUI.WindowInsets.operator !=(Iodine.CSUI.WindowInsets left, Iodin
 static Iodine.CSUI.WindowInsets.operator ==(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool
 static Iodine.CSUI.WindowRequest.operator !=(Iodine.CSUI.WindowRequest left, Iodine.CSUI.WindowRequest right) -> bool
 static Iodine.CSUI.WindowRequest.operator ==(Iodine.CSUI.WindowRequest left, Iodine.CSUI.WindowRequest right) -> bool
+static readonly Iodine.CSUI.ScreenColors.Standard -> Iodine.CSUI.ScreenColors
 ~override Iodine.CSUI.OpenRequest.Equals(object obj) -> bool
 ~override Iodine.CSUI.OpenRequest.ToString() -> string
 ~override Iodine.CSUI.PenGestureEvent.Equals(object obj) -> bool
@@ -339,6 +377,8 @@ static Iodine.CSUI.WindowRequest.operator ==(Iodine.CSUI.WindowRequest left, Iod
 ~override Iodine.CSUI.PenSample.ToString() -> string
 ~override Iodine.CSUI.PowerState.Equals(object obj) -> bool
 ~override Iodine.CSUI.PowerState.ToString() -> string
+~override Iodine.CSUI.ScreenColors.Equals(object obj) -> bool
+~override Iodine.CSUI.ScreenColors.ToString() -> string
 ~override Iodine.CSUI.ShareItem.Equals(object obj) -> bool
 ~override Iodine.CSUI.ShareItem.ToString() -> string
 ~override Iodine.CSUI.ShareResult.Equals(object obj) -> bool
