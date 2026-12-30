@@ -48,7 +48,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     (int Version, int Anchor, int Caret, int MarkStart, int MarkEnd) _known;
 
     TextClientPlace _place;
-    Rgba _tint, _caret;
+    Rgba _tint;
     double _points = 1;
 
     /// <summary>Whether the view lets go of the keyboard because the framework said so.</summary>
@@ -126,7 +126,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             }
 
             Move(points);
-            Tint(client.Tint, client.Caret);
+            Tint(client);
             if (ObjC.GetBool(_view, s_isFirstResponder) == 0)
             {
                 Known();
@@ -286,7 +286,6 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             }
         }
 
-        _caret = default;
     }
 
     /// <summary>
@@ -344,19 +343,18 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         (_place, _points) = (place, points);
     }
 
-    /// <summary>The handles and the highlight take the view's tint, which UIKit makes fainter for the highlight, and the caret, where it is a view to reach, its own.</summary>
-    void Tint(Rgba tint, Rgba caret)
+    /// <summary>
+    /// UIKit draws the caret, or else the highlight, fainter, and the handles, all in the view's tint: each gets the colour the
+    /// framework would draw it in, as they never show together.
+    /// </summary>
+    void Tint(ITextInputClient client)
     {
+        var (anchor, caret) = client.Selection;
+        var tint = anchor == caret ? client.Caret : client.Tint;
         if (tint != _tint)
         {
             _tint = tint;
             ObjC.Send(_view, ObjC.Selector("setTintColor:"), UIKit.Color(tint));
-        }
-
-        if (caret != _caret && _display != 0)
-        {
-            _caret = caret;
-            ObjC.Send(ObjC.Send(_display, "cursorView"), ObjC.Selector("setTintColor:"), UIKit.Color(caret));
         }
     }
 
@@ -470,6 +468,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         ObjC.Release(_tokenizer);
         ObjC.Release(_undo);
         ObjC.Release(_noKeyboard);
+        ObjC.Release(_floating);
         ObjC.Release(_view);
     }
 

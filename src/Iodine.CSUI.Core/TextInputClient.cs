@@ -52,7 +52,7 @@ internal interface ITextInputClient
     /// <summary>What the field said of itself, with what follows from that filled in.</summary>
     TextTraits Traits { get; }
 
-    /// <summary>The colour of the caret and the handles.</summary>
+    /// <summary>The colour of the highlight and the handles.</summary>
     Rgba Tint { get; }
 
     /// <summary>The colour of the caret.</summary>

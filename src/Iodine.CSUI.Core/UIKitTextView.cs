@@ -129,6 +129,7 @@ internal sealed unsafe partial class UIKitTextInput
             ObjC.AddMethod(cls, name, (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Perform, "v@:@");
         }
 
+        AddFloatingCaret(cls);
         ObjC.AddMethod(cls, "paste:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Paste, "v@:@");
     });
 

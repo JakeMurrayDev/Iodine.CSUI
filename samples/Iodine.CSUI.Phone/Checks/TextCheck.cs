@@ -52,6 +52,10 @@ static class TextCheck
                 await Frames();
                 Focused.Select(20, 34);
                 break;
+            case "floating":
+                await Focus("Notes");
+                await Floats();
+                return;
             case "reading":
                 await Choose();
                 return;
@@ -200,6 +204,11 @@ static class TextCheck
         await Task.Delay(400);
         That("moving to the end scrolls the text, and the view with it", View.Bounds.Y > was, $"{was} to {View.Bounds.Y}");
         That("the caret there is in the view", View.Bounds.Contains(Input.GetCaretRectForPosition(At(text.Length))), $"{Input.GetCaretRectForPosition(At(text.Length))} in {View.Bounds}");
+        await Floats();
+        Input.EndFloatingCursor();
+        That("the space bar's caret goes with the finger", Selected.End < text.Length - 20, Selected);
+        Input.SelectedTextRange = Between(text.Length, text.Length);
+        await Frames();
         Input.InsertText("\n");
         Input.InsertText("End");
         Same("typing a new line", text + "\nEnd", All);
@@ -248,6 +257,20 @@ static class TextCheck
         Do(View, "copy:");
         await Frames();
         That("all of it is copied", UIPasteboard.General.String == All && All.EndsWith("has no rope.", StringComparison.Ordinal));
+    }
+
+    /// <summary>A finger on the space bar moves the caret up and to the left.</summary>
+    static async Task Floats()
+    {
+        var from = Input.GetCaretRectForPosition(At(All.Length));
+        var at = new CGPoint(from.GetMidX(), from.GetMidY());
+        Input.BeginFloatingCursor(at);
+        for (int i = 0; i < 10; i++)
+        {
+            at = new CGPoint(at.X - 9, at.Y - 5.4);
+            Input.UpdateFloatingCursor(at);
+            await Task.Delay(16);
+        }
     }
 
     static async Task Choose()
