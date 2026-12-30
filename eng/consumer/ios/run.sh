@@ -5,7 +5,8 @@
 # Like eng/consumer/run.sh: the app is copied out of the repository, restores from the feed (and its dependencies from
 # nuget.org, or the extra source) into a folder of its own, and is built with Native AOT. Its bundle must hold the four
 # native libraries and nothing of the desktop's, a privacy manifest for each that needs one, and the Info.plist entries
-# the package adds beside the app's own. Then it must start, say that it drew a frame, and end when it quits.
+# the package adds beside the app's own. Then it must start, say that it drew a frame, leave the keyboard to a UIWindow of
+# the app's own, and end when it quits.
 # The simulator is a name or an identifier; without one, the first iPhone of the newest iOS there is. One that isn't
 # running is started, and shut down again at the end. Each thing asked of it has a time limit, since one that hangs takes
 # the log with it on GitHub's machines. It needs a Mac with Xcode and the .NET iOS workload.
@@ -88,6 +89,7 @@ for manifest in "$app" "$app/Frameworks/SDL3.framework" "$app/Frameworks/libacce
 done
 check "the signature covers them" codesign --verify --deep --strict "$app"
 check "the package adds SDL's scene delegate" plist UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0.UISceneDelegateClassName SDLUIKitSceneDelegate
+check "an iPad opens several windows of the app" plist UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes true
 check "the package adds a launch screen" plutil -extract UILaunchScreen xml1 -o - "$app/Info.plist"
 check "the app's own devices win" plist UIDeviceFamily 1
 check "the app's own frame rate wins" plist CADisableMinimumFrameDurationOnPhone false
@@ -114,6 +116,7 @@ check "the app started and drew a frame" grep "consumer drew a frame" "$work/app
 found_accesskit() { ! grep "No accessibility adapter" "$work/app.log"; }
 check "a screen reader can read the window" found_accesskit
 check "the app has no JIT" grep "dynamic code False" "$work/app.log"
+check "a window of the app's own keeps the keyboard" grep "own window has the keyboard: True" "$work/app.log"
 left() { local running; running="$(limited 120 spawn "$udid" launchctl list)" && ! grep -F "$id" <<< "$running"; }
 check "the app ends when it quits" left
 [ "$failures" -eq 0 ] || { echo "iPhone consumer failed: $failures check(s)"; exit 1; }

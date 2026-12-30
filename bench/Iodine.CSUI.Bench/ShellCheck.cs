@@ -20,7 +20,7 @@ static unsafe class ShellCheck
     public static bool Run(TextSystem text, string? only = null)
     {
         s_failures = 0;
-        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard" or "desktop")
+        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard" or "desktop" or "views")
         {
             if (only == "windows")
             {
@@ -29,6 +29,10 @@ static unsafe class ShellCheck
             else if (only == "lifecycle")
             {
                 LifecycleChecks(text);
+            }
+            else if (only == "views")
+            {
+                ViewChecks(text);
             }
             else if (OperatingSystem.IsWindows() && only == "clipboard")
             {
@@ -112,9 +116,22 @@ static unsafe class ShellCheck
         window.Dispose();
         Pump(2);
         WindowOptionChecks(text);
+        ViewChecks(text);
         LifecycleChecks(text);
         Console.WriteLine(s_failures == 0 ? "shell check passed" : $"shell check: {s_failures} failed");
         return s_failures == 0;
+    }
+
+    static void ViewChecks(TextSystem text)
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            MacViewsCheck.Run(text, Pump, PumpUntil, Check);
+        }
+        else
+        {
+            Console.WriteLine("views: checked on macOS only");
+        }
     }
 
     static bool Near(float a, float b) => MathF.Abs(a - b) <= 1;

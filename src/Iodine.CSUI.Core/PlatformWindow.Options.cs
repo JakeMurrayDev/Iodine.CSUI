@@ -70,6 +70,10 @@ public sealed unsafe partial class PlatformWindow
             if (_window != null && !_closing)
             {
                 SDL_SetWindowMinimumSize(_window, value is { } s ? ToWindow(s.Width) : 0, value is { } t ? ToWindow(t.Height) : 0);
+                if (OperatingSystem.IsIOS())
+                {
+                    UIKitScenes.Describe(this);
+                }
             }
         }
     }
@@ -85,6 +89,10 @@ public sealed unsafe partial class PlatformWindow
             if (_window != null && !_closing)
             {
                 SDL_SetWindowMaximumSize(_window, value is { } s ? ToWindow(s.Width) : 0, value is { } t ? ToWindow(t.Height) : 0);
+                if (OperatingSystem.IsIOS())
+                {
+                    UIKitScenes.Describe(this);
+                }
             }
         }
     }
@@ -127,6 +135,11 @@ public sealed unsafe partial class PlatformWindow
             }
 
             SDL_SetWindowResizable(_window, value);
+            if (value && OperatingSystem.IsIOS())
+            {
+                UIKitScenes.Describe(this);
+            }
+
             KeepTitleBarHidden();
             UpdateHitTest();
         }
@@ -147,7 +160,11 @@ public sealed unsafe partial class PlatformWindow
     }
 
     /// <summary>Gets or sets whether the window shows normally, minimized, maximized or full screen.</summary>
-    /// <value>The state. Setting it asks the OS, which may finish the change after the call returns; <see cref="StateChanged"/> occurs once it has.</value>
+    /// <value>
+    /// The state. Setting it asks the OS, which may finish the change after the call returns; <see cref="StateChanged"/> occurs once it has.
+    /// On iPhone and iPad a window nobody sees is <see cref="WindowState.Minimized"/>: the person put it away, or it waits for
+    /// the system or for another display. Only the person can put one away there. What is set meanwhile shows once they see it.
+    /// </value>
     public WindowState State
     {
         get
@@ -158,6 +175,11 @@ public sealed unsafe partial class PlatformWindow
             }
 
             var flags = SDL_GetWindowFlags(_window);
+            if (OperatingSystem.IsIOS())
+            {
+                return _away ? WindowState.Minimized : (flags & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0 ? WindowState.FullScreen : WindowState.Normal;
+            }
+
             return (flags & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0 ? WindowState.FullScreen
                 : (flags & SDL_WindowFlags.SDL_WINDOW_MINIMIZED) != 0 ? WindowState.Minimized
                 : (flags & SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) != 0 ? WindowState.Maximized
@@ -165,6 +187,12 @@ public sealed unsafe partial class PlatformWindow
         }
         set
         {
+            if (OperatingSystem.IsIOS())
+            {
+                FillScreen(value);
+                return;
+            }
+
             var now = State;
             if (_window == null || _closing || value == now)
             {
@@ -194,6 +222,25 @@ public sealed unsafe partial class PlatformWindow
         }
     }
 
+    /// <summary>
+    /// Has a window on iOS fill the screen, without the system's bars, or not. That is all an app decides of its state there,
+    /// and it may do so while nobody sees the window: SDL keeps it for a window it hasn't shown yet.
+    /// </summary>
+    void FillScreen(WindowState state)
+    {
+        if (_window == null || _closing || state == WindowState.Minimized)
+        {
+            return;
+        }
+
+        bool full = state == WindowState.FullScreen;
+        var flags = SDL_GetWindowFlags(_window);
+        if ((flags & SDL_WindowFlags.SDL_WINDOW_HIDDEN) != 0 || full != ((flags & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0))
+        {
+            SDL_SetWindowFullscreen(_window, full);
+        }
+    }
+
     /// <summary>Gets a value indicating whether the window has the keyboard: it is the key window of the app in front.</summary>
     /// <value><see langword="true"/> while keys come to this window; <see langword="false"/> while another window or app has them.</value>
     public bool IsActive => _window != null && !_closing && (SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_INPUT_FOCUS) != 0;
@@ -213,13 +260,19 @@ public sealed unsafe partial class PlatformWindow
     /// one in front is the OS's to decide. macOS makes the app active unless the person is busy in another one. Windows
     /// lets only the app in front, or one it hands the foreground to, take it; otherwise the window's taskbar button
     /// flashes. On Wayland the compositor decides, and may only mark the window as wanting attention. A full-screen
-    /// window stays full screen.
+    /// window stays full screen. On an iPad the system shows the window as it shows windows: beside the one in front, or in its place.
     /// </para>
     /// </remarks>
     public void Activate()
     {
         if (_window == null || _closing)
         {
+            return;
+        }
+
+        if (OperatingSystem.IsIOS())
+        {
+            UIKitScenes.Activate(this);
             return;
         }
 
@@ -342,12 +395,32 @@ public sealed unsafe partial class PlatformWindow
         {
             Position = p;
         }
+        else if (options.ExternalDisplay && OtherDisplay() is { } other)
+        {
+            SDL_SetWindowPosition(_window, Centered | (int)other, Centered | (int)other);
+        }
         else
         {
             Center();
         }
 
         UpdateHitTest();
+    }
+
+    /// <summary>A display that isn't the main one, if there is any.</summary>
+    static SDL_DisplayID? OtherDisplay()
+    {
+        int count;
+        var displays = SDL_GetDisplays(&count);
+        var main = SDL_GetPrimaryDisplay();
+        SDL_DisplayID? other = null;
+        for (int i = 0; i < count && other is null; i++)
+        {
+            other = displays[i] == main ? null : displays[i];
+        }
+
+        SDL_free(displays);
+        return other;
     }
 
     /// <summary>The surface's alpha mode for a window that isn't opaque: premultiplied, as the renderer draws, where the surface offers it.</summary>

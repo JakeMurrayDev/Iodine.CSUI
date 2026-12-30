@@ -12,27 +12,34 @@ namespace Iodine.CSUI.Phone;
 
 /// <summary>
 /// Checks run inside the app on a phone or a simulator, as what UIKit and VoiceOver ask of a window can only be asked there. The
-/// arguments "check-text", "check-voiceover" and "check-screens" run one: it says a line for each thing it looked at, then ends the app.
+/// arguments "check-text", "check-voiceover", "check-native-views" and "check-screens" run one: it says a line for each thing it looked at, then ends the app.
 /// </summary>
 static partial class PhoneCheck
 {
     static int s_passed, s_failed;
     static SignalWindow? s_window;
+    static PlatformWindow? s_host;
 
     /// <summary>The check an argument names, or null.</summary>
     public static Func<Task>? Named(IEnumerable<string> args) =>
         args.Contains("check-text") ? TextCheck.Run
         : args.Contains("check-voiceover") ? VoiceOverCheck.Run
+        : args.Contains("check-native-views") ? NativeViewsCheck.Run
         : args.Contains("check-screens") ? ScreensCheck.Run
         : !args.Contains("show") ? null
         : args.Contains("Screens") ? () => ScreensCheck.Show(args.Last()) : () => TextCheck.Show(args.Last());
 
     /// <summary>Runs a check and ends the app: with 0 if everything was as it should be.</summary>
-    public static async void Run(Func<Task> check, SignalWindow window)
+    public static async void Run(Func<Task> check, PlatformWindow window)
     {
-        s_window = window;
+        (s_host, s_window) = (window, WindowsPage.ContentOf(window));
         try
         {
+            for (int waits = 0; window.State == WindowState.Minimized && waits < 100; waits++)
+            {
+                await Task.Delay(100);
+            }
+
             await Task.Delay(1000);
             await check();
         }
@@ -60,6 +67,15 @@ static partial class PhoneCheck
 
     /// <summary>Lets a few frames pass.</summary>
     public static Task Frames() => Task.Delay(150);
+
+    /// <summary>Waits until something is so, for five seconds at most: how long a dialog takes to come and go depends on how busy the machine is.</summary>
+    public static async Task Until(Func<bool> so)
+    {
+        for (int i = 0; i < 100 && !so(); i++)
+        {
+            await Task.Delay(50);
+        }
+    }
 
     /// <summary>The window the check looks at.</summary>
     public static SignalWindow Window => s_window!;
@@ -129,12 +145,22 @@ static partial class PhoneCheck
         public override string CharactersIgnoringModifiers => "";
     }
 
+    /// <summary>The window the check looks at, as the platform has it.</summary>
+    public static PlatformWindow Host => s_host!;
+
     /// <summary>The view the framework draws in.</summary>
-    public static UIView Root =>
-        UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().SelectMany(static s => s.Windows).First(static w => w.RootViewController != null).RootViewController!.View!;
+    public static UIView Root => RootOf(s_host!);
+
+    /// <summary>The view the framework draws a window in: the system lists the window's scene by the window's title.</summary>
+    public static UIView RootOf(PlatformWindow window) =>
+        UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().Where(s => s.Title == window.Title).SelectMany(static s => s.Windows)
+            .First(static w => w.RootViewController != null).RootViewController!.View!;
 
     /// <summary>Every view of a class in the window, those in others too.</summary>
-    public static List<UIView> Views(string className)
+    public static List<UIView> Views(string className) => Views(className, Root);
+
+    /// <summary>Every view of a class under a view.</summary>
+    public static List<UIView> Views(string className, UIView root)
     {
         var found = new List<UIView>();
         void Under(UIView at)
@@ -150,7 +176,7 @@ static partial class PhoneCheck
             }
         }
 
-        Under(Root);
+        Under(root);
         return found;
     }
 
@@ -245,6 +271,10 @@ static partial class PhoneCheck
     /// <summary>A <c>CGPoint</c>, as a source-generated import takes one.</summary>
     public readonly record struct Spot(double X, double Y);
 
+    /// <summary>What a finger finds at a place in the window, for VoiceOver.</summary>
+    public static NSObject? Under(CGPoint at) =>
+        Runtime.GetNSObject(Get(Root.Handle, Selector.GetHandle("accessibilityHitTest:withEvent:"), new Spot(at.X, at.Y), 0));
+
     const string Library = "/usr/lib/libobjc.dylib";
 
     [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial byte Yes(IntPtr receiver, IntPtr selector);
@@ -254,6 +284,7 @@ static partial class PhoneCheck
     [LibraryImport(Library, EntryPoint = "objc_msgSend")] public static partial void Call(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b);
     [LibraryImport(Library, EntryPoint = "objc_msgSend")] public static partial void Call(IntPtr receiver, IntPtr selector, Spot a);
     [LibraryImport(Library, EntryPoint = "objc_msgSend")] public static partial IntPtr Get(IntPtr receiver, IntPtr selector, IntPtr a);
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial IntPtr Get(IntPtr receiver, IntPtr selector, Spot a, IntPtr b);
     [LibraryImport(Library, EntryPoint = "objc_autoreleasePoolPush")] private static partial IntPtr PoolPush();
     [LibraryImport(Library, EntryPoint = "objc_autoreleasePoolPop")] private static partial void PoolPop(IntPtr pool);
     [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial ulong Bits(IntPtr receiver, IntPtr selector);

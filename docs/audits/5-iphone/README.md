@@ -23,7 +23,7 @@ Without these an app is wrong on every iPhone, or can't be shipped.
 | **Frames with the display** | Frames began when the last was done, and waited for a surface on the main thread. A second display link, SDL's, never stopped | A display link of the window's own scene, running only while frames follow one another | It decides how old the input in a frame is, and whether a 120 Hz screen may slow down |
 | **Active, inactive, background** | Drawing stopped as soon as Control Center came down, and nothing told the app | `Platform.AppState` and its event. Drawing goes on while inactive. The GPU is idle before the system is told the app is ready to sleep | iOS fails GPU work from the background, and the app has about 5 seconds to save |
 | **Memory warnings** | Not heard | `Platform.MemoryLow`; the framework gives back what it can make again | An app over its limit is ended without another word |
-| **Links and documents** | Lost | `Platform.Opened`, which keeps what the app was started with until someone listens. Web links that arrive while it runs, which that SDL dropped, are heard too: a newer one passes them on | At a cold start they are given once, before the app has built anything |
+| **Links and documents** | Lost | `Platform.Opened`, which has the window each is for and keeps what the app was started with until someone listens. Web links that arrive while it runs, which that SDL dropped, are heard too: a newer one passes them on | At a cold start they are given once, before the app has built anything |
 | **Safe area** | Content went under the camera and the home bar | `PlatformWindow.Insets` and `SafeArea()` on a node. The root keeps clear by itself; a screen that draws to the edges says so | Every popup, drawer and toast has to know it. On an iPhone Duo it is uneven: 84 points at the right and none at the top |
 | **On-screen keyboard** | SDL pushed the whole window up, top bar and all | The keyboard's height as an inset, frame by frame as it slides. What has focus scrolls into view | Its curve isn't documented, so it has to be read from UIKit on each frame |
 | **More than one finger** | The first finger was a mouse. A touch that iOS took back was a click | Each finger has a number and its own press, every view scrolls under one, and two pinch. A touch taken back is cancelled | Presses, scrolling and pinching have to agree on whose finger is whose |
@@ -46,11 +46,16 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 | **Share sheet, file and photo pickers** | `Dialogs` said files can't be chosen | `UIActivityViewController`, `UIDocumentPickerViewController` and `PHPickerViewController`, with the leave to a picked file held until the app ends | Framework: 16 KB in an app that uses none of it, and nothing more linked |
 | **The fold and the corners** | The window followed a Duo as it opened; nothing knew where the fold is | More insets. Popups stay on one side of the fold. Tried on a closed Duo only | Framework |
 | **Heat and Low Power Mode** | The system lowered the frame rate itself, and the display link followed | Signals, on macOS too. The framework no longer asks for 120 Hz then; blur and shadows are left to the app | Framework |
+| **[Native views inside a screen](../../design/glass.md)** | Not possible | A node that shows a `UIView`, in the same frame as what is drawn around it. A second Metal layer over it, only while something is drawn there | Framework, on macOS too: for maps, web pages, video and ads |
+| **[Liquid Glass](../../design/glass.md)** | None | Drawn by the framework on every platform, and Apple's own behind the same node, which is the only glass that shows a hosted view | Framework |
 | **Trackpad and mouse** | Clicks and hover. Scrolling had no phases or coasting, and the pointer kept one shape | [Two pan recognizers with scroll types and a pointer interaction](../../design/ios.md#a-trackpad-and-a-mouse). A trackpad scrolls with the fling and spring a finger has, and a node gives the pointer a shape or is highlighted, lifted or grown by it | Framework |
 | **Pencil** | SDL's one sample a frame, with position and hover | [Pressure, lean, roll, hover and the samples between frames](../../design/text-input.md#pens) on every pointer event, for tablets on a desktop too, and the double tap and squeeze with what the person chose for them | Framework |
 | **Drags between apps** | Inside the app only | [The system's own drags](../../design/ios.md#drags-between-apps) behind `DragOut` and `OnDrop`, with several items and files written only once they are wanted | Framework |
 | **Long-press menus** | Only those the app draws | [`NativeContextMenu`](../../design/ios.md#long-press-menus), from the menu bar's items, on macOS and Windows as well | Framework |
 | **[Moving between screens](../../design/screens.md)** | Nothing: an app showed one page in place of another | A path the app owns and a stack that follows it, with UIKit's swipe back, springs and shade, measured from its own. The keys, the mouse's back button and VoiceOver's scrub go back too | Framework: it takes part in the contest over a finger, and in focus |
+| **Several windows on an iPad** | One, which resized | A window of SDL's in a scene each, opened by the app or by the person, and `Platform.WindowRequested`. SDL's rule of one window for each display is met with stand-in displays | Framework |
+| **Restoring windows** | Left to the app | The system reopens an iPad app's windows. `RestoreKey` says what each showed | Framework. What was on the screen inside a window stays with the app |
+| **A window on another display** | The system mirrored the device | `WindowOptions.ExternalDisplay`. Not tried with a display | Framework |
 
 [How touch feedback, files, the fold and power work](../../design/ios.md#touch-feedback), and what was decided.
 
@@ -61,8 +66,6 @@ In the order to build them.
 | Capability | Today | What it needs | Where |
 | --- | --- | --- | --- |
 | **An iOS skin** | Components and [a stack of screens](../../design/screens.md) are there, without an iPhone's look | Bars, tabs, sheets and lists | Its own package, as for the Mac and Windows |
-| **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
-| **Native views inside a screen** | Not possible | A `UIView` above the Metal layer that follows a node. Nothing of ours can be drawn over it without a second layer | Framework, for maps, web pages, video and ads |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
 | **Wide colour and HDR** | sRGB, tagged as such | A P3 layer and colours to match; the whole pipeline is sRGB today | Framework, on every platform at once |
 
@@ -71,7 +74,7 @@ In the order to build them.
 | Capability | How an app does it |
 | --- | --- |
 | Notifications, local and pushed | `UNUserNotificationCenter`. SDL's local ones already work through `Notifications`; pushes need a certificate and a server |
-| Restoring where the user was | Save on `AppState.Background`, read at start. UIKit's own restoration goes through scenes, and adds little for an app with one window |
+| Restoring where the user was | Save on `AppState.Background`, read at start. On an iPad `PlatformWindow.RestoreKey` says which window is which |
 | Work in the background | `beginBackgroundTask` and `BGTaskScheduler`, begun before the app goes to the background |
 | Camera, location, contacts, purchases | Their own frameworks, each with a sentence in `Info.plist` saying why |
 | Universal links and shared groups | An entitlement and a file on the app's website. The link then arrives in `Platform.Opened` |
@@ -95,5 +98,6 @@ In the order to build them.
 - **Pencil, haptics, dictation** and a real input method, which the simulator hasn't or only pretends to have. Of the Pencil: whether strokes keep up with the tip, how far the predicted samples are off, and the squeeze.
 - **A real trackpad and pointer**: whether a list coasts and stops under it as the system's do.
 - **Drags by hand**, to and from Files and other apps, with several fingers, and how a long press, a drag and scrolling share a finger.
+- **Glass and native views in motion**: whether they stay in step at 120 Hz, what a second full-screen layer costs a phone's battery, and Apple's glass where it leans with the phone, which a simulator can't.
 - **Signing and the App Store's own checks**, which run on an upload.
 - **iPhone Duo's panels.** Its simulator draws the inner screen at a size larger than the panel Apple lists.

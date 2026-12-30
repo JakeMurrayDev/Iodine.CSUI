@@ -7,9 +7,35 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// Move focus to <paramref name="n"/> (or nowhere, for <c>default</c>), telling both nodes. Focus shows as
-    /// visible when it came from the keyboard, or lands on a text field.
+    /// visible when it came from the keyboard, or lands on a text field. If one of the system's own views had the keyboard, it
+    /// lets go, and focus moves anew, so that a field that never lost it takes the keyboard again.
     /// </summary>
-    internal void SetFocus(Node n) => _focus.Set(n);
+    internal void SetFocus(Node n)
+    {
+        bool toEdit = n.IsAlive && _windowHost is { EditsText: true } && TextTarget(n) != 0;
+        bool took = n.IsAlive && _windowHost is { } host && host.TakeKeyboard(toEdit);
+        if (took)
+        {
+            _focus.Set(default);
+        }
+
+        _focus.Set(n);
+        if (took && toEdit && Focused != n)
+        {
+            _windowHost!.TakeKeyboard(toEdit: false);
+        }
+    }
+
+    /// <summary>Moves focus to what a pointer pressed, or nowhere, which takes the keyboard from the system's own views as well.</summary>
+    void SetPointerFocus(Node n)
+    {
+        if (!n.IsAlive)
+        {
+            _windowHost?.TakeKeyboard(toEdit: false);
+        }
+
+        SetFocus(n);
+    }
 
     /// <summary>Takes focus away from whatever has it.</summary>
     public void ClearFocus() => SetFocus(default);
@@ -116,8 +142,9 @@ public sealed partial class SignalWindow
             {
                 if (Inside(At(p.Active, i)))
                 {
-                    _store.SetState(p.Active[i].Id, NodeStates.Active, false);
+                    var node = p.Active[i];
                     p.Active.RemoveAt(i);
+                    Unpress(node);
                 }
             }
         }

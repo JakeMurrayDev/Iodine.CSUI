@@ -105,6 +105,9 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     /// <summary>Whether the view has the keyboard, on the screen or off it.</summary>
     public bool Active => _client != null;
 
+    /// <summary>Whether UIKit gives the view what is typed: not if something else took the keyboard since.</summary>
+    public bool HasKeyboard => ObjC.GetBool(_view, s_isFirstResponder) != 0;
+
     /// <summary>Whether a key SDL heard is one the view hears too: a hardware keyboard's keys go to both.</summary>
     public bool Hears(int scancode, bool down) => _echo.Repeats(scancode, down, Active);
 

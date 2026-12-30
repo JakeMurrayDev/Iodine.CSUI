@@ -26,6 +26,38 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <inheritdoc />
     public WindowInsets Insets { get; internal set; }
 
+    internal bool NativeGlass { get; set; }
+
+    bool IWindowHost.HasNativeGlass => NativeGlass;
+
+    internal bool NativeKeyboard { get; set; }
+
+    bool IWindowHost.TakeKeyboard(bool toEdit)
+    {
+        bool had = NativeKeyboard;
+        NativeKeyboard = false;
+        return had;
+    }
+
+    /// <summary>What a screen reader may find of the system's own views, and what the app calls each, or null while the host has no say in it.</summary>
+    internal Dictionary<NativeItem, string?>? HeardNatives { get; set; }
+
+    bool IWindowHost.HearNative(NativeItem item, bool heard, string? label)
+    {
+        if (HeardNatives is not { } all)
+        {
+            return false;
+        }
+
+        all.Remove(item);
+        if (heard)
+        {
+            all.Add(item, label);
+        }
+
+        return heard;
+    }
+
     /// <inheritdoc />
     public TextSystem Text => text;
 
@@ -115,6 +147,8 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <value><see langword="true"/> if text input is on; otherwise, <see langword="false"/>.</value>
     public bool TextInput { get; private set; }
 
+    internal int TextInputsStarted { get; private set; }
+
     /// <summary>Gets how many times the window asked for another frame (animation, a caret, a drag preview).</summary>
     /// <value>The number of frames requested.</value>
     public int FramesRequested { get; private set; }
@@ -158,7 +192,11 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     }
 
     /// <inheritdoc />
-    public void StartTextInput(Bounds area, float cursor = 0) => TextInput = true;
+    public void StartTextInput(Bounds area, float cursor = 0)
+    {
+        TextInputsStarted += TextInput ? 0 : 1;
+        TextInput = true;
+    }
 
     /// <inheritdoc />
     public void StopTextInput() => TextInput = false;

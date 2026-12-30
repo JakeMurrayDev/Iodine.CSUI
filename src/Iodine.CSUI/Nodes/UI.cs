@@ -132,7 +132,8 @@ public static partial class UI
 
     /// <summary>
     /// Gives back the memory this thread keeps for UI it no longer has: node, text and binding records above the
-    /// highest live one, and the arena past the last text in use.
+    /// highest live one, the arena past the last text in use, and the textures its windows blurred with that their last
+    /// frames did without.
     /// </summary>
     /// <remarks>
     /// <para>After the last window on a thread closes, that is all of it. Live nodes and bindings keep their slots, so
@@ -153,6 +154,7 @@ public static partial class UI
         }
 
         UiStore.Current.TrimExcess();
+        UiStore.Current.LetGo(all: false);
         g.TrimExcess();
         ForScratch.TrimAll();
     }

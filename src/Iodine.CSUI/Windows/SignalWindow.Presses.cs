@@ -125,6 +125,7 @@ public sealed partial class SignalWindow
         }
 
         _store.SetState(node.Id, NodeStates.Active, false);
+        PressGlass(node.Id, down: false, default);
     }
 
     /// <summary>Forget every press without telling anybody, as the tree they went through is freed.</summary>
@@ -336,7 +337,7 @@ public sealed partial class SignalWindow
         var hosted = _textClient?.Node ?? default;
         if (!keep && (focus.IsAlive ? _store.IsDisabled(focus.Id) || p.Path.Contains((focus.Id, focus.Gen)) && (still || _store.HasClick(focus.Id)) : still))
         {
-            SetFocus(focus);
+            SetPointerFocus(focus);
         }
 
         if (!still || focus.IsAlive && hosted == focus)

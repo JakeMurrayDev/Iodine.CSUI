@@ -7,10 +7,30 @@ Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.Anywhere = 0 -> Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.Edge = 1 -> Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.None = 2 -> Iodine.CSUI.BackSwipe
+Iodine.CSUI.Glass
+Iodine.CSUI.Glass.Drawing.get -> Iodine.CSUI.GlassDrawing
+Iodine.CSUI.Glass.Drawing.init -> void
+Iodine.CSUI.Glass.Equals(Iodine.CSUI.Glass other) -> bool
+Iodine.CSUI.Glass.Glass() -> void
+Iodine.CSUI.Glass.Interactive.get -> bool
+Iodine.CSUI.Glass.Interactive.init -> void
+Iodine.CSUI.Glass.Tint.get -> Iodine.CSUI.Rgba?
+Iodine.CSUI.Glass.Tint.init -> void
+Iodine.CSUI.Glass.Variant.get -> Iodine.CSUI.GlassVariant
+Iodine.CSUI.Glass.Variant.init -> void
+Iodine.CSUI.GlassDrawing
+Iodine.CSUI.GlassDrawing.Automatic = 0 -> Iodine.CSUI.GlassDrawing
+Iodine.CSUI.GlassDrawing.Native = 2 -> Iodine.CSUI.GlassDrawing
+Iodine.CSUI.GlassDrawing.Rendered = 1 -> Iodine.CSUI.GlassDrawing
+Iodine.CSUI.GlassVariant
+Iodine.CSUI.GlassVariant.Clear = 1 -> Iodine.CSUI.GlassVariant
+Iodine.CSUI.GlassVariant.Regular = 0 -> Iodine.CSUI.GlassVariant
 Iodine.CSUI.NativeMenuItem.Destructive() -> Iodine.CSUI.NativeMenuItem!
 Iodine.CSUI.NativeMenuItem.Symbol(string! name) -> Iodine.CSUI.NativeMenuItem!
+Iodine.CSUI.NativeViews
 Iodine.CSUI.Node.OnTextInput(System.Func<Iodine.CSUI.TextInputEvent, bool>! handler, bool keyboard) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.PointerEffect(Iodine.CSUI.PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic) -> Iodine.CSUI.Node
+Iodine.CSUI.NodeGlass
 Iodine.CSUI.PasteButtonOptions
 Iodine.CSUI.PasteButtonOptions.<Clone>$() -> Iodine.CSUI.PasteButtonOptions!
 Iodine.CSUI.PasteButtonOptions.Equals(Iodine.CSUI.PasteButtonOptions? other) -> bool
@@ -139,6 +159,7 @@ Iodine.CSUI.WindowPointerEvent.PointerId.init -> void
 abstract Iodine.CSUI.Screen.Title.get -> string?
 abstract Iodine.CSUI.ScreenStack.CanGoBack.get -> bool
 abstract Iodine.CSUI.ScreenStack.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
+override Iodine.CSUI.Glass.GetHashCode() -> int
 override Iodine.CSUI.PasteButtonOptions.Equals(object? obj) -> bool
 override Iodine.CSUI.PasteButtonOptions.GetHashCode() -> int
 override Iodine.CSUI.PasteButtonOptions.ToString() -> string!
@@ -149,10 +170,21 @@ override Iodine.CSUI.ScreenMotion.ToString() -> string!
 override Iodine.CSUI.ScreenPose.GetHashCode() -> int
 override Iodine.CSUI.ScreenStack<T>.CanGoBack.get -> bool
 override Iodine.CSUI.ScreenStack<T>.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
+static Iodine.CSUI.Glass.Clear.get -> Iodine.CSUI.Glass
+static Iodine.CSUI.Glass.NativeSupported.get -> bool
+static Iodine.CSUI.Glass.Regular.get -> Iodine.CSUI.Glass
+static Iodine.CSUI.Glass.operator !=(Iodine.CSUI.Glass left, Iodine.CSUI.Glass right) -> bool
+static Iodine.CSUI.Glass.operator ==(Iodine.CSUI.Glass left, Iodine.CSUI.Glass right) -> bool
+static Iodine.CSUI.NativeViews.Supported.get -> bool
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, Iodine.CSUI.Glass glass) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Glass?>! glass) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Glass?>! glass) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeGlass.GlassGroup(this Iodine.CSUI.Node n, float spacing = 20) -> Iodine.CSUI.Node
 static Iodine.CSUI.PasteButtonOptions.operator !=(Iodine.CSUI.PasteButtonOptions? left, Iodine.CSUI.PasteButtonOptions? right) -> bool
 static Iodine.CSUI.PasteButtonOptions.operator ==(Iodine.CSUI.PasteButtonOptions? left, Iodine.CSUI.PasteButtonOptions? right) -> bool
 static Iodine.CSUI.Power.FollowSystem() -> void
@@ -171,6 +203,7 @@ static Iodine.CSUI.ScreenPose.Shift(float x) -> Iodine.CSUI.ScreenPose
 static Iodine.CSUI.ScreenPose.operator !=(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.ScreenPose.operator ==(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.Sharing.Share(this Iodine.CSUI.Node node, params Iodine.CSUI.ShareItem[]! items) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.UI.NativeView(nint view) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.PasteButton(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.ClipboardItem>! pasted, Iodine.CSUI.PasteButtonOptions? options = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextContent content = Iodine.CSUI.TextContent.Unspecified, Iodine.CSUI.TextKeyboard keyboard = Iodine.CSUI.TextKeyboard.Default, Iodine.CSUI.ReturnKey returnKey = Iodine.CSUI.ReturnKey.Default, Iodine.CSUI.TextCapitalization capitalization = Iodine.CSUI.TextCapitalization.Default, Iodine.CSUI.TextCorrection correction = Iodine.CSUI.TextCorrection.Default) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextTraits traits) -> Iodine.CSUI.Node
@@ -178,5 +211,7 @@ static Iodine.CSUI.WindowInput.OnPenGesture(this Iodine.CSUI.Node node, System.F
 static readonly Iodine.CSUI.ScreenPose.Rest -> Iodine.CSUI.ScreenPose
 virtual Iodine.CSUI.ScreenLeaving.Invoke(Iodine.CSUI.Screen! screen, ref Iodine.CSUI.ChangeDetails details) -> void
 virtual Iodine.CSUI.ScreenPoser.Invoke(float cover, Iodine.CSUI.Size size) -> Iodine.CSUI.ScreenPose
+~override Iodine.CSUI.Glass.Equals(object obj) -> bool
+~override Iodine.CSUI.Glass.ToString() -> string
 ~override Iodine.CSUI.ScreenPose.Equals(object obj) -> bool
 ~override Iodine.CSUI.ScreenPose.ToString() -> string

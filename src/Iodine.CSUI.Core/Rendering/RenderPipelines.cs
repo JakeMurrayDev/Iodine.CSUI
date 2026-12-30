@@ -39,6 +39,12 @@ internal enum PipelineKind
 
     /// <summary>Specifies the pass that blurs what a backdrop covers, across or down.</summary>
     BlurGauss,
+
+    /// <summary>Specifies a group of glass.</summary>
+    Glass,
+
+    /// <summary>Specifies the pass that lays what one level of a scene drew over what the levels under it did, for a blur or glass to read.</summary>
+    Lay,
 }
 
 /// <summary>
@@ -51,7 +57,7 @@ internal enum PipelineKind
 /// </remarks>
 internal sealed unsafe class RenderPipelines
 {
-    const int Kinds = (int)PipelineKind.BlurGauss + 1;
+    const int Kinds = (int)PipelineKind.Lay + 1;
 
     readonly WebGPU _api;
     readonly Device* _device;
@@ -64,6 +70,9 @@ internal sealed unsafe class RenderPipelines
     ShaderModule* _blurModule;
     BindGroupLayout* _blurBindings;
     PipelineLayout* _blurLayout;
+    ShaderModule* _glassModule;
+    BindGroupLayout* _glassBindings;
+    PipelineLayout* _glassLayout;
     volatile bool _released;
 
     /// <summary>Gets the layout of what every primitive reads: the globals, the primitives' buffers and the atlases.</summary>
@@ -177,20 +186,33 @@ internal sealed unsafe class RenderPipelines
         PipelineKind.ColorSprite => Primitive("vs_color_sprite", "fs_color_sprite"),
         PipelineKind.Backdrop => Primitive("vs_quad", "fs_backdrop"),
         PipelineKind.BlurBox => Blur("fs_box"),
+        PipelineKind.Glass => Glass(),
+        PipelineKind.Lay => Blur("fs_box", over: true),
         _ => Blur("fs_gauss"),
     };
 
-    RenderPipeline* Primitive(string vertex, string fragment, ColorWriteMask writes = ColorWriteMask.All)
+    RenderPipeline* Glass()
+    {
+        _ = GlassBindings;
+        return Primitive("vs_glass", "fs_glass", _glassModule, _glassLayout);
+    }
+
+    RenderPipeline* Primitive(string vertex, string fragment, ColorWriteMask writes = ColorWriteMask.All) =>
+        Primitive(vertex, fragment, _module, _layout, writes);
+
+    RenderPipeline* Primitive(string vertex, string fragment, ShaderModule* module, PipelineLayout* layout, ColorWriteMask writes = ColorWriteMask.All)
     {
         var over = new BlendComponent { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.OneMinusSrcAlpha, Operation = BlendOperation.Add };
         var blend = new BlendState { Color = over, Alpha = over };
         var target = new ColorTargetState { Format = _format, Blend = &blend, WriteMask = writes };
-        return Pipeline(_module, _layout, vertex, fragment, PrimitiveTopology.TriangleStrip, &target);
+        return Pipeline(module, layout, vertex, fragment, PrimitiveTopology.TriangleStrip, &target);
     }
 
-    RenderPipeline* Blur(string fragment)
+    RenderPipeline* Blur(string fragment, bool over = false)
     {
-        var target = new ColorTargetState { Format = _format, WriteMask = ColorWriteMask.All };
+        var laid = new BlendComponent { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.OneMinusSrcAlpha, Operation = BlendOperation.Add };
+        var blend = new BlendState { Color = laid, Alpha = laid };
+        var target = new ColorTargetState { Format = _format, Blend = over ? &blend : null, WriteMask = ColorWriteMask.All };
         _ = BlurBindings;
         return Pipeline(_blurModule, _blurLayout, "vs_full", fragment, PrimitiveTopology.TriangleList, &target);
     }
@@ -218,6 +240,37 @@ internal sealed unsafe class RenderPipelines
                 var layout = new PipelineLayoutDescriptor { BindGroupLayoutCount = 1, BindGroupLayouts = &group };
                 _blurLayout = _api.DeviceCreatePipelineLayout(_device, &layout);
                 return _blurBindings = group;
+            }
+        }
+    }
+
+    /// <summary>Gets the layout of the three pictures a group of glass bends and blurs, made with the glass's shader the first time it is asked for.</summary>
+    /// <value>The layout of bind group 1 while glass is drawn.</value>
+    /// <remarks>A module of its own: an app without glass compiles none of it.</remarks>
+    public BindGroupLayout* GlassBindings
+    {
+        get
+        {
+            lock (_blurLock)
+            {
+                if (_glassBindings != null || _released)
+                {
+                    return _glassBindings;
+                }
+
+                _glassModule = Module(GlassShader.Source);
+                var entries = stackalloc BindGroupLayoutEntry[3];
+                for (uint i = 0; i < 3; i++)
+                {
+                    entries[i] = new BindGroupLayoutEntry { Binding = i, Visibility = ShaderStage.Fragment, Texture = new TextureBindingLayout { SampleType = TextureSampleType.Float, ViewDimension = TextureViewDimension.Dimension2D } };
+                }
+
+                var bindings = new BindGroupLayoutDescriptor { EntryCount = 3, Entries = entries };
+                var pictures = _api.DeviceCreateBindGroupLayout(_device, &bindings);
+                var groups = stackalloc BindGroupLayout*[2] { Bindings, pictures };
+                var layout = new PipelineLayoutDescriptor { BindGroupLayoutCount = 2, BindGroupLayouts = groups };
+                _glassLayout = _api.DeviceCreatePipelineLayout(_device, &layout);
+                return _glassBindings = pictures;
             }
         }
     }
@@ -275,6 +328,14 @@ internal sealed unsafe class RenderPipelines
                 _api.BindGroupLayoutRelease(_blurBindings);
                 _api.ShaderModuleRelease(_blurModule);
                 _blurBindings = null;
+            }
+
+            if (_glassBindings != null)
+            {
+                _api.PipelineLayoutRelease(_glassLayout);
+                _api.BindGroupLayoutRelease(_glassBindings);
+                _api.ShaderModuleRelease(_glassModule);
+                _glassBindings = null;
             }
         }
 

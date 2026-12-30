@@ -25,7 +25,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "text rewrap", "text select", "text long bidi line", "text parts", "text parts hover",
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
-        "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw trackpad", "draw pinch",
+        "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw glass", "draw glass press", "draw stretch", "draw trackpad", "draw pinch",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout virtual grid", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
         "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services fingers", "services screens", "services screens push", "services pen", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
@@ -1178,6 +1178,33 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     return i =>
                     {
                         x.Value = i % 40 * 3;
+                        window.Draw();
+                    };
+                }
+            case "draw glass":
+            case "draw glass press":
+                {
+                    var x = Iodine.CSUI.UI.Signal(0f);
+                    bool press = name.EndsWith("press", StringComparison.Ordinal);
+                    var window = SignalWindow.Mount(host, () => Iodine.CSUI.UI.Div().SizeFull().Children(
+                        Iodine.CSUI.UI.Div().Absolute().Top(40).W(120).H(120).Bg(red).Rounded(12).Transform(() => Transform.Translate(x.Value, 0)),
+                        Iodine.CSUI.UI.Div().Absolute().Left(60).Top(60).W(300).H(200).Rounded(30).Glass()
+                            .Child(Iodine.CSUI.UI.Text("Glass")),
+                        Iodine.CSUI.UI.Div().Absolute().Left(0).Top(300).W(500).H(80).GlassGroup(40).Children(
+                            Iodine.CSUI.UI.Div().Absolute().Left(100).Size(60).Rounded(30).Glass(() => new Glass { Tint = blue.WithAlpha(x.Value / 200) }),
+                            Iodine.CSUI.UI.Div().Absolute().Left(180).Size(60).Rounded(30).Glass(Glass.Regular with { Interactive = true }).Transform(() => Transform.Translate(-x.Value / 4, 0)),
+                            Iodine.CSUI.UI.Div().Absolute().Left(300).Size(60).Rounded(30).Glass(Glass.Clear with { Interactive = true }))));
+                    app = window;
+                    window.Draw();
+                    return i =>
+                    {
+                        x.Value = i % 40 * 3;
+                        if (press && i % 20 == 0)
+                        {
+                            var at = new Point(330, 330);
+                            window.Dispatch(i % 40 == 0 ? new MouseDownEvent(at, MouseButton.Left) : new MouseUpEvent(at, MouseButton.Left));
+                        }
+
                         window.Draw();
                     };
                 }

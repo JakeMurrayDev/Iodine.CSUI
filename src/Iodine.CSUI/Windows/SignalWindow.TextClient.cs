@@ -35,15 +35,17 @@ public sealed partial class SignalWindow
     bool HostEdits(int id) => _textClient is { } client && client.Node.Id == id && client.Node.IsAlive;
 
     /// <summary>
-    /// What on such a host the keyboard is for: a field, read-only too, selectable text, or a node that takes typed text. A
-    /// disabled one takes nothing, though it may keep the focus.
+    /// What on such a host the keyboard is for while a node has the focus: a field, read-only too, selectable text, or a node
+    /// that takes typed text. A disabled one takes nothing, though it may keep the focus.
     /// </summary>
+    int TextTarget(Node focused) => focused.IsAlive && (_store.Ui[focused.Id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0
+        ? _store.IsDisabled(focused.Id) ? 0 : focused.Id
+        : TextTaker(focused);
+
+    /// <summary>Has such a host follow what the keyboard is for now, from the next frame on.</summary>
     void FollowText()
     {
-        var focused = Focused;
-        int target = focused.IsAlive && (_store.Ui[focused.Id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0
-            ? _store.IsDisabled(focused.Id) ? 0 : focused.Id
-            : TextTaker(focused);
+        int target = TextTarget(Focused);
         if (target == 0 && _textClient is null or { Node.IsAlive: false })
         {
             return;

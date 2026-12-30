@@ -304,7 +304,7 @@ static class Scrolling
     }
 }
 
-static class Glass
+static class SeeThrough
 {
     static Node Frosted(Node page)
     {
@@ -314,6 +314,29 @@ static class Glass
             .Bg(Rgba.White.WithAlpha(0.25f))                   // a translucent tint over the blur
             .Child(Text("Frosted").SemiBold());               // drawn sharp over both
         return Div().Relative().SizeFull().Children(page, panel);
+        #endregion
+    }
+
+    static Node Bar(Node back, Node title, Node share, Node more)
+    {
+        #region glass
+        return Div().Absolute().Top(12).Left(16).Right(16).FlexRow().ItemsCenter().JustifyBetween().Children(
+            Div().Size(44).Rounded(22).Glass(Glass.Regular with { Interactive = true }).Child(back),
+            title,
+            Div().FlexRow().Gap(8).GlassGroup().Children(                                               // flow into each other
+                Div().Size(44).Rounded(22).Glass(Glass.Regular with { Interactive = true }).Child(share),
+                Div().Size(44).Rounded(22).Glass(t => Glass.Regular with { Tint = t.Accent }).Child(more)));
+        #endregion
+    }
+
+    static Node Hosted(nint map, Node bar)
+    {
+        #region native-view
+        return Div().Relative().SizeFull().Children(
+            NativeViews.Supported
+                ? NativeView(map).SizeFull()                       // a UIView, or an NSView on a Mac
+                : Div().SizeFull().Child(Text("No map here")),
+            bar);                                                  // drawn over the map; its glass is the system's there
         #endregion
     }
 

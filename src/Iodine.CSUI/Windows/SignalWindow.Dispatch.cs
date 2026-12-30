@@ -280,6 +280,7 @@ public sealed partial class SignalWindow
         if (p != null)
         {
             (p.At, p.Pen) = (m.Position, m.Pen);
+            GlassPointerMoved(p);
         }
 
         if (!touch)
@@ -400,7 +401,7 @@ public sealed partial class SignalWindow
             var focus = FocusableAt(out bool keep);
             if (!keep && !touch)
             {
-                SetFocus(focus);
+                SetPointerFocus(focus);
             }
             ClearPressed(p);
             foreach (var (id, gen) in _path)
@@ -409,6 +410,7 @@ public sealed partial class SignalWindow
                 {
                     _store.SetState(id, NodeStates.Active, true);
                     p.Active.Add((id, gen));
+                    PressGlass(id, down: true, d.Position);
                 }
             }
             for (int i = _path.Count - 1; i >= 0; i--)
@@ -823,6 +825,8 @@ public sealed partial class SignalWindow
 
         _store.SetState(n.Id, NodeStates.Active, true);
         PressFor(0).Active.Add((n.Id, n.Gen));
+        ref readonly var box = ref _store.Tree.Box(n.Id);
+        PressGlass(n.Id, down: true, n.ToWindow(new Point(box.Width / 2, box.Height / 2)));
     }
 
     void ReleaseSpace()

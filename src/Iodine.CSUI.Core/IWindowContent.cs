@@ -54,6 +54,18 @@ internal interface IWindowContent
 
     /// <summary>The system has the pointer's press for itself: a drag began, or a menu opened. The mouse's button says nothing of it.</summary>
     void PressTaken();
+
+    /// <summary>Says which of the system's own views a pointer meets at a place.</summary>
+    /// <param name="at">The place, in logical pixels.</param>
+    /// <returns>The view's item, or <see langword="null"/> where something of the window's own lies over them and takes the pointer.</returns>
+    NativeItem? NativeAt(Point at);
+
+    /// <summary>A pointer went down on one of the system's own views, which takes it from the window.</summary>
+    /// <param name="press">The press.</param>
+    void NativePressed(MouseDownEvent press);
+
+    /// <summary>One of the system's own views took the keyboard from the field that had the focus.</summary>
+    void KeyboardTaken();
 }
 
 /// <summary>What the system's drag carries of one node.</summary>
