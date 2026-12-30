@@ -208,7 +208,7 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 - **VoiceOver** has a slider, a switch, buttons, a dialog and a long list for a screen reader.
 - **Menu** has the system's menu on two boxes, one of which can be dragged as well, a menu the app draws, and a long press of its own.
 - **Glass** has the framework's glass above the system's, the same shapes over the same picture, with switches for dark, clear, tinted and flowing together.
-- **NativeViews** has a map, a web page, a switch and a field of UIKit's among what the framework draws, with a bar of glass over them and a field of the framework's beside.
+- **NativeViews** has a map, a web page, a switch and a field of UIKit's among what the framework draws, with a bar of glass over them and a field of the framework's beside. Under the web page the same rounded box is drawn twice, by the framework and by UIKit.
 - **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave.
 - **Windows** opens, closes and brings forward windows on an iPad, and lists them with their size and whether each is seen.
 
