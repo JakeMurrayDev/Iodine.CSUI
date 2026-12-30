@@ -486,7 +486,7 @@ public class IosSkinTests
     {
         /// <summary>Pressing, flipping, sliding, stepping, choosing and turning the skin's controls allocates nothing, frames included.</summary>
         [Theory]
-        [InlineData("button"), InlineData("glass"), InlineData("switch"), InlineData("slider"), InlineData("segmented"), InlineData("pages"), InlineData("picker"), InlineData("dates"), InlineData("spinner"), InlineData("switch slid"), InlineData("menu")]
+        [InlineData("button"), InlineData("glass"), InlineData("switch"), InlineData("slider"), InlineData("segmented"), InlineData("pages"), InlineData("picker"), InlineData("dates"), InlineData("days"), InlineData("years"), InlineData("spinner"), InlineData("switch slid"), InlineData("menu")]
         public void Using_a_control_allocates_nothing(string scenario) => TestWindow.Run(() =>
         {
             int presses = 0;
@@ -505,7 +505,8 @@ public class IosSkinTests
                 "segmented" => Ios.Segmented(view, [(0, "Day"), (1, "Week"), (2, "Month")]),
                 "pages" => Ios.PageControl(page, 5),
                 "picker" => Ios.Picker(view, [(0, "Apple"), (1, "Banana"), (2, "Cherry"), (3, "Fig")], "Fruit"),
-                "dates" => Ios.DatePicker(when, style: IosDatePickerStyle.Wheels),
+                "dates" or "years" => Ios.DatePicker(when, style: IosDatePickerStyle.Wheels),
+                "days" => Ios.DatePicker(when, IosDatePickerMode.DateAndTime, IosDatePickerStyle.Wheels),
                 "menu" => Ios.PullDownButton("Edit", menu, () => [Ios.MenuItem(menu, "Copy"), Ios.MenuItem(menu, "Paste"), Ios.MenuItem(menu, "Delete")]),
                 _ => Ios.ActivityIndicator(),
             });
@@ -547,6 +548,11 @@ public class IosSkinTests
                 case "dates":
                     w.QueryAll(Role.SpinButton)[1].Node.Focus();
                     step = i => { if (i % 20 == 0) { arrows(i / 20); } w.Advance(TimeSpan.FromMilliseconds(16)); };
+                    break;
+                case "days" or "years":
+                    var turned = By(w.Get(Role.SpinButton, scenario == "days" ? "Day" : "Year"), 0);
+                    w.TouchDown(1, turned).TouchMove(1, new Point(turned.X, turned.Y - 20));
+                    step = i => w.TouchMove(1, new Point(turned.X, turned.Y - 20 - i * 16)).Advance(TimeSpan.FromMilliseconds(16));
                     break;
                 case "menu":
                     w.Click(w.Get(Role.Button, "Edit")).Advance(Ms(1000));

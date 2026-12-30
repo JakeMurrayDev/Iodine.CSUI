@@ -22,7 +22,7 @@ public static partial class Ios
     static Node PopoverAt(Node trigger, Func<Node> content, Side side, float gap, float radius, Signal<bool>? open, ChangeHandler<bool>? onChange = null)
     {
         var popover = new HL.Popover(open ?? Signal(false)) { OnChange = onChange };
-        return Div().FlexNone().FlexRow().Children(
+        return Div().MinW(0).FlexRow().Children(
             popover.Trigger(trigger),
             popover.Portal(() => popover.Positioner(Div(), new PositionerOptions { Side = side, SideOffset = gap, CollisionPadding = Edges.All(16) }).Child(
                 Opened(popover.Popup(Panel(Div().FlexCol().TextColor(static t => t.Text), radius).MaxW(() => popover.Placement.Available.Width).MaxH(() => popover.Placement.Available.Height).OverflowYScroll().Child(content())), () => popover.Status, () => popover.Placement))));
