@@ -289,6 +289,9 @@ internal sealed unsafe class NativeStack : IDisposable
         AppleScreen.SetExtended(o.Layer, _bright);
     }
 
+    /// <summary>The lowest layer over the views, for checks.</summary>
+    internal IntPtr FirstLayer => _overlays[0].Layer;
+
     /// <summary>Has the layers over the views show what is brighter than white, as the window's own does, or stop at it.</summary>
     internal void Brighten(bool on)
     {
