@@ -200,8 +200,11 @@ internal struct NodeEffects
     /// <summary>Whether whoever last changed its transform said that it moves it no further.</summary>
     public bool Arrived;
 
-    /// <summary>When its transform last stopped where it was known to, or 0.</summary>
-    public long Stopped;
+    /// <summary>Whether a transition of its transform began since a frame last looked.</summary>
+    public bool Sets;
+
+    /// <summary>When its transform last stopped where it was known to, and when a transition last set it on its way, or 0.</summary>
+    public long Stopped, SetOut;
 
     /// <summary>The tick of the animations its transform last changed in, or 0 if something else changed it.</summary>
     public int MovedIn;

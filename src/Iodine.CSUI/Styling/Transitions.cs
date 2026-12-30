@@ -411,6 +411,13 @@ internal sealed partial class UiStore
                 s.Shortening = shortening;
                 s.Running = true;
                 Write(id, prop, s.Now, s.NowAbsent);
+                if (prop == StyleProps.Transform && Tree.TracksMoves)
+                {
+                    ref var e = ref EffectsRef(id);
+                    TransformMoved(id, ref e);
+                    e.Sets = true;
+                }
+
                 if (t.Active < 0)
                 {
                     t.Active = _transitioning.Count;

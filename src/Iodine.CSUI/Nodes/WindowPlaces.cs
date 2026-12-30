@@ -191,8 +191,9 @@ internal sealed partial class UiStore
                 {
                     if (e.JustMoved)
                     {
-                        e.JustMoved = false;
-                        InMotion[i] = (node, rests = Arrived(node.Id, ref e, now) ? now : now + Rest);
+                        bool told = e.Sets ? SetsOut(ref e, now) : Arrived(node.Id, ref e, now);
+                        e.JustMoved = e.Sets = false;
+                        InMotion[i] = (node, rests = told ? now : now + Rest);
                     }
 
                     if (now < rests)
@@ -202,7 +203,7 @@ internal sealed partial class UiStore
                     }
                 }
 
-                e.InMotion = e.JustMoved = false;
+                e.InMotion = e.JustMoved = e.Sets = false;
                 Tree.MarkMoved(node.Id);
             }
 
@@ -224,9 +225,17 @@ internal sealed partial class UiStore
             return false;
         }
 
-        bool steps = e.Stopped != 0 && now - e.Stopped < Rest;
+        long last = Math.Max(e.Stopped, e.SetOut);
         e.Stopped = now;
-        return !steps;
+        return last == 0 || now - last >= Rest;
+    }
+
+    /// <summary>Whether a transition that just began is told where it goes: not if another began so shortly before, as in a spinner that turns by them.</summary>
+    static bool SetsOut(ref NodeEffects e, long now)
+    {
+        long last = e.SetOut;
+        e.SetOut = now;
+        return last == 0 || now - last >= Rest;
     }
 
     /// <summary>Where the last layout, the scroll offsets and the transforms put a node, as paint draws it.</summary>

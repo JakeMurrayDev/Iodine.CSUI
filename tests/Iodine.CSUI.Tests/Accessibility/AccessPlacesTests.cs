@@ -366,7 +366,7 @@ public class AccessPlacesTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_card_that_a_transition_or_an_animation_moves_is_told_in_the_frame_it_arrives_in(bool transition) => TestWindow.Run(() =>
+    public void A_card_is_told_as_a_transition_sets_out_or_an_animation_arrives(bool transition) => TestWindow.Run(() =>
     {
         NeedsAccessKit();
         var x = Signal(0f);
@@ -384,6 +384,12 @@ public class AccessPlacesTests
             x.Value = to;
             moving.AnimateTo(to, TimeSpan.FromMilliseconds(200));
             w.Draw();
+            if (transition)
+            {
+                w.Window.AccessKitHasNews.Should().BeTrue("a transition says where it goes");
+                Sent(Update(w), "Card").Should().Be(new Bounds(to, 0, 20, 20));
+            }
+
             for (int i = 0; node.WindowBounds().Box.X != to; i++)
             {
                 i.Should().BeLessThan(50);
@@ -391,16 +397,23 @@ public class AccessPlacesTests
                 w.Advance(TimeSpan.FromMilliseconds(16));
             }
 
-            w.Window.AccessKitHasNews.Should().BeTrue();
-            Sent(Update(w), "Card").Should().Be(new Bounds(to, 0, 20, 20));
+            if (!transition)
+            {
+                w.Window.AccessKitHasNews.Should().BeTrue();
+                Sent(Update(w), "Card").Should().Be(new Bounds(to, 0, 20, 20));
+            }
+
+            AllAsDrawn(w, "it is there");
             w.Advance(TimeSpan.FromSeconds(1));
         }
     });
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void What_opens_by_growing_or_sliding_is_told_at_once_where_it_will_be(bool grows) => TestWindow.Run(() =>
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void What_opens_by_growing_or_sliding_is_told_at_once_where_it_will_be(bool grows, bool bound) => TestWindow.Run(() =>
     {
         NeedsAccessKit();
         var open = Signal(false);
@@ -408,9 +421,14 @@ public class AccessPlacesTests
         using var w = new TestWindow(() =>
         {
             var presence = new Presence(() => open.Value);
-            return Div().Child(Div().Show(() => presence.Mounted, () => menu = presence.Part(Div().W(100).H(80).FlexCol()
-                .When(NodeStates.Starting, s => s.Transform(grows ? Transform.Scale(0.2f) : Transform.Translate(30, 60))).Transition(StyleProps.Transform, 300)
-                .Children(Div().H(20).Label("Item"), TextField("abc").W(100).H(20)))));
+            var small = grows ? Transform.Scale(0.2f) : Transform.Translate(30, 60);
+            return Div().Child(Div().Show(() => presence.Mounted, () =>
+            {
+                menu = Div().W(100).H(80).FlexCol().Children(Div().H(20).Label("Item"), TextField("abc").W(100).H(20));
+                return presence.Part((bound
+                    ? menu.Transform(() => presence.Status is TransitionStatus.Starting ? small : Transform.Identity)
+                    : menu.When(NodeStates.Starting, s => s.Transform(small))).Transition(StyleProps.Transform, 300));
+            }));
         }, Window);
         w.Draw();
         w.Window.AccessKitUpdate(full: true);
@@ -419,7 +437,15 @@ public class AccessPlacesTests
         w.Draw();
 
         w.Window.AccessKitHasNews.Should().BeTrue();
-        Sent(Update(w), "Item").Should().Be(new Bounds(0, 0, 100, 20));
+        string told = Update(w);
+        if (bound)
+        {
+            w.Advance(TimeSpan.FromMilliseconds(16));
+            w.Window.AccessKitHasNews.Should().BeTrue("only now is it known where it goes");
+            told = Update(w);
+        }
+
+        Sent(told, "Item").Should().Be(new Bounds(0, 0, 100, 20));
         menu.WindowBounds().Box.Should().NotBe(new Bounds(0, 0, 100, 80), "it is on its way there");
         for (int i = 0; i < 60; i++)
         {
