@@ -180,9 +180,16 @@ static class PostCheck
         That("an empty letter goes away by a swipe", Element("Send") == null, Element("Send"));
         await Tap(Element("New Letter")!);
         await Rest();
-        await Tap(Element("Subject")!);
-        TypeInFramework("Soup");
-        await Rest();
+        int taps = 0;
+        while (taps < 3 && Element("Soup") == null)
+        {
+            taps++;
+            await Tap(Element("Subject")!);
+            TypeInFramework("Soup");
+            await Rest();
+        }
+
+        That("what is typed in the subject is its title", Element("Soup") != null, $"{taps} taps");
         await Slide(SheetTop, 0, High * 0.5f);
         await Rest();
         That("one with words in it asks first", Element("Delete Draft") != null);
@@ -335,7 +342,10 @@ static class PostCheck
     static void Move(Point from, float x, float y) =>
         Window.Dispatch(new MouseMoveEvent(from + new Point(x, y), Modifiers.None, PointerKind.Touch) { PointerId = 1 });
 
-    /// <summary>A finger that goes somewhere in a third of a second, and lets go there: at rest, or on its way with <paramref name="flick"/>.</summary>
+    /// <summary>
+    /// A finger that goes somewhere in a third of a second, and lets go there: at rest, or on its way with <paramref name="flick"/>.
+    /// A flick's last moves follow each other without giving the thread away, as one that waits for a busy machine is a finger at rest.
+    /// </summary>
     static async Task Slide(Point from, float x, float y, bool letGo = true, bool flick = false)
     {
         Finger(from, true);
@@ -344,10 +354,17 @@ static class PostCheck
         do
         {
             await Task.Delay(8);
-            part = Math.Min(1, (float)Stopwatch.GetElapsedTime(start).TotalSeconds * 3);
+            part = Math.Min(flick ? 0.9f : 1, (float)Stopwatch.GetElapsedTime(start).TotalSeconds * 3);
             Move(from, x * part, y * part);
         }
-        while (part < 1);
+        while (part < (flick ? 0.9f : 1));
+
+        for (int i = 0; flick && i < 4; i++)
+        {
+            Thread.Sleep(8);
+            part = 0.925f + i * 0.025f;
+            Move(from, x * part, y * part);
+        }
 
         if (!flick)
         {
