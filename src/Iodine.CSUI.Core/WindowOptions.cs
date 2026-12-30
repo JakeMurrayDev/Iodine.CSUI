@@ -104,6 +104,10 @@ public sealed record WindowOptions
     /// <value>The background; <see cref="WindowBackground.Opaque"/> by default.</value>
     public WindowBackground Background { get; init; }
 
+    /// <summary>Gets or initializes which colors the window can show, beyond sRGB's.</summary>
+    /// <value>The range; <see cref="ColorRange.Standard"/> by default. <see cref="PlatformWindow.ColorRange"/> changes it later.</value>
+    public ColorRange ColorRange { get; init; }
+
     /// <summary>Returns options that open a window at a given placement, as saved from <see cref="PlatformWindow.Placement"/>.</summary>
     /// <param name="placement">The placement to open at.</param>
     /// <returns>These options with the placement's position, size and state.</returns>

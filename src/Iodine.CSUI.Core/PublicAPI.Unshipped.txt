@@ -21,6 +21,11 @@ Iodine.CSUI.Haptic.SoftImpact = 4 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptic.Success = 6 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptic.Warning = 7 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptics
+Iodine.CSUI.HeadlessHost.ColorRange.get -> Iodine.CSUI.ColorRange
+Iodine.CSUI.HeadlessHost.ColorRange.set -> void
+Iodine.CSUI.HeadlessHost.ReadColors() -> System.Half[]!
+Iodine.CSUI.HeadlessHost.ScreenColors.get -> Iodine.CSUI.ScreenColors
+Iodine.CSUI.HeadlessHost.ScreenColors.set -> void
 Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Critical = 3 -> Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Fair = 1 -> Iodine.CSUI.HeatLevel
@@ -52,7 +57,10 @@ Iodine.CSUI.PickedMedia.Name.get -> string!
 Iodine.CSUI.PickedMedia.Save(string! folder, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
 Iodine.CSUI.PlatformConventions.TouchFeedback.get -> bool
 Iodine.CSUI.PlatformConventions.TouchFeedback.init -> void
+Iodine.CSUI.PlatformWindow.ColorRange.get -> Iodine.CSUI.ColorRange
+Iodine.CSUI.PlatformWindow.ColorRange.set -> void
 Iodine.CSUI.PlatformWindow.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.PlatformWindow.ScreenColors.get -> Iodine.CSUI.ScreenColors
 Iodine.CSUI.PowerState
 Iodine.CSUI.PowerState.Deconstruct(out bool LowPower, out Iodine.CSUI.HeatLevel Heat) -> void
 Iodine.CSUI.PowerState.Equals(Iodine.CSUI.PowerState other) -> bool
@@ -105,6 +113,8 @@ Iodine.CSUI.WindowInsets.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.WindowInsets.SafeArea.init -> void
 Iodine.CSUI.WindowInsets.WindowInsets() -> void
 Iodine.CSUI.WindowInsets.WindowInsets(Iodine.CSUI.Edges SafeArea, float Keyboard) -> void
+Iodine.CSUI.WindowOptions.ColorRange.get -> Iodine.CSUI.ColorRange
+Iodine.CSUI.WindowOptions.ColorRange.init -> void
 override Iodine.CSUI.PowerState.GetHashCode() -> int
 override Iodine.CSUI.ScreenColors.GetHashCode() -> int
 override Iodine.CSUI.ShareItem.GetHashCode() -> int

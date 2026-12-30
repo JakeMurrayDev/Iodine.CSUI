@@ -41,4 +41,17 @@ public readonly record struct ScreenColors(bool IsWide, float Headroom, float Mo
 {
     /// <summary>Represents a window that shows sRGB's colors and nothing brighter than white.</summary>
     public static readonly ScreenColors Standard = new(false, 1, 1);
+
+    /// <summary>What a window that asked for a range shows on this screen.</summary>
+    /// <param name="range">What the window asked for.</param>
+    /// <param name="held">Whether it does without light above white for now, as the device saves power.</param>
+    internal ScreenColors Within(ColorRange range, bool held) => range switch
+    {
+        ColorRange.Wide => new(IsWide, 1, 1),
+        ColorRange.High => held ? this with { Headroom = 1 } : this,
+        _ => Standard,
+    };
+
+    /// <summary>Whether a window has to be drawn into more than 8 bits to show what it does.</summary>
+    internal bool NeedsWideTarget => IsWide || MostHeadroom > 1;
 }

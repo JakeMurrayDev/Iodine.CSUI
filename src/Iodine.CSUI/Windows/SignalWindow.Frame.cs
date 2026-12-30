@@ -197,6 +197,7 @@ public sealed partial class SignalWindow
         }
         var vp = _host.LogicalSize;
         TakeInsets();
+        TakeColors();
         ResolveQueued();
         if (_store.TransitionsRunning > 0)
         {
