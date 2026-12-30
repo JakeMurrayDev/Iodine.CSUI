@@ -252,6 +252,40 @@ public class WindowHooksTests
         heard.Should().HaveCount(6);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_a_handler_asks_to_show_itself_isnt_told_to_it_again(bool throws) => TestWindow.Run(() =>
+    {
+        var heard = new List<string>();
+        Node view = default, header = default, row = default;
+        bool gives = throws;
+        using var w = new TestWindow(() => Div().Children(
+            Div().OnScrollIntoView(n => heard.Add(n == header ? "outer header" : "outer row")).Child(
+                view = Div().W(80).H(60).OverflowYScroll().FlexCol().OnScrollIntoView(n =>
+                {
+                    heard.Add(n == header ? "view header" : "view row");
+                    header.ScrollIntoView(ScrollAlign.Start);
+                    if (gives)
+                    {
+                        gives = false;
+                        throw new InvalidOperationException("the app's");
+                    }
+                }).Children(Div().H(300).FlexNone(), header = Div().H(20).FlexNone(), row = Div().H(20).FlexNone(), Div().H(300).FlexNone()))), Window);
+        w.Draw();
+        if (throws)
+        {
+            Action shows = () => { row.ScrollIntoView(); w.Draw(); };
+            shows.Should().Throw<Exception>();
+            heard.Clear();
+        }
+
+        row.ScrollIntoView();
+        heard.Should().Equal("view row", "outer header", "outer row");
+        w.Draw();
+        view.ScrollOffset.Y.Should().Be(300);
+    });
+
     [Fact]
     public void A_person_can_get_to_what_nothing_hides_shuts_out_or_makes_inert() => TestWindow.Run(() =>
     {

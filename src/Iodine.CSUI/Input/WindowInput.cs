@@ -136,7 +136,8 @@ public static class WindowInput
     /// <returns>The node.</returns>
     /// <remarks>
     /// The newest of these handlers runs first. It is for what hides a part of its content in another way than by
-    /// scrolling: a sheet that stands half open opens further when Tab reaches what is under its edge.
+    /// scrolling: a sheet that stands half open opens further when Tab reaches what is under its edge. The handler can ask for
+    /// something else to show, such as the header of a section: that isn't told to it again, only to the others.
     /// </remarks>
     public static Node OnScrollIntoView(this Node node, Action<Node> handler)
     {
@@ -444,6 +445,9 @@ internal sealed partial class UiStore
 
     readonly List<(Node Node, Action<Node> Handler)> _shows = new();
 
+    /// <summary>The handlers of <see cref="_shows"/> that run now, one called from the other.</summary>
+    readonly List<(Node Node, Action<Node> Handler)> _showing = new();
+
     internal void AddShows(Node node, Action<Node> handler)
     {
         Check(node);
@@ -451,6 +455,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary><paramref name="shown"/> is to be scrolled into view: tell the nodes around it that listen, newest first.</summary>
+    /// <remarks>What a handler asks to show itself isn't told to it again, only to the others.</remarks>
     internal void WillShow(SignalWindow window, Node shown)
     {
         for (int i = _shows.Count - 1; i >= 0; i--)
@@ -462,9 +467,19 @@ internal sealed partial class UiStore
 
             var (node, handler) = _shows[i];
             if (!node.IsAlive) { _shows.RemoveAt(i); continue; }
-            if (node.Contains(shown))
+            if (!node.Contains(shown) || _showing.Contains((node, handler)))
+            {
+                continue;
+            }
+
+            _showing.Add((node, handler));
+            try
             {
                 window.RunWindowFocus(node, handler, shown);
+            }
+            finally
+            {
+                _showing.RemoveAt(_showing.Count - 1);
             }
         }
     }

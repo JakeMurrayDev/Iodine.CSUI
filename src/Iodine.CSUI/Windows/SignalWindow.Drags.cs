@@ -48,6 +48,10 @@ public sealed partial class SignalWindow
         public Node Waits;
         public Point Start, ScrollStart;
 
+        /// <summary>Where the pointer last put the view it scrolls, and whether the app has put that somewhere else since.</summary>
+        public Point PutAt;
+        public bool Taken;
+
         /// <summary>Where the pointer was before its last move, while the drag is nobody's: a swipe back counts from there, so the screen doesn't jump.</summary>
         public Point Last;
 
@@ -67,7 +71,7 @@ public sealed partial class SignalWindow
             Contenders.Clear();
             Owner = default;
             Waits = default;
-            Alone = Astray = false;
+            Alone = Astray = Taken = false;
             Hold.Cancel();
             Hold = default;
         }
@@ -354,6 +358,7 @@ public sealed partial class SignalWindow
                 return true;
             }
 
+            c.PutAt = c.Start;
             c.ScrollStart = w.Kind switch
             {
                 DragKind.Scroll => _store.ScrollOf(w.Node.Id) + TakeStretch(w.Node.Id, p),
@@ -718,11 +723,38 @@ public sealed partial class SignalWindow
         }
     }
 
+    /// <summary>The app puts a view somewhere. A drag that scrolls it goes on from there, and doesn't throw it back.</summary>
+    void TakeFromFinger(int id)
+    {
+        foreach (var p in Presses)
+        {
+            Take(p, id);
+        }
+
+        Take(_gestures?.Trackpad, id);
+
+        static void Take(PointerPress? p, int id)
+        {
+            if (p is { Contest: { Owner: { Kind: DragKind.Scroll, Node.IsAlive: true } } c } && c.Owner.Node.Id == id)
+            {
+                c.Taken = true;
+            }
+        }
+    }
+
     /// <summary>Scroll a view to where its drag has it. A finger that pulls one past its end stretches it, where the platform's views do.</summary>
     void DragScrollTo(PointerPress p, Node view, Point at)
     {
         var c = p.Contest;
         int id = view.Id;
+        if (c.Taken)
+        {
+            _motion.Stop(id);
+            c.ScrollStart = _store.ScrollOf(id) + Moved(id, c.Start, c.PutAt);
+            c.Taken = false;
+        }
+
+        c.PutAt = at;
         var by = Moved(id, c.Start, at);
         ref readonly var st = ref _store.Tree.StyleOf(id);
         var to = new Point(

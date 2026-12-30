@@ -355,6 +355,9 @@ internal interface IVirtualList
     /// </summary>
     (Point To, bool Animate)? TakeRequest(Point from);
 
+    /// <summary>The view was told another place since: what the list was asked to show is given up.</summary>
+    void DropRequest();
+
     void Dispose();
 
     /// <summary>What the rows kept for reuse inherit has changed: drop their texts' glyphs, as was done for the rows that show.</summary>
@@ -642,6 +645,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest, bool animate = false)
     {
         _request = (index, align, animate);
+        _node.Store.FindWindow(_node.Id)?.PlaceAsked(_node, default, animate: false);
         _node.Store.InvalidatePaint(_node.Id);
     }
 
@@ -1779,6 +1783,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         ref readonly var st = ref tree.StyleOf(id);
         return _horizontal ? tree.Box(id).Width + st.Margin.Horizontal : tree.Box(id).Height + st.Margin.Vertical;
     }
+
+    void IVirtualList.DropRequest() => _request = null;
 
     (Point To, bool Animate)? IVirtualList.TakeRequest(Point from)
     {
