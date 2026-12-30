@@ -353,7 +353,7 @@ public sealed partial class SignalWindow
     /// </summary>
     bool BarMouseDown(in MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch)
+        if (d.Button != MouseButton.Left || PlatformConventions.Current.Touches(d.Pointer))
         {
             return false;
         }
@@ -1052,7 +1052,7 @@ public sealed partial class SignalWindow
         {
             Stop(n.Id);
             var conventions = PlatformConventions.Current;
-            bool touch = pointer == PointerKind.Touch;
+            bool touch = conventions.Touches(pointer);
             _items.Add(new Item
             {
                 Id = n.Id, Gen = n.Gen, Fling = true, ByUser = true, Velocity = velocity, Last = window.Now,

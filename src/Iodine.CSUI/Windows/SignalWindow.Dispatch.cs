@@ -145,6 +145,7 @@ public sealed partial class SignalWindow
             case FileDropEvent f: return OnFileDrop(f);
             case TextDropEvent t: return OnTextDrop(t);
             case DropHoverEvent h: return OnDropHover(h);
+            case PenGestureEvent g: return _store.HasPenGestures && _store.PenGesture(this, g);
             default: return false;
         }
     }
@@ -204,6 +205,12 @@ public sealed partial class SignalWindow
         return handler(k);
     }
 
+    internal bool RunPenGesture(Node node, Func<PenGestureEvent, bool> handler, in PenGestureEvent e)
+    {
+        _handlerNode = node;
+        return handler(e);
+    }
+
     bool OnPointerLeave()
     {
         bool hovering = _hovered.Count > 0;
@@ -253,11 +260,11 @@ public sealed partial class SignalWindow
 
     bool OnMouseMove(in MouseMoveEvent m)
     {
-        bool touch = m.Pointer == PointerKind.Touch;
         var p = PressOf(m.PointerId);
+        bool touch = m.Pointer == PointerKind.Touch || p is { IsDown: true, Touches: true } && m.Pointer == p.Pointer;
         if (p != null)
         {
-            p.At = m.Position;
+            (p.At, p.Pen) = (m.Position, m.Pen);
         }
 
         if (!touch)
@@ -331,7 +338,7 @@ public sealed partial class SignalWindow
 
     bool OnMouseDown(in MouseDownEvent d, ref bool bar)
     {
-        bool touch = d.Pointer == PointerKind.Touch;
+        bool touch = PlatformConventions.Current.Touches(d.Pointer);
         _focus.FromKeyboard = false;
         var p = PressFor(d.PointerId);
         if (touch)
@@ -347,7 +354,7 @@ public sealed partial class SignalWindow
         AbandonPress(p, d.Position, d.Modifiers);
         if (BarMouseDown(d)) { bar = true; return true; }
         HitTest(d.Position, _path);
-        (p.Pointer, p.Button, p.At, p.Target, p.Capture, p.Clicks) = (d.Pointer, d.Button, d.Position, PathTarget(), default, 0);
+        (p.Pointer, p.Pen, p.Button, p.At, p.Target, p.Capture, p.Clicks) = (d.Pointer, d.Pen, d.Button, d.Position, PathTarget(), default, 0);
         p.Path.Clear();
         if (touch)
         {
@@ -428,7 +435,7 @@ public sealed partial class SignalWindow
 
     bool OnMouseUp(in MouseUpEvent u)
     {
-        bool touch = u.Pointer == PointerKind.Touch;
+        bool touch = PlatformConventions.Current.Touches(u.Pointer);
         if (!touch)
         {
             _mouse = u.Position;
@@ -441,7 +448,7 @@ public sealed partial class SignalWindow
             return LetGo(p, u, default, pressed: false);
         }
 
-        p.At = u.Position;
+        (p.At, p.Pen) = (u.Position, u.Pen);
         bool shared = LeaveDrag(p);
         if (u.IsCanceled || shared)
         {
@@ -487,7 +494,7 @@ public sealed partial class SignalWindow
     /// <summary>What a button coming up does once the nodes it pressed have heard it: end a drag, or click.</summary>
     bool LetGo(PointerPress? p, in MouseUpEvent u, in Contender drag, bool pressed)
     {
-        bool left = u.Button == MouseButton.Left, touch = u.Pointer == PointerKind.Touch;
+        bool left = u.Button == MouseButton.Left, touch = PlatformConventions.Current.Touches(u.Pointer);
         if (left && p != null)
         {
             ClearPressed(p);

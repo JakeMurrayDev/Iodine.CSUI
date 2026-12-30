@@ -140,6 +140,17 @@ public sealed record PlatformConventions
     /// <value><see langword="true"/> on Apple's platforms; otherwise, <see langword="false"/>.</value>
     public bool ElasticScroll { get; init; }
 
+    /// <summary>Gets or initializes a value indicating whether a pen presses as a finger does: it scrolls what it drags, and a tap chooses as it lifts.</summary>
+    /// <value><see langword="true"/> on iOS and Android; <see langword="false"/> where a pen drags and selects as the mouse does. The default is <see langword="false"/>.</value>
+    /// <remarks>A pen that hovers is like the mouse either way.</remarks>
+    public bool PenTouches { get; init; }
+
+    /// <summary>Determines whether a press is one that a finger's rules go for.</summary>
+    /// <param name="pointer">What presses, as the press's event says.</param>
+    /// <returns><see langword="true"/> for a finger, and for a pen where <see cref="PenTouches"/>; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>Ask it of a press rather than <c>Pointer == PointerKind.Touch</c>, so that a pen on a tablet works as a finger there.</remarks>
+    public bool Touches(PointerKind pointer) => pointer == PointerKind.Touch || pointer == PointerKind.Pen && PenTouches;
+
     /// <summary>
     /// Gets how long a view flung by a finger takes to slow by e: UIKit's lists lose 0.2% of their speed each
     /// millisecond (<c>UIScrollViewDecelerationRateNormal</c>), and the other platforms slow as a dragged view always has here.
@@ -215,6 +226,7 @@ public sealed record PlatformConventions
     public static PlatformConventions IOS { get; } = MacOS with
     {
         Platform = PlatformKind.IOS,
+        PenTouches = true,
         KeyboardReach = KeyboardReach.AllControls,
         ListSelection = SelectionBehavior.Toggle,
         ActivateOnDoubleClick = false,
@@ -225,6 +237,7 @@ public sealed record PlatformConventions
     public static PlatformConventions Android { get; } = Linux with
     {
         Platform = PlatformKind.Android,
+        PenTouches = true,
         ButtonOrder = ButtonOrder.AffirmativeLast,
         AccessKeys = false,
         ListSelection = SelectionBehavior.Toggle,

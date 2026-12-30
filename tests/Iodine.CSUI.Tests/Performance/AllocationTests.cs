@@ -27,7 +27,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw trackpad", "draw pinch",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout virtual grid", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
-        "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services fingers", "services theme",
+        "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services fingers", "services pen", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
         "services hover details", "services side transitions",
         "services slider", "services slider transformed",
@@ -1170,6 +1170,39 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                             case 35: window.Dispatch(new ScrollWheelEvent(at, new Point(0, 2000), Precise: true) { Phase = ScrollPhase.Began }); break;
                         }
 
+                        window.Draw();
+                    };
+                }
+
+            case "services pen":
+                {
+                    var pen = new PenInput();
+                    float width = 0;
+                    Node sheet = default;
+                    var window = SignalWindow.Mount(host, () =>
+                        sheet = Iodine.CSUI.UI.Canvas(c => c.StrokeLine([new Point(10, 10), new Point(200, 10 + width)], 1 + width, blue)).W(400).H(400)
+                            .OnMouseMove(e =>
+                            {
+                                foreach (var s in e.Pen!.Samples)
+                                {
+                                    width = s.Pressure * 20;
+                                }
+
+                                sheet.InvalidatePaint();
+                            }));
+                    app = window;
+                    window.Draw();
+                    window.Dispatch(new MouseDownEvent(new Point(20, 20), MouseButton.Left, Pointer: PointerKind.Pen) { Pen = pen });
+                    return i =>
+                    {
+                        pen.Clear();
+                        for (int k = 0; k < 4; k++)
+                        {
+                            pen.Add(new PenSample(new Point(20 + i % 90 + k, 60), (i % 10 + k) / 14f) { Altitude = 40, Azimuth = i % 360 });
+                            pen.Predict(new PenSample(new Point(24 + i % 90 + k, 60), 0.5f));
+                        }
+
+                        window.Dispatch(new MouseMoveEvent(pen.Latest.Position, Pointer: PointerKind.Pen) { Pen = pen });
                         window.Draw();
                     };
                 }

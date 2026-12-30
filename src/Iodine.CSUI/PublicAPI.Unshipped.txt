@@ -24,3 +24,4 @@ Iodine.CSUI.WindowPointerEvent.PointerId.get -> byte
 Iodine.CSUI.WindowPointerEvent.PointerId.init -> void
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.WindowInput.OnPenGesture(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.PenGestureEvent, bool>! handler) -> Iodine.CSUI.Node

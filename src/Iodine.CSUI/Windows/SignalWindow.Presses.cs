@@ -19,6 +19,12 @@ public sealed partial class SignalWindow
         public readonly byte Id;
         public PointerKind Pointer;
 
+        /// <summary>Whether a finger's rules go for the press, as they do for a pen's on a tablet.</summary>
+        public bool Touches => PlatformConventions.Current.Touches(Pointer);
+
+        /// <summary>What a pen says with the event being delivered, which a pan hears too.</summary>
+        public PenInput? Pen;
+
         /// <summary>The button held, or <see cref="NoButton"/> while the pointer presses nothing.</summary>
         public MouseButton Button = NoButton;
 
@@ -140,7 +146,7 @@ public sealed partial class SignalWindow
         p.Contest.Clear();
         p.Path.Clear();
         p.Active.Clear();
-        (p.Button, p.Clicks, p.Capture, p.Target, p.Joined) = (NoButton, 0, default, default, null);
+        (p.Button, p.Clicks, p.Capture, p.Target, p.Joined, p.Pen) = (NoButton, 0, default, default, null, null);
     }
 
     /// <summary>
@@ -197,7 +203,7 @@ public sealed partial class SignalWindow
     {
         foreach (var q in Presses)
         {
-            if (q != null && q != but && q.Pointer == PointerKind.Touch && q.Contest.Owner.Kind is DragKind.Pan or DragKind.Source or DragKind.Scroll or DragKind.Text
+            if (q != null && q != but && q.Touches && q.Contest.Owner.Kind is DragKind.Pan or DragKind.Source or DragKind.Scroll or DragKind.Text
                 && q.Contest.Owner.Node.IsAlive && q.Contest.Owner.Node.Id == id)
             {
                 return q;

@@ -514,7 +514,7 @@ public sealed partial class SignalWindow
     /// </summary>
     Point TakeStretch(int id, PointerPress p)
     {
-        if (p.Pointer != PointerKind.Touch || _gestures is not { Stretches.Count: > 0 } g || StretchIndex(id) is not (var i and >= 0))
+        if (!p.Touches || _gestures is not { Stretches.Count: > 0 } g || StretchIndex(id) is not (var i and >= 0))
         {
             return default;
         }

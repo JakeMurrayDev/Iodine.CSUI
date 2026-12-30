@@ -10,6 +10,7 @@ public sealed unsafe partial class PlatformWindow
 {
     UIKitScroll? _scroll;
     UIKitPointer? _pointer;
+    UIKitPen? _uiKitPen;
     Scene? _shown;
 
     /// <summary>What the window shows, which the system asks about places in it, or null before there is any.</summary>
@@ -33,6 +34,7 @@ public sealed unsafe partial class PlatformWindow
             var view = ObjC.Send(ObjC.Send(uiWindow, "rootViewController"), "view");
             _scroll = new UIKitScroll(this, view);
             _pointer = new UIKitPointer(this, view);
+            _uiKitPen = new UIKitPen(this, view);
         }
         finally { ObjC.PoolPop(pool); }
     }
@@ -41,6 +43,7 @@ public sealed unsafe partial class PlatformWindow
     {
         _scroll?.Dispose();
         _pointer?.Dispose();
+        _uiKitPen?.Dispose();
         _pointer = null;
         Content = null;
     }

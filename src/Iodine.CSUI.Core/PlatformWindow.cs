@@ -164,6 +164,7 @@ public static unsafe class Platform
         SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1"u8);
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
         SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
+        SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0"u8);
         if (OperatingSystem.IsIOS())
         {
             SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"u8);
@@ -469,6 +470,8 @@ public static unsafe class Platform
             {
                 Guarded(&e);
             }
+
+            FlushPens();
         }
         try { Rethrow(); }
         catch (Exception error) when (Diagnostics.Handled(error)) { }
@@ -511,6 +514,27 @@ public static unsafe class Platform
                 {
                     pass[i]!.Destroy();
                 }
+            }
+        }
+        finally { GiveBack(pass, count); }
+    }
+
+    /// <summary>What the pens have said since the last frame goes to their windows, before the next is made.</summary>
+    static void FlushPens()
+    {
+        if (!PlatformWindow.PenWaits)
+        {
+            return;
+        }
+
+        PlatformWindow.PenWaits = false;
+        var pass = TakePass(out int count);
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                try { pass[i]!.FlushPen(); }
+                catch (Exception error) when (Diagnostics.Handled(error)) { }
             }
         }
         finally { GiveBack(pass, count); }
@@ -1606,6 +1630,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     internal void Handle(SDL_Event* e)
     {
+        if (PenSaid(e))
+        {
+            return;
+        }
+
         switch ((SDL_EventType)e->type)
         {
             case SDL_EventType.SDL_EVENT_KEY_DOWN:
@@ -2171,9 +2200,9 @@ internal static class SdlInput
         return r;
     }
 
-    /// <summary>What a mouse event came from: SDL makes mouse events from touches and pens, with these ids.</summary>
+    /// <summary>What a mouse event came from: SDL makes mouse events from touches, with this id. A pen's events are its own (<see cref="PenTracker"/>).</summary>
     public static PointerKind Pointer(SDL_MouseID which) =>
-        which == SDL_TOUCH_MOUSEID ? PointerKind.Touch : which == SDL_PEN_MOUSEID ? PointerKind.Pen : PointerKind.Mouse;
+        which == SDL_TOUCH_MOUSEID ? PointerKind.Touch : PointerKind.Mouse;
 
     public static MouseButton Button(byte b) => b switch
     {

@@ -5,17 +5,87 @@ Iodine.CSUI.AppState.Background = 2 -> Iodine.CSUI.AppState
 Iodine.CSUI.AppState.Inactive = 1 -> Iodine.CSUI.AppState
 Iodine.CSUI.ClickEvent.PointerId.get -> byte
 Iodine.CSUI.ClickEvent.PointerId.init -> void
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.PenGestureEvent e) -> void
 Iodine.CSUI.InputEvent.PointerId.get -> byte
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.PenGestureEvent e) -> bool
+Iodine.CSUI.InputKind.PenGesture = 15 -> Iodine.CSUI.InputKind
 Iodine.CSUI.LongPressEvent.PointerId.get -> byte
 Iodine.CSUI.LongPressEvent.PointerId.init -> void
+Iodine.CSUI.MouseDownEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.MouseDownEvent.Pen.init -> void
 Iodine.CSUI.MouseDownEvent.PointerId.get -> byte
 Iodine.CSUI.MouseDownEvent.PointerId.init -> void
+Iodine.CSUI.MouseMoveEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.MouseMoveEvent.Pen.init -> void
 Iodine.CSUI.MouseMoveEvent.PointerId.get -> byte
 Iodine.CSUI.MouseMoveEvent.PointerId.init -> void
+Iodine.CSUI.MouseUpEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.MouseUpEvent.Pen.init -> void
 Iodine.CSUI.MouseUpEvent.PointerId.get -> byte
 Iodine.CSUI.MouseUpEvent.PointerId.init -> void
+Iodine.CSUI.PanEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.PanEvent.Pen.init -> void
 Iodine.CSUI.PanEvent.PointerId.get -> byte
 Iodine.CSUI.PanEvent.PointerId.init -> void
+Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.None = 0 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.RunShortcut = 6 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.ShowColors = 3 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.ShowInkAttributes = 4 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.ShowToolsAtPen = 5 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.SwitchEraser = 1 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.SwitchPrevious = 2 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenGesture
+Iodine.CSUI.PenGesture.DoubleTap = 0 -> Iodine.CSUI.PenGesture
+Iodine.CSUI.PenGesture.Squeeze = 1 -> Iodine.CSUI.PenGesture
+Iodine.CSUI.PenGestureEvent
+Iodine.CSUI.PenGestureEvent.Action.get -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenGestureEvent.Action.init -> void
+Iodine.CSUI.PenGestureEvent.Deconstruct(out Iodine.CSUI.PenGesture Gesture, out Iodine.CSUI.PenAction Action, out Iodine.CSUI.PenGesturePhase Phase) -> void
+Iodine.CSUI.PenGestureEvent.Equals(Iodine.CSUI.PenGestureEvent other) -> bool
+Iodine.CSUI.PenGestureEvent.Gesture.get -> Iodine.CSUI.PenGesture
+Iodine.CSUI.PenGestureEvent.Gesture.init -> void
+Iodine.CSUI.PenGestureEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.PenGestureEvent.Pen.init -> void
+Iodine.CSUI.PenGestureEvent.PenGestureEvent() -> void
+Iodine.CSUI.PenGestureEvent.PenGestureEvent(Iodine.CSUI.PenGesture Gesture, Iodine.CSUI.PenAction Action, Iodine.CSUI.PenGesturePhase Phase = Iodine.CSUI.PenGesturePhase.Ended) -> void
+Iodine.CSUI.PenGestureEvent.Phase.get -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGestureEvent.Phase.init -> void
+Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGesturePhase.Began = 0 -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGesturePhase.Canceled = 3 -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGesturePhase.Changed = 1 -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGesturePhase.Ended = 2 -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenInput
+Iodine.CSUI.PenInput.IsEraser.get -> bool
+Iodine.CSUI.PenInput.IsEraser.set -> void
+Iodine.CSUI.PenInput.Latest.get -> Iodine.CSUI.PenSample
+Iodine.CSUI.PenInput.PenInput(System.ReadOnlySpan<Iodine.CSUI.PenSample> samples, System.ReadOnlySpan<Iodine.CSUI.PenSample> predicted = default(System.ReadOnlySpan<Iodine.CSUI.PenSample>)) -> void
+Iodine.CSUI.PenInput.Predicted.get -> System.ReadOnlySpan<Iodine.CSUI.PenSample>
+Iodine.CSUI.PenInput.Samples.get -> System.ReadOnlySpan<Iodine.CSUI.PenSample>
+Iodine.CSUI.PenSample
+Iodine.CSUI.PenSample.Altitude.get -> float
+Iodine.CSUI.PenSample.Altitude.init -> void
+Iodine.CSUI.PenSample.Azimuth.get -> float
+Iodine.CSUI.PenSample.Azimuth.init -> void
+Iodine.CSUI.PenSample.Deconstruct(out Iodine.CSUI.Point Position, out float Pressure) -> void
+Iodine.CSUI.PenSample.Distance.get -> float
+Iodine.CSUI.PenSample.Distance.init -> void
+Iodine.CSUI.PenSample.Equals(Iodine.CSUI.PenSample other) -> bool
+Iodine.CSUI.PenSample.PenSample() -> void
+Iodine.CSUI.PenSample.PenSample(Iodine.CSUI.Point Position, float Pressure) -> void
+Iodine.CSUI.PenSample.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.PenSample.Position.init -> void
+Iodine.CSUI.PenSample.Pressure.get -> float
+Iodine.CSUI.PenSample.Pressure.init -> void
+Iodine.CSUI.PenSample.Roll.get -> float
+Iodine.CSUI.PenSample.Roll.init -> void
+Iodine.CSUI.PenSample.Timestamp.get -> long
+Iodine.CSUI.PenSample.Timestamp.init -> void
+Iodine.CSUI.PenSettings
+Iodine.CSUI.PlatformConventions.PenTouches.get -> bool
+Iodine.CSUI.PlatformConventions.PenTouches.init -> void
+Iodine.CSUI.PlatformConventions.Touches(Iodine.CSUI.PointerKind pointer) -> bool
 Iodine.CSUI.PlatformWindow.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.PointerEffect
 Iodine.CSUI.PointerEffect.Automatic = 1 -> Iodine.CSUI.PointerEffect
@@ -36,7 +106,16 @@ Iodine.CSUI.WindowInsets.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.WindowInsets.SafeArea.init -> void
 Iodine.CSUI.WindowInsets.WindowInsets() -> void
 Iodine.CSUI.WindowInsets.WindowInsets(Iodine.CSUI.Edges SafeArea, float Keyboard) -> void
+override Iodine.CSUI.PenGestureEvent.GetHashCode() -> int
+override Iodine.CSUI.PenSample.GetHashCode() -> int
 override Iodine.CSUI.WindowInsets.GetHashCode() -> int
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.PenGestureEvent e) -> Iodine.CSUI.InputEvent
+static Iodine.CSUI.PenGestureEvent.operator !=(Iodine.CSUI.PenGestureEvent left, Iodine.CSUI.PenGestureEvent right) -> bool
+static Iodine.CSUI.PenGestureEvent.operator ==(Iodine.CSUI.PenGestureEvent left, Iodine.CSUI.PenGestureEvent right) -> bool
+static Iodine.CSUI.PenSample.operator !=(Iodine.CSUI.PenSample left, Iodine.CSUI.PenSample right) -> bool
+static Iodine.CSUI.PenSample.operator ==(Iodine.CSUI.PenSample left, Iodine.CSUI.PenSample right) -> bool
+static Iodine.CSUI.PenSettings.PenOnlyDrawing.get -> bool
+static Iodine.CSUI.PenSettings.ShowsHoverPreview.get -> bool
 static Iodine.CSUI.Platform.AppState.get -> Iodine.CSUI.AppState
 static Iodine.CSUI.Platform.AppStateChanged -> System.Action?
 static Iodine.CSUI.Platform.Launch(System.Action! main) -> void
@@ -44,5 +123,9 @@ static Iodine.CSUI.Platform.MemoryLow -> System.Action?
 static Iodine.CSUI.Platform.Opened -> System.Action<string!>?
 static Iodine.CSUI.WindowInsets.operator !=(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool
 static Iodine.CSUI.WindowInsets.operator ==(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool
+~override Iodine.CSUI.PenGestureEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.PenGestureEvent.ToString() -> string
+~override Iodine.CSUI.PenSample.Equals(object obj) -> bool
+~override Iodine.CSUI.PenSample.ToString() -> string
 ~override Iodine.CSUI.WindowInsets.Equals(object obj) -> bool
 ~override Iodine.CSUI.WindowInsets.ToString() -> string

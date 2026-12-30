@@ -108,7 +108,7 @@ public sealed partial class SignalWindow
         }
 
         c.Sample(EventTime, p.At);
-        bool touch = p.Pointer == PointerKind.Touch, drags = true, clicks = false, holds = false;
+        bool touch = p.Touches, drags = true, clicks = false, holds = false;
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
@@ -361,7 +361,7 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            bool fingers = p.Pointer == PointerKind.Touch && q.Pointer == PointerKind.Touch;
+            bool fingers = p.Touches && q.Touches;
             if (owner.Node == w.Node || fingers && _store.Within(w.Node.Id, owner.Node.Id))
             {
                 lead = fingers ? q : null;
@@ -456,7 +456,7 @@ public sealed partial class SignalWindow
     /// <summary>Tell the nodes a press went through, innermost first, that it ended without the button coming up, but for <paramref name="keep"/>.</summary>
     void LosePress(PointerPress p, Node keep, Point at, Modifiers modifiers, List<Exception>? errors = null)
     {
-        if (p.Capture.IsAlive && p.Capture != keep && p.Pointer != PointerKind.Touch)
+        if (p.Capture.IsAlive && p.Capture != keep && !p.Touches)
         {
             ReleaseTextDrag(p.Capture.Id);
         }
@@ -593,6 +593,7 @@ public sealed partial class SignalWindow
             Moved = Moved(place, p.Contest.Start, at),
             Velocity = VelocityOver(p.Contest, place),
             PointerId = p.Id,
+            Pen = phase == PanPhase.Canceled ? null : p.Pen,
         };
     }
 
@@ -660,7 +661,7 @@ public sealed partial class SignalWindow
             st.OverflowY == Overflow.Scroll ? c.ScrollStart.Y - by.Y : c.ScrollStart.Y);
         var within = Clamp(id, to);
         SetScroll(id, within);
-        if (p.Pointer == PointerKind.Touch)
+        if (p.Touches)
         {
             var along = c.Owner.Along;
             PullStretch(view, p, new Point(
@@ -674,7 +675,7 @@ public sealed partial class SignalWindow
     {
         ref readonly var st = ref _store.Tree.StyleOf(view.Id);
         var v = new Point(st.OverflowX == Overflow.Scroll ? -speed.X : 0, st.OverflowY == Overflow.Scroll ? -speed.Y : 0);
-        if (p.Pointer == PointerKind.Touch)
+        if (p.Touches)
         {
             v = LetStretchesGo(p, v);
         }
