@@ -44,6 +44,7 @@ This is an early preview.
   - **Glass** costs about what a backdrop blur does, for each piece or group. Its corners are circular, where Apple's are a little squarer, and it doesn't lean with the phone. It bends only what the window drew: under a transparent window it takes a middle tone of its theme.
   - **[Wide colour and light above white](design/colour.md)** show on macOS and iOS only. On Windows and Linux a window that asks shows sRGB's colours.
     - Nobody has looked at light above white on a screen yet: the values drawn are read back and checked, and the simulators have no room above white.
+    - A photo's gain map has been read on macOS only. The iOS simulators leave it out whatever asks for it, Apple's Core Image too; there a photo in PQ or HLG has its light.
     - The framework's glass shows sRGB's colours, whatever is under it. Animated images and `ImageStream`s are in sRGB, and so is every picture that leaves the app.
     - On Windows and Linux only PNG and JPEG files keep wide colours as they are decoded, for a window that dims them back to sRGB; HDR photos are their ordinary selves.
   - **Native views** are iOS's and macOS's only.

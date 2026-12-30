@@ -7,7 +7,8 @@ namespace Iodine.CSUI.Phone;
 /// <summary>Colours beyond sRGB, and light above the interface's white, as far as the screen can go at the moment.</summary>
 /// <remarks>
 /// The argument <c>readback</c> draws the patches off screen too and writes their pixels to the console, which shows what is
-/// drawn where the screen can't, then has the window ask for each range in turn. The window asks for the colours while the page shows, and lets go of them after.
+/// drawn where the screen can't, then has the window ask for each range in turn. <c>photo=</c> with a file's path shows that
+/// photo as one that was picked. The window asks for the colours while the page shows, and lets go of them after.
 /// </remarks>
 static class ColourPage
 {
@@ -15,6 +16,9 @@ static class ColourPage
     static readonly Signal<ColorRange> s_range = Signal(ColorRange.High);
     static readonly Signal<string> s_read = Signal("");
     static readonly Slider s_times = new(4) { Min = 1, Max = 8, Step = 0.25 };
+
+    static readonly Signal<ImageData?> s_picked = Signal<ImageData?>(null);
+    static readonly Signal<string> s_about = Signal("A photo from an iPhone has a part brighter than white, if it was taken in HDR.");
 
     static ImageData? s_photo, s_inSrgb;
 
@@ -32,6 +36,11 @@ static class ColourPage
             Dispatcher.Current.After(TimeSpan.FromSeconds(1), ReadBack);
         }
 
+        if (Environment.GetCommandLineArgs().Select(static a => a.IndexOf("photo=", StringComparison.Ordinal) is >= 0 and var at ? a[(at + 6)..] : null).FirstOrDefault(static p => p is not null) is { } file)
+        {
+            Show(Path.GetFileName(file), ImageData.LoadAsync(file, ColorRange.High));
+        }
+
         var page = Div().SizeFull().OverflowYScroll().FlexCol().Gap(12).Px(20).Pb(24);
         return page.Children(
             Text(() => Words(page.ScreenColors())).TextSize(15).SemiBold().FlexNone(),
@@ -47,6 +56,11 @@ static class ColourPage
             Div().FlexRow().Gap(8).FlexNone().Children(
                 Image(s_photo).Flex1().MinW(0).Rounded(12).Label("Photo with its own colours"),
                 Image(s_inSrgb).Flex1().MinW(0).Rounded(12).Label("Photo in sRGB")),
+            Div().FlexRow().ItemsCenter().Gap(12).FlexNone().Children(
+                Div().Role(Role.Button).Focusable().FlexRow().ItemsCenter().FlexNone().H(44).Px(14).Rounded(12).Border(1).BorderColor(static t => t.Border)
+                    .Bg(static t => t.Surface).Active(static s => s.Opacity(0.6f)).OnClick(static _ => Pick()).Child(Text("Pick a photo")),
+                Text(static () => s_about.Value).TextSize(13).Flex1().MinW(0)),
+            Image(static () => s_picked.Value).MaxH(260).Rounded(12).FlexNone().Label("The photo picked"),
             Heading("Brighter than white"),
             Bright(),
             Text(static () => $"{s_times.Value:0.##} times as bright as the white beside it, if the screen has room").TextSize(13).FlexNone(),
@@ -74,6 +88,30 @@ static class ColourPage
         Div().Flex1().Bg(Rgba.White).Label("White"),
         Div().Flex1().Bg(static () => Rgba.White.Brighten((float)s_times.Value)).Label("Brighter white"),
         Div().Flex1().Bg(static () => s_p3Orange.Brighten((float)s_times.Value)).Label("Brighter orange"));
+
+    static async void Pick()
+    {
+        if (await MediaPicker.Pick() is [var photo, ..])
+        {
+            Show(photo.Name, photo.LoadImage(range: ColorRange.High));
+        }
+    }
+
+    static async void Show(string name, Task<ImageData> loading)
+    {
+        try
+        {
+            var image = await loading;
+            s_picked.Value = image;
+            s_about.Value = $"{name}, {image.Width}×{image.Height}: {(image.Range == ColorRange.Standard ? "sRGB's colours" : "colours beyond sRGB")}, {image.Brightest:0.##} × white at its brightest.";
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            s_about.Value = e.Message;
+        }
+
+        Console.WriteLine("Iodine: " + s_about.Value);
+    }
 
     /// <summary>The colour an 8-bit sRGB screen shows for one it hasn't got.</summary>
     static Rgba Held(Rgba c) => new(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1), c.A);

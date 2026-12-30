@@ -93,6 +93,6 @@ In the order to build them.
 - **Touch as it feels**: slop, the length of a long press, palms, and how a flung list coasts.
 - **Pencil, haptics, dictation** and a real input method, which the simulator hasn't or only pretends to have.
 - **Glass and native views in motion**: whether they stay in step at 120 Hz, what a second full-screen layer costs a phone's battery, and Apple's glass where it leans with the phone, which a simulator can't.
-- **Light above white.** The simulators have none, so it was read back rather than seen: how it looks, how fast the room for it comes and goes, how it follows the screen's brightness, and what it costs the battery. Screenshots are in sRGB, so Display P3's colours want a look too.
+- **Light above white.** The simulators have none, so it was read back rather than seen: how it looks, how fast the room for it comes and goes, how it follows the screen's brightness, and what it costs the battery. Screenshots are in sRGB, so Display P3's colours want a look too. And whether an iPhone's own photos bring their light: the simulators leave out every gain map.
 - **Signing and the App Store's own checks**, which run on an upload.
 - **iPhone Duo's panels.** Its simulator draws the inner screen at a size larger than the panel Apple lists.
