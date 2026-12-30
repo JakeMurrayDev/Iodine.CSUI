@@ -207,4 +207,54 @@ public partial class IosScreensTests
         a.Tab("Photos").Bounds.Bottom.Should().BeGreaterThan(780, "a narrow window has them at the bottom");
         a.Built.Should().Equal("Files", "Photos");
     });
+
+    [Theory]
+    [InlineData(834, 1210)]
+    [InlineData(1210, 834)]
+    [InlineData(402, 874)]
+    public void Every_button_in_the_bars_answers_where_it_is_drawn(float width, float height) => OnPhone(() =>
+    {
+        List<string> pressed = [];
+        using var w = new TestWindow(() => Ios.Root(Div().SizeFull().SafeArea(SafeAreaEdges.None).Child(Ios.Tabs(new(Signal(0),
+        [
+            new(static () => "Mail", s_dot, () => Ios.NavigationStack(new ScreenStack<string>(new("Mail"), s => Ios.Page(new()
+            {
+                Large = true,
+                Leading = () => [Ios.BarButton("One", () => pressed.Add("One"), s_dot)],
+                Trailing = () => [Ios.BarGroup(Ios.BarButton("Two", () => pressed.Add("Two"), s_dot), Ios.BarButton("Three", () => pressed.Add("Three"), s_dot))],
+            }, () => Tall(s.Value))) { Title = static s => s })),
+            new(static () => "Files", s_dot, static () => Div()),
+        ]) { Sidebar = true, Search = new(Signal(""), static () => Div()) }))), new(width, height), 3).SetInsets(new(new Edges(32, 0, 20, 0), 0));
+        Settle(w);
+        foreach (string name in (string[])["One", "Two", "Three"])
+        {
+            var box = w.Get(Role.Button, name).Bounds;
+            foreach (float at in (float[])[0.2f, 0.5f, 0.8f])
+            {
+                w.TouchDown(1, new Point(box.X + box.Width * at, box.Y + box.Height * at)).Draw().TouchUp(1);
+                Settle(w);
+            }
+        }
+
+        pressed.Should().Equal("One", "One", "One", "Two", "Two", "Two", "Three", "Three", "Three");
+    });
+
+    [Fact]
+    public void A_press_between_a_bars_buttons_stays_with_the_bar_and_one_beside_the_glass_below_goes_to_the_page() => OnPhone(() =>
+    {
+        int page = 0;
+        using var w = Stack(new("Mail"), name => Ios.Page(new()
+        {
+            Title = static () => "Mail",
+            Trailing = static () => [Ios.BarButton("Edit", static () => { })],
+            Toolbar = static () => [Ios.BarButton("Reply", static () => { }), Ios.BarSpacer()],
+        }, () => Div().H(2000).FlexNone().OnClick(_ => page++)));
+        Settle(w);
+        w.Click(new Point(100, 62 + 22));
+        page.Should().Be(0, "UIKit's navigation bar takes a press along its whole width");
+        w.Click(new Point(200, 400));
+        page.Should().Be(1);
+        w.Click(new Point(300, 874 - 50));
+        page.Should().Be(2, "a toolbar takes one only on its glass");
+    });
 }

@@ -179,6 +179,16 @@ __attribute__((constructor)) static void BarMotions(void) {
     }, done);
   });
   /// A push over the page and the way back: where the titles are on each frame.
+  /// Which view a finger would reach at each of -points "x,y x,y": whether a bar's empty places let it through.
+  Motion(@"hits", ^(UIView *root, void (^done)(void)) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      for (NSString *at in [Arg(@"points", @"") componentsSeparatedByString:@" "]) {
+        NSArray *p = [at componentsSeparatedByString:@","]; UIView *v = [root.window hitTest:CGPointMake([p[0] doubleValue], [p[1] doubleValue]) withEvent:nil]; NSMutableString *s = [NSMutableString stringWithFormat:@"%@:", at];
+        for (int i = 0; v && i < 5; i++, v = v.superview) [s appendFormat:@" %@", NSStringFromClass(v.class)]; Say(s);
+      }
+      done();
+    });
+  });
   Motion(@"push", ^(UIView *root, void (^done)(void)) {
     UINavigationController *n = Navigation(root); Under *next = [Under new]; next.navigationItem.title = @"Next"; next.plain = YES; next.navigationItem.largeTitleDisplayMode = Num(@"small", 0) ? UINavigationItemLargeTitleDisplayModeNever : UINavigationItemLargeTitleDisplayModeAlways;
     __block NSMutableSet *seen = [NSMutableSet new]; __block double start = CACurrentMediaTime();

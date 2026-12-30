@@ -232,14 +232,17 @@ public static partial class Ios
 
     static Rgba EdgeLine(Theme theme) => (theme.IsDark ? Rgba.White : Rgba.Black).WithAlpha(IosColors.Strong ? 0.4f : 0.1f);
 
-    /// <summary>A page's part of the bar at the top: its title in the middle, and its buttons at the ends.</summary>
+    /// <summary>
+    /// A page's part of the bar at the top: its title in the middle, and its buttons at the ends. A press between them stays
+    /// with the bar and does nothing, as in UIKit; beside a toolbar's glass and the tabs' it goes to the page.
+    /// </summary>
     static Node TopBar(PageBar page)
     {
         var bar = page.Bar;
         var parts = new BarParts(toolbar: false);
         bool back = page.Screen is { Index: > 0 };
         Node start = default, end = default, title = default;
-        var row = Div().Relative().H(BarHeight).FlexNone().WFull().FlexRow().ItemsStart().JustifyBetween();
+        var row = Div().Relative().H(BarHeight).FlexNone().WFull().FlexRow().ItemsStart().JustifyBetween().KeepsFocus();
         row.Children(
             start = Pieces(page, parts, bar.Leading).Bind(() => SideOfBar(row) + (back ? BarGlass + (bar.Leading is null ? 0 : BarGap) : 0), static (n, side) => n.Ps(side)),
             end = Pieces(page, parts, bar.Trailing).Bind(() => SideOfBar(row), static (n, side) => n.Pe(side)));
