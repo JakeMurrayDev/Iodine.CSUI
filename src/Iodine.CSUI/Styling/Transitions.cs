@@ -658,7 +658,8 @@ internal sealed partial class UiStore
                 break;
             case StyleProps.CornerRadii:
                 Put(id, ref Tree.MutableStyle(id), prop, v, absent);
-                if (Tree.StyleOf(id).ClipsContent || !Tree.StyleOf(id).Shadows.IsNone || (ui.Flags & UiFlags.Content) != 0)
+                if (Tree.StyleOf(id).ClipsContent || !Tree.StyleOf(id).Shadows.IsNone || (ui.Flags & UiFlags.Content) != 0
+                    || (ui.Flags & UiFlags.Effects) != 0 && (BackdropOf(id) > 0 || GlassOf(id) is { Paint: not null }))
                 {
                     InvalidatePaint(id);
                 }

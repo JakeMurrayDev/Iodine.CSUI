@@ -477,4 +477,28 @@ public class TransitionTests
         UiStore.Current.TransitionsRunning.Should().Be(0);
         w.IsDirty.Should().BeFalse();
     });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Glass_and_frost_follow_corners_that_move(bool glass) => Run(d =>
+    {
+        var round = Signal(false);
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Bg(Red).Child(
+            (glass ? Div().Glass(new Glass()) : Div().BackdropBlur(10)).W(100).H(100).Rounded(10)
+                .Transition(StyleProps.CornerRadii, 100, Easing.Linear)
+                .State(NodeStates.Open, () => round.Value).When(NodeStates.Open, static s => s.Rounded(30))));
+        w.Draw();
+        Drawn().Should().Be(10);
+        round.Value = true;
+        w.Draw();
+        Advance(d, 50);
+        w.Draw();
+        Drawn().Should().BeInRange(11, 29);
+        Advance(d, 100);
+        w.Draw();
+        Drawn().Should().Be(30);
+
+        float Drawn() => (glass ? w.Scene.SortedGlass[0].Shape : w.Scene.SortedBackdrops[0].Shape).CornerRadii.TopLeft / 2;
+    });
 }
