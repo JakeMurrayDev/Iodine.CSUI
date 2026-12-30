@@ -112,6 +112,12 @@ public sealed partial class SignalWindow
             if (ui.Quad >= 0)
             {
                 var q = _scene.Quad(ui.Quad);
+                if (q.Background.IsTransparent != background.IsTransparent && _store.KeepsClear(id))
+                {
+                    Profile?.Source(id, gen, FrameReason.MissingQuad, _store.Graph);
+                    return false;
+                }
+
                 if (!Painter.TryRestyle(_scene, ref q, st, background, scale, hovered))
                 {
                     Profile?.Source(id, gen, FrameReason.QuadFallback, _store.Graph);
@@ -384,7 +390,7 @@ public sealed partial class SignalWindow
         ui.PaintStamp = _stamp;
         ui.Outline = 0;
         bool hovered = false;
-        if (!_noHits && _store.IsInteractive(id, in st))
+        if (!_noHits && (_store.IsInteractive(id, in st) || _store.IsFilledBar(id, in ui, in st)))
         {
             hovered = AddHitbox(id, _store.HasHitOutset ? _store.HitBoundsOf(id, in b) : b, in mask, scale);
         }

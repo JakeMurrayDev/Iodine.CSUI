@@ -643,6 +643,69 @@ public class SafeAreaTests
         under.Should().Be(1, "a bar that shows the pointer over it takes the press");
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_bar_that_is_drawn_as_something_keeps_the_presses_on_it(bool insets) => TestWindow.Run(() =>
+    {
+        int under = 0;
+        Node bar = default, plain = default;
+        var fill = Signal(Rgba.Transparent);
+        using var w = PhoneWindow(() => Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(
+            Div().SizeFull().OnClick(_ => under++),
+            bar = Div().Absolute().Bottom(0).Left(0).Right(0).MinH(50).SafeArea(SafeAreaEdges.Bottom).Bg(() => fill.Value),
+            plain = Div().Absolute().Top(100).Left(0).Size(50).Bg(Rgba.White)), insets ? null : default(WindowInsets));
+        int Press(Point at)
+        {
+            under = 0;
+            w.Draw().Click(at);
+            return under;
+        }
+
+        var on = new Point(200, 850);
+        Press(on).Should().Be(1, "a clear one is only there to place what it holds");
+        fill.Value = Rgba.White;
+        Press(on).Should().Be(0, "nobody expects to press what lies under a bar");
+        fill.Value = Rgba.Transparent;
+        Press(on).Should().Be(1);
+        bar.Glass();
+        Press(on).Should().Be(0, "glass is something too");
+        Press(new(20, 120)).Should().Be(1, "a box that isn't at an edge is decoration, as before");
+        plain.MoreSafeArea(new Edges(1, 0, 0, 0));
+        Press(new(20, 120)).Should().Be(0);
+    });
+
+    [Fact]
+    public void A_state_given_after_the_insets_went_is_found_by_the_pointer() => TestWindow.Run(() =>
+    {
+        int under = 0;
+        Node bar = default;
+        using var w = PhoneWindow(() => Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(
+            Div().SizeFull().OnClick(_ => under++),
+            bar = Div().Absolute().Bottom(0).Left(0).Right(0).H(100).SafeArea(SafeAreaEdges.Bottom)));
+        w.Draw().SetInsets(default).Draw();
+        bar.State(NodeStates.Open, static () => false);
+        w.Draw().Click(new Point(200, 800));
+        under.Should().Be(0, "as when it has one from the start");
+    });
+
+    [Fact]
+    public void Each_window_adds_its_own_insets_to_the_apps_bars() => TestWindow.Run(() =>
+    {
+        Node first = default, second = default;
+        var more = Signal(10f);
+        Node Build(out Node page) => page = Div().SizeFull().SafeArea(SafeAreaEdges.Top).MoreSafeArea(() => new Edges(more.Value, 0, 0, 0));
+        using var one = PhoneWindow(() => Build(out first));
+        using var two = PhoneWindow(() => Build(out second), new WindowInsets(new Edges(20, 0, 0, 0), 0));
+        one.Draw();
+        two.Draw();
+        (Padding(first).Top, Padding(second).Top).Should().Be((72, 30));
+        more.Value = 50;
+        one.SetInsets(default).Draw();
+        two.Draw();
+        (Padding(first).Top, Padding(second).Top).Should().Be((50, 70));
+    });
+
     [Fact]
     public void A_window_without_insets_allocates_nothing_more_for_them() => TestWindow.Run(() =>
     {

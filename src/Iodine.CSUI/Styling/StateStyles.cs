@@ -390,11 +390,12 @@ internal sealed partial class UiStore
     /// <summary>The states of a node that shows them, which the pointer finds from now on.</summary>
     StateStyles AnsweringStatesOf(int id)
     {
+        bool had = (Ui[id].Flags & UiFlags.StateStyled) != 0;
         var ss = StatesOf(id);
         if (!ss.Answers)
         {
             ss.Answers = true;
-            if (ss.AddsSafeArea && Ui[id].PaintStamp != 0)
+            if (had && Ui[id].PaintStamp != 0)
             {
                 InvalidatePaint(id);
             }

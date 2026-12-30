@@ -257,6 +257,17 @@ internal sealed partial class UiStore
     internal Bounds ClearOfBars(int id, Bounds inner) =>
         _safeAreasAdded != 0 && _safeAreas!.TryGetValue(id, out var use) && !use.More.IsZero ? ClearOf(id, inner) : inner;
 
+    /// <summary>
+    /// Whether a node is a bar that takes the presses on it though it does nothing with them: it keeps clear of an edge, whether
+    /// or not the window has insets there, and it is drawn as something, which a person wouldn't expect to press through.
+    /// </summary>
+    internal bool IsFilledBar(int id, in UiRecord ui, in Style st) =>
+        _safeAreas is not null && (Painter.HasQuad(in st, BackgroundOf(in ui, in st), hovered: false) || (ui.Flags & UiFlags.Effects) != 0 && (GlassOf(id) is not null || BackdropOf(id) > 0))
+        && KeepsClear(id);
+
+    /// <summary>Whether a node was told to keep clear of any edge, or of bars of the app's.</summary>
+    internal bool KeepsClear(int id) => _safeAreas is not null && _safeAreas.TryGetValue(id, out var use) && (use.Edges != SafeAreaEdges.None || !use.More.IsZero);
+
     void FreeSafeArea(int id)
     {
         if (_safeAreas!.Remove(id, out var use) && !use.Added.IsZero)
