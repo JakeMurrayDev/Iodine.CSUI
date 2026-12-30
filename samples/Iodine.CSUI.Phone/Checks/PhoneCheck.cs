@@ -35,7 +35,10 @@ static partial class PhoneCheck
 
     static bool IsTap(string argument) => argument.StartsWith("tap=", StringComparison.Ordinal);
 
-    /// <summary>Runs a check and ends the app: with 0 if everything was as it should be.</summary>
+    /// <summary>
+    /// Runs a check and ends the app: with 0 if everything was as it should be. The app stays a second after it has said so,
+    /// which would otherwise have to reach the log while the app is ending.
+    /// </summary>
     public static async void Run(Func<Task> check, PlatformWindow window)
     {
         (s_host, s_window) = (window, WindowsPage.ContentOf(window));
@@ -57,6 +60,7 @@ static partial class PhoneCheck
         Console.WriteLine($"Iodine check: {s_passed} passed, {s_failed} failed");
         if (!NSProcessInfo.ProcessInfo.Arguments.Any(static a => a == "show" || IsTap(a)))
         {
+            await Task.Delay(1000);
             Environment.Exit(s_failed == 0 ? 0 : 1);
         }
     }
