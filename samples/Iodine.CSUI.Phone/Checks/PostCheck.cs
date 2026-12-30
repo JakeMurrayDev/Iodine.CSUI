@@ -1,0 +1,323 @@
+using System.Diagnostics;
+
+using CoreGraphics;
+
+using Foundation;
+
+using Iodine.CSUI.Playground;
+
+using UIKit;
+
+using static Iodine.CSUI.Phone.PhoneCheck;
+
+namespace Iodine.CSUI.Phone;
+
+/// <summary>
+/// Goes through the page "Post" with a finger of its own and as VoiceOver does. An argument that starts with "post=" brings the
+/// app to a state and leaves it so for a picture: scrolled, letter, menu, back, swiped, pulled, fetching, boxes, editing,
+/// archive, settings, search, write, discard, filter, filter-large, tour.
+/// </summary>
+static class PostCheck
+{
+    /// <summary>How long what opens takes to be there, and what closes to be gone.</summary>
+    const int Settles = 900;
+
+    static float Wide => (float)Root.Bounds.Width;
+
+    static float High => (float)Root.Bounds.Height;
+
+    public static async Task Run()
+    {
+        Say();
+        var post = PostPage.Post;
+        await Letters(post);
+        await Swipes(post);
+        await Scrolling();
+        await Pull(post);
+        await Tabs(post);
+        await Sheets(post);
+        await Costs();
+    }
+
+    static void Say()
+    {
+        foreach (var e in Elements())
+        {
+            Console.WriteLine($"  {Traits(e)} \"{Said(e, "accessibilityLabel")}\" = \"{Said(e, "accessibilityValue")}\" at {Frame(e)}");
+        }
+    }
+
+    static async Task Letters(Post post)
+    {
+        That("the page's title is a heading", Traits(Element("Inbox")!).HasFlag(UIAccessibilityTrait.Header), Traits(Element("Inbox")!));
+        int unread = Unread(post);
+        await Tap(Row("Mira Solberg"));
+        await Task.Delay(Settles);
+        That("a tap opens a letter", Element("Reply") != null && Element("Filter") == null);
+        Same("which is read then", unread - 1, Unread(post));
+        await Slide(new(4, High / 2), Wide * 0.7f, 0);
+        await Task.Delay(Settles);
+        That("a swipe from the edge goes back", Element("Filter") != null && Element("Reply") == null);
+        await Tap(Row("Tomas Reyes"));
+        await Task.Delay(Settles);
+        await Tap(Element("Inbox")!);
+        await Task.Delay(Settles);
+        That("and so does the button in the bar", Element("Filter") != null);
+        await Tap(Row("Tomas Reyes"));
+        await Task.Delay(Settles);
+        That("a scrub goes back too", Is(Root, "accessibilityPerformEscape"));
+        await Task.Delay(Settles);
+        That("to the list", Element("Filter") != null);
+    }
+
+    static async Task Swipes(Post post)
+    {
+        var first = post.Letters.Peek()[1];
+        var row = Middle(Row(first.From));
+        await Slide(row, -110, 0);
+        await Task.Delay(Settles);
+        That("a swipe shows a row's actions", Element("Flag") != null && Element("Delete") != null);
+        await Tap(Element("Flag")!);
+        await Task.Delay(Settles);
+        That("a tap flags it", first.Flagged.Peek());
+        That("and closes the row", Element("Flag") == null && Element("Unflag") == null);
+        int before = post.Letters.Peek().Count;
+        await Slide(row, -Wide * 0.85f, 0);
+        await Task.Delay(Settles);
+        That("a swipe all the way deletes it", post.Letters.Peek().Count == before - 1 && !post.Letters.Peek().Contains(first), post.Letters.Peek().Count);
+        var next = post.Letters.Peek()[1];
+        bool unread = next.Unread.Peek();
+        await Slide(Middle(Row(next.From)), Wide * 0.85f, 0);
+        await Task.Delay(Settles);
+        That("one to the other side marks the next", next.Unread.Peek() != unread);
+        var actions = (Row(next.From).ValueForKey(new NSString("accessibilityCustomActions")) as NSArray)?.Count ?? 0;
+        That("VoiceOver has them as actions", actions >= 3, actions);
+    }
+
+    static async Task Scrolling()
+    {
+        var bar = Frame(Element("Settings"));
+        await Slide(new(Wide / 2, High * 0.7f), 0, -260);
+        await Task.Delay(Settles);
+        That("the list is under the bar once it is scrolled", Frame(Element("Inbox")).Y < 80, Frame(Element("Inbox")));
+        That("the tabs make room", Element("Settings") is not { } settings || Frame(settings).Width < bar.Width, Element("Settings") is { } s ? Frame(s) : "gone");
+        await Slide(new(Wide / 2, High * 0.3f), 0, 420);
+        await Task.Delay(Settles * 2);
+        Same("and are back as it goes back", bar, Frame(Element("Settings")));
+    }
+
+    static async Task Pull(Post post)
+    {
+        int before = post.Letters.Peek().Count;
+        await Slide(new(Wide / 2, High * 0.4f), 0, 60);
+        await Task.Delay(Settles);
+        Same("a short pull does nothing", before, post.Letters.Peek().Count);
+        await Slide(new(Wide / 2, High * 0.4f), 0, 330);
+        await Task.Delay(2600);
+        Same("a long one fetches a letter", before + 1, post.Letters.Peek().Count);
+        That("which is the first", post.Letters.Peek()[0].When == "Now");
+    }
+
+    static async Task Tabs(Post post)
+    {
+        await Tap(Tab("Boxes"));
+        await Tap(Element("Cabin")!);
+        await Task.Delay(Settles);
+        await Tap(Tab("Archive"));
+        That("the archive has all its letters", Element($"{post.Archive.Length:N0} letters") != null || Elements().Any(static e => Said(e, "accessibilityLabel")?.Contains("letters", StringComparison.Ordinal) == true));
+        await Tap(Tab("Boxes"));
+        await Task.Delay(Settles);
+        That("a tab keeps its place", Element("Nothing here yet") != null);
+        await Tap(Tab("Boxes"));
+        await Task.Delay(Settles);
+        That("a tap on the chosen one goes to its first page", Element("Nothing here yet") == null && Element("New Box") != null);
+        await Tap(Tab("Inbox"));
+    }
+
+    static async Task Sheets(Post post)
+    {
+        await Tap(Element("Filter")!);
+        await Task.Delay(Settles);
+        await Tap(Element("Unread")!, trailing: true);
+        That("a switch in the sheet filters the list behind", post.OnlyUnread.Peek());
+        await Tap(Element("Unread")!, trailing: true);
+        That("the page behind is hidden from VoiceOver", Element("New Letter") == null);
+        await Tap(Element("Done")!);
+        await Task.Delay(Settles);
+        That("Done closes it", Element("Done") == null && Element("New Letter") != null);
+
+        await Tap(Element("New Letter")!);
+        await Task.Delay(Settles);
+        await Slide(new(Wide / 2, High * 0.13f), 0, High * 0.6f);
+        await Task.Delay(Settles);
+        That("an empty letter goes away by a swipe", Element("Send") == null, Element("Send"));
+        await Tap(Element("New Letter")!);
+        await Task.Delay(Settles);
+        await Tap(Element("Subject")!);
+        TypeInFramework("Soup");
+        await Task.Delay(Settles);
+        await Slide(new(Wide / 2, High * 0.13f), 0, High * 0.5f);
+        await Task.Delay(Settles);
+        That("one with words in it asks first", Element("Delete Draft") != null);
+        await Tap(Element("Delete Draft")!);
+        await Task.Delay(Settles * 2);
+        That("and goes away when told", Element("Send") == null && Element("New Letter") != null);
+    }
+
+    static async Task Costs()
+    {
+        await Task.Delay(Settles);
+        Point at = new(Wide / 2, High * 0.7f);
+        Finger(at, true);
+        Move(at, 0, -40);
+        Free("a page scrolled by a finger under its large title", i => MoveAndDraw(at, 0, -40 - (i % 40 < 20 ? i % 20 * 5 : 100 - i % 20 * 5)));
+        Finger(at, false);
+        await Task.Delay(Settles * 2);
+        at = Middle(Row(PostPage.Post.Letters.Peek()[1].From));
+        Finger(at, true);
+        Move(at, -30, 0);
+        Free("a row swiped by a finger", i => MoveAndDraw(at, -30 - (i % 40 < 20 ? i % 20 * 4 : 80 - i % 20 * 4), 0));
+        Move(at, 0, 0);
+        Finger(at, false);
+        await Task.Delay(Settles);
+        await Tap(Element("Filter")!);
+        await Task.Delay(Settles);
+        at = new(Wide / 2, (float)Frame(Element("Done")).GetMidY());
+        Finger(at, true);
+        Move(at, 0, -20);
+        Free("a sheet dragged by a finger", i => MoveAndDraw(at, 0, -20 - (i % 40 < 20 ? i % 20 * 8 : 160 - i % 20 * 8)));
+        Finger(at, false);
+        await Task.Delay(Settles);
+        await Tap(Element("Done")!);
+        await Task.Delay(Settles);
+    }
+
+    static void MoveAndDraw(Point from, float x, float y)
+    {
+        Move(from, x, y);
+        Window.Draw();
+    }
+
+    /// <summary>Brings the app to a state and leaves it there.</summary>
+    public static async Task Show(string state)
+    {
+        switch (state)
+        {
+            case "scrolled": await Slide(new(Wide / 2, High * 0.7f), 0, -260); break;
+            case "letter": await Tap(Row("Mira Solberg")); break;
+            case "menu":
+                await Tap(Row("Mira Solberg"));
+                await Task.Delay(Settles);
+                await Tap(Element("More")!);
+                break;
+            case "back":
+                await Tap(Row("Mira Solberg"));
+                await Task.Delay(Settles);
+                await Slide(new(4, High / 2), Wide * 0.45f, 0, letGo: false);
+                break;
+            case "swiped": await Slide(Middle(Row("Harbor Library")), -110, 0); break;
+            case "pulled": await Slide(new(Wide / 2, High * 0.4f), 0, 160, letGo: false); break;
+            case "fetching": await Slide(new(Wide / 2, High * 0.4f), 0, 330); break;
+            case "boxes": await Tap(Tab("Boxes")); break;
+            case "editing":
+                await Tap(Tab("Boxes"));
+                await Task.Delay(Settles);
+                await Tap(Element("Edit")!);
+                break;
+            case "archive": await Tap(Tab("Archive")); break;
+            case "settings": await Tap(Tab("Settings")); break;
+            case "search":
+                await Tap(Tab("Search"));
+                await Task.Delay(Settles);
+                TypeInFramework("app");
+                break;
+            case "write": await Tap(Element("New Letter")!); break;
+            case "discard":
+                await Tap(Element("New Letter")!);
+                await Task.Delay(Settles);
+                await Tap(Element("Subject")!);
+                TypeInFramework("Soup");
+                await Task.Delay(Settles);
+                await Slide(new(Wide / 2, High * 0.13f), 0, High * 0.5f);
+                break;
+            case "filter" or "filter-large":
+                await Tap(Element("Filter")!);
+                await Task.Delay(Settles);
+                if (state == "filter-large")
+                {
+                    await Slide(new(Wide / 2, (float)Frame(Element("Done")).GetMidY()), 0, -High * 0.3f);
+                }
+
+                break;
+            case "tour":
+                await Tap(Tab("Settings"));
+                await Task.Delay(Settles);
+                await Tap(Element("Show the Tour")!);
+                break;
+        }
+
+        await Task.Delay(Settles);
+        Say();
+    }
+
+    static int Unread(Post post) => post.Letters.Peek().Count(static l => l.Unread.Peek());
+
+    static NSObject Row(string from) => Elements().FirstOrDefault(e => Said(e, "accessibilityLabel")?.Contains(from, StringComparison.Ordinal) == true)
+        ?? throw new InvalidOperationException($"Iodine: There is no letter from {from}.");
+
+    /// <summary>The last of a name: the tabs come after the page.</summary>
+    static NSObject Tab(string name) => Elements().LastOrDefault(e => Said(e, "accessibilityLabel")?.StartsWith(name, StringComparison.Ordinal) == true)
+        ?? throw new InvalidOperationException($"Iodine: There is no tab \"{name}\".");
+
+    static Point Middle(NSObject element) => Frame(element) is var box ? new((float)box.GetMidX(), (float)box.GetMidY()) : default;
+
+    static async Task Tap(NSObject element, bool trailing = false)
+    {
+        var at = Middle(element);
+        if (trailing)
+        {
+            at = new((float)Frame(element).Right - 40, at.Y);
+        }
+
+        Finger(at, true);
+        await Task.Delay(60);
+        Finger(at, false);
+        await Frames();
+    }
+
+    static void Finger(Point at, bool down)
+    {
+        if (down)
+        {
+            Window.Dispatch(new MouseDownEvent(at, MouseButton.Left, Modifiers.None, 1, PointerKind.Touch) { PointerId = 1 });
+        }
+        else
+        {
+            Window.Dispatch(new MouseUpEvent(at, MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = 1 });
+        }
+    }
+
+    static void Move(Point from, float x, float y) =>
+        Window.Dispatch(new MouseMoveEvent(from + new Point(x, y), Modifiers.None, PointerKind.Touch) { PointerId = 1 });
+
+    /// <summary>A finger that goes somewhere in a third of a second, rests, and lets go.</summary>
+    static async Task Slide(Point from, float x, float y, bool letGo = true)
+    {
+        Finger(from, true);
+        long start = Stopwatch.GetTimestamp();
+        float part;
+        do
+        {
+            await Task.Delay(8);
+            part = Math.Min(1, (float)Stopwatch.GetElapsedTime(start).TotalSeconds * 3);
+            Move(from, x * part, y * part);
+        }
+        while (part < 1);
+
+        await Task.Delay(120);
+        if (letGo)
+        {
+            Finger(from + new Point(x, y), false);
+        }
+    }
+}
