@@ -1455,7 +1455,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             _heldVersion = scene.Version;
             if (IsRanged)
             {
-                Brightest = BrightestOf(scene);
+                _sceneBrightest = BrightestOf(scene);
             }
 
             stats.UploadedBytes = (long)scene.QuadCount * sizeof(QuadPrim) + (long)scene.ShadowCount * sizeof(ShadowPrim)
@@ -1507,15 +1507,20 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
             if (IsRanged && stats.UploadedBytes > 0)
             {
-                Brightest = BrightestOf(scene);
+                _sceneBrightest = BrightestOf(scene);
             }
         }
         scene.ClearEdits();
+        if (IsRanged)
+        {
+            Brightest = MathF.Max(draw ? _sceneBrightest : 1, BrightnessOf(ClearColor));
+        }
+
         int slot = 0;
         bool blurs = draw && scene.ReadsTarget && PrepareUnder(scene, targetTexture != null);
 
         var enc = _api.DeviceCreateCommandEncoder(_gpu.Device, null);
-        var c = ClearColor;
+        var c = ShownClear();
         var ca = new RenderPassColorAttachment { View = target, LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store, ClearValue = new WgpuColor(c.R, c.G, c.B, c.A) };
         var rp = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &ca };
         var pass = _api.CommandEncoderBeginRenderPass(enc, &rp);

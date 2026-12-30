@@ -18,9 +18,11 @@ internal sealed unsafe partial class SceneRenderer
     /// <value><see langword="false"/> if it has only sRGB's: a stronger one is then dimmed until sRGB has it.</value>
     public bool IsWide { get; set; } = true;
 
-    /// <summary>Gets how many times as bright as white the brightest color of the last scene drawn is.</summary>
+    /// <summary>Gets how many times as bright as white the brightest color of the last scene drawn is, the background among them.</summary>
     /// <value>At least 1, before it is dimmed to <see cref="Headroom"/>. It stays 1 unless <see cref="IsRanged"/>.</value>
     public float Brightest { get; private set; } = 1;
+
+    float _sceneBrightest = 1;
 
     /// <summary>
     /// Draws into targets of another format from now on, or with another range of colors. What was uploaded stays: only
@@ -35,7 +37,7 @@ internal sealed unsafe partial class SceneRenderer
             return;
         }
 
-        (Format, IsRanged, Brightest) = (format, ranged, 1);
+        (Format, IsRanged, Brightest, _sceneBrightest) = (format, ranged, 1, 1);
         _pipelines = _gpu.Pipelines(format, _subpixel, _shortcuts, ranged);
         _heldVersion = -1;
         DisposeGlass();
@@ -67,7 +69,21 @@ internal sealed unsafe partial class SceneRenderer
         t.BindGroup = (BindGroup*)groups[0];
     }
 
-    /// <summary>How many times as bright as white the brightest color in a scene is, at least 1.</summary>
+    /// <summary>The background as the screen has room for it now, dimmed as the shader dims every other color.</summary>
+    Rgba ShownClear()
+    {
+        var c = ClearColor;
+        if (!IsRanged || MathF.Max(c.R, MathF.Max(c.G, c.B)) <= 1)
+        {
+            return c;
+        }
+
+        var light = new Vector3(WideColor.ToLinear(c.R), WideColor.ToLinear(c.G), WideColor.ToLinear(c.B));
+        float most = IsWide ? WideColor.Brightness(light) : MathF.Max(light.X, MathF.Max(light.Y, light.Z));
+        return most <= Headroom ? c : WideColor.Scale(c, Headroom / most);
+    }
+
+    /// <summary>How many times as bright as white the brightest color in a scene is: 1 if none is brighter than white to the eye.</summary>
     internal static float BrightestOf(Scene scene)
     {
         float most = 1;
@@ -102,12 +118,9 @@ internal sealed unsafe partial class SceneRenderer
 
         return most;
 
-        static void Add(in Rgba c, ref float most)
-        {
-            if (MathF.Max(c.R, MathF.Max(c.G, c.B)) > 1 && c.A > 0)
-            {
-                most = MathF.Max(most, WideColor.Brightness(c));
-            }
-        }
+        static void Add(in Rgba c, ref float most) => most = MathF.Max(most, BrightnessOf(c));
     }
+
+    static float BrightnessOf(in Rgba c) =>
+        c.A > 0 && MathF.Max(c.R, MathF.Max(c.G, c.B)) > 1 && WideColor.Brightness(c) is > WideColor.AboveWhite and var light ? light : 1;
 }

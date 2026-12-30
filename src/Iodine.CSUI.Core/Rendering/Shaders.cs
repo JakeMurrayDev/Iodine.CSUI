@@ -150,9 +150,11 @@ fn brightest(l: vec3<f32>) -> f32 {
 }
 
 // A color as the screen has room for it now. One too bright is dimmed, all its channels alike, so it keeps its hue: with
-// each channel cut off by itself, a bright orange would turn yellow.
+// each channel cut off by itself, a bright orange would turn yellow. A window of sRGB's colors has the nearest of them,
+// before alpha: half of something four times as bright as white would else show brighter than half of white.
 fn shown(c: vec3<f32>) -> vec3<f32> {
-    if (!RANGED || max(c.r, max(c.g, c.b)) <= 1.0) { return c; }
+    if (!RANGED) { return saturate(c); }
+    if (max(c.r, max(c.g, c.b)) <= 1.0) { return c; }
     let l = light(c);
     let most = brightest(l);
     if (most <= globals.headroom) { return c; }
@@ -514,8 +516,7 @@ fn sprite_vertex(s: Sprite, vid: u32, iid: u32, dims: vec2<f32>, reach: f32) -> 
     o.uv = (texels(s.uv_origin) + k * texels(s.uv_size)) / dims;
     o.tile = vec4<f32>(texels(s.uv_origin) - vec2<f32>(reach, reach), texels(s.uv_origin) + texels(s.uv_size) + vec2<f32>(reach, reach)) / vec4<f32>(dims, dims);
     o.color = premul(s.color);
-    o.luminance = select(dot(s.color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0, s.texture != 0u);
-    if (RANGED) { o.luminance = saturate(o.luminance); }
+    o.luminance = select(dot(saturate(s.color.rgb), vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0, s.texture != 0u);
     // A path's texture says so in its top bit, and which gradient fills it in the rest.
     o.gradient = s.texture & 0x7FFFFFFFu;
     o.whole = -1.0;

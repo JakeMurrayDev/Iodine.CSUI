@@ -33,12 +33,14 @@ How far a screen can go changes: a phone's has room above white while its bright
 - **Colours are dimmed, not cut off.** Cut off a channel at a time, a bright orange turns yellow. Dimmed, all channels alike and in linear light, it stays orange. On an 8-bit screen the same is done for sRGB's channels.
 - **Photos keep their detail.** What a photo has below half the room is as it is. From there its light is drawn closer together, so its brightest pixel gets all the room there is and the clouds beside the sun don't become one white patch. A photo that fits isn't touched.
 - **The interface stays where it is.** White is 1, whatever is brighter beside it.
+- **In a window that didn't ask,** a colour is cut off to sRGB before its alpha, so half of something four times as bright as white shows as half of white.
 
 ## Asking the screen for light
 
-macOS and iOS make room above white for a layer that asks (`wantsExtendedDynamicRangeContent`), and it costs power whatever the layer holds. So a window asks only while something in its last frame is brighter than white, and stops at the first frame without. Wide colour doesn't need it: a layer of 16-bit floats shows Display P3 without.
+macOS and iOS make room above white for a layer that asks (`wantsExtendedDynamicRangeContent`), and it costs power whatever the layer holds. So a window asks only while something in its last frame is brighter than white, its background among it, and stops at the first frame without. Brighter means by 2 % or more: Display P3's plain blue comes out a rounding above 1. Wide colour doesn't need it: a layer of 16-bit floats shows Display P3 without.
 
 - **Saving power wins.** In Low Power Mode, on a hot device, and where iOS 26 says an app should hold back (`hdrHeadroomUsageLimit`), there is no room above white: `Headroom` is 1, and what is brighter is drawn as white is.
+- **Whether to ask is worked out at every pass of the loop, drawn or not.** The system says that the headroom is 1 until a layer asks for more, so nothing changes in what it says once Low Power Mode is off again, and a window that is still has nothing to draw. The window hears of power and heat from their notifications, and of iOS 26's limit as a change of the window's trait.
 - **The room comes slowly,** over a second or so, and iOS says nothing as it does. The window looks 60 times a second for 2 seconds after it starts or stops asking, then twice a second while something bright shows. It draws again only if what it shows would look different. With nothing bright in it, it looks at nothing between frames.
 - **`Headroom` may say 1 until something bright shows,** as many screens make room only then. `MostHeadroom` is the one to ask whether it is worth it to load a photo's light.
 
@@ -47,8 +49,10 @@ macOS and iOS make room above white for a layer that asks (`wantsExtendedDynamic
 `Image(path, range)`, `ImageData.Decode(bytes, range)`, `ImageData.LoadAsync(path, range)` and `PickedMedia.LoadImage(maxSide, range)` keep the colours a file has. Without a range they decode to sRGB, as before.
 
 - **Colours.** On macOS and iOS the system decodes, whatever the format and the profile. Elsewhere, PNG and JPEG files keep theirs through a profile of the matrix and curve kind.
+- **Without a range** the framework reads the formats it knows itself, the same on every platform, and on macOS and iOS leaves the others to the system: HEIC, WebP, TIFF.
+- **Upright,** by every way in, with a range and without. A phone held upright writes its photos on their side with a note in the file that says so (Exif's orientation, in a JPEG or a PNG). The system's decoder follows it, and the framework does for the files it reads. A photo turned so takes its size again in memory while it is decoded.
 - **Light, with `High`,** on macOS and iOS: a photo with a gain map, as phones take, and one in PQ or HLG. The gain map needs iOS 17 or macOS 14; before, such a photo is its ordinary self.
-- **Memory.** An opaque wide image takes 4 bytes a pixel, as an ordinary one does: 10 bits a channel over −0.75 to 2.5, in steps finer than 8 bits'. One with transparency takes 8. An image that turns out to hold nothing beyond sRGB is kept as an ordinary one.
+- **Memory.** An opaque wide image takes 4 bytes a pixel, as an ordinary one does: 10 bits a channel over −0.75 to 2.5, in steps finer than 8 bits'. One with transparency takes 8. An image that turns out to hold nothing beyond sRGB is kept as an ordinary one. One over 8,192 pixels a side is made smaller as it is read, a strip at a time, so it is never whole in memory in more than 8 bits.
 - **`ImageData.Pixels` is always 8-bit sRGB,** made when first asked for. What leaves the app is made from it: shared pictures, notifications, a tray's icon.
 - **Animated images** are always in sRGB, and so are an `ImageStream`'s frames.
 - **Made in code:** `ImageData.FromColors(width, height, colors)`.
@@ -93,7 +97,7 @@ A window there shows sRGB's colours, whatever it asks for, and `ScreenColors` sa
 > - *Kept: the app chooses, a window at a time.* *Rejected: a window that changes by itself when a wide photo comes.* Most photos on an iPhone are Display P3, so an app that never asked would pay double for showing one.
 > - *Kept: `Rgba` with numbers outside 0 to 1.* *Rejected: a second colour type,* or a colour space beside the four floats. Every style, theme and animation takes an `Rgba`, and each would need the other as well.
 > - *Kept: brightness measured in the screen's own primaries.* Measured in sRGB's, Display P3's plain red is 9 % too bright, and would be dimmed on the screens that have it.
-> - *Kept: too bright a colour is dimmed in the vertex shader* for most boxes and all glyphs. Borders, shadows, gradients and photos do it at each pixel. The shaders of a window that didn't ask have none of it.
+> - *Kept: too bright a colour is dimmed in the vertex shader* for most boxes and all glyphs. Borders, shadows, gradients and photos do it at each pixel. The shaders of a window that didn't ask have none of it but a clamp, which graphics cards do as part of another instruction.
 > - *Kept: photos in 10 bits with a scale.* *Rejected: 8-bit Display P3, converted at each pixel:* slower, with coarser steps, and without light above white.
 > - *Kept: photos keep their colours only when asked.* In a window of sRGB's colours they would be work for nothing.
 > - *Not used: `contentsHeadroom`* (iOS and macOS 26), which tells the system how bright a layer gets, to save power. It couldn't be tried without a screen that shows it.

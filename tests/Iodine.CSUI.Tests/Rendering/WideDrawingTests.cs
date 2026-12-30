@@ -255,4 +255,80 @@ public class WideDrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             }
         }
     }
+
+    /// <summary>The same boxes, border, gradient, glow, glyphs and glass in one color.</summary>
+    static Node Painted(Rgba c) => Div().SizeFull().Bg(Black).Children(
+        Div().Absolute().Left(0).Top(0).Size(20).Bg(c),
+        Div().Absolute().Left(20).Top(0).Size(20).Border(6).BorderColor(c),
+        Div().Absolute().Left(40).Top(0).Size(20).Bg(Gradient.Linear(90, c, Black, c)),
+        Div().Absolute().Left(10).Top(30).Size(8).Shadow(new BoxShadow(c, default, 8, 0)),
+        Div().Absolute().Left(30).Top(20).Child(Text("■").TextSize(30).TextColor(c)),
+        Div().Absolute().Left(40).Top(40).Size(20).Glass(Glass.Regular with { Tint = c }));
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(0.5f)]
+    [InlineData(0.1f)]
+    public void Something_brighter_than_white_is_white_in_a_window_that_asked_for_nothing_however_clear(float alpha)
+    {
+        byte[] white = [], bright = [], wide = [], red = [];
+        Draw(ColorRange.Standard, Phone, () => Painted(White with { A = alpha }), (_, host) => white = host.ReadPixels());
+        Draw(ColorRange.Standard, Phone, () => Painted(White.Brighten(4) with { A = alpha }), (_, host) => bright = host.ReadPixels());
+        int rounding = alpha == 1 ? 0 : 1;
+        Off(white, bright).Should().BeLessThanOrEqualTo(rounding, "a wide color keeps its alpha in 7 bits");
+        Draw(ColorRange.Standard, Phone, () => Painted(Rgba.Hex(0xFF0000) with { A = alpha }), (_, host) => red = host.ReadPixels());
+        Draw(ColorRange.Standard, Phone, () => Painted(P3Red with { A = alpha }), (_, host) => wide = host.ReadPixels());
+        Off(red, wide).Should().BeLessThanOrEqualTo(rounding);
+    }
+
+    [Fact]
+    public void A_color_of_display_p3_asks_for_no_light_above_white()
+    {
+        var most = 0f;
+        for (int i = 0; i < 27; i++)
+        {
+            var c = Rgba.P3(i % 3 / 2f, i / 3 % 3 / 2f, i / 9 / 2f);
+            most = MathF.Max(most, Brightest(c, Black));
+            most = MathF.Max(most, Brightest(Black, c));
+        }
+
+        most.Should().Be(1);
+        Brightest(White.Brighten(1.1f), Black).Should().BeApproximately(1.1f, 0.001f);
+    }
+
+    [Fact]
+    public void A_background_brighter_than_white_is_counted_and_dimmed_as_a_box_is()
+    {
+        var orange = Rgba.Hex(0xFF8800).Brighten(4);
+        foreach (var screen in new[] { new ScreenColors(true, 1, 8), new(true, 2, 8), Phone, ScreenColors.Standard })
+        {
+            Vector3 box = default, back = default;
+            Draw(ColorRange.High, screen, () => Div().SizeFull().Bg(orange), (_, host) => box = At(host, 30, 30));
+            Draw(ColorRange.High, screen, () => Div(), (w, host) =>
+            {
+                ((IRenderHost)host).SetBackground(orange);
+                w.Draw().Should().BeTrue();
+                back = At(host, 30, 30);
+            });
+            Near(new Rgba(box.X, box.Y, box.Z, 1), back, 0.004f);
+        }
+
+        Brightest(Black, orange).Should().BeApproximately(WideColor.Brightness(orange), 0.001f);
+        Brightest(orange, Black).Should().BeApproximately(WideColor.Brightness(orange), 0.001f);
+    }
+
+    /// <summary>How bright the renderer takes a box over a background to be, when the background came last and nothing else changed.</summary>
+    float Brightest(Rgba box, Rgba background)
+    {
+        using var target = new OffscreenTarget(Gpu, 8, 8, SceneRenderer.WideFormat);
+        using var renderer = new SceneRenderer(Gpu, SceneRenderer.WideFormat, TextSystem.CreateDefault(), ranged: true) { ClearColor = Black };
+        var scene = new Scene();
+        scene.Begin(new Size(8, 8));
+        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(0, 0, 4, 8), ContentMask = new Bounds(0, 0, 8, 8), Background = box });
+        scene.Finish();
+        Render(renderer, scene, target);
+        renderer.ClearColor = background;
+        Render(renderer, scene, target);
+        return renderer.Brightest;
+    }
 }
