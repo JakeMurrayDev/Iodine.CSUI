@@ -278,7 +278,8 @@ public static partial class Ios
         var row = Div().Relative().WFull().H(BarHeight).FlexRow().ItemsStart().JustifyCenter().Child(glass.Hidden(() => set.HasSidebar));
         if (tabs.Search is { } search)
         {
-            row.Child(SearchField(search.Text, search.Placeholder ?? IosStrings.Search).W(240).H(BarGlass).Absolute().Top(0).End(20).Hidden(() => !set.Searching));
+            float Beside() => (row.BoundsIn(row).Width - (set.HasSidebar ? 0 : glass.BoundsIn(row).Width)) / 2 - 20 - BarGap;
+            row.Child(SearchField(search.Text, search.Placeholder ?? IosStrings.Search).W(() => Math.Clamp(Beside(), 120, 240)).H(BarGlass).Absolute().Top(0).End(20).Hidden(() => !set.Searching));
         }
 
         return set.Around.Clear(Div().Absolute().Top(0).Left(0).Right(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal).Child(row);

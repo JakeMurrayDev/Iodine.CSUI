@@ -257,4 +257,22 @@ public partial class IosScreensTests
         w.Click(new Point(300, 874 - 50));
         page.Should().Be(2, "a toolbar takes one only on its glass");
     });
+
+    [Theory]
+    [InlineData(834, 1210)]
+    [InlineData(1210, 834)]
+    public void The_field_of_the_search_tab_stands_beside_the_tabs(float width, float height) => OnPhone(() =>
+    {
+        using var w = new TestWindow(() => Ios.Root(Div().SizeFull().SafeArea(SafeAreaEdges.None).Child(Ios.Tabs(new(Signal(4),
+        [
+            new(static () => "Inbox", s_dot, static () => Div()), new(static () => "Boxes", s_dot, static () => Div()),
+            new(static () => "Archive", s_dot, static () => Div()), new(static () => "Settings", s_dot, static () => Div()),
+        ]) { Sidebar = true, Search = new(Signal(""), static () => Div()) }))), new(width, height), 3).SetInsets(new(new Edges(32, 0, 20, 0), 0));
+        Settle(w);
+        var tab = w.Get(Role.Tab, IosStrings.Search).Bounds;
+        var field = w.Get(Role.SearchBox).Bounds;
+        field.X.Should().BeGreaterThan(tab.Right + 4);
+        field.Right.Should().BeLessThan(width - 10);
+        field.Width.Should().BeInRange(60, 240);
+    });
 }

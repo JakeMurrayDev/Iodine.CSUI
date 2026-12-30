@@ -137,4 +137,24 @@ public partial class IosScreensTests
         Settle(w);
         errors.Should().ContainSingle();
     });
+
+    [Theory]
+    [InlineData(402, 874)]
+    [InlineData(834, 1210)]
+    public void A_page_shorter_than_its_window_can_be_pulled_too(float width, float height) => OnPhone(() =>
+    {
+        int loads = 0;
+        using var w = new TestWindow(() => Ios.Root(Div().SizeFull().SafeArea(SafeAreaEdges.None).Child(Ios.Tabs(new(Signal(0),
+        [
+            new(static () => "Mail", s_dot, () => Ios.NavigationStack(new ScreenStack<string>(new("Mail"), s => Ios.Page(new()
+            {
+                Large = true,
+                Refresh = () => { loads++; return Task.CompletedTask; },
+            }, static () => Div().H(100).FlexNone())) { Title = static s => s })),
+        ])))), new(width, height), 3).SetInsets(new(new Edges(32, 0, 20, 0), 0));
+        Settle(w);
+        Finger(w, new(200, height * 0.4f), 0, 330);
+        Settle(w);
+        loads.Should().Be(1);
+    });
 }

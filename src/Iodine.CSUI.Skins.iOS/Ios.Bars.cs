@@ -97,7 +97,7 @@ public static partial class Ios
         var held = Provide(BarHost.Current, null, () => Provide(TabPage.Current, null, () => Provide(PageBar.Current, page, content)));
         var node = Font(Div().SizeFull().Relative().OverflowHidden(), IosTextStyle.Body).Bg(page.Fill);
         bool scrolls = held.Style.Scrolls;
-        var scroller = scrolls ? held.SizeFull() : Div().SizeFull().OverflowYScroll().FlexCol();
+        var scroller = (scrolls ? held.SizeFull() : Div().SizeFull().OverflowYScroll().FlexCol()).AlwaysStretches();
         page.Follow(scroller);
         scroller.SafeArea(room.Edges | SafeAreaEdges.Keyboard).MoreSafeArea(() =>
         {
