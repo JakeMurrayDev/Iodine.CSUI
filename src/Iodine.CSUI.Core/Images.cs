@@ -5,14 +5,15 @@ using StbImageSharp;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// Represents a decoded image: premultiplied sRGB RGBA, eight bits a channel, rows top to bottom.
+/// Represents a decoded image: premultiplied sRGB RGBA, eight bits a channel, rows top to bottom, unless it was asked to
+/// keep more than sRGB's colors.
 /// </summary>
 /// <remarks>
 /// An image is immutable, so it can be decoded on any thread and drawn by any window. PNG, JPEG, GIF, BMP, TGA, PSD
 /// and HDR decode through stb_image, color profiles are honored, and an animated GIF or PNG keeps its frames (see
-/// <see cref="Decode"/>).
+/// <see cref="Decode(ReadOnlySpan{byte})"/>).
 /// </remarks>
-public sealed class ImageData
+public sealed partial class ImageData
 {
     /// <summary>Represents the largest side an image keeps, in pixels: a larger image is scaled down to fit, as one GPU texture must hold it.</summary>
     public const int MaxSide = 8192;
@@ -26,16 +27,22 @@ public sealed class ImageData
     public int Height { get; }
 
     /// <summary>Gets the image's pixels.</summary>
-    /// <value>Premultiplied RGBA, rows top to bottom: <see cref="Width"/> × <see cref="Height"/> × 4 bytes.</value>
-    public ReadOnlyMemory<byte> Pixels => _pixels;
-    internal readonly byte[] _pixels;
+    /// <value>
+    /// Premultiplied RGBA in sRGB, rows top to bottom: <see cref="Width"/> × <see cref="Height"/> × 4 bytes. Of an image with
+    /// more than sRGB's colors they are the nearest sRGB has, made the first time they are asked for.
+    /// </value>
+    public ReadOnlyMemory<byte> Pixels => Rgba8;
+
+    /// <summary>The image's texels as it keeps them, which <see cref="Texels"/> says how to read.</summary>
+    internal readonly byte[] _kept;
+    byte[]? _narrow;
     byte[][]? _levels;
 
     ImageData(int width, int height, byte[] pixels)
     {
         Width = width;
         Height = height;
-        _pixels = pixels;
+        _kept = pixels;
     }
 
     /// <summary>Gets the image's size.</summary>
@@ -51,21 +58,32 @@ public sealed class ImageData
 
     /// <summary>Decodes an encoded image, such as a PNG or a JPEG.</summary>
     /// <param name="encoded">The image file's bytes.</param>
-    /// <returns>The decoded image, converted to sRGB and premultiplied.</returns>
+    /// <returns>The decoded image, upright, converted to sRGB and premultiplied.</returns>
     /// <remarks>
-    /// Pixels in a color space other than sRGB (a PNG's or JPEG's ICC profile of the matrix and curve kind, or a PNG's
+    /// <para>Everywhere it reads PNG, JPEG, GIF, BMP, TGA and PSD. On macOS and iOS it reads whatever else the system does too,
+    /// such as the HEIC photos phones take.</para>
+    /// <para>A photo is turned the way its camera says it was held, so its width and height are those it shows with.</para>
+    /// <para>Pixels in a color space other than sRGB (a PNG's or JPEG's ICC profile of the matrix and curve kind, or a PNG's
     /// gamma and primaries) are converted to sRGB. Every frame of an animated GIF or PNG is decoded, each composed as it
     /// shows, into <see cref="Animation"/>. A still image over 256 pixels a side also gets the smaller versions it is
     /// drawn from when it is shown small, a third more memory, so decode large images off the UI thread and drawing one
-    /// for the first time holds nothing up.
+    /// for the first time holds nothing up.</para>
     /// </remarks>
-    public static ImageData Decode(ReadOnlySpan<byte> encoded)
-    {
-        if ((ImageAnimation.DecodeGif(encoded) ?? ImageAnimation.DecodePng(encoded)) is { } animated)
-        {
-            return animated;
-        }
+    public static ImageData Decode(ReadOnlySpan<byte> encoded) => Decode(encoded, ColorRange.Standard);
 
+    /// <summary>Whether the framework reads a file itself, by its first bytes.</summary>
+    static unsafe bool IsReadHere(ReadOnlySpan<byte> encoded)
+    {
+        fixed (byte* p = encoded)
+        {
+            using var stream = new UnmanagedMemoryStream(p, encoded.Length);
+            return ImageInfo.FromStream(stream) is not null;
+        }
+    }
+
+    /// <summary>Decodes a still image without the system: on Windows and Linux every one, and elsewhere those asked for in sRGB.</summary>
+    internal static ImageData DecodeHere(ReadOnlySpan<byte> encoded, ColorRange range)
+    {
         ImageResult r;
         unsafe
         {
@@ -77,10 +95,19 @@ public sealed class ImageData
                 }
             }
         }
-        var pixels = r.Data.AsSpan(0, r.Width * r.Height * 4);
-        ColorProfile.Of(encoded)?.ToSrgb(pixels);
+
+        var (width, height) = (r.Width, r.Height);
+        var rgba = PhotoTurn.Apply(PhotoTurn.Of(encoded), r.Data, ref width, ref height);
+        var profile = ColorProfile.Of(encoded);
+        if (range != ColorRange.Standard && profile?.TryKeepWide(rgba, width, height) is { } wide)
+        {
+            return wide;
+        }
+
+        var pixels = rgba.AsSpan(0, width * height * 4);
+        profile?.ToSrgb(pixels);
         Premultiply(pixels, pixels);
-        return FromRgba(r.Width, r.Height, r.Data, premultiplied: true);
+        return FromRgba(width, height, rgba, premultiplied: true);
     }
 
     /// <summary>Whether the image gets a page of its own, with mipmaps, rather than sharing one.</summary>
@@ -97,9 +124,14 @@ public sealed class ImageData
             return made;
         }
 
+        if (Texels != Texels.Srgb8)
+        {
+            return _levels = WideLevels();
+        }
+
         int w = Width, h = Height;
         var levels = new byte[(int)MathF.Floor(MathF.Log2(Math.Max(w, h)))][];
-        var src = _pixels;
+        var src = _kept;
         for (int i = 0; i < levels.Length; i++)
         {
             int lw = Math.Max(1, w >> 1), lh = Math.Max(1, h >> 1);
@@ -113,18 +145,14 @@ public sealed class ImageData
 
     /// <summary>Reads and decodes an image file.</summary>
     /// <param name="path">The path of the file.</param>
-    /// <returns>The decoded image, as <see cref="Decode"/> makes it.</returns>
+    /// <returns>The decoded image, as <see cref="Decode(ReadOnlySpan{byte})"/> makes it.</returns>
     public static ImageData Load(string path) => Decode(File.ReadAllBytes(path));
 
     /// <summary>Opens, reads and decodes an image file on the thread pool.</summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="cancel">A token that gives up waiting for the image. The load itself stops once everyone waiting for it has given up.</param>
-    /// <returns>A task that completes with the decoded image, as <see cref="Decode"/> makes it.</returns>
-    /// <remarks>
-    /// A file asked for again while it loads, or while its image is still in use, isn't read again: every caller gets
-    /// the same image. One that changed since, by its time or its length, is.
-    /// </remarks>
-    public static Task<ImageData> LoadAsync(string path, CancellationToken cancel = default) => ImageLoads.Get(path, cancel);
+    /// <returns>A task that completes with the decoded image, in sRGB.</returns>
+    public static Task<ImageData> LoadAsync(string path, CancellationToken cancel) => LoadAsync(path, ColorRange.Standard, cancel);
 
     /// <summary>Makes an image from RGBA pixels, eight bits a channel, rows top to bottom.</summary>
     /// <param name="width">The width in pixels.</param>
@@ -158,7 +186,7 @@ public sealed class ImageData
             throw new ArgumentOutOfRangeException(nameof(width), "Iodine: An image needs pixels.");
         }
 
-        if (rgba.Length < width * height * 4)
+        if (rgba.Length < (long)width * height * 4)
         {
             throw new ArgumentException("Iodine: Too few bytes for the size.", nameof(rgba));
         }
@@ -171,13 +199,19 @@ public sealed class ImageData
         }
         if (width > MaxSide || height > MaxSide)
         {
-            float s = MathF.Min(MaxSide / (float)width, MaxSide / (float)height);
-            int w = Math.Max(1, (int)(width * s)), h = Math.Max(1, (int)(height * s));
+            var (w, h) = Fit(width, height, MaxSide);
             var scaled = new byte[w * h * 4];
             Downsample(rgba, width, height, scaled, w, h);
             return new ImageData(w, h, scaled);
         }
         return new ImageData(width, height, rgba);
+    }
+
+    /// <summary>The size of an image with a side longer than <paramref name="side"/>, scaled down until neither is.</summary>
+    static (int Width, int Height) Fit(int width, int height, int side)
+    {
+        float s = MathF.Min(side / (float)width, side / (float)height);
+        return (Math.Max(1, (int)(width * s)), Math.Max(1, (int)(height * s)));
     }
 
     /// <summary>The image with no side longer than asked: itself, or a smaller copy.</summary>
@@ -188,25 +222,30 @@ public sealed class ImageData
             return this;
         }
 
-        float s = MathF.Min(maxSide / (float)Width, maxSide / (float)Height);
-        int w = Math.Max(1, (int)(Width * s)), h = Math.Max(1, (int)(Height * s));
+        var (w, h) = Fit(Width, Height, maxSide);
+        if (Texels != Texels.Srgb8)
+        {
+            return WideWithin(w, h);
+        }
+
         var scaled = new byte[w * h * 4];
-        Downsample(_pixels, Width, Height, scaled, w, h);
+        Downsample(_kept, Width, Height, scaled, w, h);
         return FromRgba(w, h, scaled, premultiplied: true);
     }
 
     /// <summary>The pixels with their colors no longer multiplied by alpha, as an image file has them.</summary>
     internal byte[] Straight()
     {
-        var rgba = new byte[_pixels.Length];
+        var pixels = Rgba8;
+        var rgba = new byte[pixels.Length];
         for (int i = 0; i < rgba.Length; i += 4)
         {
-            int a = _pixels[i + 3], half = a / 2;
+            int a = pixels[i + 3], half = a / 2;
             if (a > 0)
             {
-                rgba[i] = (byte)Math.Min(255, (_pixels[i] * 255 + half) / a);
-                rgba[i + 1] = (byte)Math.Min(255, (_pixels[i + 1] * 255 + half) / a);
-                rgba[i + 2] = (byte)Math.Min(255, (_pixels[i + 2] * 255 + half) / a);
+                rgba[i] = (byte)Math.Min(255, (pixels[i] * 255 + half) / a);
+                rgba[i + 1] = (byte)Math.Min(255, (pixels[i + 1] * 255 + half) / a);
+                rgba[i + 2] = (byte)Math.Min(255, (pixels[i + 2] * 255 + half) / a);
                 rgba[i + 3] = (byte)a;
             }
         }
@@ -345,6 +384,10 @@ internal sealed class ImagePages
         /// <value>An animated image's frame count when all its frames are kept on the GPU; otherwise, 1.</value>
         public int Layers { get; init; } = 1;
 
+        /// <summary>Gets or initializes how the page's texels are kept.</summary>
+        /// <value>The same for every image on the page.</value>
+        public Texels Texels { get; init; }
+
         /// <summary>Gets the layer to draw.</summary>
         /// <value>The frame an animated image shows now, when all its frames are kept; otherwise, 0.</value>
         public int Layer { get; internal set; }
@@ -354,7 +397,7 @@ internal sealed class ImagePages
         public int Generation { get; internal set; }
 
         /// <summary>Gets the texels to upload to the page's texture, in order.</summary>
-        /// <value>Each upload's mip level, layer and rectangle, and its premultiplied RGBA rows.</value>
+        /// <value>Each upload's mip level, layer and rectangle, and its rows, as <see cref="Texels"/> says.</value>
         public List<(int Level, int Layer, int X, int Y, int W, int H, byte[] Pixels)> Uploads { get; } = new();
         internal bool _shelves;
         internal int ShelfX, ShelfY, ShelfH, Live, Held;
@@ -485,13 +528,13 @@ internal sealed class ImagePages
         int w = image.Width, h = image.Height;
         foreach (var page in _list)
         {
-            if (page._shelves && TryShelf(page, w, h, out int x, out int y))
+            if (page._shelves && page.Texels == image.Texels && TryShelf(page, w, h, out int x, out int y))
             {
                 return Put(page, image, x, y);
             }
         }
 
-        var p = AddPage(SharedPageSize, SharedPageSize, 1, shelves: true);
+        var p = AddPage(SharedPageSize, SharedPageSize, 1, shelves: true, texels: image.Texels);
         TryShelf(p, w, h, out int px, out int py);
         return Put(p, image, px, py);
     }
@@ -509,7 +552,7 @@ internal sealed class ImagePages
 
     ImageSlot Put(Page page, ImageData image, int x, int y)
     {
-        page.Uploads.Add((0, 0, x, y, image.Width, image.Height, image._pixels));
+        page.Uploads.Add((0, 0, x, y, image.Width, image.Height, image._kept));
         page.Live++;
         return new ImageSlot(page.Id, x, y, image.Width, image.Height);
     }
@@ -518,8 +561,8 @@ internal sealed class ImagePages
     {
         int w = image.Width, h = image.Height;
         var levels = image.Levels();
-        var page = AddPage(w, h, 1 + levels.Length, shelves: false);
-        page.Uploads.Add((0, 0, 0, 0, w, h, image._pixels));
+        var page = AddPage(w, h, 1 + levels.Length, shelves: false, texels: image.Texels);
+        page.Uploads.Add((0, 0, 0, 0, w, h, image._kept));
         for (int i = 0; i < levels.Length; i++)
         {
             (w, h) = (Math.Max(1, w >> 1), Math.Max(1, h >> 1));
@@ -547,12 +590,12 @@ internal sealed class ImagePages
         {
             for (int i = 0; i < a.FrameCount; i++)
             {
-                page.Uploads.Add((0, i, 0, 0, w, h, a.Frame(i)._pixels));
+                page.Uploads.Add((0, i, 0, 0, w, h, a.Frame(i)._kept));
             }
         }
         else
         {
-            page.Uploads.Add((0, 0, 0, 0, w, h, image._pixels));
+            page.Uploads.Add((0, 0, 0, 0, w, h, image._kept));
         }
 
         page.Live = 1;
@@ -618,7 +661,7 @@ internal sealed class ImagePages
             else
             {
                 page.Uploads.Clear();
-                page.Uploads.Add((0, 0, 0, 0, image.Width, image.Height, a.Frame(frame)._pixels));
+                page.Uploads.Add((0, 0, 0, 0, image.Width, image.Height, a.Frame(frame)._kept));
                 page.Generation++;
             }
         }
@@ -642,10 +685,10 @@ internal sealed class ImagePages
         }
     }
 
-    Page AddPage(int w, int h, int levels, bool shelves, int layers = 1)
+    Page AddPage(int w, int h, int levels, bool shelves, int layers = 1, Texels texels = Texels.Srgb8)
     {
-        long bytes = (long)w * h * 4 * layers * (levels > 1 ? 4 : 3) / 3;
-        var p = new Page { Id = _nextPage++, Width = w, Height = h, Levels = levels, Layers = layers, _shelves = shelves, ShelfX = Pad, ShelfY = Pad, Bytes = bytes };
+        long bytes = (long)w * h * texels.Bytes() * layers * (levels > 1 ? 4 : 3) / 3;
+        var p = new Page { Id = _nextPage++, Width = w, Height = h, Levels = levels, Layers = layers, Texels = texels, _shelves = shelves, ShelfX = Pad, ShelfY = Pad, Bytes = bytes };
         _pages.Add(p.Id, p);
         _list.Add(p);
         _bytes += bytes;

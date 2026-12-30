@@ -202,7 +202,7 @@ public readonly record struct BoxShadow(Rgba Color, Point Offset, float Blur, fl
 
 /// <summary>Represents the shadows of one box, the first drawn over those after it.</summary>
 /// <remarks>
-/// A color is kept at 8 bits a channel, and an offset, blur and spread at the precision of a <see cref="Half"/>, so a
+/// A color is kept at 8 bits a channel, in Display P3 if sRGB doesn't have it, and an offset, blur and spread at the precision of a <see cref="Half"/>, so a
 /// list of them stays small enough to be held in every <see cref="Style"/>.
 /// </remarks>
 public readonly record struct BoxShadows
@@ -210,10 +210,10 @@ public readonly record struct BoxShadows
     /// <summary>Represents the most shadows a box can have: 4.</summary>
     public const int MaxCount = 4;
 
-    /// <summary>The number of shadows in the low bits, then a bit for each that is inset.</summary>
+    /// <summary>The number of shadows in the low bits, then a bit for each that is inset, and one for each whose color sRGB doesn't have.</summary>
     readonly uint _flags;
     readonly PackedShadow _0, _1, _2, _3;
-    const int InsetShift = 4;
+    const int InsetShift = 4, WideShift = 8;
 
     /// <summary>Initializes a new instance of the <see cref="BoxShadows"/> record.</summary>
     /// <param name="shadows">Up to <see cref="MaxCount"/> shadows, the one drawn on top first.</param>
@@ -234,10 +234,22 @@ public readonly record struct BoxShadows
             }
         }
 
-        _0 = shadows.Length > 0 ? new(shadows[0]) : default;
-        _1 = shadows.Length > 1 ? new(shadows[1]) : default;
-        _2 = shadows.Length > 2 ? new(shadows[2]) : default;
-        _3 = shadows.Length > 3 ? new(shadows[3]) : default;
+        _0 = Packed(shadows, 0, ref _flags);
+        _1 = Packed(shadows, 1, ref _flags);
+        _2 = Packed(shadows, 2, ref _flags);
+        _3 = Packed(shadows, 3, ref _flags);
+
+        static PackedShadow Packed(ReadOnlySpan<BoxShadow> shadows, int i, ref uint flags)
+        {
+            if (i >= shadows.Length)
+            {
+                return default;
+            }
+
+            var packed = new PackedShadow(shadows[i], out bool wide);
+            flags |= wide ? 1u << (WideShift + i) : 0;
+            return packed;
+        }
     }
 
     /// <summary>Gets a value indicating whether there is no shadow.</summary>
@@ -258,7 +270,8 @@ public readonly record struct BoxShadows
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)i, (uint)Count, nameof(i));
             bool inset = (_flags & 1u << (InsetShift + i)) != 0;
-            return i switch { 0 => _0.Value(inset), 1 => _1.Value(inset), 2 => _2.Value(inset), _ => _3.Value(inset) };
+            bool wide = (_flags & 1u << (WideShift + i)) != 0;
+            return i switch { 0 => _0.Value(inset, wide), 1 => _1.Value(inset, wide), 2 => _2.Value(inset, wide), _ => _3.Value(inset, wide) };
         }
     }
 
@@ -290,19 +303,19 @@ public readonly record struct BoxShadows
     }
 }
 
-/// <summary>A shadow in 12 bytes, but for whether it is inset.</summary>
+/// <summary>A shadow in 12 bytes, but for whether it is inset and whether its color is packed as a wide one.</summary>
 readonly record struct PackedShadow
 {
     readonly uint _color;
     readonly Half _x, _y, _blur, _spread;
 
-    public PackedShadow(in BoxShadow s)
+    public PackedShadow(in BoxShadow s, out bool wide)
     {
-        _color = s.Color.Pack();
+        _color = s.Color.Pack(out wide);
         (_x, _y, _blur, _spread) = ((Half)s.Offset.X, (Half)s.Offset.Y, (Half)s.Blur, (Half)s.Spread);
     }
 
-    public BoxShadow Value(bool inset) => new(Rgba.Unpack(_color), new Point((float)_x, (float)_y), (float)_blur, (float)_spread, inset);
+    public BoxShadow Value(bool inset, bool wide) => new(Rgba.Unpack(_color, wide), new Point((float)_x, (float)_y), (float)_blur, (float)_spread, inset);
 }
 
 /// <summary>Represents a line drawn around the outside of a box, following its rounded corners.</summary>
@@ -506,7 +519,10 @@ public record struct Style
     /// </summary>
     internal ReadingEdges Reading;
 
-    /// <summary>The sides whose border has a color of its own, in <see cref="_borderTop"/> to <see cref="_borderLeft"/>.</summary>
+    /// <summary>
+    /// The sides whose border has a color of its own, in <see cref="_borderTop"/> to <see cref="_borderLeft"/>, and in the
+    /// next four bits those whose color sRGB doesn't have.
+    /// </summary>
     BoxSides _borderSides;
 
     /// <summary>Represents the background color.</summary>
@@ -526,19 +542,19 @@ public record struct Style
     public Rgba BorderColor;
 
     /// <summary>Gets or sets the color of the border's top side.</summary>
-    /// <value>The color, kept at 8 bits a channel, or <see langword="null"/> to use <see cref="BorderColor"/>.</value>
+    /// <value>The color, kept at 8 bits a channel in sRGB, or in Display P3 if sRGB doesn't have it, or <see langword="null"/> to use <see cref="BorderColor"/>.</value>
     public Rgba? BorderTopColor { readonly get => SideColor(BoxSides.Top, _borderTop); set => SetSideColor(BoxSides.Top, ref _borderTop, value); }
 
     /// <summary>Gets or sets the color of the border's right side.</summary>
-    /// <value>The color, kept at 8 bits a channel, or <see langword="null"/> to use <see cref="BorderColor"/>.</value>
+    /// <value>The color, kept at 8 bits a channel in sRGB, or in Display P3 if sRGB doesn't have it, or <see langword="null"/> to use <see cref="BorderColor"/>.</value>
     public Rgba? BorderRightColor { readonly get => SideColor(BoxSides.Right, _borderRight); set => SetSideColor(BoxSides.Right, ref _borderRight, value); }
 
     /// <summary>Gets or sets the color of the border's bottom side.</summary>
-    /// <value>The color, kept at 8 bits a channel, or <see langword="null"/> to use <see cref="BorderColor"/>.</value>
+    /// <value>The color, kept at 8 bits a channel in sRGB, or in Display P3 if sRGB doesn't have it, or <see langword="null"/> to use <see cref="BorderColor"/>.</value>
     public Rgba? BorderBottomColor { readonly get => SideColor(BoxSides.Bottom, _borderBottom); set => SetSideColor(BoxSides.Bottom, ref _borderBottom, value); }
 
     /// <summary>Gets or sets the color of the border's left side.</summary>
-    /// <value>The color, kept at 8 bits a channel, or <see langword="null"/> to use <see cref="BorderColor"/>.</value>
+    /// <value>The color, kept at 8 bits a channel in sRGB, or in Display P3 if sRGB doesn't have it, or <see langword="null"/> to use <see cref="BorderColor"/>.</value>
     public Rgba? BorderLeftColor { readonly get => SideColor(BoxSides.Left, _borderLeft); set => SetSideColor(BoxSides.Left, ref _borderLeft, value); }
 
     /// <summary>Represents the border's width on each side.</summary>
@@ -659,12 +675,17 @@ public record struct Style
         }
     }
 
-    readonly Rgba? SideColor(BoxSides side, uint packed) => (_borderSides & side) != 0 ? Rgba.Unpack(packed) : null;
+    readonly Rgba? SideColor(BoxSides side, uint packed) =>
+        (_borderSides & side) != 0 ? Rgba.Unpack(packed, (_borderSides & Wide(side)) != 0) : null;
+
+    /// <summary>The bit that says a side's color is packed as one sRGB doesn't have.</summary>
+    static BoxSides Wide(BoxSides side) => (BoxSides)((int)side << 4);
 
     void SetSideColor(BoxSides side, ref uint packed, Rgba? color)
     {
-        packed = color is { } c ? c.Pack() : 0;
-        _borderSides = color.HasValue ? _borderSides | side : _borderSides & ~side;
+        bool wide = false;
+        packed = color is { } c ? c.Pack(out wide) : 0;
+        _borderSides = _borderSides & ~(side | Wide(side)) | (color.HasValue ? side : 0) | (wide ? Wide(side) : 0);
     }
 
     /// <summary>Whether any of <paramref name="sides"/> has a border color of its own.</summary>

@@ -26,6 +26,8 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 **Glass:** a node drawn as a lens over what is under it, by the framework (rendered) or by the system (native).
 **Hosted view:** a view of the system's own, a `UIView` or an `NSView`, that a node shows.
 **Level:** how many hosted views lie under a primitive, one over the other. Level 0 is the window's own surface; the drawing of each other level has a see-through layer above its views.
+**Range:** which colours a window shows: sRGB's (standard), Display P3's too (wide), or light above white as well (high).
+**Headroom:** how many times as bright as the interface's white the screen can go now.
 **Fixed box:** a node placed and laid out against the window whatever holds or scrolls it.
 **Insets:** how far what the system draws over a window reaches in from its edges: a phone's bars and corners (the safe area) and its on-screen keyboard.
 

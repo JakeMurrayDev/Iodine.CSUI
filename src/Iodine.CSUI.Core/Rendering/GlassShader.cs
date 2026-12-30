@@ -192,7 +192,7 @@ fn tinted(t: vec3<f32>, under: f32, look: u32) -> vec3<f32> {
         }
         if ((look & CONTRAST) != 0u) { c = mix(c, vec3<f32>(select(1.0, 0.08, dark)), 0.8); }
     }
-    if (b.tint.a > 0.0) { c = mix(c, tinted(b.tint.rgb, under, look), b.tint.a); }
+    if (b.tint.a > 0.0) { c = mix(c, tinted(saturate(b.tint.rgb), under, look), b.tint.a); }
     c = saturate(c) + (0.047 * b.press.x + 0.016 * b.press.y + b.press.z * (0.16 + 0.17 * b.press.y / max(b.press.x, 1e-3))) * select(0.75, 1.0, dark);
 
     // Light from above and below runs along the edge: a bright line a point wide, and a sheen that fades within a few.

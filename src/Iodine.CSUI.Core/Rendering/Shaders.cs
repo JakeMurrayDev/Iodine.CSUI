@@ -15,16 +15,21 @@ static class Shaders
     /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
     /// <param name="shortcuts"><see langword="false"/> to work every pixel out in full, which draws the same more slowly:
     /// tests compare the two.</param>
+    /// <param name="ranged">Whether a color may lie outside 0 to 1, as in a window that shows more than sRGB's. Without
+    /// it, the shader has nothing more to do than one that never knew of such colors.</param>
     /// <returns>The WGSL.</returns>
-    public static string For(bool subpixel, bool shortcuts)
+    public static string For(bool subpixel, bool shortcuts, bool ranged)
     {
         var source = subpixel ? Source.Replace("const SUBPIXEL_ATLAS: bool = false;", "const SUBPIXEL_ATLAS: bool = true;") : Source;
+        source = ranged ? source.Replace("const RANGED: bool = false;", "const RANGED: bool = true;") : source;
         return shortcuts ? source : source.Replace("const SHORTCUTS: bool = true;", "const SHORTCUTS: bool = false;");
     }
 
     /// <summary>What every primitive's shader reads and uses: the bindings, layers and clips. The glass's own module starts with it too.</summary>
     internal const string Common = """
-struct Globals { viewport: vec2<f32>, _pad: vec2<f32> };
+// headroom: how many times as bright as white a color may be drawn now; 1 where nothing is brighter. wide: whether the
+// screen has Display P3's colors, or only sRGB's.
+struct Globals { viewport: vec2<f32>, headroom: f32, wide: f32 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 
 struct Quad { bounds: vec4<f32>, mask: vec4<f32>, bg: vec4<f32>, border_color: vec4<f32>, border: vec4<f32>, radii: vec4<f32>, layer: u32, gradient: u32, sides: u32, shape: u32 };
@@ -122,7 +127,41 @@ fn layer_alpha(l: Layer, w: vec2<f32>, mask: vec4<f32>) -> f32 {
     return in_mask(w, mask) * clip_coverage(w, l.clip) * l.opacity;
 }
 
-fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(c.rgb * c.a, c.a); }
+// Whether a color may lie outside 0 to 1: a stronger one than sRGB has, or one brighter than white.
+const RANGED: bool = false;
+
+// The light of an encoded color and back, on sRGB's curve, which goes on past 1 and is mirrored below 0.
+fn light(c: vec3<f32>) -> vec3<f32> {
+    let a = abs(c);
+    return sign(c) * select(pow((a + 0.055) / 1.055, vec3<f32>(2.4)), a / 12.92, a <= vec3<f32>(0.04045));
+}
+
+fn encoded(c: vec3<f32>) -> vec3<f32> {
+    let a = abs(c);
+    return sign(c) * select(1.055 * pow(a, vec3<f32>(1.0 / 2.4)) - 0.055, a * 12.92, a <= vec3<f32>(0.0031308));
+}
+
+// How bright a light's brightest channel is, in the primaries of the screen: its strongest colors are as bright there as
+// white's channels are, 1.
+fn brightest(l: vec3<f32>) -> f32 {
+    if (globals.wide == 0.0) { return max(l.r, max(l.g, l.b)); }
+    return max(dot(l, vec3<f32>(0.82246197, 0.17753803, 0.0)),
+        max(dot(l, vec3<f32>(0.0331942, 0.9668058, 0.0)), dot(l, vec3<f32>(0.01708263, 0.07239744, 0.91051993))));
+}
+
+// A color as the screen has room for it now. One too bright is dimmed, all its channels alike, so it keeps its hue: with
+// each channel cut off by itself, a bright orange would turn yellow. A window of sRGB's colors has the nearest of them,
+// before alpha: half of something four times as bright as white would else show brighter than half of white.
+fn shown(c: vec3<f32>) -> vec3<f32> {
+    if (!RANGED) { return saturate(c); }
+    if (max(c.r, max(c.g, c.b)) <= 1.0) { return c; }
+    let l = light(c);
+    let most = brightest(l);
+    if (most <= globals.headroom) { return c; }
+    return encoded(l * (globals.headroom / most));
+}
+
+fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(shown(c.rgb) * c.a, c.a); }
 
 """;
 
@@ -195,6 +234,7 @@ fn gradient_color(g: Gradient, p: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
         }
     }
     let noise = fract(52.9829189 * fract(dot(floor(pixel), vec2<f32>(0.06711056, 0.00583715)))) - 0.5;
+    if (RANGED) { return vec4<f32>(clamp(c.rgb + noise / 255.0 * c.a, min(c.rgb, vec3<f32>(0.0)), max(c.rgb, vec3<f32>(c.a))), c.a); }
     return clamp(c + vec4<f32>(noise / 255.0, noise / 255.0, noise / 255.0, 0.0) * c.a, vec4<f32>(0.0), vec4<f32>(c.a, c.a, c.a, 1.0));
 }
 
@@ -476,7 +516,7 @@ fn sprite_vertex(s: Sprite, vid: u32, iid: u32, dims: vec2<f32>, reach: f32) -> 
     o.uv = (texels(s.uv_origin) + k * texels(s.uv_size)) / dims;
     o.tile = vec4<f32>(texels(s.uv_origin) - vec2<f32>(reach, reach), texels(s.uv_origin) + texels(s.uv_size) + vec2<f32>(reach, reach)) / vec4<f32>(dims, dims);
     o.color = premul(s.color);
-    o.luminance = select(dot(s.color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0, s.texture != 0u);
+    o.luminance = select(dot(saturate(s.color.rgb), vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0, s.texture != 0u);
     // A path's texture says so in its top bit, and which gradient fills it in the rest.
     o.gradient = s.texture & 0x7FFFFFFFu;
     o.whole = -1.0;
@@ -574,6 +614,33 @@ fn sprite_fragment(i: SpriteOut, coverage: f32) -> vec4<f32> {
     let half_size = s.bounds.zw * 0.5;
     let edge = saturate(0.5 - rrect_sdf(i.p - (s.bounds.xy + half_size), half_size, 0.0) * layer_scale(l));
     return texel * (s.color.a * edge * layer_alpha(l, i.w, s.mask));
+}
+""";
+
+    /// <summary>
+    /// What draws an image of colors beyond sRGB's, after <see cref="Source"/>. The sprite's color says how: its red is
+    /// the light of the image's brightest pixel, and a texel times its green, less its blue, is the encoded color.
+    /// </summary>
+    public const string WideImage = """
+// The light of a photo's highlights where the screen has less room above white than they need. Up to half of what it has,
+// nothing changes; from there on they are drawn closer together, the brightest pixel to all the room there is.
+fn rolled(l: vec3<f32>, peak: f32) -> vec3<f32> {
+    let m = brightest(l);
+    let knee = globals.headroom * 0.5;
+    if (m <= knee) { return l; }
+    let by = 1.0 / (globals.headroom - knee) - 1.0 / (peak - knee);
+    return l * ((knee + (m - knee) / (1.0 + by * (m - knee))) / m);
+}
+
+@fragment fn fs_wide_image(i: SpriteOut) -> @location(0) vec4<f32> {
+    let texel = textureSample(image_tex, atlas_sampler, tile_uv(i));   // premultiplied
+    let s = sprites[i.id];
+    let l = layers[s.layer];
+    let half_size = s.bounds.zw * 0.5;
+    let edge = saturate(0.5 - rrect_sdf(i.p - (s.bounds.xy + half_size), half_size, 0.0) * layer_scale(l));
+    var c = texel.rgb * s.color.g - s.color.b;
+    if (s.color.r > globals.headroom && texel.a > 0.0) { c = encoded(rolled(light(c / texel.a), s.color.r)) * texel.a; }
+    return vec4<f32>(c, texel.a) * (s.color.a * edge * layer_alpha(l, i.w, s.mask));
 }
 """;
 }

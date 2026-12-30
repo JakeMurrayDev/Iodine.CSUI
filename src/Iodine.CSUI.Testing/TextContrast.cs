@@ -18,7 +18,12 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
     /// <inheritdoc />
     public override string ToString() => FormattableString.Invariant($"{Ratio:0.00}:1, {Hex(Color)} on {Hex(Background)}: {Node}");
 
-    static string Hex(Rgba c) => $"#{(int)MathF.Round(c.R * 255):X2}{(int)MathF.Round(c.G * 255):X2}{(int)MathF.Round(c.B * 255):X2}";
+    static string Hex(Rgba c)
+    {
+        return $"#{Byte(c.R):X2}{Byte(c.G):X2}{Byte(c.B):X2}";
+
+        static int Byte(float v) => (int)MathF.Round(Math.Clamp(v, 0, 1) * 255);
+    }
 
     /// <summary>
     /// Measures the text of a scene drawn several times: with its letters left out, which shows what is behind each, then in
