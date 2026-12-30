@@ -258,17 +258,18 @@ The last column is the mean difference between UIKit's picture and ours over the
 
 | Control | How it differs, and why | Difference |
 |---|---|---:|
-| Buttons | Corners are round, not continuous. A destructive button is red outside a menu too. Glass has a slightly darker outline in light mode | 0.4 to 6.7 |
+| Buttons | Corners are round, not continuous. A destructive button is red outside a menu too. Glass has a slightly darker outline in light mode | 0.4 to 6.7; 10.8 for a small glass one |
 | Switch, slider, stepper | None seen at rest | 0.2 to 1.9 |
 | Segmented control, page control | Segments aren't rounded to whole points | 0 to 2.4; 7 with five segments |
+| Progress bar, activity indicator | None seen; the ring is caught at another turn | 0.2 to 0.6; 6.7 to 8.6 for the ring |
 | Text fields | The placeholder is darker, so that it can be read. A password shows the framework's dots | 1 to 4.6 |
 | Text area | A placeholder, which UIKit's has none of | 6.7 |
 | Search field | None seen | 1 to 7.4 |
 | Wheels | It stops within 2 s, where UIKit's creeps along its last row | 0.8 to 3.4 |
-| Dates | The date is written by .NET's cultures, not Apple's. No empty space under an inline calendar with a time. At the largest text the names of the days stop at 17 points; UIKit's go on to 19 and touch | 1 to 5.9 |
+| Dates | The date is written by .NET's cultures, not Apple's. No empty space under an inline calendar with a time. At the largest text the names of the days stop at 17 points; UIKit's go on to 19 and touch | 1 to 6.1 |
 | Menus | A submenu opens over its item with a row to go back. No lift of the view under a context menu | 0.2 to 1.4 |
-| Alert | A destructive title is a red that can be read on glass | 3 to 7 |
-| Action sheet by its button | It opens under the button, without an arrow, and the button isn't dimmed. UIKit's opens beside it | 4.1 |
+| Alert | A destructive title is a red that can be read on glass | 3 to 7; 23 with a field, for the keyboard in UIKit's picture |
+| Action sheet by its button | It opens under the button, without an arrow, and the button isn't dimmed. UIKit's opens beside it | 3.3 |
 
 The numbers are for the ordinary text sizes. At the accessibility sizes menus were 4 to 9 and an alert 8 to 27, by where each line falls: UIKit hyphenates a word too long for its line and gives a button wider sides, and the skin does neither.
 
