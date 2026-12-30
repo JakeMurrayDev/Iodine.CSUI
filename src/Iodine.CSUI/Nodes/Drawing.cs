@@ -103,7 +103,7 @@ public sealed class Canvas
     public void FillArea(ReadOnlySpan<Point> points, float level, Rgba color) => Scene.InsertArea(points, level, Origin, Scale, color, Mask);
 
     /// <summary>Fills a rectangle, with rounded corners and a border if given.</summary>
-    /// <remarks>It draws the same quad a box draws.</remarks>
+    /// <remarks>It draws the same quad a box draws, whose rounded corners turn as the canvas's do (see <see cref="Style.CornerCurve"/>).</remarks>
     /// <param name="rect">The rectangle, in logical px from the canvas's top-left.</param>
     /// <param name="color">The fill color.</param>
     /// <param name="corners">The corner radii, in logical px.</param>
@@ -119,7 +119,7 @@ public sealed class Canvas
             Background = color,
             BorderColor = borderColor,
             BorderWidths = border > 0 ? Edges.All(border * Scale) : default,
-            CornerRadii = corners.Scale(Scale),
+            CornerRadii = CornerCurves.Scaled(corners, Scale),
         });
     }
 

@@ -151,11 +151,24 @@ public class WideDrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         });
     }
 
-    public static TheoryData<int> Seeds => FuzzSeeds.Range(20);
+    public static TheoryData<int, bool> SeedsAndCurves
+    {
+        get
+        {
+            var all = new TheoryData<int, bool>();
+            foreach (var seed in FuzzSeeds.Range(20))
+            {
+                all.Add(seed.Data, false);
+                all.Add(seed.Data, true);
+            }
+
+            return all;
+        }
+    }
 
     [Theory]
-    [MemberData(nameof(Seeds))]
-    public void What_srgb_has_looks_the_same_in_a_window_that_shows_more(int seed)
+    [MemberData(nameof(SeedsAndCurves))]
+    public void What_srgb_has_looks_the_same_in_a_window_that_shows_more(int seed, bool curves)
     {
         var text = TextSystem.CreateDefault();
         var (width, height) = ((uint)PrimitiveScenes.Viewport.Width, (uint)PrimitiveScenes.Viewport.Height);
@@ -164,7 +177,7 @@ public class WideDrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var standard = new SceneRenderer(Gpu, OffscreenTarget.Format, text);
         using var ranged = new SceneRenderer(Gpu, OffscreenTarget.Format, text, ranged: true);
         var scene = new Scene();
-        PrimitiveScenes.Fill(scene, text, seed);
+        PrimitiveScenes.Fill(scene, text, seed, curves);
 
         Render(standard, scene, plain);
         var expected = plain.ReadPixels();

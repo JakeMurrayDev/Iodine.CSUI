@@ -291,7 +291,7 @@ public sealed partial class SignalWindow
         ref var fx = ref _store.EffectsOf(id);
         if (fx.Overlay && id != _overlayNow)
         {
-            _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits));
+            _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits, _scene.Curve));
             return EffectsDone;
         }
         bool blocks = fx.Travels && !_noHits;
@@ -338,6 +338,27 @@ public sealed partial class SignalWindow
     }
 
     void PaintBox(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
+    {
+        if (st.SetsCurve)
+        {
+            PaintCurved(id, in st, in box, b, mask, ts, scale);
+            return;
+        }
+
+        PaintWithOutline(id, in st, in box, b, mask, ts, scale);
+    }
+
+    /// <summary>A node that says how corners turn, its own and those of all it holds.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintCurved(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
+    {
+        var around = _scene.Curve;
+        _scene.Curve = st.CornerCurve ?? around;
+        PaintWithOutline(id, in st, in box, b, mask, ts, scale);
+        _scene.Curve = around;
+    }
+
+    void PaintWithOutline(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
     {
         PaintBoxAndContent(id, in st, in box, b, mask, ts, scale);
         if (UiStore.DrawsOutline(_store.Ui[id].Flags, in st, _ringsReserved))
@@ -416,7 +437,7 @@ public sealed partial class SignalWindow
         }
         if (clip)
         {
-            _scene.PushClip(Painter.Inner(st, b).Scale(scale), Painter.InnerRadii(st).Scale(scale));
+            Painter.PushClip(_scene, in st, in b, Painter.Inner(st, b), scale);
         }
 
         var origin = b.Origin;
@@ -486,14 +507,13 @@ public sealed partial class SignalWindow
     /// <summary>Let the pointer find a node in <paramref name="b"/>, and say whether it is there now.</summary>
     bool AddHitbox(int id, in Bounds b, in Bounds mask, float scale)
     {
-        var hit = new Hitbox { Id = id, Gen = _store.Tree.Generation(id), Mask = mask.Scale(1f / scale) };
+        var hit = new Hitbox { Id = id, Gen = _store.Tree.Generation(id), Mask = mask.Scale(1f / scale), Clip = _scene.CurrentClip };
         if (_scene.InLiveLayer)
         {
             Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
             hit.Transformed = true;
             hit.Bounds = b;
             hit.Layer = _scene.CurrentLayer;
-            hit.Clip = _scene.CurrentClip;
         }
         else if (_scene.IsTransformed)
         {
@@ -547,6 +567,7 @@ public sealed partial class SignalWindow
     {
         var inline = _store.PlacedParts(id, in ts, out var content);
         content += at;
+        var around = _scene.Curve;
         bool outlines = false, drawings = false;
         for (int i = 0; i < inline.PartCount; i++)
         {
@@ -580,11 +601,13 @@ public sealed partial class SignalWindow
             }
 
             PushFade(part.Opacity);
+            _scene.Curve = part.Curve ?? around;
             for (int p = part.First; p >= 0; p = inline.Pieces[p].Next)
             {
                 Painter.PaintBox(_scene, st, background, inline.Pieces[p].At.Offset(content), mask, scale, hovered);
             }
 
+            _scene.Curve = around;
             PopFade(part.Opacity);
         }
 
@@ -610,11 +633,13 @@ public sealed partial class SignalWindow
             }
 
             PushFade(part.Opacity);
+            _scene.Curve = part.Curve ?? around;
             for (int p = part.First; p >= 0; p = inline.Pieces[p].Next)
             {
                 Painter.PaintOutline(_scene, outline, st.CornerRadii, inline.Pieces[p].At.Offset(content), mask, scale);
             }
 
+            _scene.Curve = around;
             PopFade(part.Opacity);
         }
     }
@@ -624,6 +649,7 @@ public sealed partial class SignalWindow
     void PaintDrawings(InlineText inline, Point at, Point content, Bounds mask, float scale)
     {
         bool noHits = _noHits;
+        var curve = _scene.Curve;
         for (int i = 0; i < inline.PartCount; i++)
         {
             ref readonly var part = ref inline.Parts[i];
@@ -635,11 +661,13 @@ public sealed partial class SignalWindow
             var from = part.Parent < 0 ? at : content + inline.Parts[part.Parent].Box.Origin;
             float around = part.Parent < 0 ? 1 : inline.Parts[part.Parent].Opacity;
             _noHits = noHits || part.Parent >= 0 && inline.Parts[part.Parent].NoHits;
+            _scene.Curve = part.Curve ?? curve;
             PushFade(around);
             PaintNode(part.Id, from, mask, part.Style, scale);
             PopFade(around);
         }
 
+        _scene.Curve = curve;
         _noHits = noHits;
     }
 
@@ -732,7 +760,7 @@ public sealed partial class SignalWindow
                     bool clip = !st.CornerRadii.IsZero || !inner.Contains(dest);
                     if (clip)
                     {
-                        _scene.PushClip(inner.Scale(scale), Painter.InnerRadii(st).Scale(scale));
+                        Painter.PushClip(_scene, in st, in b, in inner, scale);
                     }
 
                     if (c.Stream is { } stream)
@@ -755,8 +783,13 @@ public sealed partial class SignalWindow
                 svg.Paint(_scene, _host.Text.Paths, UiStore.Fit(inner, c.Natural, c.Fit == ImageFit.Fill ? ImageFit.Contain : c.Fit), scale, ts.Color, mask);
                 break;
             case ContentKind.Native:
-                _scene.InsertNative(c.Native!, inner.Scale(scale), mask, Painter.InnerRadii(st).Scale(scale));
-                break;
+                {
+                    var around = _scene.Curve;
+                    _scene.Curve = Painter.InnerCurve(around, in st, in b);
+                    _scene.InsertNative(c.Native!, inner.Scale(scale), mask, Painter.InnerRadii(st).Scale(scale));
+                    _scene.Curve = around;
+                    break;
+                }
             case ContentKind.Canvas when c.Draw is { } draw:
                 {
                     var canvas = _canvas;
@@ -790,6 +823,7 @@ public sealed partial class SignalWindow
     void PaintOverlays(float scale, int first = 0)
     {
         int done = first, around = _overlayNow;
+        var curveAround = _scene.Curve;
         while (done < _deferred.Count)
         {
             for (int i = done + 1; i < _deferred.Count; i++)
@@ -802,7 +836,7 @@ public sealed partial class SignalWindow
             int end = _deferred.Count;
             for (; done < end; done++)
             {
-                var (id, origin, ts, _, noHits) = _deferred[done];
+                var (id, origin, ts, _, noHits, curve) = _deferred[done];
                 ref readonly var box = ref _store.Tree.Box(id);
                 ref var fx = ref _store.EffectsOf(id);
                 if (_store.Tree.StyleOf(id).Position == Position.Fixed)
@@ -818,15 +852,17 @@ public sealed partial class SignalWindow
                 _overlayNow = id;
                 bool hits = _noHits;
                 _noHits |= noHits;
+                _scene.Curve = curve;
                 PaintNode(id, origin, _paintedWindow, ts, scale);
                 _noHits = hits;
                 _overlayNow = around;
             }
         }
+        _scene.Curve = curveAround;
         _deferred.RemoveRange(first, _deferred.Count - first);
     }
 
-    /// <summary>Whether <paramref name="p"/> (logical px) falls on the hitbox, through its layer's transform.</summary>
+    /// <summary>Whether <paramref name="p"/> (logical px) falls on the hitbox, through its layer's transform, where the clips it is in show it.</summary>
     bool Hit(in Hitbox h, Point p, float scale)
     {
         if (!h.Mask.Contains(p))
@@ -834,14 +870,14 @@ public sealed partial class SignalWindow
             return false;
         }
 
-        if (!h.Transformed)
+        var device = new Vector2(p.X * scale, p.Y * scale);
+        if (h.Transformed)
         {
-            return h.Bounds.Contains(p);
+            var d = Vector2.Transform(device, h.Inverse);
+            p = new Point(d.X / scale, d.Y / scale);
         }
 
-        var device = new Vector2(p.X * scale, p.Y * scale);
-        var d = Vector2.Transform(device, h.Inverse);
-        return h.Bounds.Contains(new Point(d.X / scale, d.Y / scale)) && (h.Clip == 0 || InsideClips(h.Clip, device));
+        return h.Bounds.Contains(p) && (h.Clip == 0 || InsideClips(h.Clip, device));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

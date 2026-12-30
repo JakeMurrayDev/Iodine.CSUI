@@ -41,6 +41,18 @@ static class Edges
         return Div();
     }
 
+    static Node CornerCurves()
+    {
+        #region corner-curve
+        // One card, and what is in it.
+        Div().Rounded(20).CornerCurve(CornerCurve.Continuous).Bg(Rgba.White);
+
+        // The whole app.
+        Themes.LightTheme = Theme.Light with { CornerCurve = CornerCurve.Continuous };
+        #endregion
+        return Div();
+    }
+
     static Node Shadows()
     {
         #region shadows

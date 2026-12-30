@@ -45,12 +45,16 @@ fn piece(q: Quad, w: vec2<f32>, px: f32) -> Body {
     let p = pixel_in_layer(l, w);
     let rel = p - (q.bounds.xy + half_size);
     let small = min(half_size.x, half_size.y);
-    let r = min(pick_radius(rel, q.radii), small);
+    let r = corner_at(rel, q.radii, half_size);
     var b: Body;
     b.d = rrect_sdf(rel, half_size, r) * s;
     // The way out turns the corner over at least the rim's own width, or a sharp corner would crease what it bends.
-    let round = min(max(r, 20.0 * px / s), small);
-    let c = max(abs(rel) - half_size + vec2<f32>(round, round), vec2<f32>(1e-4, 1e-4));
+    let round = min(max(max(r, -r * CURVE_REACH), 20.0 * px / s), small);
+    var c = max(abs(rel) - half_size + vec2<f32>(round, round), vec2<f32>(1e-4, 1e-4));
+    if (r < 0.0) {
+        let bend = curve_power(max(min(-r * CURVE_REACH, small), -r), -r) - 1.0;
+        c = pow(c / round, vec2<f32>(bend, bend));
+    }
     let out = c * vec2<f32>(select(-1.0, 1.0, rel.x >= 0.0), select(-1.0, 1.0, rel.y >= 0.0));
     b.n = normalize(vec2<f32>(out.x * l.m.x + out.y * l.m.z, out.x * l.m.y + out.y * l.m.w));
     b.alpha = layer_alpha(l, w, q.mask);
@@ -92,7 +96,7 @@ fn outline(g: Quad, w: vec2<f32>) -> f32 {
         let l = layers[q.layer];
         let half_size = q.bounds.zw * 0.5;
         let rel = pixel_in_layer(l, w) - (q.bounds.xy + half_size);
-        d = min(d, rrect_sdf(rel, half_size, min(pick_radius(rel, q.radii), min(half_size.x, half_size.y))) * layer_scale(l));
+        d = min(d, rrect_sdf(rel, half_size, corner_at(rel, q.radii, half_size)) * layer_scale(l));
     }
     return d;
 }

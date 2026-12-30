@@ -394,6 +394,7 @@ public sealed partial class SignalWindow
             {
                 var preview = s.source.Preview!(s.Item2);
                 preview.Store.StartTextColor(preview);
+                preview.Store.StartCurve(preview);
                 return preview;
             });
             _store.Share(_dndPreview);

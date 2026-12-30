@@ -11,7 +11,7 @@ public class ScreenLayersTests
 {
     static readonly Rgba Back = Rgba.Hex(0x0000FF), Front = Rgba.Hex(0x00FF00);
 
-    static NativeItem Item()
+    internal static NativeItem Item()
     {
         nint view = 1;
         if (OperatingSystem.IsMacOS())

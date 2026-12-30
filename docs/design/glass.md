@@ -54,7 +54,7 @@ The system's views can't be drawn into our Metal layer, so what lies over one ne
 
 - **Levels.** While the window paints, the scene notes a level for every primitive: the one of whatever it overlaps, and one more for a hosted view. A primitive that lies over no hosted view stays in the window's own surface, whatever its place in the tree. Levels whose views lie over nothing drawn in the level below are then joined, so a bar with ten pieces of the system's glass needs one layer.
 - **A layer exists only while something is drawn on it.** A map with nothing over it has none, and a window without hosted views has neither layers nor the view that holds them.
-- **Each hosted view has three of ours around it:** the box it is clipped to, a rounded clip, and its own box with its corners, opacity and transform. Only what changed is sent to UIKit.
+- **Each hosted view has three of ours around it:** the box it is clipped to, a rounded clip, and its own box with its corners, opacity and transform. A [continuous corner](drawing.md) is Core Animation's own there. Only what changed is sent to UIKit.
 
 ### In the same frame
 
@@ -94,12 +94,15 @@ On macOS AccessKit answers for the window's whole content, so VoiceOver finds th
 
 `UIGlassEffect` and `UIGlassContainerEffect` on iOS, `NSGlassEffectView` and its container on macOS, as hosted views the framework makes. They have the node's place, corners, tint and theme. What the node holds is drawn by us on the layer above.
 
+On iOS its corners are continuous ones, whatever the node says, those of a pill too, whose ends are up to a pixel squarer than a circle's at 24 points and 3×. `UICornerConfiguration.capsule` draws the same pixels as a radius of half the height, so the node's radius is all it is given.
+
 - **The view that holds a group needs the theme as well.** It draws the group's pieces, and they stayed light in a dark theme while only they were told.
 - **A press is ours on the system's glass too.** UIKit's own interactive glass moves by a spring that nothing outside can read, so what we draw on it would stay behind. The spring here is measured from it, and moves the glass and what is on it as one. A pale light covers the glass while it is pressed, evenly rather than around the finger.
 
 ## For a skin
 
 - **Bars, buttons, tabs and menus** are `.Glass(…)` on a node with a height and corners. Leave `Drawing` alone: over a map the same bar becomes the system's by itself.
+- **Give the theme `CornerCurve.Continuous`,** so that cards, sheets and rendered glass have the corners of the system's. Its own glass has them whatever a node says.
 - **Put pieces that belong together in one `GlassGroup`,** with the gap between them wider than its spacing if they should rest apart. That is also what lets one flow out of another, as a menu does out of its button.
 - **Don't put glass on glass.** A button on a glass bar is a plain node, or tinted.
 - **A sheet is large glass** and takes on more of what is around it, so it needs no tint of its own.

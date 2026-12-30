@@ -72,14 +72,14 @@ sealed class ScreensPage
     {
         _fills = false;
         var stack = Make();
-        return Div().SizeFull().FlexCol().Children(Bar(stack), stack.Host(Div().Flex1().MinH(0)), Ask());
+        return Div().SizeFull().FlexCol().CornerCurve(CornerCurve.Continuous).Children(Bar(stack), stack.Host(Div().Flex1().MinH(0)), Ask());
     }
 
     Node ShowFilling()
     {
         _fills = true;
         var stack = Make();
-        return Div().SizeFull().SafeArea(SafeAreaEdges.None).Bg(static t => t.Background).TextColor(static t => t.Text).Children(
+        return Div().SizeFull().CornerCurve(CornerCurve.Continuous).SafeArea(SafeAreaEdges.None).Bg(static t => t.Background).TextColor(static t => t.Text).Children(
             stack.Host(Div().SizeFull()),
             Div().Absolute().Top(0).Left(0).Right(0).SafeArea(SafeAreaEdges.Top).Child(Bar(stack)),
             Ask());

@@ -151,6 +151,8 @@ Iodine.CSUI.SignalWindow.Fold.get -> Iodine.CSUI.Bounds?
 Iodine.CSUI.SignalWindow.KeyboardInset.get -> float
 Iodine.CSUI.SignalWindow.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.SignalWindow.ScreenColors.get -> Iodine.CSUI.ScreenColors
+Iodine.CSUI.Theme.CornerCurve.get -> Iodine.CSUI.CornerCurve
+Iodine.CSUI.Theme.CornerCurve.init -> void
 Iodine.CSUI.WindowBounds.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.WindowBounds.Insets.init -> void
 Iodine.CSUI.WindowPointerEvent.IsCanceled.get -> bool
