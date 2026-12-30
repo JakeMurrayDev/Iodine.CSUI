@@ -42,6 +42,11 @@ internal static class CornerCurves
     public static Corners Scaled(in Corners r, float scale) =>
         new(MathF.Max(0, r.TopLeft * scale), MathF.Max(0, r.TopRight * scale), MathF.Max(0, r.BottomRight * scale), MathF.Max(0, r.BottomLeft * scale));
 
+    /// <summary>How many radii a continuous corner reaches along each side, from 1, where it is part of a circle, to <see cref="Reach"/>.</summary>
+    /// <param name="radius">The corner's radius.</param>
+    /// <param name="room">Half of the box's shorter side.</param>
+    public static float ReachOf(float radius, float room) => radius < room ? MathF.Min(room / radius, Reach) : 1;
+
     /// <summary>Whether a corner leaves out a point of its box.</summary>
     /// <param name="x">How far the point is from the upright side that ends in the corner.</param>
     /// <param name="y">How far it is from the level one.</param>

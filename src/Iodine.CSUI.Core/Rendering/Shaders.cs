@@ -143,8 +143,9 @@ fn round_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
     return length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
-fn curved_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
-    let reach = min(r * CURVE_REACH, min(half_size.x, half_size.y));
+// most is how many radii the corner may reach.
+fn curved_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32, most: f32) -> f32 {
+    let reach = min(r * most, min(half_size.x, half_size.y));
     if (reach <= r) { return round_sdf(p, half_size, r); }
     let q = abs(p) - half_size + vec2<f32>(reach, reach);
     if (q.x <= 0.0 || q.y <= 0.0) { return max(q.x, q.y) - reach; }
@@ -158,7 +159,14 @@ fn curved_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
 
 // How far p, a point from the box's middle, is from the box's edge: less than 0 inside.
 fn rrect_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
-    if (CURVES && r < 0.0) { return curved_sdf(p, half_size, -r); }
+    if (CURVES && r < 0.0) { return curved_sdf(p, half_size, -r, CURVE_REACH); }
+    return round_sdf(p, half_size, r);
+}
+
+// The same for the inside of a border, whose corner bends as the box's own does there, however much more room a side without
+// a border leaves it: r is the corner within, and outer that of the box, with outer_half.
+fn inside_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32, outer_half: vec2<f32>, outer: f32) -> f32 {
+    if (CURVES && r < 0.0) { return curved_sdf(p, half_size, -r, clamp(min(outer_half.x, outer_half.y) / -outer, 1.0, CURVE_REACH)); }
     return round_sdf(p, half_size, r);
 }
 
@@ -425,7 +433,7 @@ fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
         let inner_half = max((inner_max - inner_min) * 0.5, vec2<f32>(0.0, 0.0));
         let inner_center = (inner_min + inner_max) * 0.5;
         let ir = corner_inside(r, max(max(b.x, b.y), max(b.z, b.w)));
-        let inner_a = saturate(0.5 - rrect_sdf(i.p - inner_center, inner_half, ir) * s);
+        let inner_a = saturate(0.5 - inside_sdf(i.p - inner_center, inner_half, ir, half_size, r) * s);
         var edge = premul(q.border_color);
         if (q.sides != 0u) { edge = side_color(q, i.p, s); }
         // The border has what the box covers of the pixel and its inside doesn't. A side with none has nothing, even where

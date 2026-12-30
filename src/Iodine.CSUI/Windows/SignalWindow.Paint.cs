@@ -406,7 +406,7 @@ public sealed partial class SignalWindow
         }
         if (clip)
         {
-            _scene.PushClip(Painter.Inner(st, b).Scale(scale), Painter.InnerRadii(st).Scale(scale));
+            Painter.PushClip(_scene, in st, in b, Painter.Inner(st, b), scale);
         }
 
         var origin = b.Origin;
@@ -729,7 +729,7 @@ public sealed partial class SignalWindow
                     bool clip = !st.CornerRadii.IsZero || !inner.Contains(dest);
                     if (clip)
                     {
-                        _scene.PushClip(inner.Scale(scale), Painter.InnerRadii(st).Scale(scale));
+                        Painter.PushClip(_scene, in st, in b, in inner, scale);
                     }
 
                     if (c.Stream is { } stream)
@@ -752,8 +752,13 @@ public sealed partial class SignalWindow
                 svg.Paint(_scene, _host.Text.Paths, UiStore.Fit(inner, c.Natural, c.Fit == ImageFit.Fill ? ImageFit.Contain : c.Fit), scale, ts.Color, mask);
                 break;
             case ContentKind.Native:
-                _scene.InsertNative(c.Native!, inner.Scale(scale), mask, Painter.InnerRadii(st).Scale(scale));
-                break;
+                {
+                    var around = _scene.Curve;
+                    _scene.Curve = Painter.InnerCurve(around, in st, in b);
+                    _scene.InsertNative(c.Native!, inner.Scale(scale), mask, Painter.InnerRadii(st).Scale(scale));
+                    _scene.Curve = around;
+                    break;
+                }
             case ContentKind.Canvas when c.Draw is { } draw:
                 {
                     var canvas = _canvas;

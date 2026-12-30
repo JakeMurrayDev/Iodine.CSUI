@@ -127,6 +127,59 @@ public class CornerCurveTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         continuous.Should().Equal(circular);
     }
 
+    public static TheoryData<string, float> UnevenPills()
+    {
+        var all = new TheoryData<string, float>();
+        foreach (string kind in new[] { "below", "a thick side", "above and below", "clip", "turned clip", "image", "inset", "soft inset", "each its own radius" })
+        {
+            all.Add(kind, 1);
+            all.Add(kind, 2);
+        }
+
+        return all;
+    }
+
+    /// <summary>A border on some sides leaves the inside of a pill more room than its corners take, which isn't theirs to turn in.</summary>
+    [Theory]
+    [MemberData(nameof(UnevenPills))]
+    public void A_pill_with_an_uneven_border_stays_what_it_is(string kind, float scale)
+    {
+        var red = Rgba.Hex(0xFF0000);
+        var circular = Render(() => On(White, Pill(CornerCurve.Circular)), scale);
+        Render(() => On(White, Pill(CornerCurve.Continuous)), scale).Should().Equal(circular);
+
+        Node Pill(CornerCurve curve)
+        {
+            var pill = Box(100, 40, 9999, curve).Bg(Black).BorderColor(red);
+            return kind switch
+            {
+                "below" => pill.BorderB(2),
+                "a thick side" => pill.BorderL(4),
+                "above and below" => pill.BorderT(1).BorderB(3),
+                "clip" => pill.BorderB(4).OverflowHidden().Child(Div().SizeFull().Bg(White)),
+                "turned clip" => pill.BorderL(4).OverflowHidden().Transform(Transform.Rotate(20)).Child(Div().SizeFull().Bg(White)),
+                "image" => Image(ImageData.FromRgba(1, 1, [255, 255, 255, 255], true)).Absolute().Left(20).Top(20).W(100).H(40).RoundedFull().CornerCurve(curve).BorderB(4).BorderColor(red),
+                "inset" => pill.BorderB(4).Shadow(new BoxShadow(White, new Point(0, 3), 0, 1, true)),
+                "soft inset" => pill.BorderL(6).Shadow(new BoxShadow(White, default, 8, 2, true)),
+                _ => pill.Rounded(new Corners(20, 0, 20, 0)).BorderL(4),
+            };
+        }
+    }
+
+    /// <summary>The border's inner edge has the bend of the box's own; what is clipped to it is a circle's or a full one, the nearer.</summary>
+    [Theory]
+    [InlineData(12)]
+    [InlineData(17)]
+    [InlineData(18)]
+    [InlineData(19)]
+    [InlineData(19.9f)]
+    public void What_an_uneven_border_clips_ends_nearly_where_the_border_does(float radius)
+    {
+        var border = Render(() => On(Black, Box(100, 40, radius).Bg(White).BorderL(4).BorderR(4).BorderColor(Black)), 2);
+        var clip = Render(() => On(Black, Box(100, 40, radius).BorderL(4).BorderR(4).BorderColor(Black).OverflowHidden().Child(Div().SizeFull().Bg(White))), 2);
+        Largest(border, clip).Should().BeLessThan(0.2f);
+    }
+
     [Fact]
     public void A_corner_that_turns_into_a_circles_does_so_without_a_jump()
     {
