@@ -54,15 +54,17 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
         at.Should().Be(expected.Length, $"seed {seed} differs first at x = {at / 4 % target.Width}, y = {at / 4 / target.Width}");
     }
 
+    public static TheoryData<int, bool> SeedsAndRanges => SeedsAndCurves;
+
     [Theory]
-    [MemberData(nameof(Seeds))]
-    public void Shaders_with_continuous_corners_draw_a_scene_without_one_the_same(int seed)
+    [MemberData(nameof(SeedsAndRanges))]
+    public void Shaders_with_continuous_corners_draw_a_scene_without_one_the_same(int seed, bool ranged)
     {
         var text = TextSystem.CreateDefault();
         using var target = new OffscreenTarget(Gpu, (uint)PrimitiveScenes.Viewport.Width, (uint)PrimitiveScenes.Viewport.Height);
-        using var renderer = new SceneRenderer(Gpu, OffscreenTarget.Format, text);
+        using var renderer = new SceneRenderer(Gpu, OffscreenTarget.Format, text, ranged: ranged);
         var scene = new Scene();
-        PrimitiveScenes.Fill(scene, text, seed);
+        PrimitiveScenes.Fill(scene, text, seed, wide: ranged);
         scene.HasCurves.Should().BeFalse();
         var expected = Draw(renderer, target, scene);
         scene.HasCurves = true;
@@ -160,5 +162,25 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
             ((nint)made.Get(PipelineKind.Image, curves: false)).Should().Be(0, "they are released");
             errors.Should().BeEmpty();
         }
+    }
+
+    [Fact]
+    public void Pipelines_are_released_while_threads_make_them_ahead_on_every_platform()
+    {
+        _ = Gpu;
+        using var context = GpuContext.CreateHeadless();
+        foreach (bool ranged in new[] { false, true })
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                var made = new RenderPipelines(context.Api, context.Device, OffscreenTarget.Format, subpixel: true, shortcuts: true, ranged, ahead: true);
+                Thread.Sleep(i);
+                made.Release();
+                ((nint)made.Get(PipelineKind.Quad, curves: true)).Should().Be(0);
+                made.Has(PipelineKind.Quad, curves: false).Should().BeFalse();
+            }
+        }
+
+        context.ErrorCount.Should().Be(0);
     }
 }

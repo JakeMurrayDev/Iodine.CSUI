@@ -29,13 +29,15 @@ static unsafe partial class ShellCheck
         nint view = AppleView.New("NSView", default);
         var content = SignalWindow.Mount(window, () =>
         {
-            var root = Div().SizeFull().Bg(Rgba.P3(1, 0, 0));
+            var root = Div().SizeFull().Bg(Rgba.P3(1, 0, 0)).CornerCurve(CornerCurve.Continuous);
             Effect(() =>
             {
                 _ = root.ScreenColors();
                 told++;
             });
-            return root.Child(Div().Size(50).Bg(() => Rgba.White.Brighten(light.Value)))
+            return root.Children(
+                    Div().Size(50).Bg(() => Rgba.White.Brighten(light.Value)),
+                    Div().Absolute().Right(10).Bottom(10).Size(60).Rounded(16).Bg(Rgba.P3(0, 1, 0)).Border(2).BorderColor(() => Rgba.White.Brighten(light.Value)))
                 .Show(() => over.Value, () => Div().Size(50).Children(NativeView(view).SizeFull(), Div().Absolute().Size(20).Bg(Rgba.White.Brighten(4))));
         });
         window.Frame += () => drawn += content.Draw() ? 1 : 0;
@@ -49,6 +51,10 @@ static unsafe partial class ShellCheck
             window.ColorRange = ColorRange.High;
             Check("asked for more, it is drawn in 16-bit floats, tagged as such, and its content hears of it once",
                 PumpUntil(() => window.SurfaceFormat == SceneRenderer.WideFormat) && window.ColorMatched == true && !window.IsBright && told == 2, State());
+
+            var made = window.Gpu.Pipelines(SceneRenderer.WideFormat, text.Atlas.BytesPerPixel == 4, shortcuts: true, ranged: true);
+            Check("with continuous corners in it, only the pipelines that draw both are made for that",
+                made.Has(PipelineKind.Quad, curves: true) && !made.Has(PipelineKind.Quad, curves: false));
 
             Moved(window, ScreenColors.Standard);
             Check("moved to a screen of sRGB's colors, it goes back to 8 bits",
