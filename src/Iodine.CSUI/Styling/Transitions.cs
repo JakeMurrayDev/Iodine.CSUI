@@ -790,6 +790,10 @@ internal sealed partial class UiStore
         {
             into[1] = b[1];
         }
+        else if ((prop & Colors) != 0)
+        {
+            KeepInSrgb(in a, in b, ref into);
+        }
         else if (prop == StyleProps.Transform)
         {
             float turn = b[4] - a[4];
@@ -811,7 +815,34 @@ internal sealed partial class UiStore
     static Rgba ToColor(in PropValue v)
     {
         float a = Math.Clamp(v[3], 0, 1);
-        return a <= 0 ? new Rgba(0, 0, 0, 0) : new Rgba(Math.Clamp(v[0] / a, 0, 1), Math.Clamp(v[1] / a, 0, 1), Math.Clamp(v[2] / a, 0, 1), a);
+        if (a <= 0)
+        {
+            return new Rgba(0, 0, 0, 0);
+        }
+
+        var c = new Rgba(v[0] / a, v[1] / a, v[2] / a, a);
+        return c.IsWide ? c : new Rgba(Math.Clamp(c.R, 0, 1), Math.Clamp(c.G, 0, 1), Math.Clamp(c.B, 0, 1), a);
+    }
+
+    /// <summary>The properties that hold a color in their first four numbers.</summary>
+    const StyleProps Colors = StyleProps.Background | StyleProps.TextColor | StyleProps.BorderColor | BorderSides | StyleProps.Shadow | MoreShadows;
+
+    /// <summary>
+    /// A curve that goes past its end takes a color past it too. Between two colors sRGB has, it stops at sRGB's edge:
+    /// it isn't to become one brighter than white on the way.
+    /// </summary>
+    static void KeepInSrgb(in PropValue a, in PropValue b, ref PropValue into)
+    {
+        if (ToColor(a).IsWide || ToColor(b).IsWide)
+        {
+            return;
+        }
+
+        float most = Math.Clamp(into[3], 0, 1);
+        for (int i = 0; i < 3; i++)
+        {
+            into[i] = Math.Clamp(into[i], 0, most);
+        }
     }
 
     static void Edges(Edges e, ref PropValue v) => (v[0], v[1], v[2], v[3]) = (e.Top, e.Right, e.Bottom, e.Left);

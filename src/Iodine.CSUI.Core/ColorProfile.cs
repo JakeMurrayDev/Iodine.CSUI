@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Numerics;
 using System.Runtime.Intrinsics;
+
+using StbImageSharp;
 
 namespace Iodine.CSUI;
 
@@ -10,8 +13,8 @@ namespace Iodine.CSUI;
 /// <c>gAMA</c> and <c>cHRM</c> chunks (in that order of precedence), and a JPEG's ICC profile in APP2 segments.
 /// <para>ICC profiles of the matrix/TRC kind are used: a curve per channel and three primaries (or one grey
 /// curve). That covers Display P3, Adobe RGB, ProPhoto, camera and most working spaces. Profiles described only
-/// by lookup tables, and any whose connection space is Lab, draw as sRGB. Colours outside sRGB are clipped to it:
-/// sRGB is the working space.</para>
+/// by lookup tables, and any whose connection space is Lab, draw as sRGB. Colours outside sRGB are clipped to it, unless
+/// the image is asked to keep them (<see cref="TryDecodeWide"/>).</para>
 /// <para>Conversion goes through linear light: each channel's 256 values through its curve, a 3×3 matrix to linear
 /// sRGB (both spaces adapted to D50 white with Bradford's transform, as ICC's connection space is), then sRGB's
 /// curve from an 8,192-entry table, within a fifth of a level in the darkest values.</para>
@@ -493,6 +496,61 @@ internal sealed class ColorProfile
         {
             ToSrgbScalar(rgba);
         }
+    }
+
+    /// <summary>
+    /// Decodes the image this is the profile of, keeping the colors sRGB doesn't have, or returns <see langword="null"/> if
+    /// it has none of them.
+    /// </summary>
+    public ImageData? TryDecodeWide(ReadOnlySpan<byte> file)
+    {
+        ImageResult r;
+        unsafe
+        {
+            fixed (byte* p = file)
+            {
+                using var stream = new UnmanagedMemoryStream(p, file.Length);
+                r = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+            }
+        }
+
+        var (rgba, width) = (r.Data, r.Width);
+        return ImageData.FromWide(width, r.Height, (y, rows) => ToExtended(rgba.AsSpan(y * width * 4), rows));
+    }
+
+    /// <summary>Convert straight-alpha RGBA pixels to premultiplied extended sRGB.</summary>
+    internal void ToExtended(ReadOnlySpan<byte> rgba, Span<Vector4> to)
+    {
+        var lin = _linear;
+        var x = new Vector4(_m[0], _m[3], _m[6], 0);
+        var y = new Vector4(_m[1], _m[4], _m[7], 0);
+        var z = new Vector4(_m[2], _m[5], _m[8], 0);
+        var half = new Vector4(0.5f);
+        var last = new Vector4(ExtendSteps - 1);
+        var enc = s_extend;
+        for (int i = 0; i < to.Length; i++)
+        {
+            var light = x * lin[rgba[i * 4]] + y * lin[256 + rgba[i * 4 + 1]] + z * lin[512 + rgba[i * 4 + 2]];
+            var at = Vector4.Min(Vector4.Abs(light) * (ExtendSteps / ExtendTo) + half, last);
+            float a = rgba[i * 4 + 3] / 255f;
+            to[i] = new Vector4(MathF.CopySign(enc[(int)at.X], light.X) * a, MathF.CopySign(enc[(int)at.Y], light.Y) * a, MathF.CopySign(enc[(int)at.Z], light.Z) * a, a);
+        }
+    }
+
+    /// <summary>The most light a channel has in sRGB for a color of any space with real primaries no brighter than white: ProPhoto's red has 2.04.</summary>
+    const float ExtendTo = 2.1f;
+    const int ExtendSteps = 1 << 15;
+    static readonly float[] s_extend = MakeExtend();
+
+    static float[] MakeExtend()
+    {
+        var t = new float[ExtendSteps];
+        for (int i = 0; i < t.Length; i++)
+        {
+            t[i] = LinearToSrgb(i * ExtendTo / ExtendSteps);
+        }
+
+        return t;
     }
 
     /// <summary>Off in tests and the bench, to compare the two.</summary>

@@ -344,7 +344,7 @@ internal static unsafe class SdlImages
             throw new InvalidOperationException("Iodine: SDL_CreateSurface failed: " + SDL_GetError());
         }
 
-        var src = image._pixels;
+        var src = image.Rgba8;
         for (int y = 0; y < image.Height; y++)
         {
             var row = (byte*)surface->pixels + y * surface->pitch;

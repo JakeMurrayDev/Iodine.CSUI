@@ -45,6 +45,9 @@ internal enum PipelineKind
 
     /// <summary>Specifies the pass that lays what one level of a scene drew over what the levels under it did, for a blur or glass to read.</summary>
     Lay,
+
+    /// <summary>Specifies images of colors beyond sRGB's.</summary>
+    WideImage,
 }
 
 /// <summary>
@@ -57,11 +60,12 @@ internal enum PipelineKind
 /// </remarks>
 internal sealed unsafe class RenderPipelines
 {
-    const int Kinds = (int)PipelineKind.Lay + 1;
+    const int Kinds = (int)PipelineKind.WideImage + 1;
 
     readonly WebGPU _api;
     readonly Device* _device;
     readonly TextureFormat _format;
+    readonly bool _subpixel, _shortcuts, _ranged;
     readonly ShaderModule* _module;
     readonly PipelineLayout* _layout;
     readonly nint[] _made = new nint[Kinds];
@@ -73,6 +77,7 @@ internal sealed unsafe class RenderPipelines
     ShaderModule* _glassModule;
     BindGroupLayout* _glassBindings;
     PipelineLayout* _glassLayout;
+    ShaderModule* _wideModule;
     volatile bool _released;
 
     /// <summary>Gets the layout of what every primitive reads: the globals, the primitives' buffers and the atlases.</summary>
@@ -89,18 +94,20 @@ internal sealed unsafe class RenderPipelines
     /// <param name="format">The texture format of the targets they draw into.</param>
     /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
     /// <param name="shortcuts">Whether pixels well inside a primitive skip what can't change them; see <see cref="Shaders"/>.</param>
+    /// <param name="ranged">Whether a color drawn may lie outside 0 to 1.</param>
     /// <param name="ahead">Whether pool threads make the pipelines from now on, rather than this thread before it returns.</param>
-    public RenderPipelines(WebGPU api, Device* device, TextureFormat format, bool subpixel, bool shortcuts, bool ahead)
+    public RenderPipelines(WebGPU api, Device* device, TextureFormat format, bool subpixel, bool shortcuts, bool ranged, bool ahead)
     {
         _api = api;
         _device = device;
         _format = format;
+        (_subpixel, _shortcuts, _ranged) = (subpixel, shortcuts, ranged);
         for (int i = 0; i < Kinds; i++)
         {
             _making[i] = new Lock();
         }
 
-        _module = Module(Shaders.For(subpixel, shortcuts));
+        _module = Module(Shaders.For(subpixel, shortcuts, ranged));
         var both = ShaderStage.Vertex | ShaderStage.Fragment;
         var entries = stackalloc BindGroupLayoutEntry[11];
         for (uint i = 0; i < 11; i++)
@@ -188,6 +195,7 @@ internal sealed unsafe class RenderPipelines
         PipelineKind.BlurBox => Blur("fs_box"),
         PipelineKind.Glass => Glass(),
         PipelineKind.Lay => Blur("fs_box", over: true),
+        PipelineKind.WideImage => WideImage(),
         _ => Blur("fs_gauss"),
     };
 
@@ -195,6 +203,13 @@ internal sealed unsafe class RenderPipelines
     {
         _ = GlassBindings;
         return Primitive("vs_glass", "fs_glass", _glassModule, _glassLayout);
+    }
+
+    /// <summary>The pipeline of wide images, with a module of its own: an app without one compiles none of it.</summary>
+    RenderPipeline* WideImage()
+    {
+        _wideModule = Module(Shaders.For(_subpixel, _shortcuts, _ranged) + Shaders.WideImage);
+        return Primitive("vs_image", "fs_wide_image", _wideModule, _layout);
     }
 
     RenderPipeline* Primitive(string vertex, string fragment, ColorWriteMask writes = ColorWriteMask.All) =>
@@ -337,6 +352,12 @@ internal sealed unsafe class RenderPipelines
                 _api.ShaderModuleRelease(_glassModule);
                 _glassBindings = null;
             }
+        }
+
+        if (_wideModule != null)
+        {
+            _api.ShaderModuleRelease(_wideModule);
+            _wideModule = null;
         }
 
         _api.PipelineLayoutRelease(_layout);

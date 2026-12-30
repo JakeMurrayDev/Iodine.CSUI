@@ -87,7 +87,7 @@ public sealed unsafe class GpuContext : IDisposable
     readonly Dictionary<int, (nint Queue, nint Device, nint Adapter)> _retired = [];
     readonly HashSet<int> _unsent = [];
     readonly List<(nint Queue, nint Device, nint Adapter)> _kept = [];
-    readonly Dictionary<(int Generation, TextureFormat Format, bool Subpixel, bool Shortcuts), RenderPipelines> _pipelines = [];
+    readonly Dictionary<(int Generation, TextureFormat Format, bool Subpixel, bool Shortcuts, bool Ranged), RenderPipelines> _pipelines = [];
 
     /// <summary>How long a recovered device must last for a loss after it to count as a fresh one, in milliseconds.</summary>
     const long QuickLossMs = 10_000;
@@ -461,15 +461,16 @@ public sealed unsafe class GpuContext : IDisposable
     /// <param name="format">The texture format of the targets drawn into.</param>
     /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
     /// <param name="shortcuts">Whether pixels well inside a primitive skip what can't change them.</param>
+    /// <param name="ranged">Whether a color drawn may lie outside 0 to 1.</param>
     /// <returns>The pipelines, which last as long as anything holds their device.</returns>
-    internal RenderPipelines Pipelines(TextureFormat format, bool subpixel, bool shortcuts)
+    internal RenderPipelines Pipelines(TextureFormat format, bool subpixel, bool shortcuts, bool ranged = false)
     {
         lock (_holdLock)
         {
-            var key = (Generation, format, subpixel, shortcuts);
+            var key = (Generation, format, subpixel, shortcuts, ranged);
             if (!_pipelines.TryGetValue(key, out var made))
             {
-                made = new RenderPipelines(Api, Device, format, subpixel, shortcuts, ahead: OperatingSystem.IsLinux());
+                made = new RenderPipelines(Api, Device, format, subpixel, shortcuts, ranged, ahead: OperatingSystem.IsLinux());
                 _pipelines.Add(key, made);
             }
 
@@ -979,8 +980,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     readonly WebGPU _api;
     readonly GlyphAtlas _atlas, _colorAtlas;
     readonly ImagePages _images;
-    readonly RenderPipelines _pipelines;
-    readonly bool _subpixel;
+    RenderPipelines _pipelines;
+    readonly bool _subpixel, _shortcuts;
     readonly Texture* _atlasTex, _colorAtlasTex;
     readonly TextureView* _atlasView, _colorAtlasView;
     readonly Sampler* _sampler;
@@ -995,6 +996,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         public TextureView* View;
         public BindGroup* BindGroup;
         public int Generation, Uploaded;
+        public Texels Texels;
         public long StreamFrame;
         public ImagePages.Page? Source;
         public nint[]? LayerViews, LayerGroups;
@@ -1005,6 +1007,10 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     readonly List<int> _gone = new();
     int _pagesVersion = -1;
     readonly PageTexture _noImage;
+
+    /// <summary>The format of targets that hold colors beyond sRGB's, and brighter than white: they are drawn in the same
+    /// encoding as in 8 bits, so what lies within sRGB blends and looks as it does there.</summary>
+    internal const TextureFormat WideFormat = TextureFormat.Rgba16float;
 
     static int s_live;
 
@@ -1018,7 +1024,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
     /// <summary>Gets the texture format of the targets the renderer draws into.</summary>
     /// <value>The format its pipelines were made for.</value>
-    public TextureFormat Format { get; }
+    public TextureFormat Format { get; private set; }
 
     /// <summary>Represents the color the target is cleared to before the scene is drawn.</summary>
     /// <remarks>Subpixel text is drawn only over an opaque clear color; over a translucent one, glyphs are drawn in grayscale.</remarks>
@@ -1029,7 +1035,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <param name="format">The texture format of the targets it will draw into.</param>
     /// <param name="text">The text system whose glyph atlases and image pages the scenes draw from.</param>
     /// <param name="shortcuts"><see langword="false"/> to work out every pixel in full, for tests that check the shader's shortcuts change none.</param>
-    public SceneRenderer(GpuContext gpu, TextureFormat format, TextSystem text, bool shortcuts = true)
+    /// <param name="ranged">Whether a color drawn may lie outside 0 to 1, up to <see cref="Headroom"/>.</param>
+    public SceneRenderer(GpuContext gpu, TextureFormat format, TextSystem text, bool shortcuts = true, bool ranged = false)
     {
         _gpu = gpu;
         _generation = gpu.Generation;
@@ -1043,7 +1050,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         var device = gpu.Device;
 
         _subpixel = atlas.BytesPerPixel == 4;
-        _pipelines = gpu.Pipelines(format, _subpixel, shortcuts);
+        _shortcuts = shortcuts;
+        IsRanged = ranged;
+        _pipelines = gpu.Pipelines(format, _subpixel, shortcuts, ranged);
         var td = new TextureDescriptor
         {
             Usage = TextureUsage.TextureBinding | TextureUsage.CopyDst,
@@ -1083,24 +1092,25 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         _gradients = new GrowBuffer(_api, device, 16 * (ulong)sizeof(GradientPrim));
         _stops = new GrowBuffer(_api, device, 64 * (ulong)sizeof(GradientStop));
         RebuildBindGroup();
-        _noImage = CreatePageTexture(1, 1, 1, 1);
+        _noImage = CreatePageTexture(1, 1, 1, 1, Texels.Srgb8);
         var clear = stackalloc byte[4];
-        WriteTexels(_noImage.Texture, 0, 0, 0, 1, 1, clear, 4);
+        WriteTexels(_noImage, 0, 0, 0, 1, 1, clear, 4);
         Interlocked.Increment(ref s_live);
     }
 
-    PageTexture CreatePageTexture(int w, int h, int levels, int layers)
+    PageTexture CreatePageTexture(int w, int h, int levels, int layers, Texels texels)
     {
+        var format = texels switch { Texels.Wide10 => TextureFormat.Rgb10A2Unorm, Texels.Float16 => TextureFormat.Rgba16float, _ => TextureFormat.Rgba8Unorm };
         var td = new TextureDescriptor
         {
             Usage = TextureUsage.TextureBinding | TextureUsage.CopyDst,
             Dimension = TextureDimension.Dimension2D,
             Size = new Extent3D((uint)w, (uint)h, (uint)layers),
-            Format = TextureFormat.Rgba8Unorm,
+            Format = format,
             MipLevelCount = (uint)levels,
             SampleCount = 1,
         };
-        var t = new PageTexture { Texture = GpuBytes.Create(_api, _gpu.Device, &td) };
+        var t = new PageTexture { Texture = GpuBytes.Create(_api, _gpu.Device, &td), Texels = texels };
         if (layers == 1)
         {
             t.View = _api.TextureCreateView(t.Texture, null);
@@ -1113,7 +1123,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         {
             var vd = new TextureViewDescriptor
             {
-                Format = TextureFormat.Rgba8Unorm,
+                Format = format,
                 Dimension = TextureViewDimension.Dimension2D,
                 BaseMipLevel = 0,
                 MipLevelCount = (uint)levels,
@@ -1157,10 +1167,10 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         _api.TextureRelease(t.Texture);
     }
 
-    void WriteTexels(Texture* texture, int level, int x, int y, int w, int h, byte* px, int length, int layer = 0)
+    void WriteTexels(PageTexture to, int level, int x, int y, int w, int h, byte* px, int length, int layer = 0)
     {
-        var dst = new ImageCopyTexture { Texture = texture, MipLevel = (uint)level, Origin = new Origin3D((uint)x, (uint)y, (uint)layer), Aspect = TextureAspect.All };
-        var layout = new TextureDataLayout { BytesPerRow = (uint)(w * 4), RowsPerImage = (uint)h };
+        var dst = new ImageCopyTexture { Texture = to.Texture, MipLevel = (uint)level, Origin = new Origin3D((uint)x, (uint)y, (uint)layer), Aspect = TextureAspect.All };
+        var layout = new TextureDataLayout { BytesPerRow = (uint)(w * to.Texels.Bytes()), RowsPerImage = (uint)h };
         var size = new Extent3D((uint)w, (uint)h, 1);
         _api.QueueWriteTexture(_gpu.Queue, &dst, px, (nuint)length, &layout, &size);
     }
@@ -1192,7 +1202,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             int id = page.Id;
             if (!_pages.TryGetValue(id, out var t))
             {
-                t = CreatePageTexture(page.Width, page.Height, page.Levels, page.Layers);
+                t = CreatePageTexture(page.Width, page.Height, page.Levels, page.Layers, page.Texels);
                 t.Generation = page.Generation;
                 t.Source = page;
                 _pages.Add(id, t);
@@ -1206,7 +1216,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                         t.StreamFrame = stream.FramesWritten;
                         fixed (byte* p = stream.Show())
                         {
-                            WriteTexels(t.Texture, 0, 0, 0, page.Width, page.Height, p, page.Width * page.Height * 4);
+                            WriteTexels(t, 0, 0, 0, page.Width, page.Height, p, page.Width * page.Height * 4);
                         }
                     }
                 }
@@ -1221,7 +1231,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 var (level, layer, x, y, w, h, px) = uploads[t.Uploaded];
                 fixed (byte* p = px)
                 {
-                    WriteTexels(t.Texture, level, x, y, w, h, p, w * h * 4, layer);
+                    WriteTexels(t, level, x, y, w, h, p, px.Length, layer);
                 }
             }
         }
@@ -1381,7 +1391,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
 
         var vp = scene.ViewportDevice;
-        var globals = stackalloc float[4] { vp.Width, vp.Height, 0, 0 };
+        var globals = stackalloc float[4] { vp.Width, vp.Height, Headroom, 0 };
         _api.QueueWriteBuffer(_gpu.Queue, _globals, 0, globals, 16);
         if (!draw)
         {
@@ -1443,6 +1453,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
             _heldScene = scene.Id;
             _heldVersion = scene.Version;
+            if (IsRanged)
+            {
+                Brightest = BrightestOf(scene);
+            }
+
             stats.UploadedBytes = (long)scene.QuadCount * sizeof(QuadPrim) + (long)scene.ShadowCount * sizeof(ShadowPrim)
                 + (long)(scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * sizeof(SpritePrim)
                 + (long)scene.LayerCount * sizeof(LayerPrim) + (long)scene.ClipCount * sizeof(ClipPrim) + fills;
@@ -1488,6 +1503,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             if (scene.FillsEdited)
             {
                 stats.UploadedBytes += UploadFills(scene);
+            }
+
+            if (IsRanged && stats.UploadedBytes > 0)
+            {
+                Brightest = BrightestOf(scene);
             }
         }
         scene.ClearEdits();
@@ -1596,6 +1616,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 continue;
             }
             int end = b.Start + b.Count;
+            bool wideImages = false;
             for (int i = b.Start; i < end;)
             {
                 int page = (int)images[i].Texture;
@@ -1606,6 +1627,12 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 }
 
                 if (!_pages.TryGetValue(page, out var t)) { i = j; continue; }
+                if (t.Texels != Texels.Srgb8 != wideImages)
+                {
+                    wideImages = !wideImages;
+                    _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(wideImages ? PipelineKind.WideImage : PipelineKind.Image));
+                }
+
                 var group = t.Group;
                 if (group != boundGroup)
                 {
@@ -1615,6 +1642,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 _api.RenderPassEncoderDraw(pass, 4, (uint)(j - i), 0, imageBase + (uint)i);
                 stats.DrawCalls++;
                 i = j;
+            }
+
+            if (wideImages)
+            {
+                current = null;
             }
         }
         _api.RenderPassEncoderEnd(pass);
@@ -1844,15 +1876,21 @@ internal sealed unsafe class OffscreenTarget : IDisposable
     /// <value>The height in pixels.</value>
     public uint Height { get; }
 
-    /// <summary>Represents the texture's format: 8-bit RGBA, not sRGB-encoded.</summary>
+    /// <summary>Represents the format of a texture that isn't given one: 8-bit RGBA, not sRGB-encoded.</summary>
     public const TextureFormat Format = TextureFormat.Rgba8Unorm;
+
+    /// <summary>Gets the texture's own format.</summary>
+    /// <value><see cref="Format"/>, or <see cref="SceneRenderer.WideFormat"/>, which holds colors beyond sRGB's too.</value>
+    public TextureFormat Holds { get; }
 
     /// <summary>Initializes a new instance of the <see cref="OffscreenTarget"/> class.</summary>
     /// <param name="gpu">The GPU context to make the texture on.</param>
     /// <param name="width">The width in pixels.</param>
     /// <param name="height">The height in pixels.</param>
-    public OffscreenTarget(GpuContext gpu, uint width, uint height)
+    /// <param name="format">The texture's format, which the renderer that draws into it was made for.</param>
+    public OffscreenTarget(GpuContext gpu, uint width, uint height, TextureFormat format = Format)
     {
+        Holds = format;
         _gpu = gpu;
         _generation = gpu.Generation;
         gpu.Hold(_generation);
@@ -1862,7 +1900,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
             Usage = TextureUsage.RenderAttachment | TextureUsage.CopySrc,
             Dimension = TextureDimension.Dimension2D,
             Size = new Extent3D(width, height, 1),
-            Format = Format,
+            Format = format,
             MipLevelCount = 1,
             SampleCount = 1,
         };
@@ -1871,10 +1909,49 @@ internal sealed unsafe class OffscreenTarget : IDisposable
     }
 
     /// <summary>Copies the texture back to the CPU, waiting for the GPU to finish.</summary>
-    /// <returns>The pixels as tightly packed 8-bit RGBA, rows top to bottom.</returns>
+    /// <returns>The pixels as tightly packed 8-bit RGBA, rows top to bottom. Colors beyond sRGB's are held to it.</returns>
     /// <exception cref="InvalidOperationException">The GPU could not map the copy for reading, or its device is lost.</exception>
     /// <exception cref="ObjectDisposedException">The target is disposed.</exception>
     public byte[] ReadPixels()
+    {
+        if (Holds == Format)
+        {
+            return ReadBytes(4);
+        }
+
+        var colors = ReadColors();
+        var pixels = new byte[colors.Length];
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = (byte)(Math.Clamp((float)colors[i], 0, 1) * 255 + 0.5f);
+        }
+
+        return pixels;
+    }
+
+    /// <summary>Copies the texture back to the CPU as it is, waiting for the GPU to finish.</summary>
+    /// <returns>The pixels as tightly packed RGBA, rows top to bottom, in extended sRGB: below 0 and above 1 where the
+    /// texture holds a color beyond sRGB's, or one brighter than white.</returns>
+    /// <exception cref="InvalidOperationException">The GPU could not map the copy for reading, or its device is lost.</exception>
+    /// <exception cref="ObjectDisposedException">The target is disposed.</exception>
+    public Half[] ReadColors()
+    {
+        if (Holds != Format)
+        {
+            return MemoryMarshal.Cast<byte, Half>(ReadBytes(8)).ToArray();
+        }
+
+        var pixels = ReadBytes(4);
+        var colors = new Half[pixels.Length];
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            colors[i] = (Half)(pixels[i] / 255f);
+        }
+
+        return colors;
+    }
+
+    byte[] ReadBytes(uint texel)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (Stale)
@@ -1883,7 +1960,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         }
 
         var api = _gpu.Api;
-        uint row = (Width * 4 + 255) / 256 * 256;
+        uint row = (Width * texel + 255) / 256 * 256;
         var bd = new BufferDescriptor { Size = row * Height, Usage = BufferUsage.MapRead | BufferUsage.CopyDst };
         var buf = GpuBytes.Create(api, _gpu.Device, &bd);
         var enc = api.DeviceCreateCommandEncoder(_gpu.Device, null);
@@ -1909,10 +1986,10 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         }
 
         var mapped = (byte*)api.BufferGetConstMappedRange(buf, 0, row * Height);
-        var pixels = new byte[Width * Height * 4];
+        var pixels = new byte[Width * Height * texel];
         for (int y = 0; y < Height; y++)
         {
-            new ReadOnlySpan<byte>(mapped + y * row, (int)Width * 4).CopyTo(pixels.AsSpan(y * (int)Width * 4));
+            new ReadOnlySpan<byte>(mapped + y * row, (int)(Width * texel)).CopyTo(pixels.AsSpan((int)(y * Width * texel)));
         }
 
         api.BufferUnmap(buf);

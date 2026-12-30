@@ -98,7 +98,7 @@ public class AnimatedImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         page.Generation.Should().Be(generation);
         streamed.Animate(slot.Page, t0 + 260 * ms);
         page.Generation.Should().Be(generation + 1);
-        page.Uploads[0].Pixels.Should().BeSameAs(image.Animation!.Frame(2)._pixels);
+        page.Uploads[0].Pixels.Should().BeSameAs(image.Animation!.Frame(2)._kept);
         page.Layer.Should().Be(0);
 
         var many = ImageData.Decode(Gif(2, 2, 0, Enumerable.Range(0, ImagePages.MaxLayers + 1)

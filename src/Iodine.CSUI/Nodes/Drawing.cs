@@ -525,7 +525,7 @@ internal sealed partial class UiStore
     {
         if (device.Width > 0 && device.Height > 0)
         {
-            PaintSlot(scene, text.Images.Place(image), device, mask, opacity);
+            PaintSlot(scene, text.Images.Place(image), device, mask, image.SpriteColor(opacity));
         }
     }
 
@@ -534,17 +534,17 @@ internal sealed partial class UiStore
     {
         if (device.Width > 0 && device.Height > 0)
         {
-            PaintSlot(scene, text.Images.Place(stream), device, mask, 1);
+            PaintSlot(scene, text.Images.Place(stream), device, mask, Rgba.White);
         }
     }
 
-    static void PaintSlot(Scene scene, ImageSlot slot, in Bounds device, in Bounds mask, float opacity)
+    static void PaintSlot(Scene scene, ImageSlot slot, in Bounds device, in Bounds mask, Rgba color)
     {
         var s = new SpritePrim
         {
             Bounds = device,
             ContentMask = mask,
-            Color = new Rgba(1, 1, 1, opacity),
+            Color = color,
             Texture = (uint)slot.Page,
         };
         s.SetUv(slot.X, slot.Y, slot.Width, slot.Height);

@@ -353,11 +353,13 @@ internal sealed partial class UiStore
             return st.BorderColor == c && !st.HasSideColors(SidesOf(p));
         }
 
-        uint packed = c.Pack();
-        return ((p & Declared.BorderTopColor) == 0 || st.BorderTopColor?.Pack() == packed)
-            && ((p & Declared.BorderRightColor) == 0 || st.BorderRightColor?.Pack() == packed)
-            && ((p & Declared.BorderBottomColor) == 0 || st.BorderBottomColor?.Pack() == packed)
-            && ((p & Declared.BorderLeftColor) == 0 || st.BorderLeftColor?.Pack() == packed);
+        var packed = Packed(c);
+        return ((p & Declared.BorderTopColor) == 0 || Packed(st.BorderTopColor) == packed)
+            && ((p & Declared.BorderRightColor) == 0 || Packed(st.BorderRightColor) == packed)
+            && ((p & Declared.BorderBottomColor) == 0 || Packed(st.BorderBottomColor) == packed)
+            && ((p & Declared.BorderLeftColor) == 0 || Packed(st.BorderLeftColor) == packed);
+
+        static (uint, bool)? Packed(Rgba? c) => c is { } own ? (own.Pack(out bool wide), wide) : null;
     }
 
     internal void SetHidden(Node n, bool hidden)

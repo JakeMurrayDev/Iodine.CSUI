@@ -160,7 +160,7 @@ public sealed class SystemServicesTests : IDisposable
     {
         var photo = new PickedMedia(Picture("Wide.png", 400, 200));
         (photo.IsVideo, photo.Name).Should().Be((false, "Wide.png"));
-        var small = await photo.LoadImage(100, TestContext.Current.CancellationToken);
+        var small = await photo.LoadImage(100, cancel: TestContext.Current.CancellationToken);
         (small.Width, small.Height).Should().Be((100, 50));
         At(small, 10, 25).Should().Be((255, 0, 0, 255));
         var half = At(small, 90, 25);
@@ -222,14 +222,14 @@ public sealed class SystemServicesTests : IDisposable
         var cancel = TestContext.Current.CancellationToken;
         var photo = Provided(Picture("Provided.png", 300, 600));
         photo.IsVideo.Should().BeFalse();
-        var image = await photo.LoadImage(200, cancel);
+        var image = await photo.LoadImage(200, cancel: cancel);
         (image.Width, image.Height).Should().Be((100, 200));
         At(image, 10, 100).Should().Be((255, 0, 0, 255));
         string saved = await photo.Save(Path.Combine(_folder, "Saved"), cancel);
         new FileInfo(saved).Length.Should().BeGreaterThan(100);
 
-        await FluentActions.Awaiting(() => photo.LoadImage(200, new CancellationToken(canceled: true))).Should().ThrowAsync<OperationCanceledException>();
-        await FluentActions.Awaiting(() => Provided(Write("Broken.png", "not a picture")).LoadImage(200, cancel)).Should().ThrowExactlyAsync<InvalidDataException>();
+        await FluentActions.Awaiting(() => photo.LoadImage(200, cancel: new CancellationToken(canceled: true))).Should().ThrowAsync<OperationCanceledException>();
+        await FluentActions.Awaiting(() => Provided(Write("Broken.png", "not a picture")).LoadImage(200, cancel: cancel)).Should().ThrowExactlyAsync<InvalidDataException>();
     }
 
     static PickedMedia Provided(string path)
