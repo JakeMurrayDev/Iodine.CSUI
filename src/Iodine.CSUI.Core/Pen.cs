@@ -172,14 +172,11 @@ public static class PenSettings
     /// iOS's setting <i>Only Draw with Apple Pencil</i>, which is on once one has been paired; <see langword="false"/> elsewhere.
     /// </value>
     /// <remarks>Read it as a stroke begins: it can change while the app runs.</remarks>
-    public static bool PenOnlyDrawing => Ask("prefersPencilOnlyDrawing");
+    public static bool PenOnlyDrawing => OperatingSystem.IsIOS() && UIKitPen.OnlyPencilDraws;
 
     /// <summary>Gets a value indicating whether to show what a tool would do under a pen that hovers.</summary>
-    /// <value>iOS's setting for an Apple Pencil's hover; <see langword="true"/> elsewhere.</value>
-    public static bool ShowsHoverPreview => !OperatingSystem.IsIOS() || Ask("prefersHoverToolPreview");
-
-    private static bool Ask(string setting) =>
-        OperatingSystem.IsIOS() && ObjC.GetBool(ObjC.Class("UIPencilInteraction"), ObjC.Selector(setting)) != 0;
+    /// <value>iOS's setting for an Apple Pencil's hover, which iOS 17.5 tells apps; <see langword="true"/> before it and elsewhere.</value>
+    public static bool ShowsHoverPreview => !OperatingSystem.IsIOS() || UIKitPen.HoverShowsTool;
 }
 
 /// <summary>Works out how a pen is held from what platforms tell.</summary>

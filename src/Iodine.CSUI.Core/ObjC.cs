@@ -115,6 +115,10 @@ internal static unsafe partial class ObjC
     /// <summary>Whether an object has a method by a name, which one new in a later system may not.</summary>
     public static bool Responds(IntPtr obj, IntPtr selector) => Send(obj, Selector("respondsToSelector:"), selector) is var yes && ((long)yes & 0xFF) != 0;
 
+    /// <summary>Whether the objects of a class have a method by a name, to ask once and not of each. False without the class.</summary>
+    public static bool ObjectsRespond(string cls, IntPtr selector) =>
+        Class(cls) is var found and not 0 && ((long)Send(found, Selector("instancesRespondToSelector:"), selector) & 0xFF) != 0;
+
     /// <summary>A new NSString holding <paramref name="s"/>, owned by the caller (release it).</summary>
     public static IntPtr NewString(string s)
     {

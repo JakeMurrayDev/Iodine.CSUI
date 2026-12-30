@@ -38,6 +38,8 @@ internal sealed unsafe partial class UIKitMenu : IDisposable
                 ObjC.AddMethod(c, "contextMenuInteraction:configurationForMenuAtLocation:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, ObjC.CGPoint, IntPtr>)&Asked, "@@:@{CGPoint=dd}");
                 ObjC.AddMethod(c, "contextMenuInteraction:configuration:highlightPreviewForItemWithIdentifier:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr>)&Preview, "@@:@@@");
                 ObjC.AddMethod(c, "contextMenuInteraction:configuration:dismissalPreviewForItemWithIdentifier:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr>)&Preview, "@@:@@@");
+                ObjC.AddMethod(c, "contextMenuInteraction:previewForHighlightingMenuWithConfiguration:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr>)&PreviewBefore, "@@:@@");
+                ObjC.AddMethod(c, "contextMenuInteraction:previewForDismissingMenuWithConfiguration:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr>)&PreviewBefore, "@@:@@");
                 ObjC.AddMethod(c, "contextMenuInteraction:willDisplayMenuForConfiguration:animator:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, void>)&Shown, "v@:@@@");
                 ObjC.AddProtocol(c, ObjC.Protocol("UIContextMenuInteractionDelegate"));
             });
@@ -192,17 +194,25 @@ internal sealed unsafe partial class UIKitMenu : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static IntPtr Preview(IntPtr self, IntPtr cmd, IntPtr interaction, IntPtr configuration, IntPtr identifier)
     {
-        try
-        {
-            if (Of(self) is { _open: { } menu } m && m._window.Content is { } content && content.PlaceOf(menu.Node, out var region, out float radius))
-            {
-                return UIKitPreview.Of(m._window, m._view, region, radius, UIKitPreview.View(m._window, region, picture: true));
-            }
-        }
+        try { return PreviewOf(self); }
         catch (Exception ex) { Platform.Fail(ex); }
 
         return 0;
     }
+
+    /// <summary>The same before iOS 16, whose menus have one item to lift and no name for it.</summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static IntPtr PreviewBefore(IntPtr self, IntPtr cmd, IntPtr interaction, IntPtr configuration)
+    {
+        try { return PreviewOf(self); }
+        catch (Exception ex) { Platform.Fail(ex); }
+
+        return 0;
+    }
+
+    static IntPtr PreviewOf(IntPtr self) =>
+        Of(self) is { _open: { } menu } m && m._window.Content is { } content && content.PlaceOf(menu.Node, out var region, out float radius)
+            ? UIKitPreview.Of(m._window, m._view, region, radius, UIKitPreview.View(m._window, region, picture: true)) : 0;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Shown(IntPtr self, IntPtr cmd, IntPtr interaction, IntPtr configuration, IntPtr animator)

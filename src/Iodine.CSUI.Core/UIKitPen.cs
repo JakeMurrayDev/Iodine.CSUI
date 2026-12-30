@@ -10,7 +10,9 @@ namespace Iodine.CSUI;
 /// </summary>
 /// <remarks>
 /// The touches go to SDL's view as well, where SDL's own events for them are left alone. When the system takes a touch
-/// for a gesture of its own, it fails the recognizer, which gives the press up.
+/// for a gesture of its own, it fails the recognizer, which gives the press up. What an older iOS can't tell stays at a
+/// sample's defaults: how a Pencil that hovers leans before iOS 16.4, how far off it is before 16.1, its roll and its
+/// squeeze before 17.5.
 /// </remarks>
 internal sealed unsafe partial class UIKitPen : IDisposable
 {
@@ -29,7 +31,20 @@ internal sealed unsafe partial class UIKitPen : IDisposable
         s_coalesced = ObjC.Selector("coalescedTouchesForTouch:"), s_predicted = ObjC.Selector("predictedTouchesForTouch:"), s_count = ObjC.Selector("count"),
         s_at = ObjC.Selector("objectAtIndex:"), s_any = ObjC.Selector("anyObject"), s_contains = ObjC.Selector("containsObject:"), s_state = ObjC.Selector("state"),
         s_setState = ObjC.Selector("setState:"), s_info = ObjC.Selector("processInfo"), s_uptime = ObjC.Selector("systemUptime"),
-        s_infoClass = ObjC.Class("NSProcessInfo");
+        s_infoClass = ObjC.Class("NSProcessInfo"), s_interaction = ObjC.Class("UIPencilInteraction"), s_pose = ObjC.Selector("hoverPose"),
+        s_poseAt = ObjC.Selector("location"), s_poseAzimuth = ObjC.Selector("azimuthAngle"), s_phase = ObjC.Selector("phase"),
+        s_tapDoes = ObjC.Selector("preferredTapAction"), s_squeezeDoes = ObjC.Selector("preferredSqueezeAction"),
+        s_onlyPencil = ObjC.Selector("prefersPencilOnlyDrawing"), s_showsTool = ObjC.Selector("prefersHoverToolPreview");
+
+    static readonly bool s_touchRolls = ObjC.ObjectsRespond("UITouch", s_roll), s_hoverRolls = ObjC.ObjectsRespond("UIHoverGestureRecognizer", s_roll),
+        s_hoverLeans = ObjC.ObjectsRespond("UIHoverGestureRecognizer", s_altitude) && ObjC.ObjectsRespond("UIHoverGestureRecognizer", s_azimuth),
+        s_hoverLifts = ObjC.ObjectsRespond("UIHoverGestureRecognizer", s_distance), s_toldPreview = ObjC.Responds(s_interaction, s_showsTool);
+
+    /// <summary>The person's setting that a Pencil draws, and fingers don't.</summary>
+    public static bool OnlyPencilDraws => ObjC.GetBool(s_interaction, s_onlyPencil) != 0;
+
+    /// <summary>The person's setting that a Pencil shows what its tool would do as it hovers, which is on where it isn't told.</summary>
+    public static bool HoverShowsTool => !s_toldPreview || ObjC.GetBool(s_interaction, s_showsTool) != 0;
 
     readonly PlatformWindow _window;
     readonly IntPtr _view, _target, _touches, _hover, _side;
@@ -61,6 +76,7 @@ internal sealed unsafe partial class UIKitPen : IDisposable
             {
                 ObjC.AddMethod(c, "hovered:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Hovered, "v@:@");
                 ObjC.AddMethod(c, "pencilInteraction:didReceiveTap:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, void>)&Tapped, "v@:@@");
+                ObjC.AddMethod(c, "pencilInteractionDidTap:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&TappedBefore, "v@:@");
                 ObjC.AddMethod(c, "pencilInteraction:didReceiveSqueeze:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, void>)&Squeezed, "v@:@@");
                 ObjC.AddProtocol(c, ObjC.Protocol("UIPencilInteractionDelegate"));
             });
@@ -69,7 +85,8 @@ internal sealed unsafe partial class UIKitPen : IDisposable
             ObjC.SendBool(_touches, ObjC.Selector("setCancelsTouchesInView:"), 0);
             ObjC.SendBool(_touches, ObjC.Selector("setDelaysTouchesEnded:"), 0);
             _hover = Add(ObjC.Send(ObjC.Send(ObjC.Class("UIHoverGestureRecognizer"), "alloc"), ObjC.Selector("initWithTarget:action:"), _target, ObjC.Selector("hovered:")));
-            _side = ObjC.Send(ObjC.Send(ObjC.Class("UIPencilInteraction"), "alloc"), ObjC.Selector("initWithDelegate:"), _target);
+            _side = ObjC.Send(ObjC.Send(s_interaction, "alloc"), "init");
+            ObjC.Send(_side, ObjC.Selector("setDelegate:"), _target);
             ObjC.Send(view, ObjC.Selector("addInteraction:"), _side);
         }
         finally { ObjC.PoolPop(pool); }
@@ -206,7 +223,7 @@ internal sealed unsafe partial class UIKitPen : IDisposable
         {
             Altitude = (float)(ObjC.GetDouble(touch, s_altitude) * (180 / Math.PI)),
             Azimuth = PenAngles.Turn(DoubleIn(touch, s_azimuth, _view)),
-            Roll = PenAngles.HalfTurn(ObjC.GetDouble(touch, s_roll)),
+            Roll = s_touchRolls ? PenAngles.HalfTurn(ObjC.GetDouble(touch, s_roll)) : 0,
             Timestamp = now + (long)((ObjC.GetDouble(touch, s_time) - uptime) * System.Diagnostics.Stopwatch.Frequency),
         };
     }
@@ -228,22 +245,26 @@ internal sealed unsafe partial class UIKitPen : IDisposable
                 return;
             }
 
-            p.Pose(p._input, PointIn(recognizer, s_location, p._view), DoubleIn(recognizer, s_azimuth, p._view), recognizer, now);
+            p.Pose(p._input, PointIn(recognizer, s_location, p._view), s_hoverLeans ? DoubleIn(recognizer, s_azimuth, p._view) : 0, recognizer,
+                s_hoverLeans, s_hoverRolls, s_hoverLifts, now);
             p._window.PenCame(new MouseMoveEvent(p._input.Latest.Position, PlatformWindow.ModifiersNow, PointerKind.Pen) { Pen = p._input }, now);
         }
         catch (Exception ex) { Platform.Fail(ex); }
     }
 
-    /// <summary>Notes how a Pencil that hovers is held, which a recognizer and a gesture's pose say with the same names.</summary>
-    void Pose(PenInput input, ObjC.CGPoint at, double azimuth, IntPtr pose, long now)
+    /// <summary>
+    /// Notes how a Pencil that hovers is held, which a recognizer and a gesture's pose say with the same names: how it leans,
+    /// rolls and lifts, where this version of iOS says each.
+    /// </summary>
+    void Pose(PenInput input, ObjC.CGPoint at, double azimuth, IntPtr pose, bool leans, bool rolls, bool lifts, long now)
     {
         input.Clear();
         input.Add(new PenSample(_window.ToLogical(at), 0)
         {
-            Altitude = (float)(ObjC.GetDouble(pose, s_altitude) * (180 / Math.PI)),
+            Altitude = leans ? (float)(ObjC.GetDouble(pose, s_altitude) * (180 / Math.PI)) : 90,
             Azimuth = PenAngles.Turn(azimuth),
-            Roll = PenAngles.HalfTurn(ObjC.GetDouble(pose, s_roll)),
-            Distance = (float)Math.Clamp(ObjC.GetDouble(pose, s_distance), 0, 1),
+            Roll = rolls ? PenAngles.HalfTurn(ObjC.GetDouble(pose, s_roll)) : 0,
+            Distance = lifts ? (float)Math.Clamp(ObjC.GetDouble(pose, s_distance), 0, 1) : 0,
             Timestamp = now,
         });
     }
@@ -255,21 +276,29 @@ internal sealed unsafe partial class UIKitPen : IDisposable
         catch (Exception ex) { Platform.Fail(ex); }
     }
 
+    /// <summary>A double tap before iOS 17.5, which tells nothing of the Pencil. A later one calls the method above alone.</summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void TappedBefore(IntPtr self, IntPtr cmd, IntPtr interaction)
+    {
+        try { Of(self)?.Gestured(PenGesture.DoubleTap, PenGesturePhase.Ended, 0); }
+        catch (Exception ex) { Platform.Fail(ex); }
+    }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Squeezed(IntPtr self, IntPtr cmd, IntPtr interaction, IntPtr squeeze)
     {
-        try { Of(self)?.Gestured(PenGesture.Squeeze, PhaseOf(ObjC.GetInt(squeeze, ObjC.Selector("phase"))), squeeze); }
+        try { Of(self)?.Gestured(PenGesture.Squeeze, PhaseOf(ObjC.GetInt(squeeze, s_phase)), squeeze); }
         catch (Exception ex) { Platform.Fail(ex); }
     }
 
     void Gestured(PenGesture gesture, PenGesturePhase phase, IntPtr told)
     {
-        var chosen = ObjC.GetInt(ObjC.Class("UIPencilInteraction"), ObjC.Selector(gesture == PenGesture.Squeeze ? "preferredSqueezeAction" : "preferredTapAction"));
-        var pose = ObjC.Send(told, ObjC.Selector("hoverPose"));
+        var chosen = ObjC.GetInt(s_interaction, gesture == PenGesture.Squeeze ? s_squeezeDoes : s_tapDoes);
+        var pose = told == 0 ? 0 : ObjC.Send(told, s_pose);
         long now = Clock.Now;
         if (pose != 0)
         {
-            Pose(_pose, GetPoint(pose, ObjC.Selector("location")), ObjC.GetDouble(pose, ObjC.Selector("azimuthAngle")), pose, now);
+            Pose(_pose, GetPoint(pose, s_poseAt), ObjC.GetDouble(pose, s_poseAzimuth), pose, leans: true, rolls: true, lifts: true, now);
         }
 
         _window.PenCame(new PenGestureEvent(gesture, ActionOf(chosen), phase) { Pen = pose != 0 ? _pose : null }, now);
