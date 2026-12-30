@@ -19,20 +19,8 @@ public partial class IosScreensTests
 
     static Point Handle(TestWindow w, string name) => w.Get(Role.ListItem, name).Bounds is var b ? new(b.Right - 34, b.Y + 26) : default;
 
-    static IEnumerable<Node> Within(Node node)
-    {
-        yield return node;
-        foreach (var child in node.ChildNodes)
-        {
-            foreach (var inside in Within(child))
-            {
-                yield return inside;
-            }
-        }
-    }
-
     /// <summary>How many texts of the window say this, seen or not: a row left behind says it twice.</summary>
-    static int Says(TestWindow w, string text) => Within(w.Window.Root).Count(n => (n.Store.Ui[n.Id].Flags & UiFlags.Text) != 0 && n.Text == text);
+    static int Says(TestWindow w, string text) => All(w.Window.Root).Count(n => TextOf(n) == text);
 
     [Theory]
     [InlineData(0, "Zero One Three Four Two")]
@@ -48,7 +36,7 @@ public partial class IosScreensTests
         Says(w, "Two").Should().Be(2, "the finger has one");
         songs.Value = [.. songs.Peek().Take(at), new("Zero"), .. songs.Peek().Skip(at)];
         w.Draw().Advance(TimeSpan.FromMilliseconds(16)).Draw();
-        var lifted = Within(w.Window.Root).Last(static n => (n.Store.Ui[n.Id].Flags & UiFlags.Text) != 0 && n.Text == "Two").WindowBounds().Box;
+        var lifted = All(w.Window.Root).Last(static n => TextOf(n) == "Two").WindowBounds().Box;
         (lifted.Y + lifted.Height / 2).Should().BeApproximately(two.Y + 150, 1, "it stays under the finger");
         w.TouchUp(1);
         Settle(w);

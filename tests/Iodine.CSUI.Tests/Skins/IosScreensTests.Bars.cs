@@ -217,16 +217,13 @@ public partial class IosScreensTests
             }
 
             NothingLaidOut(profile);
-            for (int i = 0; i < profile.Count; i++)
-            {
-                profile[i].PaintPasses.Should().Be(0);
-            }
+            Enumerable.Range(0, profile.Count).Sum(i => profile[i].PaintPasses).Should().BeLessThanOrEqualTo(1, "only a button that can be pressed from now on is painted again");
         }
 
         float leaves = Word(w, "Letter", 17).Opacity, comes = Word(w, "Inbox", 17).Opacity;
         leaves.Should().BeInRange(0.01f, 0.4f);
         comes.Should().BeInRange(0.4f, 0.95f);
-        Drawn(w.Get(Role.Button, "Inbox").Node).Opacity.Should().Be(1, "both screens can go back, so the button stays");
+        Drawn(w.Get(Role.Button, "Mail").Node).Opacity.Should().Be(1, "both screens can go back, so the button stays, and says where from the one that comes");
         w.TouchUp(1);
         Settle(w);
         path.Current.Should().Be("Inbox");

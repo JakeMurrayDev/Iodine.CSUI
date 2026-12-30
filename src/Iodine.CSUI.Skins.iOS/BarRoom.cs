@@ -178,6 +178,9 @@ internal sealed class PageBar
         }
     }
 
+    /// <summary>Whether the page is the one that is there or is coming. What the bars have of another can't be pressed, reached or read.</summary>
+    public bool Stays => _host is not { Stack: var stack } || Screen is null || (stack.Arriving ?? stack.Front) == Screen;
+
     /// <summary>The same as UIKit fades it: what goes is gone before what comes is there, so that two pieces of glass in one place don't mix.</summary>
     public float Shown => Shows(Weight);
 

@@ -168,4 +168,61 @@ public partial class IosScreensTests
         (icon.X + icon.Width / 2).Should().BeApproximately(picture.X + picture.Width / 2, 0.4f);
         (picture.Y - row.Y).Should().BeApproximately(row.Bottom - button.Node.FirstChild.NextSibling.WindowBounds().Box.Bottom, 0.7f, "both together are in the row's middle");
     });
+
+    /// <summary>An inbox whose button pushes a letter, and the letter, whose button deletes it. Both stand in the same place.</summary>
+    static (TestWindow Window, ScreenPath<string> Path, List<string> Pressed) InboxAndLetter(bool toolbar)
+    {
+        var path = new ScreenPath<string>("Inbox");
+        List<string> pressed = [];
+        var w = Stack(path, s =>
+        {
+            Func<IReadOnlyList<Node>> one = () => [Ios.BarButton(s == "Inbox" ? "Compose" : "Delete", () =>
+            {
+                pressed.Add(s == "Inbox" ? "Compose" : "Delete");
+                if (s == "Inbox")
+                {
+                    path.Push("Letter");
+                }
+            }, s_dot)];
+            return Ios.Page(toolbar ? new() { Toolbar = one } : new() { Trailing = one }, () => Div().H(3000).FlexNone().OnClick(_ => pressed.Add("page")).Child(Text("In " + s)));
+        });
+        Settle(w);
+        return (w, path, pressed);
+    }
+
+    /// <summary>How much of a button shows, though a screen reader may not be told of it.</summary>
+    static float Seen(TestWindow w, string label) => All(w.Window.Root).Where(n => n.Store.AccessOf(n.Id)?.Label == label).Select(n => Drawn(n).Opacity).DefaultIfEmpty(0).Max();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void As_pages_move_a_tap_presses_only_the_button_that_is_seen_there(bool toolbar) => OnPhone(() =>
+    {
+        for (int ms = 16; ms <= 640; ms += 48)
+        {
+            foreach (bool back in (bool[])[false, true])
+            {
+                var (w, path, pressed) = InboxAndLetter(toolbar);
+                using var _w = w;
+                var at = Middle(w.Get(Role.Button, "Compose"));
+                path.Push("Letter");
+                if (back)
+                {
+                    Settle(w);
+                    path.Pop();
+                }
+
+                w.Draw();
+                for (int t = 0; t < ms; t += 16)
+                {
+                    w.Advance(TimeSpan.FromMilliseconds(16)).Draw();
+                }
+
+                var (comes, goes) = back ? ("Compose", "Delete") : ("Delete", "Compose");
+                float seen = Seen(w, comes);
+                Tap(w, at);
+                pressed.Should().Equal(seen >= 0.5f ? [comes] : [], "{0} ms after going {1}, {2} of {3} shows and {4} of {5}", ms, back ? "back" : "on", seen, comes, Seen(w, goes), goes);
+            }
+        }
+    });
 }

@@ -52,8 +52,8 @@ public static partial class Ios
         var button = Capsule(Div().Size(BarGlass)).FlexRow().ItemsCenter().JustifyCenter().TextColor(static t => t.Text)
             .Glass(Iodine.CSUI.Glass.Regular with { Interactive = true })
             .Child(Directed(ScreenGlyphs.Back, 17.5f * 1.05f));
-        return Fading(stack.Back(button.Label(() => stack.Front.Below?.Title is { Length: > 0 } title ? title : IosStrings.Back)), Shown).Hidden(() => Shown() == 0)
-            .Bind(() => SideOfBar(button), static (n, side) => n.Ms(side));
+        return Fading(stack.Back(button.Label(() => (stack.Arriving ?? stack.Front).Below?.Title is { Length: > 0 } title ? title : IosStrings.Back)), Shown)
+            .Hidden(() => Shown() == 0).Inert(() => stack.Arriving is { Index: 0 }).Bind(() => SideOfBar(button), static (n, side) => n.Ms(side));
 
         static float Has(Screen screen) => screen.Index > 0 ? 1 : 0;
     }
@@ -65,15 +65,19 @@ public static partial class Ios
         return Mirrored ? node.Transform(Transform.Scale(-1, 1)) : node;
     }
 
-    /// <summary>Glass that comes and goes with a page, from a little larger than it is, as UIKit's does.</summary>
+    /// <summary>
+    /// Glass that comes and goes with a page, from a little larger than it is, as UIKit's does. It can be pressed once more than
+    /// half of it is seen. Until then its place keeps a press, so that it doesn't reach the page beneath.
+    /// </summary>
     static Node Fading(Node glass, Func<float> shown)
     {
         const float Grows = 8;
-        return glass.Opacity(shown).Transform(() =>
+        glass.Inert(() => shown() < 0.5f).Opacity(shown).Transform(() =>
         {
             float s = shown();
             return s >= 1 || Preferences.ReduceMotion ? Transform.Identity : Transform.Scale(1 + (1 - s) * Grows / BarGlass);
         });
+        return Div().FlexNone().KeepsFocus().Child(glass);
     }
 
     /// <summary>Builds a page: content that scrolls under the bars, and what it has in them.</summary>
@@ -270,7 +274,7 @@ public static partial class Ios
         });
         place.Opacity(() => page.Shown * page.Small).Transform(() => Transform.Translate(0, Preferences.ReduceMotion ? 0 : (1 - page.Small) * 15));
         return page.Room.Clear(Div().Absolute().Top(0).Left(0).Right(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal | SafeAreaEdges.RowCorners)
-            .Hidden(() => page.Weight == 0).Child(row);
+            .Hidden(() => page.Weight == 0).Inert(() => !page.Stays).Child(row);
 
         Bounds Free()
         {
@@ -425,7 +429,7 @@ public static partial class Ios
     static Node BottomBar(PageBar page)
     {
         var bar = page.Bar;
-        var floor = Div().Absolute().Bottom(0).Left(0).Right(0).Hidden(() => page.Weight == 0 || !HasBottom(bar));
+        var floor = Div().Absolute().Bottom(0).Left(0).Right(0).Hidden(() => page.Weight == 0 || !HasBottom(bar)).Inert(() => !page.Stays);
         if (page.Room.Sinks is { } sinks)
         {
             floor.Transform(() => Transform.Translate(0, sinks()));
@@ -477,11 +481,11 @@ public static partial class Ios
     static Node SearchCapsule(PageBar page, IosSearch search)
     {
         var active = Signal(false);
-        var field = SearchField(search.Text, search.Placeholder ?? IosStrings.Search).H(SmallTab).Flex1();
+        var field = SearchField(search.Text, search.Placeholder ?? IosStrings.Search).H(SmallTab);
         Focuses(field, active);
         return Div().Flex1().MinW(0).FlexRow().ItemsCenter().Gap(8).Children(
-            Fading(field, () => page.Shown),
-            GivesUp(search.Text, active, () => page.Scroller).Hidden(() => !active.Value && search.Text.Value.Length == 0));
+            Fading(field, () => page.Shown).Flex1().MinW(0),
+            Fading(GivesUp(search.Text, active, () => page.Scroller), () => page.Shown).Hidden(() => !active.Value && search.Text.Value.Length == 0));
     }
 }
 
