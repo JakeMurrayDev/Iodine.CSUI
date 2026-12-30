@@ -206,6 +206,92 @@ public class HeadlessDrawerSpringTests
         Shift(p.Popup).Should().Be(160, "it rests where the height is now");
     });
 
+    public static TheoryData<PlatformKind, bool, bool> Held()
+    {
+        var all = new TheoryData<PlatformKind, bool, bool>();
+        foreach (var platform in new[] { PlatformKind.Windows, PlatformKind.MacOS, PlatformKind.IOS })
+        {
+            foreach (bool spring in new[] { false, true })
+            {
+                all.Add(platform, spring, false);
+                all.Add(platform, spring, true);
+            }
+        }
+
+        return all;
+    }
+
+    [Theory]
+    [MemberData(nameof(Held))]
+    public void A_drawer_that_shrinks_under_a_still_finger_stays_on_its_edge(PlatformKind platform, bool spring, bool snaps) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.For(platform);
+        var height = Signal(400f);
+        var d = new Drawer { Spring = spring ? Usual : null, SnapPoints = snaps ? [0.5f, 1] : null };
+        using var w = Opened(d, out var p, () => height.Value);
+        if (snaps)
+        {
+            d.SnapTo(1);
+            Frames(w, 90);
+        }
+
+        float y = 500;
+        void Move(float to) => w.Advance(TimeSpan.FromMilliseconds(16)).TouchMove(1, new Point(600, y = to)).Draw();
+        w.TouchDown(1, new Point(600, y));
+        for (int i = 1; i <= 4; i++)
+        {
+            Move(500 + i * 5);
+        }
+
+        float held = Shift(p.Popup);
+        held.Should().BeInRange(5, 20);
+        height.Value = 200;
+        w.Draw();
+        Frames(w, 3);
+        Shift(p.Popup).Should().Be(0, "no more of it shows than there is, and it is on its edge");
+        Move(y + 1);
+        Shift(p.Popup).Should().BeInRange(0, 1.01f, "it goes on from there");
+        Move(y + 9);
+        Shift(p.Popup).Should().BeInRange(5, 10.01f);
+        w.Advance(TimeSpan.FromMilliseconds(200)).TouchUp(1);
+        Frames(w, 90);
+        (d.Open, Shift(p.Popup)).Should().Be((true, 0f), "it was hardly moved");
+    });
+
+    [Theory]
+    [MemberData(nameof(Held))]
+    public void A_drawer_that_grows_under_a_still_finger_keeps_its_top_there(PlatformKind platform, bool spring, bool snaps) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.For(platform);
+        var height = Signal(200f);
+        var d = new Drawer { Spring = spring ? Usual : null, SnapPoints = snaps ? [0.5f, 1] : null };
+        using var w = Opened(d, out var p, () => height.Value);
+        if (snaps)
+        {
+            d.SnapTo(1);
+            Frames(w, 90);
+        }
+
+        float y = 650;
+        void Move(float to) => w.Advance(TimeSpan.FromMilliseconds(16)).TouchMove(1, new Point(600, y = to)).Draw();
+        w.TouchDown(1, new Point(600, y));
+        for (int i = 1; i <= 4; i++)
+        {
+            Move(650 + i * 5);
+        }
+
+        float held = Shift(p.Popup);
+        height.Value = 400;
+        w.Draw();
+        Frames(w, 3);
+        Shift(p.Popup).Should().Be(held + 200);
+        Move(y + 1);
+        Shift(p.Popup).Should().BeApproximately(held + 201, 0.01f);
+        w.Advance(TimeSpan.FromMilliseconds(200)).TouchUp(1);
+        Frames(w, 90);
+        d.Open.Should().BeTrue("the finger moved it 21 px, the rest is what it grew by");
+    });
+
     [Theory]
     [InlineData(210, 29)]
     [InlineData(210, 60)]

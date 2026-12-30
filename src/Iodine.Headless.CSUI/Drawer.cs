@@ -74,7 +74,15 @@ public sealed class Drawer
     byte _finger;
     Point _start;
     long _startAt;
-    float _maxAlong, _grabbed, _give, _speed;
+    float _maxAlong, _speed;
+
+    /// <summary>
+    /// How the pointer's way counts: from <see cref="_from"/>, where it had the drawer when it had gone <see cref="_fromAlong"/>, in
+    /// a drawer of <see cref="_heldSize"/>. <see cref="_give"/> is what the resistance made of that place, <see cref="_stretch"/>
+    /// how far past fully open it has the drawer, and <see cref="_shifted"/> how far a drawer that got another size went by itself:
+    /// a smaller one took some of the pointer's way back.
+    /// </summary>
+    float _from, _fromAlong, _along, _heldSize, _give, _stretch, _shifted;
 
     /// <summary>How much of the drawer its spring shows, for the drawer's life, and how far past fully open the spring set out.</summary>
     Animated<float>? _shown;
@@ -243,7 +251,7 @@ public sealed class Drawer
     {
         get
         {
-            float m = _move.Value * Sign;
+            float m = (_store.Dragging && !_fromArea ? Offset() - SnapOffset : _move.Value) * Sign;
             return Vertical ? new Point(0, m) : new Point(m, 0);
         }
     }
@@ -465,8 +473,14 @@ public sealed class Drawer
             return size;
         }
 
-        return _store.Dragging ? size - _held.Value : SnapOffsetFor(size);
+        return _store.Dragging ? HeldOffset(size) : SnapOffsetFor(size);
     }
+
+    /// <summary>
+    /// Where the pointer has a drawer that may have another size by now: as much of it shows as did, but no more than there is,
+    /// so that it stays on its edge.
+    /// </summary>
+    float HeldOffset(float size) => MathF.Max(-_stretch, size - _held.Value);
 
     /// <summary>Whether the drawer belongs off its edge.</summary>
     bool IsOut() => !_store.Open || _store.Status is TransitionStatus.Starting or TransitionStatus.Ending;
@@ -698,10 +712,48 @@ public sealed class Drawer
     {
         using (UntrackScope())
         {
-            float at = Position;
-            _grabbed = Size() - at;
-            _give = at - Resist(at);
-            _held.Value = _grabbed;
+            _heldSize = Size();
+            (_along, _shifted) = (0, 0);
+            CountFrom(Position);
+            Hold(_from);
+        }
+    }
+
+    /// <summary>The pointer has the drawer at <paramref name="offset"/> now, and moves it on from there.</summary>
+    void CountFrom(float offset)
+    {
+        (_from, _fromAlong) = (offset, _along);
+        _give = offset - Resist(offset);
+        if (!float.IsFinite(_give))
+        {
+            _give = 0;
+        }
+    }
+
+    void Hold(float offset)
+    {
+        _stretch = MathF.Max(0, -offset);
+        _held.Value = _heldSize - offset;
+    }
+
+    /// <summary>Where the pointer would have the drawer if nothing resisted.</summary>
+    float Wanted => _from + _along - _fromAlong;
+
+    /// <summary>The drawer has another size than when the pointer last moved it: from here on it goes from where it shows now.</summary>
+    void Resized(float size)
+    {
+        if (size == _heldSize)
+        {
+            return;
+        }
+
+        float at = HeldOffset(size), was = Wanted;
+        _heldSize = size;
+        if (at >= 0)
+        {
+            _shifted += at - was;
+            CountFrom(at);
+            Hold(at);
         }
     }
 
@@ -720,10 +772,12 @@ public sealed class Drawer
             return;
         }
 
-        float size = SizeNow(), offset = Resist(size - _grabbed + along) + _give;
+        Resized(SizeNow());
+        _along = along;
+        float offset = Resist(Wanted) + _give;
         if (float.IsFinite(offset))
         {
-            _held.Value = size - offset;
+            Hold(offset);
             _move.Value = offset - SnapOffsetNow();
         }
 
@@ -774,6 +828,12 @@ public sealed class Drawer
         float speed = (Vertical ? e.Velocity.Y : e.Velocity.X) * Sign / 1000;
         float overall = along / (float)Math.Max(Ms(Dispatcher.Current.Now - _startAt), MinGestureMs);
         float size = SizeNow();
+        if (!_fromArea)
+        {
+            Resized(size);
+            _along = along;
+        }
+
         _speed = speed * 1000;
         using (BatchScope())
         {
@@ -789,11 +849,11 @@ public sealed class Drawer
             }
             else if (Snaps)
             {
-                Snap(along, speed, size, in e);
+                Snap(along + MathF.Min(0, _shifted), speed, size, in e);
             }
             else
             {
-                Released(along, speed, size, in e);
+                Released(along + MathF.Min(0, _shifted), speed, size, in e);
             }
         }
     }
@@ -835,7 +895,7 @@ public sealed class Drawer
     {
         using var untracked = UntrackScope();
         var window = Window();
-        float from = size - _grabbed, at = from + along;
+        float at = Wanted, from = at - along;
         float projected = at + (MathF.Abs(speed) >= FlickSpeed ? Math.Clamp(speed, -MaxProjectedSpeed, MaxProjectedSpeed) * Projection : 0);
         Span<float> offsets = stackalloc float[_points.Length];
         Span<int> which = stackalloc int[_points.Length];
@@ -865,7 +925,7 @@ public sealed class Drawer
         }
         int best = -1;
         bool closable = !SnapToSequentialPoints || NearestClosed(offsets, count, current);
-        float bestDistance = closable ? MathF.Abs(size - projected) : float.PositiveInfinity;
+        float bestDistance = closable && !OnlyGrew(offsets[..count], size, projected) ? MathF.Abs(size - projected) : float.PositiveInfinity;
         for (int i = 0; i < count; i++)
         {
             if (SnapToSequentialPoints && !Neighbour(offsets, count, current, i))
@@ -890,6 +950,23 @@ public sealed class Drawer
         }
 
         _move.Value = 0;
+    }
+
+    /// <summary>
+    /// Whether a drawer that grew while it was held is nearer to closed only by that: at the size it had, the pointer left it
+    /// nearer to a snap point.
+    /// </summary>
+    bool OnlyGrew(ReadOnlySpan<float> offsets, float size, float projected)
+    {
+        foreach (float o in offsets)
+        {
+            if (o < _shifted && MathF.Abs(projected - _shifted) < MathF.Abs(size - projected))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     static bool Neighbour(Span<float> offsets, int count, int current, int i)
