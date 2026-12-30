@@ -77,7 +77,19 @@ public class ScreenColorsTests
         (AppleScreen.Headroom(1), AppleScreen.Headroom(0), AppleScreen.Headroom(double.NaN), AppleScreen.Headroom(double.PositiveInfinity)).Should().Be((1f, 1f, 1f, 1f));
         AppleScreen.Headroom(2.0101).Should().Be(2);
         AppleScreen.Headroom(16).Should().Be(16);
-        AppleScreen.Of(0, out bool held).Should().Be(ScreenColors.Standard);
+    }
+
+    /// <summary>That there is no screen isn't that the screen has only sRGB's colors, which would have the window drawn in 8 bits.</summary>
+    [Fact]
+    public void A_window_on_no_screen_is_not_one_on_an_sRGB_screen()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Apple's screens");
+        }
+
+        ObjC.LoadAppKit().Should().BeTrue();
+        AppleScreen.Of(0, out bool held).Should().BeNull();
         held.Should().BeFalse();
     }
 

@@ -28,12 +28,13 @@ internal static unsafe partial class AppleScreen
     /// <summary>What a window's screen can show now, whatever the window asked for.</summary>
     /// <param name="window">The <c>NSWindow</c> or <c>UIWindow</c>.</param>
     /// <param name="held">Whether the system asks this app to do without light above white for now, as when it is behind another.</param>
-    public static ScreenColors Of(IntPtr window, out bool held)
+    /// <returns>The colors, or <see langword="null"/> while the window is on no screen: it waits for a scene, or lost its own.</returns>
+    public static ScreenColors? Of(IntPtr window, out bool held)
     {
         held = false;
         if (window == 0)
         {
-            return ScreenColors.Standard;
+            return null;
         }
 
         var pool = ObjC.PoolPush();
@@ -44,24 +45,25 @@ internal static unsafe partial class AppleScreen
         finally { ObjC.PoolPop(pool); }
     }
 
-    static ScreenColors AppKit(IntPtr window)
+    static ScreenColors? AppKit(IntPtr window)
     {
         var screen = ObjC.Send(window, s_screen);
-        return screen == 0 ? ScreenColors.Standard
+        return screen == 0 ? null
             : new(Can(screen, s_represents, AppKitP3) != 0, Headroom(GetFloat(screen, s_now)), Headroom(GetFloat(screen, s_most)));
     }
 
-    static ScreenColors UIKit(IntPtr window, out bool held)
+    static ScreenColors? UIKit(IntPtr window, out bool held)
     {
+        held = false;
         var scene = ObjC.Send(window, s_windowScene);
-        var screen = ObjC.Send(scene != 0 ? scene : window, s_screen);
-        var traits = ObjC.Send(window, s_traits);
-        held = traits != 0 && ObjC.Responds(traits, s_limit) && ObjC.GetInt(traits, s_limit) == LimitActive;
+        var screen = scene != 0 ? ObjC.Send(scene, s_screen) : 0;
         if (screen == 0)
         {
-            return ScreenColors.Standard;
+            return null;
         }
 
+        var traits = ObjC.Send(window, s_traits);
+        held = traits != 0 && ObjC.Responds(traits, s_limit) && ObjC.GetInt(traits, s_limit) == LimitActive;
         bool wide = ObjC.GetInt(ObjC.Send(screen, s_traits), s_gamut) == UIKitP3;
         return ObjC.Responds(screen, s_now) ? new(wide, Headroom(GetFloat(screen, s_now)), Headroom(GetFloat(screen, s_most))) : new(wide, 1, 1);
     }

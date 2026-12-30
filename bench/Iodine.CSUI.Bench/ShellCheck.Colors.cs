@@ -70,6 +70,24 @@ static unsafe partial class ShellCheck
             over.Value = false;
             PumpUntil(() => window.Natives is null);
 
+            bool part = window.PartOf(new Bounds(0, 0, 60, 10), out int x, out int y, out int width, out int height);
+            var read = new byte[width * height * 4];
+            window.ReadPart(x, y, width, height, read);
+            Check("a picture of a part of it, as a drag takes one, is in 8 bits with its colors held to sRGB's",
+                part && read.AsSpan(0, 4).SequenceEqual((ReadOnlySpan<byte>)[255, 255, 255, 255]) && read.AsSpan(read.Length - 4).SequenceEqual((ReadOnlySpan<byte>)[255, 0, 0, 255]),
+                $"{read[0]} {read[1]} {read[2]} {read[3]}, {read[^4]} {read[^3]} {read[^2]} {read[^1]}");
+
+            SDL_HideWindow(window.SdlWindow);
+            Rest(TimeSpan.FromSeconds(1));
+            Check("out of sight, it doesn't look at the screen", !window.LooksForLight && window.IsBright, State());
+            SDL_ShowWindow(window.SdlWindow);
+            Rest(TimeSpan.FromSeconds(2.5));
+            PlatformWindow.PretendScreen = s_bright with { Headroom = 2 };
+            Rest(TimeSpan.FromSeconds(1));
+            Check("and seen again, it does: room that came or went is noticed, without a word from the system", window.ScreenColors.Headroom == 2, State());
+            PlatformWindow.PretendScreen = s_bright;
+            PumpUntil(() => window.ScreenColors.Headroom == 3);
+
             PlatformWindow.LightSettles = TimeSpan.FromSeconds(0.03);
             WalkColors(window, State);
             PlatformWindow.LightSettles = TimeSpan.FromSeconds(2);

@@ -16,6 +16,7 @@ Text(() => $"{node.ScreenColors().Headroom:0.0} × white");                // wh
 
 - **What it costs is memory:** 8 bytes a pixel in place of 4, in each of the three surfaces a window has. That is 38 → 76 MB on an iPhone 17 Pro and 90 → 179 MB for a 3456 × 2160 window on a Mac. The time to draw is the same within the noise ([below](#what-it-costs)).
 - **It is taken only where it shows.** On a screen with sRGB's colours and no room above white, a window that asked keeps 8 bits. Moved to a better screen it changes over at the next frame, and back again.
+- **Each window asks for itself** and goes by its own screen. One on no screen, as an iPad's is while it waits for a scene or once the system took its own away, keeps what it had and reads the screen anew with its next frame.
 - **What a screen shows** is `PlatformWindow.ScreenColors`, and `node.ScreenColors()` as a signal: whether Display P3 shows, how many times as bright as white the screen can go now, and how many at best.
 
 ## What a colour is
@@ -41,7 +42,7 @@ macOS and iOS make room above white for a layer that asks (`wantsExtendedDynamic
 
 - **Saving power wins.** In Low Power Mode, on a hot device, and where iOS 26 says an app should hold back (`hdrHeadroomUsageLimit`), there is no room above white: `Headroom` is 1, and what is brighter is drawn as white is.
 - **Whether to ask is worked out at every pass of the loop, drawn or not.** The system says that the headroom is 1 until a layer asks for more, so nothing changes in what it says once Low Power Mode is off again, and a window that is still has nothing to draw. The window hears of power and heat from their notifications, and of iOS 26's limit as a change of the window's trait.
-- **The room comes slowly,** over a second or so, and iOS says nothing as it does. The window looks 60 times a second for 2 seconds after it starts or stops asking, then twice a second while something bright shows. It draws again only if what it shows would look different. With nothing bright in it, it looks at nothing between frames.
+- **The room comes slowly,** over a second or so, and iOS says nothing as it does. The window looks 60 times a second for 2 seconds after it starts or stops asking, then twice a second while something bright shows and the window is seen. It draws again only if what it shows would look different. With nothing bright in it, it looks at nothing between frames.
 - **`Headroom` may say 1 until something bright shows,** as many screens make room only then. `MostHeadroom` is the one to ask whether it is worth it to load a photo's light.
 
 ## Photos

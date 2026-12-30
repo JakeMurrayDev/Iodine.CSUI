@@ -66,6 +66,9 @@ public sealed unsafe partial class PlatformWindow
     /// <summary>Whether the window's layer shows what is brighter than white, for checks.</summary>
     internal bool IsBright => _metalView != 0 && AppleScreen.IsExtended(SDL_Metal_GetLayer(_metalView));
 
+    /// <summary>Whether the window looks at the screen's headroom now and then, for checks.</summary>
+    internal bool LooksForLight => _lightTimer.IsActive;
+
     /// <summary>The format the window is drawn in, for checks.</summary>
     internal TextureFormat SurfaceFormat => _format;
 
@@ -120,7 +123,10 @@ public sealed unsafe partial class PlatformWindow
         _colorsChanged |= _screenColors.IsWide != _renderer.IsWide || (now != was && _renderer.Brightest > MathF.Min(now, was));
     }
 
-    /// <summary>What the screen can show now of what the window asked for.</summary>
+    /// <summary>
+    /// What the screen can show now of what the window asked for. A window on no screen goes by the last it was on: it is
+    /// drawn again only once it is on one, and that may be the same.
+    /// </summary>
     /// <param name="held">Whether it is to do without light above white for now: the device saves power, or the system asks.</param>
     ScreenColors ReadScreen(out bool held)
     {
@@ -130,7 +136,7 @@ public sealed unsafe partial class PlatformWindow
             return ScreenColors.Standard;
         }
 
-        var screen = _metalView != 0 ? AppleScreen.Of(UIWindow != 0 ? UIWindow : _nsWindow, out held) : ScreenColors.Standard;
+        var screen = _metalView == 0 ? ScreenColors.Standard : AppleScreen.Of(UIWindow != 0 ? UIWindow : _nsWindow, out held) ?? _screenColors;
         if (PretendScreen is { } pretend)
         {
             screen = _bright ? pretend : pretend with { Headroom = 1 };
@@ -204,7 +210,7 @@ public sealed unsafe partial class PlatformWindow
     /// brighter, and let go of it if nothing is any more or the window is to do without. A window that is still may gain or
     /// lose the light, as when Low Power Mode ends. The headroom doesn't say so: it is 1 until a layer asks for more. The room
     /// comes and goes over a second or so, without a word from iOS, so it is looked at until it settles, and now and then
-    /// while it is used.
+    /// while it is used and the window is seen.
     /// </summary>
     void SyncBrightness()
     {
@@ -212,6 +218,11 @@ public sealed unsafe partial class PlatformWindow
             && _screenColors.MostHeadroom > 1 && !_held;
         if (bright == _bright)
         {
+            if (bright && !_lightTimer.IsActive)
+            {
+                LookAtLight();
+            }
+
             return;
         }
 
@@ -230,12 +241,12 @@ public sealed unsafe partial class PlatformWindow
     {
         _lightTimer.Cancel();
         bool settling = Clock.Now < _lightSettlesAt;
-        if (_closing || _colorRange != ColorRange.High || (!_bright && !settling))
+        if (!IsSeen || _colorRange != ColorRange.High || (!_bright && !settling))
         {
             return;
         }
 
-        if (_visible && (ReadScreen(out bool held) != _screenColors || held != _held))
+        if (ReadScreen(out bool held) != _screenColors || held != _held)
         {
             RequestFrame();
         }
