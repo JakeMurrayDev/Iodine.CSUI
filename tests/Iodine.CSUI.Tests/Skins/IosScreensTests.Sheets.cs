@@ -155,6 +155,47 @@ public partial class IosScreensTests
         s.Box.Y.Should().BeGreaterThan(400, "it was told so while it was closed");
     });
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void What_a_smaller_sheet_hides_brings_it_up_as_Tab_or_a_screen_reader_comes_to_it(bool tab, bool roomy) => OnPhone(() =>
+    {
+        using var s = new Sheeted([IosDetent.Medium, IosDetent.Large], roomy ? new Size(1024, 1366) : null, () => Div().FlexCol().Children(
+            Ios.Button("First"), Div().H(roomy ? 800 : 500).FlexNone(), Ios.Button("Second"), Div().H(900).FlexNone(), Ios.Button("Third"))).Show();
+        void Show(string name)
+        {
+            if (tab)
+            {
+                s.Window.Key(Key.Tab);
+                s.Window.Focused.Should().Be(s.Window.Get(Role.Button, name).Node);
+            }
+            else
+            {
+                s.Window.Do(s.Window.Get(Role.Button, name), AccessAction.ScrollIntoView);
+            }
+
+            Settle(s.Window);
+        }
+
+        s.Window.Get(Role.Button, "Done").Node.Focus();
+        if (tab)
+        {
+            while (s.Window.Focused != s.Window.Get(Role.Button, "First").Node)
+            {
+                s.Window.Key(Key.Tab);
+            }
+        }
+
+        float bottom = (roomy ? 1366 : 874) - 20;
+        s.Detent.Value.Should().Be(IosDetent.Medium, "the first shows");
+        Show("Second");
+        s.Detent.Value.Should().Be(IosDetent.Large);
+        s.Window.Get(Role.Button, "Second").Bounds.Bottom.Should().BeLessThanOrEqualTo(bottom);
+        Show("Third");
+        s.Window.Get(Role.Button, "Third").Bounds.Bottom.Should().BeLessThanOrEqualTo(bottom);
+    });
+
     [Fact]
     public void What_is_in_a_sheet_scrolls_once_it_is_whole_and_lets_go_at_its_top() => OnPhone(() =>
     {

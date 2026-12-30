@@ -124,6 +124,23 @@ public static class WindowInput
     }
 
     /// <summary>
+    /// Hears that something in the node is to be scrolled into view, by Tab, an arrow key, a screen reader or
+    /// <see cref="Node.ScrollIntoView"/>, for as long as the node is alive.
+    /// </summary>
+    /// <param name="node">The node that hears.</param>
+    /// <param name="handler">Called with the node that is to show, before any view scrolls to it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The newest of these handlers runs first. It is for what hides a part of its content in another way than by
+    /// scrolling: a sheet that stands half open opens further when Tab reaches what is under its edge.
+    /// </remarks>
+    public static Node OnScrollIntoView(this Node node, Action<Node> handler)
+    {
+        node.Store.AddShows(node, handler);
+        return node;
+    }
+
+    /// <summary>
     /// Hears the node's window become the active one, the one the keyboard goes to, or stop being it, for as long as
     /// the node is alive.
     /// </summary>
@@ -316,7 +333,7 @@ internal sealed partial class UiStore
     readonly List<(Node Node, Action<WindowPointerEvent> Handler)> _windowPointers = new();
     readonly List<(Node Node, Func<KeyDownEvent, bool> Handler)> _windowKeys = new();
     readonly List<(Node Node, Func<PenGestureEvent, bool> Handler)> _penGestures = new();
-    int _pointersSweepAt = SweepFloor, _pensSweepAt = SweepFloor, _keysSweepAt = SweepFloor, _focusSweepAt = SweepFloor, _activeSweepAt = SweepFloor;
+    int _pointersSweepAt = SweepFloor, _pensSweepAt = SweepFloor, _keysSweepAt = SweepFloor, _focusSweepAt = SweepFloor, _showsSweepAt = SweepFloor, _activeSweepAt = SweepFloor;
 
     /// <summary>
     /// The window-wide handlers of nodes that have gone are dropped as events go past them, but a kind of event that
@@ -352,7 +369,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>How many window-wide handlers are held, of every kind, gone nodes' included.</summary>
-    internal int WindowHandlerCount => _windowPointers.Count + _windowKeys.Count + _penGestures.Count + _windowFocus.Count + _windowActive.Count;
+    internal int WindowHandlerCount => _windowPointers.Count + _windowKeys.Count + _penGestures.Count + _windowFocus.Count + _shows.Count + _windowActive.Count;
 
     /// <summary>Drop the window-wide handlers of every node that has gone.</summary>
     internal void SweepWindowHandlers()
@@ -361,6 +378,7 @@ internal sealed partial class UiStore
         Sweep(_windowKeys, ref _keysSweepAt);
         Sweep(_penGestures, ref _pensSweepAt);
         Sweep(_windowFocus, ref _focusSweepAt);
+        Sweep(_shows, ref _showsSweepAt);
         Sweep(_windowActive, ref _activeSweepAt);
     }
 
@@ -407,6 +425,33 @@ internal sealed partial class UiStore
             if (window.Holds(node.Id))
             {
                 window.RunWindowFocus(node, handler, now);
+            }
+        }
+    }
+
+    readonly List<(Node Node, Action<Node> Handler)> _shows = new();
+
+    internal void AddShows(Node node, Action<Node> handler)
+    {
+        Check(node);
+        Add(_shows, ref _showsSweepAt, node, handler);
+    }
+
+    /// <summary><paramref name="shown"/> is to be scrolled into view: tell the nodes around it that listen, newest first.</summary>
+    internal void WillShow(SignalWindow window, Node shown)
+    {
+        for (int i = _shows.Count - 1; i >= 0; i--)
+        {
+            if (i >= _shows.Count)
+            {
+                continue;
+            }
+
+            var (node, handler) = _shows[i];
+            if (!node.IsAlive) { _shows.RemoveAt(i); continue; }
+            if (node.Contains(shown))
+            {
+                window.RunWindowFocus(node, handler, shown);
             }
         }
     }

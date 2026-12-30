@@ -291,7 +291,7 @@ public static partial class Ios
                 .Bind(() => Box(_drawer.Position), static (n, b) => n.Left(b.X).W(b.Width).H(b.Height)).Child(inside);
             var popup = _drawer.Popup(Font(Div().Absolute().Bottom(0).SafeArea(SafeAreaEdges.None), IosTextStyle.Body))
                 .Bind(() => ((Window.Width - Width) / 2, Width, All), static (n, b) => n.Left(b.Item1).W(b.Width).H(b.All)).Child(glass);
-            _popup = popup.Label(() => _sheet.Label ?? shows.Front?.Title ?? "");
+            _popup = popup.Label(() => _sheet.Label ?? shows.Front?.Title ?? "").OnScrollIntoView(Raise);
             return Div().Children(
                 _drawer.Backdrop(Div().Bg(static t => Rgba.Black.WithAlpha(t.IsDark ? 0.48f : 0.2f)).Opacity(() => 1 - (_detents.Length == 1 && _large ? Math.Clamp(_drawer.Position / Math.Max(1, All), 0, 1) : Out(_drawer.Position)))),
                 _host.Child(popup));
@@ -311,6 +311,24 @@ public static partial class Ios
             float light = 1 - Math.Clamp(whole, 0, 1);
             var solid = theme.Background;
             return new(float.Lerp(solid.R, 1, light), float.Lerp(solid.G, 1, light), float.Lerp(solid.B, 1, light), float.Lerp(1, veil, light));
+        }
+
+        /// <summary>
+        /// Something in the sheet is to be shown, by Tab, a screen reader or the app. If it lies under the sheet's edge the sheet
+        /// goes up to the first detent that shows it, or to the largest, where its page scrolls.
+        /// </summary>
+        void Raise(Node shown)
+        {
+            using var untracked = UntrackScope();
+            float at = _drawer.SnapOffset, end = Window.Height - Math.Max(Insets.Keyboard, Roomy ? FormGap : Gap);
+            float hidden = shown.WindowBounds().Box.Bottom - (_drawer.Position - at) - end;
+            int now = (int)(_drawer.SnapPoint ?? 1), to = now;
+            while (hidden > 0 && to < _detents.Length && (to == now || hidden > at - (All - Shown(_detents[to - 1]) - Insets.Keyboard)))
+            {
+                to++;
+            }
+
+            _drawer.SnapTo(to);
         }
 
         void Next()

@@ -802,6 +802,7 @@ public sealed partial class SignalWindow
     {
         DropWaitingScrolls();
         _scrollRequests.Add((n, align, animate, byUser));
+        _store.WillShow(this, n);
         _windowHost?.RequestFrame();
     }
 

@@ -237,6 +237,7 @@ static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextConten
 static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextTraits traits) -> Iodine.CSUI.Node
 static Iodine.CSUI.WindowInput.IsInReach(this Iodine.CSUI.Node node) -> bool
 static Iodine.CSUI.WindowInput.OnPenGesture(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.PenGestureEvent, bool>! handler) -> Iodine.CSUI.Node
+static Iodine.CSUI.WindowInput.OnScrollIntoView(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.Node>! handler) -> Iodine.CSUI.Node
 static readonly Iodine.CSUI.ScreenPose.Rest -> Iodine.CSUI.ScreenPose
 virtual Iodine.CSUI.ScreenLeaving.Invoke(Iodine.CSUI.Screen! screen, ref Iodine.CSUI.ChangeDetails details) -> void
 virtual Iodine.CSUI.ScreenPoser.Invoke(float cover, Iodine.CSUI.Size size) -> Iodine.CSUI.ScreenPose
