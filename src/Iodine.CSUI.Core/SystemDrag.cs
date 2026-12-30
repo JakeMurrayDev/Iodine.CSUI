@@ -133,12 +133,13 @@ public sealed class DragData
     }
 
     /// <summary>The path for a new file on its way between apps, in a folder of its own, whatever its name is.</summary>
+    /// <remarks>Windows may write the folder's letters in another case for a name with a <c>~</c> in it, so case is left out of the check.</remarks>
     /// <exception cref="IOException">The system would put the file elsewhere than in that folder.</exception>
     internal static string NewFile(string name)
     {
         var folder = Path.GetFullPath(NewFolder());
         var path = Path.GetFullPath(Path.Join(folder, FileNameOf(name) is { Length: > 0 } clean ? clean : "_"));
-        return Path.GetDirectoryName(path) == folder ? path
+        return string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase) ? path
             : throw new IOException($"Iodine: A dragged file named \"{name}\" would land outside its folder.");
     }
 

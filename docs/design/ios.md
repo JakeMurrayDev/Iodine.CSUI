@@ -94,7 +94,7 @@ SDL's mouse made from the first finger is off, as it turns a touch that iOS take
 
 > **The pointer: how it was decided.**
 > - *Chosen: a picture of the node, over a view that the node is drawn into.* A live view would need a Metal layer for each node with an effect. The picture costs one read of the node's pixels as the pointer arrives.
-> - *Rejected: a clear view for a lift and a hover too.* UIKit then raises nothing one can see, and only its shadow shows.
+> - *Rejected: a clear view for a lift and a hover too.* The node is drawn under the view and doesn't rise or grow with it.
 > - *Chosen: the effect before the cursor,* where a node has both. An effect that becomes the node has no shape left to give.
 
 ## The Pencil

@@ -238,6 +238,7 @@ public class SystemDragTests
     [Theory]
     [InlineData("Report.txt", "Report.txt")]
     [InlineData(".gitignore", ".gitignore")]
+    [InlineData("draft~1.txt", "draft~1.txt")]
     [InlineData("Übersicht 1.0 – 航海.pdf", "Übersicht 1.0 – 航海.pdf")]
     [InlineData("Q3: what next?.pdf", "Q3_ what next_.pdf")]
     [InlineData("C:notes.txt", "C_notes.txt")]
