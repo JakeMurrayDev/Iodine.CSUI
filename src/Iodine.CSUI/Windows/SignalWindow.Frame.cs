@@ -47,9 +47,14 @@ public sealed partial class SignalWindow
             HearNatives();
         }
 
-        if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged))
+        if (_store.InMotion.Count > 0)
         {
-            UpdatePlatformAccess();
+            WaitForRest();
+        }
+
+        if (_platformAccess != null)
+        {
+            UpdatePlatformAccess(drew);
         }
 
         if (drew && _devtools != null)
@@ -75,6 +80,29 @@ public sealed partial class SignalWindow
 #else
     internal static bool ChecksEachDraw { get; set; }
 #endif
+
+    long _restAt;
+    TimerHandle _restTimer;
+
+    /// <summary>
+    /// Has what transforms moved told to assistive technology once it rests: one timer, for when the first of it does, wakes the
+    /// loop then. No frame is asked for, as there is nothing to draw.
+    /// </summary>
+    void WaitForRest()
+    {
+        long next = _store.SettleTransforms(this, _dispatcher.Now);
+        if (next == _restAt && _restTimer.IsActive)
+        {
+            return;
+        }
+
+        _restTimer.Cancel();
+        _restAt = next;
+        if (next != long.MaxValue)
+        {
+            _restTimer = _dispatcher.Schedule(next, 0, s_wake);
+        }
+    }
 
     /// <summary>Nodes whose states or base style changed get their style, so layout and paint see it.</summary>
     void ResolveQueued()

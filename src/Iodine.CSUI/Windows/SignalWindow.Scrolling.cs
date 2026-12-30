@@ -894,8 +894,13 @@ public sealed partial class SignalWindow
             }
 
             opening |= Opening(c);
-
             ref readonly var cb = ref tree.Box(c);
+            if (_store.RestsThrough(c) is { } through)
+            {
+                r = DrawnPlace.Around(r, through);
+                caret = caret is { } line ? DrawnPlace.Around(line, through) : null;
+            }
+
             var by = new Point(cb.X, cb.Y - AboveOrigin(p, c));
             r = r.Offset(by);
             caret = caret?.Offset(by);

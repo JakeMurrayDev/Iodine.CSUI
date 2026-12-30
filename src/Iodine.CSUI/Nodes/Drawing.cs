@@ -203,6 +203,21 @@ internal struct NodeEffects
     public Edges StickTo;
     public GlassEffect? Glass;
 
+    /// <summary>Whether it is among <see cref="UiStore.InMotion"/>, and whether its transform changed since a frame last looked.</summary>
+    public bool InMotion, JustMoved;
+
+    /// <summary>Whether whoever last changed its transform said that it moves it no further.</summary>
+    public bool Arrived;
+
+    /// <summary>Whether a transition of its transform began since a frame last looked.</summary>
+    public bool Sets;
+
+    /// <summary>When its transform last stopped where it was known to, and when a transition last set it on its way, or 0.</summary>
+    public long Stopped, SetOut;
+
+    /// <summary>The tick of the animations its transform last changed in, or 0 if something else changed it.</summary>
+    public int MovedIn;
+
     /// <summary>How the node's layer moves what is drawn in <paramref name="b"/>: a press on its glass, then its transform.</summary>
     public readonly Matrix3x2 ToDevice(in Bounds b, float scale)
     {
@@ -331,7 +346,7 @@ internal sealed partial class UiStore
             NoteTransformed(id, ref e);
         }
 
-        TransformsMoved = true;
+        TransformMoved(id, ref e);
         if (e.Live && e.Layer > 0)
         {
             InvalidateBox(id);
@@ -367,6 +382,7 @@ internal sealed partial class UiStore
         fx.StickTo = edges;
         HasSticky |= on;
         HasLate |= on;
+        Tree.MarkMoved(id);
         InvalidatePaint(id);
     }
 
@@ -431,6 +447,7 @@ internal sealed partial class UiStore
         e.Overlay = overlay;
         e.OverlayPriority = priority;
         e.Snap = snap;
+        Tree.MarkMoved(id);
         InvalidatePaint(id);
     }
 

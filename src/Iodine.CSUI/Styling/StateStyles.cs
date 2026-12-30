@@ -851,6 +851,19 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>Whether a state holds the node's transform now, and what it is without one.</summary>
+    internal bool StateHoldsTransform(int id, out Transform? without)
+    {
+        without = null;
+        if (_stateEffects == null || !_stateEffects.TryGetValue(id, out var se) || !se.TransformHeld)
+        {
+            return false;
+        }
+
+        without = se.BaseTransform;
+        return true;
+    }
+
     /// <summary>
     /// A write to the opacity or transform of a node whose states set them: kept as its own, and shown unless a state
     /// holds its value now. Returns whether to show it.

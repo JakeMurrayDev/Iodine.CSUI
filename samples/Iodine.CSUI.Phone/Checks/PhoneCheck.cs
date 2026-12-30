@@ -231,6 +231,21 @@ static partial class PhoneCheck
         s_window.Dispatch(new MouseUpEvent(point, MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = 1 });
     }
 
+    /// <summary>Drags a finger sideways over the window, as the framework hears of one.</summary>
+    public static async Task Drag(CGPoint from, float by)
+    {
+        var at = new Point((float)from.X, (float)from.Y);
+        s_window!.Dispatch(new MouseDownEvent(at, MouseButton.Left, Modifiers.None, 1, PointerKind.Touch) { PointerId = 1 });
+        for (int i = 1; i <= 10; i++)
+        {
+            at = new Point((float)from.X + by * i / 10, at.Y);
+            s_window.Dispatch(new MouseMoveEvent(at, Modifiers.None, PointerKind.Touch) { PointerId = 1 });
+            await Task.Delay(16);
+        }
+
+        s_window.Dispatch(new MouseUpEvent(at, MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = 1 });
+    }
+
     /// <summary>Has VoiceOver's cursor come to an element, which brings it into view.</summary>
     public static async Task Visit(NSObject element)
     {
