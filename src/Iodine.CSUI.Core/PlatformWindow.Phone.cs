@@ -19,9 +19,6 @@ public sealed unsafe partial class PlatformWindow
     /// <value>The insets, in logical pixels; none on a desktop.</value>
     public WindowInsets Insets => _insets;
 
-    /// <summary>The window's UIWindow (iOS), or 0.</summary>
-    internal IntPtr UIWindow { get; private set; }
-
     /// <summary>How many of the system's own points a logical pixel is, which places what it shows beside a node.</summary>
     internal float PointsPerPixel => _scale / _density;
 
@@ -30,6 +27,7 @@ public sealed unsafe partial class PlatformWindow
     {
         UIWindow = uiWindow;
         _link = new DisplayLink(uiWindow);
+        _linkedScene = Scene;
         _uiKit = new UIKitWindow(this, uiWindow);
         _uiKit.SetBackground(_renderer.ClearColor, _metalView);
     }

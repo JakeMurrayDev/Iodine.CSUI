@@ -4,6 +4,8 @@ namespace Iodine.CSUI.Tests;
 
 public class AppLifecycleTests
 {
+    static readonly OpenRequest One = new("app://one", null), Two = new("app://two", null);
+
     [Fact]
     public void An_app_put_away_and_brought_back_goes_through_each_state_once()
     {
@@ -32,29 +34,29 @@ public class AppLifecycleTests
     {
         var posted = new Queue<Action>();
         var queue = new OpenQueue(posted.Enqueue);
-        var opened = new List<string>();
-        queue.Open("app://one");
-        queue.Open("app://two");
+        var opened = new List<OpenRequest>();
+        queue.Open(One);
+        queue.Open(Two);
 
         queue.Add(opened.Add);
         opened.Should().BeEmpty("a handler isn't called while it is being added");
         posted.Dequeue()();
 
-        opened.Should().Equal("app://one", "app://two");
+        opened.Should().Equal(One, Two);
     }
 
     [Fact]
     public void Links_that_come_while_someone_listens_are_handed_over_at_once()
     {
         var queue = new OpenQueue(static _ => throw new InvalidOperationException("Nothing waited."));
-        var opened = new List<string>();
+        var opened = new List<OpenRequest>();
         queue.Add(opened.Add);
 
-        queue.Open("app://one");
+        queue.Open(One);
         queue.Remove(opened.Add);
-        queue.Open("app://two");
+        queue.Open(Two);
 
-        opened.Should().Equal("app://one");
+        opened.Should().Equal(One);
     }
 
     [Fact]
@@ -62,8 +64,8 @@ public class AppLifecycleTests
     {
         var posted = new Queue<Action>();
         var queue = new OpenQueue(posted.Enqueue);
-        var opened = new List<string>();
-        queue.Open("app://one");
+        var opened = new List<OpenRequest>();
+        queue.Open(One);
         queue.Add(opened.Add);
         queue.Remove(opened.Add);
         posted.Dequeue()();
@@ -72,6 +74,6 @@ public class AppLifecycleTests
         queue.Add(opened.Add);
         posted.Dequeue()();
 
-        opened.Should().Equal("app://one");
+        opened.Should().Equal(One);
     }
 }

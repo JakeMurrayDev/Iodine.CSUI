@@ -35,6 +35,15 @@ Iodine.CSUI.MouseMoveEvent.PointerId.get -> byte
 Iodine.CSUI.MouseMoveEvent.PointerId.init -> void
 Iodine.CSUI.MouseUpEvent.PointerId.get -> byte
 Iodine.CSUI.MouseUpEvent.PointerId.init -> void
+Iodine.CSUI.OpenRequest
+Iodine.CSUI.OpenRequest.Deconstruct(out string! Location, out Iodine.CSUI.PlatformWindow? Window) -> void
+Iodine.CSUI.OpenRequest.Equals(Iodine.CSUI.OpenRequest other) -> bool
+Iodine.CSUI.OpenRequest.Location.get -> string!
+Iodine.CSUI.OpenRequest.Location.init -> void
+Iodine.CSUI.OpenRequest.OpenRequest() -> void
+Iodine.CSUI.OpenRequest.OpenRequest(string! Location, Iodine.CSUI.PlatformWindow? Window) -> void
+Iodine.CSUI.OpenRequest.Window.get -> Iodine.CSUI.PlatformWindow?
+Iodine.CSUI.OpenRequest.Window.init -> void
 Iodine.CSUI.PanEvent.PointerId.get -> byte
 Iodine.CSUI.PanEvent.PointerId.init -> void
 Iodine.CSUI.PickedFiles
@@ -46,6 +55,8 @@ Iodine.CSUI.PickedMedia.Save(string! folder, System.Threading.CancellationToken 
 Iodine.CSUI.PlatformConventions.TouchFeedback.get -> bool
 Iodine.CSUI.PlatformConventions.TouchFeedback.init -> void
 Iodine.CSUI.PlatformWindow.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.PlatformWindow.RestoreKey.get -> string?
+Iodine.CSUI.PlatformWindow.RestoreKey.set -> void
 Iodine.CSUI.PowerState
 Iodine.CSUI.PowerState.Deconstruct(out bool LowPower, out Iodine.CSUI.HeatLevel Heat) -> void
 Iodine.CSUI.PowerState.Equals(Iodine.CSUI.PowerState other) -> bool
@@ -86,15 +97,30 @@ Iodine.CSUI.WindowInsets.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.WindowInsets.SafeArea.init -> void
 Iodine.CSUI.WindowInsets.WindowInsets() -> void
 Iodine.CSUI.WindowInsets.WindowInsets(Iodine.CSUI.Edges SafeArea, float Keyboard) -> void
+Iodine.CSUI.WindowOptions.ExternalDisplay.get -> bool
+Iodine.CSUI.WindowOptions.ExternalDisplay.init -> void
+Iodine.CSUI.WindowOptions.RestoreKey.get -> string?
+Iodine.CSUI.WindowOptions.RestoreKey.init -> void
+Iodine.CSUI.WindowRequest
+Iodine.CSUI.WindowRequest.Deconstruct(out string? RestoreKey) -> void
+Iodine.CSUI.WindowRequest.Equals(Iodine.CSUI.WindowRequest other) -> bool
+Iodine.CSUI.WindowRequest.RestoreKey.get -> string?
+Iodine.CSUI.WindowRequest.RestoreKey.init -> void
+Iodine.CSUI.WindowRequest.WindowRequest() -> void
+Iodine.CSUI.WindowRequest.WindowRequest(string? RestoreKey) -> void
+override Iodine.CSUI.OpenRequest.GetHashCode() -> int
 override Iodine.CSUI.PowerState.GetHashCode() -> int
 override Iodine.CSUI.ShareItem.GetHashCode() -> int
 override Iodine.CSUI.ShareResult.GetHashCode() -> int
 override Iodine.CSUI.WindowInsets.GetHashCode() -> int
+override Iodine.CSUI.WindowRequest.GetHashCode() -> int
 static Iodine.CSUI.Haptics.Answer(Iodine.CSUI.PointerKind? pointer, Iodine.CSUI.Haptic haptic, float strength = 1) -> void
 static Iodine.CSUI.Haptics.Expect(Iodine.CSUI.PointerKind? pointer, Iodine.CSUI.Haptic haptic) -> void
 static Iodine.CSUI.Haptics.Play(Iodine.CSUI.Haptic haptic, float strength = 1) -> void
 static Iodine.CSUI.Haptics.Prepare(Iodine.CSUI.Haptic haptic) -> void
 static Iodine.CSUI.MediaPicker.Pick(Iodine.CSUI.MediaKinds kinds = Iodine.CSUI.MediaKinds.Images, int limit = 1, Iodine.CSUI.PlatformWindow? owner = null) -> System.Threading.Tasks.Task<Iodine.CSUI.PickedMedia![]?>!
+static Iodine.CSUI.OpenRequest.operator !=(Iodine.CSUI.OpenRequest left, Iodine.CSUI.OpenRequest right) -> bool
+static Iodine.CSUI.OpenRequest.operator ==(Iodine.CSUI.OpenRequest left, Iodine.CSUI.OpenRequest right) -> bool
 static Iodine.CSUI.PickedFiles.Find(string? kept) -> string?
 static Iodine.CSUI.PickedFiles.Keep(string! path) -> string!
 static Iodine.CSUI.PickedFiles.LetGo(string! path) -> void
@@ -102,9 +128,11 @@ static Iodine.CSUI.Platform.AppState.get -> Iodine.CSUI.AppState
 static Iodine.CSUI.Platform.AppStateChanged -> System.Action?
 static Iodine.CSUI.Platform.Launch(System.Action! main) -> void
 static Iodine.CSUI.Platform.MemoryLow -> System.Action?
-static Iodine.CSUI.Platform.Opened -> System.Action<string!>?
+static Iodine.CSUI.Platform.Opened -> System.Action<Iodine.CSUI.OpenRequest>?
 static Iodine.CSUI.Platform.Power.get -> Iodine.CSUI.PowerState
 static Iodine.CSUI.Platform.PowerChanged -> System.Action?
+static Iodine.CSUI.Platform.SupportsMultipleWindows.get -> bool
+static Iodine.CSUI.Platform.WindowRequested -> System.Action<Iodine.CSUI.WindowRequest>?
 static Iodine.CSUI.PowerState.operator !=(Iodine.CSUI.PowerState left, Iodine.CSUI.PowerState right) -> bool
 static Iodine.CSUI.PowerState.operator ==(Iodine.CSUI.PowerState left, Iodine.CSUI.PowerState right) -> bool
 static Iodine.CSUI.ShareItem.File(string! path) -> Iodine.CSUI.ShareItem
@@ -119,6 +147,10 @@ static Iodine.CSUI.ShareSheet.IsSupported.get -> bool
 static Iodine.CSUI.ShareSheet.Show(System.Collections.Generic.IReadOnlyList<Iodine.CSUI.ShareItem>! items, Iodine.CSUI.PlatformWindow? owner = null, Iodine.CSUI.Bounds? anchor = null) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
 static Iodine.CSUI.WindowInsets.operator !=(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool
 static Iodine.CSUI.WindowInsets.operator ==(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool
+static Iodine.CSUI.WindowRequest.operator !=(Iodine.CSUI.WindowRequest left, Iodine.CSUI.WindowRequest right) -> bool
+static Iodine.CSUI.WindowRequest.operator ==(Iodine.CSUI.WindowRequest left, Iodine.CSUI.WindowRequest right) -> bool
+~override Iodine.CSUI.OpenRequest.Equals(object obj) -> bool
+~override Iodine.CSUI.OpenRequest.ToString() -> string
 ~override Iodine.CSUI.PowerState.Equals(object obj) -> bool
 ~override Iodine.CSUI.PowerState.ToString() -> string
 ~override Iodine.CSUI.ShareItem.Equals(object obj) -> bool
@@ -127,3 +159,5 @@ static Iodine.CSUI.WindowInsets.operator ==(Iodine.CSUI.WindowInsets left, Iodin
 ~override Iodine.CSUI.ShareResult.ToString() -> string
 ~override Iodine.CSUI.WindowInsets.Equals(object obj) -> bool
 ~override Iodine.CSUI.WindowInsets.ToString() -> string
+~override Iodine.CSUI.WindowRequest.Equals(object obj) -> bool
+~override Iodine.CSUI.WindowRequest.ToString() -> string

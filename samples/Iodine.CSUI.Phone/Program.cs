@@ -12,9 +12,10 @@ static class Program
     [
         new("Basics", BasicsPage.Build),
         new("Services", ServicesPage.Build),
+        new("Windows", WindowsPage.Build),
     ];
 
-    static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);
+    static readonly TextSystem s_text = TextSystem.CreateDefault();
 
     [STAThread]
     static void Main(string[] args) => Platform.Launch(() => Run(args));
@@ -22,29 +23,42 @@ static class Program
     static void Run(string[] args)
     {
         Diagnostics.Message += static m => Console.WriteLine("Iodine: " + m);
-        if (s_pages.FirstOrDefault(p => args.Contains(p.Title, StringComparer.OrdinalIgnoreCase)) is { } first)
-        {
-            s_shown.Value = [first];
-        }
-
-        using var window = new PlatformWindow("Phone", 400, 800, TextSystem.CreateDefault());
-        using var content = SignalWindow.Mount(window, Screen);
-        window.Input += e => content.Dispatch(e);
-        window.Frame += () => content.Draw();
+        Platform.WindowRequested += static request => Open(new WindowOptions { Title = "Phone", RestoreKey = request.RestoreKey });
+        Platform.Opened += WindowsPage.Opened;
+        var window = Open(new WindowOptions { Title = "Phone", Size = new Size(400, 800) }, s_pages.FirstOrDefault(p => args.Contains(p.Title, StringComparer.OrdinalIgnoreCase)));
         Console.WriteLine($"Iodine: {window.LogicalSize} at {window.ScaleFactor}x on {window.Gpu.Backend}, dynamic code {System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported}");
         Platform.Run();
     }
 
-    static Node Screen() =>
+    /// <summary>Opens a window on a page: the one named, or the one it showed when the system put it away.</summary>
+    public static PlatformWindow Open(WindowOptions options, PhonePage? page = null)
+    {
+        var window = new PlatformWindow(options, s_text);
+        page ??= s_pages.FirstOrDefault(p => p.Title == window.RestoreKey) ?? s_pages[0];
+        window.RestoreKey = page.Title;
+        var shown = Signal<IReadOnlyList<PhonePage>>([page]);
+        var content = SignalWindow.Mount(window, () => Provide(WindowsPage.Window, window, () => Screen(window, shown)));
+        window.Input += e => content.Dispatch(e);
+        window.Frame += () => content.Draw();
+        window.Closed += content.Dispose;
+        WindowsPage.Follow(window);
+        return window;
+    }
+
+    static Node Screen(PlatformWindow window, Signal<IReadOnlyList<PhonePage>> shown) =>
         Div().SizeFull().FlexCol().Bg(static t => t.Background).TextColor(static t => t.Text).Children(
             Div().FlexRow().FlexNone().Gap(8).Px(20).Py(8).OverflowXScroll().Role(Role.Group).Label("Pages").Children(
-                [.. s_pages.Select(static p => Tab(p))]),
-            Div().Flex1().MinH(0).FlexCol().For(s_shown, static p => p.Build()));
+                [.. s_pages.Select(p => Tab(window, shown, p))]),
+            Div().Flex1().MinH(0).FlexCol().For(shown, static p => p.Build()));
 
-    static Node Tab(PhonePage page) =>
+    static Node Tab(PlatformWindow window, Signal<IReadOnlyList<PhonePage>> shown, PhonePage page) =>
         Div().Role(Role.Button).Focusable().FlexRow().ItemsCenter().FlexNone().H(36).Px(14).Rounded(18).Border(1).BorderColor(static t => t.Border)
-            .Bg(t => s_shown.Value[0] == page ? t.Accent : t.Background).TextColor(t => s_shown.Value[0] == page ? t.TextOnAccent : t.Text)
-            .OnClick(_ => s_shown.Value = [page])
+            .Bg(t => shown.Value[0] == page ? t.Accent : t.Background).TextColor(t => shown.Value[0] == page ? t.TextOnAccent : t.Text)
+            .OnClick(_ =>
+            {
+                shown.Value = [page];
+                window.RestoreKey = page.Title;
+            })
             .Child(Text(page.Title).SemiBold());
 }
 

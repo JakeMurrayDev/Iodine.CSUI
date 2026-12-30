@@ -57,7 +57,7 @@ internal abstract unsafe partial class UIKitSheet
         s_open.Add(Delegate, this);
     }
 
-    /// <summary>The window a screen goes over: the one named, or the first.</summary>
+    /// <summary>The window a screen goes over: the one named, or the one in front.</summary>
     /// <exception cref="InvalidOperationException">No window is open, or this isn't the UI thread.</exception>
     public static PlatformWindow Under(PlatformWindow? owner)
     {
@@ -89,7 +89,7 @@ internal abstract unsafe partial class UIKitSheet
                 return;
             }
 
-            var over = ObjC.Send(window.UIWindow, "rootViewController");
+            var over = window.RootController;
             var view = ObjC.Send(over, "view");
             while (ObjC.Send(over, "presentedViewController") is var next and not 0)
             {

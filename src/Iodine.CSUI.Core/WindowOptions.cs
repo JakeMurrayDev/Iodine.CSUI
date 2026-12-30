@@ -55,6 +55,13 @@ public enum WindowState : byte
 /// <param name="State">Whether the window is normal, maximized or full screen; a minimized window is saved as normal.</param>
 public readonly record struct WindowPlacement(Point Position, Size Size, WindowState State);
 
+/// <summary>A window the person asked the system for.</summary>
+/// <param name="RestoreKey">
+/// What the app called what the window shows (<see cref="PlatformWindow.RestoreKey"/>), if the system reopens one the app had;
+/// <see langword="null"/> for a new one, which shows what a new window of the app shows.
+/// </param>
+public readonly record struct WindowRequest(string? RestoreKey);
+
 /// <summary>How a window opens: its title, size and place, the limits on its size, and how it looks.</summary>
 public sealed record WindowOptions
 {
@@ -103,6 +110,27 @@ public sealed record WindowOptions
     /// <summary>Gets or initializes what shows behind the window's content where it draws nothing.</summary>
     /// <value>The background; <see cref="WindowBackground.Opaque"/> by default.</value>
     public WindowBackground Background { get; init; }
+
+    /// <summary>Gets or initializes what the app calls what the window shows, by which an iPad brings the window back.</summary>
+    /// <value>A short text of the app's own, or <see langword="null"/>, the default. <see cref="PlatformWindow.RestoreKey"/> says how it is used.</value>
+    /// <remarks>
+    /// Leave it out for the app's first window, and read <see cref="PlatformWindow.RestoreKey"/> once it is open: the system may
+    /// have started the app in any of the windows it had. A window whose key the system still keeps a window by, one the person
+    /// hasn't closed, opens as that one.
+    /// </remarks>
+    public string? RestoreKey { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether the window is for another display than the device's own.</summary>
+    /// <value><see langword="true"/> for a window on another display, such as the slides of a talk; otherwise, <see langword="false"/>, the default.</value>
+    /// <remarks>
+    /// <para>
+    /// An iPhone or an iPad shows its own screen on a display connected to it until a window is there for it. The window fills
+    /// the display and takes no input. It can be opened before there is a display: it is <see cref="WindowState.Minimized"/>
+    /// until one is connected, and again once it is gone.
+    /// </para>
+    /// <para>On a desktop the window opens in the middle of a display that isn't the main one, or of the main one if it is the only one.</para>
+    /// </remarks>
+    public bool ExternalDisplay { get; init; }
 
     /// <summary>Returns options that open a window at a given placement, as saved from <see cref="PlatformWindow.Placement"/>.</summary>
     /// <param name="placement">The placement to open at.</param>
