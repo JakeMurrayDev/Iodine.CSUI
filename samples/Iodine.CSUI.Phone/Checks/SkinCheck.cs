@@ -107,6 +107,7 @@ static class SkinCheck
         await Tap("Options");
         await Shown("Copy");
         That("a menu is inside the window", Root.Bounds.Contains(Frame(Element("Copy"))) && Root.Bounds.Contains(Frame(Element("Duplicate"))), Frame(Element("Copy")));
+        That("and an iPad puts no microphone beside it", TextView is { IsFirstResponder: true, InputAssistantItem: { LeadingBarButtonGroups.Length: 0, TrailingBarButtonGroups.Length: 0 } });
         await Tap("Duplicate", visit: false);
         await Gone("Copy");
         Same("a tap on an item does it", "Duplicate", s.Said.Peek());
