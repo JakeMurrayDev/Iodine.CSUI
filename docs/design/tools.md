@@ -111,7 +111,7 @@ Key bindings made while a component is built now belong to it: `keymap.Bind` ins
 
 **Idle trim.** [An explicit trim](../archive/optimizations.md#per-row-memory-smaller-records-less-headroom-explicit-trim) gives memory back when the app calls `UI.TrimExcess()`. A UI thread now also does it by itself once it has been quiet: no frames, no input and no windows opening or closing for `IdleTrim.Delay` (30 s by default).
 
-- **Only when it is worth it.** It trims if the thread holds at least `IdleTrim.MinBytes` (4 MB) and its arrays are mostly empty: more than twice the live nodes or graph records, plus a margin. A thread showing a large window it still uses holds what it needs, and is left alone.
+- **Only when it is worth it.** It trims if the thread holds at least `IdleTrim.MinBytes` (4 MB) and its arrays are mostly empty: more than twice the live nodes or graph records, plus a margin. A thread showing a large window it still uses holds what it needs, and is left alone. The [textures its windows blurred with](drawing.md#drawing-layers-clips-images-paths-and-scrolling) that their last frames did without go in any case, as making them again costs little.
 - **When it runs.** One timer, re-armed by activity rather than made anew: `Draw`, `Dispatch` and closing a window note the time, and the timer, when it fires, either sleeps again until the quiet period ends or trims. It trims after the dispatcher's batch has finished, never inside an effect or a build.
 - **Watching.** `IdleTrim.Count` and the `IdleTrim.Trimmed` event (bytes before and after) report it. `IdleTrim.Delay = Timeout.InfiniteTimeSpan` turns it off.
 

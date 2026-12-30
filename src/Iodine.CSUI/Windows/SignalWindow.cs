@@ -255,6 +255,9 @@ public sealed partial class SignalWindow : IDisposable
         _host.SetBackground(color);
     }
 
+    /// <summary>Has the host let go of GPU memory: what the last frame did without, or all that the next one can make again.</summary>
+    internal void LetGo(bool all) => _host.LetGo(all);
+
     /// <summary>Show a failed rebuild's error in the window, so the window stays whole until the next rebuild.</summary>
     void BuildFailed(Exception error)
     {

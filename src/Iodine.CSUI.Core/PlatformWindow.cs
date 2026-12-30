@@ -1522,6 +1522,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _frameRequested = true;
     }
 
+    void IRenderHost.LetGo(bool all)
+    {
+        if (!_closing)
+        {
+            _renderer.LetGo(all);
+        }
+    }
+
     /// <summary>Renders a scene on the GPU and shows it.</summary>
     /// <param name="scene">The scene to render.</param>
     /// <returns>The GPU's timings for the frame.</returns>

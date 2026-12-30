@@ -48,7 +48,7 @@ SDL's wait on iOS looks for events a thousand times a second. An app that did no
 - **Handlers run before the system goes on,** inside SDL's event watch: SDL never puts these events in its queue. iOS gives an app about five seconds, then suspends it, and may end it later without a word. So an app saves in `AppStateChanged`, not at the end of `Main`.
 - **Inactive isn't background.** SDL calls it "will enter background" and marks the window minimized. Stopping there would freeze the app under Control Center.
 - **SDL says everything twice**, from the scene and from a notification. Only a change of state is passed on.
-- **`Platform.MemoryLow`** comes when iOS is short of memory. The framework trims its arrays as [an idle app does](tools.md#tools-accessibility-testing-the-inspector-and-idle-memory), however full they are, and collects garbage after the handlers, as what they let go of isn't free until then.
+- **`Platform.MemoryLow`** comes when iOS is short of memory. The framework trims its arrays as [an idle app does](tools.md#tools-accessibility-testing-the-inspector-and-idle-memory), however full they are, lets go of every texture that blurs and glass are made in, and collects garbage after the handlers, as what they let go of isn't free until then.
 
 ## Links and documents
 

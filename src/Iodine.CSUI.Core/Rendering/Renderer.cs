@@ -1492,6 +1492,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
         scene.ClearEdits();
         int slot = 0;
+        _blurFrame++;
         bool blurs = draw && scene.ReadsTarget && PrepareUnder(scene, targetTexture != null);
 
         var enc = _api.DeviceCreateCommandEncoder(_gpu.Device, null);
@@ -1628,6 +1629,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         _api.CommandBufferRelease(cb);
         _api.RenderPassEncoderRelease(pass);
         _api.CommandEncoderRelease(enc);
+        TrimScratch(ScratchFrames);
         long t1 = Stopwatch.GetTimestamp();
         stats.EncodeMs = Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds;
         if (wait)

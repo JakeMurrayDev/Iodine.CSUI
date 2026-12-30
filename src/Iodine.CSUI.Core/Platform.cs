@@ -89,6 +89,12 @@ public interface IRenderHost
     internal void SetBackground(Rgba color)
     {
     }
+
+    /// <summary>Lets go of GPU memory: what the last frame did without, or all that the next one can make again.</summary>
+    /// <param name="all">Whether what the last frame used goes too.</param>
+    internal void LetGo(bool all)
+    {
+    }
 }
 
 /// <summary>Represents an offscreen host that renders to a texture.</summary>
@@ -104,6 +110,10 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
     OffscreenTarget _target;
     SceneRenderer _renderer;
     bool _disposed, _backgroundChanged;
+
+    /// <summary>Gets what draws the texture, for checks.</summary>
+    /// <value>The renderer, another one after the device was lost.</value>
+    internal SceneRenderer Renderer => _renderer;
 
     /// <summary>Gets the GPU the host renders with.</summary>
     /// <value>The GPU context.</value>
@@ -212,6 +222,8 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
         _backgroundChanged |= _renderer.ClearColor != color;
         _renderer.ClearColor = color;
     }
+
+    void IRenderHost.LetGo(bool all) => _renderer.LetGo(all);
 
     void IWindowHost.SetCursor(CursorStyle cursor)
     {
