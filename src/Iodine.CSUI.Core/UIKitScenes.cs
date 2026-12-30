@@ -606,7 +606,7 @@ internal static unsafe partial class UIKitScenes
         catch (Exception e) { Platform.Fail(e); }
     }
 
-    /// <summary>The system opens no scene for a window, as when the app isn't in front. A window nobody will see closes.</summary>
+    /// <summary>The system opens no scene for a window. As nobody will see it, it closes.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Refused(IntPtr block, IntPtr error)
     {

@@ -138,7 +138,7 @@
 <ul>
   <li><strong><code>RestoreKey</code></strong> is a short text of yours that names what a window shows. The system keeps it with the window, and hands it back. Set it on the window again when it comes to show something else.</li>
   <li><strong>A window nobody sees</strong> is <code>WindowState.Minimized</code> and draws nothing, while the others go on. <code>Platform.AppState</code> is the whole app's: <code>Background</code> once none is seen.</li>
-  <li><strong>Closing the last window</strong> ends an app that doesn't handle <code>WindowRequested</code>. One that does goes on, as its icon may be pressed again.</li>
+  <li><strong>Closing the last window</strong> ends an app that doesn't handle <code>WindowRequested</code>. One that does goes on, on an iPad, as its icon may be pressed again.</li>
   <li><strong>On an iPhone</strong> there is one window, <code>Platform.SupportsMultipleWindows</code> is <code>false</code>, and opening a second throws.</li>
   <li><strong>Another display</strong> shows the device's own screen until a window opened with <code>ExternalDisplay</code> is there for it, on an iPhone too.</li>
   <li><strong>To have one window on an iPad too,</strong> put <code>&lt;IodineMultipleWindows&gt;false&lt;/IodineMultipleWindows&gt;</code> in the project.</li>

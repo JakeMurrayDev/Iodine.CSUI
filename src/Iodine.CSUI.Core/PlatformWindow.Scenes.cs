@@ -28,7 +28,7 @@ public sealed unsafe partial class PlatformWindow
     internal IntPtr MetalView => _metalView;
 
     /// <summary>The scene the window is in (iOS), or 0. It changes while the window lives: hold on to none.</summary>
-    internal IntPtr Scene => UIWindow == 0 ? 0 : ObjC.Send(UIWindow, UIKitScenes.WindowScene);
+    internal IntPtr UIScene => UIWindow == 0 ? 0 : ObjC.Send(UIWindow, UIKitScenes.WindowScene);
 
     /// <summary>Whether the person can see the window: it is shown, and on iOS its scene is too.</summary>
     bool Showing => _visible && !_away;
@@ -71,7 +71,7 @@ public sealed unsafe partial class PlatformWindow
         _place = place;
         _restoreKey ??= place.Key;
         UIKitScenes.Remember(this);
-        bool moves = Scene != place.Scene;
+        bool moves = UIScene != place.Scene;
         if (moves)
         {
             ObjC.Send(UIWindow, ObjC.Selector("setWindowScene:"), place.Scene);

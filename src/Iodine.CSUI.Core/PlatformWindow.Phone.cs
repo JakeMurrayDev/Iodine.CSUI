@@ -27,7 +27,7 @@ public sealed unsafe partial class PlatformWindow
     {
         UIWindow = uiWindow;
         _link = new DisplayLink(uiWindow);
-        _linkedScene = Scene;
+        _linkedScene = UIScene;
         _uiKit = new UIKitWindow(this, uiWindow);
         _uiKit.SetBackground(_renderer.ClearColor, _metalView);
         UIKitScenes.Watch(uiWindow);
