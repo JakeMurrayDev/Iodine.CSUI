@@ -167,9 +167,10 @@ internal static unsafe partial class StepPresenter
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static IntPtr NextDrawable(IntPtr self, IntPtr cmd)
     {
-        var drawable = ((delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)s_next)(self, cmd);
+        IntPtr drawable = 0;
         try
         {
+            drawable = ((delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)s_next)(self, cmd);
             if (drawable != 0 && s_catching && Works && s_count < s_caught.Length)
             {
                 Note(drawable);

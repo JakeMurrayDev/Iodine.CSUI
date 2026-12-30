@@ -43,7 +43,7 @@ This is an early preview.
   - **Backdrop blur** ends the render pass at each backdrop and blurs what is under it, about 0.07–0.09 ms of GPU time a backdrop at 2× on an M5 Pro, so dozens in one window cost a frame's budget. It blurs only what the window drew: under a transparent window or the material, the desktop behind isn't blurred, and a blur that reaches the window's edge repeats its last pixels. A layer that turns or skews it blurs the box around it, clipped to its shape.
   - **Glass** costs about what a backdrop blur does, for each piece or group. Its corners are circular, where Apple's are a little squarer, and it doesn't lean with the phone. It bends only what the window drew: under a transparent window it takes a middle tone of its theme.
   - **Native views** are iOS's and macOS's only.
-    - The framework's own glass and blurs can't read what one shows. `Glass` left to choose becomes the system's there; a blur shows what is under the view.
+    - The framework's own glass and blurs can't read what one shows. `Glass` left to choose becomes the system's there; a blur shows what is under the view, and so does glass on iOS before 26 and macOS before 26. The older systems are untried: only the iOS 27.3 simulators were at hand.
     - One corner radius holds for all the corners that are rounded, on macOS for glass as well, and a rounded clip that is turned clips to the box around it.
     - Tab doesn't go into one, a pointer over one doesn't change the window's cursor, and the accessibility tree has nothing of it.
     - A `UIView` that is turned near the status bar may move what it holds clear of it by itself, as a map does with its mark.

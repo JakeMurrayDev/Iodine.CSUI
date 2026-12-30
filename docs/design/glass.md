@@ -19,7 +19,7 @@ NativeView(map.Handle).Flex1().Rounded(20);                                     
 - **Why the framework by default.** Its glass looks the same on every platform and on older systems, takes part in the frame like any other drawing, needs no second surface, and is tested to the pixel. Side by side the two are hard to tell apart.
 - **Why not over a hosted view.** The framework can't read what the system's views show. Its glass over a map would bend the page under the map. The system's bends the map.
 - **It is decided as the window paints,** by whether a hosted view drawn earlier reaches under the node. A press doesn't change it.
-- **Where the system has no glass,** `Native` is the framework's too, so a skin can ask for it without looking at the version.
+- **Where the system has no glass,** `Native` is the framework's too, so a skin can ask for it without looking at the version. That is so on iOS 15 to 25, where hosted views work as on 26. Over one, glass then shows what the window drew under the view, not the view: put a tint or a background on a bar that lies over a map there.
 
 ## The framework's own
 

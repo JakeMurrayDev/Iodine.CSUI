@@ -59,22 +59,22 @@ public readonly record struct Glass
     /// <value><see langword="true"/> on iOS, iPadOS and macOS 26 and later; otherwise, <see langword="false"/>.</value>
     public static bool NativeSupported => NativeItem.HasGlass;
 
-    /// <summary>Gets how much of what is under it the glass shows.</summary>
+    /// <summary>Gets or initializes how much of what is under it the glass shows.</summary>
     /// <value>The variant; <see cref="GlassVariant.Regular"/> by default.</value>
     public GlassVariant Variant { get; init; }
 
-    /// <summary>Gets the color the glass is tinted with, such as a theme's accent for the main button of a screen.</summary>
+    /// <summary>Gets or initializes the color the glass is tinted with, such as a theme's accent for the main button of a screen.</summary>
     /// <value>The color, which covers what is under the glass by its alpha; <see langword="null"/> by default, for no tint.</value>
     /// <remarks>The tint grows a little lighter and darker with what is under it, as colored glass does.</remarks>
     public Rgba? Tint { get; init; }
 
-    /// <summary>Gets a value indicating whether the glass answers a press: it swells, lights up under the finger and leans towards it.</summary>
+    /// <summary>Gets or initializes a value indicating whether the glass answers a press: it swells, lights up under the finger and leans towards it.</summary>
     /// <value><see langword="true"/> for a control, such as a button; <see langword="false"/> by default.</value>
     /// <remarks>What the node holds swells with it. With <see cref="Preferences.ReduceMotion"/> on it only lights up. Glass that
     /// the system draws lights up evenly, not around the finger.</remarks>
     public bool Interactive { get; init; }
 
-    /// <summary>Gets who draws the glass.</summary>
+    /// <summary>Gets or initializes who draws the glass.</summary>
     /// <value>The framework or the system; <see cref="GlassDrawing.Automatic"/> by default.</value>
     public GlassDrawing Drawing { get; init; }
 }
