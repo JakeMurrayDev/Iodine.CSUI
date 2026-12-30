@@ -70,7 +70,8 @@ public readonly record struct Glass
 
     /// <summary>Gets a value indicating whether the glass answers a press: it swells, lights up under the finger and leans towards it.</summary>
     /// <value><see langword="true"/> for a control, such as a button; <see langword="false"/> by default.</value>
-    /// <remarks>What the node holds swells with it. With <see cref="Preferences.ReduceMotion"/> on it only lights up.</remarks>
+    /// <remarks>What the node holds swells with it. With <see cref="Preferences.ReduceMotion"/> on it only lights up. Glass that
+    /// the system draws lights up evenly, not around the finger.</remarks>
     public bool Interactive { get; init; }
 
     /// <summary>Gets who draws the glass.</summary>

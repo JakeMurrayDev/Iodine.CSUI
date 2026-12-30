@@ -18,6 +18,9 @@ public static partial class UI
     /// the node's, and what clips the node clips it. What is drawn before the node lies under the view, and what is drawn after
     /// it above. It takes the pointer itself wherever nothing else that takes it lies above; with
     /// <see cref="NodeDrawing.PointerPassThrough(Node, bool)"/> it takes none.</para>
+    /// <para>A view that does nothing with touches, such as a label, leaves them to the window, so the page still scrolls from
+    /// it. While the view or something in it has the keyboard, keys go to it, except shortcuts with ⌘, which the window hears
+    /// too.</para>
     /// <para>The node takes the size the view asks for unless the style gives it one, which a map or a web view needs.
     /// It keeps the view until the node is gone, so release your own reference once the node is made. The view belongs to one
     /// node at a time.</para>

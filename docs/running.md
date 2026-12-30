@@ -198,7 +198,7 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 
 ## Phone
 
-[Phone](../samples/Iodine.CSUI.Phone) shows what works on iPhone and iPad, a page for each part, chosen at the top. **Basics** has words in several scripts, a card that grows as two fingers spread on it, a text field for the on-screen keyboard, a button, and a list to fling. **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave. [What is different there](design/ios.md). It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
+[Phone](../samples/Iodine.CSUI.Phone) shows what works on iPhone and iPad, a page for each part, chosen at the top. **Basics** has words in several scripts, a card that grows as two fingers spread on it, a text field for the on-screen keyboard, a button, and a list to fling. **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave. **Glass** has the framework's glass above the system's, the same shapes over the same picture, with switches for dark, clear, tinted and flowing together. **NativeViews** has a map, a web page and a switch of UIKit's among what the framework draws, with a bar of glass over them. [What is different there](design/ios.md). It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
 
 ```bash
 bash eng/ios/build-wgpu.sh
