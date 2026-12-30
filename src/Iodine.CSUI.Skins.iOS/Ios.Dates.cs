@@ -232,7 +232,7 @@ public static partial class Ios
                     Div().Flex1(),
                     Div().FlexRow().Me(popup ? -8.667f : -6).Hidden(() => wheels.Value).Children(Chevron(mirrored ? Glyphs.RightBold : Glyphs.LeftBold, "Previous month", -1), Chevron(mirrored ? Glyphs.LeftBold : Glyphs.RightBold, "Next month", 1))),
                 Div().FlexCol().Pt(16).Px(() => popup ? 0 : 8.4f * Growth).Hidden(() => wheels.Value).Children(
-                    CalendarFont(names, IosTextStyle.Footnote).SemiBold().TextColor(static t => t.TextMuted).AccessibilityHidden(),
+                    CalendarFont(names, IosTextStyle.Footnote, most: 17).SemiBold().TextColor(static t => t.TextMuted).AccessibilityHidden(),
                     grid.H(cell * 6)));
             calendar.Show(() => wheels.Value, () => Div().H(cell * 6 + 32).FlexCol().JustifyCenter().Child(WheelFrame(
                 Div().FlexRow().JustifyCenter().Gap(5).Px(9).Children(format.YearMonthPattern.TrimStart().StartsWith('y') ? [Years(), Months()] : [Months(), Years()]))));
@@ -247,9 +247,10 @@ public static partial class Ios
         /// <summary>How far the text is from the usual size to the largest of a calendar's, from 0 to 1.</summary>
         static float Growth => Math.Max(0, (CalendarScale - 1) * 17 / 6);
 
-        static Node CalendarFont(Node node, IosTextStyle style) => node.FixedTextSize().Bind(static () => CalendarScale, (n, scale) =>
+        /// <summary>A text style in a calendar. The names of the days stop at a size where seven of them still stand apart, which UIKit's don't.</summary>
+        static Node CalendarFont(Node node, IosTextStyle style, float most = float.MaxValue) => node.FixedTextSize().Bind(static () => CalendarScale, (n, scale) =>
         {
-            float size = TextSizes.Of(style, scale);
+            float size = Math.Min(most, TextSizes.Of(style, scale));
             n.TextSize(size).Leading(1.2f).Tracking(TextSizes.Tracking(size));
         });
 
@@ -284,7 +285,7 @@ public static partial class Ios
         {
             IosDatePickerMode.Date => DateCapsule(),
             IosDatePickerMode.Time => TimeCapsule(),
-            _ => Div().FlexNone().FlexRow().ItemsStretch().Gap(4).Children(DateCapsule(), TimeCapsule()),
+            _ => Div().MinW(0).FlexRow().FlexWrap().ItemsStretch().Gap(4).Children(DateCapsule(), TimeCapsule()),
         };
 
         Node DateCapsule() => Opening(() => value.Value.ToString(Medium(), format), "Date", 14, () => Calendar(time: false, popup: true));

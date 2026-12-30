@@ -58,8 +58,10 @@ static class IosSkin_
     {
         #region ios-menus
         string[] actions = ["Copy", "Move", "Delete"];
-        var menu = new Menu<string>(new ListCollection<string, string>(() => actions, a => a, a => a)) { OnAction = (key, _) => Do(key) };
+        var items = new ListCollection<string, string>(() => actions, a => a, a => a);
+        var menu = new Menu<string>(items) { OnAction = (key, _) => Do(key) };
         string[] often = ["Never", "Daily", "Weekly"];
+        var times = new ListCollection<string, string>(() => often, o => o, o => o);
         var repeat = new SelectionModel<string>();
         return Div().FlexRow().Gap(12).Children(
             Ios.PullDownButton("Options", menu, () => [
@@ -67,7 +69,7 @@ static class IosSkin_
                 Ios.MenuItem(menu, "Move"),
                 Ios.MenuSeparator(menu),
                 Ios.MenuItem(menu, "Delete", role: IosButtonRole.Destructive)]),
-            Ios.PopUpButton(new ListCollection<string, string>(() => often, o => o, o => o), repeat, label: "Repeat"));
+            Ios.PopUpButton(times, repeat, label: "Repeat"));
         #endregion
     }
 

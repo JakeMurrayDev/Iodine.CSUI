@@ -29,6 +29,16 @@ public class IosSkinTests
         w.Get(Role.Button, "Save").Bounds.Height.Should().BeApproximately((float)large, 0.01f);
     });
 
+    [Fact]
+    public void A_buttons_title_takes_a_second_line_only_where_one_has_no_room() => TestWindow.Run(() =>
+    {
+        using var w = Window(static () => Div().FlexCol().ItemsStart().W(200).Children(Ios.Button("Save the changes"), Ios.Button("Save the changes and close the document")));
+        w.Get(Role.Button, "Save the changes").Bounds.Height.Should().BeApproximately(34.33f, 0.01f);
+        var both = w.Get(Role.Button, "Save the changes and close the document").Bounds;
+        both.Height.Should().BeGreaterThan(50);
+        both.Width.Should().BeLessThanOrEqualTo(200);
+    });
+
     [Theory]
     [InlineData(IosTextStyle.LargeTitle, 34, 40, 60)]
     [InlineData(IosTextStyle.Headline, 17, 23, 53)]
@@ -251,6 +261,18 @@ public class IosSkinTests
         w.Click(parts[0]).Advance(Ms(1000));
         w.Click(w.QueryAll(Role.Button).Single(static b => b.Name?.Contains("15", StringComparison.Ordinal) == true)).Advance(Ms(1000));
         when.Value.Should().Be(new DateTime(2026, 12, 15, 9, 30, 0));
+    });
+
+    [Fact]
+    public void A_compact_time_goes_under_its_date_where_the_text_is_too_large_for_both() => OnPhone(_ =>
+    {
+        using var w = Window(static () => Div().FlexRow().W(280).Child(Ios.DatePicker(Signal(new DateTime(2026, 12, 30, 9, 30, 0)), IosDatePickerMode.DateAndTime)));
+        Bounds Of(string label) => w.QueryAll(Role.Button).Single(b => b.Name!.StartsWith(label, StringComparison.Ordinal)).Bounds;
+        Of("Time").Y.Should().BeLessThan(Of("Date").Bottom);
+        Preferences.TextScale = 2.25f;
+        w.Draw();
+        Of("Time").Y.Should().BeGreaterThanOrEqualTo(Of("Date").Bottom);
+        Of("Date").Right.Should().BeLessThanOrEqualTo(280 + Of("Date").X);
     });
 
     [Fact]
