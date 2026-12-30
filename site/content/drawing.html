@@ -155,7 +155,7 @@
 
 <h2>The system's own views</h2>
 
-<p>On iOS and macOS, <code>NativeView(handle)</code> shows one of the system's views in a node: a map, a web page, a video. It moves, clips and fades with the node, in the same frame, and takes its own touches. What is drawn after it lies over it.</p>
+<p>On iOS and macOS, <code>NativeView(handle)</code> shows one of the system's views in a node: a map, a web page, a video. It moves, clips and fades with the node, in the same frame, and takes its own touches. What is drawn after it lies over it. On iOS VoiceOver finds the view itself: give the node a <code>Label</code> for a view that has no name.</p>
 
 <snippet name="native-view"/>
 

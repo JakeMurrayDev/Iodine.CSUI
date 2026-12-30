@@ -208,7 +208,7 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 - **VoiceOver** has a slider, a switch, buttons, a dialog and a long list for a screen reader.
 - **Menu** has the system's menu on two boxes, one of which can be dragged as well, a menu the app draws, and a long press of its own.
 - **Glass** has the framework's glass above the system's, the same shapes over the same picture, with switches for dark, clear, tinted and flowing together.
-- **NativeViews** has a map, a web page and a switch of UIKit's among what the framework draws, with a bar of glass over them.
+- **NativeViews** has a map, a web page, a switch and a field of UIKit's among what the framework draws, with a bar of glass over them and a field of the framework's beside.
 - **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave.
 
 It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
@@ -251,7 +251,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
 | `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
 
-Two more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
+Three more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
@@ -259,6 +259,10 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voiceover
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views
 ```
 
 `Text show selection` leaves a field as a person would see it, for a screenshot. Instead of `selection` it takes `caret`, `composing`, `line`, `middle`, `floating`, `reading`, `pasting` or `all`.

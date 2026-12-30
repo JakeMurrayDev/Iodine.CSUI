@@ -127,7 +127,7 @@ iOS asks the person each time an app reads what another app copied, unless they 
 
 They read the window through [AccessKit](tools.md)'s adapter for UIKit, as screen readers do on the desktop. What is different here:
 
-- **The methods are on SDL's view, put there by us.** AccessKit can subclass the view itself, but a view that names its accessibility elements hides its subviews, and a native view among the drawing (the paste button, a map) would be silent ([AccessKit 883](https://github.com/AccessKit/accesskit/issues/883)). `WindowAccessibility.AddNativeView(view, first)` names one beside the drawn elements, and `RemoveNativeView` ends that.
+- **The methods are on SDL's view, put there by us.** AccessKit can subclass the view itself, but a view that names its accessibility elements hides its subviews, and a native view among the drawing (the paste button, a map) would be silent ([AccessKit 883](https://github.com/AccessKit/accesskit/issues/883)). `WindowAccessibility.AddNativeView(view, first)` names one beside the drawn elements, and `RemoveNativeView` ends that. [Hosted views](glass.md#what-a-screen-reader-finds) are named so while they show.
 - **A field that has the focus is read and edited through the text's view.** AccessKit points VoiceOver at it.
 - **Scrolling by a page** with three fingers moves the innermost view that can go that way, and says so. A node offers it as `AccessAction.ScrollUp`, `ScrollDown`, `ScrollLeft` and `ScrollRight`.
 - **The cursor brings what it reaches into view.** AccessKit's adapter names rows that are scrolled out of sight, but doesn't scroll to them.
