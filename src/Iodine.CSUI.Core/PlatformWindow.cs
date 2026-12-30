@@ -248,31 +248,34 @@ public static unsafe class Platform
     /// of them.
     /// </summary>
     internal static PlatformWindow? FrontWindow =>
-        SceneBook<PlatformWindow>.Front(s_windows, s_front, static w => w.TakesInput, static w => w.IsSeen);
+        SceneBook<PlatformWindow>.Front(s_byUse, static w => w.TakesInput, static w => w.IsSeen);
 
-    static PlatformWindow? s_front;
+    /// <summary>The open windows, the one the person used last first.</summary>
+    static readonly List<PlatformWindow> s_byUse = [];
 
     /// <summary>The person turned to a window: it took the keyboard, or was pressed, or came to the front.</summary>
     internal static void Used(PlatformWindow window)
     {
-        s_front = window;
+        SceneBook<PlatformWindow>.Use(s_byUse, window);
         if (OperatingSystem.IsIOS())
         {
-            UIKitScenes.Focus(window);
+            UIKitScenes.Used(window);
         }
     }
 
     /// <summary>How many windows are open, for checks that pump the loop themselves.</summary>
     internal static int WindowCount => s_windows.Count;
 
-    internal static void Add(PlatformWindow w) => s_windows.Add(w);
+    internal static void Add(PlatformWindow w)
+    {
+        s_windows.Add(w);
+        s_byUse.Add(w);
+    }
+
     internal static void Remove(PlatformWindow w)
     {
         s_windows.Remove(w);
-        if (s_front == w)
-        {
-            s_front = null;
-        }
+        s_byUse.Remove(w);
     }
 
     /// <summary>Gets a value indicating whether the app can have several windows open.</summary>
