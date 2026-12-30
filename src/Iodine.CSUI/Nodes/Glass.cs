@@ -211,6 +211,10 @@ internal sealed partial class UiStore
         {
             StatesOf(id);
         }
+        else if (glass.Down)
+        {
+            WindowOf(n)?.PressGlass(id, down: false, default);
+        }
 
         if (stays)
         {

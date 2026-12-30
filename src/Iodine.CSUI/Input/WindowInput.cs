@@ -93,6 +93,24 @@ public static class WindowInput
         return node;
     }
 
+    /// <summary>
+    /// Hears a double tap on a pen's side and a squeeze of it while the node's window is in front, for as long as the
+    /// node is alive.
+    /// </summary>
+    /// <param name="node">The node that hears.</param>
+    /// <param name="handler">Called with each gesture; returns <see langword="true"/> if it took it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The hand makes them away from the screen, so they go to no node under the pen: the newest of these handlers has
+    /// them first, until one returns <see langword="true"/>. Do what <see cref="PenGestureEvent.Action"/> says, as
+    /// <see cref="PenGesturePhase.Ended"/> comes. Only iOS sends them, for an Apple Pencil that has them.
+    /// </remarks>
+    public static Node OnPenGesture(this Node node, Func<PenGestureEvent, bool> handler)
+    {
+        node.Store.AddPenGesture(node, handler);
+        return node;
+    }
+
     /// <summary>Hears focus move anywhere in the node's window, for as long as the node is alive.</summary>
     /// <param name="node">The node that hears.</param>
     /// <param name="handler">Called after focus moves, with the node that now holds it, or <see langword="default"/>
@@ -285,7 +303,8 @@ internal sealed partial class UiStore
 {
     readonly List<(Node Node, Action<WindowPointerEvent> Handler)> _windowPointers = new();
     readonly List<(Node Node, Func<KeyDownEvent, bool> Handler)> _windowKeys = new();
-    int _pointersSweepAt = SweepFloor, _keysSweepAt = SweepFloor, _focusSweepAt = SweepFloor, _activeSweepAt = SweepFloor;
+    readonly List<(Node Node, Func<PenGestureEvent, bool> Handler)> _penGestures = new();
+    int _pointersSweepAt = SweepFloor, _pensSweepAt = SweepFloor, _keysSweepAt = SweepFloor, _focusSweepAt = SweepFloor, _activeSweepAt = SweepFloor;
 
     /// <summary>
     /// The window-wide handlers of nodes that have gone are dropped as events go past them, but a kind of event that
@@ -321,13 +340,14 @@ internal sealed partial class UiStore
     }
 
     /// <summary>How many window-wide handlers are held, of every kind, gone nodes' included.</summary>
-    internal int WindowHandlerCount => _windowPointers.Count + _windowKeys.Count + _windowFocus.Count + _windowActive.Count;
+    internal int WindowHandlerCount => _windowPointers.Count + _windowKeys.Count + _penGestures.Count + _windowFocus.Count + _windowActive.Count;
 
     /// <summary>Drop the window-wide handlers of every node that has gone.</summary>
     internal void SweepWindowHandlers()
     {
         Sweep(_windowPointers, ref _pointersSweepAt);
         Sweep(_windowKeys, ref _keysSweepAt);
+        Sweep(_penGestures, ref _pensSweepAt);
         Sweep(_windowFocus, ref _focusSweepAt);
         Sweep(_windowActive, ref _activeSweepAt);
     }
@@ -342,6 +362,14 @@ internal sealed partial class UiStore
     {
         Check(node);
         Add(_windowKeys, ref _keysSweepAt, node, handler);
+    }
+
+    internal bool HasPenGestures => _penGestures.Count != 0;
+
+    internal void AddPenGesture(Node node, Func<PenGestureEvent, bool> handler)
+    {
+        Check(node);
+        Add(_penGestures, ref _pensSweepAt, node, handler);
     }
 
     readonly List<(Node Node, Action<Node> Handler)> _windowFocus = new();
@@ -442,6 +470,26 @@ internal sealed partial class UiStore
             var (node, handler) = _windowKeys[i];
             if (!node.IsAlive) { _windowKeys.RemoveAt(i); continue; }
             if (window.Holds(node.Id) && window.RunWindowKey(node, handler, k))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Offer a gesture on a pen to the window's handlers of them, newest first, until one takes it.</summary>
+    internal bool PenGesture(SignalWindow window, in PenGestureEvent e)
+    {
+        for (int i = _penGestures.Count - 1; i >= 0; i--)
+        {
+            if (i >= _penGestures.Count)
+            {
+                continue;
+            }
+
+            var (node, handler) = _penGestures[i];
+            if (!node.IsAlive) { _penGestures.RemoveAt(i); continue; }
+            if (window.Holds(node.Id) && window.RunPenGesture(node, handler, e))
             {
                 return true;
             }

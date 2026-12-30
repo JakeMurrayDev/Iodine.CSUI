@@ -7,7 +7,8 @@ namespace Iodine.CSUI;
 /// <para>Closing a window automatically reclaims unused thread-local UI and reactive graph capacity when
 /// <see cref="TrimOnClose"/> is enabled and occupancy falls below its watermark. When a window stays open and shrinks
 /// (such as clearing a large list), once the thread has drawn nothing, taken no input and closed no window for
-/// <see cref="Delay"/>, and its arrays are mostly empty, it trims them, as <see cref="UI.TrimExcess"/> does.</para>
+/// <see cref="Delay"/>, and its arrays are mostly empty, it trims them, as <see cref="UI.TrimExcess"/> does. Textures
+/// that the last frames did without go then in any case.</para>
 /// <para>Frames only note the time: one timer waits out the delay, and an idle app wakes once, not on a period. The
 /// trim runs after the dispatcher's batch has finished, never inside an effect or a build. Every setting here is per
 /// thread.</para>
@@ -225,6 +226,7 @@ public static class IdleTrim
             return;
         }
 
+        UiStore.Current.LetGo(all: !worthwhile);
         long before = UI.ReservedBytes;
         if (worthwhile && (before < s.MinBytes || !MostlyEmpty()))
         {

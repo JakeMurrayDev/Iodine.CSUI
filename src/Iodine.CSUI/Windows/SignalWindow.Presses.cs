@@ -19,6 +19,15 @@ public sealed partial class SignalWindow
         public readonly byte Id;
         public PointerKind Pointer;
 
+        /// <summary>Whether a finger's rules go for the press, as they do for a pen's on a tablet.</summary>
+        public bool Touches => PlatformConventions.Current.Touches(Pointer);
+
+        /// <summary>Whether another pointer may have a part in this one's drag: two fingers may, and a finger and a pen don't.</summary>
+        public bool Joins(PointerPress other) => Touches && Pointer == other.Pointer;
+
+        /// <summary>What a pen says with the event being delivered, which a pan hears too.</summary>
+        public PenInput? Pen;
+
         /// <summary>The button held, or <see cref="NoButton"/> while the pointer presses nothing.</summary>
         public MouseButton Button = NoButton;
 
@@ -124,18 +133,24 @@ public sealed partial class SignalWindow
     {
         foreach (var p in Presses)
         {
-            if (p == null)
-            {
-                continue;
-            }
-
-            p.Contest.Clear();
-            p.Path.Clear();
-            p.Active.Clear();
-            (p.Button, p.Clicks, p.Capture, p.Target, p.Joined) = (NoButton, 0, default, default, null);
+            Drop(p);
         }
 
+        Drop(_gestures?.Trackpad);
         _gestures?.ForgetFingers();
+    }
+
+    static void Drop(PointerPress? p)
+    {
+        if (p == null)
+        {
+            return;
+        }
+
+        p.Contest.Clear();
+        p.Path.Clear();
+        p.Active.Clear();
+        (p.Button, p.Clicks, p.Capture, p.Target, p.Joined, p.Pen) = (NoButton, 0, default, default, null, null);
     }
 
     /// <summary>
@@ -171,7 +186,7 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// A finger landed: where another is dragging the node it landed in, or a node around it, it has a part in that drag and
-    /// presses nothing.
+    /// presses nothing. A pen has no part in a finger's drag, nor a finger in a pen's: the hand that writes rests on the screen.
     /// </summary>
     bool JoinDrag(PointerPress p)
     {
@@ -192,7 +207,7 @@ public sealed partial class SignalWindow
     {
         foreach (var q in Presses)
         {
-            if (q != null && q != but && q.Pointer == PointerKind.Touch && q.Contest.Owner.Kind is DragKind.Pan or DragKind.Source or DragKind.Scroll or DragKind.Text
+            if (q != null && q != but && q.Joins(but) && q.Contest.Owner.Kind is DragKind.Pan or DragKind.Source or DragKind.Scroll or DragKind.Text
                 && q.Contest.Owner.Node.IsAlive && q.Contest.Owner.Node.Id == id)
             {
                 return q;
@@ -311,19 +326,21 @@ public sealed partial class SignalWindow
     /// <summary>
     /// A finger lifted as a tap: focus goes to what it tapped, or nowhere, and a field's caret to where it tapped. A mouse
     /// does both as its button goes down, but until a finger lifts it may be about to scroll, and a field that took focus
-    /// then would bring up the keyboard under every scroll that began on one.
+    /// then would bring up the keyboard under every scroll that began on one. Text that a host edits itself takes its taps from
+    /// the host.
     /// </summary>
     void Tapped(PointerPress p, in MouseUpEvent u)
     {
         var by = u.Position - p.Contest.Start;
         bool still = MathF.Max(MathF.Abs(by.X), MathF.Abs(by.Y)) <= HoldSlop;
         var focus = FocusableAt(out bool keep);
+        var hosted = _textClient?.Node ?? default;
         if (!keep && (focus.IsAlive ? _store.IsDisabled(focus.Id) || p.Path.Contains((focus.Id, focus.Gen)) && (still || _store.HasClick(focus.Id)) : still))
         {
             SetPointerFocus(focus);
         }
 
-        if (!still)
+        if (!still || focus.IsAlive && hosted == focus)
         {
             return;
         }

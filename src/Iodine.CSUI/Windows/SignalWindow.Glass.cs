@@ -85,6 +85,66 @@ public sealed partial class SignalWindow
     static NativeGlassLook LookOf(in GlassPaint paint) =>
         new(paint.Glass.Variant == GlassVariant.Clear, (paint.Look & GlassLook.Dark) != 0, paint.Glass.Tint ?? default);
 
+    NativeItem? IWindowContent.NativeAt(Point at) => NativeAt(at);
+
+    void IWindowContent.NativePressed(MouseDownEvent press) => NativePressed(press);
+
+    /// <summary>A field lets go of the focus, so that a tap brings the keyboard back to it.</summary>
+    void IWindowContent.KeyboardTaken()
+    {
+        if (!_disposed && Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0)
+        {
+            ClearFocus();
+        }
+    }
+
+    /// <summary>
+    /// After a frame: assistive technology finds the system's own views themselves, where the host can have it do so, in place of
+    /// the nodes that show them.
+    /// </summary>
+    void HearNatives()
+    {
+        if (_windowHost is not { } host)
+        {
+            return;
+        }
+
+        foreach (var node in _store.NativeNodes)
+        {
+            if (_store.WindowOf(node.Id) != this || _store.ContentOf(node.Id)?.Native is not { } item)
+            {
+                continue;
+            }
+
+            var info = _store.AccessOf(node.Id);
+            bool answers = host.HearNative(item, IsHeard(node.Id), info?.Label);
+            if (answers != (info?.AnswersItself ?? false))
+            {
+                _store.AccessRef(node).AnswersItself = answers;
+                _accessDirty = true;
+            }
+        }
+
+        _nativesHeard = _store.AccessVersion;
+    }
+
+    /// <summary>What had been said about the nodes as the system's own views were last named in their place.</summary>
+    int _nativesHeard;
+
+    /// <summary>Whether nothing keeps a node from assistive technology: neither the app nor something modal over it.</summary>
+    bool IsHeard(int id)
+    {
+        for (; id != 0; id = _store.Tree.Parent(id))
+        {
+            if (_store.AccessOf(id) is { } info && (info.Hidden || info.Inert))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Which view of the app's own a pointer meets at a point: one that is uppermost there.</summary>
     internal NativeItem? NativeAt(Point at)
     {
@@ -96,6 +156,39 @@ public sealed partial class SignalWindow
         var path = _nativePath ??= new(8);
         HitTest(at, path);
         return path.Count > 0 && path[^1] is var (id, gen) && _store.Tree.IsLive(id, gen) && !_store.IsDisabled(id) ? _store.ContentOf(id)?.Native : null;
+    }
+
+    /// <summary>
+    /// A pointer went down on one of the system's views, which takes it: whatever listens to the whole window hears it, as a
+    /// popup does that closes when something outside it is pressed. When the pointer comes up isn't known, so that is said at once.
+    /// </summary>
+    internal void NativePressed(MouseDownEvent d)
+    {
+        NativePointer(new WindowPointerEvent(PointerPhase.Down, d.Position, default, d.Button, d.Modifiers, d.Pointer) { PointerId = d.PointerId });
+        NativePointer(new WindowPointerEvent(PointerPhase.Up, d.Position, default, d.Button, d.Modifiers, d.Pointer) { PointerId = d.PointerId });
+    }
+
+    void NativePointer(in WindowPointerEvent e)
+    {
+        if (_disposed || !_store.HasWindowPointers)
+        {
+            return;
+        }
+
+        using var _ = Reactive.BatchScope();
+        _handlerNode = default;
+        IdleTrim.Touch();
+        _focus.Settle();
+        var path = _nativePath ??= new(8);
+        HitTest(e.Position, path);
+        try { WindowPointer(e with { Target = path.Count > 0 ? At(path, path.Count - 1) : default }); }
+        catch (Exception error)
+        {
+            if (!Routed(error))
+            {
+                throw;
+            }
+        }
     }
 
     /// <summary>What is drawn this near a piece of glass, in logical pixels, is drawn before it if it comes before it: its frost reads that far.</summary>
@@ -146,9 +239,10 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>A node a pointer presses, or lets go of, swells or settles if it is made of glass that answers.</summary>
-    void PressGlass(int id, bool down, Point at)
+    internal void PressGlass(int id, bool down, Point at)
     {
-        if ((_store.Ui[id].Flags & UiFlags.Effects) == 0 || _store.GlassOf(id) is not { Paint.Glass.Interactive: true } glass || glass.Down == down)
+        if ((_store.Ui[id].Flags & UiFlags.Effects) == 0 || _store.GlassOf(id) is not { } glass || glass.Down == down
+            || down && glass.Paint is not { Glass.Interactive: true })
         {
             return;
         }

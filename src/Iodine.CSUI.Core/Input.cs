@@ -413,6 +413,10 @@ public readonly record struct MouseMoveEvent(Point Position, Modifiers Modifiers
     /// <summary>Gets or initializes which pointer moved, so that several fingers can be told apart.</summary>
     /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer. The fingers of a platform that tracks each touch count from 1, and a finger that lifts gives its number to the next to land. The default is 0.</value>
     public byte PointerId { get; init; }
+
+    /// <summary>Gets or initializes what a pen says beyond its place: pressure, tilt, and where it was since the event before.</summary>
+    /// <value>The pen's part of the event, or <see langword="null"/> for the mouse and fingers. It is the event's only until its handler returns: copy what is wanted.</value>
+    public PenInput? Pen { get; init; }
 }
 
 /// <summary>Represents a button pressed over the window.</summary>
@@ -430,6 +434,10 @@ public readonly record struct MouseDownEvent(Point Position, MouseButton Button,
     /// <summary>Gets or initializes which pointer pressed, so that several fingers can be told apart.</summary>
     /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer. The fingers of a platform that tracks each touch count from 1, and a finger that lifts gives its number to the next to land. The default is 0.</value>
     public byte PointerId { get; init; }
+
+    /// <summary>Gets or initializes what a pen says beyond its place: pressure, tilt, and where it was since the event before.</summary>
+    /// <value>The pen's part of the event, or <see langword="null"/> for the mouse and fingers. It is the event's only until its handler returns: copy what is wanted.</value>
+    public PenInput? Pen { get; init; }
 }
 
 /// <summary>Represents a button let go.</summary>
@@ -447,6 +455,10 @@ public readonly record struct MouseUpEvent(Point Position, MouseButton Button, M
     /// <value>0 for the mouse, a pen, and the one touch a platform reports as a pointer. The fingers of a platform that tracks each touch count from 1, and a finger that lifts gives its number to the next to land. The default is 0.</value>
     public byte PointerId { get; init; }
 
+    /// <summary>Gets or initializes what a pen says beyond its place: pressure, tilt, and where it was since the event before.</summary>
+    /// <value>The pen's part of the event, or <see langword="null"/> for the mouse and fingers. It is the event's only until its handler returns: copy what is wanted.</value>
+    public PenInput? Pen { get; init; }
+
     /// <summary>Gets or initializes a value indicating whether the press ended without the button coming up on it.</summary>
     /// <value><see langword="true"/> if the press became something else: a view scrolled, another node panned or took a long press, two fingers pinched, something was picked up, another button went down, the platform took the touch back, or the window lost focus; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
     /// <remarks>
@@ -459,8 +471,9 @@ public readonly record struct MouseUpEvent(Point Position, MouseButton Button, M
 
 /// <summary>Represents the wheel or the trackpad scrolling.</summary>
 /// <remarks>
-/// A trackpad sends pixel-precise deltas, many to a gesture, with the system's momentum included. A mouse wheel's notches
-/// aren't precise, and a scroll view eases through them.
+/// A trackpad sends pixel-precise deltas, many to a gesture. On macOS the system's momentum comes with them; on iOS the
+/// gesture ends as the fingers lift, and a scroll view coasts by itself. A mouse wheel's notches aren't precise, and a
+/// scroll view eases through them.
 /// </remarks>
 /// <param name="Position">The pointer's position, in logical pixels.</param>
 /// <param name="Delta">How far content moves, in logical pixels.</param>
@@ -469,8 +482,12 @@ public readonly record struct MouseUpEvent(Point Position, MouseButton Button, M
 public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modifiers Modifiers = Modifiers.None, bool Precise = false)
 {
     /// <summary>Gets or initializes where in a trackpad gesture the scroll comes, where the platform says.</summary>
-    /// <value>The phase: fingers on the trackpad, the momentum after they lift, or <see cref="ScrollPhase.None"/> where the platform doesn't say.</value>
+    /// <value>The phase: fingers on the trackpad, their lifting, the momentum after it, or <see cref="ScrollPhase.None"/> where the platform doesn't say.</value>
     public ScrollPhase Phase { get; init; }
+
+    /// <summary>Gets or initializes how fast the fingers were moving the content as they lifted.</summary>
+    /// <value>The speed, in logical pixels a second, with <see cref="ScrollPhase.Ended"/>; otherwise zero.</value>
+    public Point Velocity { get; init; }
 
     /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
@@ -478,20 +495,23 @@ public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modi
 }
 
 /// <summary>Specifies where in a trackpad gesture a scroll comes.</summary>
-/// <remarks>macOS says; elsewhere scrolls come with <see cref="None"/>.</remarks>
+/// <remarks>macOS and iOS say; elsewhere scrolls come with <see cref="None"/>.</remarks>
 public enum ScrollPhase : byte
 {
     /// <summary>Specifies a scroll the platform says nothing about: a wheel, or a trackpad elsewhere.</summary>
     None,
 
-    /// <summary>Specifies the first scroll of fingers on the trackpad.</summary>
+    /// <summary>Specifies fingers laid on the trackpad, or their first scroll: on iOS it may come before they move, with no delta.</summary>
     Began,
 
     /// <summary>Specifies fingers moving on the trackpad.</summary>
     Changed,
 
-    /// <summary>Specifies the momentum the system adds once the fingers lift.</summary>
+    /// <summary>Specifies the momentum the system adds once the fingers lift, which macOS does.</summary>
     Momentum,
+
+    /// <summary>Specifies the fingers lifting, on iOS, where the system adds no momentum: what they scrolled coasts from <see cref="ScrollWheelEvent.Velocity"/>.</summary>
+    Ended,
 }
 
 /// <summary>Represents two fingers pinching or spreading on a trackpad or a touch screen.</summary>
@@ -613,6 +633,10 @@ public readonly record struct PanEvent(Point Position, PanPhase Phase, Modifiers
     /// <summary>Gets or initializes how fast the pointer is moving.</summary>
     /// <value>The speed over the last 80 ms, in the node's own logical pixels a second. The default is <see cref="Point.Zero"/>, as it is for a pointer that rested before it let go.</value>
     public Point Velocity { get; init; }
+
+    /// <summary>Gets or initializes what a pen says beyond its place: pressure, tilt, and where it was since the event before.</summary>
+    /// <value>The pen's part of the event, or <see langword="null"/> for the mouse and fingers. It is the event's only until its handler returns: copy what is wanted.</value>
+    public PenInput? Pen { get; init; }
 }
 
 /// <summary>Specifies where in a pan an event comes.</summary>
@@ -692,6 +716,9 @@ public enum InputKind : byte
 
     /// <summary>Specifies a <see cref="PinchEvent"/>.</summary>
     Pinch,
+
+    /// <summary>Specifies a <see cref="PenGestureEvent"/>.</summary>
+    PenGesture,
 }
 
 /// <summary>Represents any platform input event: a union of the event types, written out by hand.</summary>
@@ -714,7 +741,7 @@ public enum InputKind : byte
 [Union]
 public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
 {
-    readonly string? _text;
+    readonly object? _held;
     readonly Point _position;
     readonly Point _delta;
     readonly int _value;
@@ -726,26 +753,26 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     readonly PointerKind _pointer;
     readonly byte _pointerId;
 
-    InputEvent(InputKind kind, Point position, Modifiers modifiers, Point delta = default, MouseButton button = default, Key key = default, int value = 0, bool repeat = false, string? text = null, PointerKind pointer = default, byte pointerId = 0)
+    InputEvent(InputKind kind, Point position, Modifiers modifiers, Point delta = default, MouseButton button = default, Key key = default, int value = 0, bool repeat = false, object? held = null, PointerKind pointer = default, byte pointerId = 0)
     {
-        _kind = kind; _position = position; _modifiers = modifiers; _delta = delta; _button = button; _key = key; _value = value; _repeat = repeat; _text = text; _pointer = pointer; _pointerId = pointerId;
+        _kind = kind; _position = position; _modifiers = modifiers; _delta = delta; _button = button; _key = key; _value = value; _repeat = repeat; _held = held; _pointer = pointer; _pointerId = pointerId;
     }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a mouse move.</param>
-    public InputEvent(MouseMoveEvent e) : this(InputKind.MouseMove, e.Position, e.Modifiers, pointer: e.Pointer, pointerId: e.PointerId) { }
+    public InputEvent(MouseMoveEvent e) : this(InputKind.MouseMove, e.Position, e.Modifiers, pointer: e.Pointer, pointerId: e.PointerId, held: e.Pen) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a press.</param>
-    public InputEvent(MouseDownEvent e) : this(InputKind.MouseDown, e.Position, e.Modifiers, button: e.Button, value: e.ClickCount, pointer: e.Pointer, pointerId: e.PointerId) { }
+    public InputEvent(MouseDownEvent e) : this(InputKind.MouseDown, e.Position, e.Modifiers, button: e.Button, value: e.ClickCount, pointer: e.Pointer, pointerId: e.PointerId, held: e.Pen) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a release.</param>
-    public InputEvent(MouseUpEvent e) : this(InputKind.MouseUp, e.Position, e.Modifiers, button: e.Button, repeat: e.IsCanceled, pointer: e.Pointer, pointerId: e.PointerId) { }
+    public InputEvent(MouseUpEvent e) : this(InputKind.MouseUp, e.Position, e.Modifiers, button: e.Button, repeat: e.IsCanceled, pointer: e.Pointer, pointerId: e.PointerId, held: e.Pen) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a scroll.</param>
-    public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Delta, repeat: e.Precise, value: (int)e.Phase) { }
+    public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Phase == ScrollPhase.Ended ? e.Velocity : e.Delta, repeat: e.Precise, value: (int)e.Phase) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a key press.</param>
@@ -761,7 +788,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: an input method's composition.</param>
-    public InputEvent(CompositionEvent e) : this(InputKind.Composition, default, Modifiers.None, delta: new Point(e.SelectionLength, 0), value: e.SelectionStart, text: e.Text ?? "") { }
+    public InputEvent(CompositionEvent e) : this(InputKind.Composition, default, Modifiers.None, delta: new Point(e.SelectionLength, 0), value: e.SelectionStart, held: e.Text ?? "") { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: the pointer leaving the window.</param>
@@ -773,11 +800,11 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a dropped file.</param>
-    public InputEvent(FileDropEvent e) : this(InputKind.FileDrop, e.Position, Modifiers.None, text: e.Path ?? "") { }
+    public InputEvent(FileDropEvent e) : this(InputKind.FileDrop, e.Position, Modifiers.None, held: e.Path ?? "") { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: dropped text.</param>
-    public InputEvent(TextDropEvent e) : this(InputKind.TextDrop, e.Position, Modifiers.None, text: e.Text ?? "") { }
+    public InputEvent(TextDropEvent e) : this(InputKind.TextDrop, e.Position, Modifiers.None, held: e.Text ?? "") { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a drag held over the window.</param>
@@ -786,6 +813,10 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a pinch.</param>
     public InputEvent(PinchEvent e) : this(InputKind.Pinch, e.Position, e.Modifiers, delta: new Point(e.Scale, 0), value: (int)e.Phase) { }
+
+    /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
+    /// <param name="e">The event it holds: a gesture on a pen.</param>
+    public InputEvent(PenGestureEvent e) : this(InputKind.PenGesture, e.Pen?.Latest.Position ?? default, Modifiers.None, value: (int)e.Gesture | (int)e.Action << 8 | (int)e.Phase << 16, held: e.Pen) { }
 
     /// <summary>Converts a mouse move to an input event.</summary>
     /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
@@ -871,6 +902,11 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <returns>The input event holding <paramref name="e"/>.</returns>
     public static implicit operator InputEvent(DropHoverEvent e) => new(e);
 
+    /// <summary>Converts a gesture on a pen to an input event.</summary>
+    /// <remarks>C# 15 converts each case to the union through its constructor; this operator does the same for older compilers.</remarks>
+    /// <param name="e">The event.</param>
+    /// <returns>The input event holding <paramref name="e"/>.</returns>
+    public static implicit operator InputEvent(PenGestureEvent e) => new(e);
 
     /// <summary>Gets which case the event holds.</summary>
     /// <value>The case, or <see cref="InputKind.None"/> for <c>default</c>.</value>
@@ -903,22 +939,27 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <summary>Gets the event as a mouse move, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a mouse move, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a mouse move; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out MouseMoveEvent e) { e = new(_position, _modifiers, _pointer) { PointerId = _pointerId }; return _kind == InputKind.MouseMove; }
+    public bool TryGetValue(out MouseMoveEvent e) { e = new(_position, _modifiers, _pointer) { PointerId = _pointerId, Pen = _held as PenInput }; return _kind == InputKind.MouseMove; }
 
     /// <summary>Gets the event as a press, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a press, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a press; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out MouseDownEvent e) { e = new(_position, _button, _modifiers, _value, _pointer) { PointerId = _pointerId }; return _kind == InputKind.MouseDown; }
+    public bool TryGetValue(out MouseDownEvent e) { e = new(_position, _button, _modifiers, _value, _pointer) { PointerId = _pointerId, Pen = _held as PenInput }; return _kind == InputKind.MouseDown; }
 
     /// <summary>Gets the event as a release, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a release, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a release; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out MouseUpEvent e) { e = new(_position, _button, _modifiers, _pointer) { PointerId = _pointerId, IsCanceled = _repeat }; return _kind == InputKind.MouseUp; }
+    public bool TryGetValue(out MouseUpEvent e) { e = new(_position, _button, _modifiers, _pointer) { PointerId = _pointerId, IsCanceled = _repeat, Pen = _held as PenInput }; return _kind == InputKind.MouseUp; }
 
     /// <summary>Gets the event as a scroll, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a scroll, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a scroll; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out ScrollWheelEvent e) { e = new(_position, _delta, _modifiers, _repeat) { Phase = (ScrollPhase)_value }; return _kind == InputKind.ScrollWheel; }
+    public bool TryGetValue(out ScrollWheelEvent e)
+    {
+        bool ended = (ScrollPhase)_value == ScrollPhase.Ended;
+        e = new(_position, ended ? default : _delta, _modifiers, _repeat) { Phase = (ScrollPhase)_value, Velocity = ended ? _delta : default };
+        return _kind == InputKind.ScrollWheel;
+    }
 
     /// <summary>Gets the event as a pinch, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a pinch, if it is one.</param>
@@ -951,7 +992,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     public bool TryGetValue(out CompositionEvent e)
     {
         bool ok = _kind == InputKind.Composition;
-        e = ok ? new(_text!, _value, (int)_delta.X) : default;
+        e = ok ? new((string)_held!, _value, (int)_delta.X) : default;
         return ok;
     }
 
@@ -971,7 +1012,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     public bool TryGetValue(out FileDropEvent e)
     {
         bool ok = _kind == InputKind.FileDrop;
-        e = ok ? new(_position, _text!) : default;
+        e = ok ? new(_position, (string)_held!) : default;
         return ok;
     }
 
@@ -981,7 +1022,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     public bool TryGetValue(out TextDropEvent e)
     {
         bool ok = _kind == InputKind.TextDrop;
-        e = ok ? new(_position, _text!) : default;
+        e = ok ? new(_position, (string)_held!) : default;
         return ok;
     }
 
@@ -990,6 +1031,14 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <returns><see langword="true"/> if the event holds a drag held over the window; otherwise, <see langword="false"/>.</returns>
     public bool TryGetValue(out DropHoverEvent e) { e = new(_position, _value != 0); return _kind == InputKind.DropHover; }
 
+    /// <summary>Gets the event as a gesture on a pen, if that is the case it holds.</summary>
+    /// <param name="e">When this method returns, the event as a gesture on a pen, if it is one.</param>
+    /// <returns><see langword="true"/> if the event holds a gesture on a pen; otherwise, <see langword="false"/>.</returns>
+    public bool TryGetValue(out PenGestureEvent e)
+    {
+        e = new((PenGesture)(byte)_value, (PenAction)(byte)(_value >> 8), (PenGesturePhase)(byte)(_value >> 16)) { Pen = _held as PenInput };
+        return _kind == InputKind.PenGesture;
+    }
 
     /// <inheritdoc />
     /// <remarks>
@@ -1013,6 +1062,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
         InputKind.TextDrop => TryGetValue(out TextDropEvent td) ? td : null,
         InputKind.DropHover => TryGetValue(out DropHoverEvent dh) ? dh : null,
         InputKind.Pinch => TryGetValue(out PinchEvent p) ? p : null,
+        InputKind.PenGesture => TryGetValue(out PenGestureEvent g) ? g : null,
         _ => null,
     };
 
@@ -1020,13 +1070,13 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     public bool Equals(InputEvent o) =>
         _kind == o._kind && _position == o._position && _delta == o._delta && _value == o._value
         && _key == o._key && _button == o._button && _modifiers == o._modifiers && _repeat == o._repeat && _pointer == o._pointer && _pointerId == o._pointerId
-        && string.Equals(_text, o._text);
+        && Equals(_held, o._held);
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is InputEvent o && Equals(o);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(_kind, _position, _delta, _value, _key, _button, _modifiers, _repeat), _pointer, _pointerId, _text);
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(_kind, _position, _delta, _value, _key, _button, _modifiers, _repeat), _pointer, _pointerId, _held);
 
     /// <summary>Determines whether two input events are equal.</summary>
     /// <param name="a">The first event.</param>
@@ -1094,6 +1144,26 @@ public enum CursorStyle : byte
     Grabbing,
 }
 
+/// <summary>Specifies what an iPad's pointer does with a node it comes onto.</summary>
+/// <remarks>The other platforms' pointers stay as they are, so show what a press would do with a hover style as well.</remarks>
+public enum PointerEffect : byte
+{
+    /// <summary>Specifies that the pointer stays over the node as it is, with the shape its <see cref="CursorStyle"/> asks for.</summary>
+    None,
+
+    /// <summary>Specifies the system's choice by the node's size: a highlight for a small one, a lift or a hover for larger ones.</summary>
+    Automatic,
+
+    /// <summary>Specifies that the pointer becomes a highlight behind the node, with its shape: for buttons with no background of their own.</summary>
+    Highlight,
+
+    /// <summary>Specifies that the pointer goes under the node, which rises with a shadow: for small nodes that are filled.</summary>
+    Lift,
+
+    /// <summary>Specifies that the pointer stays and the node grows a little: for large nodes, such as cards.</summary>
+    Hover,
+}
+
 /// <summary>Specifies whether the OS is in light or dark mode.</summary>
 public enum SystemTheme : byte
 {
@@ -1121,7 +1191,12 @@ public enum TextInputKind : byte
 /// <param name="Line">The line being edited, in the window's logical pixels.</param>
 /// <param name="CaretX">The caret's x, from the left edge of <paramref name="Line"/>.</param>
 /// <param name="Kind">What the text is.</param>
-public readonly record struct TextInputArea(Bounds Line, float CaretX, TextInputKind Kind);
+public readonly record struct TextInputArea(Bounds Line, float CaretX, TextInputKind Kind)
+{
+    /// <summary>Gets or initializes what the field said of its text, with what follows from that filled in.</summary>
+    /// <value>The traits, which choose an on-screen keyboard and what the system offers beside it.</value>
+    public TextTraits Traits { get; init; }
+}
 
 /// <summary>Defines what a window's host does for it beyond drawing.</summary>
 internal interface IWindowHost
@@ -1129,6 +1204,13 @@ internal interface IWindowHost
     /// <summary>Sets the pointer's shape while it is over the window.</summary>
     /// <param name="cursor">The shape.</param>
     void SetCursor(CursorStyle cursor);
+
+    /// <summary>Gets a value indicating whether the system's pointer takes the shape of nodes, and asks which as it moves.</summary>
+    /// <value><see langword="true"/> on an iPad; other hosts keep the default, <see langword="false"/>.</value>
+    bool AsksPointer => false;
+
+    /// <summary>Has the system ask again how its pointer looks: a frame changed what is under it without the pointer having moved.</summary>
+    void PointerStale() { }
 
     /// <summary>Starts delivering typed text and input method composition, or moves the input method's candidate window.</summary>
     /// <param name="area">The line being edited, in logical pixels, which places the candidate window.</param>
@@ -1145,6 +1227,35 @@ internal interface IWindowHost
     /// <param name="kind">What the text is.</param>
     void StartTextInput(Bounds area, float cursor, TextInputKind kind) => StartTextInput(area, cursor);
 
+    /// <summary>
+    /// Starts delivering typed text of a kind, or moves the input method's candidate window, and says what the field said of
+    /// its text, for an on-screen keyboard.
+    /// </summary>
+    /// <remarks>A host with an on-screen keyboard implements it; the default leaves the traits out.</remarks>
+    /// <param name="area">The line, the caret, the kind and the traits.</param>
+    void StartTextInput(in TextInputArea area) => StartTextInput(area.Line, area.CaretX, area.Kind);
+
+    /// <summary>
+    /// Gets a value indicating whether the host edits text itself, as UIKit does: it reads the text that has the focus, draws the
+    /// caret and the selection, and says what to replace, instead of being sent where the caret is and sending what was typed.
+    /// </summary>
+    /// <value><see langword="true"/> if it does; the default is <see langword="false"/>.</value>
+    bool EditsText => false;
+
+    /// <summary>Follows the text that has the focus, on a host that edits text itself. The window calls it after each frame while there is one.</summary>
+    /// <param name="client">The text, or <see langword="null"/> once nothing that takes any has the focus.</param>
+    void EditText(ITextInputClient? client) { }
+
+    /// <summary>Shows the system's menu for the selection, with Copy and what else applies, on a host that edits text itself.</summary>
+    void ShowEditMenu() { }
+
+    /// <summary>Makes a paste button of the system's own, for a node to have over it.</summary>
+    /// <param name="mimeTypes">What it takes, the best first.</param>
+    /// <param name="label">What it shows.</param>
+    /// <param name="pasted">Gets what was pasted.</param>
+    /// <returns>The button, or <see langword="null"/> on a system that has none, which is the default.</returns>
+    IPasteControl? NewPasteControl(IReadOnlyList<string> mimeTypes, PasteButtonLabel label, Action<ClipboardItem> pasted) => null;
+
     /// <summary>Stops text input.</summary>
     /// <remarks>Keys still arrive, but no text, and no input method pops up.</remarks>
     void StopTextInput();
@@ -1160,6 +1271,19 @@ internal interface IWindowHost
     /// returned to the window, and the drag goes on in the app.
     /// </returns>
     bool StartSystemDrag(DragData data) => false;
+
+    /// <summary>
+    /// Gets a value indicating whether the system itself picks up what can leave the app, and shows nodes' native menus, once a
+    /// finger holds still: the window then leaves such a hold alone, and the system asks what is there.
+    /// </summary>
+    /// <value><see langword="true"/> on iOS; other hosts keep the default, <see langword="false"/>.</value>
+    bool TakesHolds => false;
+
+    /// <summary>Shows a node's native menu for a right click, on hosts whose system doesn't ask for it.</summary>
+    /// <param name="menu">The menu.</param>
+    /// <param name="at">Where it opens, in logical pixels.</param>
+    /// <returns><see langword="true"/> if it is shown, now or once the events waiting are handled; <see langword="false"/> where the host has no such menus.</returns>
+    bool ShowMenu(SystemMenu menu, Point at) => false;
 
     /// <summary>
     /// Sets what the window asks about a point the pointer presses or moves over in the window: whether a press there
@@ -1196,8 +1320,22 @@ internal interface IWindowHost
     bool HasNativeGlass => false;
 
     /// <summary>Takes the keyboard back from one of the system's own views the window shows, because the focus moves to something of the window's.</summary>
+    /// <param name="toEdit">
+    /// <see langword="true"/> if <see cref="EditText"/> follows with the text that gets the focus. The view may keep the keyboard
+    /// until then, so that one on the screen doesn't go down and come up again.
+    /// </param>
     /// <returns><see langword="true"/> if such a view had it; otherwise, <see langword="false"/>.</returns>
-    bool TakeKeyboard() => false;
+    bool TakeKeyboard(bool toEdit) => false;
+
+    /// <summary>
+    /// Says whether assistive technology may find one of the system's own views the window shows, which answers for itself then
+    /// in place of the node that shows it.
+    /// </summary>
+    /// <param name="item">The view's item.</param>
+    /// <param name="heard"><see langword="false"/> if the app hides the node, or something modal lies over it.</param>
+    /// <param name="label">What the app calls the node, for a view that has no name, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> if it finds the view; <see langword="false"/> if not, or while the window doesn't show it.</returns>
+    bool HearNative(NativeItem item, bool heard, string? label) => false;
 }
 
 /// <summary>Specifies what a press at a point of a window does.</summary>
@@ -1220,6 +1358,14 @@ public interface IClipboard
     /// <summary>Gets the text on the clipboard.</summary>
     /// <returns>The text, or <see langword="null"/> if the clipboard holds none.</returns>
     string? GetText();
+
+    /// <summary>Gets a value indicating whether the clipboard holds text.</summary>
+    /// <remarks>
+    /// Reading the text to find out would have iOS ask the person whether the app may paste. A clipboard that can tell without
+    /// reading implements it; the default reads.
+    /// </remarks>
+    /// <value><see langword="true"/> if there is text to paste; otherwise, <see langword="false"/>.</value>
+    bool HasText => GetText() is { Length: > 0 };
 
     /// <summary>Puts text on the clipboard.</summary>
     /// <param name="text">The text.</param>

@@ -110,6 +110,26 @@ static class Shell
         #endregion
     }
 
+    static Node DragOutPromise(string title, Func<string> export)
+    {
+        #region drag-out-promise
+        return Div().Child(Text(title))
+            .Draggable(() => title)
+            .DragOut((string t) => DragData.Promise(t + ".csv", path => File.WriteAllText(path, export())));   // made once it is wanted
+        #endregion
+    }
+
+    static Node ContextMenuOf(string path, Signal<bool> favorite, Action delete)
+    {
+        #region native-context-menu
+        return Div().Child(Text(Path.GetFileName(path)))
+            .NativeContextMenu(() => new NativeMenu(Path.GetFileName(path),
+                NativeMenuItem.Run("Favorite", () => favorite.Value = !favorite.Value).Symbol("star").Checked(() => favorite.Value),
+                NativeMenuItem.Separator(),
+                NativeMenuItem.Run("Delete", delete).Symbol("trash").Destructive()));
+        #endregion
+    }
+
     static async Task Load(Signal<IReadOnlyList<string>> rows, string path)
     {
         #region ui-thread
@@ -219,13 +239,26 @@ static class Windows
         #endregion
     }
 
+    static Node PasteLink(Signal<string> link)
+    {
+        #region paste-button
+        return Div().Px(14).H(40).ItemsCenter().Rounded(10).Bg(t => t.Accent).TextColor(t => t.TextOnAccent)
+            .PasteButton(item => link.Value = item.GetString())
+            .Child(Text("Paste"));
+        #endregion
+    }
+
     static class Phone
     {
         static Node Notes() => Div();
 
         static void SaveDraft() { }
 
-        static void OpenNote(string link) { }
+        static void OpenNote(OpenRequest request) { }
+
+        static Node Note(string? id) => Notes();
+
+        static PlatformWindow? WindowOf(string id) => null;
 
         #region phone
         [STAThread]
@@ -249,5 +282,37 @@ static class Windows
             Platform.Run();
         }
         #endregion
+
+        #region several-windows
+        static void OpenWindow(string? noteId)
+        {
+            var window = new PlatformWindow(new WindowOptions { Title = "Notes", RestoreKey = noteId }, s_text);
+            var ui = SignalWindow.Mount(window, () => Note(window.RestoreKey));   // on an iPad, perhaps the note it showed last time
+            window.Input += e => ui.Dispatch(e);
+            window.Frame += () => ui.Draw();
+            window.Closed += ui.Dispose;
+        }
+
+        static void RunNotes()
+        {
+            Platform.WindowRequested += request => OpenWindow(request.RestoreKey);   // the person asked the iPad for a window
+            OpenWindow(null);
+            Platform.Run();
+        }
+
+        static void OpenInItsOwnWindow(string noteId)
+        {
+            if (WindowOf(noteId) is { } open)
+            {
+                open.Activate();
+            }
+            else if (Platform.SupportsMultipleWindows)                             // false on an iPhone
+            {
+                OpenWindow(noteId);
+            }
+        }
+        #endregion
+
+        static readonly TextSystem s_text = TextSystem.CreateDefault();
     }
 }

@@ -4,14 +4,18 @@ using System.Runtime.InteropServices.Marshalling;
 
 namespace Iodine.CSUI;
 
-/// <summary>Represents what a drag carries out of the app to another one: files, by their paths, or text.</summary>
+/// <summary>Represents what a drag carries out of the app to another one: files, by their paths, a file still to be written, or text.</summary>
 public sealed class DragData
 {
-    DragData(string[]? paths, string? text)
+    DragData(string[]? paths, string? text, string? promised = null, Action<string>? write = null)
     {
         FilePaths = paths;
         PlainText = text;
+        PromisedFile = promised;
+        Write = write;
     }
+
+    internal readonly Action<string>? Write;
 
     /// <summary>Gets the files the drag carries.</summary>
     /// <value>The full paths of files that exist, or <see langword="null"/> if it carries text.</value>
@@ -20,6 +24,10 @@ public sealed class DragData
     /// <summary>Gets the text the drag carries.</summary>
     /// <value>The text, or <see langword="null"/> if it carries files.</value>
     public string? PlainText { get; }
+
+    /// <summary>Gets the name of the file the drag promises.</summary>
+    /// <value>The file's name with its extension, or <see langword="null"/> if it promises none.</value>
+    public string? PromisedFile { get; }
 
     /// <summary>Creates drag data that carries files, by their full paths.</summary>
     /// <remarks>The other app gets the files themselves: Finder or Explorer copies them.</remarks>
@@ -48,6 +56,186 @@ public sealed class DragData
     /// <param name="text">The text.</param>
     /// <returns>The drag data.</returns>
     public static DragData Text(string text) => new(null, text);
+
+    /// <summary>Creates drag data that carries a file the app writes only once it is wanted, such as an export or a download.</summary>
+    /// <remarks>
+    /// <para>
+    /// The name can be a document's title as it stands. What some system doesn't allow in a file's name, or takes for a folder,
+    /// a drive or a device, is changed the same way on every platform, as browsers do with a download: each of
+    /// <c>/ \ : * ? " &lt; &gt; |</c> and control characters becomes <c>_</c>, dots and spaces at the end go, and a name of
+    /// Windows's own such as <c>NUL.txt</c> becomes <c>_NUL.txt</c>. <see cref="PromisedFile"/> has the name that came of it.
+    /// </para>
+    /// <para>
+    /// On iOS <paramref name="write"/> runs as another app takes the drop, on a thread of its own, so it must leave nodes
+    /// and signals alone. On macOS and Windows it runs on the UI thread as the drag leaves the window, and the drag carries
+    /// the finished file. It is written once for a drag, however often that leaves the window and comes back.
+    /// </para>
+    /// <para>
+    /// The file goes into a folder of its own among the temporary files, and the framework deletes it: a later promise that is
+    /// kept removes those that nobody has written to for a week. An app that takes a file may open it where it is, so none goes
+    /// sooner.
+    /// </para>
+    /// </remarks>
+    /// <param name="name">The file's name with its extension, which says what it is to other apps.</param>
+    /// <param name="write">Writes the file to the full path it is given.</param>
+    /// <returns>The drag data.</returns>
+    /// <exception cref="ArgumentException"><paramref name="name"/> has nothing but dots and spaces, or is empty.</exception>
+    public static DragData Promise(string name, Action<string> write)
+    {
+        if (FileNameOf(name) is not { Length: > 0 } clean)
+        {
+            throw new ArgumentException($"Iodine: A promised file needs a name, not \"{name}\".", nameof(name));
+        }
+
+        return new DragData(null, null, clean, write);
+    }
+
+    /// <summary>The folders for files on their way out of the app, which <see cref="Clear"/> empties, and for those that came in, which are the app's.</summary>
+    internal const string Drags = "Iodine drags", Drops = "Iodine drops";
+
+    /// <summary>All that is in a folder, at any depth and hidden or not, but nothing behind a link.</summary>
+    static readonly EnumerationOptions s_everything = new() { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint };
+
+    readonly Lock _keeping = new();
+    DragData? _kept;
+
+    /// <summary>
+    /// The same data with the file it promises written for another app. It is written the first time only: a drag may be handed
+    /// over again and again, and several apps' threads may want the file at once.
+    /// </summary>
+    internal DragData Kept()
+    {
+        if (Write is not { } write)
+        {
+            return this;
+        }
+
+        lock (_keeping)
+        {
+            if (_kept is { } kept && Path.Exists(kept.FilePaths![0]))
+            {
+                return kept;
+            }
+
+            var path = NewFile(PromisedFile!, Drags);
+            write(path);
+            _kept = Files(path);
+            _ = Task.Run(static () => Clear(Path.Combine(Path.GetTempPath(), Drags), DateTime.UtcNow.AddDays(-7)));
+            return _kept;
+        }
+    }
+
+    /// <summary>Writes the file it promises for the app itself, which dropped it on a node of its own: it is the app's to keep.</summary>
+    internal string KeptByApp()
+    {
+        var path = NewFile(PromisedFile!, Drops);
+        Write!(path);
+        return path;
+    }
+
+    /// <summary>
+    /// Deletes the files written for other apps that nobody has touched since a time. Only folders named as
+    /// <see cref="NewFolder"/> names them go, and no link is followed. What another app has open, or another user made, stays.
+    /// </summary>
+    internal static void Clear(string among, DateTime since)
+    {
+        try
+        {
+            var all = new DirectoryInfo(among);
+            if (!all.Exists || IsLink(all))
+            {
+                return;
+            }
+
+            foreach (var folder in all.GetDirectories())
+            {
+                if (Guid.TryParseExact(folder.Name, "N", out _) && !IsLink(folder) && IsOlder(folder, since))
+                {
+                    Delete(folder);
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+
+        static bool IsLink(FileSystemInfo item) => (item.Attributes & FileAttributes.ReparsePoint) != 0;
+
+        static bool IsOlder(DirectoryInfo folder, DateTime since)
+        {
+            if (folder.LastWriteTimeUtc >= since)
+            {
+                return false;
+            }
+
+            foreach (var item in folder.EnumerateFileSystemInfos("*", s_everything))
+            {
+                if (item.LastWriteTimeUtc >= since)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        static void Delete(DirectoryInfo folder)
+        {
+            try { folder.Delete(recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>
+    /// Makes a name from outside the name of a file on any platform, so that no system reads a folder, a drive, a stream or a
+    /// device in it: the rules are Windows's everywhere, as a file goes on from one system to another.
+    /// </summary>
+    /// <returns>The name, or an empty one if nothing is left of it.</returns>
+    internal static string FileNameOf(string name)
+    {
+        var clean = string.Create(name.Length, name, static (to, from) =>
+        {
+            for (int i = 0; i < to.Length; i++)
+            {
+                to[i] = char.IsControl(from[i]) || from[i] is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' ? '_' : from[i];
+            }
+        }).TrimEnd(['.', ' ']);
+
+        int dot = clean.IndexOf('.');
+        return IsDevice(clean.AsSpan(0, dot < 0 ? clean.Length : dot).TrimEnd(' ')) ? "_" + clean : clean;
+    }
+
+    /// <summary>Whether Windows takes a name for a device, whatever folder and extension it has.</summary>
+    static bool IsDevice(ReadOnlySpan<char> name)
+    {
+        foreach (var device in (ReadOnlySpan<string>)["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"])
+        {
+            if (name.Equals(device, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return name.Length == 4 && name[3] is >= '0' and <= '9' or '\u00B9' or '\u00B2' or '\u00B3'
+            && (name.StartsWith("COM", StringComparison.OrdinalIgnoreCase) || name.StartsWith("LPT", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The path for a new file on its way between apps, in a folder of its own, whatever its name is.</summary>
+    /// <remarks>Windows may write the folder's letters in another case for a name with a <c>~</c> in it, so case is left out of the check.</remarks>
+    /// <exception cref="IOException">The system would put the file elsewhere than in that folder.</exception>
+    internal static string NewFile(string name, string among)
+    {
+        var folder = Path.GetFullPath(NewFolder(among));
+        var path = Path.GetFullPath(Path.Join(folder, FileNameOf(name) is { Length: > 0 } clean ? clean : "_"));
+        return string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase) ? path
+            : throw new IOException($"Iodine: A dragged file named \"{name}\" would land outside its folder.");
+    }
+
+    /// <summary>A new folder for a file on its way between apps.</summary>
+    internal static string NewFolder(string among)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), among, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
 }
 
 /// <summary>
@@ -66,7 +254,7 @@ internal static unsafe partial class MacDrag
     [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static partial void SetFrame(IntPtr receiver, IntPtr selector, CGRect frame, IntPtr contents);
     [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static partial IntPtr MouseEvent(IntPtr cls, IntPtr selector, nuint type, ObjC.CGPoint location, nuint flags, double timestamp,
+    internal static partial IntPtr MouseEvent(IntPtr cls, IntPtr selector, nuint type, ObjC.CGPoint location, nuint flags, double timestamp,
         nint windowNumber, IntPtr context, nint eventNumber, nint clickCount, float pressure);
 
     [StructLayout(LayoutKind.Sequential)]

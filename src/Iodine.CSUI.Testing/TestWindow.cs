@@ -35,11 +35,30 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
 
     internal bool NativeKeyboard { get; set; }
 
-    bool IWindowHost.TakeKeyboard()
+    bool IWindowHost.TakeKeyboard(bool toEdit)
     {
         bool had = NativeKeyboard;
         NativeKeyboard = false;
         return had;
+    }
+
+    /// <summary>What a screen reader may find of the system's own views, and what the app calls each, or null while the host has no say in it.</summary>
+    internal Dictionary<NativeItem, string?>? HeardNatives { get; set; }
+
+    bool IWindowHost.HearNative(NativeItem item, bool heard, string? label)
+    {
+        if (HeardNatives is not { } all)
+        {
+            return false;
+        }
+
+        all.Remove(item);
+        if (heard)
+        {
+            all.Add(item, label);
+        }
+
+        return heard;
     }
 
     /// <inheritdoc />
@@ -153,6 +172,27 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
 
     /// <inheritdoc />
     public void SetCursor(CursorStyle cursor) => Cursor = cursor;
+
+    /// <summary>How many times the window said that the node under a pointer at rest is another.</summary>
+    internal int PointerStales { get; private set; }
+
+    bool IWindowHost.AsksPointer => true;
+
+    void IWindowHost.PointerStale() => PointerStales++;
+
+    /// <summary>Whether the system picks up what can leave the app and asks for nodes' menus, as iOS does.</summary>
+    internal bool TakesHolds { get; set; }
+
+    /// <summary>The menus the window had shown.</summary>
+    internal List<(SystemMenu Menu, Point At)> Menus { get; } = [];
+
+    bool IWindowHost.TakesHolds => TakesHolds;
+
+    bool IWindowHost.ShowMenu(SystemMenu menu, Point at)
+    {
+        Menus.Add((menu, at));
+        return true;
+    }
 
     /// <inheritdoc />
     public void StartTextInput(Bounds area, float cursor = 0)

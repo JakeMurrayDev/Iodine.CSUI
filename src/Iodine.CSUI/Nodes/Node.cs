@@ -289,10 +289,24 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// A handler that moves focus into a text field and doesn't handle the text leaves it to that field, which types it,
     /// as a page does: a menu's trigger hands what is typed on it to the menu's search field so.
     /// </remarks>
-    public Node OnTextInput(Func<TextInputEvent, bool> handler)
+    public Node OnTextInput(Func<TextInputEvent, bool> handler) => OnTextInput(handler, keyboard: true);
+
+    /// <summary>
+    /// Adds a handler called for text typed while this node or one inside it has focus, and says whether typing is what the
+    /// node is for.
+    /// </summary>
+    /// <param name="handler">The handler, given what the keys produced, after the keyboard layout and dead keys. It
+    /// returns <see langword="true"/> when it handled the text, to stop it going further up.</param>
+    /// <param name="keyboard"><see langword="true"/> to have a system with an on-screen keyboard show it while the node has focus,
+    /// as for an editor the app draws itself; <see langword="false"/> to hear a hardware keyboard alone, as for finding an item of
+    /// a list by its first letters.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>See <see cref="OnTextInput(Func{TextInputEvent, bool})"/>. The keyboard shows if any of a node's handlers wants it.</remarks>
+    public Node OnTextInput(Func<TextInputEvent, bool> handler, bool keyboard)
     {
         ref var h = ref Store.InputRef(this);
         h.TextInput = Before(handler, h.TextInput);
+        h.TextKeyboard |= keyboard;
         return this;
     }
 
@@ -392,6 +406,25 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
         {
             Store.InputRef(this).PressOnKeyDown = on;
+        }
+
+        return this;
+    }
+
+    /// <summary>Sets what an iPad's pointer does as it comes onto the node: become a highlight behind it, go under it, or stay.</summary>
+    /// <param name="effect">What it does. The default lets the system choose by the node's size.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The pointer takes the shape of the node's box with its rounded corners, and <see cref="HitOutset"/> doesn't change that.
+    /// It goes before the node's cursor. A disabled node has none. The pointers of the other platforms stay as they are.
+    /// </remarks>
+    public Node PointerEffect(PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic)
+    {
+        int id = Store.Check(this);
+        if (effect != Iodine.CSUI.PointerEffect.None || (Store.Ui[id].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).PointerEffect = effect;
+            Store.HasPointerEffect |= effect != Iodine.CSUI.PointerEffect.None;
         }
 
         return this;

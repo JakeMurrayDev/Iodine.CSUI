@@ -168,6 +168,15 @@ public static unsafe partial class PickedFiles
         }
     }
 
+    /// <summary>The URL that carries the leave for a path, for checks: this one and no copy of it. 0 if the app holds none.</summary>
+    internal static IntPtr HeldAs(string path)
+    {
+        lock (s_lock)
+        {
+            return s_held.GetValueOrDefault(path);
+        }
+    }
+
     /// <summary>A file URL for a path, autoreleased.</summary>
     internal static IntPtr Url(string path) => ObjC.Send(ObjC.Class("NSURL"), ObjC.Selector("fileURLWithPath:"), ObjC.NSString(path));
 

@@ -26,7 +26,8 @@ internal sealed unsafe partial class SceneRenderer
     /// </summary>
     struct Pictures
     {
-        public float X0, Y0, X1, Y1, Soft, Frost, Wide;
+        public Cover Cover;
+        public float Soft, Frost, Wide;
         public int X, Y, W, H, Of;
         public nint Group;
     }
@@ -51,9 +52,7 @@ internal sealed unsafe partial class SceneRenderer
 
         if (slots > 0)
         {
-            _blurFrame++;
             EnsureBlur(slots);
-            TrimScratch();
         }
 
         return backdrops;
@@ -111,7 +110,7 @@ internal sealed unsafe partial class SceneRenderer
     static QuadPrim Measure(Scene scene, int index, uint firstPiece, bool readable, ref Pictures of)
     {
         ref readonly var group = ref scene.SortedGlassGroups[index];
-        of = new Pictures { Of = index, X0 = float.MaxValue, Y0 = float.MaxValue, X1 = float.MinValue, Y1 = float.MinValue };
+        of = new Pictures { Of = index, Cover = Cover.None };
         if (group.Count == 0)
         {
             return default;
@@ -122,19 +121,19 @@ internal sealed unsafe partial class SceneRenderer
         for (int i = group.First; i < group.First + group.Count; i++)
         {
             ref readonly var shape = ref scene.SortedGlass[i].Shape;
-            if (!Covered(scene, in shape, out float x0, out float y0, out float x1, out float y1))
+            if (!of.Cover.Add(scene, in shape))
             {
                 continue;
             }
 
-            (of.X0, of.Y0, of.X1, of.Y1) = (MathF.Min(of.X0, x0), MathF.Min(of.Y0, y0), MathF.Max(of.X1, x1), MathF.Max(of.Y1, y1));
             float side = MathF.Min(shape.Bounds.Width, shape.Bounds.Height) * MathF.Sqrt(MathF.Abs(scene.Layers[shape.Layer].Transform.GetDeterminant()));
             longest = MathF.Max(longest, side / scale);
         }
 
         large = Math.Clamp((longest - 64) / 96, 0, 1);
 
-        if (of.X1 <= of.X0)
+        ref readonly var seen = ref of.Cover.Seen;
+        if (seen.IsEmpty)
         {
             return default;
         }
@@ -153,7 +152,7 @@ internal sealed unsafe partial class SceneRenderer
         }
 
         float reach = clear ? 2 : ShadowReach(large) * scale;
-        var bounds = new Bounds(of.X0 - reach, of.Y0 - reach, of.X1 - of.X0 + 2 * reach, of.Y1 - of.Y0 + 2 * reach);
+        var bounds = new Bounds(seen.X0 - reach, seen.Y0 - reach, seen.Width + 2 * reach, seen.Height + 2 * reach);
         return new QuadPrim
         {
             Bounds = bounds.Intersect(new Bounds(0, 0, scene.ViewportDevice.Width, scene.ViewportDevice.Height)),
@@ -177,24 +176,25 @@ internal sealed unsafe partial class SceneRenderer
         for (int i = start; i < start + count; i++)
         {
             ref var p = ref _pictures[i];
-            if (p.Soft < 0 || p.X1 <= p.X0)
+            if (p.Soft < 0 || p.Cover.Seen.IsEmpty)
             {
                 continue;
             }
 
-            float reach = 3 * MathF.Max(p.Frost, p.Soft), area = (p.X1 - p.X0 + 2 * reach) * (p.Y1 - p.Y0 + 2 * reach);
+            float reach = 3 * MathF.Max(p.Frost, p.Soft), area = Area(in p.Cover, reach);
             for (int j = start; j < i; j++)
             {
                 ref var q = ref _pictures[j];
-                if (q.Of != j || q.Frost != p.Frost || !Near(q.Soft, p.Soft) || !Near(q.Wide, p.Wide) || q.X1 <= q.X0 || q.Soft < 0)
+                if (q.Of != j || q.Frost != p.Frost || !Near(q.Soft, p.Soft) || !Near(q.Wide, p.Wide) || q.Cover.Seen.IsEmpty || q.Soft < 0)
                 {
                     continue;
                 }
 
-                float x0 = MathF.Min(p.X0, q.X0), y0 = MathF.Min(p.Y0, q.Y0), x1 = MathF.Max(p.X1, q.X1), y1 = MathF.Max(p.Y1, q.Y1);
-                if ((x1 - x0 + 2 * reach) * (y1 - y0 + 2 * reach) <= area + (q.X1 - q.X0 + 2 * reach) * (q.Y1 - q.Y0 + 2 * reach))
+                var both = p.Cover;
+                both.Add(in q.Cover);
+                if (Area(in both, reach) <= area + Area(in q.Cover, reach))
                 {
-                    (q.X0, q.Y0, q.X1, q.Y1, p.Of) = (x0, y0, x1, y1, j);
+                    (q.Cover, p.Of) = (both, j);
                     break;
                 }
             }
@@ -203,17 +203,19 @@ internal sealed unsafe partial class SceneRenderer
         for (int i = start; i < start + count; i++)
         {
             ref var p = ref _pictures[i];
-            if (p.Of != i || p.Soft < 0 || p.X1 <= p.X0)
+            if (p.Of != i || p.Soft < 0 || p.Cover.Seen.IsEmpty)
             {
                 continue;
             }
 
-            (p.X, p.Y, p.W, p.H) = Region(p.X0, p.Y0, p.X1, p.Y1, 3 * MathF.Max(p.Frost, p.Soft), vw, vh);
+            (p.X, p.Y, p.W, p.H) = Region(in p.Cover, 3 * MathF.Max(p.Frost, p.Soft), vw, vh);
             slots += Steps(p.Soft) + Steps(p.Frost) + Steps(p.Wide, p.Frost);
         }
 
         return slots;
     }
+
+    static float Area(in Cover of, float reach) => (of.MostWidth + 2 * reach) * (of.MostHeight + 2 * reach);
 
     static bool Near(float a, float b) => MathF.Abs(a - b) <= 0.05f * MathF.Max(a, b);
 
@@ -307,7 +309,7 @@ internal sealed unsafe partial class SceneRenderer
         for (int i = batch.Start; i < end; i++)
         {
             ref readonly var p = ref _pictures[i];
-            if (p.X1 <= p.X0)
+            if (p.Cover.Seen.IsEmpty)
             {
                 continue;
             }
@@ -339,7 +341,7 @@ internal sealed unsafe partial class SceneRenderer
 
     BindGroup* GlassGroupOf(Scratch under, Scratch frost, Scratch wide)
     {
-        if (under.GlassGroup == null || under.GlassFrost != frost || under.GlassWide != wide)
+        if (under.GlassGroup == null || under.GlassFrost != frost.Made || under.GlassWide != wide.Made)
         {
             if (under.GlassGroup != null)
             {
@@ -347,8 +349,8 @@ internal sealed unsafe partial class SceneRenderer
             }
 
             under.GlassGroup = GlassGroupOf(under.View, frost.View, wide.View);
-            under.GlassFrost = frost;
-            under.GlassWide = wide;
+            under.GlassFrost = frost.Made;
+            under.GlassWide = wide.Made;
         }
 
         return under.GlassGroup;

@@ -24,6 +24,8 @@ public static partial class UI
     /// <para>The node takes the size the view asks for unless the style gives it one, which a map or a web view needs.
     /// It keeps the view until the node is gone, so release your own reference once the node is made. The view belongs to one
     /// node at a time.</para>
+    /// <para>On iOS a screen reader finds the view itself, and calls it by the node's label if the view has no name of its own.
+    /// On macOS it finds the node.</para>
     /// <para>The framework's own blurs and glass can't read what a view shows. Glass that <see cref="GlassDrawing.Automatic"/>
     /// leaves to the framework becomes the system's over such a view, where the system has it.</para>
     /// </remarks>
@@ -39,5 +41,28 @@ public static partial class UI
         return view != 0 ? HostView(NativeItem.Hosting(view)) : throw new ArgumentException("Iodine: The view's handle is zero.", nameof(view));
     }
 
-    internal static Node HostView(NativeItem item) => UiStore.Current.NewContent(new NodeContent { Kind = ContentKind.Native, Native = item });
+    internal static Node HostView(NativeItem item)
+    {
+        var store = UiStore.Current;
+        var node = store.NewContent(new NodeContent { Kind = ContentKind.Native, Native = item });
+        store.NativeNodes.Add(node);
+        return node;
+    }
+}
+
+internal sealed partial class UiStore
+{
+    /// <summary>The nodes that show views of the system's own.</summary>
+    internal readonly List<Node> NativeNodes = [];
+
+    void ForgetNative(int id)
+    {
+        for (int i = NativeNodes.Count - 1; i >= 0; i--)
+        {
+            if (NativeNodes[i].Id == id)
+            {
+                NativeNodes.RemoveAt(i);
+            }
+        }
+    }
 }

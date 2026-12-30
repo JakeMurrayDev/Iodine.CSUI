@@ -108,6 +108,26 @@ public sealed class SystemServicesTests : IDisposable
         PickedFiles.Held.Should().Be(held);
     }
 
+    [Fact]
+    public void A_document_another_app_opens_is_read_by_the_very_url_that_came_with_it()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        string path = Write("Report.txt", "from Files");
+        var place = new SceneBook<PlatformWindow>.Place("A", isExternal: false);
+        var pool = ObjC.PoolPush();
+        var url = PickedFiles.Url(path);
+        UIKitScenes.Open(place, url);
+
+        place.Opens.Should().Equal(path);
+        PickedFiles.HeldAs(path).Should().Be(url, "the leave to read it is that URL's, and no URL made from it has it");
+        PickedFiles.LetGo(path);
+        ObjC.PoolPop(pool);
+    }
+
     [Theory]
     [InlineData(null), InlineData(""), InlineData("bookmark:"), InlineData("bookmark:not base64:"), InlineData("bookmark:AAAA:"), InlineData("/nowhere/at all")]
     public void What_was_never_kept_is_not_found(string? kept) => PickedFiles.Find(kept).Should().BeNull();

@@ -242,7 +242,11 @@ internal sealed partial class UiStore
         if ((f & UiFlags.Content) != 0 && _contents.Remove(id, out var c))
         {
             c.Loading?.Cancel();
-            c.Native?.Dispose();
+            if (c.Native is { } native)
+            {
+                native.Dispose();
+                ForgetNative(id);
+            }
         }
     }
 

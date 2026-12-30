@@ -81,7 +81,7 @@ static class ServicesPage
         Node button = default;
         button = Div().Role(Role.Button).Focusable().FlexRow().ItemsCenter().FlexNone().H(44).Px(14).Rounded(12).Border(1).BorderColor(static t => t.Border)
             .Bg(static t => t.Surface).Active(static s => s.Opacity(0.6f)).OnClick(_ => Press()).Child(Text(name));
-        if (!s_pressed && Environment.GetCommandLineArgs().Contains("press=" + name))
+        if (!s_pressed && Foundation.NSProcessInfo.ProcessInfo.Arguments.Contains("press=" + name))
         {
             s_pressed = true;
             Dispatcher.Current.After(TimeSpan.FromSeconds(1.5), Press);

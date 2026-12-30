@@ -300,6 +300,50 @@ public class GlassTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         });
     }
 
+    /// <summary>Glass that stops answering while it is pressed: nothing told it that the press was over, and it stayed as it was.</summary>
+    [Theory]
+    [InlineData("disabled")]
+    [InlineData("around it disabled")]
+    [InlineData("no glass")]
+    [InlineData("not interactive")]
+    public void Pressed_glass_that_stops_answering_settles_at_once_and_stays_so(string how)
+    {
+        TestWindow.Run(() =>
+        {
+            Node button = default;
+            var over = Signal(false);
+            var answers = Glass.Regular with { Interactive = true };
+            using var w = new TestWindow(() => Over(White, Div().SizeFull().Disabled(() => over.Value && how == "around it disabled").Child(
+                button = Div().Absolute().Left(100).Top(100).Size(44).Rounded(22).Disabled(() => over.Value && how == "disabled")
+                    .Glass(() => !over.Value ? answers : how switch { "no glass" => null, "not interactive" => Glass.Regular, _ => answers }).Child(Div().Size(10).Bg(Black)))));
+            w.Press(button);
+            w.Advance(s_while);
+            Grown(w).Should().BeGreaterThan(1.3f);
+            over.Value = true;
+            w.Draw();
+            w.Advance(s_while);
+            Grown(w).Should().Be(1);
+            w.Release();
+            w.Advance(s_while);
+            Grown(w).Should().Be(1);
+
+            over.Value = false;
+            w.Draw();
+            w.Advance(s_while);
+            Grown(w).Should().Be(1, "the press was over long before it answers again");
+            w.Window.Scene.SortedGlass[0].Glow.Strength.Should().Be(0);
+            w.Press(button);
+            w.Advance(s_while);
+            Grown(w).Should().BeGreaterThan(1.3f);
+        });
+
+        static float Grown(TestWindow w)
+        {
+            var scene = w.Window.Scene;
+            return scene.Layers[scene.SortedQuads[..scene.QuadCount].ToArray().Single(static q => q.Background == Black).Layer].Transform.M11;
+        }
+    }
+
     [Fact]
     public void A_large_piece_swells_by_as_many_pixels_and_less_of_its_size()
     {

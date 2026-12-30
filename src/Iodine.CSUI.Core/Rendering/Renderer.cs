@@ -1517,6 +1517,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
 
         int slot = 0;
+        _blurFrame++;
         bool blurs = draw && scene.ReadsTarget && PrepareUnder(scene, targetTexture != null);
 
         var enc = _api.DeviceCreateCommandEncoder(_gpu.Device, null);
@@ -1665,6 +1666,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         _api.CommandBufferRelease(cb);
         _api.RenderPassEncoderRelease(pass);
         _api.CommandEncoderRelease(enc);
+        TrimScratch(ScratchFrames);
         long t1 = Stopwatch.GetTimestamp();
         stats.EncodeMs = Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds;
         if (wait)
@@ -1892,7 +1894,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
     /// <param name="gpu">The GPU context to make the texture on.</param>
     /// <param name="width">The width in pixels.</param>
     /// <param name="height">The height in pixels.</param>
-    /// <param name="format">The texture's format, which the renderer that draws into it was made for.</param>
+    /// <param name="format">The texture's format, which is that of the renderer that draws into it.</param>
     public OffscreenTarget(GpuContext gpu, uint width, uint height, TextureFormat format = Format)
     {
         Holds = format;
@@ -1919,19 +1921,36 @@ internal sealed unsafe class OffscreenTarget : IDisposable
     /// <exception cref="ObjectDisposedException">The target is disposed.</exception>
     public byte[] ReadPixels()
     {
-        if (Holds == Format)
+        var pixels = new byte[Width * Height * 4];
+        ReadPixels(0, 0, Width, Height, pixels);
+        return pixels;
+    }
+
+    /// <summary>Copies a part of the texture back to the CPU, waiting for the GPU to finish.</summary>
+    /// <param name="x">The part's left edge.</param>
+    /// <param name="y">Its top edge.</param>
+    /// <param name="width">Its width, no further than the texture's right edge.</param>
+    /// <param name="height">Its height, no further than the texture's bottom edge.</param>
+    /// <param name="pixels">
+    /// Takes the pixels, 4 bytes each, tightly packed, rows top to bottom: in the texture's format, and in RGBA for one of
+    /// 16-bit floats, whose colors beyond sRGB's are held to it.
+    /// </param>
+    /// <exception cref="InvalidOperationException">The GPU could not map the copy for reading, or its device is lost.</exception>
+    /// <exception cref="ObjectDisposedException">The target is disposed.</exception>
+    public void ReadPixels(uint x, uint y, uint width, uint height, Span<byte> pixels)
+    {
+        if (!IsWide)
         {
-            return ReadBytes(4);
+            ReadBytes(x, y, width, height, 4, pixels);
+            return;
         }
 
-        var colors = ReadColors();
-        var pixels = new byte[colors.Length];
-        for (int i = 0; i < pixels.Length; i++)
+        var colors = new Half[width * height * 4];
+        ReadBytes(x, y, width, height, 8, MemoryMarshal.AsBytes(colors.AsSpan()));
+        for (int i = 0; i < colors.Length; i++)
         {
             pixels[i] = (byte)(Math.Clamp((float)colors[i], 0, 1) * 255 + 0.5f);
         }
-
-        return pixels;
     }
 
     /// <summary>Copies the texture back to the CPU as it is, waiting for the GPU to finish.</summary>
@@ -1941,13 +1960,14 @@ internal sealed unsafe class OffscreenTarget : IDisposable
     /// <exception cref="ObjectDisposedException">The target is disposed.</exception>
     public Half[] ReadColors()
     {
-        if (Holds != Format)
+        var colors = new Half[Width * Height * 4];
+        if (IsWide)
         {
-            return MemoryMarshal.Cast<byte, Half>(ReadBytes(8)).ToArray();
+            ReadBytes(0, 0, Width, Height, 8, MemoryMarshal.AsBytes(colors.AsSpan()));
+            return colors;
         }
 
-        var pixels = ReadBytes(4);
-        var colors = new Half[pixels.Length];
+        var pixels = ReadPixels();
         for (int i = 0; i < pixels.Length; i++)
         {
             colors[i] = (Half)(pixels[i] / 255f);
@@ -1956,7 +1976,9 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         return colors;
     }
 
-    byte[] ReadBytes(uint texel)
+    bool IsWide => Holds == SceneRenderer.WideFormat;
+
+    void ReadBytes(uint x, uint y, uint width, uint height, uint texel, Span<byte> pixels)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (Stale)
@@ -1965,18 +1987,18 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         }
 
         var api = _gpu.Api;
-        uint row = (Width * texel + 255) / 256 * 256;
-        var bd = new BufferDescriptor { Size = row * Height, Usage = BufferUsage.MapRead | BufferUsage.CopyDst };
+        uint row = (width * texel + 255) / 256 * 256;
+        var bd = new BufferDescriptor { Size = row * height, Usage = BufferUsage.MapRead | BufferUsage.CopyDst };
         var buf = GpuBytes.Create(api, _gpu.Device, &bd);
         var enc = api.DeviceCreateCommandEncoder(_gpu.Device, null);
-        var src = new ImageCopyTexture { Texture = Texture, Aspect = TextureAspect.All };
-        var dst = new ImageCopyBuffer { Buffer = buf, Layout = new TextureDataLayout { BytesPerRow = row, RowsPerImage = Height } };
-        var ext = new Extent3D(Width, Height, 1);
+        var src = new ImageCopyTexture { Texture = Texture, Origin = new Origin3D(x, y, 0), Aspect = TextureAspect.All };
+        var dst = new ImageCopyBuffer { Buffer = buf, Layout = new TextureDataLayout { BytesPerRow = row, RowsPerImage = height } };
+        var ext = new Extent3D(width, height, 1);
         api.CommandEncoderCopyTextureToBuffer(enc, &src, &dst, &ext);
         var cb = api.CommandEncoderFinish(enc, null);
         api.QueueSubmit(_gpu.Queue, 1, &cb);
         int answer = 0;
-        api.BufferMapAsync(buf, MapMode.Read, 0, row * Height, new PfnBufferMapCallback(&Mapped), &answer);
+        api.BufferMapAsync(buf, MapMode.Read, 0, row * height, new PfnBufferMapCallback(&Mapped), &answer);
         while (answer == 0)
         {
             _gpu.WaitIdle();
@@ -1990,18 +2012,16 @@ internal sealed unsafe class OffscreenTarget : IDisposable
             throw new InvalidOperationException("Iodine: The GPU could not map the pixels for reading: " + (BufferMapAsyncStatus)(answer - 1) + ".");
         }
 
-        var mapped = (byte*)api.BufferGetConstMappedRange(buf, 0, row * Height);
-        var pixels = new byte[Width * Height * texel];
-        for (int y = 0; y < Height; y++)
+        var mapped = (byte*)api.BufferGetConstMappedRange(buf, 0, row * height);
+        for (int line = 0; line < height; line++)
         {
-            new ReadOnlySpan<byte>(mapped + y * row, (int)(Width * texel)).CopyTo(pixels.AsSpan((int)(y * Width * texel)));
+            new ReadOnlySpan<byte>(mapped + line * row, (int)(width * texel)).CopyTo(pixels[(line * (int)(width * texel))..]);
         }
 
         api.BufferUnmap(buf);
         GpuBytes.Releasing(api, buf);
         api.BufferDestroy(buf);
         api.BufferRelease(buf);
-        return pixels;
     }
 
     /// <inheritdoc />

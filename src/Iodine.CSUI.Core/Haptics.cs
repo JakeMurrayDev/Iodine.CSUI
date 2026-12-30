@@ -159,7 +159,7 @@ public static class Haptics
     static bool Answers(PointerKind? pointer) => pointer == PointerKind.Touch && PlatformConventions.Current.TouchFeedback;
 }
 
-/// <summary>UIKit's feedback generators, one of each kind, made as the first is asked for.</summary>
+/// <summary>UIKit's feedback generators, one of each kind, made as the first is asked for, for the window in front.</summary>
 internal static partial class UIKitHaptics
 {
     const string Runtime = "/usr/lib/libobjc.A.dylib";
@@ -169,6 +169,7 @@ internal static partial class UIKitHaptics
 
     /// <summary>The five impacts, then the selection's and the outcomes'.</summary>
     static readonly IntPtr[] s_generators = new IntPtr[7];
+    static IntPtr s_view;
 
     static readonly IntPtr s_prepare = ObjC.Selector("prepare"), s_changed = ObjC.Selector("selectionChanged"),
         s_occurred = ObjC.Selector("impactOccurredWithIntensity:"), s_outcome = ObjC.Selector("notificationOccurred:");
@@ -192,9 +193,34 @@ internal static partial class UIKitHaptics
         }
     }
 
+    /// <summary>A window goes, and its view with it: the next view may be at the same address, and these play for no other.</summary>
+    public static void Leave(PlatformWindow window)
+    {
+        if (s_view != 0 && s_view == window.RootView)
+        {
+            Clear(0);
+        }
+    }
+
+    static void Clear(IntPtr view)
+    {
+        s_view = view;
+        foreach (ref var old in s_generators.AsSpan())
+        {
+            ObjC.Release(old);
+            old = 0;
+        }
+    }
+
     static IntPtr Generator(Haptic haptic)
     {
         int i = haptic switch { Haptic.Selection => 5, >= Haptic.Success => 6, _ => haptic - Haptic.LightImpact };
+        var view = Platform.FrontWindow?.RootView ?? 0;
+        if (view != s_view)
+        {
+            Clear(view);
+        }
+
         if (s_generators[i] != 0)
         {
             return s_generators[i];
@@ -204,7 +230,6 @@ internal static partial class UIKitHaptics
         try
         {
             var cls = ObjC.Class(i switch { 5 => "UISelectionFeedbackGenerator", 6 => "UINotificationFeedbackGenerator", _ => "UIImpactFeedbackGenerator" });
-            var view = Platform.FrontWindow is { } window ? ObjC.Send(ObjC.Send(window.UIWindow, "rootViewController"), "view") : 0;
             var made = ObjC.Selector(i < 5 ? "feedbackGeneratorWithStyle:forView:" : "feedbackGeneratorForView:");
             IntPtr generator;
             if (view != 0 && ObjC.Responds(cls, made))

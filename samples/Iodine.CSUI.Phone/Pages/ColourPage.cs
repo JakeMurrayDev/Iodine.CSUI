@@ -13,7 +13,6 @@ namespace Iodine.CSUI.Phone;
 static class ColourPage
 {
     static readonly Rgba s_red = Rgba.Hex(0xFF0000), s_p3Red = Rgba.P3(1, 0, 0), s_p3Green = Rgba.P3(0, 1, 0), s_p3Orange = Rgba.P3(1, 0.6f, 0);
-    static readonly Signal<ColorRange> s_range = Signal(ColorRange.High);
     static readonly Signal<string> s_read = Signal("");
     static readonly Slider s_times = new(4) { Min = 1, Max = 8, Step = 0.25 };
 
@@ -22,21 +21,22 @@ static class ColourPage
 
     static ImageData? s_photo, s_inSrgb;
 
-    /// <summary>The window the page is in, whose colours it changes.</summary>
-    public static PlatformWindow? Window { get; set; }
-
     public static Node Build()
     {
-        Effect(static () => Window!.ColorRange = s_range.Value);
-        OnCleanup(static () => Window!.ColorRange = ColorRange.Standard);
+        var window = WindowsPage.Window.Value!;
+        var before = window.ColorRange;
+        var range = Signal(ColorRange.High);
+        Effect(() => window.ColorRange = range.Value);
+        OnCleanup(() => window.ColorRange = before);
         s_photo ??= Photo(480, 300);
         s_inSrgb ??= ImageData.FromRgba(s_photo.Width, s_photo.Height, s_photo.Pixels.ToArray(), premultiplied: true);
-        if (Environment.GetCommandLineArgs().Any(static a => a.EndsWith("readback", StringComparison.Ordinal)))
+        var args = Foundation.NSProcessInfo.ProcessInfo.Arguments;
+        if (args.Contains("readback"))
         {
-            Dispatcher.Current.After(TimeSpan.FromSeconds(1), ReadBack);
+            Dispatcher.Current.After(TimeSpan.FromSeconds(1), () => ReadBack(window, range));
         }
 
-        if (Environment.GetCommandLineArgs().Select(static a => a.IndexOf("photo=", StringComparison.Ordinal) is >= 0 and var at ? a[(at + 6)..] : null).FirstOrDefault(static p => p is not null) is { } file)
+        if (args.FirstOrDefault(static a => a.StartsWith("photo=", StringComparison.Ordinal))?["photo=".Length..] is { } file)
         {
             Show(Path.GetFileName(file), ImageData.LoadAsync(file, ColorRange.High));
         }
@@ -45,7 +45,7 @@ static class ColourPage
         return page.Children(
             Text(() => Words(page.ScreenColors())).TextSize(15).SemiBold().FlexNone(),
             Div().FlexRow().Gap(8).FlexNone().Role(Role.Group).Label("The window asks for").Children(
-                Choice("Standard", ColorRange.Standard), Choice("Wide", ColorRange.Wide), Choice("High", ColorRange.High)),
+                Choice("Standard", range, ColorRange.Standard), Choice("Wide", range, ColorRange.Wide), Choice("High", range, ColorRange.High)),
             Heading("Red in sRGB, and in Display P3"),
             Reds(),
             Heading("A gradient in Display P3, over the same in sRGB"),
@@ -75,10 +75,10 @@ static class ColourPage
 
     static Node Heading(string text) => Text(text).TextSize(17).SemiBold().Heading(2).FlexNone();
 
-    static Node Choice(string name, ColorRange range) =>
+    static Node Choice(string name, Signal<ColorRange> asked, ColorRange range) =>
         Div().Role(Role.Button).Focusable().FlexRow().ItemsCenter().FlexNone().H(44).Px(14).Rounded(12).Border(1).BorderColor(static t => t.Border)
-            .Bg(t => s_range.Value == range ? t.Accent : t.Surface).TextColor(t => s_range.Value == range ? t.TextOnAccent : t.Text)
-            .OnClick(_ => s_range.Value = range).Child(Text(name));
+            .Bg(t => asked.Value == range ? t.Accent : t.Surface).TextColor(t => asked.Value == range ? t.TextOnAccent : t.Text)
+            .OnClick(_ => asked.Value = range).Child(Text(name));
 
     /// <summary>A circle of Display P3's red on sRGB's: a screen that has only sRGB's colours shows one red.</summary>
     static Node Reds() => Div().H(90).FlexNone().FlexRow().ItemsCenter().JustifyCenter().Rounded(12).Bg(s_red).Label("sRGB red")
@@ -140,10 +140,10 @@ static class ColourPage
     }
 
     /// <summary>Draws the patches as a screen with headroom of 4 has them, off screen, and says what their pixels are.</summary>
-    static void ReadBack()
+    static void ReadBack(PlatformWindow window, Signal<ColorRange> range)
     {
         const int Side = 40;
-        using var host = new HeadlessHost(Window!.Gpu, TextSystem.CreateDefault(), new Size(Side * 6, Side), 1)
+        using var host = new HeadlessHost(window.Gpu, TextSystem.CreateDefault(), new Size(Side * 6, Side), 1)
         {
             ColorRange = ColorRange.High,
             ScreenColors = new ScreenColors(IsWide: true, Headroom: 4, MostHeadroom: 8),
@@ -168,22 +168,22 @@ static class ColourPage
 
         s_read.Value = lines.ToString();
         Console.WriteLine("Iodine: " + s_read.Value);
-        Walk(0);
+        Walk(window, range, 0);
     }
 
     /// <summary>Has the window ask for each range in turn, half a second each, and says what it then has.</summary>
-    static void Walk(int step)
+    static void Walk(PlatformWindow window, Signal<ColorRange> range, int step)
     {
         ReadOnlySpan<ColorRange> ranges = [ColorRange.High, ColorRange.Standard, ColorRange.Wide, ColorRange.High];
         if (step > 0)
         {
-            Console.WriteLine($"Iodine: asked for {ranges[step - 1]}: {Window!.ScreenColors}, its layer tagged as drawn: {Window.ColorMatched}");
+            Console.WriteLine($"Iodine: asked for {ranges[step - 1]}: {window.ScreenColors}, its layer tagged as drawn: {window.ColorMatched}");
         }
 
         if (step < ranges.Length)
         {
-            s_range.Value = ranges[step];
-            Dispatcher.Current.After(TimeSpan.FromSeconds(0.5), () => Walk(step + 1));
+            range.Value = ranges[step];
+            Dispatcher.Current.After(TimeSpan.FromSeconds(0.5), () => Walk(window, range, step + 1));
         }
     }
 

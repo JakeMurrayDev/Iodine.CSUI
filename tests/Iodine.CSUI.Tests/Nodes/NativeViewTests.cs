@@ -88,6 +88,50 @@ public class NativeViewTests
     });
 
     [Fact]
+    public void A_screen_reader_finds_the_view_in_place_of_its_node() => TestWindow.Run(() =>
+    {
+        var item = Item(out _);
+        var hidden = Signal(false);
+        var modal = Signal(false);
+        var there = Signal(true);
+        var name = Signal("Map");
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            Div().Inert(() => modal.Value).Show(() => there.Value, () =>
+                HostView(item).Size(100).Role(Role.Image).Label(() => name.Value).AccessibilityHidden(() => hidden.Value))));
+        w.Draw();
+        w.Query(Role.Image, "Map").Should().NotBeNull("a system that doesn't look into the view has the node");
+
+        w.Host.HeardNatives = [];
+        w.Window.InvalidatePaint();
+        w.Draw();
+        w.Host.HeardNatives.Should().ContainSingle();
+        w.Host.HeardNatives[item].Should().Be("Map");
+        w.QueryAll(Role.Image).Should().BeEmpty("it would be found twice");
+
+        name.Value = "Chart";
+        w.Draw();
+        w.Host.HeardNatives[item].Should().Be("Chart");
+
+        modal.Value = true;
+        w.Draw();
+        w.Host.HeardNatives.Should().BeEmpty("a dialog hides what is under it");
+        modal.Value = false;
+        w.Draw();
+        w.Host.HeardNatives.Should().ContainKey(item);
+
+        hidden.Value = true;
+        w.Draw();
+        w.Host.HeardNatives.Should().BeEmpty("the app hid it");
+        hidden.Value = false;
+        w.Draw();
+        w.Host.HeardNatives.Should().ContainKey(item);
+
+        there.Value = false;
+        w.Draw();
+        UiStore.Current.NativeNodes.Should().BeEmpty();
+    });
+
+    [Fact]
     public void A_pointer_meets_the_view_where_nothing_that_takes_it_lies_above() => TestWindow.Run(() =>
     {
         var item = Item(out _);
@@ -111,6 +155,33 @@ public class NativeViewTests
         w.Draw();
         w.Window.NativeAt(new Point(50, 50)).Should().BeNull();
         w.Window.NativeAt(new Point(250, 50)).Should().BeNull();
+    });
+
+    /// <summary>The view takes the pointer, so nothing of the window's own is pressed, and a popup stayed open over a map that was being moved.</summary>
+    [Theory]
+    [InlineData(PointerKind.Mouse)]
+    [InlineData(PointerKind.Touch)]
+    public void A_press_on_a_view_closes_a_popup_it_lies_outside_of(PointerKind pointer) => TestWindow.Run(() =>
+    {
+        NativeItem outside = Item(out _), inside = Item(out _);
+        List<(PointerPhase Phase, bool Outside)> heard = [];
+        Node there = default, trigger = default;
+        var popup = new Popup(Signal(false));
+        using var w = new TestWindow(() => Div().SizeFull().OnWindowPointer(e => heard.Add((e.Phase, e.Target == there))).Children(
+            there = Hosted(outside, 300, 300, 100),
+            trigger = Div().Size(40),
+            popup.Portal(() => popup.Positioner(Div()).Child(popup.Surface(Div().Child(HostView(inside).Size(60)), Role.Dialog)))));
+        popup.AddTrigger(trigger);
+        popup.Show(trigger);
+        w.Draw();
+        w.Draw();
+        var at = w.Window.Scene.Natives.ToArray().Single(n => n.Item == inside).Bounds;
+        w.Window.NativePressed(new MouseDownEvent(new Point(at.X / 2 + 5, at.Y / 2 + 5), MouseButton.Left, Pointer: pointer));
+        popup.Open.Should().BeTrue("the view is in it");
+        heard.Clear();
+        w.Window.NativePressed(new MouseDownEvent(new Point(350, 350), MouseButton.Left, Pointer: pointer));
+        popup.Open.Should().BeFalse();
+        heard.Should().Equal((PointerPhase.Down, true), (PointerPhase.Up, true));
     });
 
     /// <summary>A field that kept the focus while a web page's had the keyboard showed a caret, and a click on it typed into the page.</summary>

@@ -10,6 +10,7 @@ public sealed unsafe partial class PlatformWindow
 {
     DisplayLink? _link;
     UIKitWindow? _uiKit;
+    UIKitTextInput? _uiText;
     internal WindowInsets _insets;
     FingerSlots? _fingers;
     TapCounter _taps;
@@ -19,9 +20,6 @@ public sealed unsafe partial class PlatformWindow
     /// <value>The insets, in logical pixels; none on a desktop.</value>
     public WindowInsets Insets => _insets;
 
-    /// <summary>The window's UIWindow (iOS), or 0.</summary>
-    internal IntPtr UIWindow { get; private set; }
-
     /// <summary>How many of the system's own points a logical pixel is, which places what it shows beside a node.</summary>
     internal float PointsPerPixel => _scale / _density;
 
@@ -30,8 +28,11 @@ public sealed unsafe partial class PlatformWindow
     {
         UIWindow = uiWindow;
         _link = new DisplayLink(uiWindow);
+        _linkedScene = _away ? 0 : UIScene;
         _uiKit = new UIKitWindow(this, uiWindow);
         _uiKit.SetBackground(_renderer.ClearColor, _metalView);
+        UIKitScenes.Watch(uiWindow);
+        HearUIKit(uiWindow);
     }
 
     /// <summary>Reads the insets at the start of a frame, and asks for another while the keyboard slides.</summary>
@@ -134,19 +135,33 @@ public sealed unsafe partial class PlatformWindow
         return heard;
     }
 
-    /// <summary>Occurs when the person puts the on-screen keyboard away, so that what typed with it should let go of the focus.</summary>
-    internal event Action? TextInputEnded;
+    bool IWindowHost.EditsText => _uiKit != null;
 
-    /// <summary>
-    /// The keyboard went. If the field SDL types through lost it, the person put it away; a hardware keyboard connecting also
-    /// hides it, and typing goes on.
-    /// </summary>
-    internal void KeyboardPutAway()
+    void IWindowHost.EditText(ITextInputClient? client)
     {
-        if (_textInput && _uiKit is { } ui && !ui.TextFieldHasKeyboard())
+        if (_closing || _uiKit is not { } ui)
         {
-            StopTextInput();
-            TextInputEnded?.Invoke();
+            return;
         }
+
+        if (TextWaits(client))
+        {
+            client = null;
+        }
+
+        if (client == null && _uiText == null)
+        {
+            return;
+        }
+
+        (_uiText ??= new UIKitTextInput(this, ui.View)).Follow(client, PointsPerPixel);
     }
+
+    void IWindowHost.ShowEditMenu() => _uiText?.ShowMenu();
+
+    IPasteControl? IWindowHost.NewPasteControl(IReadOnlyList<string> mimeTypes, PasteButtonLabel label, Action<ClipboardItem> pasted) =>
+        _uiKit is { } ui && UIKitPasteControl.Exists ? new UIKitPasteControl(this, ui.View, mimeTypes, label, pasted) : null;
+
+    /// <summary>A key SDL heard. One the text's view heard too is not said twice.</summary>
+    bool Hears(in SDL_KeyboardEvent key) => _uiText is not { } text || !text.Hears((int)key.scancode, key.down);
 }

@@ -94,7 +94,11 @@ internal sealed class AccessInfo
     public LiveRegion Live;
     public bool Hidden;
     public bool Inert;
-    public bool Unheard => Hidden || Inert;
+
+    /// <summary>Whether a view of the system's own that the node shows is found in the node's place.</summary>
+    public bool AnswersItself;
+
+    public bool Unheard => Hidden || Inert || AnswersItself;
     public bool Modal;
     public sbyte Orientation = -1;
     public AccessPopup Popup;
@@ -128,6 +132,7 @@ internal sealed class AccessInfo
         Live = LiveRegion.Off;
         Hidden = false;
         Inert = false;
+        AnswersItself = false;
         Modal = false;
         Orientation = -1;
         Popup = AccessPopup.None;

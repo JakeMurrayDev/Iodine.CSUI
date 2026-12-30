@@ -193,6 +193,7 @@ public static unsafe class Platform
         SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1"u8);
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
         SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
+        SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0"u8);
         if (OperatingSystem.IsIOS())
         {
             SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"u8);
@@ -242,14 +243,67 @@ public static unsafe class Platform
     /// <summary>Whether this is the thread the windows run on.</summary>
     internal static bool OnUIThread => s_started && Environment.CurrentManagedThreadId == s_thread;
 
-    /// <summary>The window the system shows its own screens over when none is named: the first one, which is the only one on a phone.</summary>
-    internal static PlatformWindow? FrontWindow => s_windows.Count > 0 ? s_windows[0] : null;
+    /// <summary>
+    /// The window the system shows its own screens over when none is named, or <see langword="null"/> if the person can use none
+    /// of them.
+    /// </summary>
+    internal static PlatformWindow? FrontWindow =>
+        SceneBook<PlatformWindow>.Front(s_windows, s_front, static w => w.TakesInput, static w => w.IsSeen);
+
+    static PlatformWindow? s_front;
+
+    /// <summary>The person turned to a window: it took the keyboard, or was pressed, or came to the front.</summary>
+    internal static void Used(PlatformWindow window)
+    {
+        s_front = window;
+        if (OperatingSystem.IsIOS())
+        {
+            UIKitScenes.Focus(window);
+        }
+    }
 
     /// <summary>How many windows are open, for checks that pump the loop themselves.</summary>
     internal static int WindowCount => s_windows.Count;
 
     internal static void Add(PlatformWindow w) => s_windows.Add(w);
-    internal static void Remove(PlatformWindow w) => s_windows.Remove(w);
+    internal static void Remove(PlatformWindow w)
+    {
+        s_windows.Remove(w);
+        if (s_front == w)
+        {
+            s_front = null;
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the app can have several windows open.</summary>
+    /// <value>
+    /// <see langword="true"/> on a desktop, and on an iPad unless the app's <c>Info.plist</c> turns it off; <see langword="false"/>
+    /// on an iPhone, where opening a second window throws.
+    /// </value>
+    /// <remarks>
+    /// An app asks before it offers to open something in a window of its own. A window on another display
+    /// (<see cref="WindowOptions.ExternalDisplay"/>) opens on an iPhone too.
+    /// </remarks>
+    public static bool SupportsMultipleWindows => !OperatingSystem.IsIOS() || UIKitScenes.AreMany;
+
+    /// <summary>Occurs when the person opens a window of the app from the system, on the UI thread: open one here, showing what is asked for.</summary>
+    /// <remarks>
+    /// <para>
+    /// An iPad has its own ways to open another window of an app, and reopens the windows an app had. The first window opened
+    /// before the handler returns is the one the person sees. If none is, an app with a window open has that brought forward.
+    /// </para>
+    /// <para>
+    /// <see cref="Run"/> goes on when the last window of an app that handles this has closed, as the person can open one again.
+    /// The system may still end the app then: it does once it keeps no window of the app's to reopen. Desktops have no such
+    /// request, and never raise it.
+    /// </para>
+    /// </remarks>
+    public static event Action<WindowRequest>? WindowRequested;
+
+    /// <summary>Whether the app opens windows the person asks the system for.</summary>
+    internal static bool HearsWindowRequests => WindowRequested is not null;
+
+    internal static void RequestWindow(WindowRequest request) => WindowRequested?.Invoke(request);
 
     /// <summary>Starts the app the way its platform wants, and runs <paramref name="main"/> on the UI thread.</summary>
     /// <remarks>
@@ -275,7 +329,7 @@ public static unsafe class Platform
 
         AppFrameworks.Resolve();
         SDL_SetMainReady();
-        UIKitWindow.StopFieldUndo();
+        UIKitScenes.Follow();
         SDL_RunApp(0, null, &Launched, 0);
     }
 
@@ -306,6 +360,7 @@ public static unsafe class Platform
     }
 
     /// <summary>Runs the loop until every window has closed or <see cref="Quit"/> is called.</summary>
+    /// <remarks>On an iPad it goes on without a window for an app that handles <see cref="WindowRequested"/>, until the system ends the app.</remarks>
     /// <exception cref="InvalidOperationException">
     /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL failed to start.
     /// </exception>
@@ -313,7 +368,7 @@ public static unsafe class Platform
     {
         Start();
         s_quit = false;
-        while (!s_quit && s_windows.Count > 0)
+        while (!s_quit && (s_windows.Count > 0 || (OperatingSystem.IsIOS() && UIKitScenes.MayOpen)))
         {
             RunOnce();
         }
@@ -461,7 +516,7 @@ public static unsafe class Platform
     /// </exception>
     public static void RunOnce(bool wait = true)
     {
-        if (!OperatingSystem.IsIOS())
+        if (!OperatingSystem.IsIOS() && !OperatingSystem.IsMacOS())
         {
             Pass(wait);
             return;
@@ -504,6 +559,8 @@ public static unsafe class Platform
             {
                 Guarded(&e);
             }
+
+            FlushPens();
         }
         try { Rethrow(); }
         catch (Exception error) when (Diagnostics.Handled(error)) { }
@@ -546,6 +603,27 @@ public static unsafe class Platform
                 {
                     pass[i]!.Destroy();
                 }
+            }
+        }
+        finally { GiveBack(pass, count); }
+    }
+
+    /// <summary>What the pens have said since the last frame goes to their windows, before the next is made.</summary>
+    static void FlushPens()
+    {
+        if (!PlatformWindow.PenWaits)
+        {
+            return;
+        }
+
+        PlatformWindow.PenWaits = false;
+        var pass = TakePass(out int count);
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                try { pass[i]!.FlushPen(); }
+                catch (Exception error) when (Diagnostics.Handled(error)) { }
             }
         }
         finally { GiveBack(pass, count); }
@@ -624,18 +702,6 @@ public static unsafe class Platform
             case SDL_EventType.SDL_EVENT_SYSTEM_THEME_CHANGED:
                 ThemeChanged?.Invoke();
                 return;
-            case SDL_EventType.SDL_EVENT_SCREEN_KEYBOARD_HIDDEN:
-                var pass = TakePass(out int count);
-                try
-                {
-                    for (int i = 0; i < count; i++)
-                    {
-                        pass[i]!.KeyboardPutAway();
-                    }
-                }
-                finally { GiveBack(pass, count); }
-
-                return;
             case SDL_EventType.SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
                 foreach (var w in s_windows)
                 {
@@ -646,7 +712,7 @@ public static unsafe class Platform
         }
         if (e->type is (uint)SDL_EventType.SDL_EVENT_DROP_FILE && e->drop.windowID == 0)
         {
-            s_opened.Open(Marshal.PtrToStringUTF8((IntPtr)e->drop.data) ?? "");
+            Open(new OpenRequest(Marshal.PtrToStringUTF8((IntPtr)e->drop.data) ?? "", null));
             return;
         }
 
@@ -733,17 +799,20 @@ public static unsafe class Platform
 
     /// <summary>
     /// Occurs when the system asks the app to open something, on the UI thread: a link of a kind the app takes, or a
-    /// document, with its URL or its path.
+    /// document, with its URL or its path, and on iPhone and iPad the window it is for.
     /// </summary>
     /// <remarks>
     /// What the app was started with waits for the first handler, so a handler added while the app starts misses nothing. iOS
-    /// and macOS ask this way; elsewhere it comes with the command line.
+    /// and macOS ask this way; elsewhere it comes with the command line. On iPhone and iPad the framework holds the leave to use a
+    /// document, as it does for one from <see cref="Dialogs"/>, until <see cref="PickedFiles.LetGo"/> or the app's end.
     /// </remarks>
-    public static event Action<string>? Opened
+    public static event Action<OpenRequest>? Opened
     {
         add => s_opened.Add(value);
         remove => s_opened.Remove(value);
     }
+
+    internal static void Open(OpenRequest request) => s_opened.Open(request);
 
     /// <summary>
     /// A phone put the app away or brought it back, or is short of memory. SDL says so only here, as it happens: once it is
@@ -791,7 +860,24 @@ public static unsafe class Platform
             w.RequestFrame();
         }
 
+        if (state == AppState.Active && OperatingSystem.IsIOS())
+        {
+            Post(GiveKeyboard);
+        }
+
         AppStateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Gives the keyboard to the window in front as the app comes back. SDL gives it to the window that had it before, and to
+    /// none if that one closed.
+    /// </summary>
+    internal static void GiveKeyboard()
+    {
+        if (FrontWindow is { } front)
+        {
+            UIKitScenes.Focus(front);
+        }
     }
 
     const int ScrollRing = 64;
@@ -888,6 +974,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     bool _frameRequested, _presented, _backgroundChanged, _visible = true, _closing, _textInput, _disposed, _secureKeyboard, _copyable;
     Scene? _unpresented;
     TextInputKind _textKind;
+    TextTraits _textTraits;
     string _title;
     CursorStyle _cursor;
     static readonly IntPtr[] s_cursors = new IntPtr[(int)CursorStyle.Grabbing + 1];
@@ -936,12 +1023,30 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     {
         if (OperatingSystem.IsMacOS() && _nsWindow != 0)
         {
-            return MacDrag.Begin(_nsWindow, data);
+            return MacDrag.Begin(_nsWindow, data.Kept());
         }
 
         if (OperatingSystem.IsWindows() && _hwnd != 0)
         {
-            return WinDrag.Run(_hwnd, data);
+            return WinDrag.Run(_hwnd, data.Kept());
+        }
+
+        return false;
+    }
+
+    bool IWindowHost.ShowMenu(SystemMenu menu, Point at)
+    {
+        int x = ToWindow(at.X), y = ToWindow(at.Y), height = ToWindow(LogicalSize.Height);
+        if (OperatingSystem.IsMacOS() && _nsWindow != 0)
+        {
+            Platform.Post(() => { if (_nsWindow != 0) { MacPopup.Show(_nsWindow, menu, x, y, height); } });
+            return true;
+        }
+
+        if (OperatingSystem.IsWindows() && _hwnd != 0)
+        {
+            Platform.Post(() => { if (_hwnd != 0) { WinPopup.Show(_hwnd, menu, x, y); } });
+            return true;
         }
 
         return false;
@@ -1031,7 +1136,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     internal bool IsClosing => _closing;
 
     /// <summary>A frame was asked for, the window can show it, and the loop shouldn't sleep past <see cref="NextFrameAt"/>.</summary>
-    internal bool WantsFrame => _frameRequested && _visible && !_closing && Platform.AppState != AppState.Background;
+    internal bool WantsFrame => _frameRequested && Showing && !_closing && Platform.AppState != AppState.Background;
 
     /// <summary>
     /// When the requested frame should run. If the last frame presented, when the pacer lets it: right away where the
@@ -1102,8 +1207,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     {
         ArgumentNullException.ThrowIfNull(options);
         Platform.Start();
+        bool waits = false;
+        var place = OperatingSystem.IsIOS() ? UIKitScenes.PlaceFor(options, out waits) : null;
         Text = text;
         _title = options.Title;
+        _restoreKey = options.RestoreKey;
+        _away = waits;
+        TakesInput = !(options.ExternalDisplay && OperatingSystem.IsIOS());
         _titleBar = options.TitleBar;
         _background = options.Background;
         var flags = SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
@@ -1135,7 +1245,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         var utf8 = Platform.RentUtf8(options.Title);
         fixed (byte* t = utf8)
         {
-            _window = SDL_CreateWindow(t, Math.Max(1, (int)MathF.Round(options.Size.Width)), Math.Max(1, (int)MathF.Round(options.Size.Height)), flags);
+            _window = OperatingSystem.IsIOS() ? SceneDisplays.CreateWindow(t, flags, place?.Scene ?? 0)
+                : SDL_CreateWindow(t, Math.Max(1, (int)MathF.Round(options.Size.Width)), Math.Max(1, (int)MathF.Round(options.Size.Height)), flags);
         }
 
         Platform.ReturnUtf8(utf8);
@@ -1196,19 +1307,29 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         try
         {
-            Accessibility = WindowAccessibility.TryCreate(_nsWindow, _hwnd, () => _title, () => _scale);
+            Accessibility = WindowAccessibility.TryCreate(_nsWindow, _hwnd, _uiKit?.View ?? 0, () => _title, () => _scale);
             if (Accessibility is null)
             {
                 Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: the AccessKit library isn't there or didn't start, so screen readers can't read this window.");
             }
         }
         catch (Exception e) { Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: " + e.Message, e); }
-        SDL_ShowWindow(_window);
+        if (!waits)
+        {
+            SDL_ShowWindow(_window);
+            Accessibility?.Shown();
+        }
+
         State = options.State;
+        _toldState = State;
         RememberPlacement();
         UpdateAccessBounds();
         FollowScreen();
         Platform.Add(this);
+        if (OperatingSystem.IsIOS())
+        {
+            UIKitScenes.Settle(this, place, options, waits);
+        }
     }
 
     void Unwind(bool madeGpu)
@@ -1478,7 +1599,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     internal void RunFrame()
     {
-        if (_closing || !_visible || _pixelWidth <= 0 || _pixelHeight <= 0 || Platform.AppState == AppState.Background)
+        if (_closing || !Showing || _pixelWidth <= 0 || _pixelHeight <= 0 || Platform.AppState == AppState.Background)
         {
             return;
         }
@@ -1495,6 +1616,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         SyncBrightness();
+
+        if (_pointer is { } pointer)
+        {
+            _frameRequested |= pointer.Drawn(_presented);
+        }
     }
 
     internal void LiveResize()
@@ -1528,12 +1654,20 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _frameRequested = true;
     }
 
+    void IRenderHost.LetGo(bool all)
+    {
+        if (!_closing)
+        {
+            _renderer.LetGo(all);
+        }
+    }
+
     /// <summary>Renders a scene on the GPU and shows it.</summary>
     /// <param name="scene">The scene to render.</param>
     /// <returns>The GPU's timings for the frame.</returns>
     internal GpuFrameStats Present(Scene scene)
     {
-        if (_closing || !_visible || Platform.AppState == AppState.Background)
+        if (_closing || !Showing || Platform.AppState == AppState.Background)
         {
             return default;
         }
@@ -1586,6 +1720,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         _unpresented = null;
         (_renderer.IsWide, _renderer.Headroom) = (_screenColors.IsWide, _screenColors.Headroom);
+        _shown = scene;
         var view = api.TextureCreateView(st.Texture, null);
         try
         {
@@ -1661,15 +1796,20 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     internal void Handle(SDL_Event* e)
     {
+        if (PenSaid(e))
+        {
+            return;
+        }
+
         switch ((SDL_EventType)e->type)
         {
-            case SDL_EventType.SDL_EVENT_KEY_DOWN when !IsNativesKey(SdlInput.Mods(e->key.mod)):
+            case SDL_EventType.SDL_EVENT_KEY_DOWN when Hears(e->key) && !IsNativesKey((int)e->key.scancode, SdlInput.Mods(e->key.mod)):
                 Raise(new KeyDownEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod), e->key.repeat));
                 break;
-            case SDL_EventType.SDL_EVENT_KEY_UP:
+            case SDL_EventType.SDL_EVENT_KEY_UP when Hears(e->key) && !_nativeKeys.Up((int)e->key.scancode):
                 Raise(new KeyUpEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod)));
                 break;
-            case SDL_EventType.SDL_EVENT_TEXT_INPUT:
+            case SDL_EventType.SDL_EVENT_TEXT_INPUT when !NativesType:
                 {
                     var utf8 = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(e->text.text);
                     while (SdlInput.NextRune(ref utf8, out var rune))
@@ -1679,7 +1819,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
                     break;
                 }
-            case SDL_EventType.SDL_EVENT_TEXT_EDITING:
+            case SDL_EventType.SDL_EVENT_TEXT_EDITING when !NativesType:
                 Raise(Composition(e->edit.text, e->edit.start, e->edit.length));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
@@ -1691,7 +1831,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
                 Raise(new MouseUpEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), SdlInput.Pointer(e->button.which)));
                 break;
-            case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
+            case SDL_EventType.SDL_EVENT_MOUSE_WHEEL when !OperatingSystem.IsIOS():
                 {
                     bool precise = e->wheel.x != MathF.Round(e->wheel.x) || e->wheel.y != MathF.Round(e->wheel.y);
                     var phase = ScrollPhase.None;
@@ -1759,7 +1899,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             case SDL_EventType.SDL_EVENT_WINDOW_MOUSE_LEAVE:
                 Raise(new PointerLeaveEvent());
                 break;
+            case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED or SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST when OperatingSystem.IsIOS():
+                SettleFocus();
+                break;
             case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED:
+                Platform.Used(this);
                 Accessibility?.FocusChanged(true);
                 Raise(new WindowFocusEvent(true));
                 break;
@@ -1772,18 +1916,25 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 RememberPlacement();
                 Moved?.Invoke();
                 break;
+            case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED or SDL_EventType.SDL_EVENT_WINDOW_RESTORED when OperatingSystem.IsIOS():
+                break;
             case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED:
-                _visible = OperatingSystem.IsIOS();
+                _visible = false;
+                _natives?.Rest();
                 StateChanged?.Invoke();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_HIDDEN:
             case SDL_EventType.SDL_EVENT_WINDOW_OCCLUDED:
                 _visible = false;
+                _natives?.Rest();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_RESTORED:
             case SDL_EventType.SDL_EVENT_WINDOW_MAXIMIZED:
                 _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
                 StateChanged?.Invoke();
+                break;
+            case SDL_EventType.SDL_EVENT_WINDOW_ENTER_FULLSCREEN or SDL_EventType.SDL_EVENT_WINDOW_LEAVE_FULLSCREEN when OperatingSystem.IsIOS():
+                TellState();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
                 StateChanged?.Invoke();
@@ -1798,20 +1949,34 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_SHOWN:
             case SDL_EventType.SDL_EVENT_WINDOW_EXPOSED:
-                _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
+                _visible = (SDL_GetWindowFlags(_window) & Unseen) == 0;
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 AskToClose();
                 break;
         }
+
+        ResumeTextInput();
     }
 
-    void Raise(InputEvent e) => Input?.Invoke(e);
+    /// <summary>The flags of a window that doesn't show. On iOS SDL has every window minimized while the app is inactive, when they show.</summary>
+    static readonly SDL_WindowFlags Unseen = OperatingSystem.IsIOS() ? SDL_WindowFlags.SDL_WINDOW_HIDDEN
+        : SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
+
+    void Raise(InputEvent e)
+    {
+        if (e is MouseDownEvent)
+        {
+            Platform.Used(this);
+        }
+
+        Input?.Invoke(e);
+    }
 
     /// <summary>AT-SPI can't ask where the window is, so it is told (X11; the other platforms ask the window).</summary>
     void UpdateAccessBounds()
     {
-        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || OperatingSystem.IsIOS())
         {
             return;
         }
@@ -1865,6 +2030,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _cursor = cursor;
+        if (_pointer is { } pointer)
+        {
+            pointer.Changed();
+            return;
+        }
+
         ref var c = ref s_cursors[(int)cursor];
         if (c == 0)
         {
@@ -1878,14 +2049,25 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     void IWindowHost.StartTextInput(Bounds area, float cursor, TextInputKind kind) => StartTextInput(area, cursor, kind);
 
+    void IWindowHost.StartTextInput(in TextInputArea area) => StartTextInput(area.Line, area.CaretX, area.Kind, area.Traits);
+
     /// <inheritdoc cref="IWindowHost.StartTextInput(Bounds, float)"/>
     internal void StartTextInput(Bounds area, float cursor = 0) => StartTextInput(area, cursor, TextInputKind.Text);
 
     /// <inheritdoc cref="IWindowHost.StartTextInput(Bounds, float, TextInputKind)"/>
-    internal void StartTextInput(Bounds area, float cursor, TextInputKind kind)
+    internal void StartTextInput(Bounds area, float cursor, TextInputKind kind, TextTraits traits = default)
     {
         if (_closing)
         {
+            return;
+        }
+
+        _textArea = new TextInputArea(area, cursor, kind) { Traits = traits };
+        _textWaits = null;
+        if ((!_textInput || _textKind != kind || _textTraits != traits) && NativesType)
+        {
+            StopTextInput();
+            _textWaits = _textArea;
             return;
         }
 
@@ -1895,10 +2077,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             x = (int)MathF.Floor(area.X * k),
             y = (int)MathF.Floor(area.Y * k),
             w = Math.Max(1, (int)MathF.Ceiling(area.Width * k)),
-            h = OperatingSystem.IsIOS() ? 0 : Math.Max(1, (int)MathF.Ceiling(area.Height * k)),
+            h = Math.Max(1, (int)MathF.Ceiling(area.Height * k)),
         };
         SDL_SetTextInputArea(_window, &rect, (int)MathF.Round(cursor * k));
-        if (_textInput && _textKind == kind)
+        if (_textInput && _textKind == kind && _textTraits == traits)
         {
             return;
         }
@@ -1908,19 +2090,30 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             SDL_StopTextInput(_window);
         }
 
-        if (kind == TextInputKind.Password)
+        if (kind == TextInputKind.Password || traits != default)
         {
             var props = SDL_CreateProperties();
             try
             {
                 fixed (byte* n = SDL_PROP_TEXTINPUT_TYPE_NUMBER)
                 {
-                    SDL_SetNumberProperty(props, n, (long)SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN);
+                    SDL_SetNumberProperty(props, n, (long)SdlInput.TextType(kind, traits));
                 }
 
-                fixed (byte* n = SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN)
+                if (traits.Capitalization != TextCapitalization.Default)
                 {
-                    SDL_SetBooleanProperty(props, n, false);
+                    fixed (byte* n = SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER)
+                    {
+                        SDL_SetNumberProperty(props, n, (long)SdlInput.Capitals(traits.Capitalization));
+                    }
+                }
+
+                if (kind == TextInputKind.Password || traits.Correction != TextCorrection.Default)
+                {
+                    fixed (byte* n = SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN)
+                    {
+                        SDL_SetBooleanProperty(props, n, traits.Correction == TextCorrection.On);
+                    }
                 }
 
                 SDL_StartTextInputWithProperties(_window, props);
@@ -1933,7 +2126,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _textInput = true;
-        _textKind = kind;
+        (_textKind, _textTraits) = (kind, traits);
         SecureKeyboard(kind == TextInputKind.Password);
     }
 
@@ -1942,6 +2135,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <inheritdoc cref="IWindowHost.StopTextInput"/>
     internal void StopTextInput()
     {
+        _textWaits = null;
         if (!_textInput)
         {
             return;
@@ -1993,6 +2187,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     public string? GetText() => SDL_HasClipboardText() ? SDL_GetClipboardText() : null;
 
     /// <inheritdoc />
+    public bool HasText => SDL_HasClipboardText();
+
+    /// <inheritdoc />
     public void SetText(string text)
     {
         var utf8 = Platform.RentUtf8(text);
@@ -2034,6 +2231,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             }
 
             Platform.ReturnUtf8(utf8);
+            if (OperatingSystem.IsIOS())
+            {
+                UIKitScenes.Describe(this);
+            }
         }
     }
 
@@ -2069,6 +2270,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         _closing = true;
         SDL_HideWindow(_window);
+        if (OperatingSystem.IsIOS())
+        {
+            UIKitScenes.Release(this);
+        }
+
         Platform.Wake();
     }
 
@@ -2086,8 +2292,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         StopTextInput();
         SecureKeyboard(false);
         _link?.Dispose();
+        _uiText?.Dispose();
+        LeaveUIKit();
         _uiKit?.Dispose();
         _natives?.Dispose();
+        _natives = null;
         _renderer.Dispose();
         Accessibility?.Dispose();
         Accessibility = null;
@@ -2103,8 +2312,21 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
         if (_window != null)
         {
+            if (OperatingSystem.IsIOS())
+            {
+                UIKitSheet.Leave(this);
+                UIKitScenes.Leave(this);
+                UIKitHaptics.Leave(this);
+            }
+
             SDL_DestroyWindow(_window);
             _window = null;
+            if (OperatingSystem.IsIOS())
+            {
+                UIWindow = 0;
+                UIKitScenes.Release(this);
+                UIKitScenes.End(_place);
+            }
         }
     }
 
@@ -2124,6 +2346,30 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 /// <summary>SDL's keys, buttons, modifiers and text, in the framework's terms.</summary>
 internal static class SdlInput
 {
+    /// <summary>What SDL calls the text of a field, which an on-screen keyboard outside iOS goes by.</summary>
+    public static SDL_TextInputType TextType(TextInputKind kind, TextTraits traits)
+    {
+        bool digits = traits.Keyboard is TextKeyboard.Digits or TextKeyboard.Decimal or TextKeyboard.Phone;
+        return kind == TextInputKind.Password
+            ? digits ? SDL_TextInputType.SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_HIDDEN : SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN
+            : digits ? SDL_TextInputType.SDL_TEXTINPUT_TYPE_NUMBER
+            : traits.Keyboard == TextKeyboard.Email ? SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_EMAIL
+            : traits.Content switch
+            {
+                TextContent.Username => SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_USERNAME,
+                >= TextContent.Name and <= TextContent.Nickname or TextContent.CardName => SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_NAME,
+                _ => SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT,
+            };
+    }
+
+    public static SDL_Capitalization Capitals(TextCapitalization capitals) => capitals switch
+    {
+        TextCapitalization.Words => SDL_Capitalization.SDL_CAPITALIZE_WORDS,
+        TextCapitalization.Sentences => SDL_Capitalization.SDL_CAPITALIZE_SENTENCES,
+        TextCapitalization.All => SDL_Capitalization.SDL_CAPITALIZE_LETTERS,
+        _ => SDL_Capitalization.SDL_CAPITALIZE_NONE,
+    };
+
     /// <summary>The key at a physical position, named by the US layout, as <see cref="Key"/> is.</summary>
     public static Key MapScancode(SDL_Scancode s)
     {
@@ -2221,9 +2467,9 @@ internal static class SdlInput
         return r;
     }
 
-    /// <summary>What a mouse event came from: SDL makes mouse events from touches and pens, with these ids.</summary>
+    /// <summary>What a mouse event came from: SDL makes mouse events from touches, with this id. A pen's events are its own (<see cref="PenTracker"/>).</summary>
     public static PointerKind Pointer(SDL_MouseID which) =>
-        which == SDL_TOUCH_MOUSEID ? PointerKind.Touch : which == SDL_PEN_MOUSEID ? PointerKind.Pen : PointerKind.Mouse;
+        which == SDL_TOUCH_MOUSEID ? PointerKind.Touch : PointerKind.Mouse;
 
     public static MouseButton Button(byte b) => b switch
     {

@@ -498,6 +498,15 @@ internal sealed partial class UiStore
     }
     internal void RemoveWindow(int root) => _windows.Remove(root);
 
+    /// <summary>Has every window let go of GPU memory: what its last frame did without, or all that its next one can make again.</summary>
+    internal void LetGo(bool all)
+    {
+        foreach (var window in _windows.Values)
+        {
+            window.LetGo(all);
+        }
+    }
+
     int RootOf(int id)
     {
         int n = id;

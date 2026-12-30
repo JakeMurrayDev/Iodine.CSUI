@@ -8,6 +8,27 @@ using Silk.NET.WebGPU;
 
 namespace Iodine.CSUI;
 
+/// <summary>Defines what a <see cref="NativeStack"/> asks of its window, and tells it, in the system's points.</summary>
+internal interface INativeStackHost
+{
+    /// <summary>Gets the item whose view a pointer meets at a point: the uppermost thing there.</summary>
+    /// <param name="x">The point's x.</param>
+    /// <param name="y">The point's y.</param>
+    /// <returns>The item, or <see langword="null"/> where something of the window's own takes the pointer.</returns>
+    NativeItem? NativeUnder(double x, double y);
+
+    /// <summary>A pointer went down on one of the views, which is about to get it.</summary>
+    /// <param name="x">The point's x.</param>
+    /// <param name="y">The point's y.</param>
+    /// <param name="button">The button.</param>
+    /// <param name="pointer">What pressed.</param>
+    void NativePressed(double x, double y, MouseButton button, PointerKind pointer);
+
+    /// <summary>Gets a value indicating whether the window draws the frames it asks for: not while nobody sees it.</summary>
+    /// <value><see langword="true"/> if it does.</value>
+    bool DrawsFrames { get; }
+}
+
 /// <summary>
 /// The system's views a window shows over its own drawing, and the see-through Metal layers between and above them for what
 /// the scene draws over them.
@@ -22,8 +43,9 @@ namespace Iodine.CSUI;
 internal sealed unsafe class NativeStack : IDisposable
 {
     static readonly List<NativeStack> s_stacks = [];
+    static readonly IntPtr s_label = ObjC.Selector("accessibilityLabel"), s_setLabel = ObjC.Selector("setAccessibilityLabel:");
 
-    readonly PlatformWindow _window;
+    readonly INativeStackHost _window;
     readonly GpuContext _gpu;
     readonly IntPtr _root;
     readonly List<Overlay> _overlays = [];
@@ -31,6 +53,7 @@ internal sealed unsafe class NativeStack : IDisposable
     readonly Action<Scene> _place;
     readonly List<IntPtr> _order = [], _next = [];
     double _width, _height, _density;
+    bool _resized, _disposed;
     int _stamp;
     bool _bright;
 
@@ -64,6 +87,46 @@ internal sealed unsafe class NativeStack : IDisposable
         public int Stamp;
         internal Given Last;
 
+        /// <summary>Gets a value indicating whether the window will draw a frame in which the views can go, with what is drawn around them.</summary>
+        /// <value><see langword="false"/> for a window nobody sees: a frame of it may never come.</value>
+        public bool GoesWithFrame => Stack._window.DrawsFrames;
+        WindowAccessibility? _heardBy;
+        string? _label;
+
+        /// <summary>
+        /// Has assistive technology find a hosted view itself, or stop finding it, and calls it what the app calls its node if
+        /// it has no name of its own.
+        /// </summary>
+        /// <param name="by">What names it there, or <see langword="null"/> if it isn't to be found.</param>
+        /// <param name="label">What the app calls the node.</param>
+        public void Hear(WindowAccessibility? by, string? label)
+        {
+            if (label != _label && Item.View != 0)
+            {
+                var pool = ObjC.PoolPush();
+                try
+                {
+                    var own = ObjC.Send(Item.View, s_label);
+                    if (own == 0 || (_label != null && UIKit.Text(own) == _label))
+                    {
+                        ObjC.Send(Item.View, s_setLabel, label == null ? 0 : UIKit.String(label));
+                    }
+                }
+                finally { ObjC.PoolPop(pool); }
+
+                _label = label;
+            }
+
+            if (by == _heardBy)
+            {
+                return;
+            }
+
+            _heardBy?.RemoveNativeView(Item.View);
+            by?.AddNativeView(Item.View, first: false, Item);
+            _heardBy = by;
+        }
+
         /// <summary>Takes the views off the window, now, and lets go of them.</summary>
         public void Remove()
         {
@@ -72,6 +135,7 @@ internal sealed unsafe class NativeStack : IDisposable
                 return;
             }
 
+            Hear(null, _label);
             if (Item.View != 0 && ObjC.Send(Item.View, "superview") == Box)
             {
                 AppleView.Remove(Item.View);
@@ -93,7 +157,7 @@ internal sealed unsafe class NativeStack : IDisposable
     /// <param name="gpu">The GPU the layers are drawn with.</param>
     /// <param name="parent">The view to put the stack in.</param>
     /// <param name="above">The view of <paramref name="parent"/>'s to put it right above, or 0 for under all of them.</param>
-    public NativeStack(PlatformWindow window, GpuContext gpu, IntPtr parent, IntPtr above)
+    public NativeStack(INativeStackHost window, GpuContext gpu, IntPtr parent, IntPtr above)
     {
         _window = window;
         _gpu = gpu;
@@ -103,8 +167,13 @@ internal sealed unsafe class NativeStack : IDisposable
             : (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, ObjC.CGPoint, IntPtr>)&PointerHits;
         _root = AppleView.New(AppleView.DefineStack(hit), default);
         AppleView.AddAt(parent, _root, 0, above);
+        NativePresses.Watch(_root);
         s_stacks.Add(this);
     }
+
+    /// <summary>Gets the view that holds all of it, which lies under whatever else the framework has over its drawing.</summary>
+    /// <value>The view.</value>
+    public IntPtr Root => _root;
 
     /// <summary>Gets a value indicating whether the last frame showed none of the system's views, so the window can do without the stack.</summary>
     /// <value><see langword="true"/> if it is empty.</value>
@@ -129,15 +198,51 @@ internal sealed unsafe class NativeStack : IDisposable
     /// <value>The number of layers.</value>
     public int LayerCount => _overlays.Count;
 
-    /// <summary>Gets a drawable for every level the scene draws at above the first.</summary>
+    /// <summary>
+    /// Draws a frame into the window's surface and the layers over the system's views, and shows all of it at once. The
+    /// window's surface has its drawable already, since <see cref="StepPresenter.Begin"/>.
+    /// </summary>
     /// <param name="scene">The finished scene.</param>
-    /// <param name="targets">The levels' targets, as many as the scene has levels; the first is the window's own and is left alone.</param>
+    /// <param name="renderer">What draws it.</param>
+    /// <param name="surface">The window's surface.</param>
+    /// <param name="window">What the window's surface gave to draw into.</param>
     /// <param name="format">The format of the window's surface, which the layers share, as they share its pipelines.</param>
     /// <param name="width">The window's width in device pixels.</param>
     /// <param name="height">The window's height in device pixels.</param>
     /// <param name="density">The device pixels to one of the system's points.</param>
-    /// <returns><see langword="true"/> if there is one for each; <see langword="false"/> if the frame can't be drawn now.</returns>
-    public bool Acquire(Scene scene, SceneTarget* targets, TextureFormat format, int width, int height, float density)
+    /// <param name="stats">What the frame took.</param>
+    /// <returns><see langword="true"/> if the frame shows; <see langword="false"/> if a layer has nothing to draw into now.</returns>
+    public bool Show(Scene scene, SceneRenderer renderer, Surface* surface, in SceneTarget window, TextureFormat format, int width, int height, float density, out GpuFrameStats stats)
+    {
+        var targets = stackalloc SceneTarget[scene.LevelCount];
+        targets[0] = window;
+        stats = default;
+        bool shown = false;
+        var pool = ObjC.PoolPush();
+        try
+        {
+            if (Acquire(scene, targets, format, width, height, density))
+            {
+                stats = renderer.Render(scene, targets, scene.LevelCount, wait: false);
+                Present(scene, surface);
+                shown = true;
+            }
+        }
+        finally
+        {
+            if (!shown)
+            {
+                Cancel();
+            }
+
+            ObjC.PoolPop(pool);
+        }
+
+        return shown;
+    }
+
+    /// <summary>Gets a drawable for every level the scene draws at above the first, or returns <see langword="false"/> if one can't be had now.</summary>
+    bool Acquire(Scene scene, SceneTarget* targets, TextureFormat format, int width, int height, float density)
     {
         Fit(width, height, density);
         int used = 0;
@@ -172,7 +277,6 @@ internal sealed unsafe class NativeStack : IDisposable
             if (o.Got.Status != SurfaceGetCurrentTextureStatus.Success)
             {
                 o.Width = 0;
-                Release();
                 return false;
             }
 
@@ -183,27 +287,21 @@ internal sealed unsafe class NativeStack : IDisposable
         return true;
     }
 
-    /// <summary>Gives the stack and its layers the size of the window, in device pixels.</summary>
+    /// <summary>
+    /// Notes the size of the window, in device pixels. The views and layers take it with the frame that is drawn for it: a
+    /// Metal layer has no view to keep Core Animation from sliding it to a size it is given outside of that transaction.
+    /// </summary>
     internal void Fit(int width, int height, float density)
     {
         var (w, h) = (width / (double)density, height / (double)density);
-        if (w == _width && h == _height && density == _density)
+        if (w != _width || h != _height || density != _density)
         {
-            return;
-        }
-
-        (_width, _height, _density) = (w, h, density);
-        AppleView.Fill(_root, w, h);
-        foreach (var o in _overlays)
-        {
-            AppleView.Resize(o.View, o.Layer, w, h, density);
+            (_width, _height, _density, _resized) = (w, h, density, true);
         }
     }
 
     /// <summary>Shows a frame: the drawables of the window and of the layers, and the system's views where the scene has them, all at once.</summary>
-    /// <param name="scene">The scene the frame drew.</param>
-    /// <param name="surface">The window's surface.</param>
-    public void Present(Scene scene, Surface* surface)
+    void Present(Scene scene, Surface* surface)
     {
         _gpu.Api.SurfacePresent(surface);
         foreach (var o in _overlays)
@@ -230,6 +328,18 @@ internal sealed unsafe class NativeStack : IDisposable
         }
     }
 
+    /// <summary>Takes off, now, what the window has let go of since its last frame, as it draws none until it is seen again.</summary>
+    public void Rest()
+    {
+        for (int i = _shown.Count - 1; i >= 0; i--)
+        {
+            if (_shown[i].Item.IsGone)
+            {
+                _shown[i].Remove();
+            }
+        }
+    }
+
     /// <summary>Has the layers configured again, for a device made after a loss.</summary>
     public void Renew()
     {
@@ -239,8 +349,21 @@ internal sealed unsafe class NativeStack : IDisposable
         }
     }
 
-    /// <summary>Lets go of what <see cref="Acquire"/> got.</summary>
-    public void Release()
+    /// <summary>
+    /// Nothing is shown after all: gives back every drawable. A layer that has one still can't be asked for the next, and
+    /// one that has none can't be shown, and wgpu ends the process over either.
+    /// </summary>
+    void Cancel()
+    {
+        StepPresenter.Cancel();
+        Release();
+        foreach (var o in _overlays)
+        {
+            o.Used = false;
+        }
+    }
+
+    void Release()
     {
         foreach (var o in _overlays)
         {
@@ -315,6 +438,16 @@ internal sealed unsafe class NativeStack : IDisposable
     {
         _stamp++;
         _next.Clear();
+        if (_resized)
+        {
+            _resized = false;
+            AppleView.Fill(_root, _width, _height);
+            foreach (var o in _overlays)
+            {
+                AppleView.Resize(o.View, o.Layer, _width, _height, _density);
+            }
+        }
+
         int level = 1, overlay = 0;
         foreach (ref readonly var n in scene.Natives)
         {
@@ -552,6 +685,23 @@ internal sealed unsafe class NativeStack : IDisposable
         return 0;
     }
 
+    /// <summary>A pointer went down on one of the views, which takes it.</summary>
+    /// <param name="root">The view around them all.</param>
+    /// <param name="at">Where, in its coordinates.</param>
+    /// <param name="button">The button.</param>
+    /// <param name="pointer">What pressed.</param>
+    internal static void Pressed(IntPtr root, ObjC.CGPoint at, MouseButton button, PointerKind pointer)
+    {
+        foreach (var stack in s_stacks)
+        {
+            if (stack._root == root)
+            {
+                stack._window.NativePressed(at.X, at.Y, button, pointer);
+                return;
+            }
+        }
+    }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static IntPtr TouchHits(IntPtr self, IntPtr cmd, ObjC.CGPoint at, IntPtr e)
     {
@@ -579,6 +729,12 @@ internal sealed unsafe class NativeStack : IDisposable
     /// <summary>Takes every view and layer off the window.</summary>
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         s_stacks.Remove(this);
         while (_shown.Count > 0)
         {

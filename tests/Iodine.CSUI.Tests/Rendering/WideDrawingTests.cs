@@ -207,6 +207,22 @@ public class WideDrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void A_part_of_a_wide_picture_is_read_in_8_bits()
+    {
+        using var host = new HeadlessHost(Gpu, TextSystem.CreateDefault(), new Size(100, 40), 1) { ColorRange = ColorRange.High, ScreenColors = Phone };
+        using var w = SignalWindow.Mount(host, () => Div().SizeFull().Bg(Rgba.Hex(0x0000FF)).Child(
+            Div().Absolute().Left(30).Top(10).W(5).H(4).Bg(White.Brighten(3))));
+        w.Draw();
+        var part = new byte[7 * 6 * 4];
+        host.ReadPixels(29, 9, 7, 6, part);
+
+        part.AsSpan(0, 4).ToArray().Should().Equal(0, 0, 255, 255);
+        part.AsSpan((1 * 7 + 1) * 4, 4).ToArray().Should().Equal(255, 255, 255, 255);
+        part.AsSpan((4 * 7 + 5) * 4, 4).ToArray().Should().Equal(255, 255, 255, 255);
+        part.AsSpan((5 * 7 + 6) * 4, 4).ToArray().Should().Equal(0, 0, 255, 255);
+    }
+
+    [Fact]
     public void A_wide_window_draws_again_on_a_new_device()
     {
         _ = Gpu;

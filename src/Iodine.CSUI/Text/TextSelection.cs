@@ -9,6 +9,9 @@ namespace Iodine.CSUI;
 internal struct SelectionState
 {
     public int Anchor, Caret;
+
+    /// <summary>Moves with each change of the text.</summary>
+    public int Version;
     public bool Dragging;
     public Rgba Color;
     public readonly int Start => Math.Min(Anchor, Caret);
@@ -44,6 +47,8 @@ internal sealed partial class UiStore
         GainHandler(id, UiFlags.Focusable);
     }
 
+    internal Rgba SelectionColorOf(int id) => SelectionRef(id).Color;
+
     ref SelectionState SelectionRef(int id) => ref CollectionsMarshal.GetValueRefOrNullRef(_selections, id);
 
     internal (int Anchor, int Caret) TextSelectionOf(Node n)
@@ -76,6 +81,7 @@ internal sealed partial class UiStore
             return;
         }
 
+        s.Version++;
         s.Anchor = Math.Min(s.Anchor, length);
         s.Caret = Math.Min(s.Caret, length);
     }
@@ -244,7 +250,7 @@ internal sealed partial class UiStore
         }
 
         ref var s = ref SelectionRef(id);
-        if (Unsafe.IsNullRef(ref s) || s.Anchor == s.Caret)
+        if (Unsafe.IsNullRef(ref s) || s.Anchor == s.Caret || _windows.TryGetValue(RootOf(id), out var window) && window.HostEdits(id))
         {
             return;
         }
@@ -268,38 +274,48 @@ internal sealed partial class UiStore
         int first = TextLayout.LineOf(view.Lines, start);
         for (int i = first; i < view.Lines.Length; i++)
         {
-            ref readonly var line = ref view.Lines[i];
-            bool last = i == view.Lines.Length - 1;
-            if (end <= line.TextStart)
+            if (end <= view.Lines[i].TextStart)
             {
                 break;
             }
 
-            if (start >= line.TextEnd && !last)
+            if (!LineRange(ref run, view, boxWidth, align, i, start, end, toLineEnd: underline <= 0, out var part))
             {
                 continue;
             }
 
-            int a = Math.Max(start, line.TextStart), b = Math.Min(end, line.TextEnd);
-            float x0 = TextLayout.CaretX(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, a);
-            float x1 = underline <= 0 && (end > line.TextEnd || (b == line.TextEnd && !last))
-                ? ((run.BaseLevel & 1) != 0 ? 0 : line.PenEnd - line.PenStart)
-                : TextLayout.CaretX(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, b);
-            float left = MathF.Min(x0, x1), right = MathF.Max(x0, x1);
-            if (right <= left)
-            {
-                continue;
-            }
-
-            float x = content.X + TextLayout.AlignOffset(line, boxWidth, align, run.BaseLevel) + left;
-            float top = content.Y + view.LineTop(i, run.LineHeight), height = view.LineHeightOf(i, run.LineHeight);
+            float top = content.Y + part.Y, height = part.Height;
             if (underline > 0) { top += height - underline - 1; height = underline; }
             scene.InsertQuad(new QuadPrim
             {
-                Bounds = new Bounds(x, top, right - left, height).Scale(scale),
+                Bounds = new Bounds(content.X + part.X, top, part.Width, height).Scale(scale),
                 ContentMask = mask,
                 Background = color,
             });
         }
+    }
+
+    /// <summary>
+    /// The rectangle over what of [start, end) is on line <paramref name="i"/>, from where the first line starts. With
+    /// <paramref name="toLineEnd"/>, a range that runs on past the line covers its trailing whitespace too.
+    /// </summary>
+    static bool LineRange(ref TextRun run, in ParagraphView view, float boxWidth, TextAlign align, int i, int start, int end, bool toLineEnd, out Bounds part)
+    {
+        ref readonly var line = ref view.Lines[i];
+        bool last = i == view.Lines.Length - 1;
+        part = default;
+        if (start >= line.TextEnd && !last)
+        {
+            return false;
+        }
+
+        int a = Math.Max(start, line.TextStart), b = Math.Min(end, line.TextEnd);
+        float x0 = TextLayout.CaretX(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, a);
+        float x1 = toLineEnd && (end > line.TextEnd || (b == line.TextEnd && !last))
+            ? ((run.BaseLevel & 1) != 0 ? 0 : line.PenEnd - line.PenStart)
+            : TextLayout.CaretX(view.Text, view.Glyphs, run.Width, line, run.BaseLevel, b);
+        float left = MathF.Min(x0, x1), right = MathF.Max(x0, x1);
+        part = new Bounds(TextLayout.AlignOffset(line, boxWidth, align, run.BaseLevel) + left, view.LineTop(i, run.LineHeight), right - left, view.LineHeightOf(i, run.LineHeight));
+        return right > left;
     }
 }
