@@ -29,6 +29,16 @@ public class IosSkinTests
         w.Get(Role.Button, "Save").Bounds.Height.Should().BeApproximately((float)large, 0.01f);
     });
 
+    [Fact]
+    public void A_buttons_title_takes_a_second_line_only_where_one_has_no_room() => TestWindow.Run(() =>
+    {
+        using var w = Window(static () => Div().FlexCol().ItemsStart().W(200).Children(Ios.Button("Save the changes"), Ios.Button("Save the changes and close the document")));
+        w.Get(Role.Button, "Save the changes").Bounds.Height.Should().BeApproximately(34.33f, 0.01f);
+        var both = w.Get(Role.Button, "Save the changes and close the document").Bounds;
+        both.Height.Should().BeGreaterThan(50);
+        both.Width.Should().BeLessThanOrEqualTo(200);
+    });
+
     [Theory]
     [InlineData(IosTextStyle.LargeTitle, 34, 40, 60)]
     [InlineData(IosTextStyle.Headline, 17, 23, 53)]
@@ -254,6 +264,93 @@ public class IosSkinTests
     });
 
     [Fact]
+    public void A_compact_time_goes_under_its_date_where_the_text_is_too_large_for_both() => OnPhone(_ =>
+    {
+        using var w = Window(static () => Div().FlexRow().W(280).Child(Ios.DatePicker(Signal(new DateTime(2026, 12, 30, 9, 30, 0)), IosDatePickerMode.DateAndTime)));
+        Bounds Of(string label) => w.QueryAll(Role.Button).Single(b => b.Name!.StartsWith(label, StringComparison.Ordinal)).Bounds;
+        Of("Time").Y.Should().BeLessThan(Of("Date").Bottom);
+        Preferences.TextScale = 2.25f;
+        w.Draw();
+        Of("Time").Y.Should().BeGreaterThanOrEqualTo(Of("Date").Bottom);
+        Of("Date").Right.Should().BeLessThanOrEqualTo(280 + Of("Date").X);
+    });
+
+    public static TheoryData<string> Popups => ["alert", "three answers", "with a field", "sheet", "sheet by its button", "menu", "pop-up button", "popover", "calendar"];
+
+    [Theory]
+    [MemberData(nameof(Popups))]
+    public void What_opens_stays_on_the_screen_and_shows_all_its_text_at_the_largest_sizes(string popup) => OnPhone(_ =>
+    {
+        const string Delete = "Delete “Holiday”?", Gone = "The album is deleted from all your devices. This can’t be undone.";
+        var open = Signal(popup is "alert" or "three answers" or "with a field" or "sheet");
+        IosAlertButton[] two = [new("Cancel", IosButtonRole.Cancel), new("Delete", IosButtonRole.Destructive)];
+        IosAlertButton[] three = [new("Delete Album", IosButtonRole.Destructive), new("Delete Album and Photos", IosButtonRole.Destructive), new("Cancel", IosButtonRole.Cancel)];
+        var titles = Titles("Copy", "Duplicate", "Show Hidden Files");
+        var menu = new Menu<string>(titles);
+        var chosen = new SelectionModel<string>();
+        var details = new ChangeDetails(ChangeReason.None);
+        chosen.Replace("Duplicate", ref details);
+        using var w = new TestWindow(() => Ios.Root(Div().SizeFull().FlexCol().ItemsStart().P(20).Child(popup switch
+        {
+            "alert" => Ios.Alert(open, Delete, Gone, two),
+            "three answers" => Ios.Alert(open, Delete, Gone, three),
+            "with a field" => Ios.Alert(open, Delete, static () => Gone, two, static () => Ios.AlertField(Signal(""), "Name")),
+            "sheet" => Ios.ActionSheet(open, Delete, Gone, three),
+            "sheet by its button" => Ios.ActionSheet(Ios.Button("Open"), Delete, Gone, three),
+            "menu" => Ios.PullDownButton("Open", menu, () => [Ios.MenuItem(menu, "Copy"), Ios.MenuItem(menu, "Duplicate", subtitle: "In this folder"), Ios.MenuItem(menu, "Show Hidden Files")]),
+            "pop-up button" => Ios.PopUpButton(titles, chosen),
+            "popover" => Ios.Popover(Ios.Button("Open"), static () => Ios.Label(Gone, IosTextStyle.Body).P(20)),
+            _ => Ios.DatePicker(Signal(new DateTime(2026, 12, 30))),
+        })), new Size(402, 874)).SetInsets(new WindowInsets(new Edges(62, 0, 34, 0), 0));
+        w.Advance(TimeSpan.FromSeconds(1));
+        if (!open.Value)
+        {
+            w.Click(w.QueryAll(Role.Button)[0]).Advance(TimeSpan.FromSeconds(1));
+        }
+
+        w.ShouldFitLargeText(popup);
+        foreach (float body in new[] { 17f, 23f, 28f, 40f, 53f })
+        {
+            Preferences.TextScale = body / 17f;
+            w.Advance(TimeSpan.FromSeconds(1));
+            var panel = new[] { Role.AlertDialog, Role.Dialog, Role.Menu, Role.ListBox }.SelectMany(role => w.QueryAll(role)).First().Bounds;
+            panel.X.Should().BeGreaterThanOrEqualTo(0, "at {0} points", body);
+            panel.Y.Should().BeGreaterThanOrEqualTo(62, "at {0} points", body);
+            panel.Right.Should().BeLessThanOrEqualTo(402, "at {0} points", body);
+            panel.Bottom.Should().BeLessThanOrEqualTo(840, "at {0} points", body);
+        }
+
+        w.SetInsets(w.Insets with { Keyboard = 336 }).Advance(TimeSpan.FromSeconds(1));
+        foreach (string answer in popup is "alert" or "with a field" ? new[] { "Delete", "Cancel" } : [])
+        {
+            var button = w.Get(Role.Button, answer).Node;
+            var view = button.Parent;
+            while (view.Style.OverflowY != Overflow.Scroll)
+            {
+                view = view.Parent;
+            }
+
+            button.WindowBounds().Box.Y.Should().BeGreaterThanOrEqualTo(view.WindowBounds().Box.Y, "nothing scrolls up to {0}", answer);
+        }
+    });
+
+    [Theory]
+    [InlineData(17, true)]
+    [InlineData(33, true)]
+    [InlineData(40, false)]
+    public void An_alerts_two_answers_stand_side_by_side_while_both_have_room(float body, bool beside) => OnPhone(_ =>
+    {
+        using var w = Window(static () => Ios.Alert(Signal(true), "Allow Notifications?", "You can change this later in Settings.",
+            [new("Cancel", IosButtonRole.Cancel), new("Allow", IosButtonRole.Primary)]));
+        Preferences.TextScale = body / 17f;
+        w.Advance(TimeSpan.FromSeconds(1));
+        var (cancel, allow) = (w.Get(Role.Button, "Cancel").Bounds, w.Get(Role.Button, "Allow").Bounds);
+        cancel.Width.Should().BeApproximately(beside ? 140 : 288, 0.01f);
+        allow.Width.Should().BeApproximately(cancel.Width, 0.01f);
+        (cancel.Y == allow.Y).Should().Be(beside);
+    });
+
+    [Fact]
     public void A_menu_covers_its_button_and_a_tap_on_an_item_does_it_and_closes() => OnPhone(_ =>
     {
         string did = "";
@@ -270,6 +367,31 @@ public class IosSkinTests
         w.TouchDown(1, w.Get(Role.MenuItem, "Delete")).TouchUp(1).Advance(Ms(1000));
         did.Should().Be("Delete");
         w.QueryAll(Role.Menu).Should().BeEmpty();
+    });
+
+    [Theory]
+    [InlineData(PointerKind.Mouse)]
+    [InlineData(PointerKind.Pen)]
+    [InlineData(PointerKind.Touch)]
+    public void A_quick_press_opens_a_menu_over_its_button_and_chooses_nothing_in_it(PointerKind pointer) => OnPhone(_ =>
+    {
+        string did = "";
+        var repeat = new SelectionModel<string>();
+        var menu = new Menu<string>(Titles("Copy", "Delete")) { OnAction = (k, _) => did = k };
+        using var w = Window(() => Div().FlexCol().Gap(300).Children(
+            Ios.PullDownButton("Options", menu, () => [Ios.MenuItem(menu, "Copy"), Ios.MenuItem(menu, "Delete")]),
+            Ios.PopUpButton(Titles("Daily", "Weekly"), repeat, IosButtonStyle.Gray, placeholder: "Never", label: "Repeat")));
+        w.PointerKind = pointer;
+        foreach (var (button, role) in new[] { ("Options", Role.Menu), ("Repeat", Role.ListBox) })
+        {
+            w.Press(w.Get(Role.Button, button)).Advance(Ms(90)).Release().Advance(Ms(1000));
+            w.QueryAll(role).Should().ContainSingle($"{button} stays open");
+            w.Key(Key.Escape).Advance(Ms(1000));
+        }
+
+        did.Should().BeEmpty();
+        repeat.IsSelected("Daily").Should().BeFalse();
+        repeat.IsSelected("Weekly").Should().BeFalse();
     });
 
     [Fact]

@@ -49,6 +49,9 @@ internal static class TextSizes
         387, 382, 376, 369, 361, 371, 362, 371, 360, 369, 357, 365, 352, 359, 344, 352, 335, 342, 324, 330, 310, 316, 295, 301, 278, 283, 259, 264,
     ];
 
+    /// <summary>Whether text is at one of the five sizes above the ordinary ones, where UIKit gives it more of the screen.</summary>
+    public static bool Huge(float scale) => scale > 25 / 17f;
+
     /// <summary>The style's size at a text scale, in points.</summary>
     public static float Of(IosTextStyle style, float scale) => At(Points, style, scale);
 

@@ -23,7 +23,7 @@ public static partial class Ios
         IosControlSize size = IosControlSize.Medium, SvgDocument? icon = null, Func<bool>? busy = null, Func<bool>? disabled = null)
     {
         var m = Metrics.Of(size);
-        var node = Div().FlexRow().ItemsCenter().JustifyCenter().Gap(Metrics.IconGap).Px(m.PaddingX)
+        var node = Div().FlexRow().ItemsCenter().JustifyCenter().Gap(Metrics.IconGap).Px(m.PaddingX).Py(m.PaddingY - 3)
             .MinH(() => TextSizes.Height(m.Text, Preferences.TextScale) + 2 * m.PaddingY);
         if (busy is not null)
         {
@@ -34,7 +34,7 @@ public static partial class Ios
             node.Child(Glyph(icon, m.Text, IconShare));
         }
 
-        return Dressed(node.Child(Text(title).NoWrap()), style, role, size, disabled);
+        return Dressed(node.MinW(0).Child(Text(title).MinW(0).TextCenter()), style, role, size, disabled);
     }
 
     /// <summary>Builds a button with a picture and no title, as a <c>UIButton</c> draws one. In glass it is a circle.</summary>

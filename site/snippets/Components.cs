@@ -298,6 +298,20 @@ static class Primitives_
         #endregion
     }
 
+    static readonly string[] s_hours = [.. Enumerable.Range(0, 24).Select(static h => $"{h}:00")];
+
+    static Node UseWheel()
+    {
+        #region wheel
+        var hour = Signal(9);
+        var wheel = new Wheel(hour, () => 24) { RowText = h => s_hours[h], RowHeight = 32, Loops = true };
+        return wheel.Root(wheel.Rows(Div().Relative().H(160).W(120).OverflowHidden().Label("Hour"), 7, row =>
+            Div().Absolute().Top(64).Left(0).Right(0).H(32).FlexRow().ItemsCenter().JustifyCenter()    // the middle
+                .Transform(() => Transform.Translate(0, row.Place * 32))
+                .Child(Text(() => row.Text))));
+        #endregion
+    }
+
     static Node UseRange(Rgba accent)
     {
         #region range

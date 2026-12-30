@@ -56,6 +56,7 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 | **Several windows on an iPad** | One, which resized | A window of SDL's in a scene each, opened by the app or by the person, and `Platform.WindowRequested`. SDL's rule of one window for each display is met with stand-in displays | Framework |
 | **Restoring windows** | Left to the app | The system reopens an iPad app's windows. `RestoreKey` says what each showed | Framework. What was on the screen inside a window stays with the app |
 | **A window on another display** | The system mirrored the device | `WindowOptions.ExternalDisplay`. Not tried with a display | Framework |
+| **[An iPhone's look](../../design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios)** | Components without one | A skin measured from UIKit: buttons, switches, fields, wheels, dates, menus and alerts, on the framework's glass. A wheel among the headless components, and a pen that presses as a finger | Its own package, as for the Mac and Windows |
 
 [How touch feedback, files, the fold and power work](../../design/ios.md#touch-feedback), and what was decided.
 
@@ -65,7 +66,6 @@ In the order to build them.
 
 | Capability | Today | What it needs | Where |
 | --- | --- | --- | --- |
-| **An iOS skin** | Components and [a stack of screens](../../design/screens.md) are there, without an iPhone's look | Bars, tabs, sheets and lists | Its own package, as for the Mac and Windows |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
 | **Wide colour and HDR** | sRGB, tagged as such | A P3 layer and colours to match; the whole pipeline is sRGB today | Framework, on every platform at once |
 

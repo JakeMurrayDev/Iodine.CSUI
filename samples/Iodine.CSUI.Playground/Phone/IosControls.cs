@@ -69,7 +69,7 @@ static partial class IosControls
         Ios.Button("Large", IosButtonStyle.Filled, size: IosControlSize.Large),
         Ios.Label(() => $"Pressed {s.Presses.Value} times", IosTextStyle.Footnote).TextColor(IosColors.SecondaryLabel));
 
-    static Node Setting(string title, Node control) => Div().FlexRow().ItemsCenter().JustifyBetween().Gap(12).MinH(44).Children(Ios.Label(title, IosTextStyle.Body), control);
+    static Node Setting(string title, Node control) => Div().FlexRow().FlexWrap().ItemsCenter().JustifyBetween().Gap(12).MinH(44).Children(Ios.Label(title, IosTextStyle.Body), control);
 
     static Node Values(State s) => Box("Switches and sliders",
         Ios.Switch(s.Wifi, "Wi-Fi").MinH(44),

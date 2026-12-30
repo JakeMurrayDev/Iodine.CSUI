@@ -260,6 +260,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | A page's name | Starts the app on that page |
 | `--events` | Prints each input event as it comes, with its time in milliseconds |
 | `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
+| `"tap=Options"` | On **Skin**, taps the control of that name and leaves the app so, for a picture. Several are tapped one after another, and `"tap=hold Hold here"` holds a finger down |
 | `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
 | `"press=Open a window"` | On **Windows**, the same. Of several, the first is pressed after two seconds and the rest three seconds apart. Every two seconds the page writes which windows there are and how many frames each drew |
 | `--second` | On an iPad, opens a second window on the same page, where a check then looks |
@@ -286,6 +287,10 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Screens check-screens
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Skin check-skin
 ```
 
 With `--second` on an iPad `check-native-views` looks at the second window, and at what happens in the first meanwhile and as it closes.

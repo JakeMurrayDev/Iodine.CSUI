@@ -30,7 +30,7 @@ static partial class SkinsBench
             })));
             Action rebuild = () => { shown.Value = false; w.Draw(); shown.Value = true; w.Draw(); };
             add($"build and remove {Count} iPhone buttons (two frames)", Micro.Time(rebuild, 200, warmup: 20),
-                "each: a node, its title, its theme and text size bindings, state styles", budget: 60_000);
+                "each: a node, its title, its theme and text size bindings, state styles", budget: 20_000);
         });
 
         TestWindow.Run(() =>
@@ -77,7 +77,7 @@ static partial class SkinsBench
             var shown = Signal(true);
             using var w = new TestWindow(() => Root(() => Div().Show(() => shown.Value, () => Ios.DatePicker(when, style: IosDatePickerStyle.Inline))));
             Action rebuild = () => { shown.Value = false; w.Draw(); shown.Value = true; w.Draw(); };
-            add("build and remove an iPhone calendar (two frames)", Micro.Time(rebuild, 200, warmup: 20), "42 days, each a button that says its date", budget: 150_000);
+            add("build and remove an iPhone calendar (two frames)", Micro.Time(rebuild, 200, warmup: 20), "42 days, each a button that says its date", budget: 80_000);
         });
 
         TestWindow.Run(() =>
@@ -92,10 +92,10 @@ static partial class SkinsBench
             var gone = TimeSpan.FromMilliseconds(400);
             Action opened = () => { w.Click(edit).Key(Key.Escape); w.Advance(gone); w.Advance(frame); };
             add("an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames)", Micro.Time(opened, 400, warmup: 40),
-                "glass surface and rows built, focus in and back", budget: 14_000);
+                "glass surface and rows built, focus in and back", budget: 11_000);
             Action asked = () => { open.Value = true; w.Draw(); w.Key(Key.Enter); w.Advance(gone); w.Advance(frame); };
             add("an iPhone alert built on show, answered with Return and removed (four frames)", Micro.Time(asked, 400, warmup: 40),
-                "backdrop, glass panel and two buttons built, focus in and back", budget: 14_000);
+                "backdrop, glass panel and two buttons built, focus in and back", budget: 9_000);
             w.Click(edit).Advance(gone);
             w.Key(Key.Down);
             int i = 0;
