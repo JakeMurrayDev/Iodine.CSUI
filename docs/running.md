@@ -268,7 +268,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voice
 xcrun simctl launch --console booted dev.iodine.csui.phone Screens check-screens
 ```
 
-`Screens show 40` holds a swipe back at 40 %, for a screenshot; `Screens show field` holds one over a field that was being typed in. With `fill` before `show` the screens reach the window's edges, as in an app.
+`Screens show 40` holds a swipe back at 40 %, for a screenshot; `Screens show field` holds one over a field that was being typed in, `Screens show map` one with a map of UIKit's on it, and `Screens show overmap` one over that map. With `fill` before `show` the screens reach the window's edges, as in an app.
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views

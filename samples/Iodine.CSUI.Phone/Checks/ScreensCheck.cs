@@ -15,7 +15,9 @@ static class ScreensCheck
 {
     const float Middle = 500;
 
-    static ScreenStack Stack => ScreensPage.Stack!;
+    static ScreensPage Page => ScreensPage.Of(Host);
+
+    static ScreenStack Stack => Page.Stack!;
 
     static string Shown => Stack.Front.Title!;
 
@@ -23,7 +25,7 @@ static class ScreensCheck
 
     public static async Task Run()
     {
-        ScreensPage.Restart();
+        Page.Restart();
         await Settled();
 
         That("a button pushes a screen", Is(Element("Sideways")!, "accessibilityActivate"));
@@ -46,7 +48,7 @@ static class ScreensCheck
         await Settled();
         Same("moving on it goes back", "Screens", Shown);
 
-        ScreensPage.Push("Sideways");
+        Page.Push("Sideways");
         await Settled();
         var button = Frame(Element("Deeper"));
         await Tap((float)button.GetMidX(), (float)button.GetMidY(), straying: 12);
@@ -70,7 +72,7 @@ static class ScreensCheck
         await Settled();
         Same("and goes back", "Screens", Shown);
 
-        ScreensPage.Push("Field");
+        Page.Push("Field");
         await Settled();
         That("a field takes the focus", Is(Element("Note")!, "accessibilityActivate"));
         await Task.Delay(800);
@@ -81,7 +83,7 @@ static class ScreensCheck
         await Settled();
         await Task.Delay(600);
         That("it comes back as the screen stays", KeyboardUp);
-        ScreensPage.Push("Deeper");
+        Page.Push("Deeper");
         await Settled();
         That("a push sends it away", !KeyboardUp);
         await Swipe(5, Middle - 100, 0.4f);
@@ -96,10 +98,10 @@ static class ScreensCheck
         await Task.Delay(600);
         Same("to the field", "Field", Shown);
         That("with its keyboard and caret", KeyboardUp && TextView!.Alpha == 1);
-        ScreensPage.Restart();
+        Page.Restart();
         await Settled();
 
-        ScreensPage.Push("Draft");
+        Page.Push("Draft");
         await Settled();
         await Swipe(5, Middle, 0.6f);
         await Lift(0.6f, Middle, back: true);
@@ -108,42 +110,77 @@ static class ScreensCheck
         That("a scrub goes to the question", Is(Root, "accessibilityPerformEscape"));
         await Task.Delay(500);
         That("and not to the stack", Shown == "Draft" && Element("Keep writing") == null);
-        ScreensPage.Restart();
+        Page.Restart();
         await Settled();
         That("at the first screen a scrub is left to the system", !Is(Root, "accessibilityPerformEscape"));
+
+        await OverAMap();
 
         That("a path opens four deep", Is(Element("Four deep")!, "accessibilityActivate"));
         await Settled();
         Same("the last of them", 3, Stack.Front.Index);
-        ScreensPage.Restart();
+        Page.Restart();
         await Settled();
     }
 
+    /// <summary>A screen with a map of UIKit's on it, which goes under the next, and from whose edge a finger still goes back.</summary>
+    static async Task OverAMap()
+    {
+        Page.Push("Map");
+        await Settled();
+        var map = Views("MKMapView").Single();
+        var at = map.ConvertRectToView(map.Bounds, Root);
+        That("a map takes a finger", Hit(at.GetMidX(), at.Y + 40)?.IsDescendantOfView(map) == true);
+        That("but not at the edge, which goes back", Hit(5, at.Y + 40)?.IsDescendantOfView(map) == false);
+        Page.Push("Deeper");
+        await Settled();
+        That("covered, it is out of the window", map.Window == null);
+        await Swipe(5, Middle, 0.4f);
+        That("it slides in under the screen in front", map.Window != null && Math.Abs(map.ConvertRectToView(map.Bounds, Root).X + (0.3 * 0.6 * Width)) < 1,
+            map.ConvertRectToView(map.Bounds, Root).X);
+        await Lift(0.4f, Middle, back: true);
+        await Settled();
+        That("and is still there", Shown == "Map" && map.Window != null);
+        await Swipe(5, Middle, 0.4f);
+        await Lift(0.4f, Middle, back: true);
+        await Settled();
+        That("it goes with its screen", Shown == "Screens" && Views("MKMapView").Count == 0);
+    }
+
+    static UIView? Hit(nfloat x, nfloat y) => Root.HitTest(new CGPoint(x, y), null);
+
     /// <summary>
-    /// Holds a screen partly swiped away, for a picture: "show 40" for four tenths, or "show field" for one over a field that was
-    /// being typed in.
+    /// Holds a screen partly swiped away, for a picture: "show 40" for four tenths, "show field" for one over a field that was
+    /// being typed in, "show map" for one with a map of UIKit's on it, and "show overmap" for one over that.
     /// </summary>
     public static async Task Show(string what)
     {
-        ScreensPage.Restart();
+        Page.Restart();
         if (what == "field")
         {
-            ScreensPage.Write("Long enough to reach the other side");
-            ScreensPage.Push("Field");
+            Page.Write("Long enough to reach the other side");
+            Page.Push("Field");
             await Settled();
             _ = Is(Element("Note")!, "accessibilityActivate");
             await Task.Delay(800);
             TextView!.PerformSelector(new Selector("selectAll:"), null, 0);
             await Task.Delay(300);
-            ScreensPage.Push("Deeper");
+            Page.Push("Deeper");
         }
         else
         {
-            ScreensPage.Push("Sideways");
+            Page.Push(what.EndsWith("map") ? "Map" : "Sideways");
+        }
+
+        if (what == "overmap")
+        {
+            await Settled();
+            await Task.Delay(2000);
+            Page.Push("Deeper");
         }
 
         await Settled();
-        await Swipe(5, Middle - 100, what == "field" ? 0.4f : int.Parse(what) / 100f);
+        await Swipe(5, Middle - 100, int.TryParse(what, out int percent) ? percent / 100f : 0.4f);
         Console.WriteLine($"Iodine check: held at {Stack.Cover}");
     }
 
