@@ -122,4 +122,29 @@ public class ScreenColorsTests
         AppleScreen.EnsureExtended(old).Should().BeFalse();
         ObjC.Release(layer);
     }
+
+    [Fact]
+    public void Asking_the_system_what_it_has_allocates_nothing()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Apple's runtime");
+        }
+
+        nint type = ObjC.Class("NSObject"), selector = ObjC.Selector("description");
+        bool there = true;
+        for (int i = 0; i < 100; i++)
+        {
+            there &= ObjC.Responds(type, selector);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            there &= ObjC.Responds(type, selector);
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0, "a window with a range asks at every pass of the loop on iOS");
+        there.Should().BeTrue();
+    }
 }

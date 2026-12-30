@@ -13,6 +13,7 @@ internal static unsafe partial class ObjC
     const string Runtime = "/usr/lib/libobjc.A.dylib";
 
     static bool? s_appKit;
+    static IntPtr s_responds;
 
     [LibraryImport(Runtime, EntryPoint = "objc_getClass")] private static partial IntPtr GetClass(byte* name);
     [LibraryImport(Runtime, EntryPoint = "objc_allocateClassPair")] private static partial IntPtr AllocateClassPair(IntPtr superclass, byte* name, nuint extraBytes);
@@ -112,8 +113,16 @@ internal static unsafe partial class ObjC
         }
     }
 
-    /// <summary>Whether an object has a method by a name, which one new in a later system may not.</summary>
-    public static bool Responds(IntPtr obj, IntPtr selector) => Send(obj, Selector("respondsToSelector:"), selector) is var yes && ((long)yes & 0xFF) != 0;
+    /// <summary>Whether an object has a method by a name, which one new in a later system may not. It allocates nothing, so a frame can ask.</summary>
+    public static bool Responds(IntPtr obj, IntPtr selector)
+    {
+        if (s_responds == 0)
+        {
+            s_responds = Selector("respondsToSelector:");
+        }
+
+        return ((long)Send(obj, s_responds, selector) & 0xFF) != 0;
+    }
 
     /// <summary>A new NSString holding <paramref name="s"/>, owned by the caller (release it).</summary>
     public static IntPtr NewString(string s)

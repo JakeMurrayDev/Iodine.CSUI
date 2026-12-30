@@ -23,6 +23,7 @@ internal static unsafe partial class AppleScreen
 
     static Action? s_changed;
     static bool s_followed;
+    static IntPtr s_limitObserver;
 
     /// <summary>What a window's screen can show now, whatever the window asked for.</summary>
     /// <param name="window">The <c>NSWindow</c> or <c>UIWindow</c>.</param>
@@ -138,7 +139,49 @@ internal static unsafe partial class AppleScreen
 
     public static void Remove(Action handler) => s_changed -= handler;
 
-    static void Tell() => s_changed?.Invoke();
+    /// <summary>
+    /// Has the handlers called too when the system starts or stops asking a window to do without light above white. It is a
+    /// trait of the window from iOS 26, which posts no notification.
+    /// </summary>
+    /// <param name="window">The <c>UIWindow</c>, or 0.</param>
+    /// <returns>What ends it with <see cref="UnwatchLimit"/>, or 0 where the system never asks.</returns>
+    public static IntPtr WatchLimit(IntPtr window)
+    {
+        IntPtr trait = window != 0 ? ObjC.Class("UITraitHDRHeadroomUsageLimit") : 0;
+        if (trait == 0)
+        {
+            return 0;
+        }
+
+        var pool = ObjC.PoolPush();
+        try
+        {
+            if (s_limitObserver == 0)
+            {
+                var type = ObjC.DefineClass("NSObject", "IodineLimitObserver", c =>
+                    ObjC.AddMethod(c, "heard:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Heard, "v@:@"));
+                s_limitObserver = ObjC.Send(ObjC.Send(type, "alloc"), "init");
+            }
+
+            var traits = ObjC.Send(ObjC.Class("NSArray"), ObjC.Selector("arrayWithObject:"), trait);
+            var watch = ObjC.Send(window, ObjC.Selector("registerForTraitChanges:withTarget:action:"), traits, s_limitObserver, ObjC.Selector("heard:"));
+            return ObjC.Send(watch, "retain");
+        }
+        finally { ObjC.PoolPop(pool); }
+    }
+
+    /// <summary>Ends what <see cref="WatchLimit"/> started, if it did.</summary>
+    public static void UnwatchLimit(IntPtr window, IntPtr watch)
+    {
+        if (watch != 0)
+        {
+            ObjC.Send(window, ObjC.Selector("unregisterForTraitChanges:"), watch);
+            ObjC.Release(watch);
+        }
+    }
+
+    /// <summary>The system said something changed: whoever follows the screen looks at it again.</summary>
+    internal static void Tell() => s_changed?.Invoke();
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Heard(IntPtr self, IntPtr cmd, IntPtr notification)

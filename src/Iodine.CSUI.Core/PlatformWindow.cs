@@ -1493,6 +1493,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         {
             Present(scene);
         }
+
+        SyncBrightness();
     }
 
     internal void LiveResize()
@@ -1605,7 +1607,6 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             _pacer.Presented(_frameStart, asked, got, _paceInterval);
             _link?.Presented(_frameStart);
             _backgroundChanged = _colorsChanged = false;
-            SyncBrightness();
             return stats;
         }
         finally

@@ -8,8 +8,8 @@ namespace Iodine.CSUI;
 
 public sealed unsafe partial class PlatformWindow
 {
-    /// <summary>How long after light above white came or went a screen may still be making room for it.</summary>
-    static readonly long s_lightSettles = Dispatcher.Ticks(TimeSpan.FromSeconds(2));
+    /// <summary>How long after light above white came or went a screen may still be making room for it. Checks shorten it.</summary>
+    internal static TimeSpan LightSettles { get; set; } = TimeSpan.FromSeconds(2);
 
     static readonly TimeSpan s_settling = TimeSpan.FromSeconds(1.0 / 60), s_settled = TimeSpan.FromSeconds(0.5);
 
@@ -18,11 +18,18 @@ public sealed unsafe partial class PlatformWindow
     TextureFormat _plainFormat = TextureFormat.Bgra8Unorm;
     bool _hasWideFormat, _taggedWide, _bright, _held, _colorsChanged;
     long _lightSettlesAt;
+    IntPtr _limitWatch;
     TimerHandle _lightTimer;
     Action? _screenChanged, _lookAtLight;
 
-    /// <summary>What a test says every window's screen is like.</summary>
+    /// <summary>
+    /// What a check says every window's screen is like. As a real one does, it has its headroom only while the window's layer
+    /// asks for light above white, and none before.
+    /// </summary>
     internal static ScreenColors? PretendScreen { get; set; }
+
+    /// <summary>Whether a check says that the system asks for no light above white.</summary>
+    internal static bool PretendHeld { get; set; }
 
     /// <summary>Gets or sets which colors the window can show, beyond sRGB's.</summary>
     /// <value>The range; <see cref="ColorRange.Standard"/> unless its options or the app say otherwise.</value>
@@ -56,8 +63,8 @@ public sealed unsafe partial class PlatformWindow
     /// </remarks>
     public ScreenColors ScreenColors => _screenColors;
 
-    /// <summary>Whether the window's layers show what is brighter than white, for checks.</summary>
-    internal bool IsBright => _bright;
+    /// <summary>Whether the window's layer shows what is brighter than white, for checks.</summary>
+    internal bool IsBright => _metalView != 0 && AppleScreen.IsExtended(SDL_Metal_GetLayer(_metalView));
 
     /// <summary>The format the window is drawn in, for checks.</summary>
     internal TextureFormat SurfaceFormat => _format;
@@ -78,6 +85,7 @@ public sealed unsafe partial class PlatformWindow
             if (_metalView != 0)
             {
                 AppleScreen.Add(_screenChanged);
+                _limitWatch = AppleScreen.WatchLimit(UIWindow);
             }
 
             return;
@@ -87,6 +95,8 @@ public sealed unsafe partial class PlatformWindow
         if (_metalView != 0)
         {
             AppleScreen.Remove(_screenChanged!);
+            AppleScreen.UnwatchLimit(UIWindow, _limitWatch);
+            _limitWatch = 0;
         }
 
         _screenChanged = null;
@@ -120,8 +130,13 @@ public sealed unsafe partial class PlatformWindow
             return ScreenColors.Standard;
         }
 
-        var screen = PretendScreen ?? (_metalView != 0 ? AppleScreen.Of(UIWindow != 0 ? UIWindow : _nsWindow, out held) : ScreenColors.Standard);
-        held |= SystemPower.Now.IsScarce;
+        var screen = _metalView != 0 ? AppleScreen.Of(UIWindow != 0 ? UIWindow : _nsWindow, out held) : ScreenColors.Standard;
+        if (PretendScreen is { } pretend)
+        {
+            screen = _bright ? pretend : pretend with { Headroom = 1 };
+        }
+
+        held |= PretendHeld || SystemPower.Now.IsScarce;
         return screen.Within(_colorRange, held);
     }
 
@@ -185,9 +200,11 @@ public sealed unsafe partial class PlatformWindow
     }
 
     /// <summary>
-    /// After a frame is drawn: has the screen make room above white if something in the frame is brighter, and let go of it
-    /// if nothing is any more. The room comes and goes over a second or so, without a word from iOS, so it is looked at
-    /// until it settles, and now and then while it is used.
+    /// At the end of every frame, whether or not it drew: has the screen make room above white if something in the window is
+    /// brighter, and let go of it if nothing is any more or the window is to do without. A window that is still may gain or
+    /// lose the light, as when Low Power Mode ends. The headroom doesn't say so: it is 1 until a layer asks for more. The room
+    /// comes and goes over a second or so, without a word from iOS, so it is looked at until it settles, and now and then
+    /// while it is used.
     /// </summary>
     void SyncBrightness()
     {
@@ -205,7 +222,7 @@ public sealed unsafe partial class PlatformWindow
         }
 
         _natives?.Brighten(bright);
-        _lightSettlesAt = Clock.Now + s_lightSettles;
+        _lightSettlesAt = Clock.Now + Dispatcher.Ticks(LightSettles);
         LookAtLight();
     }
 
@@ -218,7 +235,7 @@ public sealed unsafe partial class PlatformWindow
             return;
         }
 
-        if (_visible && ReadScreen(out _) != _screenColors)
+        if (_visible && (ReadScreen(out bool held) != _screenColors || held != _held))
         {
             RequestFrame();
         }
