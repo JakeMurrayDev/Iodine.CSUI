@@ -1510,7 +1510,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         var api = Gpu.Api;
-        if (scene.BackdropCount > 0 && !_copyable)
+        if (scene.ReadsTarget && !_copyable)
         {
             _copyable = true;
             Configure();

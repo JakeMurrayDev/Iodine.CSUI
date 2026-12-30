@@ -56,6 +56,7 @@ public class DeclarationTests
         new("Opacity", static (n, on) => n.Opacity(() => on() ? 0.5f : 0.25f), static (n, on) => n.Opacity(on ? 0.5f : 0.25f), Effect(static e => e.Opacity)),
         new("Transform", static (n, on) => n.Transform(() => CSUI.Transform.Scale(on() ? 2 : 3)), static (n, on) => n.Transform(CSUI.Transform.Scale(on ? 2 : 3)), Effect(static e => e.Transform)),
         new("BackdropBlur", static (n, on) => n.BackdropBlur(() => on() ? 4 : 8), static (n, on) => n.BackdropBlur(on ? 4 : 8), Effect(static e => e.Backdrop)),
+        new("Glass", static (n, on) => n.Glass(() => on() ? Glass.Clear : Glass.Regular), static (n, on) => n.Glass(on ? Glass.Clear : Glass.Regular), Effect(static e => e.Glass?.Paint)),
         new("PointerPassThrough", static (n, on) => n.PointerPassThrough(on), static (n, on) => n.PointerPassThrough(on), Effect(static e => e.PassThrough)),
         new("Inert", static (n, on) => n.Inert(on), static (n, on) => n.Inert(on), Effect(static e => e.Inert)),
         new("Disabled", static (n, on) => n.Disabled(on), static (n, on) => n.Disabled(on), static n => n.Store.IsDisabled(n.Id)),

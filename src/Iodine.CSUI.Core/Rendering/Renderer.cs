@@ -1478,7 +1478,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
         scene.ClearEdits();
         int slot = 0;
-        bool blurs = draw && (scene.BackdropCount > 0 || scene.GlassGroupCount > 0) && PrepareUnder(scene, targetTexture != null);
+        bool blurs = draw && scene.ReadsTarget && PrepareUnder(scene, targetTexture != null);
 
         var enc = _api.DeviceCreateCommandEncoder(_gpu.Device, null);
         var c = ClearColor;

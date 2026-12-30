@@ -102,6 +102,10 @@ internal sealed partial class Scene
     /// <value>The number of groups since <see cref="Begin"/>, those that got no glass included.</value>
     public int GlassGroupCount => _glassGroupCount;
 
+    /// <summary>Gets a value indicating whether drawing the scene reads what it has drawn so far, so its target must be one that can be copied from.</summary>
+    /// <value><see langword="true"/> if it has a backdrop or glass.</value>
+    public bool ReadsTarget => BackdropCount > 0 || _glassGroupCount > 0;
+
     void ClearGlass()
     {
         _glass.Clear();
