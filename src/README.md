@@ -51,4 +51,4 @@ An app for iOS targets .NET 11 and adds `Iodine.CSUI.iOS` beside `Iodine.CSUI`. 
 
 Its `Main` is `Platform.Launch(Run)`, where `Run` opens the window. An `Info.plist` beside the project is optional: an entry in it replaces the package's.
 
-See [Getting started](https://github.com/JakeMurrayDev/Iodine.CSUI/blob/main/site/content/getting-started.html) and the [samples](https://github.com/JakeMurrayDev/Iodine.CSUI/tree/main/samples) for the next steps. The AccessKit adapter ships for macOS and Windows on x64 and Arm64, and for Linux on x64. Linux Arm64 has no adapter in this release.
+See [Getting started](https://github.com/JakeMurrayDev/Iodine.CSUI/blob/main/site/content/getting-started.html) and the [samples](https://github.com/JakeMurrayDev/Iodine.CSUI/tree/main/samples) for the next steps. The AccessKit adapter ships for macOS and Windows on x64 and Arm64, for iPhone and iPad, and for Linux on x64. Linux Arm64 has no adapter in this release.
