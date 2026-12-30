@@ -194,7 +194,7 @@ public class IosSkinTests
     public void A_page_control_turns_a_page_by_a_press_beside_the_dot_by_sliding_and_for_a_screen_reader() => OnPhone(felt =>
     {
         var page = Signal(1);
-        using var w = Window(() => Ios.PageControl(page, 5, background: true).Label("Page"));
+        using var w = Window(() => Ios.PageControl(page, static () => 5, background: true).Label("Page"));
         var node = w.Get(Role.Slider, "Page");
         node.Value.Should().Be("page 2 of 5");
         w.TouchDown(1, By(node, 40, 20)).TouchUp(1);
@@ -236,6 +236,92 @@ public class IosSkinTests
         fruit.Value = "Fig";
         w.Advance(Ms(1000));
         w.Get(Role.SpinButton, "Fruit").Value.Should().Be("Fig");
+    });
+
+    [Theory]
+    [InlineData("picker"), InlineData("no rows"), InlineData("slider"), InlineData("stepper"), InlineData("segmented"), InlineData("no segments"), InlineData("pages"), InlineData("no pages")]
+    public void Building_a_control_never_writes_the_apps_value(string control) => TestWindow.Run(() =>
+    {
+        var word = Signal("Kiwi");
+        var number = Signal(200.0);
+        var page = Signal(9);
+        using var w = Window(() => control switch
+        {
+            "picker" => Ios.Picker(word, [("Apple", "Apple"), ("Fig", "Fig")], "Fruit"),
+            "no rows" => Ios.Picker(word, ReadOnlySpan<(string, string)>.Empty, "Fruit"),
+            "slider" => Ios.Slider(number),
+            "stepper" => Ios.Stepper(number),
+            "segmented" => Ios.Segmented(word, [("Apple", "Apple"), ("Fig", "Fig")]),
+            "no segments" => Ios.Segmented(word, ReadOnlySpan<(string, string)>.Empty),
+            "pages" => Ios.PageControl(page, static () => 5),
+            _ => Ios.PageControl(page, static () => 0),
+        });
+        w.Advance(Ms(1000));
+        (word.Value, number.Value, page.Value).Should().Be(("Kiwi", 200, 9));
+        (word.Value, number.Value, page.Value) = ("Plum", 300, 12);
+        w.Advance(Ms(1000));
+        (word.Value, number.Value, page.Value).Should().Be(("Plum", 300, 12), "nor does following the app");
+    });
+
+    [Fact]
+    public void A_picker_shows_the_first_row_for_a_value_none_has_and_a_press_takes_it() => TestWindow.Run(() =>
+    {
+        var fruit = Signal("Fig");
+        using var w = Window(() => Ios.Picker(fruit, [("Apple", "Apple"), ("Banana", "Banana"), ("Fig", "Fig")], "Fruit"));
+        fruit.Value = "Kiwi";
+        w.Advance(Ms(1000));
+        var node = w.Get(Role.SpinButton, "Fruit");
+        node.Value.Should().BeNullOrEmpty("it doesn't say that Apple is chosen");
+        w.TouchDown(1, By(node, 0)).TouchUp(1).Advance(Ms(1000));
+        fruit.Value.Should().Be("Apple");
+        w.TouchDown(1, By(node, 0, 32)).TouchUp(1).Advance(Ms(1000));
+        fruit.Value.Should().Be("Banana");
+    });
+
+    [Fact]
+    public void A_page_control_follows_how_many_pages_there_are() => TestWindow.Run(() =>
+    {
+        var (page, pages) = (Signal(0), Signal(0));
+        using var w = Window(() => Ios.PageControl(page, () => pages.Value));
+        w.QueryAll(Role.Slider).Should().BeEmpty("there is no page to say");
+        pages.Value = 3;
+        w.Draw();
+        var three = w.Get(Role.Slider);
+        (three.Value, three.Range).Should().Be(("page 1 of 3", new AccessRange(1, 1, 3)));
+        pages.Value = 5;
+        w.Draw();
+        var five = w.Get(Role.Slider);
+        five.Value.Should().Be("page 1 of 5");
+        five.Bounds.Width.Should().BeApproximately(three.Bounds.Width + 2 * 17.667f, 0.01f);
+        w.TouchDown(1, By(five, 0)).TouchMove(1, By(five, 17)).TouchMove(1, By(five, 36)).TouchUp(1);
+        page.Value.Should().Be(4);
+        pages.Value = 2;
+        w.Draw();
+        (page.Value, w.Get(Role.Slider).Value).Should().Be((4, "page 2 of 2"));
+        w.Do(w.Get(Role.Slider), AccessAction.Decrement);
+        page.Value.Should().Be(1, "the page there isn't comes to the last first");
+        w.Do(w.Get(Role.Slider), AccessAction.Decrement);
+        page.Value.Should().Be(0);
+    });
+
+    [Fact]
+    public void Tab_reaches_both_halves_of_a_stepper_and_a_finger_leaves_the_focus() => OnPhone(_ =>
+    {
+        var guests = Signal(2.0);
+        using var w = Window(() => Div().Children(Ios.Button("Before"), Ios.Stepper(guests, 1, 8), Ios.Button("After")));
+        string Focused() => w.QueryAll(Role.Button).Single(static b => b.Node.IsFocused).Name!;
+        w.Tab().Tab();
+        Focused().Should().Be("Decrement");
+        w.Tab();
+        Focused().Should().Be("Increment");
+        w.Key(Key.Space);
+        w.Key(Key.Enter);
+        guests.Value.Should().Be(4);
+        w.Tab();
+        Focused().Should().Be("After");
+        w.TouchDown(1, w.Get(Role.Button, "Increment")).TouchUp(1);
+        guests.Value.Should().Be(5);
+        Focused().Should().Be("After");
     });
 
     [Fact]
@@ -503,7 +589,7 @@ public class IosSkinTests
                 "switch" or "switch slid" => Ios.Switch(on, "Wi-Fi"),
                 "slider" => Ios.Slider(volume).W(300),
                 "segmented" => Ios.Segmented(view, [(0, "Day"), (1, "Week"), (2, "Month")]),
-                "pages" => Ios.PageControl(page, 5),
+                "pages" => Ios.PageControl(page, static () => 5),
                 "picker" => Ios.Picker(view, [(0, "Apple"), (1, "Banana"), (2, "Cherry"), (3, "Fig")], "Fruit"),
                 "dates" or "years" => Ios.DatePicker(when, style: IosDatePickerStyle.Wheels),
                 "days" => Ios.DatePicker(when, IosDatePickerMode.DateAndTime, IosDatePickerStyle.Wheels),

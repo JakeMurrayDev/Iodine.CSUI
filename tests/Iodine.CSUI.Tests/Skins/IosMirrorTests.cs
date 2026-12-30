@@ -42,7 +42,7 @@ public partial class IosMirrorTests
         new(nameof(Ios.Segmented), static () => Div().W(300).Child(Ios.Segmented(Signal("Day"), [("Day", "Day"), ("Week", "Week"), ("Month", "Month")]).Label("View"))),
         new(nameof(Ios.ProgressBar), static () => Div().W(300).Child(Ios.ProgressBar(static () => 30).Label("Loading"))),
         new($"{nameof(Ios.ActivityIndicator)} {nameof(Ios.Badge)}", static () => Div().FlexRow().Gap(8).Children(Ios.ActivityIndicator(), Ios.Badge(static () => "12"))),
-        new(nameof(Ios.PageControl), static () => Ios.PageControl(Signal(1), 5, background: true).Label("Page")),
+        new(nameof(Ios.PageControl), static () => Ios.PageControl(Signal(1), static () => 5, background: true).Label("Page")),
         new($"{nameof(Ios.TextField)} {nameof(Ios.SecureField)}", static () => Div().FlexCol().Gap(8).W(300).Children(Ios.TextField(Signal("Ana"), "Name"), Ios.TextField(Signal(""), "City"), Ios.SecureField(Signal("abc"), "Password"))),
         new($"{nameof(Ios.TextArea)} {nameof(Ios.SearchField)}", static () => Div().FlexCol().Gap(8).W(300).Children(Ios.TextArea(Signal("One"), "Notes"), Ios.SearchField(Signal("milk")))),
         new(nameof(Ios.Picker), static () => Ios.Picker(Signal("Cherry"), [("Apple", "Apple"), ("Cherry", "Cherry"), ("Fig", "Fig")], "Fruit")),

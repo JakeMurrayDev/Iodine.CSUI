@@ -60,6 +60,7 @@ public sealed class Slider
     readonly Signal<bool> _dragging = Signal(false);
     readonly Signal<int> _active = Signal(-1);
     readonly TextDirection _direction;
+    readonly double? _largeStep;
     Node _track, _control, _label;
     int _thumbCount;
 
@@ -162,12 +163,13 @@ public sealed class Slider
     public double Step { get; init; } = 1;
 
     /// <summary>Gets or initializes what Shift with an arrow, and Page Up and Down, move by.</summary>
-    /// <value>The step. The default is 10.</value>
+    /// <value>The step. The default is a tenth of the range, rounded to steps of <see cref="Step"/>, and one of them at the least.</value>
     /// <remarks>
     /// A key steps from the value on the grid of <see cref="Step"/>, by an amount that need not be on it: Page Up from 20
-    /// by 5, with a step of 2, goes to 25.
+    /// by 5, with a step of 2, goes to 25. A screen reader moves a thumb by it too, as a hundred swipes would be too many to
+    /// cross a slider.
     /// </remarks>
-    public double LargeStep { get; init; } = 10;
+    public double LargeStep { get => _largeStep ?? TenthOf(Min, Max, Step); init => _largeStep = value; }
 
     /// <summary>Gets or initializes the fewest steps a range's thumbs keep between them.</summary>
     /// <value>The number of steps. The default is 0.</value>
@@ -685,6 +687,13 @@ public sealed class Slider
         return Math.Round(steps * Step + Min, Math.Max(Decimals(Step), Decimals(Min)));
     }
 
+    /// <summary>A tenth of a range, rounded to steps, and one step at the least.</summary>
+    internal static double TenthOf(double min, double max, double step)
+    {
+        double tenth = (max - min) / 10;
+        return step <= 0 ? tenth : Math.Max(1, Math.Round(tenth / step, MidpointRounding.AwayFromZero)) * step;
+    }
+
     static int Decimals(double value)
     {
         if (value == 0 || !double.IsFinite(value) || Math.Abs(value) > 7.9e27 || Math.Abs(value) < 1e-28)
@@ -726,7 +735,7 @@ public sealed class Slider
         return true;
     }
 
-    /// <summary>A step as a screen reader asks for one: the large one, as a hundred swipes would be too many to cross a slider.</summary>
+    /// <summary>A step as a screen reader asks for one: the large one.</summary>
     void Adjust(int i, int direction)
     {
         if (!ThumbDisabled(i))

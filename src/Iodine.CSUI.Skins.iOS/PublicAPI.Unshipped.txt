@@ -75,7 +75,7 @@ static Iodine.CSUI.Skins.iOS.Ios.MenuItem<TKey>(Iodine.Headless.CSUI.MenuBase<TK
 static Iodine.CSUI.Skins.iOS.Ios.MenuRadioItem<TKey, T>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>! group, TKey key, T value, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.MenuSection<TKey>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, string! title, params Iodine.CSUI.Node[]! items) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.MenuSeparator(Iodine.Headless.CSUI.Menu! menu) -> Iodine.CSUI.Node
-static Iodine.CSUI.Skins.iOS.Ios.PageControl(Iodine.CSUI.Signal<int>! page, int pages, bool background = false) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.PageControl(Iodine.CSUI.Signal<int>! page, System.Func<int>! pages, bool background = false) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Picker<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title)> rows, string! label, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.PopUpButton<TKey>(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.SelectionModel<TKey>! selection, Iodine.CSUI.Skins.iOS.IosButtonStyle style = Iodine.CSUI.Skins.iOS.IosButtonStyle.Plain, Iodine.CSUI.Skins.iOS.IosControlSize size = Iodine.CSUI.Skins.iOS.IosControlSize.Medium, string? placeholder = null, string? label = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Popover(Iodine.CSUI.Node trigger, System.Func<Iodine.CSUI.Node>! content, Iodine.CSUI.Side side = Iodine.CSUI.Side.Bottom, Iodine.CSUI.Signal<bool>? open = null) -> Iodine.CSUI.Node

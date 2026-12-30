@@ -61,33 +61,35 @@ public static partial class Ios
     /// Where there is no room for a dot for every page, it shows those around the current one, smaller towards an end that has more.
     /// The dots are white, for a picture under them; over anything else ask for the background.
     /// </remarks>
-    /// <param name="page">The signal that holds the current page, from 0.</param>
-    /// <param name="pages">How many pages there are.</param>
+    /// <param name="page">The signal that holds the current page, from 0. A page there isn't shows the nearest and stays as it is until a person turns one.</param>
+    /// <param name="pages">A function that gives how many pages there are, read as a signal. With none the control doesn't show.</param>
     /// <param name="background">Whether the dots lie on a rounded background of their own.</param>
     /// <returns>The control's node, as wide as its dots.</returns>
-    public static Node PageControl(Signal<int> page, int pages, bool background = false)
+    public static Node PageControl(Signal<int> page, Func<int> pages, bool background = false)
     {
         const float height = 25.667f, dot = 7.667f, pitch = 17.667f, padding = 19 - dot / 2;
-        var control = Capsule(Div().H(height).W(pitch * (pages - 1) + 2 * padding + dot).MaxW(Length.Percent(1)).OverflowHidden()
+        var control = Capsule(Div().H(height).W(() => pitch * (Pages() - 1) + 2 * padding + dot).MaxW(Length.Percent(1)).PartHidden(() => pages() <= 0).OverflowHidden()
             .HitOutset(0, (Metrics.Touch - height) / 2));
         if (background)
         {
             control.Bg(static t => IosColors.Theirs ? t.SurfaceRaised : Rgba.Hex(t.IsDark ? 0x1F1F1Fu : 0xF6F6F6u));
         }
 
-        int Fits() => Math.Clamp((int)((control.BoundsIn().Width - 2 * padding - dot) / pitch + 1.01f), 1, pages);
+        int Pages() => Math.Max(1, pages());
+        int Current() => Math.Clamp(page.Value, 0, Pages() - 1);
+        int Fits() => Math.Clamp((int)((control.BoundsIn().Width - 2 * padding - dot) / pitch + 1.01f), 1, Pages());
         float Lead() => Math.Max(0, (control.BoundsIn().Width - dot - pitch * (Fits() - 1)) / 2);
         int first = 0, fitted = 0;
         var start = Animated(0f);
         Effect(() =>
         {
-            int fits = Fits(), at = Math.Clamp(page.Value, 0, pages - 1), near = Math.Min(2, (fits - 1) / 2);
+            int fits = Fits(), at = Current(), near = Math.Min(2, (fits - 1) / 2);
             if (fits != fitted)
             {
                 first = 0;
             }
 
-            first = Math.Clamp(Math.Clamp(first, at - fits + 1 + near, at - near), 0, pages - fits);
+            first = Math.Clamp(Math.Clamp(first, at - fits + 1 + near, at - near), 0, Pages() - fits);
             if (fits != fitted || Preferences.ReduceMotion)
             {
                 fitted = fits;
@@ -99,21 +101,17 @@ public static partial class Ios
             }
         });
         int onward = Mirrored ? -1 : 1;
-        for (int i = 0; i < pages; i++)
-        {
-            int index = i;
-            control.Child(Div().Absolute().Start(0).Top((height - dot) / 2).Size(dot).Rounded(dot / 2)
-                .Bg(t => PageDot(t, index == page.Value, background))
-                .Transform(() =>
-                {
-                    float place = index - start.Value;
-                    return Transform.Scale(DotScale(place, Fits(), start.Value > 0.5f, start.Value + Fits() < pages - 0.5f)).Then(Transform.Translate(onward * (Lead() + place * pitch), 0));
-                }));
-        }
+        control.For(() => (int[])[.. Enumerable.Range(0, Pages())], index => Div().Absolute().Start(0).Top((height - dot) / 2).Size(dot).Rounded(dot / 2)
+            .Bg(t => PageDot(t, index == Current(), background))
+            .Transform(() =>
+            {
+                float place = index - start.Value;
+                return Transform.Scale(DotScale(place, Fits(), start.Value > 0.5f, start.Value + Fits() < Pages() - 0.5f)).Then(Transform.Translate(onward * (Lead() + place * pitch), 0));
+            }));
 
         void Turn(int to, PointerKind? pointer)
         {
-            to = Math.Clamp(to, 0, pages - 1);
+            to = Math.Clamp(to, 0, Math.Max(1, Untrack(pages)) - 1);
             if (to != page.Peek())
             {
                 page.Value = to;
@@ -143,9 +141,9 @@ public static partial class Ios
             Turn(page.Peek() + by, PointerKind.Keyboard);
             return true;
         });
-        return control.Role(Role.Slider).Range(() => page.Value + 1, 1, pages).Focusable()
+        return control.Role(Role.Slider).Range(() => new AccessRange(Current() + 1, 1, Pages())).Focusable()
             .OnAccessAction(AccessAction.Increment, _ => Turn(page.Peek() + 1, null)).OnAccessAction(AccessAction.Decrement, _ => Turn(page.Peek() - 1, null))
-            .AccessValue(text => { text.Append("page "); text.Append(page.Value + 1); text.Append(" of "); text.Append(pages); });
+            .AccessValue(text => { text.Append("page "); text.Append(Current() + 1); text.Append(" of "); text.Append(Pages()); });
     }
 
     /// <summary>UIKit's current dot is white even on its own light background, where it hardly shows: for more contrast it is the text's color there.</summary>

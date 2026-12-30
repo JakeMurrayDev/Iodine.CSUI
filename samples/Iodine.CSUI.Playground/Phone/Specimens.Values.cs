@@ -45,9 +45,9 @@ static partial class Specimens
 
     static (string, Func<Node>)[] Dots =>
     [
-        ("pages-5", static () => Ios.PageControl(Signal(1), 5)),
-        ("pages-prominent", static () => Ios.PageControl(Signal(1), 5, background: true)),
-        ("pages-20", static () => Ios.PageControl(Signal(9), 20)),
+        ("pages-5", static () => Ios.PageControl(Signal(1), static () => 5)),
+        ("pages-prominent", static () => Ios.PageControl(Signal(1), static () => 5, background: true)),
+        ("pages-20", static () => Ios.PageControl(Signal(9), static () => 20)),
     ];
 
     static (string, Func<Node>)[] Progress =>

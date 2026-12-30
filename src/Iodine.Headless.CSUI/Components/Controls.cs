@@ -191,19 +191,19 @@ public static class Slider
     /// <param name="min">The lower bound.</param>
     /// <param name="max">The upper bound.</param>
     /// <param name="step">The normal step.</param>
-    /// <param name="largeStep">The coarse step.</param>
+    /// <param name="largeStep">The coarse step, or null for a tenth of the range in whole steps.</param>
     /// <param name="orientation">The axis of the slider.</param>
     /// <param name="endValue">The second thumb for a range slider.</param>
     /// <param name="collision">How thumbs move when they meet.</param>
     /// <param name="minStepsBetweenValues">The minimum gap in steps.</param>
     /// <returns>The node built by the function.</returns>
     public static Node Root(Func<Node> build, Signal<double>? value = null, ChangeHandler<ReadOnlySpan<double>>? onChange = null,
-        double min = 0, double max = 100, double step = 1, double largeStep = 10,
+        double min = 0, double max = 100, double step = 1, double? largeStep = null,
         Orientation orientation = Orientation.Horizontal, Signal<double>? endValue = null,
         H.ThumbCollision collision = H.ThumbCollision.Push, int minStepsBetweenValues = 0) =>
         Root(new H.Slider(endValue is null ? new[] { value ?? UI.Signal(0d) } : [value ?? UI.Signal(0d), endValue])
         {
-            OnChange = onChange, Min = min, Max = max, Step = step, LargeStep = largeStep, Orientation = orientation,
+            OnChange = onChange, Min = min, Max = max, Step = step, LargeStep = largeStep ?? H.Slider.TenthOf(min, max, step), Orientation = orientation,
             Collision = collision, MinStepsBetweenValues = minStepsBetweenValues,
         }, build);
 

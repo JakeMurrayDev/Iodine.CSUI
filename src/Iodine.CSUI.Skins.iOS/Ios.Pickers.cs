@@ -10,8 +10,9 @@ public static partial class Ios
 {
     /// <summary>Builds a wheel of titles of which the one in the middle is chosen, as a <c>UIPickerView</c> draws one.</summary>
     /// <remarks>
-    /// The value changes as the wheel comes to rest, with a tick for a finger at each row that passes. For several wheels over
-    /// one band, such as an hour and a minute, see <see cref="Wheels"/>.
+    /// The value changes as the wheel comes to rest, with a tick for a finger at each row that passes. A value that no row has shows
+    /// the first row and stays as it is until a person turns the wheel. For several wheels over one band, such as an hour and a
+    /// minute, see <see cref="Wheels"/>.
     /// </remarks>
     /// <typeparam name="T">The type of the value the wheel chooses.</typeparam>
     /// <param name="value">The signal that holds the chosen row's value.</param>
@@ -28,16 +29,14 @@ public static partial class Ios
             (values[i], titles[i]) = rows[i];
         }
 
-        var row = Signal(Math.Max(0, Array.IndexOf(values, value.Peek())));
-        Effect(() =>
+        var row = Signal(Array.IndexOf(values, value.Peek()));
+        Effect(() => row.Value = Array.IndexOf(values, value.Value));
+        return Wheels(Column(new HL.Wheel(row, () => titles.Length)
         {
-            if (Array.IndexOf(values, value.Value) is >= 0 and var i)
-            {
-                row.Value = i;
-            }
-        });
-        Effect(() => value.Value = values[row.Value]);
-        return Wheels(Wheel(row, () => titles.Length, i => titles[i], label, disabled: disabled));
+            RowText = i => titles[i],
+            Disabled = disabled,
+            OnChange = (to, ref _) => value.Value = values[to],
+        }, label));
     }
 
     /// <summary>Builds one wheel of a <see cref="Wheels"/>, which shares its width with the others.</summary>
@@ -49,7 +48,9 @@ public static partial class Ios
     /// <param name="disabled">A function that says whether the wheel is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The wheel's node.</returns>
     public static Node Wheel(Signal<int> row, Func<int> count, Func<int, string> title, string label, bool loops = false, Func<bool>? disabled = null) =>
-        Wheel(new HL.Wheel(row, count) { RowText = title, Loops = loops, Disabled = disabled }, null, TextAlign.Center, 9, 9).Flex1().Label(label);
+        Column(new HL.Wheel(row, count) { RowText = title, Loops = loops, Disabled = disabled }, label);
+
+    static Node Column(HL.Wheel wheel, string label) => Wheel(wheel, null, TextAlign.Center, 9, 9).Flex1().Label(label);
 
     /// <summary>Lays wheels side by side with one band behind the rows they choose, as the columns of a <c>UIPickerView</c>.</summary>
     /// <param name="wheels">The wheels, made with <see cref="Wheel(Signal{int}, Func{int}, Func{int, string}, string, bool, Func{bool})"/>, in order.</param>

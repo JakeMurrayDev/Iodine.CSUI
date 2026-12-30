@@ -180,6 +180,7 @@ static Iodine.CSUI.NativeViews.Supported.get -> bool
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.Range(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.AccessRange>! range) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, Iodine.CSUI.Glass glass) -> Iodine.CSUI.Node
