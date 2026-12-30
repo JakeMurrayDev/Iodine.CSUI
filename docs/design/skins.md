@@ -173,7 +173,7 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | arrow key steps an iPhone slider | 6.78 | 11.0 | 0 B |
 | an iPhone wheel turned by a row (21 frames) | 26.4 | 31.9 | 0 B |
 | build and remove an iPhone calendar (two frames) | 139.6 | 156.6 | 49,016 / 39,800 B |
-| an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 23.6 | 35.1 | 3,032 / 2,616 B |
+| an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 23.6 | 35.1 | 2,968 / 2,616 B |
 | an iPhone alert built on show, answered with Return and removed (four frames) | 29.4 | 48.4 | 1,256 / 1,144 B |
 | arrow key moves an iPhone menu's highlight | 0.86 | 1.67 | 0 B |
 
