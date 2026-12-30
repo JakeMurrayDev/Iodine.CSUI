@@ -674,7 +674,7 @@ public sealed class Select<TKey>
         return default;
     }
 
-    ModalMode Layer() => (Modal || Aligns.Value.On) && (_store.OpenMethod != PointerKind.Touch || _store.SpansWindow)
+    ModalMode Layer() => (Modal || Aligns.Value.On) && (!Pointers.Taps(_store.OpenMethod) || _store.SpansWindow)
         ? ModalMode.BlockPointer : ModalMode.None;
 
     void Settled(bool opened)
@@ -699,7 +699,7 @@ public sealed class Select<TKey>
 
     void TriggerDown(MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch || IsDisabled)
+        if (d.Button != MouseButton.Left || Pointers.Taps(d.Pointer) || IsDisabled)
         {
             return;
         }
@@ -728,7 +728,7 @@ public sealed class Select<TKey>
 
     void TriggerClick(ClickEvent e)
     {
-        if (e.Pointer is PointerKind.Mouse or PointerKind.Pen || IsDisabled)
+        if (Pointers.Clicks(e.Pointer) || IsDisabled)
         {
             return;
         }
@@ -879,7 +879,7 @@ public sealed class Select<TKey>
 
     void Hover(in WindowPointerEvent e)
     {
-        if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !_store.IsOpenNow || !_popup.IsAlive)
+        if (!HighlightOnHover || !Pointers.Hovers(e.Pointer) || !_store.IsOpenNow || !_popup.IsAlive)
         {
             return;
         }
@@ -944,7 +944,7 @@ public sealed class Select<TKey>
 
     Overlap Measure()
     {
-        if (!AlignItemWithTrigger || !_store.Mounted || _fellBack || _store.OpenMethod == PointerKind.Touch)
+        if (!AlignItemWithTrigger || !_store.Mounted || _fellBack || Pointers.Taps(_store.OpenMethod))
         {
             return default;
         }
@@ -1222,7 +1222,7 @@ public sealed class Select<TKey>
     bool CanScroll(int way)
     {
         var view = _scroller.Value;
-        if (!view.IsAlive || !_store.Mounted || _store.OpenMethod == PointerKind.Touch)
+        if (!view.IsAlive || !_store.Mounted || Pointers.Taps(_store.OpenMethod))
         {
             return false;
         }

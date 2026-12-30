@@ -297,7 +297,7 @@ public sealed class Slider
             }
 
             _hand = e.PointerId;
-            if (e.Pointer == PointerKind.Touch)
+            if (Pointers.Taps(e.Pointer))
             {
                 _touched = e;
             }
@@ -415,7 +415,8 @@ public sealed class Slider
             st.Inset.Left = 0;
         }
 
-        node.Role(Role.Slider).Range(() => this[i], Min, Max).Focusable();
+        node.Role(Role.Slider).Range(() => this[i], Min, Max).Focusable()
+            .OnAccessAction(AccessAction.Increment, _ => Adjust(i, 1)).OnAccessAction(AccessAction.Decrement, _ => Adjust(i, -1));
         if (ThumbValueText is not null || _values.Length == 2 || !Format.Equals(NumberFormat.Decimal))
         {
             node.AccessValue(t => WriteThumbText(t, i));
@@ -721,16 +722,29 @@ public sealed class Slider
             return false;
         }
 
+        Move(i, value, ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers);
+        return true;
+    }
+
+    /// <summary>A step as a screen reader asks for one: the large one, as a hundred swipes would be too many to cross a slider.</summary>
+    void Adjust(int i, int direction)
+    {
+        if (!ThumbDisabled(i))
+        {
+            Move(i, Stepped(i, direction * Math.Max(Step, LargeStep)), ChangeReason.None, null, Modifiers.None);
+        }
+    }
+
+    void Move(int i, double value, ChangeReason reason, PointerKind? pointer, Modifiers modifiers)
+    {
         var shown = Shown();
         shown.CopyTo(_candidate);
         double low = i > 0 ? shown[i - 1] : double.NegativeInfinity, high = i < shown.Length - 1 ? shown[i + 1] : double.PositiveInfinity;
         _candidate[i] = Math.Clamp(value, low, Math.Max(low, high));
-        if (Propose(ChangeReason.Keyboard, i, PointerKind.Keyboard, k.Modifiers))
+        if (Propose(reason, i, pointer, modifiers))
         {
-            Commit(ChangeReason.Keyboard, PointerKind.Keyboard);
+            Commit(reason, pointer);
         }
-
-        return true;
     }
 
     double Stepped(int i, double amount)

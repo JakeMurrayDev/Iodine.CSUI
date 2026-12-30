@@ -3,6 +3,7 @@ using System.Reflection;
 using Iodine.CSUI;
 using Iodine.CSUI.Skins.iOS;
 using Iodine.CSUI.Testing;
+using Iodine.Headless.CSUI;
 
 using static Iodine.CSUI.UI;
 
@@ -18,12 +19,86 @@ public partial class IosMirrorTests
 
     static SvgDocument Icon() => SvgDocument.Parse("<svg viewBox='0 0 16 16'><path d='M3 8 L13 8' stroke='currentColor'/></svg>");
 
+    static ListCollection<string, string> Titles(params string[] titles) => new(() => titles, static t => t, static t => t);
+
+    static SelectionModel<string> Chosen(string key)
+    {
+        var selection = new SelectionModel<string>();
+        var start = new ChangeDetails(ChangeReason.None);
+        selection.Set([key], ref start);
+        return selection;
+    }
+
     static readonly Case[] All = [.. Controls, .. Screens];
 
     static Case[] Controls =>
     [
         new($"{nameof(Ios.Label)} {nameof(Ios.Font)}", static () => Ios.Font(Div().FlexCol(), IosTextStyle.Title1).Child(Ios.Label("Settings", IosTextStyle.Title2))),
         new(nameof(Ios.Button), static () => Div().FlexRow().Gap(8).Children(Ios.Button("Save", IosButtonStyle.Filled), Ios.Button("Add", IosButtonStyle.Glass, icon: Icon()), Ios.Button("Cancel"))),
+        new(nameof(Ios.IconButton), static () => Div().FlexRow().Gap(8).Children(Ios.IconButton(Icon(), "Add", IosButtonStyle.Glass), Ios.IconButton(Icon(), "Remove", IosButtonStyle.Gray))),
+        new(nameof(Ios.Switch), static () => Div().FlexCol().W(300).Children(Ios.Switch(Signal(true), "Wi-Fi"), Ios.Switch(Signal(false)).Label("Alone"))),
+        new(nameof(Ios.Slider), static () => Div().W(300).Child(Ios.Slider(Signal(30.0)).Label("Volume"))),
+        new(nameof(Ios.Stepper), static () => Ios.Stepper(Signal(2.0)).Label("Guests")),
+        new(nameof(Ios.Segmented), static () => Div().W(300).Child(Ios.Segmented(Signal("Day"), [("Day", "Day"), ("Week", "Week"), ("Month", "Month")]).Label("View"))),
+        new(nameof(Ios.ProgressBar), static () => Div().W(300).Child(Ios.ProgressBar(static () => 30).Label("Loading"))),
+        new($"{nameof(Ios.ActivityIndicator)} {nameof(Ios.Badge)}", static () => Div().FlexRow().Gap(8).Children(Ios.ActivityIndicator(), Ios.Badge(static () => "12"))),
+        new(nameof(Ios.PageControl), static () => Ios.PageControl(Signal(1), 5, background: true).Label("Page")),
+        new($"{nameof(Ios.TextField)} {nameof(Ios.SecureField)}", static () => Div().FlexCol().Gap(8).W(300).Children(Ios.TextField(Signal("Ana"), "Name"), Ios.TextField(Signal(""), "City"), Ios.SecureField(Signal("abc"), "Password"))),
+        new($"{nameof(Ios.TextArea)} {nameof(Ios.SearchField)}", static () => Div().FlexCol().Gap(8).W(300).Children(Ios.TextArea(Signal("One"), "Notes"), Ios.SearchField(Signal("milk")))),
+        new(nameof(Ios.Picker), static () => Ios.Picker(Signal("Cherry"), [("Apple", "Apple"), ("Cherry", "Cherry"), ("Fig", "Fig")], "Fruit")),
+        new($"{nameof(Ios.Wheels)} {nameof(Ios.Wheel)}", static () => Div().W(320).Child(Ios.Wheels(
+            Ios.Wheel(Signal(2), static () => 5, static _ => "Hour", "Hours"), Ios.Wheel(Signal(3), static () => 60, static _ => "Minute", "Minutes", loops: true)))),
+        new(nameof(Ios.DatePicker), static () => Div().FlexCol().ItemsStart().W(340).Children(
+            Ios.DatePicker(Signal(new DateTime(2026, 12, 30, 9, 30, 0)), IosDatePickerMode.DateAndTime))),
+        new(nameof(Ios.DatePicker), static () => Ios.DatePicker(Signal(new DateTime(2026, 12, 30, 9, 30, 0)), style: IosDatePickerStyle.Inline)),
+        new($"{nameof(Ios.PullDownButton)} {nameof(Ios.MenuItem)} {nameof(Ios.MenuSeparator)} {nameof(Ios.MenuCheckboxItem)} {nameof(Ios.MenuRadioItem)} {nameof(Ios.MenuSection)} {nameof(Ios.Submenu)}", static () =>
+        {
+            var menu = new Menu<string>(Titles("Cut", "Bold", "Left", "Share"));
+            var share = new Menu<string>(Titles("Email", "Messages")) { Parent = menu };
+            return Ios.PullDownButton("Edit", menu, () =>
+            [
+                Ios.MenuItem(menu, "Cut", Icon(), subtitle: "One line"),
+                Ios.MenuSeparator(menu),
+                Ios.MenuSection(menu, "Style", Ios.MenuCheckboxItem(menu, "Bold", Signal(true)), Ios.MenuRadioItem(menu, menu.RadioGroup(Signal(1)), "Left", 1)),
+                Ios.Submenu(menu, "Share", share, () => [Ios.MenuItem(share, "Email"), Ios.MenuItem(share, "Messages")]),
+            ]);
+        }, static w =>
+        {
+            w.Click(w.Get(Role.Button, "Edit")).Advance(TimeSpan.FromSeconds(1));
+            w.Click(w.Get(Role.MenuItem, "Share")).Advance(TimeSpan.FromSeconds(1));
+            w.Get(Role.MenuItem, "Email").Should().NotBeNull();
+        }),
+        new(nameof(Ios.MenuButton), static () =>
+        {
+            var menu = new Menu<string>(Titles("Cut", "Copy"));
+            return Ios.MenuButton(Ios.Button("Edit", IosButtonStyle.Gray), menu, () => [Ios.MenuItem(menu, "Cut"), Ios.MenuItem(menu, "Copy")]);
+        }, static w =>
+        {
+            w.Click(w.Get(Role.Button, "Edit")).Advance(TimeSpan.FromSeconds(1));
+            w.Get(Role.MenuItem, "Cut").Should().NotBeNull();
+        }),
+        new(nameof(Ios.PopUpButton), static () => Ios.PopUpButton(Titles("Small", "Extra large"), Chosen("Small"), label: "Size"),
+            static w => w.Click(w.Get(Role.ComboBox)).Advance(TimeSpan.FromSeconds(1)).Get(Role.Option, "Extra large").Should().NotBeNull()),
+        new(nameof(Ios.ContextMenu), static () =>
+        {
+            var menu = new ContextMenu<string>(Titles("New card", "Paste"));
+            return Ios.ContextMenu(Div().W(200).H(120).Label("Board").Role(Role.Group), menu, () => [Ios.MenuItem(menu, "New card"), Ios.MenuItem(menu, "Paste")]);
+        }, static w =>
+        {
+            w.Click(w.Get(Role.Group, "Board"), MouseButton.Right).Advance(TimeSpan.FromSeconds(1));
+            w.Get(Role.MenuItem, "Paste").Should().NotBeNull();
+        }),
+        new(nameof(Ios.Popover), static () => Ios.Popover(Ios.Button("Rename"), static () => Div().P(20).Child(Text("Popover content")), open: Signal(true))),
+        new(nameof(Ios.Popover), static () => Ios.Popover(Ios.Button("Rename"), static () => Div().P(20).Child(Text("Popover content")), Side.InlineEnd, open: Signal(true))),
+        new(nameof(Ios.Tooltip), static () => Ios.Tooltip(Ios.Button("Rename"), "Gives it another name"),
+            static w => w.Hover(w.Get(Role.Button, "Rename")).Advance(TimeSpan.FromSeconds(2)).Get(Role.Label, "Gives it another name").Should().NotBeNull()),
+        new($"{nameof(Ios.Alert)} {nameof(Ios.AlertField)}", static () => Ios.Alert(Signal(true), "New Folder", static () => "Enter a name for it.",
+            [new IosAlertButton("Cancel", IosButtonRole.Cancel), new IosAlertButton("Save", IosButtonRole.Primary)], static () => Ios.AlertField(Signal(""), "Name"))),
+        new(nameof(Ios.ActionSheet), static () => Ios.ActionSheet(Signal(true), "Delete it?", "It is deleted everywhere.",
+            [new IosAlertButton("Delete", IosButtonRole.Destructive), new IosAlertButton("Cancel", IosButtonRole.Cancel)])),
+        new(nameof(Ios.ActionSheet), static () => Ios.ActionSheet(Ios.Button("Delete"), null, null,
+            [new IosAlertButton("Delete Photo", IosButtonRole.Destructive), new IosAlertButton("Cancel", IosButtonRole.Cancel)]),
+            static w => w.Click(w.Get(Role.Button, "Delete")).Advance(TimeSpan.FromSeconds(1)).Get(Role.Button, "Delete Photo").Should().NotBeNull()),
     ];
 
     public static TheoryData<int, string> Cases()

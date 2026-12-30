@@ -63,6 +63,7 @@ static class BesideUIKit
         string[] words = name.Split('-');
         bool Has(string word) => words.Contains(word, StringComparer.Ordinal);
         Preferences.IncreaseContrast = Has("contrast");
+        Preferences.ReduceMotion = true;
         Preferences.TextScale = ScaleOf(words.First(w => w is "L" || ScaleOf(w) != 1));
         Ios.UseThemes();
         Themes.Mode = Has("dark") ? ThemeMode.Dark : ThemeMode.Light;

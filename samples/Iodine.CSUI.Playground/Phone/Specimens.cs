@@ -24,7 +24,7 @@ static partial class Specimens
             }
         }
 
-        return null;
+        return Array.Find(s_opened, o => o.Name == name).Build;
     }
 
     static bool Yes() => true;

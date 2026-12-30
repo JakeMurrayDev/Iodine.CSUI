@@ -25,7 +25,11 @@ public static partial class Ios
         var m = Metrics.Of(size);
         var node = Div().FlexRow().ItemsCenter().JustifyCenter().Gap(Metrics.IconGap).Px(m.PaddingX)
             .MinH(() => TextSizes.Height(m.Text, Preferences.TextScale) + 2 * m.PaddingY);
-        if (icon is not null)
+        if (busy is not null)
+        {
+            node.Show(busy, () => Turning(size == IosControlSize.Small ? 18 : 20.333f).AccessibilityHidden(), icon is null ? null : () => Glyph(icon, m.Text, IconShare));
+        }
+        else if (icon is not null)
         {
             node.Child(Glyph(icon, m.Text, IconShare));
         }
@@ -33,13 +37,38 @@ public static partial class Ios
         return Dressed(node.Child(Text(title).NoWrap()), style, role, size, disabled);
     }
 
+    /// <summary>Builds a button with a picture and no title, as a <c>UIButton</c> draws one. In glass it is a circle.</summary>
+    /// <param name="icon">The picture, drawn in the color a title would have.</param>
+    /// <param name="label">What the button does, which names it to assistive technology.</param>
+    /// <param name="style">How it is drawn.</param>
+    /// <param name="role">What it does.</param>
+    /// <param name="size">The button's size.</param>
+    /// <param name="disabled">A function that says whether the button is disabled, read as a signal; <see langword="null"/> for never.</param>
+    /// <returns>The button's node.</returns>
+    public static Node IconButton(SvgDocument icon, string label, IosButtonStyle style = IosButtonStyle.Plain, IosButtonRole role = IosButtonRole.Normal,
+        IosControlSize size = IosControlSize.Medium, Func<bool>? disabled = null)
+    {
+        var m = Metrics.Of(size);
+        bool round = style is IosButtonStyle.Glass or IosButtonStyle.ProminentGlass or IosButtonStyle.ClearGlass;
+        float Height() => TextSizes.Height(m.Text, Preferences.TextScale) + 2 * m.PaddingY;
+        var node = Div().FlexNone().FlexRow().ItemsCenter().JustifyCenter().H(() => Height()).Label(label).Child(Glyph(icon, m.Text, IconShare));
+        node = round ? node.W(() => Height()) : node.Px(m.PaddingX);
+        float beside = size switch { IosControlSize.Small => 8, IosControlSize.Medium => 5, _ => 0 };
+        return Dressed(node, style, role, size, disabled).HitOutset(round ? beside : 0, beside);
+    }
+
     /// <summary>How much larger than its text an icon beside it is, as a symbol of UIKit's is with its margins.</summary>
     const float IconShare = 1.355f;
 
-    static Node Dressed(Node node, IosButtonStyle style, IosButtonRole role, IosControlSize size, Func<bool>? disabled)
+    static Node Dressed(Node node, IosButtonStyle style, IosButtonRole role, IosControlSize size, Func<bool>? disabled) =>
+        new HL.Button { Disabled = disabled }.Root(Dress(node, style, role, size, disabled));
+
+    /// <summary>A button's look alone, for what makes the node a button itself, such as a menu.</summary>
+    static Node Dress(Node node, IosButtonStyle style, IosButtonRole role, IosControlSize size, Func<bool>? disabled)
     {
         Capsule(Font(node, Metrics.Of(size).Text)).HitOutset(0, size == IosControlSize.Large ? 0 : size == IosControlSize.Small ? 8 : 5);
         Func<Theme, Rgba> tint = role == IosButtonRole.Destructive ? IosColors.SystemRed : static t => t.Accent;
+        Func<Theme, Rgba> onTint = role == IosButtonRole.Destructive ? static t => Themed.On(IosColors.SystemRed(t)) : static t => t.TextOnAccent;
         switch (style)
         {
             case IosButtonStyle.Plain:
@@ -54,12 +83,12 @@ public static partial class Ios
                     .Active(s => s.Bg(t => ButtonColors.TintedPressed(t, tint(t))).TextColor(t => ButtonColors.OnTintedPressed(t, tint(t))));
                 break;
             case IosButtonStyle.Filled:
-                node.Bg(tint).TextColor(static t => t.TextOnAccent)
-                    .Active(s => s.Bg(t => Themed.Pressed(t, tint(t))).TextColor(static t => t.TextOnAccent.WithAlpha(0.75f)));
+                node.Bg(tint).TextColor(onTint)
+                    .Active(s => s.Bg(t => Themed.Pressed(t, tint(t))).TextColor(t => onTint(t).WithAlpha(0.75f)));
                 break;
             case IosButtonStyle.ProminentGlass:
                 node.Glass(t => Iodine.CSUI.Glass.Regular with { Interactive = true, Tint = disabled is not null && disabled() ? ButtonColors.DisabledGlass(t) : tint(t) })
-                    .TextColor(static t => t.TextOnAccent);
+                    .TextColor(onTint);
                 break;
             default:
                 node.Glass((style == IosButtonStyle.ClearGlass ? Iodine.CSUI.Glass.Clear : Iodine.CSUI.Glass.Regular) with { Interactive = true })
@@ -80,7 +109,7 @@ public static partial class Ios
             node.CancelButton();
         }
 
-        return new HL.Button { Disabled = disabled }.Root(node);
+        return node;
     }
 }
 

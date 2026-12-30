@@ -222,6 +222,92 @@ public class HeadlessTouchTests
         }
     });
 
+    /// <summary>A pen on a tablet scrolls what it drags, so what it presses waits for it to lift, as for a finger. On a desktop it acts as it goes down.</summary>
+    [Theory]
+    [InlineData("select", true), InlineData("select", false)]
+    [InlineData("menu", true), InlineData("menu", false)]
+    [InlineData("submenu", true), InlineData("submenu", false)]
+    [InlineData("combo box", true), InlineData("combo box", false)]
+    [InlineData("combo box's button", true), InlineData("combo box's button", false)]
+    [InlineData("code", true), InlineData("code", false)]
+    [InlineData("slider", true), InlineData("slider", false)]
+    public void A_pen_acts_as_it_lifts_on_a_tablet_and_as_it_goes_down_on_a_desktop(string control, bool tablet) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = tablet ? PlatformConventions.IOS : PlatformConventions.MacOS;
+        Node pressed = default;
+        Func<bool> acted = null!;
+        Action<TestWindow>? first = null;
+        using var w = new TestWindow(() =>
+        {
+            switch (control)
+            {
+                case "select":
+                    var select = new Select<string>(Fruit());
+                    acted = () => select.Open;
+                    return Div().SizeFull().P(50).Children(pressed = select.Trigger(Div().W(160).H(30).Child(select.ValueText(Div()))),
+                        select.Popover(() => Div().W(180).Child(select.List(Div()).Children([.. ((string[])["Apple", "Banana", "Cherry"]).Select(n => select.Item(Div().H(24).Child(Text(n)), n))]))));
+                case "menu" or "submenu":
+                    var menu = new Menu<string>(Fruit());
+                    var more = new Menu<string>(Fruit()) { Parent = menu };
+                    var inside = Signal(default(Node));
+                    Node trigger = menu.Trigger(Div().W(100).H(30));
+                    acted = () => control == "menu" ? menu.Open : more.Open;
+                    first = control == "menu" ? null : w =>
+                    {
+                        w.Click(trigger).Advance(Ms(1000));
+                        pressed = inside.Peek();
+                    };
+                    pressed = trigger;
+                    return Div().SizeFull().P(50).Children(trigger, menu.Popover(() => Div().W(180).Children(
+                        menu.Item(Div().H(24).Child(Text("Apple")), "Apple"),
+                        inside.Value = more.Trigger(menu.Item(Div().H(24).Child(Text("Banana")), "Banana"), openOnHover: false),
+                        more.Popover(() => Div().W(180).Child(more.Item(Div().H(24).Child(Text("Cherry")), "Cherry"))))));
+                case "code":
+                    var code = new OtpField(4);
+                    acted = () => pressed.IsFocused;
+                    return Div().SizeFull().P(50).Child(code.Root(Div().FlexRow()).Children(pressed = code.Input(TextField().W(40).H(30)), code.Input(TextField().W(40).H(30))));
+                case "slider":
+                    var slider = new Slider(0);
+                    acted = () => slider.Value > 0;
+                    return Div().SizeFull().P(50).Child(pressed = slider.Control(Div().W(200).H(20)).Child(slider.Track(Div().Relative().WFull().H(4)).Child(slider.Thumb(Div().Size(12)))));
+                default:
+                    var box = new Combobox<string>(Fruit());
+                    Node input = box.Input(TextField()).W(100).H(24), button = box.Trigger(Div().Size(24));
+                    pressed = control == "combo box" ? input : button;
+                    acted = () => box.Open;
+                    return Div().SizeFull().P(50).Children(box.InputGroup(Div().W(260).H(32).FlexRow()).Children(input, button),
+                        box.Popover(() => Div().Child(box.List(Div().W(200).H(100)))));
+            }
+        }, new Size(600, 500)) { PointerKind = PointerKind.Pen };
+        w.Draw();
+        first?.Invoke(w);
+        acted().Should().BeFalse();
+        w.Press(pressed);
+        acted().Should().Be(!tablet, "the pen may be about to scroll");
+        w.Release();
+        acted().Should().BeTrue();
+    });
+
+    [Fact]
+    public void A_pen_that_slides_off_a_held_stepper_on_a_tablet_stops_it() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        NumberField field = null!;
+        Node up = default;
+        using var w = new TestWindow(() =>
+        {
+            field = new NumberField(5);
+            return Div().SizeFull().P(100).Child(up = field.Increment(Div().Size(40)));
+        }) { PointerKind = PointerKind.Pen };
+        w.Press(up).Advance(Ms(1000));
+        field.Value.Should().BeGreaterThan(6);
+        w.Hover(By(up, 0, 60));
+        double? held = field.Value;
+        w.Advance(Ms(1000));
+        field.Value.Should().Be(held);
+        w.Release();
+    });
+
     [Fact]
     public void A_code_fields_slot_takes_focus_as_a_finger_lifts() => TestWindow.Run(() =>
     {
