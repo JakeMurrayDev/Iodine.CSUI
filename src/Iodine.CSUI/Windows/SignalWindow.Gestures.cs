@@ -114,11 +114,11 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// A finger landed. With another down on the same node that hears pinches, the two may be about to pinch: until it
-    /// is known, neither begins a drag or holds.
+    /// is known, neither begins a drag or holds. A pen beside a finger draws, and doesn't pinch.
     /// </summary>
     void PinchLanded(PointerPress p)
     {
-        if (!p.IsDown || _gestures is { } busy && (busy.One != null || busy.PinchId != 0))
+        if (!p.IsDown || p.Pointer != PointerKind.Touch || _gestures is { } busy && (busy.One != null || busy.PinchId != 0))
         {
             return;
         }

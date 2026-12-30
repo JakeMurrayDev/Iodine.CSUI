@@ -362,7 +362,7 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            bool fingers = p.Touches && q.Touches;
+            bool fingers = p.Joins(q);
             if (owner.Node == w.Node || fingers && _store.Within(w.Node.Id, owner.Node.Id))
             {
                 lead = fingers ? q : null;

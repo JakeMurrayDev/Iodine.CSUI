@@ -22,6 +22,9 @@ public sealed partial class SignalWindow
         /// <summary>Whether a finger's rules go for the press, as they do for a pen's on a tablet.</summary>
         public bool Touches => PlatformConventions.Current.Touches(Pointer);
 
+        /// <summary>Whether another pointer may have a part in this one's drag: two fingers may, and a finger and a pen don't.</summary>
+        public bool Joins(PointerPress other) => Touches && Pointer == other.Pointer;
+
         /// <summary>What a pen says with the event being delivered, which a pan hears too.</summary>
         public PenInput? Pen;
 
@@ -182,7 +185,7 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// A finger landed: where another is dragging the node it landed in, or a node around it, it has a part in that drag and
-    /// presses nothing.
+    /// presses nothing. A pen has no part in a finger's drag, nor a finger in a pen's: the hand that writes rests on the screen.
     /// </summary>
     bool JoinDrag(PointerPress p)
     {
@@ -203,7 +206,7 @@ public sealed partial class SignalWindow
     {
         foreach (var q in Presses)
         {
-            if (q != null && q != but && q.Touches && q.Contest.Owner.Kind is DragKind.Pan or DragKind.Source or DragKind.Scroll or DragKind.Text
+            if (q != null && q != but && q.Joins(but) && q.Contest.Owner.Kind is DragKind.Pan or DragKind.Source or DragKind.Scroll or DragKind.Text
                 && q.Contest.Owner.Node.IsAlive && q.Contest.Owner.Node.Id == id)
             {
                 return q;
