@@ -378,7 +378,7 @@ public sealed partial class SignalWindow
             var focus = FocusableAt(out bool keep);
             if (!keep && !touch)
             {
-                SetFocus(focus);
+                SetPointerFocus(focus);
             }
             ClearPressed(p);
             foreach (var (id, gen) in _path)

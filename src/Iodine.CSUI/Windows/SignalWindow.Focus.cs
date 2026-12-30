@@ -7,9 +7,29 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// Move focus to <paramref name="n"/> (or nowhere, for <c>default</c>), telling both nodes. Focus shows as
-    /// visible when it came from the keyboard, or lands on a text field.
+    /// visible when it came from the keyboard, or lands on a text field. If one of the system's own views had the keyboard, it
+    /// lets go, and focus moves anew, so that a field that never lost it takes the keyboard again.
     /// </summary>
-    internal void SetFocus(Node n) => _focus.Set(n);
+    internal void SetFocus(Node n)
+    {
+        if (n.IsAlive && _windowHost is { } host && host.TakeKeyboard())
+        {
+            _focus.Set(default);
+        }
+
+        _focus.Set(n);
+    }
+
+    /// <summary>Moves focus to what a pointer pressed, or nowhere, which takes the keyboard from the system's own views as well.</summary>
+    void SetPointerFocus(Node n)
+    {
+        if (!n.IsAlive)
+        {
+            _windowHost?.TakeKeyboard();
+        }
+
+        SetFocus(n);
+    }
 
     /// <summary>Takes focus away from whatever has it.</summary>
     public void ClearFocus() => SetFocus(default);

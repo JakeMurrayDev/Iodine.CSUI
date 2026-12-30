@@ -40,6 +40,7 @@ internal static unsafe partial class AppleView
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial ObjC.CGPoint ConvertPoint(IntPtr receiver, IntPtr selector, ObjC.CGPoint point, IntPtr to);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial IntPtr HitTest(IntPtr receiver, IntPtr selector, ObjC.CGPoint point, IntPtr e);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial IntPtr HitTest(IntPtr receiver, IntPtr selector, ObjC.CGPoint point);
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial byte GetBoolWith(IntPtr receiver, IntPtr selector, IntPtr a);
     [LibraryImport(Runtime, EntryPoint = "object_getClass")] private static partial IntPtr ClassOf(IntPtr obj);
     [LibraryImport(Runtime, EntryPoint = "class_getMethodImplementation")] private static partial IntPtr ImplementationOf(IntPtr cls, IntPtr selector);
 
@@ -210,6 +211,46 @@ internal static unsafe partial class AppleView
         if (radius > 0)
         {
             ObjC.SendInt(layer, s_setCorners, (radii.TopLeft > 0 ? 1 : 0) | (radii.TopRight > 0 ? 2 : 0) | (radii.BottomLeft > 0 ? 4 : 0) | (radii.BottomRight > 0 ? 8 : 0));
+        }
+    }
+
+    /// <summary>Whether a view, or one in it, has the keyboard.</summary>
+    public static bool HasKeyboard(IntPtr view)
+    {
+        if (!s_ui)
+        {
+            var first = ObjC.Send(ObjC.Send(view, "window"), "firstResponder");
+            return first != 0 && ObjC.Responds(first, s_superview) && GetBoolWith(first, ObjC.Selector("isDescendantOf:"), view) != 0;
+        }
+
+        if (ObjC.GetBool(view, ObjC.Selector("isFirstResponder")) != 0)
+        {
+            return true;
+        }
+
+        var views = ObjC.Send(view, "subviews");
+        nint count = ObjC.GetInt(views, s_count);
+        for (nint i = 0; i < count; i++)
+        {
+            if (HasKeyboard(ObjC.SendInt(views, ObjC.Selector("objectAtIndex:"), i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Takes the keyboard from a view and all it holds, back to the view around it.</summary>
+    public static void TakeKeyboard(IntPtr view)
+    {
+        if (s_ui)
+        {
+            ObjC.SendBool(view, ObjC.Selector("endEditing:"), 1);
+        }
+        else
+        {
+            ObjC.Send(ObjC.Send(view, "window"), ObjC.Selector("makeFirstResponder:"), ObjC.Send(view, s_superview));
         }
     }
 

@@ -320,7 +320,7 @@ public sealed partial class SignalWindow
         var focus = FocusableAt(out bool keep);
         if (!keep && (focus.IsAlive ? _store.IsDisabled(focus.Id) || p.Path.Contains((focus.Id, focus.Gen)) && (still || _store.HasClick(focus.Id)) : still))
         {
-            SetFocus(focus);
+            SetPointerFocus(focus);
         }
 
         if (!still)

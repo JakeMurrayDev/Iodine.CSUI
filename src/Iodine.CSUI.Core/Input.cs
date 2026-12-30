@@ -1189,6 +1189,10 @@ internal interface IWindowHost
     /// <remarks>A host that draws everything itself keeps the default.</remarks>
     /// <value><see langword="true"/> if it can; otherwise, <see langword="false"/>.</value>
     bool HasNativeGlass => false;
+
+    /// <summary>Takes the keyboard back from one of the system's own views the window shows, because the focus moves to something of the window's.</summary>
+    /// <returns><see langword="true"/> if such a view had it; otherwise, <see langword="false"/>.</returns>
+    bool TakeKeyboard() => false;
 }
 
 /// <summary>Specifies what a press at a point of a window does.</summary>

@@ -108,6 +108,21 @@ internal sealed unsafe class NativeStack : IDisposable
     /// <value><see langword="true"/> if it is empty.</value>
     public bool IsEmpty => _shown.Count == 0;
 
+    /// <summary>Gets a value indicating whether one of the views, or something in one, has the keyboard.</summary>
+    /// <value><see langword="true"/> if one has.</value>
+    public bool HasKeyboard
+    {
+        get
+        {
+            var pool = ObjC.PoolPush();
+            try { return AppleView.HasKeyboard(_root); }
+            finally { ObjC.PoolPop(pool); }
+        }
+    }
+
+    /// <summary>Takes the keyboard from the views, back to the window.</summary>
+    public void TakeKeyboard() => AppleView.TakeKeyboard(_root);
+
     /// <summary>Gets the number of see-through layers there are now, for checks.</summary>
     /// <value>The number of layers.</value>
     public int LayerCount => _overlays.Count;

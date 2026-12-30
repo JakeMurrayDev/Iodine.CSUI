@@ -22,6 +22,38 @@ public sealed unsafe partial class PlatformWindow
 
     bool IWindowHost.HasNativeGlass => NativeItem.HasGlass;
 
+    bool IWindowHost.TakeKeyboard()
+    {
+        if (_natives is not { HasKeyboard: true } natives)
+        {
+            return false;
+        }
+
+        natives.TakeKeyboard();
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a key that went down is typed into one of the system's views, as SDL reports every key, whatever has the
+    /// keyboard. One with the modifier shortcuts have is the window's as well, as a menu's shortcut would be. A field of the
+    /// window's that still had the focus lets go of it.
+    /// </summary>
+    bool IsNativesKey(Modifiers mods)
+    {
+        if (_natives is not { HasKeyboard: true })
+        {
+            return false;
+        }
+
+        if (_textInput)
+        {
+            StopTextInput();
+            TextInputEnded?.Invoke();
+        }
+
+        return (mods & ModifierKeys.Primary) == 0;
+    }
+
     internal NativeItem? NativeUnder(double x, double y) => NativeAt?.Invoke(new Point((float)x * _toLogical, (float)y * _toLogical));
 
     /// <summary>

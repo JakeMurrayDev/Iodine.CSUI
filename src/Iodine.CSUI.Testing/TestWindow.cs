@@ -30,6 +30,15 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
 
     bool IWindowHost.HasNativeGlass => NativeGlass;
 
+    internal bool NativeKeyboard { get; set; }
+
+    bool IWindowHost.TakeKeyboard()
+    {
+        bool had = NativeKeyboard;
+        NativeKeyboard = false;
+        return had;
+    }
+
     /// <inheritdoc />
     public TextSystem Text => text;
 
@@ -119,6 +128,8 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <value><see langword="true"/> if text input is on; otherwise, <see langword="false"/>.</value>
     public bool TextInput { get; private set; }
 
+    internal int TextInputsStarted { get; private set; }
+
     /// <summary>Gets how many times the window asked for another frame (animation, a caret, a drag preview).</summary>
     /// <value>The number of frames requested.</value>
     public int FramesRequested { get; private set; }
@@ -141,7 +152,11 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     public void SetCursor(CursorStyle cursor) => Cursor = cursor;
 
     /// <inheritdoc />
-    public void StartTextInput(Bounds area, float cursor = 0) => TextInput = true;
+    public void StartTextInput(Bounds area, float cursor = 0)
+    {
+        TextInputsStarted += TextInput ? 0 : 1;
+        TextInput = true;
+    }
 
     /// <inheritdoc />
     public void StopTextInput() => TextInput = false;

@@ -113,6 +113,28 @@ public class NativeViewTests
         w.Window.NativeAt(new Point(250, 50)).Should().BeNull();
     });
 
+    /// <summary>A field that kept the focus while a web page's had the keyboard showed a caret, and a click on it typed into the page.</summary>
+    [Fact]
+    public void Focus_takes_the_keyboard_back_from_a_view_that_had_it() => TestWindow.Run(() =>
+    {
+        Node field = default, button = default;
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().Gap(10).Children(
+            field = TextField().W(200).H(30), button = Div().Size(50).Focusable()));
+        w.Click(field);
+        w.Host.NativeKeyboard = true;
+        w.Click(field);
+        w.Focused.Should().Be(field);
+        (w.Host.NativeKeyboard, w.Host.TextInput, w.Host.TextInputsStarted).Should().Be((false, true, 2));
+
+        w.Host.NativeKeyboard = true;
+        w.Window.SetFocus(button);
+        w.Host.NativeKeyboard.Should().BeFalse("a dialog's button that gets the focus gets the keys");
+
+        w.Host.NativeKeyboard = true;
+        w.Click(new Point(300, 300));
+        (w.Host.NativeKeyboard, w.Focused.IsAlive).Should().Be((false, false));
+    });
+
     [Fact]
     public void Windows_and_Linux_refuse_a_view_and_say_so_beforehand() => TestWindow.Run(() =>
     {

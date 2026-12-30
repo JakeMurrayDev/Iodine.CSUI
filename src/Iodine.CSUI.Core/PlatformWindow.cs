@@ -1620,7 +1620,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     {
         switch ((SDL_EventType)e->type)
         {
-            case SDL_EventType.SDL_EVENT_KEY_DOWN:
+            case SDL_EventType.SDL_EVENT_KEY_DOWN when !IsNativesKey(SdlInput.Mods(e->key.mod)):
                 Raise(new KeyDownEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod), e->key.repeat));
                 break;
             case SDL_EventType.SDL_EVENT_KEY_UP:
