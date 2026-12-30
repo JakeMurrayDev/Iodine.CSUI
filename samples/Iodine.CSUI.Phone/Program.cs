@@ -20,6 +20,7 @@ static class Program
         new("Drag", DragPage.Build),
         new("Menu", MenuPage.Build),
         new("Glass", GlassPage.Build),
+        new("Skin", SkinPage.Build),
         new("NativeViews", NativeViewsPage.Build),
         new("Services", ServicesPage.Build),
     ];

@@ -1,6 +1,6 @@
 # Skins
 
-A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. There are two so far, for the Mac and for Windows. Each runs on every platform, so either can be tried and tested on any machine.
+A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. There are three so far, for the Mac, for Windows, and for iPhone and iPad. Each runs on every platform, so all can be tried and tested on any machine.
 
 ## The Mac skin: `Iodine.CSUI.Skins.Mac`
 
@@ -174,3 +174,23 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 - **Animation stays off the main path.** The switches' knobs and the progress bars' sweeps (a fade, where the person asks for less motion) move their layers in place. The Mac spinner turns on a timer every 125 ms rather than every frame.
 
 A/B runs against earlier commits are in [docs/archive/ab-runs.md](../archive/ab-runs.md).
+
+## The iPhone and iPad skin: `Iodine.CSUI.Skins.iOS`
+
+```csharp
+using Iodine.CSUI.Skins.iOS;
+
+Ios.UseThemes();                                                   // the app's light and dark themes are UIKit's
+SignalWindow.Mount(host, () => Ios.Root(Div().FlexCol().Gap(12).P(20).Children(
+    Ios.Label("Trip", IosTextStyle.LargeTitle),
+    Ios.Button("Continue", IosButtonStyle.Filled, IosButtonRole.Primary, IosControlSize.Large).OnClick(_ => Next()))));
+```
+
+- **Measured from UIKit.** Sizes, radii, fonts and colours come from UIKit's own controls on iOS 27.3, read by a small app that shows them in a simulator (`eng/ios/uikit`), and the skin's are drawn at the same places and compared with them pixel by pixel ([how to run it](../running.md#playground)). A button is as high as a line of its text and its paddings: 28, 34⅓ and 50⅓ points at the usual text size.
+- **Text sizes.** `IosTextStyle` has UIKit's eleven text styles. Each grows in its own steps with the text size the person picks, from a table of UIKit's: a large title goes from 31 points to 60 while a caption goes from 11 to 40.
+- **Colours.** `IosColors` has UIKit's system colours under their own names, each a function of the theme. `Ios.UseThemes(IosColors.SystemGreen)` gives the app another tint. On what lies over the screen, `Ios.Elevated(theme)` gives dark mode's lighter backgrounds.
+
+> **Decisions for the iPhone and iPad skin**
+> - *Chosen: letters spaced as San Francisco's own table says.* The framework doesn't read a font's tracking table (`trak`), so "Button" at 17 points was 2.6 points wider than UIKit's. The skin sets the spacing with the size, from what Core Text adds at each size, on Apple's systems only.
+> - *Chosen: more contrast than UIKit's where its own can't be read.* With Increase Contrast, UIKit leaves white on a light blue in dark mode (2.2:1) and a tinted button's title at 3.5:1. The skin takes UIKit's stronger colours, then makes the title black, or moves it on towards the text's colour, until it reads at 4.5:1.
+> - *Chosen: a destructive button is red.* `UIButton`'s destructive role changes nothing one can see outside a menu or an alert. An app that says a button destroys something means it to look so.

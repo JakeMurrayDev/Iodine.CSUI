@@ -54,7 +54,7 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 
 **Family:** one headless control (`Tabs`, `Menu`, `ListBox`…): a class made where it is built, whose methods take the app's nodes.
 **Part:** one of a family's nodes (`Root`, `Trigger`, `Item`…). The node stays the app's to style.
-**Skin:** a look for the headless families, one library for each platform: `Iodine.CSUI.Skins.Mac` and `Iodine.CSUI.Skins.Windows` so far.
+**Skin:** a look for the headless families, one library for each platform: `Iodine.CSUI.Skins.Mac`, `Iodine.CSUI.Skins.Windows` and `Iodine.CSUI.Skins.iOS` so far.
 
 ## Working
 
