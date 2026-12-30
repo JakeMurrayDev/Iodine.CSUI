@@ -1384,6 +1384,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 Bounds = r.Bounds,
             };
             n.SetRare(r.Description, r.Placeholder, r.Level, r.Current, r.Multiselectable, r.Range);
+            n.Actions = r.Node.Store.NamedActions(r.Node);
             if (rec == FocusRecord)
             {
                 focus = n;

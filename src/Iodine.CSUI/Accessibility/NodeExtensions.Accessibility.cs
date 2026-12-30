@@ -564,4 +564,40 @@ public static partial class NodeExtensions
         (node.Store.AccessRef(node).Handlers ??= new(1)).Add((action, handler));
         return node;
     }
+
+    /// <summary>
+    /// Offers an action by name to people who use an assistive technology, for what others do with a gesture: deleting a row
+    /// that is swiped away, or loading a list again by pulling it down.
+    /// </summary>
+    /// <param name="node">The node the action is for. It needs a role or text to be read.</param>
+    /// <param name="name">What the action does, in a word or two, as the assistive technology says it.</param>
+    /// <param name="handler">The function that carries the action out.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// VoiceOver on iPhone and iPad offers a node's named actions when the person flicks up or down on it, in the order they
+    /// were added, and Voice Control and Switch Control offer them too. Screen readers on a computer don't, so what a named
+    /// action does needs a key or a menu there as well.
+    /// </remarks>
+    public static Node OnAccessAction(this Node node, string name, Action handler)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return node.OnAccessAction(() => name, handler);
+    }
+
+    /// <summary>
+    /// Offers an action to people who use an assistive technology, by a name that changes, or only some of the time.
+    /// </summary>
+    /// <param name="node">The node the action is for.</param>
+    /// <param name="name">A function that gives the action's name when the assistive technology asks, or <see langword="null"/> while there is nothing to do.</param>
+    /// <param name="handler">The function that carries the action out.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>It is offered as <see cref="OnAccessAction(Node, string, Action)"/> says.</remarks>
+    public static Node OnAccessAction(this Node node, Func<string?> name, Action handler)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(handler);
+        var access = node.Store.AccessRef(node);
+        (access.Named ??= new(1)).Add((name, handler));
+        return node;
+    }
 }

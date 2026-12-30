@@ -136,6 +136,37 @@ public sealed partial class SignalWindow
         or CSUI.Role.Heading or CSUI.Role.Cell
         or CSUI.Role.ColumnHeader or CSUI.Role.RowHeader or CSUI.Role.Tooltip or CSUI.Role.ListItem or CSUI.Role.Option or CSUI.Role.TreeItem;
 
+    /// <summary>Does what a node offers by name, as an assistive technology, or a test, asks for it.</summary>
+    /// <param name="node">The node to act on.</param>
+    /// <param name="name">The action's name, as <see cref="NodeExtensions.OnAccessAction(Node, string, Action)"/> gave it.</param>
+    /// <returns><see langword="true"/> if the node offers the action now; otherwise, <see langword="false"/>, as for a disabled or freed node.</returns>
+    /// <remarks>An exception from the handler goes to the error boundary around the node.</remarks>
+    public bool DoAccessAction(Node node, string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (!node.IsAlive || _store.AccessOf(node.Id)?.Named is not { } named || _store.IsDisabled(node.Id))
+        {
+            return false;
+        }
+
+        _handlerNode = node;
+        try
+        {
+            foreach (var (offered, run) in named)
+            {
+                if (UI.Untrack(offered) == name)
+                {
+                    run();
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (Exception error) when (_store.RouteHandlerError(node, error)) { return true; }
+        finally { _handlerNode = default; }
+    }
+
     /// <summary>
     /// Does what an assistive technology, or a test, asks of a node: clicks it, focuses it, scrolls it into view, sets a
     /// text field's text, or scrolls the view it is in.
@@ -147,7 +178,7 @@ public sealed partial class SignalWindow
     /// <see langword="true"/> if anything was done; otherwise, <see langword="false"/>, as for a disabled or freed node.
     /// </returns>
     /// <remarks>
-    /// <para>A handler from <see cref="NodeExtensions.OnAccessAction"/> goes first. Otherwise a click runs the node's click
+    /// <para>A handler from <see cref="NodeExtensions.OnAccessAction(Node, AccessAction, Action{string})"/> goes first. Otherwise a click runs the node's click
     /// handler, or focuses it if it is focusable; focus focuses a focusable node; and a new value replaces a text field's
     /// text as one undo step. The scrolls move the innermost scroll view at or around the node that can go that way by most of
     /// what it shows, at once.</para>

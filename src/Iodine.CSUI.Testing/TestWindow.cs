@@ -978,6 +978,21 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
+    /// <summary>Asks an accessibility node for an action it offers by name, as VoiceOver's actions rotor does.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="name">The action's name.</param>
+    /// <returns>This test window.</returns>
+    /// <exception cref="InvalidOperationException">The node doesn't offer the action.</exception>
+    public TestWindow Do(AccessNode node, string name)
+    {
+        if (!Window.DoAccessAction(node.Node, name))
+        {
+            throw new InvalidOperationException($"Iodine: {node} offers no action \"{name}\", only {string.Join(", ", node.Actions)}.");
+        }
+
+        return Draw();
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

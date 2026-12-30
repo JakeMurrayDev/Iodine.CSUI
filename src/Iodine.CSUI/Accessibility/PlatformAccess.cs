@@ -283,6 +283,20 @@ public sealed partial class SignalWindow
             window._windowHost?.RequestFrame();
         }
 
+        IReadOnlyList<string> IAccessSource.NamedActions(ulong target) => window._store.NamedActions(NodeOf(target));
+
+        bool IAccessSource.Perform(ulong target, string name)
+        {
+            if (!window.DoAccessAction(NodeOf(target), name))
+            {
+                return false;
+            }
+
+            window._accessDirty = true;
+            window._windowHost?.RequestFrame();
+            return true;
+        }
+
         bool IAccessSource.Escape() => window.Dispatch(new KeyDownEvent(Key.Escape));
 
         ulong Id(Node n) => AccessKitId(n, window._root);
@@ -537,7 +551,7 @@ public sealed partial class SignalWindow
             runs.DescribedAt = _writes;
         }
 
-        /// <summary>What a screen reader may ask of the node: what <see cref="DoAccessAction"/> would do something for.</summary>
+        /// <summary>What a screen reader may ask of the node: what <see cref="DoAccessAction(Node, AccessAction, string)"/> would do something for.</summary>
         void Actions(AccessKitNode node, int id, Role role, AccessStates states)
         {
             var store = window._store;

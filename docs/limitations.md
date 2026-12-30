@@ -64,6 +64,7 @@ This is an early preview.
   - **A value read only by accessibility.** A value an accessibility function reads that changes without anything being drawn (a checked state whose box looks the same) is sent with the next frame that draws.
   - **A scroll container reads as a plain group** until it is first scrolled: the store marks a node as one only when it keeps a scroll offset for it.
   - **Text outside fields** is named per node: a label or a paragraph is read whole, not as runs a screen reader can move through by character. Fields and areas send runs.
+  - **Actions by name are for iPhone and iPad.** `OnAccessAction("Delete", …)` reaches VoiceOver, Voice Control and Switch Control there. AccessKit 0.24 hands no such action to the screen readers of macOS, Windows or Linux, so give what it does a key or a menu too.
 - **DevTools:**
   - **Edits are the live node's.** A binding or state style that writes the same property later writes over an edit. On a node with state styles, an edit changes its base style, so a hover style still shows while hovered. A property not in the list (a grid's tracks, a shadow, an outline, a gradient) shows only in the inspector's panel, read-only. Colours don't step.
   - **Copy as code** writes a margin or radius with four different sides as a comment, since no builder sets them in one call.
