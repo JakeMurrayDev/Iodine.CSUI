@@ -816,6 +816,7 @@ internal sealed partial class Scene
             float r = p.X < b.X + b.Width / 2
                 ? (p.Y < b.Y + b.Height / 2 ? k.Radii.TopLeft : k.Radii.BottomLeft)
                 : (p.Y < b.Y + b.Height / 2 ? k.Radii.TopRight : k.Radii.BottomRight);
+            r = MathF.Min(r, MathF.Min(b.Width, b.Height) / 2);
             if (r <= 0)
             {
                 continue;

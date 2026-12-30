@@ -237,6 +237,25 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         box.States().Should().Be(NodeStates.Hover);
     });
 
+    [Theory]
+    [InlineData(30f)]
+    [InlineData(9999f)]
+    public void What_a_round_box_clips_is_pressed_inside_its_corners_alone_while_it_moves(float radius) => Run(d =>
+    {
+        var t = Signal(Transform.Identity);
+        int pressed = 0;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            Div().W(100).H(60).Rounded(radius).OverflowHidden().Transform(() => t.Value)
+                .Child(Div().SizeFull().OnClick(_ => pressed++))));
+        w.Draw();
+        t.Value = Transform.Translate(50, 0);
+        w.Draw();
+        Click(w, new Point(100, 30));
+        pressed.Should().Be(1);
+        Click(w, new Point(53, 3));
+        pressed.Should().Be(1);
+    });
+
     [Fact]
     public void What_is_drawn_after_a_live_layer_stays_above_it_when_it_moves_over() => Run(d =>
     {
