@@ -222,9 +222,9 @@ public partial class IosScreensTests
 
     sealed record Song(string Name);
 
-    static (TestWindow Window, Signal<IReadOnlyList<Song>> Songs, Signal<bool> Editing) Playlist()
+    static (TestWindow Window, Signal<IReadOnlyList<Song>> Songs, Signal<bool> Editing) Playlist(int more = 0)
     {
-        var songs = Signal<IReadOnlyList<Song>>([new("One"), new("Two"), new("Three"), new("Four")]);
+        var songs = Signal<IReadOnlyList<Song>>([new("One"), new("Two"), new("Three"), new("Four"), .. Enumerable.Range(5, more).Select(static i => new Song("No. " + i))]);
         var editing = Signal(false);
         var w = Phone(() => Ios.List(IosListStyle.InsetGrouped, () => Ios.Section(() => songs.Value, static s => Ios.Row(s.Name), "Playlist", null, () => editing.Value,
             s => songs.Value = [.. songs.Peek().Where(o => o != s)],

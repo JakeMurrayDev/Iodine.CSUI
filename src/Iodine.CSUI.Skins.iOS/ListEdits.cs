@@ -21,14 +21,22 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
 
     static readonly SpringOptions Settle = new(435, 41.7f, 1, 0.2f);
 
-    /// <summary>The place of the row that is dragged, and where it would go; -1 for none.</summary>
+    /// <summary>The items while one of them is dragged, or <see langword="null"/>. They may change under the finger.</summary>
+    readonly Signal<IReadOnlyList<T>?> _all = Signal<IReadOnlyList<T>?>(null);
+
+    /// <summary>The place of the row that is dragged, where it would go, and how far down the group it is drawn.</summary>
     readonly Signal<int> _from = Signal(-1), _to = Signal(-1);
+    readonly Signal<float> _top = Signal(0f);
 
-    /// <summary>How far the dragged row is from its place.</summary>
-    readonly Animated<float> _moved = new(0);
+    readonly Dictionary<T, int> _places = [];
 
-    /// <summary>Where each row began as the drag did, and where the last one ended.</summary>
+    /// <summary>Where each row begins, and where the last one ends.</summary>
     readonly List<float> _tops = [];
+
+    /// <summary>What is dragged, how high its row is, which finger has it, where that is in the window, and how far down the row it took it.</summary>
+    T? _dragged;
+    float _height, _finger, _grip;
+    byte _pointer;
 
     /// <summary>1 while the rows are edited, and in between as they turn.</summary>
     Animated<float>? _aside;
@@ -41,7 +49,7 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
         }
 
         group.Relative().For(items, Row);
-        return onMove is null ? group : group.Show(() => _from.Value >= 0, Lifted);
+        return onMove is null ? group : group.Show(() => _all.Value is not null, Lifted);
     }
 
     int IndexOf(T item)
@@ -106,16 +114,28 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
         }
     }
 
-    /// <summary>The row under the finger, built once more over the others, whose place it leaves empty.</summary>
+    /// <summary>
+    /// The row under the finger, built once more over the others, whose place it leaves empty. It goes when its item does, or
+    /// when the rows are no longer edited, and follows its item if others come and go around it.
+    /// </summary>
     Node Lifted()
     {
-        int from = _from.Peek();
-        var item = items()[from];
+        var item = _dragged!;
         var parts = new RowParts();
         var row = Provide(ListLook.Parts, parts, () => build(item));
         Edited(row, parts.Swipe is null && onDelete is null ? null : static () => { }, item, parts.HasEnd);
-        return row.Absolute().Start(0).End(0).Top(_tops[from]).AccessibilityHidden().Inert().Bg(IosColors.TertiarySystemGroupedBackground)
-            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.18f), new(0, 4), 18, 0)).Transform(() => Transform.Translate(0, _moved.Value));
+        Effect(() =>
+        {
+            var all = items();
+            bool edited = editing!();
+            _ = group.WindowBounds();
+            using (UntrackScope())
+            {
+                Changed(edited ? all : []);
+            }
+        });
+        return row.Absolute().Start(0).End(0).Top(0).AccessibilityHidden().Inert().Bg(IosColors.TertiarySystemGroupedBackground)
+            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.18f), new(0, 4), 18, 0)).Transform(() => Transform.Translate(0, _top.Value));
     }
 
     void Movable(Node row, T item)
@@ -133,22 +153,20 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
             return true;
         });
         var aside = Spring(() => Aside(item), Settle);
-        row.Transform(() => Transform.Translate(0, _from.Value < 0 ? 0 : aside.Value))
-            .Opacity(() => _from.Value >= 0 && Untrack(() => IndexOf(item)) == _from.Value ? 0 : 1);
+        row.Transform(() => Transform.Translate(0, _all.Value is null ? 0 : aside.Value))
+            .Opacity(() => _all.Value is not null && EqualityComparer<T>.Default.Equals(item, _dragged) ? 0 : 1);
     }
 
     /// <summary>How far a row makes way for the one that is dragged.</summary>
     float Aside(T item)
     {
         int from = _from.Value, to = _to.Value;
-        if (from < 0)
+        if (_all.Value is null || !_places.TryGetValue(item, out int at))
         {
             return 0;
         }
 
-        int at = Untrack(() => IndexOf(item));
-        float height = _tops[from + 1] - _tops[from];
-        return at > from && at <= to ? -height : at < from && at >= to ? height : 0;
+        return at > from && at <= to ? -_height : at < from && at >= to ? _height : 0;
     }
 
     void Move(T item, int by)
@@ -162,46 +180,85 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
 
     bool Dragged(PanEvent e, T item)
     {
+        if (e.Phase == PanPhase.Began ? _all.Peek() is not null : e.PointerId != _pointer)
+        {
+            return false;
+        }
+
+        _finger = e.Position.Y;
         switch (e.Phase)
         {
             case PanPhase.Began:
-                int at = IndexOf(item);
-                if (at < 0)
-                {
-                    return false;
-                }
-
-                Measure();
-                _moved.Set(0);
-                Haptics.Answer(e.Pointer, Haptic.LightImpact);
-                using (BatchScope())
-                {
-                    (_from.Value, _to.Value) = (at, at);
-                }
-
-                Follow(e);
-                break;
+                return Take(e, item);
             case PanPhase.Changed:
-                Follow(e);
-                break;
-            case PanPhase.Ended:
-                Drop(moves: true);
+                if (Follow())
+                {
+                    Haptics.Answer(e.Pointer, Haptic.Selection);
+                }
+
                 break;
             default:
-                Drop(moves: false);
+                Drop(moves: e.Phase == PanPhase.Ended);
                 break;
         }
 
         return true;
     }
 
+    bool Take(PanEvent e, T item)
+    {
+        var all = items();
+        Place(all);
+        Measure();
+        if (!_places.TryGetValue(item, out int at) || at + 1 >= _tops.Count)
+        {
+            return false;
+        }
+
+        (_dragged, _pointer, _height) = (item, e.PointerId, _tops[at + 1] - _tops[at]);
+        _grip = InGroup(_finger - e.Moved.Y) - _tops[at];
+        Haptics.Answer(e.Pointer, Haptic.LightImpact);
+        using (BatchScope())
+        {
+            (_from.Value, _to.Value, _all.Value) = (at, at, all);
+            Follow();
+        }
+
+        return true;
+    }
+
+    /// <summary>The items or the group's place have changed under the finger.</summary>
+    void Changed(IReadOnlyList<T> all)
+    {
+        Place(all);
+        if (!_places.ContainsKey(_dragged!))
+        {
+            Drop(moves: false);
+            return;
+        }
+
+        using (BatchScope())
+        {
+            _all.Value = all;
+            Follow();
+        }
+    }
+
+    void Place(IReadOnlyList<T> all)
+    {
+        _places.Clear();
+        for (int i = 0; i < all.Count; i++)
+        {
+            _places.TryAdd(all[i], i);
+        }
+    }
+
     void Measure()
     {
         _tops.Clear();
         float top = 0;
-        int count = items().Count;
         var row = group.FirstChild;
-        for (int i = 0; i < count && row.IsAlive; i++, row = row.NextSibling)
+        for (int i = 0; i < _places.Count && row.IsAlive; i++, row = row.NextSibling)
         {
             _tops.Add(top);
             top += row.Layout.Height;
@@ -210,36 +267,51 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
         _tops.Add(top);
     }
 
-    void Follow(PanEvent e)
+    /// <summary>How far down the group a place in the window is.</summary>
+    float InGroup(float y)
     {
-        int from = _from.Peek(), last = _tops.Count - 2;
-        if (from < 0)
+        using var untracked = UntrackScope();
+        var box = group.WindowBounds().Box;
+        return box.Height <= 0 ? 0 : (y - box.Y) * group.Layout.Height / box.Height;
+    }
+
+    /// <summary>Puts the row under the finger, and returns whether it would go to another place than before.</summary>
+    bool Follow()
+    {
+        Measure();
+        int last = _tops.Count - 2;
+        if (_all.Peek() is null || !_places.TryGetValue(_dragged!, out int from) || from > last)
         {
-            return;
+            return false;
         }
 
-        float height = _tops[from + 1] - _tops[from];
-        float top = Math.Clamp(_tops[from] + e.Moved.Y, 0, _tops[last + 1] - height), middle = top + height / 2;
-        _moved.Set(top - _tops[from]);
-        int to = 0;
+        float top = Math.Clamp(InGroup(_finger) - _grip, 0, Math.Max(0, _tops[last + 1] - _height)), middle = top + _height / 2;
+        int to = 0, before = _to.Peek();
         while (to < last && middle > _tops[to + 1])
         {
             to++;
         }
 
-        if (to != _to.Peek())
+        using (BatchScope())
         {
-            _to.Value = to;
-            Haptics.Answer(e.Pointer, Haptic.Selection);
+            (_top.Value, _from.Value, _to.Value) = (top, from, to);
         }
+
+        return to != before;
     }
 
     void Drop(bool moves)
     {
-        int from = _from.Peek(), to = _to.Peek();
+        if (_all.Peek() is null)
+        {
+            return;
+        }
+
+        int to = Math.Min(_to.Peek(), _places.Count - 1);
+        moves &= _places.TryGetValue(_dragged!, out int from) && to >= 0 && to != from;
         using var batch = BatchScope();
-        (_from.Value, _to.Value) = (-1, -1);
-        if (moves && from >= 0 && to != from)
+        (_all.Value, _from.Value, _to.Value, _dragged) = (null, -1, -1, default);
+        if (moves)
         {
             onMove!(from, to);
         }
