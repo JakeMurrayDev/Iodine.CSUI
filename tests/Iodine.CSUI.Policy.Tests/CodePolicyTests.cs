@@ -329,6 +329,26 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void Nothing_has_wgpu_wait_for_the_GPU()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "DevicePoll" }
+                    && !(call.ArgumentList.Arguments.Count > 1 && call.ArgumentList.Arguments[1].Expression.IsKind(SyntaxKind.FalseLiteralExpression)))
+                {
+                    violations.Add(Location(path, call.GetLocation()),
+                        "DevicePoll that waits. After 5 seconds it takes work the GPU still does for done, and says nothing: wait with GpuContext.WaitIdle.");
+                }
+            }
+        }
+
+        violations.AssertNone("Work counts as done when the GPU has done it");
+    }
+
+    [Fact]
     public void Native_callbacks_are_static_functions_that_throw_nothing_back_into_native_code()
     {
         var violations = new Violations();

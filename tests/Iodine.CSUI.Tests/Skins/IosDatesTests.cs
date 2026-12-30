@@ -290,8 +290,9 @@ public class IosDatesTests
     [Fact(Explicit = true)]
     public void In_a_culture() => TestWindow.Run(static () =>
     {
-        var format = new CultureInfo(Environment.GetEnvironmentVariable(CultureVariable)!).DateTimeFormat;
-        format.Calendar.Should().NotBeOfType<GregorianCalendar>("the test is of the others");
+        var culture = new CultureInfo(Environment.GetEnvironmentVariable(CultureVariable)!);
+        var format = culture.DateTimeFormat;
+        format.Calendar = culture.OptionalCalendars.First(static c => c is not GregorianCalendar);
         foreach (int year in new[] { 1850, 2026, 2100 })
         {
             var when = Signal(new DateTime(year, 12, 30, 9, 30, 0));

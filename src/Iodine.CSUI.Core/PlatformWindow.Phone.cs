@@ -58,6 +58,9 @@ public sealed unsafe partial class PlatformWindow
         }
     }
 
+    /// <summary>How long the GPU gets to finish as the app goes to the background, in milliseconds: iOS gives the app about 5 seconds for everything.</summary>
+    const long LongestRestMs = 3_000;
+
     /// <summary>
     /// The app goes to the background: no frame starts until it is back, and the GPU finishes what it has, as iOS fails work
     /// left for later.
@@ -65,7 +68,7 @@ public sealed unsafe partial class PlatformWindow
     internal void Rest()
     {
         _link?.Stop();
-        Gpu.WaitIdle();
+        Gpu.Finish(LongestRestMs);
     }
 
     /// <summary>

@@ -155,4 +155,30 @@ public unsafe class GpuLimitTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var reading = () => target.ReadPixels();
         reading.Should().Throw<InvalidOperationException>().WithMessage("Iodine: *lost*");
     }
+
+    [Fact]
+    public void A_wait_given_up_leaves_the_work_to_finish_and_a_GPU_that_never_does_is_replaced()
+    {
+        _ = Gpu;
+        var text = TextSystem.CreateDefault();
+        using var device = GpuContext.CreateHeadless();
+        using var target = new OffscreenTarget(device, Side, Side);
+        using var renderer = new SceneRenderer(device, OffscreenTarget.Format, text);
+        device.Finish(0).Should().BeTrue("it has nothing to do");
+        var scene = Quads(Many);
+        renderer.Render(scene, target.Texture, target.View, wait: false);
+        device.Finish(0).Should().BeFalse("a million quads take longer than that");
+        device.IsLost.Should().BeFalse("the wait was only for so long");
+        Middle(target.ReadPixels()).Should().Be(((byte)255, (byte)0, (byte)0), "reading waits for all of them");
+        device.Finish(0).Should().BeTrue();
+
+        var losses = new List<GpuDeviceLoss>();
+        device.DeviceLost += losses.Add;
+        device.Patience = 0;
+        renderer.Render(scene, target.Texture, target.View, wait: true);
+
+        losses.Should().ContainSingle().Which.Message.Should().Contain("not finished");
+        var reading = () => target.ReadPixels();
+        reading.Should().Throw<InvalidOperationException>().WithMessage("Iodine: *lost*");
+    }
 }
