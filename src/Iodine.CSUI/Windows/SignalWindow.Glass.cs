@@ -146,9 +146,10 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>A node a pointer presses, or lets go of, swells or settles if it is made of glass that answers.</summary>
-    void PressGlass(int id, bool down, Point at)
+    internal void PressGlass(int id, bool down, Point at)
     {
-        if ((_store.Ui[id].Flags & UiFlags.Effects) == 0 || _store.GlassOf(id) is not { Paint.Glass.Interactive: true } glass || glass.Down == down)
+        if ((_store.Ui[id].Flags & UiFlags.Effects) == 0 || _store.GlassOf(id) is not { } glass || glass.Down == down
+            || down && glass.Paint is not { Glass.Interactive: true })
         {
             return;
         }

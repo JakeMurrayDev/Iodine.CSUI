@@ -119,8 +119,9 @@ public sealed partial class SignalWindow
             {
                 if (Inside(At(p.Active, i)))
                 {
-                    _store.SetState(p.Active[i].Id, NodeStates.Active, false);
+                    var node = p.Active[i];
                     p.Active.RemoveAt(i);
+                    Unpress(node);
                 }
             }
         }
