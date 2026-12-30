@@ -513,6 +513,59 @@ public class IosSkinTests
         w.Get(Role.MenuItem, "Share").Should().NotBeNull("lifting leaves it open");
     });
 
+    public static TheoryData<string, bool, bool> Turns()
+    {
+        var data = new TheoryData<string, bool, bool>();
+        foreach (string what in new[] { "menu", "pop-up", "calendar", "popover", "long menu" })
+        {
+            data.Add(what, true, true);
+            data.Add(what, true, false);
+            data.Add(what, false, true);
+            data.Add(what, false, false);
+        }
+
+        return data;
+    }
+
+    /// <summary>A popup finds its size and its side together: as high as one side lets it be, then as high as the next. The frame that opens it, or turns the phone, shows where that ends.</summary>
+    [Theory]
+    [MemberData(nameof(Turns))]
+    public void What_a_button_opened_finds_its_place_as_the_phone_turns(string what, bool landscapeFirst, bool insetsFirst) => OnPhone(_ =>
+    {
+        var date = Signal(new DateTime(2026, 12, 30));
+        Size landscape = new(844, 390), portrait = new(390, 844);
+        WindowInsets low = new(new Edges(0, 59, 21, 59), 0), high = new(new Edges(59, 0, 34, 0), 0);
+        foreach (bool atBottom in new[] { true, false })
+        {
+            var menu = new Menu<string>(Titles([.. Enumerable.Range(0, what == "long menu" ? 12 : 2).Select(static i => $"Item {i}")]));
+            Node Build() => what switch
+            {
+                "calendar" => Ios.DatePicker(date),
+                "pop-up" => Ios.PopUpButton(menu.Items, new SelectionModel<string>(), placeholder: "Go"),
+                "popover" => Ios.Popover(Ios.Button("Go"), static () => Div().W(280).H(300)),
+                _ => Ios.PullDownButton("Go", menu, () => [.. Enumerable.Range(0, menu.Items.Count).Select(i => Ios.MenuItem(menu, $"Item {i}"))]),
+            };
+            using var w = new TestWindow(() => Ios.Root((atBottom ? Div().JustifyEnd() : Div()).SizeFull().FlexCol().ItemsEnd().P(20).Child(Build())),
+                landscapeFirst ? landscape : portrait);
+            w.SetInsets(landscapeFirst ? low : high);
+            w.TouchDown(1, w.QueryAll(Role.Button)[0]).TouchUp(1).Advance(Ms(1000));
+            AccessNode Panel() => w.Query(Role.Menu) ?? w.Query(Role.ListBox) ?? w.Get(Role.Dialog);
+            if (insetsFirst)
+            {
+                w.SetInsets(landscapeFirst ? high : low);
+            }
+
+            w.Resize(landscapeFirst ? portrait : landscape);
+            w.SetInsets(landscapeFirst ? high : low);
+            var at = Panel().Node.WindowBounds();
+            at.Box.Width.Should().BeGreaterThan(200);
+            Bounds clear = at.Insets.ClearArea(at.Window), box = at.Box;
+            (box.X >= clear.X && box.Right <= clear.Right && box.Y >= clear.Y && box.Bottom <= clear.Bottom).Should().BeTrue($"{box} lies in {clear}");
+            w.Advance(Ms(1000));
+            Panel().Node.WindowBounds().Box.Should().Be(box, "it was there at once");
+        }
+    });
+
     [Fact]
     public void An_alert_asks_in_the_middle_and_only_a_button_answers_it() => OnPhone(_ =>
     {
