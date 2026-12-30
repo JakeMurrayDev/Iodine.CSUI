@@ -190,7 +190,7 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
 - **Provided themes.** Inside `ProvideTheme`, token bindings, state styles and text fields read the provided theme, and follow it when the function given returns another (`ProvideTheme(() => dark.Value ? Theme.Dark : Theme.Light, …)`). `Themes.App` is always the app's theme, wherever it is read.
 - **Where nothing sets a colour.** Text takes its theme's `Text`, and an opaque window shows its theme's `Background`. So an app that sets no colours is readable in light and dark.
   - The root of a window, and the node `ProvideTheme` returns, are given the theme's text colour as if they had declared it first. One they declare themselves wins, whichever comes first. Paint looks nothing up.
-  - They are given its `CornerCurve` the same way. A switch to a theme with the other one repaints.
+  - They are given its `CornerCurve` the same way. A switch to a theme with the other one repaints. The app's theme is best given one before a window opens, which then gets ready to draw those corners ([Drawing](drawing.md)).
   - Crossing into a provided theme starts text afresh: a muted colour outside doesn't reach in. `ProvideTheme` paints nothing itself, so give the content a background.
   - A text field has its own surface, so it sets its own text colour from the theme. `TextFieldColors` given without `Text` take the colour around the field.
   - The window's background is the colour the renderer clears to. A theme change presents the same scene again over the new one. Transparent and material windows ignore it.
