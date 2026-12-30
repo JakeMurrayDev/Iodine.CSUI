@@ -103,6 +103,7 @@ UI.VirtualList<Message>(() => inbox.Value, 56, row =>
   ```
   - **It adds to the padding the node has,** declared before or after it, bound or not, from either reading direction. A state style that sets padding sets the node's own, and the insets are added to that too. A transition moves the node's own padding; the insets show at once, since the keyboard brings its own motion. `node.Style` gives the two together.
   - **`Bottom` and `Keyboard` together** are the larger of the two.
+  - **`RowCorners` and `ColumnCorners`** add what the screen's [round corners](ios.md#what-the-system-covers) need on top: the first for a bar along the top or bottom, the second for what runs down a side. The root asks for the second.
   - **`SafeAreaMode.Offset`** adds to the distances a fixed node is placed at instead: a floating button, a stack of toasts.
   - **It adds the window's insets wherever the node is.** It doesn't work out whether the node touches the edge, so call it on the ones that do.
   - **Scroll views.** What sticks does so below the bar, and the scrollbars stay between the bars. Page keys move by what shows, and scrolling a node into view brings it clear, also where the app has left a view's end under the keyboard: along each axis the outermost view makes up for what is covered.

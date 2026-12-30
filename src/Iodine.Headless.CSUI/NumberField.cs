@@ -53,7 +53,11 @@ public sealed class NumberField
     Node _holdButton;
 
     float _scrubbed;
-    float _scrubAt;
+    float _scrubAt, _scrubFelt;
+
+    /// <summary>How far a finger scrubs between two steps it feels, in logical pixels: a step can be as small as a pixel.</summary>
+    const float FeltTravel = 12;
+
     double _wheeled;
 
     /// <summary>Initializes a new instance of the <see cref="NumberField"/> class.</summary>
@@ -863,8 +867,10 @@ public sealed class NumberField
         }
         _scrubAt = 0;
         _scrubbed = 0;
+        _scrubFelt = 0;
         _lastChanged = null;
         _scrubbing.Set(true);
+        Haptics.Expect(e.Pointer, Haptic.Selection);
     }
 
     bool ScrubMove(in PanEvent m, bool vertical, float sensitivity)
@@ -884,7 +890,12 @@ public sealed class NumberField
 
         double steps = _scrubbed;
         _scrubbed = 0;
-        StepBy(steps, m.Modifiers, ChangeReason.Scrub, m.Pointer);
+        if (StepBy(steps, m.Modifiers, ChangeReason.Scrub, m.Pointer) == Outcome.Applied && MathF.Abs(at - _scrubFelt) >= FeltTravel)
+        {
+            _scrubFelt = at;
+            Haptics.Answer(m.Pointer, Haptic.Selection);
+        }
+
         return true;
     }
 
