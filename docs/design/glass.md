@@ -114,7 +114,7 @@ A group is drawn over the box around all of it, so one spread over a screen cost
 | ten pieces, the framework's glass | 3.34 ms | 0.44 ms |
 | ten pieces, the system's glass | 0.79 ms | 2.73 ms |
 
-The system's row has the see-through layer with the pieces' labels in it. A frame with hosted views waits 0.3 to 0.9 ms on the main thread for the GPU's work to be scheduled.
+The system's row has the see-through layer with the pieces' labels in it. A frame with hosted views waits on the main thread for the GPU's work to be scheduled: 0.2 to 2.5 ms in the frames looked at, and 5 to 50 ms in the first one after a page with such views opens, where the wait gives up.
 
 - **Nothing is allocated** by a frame with glass or hosted views, a press included.
 - **A window with neither costs what it did.** Painting took 0.98 to 1.03 times as long as before at best and 0.93 to 1.06 at the median, in 10 runs a side taken in turn, and `bench run` allocates the same.
