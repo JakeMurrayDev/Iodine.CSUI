@@ -214,6 +214,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
             _covering = new(insets);
         }
 
+        ColorsNow = HostColors;
         Build();
         if (host is PlatformWindow { Accessibility: { } access })
         {

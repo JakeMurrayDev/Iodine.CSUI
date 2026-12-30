@@ -1315,6 +1315,11 @@ internal interface IWindowHost
     /// <value>The insets as they are now, in logical pixels.</value>
     WindowInsets Insets => default;
 
+    /// <summary>Gets what of the window's colors its screen can show.</summary>
+    /// <remarks>The window looks at it at each frame. A host that shows sRGB's colors keeps the default.</remarks>
+    /// <value>The colors as they are now.</value>
+    ScreenColors ScreenColors => ScreenColors.Standard;
+
     /// <summary>Gets a value indicating whether the window can show the system's own glass.</summary>
     /// <remarks>A host that draws everything itself keeps the default.</remarks>
     /// <value><see langword="true"/> if it can; otherwise, <see langword="false"/>.</value>

@@ -128,25 +128,26 @@ public sealed partial class PickedMedia
 
     /// <summary>Loads the picture, or a video's first frame, ready to draw.</summary>
     /// <param name="maxSide">The longest side to keep, in pixels. A photo of 48 megapixels takes 190 MB whole, and 12 at the 2048 this starts with.</param>
+    /// <param name="range">The colors to keep: more than sRGB's for a window that shows them, with its own <see cref="ColorRange"/>.</param>
     /// <param name="cancel">Stops the loading, a download among it.</param>
     /// <returns>
-    /// A task that completes with the picture: upright, in sRGB, at most <paramref name="maxSide"/> pixels a side, and never
+    /// A task that completes with the picture: upright, in sRGB unless <paramref name="range"/> asks for more, at most <paramref name="maxSide"/> pixels a side, and never
     /// enlarged. It is decoded on another thread.
     /// </returns>
     /// <remarks>
     /// One from the person's cloud is downloaded first. On Apple's platforms the system decodes, so every format of its camera
-    /// works. On Windows and Linux it is what <see cref="ImageData.Decode"/> reads, and a video has no first frame there.
+    /// works. On Windows and Linux it is what <see cref="ImageData.Decode(ReadOnlySpan{byte}, ColorRange)"/> reads, and a video has no first frame there.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxSide"/> isn't positive.</exception>
-    public async Task<ImageData> LoadImage(int maxSide = 2048, CancellationToken cancel = default)
+    public async Task<ImageData> LoadImage(int maxSide = 2048, ColorRange range = ColorRange.Standard, CancellationToken cancel = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxSide);
         maxSide = Math.Min(maxSide, ImageData.MaxSide);
         await s_turns.WaitAsync(cancel);
         try
         {
-            return _path is null ? await Load(IsVideo ? Movie : Image, url => SystemImages.Decode(url, maxSide, IsVideo), cancel)
-                : await Task.Run(() => Decode(_path, maxSide, IsVideo), cancel);
+            return _path is null ? await Load(IsVideo ? Movie : Image, url => SystemImages.Decode(url, maxSide, IsVideo, range), cancel)
+                : await Task.Run(() => Decode(_path, maxSide, IsVideo, range), cancel);
         }
         finally { s_turns.Release(); }
     }
@@ -173,12 +174,12 @@ public sealed partial class PickedMedia
             }, cancel);
     }
 
-    static ImageData Decode(string path, int maxSide, bool video)
+    static ImageData Decode(string path, int maxSide, bool video, ColorRange range)
     {
         if (OperatingSystem.IsMacOS())
         {
             var pool = ObjC.PoolPush();
-            try { return SystemImages.Decode(PickedFiles.Url(path), maxSide, video); }
+            try { return SystemImages.Decode(PickedFiles.Url(path), maxSide, video, range); }
             finally { ObjC.PoolPop(pool); }
         }
 
@@ -187,7 +188,7 @@ public sealed partial class PickedMedia
             throw new PlatformNotSupportedException("Iodine: A video's first frame can be had on Apple's platforms only.");
         }
 
-        return ImageData.Load(path).Within(maxSide);
+        return ImageData.Decode(File.ReadAllBytes(path), range).Within(maxSide);
     }
 
     static string Free(string folder, string name)
