@@ -281,7 +281,7 @@ public static partial class Adw
             var stroke = Keystroke.Parse(keys);
             var m = stroke.Modifiers;
             label = ((m & Modifiers.Shift) != 0 ? "Shift+" : "") + ((m & Modifiers.Control) != 0 ? "Ctrl+" : "") + ((m & Modifiers.Alt) != 0 ? "Alt+" : "")
-                + ((m & Modifiers.Super) != 0 ? OperatingSystem.IsMacOS() ? "Cmd+" : "Super+" : "") + KeyLabel(stroke.Key);
+                + ((m & Modifiers.Super) != 0 ? ModifierKeys.Primary == Modifiers.Super ? "Cmd+" : "Super+" : "") + KeyLabel(stroke.Key);
             shortcuts.Add(keys, label);
         }
 
