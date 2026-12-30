@@ -147,7 +147,7 @@ internal static unsafe partial class UIKitScenes
         var pool = ObjC.PoolPush();
         try
         {
-            ObjC.Send(Session(place.Id), ObjC.Selector("setUserInfo:"), place.Key is { } key ? Dictionary(Key, key) : 0);
+            ObjC.Send(Session(place), ObjC.Selector("setUserInfo:"), place.Key is { } key ? Dictionary(Key, key) : 0);
         }
         finally { ObjC.PoolPop(pool); }
     }
@@ -181,7 +181,7 @@ internal static unsafe partial class UIKitScenes
         {
             s_book.Coming = window;
             var pool = ObjC.PoolPush();
-            try { Activate(Session(place.Id), 0, 0); }
+            try { Activate(Session(place), 0, 0); }
             finally { ObjC.PoolPop(pool); }
         }
     }
@@ -221,11 +221,20 @@ internal static unsafe partial class UIKitScenes
         return 0;
     }
 
-    static IntPtr Session(string id)
+    /// <summary>
+    /// The session of a place, or 0. A scene that is there is asked for its own: after a launch on which the system discarded
+    /// the session it started the app in, that one isn't among those it calls open.
+    /// </summary>
+    static IntPtr Session(SceneBook<PlatformWindow>.Place place)
     {
+        if (place.Scene != 0)
+        {
+            return ObjC.Send(place.Scene, "session");
+        }
+
         foreach (var session in All(ObjC.Send(Application, "openSessions")))
         {
-            if (IdOf(session) == id)
+            if (IdOf(session) == place.Id)
             {
                 return session;
             }
@@ -278,7 +287,7 @@ internal static unsafe partial class UIKitScenes
             var pool = ObjC.PoolPush();
             try
             {
-                if (Session(place.Id) is var session and not 0)
+                if (Session(place) is var session and not 0)
                 {
                     ObjC.Send(Application, ObjC.Selector("requestSceneSessionDestruction:options:errorHandler:"), session, 0, 0);
                 }
@@ -660,13 +669,22 @@ internal static unsafe partial class UIKitScenes
     {
         try
         {
+            var place = s_book.At(scene);
             s_book.Disconnect(scene)?.Lose();
+            if (place is { IsDiscarded: true })
+            {
+                s_book.Discard(place.Id)?.Close();
+            }
+
             AskForDisplay();
         }
         catch (Exception e) { Platform.Fail(e); }
     }
 
-    /// <summary>The person closed windows. The system asks nobody, so neither does this: they close.</summary>
+    /// <summary>
+    /// The person closed windows. The system asks nobody, so neither does this: they close. It isn't always true of a session
+    /// (<see cref="SceneBook{T}.Discard"/>).
+    /// </summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Discarded(IntPtr self, IntPtr cmd, IntPtr application, IntPtr sessions)
     {
