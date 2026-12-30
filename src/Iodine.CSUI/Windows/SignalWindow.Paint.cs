@@ -537,6 +537,7 @@ public sealed partial class SignalWindow
     {
         var inline = _store.PlacedParts(id, in ts, out var content);
         content += at;
+        var around = _scene.Curve;
         bool outlines = false, drawings = false;
         for (int i = 0; i < inline.PartCount; i++)
         {
@@ -570,11 +571,13 @@ public sealed partial class SignalWindow
             }
 
             PushFade(part.Opacity);
+            _scene.Curve = part.Curve ?? around;
             for (int p = part.First; p >= 0; p = inline.Pieces[p].Next)
             {
                 Painter.PaintBox(_scene, st, background, inline.Pieces[p].At.Offset(content), mask, scale, hovered);
             }
 
+            _scene.Curve = around;
             PopFade(part.Opacity);
         }
 
@@ -600,11 +603,13 @@ public sealed partial class SignalWindow
             }
 
             PushFade(part.Opacity);
+            _scene.Curve = part.Curve ?? around;
             for (int p = part.First; p >= 0; p = inline.Pieces[p].Next)
             {
                 Painter.PaintOutline(_scene, outline, st.CornerRadii, inline.Pieces[p].At.Offset(content), mask, scale);
             }
 
+            _scene.Curve = around;
             PopFade(part.Opacity);
         }
     }
@@ -614,6 +619,7 @@ public sealed partial class SignalWindow
     void PaintDrawings(InlineText inline, Point at, Point content, Bounds mask, float scale)
     {
         bool noHits = _noHits;
+        var curve = _scene.Curve;
         for (int i = 0; i < inline.PartCount; i++)
         {
             ref readonly var part = ref inline.Parts[i];
@@ -625,11 +631,13 @@ public sealed partial class SignalWindow
             var from = part.Parent < 0 ? at : content + inline.Parts[part.Parent].Box.Origin;
             float around = part.Parent < 0 ? 1 : inline.Parts[part.Parent].Opacity;
             _noHits = noHits || part.Parent >= 0 && inline.Parts[part.Parent].NoHits;
+            _scene.Curve = part.Curve ?? curve;
             PushFade(around);
             PaintNode(part.Id, from, mask, part.Style, scale);
             PopFade(around);
         }
 
+        _scene.Curve = curve;
         _noHits = noHits;
     }
 
