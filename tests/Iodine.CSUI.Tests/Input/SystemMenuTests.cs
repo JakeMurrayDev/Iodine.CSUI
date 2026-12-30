@@ -71,6 +71,37 @@ public class SystemMenuTests
     }
 
     [Fact]
+    public void An_item_does_nothing_once_its_node_is_gone()
+    {
+        var done = new List<string>();
+        var rows = Signal<IReadOnlyList<string>>(["a", "b"]);
+        var made = new Dictionary<string, Node>();
+        using var w = Pad(() => Div().SizeFull().FlexCol().For(rows, row => made[row] = Div().H(40).Focusable()
+            .OnAction<Rename>(_ => done.Add("rename " + row))
+            .OnKeyDown(k => { done.Add($"{k.Key} {row}"); return true; })
+            .NativeContextMenu(new NativeMenu("", NativeMenuItem.For("Rename", new Rename()), NativeMenuItem.Run("Open", () => done.Add("open " + row)),
+                NativeMenuItem.Press("Delete", "delete")))));
+        made["b"].Focus();
+
+        var items = At(w, 5, 5)!.Items;
+        items[0].Run!();
+        items[1].Run!();
+        done.Should().Equal("rename a", "open a");
+        done.Clear();
+        rows.Value = ["b"];
+        w.Draw();
+        w.Focused.Should().Be(made["b"]);
+        foreach (var item in items)
+        {
+            item.Run!();
+        }
+
+        done.Should().BeEmpty();
+        w.Window.CanDispatch(TypeKey<Rename>.Id, made["a"]).Should().BeFalse();
+        w.Window.CanDispatch(TypeKey<Rename>.Id, default).Should().BeTrue("the focused row takes it");
+    }
+
+    [Fact]
     public void The_innermost_node_that_does_something_with_a_hold_decides()
     {
         using var w = Pad(() => Div().SizeFull().NativeContextMenu(Menu("Page")).Children(
@@ -132,6 +163,38 @@ public class SystemMenuTests
         w.Window.Dispatch(new KeyDownEvent(Key.F10, Modifiers.Shift)).Should().BeTrue();
         w.Host.Menus.Should().HaveCount(3);
     }
+
+    [Theory]
+    [InlineData(PlatformKind.Windows)]
+    [InlineData(PlatformKind.MacOS)]
+    public void A_right_click_opens_it_whatever_a_finger_would_do_there(PlatformKind platform) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.For(platform);
+        using var w = new TestWindow(() => Div().SizeFull().NativeContextMenu(Menu("Page")).Children(
+            Box(0, 0).OnLongPress(_ => true).NativeContextMenu(Menu("Held")),
+            Box(0, 50).Draggable(() => "own"),
+            Box(0, 100).OnLongPress(_ => true),
+            Box(0, 150).OnLongPress(_ => true).OnMouseDown(_ => { }),
+            TextField("Text").Absolute().Left(0).Top(200).W(100).H(30)));
+
+        string Opened(float y, PointerKind by = PointerKind.Mouse)
+        {
+            w.Host.Menus.Clear();
+            w.Window.Dispatch(new MouseDownEvent(new Point(5, y), MouseButton.Right, Pointer: by));
+            w.Window.Dispatch(new MouseUpEvent(new Point(5, y), MouseButton.Right, Pointer: by));
+            return string.Join(" ", w.Host.Menus.Select(static m => m.Menu.Title));
+        }
+
+        Opened(5).Should().Be("Held");
+        Opened(55).Should().Be("Page");
+        Opened(105).Should().Be("Page");
+        Opened(155).Should().BeEmpty("a node that hears the button too may have a menu of its own");
+        Opened(210).Should().BeEmpty();
+        Opened(5, PointerKind.Touch).Should().BeEmpty("the hold is the node's");
+
+        w.Window.Dispatch(new MouseDownEvent(new Point(5, 250), MouseButton.Left, Pointer: PointerKind.Touch) { PointerId = 1 });
+        Opened(5).Should().Be("Held", "a finger elsewhere has nothing to do with it");
+    });
 
     [Fact]
     public void An_error_in_an_item_goes_to_the_boundary_around_the_node()

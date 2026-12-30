@@ -287,17 +287,23 @@ public sealed partial class SignalWindow
         return false;
     }
 
-    SystemMenu? IWindowContent.MenuAt(Point at) => Answer(at, static (w, at) => w.MenuAt(at), null);
-
-    SystemMenu? MenuAt(Point at)
+    SystemMenu? IWindowContent.MenuAt(Point at) => Answer(at, static (w, at) =>
     {
-        var press = PressNear(at);
-        if (_dndActive || press is not null && (press.Dragging || press.Contest.Owner.Kind != DragKind.None))
+        var press = w.PressNear(at);
+        return press is not null && (press.Dragging || press.Contest.Owner.Kind != DragKind.None) ? null : w.MenuAt(at, press?.Touches ?? true);
+    }, null);
+
+    /// <summary>
+    /// The menu of the innermost node at a place that says what is to happen there: for a finger, which holds, a node with a
+    /// long press or a drag of its own does. For a mouse's button only one that hears both does, as a menu the app draws.
+    /// </summary>
+    SystemMenu? MenuAt(Point at, bool touch)
+    {
+        if (_dndActive)
         {
             return null;
         }
 
-        bool touch = press?.Touches ?? true;
         HitTest(at, _asked);
         for (int i = _asked.Count - 1; i >= 0; i--)
         {
@@ -313,6 +319,7 @@ public sealed partial class SignalWindow
                 return holds && touch ? null : MenuOf(n, make);
             }
 
+            holds &= touch || _store.MouseDownHandler(n.Id) != null;
             if (holds || (_store.Ui[n.Id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0 || touch && _store.DragSourceOf(n.Id) is { Out: null })
             {
                 return null;
@@ -374,11 +381,18 @@ public sealed partial class SignalWindow
                 Checked = on,
                 Destructive = item.IsDestructive,
                 Items = inner,
-                Run = inner is null ? () => Answer((item, n), static (w, s) => { w._handlerNode = s.n; return s.item.Invoke(w, s.n); }, true) : null,
+                Run = inner is null ? () => Answer((item, n), static (w, s) => w.Choose(s.item, s.n), false) : null,
             });
         }
 
         return items;
+    }
+
+    /// <summary>Does what an item of a node's menu does, unless the node went while the menu was open: it would be done to another.</summary>
+    bool Choose(NativeMenuItem item, Node n)
+    {
+        _handlerNode = n;
+        return n.IsAlive && item.Invoke(this, n);
     }
 
     bool IWindowContent.PlaceOf(long node, out Bounds region, out float radius)
@@ -406,7 +420,8 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>A right click where a node has a native menu: has the host show it, unless the system asks for menus itself.</summary>
-    bool ShowMenuAt(Point at) => _windowHost is { TakesHolds: false } host && MenuAt(at) is { } menu && Show(host, menu, at);
+    bool ShowMenuAt(Point at, PointerKind by) =>
+        _windowHost is { TakesHolds: false } host && MenuAt(at, PlatformConventions.Current.Touches(by)) is { } menu && Show(host, menu, at);
 
     /// <summary>The key for menus went down: shows the one of the focused node, or of the nearest around it that has one, below it.</summary>
     bool ShowMenuOfFocused()

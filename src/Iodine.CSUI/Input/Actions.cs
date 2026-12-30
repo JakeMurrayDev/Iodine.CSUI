@@ -561,7 +561,7 @@ public sealed partial class SignalWindow
     /// <returns><see langword="true"/> if a handler would run; otherwise, <see langword="false"/>.</returns>
     public bool CanDispatch<T>() where T : class => CanDispatch(TypeKey<T>.Id, default);
 
-    /// <summary>Whether an action of the type with key <paramref name="type"/> would find a handler now, from a node or else the focused one.</summary>
+    /// <summary>Whether an action of the type with key <paramref name="type"/> would find a handler now, from a node, or from the focused one if none is given.</summary>
     internal bool CanDispatch(int type, Node from)
     {
         from = From(from);
@@ -585,14 +585,15 @@ public sealed partial class SignalWindow
             : (flags & UiFlags.Selectable) != 0 && _store.SelectableCommand(from.Id, (EditCommand)command, Clipboard, run);
     }
 
-    /// <summary>Dispatch an action whose type is known only by its key (a menu item's), from a node or else the focused one.</summary>
+    /// <summary>Dispatch an action whose type is known only by its key (a menu item's), from a node, or from the focused one if none is given.</summary>
     internal bool DispatchAction(int type, object action, Node from)
     {
         using var _ = Reactive.BatchScope();
         return Deliver(type, action, From(from));
     }
 
-    Node From(Node from) => from.IsAlive ? from : Focused.IsAlive ? Focused : _root;
+    /// <summary>The focused node where no other is given. One given that is gone stays: nothing hears what was meant for it.</summary>
+    Node From(Node from) => from != default ? from : Focused.IsAlive ? Focused : _root;
 
     /// <summary>Dispatches <paramref name="action"/> from <paramref name="from"/> up to the root, to the nearest handler for its type.</summary>
     /// <remarks><paramref name="from"/> need not have focus.</remarks>

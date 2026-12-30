@@ -88,7 +88,7 @@ public sealed partial class SignalWindow
 
                     if (d.Button == MouseButton.Right && _store.HasNodeMenu && !bar && !PlatformConventions.Current.ContextMenuOnRelease)
                     {
-                        took |= ShowMenuAt(d.Position);
+                        took |= ShowMenuAt(d.Position, d.Pointer);
                     }
 
                     return took;
@@ -103,7 +103,7 @@ public sealed partial class SignalWindow
 
                     if (u is { Button: MouseButton.Right, IsCanceled: false } && _store.HasNodeMenu && PlatformConventions.Current.ContextMenuOnRelease)
                     {
-                        took |= ShowMenuAt(u.Position);
+                        took |= ShowMenuAt(u.Position, u.Pointer);
                     }
 
                     return took;
