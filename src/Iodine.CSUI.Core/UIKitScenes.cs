@@ -612,9 +612,9 @@ internal static unsafe partial class UIKitScenes
 
     /// <summary>
     /// Has SDL send the keys to the window the person turned to. SDL sends them to the last window it heard became key, which
-    /// UIKit says once for each, as every scene has a key window of its own. And as the app comes to the front, SDL has each
-    /// window take the keyboard in turn, down to the oldest. It is taken from no window but ours: one that another library puts
-    /// over a scene, to sign in or to show a message, keeps the keys UIKit gave it.
+    /// UIKit says once for each, as every scene has a key window of its own. As the app comes to the front, SDL gives the
+    /// keyboard only to the window that had it before, if that is still there. It is taken from no window but ours: one that
+    /// another library puts over a scene, to sign in or to show a message, keeps the keys UIKit gave it.
     /// </summary>
     public static void Focus(PlatformWindow window)
     {
