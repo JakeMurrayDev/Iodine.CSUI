@@ -758,6 +758,29 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         return this;
     }
 
+    /// <summary>Leaves what a scroll view shows where it is on the screen while room is made before it, or taken away.</summary>
+    /// <param name="by">How much more there is above what the view holds from this frame's layout on; below 0 for less.</param>
+    /// <remarks>
+    /// <para>Call it as the view's padding at the top or something before its content changes by as much. The view's offset takes
+    /// the difference, and a finger that drags the view goes on from there. What the offset can't take stretches the view past its
+    /// start, from where it springs back.</para>
+    /// <para>So a pull to refresh makes room for its spinner under the finger, with nothing moving, and takes it back at the
+    /// end in the view's own spring.</para>
+    /// </remarks>
+    public void KeepShown(float by)
+    {
+        var store = Store;
+        int id = store.Check(this);
+        if (store.FindWindow(id) is { } window)
+        {
+            window.KeepShown(this, by);
+        }
+        else
+        {
+            ScrollOffset = new Point(ScrollOffset.X, MathF.Max(0, ScrollOffset.Y + by));
+        }
+    }
+
     /// <summary>Scrolls every scroll view around the node so that it shows.</summary>
     /// <param name="align">Where the node lands in each view.</param>
     /// <param name="animate"><see langword="true"/> to ease the scroll; <see langword="false"/> to jump.</param>

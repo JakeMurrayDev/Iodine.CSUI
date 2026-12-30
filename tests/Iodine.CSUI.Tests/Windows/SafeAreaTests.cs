@@ -575,6 +575,54 @@ public class SafeAreaTests
     });
 
     [Fact]
+    public void A_view_keeps_clear_of_the_apps_own_bars_too() => TestWindow.Run(() =>
+    {
+        var rows = new Node[60];
+        Node view = default, own = default;
+        var bar = Signal(54f);
+        using var w = PhoneWindow(() => Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(
+            view = Div().H(874).FlexNone().OverflowYScroll().FlexCol().SafeArea(SafeAreaEdges.Vertical | SafeAreaEdges.Keyboard)
+                .MoreSafeArea(() => new Edges(bar.Value, 0, 49, 0)),
+            own = Div().MoreSafeArea(Edges.All(5)).P(3)));
+        for (int i = 0; i < rows.Length; i++)
+        {
+            view.Child(rows[i] = Div().H(50).FlexNone());
+        }
+
+        w.Draw();
+        Padding(own).Should().Be(Edges.All(8), "it needs no SafeArea of its own");
+        At(rows[0]).Y.Should().Be(62 + 54);
+        rows[30].ScrollIntoView();
+        w.Draw();
+        At(rows[30]).Bottom.Should().Be(874 - 34 - 49);
+        rows[10].ScrollIntoView();
+        w.Draw();
+        At(rows[10]).Y.Should().Be(62 + 54);
+        Keyboard(w);
+        rows[40].ScrollIntoView();
+        w.Draw();
+        At(rows[40]).Bottom.Should().Be(Clear, "the keyboard lies over the bar at the bottom");
+        bar.Value = 100;
+        w.Draw();
+        rows[10].ScrollIntoView();
+        w.Draw();
+        At(rows[10]).Y.Should().Be(162);
+    });
+
+    [Fact]
+    public void An_apps_bars_are_kept_clear_of_in_a_window_nothing_else_covers() => TestWindow.Run(() =>
+    {
+        Node view = default, content = default;
+        using var w = new TestWindow(() => view = Div().SizeFull().MoreSafeArea(new Edges(54, 0, 0, 0)).DefaultSafeArea(SafeAreaEdges.Vertical).Child(content = Div().SizeFull()), Phone);
+        At(content).Should().Be(new Bounds(0, 54, 402, 874 - 54));
+        w.SetInsets(Bars);
+        At(content).Should().Be(new Bounds(0, 62 + 54, 402, 874 - 54 - 62 - 34));
+        view.MoreSafeArea(Edges.Zero);
+        w.SetInsets(default);
+        At(content).Should().Be(new Bounds(0, 0, 402, 874));
+    });
+
+    [Fact]
     public void A_window_without_insets_allocates_nothing_more_for_them() => TestWindow.Run(() =>
     {
         Node view = default;

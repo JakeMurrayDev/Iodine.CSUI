@@ -589,6 +589,58 @@ public class TouchTests
     });
 
     [Fact]
+    public void Room_made_above_what_a_view_shows_moves_nothing_and_a_stretch_takes_what_the_offset_cant() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        Node page = default;
+        var room = Signal(0f);
+        var past = new List<float>();
+        using var w = new TestWindow(() => Page(out page, Div().H(20).FlexNone().Bg(Mark)).Pt(() => room.Value));
+        Effect(() => past.Add(page.ScrollState().Past.Y));
+        void Room(float now)
+        {
+            page.KeepShown(now - room.Peek());
+            room.Value = now;
+        }
+
+        w.TouchDown(1, new Point(300, 100)).TouchMove(1, new Point(300, 260));
+        float pulled = MarkTop(w);
+        past[^1].Should().BeApproximately(-pulled, 0.51f, "it is told as it is pulled");
+        Room(60);
+        w.Draw();
+        MarkTop(w).Should().BeApproximately(pulled, 0.51f, "nothing moves under the finger");
+        w.TouchMove(1, new Point(300, 270));
+        MarkTop(w).Should().BeInRange(pulled + 3, pulled + 10, "and the finger pulls it on from there");
+        w.TouchUp(1).Advance(TimeSpan.FromSeconds(1));
+        MarkTop(w).Should().Be(60, "it springs back to its start, which is the room now");
+        past[^1].Should().Be(0);
+
+        Room(0);
+        w.Draw();
+        MarkTop(w).Should().BeGreaterThan(50, "taken away, the room is what the view is stretched by");
+        page.ScrollOffset.Y.Should().Be(0);
+        w.Advance(TimeSpan.FromSeconds(1));
+        MarkTop(w).Should().Be(0);
+
+        page.ScrollOffset = new Point(0, 15);
+        w.Draw();
+        Room(60);
+        w.Draw();
+        (MarkTop(w), page.ScrollOffset.Y).Should().Be((-15, 75));
+        Room(0);
+        w.Draw();
+        (MarkTop(w), page.ScrollOffset.Y).Should().Be((-15, 15), "scrolled on, the offset takes all of it");
+        past[^1].Should().Be(0);
+
+        w.TouchDown(1, new Point(300, 200)).TouchMove(1, new Point(300, 160));
+        page.ScrollOffset.Y.Should().Be(55);
+        Room(60);
+        w.TouchMove(1, new Point(300, 150));
+        page.ScrollOffset.Y.Should().Be(125, "a drag goes on from the new place");
+        w.TouchUp(1);
+    });
+
+    [Fact]
     public void A_mouse_that_drags_a_view_past_its_end_doesnt_stretch_it() => TestWindow.Run(() =>
     {
         PlatformConventions.Current = TestWindow.Conventions with { ElasticScroll = true };

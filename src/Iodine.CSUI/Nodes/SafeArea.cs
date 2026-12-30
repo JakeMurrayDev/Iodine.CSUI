@@ -73,6 +73,12 @@ internal sealed partial class UiStore
         public SafeAreaEdges Edges;
         public SafeAreaMode Mode;
 
+        /// <summary>The edges were given, by the node or as its default.</summary>
+        public bool Said;
+
+        /// <summary>What bars of the app's cover on top of the system's.</summary>
+        public Edges More;
+
         /// <summary>What the window's insets come to for the node: what its style has more of than it and its states ask for.</summary>
         public Edges Added;
 
@@ -104,16 +110,31 @@ internal sealed partial class UiStore
             QueueState(id, _states[id]);
         }
 
-        (use.Edges, use.Mode) = (edges, mode);
+        (use.Edges, use.Mode, use.Said) = (edges, mode, true);
         FollowInsets(id);
+    }
+
+    /// <summary>What a node keeps clear of besides the window's insets, which a desktop window may have none of.</summary>
+    internal void SetMoreSafeArea(Node n, Edges more)
+    {
+        int id = Check(n);
+        ref var use = ref CollectionsMarshal.GetValueRefOrAddDefault(_safeAreas ??= new(), id, out _);
+        if (use.More != more)
+        {
+            use.More = more;
+            _insetsSeen = true;
+            FollowInsets(id);
+        }
     }
 
     /// <summary>Which edges a node keeps clear of unless something else says, before or after.</summary>
     internal void SetDefaultSafeArea(Node n, SafeAreaEdges edges, SafeAreaMode mode)
     {
         int id = Check(n);
-        if ((_safeAreas ??= new()).TryAdd(id, new SafeAreaUse { Edges = edges, Mode = mode }))
+        ref var use = ref CollectionsMarshal.GetValueRefOrAddDefault(_safeAreas ??= new(), id, out _);
+        if (!use.Said)
         {
+            (use.Edges, use.Mode, use.Said) = (edges, mode, true);
             FollowInsets(id);
         }
     }
@@ -163,7 +184,7 @@ internal sealed partial class UiStore
         }
 
         ref var use = ref CollectionsMarshal.GetValueRefOrNullRef(_safeAreas!, id);
-        var added = Covered(use.Edges, window.InsetsNow);
+        var added = Covered(use.Edges, use.More, window.InsetsNow);
         if (added == use.Added)
         {
             return;
@@ -176,7 +197,7 @@ internal sealed partial class UiStore
         QueueState(id, ss);
     }
 
-    static Edges Covered(SafeAreaEdges edges, in WindowInsets insets)
+    static Edges Covered(SafeAreaEdges edges, in Edges more, in WindowInsets insets)
     {
         var safe = insets.SafeArea;
         if ((edges & SafeAreaEdges.RowCorners) != 0)
@@ -193,10 +214,10 @@ internal sealed partial class UiStore
 
         float bottom = (edges & SafeAreaEdges.Bottom) != 0 ? safe.Bottom : 0, keyboard = (edges & SafeAreaEdges.Keyboard) != 0 ? insets.Keyboard : 0;
         return new Edges(
-            (edges & SafeAreaEdges.Top) != 0 ? MathF.Max(0, safe.Top) : 0,
-            (edges & SafeAreaEdges.Right) != 0 ? MathF.Max(0, safe.Right) : 0,
-            MathF.Max(0, MathF.Max(bottom, keyboard)),
-            (edges & SafeAreaEdges.Left) != 0 ? MathF.Max(0, safe.Left) : 0);
+            ((edges & SafeAreaEdges.Top) != 0 ? MathF.Max(0, safe.Top) : 0) + more.Top,
+            ((edges & SafeAreaEdges.Right) != 0 ? MathF.Max(0, safe.Right) : 0) + more.Right,
+            MathF.Max(MathF.Max(0, bottom) + more.Bottom, keyboard),
+            ((edges & SafeAreaEdges.Left) != 0 ? MathF.Max(0, safe.Left) : 0) + more.Left);
     }
 
     /// <summary>Add what the node keeps clear of to its style, worked out from its own and its states'.</summary>
@@ -231,6 +252,10 @@ internal sealed partial class UiStore
         return safe.IsZero ? inner : new Bounds(inner.X + safe.Left, inner.Y + safe.Top,
             MathF.Max(0, inner.Width - safe.Horizontal), MathF.Max(0, inner.Height - safe.Vertical));
     }
+
+    /// <summary>The same for a view that was told of bars of the app's; any other is as it was.</summary>
+    internal Bounds ClearOfBars(int id, Bounds inner) =>
+        _safeAreasAdded != 0 && _safeAreas!.TryGetValue(id, out var use) && !use.More.IsZero ? ClearOf(id, inner) : inner;
 
     void FreeSafeArea(int id)
     {
@@ -305,4 +330,27 @@ public static partial class NodeExtensions
         node.Store.SetDefaultSafeArea(node, edges, mode);
         return node;
     }
+
+    /// <summary>Keeps the node's content clear of bars of the app's too, that lie over it as the system's do.</summary>
+    /// <param name="node">The node, which may call <see cref="SafeArea"/> as well.</param>
+    /// <param name="more">What the app's bars cover on each side, beyond what the system covers.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <para>It adds to what <see cref="SafeArea"/> adds, and is all there is where the system covers nothing. For a scroll
+    /// view it is more than padding: its scrollbars stay between the bars, what sticks does so beside them, page keys move by what
+    /// shows between them, and what is scrolled into view comes out from under them.</para>
+    /// <para>What an on-screen keyboard covers is not added: it lies over a bar at the bottom.</para>
+    /// </remarks>
+    public static Node MoreSafeArea(this Node node, Edges more)
+    {
+        node.Store.SetMoreSafeArea(node, more);
+        return node;
+    }
+
+    /// <summary>Keeps the node's content clear of bars of the app's too, as high as they are now.</summary>
+    /// <param name="node">The node, which may call <see cref="SafeArea"/> as well.</param>
+    /// <param name="more">A function that gives what the app's bars cover on each side, read as a signal.</param>
+    /// <returns>The node.</returns>
+    /// <inheritdoc cref="MoreSafeArea(Node, Edges)" path="/remarks"/>
+    public static Node MoreSafeArea(this Node node, Func<Edges> more) => node.Bind(more, static (n, e) => n.MoreSafeArea(e));
 }

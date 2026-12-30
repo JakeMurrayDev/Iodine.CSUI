@@ -547,7 +547,7 @@ internal sealed partial class UiStore
         return false;
     }
 
-    SignalWindow? FindWindow(int id) => _windows.TryGetValue(RootOf(id), out var w) ? w : null;
+    internal SignalWindow? FindWindow(int id) => _windows.TryGetValue(RootOf(id), out var w) ? w : null;
 
     /// <summary>Work out the style of every node whose states or base changed, before layout.</summary>
     internal void ResolveStates()

@@ -345,6 +345,46 @@ public sealed partial class SignalWindow
         return -1;
     }
 
+    /// <summary><see cref="StretchOf"/>, for a binding that reads it.</summary>
+    internal Point StretchShown(int id) => _gestures is { Stretches.Count: > 0 } ? StretchOf(id) : default;
+
+    /// <summary>A view shows further past its end than before, or less far: draw it so, and tell who reads it.</summary>
+    void Restretched(int id)
+    {
+        _repaint = true;
+        _store.ScrollStretched(id);
+    }
+
+    /// <summary>What a view holds is about to begin <paramref name="by"/> further down. See <see cref="Node.KeepShown"/>.</summary>
+    internal void KeepShown(Node view, float by)
+    {
+        int id = view.Id;
+        int i = _gestures is null ? -1 : StretchIndex(id);
+        var s = i < 0 ? default : Gestures.Stretches[i];
+        float offset = view.ScrollOffset.Y, past = MathF.Min(0, s.Shown.Y), shown = offset + past + by;
+        float to = MathF.Max(0, shown), left = MathF.Min(0, shown);
+        float height = _store.Tree.Box(id).Height, pull = s.Shown.Y > 0 ? s.Excess.Y : Unrubbered(left, height);
+        view.ScrollOffset = new Point(view.ScrollOffset.X, to);
+        _motionField?.Shift(id, offset - to);
+        ShiftDrags(id, offset + s.Excess.Y - to - pull);
+        if (s.Shown.Y > 0 || (left == 0 && i < 0))
+        {
+            return;
+        }
+
+        i = StretchFor(view);
+        s = Gestures.Stretches[i];
+        s.Shown = new Point(s.Shown.X, left);
+        s.Excess = new Point(s.Excess.X, pull);
+        Gestures.Stretches[i] = s;
+        if (s.Holder is null)
+        {
+            SpringStretch(i, s.Springing ? s.Velocity : default);
+        }
+
+        Restretched(id);
+    }
+
     /// <summary>How far a view shows stretched past its end, to move what it holds by as it paints.</summary>
     Point StretchOf(int id)
     {
@@ -392,10 +432,10 @@ public sealed partial class SignalWindow
             s.Excess = new Point(s.Excess.X == 0 || left.X != 0 ? 0 : pulled.X, s.Excess.Y == 0 || left.Y != 0 ? 0 : pulled.Y);
             s.Shown = new Point(Rubbered(s.Excess.X, box.Width), Rubbered(s.Excess.Y, box.Height));
             s.Last = Now;
-            _repaint = true;
             if (s.Excess == default)
             {
                 stretches.RemoveAt(i);
+                Restretched(s.Id);
                 if (left != default)
                 {
                     SetScroll(s.Id, Clamp(s.Id, _store.ScrollOf(s.Id) + left));
@@ -405,6 +445,7 @@ public sealed partial class SignalWindow
             }
 
             stretches[i] = s;
+            Restretched(s.Id);
             return true;
         }
 
@@ -432,6 +473,7 @@ public sealed partial class SignalWindow
         s.Shown = new Point(Rubbered(s.Excess.X, box.Width), Rubbered(s.Excess.Y, box.Height));
         s.Last = Now;
         stretches[i] = s;
+        Restretched(n.Id);
         (Gestures.Motion ??= new StretchMotion(this)).Run();
     }
 
@@ -478,7 +520,7 @@ public sealed partial class SignalWindow
             if (_gestures is { Stretches.Count: > 0 } g && StretchIndex(view.Id) is var held and >= 0)
             {
                 g.Stretches.RemoveAt(held);
-                _repaint = true;
+                Restretched(view.Id);
             }
 
             return;
@@ -490,6 +532,7 @@ public sealed partial class SignalWindow
         (s.Holder, s.Springing, s.Excess) = (p, false, excess);
         s.Shown = new Point(Rubbered(excess.X, box.Width), Rubbered(excess.Y, box.Height));
         Gestures.Stretches[i] = s;
+        Restretched(view.Id);
     }
 
     /// <summary>A finger came down on a view that is springing back: it holds it as it is. Returns whether it was.</summary>
@@ -642,14 +685,16 @@ public sealed partial class SignalWindow
                 s.Shown = new Point(
                     (s.From.X * (1 + SpringBack * t) + s.Velocity.X * t) * decay,
                     (s.From.Y * (1 + SpringBack * t) + s.Velocity.Y * t) * decay);
-                window._repaint = true;
                 if (t * SpringBack > 1 && MathF.Abs(s.Shown.X) < 0.25f && MathF.Abs(s.Shown.Y) < 0.25f)
                 {
                     list.RemoveAt(i);
-                    continue;
+                }
+                else
+                {
+                    list[i] = s;
                 }
 
-                list[i] = s;
+                window.Restretched(s.Id);
             }
 
             return list.Count > 0;

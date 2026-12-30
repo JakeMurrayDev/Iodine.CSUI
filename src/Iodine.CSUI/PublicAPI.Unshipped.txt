@@ -30,6 +30,7 @@ Iodine.CSUI.GlassVariant.Regular = 0 -> Iodine.CSUI.GlassVariant
 Iodine.CSUI.NativeMenuItem.Destructive() -> Iodine.CSUI.NativeMenuItem!
 Iodine.CSUI.NativeMenuItem.Symbol(string! name) -> Iodine.CSUI.NativeMenuItem!
 Iodine.CSUI.NativeViews
+Iodine.CSUI.Node.KeepShown(float by) -> void
 Iodine.CSUI.Node.OnTextInput(System.Func<Iodine.CSUI.TextInputEvent, bool>! handler, bool keyboard) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.PointerEffect(Iodine.CSUI.PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic) -> Iodine.CSUI.Node
 Iodine.CSUI.NodeGlass
@@ -148,6 +149,8 @@ Iodine.CSUI.ScreenState.Arriving = 1 -> Iodine.CSUI.ScreenState
 Iodine.CSUI.ScreenState.Covered = 0 -> Iodine.CSUI.ScreenState
 Iodine.CSUI.ScreenState.Leaving = 3 -> Iodine.CSUI.ScreenState
 Iodine.CSUI.ScreenState.Shown = 2 -> Iodine.CSUI.ScreenState
+Iodine.CSUI.ScrollState.Past.get -> Iodine.CSUI.Point
+Iodine.CSUI.ScrollState.Past.init -> void
 Iodine.CSUI.Sharing
 Iodine.CSUI.SignalWindow.DoAccessAction(Iodine.CSUI.Node node, string! name) -> bool
 Iodine.CSUI.SignalWindow.Fold.get -> Iodine.CSUI.Bounds?
@@ -181,6 +184,8 @@ static Iodine.CSUI.Glass.operator ==(Iodine.CSUI.Glass left, Iodine.CSUI.Glass r
 static Iodine.CSUI.NativeViews.Supported.get -> bool
 static Iodine.CSUI.NodeExtensions.DefaultRole(this Iodine.CSUI.Node node, Iodine.CSUI.Role role) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.MoreSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.Edges more) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.MoreSafeArea(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.Edges>! more) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.OnAccessAction(this Iodine.CSUI.Node node, System.Func<string?>! name, System.Action! handler) -> Iodine.CSUI.Node
