@@ -332,9 +332,7 @@ public class IosSkinTests
         w.Draw();
         (page.Value, w.Get(Role.Slider).Value).Should().Be((4, "page 2 of 2"));
         w.Do(w.Get(Role.Slider), AccessAction.Decrement);
-        page.Value.Should().Be(1, "the page there isn't comes to the last first");
-        w.Do(w.Get(Role.Slider), AccessAction.Decrement);
-        page.Value.Should().Be(0);
+        page.Value.Should().Be(0, "a step goes from the page it shows");
     });
 
     [Fact]
@@ -355,6 +353,18 @@ public class IosSkinTests
         w.TouchDown(1, w.Get(Role.Button, "Increment")).TouchUp(1);
         guests.Value.Should().Be(5);
         Focused().Should().Be("After");
+    });
+
+    [Fact]
+    public void A_stepper_keeps_the_focus_at_the_end_of_its_range() => OnPhone(_ =>
+    {
+        var guests = Signal(4.0);
+        using var w = Window(() => Div().Children(Ios.Stepper(guests, 0, 5), Ios.Button("After")));
+        var more = w.Tab().Tab().Get(Role.Button, "Increment").Node;
+        w.Key(Key.Space).Key(Key.Space);
+        (guests.Value, more.IsFocused).Should().Be((5, true));
+        w.Tab();
+        w.Get(Role.Button, "After").Node.IsFocused.Should().BeTrue();
     });
 
     [Fact]

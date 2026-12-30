@@ -303,6 +303,7 @@ public sealed class Select<TKey>
         }
 
         node.OnMouseDown(TriggerDown).OnPan(_ => _pressing || _finger.Holds).OnClick(TriggerClick).OnKeyDown(TriggerKey).OnTextInput(TriggerText, keyboard: false).OnFocus(TriggerFocus);
+        _finger.Keep(node);
         return Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
@@ -702,6 +703,7 @@ public sealed class Select<TKey>
 
     void TriggerDown(MouseDownEvent d)
     {
+        _finger.Lands(d.PointerId);
         if (d.Button != MouseButton.Left || IsDisabled)
         {
             return;
@@ -752,7 +754,7 @@ public sealed class Select<TKey>
 
     void TriggerClick(ClickEvent e)
     {
-        if (Pointers.Clicks(e.Pointer) || IsDisabled || _finger.Holds)
+        if (Pointers.Clicks(e.Pointer) || IsDisabled || _finger.Takes(in e))
         {
             return;
         }

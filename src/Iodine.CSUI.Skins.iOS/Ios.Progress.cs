@@ -119,7 +119,7 @@ public static partial class Ios
             }
         }
 
-        control.OnClick(e => Turn(page.Peek() + ((e.LocalPosition.X - Untrack(() => control.BoundsIn().Width) / 2) * onward > 0 ? 1 : -1), e.Pointer));
+        control.OnClick(e => Turn(Untrack(Current) + ((e.LocalPosition.X - Untrack(() => control.BoundsIn().Width) / 2) * onward > 0 ? 1 : -1), e.Pointer));
         control.OnPan(e =>
         {
             if (e.Phase is PanPhase.Began or PanPhase.Changed)
@@ -138,11 +138,11 @@ public static partial class Ios
                 return false;
             }
 
-            Turn(page.Peek() + by, PointerKind.Keyboard);
+            Turn(Untrack(Current) + by, PointerKind.Keyboard);
             return true;
         });
         return control.Role(Role.Slider).Range(() => new AccessRange(Current() + 1, 1, Pages())).Focusable()
-            .OnAccessAction(AccessAction.Increment, _ => Turn(page.Peek() + 1, null)).OnAccessAction(AccessAction.Decrement, _ => Turn(page.Peek() - 1, null))
+            .OnAccessAction(AccessAction.Increment, _ => Turn(Untrack(Current) + 1, null)).OnAccessAction(AccessAction.Decrement, _ => Turn(Untrack(Current) - 1, null))
             .AccessValue(text => { text.Append("page "); text.Append(Current() + 1); text.Append(" of "); text.Append(Pages()); });
     }
 

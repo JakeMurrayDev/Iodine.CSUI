@@ -103,7 +103,7 @@ public static partial class Ios
     /// <summary>Builds a stepper: two halves that take a step from a value and add one, as a <c>UIStepper</c> draws them.</summary>
     /// <remarks>
     /// Held, a half goes on stepping. The half that would leave the range is disabled. Each half is a Tab stop, which Space and
-    /// Return press; a finger or a mouse leaves the focus where it is. It shows no number, so put one beside it.
+    /// Return press, and keeps the focus as it reaches the end of the range; a finger or a mouse leaves the focus where it is. It shows no number, so put one beside it.
     /// </remarks>
     /// <param name="value">The signal that holds the value.</param>
     /// <param name="min">The least value.</param>
@@ -130,9 +130,9 @@ public static partial class Ios
         };
         var line = Div().W(1).H(24).Rounded(0.5f).Bg(IosColors.TertiaryLabel).When(NodeStates.Disabled, static s => s.Bg(IosColors.QuaternaryLabel));
         return number.Group(Capsule(Div().FlexNone().W(width).H(height).FlexRow().ItemsCenter().HitOutset(0, (Metrics.Touch - height) / 2).Bg(StepperFill)).Children(
-            number.Decrement(StepperHalf(Glyphs.Minus, end: false)).Focusable().Label("Decrement"),
+            number.Decrement(StepperHalf(Glyphs.Minus, end: false)).Focusable().FocusableWhenDisabled().Label("Decrement"),
             disabled is null ? line : line.Disabled(disabled),
-            number.Increment(StepperHalf(Glyphs.Plus, end: true)).Focusable().Label("Increment")));
+            number.Increment(StepperHalf(Glyphs.Plus, end: true)).Focusable().FocusableWhenDisabled().Label("Increment")));
     }
 
     static Rgba StepperFill(Theme theme) => IosColors.Theirs ? theme.SurfaceRaised
