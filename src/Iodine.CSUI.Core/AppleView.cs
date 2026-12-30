@@ -346,27 +346,38 @@ internal static unsafe partial class AppleView
     /// </summary>
     public static void Look(IntPtr glass, in NativeGlassLook look)
     {
+        Theme(glass, look.Dark);
         nint style = look.Clear ? 1 : 0;
         var tint = Color(look.Tint);
         if (s_ui)
         {
-            const nint Light = 1, Dark = 2;
-            ObjC.SendInt(glass, s_setStyle, look.Dark ? Dark : Light);
             var effect = ObjC.SendInt(s_effectClass, s_effect, style);
             ObjC.Send(effect, s_setTint, tint);
             ObjC.Send(glass, s_setEffect, effect);
             return;
         }
 
-        ref var appearance = ref look.Dark ? ref s_darkAppearance : ref s_lightAppearance;
+        ObjC.SendInt(glass, s_setStyle, style);
+        ObjC.Send(glass, s_setTint, tint);
+    }
+
+    /// <summary>Makes a view of the system's glass light or dark. One that holds a group needs it as well: it draws the pieces.</summary>
+    public static void Theme(IntPtr glass, bool dark)
+    {
+        if (s_ui)
+        {
+            const nint Light = 1, Dark = 2;
+            ObjC.SendInt(glass, s_setStyle, dark ? Dark : Light);
+            return;
+        }
+
+        ref var appearance = ref dark ? ref s_darkAppearance : ref s_lightAppearance;
         if (appearance == 0)
         {
-            appearance = ObjC.Send(ObjC.Send(ObjC.Class("NSAppearance"), ObjC.Selector("appearanceNamed:"), ObjC.NSString(look.Dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua")), "retain");
+            appearance = ObjC.Send(ObjC.Send(ObjC.Class("NSAppearance"), ObjC.Selector("appearanceNamed:"), ObjC.NSString(dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua")), "retain");
         }
 
         ObjC.Send(glass, s_setAppearance, appearance);
-        ObjC.SendInt(glass, s_setStyle, style);
-        ObjC.Send(glass, s_setTint, tint);
     }
 
     /// <summary>Rounds a view of the system's glass. AppKit's has one radius for every corner.</summary>

@@ -137,17 +137,7 @@ internal sealed unsafe class NativeStack : IDisposable
     /// <returns><see langword="true"/> if there is one for each; <see langword="false"/> if the frame can't be drawn now.</returns>
     public bool Acquire(Scene scene, SceneTarget* targets, TextureFormat format, int width, int height, float density)
     {
-        var (w, h) = (width / (double)density, height / (double)density);
-        if (w != _width || h != _height || density != _density)
-        {
-            (_width, _height, _density) = (w, h, density);
-            AppleView.Fill(_root, w, h);
-            foreach (var o in _overlays)
-            {
-                AppleView.Resize(o.View, o.Layer, w, h, density);
-            }
-        }
-
+        Fit(width, height, density);
         int used = 0;
         for (int level = 1; level < scene.LevelCount; level++)
         {
@@ -189,6 +179,23 @@ internal sealed unsafe class NativeStack : IDisposable
         }
 
         return true;
+    }
+
+    /// <summary>Gives the stack and its layers the size of the window, in device pixels.</summary>
+    internal void Fit(int width, int height, float density)
+    {
+        var (w, h) = (width / (double)density, height / (double)density);
+        if (w == _width && h == _height && density == _density)
+        {
+            return;
+        }
+
+        (_width, _height, _density) = (w, h, density);
+        AppleView.Fill(_root, w, h);
+        foreach (var o in _overlays)
+        {
+            AppleView.Resize(o.View, o.Layer, w, h, density);
+        }
     }
 
     /// <summary>Shows a frame: the drawables of the window and of the layers, and the system's views where the scene has them, all at once.</summary>
@@ -288,7 +295,7 @@ internal sealed unsafe class NativeStack : IDisposable
     }
 
     /// <summary>Gives every view its place, adds those that came, takes away those that went, and stacks them.</summary>
-    void Place(Scene scene)
+    internal void Place(Scene scene)
     {
         _stamp++;
         _next.Clear();
@@ -451,6 +458,12 @@ internal sealed unsafe class NativeStack : IDisposable
         {
             group.Spacing = group.Item.Spacing;
             AppleView.Space(group.Box, group.Spacing);
+        }
+
+        if (group.Look?.Dark != first.Item.Look.Dark)
+        {
+            group.Look = first.Item.Look;
+            AppleView.Theme(group.Box, first.Item.Look.Dark);
         }
     }
 
