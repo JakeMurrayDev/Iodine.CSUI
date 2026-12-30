@@ -283,14 +283,7 @@ public static unsafe class Platform
     /// An app asks before it offers to open something in a window of its own. A window on another display
     /// (<see cref="WindowOptions.ExternalDisplay"/>) opens on an iPhone too.
     /// </remarks>
-    public static bool SupportsMultipleWindows
-    {
-        get
-        {
-            Start();
-            return !OperatingSystem.IsIOS() || UIKitScenes.AreMany;
-        }
-    }
+    public static bool SupportsMultipleWindows => !OperatingSystem.IsIOS() || UIKitScenes.AreMany;
 
     /// <summary>Occurs when the person opens a window of the app from the system, on the UI thread: open one here, showing what is asked for.</summary>
     /// <remarks>

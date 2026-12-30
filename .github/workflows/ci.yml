@@ -221,7 +221,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             changed=$(git diff --name-only HEAD^1 HEAD -- eng/ios eng/consumer/ios src/Iodine.CSUI.iOS samples/Phone.props 'samples/*Phone/*' \
               'src/Iodine.CSUI.Core/*PlatformWindow*.cs' 'src/Iodine.CSUI.Core/*UIKitWindow.cs' 'src/Iodine.CSUI.Core/*DisplayLink.cs' \
-              'src/Iodine.CSUI.Core/*MainRunLoop.cs' 'src/Iodine.CSUI.Core/*IosSettings.cs' 'src/Iodine.CSUI.Core/*AppFrameworks.cs' \
+              'src/Iodine.CSUI.Core/*MainRunLoop.cs' 'src/Iodine.CSUI.Core/*SceneBook.cs' 'src/Iodine.CSUI.Core/*SceneDisplays.cs' 'src/Iodine.CSUI.Core/*UIKitScenes.cs' 'src/Iodine.CSUI.Core/*IosSettings.cs' 'src/Iodine.CSUI.Core/*AppFrameworks.cs' \
               Directory.Packages.props Directory.Build.targets global.json .github/workflows/ci.yml)
             [ -n "$changed" ] || run=false
           fi

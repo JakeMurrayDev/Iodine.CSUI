@@ -82,7 +82,7 @@ Measured against the loop before it in [A/B runs](../archive/ab-runs.md#framewor
 
 ### On an iPhone
 
-iOS starts the app, sleeps in its own loop, says when a frame may begin and when the app is put away. All of it is in [iPhone and iPad](ios.md).
+iOS starts the app, sleeps in its own loop, says when a frame may begin and when the app is put away. An iPad opens [several windows](ios.md#several-windows) and brings them back later. All of it is in [iPhone and iPad](ios.md).
 
 ### What the system covers
 

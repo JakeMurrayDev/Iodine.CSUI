@@ -30,6 +30,9 @@ public class AppLifecycleTests
     }
 
     [Fact]
+    public void A_desktop_opens_several_windows() => Platform.SupportsMultipleWindows.Should().BeTrue();
+
+    [Fact]
     public void What_the_app_was_started_with_waits_for_a_handler()
     {
         var posted = new Queue<Action>();

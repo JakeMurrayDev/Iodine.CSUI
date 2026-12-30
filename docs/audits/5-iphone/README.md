@@ -23,7 +23,7 @@ Without these an app is wrong on every iPhone, or can't be shipped.
 | **Frames with the display** | Frames began when the last was done, and waited for a surface on the main thread. A second display link, SDL's, never stopped | A display link of the window's own scene, running only while frames follow one another | It decides how old the input in a frame is, and whether a 120 Hz screen may slow down |
 | **Active, inactive, background** | Drawing stopped as soon as Control Center came down, and nothing told the app | `Platform.AppState` and its event. Drawing goes on while inactive. The GPU is idle before the system is told the app is ready to sleep | iOS fails GPU work from the background, and the app has about 5 seconds to save |
 | **Memory warnings** | Not heard | `Platform.MemoryLow`; the framework gives back what it can make again | An app over its limit is ended without another word |
-| **Links and documents** | Lost | `Platform.Opened`, which keeps what the app was started with until someone listens. Web links that arrive while it runs, which that SDL dropped, are heard too: a newer one passes them on | At a cold start they are given once, before the app has built anything |
+| **Links and documents** | Lost | `Platform.Opened`, which has the window each is for and keeps what the app was started with until someone listens. Web links that arrive while it runs, which that SDL dropped, are heard too: a newer one passes them on | At a cold start they are given once, before the app has built anything |
 | **Safe area** | Content went under the camera and the home bar | `PlatformWindow.Insets` and `SafeArea()` on a node. The root keeps clear by itself; a screen that draws to the edges says so | Every popup, drawer and toast has to know it. On an iPhone Duo it is uneven: 84 points at the right and none at the top |
 | **On-screen keyboard** | SDL pushed the whole window up, top bar and all | The keyboard's height as an inset, frame by frame as it slides. What has focus scrolls into view | Its curve isn't documented, so it has to be read from UIKit on each frame |
 | **More than one finger** | The first finger was a mouse. A touch that iOS took back was a click | Each finger has a number and its own press, every view scrolls under one, and two pinch. A touch taken back is cancelled | Presses, scrolling and pinching have to agree on whose finger is whose |
@@ -42,6 +42,10 @@ Built since, on the same ground:
 | **The fold and the corners** | The window followed a Duo as it opened; nothing knew where the fold is | More insets. Popups stay on one side of the fold. Tried on a closed Duo only | Framework |
 | **Heat and Low Power Mode** | The system lowered the frame rate itself, and the display link followed | Signals, on macOS too. The framework no longer asks for 120 Hz then; blur and shadows are left to the app | Framework |
 
+| **Several windows on an iPad** | One, which resized | A window of SDL's in a scene each, opened by the app or by the person, and `Platform.WindowRequested`. SDL's rule of one window for each display is met with stand-in displays | Framework |
+| **Restoring windows** | Left to the app | The system reopens an iPad app's windows. `RestoreKey` says what each showed | Framework. What was on the screen inside a window stays with the app |
+| **A window on another display** | The system mirrored the device | `WindowOptions.ExternalDisplay`. Not tried with a display | Framework |
+
 [How they work](../../design/ios.md#touch-feedback), and what was decided.
 
 What iOS refuses without, all in place: a scene manifest (an app built with the 27 SDK doesn't start without one), a launch screen, libraries wrapped as frameworks with a minimum version, and a privacy manifest for each of them. `CADisableMinimumFrameDurationOnPhone` isn't required, but without it an iPhone never goes above 60 Hz.
@@ -57,7 +61,6 @@ In the order to build them.
 | **An iOS skin and moving between screens** | Components are there, without an iPhone's look | A stack of screens with the swipe back from the left edge, which UIKit gives only to its own navigation controller; bars, sheets and lists | Its own package, as for the Mac and Windows |
 | **Paste without a question** | Reading the clipboard from code makes iOS ask the user | The edit menu above, and `UIPasteControl` for a button | With text editing |
 | **Trackpad and mouse** | Clicks and hover. Scrolling has no phases or coasting, and the pointer keeps one shape | `UIPanGestureRecognizer` with scroll types, `UIPointerInteraction`. iPhone Mirroring sends the same events, so it isn't only for iPads | Framework |
-| **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
 | **Drags between apps, long-press menus** | Inside the app only | `UIDragInteraction`, `UIDropInteraction`, `UIContextMenuInteraction`, each able to ask our nodes what is under the finger | Framework |
 | **Native views inside a screen** | Not possible | A `UIView` above the Metal layer that follows a node. Nothing of ours can be drawn over it without a second layer | Framework, for maps, web pages, video and ads |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
@@ -69,7 +72,7 @@ In the order to build them.
 | Capability | How an app does it |
 | --- | --- |
 | Notifications, local and pushed | `UNUserNotificationCenter`. SDL's local ones already work through `Notifications`; pushes need a certificate and a server |
-| Restoring where the user was | Save on `AppState.Background`, read at start. UIKit's own restoration goes through scenes, and adds little for an app with one window |
+| Restoring where the user was | Save on `AppState.Background`, read at start. On an iPad `PlatformWindow.RestoreKey` says which window is which |
 | Work in the background | `beginBackgroundTask` and `BGTaskScheduler`, begun before the app goes to the background |
 | Camera, location, contacts, purchases | Their own frameworks, each with a sentence in `Info.plist` saying why |
 | Universal links and shared groups | An entitlement and a file on the app's website. The link then arrives in `Platform.Opened` |
