@@ -56,7 +56,7 @@ On the sample pages and table, **⌥⌘I** (Ctrl+Alt+I elsewhere) opens [DevTool
 dotnet run -c Release --project samples/Iodine.CSUI.Playground
 ```
 
-The playground is a window of its own for trying everything by hand: each feature of the framework, and every headless family, on 26 pages with controls that change what they show (signals, text, editing, drawing, layout, lists, drag and drop, collections, forms, motion, services, the native shell, accessibility and tools; then buttons, choices, displays, disclosure, inputs, popups, menus, pickers and toasts; then the [Mac and Windows skins](design/skins.md), every control in light and dark side by side). **⌥1** to **⌥9** jump between pages, **F6** takes focus to the toasts, and **⌥⌘I** opens DevTools on whatever is showing. `--check` visits every page with the pointer and Tab, prints anything that threw and quits, with exit code 1 if anything did (or if the window closed first), and `--check-fails` makes one error on purpose to show the check fails; `--shots DIR` draws every page off screen, whole, into PNGs (`--light` for the light theme, `--text-size 225` for text at 225 %, `--contrast` for more contrast, and `--contrast-theme` for the colours of Windows's Night sky). A macOS publish (`dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/playground`) also makes `Iodine Playground.app`, from which notifications show.
+The playground is a window of its own for trying everything by hand: each feature of the framework, and every headless family, on 27 pages with controls that change what they show (signals, text, editing, drawing, layout, lists, drag and drop, collections, forms, motion, services, the native shell, accessibility and tools; then buttons, choices, displays, disclosure, inputs, popups, menus, pickers and toasts; then the [Mac, Windows and Linux skins](design/skins.md), every control in light and dark side by side). **⌥1** to **⌥9** jump between pages, **F6** takes focus to the toasts, and **⌥⌘I** opens DevTools on whatever is showing. `--check` visits every page with the pointer and Tab, prints anything that threw and quits, with exit code 1 if anything did (or if the window closed first), and `--check-fails` makes one error on purpose to show the check fails; `--shots DIR` draws every page off screen, whole, into PNGs (`--light` for the light theme, `--text-size 225` for text at 225 %, `--contrast` for more contrast, and `--contrast-theme` for the colours of Windows's Night sky). A macOS publish (`dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/playground`) also makes `Iodine Playground.app`, from which notifications show.
 
 Playground also publishes as a Native AOT executable (about 8.5 MB on macOS arm64, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Playground.app`, which notifications need; `--notify-check`, run from inside it (`"out/aot/Iodine Playground.app/Contents/MacOS/Iodine.CSUI.Playground" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
 
@@ -196,13 +196,93 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 
 [Its tests](../tests/Iodine.CSUI.Tests/Samples/ChandleryTests.cs) and what they found are in [the visual suite](audits/2-ui-fundamentals/visual-suite.md#what-chandlery-found).
 
+## Phone
+
+[Phone](../samples/Iodine.CSUI.Phone) shows what works on iPhone and iPad, a page for each part, chosen at the top. [What is different there](design/ios.md).
+- **Basics** has words in several scripts, a card that grows as two fingers spread on it, a text field for the on-screen keyboard, a button, and a list to fling.
+- **Scroll** has a list down with lists in it, one across, and a box that takes the wheel, and says what the last scroll was.
+- **Pointer** has a button for each effect of an iPad's pointer, and a box for each of its shapes.
+- **Draw** has a sheet to draw on. Strokes follow a pen's pressure, and the lines under it say how the pen is held.
+- **Drag** has cards to drag to the boxes below them or to another app, one of them a file written only once it is wanted, and boxes that take people, files or text.
+- **Text** has a field of each kind, text to select and two paste buttons.
+- **VoiceOver** has a slider, a switch, buttons, a dialog and a long list for a screen reader.
+- **Menu** has the system's menu on two boxes, one of which can be dragged as well, a menu the app draws, and a long press of its own.
+- **Glass** has the framework's glass above the system's, the same shapes over the same picture, with switches for dark, clear, tinted and flowing together.
+- **NativeViews** has a map, a web page, a switch and a field of UIKit's among what the framework draws, with a bar of glass over them and a field of the framework's beside.
+- **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave.
+- **Windows** opens, closes and brings forward windows on an iPad, and lists them with their size and whether each is seen.
+
+It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
+
+```bash
+bash eng/ios/build-wgpu.sh
+```
+
+Then the app, any of these ways, in any order:
+
+| Build | Command |
+|---|---|
+| Debug, for the simulator | `dotnet build samples/Iodine.CSUI.Phone` |
+| Release on the ordinary runtime, for the simulator | `dotnet build samples/Iodine.CSUI.Phone -c Release` |
+| Release with Native AOT, for the simulator | `dotnet build samples/Iodine.CSUI.Phone -c Release -r iossimulator-arm64 -p:_IsPublishing=true` |
+| Release with Native AOT, for an iPhone, unsigned | `dotnet publish samples/Iodine.CSUI.Phone -c Release -p:EnableCodeSigning=false` |
+
+`dotnet publish` compiles with Native AOT and refuses the simulator. `_IsPublishing` is how the iOS SDK does the same there; without the `-r` it builds for an iPhone. Leave out `EnableCodeSigning` once Xcode has an Apple account and a certificate to sign with.
+
+Install and start what a build left, in a simulator that is running:
+
+```bash
+xcrun simctl install booted out/bin/Iodine.CSUI.Phone/Release/net11.0-ios/iossimulator-arm64/Iodine.CSUI.Phone.app
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone
+```
+
+The app's arguments come after the identifier. .NET hands an iOS app's `Main` none of them, so the sample asks iOS:
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
+```
+
+| Argument | What it does |
+|---|---|
+| A page's name | Starts the app on that page |
+| `--events` | Prints each input event as it comes, with its time in milliseconds |
+| `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
+| `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
+| `"press=Open a window"` | On **Windows**, the same. Of several, the first is pressed after two seconds and the rest three seconds apart. Every two seconds the page writes which windows there are and how many frames each drew |
+| `--second` | On an iPad, opens a second window on the same page, where a check then looks |
+
+Three more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voiceover
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views
+```
+
+With `--second` on an iPad the last one looks at the second window, and at what happens in the first meanwhile and as it closes.
+
+`Text show selection` leaves a field as a person would see it, for a screenshot. Instead of `selection` it takes `caret`, `composing`, `line`, `middle`, `floating`, `reading`, `pasting` or `all`.
+
+[What an app for iOS takes from its package](design/ios-packaging.md) says what the build adds to it.
+
+[Galley](#galley) has a project for the phone too, with the same sources: build `samples/Iodine.CSUI.Galley.Phone` the same way. What the two projects share is in [Phone.props](../samples/Phone.props).
+
 ## Galley
 
 ```bash
 dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Galley
 ```
 
-Galley is a ship's cook's tablet, made to be worked by a finger, from public API alone. A mouse drags as a finger does.
+Galley is a ship's cook's tablet, made to be worked by a finger, from public API alone. A mouse drags as a finger does. It also [runs on an iPhone or an iPad](#phone), where several fingers can turn as many knobs at once.
 
 - The stove hangs as a ship's does, so its knobs are scaled and lean. "Hang free" holds it straight.
 - Push a row of the store aside: one way uses one up, the other puts it on the list to buy. The buttons do the same.
@@ -295,9 +375,9 @@ The default output folder is `out/bench/`. For a comparison across commits, pass
 - `drawing` times paths, SVG, images, fades, transforms, clips and scrolling, writes `out/bench/drawing.md`, and renders the gallery to `out/bench/gallery.png`.
 - `layout` times wrapping, grids and virtual lists, writes `out/bench/layout.md`, and renders the layout page to `out/bench/layout.png`.
 - `services` times contexts, error and loading boundaries, state styles, transitions, Tab with focus rings, key bindings, a drag and a theme switch, writes `out/bench/services.md`, and renders the services page mid-drag in both themes to `out/bench/services-{light,dark}.png`.
-- `shell` opens a real window and checks the native shell through the OS: the menu bar as AppKit holds it, items chosen by AppKit's own calls and by a ⌘N posted as the OS would, save and open sheets, the clipboard holding text, HTML and a type of the app's own at once (as AppKit holds them, or as other apps read them on Windows, then put back as it was), a tray's entries clicked through SDL and following signals, what a drag out of the app hands AppKit, and windows opened with options: placed, held to their limits, moved, maximized and restored, a hidden title bar with its buttons and drag region, a transparent window, the material, a backdrop blur's surface, and two windows drawing again after their device is lost. `shell windows` runs only the windows, `shell clipboard` only the clipboard (on Windows through a hidden window, so it needs no GPU), `shell desktop` only what Windows does with the app (its menu bar taking the keyboard for Alt and F10, animation effects switched for a moment and put back, and a few notifications shown and removed; it needs no GPU either), `shell dialogs` only the save and open sheets and a dialog with no owner, and `shell lifecycle` only a wake asked for from another thread, a real window's frames allocating nothing with input posted from another thread, windows activated, windows closing and the app quitting: a closed window frees its renderer and secure keyboard entry with no `Dispose`, `Closed` and `Frame` handlers dispose other windows, and the last window's close button and a quit ask the windows first (or the app's `QuitRequested` handler), with `Platform.Run` still running a second later. It runs before the bench's headless GPU starts.
+- `shell` opens a real window and checks the native shell through the OS: the menu bar as AppKit holds it, items chosen by AppKit's own calls and by a ⌘N posted as the OS would, save and open sheets, the clipboard holding text, HTML and a type of the app's own at once (as AppKit holds them, or as other apps read them on Windows, then put back as it was), a tray's entries clicked through SDL and following signals, what a drag out of the app hands AppKit, and windows opened with options: placed, held to their limits, moved, maximized and restored, a hidden title bar with its buttons and drag region, a transparent window, the material, a backdrop blur's surface, and two windows drawing again after their device is lost. `shell windows` runs only the windows, `shell clipboard` only the clipboard (on Windows through a hidden window, so it needs no GPU), `shell desktop` only what Windows does with the app (its menu bar taking the keyboard for Alt and F10, animation effects switched for a moment and put back, and a few notifications shown and removed; it needs no GPU either), `shell dialogs` only the save and open sheets and a dialog with no owner, `shell views` only AppKit's own views in a window (a press on one closing a popup, the keyboard going to one and coming back, and a window with a map in it closing; macOS), and `shell lifecycle` only a wake asked for from another thread, a real window's frames allocating nothing with input posted from another thread, windows activated, windows closing and the app quitting: a closed window frees its renderer and secure keyboard entry with no `Dispose`, `Closed` and `Frame` handlers dispose other windows, and the last window's close button and a quit ask the windows first (or the app's `QuitRequested` handler), with `Platform.Run` still running a second later. It runs before the bench's headless GPU starts.
 - `tools` times the accessibility tree and its diff, test steps, an idle trim, the inspector and DevTools, writes `out/bench/tools.md`, and renders the inspector over the services page to `out/bench/inspector.png` and DevTools on it to `out/bench/devtools.png` and `devtools-graph.png`.
 - `components` times the headless primitives (building toggle and radio groups, the arrow keys, presses of toggles, switches and check boxes, a parent check box, a moving progress bar and meter, a part opening and closing, typeahead), each with the frame it causes, and writes `out/bench/components.md`.
 - `app` measures what a person using an app would notice and writes `out/bench/app.md` (`app-aot.md` when published with Native AOT): cold start to the first frame over `--launches` new processes, input-to-present latency and missed frames over `--seconds` in a real window, and a soak that opens, uses and closes windows offscreen for `--minutes` (or `--cycles` times) and fails unless memory, GPU memory and the live counts stay flat. `--soak-only` skips the two that open windows, for a machine with no display. See [the app metrics](design/performance.md#app-metrics).
-- `skins` times the Mac and Windows skins' controls, each beside the same interaction on the bare headless control under it, so the difference is what the look costs, and writes `out/bench/skins.md`. Like `components`, it takes `--alloc-check`, which fails if a row allocates more than its budget: what building or typing allocates by design, and nothing for every other row. CI runs both checks under JIT on macOS.
+- `skins` times the Mac, Windows and Linux skins' controls, each beside the same interaction on the bare headless control under it, so the difference is what the look costs, and writes `out/bench/skins.md`. Like `components`, it takes `--alloc-check`, which fails if a row allocates more than its budget: what building or typing allocates by design, and nothing for every other row. CI runs both checks under JIT on macOS.
 - `dotnet test -c Release` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](design/tests.md#tests)). The gate needs Release: a Debug build turns off the JIT optimizations it measures, and steady frames that change text then allocate.

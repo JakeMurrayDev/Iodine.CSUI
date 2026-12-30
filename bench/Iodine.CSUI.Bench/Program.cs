@@ -84,6 +84,7 @@ static class Program
                 try
                 {
                     TableVerification.Run(gpu, text, opts.Viewport, opts.Scale, opts.OutDir);
+                    GlassVerification.Run(gpu, text, opts.Scale, opts.OutDir);
                     return 0;
                 }
                 catch (InvalidOperationException e)

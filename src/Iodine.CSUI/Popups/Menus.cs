@@ -53,6 +53,8 @@ public sealed class NativeMenuItem
     internal Func<bool>? EnabledWhen, CheckedWhen;
     internal Func<string>? LabelOf;
     internal Keystroke[]? ShortcutKeys;
+    internal string? SymbolName;
+    internal bool IsDestructive;
 
     NativeMenuItem(ItemKind kind, string text, object? action = null, int actionType = 0, Keystroke[]? presses = null, NativeMenu? submenu = null,
         MenuRole role = MenuRole.None, Action? run = null)
@@ -123,6 +125,16 @@ public sealed class NativeMenuItem
     /// <returns>This item, for chaining.</returns>
     public NativeMenuItem Shortcut(string keys) { ShortcutKeys = Keymap.ParseKeys(keys); return this; }
 
+    /// <summary>Shows one of Apple's SF Symbols beside the label in a node's own menu, on iOS and macOS.</summary>
+    /// <remarks>Windows, the menu bar and a tray's menu show the label alone, as does a system that has no symbol by that name.</remarks>
+    /// <param name="name">The symbol's name: <c>"square.and.arrow.up"</c>.</param>
+    /// <returns>This item, for chaining.</returns>
+    public NativeMenuItem Symbol(string name) { SymbolName = name; return this; }
+
+    /// <summary>Marks the item as one that deletes something or can't be undone: iOS shows it in red.</summary>
+    /// <returns>This item, for chaining.</returns>
+    public NativeMenuItem Destructive() { IsDestructive = true; return this; }
+
     static string DefaultLabel(MenuRole role) => role switch
     {
         MenuRole.About => "About",
@@ -130,10 +142,10 @@ public sealed class NativeMenuItem
         MenuRole.HideOthers => "Hide Others",
         MenuRole.ShowAll => "Show All",
         MenuRole.Services => "Services",
-        MenuRole.Quit => OperatingSystem.IsMacOS() ? "Quit" : "Exit",
+        MenuRole.Quit => ApplePlatforms.Running ? "Quit" : "Exit",
         MenuRole.Minimize => "Minimize",
-        MenuRole.Zoom => OperatingSystem.IsMacOS() ? "Zoom" : "Maximize",
-        MenuRole.FullScreen => OperatingSystem.IsMacOS() ? "Enter Full Screen" : "Full Screen",
+        MenuRole.Zoom => ApplePlatforms.Running ? "Zoom" : "Maximize",
+        MenuRole.FullScreen => ApplePlatforms.Running ? "Enter Full Screen" : "Full Screen",
         MenuRole.BringAllToFront => "Bring All to Front",
         _ => "",
     };
@@ -183,21 +195,24 @@ public sealed class NativeMenuItem
 
     static Keystroke[]? RoleShortcut(MenuRole role) => role switch
     {
-        MenuRole.Quit => [OperatingSystem.IsMacOS() ? new Keystroke(Key.Q, Modifiers.Super) : new Keystroke(Key.F4, Modifiers.Alt)],
+        MenuRole.Quit => [ApplePlatforms.Running ? new Keystroke(Key.Q, Modifiers.Super) : new Keystroke(Key.F4, Modifiers.Alt)],
         MenuRole.Hide => [new Keystroke(Key.H, Modifiers.Super)],
         MenuRole.HideOthers => [new Keystroke(Key.H, Modifiers.Super | Modifiers.Alt)],
-        MenuRole.Minimize when OperatingSystem.IsMacOS() => [new Keystroke(Key.M, Modifiers.Super)],
-        MenuRole.FullScreen when OperatingSystem.IsMacOS() => [new Keystroke(Key.F, Modifiers.Super | Modifiers.Control)],
+        MenuRole.Minimize when ApplePlatforms.Running => [new Keystroke(Key.M, Modifiers.Super)],
+        MenuRole.FullScreen when ApplePlatforms.Running => [new Keystroke(Key.F, Modifiers.Super | Modifiers.Control)],
         _ => null,
     };
 
-    /// <summary>The item's state in <paramref name="window"/> now, as the menu shows it when it opens.</summary>
-    internal (bool Enabled, bool Checked, string Label) StateIn(SignalWindow? window)
+    /// <summary>
+    /// The item's state in <paramref name="window"/> now, as the menu shows it when it opens. A node's own menu acts
+    /// <paramref name="from"/> it, any other from the focused node.
+    /// </summary>
+    internal (bool Enabled, bool Checked, string Label) StateIn(SignalWindow? window, Node from = default)
     {
         bool enabled = EnabledWhen != null ? EnabledWhen() : Kind switch
         {
-            ItemKind.Action => window != null && window.CanDispatch(ActionType),
-            ItemKind.Press => window != null && (ActionType == 0 || window.CanDispatch(ActionType)),
+            ItemKind.Action => window != null && window.CanDispatch(ActionType, from),
+            ItemKind.Press => window != null && (ActionType == 0 || window.CanDispatch(ActionType, default)),
             _ => true,
         };
         return (enabled, CheckedWhen?.Invoke() ?? false, LabelOf?.Invoke() ?? Text);
@@ -205,9 +220,10 @@ public sealed class NativeMenuItem
 
     /// <summary>
     /// Do what the item does in <paramref name="window"/>: dispatch its action, or press its keys as if typed. Returns
-    /// whether something took it. Standard items are the platform's to do.
+    /// whether something took it. Standard items are the platform's to do. An action goes from <paramref name="from"/>, or
+    /// from the focused node.
     /// </summary>
-    internal bool Invoke(SignalWindow? window)
+    internal bool Invoke(SignalWindow? window, Node from = default)
     {
         switch (Kind)
         {
@@ -217,7 +233,7 @@ public sealed class NativeMenuItem
                     return false;
                 }
 
-                return window.DispatchAction(ActionType, ActionValue!);
+                return window.DispatchAction(ActionType, ActionValue!, from);
             case ItemKind.Run:
                 if (EnabledWhen != null && !EnabledWhen())
                 {
@@ -319,7 +335,7 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
         all.Add(NativeMenuItem.Standard(MenuRole.HideOthers));
         all.Add(NativeMenuItem.Standard(MenuRole.ShowAll));
         all.Add(NativeMenuItem.Separator());
-        all.Add(NativeMenuItem.Standard(MenuRole.Quit, (OperatingSystem.IsMacOS() ? "Quit " : "Exit ") + appName));
+        all.Add(NativeMenuItem.Standard(MenuRole.Quit, (ApplePlatforms.Running ? "Quit " : "Exit ") + appName));
         return new NativeMenu(appName, [.. all]);
     }
 
@@ -328,7 +344,7 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
     /// <returns>The menu.</returns>
     public static NativeMenu Edit(string title = "Edit") => new(title,
         NativeMenuItem.PressFor<CSUI.Edit.Undo>("Undo", "secondary-z"),
-        NativeMenuItem.PressFor<CSUI.Edit.Redo>("Redo", OperatingSystem.IsMacOS() ? "secondary-shift-z" : "secondary-y"),
+        NativeMenuItem.PressFor<CSUI.Edit.Redo>("Redo", ApplePlatforms.Running ? "secondary-shift-z" : "secondary-y"),
         NativeMenuItem.Separator(),
         NativeMenuItem.PressFor<CSUI.Edit.Cut>("Cut", "secondary-x"),
         NativeMenuItem.PressFor<CSUI.Edit.Copy>("Copy", "secondary-c"),

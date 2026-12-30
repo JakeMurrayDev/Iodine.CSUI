@@ -8,11 +8,13 @@ For an application, follow the [guide](../site/content) or [run Playground and T
 
 | Project | Responsibilities |
 | --- | --- |
-| [Iodine.CSUI.Core](../src/Iodine.CSUI.Core) | [Layout](design/layout.md), [text shaping](design/text.md), rendering, platform bindings and the [desktop shell](design/shell.md) |
+| [Iodine.CSUI.Core](../src/Iodine.CSUI.Core) | [Layout](design/layout.md), [text shaping](design/text.md), rendering, platform bindings, the [desktop shell](design/shell.md) and [the iPhone](design/ios.md) |
 | [Iodine.CSUI](../src/Iodine.CSUI) | Reactive state, retained nodes, windows, input and the services below |
+| [Iodine.CSUI.iOS](../src/Iodine.CSUI.iOS) | [What an app for iPhone and iPad needs beside the framework](design/ios-packaging.md): native libraries, Info.plist entries and privacy manifests. No assembly |
 | [Iodine.Headless.CSUI](../src/Iodine.Headless.CSUI) | [Component behavior](design/components.md), focus and accessibility |
 | [Iodine.CSUI.Skins.Mac](../src/Iodine.CSUI.Skins.Mac) | [Mac appearance](design/skins.md#the-mac-skin-iodinecsuiskinsmac) over the headless components |
 | [Iodine.CSUI.Skins.Windows](../src/Iodine.CSUI.Skins.Windows) | [Windows 11 appearance](design/skins.md#the-windows-skin-iodinecsuiskinswindows) over the headless components |
+| [Iodine.CSUI.Skins.Linux](../src/Iodine.CSUI.Skins.Linux) | [GNOME's appearance](design/skins.md#the-linux-skin-iodinecsuiskinslinux) over the headless components |
 | [Iodine.Validation.CSUI](../src/Iodine.Validation.CSUI) | Forms adapter. Once CSUI has a public preview, move the adapter and its tests to Iodine.Validation and reference CSUI as a package. |
 | [Iodine.CSUI.Testing](../src/Iodine.CSUI.Testing) | [TestWindow](design/tools.md) and simulated input for application tests |
 
@@ -28,6 +30,7 @@ The public namespace stays `Iodine.CSUI` across those folders.
 | --- | --- | --- |
 | State and updates | [Reactivity/Graph.cs](../src/Iodine.CSUI/Reactivity/Graph.cs) | [Signals](design/architecture.md#signals), [timers and resources](design/animation.md) |
 | Tree and painting | [Nodes/UiStore.cs](../src/Iodine.CSUI/Nodes/UiStore.cs), [Windows/SignalWindow.Frame.cs](../src/Iodine.CSUI/Windows/SignalWindow.Frame.cs) | [Drawing and scrolling](design/drawing.md) |
+| Glass, and the system's own views | [Nodes/Glass.cs](../src/Iodine.CSUI/Nodes/Glass.cs), [Nodes/NativeViews.cs](../src/Iodine.CSUI/Nodes/NativeViews.cs) | [Glass and native views](design/glass.md) |
 | Input and editing | [Input/FocusManager.cs](../src/Iodine.CSUI/Input/FocusManager.cs), [Text/TextEditing.cs](../src/Iodine.CSUI/Text/TextEditing.cs) | [Keyboard and text input](design/text-input.md) |
 | Appearance | [Styling/StateStyles.cs](../src/Iodine.CSUI/Styling/StateStyles.cs) | [State styles, themes and transitions](design/services.md) |
 | Controls | [Popups/Popup.cs](../src/Iodine.CSUI/Popups/Popup.cs), [Collections/Selection.cs](../src/Iodine.CSUI/Collections/Selection.cs), [Forms/Forms.cs](../src/Iodine.CSUI/Forms/Forms.cs) | [Popup behavior](design/behavior.md), [building blocks](design/building-blocks.md), [component decisions](decisions/components.md) |
@@ -41,4 +44,5 @@ The public namespace stays `Iodine.CSUI` across those folders.
 - [Benchmark methodology](design/performance.md) and [component costs](design/components-costs.md) refer to [reviewed measurements](performance). Local runs go to `out/bench`.
 - [Audit 2](audits/2-ui-fundamentals/README.md) tests whether an app can build its own design system from public API, with [its probes](../eng/audit-2/README.md).
 - [Audit 4](audits/4-authoring/README.md) follows a package consumer from the template to a responsive app and compares scoped pickers in Bridge and Charter, with [runnable probes](../eng/audit-4/README.md).
+- [Audit 5](audits/5-iphone/README.md) lists what an app needs to use an iPhone fully: what the foundation has, what comes next and what stays with the app.
 - [Optimization history](archive/optimizations.md) and [comparisons with earlier commits](archive/ab-runs.md) record earlier experiments. See [limitations](limitations.md) for current gaps and the [glossary](CONTEXT.md) for terminology.

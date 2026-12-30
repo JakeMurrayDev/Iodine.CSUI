@@ -112,23 +112,39 @@ public record struct PositionerOptions()
     public int Layer { get; init; } = 1000;
 
     /// <summary>Returns the box the popup keeps within, in window coordinates, for <see cref="AnchorRequest.Boundary"/>.</summary>
+    /// <param name="anchor">Where the trigger is drawn, as <see cref="NodeLayout.WindowBounds"/> gives it: its window's size and insets are used.</param>
+    /// <returns>
+    /// What shows of <see cref="CollisionBoundary"/>, clear of what the system covers of the window; all of the window that is
+    /// clear if there is none, or if it was removed, has no size or is out of sight. Where a folding phone bends through the
+    /// window, it is the side the trigger is on.
+    /// </returns>
+    /// <remarks>Reading it inside a computation subscribes the computation to where the node is.</remarks>
+    public readonly Bounds BoundaryIn(in WindowBounds anchor) => Within(anchor.Insets.ClearAreaBeside(anchor.Window, new Point(anchor.Box.X + anchor.Box.Width / 2, anchor.Box.Y + anchor.Box.Height / 2)));
+
+    /// <summary>
+    /// Returns the box the popup keeps within in a window of a size, in window coordinates, for <see cref="AnchorRequest.Boundary"/>.
+    /// </summary>
     /// <param name="window">The size of the window.</param>
     /// <returns>
     /// What shows of <see cref="CollisionBoundary"/>; the whole window if there is none, or if it was removed, has no
     /// size or is scrolled out of sight.
     /// </returns>
-    /// <remarks>Reading it inside a computation subscribes the computation to where the node is.</remarks>
-    public readonly Bounds BoundaryIn(Size window)
+    /// <remarks>
+    /// A size doesn't say what the system covers of the window: <see cref="BoundaryIn(in WindowBounds)"/> keeps clear of that.
+    /// Reading it inside a computation subscribes the computation to where the node is.
+    /// </remarks>
+    public readonly Bounds BoundaryIn(Size window) => Within(new Bounds(0, 0, window.Width, window.Height));
+
+    readonly Bounds Within(Bounds window)
     {
-        var whole = new Bounds(0, 0, window.Width, window.Height);
         if (!CollisionBoundary.IsAlive)
         {
-            return whole;
+            return window;
         }
 
         var at = CollisionBoundary.WindowBounds();
-        var shown = at.Box.Intersect(at.Clip).Intersect(whole);
-        return shown.IsEmpty ? whole : shown;
+        var shown = at.Box.Intersect(at.Clip).Intersect(window);
+        return shown.IsEmpty ? window : shown;
     }
 }
 

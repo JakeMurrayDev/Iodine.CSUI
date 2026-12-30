@@ -182,7 +182,10 @@ public sealed unsafe class GpuContext : IDisposable
         }
     }
 
-    /// <summary>The bindings to wgpu-native, loaded once: finding the library and its functions takes milliseconds.</summary>
+    /// <summary>
+    /// The bindings to wgpu-native, loaded once: finding the library and its functions takes milliseconds. Silk.NET has
+    /// no name for the library on iOS, so there it is given the path.
+    /// </summary>
     static (WebGPU Api, Wgpu Ext) Native()
     {
         lock (s_lock)
@@ -192,7 +195,9 @@ public sealed unsafe class GpuContext : IDisposable
                 return native;
             }
 
-            var api = WebGPU.GetApi();
+            var api = OperatingSystem.IsIOS()
+                ? new WebGPU(new Silk.NET.Core.Contexts.DefaultNativeContext(AppFrameworks.PathOf("libwgpu_native")))
+                : WebGPU.GetApi();
             native = (api, new Wgpu(api.Context));
             s_native = native;
             return native;
@@ -1320,6 +1325,20 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// lost.</returns>
     public GpuFrameStats Render(Scene scene, Texture* targetTexture, TextureView* target, bool wait)
     {
+        var one = new SceneTarget { Texture = targetTexture, View = target };
+        return Render(scene, &one, 1, wait);
+    }
+
+    /// <summary>Draws a scene whose levels go into targets of their own, which the system shows its views between.</summary>
+    /// <param name="scene">The finished scene to draw.</param>
+    /// <param name="targets">The targets of the levels, the window's own first. Each after it is cleared to nothing; a level without one is drawn into the target before it.</param>
+    /// <param name="targetCount">The number of targets.</param>
+    /// <param name="wait"><see langword="true"/> to wait for the GPU to finish, so the stats include its time.</param>
+    /// <returns>What the frame took and drew, as the other overloads return it.</returns>
+    public GpuFrameStats Render(Scene scene, SceneTarget* targets, int targetCount, bool wait)
+    {
+        var targetTexture = targets[0].Texture;
+        var target = targets[0].View;
         ObjectDisposedException.ThrowIf(_disposed, this);
         var stats = new GpuFrameStats();
         if (Stale)
@@ -1333,7 +1352,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         UploadAtlas();
         UploadImages();
 
-        ulong quads = (ulong)(scene.QuadCount + scene.BackdropCount) * (ulong)sizeof(QuadPrim);
+        ulong quads = (ulong)(scene.QuadCount + scene.BackdropCount + scene.GlassCount + scene.GlassGroupCount) * (ulong)sizeof(QuadPrim);
         ulong shadows = (ulong)scene.ShadowCount * (ulong)sizeof(ShadowPrim);
         ulong sprites = (ulong)(scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * (ulong)sizeof(SpritePrim);
         ulong layers = (ulong)scene.LayerCount * (ulong)sizeof(LayerPrim);
@@ -1472,8 +1491,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             }
         }
         scene.ClearEdits();
-        bool blurs = draw && scene.BackdropCount > 0 && targetTexture != null && PrepareBackdrops(scene);
         int slot = 0;
+        _blurFrame++;
+        bool blurs = draw && scene.ReadsTarget && PrepareUnder(scene, targetTexture != null);
 
         var enc = _api.DeviceCreateCommandEncoder(_gpu.Device, null);
         var c = ClearColor;
@@ -1487,8 +1507,39 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         BindGroup* boundGroup = null;
         uint colorBase = (uint)scene.SpriteCount, imageBase = (uint)(scene.SpriteCount + scene.ColorSpriteCount);
         bool subpixel = _subpixel && ClearColor.A >= 1;
-        foreach (var b in draw ? scene.Batches : s_noBatches)
+        int level = 0;
+        _under = targets;
+        _underCount = 0;
+        var batches = draw ? scene.Batches : s_noBatches;
+        for (int at = 0; at < batches.Count; at++)
         {
+            var b = batches[at];
+            while (level + 1 < scene.LevelCount && at >= scene.LevelStart(level + 1))
+            {
+                level++;
+                if (level < targetCount && targets[level].View != null)
+                {
+                    _api.RenderPassEncoderEnd(pass);
+                    _api.RenderPassEncoderRelease(pass);
+                    targetTexture = targets[level].Texture;
+                    target = targets[level].View;
+                    _underCount = level;
+                    pass = Resume(enc, target, clear: true);
+                    _api.RenderPassEncoderSetBindGroup(pass, 1, _noImage.BindGroup, 0, null);
+                    subpixel = false;
+                    current = null;
+                    boundGroup = null;
+                }
+            }
+
+            if (b.Kind == PrimitiveKind.Glass)
+            {
+                pass = DrawGlass(scene, enc, pass, targetTexture, target, b, ref slot, ref stats);
+                current = null;
+                boundGroup = null;
+                continue;
+            }
+
             if (b.Kind == PrimitiveKind.Backdrop)
             {
                 for (int i = b.Start; blurs && i < b.Start + b.Count; i++)
@@ -1496,10 +1547,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                     _api.RenderPassEncoderEnd(pass);
                     _api.RenderPassEncoderRelease(pass);
                     var group = EncodeBlur(enc, targetTexture, i, ref slot);
-                    var resume = new RenderPassColorAttachment { View = target, LoadOp = LoadOp.Load, StoreOp = StoreOp.Store };
-                    var resumed = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &resume };
-                    pass = _api.CommandEncoderBeginRenderPass(enc, &resumed);
-                    _api.RenderPassEncoderSetBindGroup(pass, 0, _bindGroup, 0, null);
+                    pass = Resume(enc, target);
                     if (group == null)
                     {
                         _api.RenderPassEncoderSetBindGroup(pass, 1, _noImage.BindGroup, 0, null);
@@ -1571,10 +1619,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             }
         }
         _api.RenderPassEncoderEnd(pass);
-        if (blurs)
-        {
-            UploadBlurParams(slot);
-        }
+        _under = null;
+        UploadBlurParams(slot);
 
         var cb = _api.CommandEncoderFinish(enc, null);
         _api.QueueSubmit(_gpu.Queue, 1, &cb);
@@ -1583,6 +1629,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         _api.CommandBufferRelease(cb);
         _api.RenderPassEncoderRelease(pass);
         _api.CommandEncoderRelease(enc);
+        TrimScratch(ScratchFrames);
         long t1 = Stopwatch.GetTimestamp();
         stats.EncodeMs = Stopwatch.GetElapsedTime(t0, t1).TotalMilliseconds;
         if (wait)
@@ -1593,6 +1640,16 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         stats.Errors = _gpu.ErrorCount - errors;
         return stats;
+    }
+
+    /// <summary>Goes on drawing over what a pass before drew.</summary>
+    RenderPassEncoder* Resume(CommandEncoder* enc, TextureView* target, bool clear = false)
+    {
+        var over = new RenderPassColorAttachment { View = target, LoadOp = clear ? LoadOp.Clear : LoadOp.Load, StoreOp = StoreOp.Store };
+        var resumed = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &over };
+        var pass = _api.CommandEncoderBeginRenderPass(enc, &resumed);
+        _api.RenderPassEncoderSetBindGroup(pass, 0, _bindGroup, 0, null);
+        return pass;
     }
 
     static readonly List<PrimitiveBatch> s_noBatches = [];
@@ -1644,6 +1701,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             _unsent = false;
         }
 
+        DisposeGlass();
         DisposeBackdrops();
         if (_bindGroup != null)
         {
@@ -1751,6 +1809,16 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     }
 }
 
+/// <summary>Represents what one level of a scene is drawn into.</summary>
+internal unsafe struct SceneTarget
+{
+    /// <summary>Represents the texture, which blurs and glass copy from; <see langword="null"/> if it can't be copied from.</summary>
+    public Texture* Texture;
+
+    /// <summary>Represents the view of the texture that is drawn into; <see langword="null"/> for a level that has no target of its own.</summary>
+    public TextureView* View;
+}
+
 /// <summary>Represents a texture to render into offscreen and read back to the CPU, for benchmarks, tests and screenshots.</summary>
 internal sealed unsafe class OffscreenTarget : IDisposable
 {
@@ -1785,7 +1853,8 @@ internal sealed unsafe class OffscreenTarget : IDisposable
     /// <param name="gpu">The GPU context to make the texture on.</param>
     /// <param name="width">The width in pixels.</param>
     /// <param name="height">The height in pixels.</param>
-    public OffscreenTarget(GpuContext gpu, uint width, uint height)
+    /// <param name="format">The texture's format, of 4 bytes a pixel, which is that of the renderer that draws into it.</param>
+    public OffscreenTarget(GpuContext gpu, uint width, uint height, TextureFormat format = Format)
     {
         _gpu = gpu;
         _generation = gpu.Generation;
@@ -1796,7 +1865,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
             Usage = TextureUsage.RenderAttachment | TextureUsage.CopySrc,
             Dimension = TextureDimension.Dimension2D,
             Size = new Extent3D(width, height, 1),
-            Format = Format,
+            Format = format,
             MipLevelCount = 1,
             SampleCount = 1,
         };
@@ -1810,6 +1879,21 @@ internal sealed unsafe class OffscreenTarget : IDisposable
     /// <exception cref="ObjectDisposedException">The target is disposed.</exception>
     public byte[] ReadPixels()
     {
+        var pixels = new byte[Width * Height * 4];
+        ReadPixels(0, 0, Width, Height, pixels);
+        return pixels;
+    }
+
+    /// <summary>Copies a part of the texture back to the CPU, waiting for the GPU to finish.</summary>
+    /// <param name="x">The part's left edge.</param>
+    /// <param name="y">Its top edge.</param>
+    /// <param name="width">Its width, no further than the texture's right edge.</param>
+    /// <param name="height">Its height, no further than the texture's bottom edge.</param>
+    /// <param name="pixels">Takes the pixels, 4 bytes each in the texture's format, tightly packed, rows top to bottom.</param>
+    /// <exception cref="InvalidOperationException">The GPU could not map the copy for reading, or its device is lost.</exception>
+    /// <exception cref="ObjectDisposedException">The target is disposed.</exception>
+    public void ReadPixels(uint x, uint y, uint width, uint height, Span<byte> pixels)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (Stale)
         {
@@ -1817,18 +1901,18 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         }
 
         var api = _gpu.Api;
-        uint row = (Width * 4 + 255) / 256 * 256;
-        var bd = new BufferDescriptor { Size = row * Height, Usage = BufferUsage.MapRead | BufferUsage.CopyDst };
+        uint row = (width * 4 + 255) / 256 * 256;
+        var bd = new BufferDescriptor { Size = row * height, Usage = BufferUsage.MapRead | BufferUsage.CopyDst };
         var buf = GpuBytes.Create(api, _gpu.Device, &bd);
         var enc = api.DeviceCreateCommandEncoder(_gpu.Device, null);
-        var src = new ImageCopyTexture { Texture = Texture, Aspect = TextureAspect.All };
-        var dst = new ImageCopyBuffer { Buffer = buf, Layout = new TextureDataLayout { BytesPerRow = row, RowsPerImage = Height } };
-        var ext = new Extent3D(Width, Height, 1);
+        var src = new ImageCopyTexture { Texture = Texture, Origin = new Origin3D(x, y, 0), Aspect = TextureAspect.All };
+        var dst = new ImageCopyBuffer { Buffer = buf, Layout = new TextureDataLayout { BytesPerRow = row, RowsPerImage = height } };
+        var ext = new Extent3D(width, height, 1);
         api.CommandEncoderCopyTextureToBuffer(enc, &src, &dst, &ext);
         var cb = api.CommandEncoderFinish(enc, null);
         api.QueueSubmit(_gpu.Queue, 1, &cb);
         int answer = 0;
-        api.BufferMapAsync(buf, MapMode.Read, 0, row * Height, new PfnBufferMapCallback(&Mapped), &answer);
+        api.BufferMapAsync(buf, MapMode.Read, 0, row * height, new PfnBufferMapCallback(&Mapped), &answer);
         while (answer == 0)
         {
             _gpu.WaitIdle();
@@ -1842,18 +1926,16 @@ internal sealed unsafe class OffscreenTarget : IDisposable
             throw new InvalidOperationException("Iodine: The GPU could not map the pixels for reading: " + (BufferMapAsyncStatus)(answer - 1) + ".");
         }
 
-        var mapped = (byte*)api.BufferGetConstMappedRange(buf, 0, row * Height);
-        var pixels = new byte[Width * Height * 4];
-        for (int y = 0; y < Height; y++)
+        var mapped = (byte*)api.BufferGetConstMappedRange(buf, 0, row * height);
+        for (int line = 0; line < height; line++)
         {
-            new ReadOnlySpan<byte>(mapped + y * row, (int)Width * 4).CopyTo(pixels.AsSpan(y * (int)Width * 4));
+            new ReadOnlySpan<byte>(mapped + line * row, (int)width * 4).CopyTo(pixels[(line * (int)width * 4)..]);
         }
 
         api.BufferUnmap(buf);
         GpuBytes.Releasing(api, buf);
         api.BufferDestroy(buf);
         api.BufferRelease(buf);
-        return pixels;
     }
 
     /// <inheritdoc />

@@ -159,7 +159,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <remarks>
     /// Handlers add up, the one added last running first. A pointer that stands still is heard too: a node built, moved
     /// or scrolled under it hears it come over it once the frame that shows it is drawn, and one moved away hears it
-    /// leave. A drag in progress holds them back until the pointer moves again.
+    /// leave. A drag in progress holds them back until the pointer moves again. A finger hovers nothing: nothing is said
+    /// of it, so show nothing on hover alone that a touch screen would miss.
     /// </remarks>
     public Node OnHover(Action<bool> handler) { Store.SetHover(this, handler); return this; }
 
@@ -209,7 +210,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <remarks>
     /// <para>A drag has one owner. Once the pointer has moved 4 pixels, the innermost node the press went through that is
     /// dragged that way is asked first: one that pans, one that can be picked up (<c>Draggable</c>), or a view that
-    /// scrolls by dragging (<c>DragScroll</c>) and isn't already at that end. Where one node alone wants the drag and
+    /// scrolls, for a finger or with <c>DragScroll</c>, and isn't already at that end. Where one node alone wants the drag and
     /// nothing wants a click or a long press, its pan begins with the first move.</para>
     /// <para>The owner hears every move until the button comes up, wherever the pointer goes, and then
     /// <see cref="PanPhase.Ended"/>, or <see cref="PanPhase.Canceled"/>. The other nodes hear <see cref="OnMouseUp"/>,
@@ -288,10 +289,24 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// A handler that moves focus into a text field and doesn't handle the text leaves it to that field, which types it,
     /// as a page does: a menu's trigger hands what is typed on it to the menu's search field so.
     /// </remarks>
-    public Node OnTextInput(Func<TextInputEvent, bool> handler)
+    public Node OnTextInput(Func<TextInputEvent, bool> handler) => OnTextInput(handler, keyboard: true);
+
+    /// <summary>
+    /// Adds a handler called for text typed while this node or one inside it has focus, and says whether typing is what the
+    /// node is for.
+    /// </summary>
+    /// <param name="handler">The handler, given what the keys produced, after the keyboard layout and dead keys. It
+    /// returns <see langword="true"/> when it handled the text, to stop it going further up.</param>
+    /// <param name="keyboard"><see langword="true"/> to have a system with an on-screen keyboard show it while the node has focus,
+    /// as for an editor the app draws itself; <see langword="false"/> to hear a hardware keyboard alone, as for finding an item of
+    /// a list by its first letters.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>See <see cref="OnTextInput(Func{TextInputEvent, bool})"/>. The keyboard shows if any of a node's handlers wants it.</remarks>
+    public Node OnTextInput(Func<TextInputEvent, bool> handler, bool keyboard)
     {
         ref var h = ref Store.InputRef(this);
         h.TextInput = Before(handler, h.TextInput);
+        h.TextKeyboard |= keyboard;
         return this;
     }
 
@@ -391,6 +406,25 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         if (on || (Store.Ui[Store.Check(this)].Flags & UiFlags.Input) != 0)
         {
             Store.InputRef(this).PressOnKeyDown = on;
+        }
+
+        return this;
+    }
+
+    /// <summary>Sets what an iPad's pointer does as it comes onto the node: become a highlight behind it, go under it, or stay.</summary>
+    /// <param name="effect">What it does. The default lets the system choose by the node's size.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The pointer takes the shape of the node's box with its rounded corners, and <see cref="HitOutset"/> doesn't change that.
+    /// It goes before the node's cursor. A disabled node has none. The pointers of the other platforms stay as they are.
+    /// </remarks>
+    public Node PointerEffect(PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic)
+    {
+        int id = Store.Check(this);
+        if (effect != Iodine.CSUI.PointerEffect.None || (Store.Ui[id].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).PointerEffect = effect;
+            Store.HasPointerEffect |= effect != Iodine.CSUI.PointerEffect.None;
         }
 
         return this;
@@ -504,7 +538,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <returns>The node.</returns>
     /// <remarks>
     /// Drag to select, double-press for a word, triple-press for a paragraph, and copy with ⌘C (Ctrl+C elsewhere). The
-    /// node takes focus when pressed.
+    /// node takes focus when pressed. A finger's drag scrolls what is around the node instead, and its taps select as it
+    /// lifts.
     /// </remarks>
     public Node Selectable(Rgba? highlight = null) { Store.MakeSelectable(this, highlight ?? UiStore.DefaultSelectionColor); return this; }
 

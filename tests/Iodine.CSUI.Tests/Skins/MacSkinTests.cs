@@ -720,9 +720,15 @@ public class MacSkinTests
     [Fact]
     public void The_OS_accent_is_read_and_AppKits_color_change_is_heard() => TestWindow.Run(() =>
     {
-        if (!OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsWindows())
         {
             Platform.AccentColor.Should().Be(Platform.AccentShades?.Accent);
+            return;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            (Platform.AccentColor?.A ?? 1).Should().Be(1, "a desktop may have no accent, or no portal to say so");
             return;
         }
 

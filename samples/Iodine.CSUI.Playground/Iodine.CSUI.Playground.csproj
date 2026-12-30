@@ -9,6 +9,7 @@
     <ProjectReference Include="../../src/Iodine.Validation.CSUI/Iodine.Validation.CSUI.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Skins.Mac/Iodine.CSUI.Skins.Mac.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Skins.Windows/Iodine.CSUI.Skins.Windows.csproj" />
+    <ProjectReference Include="../../src/Iodine.CSUI.Skins.Linux/Iodine.CSUI.Skins.Linux.csproj" />
     <InternalsVisibleTo Include="Iodine.CSUI.Tests" />
     <PackageReference Include="Iodine.Validation" />
   </ItemGroup>

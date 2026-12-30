@@ -235,6 +235,22 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
+    /// Has the next frame show a text field's or area's caret, as after its user moved it: in the area, and in the views around
+    /// it. Returns whether the node is one.
+    /// </summary>
+    internal bool AskToShowCaret(int box)
+    {
+        if ((Ui[box].Flags & UiFlags.Editor) == 0)
+        {
+            return false;
+        }
+
+        ref var ed = ref EditorRef(box);
+        ed.FollowCaret = ed.ShowCaret = true;
+        return true;
+    }
+
+    /// <summary>
     /// The box around [<paramref name="start"/>, start + <paramref name="length"/>) of a node's text, within
     /// <paramref name="ancestor"/>; the caret's place there, with no width, when the range is empty. The text an input
     /// method is composing counts as none.

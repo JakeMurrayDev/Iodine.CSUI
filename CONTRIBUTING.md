@@ -3,7 +3,7 @@
 ## Setup
 
 - **SDKs:** .NET 10 and .NET 11, as CI installs. Every library builds for both, and the tests run on both.
-- **A Mac or a Windows PC** for anything that opens a window or needs the GPU: the samples, pixel verification and the native shell checks. On Windows, `IODINE_GPU_TESTS=on` runs the GPU tests too. CI builds and tests on macOS, Linux and Windows.
+- **A Mac, or a Windows or Linux PC,** for anything that opens a window or needs the GPU: the samples, pixel verification and the native shell checks. On Windows, `IODINE_GPU_TESTS=on` runs the GPU tests too. CI builds and tests on macOS, Linux and Windows.
 - **A clone** is all it takes; everything else comes from NuGet, including the validation library:
 
 ```bash
@@ -19,9 +19,12 @@ git clone https://github.com/JakeMurrayDev/Iodine.CSUI.git
 | Policy checks (comments, suppressions, docs, boundaries, packages, README examples) | `dotnet test --project tests/Iodine.CSUI.Policy.Tests -c Release` |
 | Record public API added or removed in a project's `PublicAPI.Unshipped.txt` | `bash eng/update-public-api.sh src/Iodine.CSUI` (the project's folder) |
 | Native AOT check (exactly six Silk.NET warnings) | `dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/aot` |
-| Pack every library, with every OS's native libraries, and the `dotnet new` template into a folder | `bash eng/pack.sh out/feed` (`--this-os` packs this machine's natives alone, for a quick local check) |
+| Build wgpu for iOS, which the full pack and the iPhone samples need (a Mac with Xcode and Rust; once) | `bash eng/ios/build-wgpu.sh` |
+| Check that nothing asks an older iOS for a class or method it doesn't have (a Mac with Xcode) | `python3 -I eng/ios/check-availability.py` |
+| Pack every library, with every OS's native libraries, and the `dotnet new` template into a folder | `bash eng/pack.sh out/feed` (`--this-os` packs this machine's natives alone, for a quick local check, and leaves out the iOS package if wgpu for iOS isn't built) |
 | Check a folder of packages as a release does: names, version, commit, icon, symbols | `python3 -I eng/check-packages.py out/feed $(git rev-parse HEAD)` |
 | An app made from the packages alone: Native AOT for a RID, run | `bash eng/consumer/run.sh out/feed osx-arm64` |
+| An iPhone app made from the packages alone: Native AOT, started in a simulator (a Mac with the iOS workload) | `bash eng/consumer/ios/run.sh out/feed` (a second argument names the simulator) |
 | Apps made from the template package: built, tested, published with Native AOT | `bash eng/template/run.sh out/feed osx-arm64` (a third argument replaces nuget.org as the source of everything else) |
 | Compare incremental frames with full repaints | `dotnet run -c Release --project bench/Iodine.CSUI.Bench -- verify` |
 | Every playground page, by pointer and Tab (exits 1 on any error; `--check-fails` must) | `dotnet run -c Release --project samples/Iodine.CSUI.Playground -- --check` |

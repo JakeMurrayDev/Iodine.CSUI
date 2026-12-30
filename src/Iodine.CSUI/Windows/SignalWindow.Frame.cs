@@ -32,6 +32,21 @@ public sealed partial class SignalWindow
         }
 
         t_framesRun++;
+        if (_textClientStale || drew && _textClient is { Node.Id: not 0 })
+        {
+            TellTextHost();
+        }
+
+        if (drew && _store.PasteButtons.Count > 0)
+        {
+            PlacePasteButtons();
+        }
+
+        if (_store.NativeNodes.Count > 0 && (drew || _store.AccessVersion != _nativesHeard))
+        {
+            HearNatives();
+        }
+
         if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged))
         {
             UpdatePlatformAccess();
@@ -64,6 +79,11 @@ public sealed partial class SignalWindow
     /// <summary>Nodes whose states or base style changed get their style, so layout and paint see it.</summary>
     void ResolveQueued()
     {
+        if (_store.SafeAreasStale)
+        {
+            _store.FollowInsets();
+        }
+
         if (_store.StatesQueued)
         {
             _store.ResolveStates();
@@ -191,6 +211,7 @@ public sealed partial class SignalWindow
             }
         }
         var vp = _host.LogicalSize;
+        TakeInsets();
         ResolveQueued();
         if (_store.TransitionsRunning > 0)
         {
@@ -215,7 +236,7 @@ public sealed partial class SignalWindow
         if (_store.VirtualLists.Count > 0)
         {
             UpdateVirtualLists(vp);
-            if (_store.StatesQueued)
+            if (_store.StatesQueued || _store.SafeAreasStale)
             {
                 ResolveQueued();
             }
@@ -308,6 +329,13 @@ public sealed partial class SignalWindow
                 LayoutPreview(vp);
                 repaint = true;
             }
+
+            if (TextInputStale && _windowHost is { EditsText: true })
+            {
+                UpdateTextInput();
+                repaint |= NeedsRepaint;
+            }
+
             if (!repaint)
             {
                 repaint = !Restyle(scale);
@@ -400,8 +428,16 @@ public sealed partial class SignalWindow
         if (repaint)
         {
             UpdateCursor();
+            if (_store.HasPointerEffect && _mouse.X >= 0 && _windowHost is { AsksPointer: true } host)
+            {
+                var before = _look;
+                if (PointerAt(_mouse) != before)
+                {
+                    host.PointerStale();
+                }
+            }
         }
-        if (!_textInputSynced || _textInputVersion != _store.TextInputVersion)
+        if (TextInputStale)
         {
             UpdateTextInput();
         }

@@ -7,9 +7,11 @@ Build a desktop UI in C# with signals, GPU rendering and Native AOT. Use the .NE
 | Iodine.CSUI.Templates | Create an app and an optional test project with `dotnet new iodine-app`. |
 | Iodine.CSUI | Build a window, compose nodes, bind signals and style controls. |
 | Iodine.CSUI.Core | Provides the engine and native assets used by Iodine.CSUI. |
+| Iodine.CSUI.iOS | Run an app on iPhone and iPad: the native libraries for iOS, and the Info.plist and privacy manifest entries every app needs. |
 | Iodine.Headless.CSUI | Add controls with keyboard, focus and accessibility behaviour. Supply your own styles. |
 | Iodine.CSUI.Skins.Mac | Apply the Mac skin to headless controls. |
 | Iodine.CSUI.Skins.Windows | Apply the Windows 11 skin to headless controls. |
+| Iodine.CSUI.Skins.Linux | Apply the Linux skin, GNOME's look, to headless controls. |
 | Iodine.CSUI.Testing | Exercise the app with simulated input and inspect its accessibility tree. |
 | Iodine.Validation.CSUI | Connect Iodine.Validation validators to forms. |
 
@@ -23,6 +25,31 @@ dotnet new iodine-app -n Counter
 dotnet run --project Counter/src/Counter -c Release
 ```
 
-This is an early preview, and until 1.0 any version can change the API. It runs on macOS and has been gone through by hand on one Windows PC. The Linux code passes its tests but hasn't run on a real machine yet. The [limitations](https://github.com/JakeMurrayDev/Iodine.CSUI/blob/main/docs/limitations.md) list what doesn't work.
+This is an early preview, and until 1.0 any version can change the API. It runs on macOS, has been gone through by hand on one Windows PC, and has been tested on a real Linux machine, where it works. iOS apps have run in the simulator alone. The [limitations](https://github.com/JakeMurrayDev/Iodine.CSUI/blob/main/docs/limitations.md) list what doesn't work.
 
-See [Getting started](https://github.com/JakeMurrayDev/Iodine.CSUI/blob/main/site/content/getting-started.html) and the [samples](https://github.com/JakeMurrayDev/Iodine.CSUI/tree/main/samples) for the next steps. The AccessKit adapter ships for macOS and Windows on x64 and Arm64, and for Linux on x64. Linux Arm64 has no adapter in this release.
+## iPhone and iPad
+
+An app for iOS targets .NET 11 and adds `Iodine.CSUI.iOS` beside `Iodine.CSUI`. It needs a Mac with Xcode, and `dotnet workload install ios`:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishAot>true</PublishAot>
+    <ApplicationId>com.example.counter</ApplicationId>
+    <ApplicationTitle>Counter</ApplicationTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Iodine.CSUI" Version="VERSION" />
+    <PackageReference Include="Iodine.CSUI.iOS" Version="VERSION" />
+  </ItemGroup>
+</Project>
+```
+
+Its `Main` is `Platform.Launch(Run)`, where `Run` opens the window. An `Info.plist` beside the project is optional: an entry in it replaces the package's. An iPad opens several windows of the app, each with `new PlatformWindow`; `<IodineMultipleWindows>false</IodineMultipleWindows>` in the project keeps it to one.
+
+See [Getting started](https://github.com/JakeMurrayDev/Iodine.CSUI/blob/main/site/content/getting-started.html) and the [samples](https://github.com/JakeMurrayDev/Iodine.CSUI/tree/main/samples) for the next steps. The AccessKit adapter ships for macOS and Windows on x64 and Arm64, for iPhone and iPad, and for Linux on x64. Linux Arm64 has no adapter in this release.

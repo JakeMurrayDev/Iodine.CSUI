@@ -1,8 +1,10 @@
 Iodine.CSUI.Core
 Iodine.CSUI
+Iodine.CSUI.iOS
 Iodine.CSUI.Testing
 Iodine.Headless.CSUI
 Iodine.Validation.CSUI
 Iodine.CSUI.Skins.Mac
 Iodine.CSUI.Skins.Windows
+Iodine.CSUI.Skins.Linux
 Iodine.CSUI.Templates

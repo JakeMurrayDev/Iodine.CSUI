@@ -22,7 +22,8 @@ static class Shaders
         return shortcuts ? source : source.Replace("const SHORTCUTS: bool = true;", "const SHORTCUTS: bool = false;");
     }
 
-    public const string Source = """
+    /// <summary>What every primitive's shader reads and uses: the bindings, layers and clips. The glass's own module starts with it too.</summary>
+    internal const string Common = """
 struct Globals { viewport: vec2<f32>, _pad: vec2<f32> };
 @group(0) @binding(0) var<uniform> globals: Globals;
 
@@ -123,6 +124,9 @@ fn layer_alpha(l: Layer, w: vec2<f32>, mask: vec4<f32>) -> f32 {
 
 fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(c.rgb * c.a, c.a); }
 
+""";
+
+    public const string Source = Common + """
 const SHORTCUTS: bool = true;
 
 // Most pixels of a box or a glyph lie well inside its mask and its clips, where layer_alpha is the layer's opacity and

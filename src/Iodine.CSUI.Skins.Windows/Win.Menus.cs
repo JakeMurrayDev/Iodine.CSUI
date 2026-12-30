@@ -201,7 +201,7 @@ public static partial class Win
         {
             var stroke = Keystroke.Parse(keys);
             var m = stroke.Modifiers;
-            label = ((m & Modifiers.Super) != 0 ? OperatingSystem.IsMacOS() ? "Cmd+" : "Win+" : "") + ((m & Modifiers.Control) != 0 ? "Ctrl+" : "")
+            label = ((m & Modifiers.Super) != 0 ? ModifierKeys.Primary == Modifiers.Super ? "Cmd+" : "Win+" : "") + ((m & Modifiers.Control) != 0 ? "Ctrl+" : "")
                 + ((m & Modifiers.Alt) != 0 ? "Alt+" : "") + ((m & Modifiers.Shift) != 0 ? "Shift+" : "") + KeyLabel(stroke.Key);
             shortcuts.Add(keys, label);
         }

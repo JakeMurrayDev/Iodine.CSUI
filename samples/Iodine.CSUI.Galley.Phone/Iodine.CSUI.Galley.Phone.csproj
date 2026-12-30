@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Galley for iPhone and iPad: the same sources as the desktop's. -->
+  <Import Project="../Phone.props" />
+  <PropertyGroup>
+    <RootNamespace>Iodine.CSUI.Galley</RootNamespace>
+    <ApplicationId>dev.iodine.csui.galley</ApplicationId>
+    <ApplicationTitle>Galley</ApplicationTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Iodine.CSUI.Galley/*.cs" LinkBase="Galley" />
+    <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
+  </ItemGroup>
+</Project>

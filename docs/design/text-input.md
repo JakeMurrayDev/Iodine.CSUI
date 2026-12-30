@@ -34,15 +34,15 @@ The cases are the pointer (move, down, up, wheel, and a trackpad's pinch), keys 
 
 **Activation.** A focused node with a click handler is clicked by **Enter** and **Space** that no binding or key handler took, as a native button is: Enter clicks it, and Space clicks it when let go, in its `Active` style while held. A held key clicks once. Focus moving away, or the node being disabled, while Space is down cancels the click. Like Tab, this is the window's default for a key nobody wanted, so a node's own `.OnKeyDown` can give Enter another meaning (a row that selects on click and opens on Enter). Neither key clicks with a modifier, in a text field, or on a disabled node. A button needs only `.OnClick(…)`.
 
-**Pinches.** `.OnPinch(p => …)` hears two fingers pinching or spreading on a trackpad. The innermost node under the pointer whose handler takes the pinch as it begins hears the rest of it, wherever the pointer goes, until the fingers lift; each event's `Scale` is the factor since the last, so their product is the zoom. A pinch's `PinchEvent` and a scroll's `Phase` (fingers, or the momentum after they lift, where the platform says) ride in fields the union already has, so it is still 40 bytes.
+**Pinches.** `.OnPinch(p => …)` hears two fingers pinching or spreading, on a trackpad or [on the screen](#fingers). The innermost node under the pointer whose handler takes the pinch as it begins hears the rest of it, wherever the pointer goes, until the fingers lift; each event's `Scale` is the factor since the last, so their product is the zoom. A pinch's `PinchEvent` and a scroll's `Phase` (fingers, or the momentum after they lift, where the platform says) ride in fields the union already has, so it is still 40 bytes.
 
 **Hover under a still pointer.** `.OnHover(on => …)` hears the pointer come and go, and also a node built, moved or freed under a pointer that hasn't moved: the window works out what is under the pointer as it paints, and tells the handlers at the end of that frame. A trigger built under the pointer then hears it at once.
 
-**Pointer capture.** A press on a text field, or on a node with `.OnMouseMove`, captures the pointer until release, so a drag keeps reaching it outside its bounds. `.OnMouseMove` only follows the pointer: it doesn't own the drag, and a view around the node may scroll under it. The framework's own libraries may not use it (a banned API); they take drags with `.OnPan`.
+**Pointer capture.** A mouse's press on a text field, or any on a node with `.OnMouseMove`, captures the pointer until release, so a drag keeps reaching it outside its bounds. `.OnMouseMove` only follows the pointer: it doesn't own the drag, and a view around the node may scroll under it. The framework's own libraries may not use it (a banned API); they take drags with `.OnPan`.
 
-**A press ends once.** Every node a press goes through hears `.OnMouseDown`, and then `.OnMouseUp` once: as the button comes up, or earlier, with `IsCanceled`, when the press became something that isn't the node's. That is a view scrolling, another node's pan or long press, something picked up, a second button going down, or the window losing focus. A handler that started something on the press stops it there, and does what letting go would do only when the press wasn't canceled. A press that was canceled is no click, and only the primary button clicks.
+**A press ends once.** Every node a press goes through hears `.OnMouseDown`, and then `.OnMouseUp` once: as the button comes up, or earlier, with `IsCanceled`, when the press became something that isn't the node's. That is a view scrolling, another node's pan or long press, a pinch, something picked up, a second button of the same pointer going down, the platform taking a touch back, or the window losing focus. A handler that started something on the press stops it there, and does what letting go would do only when the press wasn't canceled. A press that was canceled is no click, and only the primary button clicks.
 
-**Drags have one owner.** Three things can want a drag: a node with `.OnPan`, one that can be picked up (`.Draggable`), and a view that scrolls by dragging (`.DragScroll()`). A press notes the ones it went through, up to a text field or selectable text, which keeps its drags for selecting. Nobody has the drag until the pointer has moved 4 px. It then goes to the innermost that is dragged the way the pointer mostly went, judged in the node's own turned space:
+**Drags have one owner.** Three things can want a drag: a node with `.OnPan`, one that can be picked up (`.Draggable`), and a view that scrolls, for a finger or with `.DragScroll()`. A press notes the ones it went through, up to a text field or selectable text, which keeps a mouse's drags for selecting. Nobody has the drag until the pointer has moved 4 px. It then goes to the innermost that is dragged the way the pointer mostly went, judged in the node's own turned space:
 - `.OnPan(handler, along)` is asked with `PanPhase.Began` and returns true to take it, as `.OnPinch` does. One that returns false is asked again with each move while nothing else takes it. `along` limits it to one axis, so a page scrolls under a finger that started on a slider. `PanEvent` has how far the pointer moved and how fast, in the node's own pixels.
 - A view already at its end that way is passed over while something else goes that way, so a list at its top hands the drag to the drawer around it. The choice is made once: a drag isn't handed over midway.
 - Where one pan alone wants the drag, and nothing the press went through wants a click or a long press, it begins with the first move, with no 4 px to make up.
@@ -59,13 +59,13 @@ The owner hears every move until the button comes up, wherever the pointer is, t
 
 **Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string.
 - The caret moves by grapheme cluster, so an accent and its letter, a surrogate pair or a joined emoji family is one step and one deletion (`TextBoundaries`, from the runtime's grapheme data).
-- Word moves and deletes: **⌥** on macOS, **Ctrl** elsewhere. Line moves: **⌘←/⌘→** on macOS, **Home/End** everywhere.
+- Word moves and deletes: **⌥** on macOS and iOS, **Ctrl** elsewhere. Line moves: **⌘←/⌘→** on macOS and iOS, **Home/End** everywhere.
 - Selection by **Shift** with any move, by dragging, a double click (word) or a triple click (line). `node.Selection` reads it, `node.Select(anchor, caret)` sets it. A binding that reads it runs again in each frame in which it changed.
-- Cut, copy, paste and select all with **⌘** on macOS, **Ctrl** elsewhere, through the host's clipboard (or the window's own, `SignalWindow.Clipboard`). Pasted line breaks and tabs become spaces.
+- Cut, copy, paste and select all with **⌘** on macOS and iOS, **Ctrl** elsewhere, through the host's clipboard (or the window's own, `SignalWindow.Clipboard`). Pasted line breaks and tabs become spaces.
 - Undo with **⌘Z**, redo with **⌘⇧Z** (**Ctrl+Z**, **Ctrl+Shift+Z** and **Ctrl+Y** elsewhere).
 - **Its width** is its column's or its grid cell's, as a box's is. Where nothing gives it one, as in a row, it is 240 px wide (an area 320), or narrower where there is less room. What it holds never changes that, so a field doesn't grow as it is typed in.
 - The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from its theme (`TextFieldColors.FromTheme`) and follow it when the theme changes, a theme provided to its subtree included; a background or border the app sets on the field stays. Pass `colors:` to fix them instead.
-- Its characters live in the text arena like any text node's. An edit composes the new line in the store's scratch buffer and copies it into the node's run. The caret and selection are drawn as two quads during the field's paint, under and over its glyphs. A line wider than the field scrolls to keep the caret in view.
+- Its characters live in the text arena like any text node's. An edit composes the new line in the store's scratch buffer and copies it into the node's run. What a filter or a `changed` handler is given is a copy in the scratch, not the run: the arena moves as it grows, and it grows when the handler makes another text longer. The caret and selection are drawn as two quads during the field's paint, under and over its glyphs. A line wider than the field scrolls to keep the caret in view.
 
 Typing, moving the caret and drag-selecting allocate nothing, enforced by the zero-allocation gate. A field bound to a `Signal<string>` makes one string per edit for its signal, by design.
 
@@ -104,7 +104,8 @@ Div().FlexRow().Gap(6).Children(
 **Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly.
 - **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.
 - **Committing.** The result arrives as typed text, which replaces the text in progress and is one undo step. Losing focus while composing keeps what was composed. An empty composition cancels.
-- **A value set from outside cancels it.** A screen reader, Voice Control or an autofill tool setting the value through accessibility ends the composition first, as typed text does, so the new value replaces the text without it. Before, the editor kept offsets into the longer text, and reading the text, the next accessibility update and blurring all threw.
+- **A value set from outside cancels it.** A screen reader, Voice Control or an autofill tool setting the value through accessibility ends the composition first, as typed text does, so the new value replaces the text without it. Before, the editor kept offsets into the longer text, and reading the text, the next accessibility update and blurring all threw. Code that sets the text or the rich text ends it too, even with the text the field already has. An effect or a binding that writes back what was typed is the one exception: it does so after every key, and nobody could compose in its field.
+- **A field that is disabled while something is composed in it** keeps that as typed, and takes no more, also if it keeps the focus.
 - **Offsets.** `Text`, `Selection` and `Formatting` all leave the text in progress out, so an offset means the same in each: `Selection` is where the result will go.
 - **Placement.** The input method's candidate window opens under the caret's line, at the caret, and follows it across lines.
 
@@ -163,3 +164,69 @@ foreach (var run in doc.Formatting.Runs) Save(run.Start, run.Length, run.Format)
 | a colour on a selected word, then none, frame included | 70 | 93 | 0 B |
 | copy all of the formatted text, as text and HTML | 157–163 | 289–301 | 420 KB |
 | &nbsp;&nbsp;shaping all of the formatted text in its runs, for comparison | 1,480 | 2,122 | 0 B |
+
+## On-screen keyboards
+
+`Traits` says what a field holds, for a system that helps with typing it. On an iPhone or iPad it chooses the keyboard, what the return key says, capitals and correction, and has the system offer a saved address, a password or the code from a message. A desktop has no use for most of it.
+
+```csharp
+TextField(email).Traits(TextContent.Email, returnKey: ReturnKey.Next)   // the keyboard with @, no capitals, no correction
+TextField(amount).Traits(keyboard: TextKeyboard.Decimal)
+TextField(query).Traits(returnKey: ReturnKey.Search).OnKeyDown(e => e.Key == Key.Enter && Search())
+```
+
+- **What it holds is usually enough.** The rest follows from it, and each other value overrides what follows. A headless number field asks for a number pad, or for digits with punctuation if it can be negative, as a pad has no minus; a one-time code field for the code.
+- **Return is Enter.** If nothing takes it, `ReturnKey.Next` goes to the next field, and any other ends typing in a field of one line.
+- **Only typing brings the keyboard up.** `OnTextInput(handler, keyboard: false)` is for a list that finds an item by its first letters: it hears a hardware keyboard and leaves the one on the screen away. Lists, menus and selects do so.
+- **The caret's line stays clear of the keyboard,** with 20 px under it where the system puts a handle there.
+
+`PasteButton` makes any node a button that pastes. A press reads the clipboard; on iOS the system's own button does, as [only that isn't asked about](ios.md#pasting).
+
+```csharp
+Div().Px(14).H(40).Rounded(10).Bg(t => t.Accent).TextColor(t => t.TextOnAccent)
+    .PasteButton(item => address.Value = item.GetString()).Child(Text("Paste"))
+```
+
+> **On-screen keyboards: how they were decided.**
+> - *Chosen: traits as one value that a field holds,* over a method for each. The keyboard, capitals and correction belong together, and a field that only says "an email address" gets them right.
+> - *Chosen: names of our own for what a field holds.* UIKit's, Android's and HTML's lists differ; ours has what a form on any of them asks for.
+> - *Chosen: `PasteButton` on a node the app styles,* over a component. The core has no looks, and iOS takes a background, a text color and corners from any.
+
+## Fingers
+
+Where a platform tracks each finger itself, every pointer event says which one it is of: `PointerId` counts them from 1, the lowest number that is free. 0 is the mouse, a pen, or the one touch a desktop reports as its pointer. SDL sends that touch as a finger too, which is passed over there, or a tap would click twice. Each has a press of its own (`PointerPress`: the nodes it went through, its click count, the contest for its drag, its long press), so two buttons can be held at once and a list scrolled while one is. A window makes a pointer's record at its first press and keeps it, so fingers allocate nothing once warm. No finger is the main one. What a window has one of is guarded where it is: a scrollbar being dragged, something carried, text being selected with the mouse, a pinch.
+- **Together on one node.** A finger that lands in a node another finger is dragging joins that drag and presses nothing; one that was down already joins as it begins to drag the same node, or something in it. A view follows the middle of the fingers on it. As one joins or leaves, the middle jumps, and the drag is counted from as far away, so neither the view nor its speed jumps. It coasts when the last lifts. A node that pans follows its first finger alone. Two pointers of different kinds, such as a finger and a pen, don't drag one node together.
+- **A pinch.** Two fingers down on the same node with an `.OnPinch` hold off their drags and long presses until it is known what they do. Their distance changing by 8 px (16 while only one has moved) is a pinch, their middle moving 4 px leaves them to drag, whichever comes first. The pinch is offered innermost first, at their middle; the node that takes it ends both presses, even one that was scrolling, without coasting. A third finger that scrolled with them goes on. Either finger lifting ends it. The one left can scroll or pan from where it is, and clicks nothing. Only fingers pinch.
+- **What a finger does otherwise than a mouse** (`PointerKind.Touch`, on any platform). It hovers nothing, and what the mouse had left hovered isn't as a finger lands. Focus moves, a caret is put and a double tap selects a word as the finger lifts from a tap, not as it lands: a scroll that begins on a field neither focuses it nor brings up a keyboard. A tap elsewhere clears focus. It doesn't select by moving, so a field or selectable text leaves the drag to what is around it, and a text area taller than its box scrolls its own text first.
+- **When it happened.** Events wait for a frame, some longer than others. `InputTime` holds when the one being delivered happened, where the platform says, and speeds are measured by it. `TapCounter` counts a finger's taps for a platform that doesn't: the next within 350 ms and 40 px of the last.
+
+### A trackpad's fingers
+
+Where the platform says when a trackpad's fingers are laid down and lifted, and leaves the momentum to the app, as iOS does, they have a drag of their own (`SignalWindow.Trackpad.cs`). A scroll's `Phase` is then `Began`, which may come before they move, `Changed` and `Ended`, which has the fingers' `Velocity`.
+- **Only scroll views want it.** The first that can go that way has it until the fingers lift. It follows them, stretches at its end, coasts and springs back with the code a finger's drag uses.
+- **`.OnScrollWheel` comes first where it is further in.** A node that takes the wheel, such as a map that zooms, is asked before the view around it and after a view inside it. If it had the last scroll, it hears the fingers lift.
+- **On macOS** the system scrolls on for the fingers, and views only follow, as before.
+
+### Pens
+
+A move, a press, a release and a pan have a `Pen` (`PenInput`) when a pen made them, and `null` when a mouse or a finger did.
+- **A sample** (`PenSample`) is the tip's place, the pressure from 0 to 1, how the pen leans (`Altitude`, `Azimuth`), how it is turned (`Roll`), how far away it hovers, and when. What a pen can't tell stays at a pen held upright that presses with 0.5.
+- **`Samples`** are all since the event before, so a stroke through them is as smooth as the hand drew it. **`Predicted`** are where iOS expects the tip next: draw them after the stroke and leave them out with the next event.
+- **`.OnPenGesture`** hears a double tap on the pen's side, or a squeeze, with what the person chose for it to do (`PenAction`). The hand makes them away from the screen, so they belong to no node under the pen: the newest handler in the window has them first, as with `.OnWindowKeyDown`.
+- **A hand that rests on the screen** leaves the pen alone. The pen neither pinches with a finger nor joins what one drags. While a finger pans a node, a pen's pan on the same node waits until the finger lifts.
+- **Tablets on a desktop** come from SDL, which tells place, pressure and lean one after another. `PenTracker` puts what belongs to one moment into one sample, and the moves between two frames into one event. A button on the pen's side is the mouse's, and the other end is an eraser (`IsEraser`).
+- **Whether a pen is like a finger or a mouse** is the platform's: `PlatformConventions.Touches(pointer)` says so for a press. On iOS and Android a pen scrolls what it drags; on a desktop it selects and drags. Hovering, it is always like the mouse.
+
+A window fills the same `PenInput` for every event, so a pen that draws allocates nothing, and a mouse's event has one more reference that is null.
+
+> **Pens: how they were decided.**
+> - *Chosen: a reference in the events, over fields for pressure and lean.* Six numbers for each of up to a dozen samples don't fit an event that has to stay small, and every mouse move would carry them. The cost is that a handler copies what it wants to keep.
+> - *Rejected: SDL's own mouse events for a pen.* They have no pressure, and come beside the pen's, so each press would be heard twice.
+> - *Rejected: reporting a tablet's pen as `PointerKind.Touch`.* Everything written for fingers would have worked at once, but an app couldn't let only the pen draw while fingers scroll, which is what iOS's own setting asks for.
+
+> **Fingers: how they were decided.**
+> - *Chosen: one record per pointer, over one press that passes from finger to finger.* With one, a second finger ended what the first was doing, which is what the window did before: holding a button stopped a scroll beside it.
+> - *Chosen: a second finger joins a drag and presses nothing.* As a press of its own it would click a row in the list it helps to scroll, or drag a view nested in it the other way.
+> - *Chosen: pinches from the window's own fingers, over the platform's recognizer.* A recognizer beside the window decides by itself, so a pinch and the scroll under it would both have the fingers.
+> - *Chosen: every scroll view scrolls under a finger,* without `.DragScroll()`, which adds the mouse. A finger has no wheel: with the view asking for it, a long menu or select couldn't be scrolled on a phone unless its skin had thought of that. What can be picked up in a view that scrolls then waits for a long press, as on a phone.
+> - *Chosen: focus as a tap lifts, on desktops with a touch screen too.* It is a finger's nature, not a phone's: moving focus as it lands left every scroll from a form with a field focused.

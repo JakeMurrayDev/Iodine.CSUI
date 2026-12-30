@@ -103,16 +103,6 @@ public sealed partial class SignalWindow
     Node Blocked() => _path.Count == 0 && _store.HasModals
         && _store.ModalLayer(_root.Id, ModalMode.BlockPointer, out _) is var layer and not 0 ? _store.NodeOf(layer) : default;
 
-    /// <summary>
-    /// The press going on became something else (a swipe): letting go clicks nothing. Its click count goes to 0, which
-    /// no real press has, rather than a flag of its own, so the window stays the size it was.
-    /// </summary>
-    internal void CancelClick()
-    {
-        _downClicks = 0;
-        ClearPressed();
-    }
-
     int Reaches(in Hitbox h, int layer, Node reach)
     {
         if (!_store.Tree.IsLive(h.Id, h.Gen))
@@ -138,6 +128,18 @@ public sealed partial class SignalWindow
     {
         _hoverStale = true;
         _windowHost?.RequestFrame();
+    }
+
+    /// <summary>A finger landed. It hovers nothing itself, and what the mouse was left on stops being hovered.</summary>
+    void StopHover()
+    {
+        if (_mouse.X < 0 && _hovered.Count == 0)
+        {
+            return;
+        }
+
+        _mouse = new Point(-1, -1);
+        UpdateHover(fireHandlers: true);
     }
 
     void UpdateHover(bool fireHandlers)
@@ -245,7 +247,7 @@ public sealed partial class SignalWindow
     void TellHoverLate()
     {
         _hoverRecheck = false;
-        if (_mouse.X < 0 || _contest is { Owner.Kind: DragKind.Scroll or DragKind.Source } || !HoverUntold())
+        if (_mouse.X < 0 || HoverWaits || !HoverUntold())
         {
             return;
         }
@@ -299,10 +301,10 @@ public sealed partial class SignalWindow
 
         var cursor = _dndActive ? CursorStyle.Grabbing : CursorStyle.Auto;
         if (_dndActive) { }
-        else if (_capture.IsAlive)
+        else if (HeldNode is { IsAlive: true } held)
         {
             var tree = _store.Tree;
-            for (int id = _capture.Id; id != 0 && cursor == CursorStyle.Auto; id = id == _root.Id ? 0 : tree.Parent(id))
+            for (int id = held.Id; id != 0 && cursor == CursorStyle.Auto; id = id == _root.Id ? 0 : tree.Parent(id))
             {
                 cursor = CursorOf(id);
             }
@@ -344,6 +346,13 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>
+    /// Whether text input has yet to follow the focus, or what the field there takes. A frame brings it up to date once it has
+    /// painted, as only then is it known where the field shows. For a host that edits text itself it does so before: that host
+    /// draws the caret in the field it follows, and the framework in any other.
+    /// </summary>
+    bool TextInputStale => !_textInputSynced || _textInputVersion != _store.TextInputVersion;
+
+    /// <summary>
     /// Text input (and an input method's composition window) is on only while what has focus takes text: a
     /// field, or a node in the focus path with a text handler. Elsewhere keys arrive as keys alone, so an
     /// input method doesn't open over shortcuts.
@@ -361,21 +370,16 @@ public sealed partial class SignalWindow
         }
 
         _textInputVersion = _store.TextInputVersion;
-        var tree = _store.Tree;
-        int target = 0;
+        if (_windowHost.EditsText)
+        {
+            FollowText();
+            return;
+        }
+
         var focused = Focused;
-        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0)
-        {
-            target = _store.EditorRef(focused.Id).ReadOnly ? 0 : focused.Id;
-        }
-        else
-        {
-            for (int id = focused.IsAlive ? focused.Id : _root.Id; id != 0; id = id == _root.Id ? 0 : tree.Parent(id))
-            {
-                ref var h = ref _store.InputOf(id);
-                if (!Unsafe.IsNullRef(ref h) && h.TextInput != null) { target = id; break; }
-            }
-        }
+        int target = focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0
+            ? _store.EditorRef(focused.Id).ReadOnly || _store.IsDisabled(focused.Id) ? 0 : focused.Id
+            : TextTaker(focused);
 
         _textInputTarget = target;
         if (target == 0)
@@ -385,8 +389,10 @@ public sealed partial class SignalWindow
         }
         _imeArea = _store.PlaceOf(target).Drawn;
         _imeCursor = 0;
-        _textInputKind = (_store.Ui[target].Flags & UiFlags.Editor) != 0 && _store.EditorRef(target).Secret != null ? TextInputKind.Password : TextInputKind.Text;
-        _windowHost.StartTextInput(_imeArea, 0, _textInputKind);
+        bool editor = (_store.Ui[target].Flags & UiFlags.Editor) != 0, secret = editor && _store.EditorRef(target).Secret != null;
+        _textInputKind = secret ? TextInputKind.Password : TextInputKind.Text;
+        _textInputTraits = editor ? _store.EditorRef(target).Traits.Resolved(secret) : default;
+        _windowHost.StartTextInput(new TextInputArea(_imeArea, 0, _textInputKind) { Traits = _textInputTraits });
         if ((_store.Ui[target].Flags & UiFlags.Editor) != 0)
         {
             _repaint = true;

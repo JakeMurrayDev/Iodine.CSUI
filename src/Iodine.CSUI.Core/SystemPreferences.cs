@@ -37,8 +37,8 @@ public sealed record SystemPreferences
 
     /// <summary>Gets or initializes how large text should be, beside its usual size.</summary>
     /// <value>
-    /// The factor; 1, the default, for the usual size. Windows goes from 1 to 2.25 and GNOME from 0.5 to 3. macOS and KDE
-    /// have no such setting for every app, so it is 1 there.
+    /// The factor; 1, the default, for the usual size. Windows goes from 1 to 2.25, GNOME from 0.5 to 3, and iOS from 0.82
+    /// to 3.12, as its body text does. macOS and KDE have no such setting for every app, so it is 1 there.
     /// </value>
     public float TextScale { get; init; } = 1;
 
@@ -49,8 +49,8 @@ public sealed record SystemPreferences
 
 /// <summary>
 /// The OS's accessibility display settings: on macOS from <c>NSWorkspace</c>, which posts a notification when one
-/// changes, on Windows from <see cref="WinSettings"/> and on Linux from <see cref="LinuxSettings"/>. macOS has no text
-/// size for every app, so the text scale stays 1.
+/// changes, on Windows from <see cref="WinSettings"/>, on Linux from <see cref="LinuxSettings"/> and on iOS from
+/// <see cref="IosSettings"/>. macOS has no text size for every app, so the text scale stays 1.
 /// </summary>
 internal static unsafe partial class SystemDisplay
 {
@@ -61,10 +61,19 @@ internal static unsafe partial class SystemDisplay
     static SystemPreferences? s_told;
 
     public static SystemPreferences Read() =>
-        OperatingSystem.IsWindows() ? WinSettings.Read() : OperatingSystem.IsLinux() ? LinuxSettings.Read() : ReadMac();
+        OperatingSystem.IsWindows() ? WinSettings.Read()
+        : OperatingSystem.IsLinux() ? LinuxSettings.Read()
+        : OperatingSystem.IsIOS() ? IosSettings.Read()
+        : ReadMac();
 
     /// <summary>Windows's text size as a factor: it keeps a percentage from 100 to 225, and nothing until it is first changed.</summary>
     internal static float OfPercent(int? percent) => percent is >= 100 and <= 225 ? percent.Value / 100f : 1;
+
+    /// <summary>
+    /// iOS's text size as a factor, from the size it draws body text at: 17 points at the usual text size, 14 at the smallest
+    /// and 53 at the largest. 1 if that isn't a size.
+    /// </summary>
+    internal static float OfBody(double points) => double.IsFinite(points) && points > 0 ? (float)(points / 17) : 1;
 
     /// <summary>A Windows colour, whose lowest byte is red.</summary>
     internal static Rgba OfColorRef(uint color) => Rgba.Hex((color & 0xFF) << 16 | (color & 0xFF00) | (color >> 16 & 0xFF));
@@ -111,7 +120,15 @@ internal static unsafe partial class SystemDisplay
         if (OperatingSystem.IsLinux())
         {
             s_observing = true;
-            LinuxSettings.Listen(static () => Platform.Post(Tell));
+            ListenOnLinux();
+            return;
+        }
+
+        if (OperatingSystem.IsIOS())
+        {
+            s_observing = true;
+            s_told = IosSettings.Read();
+            IosSettings.Listen(static () => Platform.Post(Tell));
             return;
         }
 
@@ -148,6 +165,22 @@ internal static unsafe partial class SystemDisplay
         });
     }
 
+    /// <summary>Hear of every setting the desktop portal says has changed, on one thread for these and for the accent color.</summary>
+    internal static void ListenOnLinux()
+    {
+        if (s_listening)
+        {
+            return;
+        }
+
+        s_listening = true;
+        LinuxSettings.Listen(static () => Platform.Post(static () =>
+        {
+            Tell();
+            SystemAccent.Tell();
+        }));
+    }
+
     public static void Post()
     {
         if (OperatingSystem.IsMacOS())
@@ -157,7 +190,8 @@ internal static unsafe partial class SystemDisplay
     }
 
     /// <summary>
-    /// Something changed on Windows or Linux, which say so for settings of every kind: raise the event if one of ours did.
+    /// Something changed: raise the event if one of ours did. Windows and Linux say so for settings of every kind, and iOS
+    /// once for each setting that changed together.
     /// </summary>
     static void Tell()
     {

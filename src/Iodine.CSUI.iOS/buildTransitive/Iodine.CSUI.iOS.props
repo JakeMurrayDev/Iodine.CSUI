@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <CollectAppManifestsDependsOn>$(CollectAppManifestsDependsOn);IodineAddAppManifest</CollectAppManifestsDependsOn>
+    <CollectBundleResourcesDependsOn>IodineAddPrivacyManifest;$(CollectBundleResourcesDependsOn)</CollectBundleResourcesDependsOn>
+  </PropertyGroup>
+</Project>

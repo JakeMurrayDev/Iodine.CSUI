@@ -52,11 +52,13 @@ public sealed partial class ProjectPolicyTests
     {
         ["Iodine.CSUI.Core"] = [],
         ["Iodine.CSUI"] = ["Iodine.CSUI.Core"],
+        ["Iodine.CSUI.iOS"] = [],
         ["Iodine.CSUI.Testing"] = ["Iodine.CSUI"],
         ["Iodine.Headless.CSUI"] = ["Iodine.CSUI"],
         ["Iodine.Validation.CSUI"] = ["Iodine.CSUI"],
         ["Iodine.CSUI.Skins.Mac"] = ["Iodine.Headless.CSUI"],
         ["Iodine.CSUI.Skins.Windows"] = ["Iodine.Headless.CSUI"],
+        ["Iodine.CSUI.Skins.Linux"] = ["Iodine.Headless.CSUI"],
     };
 
     [Fact]
@@ -72,7 +74,7 @@ public sealed partial class ProjectPolicyTests
         {
             foreach (var reference in XDocument.Load(file).Descendants("ProjectReference"))
             {
-                string include = ((string)reference.Attribute("Include")!).Replace('\\', '/');
+                string include = ((string)reference.Attribute("Include")!).Replace('\\', '/').Replace("$(MSBuildThisFileDirectory)", "", StringComparison.Ordinal);
                 string target = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, include));
                 string relative = Repository.Relative(target);
                 if (relative.StartsWith("../", StringComparison.Ordinal) || relative.StartsWith("external/", StringComparison.Ordinal) || !File.Exists(target))
@@ -122,12 +124,30 @@ public sealed partial class ProjectPolicyTests
         props.Should().Contain("<IsAotCompatible>true</IsAotCompatible>");
         props.Should().Contain("Microsoft.CodeAnalysis.PublicApiAnalyzers");
         props.Should().Contain("Microsoft.CodeAnalysis.BannedApiAnalyzers");
-        foreach (string project in Repository.Projects("src"))
+        foreach (string project in Repository.Projects("src").Where(HasAssembly))
         {
             string folder = Path.GetDirectoryName(project)!;
             File.Exists(Path.Combine(folder, "PublicAPI.Shipped.txt")).Should().BeTrue(Repository.Relative(folder) + " tracks its public API");
             File.Exists(Path.Combine(folder, "PublicAPI.Unshipped.txt")).Should().BeTrue(Repository.Relative(folder) + " tracks its public API");
         }
+    }
+
+    static bool HasAssembly(string project) =>
+        XDocument.Load(project).Descendants("IncludeBuildOutput").All(e => e.Value != "false");
+
+    [Fact]
+    public void A_shipped_project_without_an_assembly_compiles_nothing()
+    {
+        var violations = new Violations();
+        foreach (string project in Repository.Projects("src").Where(p => !HasAssembly(p)))
+        {
+            foreach (string source in Directory.EnumerateFiles(Path.GetDirectoryName(project)!, "*.cs", SearchOption.AllDirectories))
+            {
+                violations.Add(Repository.Relative(source), "is in a package that ships no assembly, so nobody gets it.");
+            }
+        }
+
+        violations.AssertNone("Packages without an assembly");
     }
 
     [Fact]
@@ -244,6 +264,19 @@ public sealed partial class ProjectPolicyTests
             violations.Add("src/Iodine.CSUI.Core/Iodine.CSUI.Core.csproj", "must pack AccessKit's licences into licenses/accesskit/.");
         }
 
+        string phone = Path.Combine(Repository.Root, "src", "Iodine.CSUI.iOS", "native", "libaccesskit.xcframework");
+        foreach (string slice in new[] { "ios-arm64", "ios-arm64-simulator" })
+        {
+            foreach (string file in new[] { "libaccesskit", "Info.plist", "PrivacyInfo.xcprivacy" })
+            {
+                string path = Path.Combine(phone, slice, "libaccesskit.framework", file);
+                if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                {
+                    violations.Add(Repository.Relative(path), "must ship in AccessKit's framework for iPhone and iPad; eng/ios/get-accesskit.sh makes it.");
+                }
+            }
+        }
+
         violations.AssertNone("Packages");
     }
 
@@ -270,9 +303,8 @@ public sealed partial class ProjectPolicyTests
                 continue;
             }
 
-            foreach (var reference in XDocument.Load(project).Descendants("ProjectReference"))
+            foreach (string target in DependenciesHere(project))
             {
-                string target = Path.GetFileNameWithoutExtension(((string)reference.Attribute("Include")!).Replace('\\', '/'));
                 if (Array.IndexOf(listed, target, 0, i) < 0)
                 {
                     violations.Add(List + ":" + (i + 1), listed[i] + " must come after " + target + ", which it depends on.");
@@ -281,6 +313,34 @@ public sealed partial class ProjectPolicyTests
         }
 
         violations.AssertNone("The release list");
+    }
+
+    static IEnumerable<string> DependenciesHere(string project)
+    {
+        var references = XDocument.Load(project).Descendants("ProjectReference")
+            .Select(r => Path.GetFileNameWithoutExtension(((string)r.Attribute("Include")!).Replace('\\', '/')));
+        string nuspec = Path.ChangeExtension(project, ".nuspec");
+        return File.Exists(nuspec)
+            ? references.Concat(XDocument.Load(nuspec).Descendants().Where(e => e.Name.LocalName == "dependency")
+                .Select(e => (string)e.Attribute("id")!).Where(id => id.StartsWith("Iodine.", StringComparison.Ordinal)))
+            : references;
+    }
+
+    [Fact]
+    public void The_package_readme_shows_the_iPhone_project_CI_builds()
+    {
+        const string Readme = "src/README.md";
+        string built = File.ReadAllText(Path.Combine(Repository.Root, "eng", "consumer", "ios", "Consumer.csproj.in")).ReplaceLineEndings("\n")
+            .Replace("dev.iodine.csui.consumer", "com.example.counter", StringComparison.Ordinal)
+            .Replace("Consumer", "Counter", StringComparison.Ordinal)
+            .Replace("@VERSION@", "VERSION", StringComparison.Ordinal);
+        var violations = new Violations();
+        if (!File.ReadAllText(Path.Combine(Repository.Root, Readme)).ReplaceLineEndings("\n").Contains("```xml\n" + built + "```\n", StringComparison.Ordinal))
+        {
+            violations.Add(Readme, "must show the project eng/consumer/ios builds from the packages, with the app's name and version changed.");
+        }
+
+        violations.AssertNone("The iPhone project in the package readme");
     }
 
     [Fact]
@@ -381,6 +441,23 @@ public sealed partial class ProjectPolicyTests
         }
 
         violations.AssertNone("The app template");
+    }
+
+    [Fact]
+    public void An_iPad_app_with_one_window_has_the_same_scene_manifest_otherwise()
+    {
+        var one = SceneManifest("OneWindow.plist");
+        one.Element("false").Should().NotBeNull();
+        one.Element("false")!.Name = "true";
+
+        XNode.DeepEquals(one, SceneManifest("Iodine.CSUI.iOS.plist")).Should().BeTrue("only UIApplicationSupportsMultipleScenes may differ");
+
+        static XElement SceneManifest(string file)
+        {
+            var plist = XDocument.Load(Path.Combine(Repository.Root, "src", "Iodine.CSUI.iOS", "buildTransitive", file));
+            var key = plist.Descendants("key").Single(static k => k.Value == "UIApplicationSceneManifest");
+            return key.ElementsAfterSelf().First();
+        }
     }
 
     [Fact]

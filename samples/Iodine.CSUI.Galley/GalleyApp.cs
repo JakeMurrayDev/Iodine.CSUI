@@ -78,10 +78,10 @@ public sealed class GalleyApp
         return ProvideTheme(() => Treatment.Value, Galley);
     }
 
-    Node Galley() => Div().SizeFull().FlexCol().Bg(static t => t.Background).Sized(static t => t.Body)
+    Node Galley() => Div().SizeFull().SafeArea(SafeAreaEdges.Top).FlexCol().Bg(static t => t.Background).Sized(static t => t.Body)
         .TextAlign(ReadingDirection.Value == TextDirection.RightToLeft ? TextAlign.Right : TextAlign.Left)
         .Children(
-            Page = Div().Flex1().MinH(0).OverflowYScroll().DragScroll().FlexCol().Set(static t => t.Unit, static (n, unit) => n.P(unit * 3).Gap(unit * 3)).Children(
+            Page = Div().Flex1().MinH(0).SafeArea(SafeAreaEdges.Horizontal).OverflowYScroll().DragScroll().FlexCol().Set(static t => t.Unit, static (n, unit) => n.P(unit * 3).Gap(unit * 3)).Children(
                 Header(),
                 Div().FlexRow().FlexWrap().ItemsStart().FlexNone().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 3)).Children(
                     Div().FlexCol().FlexBasis(320).FlexGrow(1).MinW(0).Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 3)).Children(StoveCard(), Timers()),
@@ -163,7 +163,7 @@ public sealed class GalleyApp
             .Role(Role.ListItem))]));
 
     /// <summary>What is being made, always in view at the foot. Pull it up, or press it, for the recipe.</summary>
-    Node Bar() => Recipe.SwipeArea(Div().FlexRow().FlexWrap().ItemsCenter().JustifyBetween().FlexNone().BorderT(2).Bg(static t => t.Surface).BorderColor(static t => t.BorderStrong)
+    Node Bar() => Recipe.SwipeArea(Div().SafeArea(SafeAreaEdges.Bottom | SafeAreaEdges.Horizontal).FlexRow().FlexWrap().ItemsCenter().JustifyBetween().FlexNone().BorderT(2).Bg(static t => t.Surface).BorderColor(static t => t.BorderStrong)
             .Set(static t => t.Unit, static (n, unit) => n.Px(unit * 5).Py(unit * 2).GapX(unit * 4).GapY(unit)))
         .Children(
             Div().FlexCol().Bind(static () => Preferences.TextScale, static (n, larger) => n.FlexBasis(120 * larger)).FlexGrow(1).MinW(0).Children(

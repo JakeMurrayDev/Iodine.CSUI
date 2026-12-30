@@ -85,13 +85,18 @@ public sealed partial class SignalWindow
                     _scene.SetLayerOpacity(fx.Layer, fx.Opacity);
                     if (fx.Live)
                     {
-                        MoveLayer(fx.Layer, fx.Transform is { } t ? t.ToDevice(fx.PaintBox, scale) : Matrix3x2.Identity);
+                        MoveLayer(fx.Layer, fx.ToDevice(fx.PaintBox, scale));
                     }
                 }
                 else if (fx.Opacity != 1 || fx.KeepLayer || fx.Live)
                 {
                     Profile?.Source(id, gen, FrameReason.LayerFallback, _store.Graph);
                     return false;
+                }
+
+                if (fx.Glass is { } glass)
+                {
+                    RestyleGlass(glass, in fx.PaintBox, scale);
                 }
             }
             ref readonly var st = ref tree.StyleOf(id);
@@ -274,8 +279,8 @@ public sealed partial class SignalWindow
             return EffectsNone;
         }
 
-        var m = fx.Transform is { } t ? t.ToDevice(b, scale) : Matrix3x2.Identity;
-        fx.Layer = _scene.PushLayer(m, fx.Opacity, fx.Live);
+        var m = fx.ToDevice(in b, scale);
+        fx.Layer = _scene.PushLayer(m, fx.Opacity, fx.Live, fx.Glass is { MadeLive: true } glass && StaysNative(glass, in b, scale));
         fx.LayerStamp = _stamp;
         fx.PaintBox = b;
         if (!fx.Live)
@@ -333,9 +338,11 @@ public sealed partial class SignalWindow
         NoteHovered(id, ref ui, hovered);
         bool own = (ui.Flags & UiFlags.OwnBackground) != 0;
         var background = _store.BackgroundOf(in ui, in st);
+        bool effects = (ui.Flags & UiFlags.Effects) != 0;
+        bool shadowed = effects && PaintGlass(id, in st, in b, in mask, scale);
         ui.Quad = Painter.PaintBox(_scene, st, background, b, mask, scale, hovered,
             reserve: own || st.HoverBackground.HasValue || (ui.Flags & UiFlags.StateStyled) != 0,
-            backdrop: (ui.Flags & UiFlags.Effects) != 0 ? _store.BackdropOf(id) : 0);
+            backdrop: effects ? _store.BackdropOf(id) : 0, shadowed);
         if ((ui.Flags & UiFlags.Text) != 0)
         {
             var shown = _store.WithOwnColor(in ui, ts.Refine(st));
@@ -382,6 +389,13 @@ public sealed partial class SignalWindow
         }
 
         var origin = b.Origin;
+        bool group = effects && _store.GlassOf(id) is { Spacing: >= 0 };
+        var groupAround = _nativeGroup;
+        if (group)
+        {
+            BeginGlassGroup(_store.GlassOf(id)!, scale);
+        }
+
         if ((ui.Flags & UiFlags.Editor) != 0)
         {
             PaintField(id, in box, in st, (ui.Flags & UiFlags.Focused) != 0, origin, cmask, cts, scale);
@@ -406,7 +420,7 @@ public sealed partial class SignalWindow
 
             if (_store.HasSticky)
             {
-                PaintChildrenSticky(in st, b, first, origin, cmask, cts, scale);
+                PaintChildrenSticky(id, in st, b, first, origin, cmask, cts, scale);
             }
             else
             {
@@ -421,6 +435,12 @@ public sealed partial class SignalWindow
                 PaintBars(id, in st, b, cmask, scale);
             }
         }
+        if (group)
+        {
+            _scene.EndGlassGroup();
+            _nativeGroup = groupAround;
+        }
+
         if (clip)
         {
             _scene.PopLayer();
@@ -627,13 +647,13 @@ public sealed partial class SignalWindow
     /// positioned boxes after the boxes in flow, and with the node's inside as where they stick if it scrolls them.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    void PaintChildrenSticky(in Style st, Bounds b, int first, Point origin, Bounds cmask, TextStyle cts, float scale)
+    void PaintChildrenSticky(int id, in Style st, Bounds b, int first, Point origin, Bounds cmask, TextStyle cts, float scale)
     {
         var sticky = _sticky ??= new();
         var port = sticky.Port;
         if (LayoutTree.IsScrollContainer(st))
         {
-            sticky.Port = Painter.Inner(st, b);
+            sticky.Port = _store.ClearOf(id, Painter.Inner(st, b));
         }
 
         var tree = _store.Tree;
@@ -702,6 +722,9 @@ public sealed partial class SignalWindow
                 }
             case ContentKind.Svg when c.Svg is { } svg:
                 svg.Paint(_scene, _host.Text.Paths, UiStore.Fit(inner, c.Natural, c.Fit == ImageFit.Fill ? ImageFit.Contain : c.Fit), scale, ts.Color, mask);
+                break;
+            case ContentKind.Native:
+                _scene.InsertNative(c.Native!, inner.Scale(scale), mask, Painter.InnerRadii(st).Scale(scale));
                 break;
             case ContentKind.Canvas when c.Draw is { } draw:
                 {

@@ -24,6 +24,41 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     public float ScaleFactor => scale;
 
     /// <inheritdoc />
+    public WindowInsets Insets { get; internal set; }
+
+    internal bool NativeGlass { get; set; }
+
+    bool IWindowHost.HasNativeGlass => NativeGlass;
+
+    internal bool NativeKeyboard { get; set; }
+
+    bool IWindowHost.TakeKeyboard(bool toEdit)
+    {
+        bool had = NativeKeyboard;
+        NativeKeyboard = false;
+        return had;
+    }
+
+    /// <summary>What a screen reader may find of the system's own views, and what the app calls each, or null while the host has no say in it.</summary>
+    internal Dictionary<NativeItem, string?>? HeardNatives { get; set; }
+
+    bool IWindowHost.HearNative(NativeItem item, bool heard, string? label)
+    {
+        if (HeardNatives is not { } all)
+        {
+            return false;
+        }
+
+        all.Remove(item);
+        if (heard)
+        {
+            all.Add(item, label);
+        }
+
+        return heard;
+    }
+
+    /// <inheritdoc />
     public TextSystem Text => text;
 
     /// <inheritdoc />
@@ -112,6 +147,8 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <value><see langword="true"/> if text input is on; otherwise, <see langword="false"/>.</value>
     public bool TextInput { get; private set; }
 
+    internal int TextInputsStarted { get; private set; }
+
     /// <summary>Gets how many times the window asked for another frame (animation, a caret, a drag preview).</summary>
     /// <value>The number of frames requested.</value>
     public int FramesRequested { get; private set; }
@@ -133,8 +170,33 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <inheritdoc />
     public void SetCursor(CursorStyle cursor) => Cursor = cursor;
 
+    /// <summary>How many times the window said that the node under a pointer at rest is another.</summary>
+    internal int PointerStales { get; private set; }
+
+    bool IWindowHost.AsksPointer => true;
+
+    void IWindowHost.PointerStale() => PointerStales++;
+
+    /// <summary>Whether the system picks up what can leave the app and asks for nodes' menus, as iOS does.</summary>
+    internal bool TakesHolds { get; set; }
+
+    /// <summary>The menus the window had shown.</summary>
+    internal List<(SystemMenu Menu, Point At)> Menus { get; } = [];
+
+    bool IWindowHost.TakesHolds => TakesHolds;
+
+    bool IWindowHost.ShowMenu(SystemMenu menu, Point at)
+    {
+        Menus.Add((menu, at));
+        return true;
+    }
+
     /// <inheritdoc />
-    public void StartTextInput(Bounds area, float cursor = 0) => TextInput = true;
+    public void StartTextInput(Bounds area, float cursor = 0)
+    {
+        TextInputsStarted += TextInput ? 0 : 1;
+        TextInput = true;
+    }
 
     /// <inheritdoc />
     public void StopTextInput() => TextInput = false;
@@ -274,6 +336,7 @@ public sealed class TestWindow : IDisposable
         PlatformConventions.For(PlatformConventions.RunningPlatform) with { KeyboardReach = KeyboardReach.AllControls };
 
     Point _pointer = new(-1, -1);
+    Point[] _fingers = [];
 
     /// <summary>Initializes a new instance of the <see cref="TestWindow"/> class.</summary>
     /// <param name="app">The function that builds the app's root node.</param>
@@ -431,6 +494,24 @@ public sealed class TestWindow : IDisposable
     public TestWindow Resize(Size size)
     {
         Host.Resize(size);
+        return Draw();
+    }
+
+    /// <summary>Gets what the system covers of the window, as <see cref="SetInsets"/> last set it.</summary>
+    /// <value>The insets, in logical pixels. The default is none, as on a desktop.</value>
+    public WindowInsets Insets => Host.Insets;
+
+    /// <summary>Covers the window's edges as a phone does, with its bars, notch and on-screen keyboard, and draws a frame.</summary>
+    /// <param name="insets">What the system covers from now on, in logical pixels.</param>
+    /// <returns>This test window.</returns>
+    /// <remarks>
+    /// An app that fits a phone: <c>w.Resize(new Size(402, 874)).SetInsets(new WindowInsets(new Edges(62, 0, 34, 0), 0))</c>.
+    /// The keyboard comes up as <c>w.SetInsets(w.Insets with { Keyboard = 336 })</c>; nothing raises it when a field takes focus.
+    /// To check what shows on its way, set it a step at a time.
+    /// </remarks>
+    public TestWindow SetInsets(WindowInsets insets)
+    {
+        Host.Insets = insets;
         return Draw();
     }
 
@@ -722,6 +803,75 @@ public sealed class TestWindow : IDisposable
 
         Window.Dispatch(new PinchEvent(_pointer, 1, PinchPhase.Ended));
         return Draw();
+    }
+
+    /// <summary>Puts a finger down on a target. Each finger presses on its own, so several can be down at once.</summary>
+    /// <param name="finger">The finger's number, as a platform counts them: from 1, the lowest that is free.</param>
+    /// <param name="target">Where the finger lands.</param>
+    /// <param name="count">The click count: 2 for the second tap of a double tap.</param>
+    /// <returns>This test window.</returns>
+    /// <remarks>End it with <see cref="TouchUp"/>. <see cref="Press"/> with <see cref="PointerKind"/> set to touch is one finger that the platform reports as the pointer.</remarks>
+    public TestWindow TouchDown(byte finger, Target target, int count = 1)
+    {
+        FingerAt(finger) = target.Point;
+        Window.Dispatch(new MouseDownEvent(target.Point, MouseButton.Left, Modifiers.None, count, PointerKind.Touch) { PointerId = finger });
+        return Draw();
+    }
+
+    /// <summary>Moves a finger that is down to a target, in one move.</summary>
+    /// <param name="finger">The finger's number.</param>
+    /// <param name="target">Where the finger goes.</param>
+    /// <returns>This test window.</returns>
+    public TestWindow TouchMove(byte finger, Target target)
+    {
+        FingerAt(finger) = target.Point;
+        Window.Dispatch(new MouseMoveEvent(target.Point, Modifiers.None, PointerKind.Touch) { PointerId = finger });
+        return Draw();
+    }
+
+    /// <summary>Lifts a finger from where it is.</summary>
+    /// <param name="finger">The finger's number.</param>
+    /// <param name="canceled">Whether the platform takes the touch back instead, as for a gesture of its own: nothing is clicked.</param>
+    /// <returns>This test window.</returns>
+    public TestWindow TouchUp(byte finger, bool canceled = false)
+    {
+        Window.Dispatch(new MouseUpEvent(FingerAt(finger), MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = finger, IsCanceled = canceled });
+        return Draw();
+    }
+
+    /// <summary>Pinches a target with two fingers on the screen: they land 100 px apart around its middle, change their distance by each factor in turn, and lift.</summary>
+    /// <param name="target">What is between the fingers.</param>
+    /// <param name="scales">The factor each step scales the distance by: above 1 spreading the fingers, below 1 pinching them.</param>
+    /// <returns>This test window.</returns>
+    /// <remarks>
+    /// The pinch begins once the distance has changed enough to tell it from a drag, and the factors are heard from there:
+    /// together they come to a little less than <paramref name="scales"/>. <see cref="Pinch"/> is a trackpad's.
+    /// </remarks>
+    public TestWindow TouchPinch(Target target, params ReadOnlySpan<float> scales)
+    {
+        var at = target.Point;
+        float apart = 100;
+        TouchDown(1, new Point(at.X - apart / 2, at.Y));
+        TouchDown(2, new Point(at.X + apart / 2, at.Y));
+        foreach (float scale in scales)
+        {
+            apart *= scale;
+            TouchMove(1, new Point(at.X - apart / 2, at.Y));
+            TouchMove(2, new Point(at.X + apart / 2, at.Y));
+        }
+
+        TouchUp(2);
+        return TouchUp(1);
+    }
+
+    ref Point FingerAt(byte finger)
+    {
+        if (finger >= _fingers.Length)
+        {
+            Array.Resize(ref _fingers, finger + 1);
+        }
+
+        return ref _fingers[finger];
     }
 
     /// <summary>Drops a file from the system on a target, held over it first as the OS does.</summary>

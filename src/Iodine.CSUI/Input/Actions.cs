@@ -10,7 +10,7 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
     /// <summary>Parses one keystroke: modifiers and a key joined by <c>-</c>.</summary>
     /// <remarks>
     /// Examples are <c>cmd-s</c>, <c>ctrl-shift-p</c>, <c>alt-left</c> and <c>escape</c>. <c>secondary</c> (or
-    /// <c>mod</c>) is ⌘ on macOS and Ctrl elsewhere. A trailing <c>-</c> names the minus key: <c>ctrl--</c>.
+    /// <c>mod</c>) is ⌘ on macOS and iOS and Ctrl elsewhere. A trailing <c>-</c> names the minus key: <c>ctrl--</c>.
     /// </remarks>
     /// <param name="text">The keystroke as text.</param>
     /// <returns>The keystroke.</returns>
@@ -98,12 +98,16 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
     }
 
     /// <inheritdoc />
-    /// <remarks>The keystroke reads as the platform's menus show it: <c>⇧⌘P</c> on macOS, <c>Ctrl+Shift+P</c> elsewhere.</remarks>
-    public override string ToString()
+    /// <remarks>The keystroke reads as the platform's menus show it: <c>⇧⌘P</c> on macOS and iOS, <c>Ctrl+Shift+P</c> elsewhere.</remarks>
+    public override string ToString() => TextOn(PlatformConventions.RunningPlatform);
+
+    /// <summary>The keystroke as a platform's menus show it.</summary>
+    internal string TextOn(PlatformKind platform)
     {
         var sb = new StringBuilder();
-        string key = KeyLabel(Key);
-        if (OperatingSystem.IsMacOS())
+        bool apple = platform.IsApple();
+        string key = KeyLabel(Key, apple);
+        if (apple)
         {
             if ((Modifiers & Modifiers.Control) != 0)
             {
@@ -150,15 +154,15 @@ public readonly record struct Keystroke(Key Key, Modifiers Modifiers = Modifiers
         return sb.Append(key).ToString();
     }
 
-    static string KeyLabel(Key k) => k switch
+    static string KeyLabel(Key k, bool apple) => k switch
     {
         >= Key.A and <= Key.Z => ((char)('A' + (k - Key.A))).ToString(),
         >= Key.D0 and <= Key.D9 => ((char)('0' + (k - Key.D0))).ToString(),
         >= Key.F1 and <= Key.F12 => "F" + (k - Key.F1 + 1),
-        Key.Enter => OperatingSystem.IsMacOS() ? "↩" : "Enter",
-        Key.Escape => OperatingSystem.IsMacOS() ? "⎋" : "Esc",
-        Key.Backspace => OperatingSystem.IsMacOS() ? "⌫" : "Backspace",
-        Key.Delete => OperatingSystem.IsMacOS() ? "⌦" : "Del",
+        Key.Enter => apple ? "↩" : "Enter",
+        Key.Escape => apple ? "⎋" : "Esc",
+        Key.Backspace => apple ? "⌫" : "Backspace",
+        Key.Delete => apple ? "⌦" : "Del",
         Key.Left => "←",
         Key.Right => "→",
         Key.Up => "↑",
@@ -555,12 +559,12 @@ public sealed partial class SignalWindow
     /// <summary>Returns whether an action of type <typeparamref name="T"/> would find a handler from the focused node now.</summary>
     /// <typeparam name="T">The type of the action.</typeparam>
     /// <returns><see langword="true"/> if a handler would run; otherwise, <see langword="false"/>.</returns>
-    public bool CanDispatch<T>() where T : class => CanDispatch(TypeKey<T>.Id);
+    public bool CanDispatch<T>() where T : class => CanDispatch(TypeKey<T>.Id, default);
 
-    /// <summary>Whether an action of the type with key <paramref name="type"/> would find a handler from the focused node now.</summary>
-    internal bool CanDispatch(int type)
+    /// <summary>Whether an action of the type with key <paramref name="type"/> would find a handler now, from a node, or from the focused one if none is given.</summary>
+    internal bool CanDispatch(int type, Node from)
     {
-        var from = Focused.IsAlive ? Focused : _root;
+        from = From(from);
         return EditTarget(type, from, run: false) || FindHandler(type, from, out _) != null;
     }
 
@@ -581,12 +585,15 @@ public sealed partial class SignalWindow
             : (flags & UiFlags.Selectable) != 0 && _store.SelectableCommand(from.Id, (EditCommand)command, Clipboard, run);
     }
 
-    /// <summary>Dispatch an action whose type is known only by its key (a menu item's) from the focused node.</summary>
-    internal bool DispatchAction(int type, object action)
+    /// <summary>Dispatch an action whose type is known only by its key (a menu item's), from a node, or from the focused one if none is given.</summary>
+    internal bool DispatchAction(int type, object action, Node from)
     {
         using var _ = Reactive.BatchScope();
-        return Deliver(type, action, Focused.IsAlive ? Focused : _root);
+        return Deliver(type, action, From(from));
     }
+
+    /// <summary>The focused node where no other is given. One given that is gone stays: nothing hears what was meant for it.</summary>
+    Node From(Node from) => from != default ? from : Focused.IsAlive ? Focused : _root;
 
     /// <summary>Dispatches <paramref name="action"/> from <paramref name="from"/> up to the root, to the nearest handler for its type.</summary>
     /// <remarks><paramref name="from"/> need not have focus.</remarks>

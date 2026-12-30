@@ -21,6 +21,22 @@ public enum PlatformKind : byte
     Android,
 }
 
+/// <summary>Which conventions Apple's platforms share, for code that would otherwise ask only for macOS.</summary>
+/// <remarks>
+/// <see cref="OperatingSystem.IsMacOS"/> stays the question for what is AppKit's or needs the Mac itself.
+/// </remarks>
+internal static class ApplePlatforms
+{
+    /// <summary>
+    /// Whether a platform is Apple's: its keyboards have ⌘ and ⌥, which shortcuts use and menus show as symbols, and its
+    /// menus say Quit and Zoom. An iPad's or an iPhone's keyboard is the Mac's.
+    /// </summary>
+    public static bool IsApple(this PlatformKind platform) => platform is PlatformKind.MacOS or PlatformKind.IOS;
+
+    /// <summary>Whether the app runs on one of them.</summary>
+    public static bool Running => PlatformConventions.RunningPlatform.IsApple();
+}
+
 /// <summary>Specifies which controls the Tab key reaches.</summary>
 public enum KeyboardReach : byte
 {
@@ -92,7 +108,7 @@ public sealed record PlatformConventions
     /// <value><see langword="true"/> if access keys work; otherwise, <see langword="false"/>.</value>
     public bool AccessKeys { get; init; }
 
-    /// <summary>Gets or initializes the modifier that adds an item to a list's selection or takes it out: ⌘ on macOS, Ctrl elsewhere.</summary>
+    /// <summary>Gets or initializes the modifier that adds an item to a list's selection or takes it out: ⌘ on Apple's platforms, Ctrl elsewhere.</summary>
     /// <value>The modifier.</value>
     public Modifiers ToggleModifier { get; init; }
 
@@ -120,9 +136,46 @@ public sealed record PlatformConventions
     /// <value>The mask: a bullet (U+2022) on Apple's platforms and Android, a black circle (U+25CF) on Windows and Linux.</value>
     public char MaskCharacter { get; init; } = '\u25CF';
 
-    /// <summary>Gets or initializes a value indicating whether a trackpad scrolled past a view's end stretches it and springs back.</summary>
+    /// <summary>Gets or initializes a value indicating whether a trackpad or a finger that scrolls past a view's end stretches it, and it springs back.</summary>
     /// <value><see langword="true"/> on Apple's platforms; otherwise, <see langword="false"/>.</value>
     public bool ElasticScroll { get; init; }
+
+    /// <summary>Gets or initializes a value indicating whether a pen presses as a finger does: it scrolls what it drags, and a tap chooses as it lifts.</summary>
+    /// <value><see langword="true"/> on iOS and Android; <see langword="false"/> where a pen drags and selects as the mouse does. The default is <see langword="false"/>.</value>
+    /// <remarks>A pen that hovers is like the mouse either way.</remarks>
+    public bool PenTouches { get; init; }
+
+    /// <summary>Determines whether a press is one that a finger's rules go for.</summary>
+    /// <param name="pointer">What presses, as the press's event says.</param>
+    /// <returns><see langword="true"/> for a finger, and for a pen where <see cref="PenTouches"/>; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>Ask it of a press rather than <c>Pointer == PointerKind.Touch</c>, so that a pen on a tablet works as a finger there.</remarks>
+    public bool Touches(PointerKind pointer) => pointer == PointerKind.Touch || pointer == PointerKind.Pen && PenTouches;
+
+    /// <summary>Gets or initializes a value indicating whether the framework's components answer a finger with feedback the hand feels.</summary>
+    /// <value><see langword="true"/> on iOS; otherwise, <see langword="false"/>.</value>
+    /// <remarks>
+    /// To turn it off for the whole app, as when the person asks in the app's own settings, set <see cref="Default"/>:
+    /// <c>PlatformConventions.Default = PlatformConventions.Default with { TouchFeedback = false };</c>. What the app plays
+    /// itself with <see cref="Haptics.Play"/> stays. A mouse, a key or a pen never causes any.
+    /// </remarks>
+    public bool TouchFeedback { get; init; }
+
+    /// <summary>
+    /// Gets how long a view flung by a finger takes to slow by e: UIKit's lists lose 0.2% of their speed each
+    /// millisecond (<c>UIScrollViewDecelerationRateNormal</c>), and the other platforms slow as a dragged view always has here.
+    /// </summary>
+    /// <value>The time, in seconds.</value>
+    internal float TouchFlingSeconds => Platform == PlatformKind.IOS ? 0.4995f : FlingSeconds;
+
+    /// <summary>
+    /// Gets a value indicating whether a view a trackpad scrolled coasts by itself once the fingers lift: iOS says when they
+    /// do and how fast they went, where macOS goes on scrolling for them.
+    /// </summary>
+    /// <value><see langword="true"/> on iOS; otherwise, <see langword="false"/>.</value>
+    internal bool TrackpadCoasts => Platform == PlatformKind.IOS;
+
+    /// <summary>How long a view flung by the mouse or a pen takes to slow by e, in seconds.</summary>
+    internal const float FlingSeconds = 0.325f;
 
     /// <summary>Gets the conventions of macOS, with its keyboard navigation setting off, as it ships.</summary>
     /// <value>The macOS preset.</value>
@@ -182,9 +235,11 @@ public sealed record PlatformConventions
     public static PlatformConventions IOS { get; } = MacOS with
     {
         Platform = PlatformKind.IOS,
+        PenTouches = true,
         KeyboardReach = KeyboardReach.AllControls,
         ListSelection = SelectionBehavior.Toggle,
         ActivateOnDoubleClick = false,
+        TouchFeedback = true,
     };
 
     /// <summary>Gets the conventions of Android, for touch.</summary>
@@ -192,6 +247,7 @@ public sealed record PlatformConventions
     public static PlatformConventions Android { get; } = Linux with
     {
         Platform = PlatformKind.Android,
+        PenTouches = true,
         ButtonOrder = ButtonOrder.AffirmativeLast,
         AccessKeys = false,
         ListSelection = SelectionBehavior.Toggle,

@@ -48,6 +48,31 @@ public class RichTextTests
     }
 
     [Fact]
+    public void Setting_rich_text_while_an_input_method_composes_ends_that_first()
+    {
+        var bold = new TextFormat { Flags = FormatFlags.Bold };
+        foreach (var next in (string[])["", "Hello", "Hello world", "Bye"])
+        {
+            var window = Mount("Hello", out var area);
+            window.Dispatch(new CompositionEvent("かなかな", 4, 0)).Should().BeTrue();
+            area.ChildNodes.First().Text.Should().Be("Helloかなかな");
+            area.Formatting.SetText(next, [new FormatRun(0, Math.Min(3, next.Length), bold)]);
+            window.Draw();
+            (area.Text, area.ChildNodes.First().Text).Should().Be((next, next));
+            Runs(area).Should().Be(next.Length > 3 ? $"{next[..3]}:b|{next[3..]}:" : next.Length > 0 ? next + ":b" : "");
+            area.Select(next.Length, next.Length);
+            Type(window, "!");
+            area.Formatting.Toggle(FormatFlags.Italic);
+            window.Dispatch(new CompositionEvent("か", 1, 0)).Should().BeTrue();
+            window.Dispatch(new CompositionEvent("", 0, 0)).Should().BeTrue();
+            window.Draw();
+            area.Text.Should().Be(next + "!");
+            Runs(area).Should().EndWith("!:" + (next.Length is > 0 and <= 3 ? "b" : ""));
+            window.Dispose();
+        }
+    }
+
+    [Fact]
     public void A_toolbar_button_formats_the_selection_and_gives_focus_back()
     {
         Node made = default, bold = default;

@@ -294,7 +294,7 @@ public abstract class Menu
         node.OnMouseDown(d => TriggerDown(t, in d)).OnPan(_ => _dragging);
         node.OnClick(e => TriggerClick(t, in e));
         node.OnKeyDown(k => TriggerKey(t, k));
-        node.OnTextInput(text => _store.OpenOnNow(t) && TypeFromTrigger(in text));
+        node.OnTextInput(text => _store.OpenOnNow(t) && TypeFromTrigger(in text), keyboard: false);
         _bar?.Add(this, node, off);
         return Parts.Button(node, off, focusableWhenDisabled: false, inGroup: _bar is not null);
     }
@@ -870,7 +870,7 @@ public abstract class Menu
                 {
                     _dragStart = false;
                 }
-                else
+                else if (e.PointerId == 0)
                 {
                     _dragging = false;
                 }
@@ -896,7 +896,7 @@ public abstract class Menu
                     _store.IgnoreOutsidePress = false;
                 }
 
-                if (_parent is null)
+                if (_parent is null && e.PointerId == 0)
                 {
                     Release(in e);
                 }
@@ -931,7 +931,7 @@ public abstract class Menu
 
         _dragging = false;
         _armTimer.Stop();
-        if (!_armed || e.Button != MouseButton.Left || !_store.IsOpenNow)
+        if (!_armed || e.Button != MouseButton.Left || e.IsCanceled || !_store.IsOpenNow)
         {
             return;
         }
@@ -1041,7 +1041,7 @@ public abstract class Menu
 
     bool LongPressed(LongPressEvent e)
     {
-        if (e.Pointer != PointerKind.Touch || AreaDisabled)
+        if (!PlatformConventions.Current.Touches(e.Pointer) || AreaDisabled)
         {
             return false;
         }
@@ -1063,7 +1063,7 @@ public abstract class Menu
         }
 
         _releaseArmed = false;
-        if (e.Button != MouseButton.Right || !_store.IsOpenNow)
+        if (e.Button != MouseButton.Right || e.IsCanceled || !_store.IsOpenNow)
         {
             return;
         }

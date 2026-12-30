@@ -1,0 +1,6 @@
+<Project>
+  <!-- Here rather than in Directory.Build.props, so that a project may choose Native AOT itself. eng/policy/README.md says why. -->
+  <PropertyGroup>
+    <WarningsNotAsErrors Condition="'$(PublishAot)' == 'true'">$(WarningsNotAsErrors);IL3000;IL3002</WarningsNotAsErrors>
+  </PropertyGroup>
+</Project>

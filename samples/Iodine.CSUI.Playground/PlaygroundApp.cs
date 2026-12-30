@@ -53,6 +53,7 @@ public sealed class PlaygroundApp : IDisposable
         new("Components", "Toasts", "Toasts: timing, stacking, swiping, promises", Playground.ToastsPage.Build),
         new("Skins", "Mac", "macOS's look: AppKit's controls, light and dark", Playground.MacPage.Build),
         new("Skins", "Windows", "Windows 11's look: WinUI's controls, light and dark", Playground.WindowsPage.Build),
+        new("Skins", "Linux", "GNOME's look: libadwaita's controls, light and dark", Playground.LinuxPage.Build),
     ];
 
     readonly PlatformWindow? _platform;

@@ -65,6 +65,9 @@ public sealed class Slider
 
     int _pressed = -1;
     int _pressedThumb = -1;
+
+    /// <summary>The number of the pointer that has the slider, or -1. Another finger does nothing to it meanwhile.</summary>
+    int _hand = -1;
     MouseDownEvent? _touched;
     float _grab;
     bool _changed;
@@ -288,6 +291,12 @@ public sealed class Slider
 
         node.OnMouseDown(e =>
         {
+            if (!InHand(e.PointerId))
+            {
+                return;
+            }
+
+            _hand = e.PointerId;
             if (e.Pointer == PointerKind.Touch)
             {
                 _touched = e;
@@ -300,6 +309,12 @@ public sealed class Slider
         node.OnPan(Pan, Orientation);
         node.OnMouseUp(u =>
         {
+            if (_hand != u.PointerId)
+            {
+                return;
+            }
+
+            _hand = -1;
             if (u.IsCanceled)
             {
                 _touched = null;
@@ -418,7 +433,7 @@ public sealed class Slider
 
         node.OnFocus(focused => _active.Set(focused ? i : -1));
         node.OnKeyDown(k => Key(i, k));
-        node.OnMouseDown(e => { if (e.Button == MouseButton.Left) { _pressedThumb = i; } });
+        node.OnMouseDown(e => { if (e.Button == MouseButton.Left && InHand(e.PointerId)) { _pressedThumb = i; } });
         node.Bind(() => ThumbCentre(i, node), (n, c) =>
         {
             float size = Vertical ? n.Layout.Height : n.Layout.Width;
@@ -759,6 +774,27 @@ public sealed class Slider
         return Math.Clamp(RoundToStep((Max - Min) * fraction + Min), Min, Math.Max(Min, Max));
     }
 
+    /// <summary>How far apart steps are, in logical pixels, for each to be felt: closer ones would run into a buzz.</summary>
+    const double FeltStep = 24;
+
+    /// <summary>A finger feels the slider reach an end, and each step of one with few.</summary>
+    void Feel(double was, double now, PointerKind pointer)
+    {
+        if (was == now)
+        {
+            return;
+        }
+
+        if (now <= Min || now >= Max)
+        {
+            Haptics.Answer(pointer, Haptic.LightImpact);
+        }
+        else if (Step > 0 && Step / (Max - Min) * (Vertical ? _control.Layout.Height : _control.Layout.Width) >= FeltStep)
+        {
+            Haptics.Answer(pointer, Haptic.Selection);
+        }
+    }
+
     float ThumbSize(int i) => !_thumbs[i].IsAlive ? 0 : Vertical ? _thumbs[i].Layout.Height : _thumbs[i].Layout.Width;
 
     float GrabOffset(int i, Point position)
@@ -856,8 +892,15 @@ public sealed class Slider
         }
     }
 
+    bool InHand(byte pointer) => _hand < 0 || _hand == pointer;
+
     bool Pan(PanEvent m)
     {
+        if (m.PointerId != _hand)
+        {
+            return false;
+        }
+
         if (m.Phase == PanPhase.Began)
         {
             Touched();
@@ -879,6 +922,7 @@ public sealed class Slider
     void Drag(in PanEvent m)
     {
         if (IsDisabled()) { Drop(); return; }
+        Haptics.Expect(m.Pointer, Haptic.LightImpact);
         double value = ValueAt(m.Position, ThumbSize(_pressed));
         if (!double.IsNaN(value))
         {
@@ -918,6 +962,7 @@ public sealed class Slider
         }
 
         shown.CopyTo(_candidate);
+        double was = shown[i];
         double gap = MinGap;
         int last = shown.Length - 1;
         int moved = i;
@@ -964,6 +1009,11 @@ public sealed class Slider
         if (!Propose(reason, moved, pointer, modifiers))
         {
             return;
+        }
+
+        if (reason == ChangeReason.Drag)
+        {
+            Feel(was, _candidate[moved], pointer);
         }
 
         _changed = true;

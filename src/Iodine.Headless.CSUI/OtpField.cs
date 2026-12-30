@@ -231,7 +231,7 @@ public sealed class OtpField
     /// Slots are numbered in the order they are made, whatever wraps them. A slot holds the field's states, and
     /// <see cref="NodeStates.Filled"/> while it holds a character. Tab, a press or <see cref="Node.Focus"/> on a slot
     /// past the first empty one lands on that one instead, and a slot taking focus selects its character, so the next
-    /// key typed replaces it.
+    /// key typed replaces it. On a phone the system offers the code from a message, which fills every slot.
     /// </remarks>
     public Node Input(Node field)
     {
@@ -254,12 +254,20 @@ public sealed class OtpField
             return RuneAt(value, i) < 0 ? states & ~NodeStates.Filled : states | NodeStates.Filled;
         });
         field.Bind(() => ActiveSlot() == i, static (n, active) => n.TabStop(active));
+        field.Traits(TextContent.OneTimeCode, Validation == OtpValidation.Numeric ? TextKeyboard.Digits : TextKeyboard.Ascii);
         field.FilterEdits((text, start, end, insert, source) => Edit(i, text, start, end, insert, source));
         field.PassKeys(static (in KeyDownEvent k, int _, int _, int _) =>
             k.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.Backspace or Key.Delete);
         field.OnKeyDown(k => KeyDown(i, k));
         field.OnFocus(focused => Focused(i, focused));
-        field.OnMouseDown(e => { if (e.Button == MouseButton.Left) { FocusSlot(i); } });
+        field.OnMouseDown(e => { if (e.Button == MouseButton.Left && e.Pointer != PointerKind.Touch) { FocusSlot(i); } });
+        field.OnMouseUp(e =>
+        {
+            if (e.Pointer == PointerKind.Touch && !e.IsCanceled && field.WindowBounds().Box.Contains(e.Position))
+            {
+                FocusSlot(i);
+            }
+        });
         if (Disabled is not null)
         {
             field.Disabled(Disabled);

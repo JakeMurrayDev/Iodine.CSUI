@@ -49,10 +49,15 @@ public sealed class NumberField
     int _holdDirection;
     Modifiers _holdModifiers;
     PointerKind _holdPointer;
+    byte _holdFinger, _scrubFinger;
     Node _holdButton;
 
     float _scrubbed;
-    float _scrubAt;
+    float _scrubAt, _scrubFelt;
+
+    /// <summary>How far a finger scrubs between two steps it feels, in logical pixels: a step can be as small as a pixel.</summary>
+    const float FeltTravel = 12;
+
     double _wheeled;
 
     /// <summary>Initializes a new instance of the <see cref="NumberField"/> class.</summary>
@@ -191,12 +196,16 @@ public sealed class NumberField
     /// symbol can't be typed twice, unless the one there is typed over. Pasted text that isn't a number is refused.</para>
     /// <para>Leaving the field takes what was typed (rounded, if the format rounds), commits it, and shows the value
     /// formatted. Text left that isn't a number stays as it is, and nothing is asked or committed.</para>
+    /// <para>On a phone it brings up a number pad, or, since a number pad has no minus, the keyboard's digits where the number
+    /// can be negative: set <see cref="Min"/> to 0 for one that can't. <c>Traits</c> on the returned field asks for another.</para>
     /// </remarks>
     public Node Input(Node field)
     {
         _input = field;
         _inputShown.Value = field;
-        _symbols = Format.TypableSymbols(negatives: Min is not { } min || min < 0 || AllowOutOfRange);
+        bool negatives = Min is not { } min || min < 0 || AllowOutOfRange;
+        _symbols = Format.TypableSymbols(negatives);
+        field.Traits(keyboard: negatives ? TextKeyboard.Punctuation : Format.MaximumFractionDigits == 0 ? TextKeyboard.Digits : TextKeyboard.Decimal);
         field.Bind(() => _value.Value, (_, v) => { if (!_textDirty) { WriteText(v); } });
         field.FilterEdits(Accepts);
         field.OnTextChange(Typed);
@@ -253,7 +262,7 @@ public sealed class NumberField
         node.Role(Role.Generic);
         node.OnMouseDown(e => ScrubStart(e));
         node.OnPan(e => ScrubMove(e, direction == Orientation.Vertical, pixelSensitivity), direction);
-        node.OnMouseUp(e => ScrubEnd(e.IsCanceled));
+        node.OnMouseUp(ScrubEnd);
         node.State(NodeStates.Dragging, () => _scrubbing.Value);
         return Mirror(node);
     }
@@ -676,8 +685,9 @@ public sealed class NumberField
         node.Focusable(false).KeepsFocus();
         node.Disabled(() => StepperDisabled(direction));
         node.OnMouseDown(e => HoldStart(node, direction, e));
-        node.OnMouseUp(_ => HoldEnd());
+        node.OnMouseUp(e => HoldEnd(e.PointerId));
         node.OnHover(over => HoldOver(node, over));
+        node.OnPan(e => HoldMoved(node, e));
         if (ReadOnly is not null || Required is not null)
         {
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
@@ -734,7 +744,7 @@ public sealed class NumberField
 
     void HoldStart(Node button, int direction, in MouseDownEvent e)
     {
-        if (e.Button != MouseButton.Left || Inert())
+        if (e.Button != MouseButton.Left || _holding && e.PointerId != _holdFinger || Inert())
         {
             return;
         }
@@ -748,6 +758,7 @@ public sealed class NumberField
         _holdDirection = direction;
         _holdModifiers = e.Modifiers;
         _holdPointer = e.Pointer;
+        _holdFinger = e.PointerId;
         _holdButton = button;
         _hold ??= Ticker(HoldTick);
         if (e.Pointer == PointerKind.Mouse)
@@ -789,9 +800,9 @@ public sealed class NumberField
         }
     }
 
-    void HoldEnd()
+    void HoldEnd(byte pointer)
     {
-        if (!_holding)
+        if (!_holding || pointer != _holdFinger)
         {
             return;
         }
@@ -802,6 +813,26 @@ public sealed class NumberField
         {
             Commit(PressReason(_holdDirection), _lastChanged ?? _value.Peek(), _holdPointer);
         }
+    }
+
+    /// <summary>A finger hovers nothing, so its moves say whether it is still on the button. It drags nothing here.</summary>
+    bool HoldMoved(Node button, in PanEvent e)
+    {
+        if (e.Pointer != PointerKind.Touch || !_holding || e.PointerId != _holdFinger || e.Phase != PanPhase.Began)
+        {
+            return false;
+        }
+
+        if (!button.WindowBounds().Box.Contains(e.Position))
+        {
+            _hold!.Stop();
+        }
+        else if (!_hold!.IsRunning)
+        {
+            _hold.Start(_holdTicked ? HoldDelay : TouchSettle, _holdTicked ? HoldPeriod : default);
+        }
+
+        return false;
     }
 
     void HoldOver(Node button, bool over)
@@ -823,11 +854,12 @@ public sealed class NumberField
 
     void ScrubStart(in MouseDownEvent e)
     {
-        if (e.Button != MouseButton.Left || Inert())
+        if (e.Button != MouseButton.Left || _scrubbing.Peek() && e.PointerId != _scrubFinger || Inert())
         {
             return;
         }
 
+        _scrubFinger = e.PointerId;
         if (e.Pointer == PointerKind.Mouse && _input.IsAlive && _input.CanFocus)
         {
             if (!_input.IsFocused)
@@ -839,13 +871,15 @@ public sealed class NumberField
         }
         _scrubAt = 0;
         _scrubbed = 0;
+        _scrubFelt = 0;
         _lastChanged = null;
         _scrubbing.Set(true);
+        Haptics.Expect(e.Pointer, Haptic.Selection);
     }
 
     bool ScrubMove(in PanEvent m, bool vertical, float sensitivity)
     {
-        if (!_scrubbing.Peek())
+        if (!_scrubbing.Peek() || m.PointerId != _scrubFinger)
         {
             return false;
         }
@@ -860,19 +894,24 @@ public sealed class NumberField
 
         double steps = _scrubbed;
         _scrubbed = 0;
-        StepBy(steps, m.Modifiers, ChangeReason.Scrub, m.Pointer);
+        if (StepBy(steps, m.Modifiers, ChangeReason.Scrub, m.Pointer) == Outcome.Applied && MathF.Abs(at - _scrubFelt) >= FeltTravel)
+        {
+            _scrubFelt = at;
+            Haptics.Answer(m.Pointer, Haptic.Selection);
+        }
+
         return true;
     }
 
-    void ScrubEnd(bool canceled)
+    void ScrubEnd(MouseUpEvent e)
     {
-        if (!_scrubbing.Peek())
+        if (!_scrubbing.Peek() || e.PointerId != _scrubFinger)
         {
             return;
         }
 
         _scrubbing.Set(false);
-        if (canceled && _lastChanged is null)
+        if (e.IsCanceled && _lastChanged is null)
         {
             return;
         }

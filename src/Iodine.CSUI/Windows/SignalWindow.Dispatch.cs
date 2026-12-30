@@ -72,7 +72,7 @@ public sealed partial class SignalWindow
                     bool took = OnMouseMove(m);
                     if (_store.HasWindowPointers)
                     {
-                        WindowPointer(new WindowPointerEvent(PointerPhase.Move, m.Position, PathTarget(), default, m.Modifiers, m.Pointer) { BlockedBy = Blocked() });
+                        WindowPointer(new WindowPointerEvent(PointerPhase.Move, m.Position, PathTarget(), default, m.Modifiers, m.Pointer) { BlockedBy = Blocked(), PointerId = m.PointerId });
                     }
 
                     return took;
@@ -83,7 +83,12 @@ public sealed partial class SignalWindow
                     bool took = OnMouseDown(d, ref bar);
                     if (!bar && _store.HasWindowPointers)
                     {
-                        WindowPointer(new WindowPointerEvent(PointerPhase.Down, d.Position, PathTarget(), d.Button, d.Modifiers, d.Pointer) { BlockedBy = Blocked() });
+                        WindowPointer(new WindowPointerEvent(PointerPhase.Down, d.Position, PathTarget(), d.Button, d.Modifiers, d.Pointer) { BlockedBy = Blocked(), PointerId = d.PointerId });
+                    }
+
+                    if (d.Button == MouseButton.Right && _store.HasNodeMenu && !bar && !PlatformConventions.Current.ContextMenuOnRelease)
+                    {
+                        took |= ShowMenuAt(d.Position, d.Pointer);
                     }
 
                     return took;
@@ -93,7 +98,12 @@ public sealed partial class SignalWindow
                     bool took = OnMouseUp(u);
                     if (_store.HasWindowPointers)
                     {
-                        WindowPointer(new WindowPointerEvent(PointerPhase.Up, u.Position, PathTarget(), u.Button, u.Modifiers, u.Pointer) { BlockedBy = Blocked() });
+                        WindowPointer(new WindowPointerEvent(PointerPhase.Up, u.Position, PathTarget(), u.Button, u.Modifiers, u.Pointer) { BlockedBy = Blocked(), PointerId = u.PointerId, IsCanceled = u.IsCanceled });
+                    }
+
+                    if (u is { Button: MouseButton.Right, IsCanceled: false } && _store.HasNodeMenu && PlatformConventions.Current.ContextMenuOnRelease)
+                    {
+                        took |= ShowMenuAt(u.Position, u.Pointer);
                     }
 
                     return took;
@@ -105,6 +115,11 @@ public sealed partial class SignalWindow
                     bool held = k.IsRepeat && k.Key == _barKey;
                     _barKey = Key.Unknown;
                     bool took = OnKeyDown(k);
+                    if (!took && _store.HasNodeMenu && k is { Key: Key.Menu, Modifiers: Modifiers.None } or { Key: Key.F10, Modifiers: Modifiers.Shift })
+                    {
+                        took = ShowMenuOfFocused();
+                    }
+
                     if (!took && (held || !k.IsRepeat) && k is { Key: Key.AltLeft, Modifiers: Modifiers.Alt } or { Key: Key.F10, Modifiers: Modifiers.None })
                     {
                         _barKey = k.Key;
@@ -145,6 +160,7 @@ public sealed partial class SignalWindow
             case FileDropEvent f: return OnFileDrop(f);
             case TextDropEvent t: return OnTextDrop(t);
             case DropHoverEvent h: return OnDropHover(h);
+            case PenGestureEvent g: return _store.HasPenGestures && _store.PenGesture(this, g);
             default: return false;
         }
     }
@@ -204,6 +220,12 @@ public sealed partial class SignalWindow
         return handler(k);
     }
 
+    internal bool RunPenGesture(Node node, Func<PenGestureEvent, bool> handler, in PenGestureEvent e)
+    {
+        _handlerNode = node;
+        return handler(e);
+    }
+
     bool OnPointerLeave()
     {
         bool hovering = _hovered.Count > 0;
@@ -234,8 +256,18 @@ public sealed partial class SignalWindow
         if (!f.Focused)
         {
             _spaceHeld = default;
-            AbandonPress(_mouse, Modifiers.None);
+            List<Exception>? errors = null;
+            foreach (var p in Presses)
+            {
+                if (p != null)
+                {
+                    try { AbandonPress(p, p.At, Modifiers.None); }
+                    catch (Exception error) { Keep(error, ref errors); }
+                }
+            }
+
             ClearPressed();
+            Rethrow(errors);
         }
 
         return false;
@@ -243,33 +275,57 @@ public sealed partial class SignalWindow
 
     bool OnMouseMove(in MouseMoveEvent m)
     {
-        _mouse = m.Position;
+        var p = PressOf(m.PointerId);
+        bool touch = m.Pointer == PointerKind.Touch || p is { IsDown: true, Touches: true } && m.Pointer == p.Pointer;
+        if (p != null)
+        {
+            (p.At, p.Pen) = (m.Position, m.Pen);
+            GlassPointerMoved(p);
+        }
+
+        if (!touch)
+        {
+            _mouse = m.Position;
+        }
+
         if (BarMouseMove(m))
         {
             return true;
         }
 
-        if (_contest is not { Owner.Kind: DragKind.Scroll or DragKind.Source })
+        if (touch)
+        {
+            if (_store.HasWindowPointers || p is not { Dragging: true })
+            {
+                HitTest(m.Position, _path);
+            }
+        }
+        else if (!HoverWaits)
         {
             UpdateHover(fireHandlers: true);
         }
 
-        if (DragMoved(m))
+        if (p != null)
         {
-            return true;
+            bool waits = false;
+            if (touch && PinchMoved(p, m, out waits) || !waits && DragMoved(p, m))
+            {
+                return true;
+            }
         }
 
-        if (_capture.IsAlive)
+        if (p is { Capture.IsAlive: true })
         {
-            int id = _capture.Id;
+            int id = p.Capture.Id;
             var flags = _store.Ui[id].Flags;
-            if ((flags & UiFlags.Editor) != 0) { _store.EditorPointerMove(id, m.Position); ResetBlink(); }
+            if (touch) { }
+            else if ((flags & UiFlags.Editor) != 0) { _store.EditorPointerMove(id, m.Position); ResetBlink(); }
             else if ((flags & UiFlags.Selectable) != 0)
             {
                 _store.SelectablePointerMove(id, m.Position);
             }
 
-            if (_capture.IsAlive && MouseMoveHandler(id) is { } captured && !_store.IsDisabled(id)) { _handlerNode = _capture; captured(m with { LocalPosition = LocalAt(id, m.Position) }); }
+            if (p.Capture.IsAlive && MouseMoveHandler(id) is { } captured && !_store.IsDisabled(id)) { _handlerNode = p.Capture; captured(m with { LocalPosition = LocalAt(id, m.Position) }); }
             return true;
         }
         for (int i = _path.Count - 1; i >= 0; i--)
@@ -298,52 +354,65 @@ public sealed partial class SignalWindow
 
     bool OnMouseDown(in MouseDownEvent d, ref bool bar)
     {
-        _mouse = d.Position;
+        bool touch = PlatformConventions.Current.Touches(d.Pointer);
         _focus.FromKeyboard = false;
-        AbandonPress(d.Position, d.Modifiers);
+        var p = PressFor(d.PointerId);
+        if (touch)
+        {
+            StopHover();
+        }
+        else
+        {
+            _mouse = d.Position;
+        }
+
+        LeaveTrackpad(default);
+        AbandonPress(p, d.Position, d.Modifiers);
         if (BarMouseDown(d)) { bar = true; return true; }
         HitTest(d.Position, _path);
-        _downPath.Clear();
+        (p.Pointer, p.Pen, p.Button, p.At, p.Target, p.Capture, p.Clicks) = (d.Pointer, d.Pen, d.Button, d.Position, PathTarget(), default, 0);
+        p.Path.Clear();
+        if (touch)
+        {
+            bool joined = JoinDrag(p);
+            if (joined || CatchViews(p))
+            {
+                if (!joined)
+                {
+                    Contend(p, presses: false);
+                }
+
+                PinchLanded(p);
+                return true;
+            }
+        }
+
         foreach (var (id, gen) in _path)
         {
             if (_store.Tree.IsLive(id, gen) && !_store.IsDisabled(id))
             {
-                _downPath.Add((id, gen));
+                p.Path.Add((id, gen));
             }
         }
 
-        _downClicks = Math.Max(1, d.ClickCount);
-        _downButton = d.Button;
+        p.Clicks = Math.Max(1, d.ClickCount);
         if (d.Button == MouseButton.Left)
         {
-            Node focus = default;
-            bool keep = false;
-            for (int i = _path.Count - 1; i >= 0; i--)
+            var focus = FocusableAt(out bool keep);
+            if (!keep && !touch)
             {
-                var n = At(_path, i);
-                if (!n.IsAlive)
-                {
-                    continue;
-                }
-
-                var flags = _store.Ui[n.Id].Flags;
-                if ((flags & UiFlags.KeepsFocus) != 0) { keep = true; break; }
-                if ((flags & UiFlags.Focusable) != 0) { focus = n; break; }
+                SetPointerFocus(focus);
             }
-            if (!keep)
-            {
-                SetFocus(focus);
-            }
-            ClearPressed();
+            ClearPressed(p);
             foreach (var (id, gen) in _path)
             {
                 if (_store.Tree.IsLive(id, gen) && (_store.Ui[id].Flags & UiFlags.StateStyled) != 0 && !_store.IsDisabled(id))
                 {
                     _store.SetState(id, NodeStates.Active, true);
-                    _pressed.Add((id, gen));
+                    p.Active.Add((id, gen));
+                    PressGlass(id, down: true, d.Position);
                 }
             }
-            _capture = default;
             for (int i = _path.Count - 1; i >= 0; i--)
             {
                 var n = At(_path, i);
@@ -352,100 +421,134 @@ public sealed partial class SignalWindow
                     continue;
                 }
 
-                if ((_store.Ui[n.Id].Flags & UiFlags.Editor) != 0)
+                if (!touch && (_store.Ui[n.Id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0)
                 {
-                    _capture = n;
-                    _store.EditorPointerDown(n.Id, d.Position, d.ClickCount, extend: (d.Modifiers & Modifiers.Shift) != 0);
-                    ResetBlink();
-                    break;
-                }
-                if ((_store.Ui[n.Id].Flags & UiFlags.Selectable) != 0)
-                {
-                    if (focus.IsAlive && focus != n)
+                    p.Capture = n;
+                    if (TextPressed(n, focus, d.Position, d.ClickCount, d.Modifiers))
                     {
-                        continue;
+                        break;
                     }
 
-                    _capture = n;
-                    _store.SelectablePointerDown(n.Id, d.Position, d.ClickCount, extend: (d.Modifiers & Modifiers.Shift) != 0);
-                    break;
+                    p.Capture = default;
+                    continue;
                 }
-                if (MouseMoveHandler(n.Id) != null) { _capture = n; break; }
+                if (MouseMoveHandler(n.Id) != null) { p.Capture = n; break; }
             }
         }
-        Contend(d);
+        Contend(p);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
             if (n.IsAlive && _store.MouseDownHandler(n.Id) is { } down && !_store.IsDisabled(n.Id)) { _handlerNode = n; down(d with { LocalPosition = LocalAt(n.Id, d.Position) }); }
         }
-        return _path.Count > 0;
+        bool over = _path.Count > 0;
+        if (touch)
+        {
+            PinchLanded(p);
+        }
+
+        return over;
     }
 
     bool OnMouseUp(in MouseUpEvent u)
     {
-        _mouse = u.Position;
-        Contender drag = default;
+        bool touch = PlatformConventions.Current.Touches(u.Pointer);
+        if (!touch)
+        {
+            _mouse = u.Position;
+        }
+
+        var p = PressOf(u.PointerId);
+        bool pressed = p != null && u.Button == p.Button;
+        if (p == null || !pressed)
+        {
+            return LetGo(p, u, default, pressed: false);
+        }
+
+        (p.At, p.Pen) = (u.Position, u.Pen);
+        bool shared = LeaveDrag(p);
+        if (u.IsCanceled || shared)
+        {
+            if (!touch)
+            {
+                BarMouseUp();
+            }
+
+            AbandonPress(p, u.Position, u.Modifiers);
+            HitTest(u.Position, _path);
+            return true;
+        }
+
         List<Exception>? errors = null;
-        bool pressed = u.Button == _downButton;
-        if (pressed)
+        if (touch)
         {
-            if (_contest is { } c)
-            {
-                drag = c.Owner;
-                c.Sample(Now, u.Position);
-                c.Clear();
-            }
+            try { LeavePinch(p, u.Position, u.Modifiers, resumes: true); }
+            catch (Exception error) { Keep(error, ref errors); }
 
-            _downButton = NoButton;
-            Released(u, ref errors);
+            HitTest(u.Position, _path);
         }
 
+        var c = p.Contest;
+        var drag = c.Owner;
+        c.Sample(EventTime, u.Position);
+        c.Clear();
+        p.Button = NoButton;
+        if (touch && drag.Kind == DragKind.None && p.Clicks > 0)
+        {
+            try { Tapped(p, u); }
+            catch (Exception error) { Keep(error, ref errors); }
+        }
+
+        Released(p, u, ref errors);
         bool took = true;
-        try { took = LetGo(u, drag, pressed); }
-        catch (Exception error) when (errors != null)
-        {
-            if (!Routed(error))
-            {
-                errors.Add(error);
-            }
-        }
+        try { took = LetGo(p, u, drag, pressed: true); }
+        catch (Exception error) when (errors != null) { Keep(error, ref errors); }
 
         Rethrow(errors);
         return took;
     }
 
     /// <summary>What a button coming up does once the nodes it pressed have heard it: end a drag, or click.</summary>
-    bool LetGo(in MouseUpEvent u, in Contender drag, bool pressed)
+    bool LetGo(PointerPress? p, in MouseUpEvent u, in Contender drag, bool pressed)
     {
-        if (u.Button == MouseButton.Left)
+        bool left = u.Button == MouseButton.Left, touch = PlatformConventions.Current.Touches(u.Pointer);
+        if (left && p != null)
         {
-            ClearPressed();
+            ClearPressed(p);
         }
 
-        if (drag.Kind != DragKind.None)
+        if (p != null && drag.Kind != DragKind.None)
         {
-            _capture = default;
-            _downPath.Clear();
+            p.Capture = default;
+            p.Path.Clear();
             UpdateCursor();
         }
 
-        if (u.Button == MouseButton.Left && (BarMouseUp() || DragReleased(drag, u)))
+        if (left && (!touch && BarMouseUp() || p != null && DragReleased(p, drag, u)))
         {
-            _capture = default;
-            _downPath.Clear();
+            if (p != null)
+            {
+                p.Capture = default;
+                p.Path.Clear();
+                LetStretchesGo(p, default);
+            }
+
             UpdateCursor();
             return true;
         }
-        if (u.Button == MouseButton.Left)
+        if (left && p != null)
         {
-            if (_capture.IsAlive)
+            if (touch)
             {
-                ReleaseTextDrag(_capture.Id);
+                LetStretchesGo(p, default);
+            }
+            else if (p.Capture.IsAlive)
+            {
+                ReleaseTextDrag(p.Capture.Id);
             }
 
-            bool held = _capture.IsAlive;
-            _capture = default;
+            bool held = p.Capture.IsAlive;
+            p.Capture = default;
             if (held)
             {
                 UpdateCursor();
@@ -460,10 +563,10 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            if (_store.HasClick(n.Id) && pressed && u.Button == MouseButton.Left && _downClicks > 0 && _downPath.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
+            if (_store.HasClick(n.Id) && left && pressed && p is { Clicks: > 0 } && p.Path.Contains((n.Id, n.Gen)) && !_store.IsDisabled(n.Id))
             {
                 _handlerNode = n;
-                _store.InvokeClick(n.Id, new ClickEvent(u.Position, u.Button, u.Modifiers, _downClicks, u.Pointer) { LocalPosition = LocalAt(n.Id, u.Position) });
+                _store.InvokeClick(n.Id, new ClickEvent(u.Position, u.Button, u.Modifiers, p.Clicks, u.Pointer) { LocalPosition = LocalAt(n.Id, u.Position), PointerId = u.PointerId });
                 break;
             }
         }
@@ -474,13 +577,13 @@ public sealed partial class SignalWindow
     /// The button that pressed comes up: the nodes the press went through hear it, innermost first, wherever the
     /// pointer is now. One disabled since still hears it, so a drag it began can end.
     /// </summary>
-    void Released(in MouseUpEvent u, ref List<Exception>? errors)
+    void Released(PointerPress p, in MouseUpEvent u, ref List<Exception>? errors)
     {
-        for (int i = _downPath.Count - 1; i >= 0; i--)
+        for (int i = p.Path.Count - 1; i >= 0; i--)
         {
-            if (i < _downPath.Count)
+            if (i < p.Path.Count)
             {
-                PressEnded(At(_downPath, i), u, ref errors);
+                PressEnded(p, At(p.Path, i), u, ref errors);
             }
         }
     }
@@ -489,7 +592,7 @@ public sealed partial class SignalWindow
     /// Tell a node that a press on it ended. An error is kept from the nodes still to be told: it goes to the boundary
     /// around the node, or with <paramref name="errors"/> to <see cref="Rethrow"/>. Nothing is clicked after one.
     /// </summary>
-    void PressEnded(Node n, in MouseUpEvent u, ref List<Exception>? errors)
+    void PressEnded(PointerPress p, Node n, in MouseUpEvent u, ref List<Exception>? errors)
     {
         if (!n.IsAlive || _store.MouseUpHandler(n.Id) is not { } up)
         {
@@ -500,11 +603,8 @@ public sealed partial class SignalWindow
         try { up(u with { LocalPosition = LocalAt(n.Id, u.Position) }); }
         catch (Exception error)
         {
-            _downClicks = 0;
-            if (!Routed(error))
-            {
-                (errors ??= new()).Add(error);
-            }
+            p.Clicks = 0;
+            Keep(error, ref errors);
         }
     }
 
@@ -724,19 +824,19 @@ public sealed partial class SignalWindow
         }
 
         _store.SetState(n.Id, NodeStates.Active, true);
-        _pressed.Add((n.Id, n.Gen));
+        PressFor(0).Active.Add((n.Id, n.Gen));
+        ref readonly var box = ref _store.Tree.Box(n.Id);
+        PressGlass(n.Id, down: true, n.ToWindow(new Point(box.Width / 2, box.Height / 2)));
     }
 
     void ReleaseSpace()
     {
         var n = _spaceHeld;
         _spaceHeld = default;
-        if (!_pressed.Remove((n.Id, n.Gen)) || !n.IsAlive)
+        if (PressOf(0)?.Active.Remove((n.Id, n.Gen)) == true)
         {
-            return;
+            Unpress((n.Id, n.Gen));
         }
-
-        _store.SetState(n.Id, NodeStates.Active, false);
     }
 
     bool OnTextInput(in TextInputEvent t)

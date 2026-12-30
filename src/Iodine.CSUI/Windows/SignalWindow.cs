@@ -20,7 +20,7 @@ namespace Iodine.CSUI;
 /// nodes that changed, with the focus. Requests from the screen reader come back as <see cref="AccessAction"/>s, on the
 /// UI thread.</para>
 /// </remarks>
-public sealed partial class SignalWindow : IDisposable
+public sealed partial class SignalWindow : IDisposable, IWindowContent
 {
     static int s_nextStamp;
 
@@ -30,6 +30,7 @@ public sealed partial class SignalWindow : IDisposable
     bool _textInputSynced;
     int _textInputVersion;
     TextInputKind _textInputKind;
+    TextTraits _textInputTraits;
     int _textInputTarget;
     Bounds _imeArea;
     float _imeCursor;
@@ -62,12 +63,8 @@ public sealed partial class SignalWindow : IDisposable
     bool _disposed;
     bool _answersHitTest;
     readonly List<(int Id, int Gen)> _path = new();
-    readonly List<(int Id, int Gen)> _downPath = new();
-    int _downClicks;
-    MouseButton _downButton = NoButton;
     const MouseButton NoButton = (MouseButton)byte.MaxValue;
     readonly FocusManager _focus;
-    Node _capture;
 
     Hitbox[] _hits = new Hitbox[64];
     int _hitCount;
@@ -165,7 +162,7 @@ public sealed partial class SignalWindow : IDisposable
 
     bool CaretMovedHere => _store.MovedCaret.IsAlive && Contains(_store.MovedCaret.Id);
 
-    bool Changed => _store.Graph.HasCrossThreadWrites || CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _streamDue || _scrollRequests.Count > 0;
+    bool Changed => _store.Graph.HasCrossThreadWrites || CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || HostInsets != InsetsNow || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _streamDue || _scrollRequests.Count > 0;
 
     int _atlasGeneration = -1;
     bool AtlasStale => _host.Text.AtlasGeneration != _atlasGeneration;
@@ -198,9 +195,21 @@ public sealed partial class SignalWindow : IDisposable
         {
             Themes.FollowSystem();
             Preferences.FollowSystem();
+            Power.FollowSystem();
+        }
+
+        if (host is PlatformWindow platform)
+        {
+            platform.Content = this;
+            IdleTrim.FollowSystem();
         }
 
         Clipboard = host as IClipboard ?? new LocalClipboard();
+        if (HostInsets is var insets && insets != default)
+        {
+            _covering = new(insets);
+        }
+
         Build();
         if (host is PlatformWindow { Accessibility: { } access })
         {
@@ -236,6 +245,9 @@ public sealed partial class SignalWindow : IDisposable
         _host.SetBackground(color);
     }
 
+    /// <summary>Has the host let go of GPU memory: what the last frame did without, or all that the next one can make again.</summary>
+    internal void LetGo(bool all) => _host.LetGo(all);
+
     /// <summary>Show a failed rebuild's error in the window, so the window stays whole until the next rebuild.</summary>
     void BuildFailed(Exception error)
     {
@@ -252,6 +264,11 @@ public sealed partial class SignalWindow : IDisposable
         _root = root;
         _store.Tree.MarkDirty(root.Id);
         _store.AddWindow(root.Id, this);
+        if (InsetsNow != default)
+        {
+            _store.InsetsChanged(root);
+        }
+
         TakePendingFocus();
     }
 
@@ -291,7 +308,7 @@ public sealed partial class SignalWindow : IDisposable
         try { _owner.Dispose(); }
         catch (Exception e) { error = e; }
         _store.RemoveWindow(_root.Id);
-        _capture = default;
+        DropPresses();
         _focus.Reset();
         _motion.StopAll();
         _store.ClearRestyles(_root.Id);
@@ -301,7 +318,6 @@ public sealed partial class SignalWindow : IDisposable
         }
 
         _path.Clear();
-        _downPath.Clear();
         _hovered.Clear();
         _hoverTold.Clear();
         _scrollRequests.Clear();
@@ -457,10 +473,9 @@ public sealed partial class SignalWindow : IDisposable
         finally
         {
             _store.RemoveWindow(_root.Id);
-            _capture = default;
+            DropPresses();
             _focus.Reset();
             _blinkTimer.Cancel();
-            _contest?.Clear();
             _animationTimer.Cancel();
             _animated.Clear();
             WatchStreams(null);
@@ -473,6 +488,17 @@ public sealed partial class SignalWindow : IDisposable
             if (_root.IsAlive)
             {
                 _store.FreeSubtree(_root.Id);
+            }
+
+            if (_textClient != null)
+            {
+                _textClient = null;
+                _windowHost?.EditText(null);
+            }
+
+            if (_host is PlatformWindow platform)
+            {
+                platform.Content = null;
             }
 
             _store.SweepWindowHandlers();

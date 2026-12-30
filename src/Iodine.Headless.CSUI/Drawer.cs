@@ -50,7 +50,7 @@ public enum SwipeDirection : byte
 public sealed class Drawer
 {
     const float ReverseCancel = 10, FlickSpeed = 0.5f, PullSpeed = 0.1f, PullFallback = 40,
-        NestedSwipe = 10, MaxProjectedSpeed = 4, Projection = 300, MinSampleMs = 4, MinGestureMs = 50, FreshSampleMs = 80;
+        NestedSwipe = 10, MaxProjectedSpeed = 4, Projection = 300, MinGestureMs = 50;
 
     static readonly Context<Drawer?> ParentDrawer = new(null);
 
@@ -66,9 +66,10 @@ public sealed class Drawer
 
     bool _tracking, _fromArea, _reversed;
     PointerKind _pointer;
+    byte _finger;
     Point _start;
-    long _startAt, _lastAt;
-    float _lastAlong, _velocity, _maxAlong, _baseOffset;
+    long _startAt;
+    float _maxAlong, _baseOffset;
 
     /// <summary>Initializes a new instance of the <see cref="Drawer"/> class.</summary>
     /// <param name="open">Whether the drawer starts open.</param>
@@ -129,7 +130,7 @@ public sealed class Drawer
     /// </value>
     /// <remarks>
     /// A swipe ends at the nearest, or closes the drawer when closed is nearer; a flick carries it further. Points within
-    /// a pixel of another count once.
+    /// a pixel of another count once. While the on-screen keyboard is up, a drawer at the bottom shows that much more at each.
     /// </remarks>
     public IReadOnlyList<float>? SnapPoints
     {
@@ -276,8 +277,11 @@ public sealed class Drawer
     /// <summary>Makes a node a box over the whole window to hold the popup.</summary>
     /// <param name="node">The viewport.</param>
     /// <returns>The node.</returns>
-    /// <remarks>It works as <see cref="Dialog.Viewport"/> does.</remarks>
-    public Node Viewport(Node node) => _store.Viewport(node);
+    /// <remarks>
+    /// It works as <see cref="Dialog.Viewport"/> does, but reaches the window's edges on a phone too, since the
+    /// <see cref="Popup"/> keeps its own content clear.
+    /// </remarks>
+    public Node Viewport(Node node) => _store.Viewport(node.DefaultSafeArea(SafeAreaEdges.None));
 
     /// <summary>Makes a node the drawer's surface: a dialog to assistive technology, focused as it opens, moved along its axis by the drawer, and swiped by the pointer.</summary>
     /// <param name="node">The popup.</param>
@@ -286,11 +290,20 @@ public sealed class Drawer
     /// A mouse or pen swipes it only from a part of it that takes no presses of its own (not a button, field or text, nor
     /// its <see cref="Content"/>); a finger, from anywhere, once it has moved 4 px, mostly along the axis. A view in it that scrolls
     /// by dragging scrolls first, and the finger swipes the drawer once that is at its end. It holds Open, Starting,
-    /// Ending, Nested, NestedOpen, and Dragging and Instant while swiped.
+    /// Ending, Nested, NestedOpen, and Dragging and Instant while swiped. Its box reaches the edge it sits against, and its
+    /// padding keeps its content clear of the window's insets at that edge and the two beside it, and of the on-screen
+    /// keyboard, unless it says otherwise with <see cref="NodeExtensions.SafeArea"/>.
     /// </remarks>
     public Node Popup(Node node)
     {
         _popup = node;
+        node.DefaultSafeArea(SwipeDirection switch
+        {
+            SwipeDirection.Up => SafeAreaEdges.Top | SafeAreaEdges.Horizontal,
+            SwipeDirection.Left => SafeAreaEdges.Left | SafeAreaEdges.Vertical | SafeAreaEdges.Keyboard,
+            SwipeDirection.Right => SafeAreaEdges.Right | SafeAreaEdges.Vertical | SafeAreaEdges.Keyboard,
+            _ => SafeAreaEdges.Bottom | SafeAreaEdges.Horizontal | SafeAreaEdges.Keyboard,
+        });
         _store.InitialFocusTo ??= _ => _popup;
         var part = _store.Surface(node, Role.Dialog);
         node.OnPan(e => Swipe(e, fromArea: false), Axis);
@@ -373,7 +386,12 @@ public sealed class Drawer
         return Vertical ? box.Height : box.Width;
     }
 
-    float WindowHeight() => _popup.IsAlive ? _popup.WindowBounds().Window.Height : 0;
+    /// <summary>The window's height, and how much of it the on-screen keyboard covers where the drawer sits.</summary>
+    (float Height, float Keyboard) Window()
+    {
+        var at = _popup.IsAlive ? _popup.WindowBounds() : default;
+        return (at.Window.Height, SwipeDirection == SwipeDirection.Down ? at.Insets.Keyboard : 0);
+    }
 
     float Offset()
     {
@@ -400,16 +418,16 @@ public sealed class Drawer
         }
 
         float point = _snap.Value ?? _defaultSnap ?? _points[0];
-        return OffsetAt(point, size, WindowHeight());
+        return OffsetAt(point, size, Window());
     }
 
-    static float OffsetAt(float point, float size, float window)
+    static float OffsetAt(float point, float size, (float Height, float Keyboard) window)
     {
-        float shown = point <= 1 ? point * window : point;
+        float shown = (point <= 1 ? point * window.Height : point) + window.Keyboard;
         return MathF.Max(0, size - MathF.Min(shown, size));
     }
 
-    void SetSnap(float point, ChangeDetails details)
+    bool SetSnap(float point, ChangeDetails details)
     {
         float? now;
         using (UntrackScope())
@@ -419,16 +437,17 @@ public sealed class Drawer
 
         if (now == point)
         {
-            return;
+            return false;
         }
 
         OnSnapPointChange?.Invoke(point, ref details);
         if (details.IsCanceled)
         {
-            return;
+            return false;
         }
 
         _snap.Value = point;
+        return true;
     }
 
     void Settled(bool opened)
@@ -465,14 +484,14 @@ public sealed class Drawer
     {
         switch (e.Phase)
         {
-            case PointerPhase.Down: Down(in e); break;
-            case PointerPhase.Up: _tracking = false; break;
+            case PointerPhase.Down when !_tracking || e.PointerId == _finger: Down(in e); break;
+            case PointerPhase.Up when e.PointerId == _finger: _tracking = false; break;
         }
     }
 
     bool Swipe(PanEvent e, bool fromArea)
     {
-        if (!_tracking || fromArea != _fromArea)
+        if (!_tracking || fromArea != _fromArea || e.PointerId != _finger)
         {
             return false;
         }
@@ -546,9 +565,10 @@ public sealed class Drawer
         _tracking = true;
         _fromArea = fromArea;
         _pointer = e.Pointer;
+        _finger = e.PointerId;
         _start = e.Position;
-        _startAt = _lastAt = Dispatcher.Current.Now;
-        _lastAlong = _velocity = _maxAlong = 0;
+        _startAt = Dispatcher.Current.Now;
+        _maxAlong = 0;
         _reversed = false;
         using (UntrackScope())
         {
@@ -563,10 +583,6 @@ public sealed class Drawer
     void Move(in PanEvent e)
     {
         float along = Along(e.Position);
-        long now = Dispatcher.Current.Now;
-        _velocity = (along - _lastAlong) / (float)Math.Max(Ms(now - _lastAt), MinSampleMs);
-        _lastAlong = along;
-        _lastAt = now;
         if (_fromArea)
         {
             _pulled.Value = MathF.Max(0, -along);
@@ -610,6 +626,7 @@ public sealed class Drawer
         }
 
         _store.Dragging = true;
+        Haptics.Expect(e.Pointer, Haptic.LightImpact);
         return true;
     }
 
@@ -617,9 +634,8 @@ public sealed class Drawer
     {
         _tracking = false;
         float along = Along(e.Position);
-        long now = Dispatcher.Current.Now;
-        float speed = Ms(now - _lastAt) <= FreshSampleMs ? _velocity : 0;
-        float overall = along / (float)Math.Max(Ms(now - _startAt), MinGestureMs);
+        float speed = (Vertical ? e.Velocity.Y : e.Velocity.X) * Sign / 1000;
+        float overall = along / (float)Math.Max(Ms(Dispatcher.Current.Now - _startAt), MinGestureMs);
         float size = SizeNow();
         using (BatchScope())
         {
@@ -671,14 +687,18 @@ public sealed class Drawer
         {
             _store.Request(false, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers));
         }
+        else
+        {
+            Haptics.Answer(e.Pointer, Haptic.LightImpact);
+        }
     }
 
     void Snap(float along, float speed, float size, in PanEvent e)
     {
-        float window;
+        (float, float) window;
         using (UntrackScope())
         {
-            window = WindowHeight();
+            window = Window();
         }
 
         float at = _baseOffset + along;
@@ -729,7 +749,10 @@ public sealed class Drawer
 
         if (best >= 0)
         {
-            SetSnap(_points[which[best]], new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers));
+            if (SetSnap(_points[which[best]], new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers)))
+            {
+                Haptics.Answer(e.Pointer, Haptic.LightImpact);
+            }
         }
 
         _move.Value = 0;
@@ -773,6 +796,7 @@ public sealed class Drawer
         _strength.Value = strength;
         if (_store.Request(false, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers)))
         {
+            Haptics.Answer(e.Pointer, Haptic.LightImpact);
             return true;
         }
 

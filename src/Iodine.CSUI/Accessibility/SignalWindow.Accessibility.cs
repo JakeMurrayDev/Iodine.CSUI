@@ -137,8 +137,8 @@ public sealed partial class SignalWindow
         or CSUI.Role.ColumnHeader or CSUI.Role.RowHeader or CSUI.Role.Tooltip or CSUI.Role.ListItem or CSUI.Role.Option or CSUI.Role.TreeItem;
 
     /// <summary>
-    /// Does what an assistive technology, or a test, asks of a node: clicks it, focuses it, scrolls it into view, or sets a
-    /// text field's text.
+    /// Does what an assistive technology, or a test, asks of a node: clicks it, focuses it, scrolls it into view, sets a
+    /// text field's text, or scrolls the view it is in.
     /// </summary>
     /// <param name="node">The node to act on.</param>
     /// <param name="action">The action to do.</param>
@@ -149,7 +149,8 @@ public sealed partial class SignalWindow
     /// <remarks>
     /// <para>A handler from <see cref="NodeExtensions.OnAccessAction"/> goes first. Otherwise a click runs the node's click
     /// handler, or focuses it if it is focusable; focus focuses a focusable node; and a new value replaces a text field's
-    /// text as one undo step.</para>
+    /// text as one undo step. The scrolls move the innermost scroll view at or around the node that can go that way by most of
+    /// what it shows, at once.</para>
     /// <para>An exception from a handler goes to the error boundary around the node.</para>
     /// </remarks>
     public bool DoAccessAction(Node node, AccessAction action, string? value = null)
@@ -209,6 +210,14 @@ public sealed partial class SignalWindow
 
                     _store.ReplaceAll(id, value);
                     return true;
+                case AccessAction.ScrollUp:
+                    return ScrollPage(id, 0, -1);
+                case AccessAction.ScrollDown:
+                    return ScrollPage(id, 0, 1);
+                case AccessAction.ScrollLeft:
+                    return ScrollPage(id, -1, 0);
+                case AccessAction.ScrollRight:
+                    return ScrollPage(id, 1, 0);
                 default:
                     return false;
             }

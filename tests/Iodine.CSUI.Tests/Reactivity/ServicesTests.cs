@@ -454,6 +454,26 @@ public class ServicesTests
         keymap.BindingsFor<GoTo>().First().Keystrokes.Should().Equal("cmd-k cmd-s".Split(' ').Select(Keystroke.Parse));
     }
 
+    [Theory]
+    [InlineData(PlatformKind.MacOS, "⇧⌘P", "⌥⌫", "⌃⌘↩")]
+    [InlineData(PlatformKind.IOS, "⇧⌘P", "⌥⌫", "⌃⌘↩")]
+    [InlineData(PlatformKind.Linux, "Ctrl+Shift+P", "Ctrl+Backspace", "Ctrl+Win+Enter")]
+    [InlineData(PlatformKind.Windows, "Ctrl+Shift+P", "Ctrl+Backspace", "Ctrl+Win+Enter")]
+    [InlineData(PlatformKind.Android, "Ctrl+Shift+P", "Ctrl+Backspace", "Ctrl+Win+Enter")]
+    public void Shortcuts_take_the_keys_of_the_platforms_own_keyboard_and_show_as_its_menus_do(PlatformKind platform, string palette, string word, string both)
+    {
+        var keys = ModifierKeys.On(platform);
+        new Keystroke(Key.P, keys.Primary | Modifiers.Shift).TextOn(platform).Should().Be(palette);
+        new Keystroke(Key.Backspace, keys.Word).TextOn(platform).Should().Be(word);
+        new Keystroke(Key.Enter, Modifiers.Control | Modifiers.Super).TextOn(platform).Should().Be(both);
+        keys.Line.Should().Be(platform.IsApple() ? Modifiers.Super : Modifiers.None);
+        keys.Primary.Should().Be(PlatformConventions.For(platform).ToggleModifier, "a click adds to a selection with the key shortcuts take");
+    }
+
+    [Fact]
+    public void The_running_platforms_keys_are_the_ones_shortcuts_take() =>
+        (ModifierKeys.Primary, ModifierKeys.Word, ModifierKeys.Line).Should().Be(ModifierKeys.On(PlatformConventions.RunningPlatform));
+
     sealed record Insert;
     sealed record Pick(string Pane);
 

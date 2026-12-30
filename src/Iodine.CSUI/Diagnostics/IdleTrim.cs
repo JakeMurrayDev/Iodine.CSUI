@@ -7,7 +7,8 @@ namespace Iodine.CSUI;
 /// <para>Closing a window automatically reclaims unused thread-local UI and reactive graph capacity when
 /// <see cref="TrimOnClose"/> is enabled and occupancy falls below its watermark. When a window stays open and shrinks
 /// (such as clearing a large list), once the thread has drawn nothing, taken no input and closed no window for
-/// <see cref="Delay"/>, and its arrays are mostly empty, it trims them, as <see cref="UI.TrimExcess"/> does.</para>
+/// <see cref="Delay"/>, and its arrays are mostly empty, it trims them, as <see cref="UI.TrimExcess"/> does. Textures
+/// that the last frames did without go then in any case.</para>
 /// <para>Frames only note the time: one timer waits out the delay, and an idle app wakes once, not on a period. The
 /// trim runs after the dispatcher's batch has finished, never inside an effect or a build. Every setting here is per
 /// thread.</para>
@@ -107,6 +108,21 @@ public static class IdleTrim
         d.Schedule(s.Last + Dispatcher.Ticks(s.Delay), 0, s.Fire);
     }
 
+    static bool s_following;
+
+    /// <summary>Trims when the system is short of memory, however much is in use: a phone ends apps that hold on to it.</summary>
+    internal static void FollowSystem()
+    {
+        if (!s_following)
+        {
+            s_following = true;
+            Platform.MemoryLow += OnMemoryLow;
+        }
+    }
+
+    /// <summary>The system is short of memory: give back everything this thread can make again.</summary>
+    internal static void OnMemoryLow() => Trim(worthwhile: false);
+
     /// <summary>A window closed on this thread: reclaim unused capacity now if safe and worthwhile, else defer.</summary>
     internal static void OnWindowClosed(UiStore store)
     {
@@ -199,7 +215,9 @@ public static class IdleTrim
         }
     }
 
-    static void Trim()
+    static void Trim() => Trim(worthwhile: true);
+
+    static void Trim(bool worthwhile)
     {
         var s = S;
         var g = Graph.Current;
@@ -208,8 +226,9 @@ public static class IdleTrim
             return;
         }
 
+        UiStore.Current.LetGo(all: !worthwhile);
         long before = UI.ReservedBytes;
-        if (before < s.MinBytes || !MostlyEmpty())
+        if (worthwhile && (before < s.MinBytes || !MostlyEmpty()))
         {
             return;
         }

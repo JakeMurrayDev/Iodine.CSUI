@@ -20,7 +20,7 @@ static unsafe class ShellCheck
     public static bool Run(TextSystem text, string? only = null)
     {
         s_failures = 0;
-        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard" or "desktop")
+        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard" or "desktop" or "views")
         {
             if (only == "windows")
             {
@@ -29,6 +29,10 @@ static unsafe class ShellCheck
             else if (only == "lifecycle")
             {
                 LifecycleChecks(text);
+            }
+            else if (only == "views")
+            {
+                ViewChecks(text);
             }
             else if (OperatingSystem.IsWindows() && only == "clipboard")
             {
@@ -112,9 +116,22 @@ static unsafe class ShellCheck
         window.Dispose();
         Pump(2);
         WindowOptionChecks(text);
+        ViewChecks(text);
         LifecycleChecks(text);
         Console.WriteLine(s_failures == 0 ? "shell check passed" : $"shell check: {s_failures} failed");
         return s_failures == 0;
+    }
+
+    static void ViewChecks(TextSystem text)
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            MacViewsCheck.Run(text, Pump, PumpUntil, Check);
+        }
+        else
+        {
+            Console.WriteLine("views: checked on macOS only");
+        }
     }
 
     static bool Near(float a, float b) => MathF.Abs(a - b) <= 1;
@@ -128,6 +145,7 @@ static unsafe class ShellCheck
     {
         Check("no window is open before the lifecycle checks", Platform.WindowCount == 0, $"{Platform.WindowCount} open");
         WakeFromAnotherThread();
+        DesktopFingers(text);
         RealWindowFrames(text);
         ActivateChecks(text);
         int renderers = SceneRenderer.Live;
@@ -242,6 +260,32 @@ static unsafe class ShellCheck
         SDL_Event e = default;
         e.type = (uint)SDL_EventType.SDL_EVENT_QUIT;
         SDL_PushEvent(&e);
+    }
+
+    /// <summary>
+    /// A finger on a desktop's touch screen comes from SDL as itself and as the mouse. The mouse is what a window hears, so a tap
+    /// presses once.
+    /// </summary>
+    static void DesktopFingers(TextSystem text)
+    {
+        var window = Small("Fingers", 0, text);
+        Pump(2);
+        int heard = 0;
+        window.Input += e => heard += e is MouseDownEvent { Pointer: PointerKind.Touch } or MouseMoveEvent { Pointer: PointerKind.Touch } or MouseUpEvent { Pointer: PointerKind.Touch } ? 1 : 0;
+        foreach (var type in new[] { SDL_EventType.SDL_EVENT_FINGER_DOWN, SDL_EventType.SDL_EVENT_FINGER_MOTION, SDL_EventType.SDL_EVENT_FINGER_UP })
+        {
+            SDL_Event e = default;
+            e.tfinger.type = type;
+            e.tfinger.fingerID = (SDL_FingerID)1;
+            e.tfinger.windowID = SDL_GetWindowID(window.SdlWindow);
+            (e.tfinger.x, e.tfinger.y) = (0.5f, 0.5f);
+            SDL_PushEvent(&e);
+        }
+
+        Pump(2);
+        Check("a finger on a desktop is heard as the mouse alone", heard == 0, $"{heard} events beside the mouse's");
+        window.Dispose();
+        Pump(2);
     }
 
     /// <summary>
@@ -563,6 +607,17 @@ static unsafe class ShellCheck
                 && ((IClipboard)window).Get("application/x-iodine-card") is { } c && c.AsSpan().SequenceEqual(card)
                 && formats.Contains("text/html") && formats.Contains("application/x-iodine-card"),
                 string.Join(", ", formats));
+            string file = Path.GetTempPath() + "a card.txt", listed = new Uri(file).AbsoluteUri;
+            window.Set(ClipboardItem.Files(file));
+            Pump(1);
+            string? url = ObjC.String(ObjC.Send(pasteboard, Sel("stringForType:"), ObjC.NewString("public.file-url")));
+            Check("files set reach AppKit as file URLs, as Finder pastes them", url == listed, url ?? "none");
+            ObjC.Send(pasteboard, Sel("clearContents"));
+            var copied = ObjC.Send(ObjC.Class("NSMutableArray"), Sel("array"));
+            ObjC.Send(copied, Sel("addObject:"), ObjC.Send(ObjC.Class("NSURL"), Sel("URLWithString:"), ObjC.NewString(listed)));
+            ObjC.Send(pasteboard, Sel("writeObjects:"), copied);
+            var read = ((IClipboard)window).Get("text/uri-list") is { } list ? System.Text.Encoding.UTF8.GetString(list) : null;
+            Check("files Finder copied are read as a list of them", read?.TrimEnd() == listed, read is null ? "none" : read.Replace("\0", "<0>", StringComparison.Ordinal));
             window.SetText("plain again");
             Pump(1);
             Check("text set alone replaces every kind", window.GetText() == "plain again" && ((IClipboard)window).Get("text/html") == null);

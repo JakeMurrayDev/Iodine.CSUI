@@ -34,9 +34,6 @@ public sealed partial class SignalWindow
     const float BarWidth = 6, BarInset = 2, MinThumb = 24;
     const double FadeSeconds = 0.25, WheelGlideSeconds = 0.12;
 
-    /// <summary>A fling's speed falls by e every this many seconds (as iOS lists coast).</summary>
-    const float FlingDecay = 0.325f;
-
     sealed class Bar
     {
         public int Id, Gen;
@@ -179,7 +176,7 @@ public sealed partial class SignalWindow
         var bar = BarOf(id);
         bar.Stamp = _stamp;
         bar.Alpha = AlphaOf(bar, Now);
-        var inner = Painter.Inner(st, b);
+        var inner = _store.ClearOf(id, Painter.Inner(st, b));
         var color = ScrollbarColor;
         color = color.WithAlpha(color.A * bar.Alpha);
         bar.QuadY = bar.QuadX = -1;
@@ -356,7 +353,7 @@ public sealed partial class SignalWindow
     /// </summary>
     bool BarMouseDown(in MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch)
+        if (d.Button != MouseButton.Left || PlatformConventions.Current.Touches(d.Pointer))
         {
             return false;
         }
@@ -390,6 +387,11 @@ public sealed partial class SignalWindow
 
     bool BarMouseMove(in MouseMoveEvent m)
     {
+        if (m.PointerId != 0)
+        {
+            return false;
+        }
+
         var hover = m.Pointer == PointerKind.Touch ? null : BarAt(m.Position, out _);
         foreach (var bar in _bars.Values)
         {
@@ -486,6 +488,11 @@ public sealed partial class SignalWindow
     bool OnScroll(in ScrollWheelEvent e)
     {
         _mouse = e.Position;
+        if (e.Precise && e.Phase is ScrollPhase.Began or ScrollPhase.Changed or ScrollPhase.Ended && PlatformConventions.Current.TrackpadCoasts)
+        {
+            return TrackpadScrolled(e);
+        }
+
         bool elastic = e.Precise && PlatformConventions.Current.ElasticScroll;
         if (elastic)
         {
@@ -591,13 +598,6 @@ public sealed partial class SignalWindow
         return new Point(Math.Clamp(by.X, -across, across), Math.Clamp(by.Y, -down, down));
     }
 
-    /// <summary>What shows of a scroll view's content, inside its border.</summary>
-    Bounds ViewOf(int id, in Style st)
-    {
-        ref readonly var box = ref _store.Tree.Box(id);
-        return Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
-    }
-
     const float KeyLine = 40;
 
     /// <summary>
@@ -676,6 +676,32 @@ public sealed partial class SignalWindow
             ShowBars(id);
             return true;
         }
+        return false;
+    }
+
+    /// <summary>Scroll the innermost view at or around a node that can go that way, by most of what it shows. Returns whether one moved.</summary>
+    bool ScrollPage(int node, int across, int down)
+    {
+        var tree = _store.Tree;
+        for (int id = node; id != 0; id = tree.StyleOf(id).Position == Position.Fixed ? 0 : tree.Parent(id))
+        {
+            ref readonly var st = ref tree.StyleOf(id);
+            if (!LayoutTree.IsScrollContainer(st) || (across != 0 ? st.OverflowX : st.OverflowY) != Overflow.Scroll)
+            {
+                continue;
+            }
+
+            var view = ViewOf(id, st);
+            var from = _store.ScrollOf(id);
+            var to = Clamp(id, new Point(from.X + across * MathF.Max(KeyLine, view.Width * WheelNotch.Page), from.Y + down * MathF.Max(KeyLine, view.Height * WheelNotch.Page)));
+            if (to != from)
+            {
+                _motion.Stop(id);
+                SetScroll(id, to);
+                return true;
+            }
+        }
+
         return false;
     }
 
@@ -846,8 +872,7 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            ref readonly var pb = ref tree.Box(p);
-            var view = Painter.Inner(st, new Bounds(0, 0, pb.Width, pb.Height));
+            var view = ViewOf(p, st);
             if (caret is { } at && (st.OverflowY == Overflow.Scroll && r.Height > view.Height || st.OverflowX == Overflow.Scroll && r.Width > view.Width))
             {
                 (r, caret) = (at, null);
@@ -899,9 +924,26 @@ public sealed partial class SignalWindow
         return 0;
     }
 
-    /// <summary>The user moved a field's caret, or wrote at it: scroll the views around the field so its line shows.</summary>
-    bool ShowCaret(Node field) =>
-        Contains(field.Id) && _store.Tree.IsLayoutValid(field.Id) && Show(field.Id, _store.CaretBox(field.Id), caret: null, ScrollAlign.Nearest, animate: false, byUser: true, out _);
+    /// <summary>
+    /// The user moved a field's caret, or wrote at it: scroll the views around the field so its line shows. A host that edits
+    /// the text itself hangs a handle to drag under the line, which is to show too.
+    /// </summary>
+    bool ShowCaret(Node field)
+    {
+        const float Handle = 20;
+        if (!Contains(field.Id) || !_store.Tree.IsLayoutValid(field.Id))
+        {
+            return false;
+        }
+
+        var caret = _store.CaretBox(field.Id);
+        if (_windowHost is { EditsText: true })
+        {
+            caret = caret with { Height = caret.Height + Handle };
+        }
+
+        return Show(field.Id, caret, caret: null, ScrollAlign.Nearest, animate: false, byUser: true, out _);
+    }
 
     bool Opening(int id) => _store.IsTransitioning(id) || (_store.StatesNow(id) & NodeStates.Starting) != 0;
 
@@ -950,6 +992,12 @@ public sealed partial class SignalWindow
         {
             public int Id, Gen;
             public bool Fling, ByUser, EasesIn;
+
+            /// <summary>Whether a fling that reaches the view's end stretches it and springs back.</summary>
+            public bool Bounces;
+
+            /// <summary>A fling's speed falls by e every this many seconds.</summary>
+            public float Decay;
             public Point From, To, Velocity;
             public long Duration, Last;
 
@@ -1043,11 +1091,47 @@ public sealed partial class SignalWindow
             Run();
         }
 
-        public void Fling(Node n, Point velocity)
+        public void Fling(Node n, Point velocity, PointerKind pointer)
         {
             Stop(n.Id);
-            _items.Add(new Item { Id = n.Id, Gen = n.Gen, Fling = true, ByUser = true, Velocity = velocity, Last = window.Now });
+            var conventions = PlatformConventions.Current;
+            bool touch = conventions.Touches(pointer);
+            _items.Add(new Item
+            {
+                Id = n.Id, Gen = n.Gen, Fling = true, ByUser = true, Velocity = velocity, Last = window.Now,
+                Bounces = touch && conventions.ElasticScroll,
+                Decay = touch ? conventions.TouchFlingSeconds : PlatformConventions.FlingSeconds,
+            });
             Run();
+        }
+
+        /// <summary>Whether a view around a node coasts since it was let go.</summary>
+        public bool CoastsAround(int id)
+        {
+            foreach (var it in _items)
+            {
+                if (it.Fling && window._store.Tree.IsLive(it.Id, it.Gen) && window._store.Within(id, it.Id))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Stops a view that was let go and coasts. Returns whether it did.</summary>
+        public bool StopFling(int id)
+        {
+            for (int i = _items.Count - 1; i >= 0; i--)
+            {
+                if (_items[i].Id == id && _items[i].Fling)
+                {
+                    _items.RemoveAt(i);
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         void Run()
@@ -1105,11 +1189,20 @@ public sealed partial class SignalWindow
                     float dt = MathF.Min((now - it.Last) / (float)Stopwatch.Frequency, 1 / 15f);
                     it.Last = now;
                     var s = window._store.ScrollOf(id);
-                    float k = MathF.Exp(-dt / FlingDecay);
-                    at = new Point(s.X + it.Velocity.X * FlingDecay * (1 - k), s.Y + it.Velocity.Y * FlingDecay * (1 - k));
+                    float k = MathF.Exp(-dt / it.Decay);
+                    at = new Point(s.X + it.Velocity.X * it.Decay * (1 - k), s.Y + it.Velocity.Y * it.Decay * (1 - k));
                     it.Velocity = new Point(it.Velocity.X * k, it.Velocity.Y * k);
                     var clamped = window.Clamp(id, at);
-                    done = MathF.Abs(it.Velocity.X) + MathF.Abs(it.Velocity.Y) < 20 || clamped != at;
+                    bool ends = clamped != at;
+                    if (ends && it.Bounces)
+                    {
+                        var into = new Point(clamped.X != at.X ? it.Velocity.X : 0, clamped.Y != at.Y ? it.Velocity.Y : 0);
+                        window.Bounce(new Node(window._store, id, it.Gen), into);
+                        it.Velocity -= into;
+                        ends = false;
+                    }
+
+                    done = MathF.Abs(it.Velocity.X) + MathF.Abs(it.Velocity.Y) < 20 || ends;
                     at = clamped;
                     _items[i] = it;
                 }

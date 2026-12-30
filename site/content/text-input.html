@@ -103,6 +103,14 @@
 
 <p>The number field and <code>Input</code> of <a href="components.html">the headless primitives</a> are built on these: a change their <code>OnChange</code> cancels is an edit refused.</p>
 
+<h3>What a field holds</h3>
+
+<p><code>Traits</code> says what is typed into a field. On an iPhone or iPad it chooses the on-screen keyboard, what its return key says, capitals and correction, and has the system offer a saved address, a password or the code from a message. What the field holds is usually enough to say; the other values override what follows from it.</p>
+
+<snippet name="field-traits"/>
+
+<p>The return key is <kbd>Enter</kbd>. If nothing takes it, <code>ReturnKey.Next</code> goes to the next field, and in a field of one line any other puts the keyboard away. Handles, the loupe, autocorrection, dictation and the menu with Cut, Copy and Paste are the system's own, in every field.</p>
+
 <h3>Colours</h3>
 
 <p>A field's background, borders, selection, caret and placeholder colours come from its theme, through <code>TextFieldColors.FromTheme</code>: a raised surface, a strong border, the focus colour when focused. They follow the theme when it changes, a theme provided to the field's part of the tree included. A background or border the app sets on the field stays when the theme changes. To fix the colours instead, pass a <code>TextFieldColors</code>:</p>
@@ -155,7 +163,7 @@
 
 <h2>Focus and keys</h2>
 
-<p>A window has at most one focused node. A field takes focus when pressed, and so does any node with a click handler or marked <code>Focusable()</code>. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus. Pressing a node marked <code>KeepsFocus()</code> leaves focus where it is, as a toolbar's buttons should: <kbd>Tab</kbd> still reaches them.</p>
+<p>A window has at most one focused node. A field takes focus when pressed, and so does any node with a click handler or marked <code>Focusable()</code>. With a finger that is as it lifts from a tap, so scrolling a form doesn't bring up the keyboard. <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> move it through focusable nodes in tree order, skipping hidden and disabled ones and wrapping at either end, and scroll the one they reach into view. Pressing anywhere that is not focusable clears focus. Pressing a node marked <code>KeepsFocus()</code> leaves focus where it is, as a toolbar's buttons should: <kbd>Tab</kbd> still reaches them.</p>
 
 <p><code>node.Focus()</code> moves focus from code. A field can call it as it is built, and has focus in the frame that shows it.</p>
 
@@ -183,7 +191,7 @@
 
 <p><code>outer.Contains(node)</code> says whether a node is inside another in the tree, which is how a press is told to be inside or out. <code>FocusFirst()</code> focuses the first <kbd>Tab</kbd> stop inside a node, <code>IsFocusVisible()</code> says whether its focus came from the keyboard, and <code>FocusedInWindow()</code> and <code>IsInWindow()</code> ask about its window.</p>
 
-<p>Typed text arrives separately from keys, as whole characters. A node in the focus path with <code>OnTextInput</code> receives them; while nothing focused takes text, the window turns text input off, so an input method never opens over a shortcut.</p>
+<p>Typed text arrives separately from keys, as whole characters. A node in the focus path with <code>OnTextInput</code> receives them; while nothing focused takes text, the window turns text input off, so an input method never opens over a shortcut. On a phone such a node brings up the on-screen keyboard as it takes focus; <code>keyboard: false</code> is for one that only listens to a hardware keyboard, such as a list that finds an item by its first letters.</p>
 
 <snippet name="text-input"/>
 
@@ -198,7 +206,7 @@
 <snippet name="on-action"/>
 
 <ul>
-  <li><strong>Keystrokes</strong> name modifiers <code>cmd</code>, <code>ctrl</code>, <code>alt</code> and <code>shift</code>, and <code>secondary</code> for the platform's main modifier: <kbd>⌘</kbd> on macOS, <kbd>Ctrl</kbd> elsewhere. Keys are letters, digits, punctuation, <code>f1</code> to <code>f12</code> and names such as <code>enter</code> and <code>escape</code>.</li>
+  <li><strong>Keystrokes</strong> name modifiers <code>cmd</code>, <code>ctrl</code>, <code>alt</code> and <code>shift</code>, and <code>secondary</code> for the platform's main modifier: <kbd>⌘</kbd> on macOS and iOS, <kbd>Ctrl</kbd> elsewhere. Keys are letters, digits, punctuation, <code>f1</code> to <code>f12</code> and names such as <code>enter</code> and <code>escape</code>.</li>
   <li><strong>Sequences</strong> are keystrokes separated by spaces. After the first, the keymap waits up to a second for the next.</li>
   <li><strong>Contexts.</strong> A binding with a context applies only while its context holds on the path from the focused node to the root (below). A binding whose context holds nearer the focus wins over one that holds further out, which wins over one with no context; among equals, the newest wins. If the winning binding's action has no handler on the focus path, the next binding for those keys is tried.</li>
   <li><strong>Order.</strong> A focused field takes its keys first, so typing never fires a one-letter binding. Then come bindings, then <code>OnKeyDown</code> handlers, then the window's defaults: <kbd>Enter</kbd> and <kbd>Space</kbd> on a clickable node, and <kbd>Tab</kbd>.</li>

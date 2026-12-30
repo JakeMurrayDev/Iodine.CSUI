@@ -16,15 +16,17 @@ Each file holds how its area works, the decisions behind it and what it costs.
 | Input events, keyboard, focus, text fields and areas, rich text | [docs/design/text-input.md](docs/design/text-input.md) |
 | Shaping, fonts, paragraphs, drawing text | [docs/design/text.md](docs/design/text.md) |
 | Windows, the event loop, native menus, dialogs, the tray, the clipboard, drags between apps | [docs/design/shell.md](docs/design/shell.md) |
+| iPhone and iPad: starting, the loop, frames, app state, insets, fingers | [docs/design/ios.md](docs/design/ios.md), [its package](docs/design/ios-packaging.md), and [what comes next](docs/audits/5-iphone/README.md) |
 | Timers, animated values, resources | [docs/design/animation.md](docs/design/animation.md) |
 | Layers, clips, images, paths and SVG, scrolling, backdrop blur | [docs/design/drawing.md](docs/design/drawing.md) |
+| Glass, and the system's own views inside a window | [docs/design/glass.md](docs/design/glass.md) |
 | Flex, grids, wrapping, virtual lists, the layout cache | [docs/design/layout.md](docs/design/layout.md) |
 | Context, boundaries, state styles, transitions, focus rings, actions and keymaps, drag and drop, themes | [docs/design/services.md](docs/design/services.md) |
 | Accessibility, the testing package, the inspector, DevTools, hot reload, idle trim, CI | [docs/design/tools.md](docs/design/tools.md) |
 | Popups, groups, presence, placing | [docs/design/behavior.md](docs/design/behavior.md) |
 | Platform conventions, collections, selection, forms | [docs/design/building-blocks.md](docs/design/building-blocks.md) |
 | A headless family | [docs/design/components.md](docs/design/components.md), then its [decisions](docs/decisions/components.md) and [costs](docs/design/components-costs.md) |
-| The Mac and Windows skins | [docs/design/skins.md](docs/design/skins.md) |
+| The Mac, Windows and Linux skins | [docs/design/skins.md](docs/design/skins.md) |
 | Tests and the allocation gate | [docs/design/tests.md](docs/design/tests.md) |
 | The benchmark's method and tables | [docs/design/performance.md](docs/design/performance.md) |
 | What an optimization tried, kept and rejected | [docs/archive/optimizations.md](docs/archive/optimizations.md) |

@@ -60,6 +60,7 @@ public sealed class Plot
                 .Range(() => At < 0 ? 1 : At, 0, 1).AccessValue(Spoken)
                 .OnMouseMove(e => _at.Value = Part(e.LocalPosition.X))
                 .OnHover(over => _at.Value = over ? _at.Peek() : -1)
+                .OnMouseUp(e => _at.Value = e.Pointer == PointerKind.Touch ? -1 : _at.Peek())
                 .OnKeyDown(Step)
                 .Children(
                     Canvas(() => new View(_now.Value, Span, At, Themes.Current, Treatments.Tokens), Draw).Absolute().AccessibilityHidden()

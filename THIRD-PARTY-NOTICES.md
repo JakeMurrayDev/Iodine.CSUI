@@ -1,6 +1,6 @@
 # Third-party notices
 
-Iodine.CSUI reproduces the third-party work below, and its notice is kept here. Vendored binaries carry their licences beside them: AccessKit's native libraries in `src/Iodine.CSUI.Core/native/accesskit`. The other native libraries (SDL3, wgpu-native, HarfBuzz) come from NuGet packages under their own licences.
+Iodine.CSUI reproduces the third-party work below, and its notice is kept here. Vendored binaries carry their licences beside them: AccessKit's native libraries in `src/Iodine.CSUI.Core/native/accesskit`. The package `Iodine.CSUI.iOS` carries AccessKit for iOS, with the same licences in `licenses/accesskit`, and wgpu-native for iOS, with the licences of the crates it is made of in `licenses/wgpu/LICENSES.txt`. The other native libraries (SDL3, HarfBuzz, and wgpu-native on the desktop) come from NuGet packages under their own licences.
 
 ## Base UI (`@base-ui/react` v1.9.0)
 
@@ -85,6 +85,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## libadwaita 1.10.0 (GNOME)
+
+libadwaita is under the GNU Lesser General Public License, version 2.1 or later, and none of it is reproduced: `src/Iodine.CSUI.Skins.Linux` holds measurements taken from it, the colours, sizes, spacings and durations its stylesheet gives its controls and the hues that tell its accent colours apart. No stylesheet, source or icon is copied; the C# and the icons are drawn for this framework.
 
 ## Unicode Character Database (Unicode 17.0.0)
 
