@@ -110,7 +110,7 @@ public static partial class Ios
         where TKey : notnull =>
         Div().FlexCol().Children(
             menu.Trigger(area),
-            menu.Popover(() => MenuSurface(items, () => menu.Status, () => menu.Placement), new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 8, CollisionPadding = Edges.All(MenuMargin) }));
+            menu.Popover(() => MenuSurface(items, () => menu.Status, () => menu.Placement), new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 8, CollisionPadding = Edges.All(Huge ? HugeMenuMargin : MenuMargin) }));
 
     /// <summary>Builds a menu item that does something when chosen, titled by its item's text in the menu's collection.</summary>
     /// <typeparam name="TKey">The type of the items' keys.</typeparam>
@@ -179,7 +179,7 @@ public static partial class Ios
                 Align = Alignment.Start,
                 SideOffsetBy = static info => -info.Anchor.Height - MenuPadding,
                 AlignOffset = -MenuPadding,
-                CollisionPadding = Edges.All(MenuMargin),
+                CollisionPadding = Edges.All(Huge ? HugeMenuMargin : MenuMargin),
             }));
     }
 
@@ -203,7 +203,7 @@ public static partial class Ios
         return menu.Group(Div().FlexCol().Child(heading).Children(items), heading);
     }
 
-    const float MenuWidth = 250, MenuPadding = 10, MenuMargin = 27;
+    const float MenuWidth = 250, HugeMenuWidth = 370, MenuPadding = 10, MenuMargin = 27, HugeMenuMargin = 16;
 
     /// <summary>Which columns a menu's items have before their titles. An item with a check mark or a picture moves the titles of all of them, as in UIKit.</summary>
     sealed class MenuColumns
@@ -213,12 +213,14 @@ public static partial class Ios
 
     static readonly Context<MenuColumns?> s_columns = new();
 
-    /// <summary>Where a title starts, or the picture before it.</summary>
+    /// <summary>Where a title starts, or the picture before it. Pictures leave the menu at the sizes above the ordinary ones, as in UIKit.</summary>
     static Func<float> Lead(MenuColumns? columns, bool icon) =>
-        () => (columns?.Checks.Value == true ? 33 + 15 * (Grown - 1) : 18) + (!icon && columns?.Icons.Value == true ? 36 * Grown : 0);
+        () => (columns?.Checks.Value == true ? 33 + 15 * (Grown - 1) : 18) + (!icon && !Huge && columns?.Icons.Value == true ? 36 * Grown : 0);
 
     /// <summary>How much larger than usual the menu's text is.</summary>
     static float Grown => TextSizes.Of(IosTextStyle.Body, Preferences.TextScale) / 17;
+
+    static bool Huge => TextSizes.Huge(Preferences.TextScale);
 
     static Node MenuSurface(Func<Node[]> items, Func<TransitionStatus> status, Func<AnchorPlacement> placement) =>
         MenuPanel(status, placement, _ => Div().FlexCol().Children(items()));
@@ -226,7 +228,7 @@ public static partial class Ios
     static Node MenuPanel(Func<TransitionStatus> status, Func<AnchorPlacement> placement, Func<MenuColumns, Node> items)
     {
         var columns = new MenuColumns();
-        var panel = Panel(Font(Div().FlexCol().W(MenuWidth).Py(MenuPadding), IosTextStyle.Body).TextColor(static t => t.Text));
+        var panel = Panel(Font(Div().FlexCol().W(static () => Huge ? HugeMenuWidth : MenuWidth).MaxW(() => placement().Available.Width).Py(MenuPadding), IosTextStyle.Body).TextColor(static t => t.Text));
         panel.MaxH(() => placement().Available.Height).OverflowYScroll();
         return Opened(panel.Child(Provide(s_columns, columns, () => items(columns))), status, placement);
     }
@@ -251,7 +253,7 @@ public static partial class Ios
         if (icon is not null)
         {
             columns?.Icons.Value = true;
-            row.Child(Div().Absolute().Start(0).Top(0).Bottom(0).Ps(Lead(columns, icon: true)).FlexRow().ItemsCenter()
+            row.Child(Div().Absolute().Start(0).Top(0).Bottom(0).Ps(Lead(columns, icon: true)).FlexRow().ItemsCenter().Hidden(static () => Huge)
                 .Child(Div().W(static () => 24.3f * Grown).FlexRow().JustifyCenter().Child(Glyph(icon, IosTextStyle.Body, IconShare))));
         }
 
@@ -288,7 +290,7 @@ public static partial class Ios
                 share = mirrored ? 1 - share : share;
                 return share < 1 / 3f ? 0 : share < 2 / 3f ? room / 2 : room;
             },
-            CollisionPadding = Edges.All(MenuMargin),
+            CollisionPadding = Edges.All(Huge ? HugeMenuMargin : MenuMargin),
         };
     }
 

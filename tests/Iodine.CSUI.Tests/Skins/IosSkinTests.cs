@@ -275,6 +275,68 @@ public class IosSkinTests
         Of("Date").Right.Should().BeLessThanOrEqualTo(280 + Of("Date").X);
     });
 
+    public static TheoryData<string> Popups => ["alert", "three answers", "with a field", "sheet", "sheet by its button", "menu", "pop-up button", "popover", "calendar"];
+
+    [Theory]
+    [MemberData(nameof(Popups))]
+    public void What_opens_stays_on_the_screen_and_shows_all_its_text_at_the_largest_sizes(string popup) => OnPhone(_ =>
+    {
+        const string Delete = "Delete “Holiday”?", Gone = "The album is deleted from all your devices. This can’t be undone.";
+        var open = Signal(popup is "alert" or "three answers" or "with a field" or "sheet");
+        IosAlertButton[] two = [new("Cancel", IosButtonRole.Cancel), new("Delete", IosButtonRole.Destructive)];
+        IosAlertButton[] three = [new("Delete Album", IosButtonRole.Destructive), new("Delete Album and Photos", IosButtonRole.Destructive), new("Cancel", IosButtonRole.Cancel)];
+        var titles = Titles("Copy", "Duplicate", "Show Hidden Files");
+        var menu = new Menu<string>(titles);
+        var chosen = new SelectionModel<string>();
+        var details = new ChangeDetails(ChangeReason.None);
+        chosen.Replace("Duplicate", ref details);
+        using var w = new TestWindow(() => Ios.Root(Div().SizeFull().FlexCol().ItemsStart().P(20).Child(popup switch
+        {
+            "alert" => Ios.Alert(open, Delete, Gone, two),
+            "three answers" => Ios.Alert(open, Delete, Gone, three),
+            "with a field" => Ios.Alert(open, Delete, static () => Gone, two, static () => Ios.AlertField(Signal(""), "Name")),
+            "sheet" => Ios.ActionSheet(open, Delete, Gone, three),
+            "sheet by its button" => Ios.ActionSheet(Ios.Button("Open"), Delete, Gone, three),
+            "menu" => Ios.PullDownButton("Open", menu, () => [Ios.MenuItem(menu, "Copy"), Ios.MenuItem(menu, "Duplicate", subtitle: "In this folder"), Ios.MenuItem(menu, "Show Hidden Files")]),
+            "pop-up button" => Ios.PopUpButton(titles, chosen),
+            "popover" => Ios.Popover(Ios.Button("Open"), static () => Ios.Label(Gone, IosTextStyle.Body).P(20)),
+            _ => Ios.DatePicker(Signal(new DateTime(2026, 12, 30))),
+        })), new Size(402, 874)).SetInsets(new WindowInsets(new Edges(62, 0, 34, 0), 0));
+        w.Advance(TimeSpan.FromSeconds(1));
+        if (!open.Value)
+        {
+            w.Click(w.QueryAll(Role.Button)[0]).Advance(TimeSpan.FromSeconds(1));
+        }
+
+        w.ShouldFitLargeText(popup);
+        foreach (float body in new[] { 17f, 23f, 28f, 40f, 53f })
+        {
+            Preferences.TextScale = body / 17f;
+            w.Advance(TimeSpan.FromSeconds(1));
+            var panel = new[] { Role.AlertDialog, Role.Dialog, Role.Menu, Role.ListBox }.SelectMany(role => w.QueryAll(role)).First().Bounds;
+            panel.X.Should().BeGreaterThanOrEqualTo(0, "at {0} points", body);
+            panel.Y.Should().BeGreaterThanOrEqualTo(62, "at {0} points", body);
+            panel.Right.Should().BeLessThanOrEqualTo(402, "at {0} points", body);
+            panel.Bottom.Should().BeLessThanOrEqualTo(840, "at {0} points", body);
+        }
+    });
+
+    [Theory]
+    [InlineData(17, true)]
+    [InlineData(33, true)]
+    [InlineData(40, false)]
+    public void An_alerts_two_answers_stand_side_by_side_while_both_have_room(float body, bool beside) => OnPhone(_ =>
+    {
+        using var w = Window(static () => Ios.Alert(Signal(true), "Allow Notifications?", "You can change this later in Settings.",
+            [new("Cancel", IosButtonRole.Cancel), new("Allow", IosButtonRole.Primary)]));
+        Preferences.TextScale = body / 17f;
+        w.Advance(TimeSpan.FromSeconds(1));
+        var (cancel, allow) = (w.Get(Role.Button, "Cancel").Bounds, w.Get(Role.Button, "Allow").Bounds);
+        cancel.Width.Should().BeApproximately(beside ? 140 : 288, 0.01f);
+        allow.Width.Should().BeApproximately(cancel.Width, 0.01f);
+        (cancel.Y == allow.Y).Should().Be(beside);
+    });
+
     [Fact]
     public void A_menu_covers_its_button_and_a_tap_on_an_item_does_it_and_closes() => OnPhone(_ =>
     {

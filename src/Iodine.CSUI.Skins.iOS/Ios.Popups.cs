@@ -25,7 +25,7 @@ public static partial class Ios
         return Div().FlexNone().FlexRow().Children(
             popover.Trigger(trigger),
             popover.Portal(() => popover.Positioner(Div(), new PositionerOptions { Side = side, SideOffset = gap, CollisionPadding = Edges.All(16) }).Child(
-                Opened(popover.Popup(Panel(Div().FlexCol().TextColor(static t => t.Text), radius).Child(content())), () => popover.Status, () => popover.Placement))));
+                Opened(popover.Popup(Panel(Div().FlexCol().TextColor(static t => t.Text), radius).MaxW(() => popover.Placement.Available.Width).MaxH(() => popover.Placement.Available.Height).OverflowYScroll().Child(content())), () => popover.Status, () => popover.Placement))));
     }
 
     /// <summary>Gives a node a hint that shows while a pointer rests on it, as a <c>UIToolTipInteraction</c> does on an iPad. A finger never opens it.</summary>
@@ -126,6 +126,8 @@ public static partial class Ios
         });
     }
 
+    const float AlertWidth = 320, AlertPadding = 16;
+
     static Node Asking(Signal<bool> open, string title, Func<string>? message, IosAlertButton[] answers, bool stacked, Func<Node>? fields)
     {
         var cancel = Array.Find(answers, static b => b.Role == IosButtonRole.Cancel);
@@ -150,7 +152,7 @@ public static partial class Ios
         };
         return alert.Portal(() =>
         {
-            var row = stacked ? Div().FlexCol().Gap(8) : Div().FlexRow().FlexWrapReverse().Gap(8);
+            var row = (stacked ? Div().FlexCol() : Div().FlexRow().FlexWrapReverse()).Gap(8).MinH(0).M(-AlertPadding).P(AlertPadding).OverflowYScroll();
             foreach (var answer in answers)
             {
                 var button = AlertButton(answer);
@@ -159,16 +161,16 @@ public static partial class Ios
                     button.OnClick(_ => pressed());
                 }
 
-                row.Child(alert.Close(stacked ? button : button.FlexBasis(120).FlexGrow()));
+                row.Child(alert.Close(stacked ? button.FlexNone() : button.MinW((AlertWidth - 2 * AlertPadding - 8) / 2).FlexGrow()));
             }
 
-            var texts = Div().FlexCol().Px(14).OverflowYScroll().Children(AskingText(alert.Title(Div()), message is null ? Div() : alert.Description(Div()), title, message));
-            var panel = Panel(Div().FlexCol().W(320).P(16).Pt(static () => 21.167f + 45.8f * (Grown - 1)).Gap(19.333f).TextColor(static t => t.Text), 34)
-                .Child(fields is null ? texts : Div().FlexCol().Gap(16.333f).Children(texts, fields()));
+            var texts = Div().FlexCol().MinH(0).Px(14).OverflowYScroll().Children(AskingText(alert.Title(Div()), message is null ? Div() : alert.Description(Div()), title, message));
+            var panel = Panel(Div().FlexCol().W(AlertWidth).MaxH(Length.Percent(1)).P(AlertPadding).Pt(static () => 21.167f + 45.8f * (Grown - 1)).Gap(19.333f).TextColor(static t => t.Text), 34)
+                .Child(fields is null ? texts : Div().FlexCol().MinH(0).Gap(16.333f).Children(texts, fields().FlexNone()));
             return Div().Children(
                 alert.Backdrop(Div().Bg(static t => Rgba.Black.WithAlpha(t.IsDark ? 0.48f : 0.2f)))
                     .Opacity(() => alert.Status is TransitionStatus.None ? 1 : 0).Transition(StyleProps.Opacity, Motion.ArriveMs, Motion.Arrive),
-                alert.Viewport(Div().FlexRow().ItemsCenter().JustifyCenter().P(16).Child(
+                alert.Viewport(Div().FlexRow().ItemsCenter().JustifyCenter().Px(16).Py(8).Child(
                     alert.Popup(panel.Child(row))
                         .Opacity(() => alert.Status is TransitionStatus.None ? 1 : 0)
                         .Transform(() => alert.Status is TransitionStatus.Starting && !Preferences.ReduceMotion ? Transform.Scale(1.2f) : Transform.Identity)
@@ -185,8 +187,8 @@ public static partial class Ios
     static Node AlertButton(IosAlertButton answer)
     {
         bool main = answer.Role == IosButtonRole.Primary;
-        var node = Capsule(Font(Div().FlexRow().ItemsCenter().JustifyCenter().Px(14).MinH(48), IosTextStyle.Body).Weight(main ? FontWeight.SemiBold : FontWeight.Medium)
-            .Child(Text(answer.Title).NoWrap()));
+        var node = Capsule(Font(Div().FlexRow().ItemsCenter().JustifyCenter().Px(14).Py(static () => Huge ? 12 : 4).MinH(48), IosTextStyle.Body).Weight(main ? FontWeight.SemiBold : FontWeight.Medium)
+            .Child(Text(answer.Title).MinW(0).TextCenter()));
         if (main)
         {
             node.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent).DefaultButton()
