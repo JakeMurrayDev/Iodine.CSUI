@@ -124,7 +124,6 @@ public static partial class Mac
             Min = min,
             Max = max,
             Step = step,
-            LargeStep = Math.Max(step, (max - min) / 10),
             Alignment = HL.ThumbAlignment.Edge,
             Disabled = disabled,
         };

@@ -41,3 +41,18 @@ Skins · .NET 10.0.9
 | a Windows menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 23.189 | 2488 B | menu surface, rows and shortcuts built, focus in and back |
 | arrow key moves a Windows menu's highlight | 0.861 | 0 B | focus moved, two rows restyled, frame |
 | a letter typed into a Windows editable combo box of 8, or erased | 5.873 | 12 B | one string for the text, the list opened, frame |
+
+The iPhone skin, from the quietest of five runs of them on 30 December 2026, a busier day than the rows above:
+
+| operation | median µs | allocated per op | note |
+|---|---:|---:|---|
+| build and remove 20 iPhone buttons (two frames) | 62.722 | 10240 B | each: a node, its title, its theme and text size bindings, state styles |
+| an iPhone button pressed and let go (two frames) | 0.722 | 0 B | fill and title restyled, twice |
+| an iPhone switch flipped and its knob moved (11 frames) | 5.147 | 0 B | the knob moved and the track's color mixed each frame |
+| arrow key through an iPhone segmented control of 3, its thumb moved (11 frames) | 15.153 | 0 B | the thumb moved each frame |
+| arrow key steps an iPhone slider | 6.784 | 0 B | track, knob and value, frame |
+| an iPhone wheel turned by a row (21 frames) | 27.574 | 0 B | nine rows moved, turned and faded each frame |
+| build and remove an iPhone calendar (two frames) | 139.644 | 48856 B | 42 days, each a button that says its date |
+| an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 25.005 | 2968 B | glass surface and rows built, focus in and back |
+| an iPhone alert built on show, answered with Return and removed (four frames) | 29.437 | 1256 B | backdrop, glass panel and two buttons built, focus in and back |
+| arrow key moves an iPhone menu's highlight | 0.859 | 0 B | focus moved, two rows restyled, frame |

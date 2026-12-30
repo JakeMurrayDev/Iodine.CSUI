@@ -576,7 +576,7 @@ public static class NodeLayout
     /// </para>
     /// <para>
     /// Decide from a box that what the binding writes doesn't change. One that narrows a box for being wide and widens it
-    /// for being narrow never settles: the window stops after three more layouts, <see cref="SignalWindow.LayoutProblem"/>
+    /// for being narrow never settles: the window stops after five more layouts, <see cref="SignalWindow.LayoutProblem"/>
     /// says which box, and a test using <c>TestWindow</c> fails.
     /// </para>
     /// <para>Scrolling doesn't move it: the box is where the node sits in the ancestor's content.</para>

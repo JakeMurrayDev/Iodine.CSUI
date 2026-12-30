@@ -50,7 +50,7 @@ Compared with [Tailwind's variants](https://tailwindcss.com/docs/hover-focus-and
 | Sticky, fixed, overlays | Partial | `Relative`, `Fixed`, popups | `StickyTests`, `PopupTests` | Access tree gives a sticky box's layout place (limits) | Medium | layout | – |
 | Container adaptation by restyling | Complete | `BoundsIn` and a memo | `workspace.adapt.style`, `.same-frame` | 0 B, across the breakpoint too since track lists were fixed | High | layout | – |
 | Container adaptation by swapping | Complete | `Show` | `workspace.adapt.freed-focus` | Focus moves on since the audit | High | windows | – |
-| Cycles | Complete | Stops after 3 passes and says which box | `workspace.adapt.oscillates` | Built since the audit: `LayoutProblem`, `Diagnostics.Message`, and a failing `TestWindow` | High | layout | – |
+| Cycles | Complete | Stops after 5 passes and says which box | `workspace.adapt.oscillates` | Built since the audit: `LayoutProblem`, `Diagnostics.Message`, and a failing `TestWindow` | High | layout | – |
 | Transformed coordinates | Complete | `LocalPosition`, `ToLocal`, `ToWindow` | `slider.scaled`, `pad.scaled`, `booking.popup.scaled` | Built since the audit; bounds sent to assistive technology don't follow yet | High | input | – |
 | Insets, orientation, pointer precision | Missing | | [hosts](hosts.md) | No public member | High | platform | P1 |
 | Nested scrolling | Complete | | `scroll.nested` | | High | scrolling | – |

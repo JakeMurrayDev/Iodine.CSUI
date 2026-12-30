@@ -437,6 +437,37 @@ public class HeadlessInputTests
     });
 
     [Fact]
+    public void A_screen_reader_moves_a_slider_by_its_large_step_and_no_further_than_its_ends() => TestWindow.Run(() =>
+    {
+        var commits = new List<double>();
+        var s = new Slider(75) { LargeStep = 20, OnCommit = (ReadOnlySpan<double> v, in ChangeDetails _) => commits.Add(v[0]) };
+        using var w = new TestWindow(() => Track(s, out _, s.Thumb(Div().W(20).H(20))));
+        w.Do(w.Get(Role.Slider), AccessAction.Increment).Do(w.Get(Role.Slider), AccessAction.Increment);
+        s.Value.Should().Be(100);
+        w.Do(w.Get(Role.Slider), AccessAction.Decrement);
+        s.Value.Should().Be(80);
+        commits.Should().Equal(95, 100, 80);
+    });
+
+    [Theory]
+    [InlineData(1, 12, 1, 6, 7), InlineData(0, 25, 1, 3, 6), InlineData(0, 24, 1, 8, 10), InlineData(0, 1, 0.01, 0.5, 0.6)]
+    [InlineData(0, 1, 0, 0.5, 0.6), InlineData(0, 4, 1, 2, 3), InlineData(0, 100, 1, 50, 60), InlineData(-1, 1, 0.25, 0, 0.25)]
+    public void Without_a_large_step_it_is_a_tenth_of_the_range_in_whole_steps(double min, double max, double step, double from, double to) => TestWindow.Run(() =>
+    {
+        var value = Signal(from);
+        Node thumb = default;
+        var s = new Slider(value) { Min = min, Max = max, Step = step };
+        using var w = new TestWindow(() => Track(s, out _, thumb = s.Thumb(Div().W(20).H(20))));
+        w.Do(w.Get(Role.Slider), AccessAction.Increment);
+        value.Value.Should().Be(to);
+        w.Do(w.Get(Role.Slider), AccessAction.Decrement);
+        value.Value.Should().Be(from);
+        thumb.Focus();
+        w.Key(Key.PageUp);
+        value.Value.Should().Be(to);
+    });
+
+    [Fact]
     public void A_range_slider_pushes_a_thumb_it_meets_and_lets_it_back() => TestWindow.Run(() =>
     {
         var s = new Slider(20, 40);

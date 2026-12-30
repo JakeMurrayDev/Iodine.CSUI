@@ -1,0 +1,70 @@
+<h1>The iPhone and iPad skin</h1>
+
+<p class="lead"><code>Iodine.CSUI.Skins.iOS</code> draws the <a href="components.html">headless primitives</a> as UIKit draws its controls on iOS 27, in light and dark, with Liquid Glass. It is a library of its own beside <a href="skins.html">the Mac skin</a> and <a href="windows-skin.html">the Windows skin</a>, and takes UIKit's options and names.</p>
+
+<img src="assets/ios-skin.png" width="1600" height="739" alt="Four iPhone screens, two light and two dark: buttons in seven styles, switches, a slider, a stepper and a segmented control; then a badge, a progress bar and activity indicators, a search field, a name and a password field, and a wheel with Cherry in the middle.">
+
+<p>Reference it beside the framework, and add <code>using Iodine.CSUI.Skins.iOS;</code>:</p>
+
+<codeblock lang="xml" title="Trips.csproj">
+<ProjectReference
+    Include="../Iodine.CSUI/src/Iodine.CSUI.Skins.iOS/Iodine.CSUI.Skins.iOS.csproj" />
+</codeblock>
+
+<p>It runs wherever the framework does, so you can write and test an iPhone app's screens in a window on your computer.</p>
+
+<h2>Controls</h2>
+
+<p>Each method of <code>Ios</code> takes what your app holds (a signal, a title, a collection), makes the headless control, styles its parts and returns its node. <code>Ios.UseThemes()</code> makes UIKit's light and dark the app's themes; give it a colour, such as <code>IosColors.SystemGreen</code>, for a tint of your own. Call it before you open a window, which then gets ready to draw the <a href="drawing.html#corners">continuous corners</a> these themes have. <code>Ios.Root</code> gives a node the screen's background, text colour and 17-point text.</p>
+
+<snippet name="ios-app"/>
+
+<table>
+  <thead><tr><th>Kind</th><th>Methods</th></tr></thead>
+  <tbody>
+    <tr><td>Text</td><td><code>Label</code> and <code>Font</code>, in UIKit's eleven text styles</td></tr>
+    <tr><td>Buttons</td><td><code>Button</code> and <code>IconButton</code>: plain, gray, tinted, filled, glass and prominent glass, in three sizes</td></tr>
+    <tr><td>Values</td><td><code>Switch</code>, <code>Slider</code>, <code>Stepper</code>, <code>Segmented</code>, <code>PageControl</code></td></tr>
+    <tr><td>Fields</td><td><code>TextField</code>, <code>SecureField</code>, <code>TextArea</code>, <code>SearchField</code></td></tr>
+    <tr><td>Pickers</td><td><code>Picker</code>, <code>Wheels</code> of <code>Wheel</code>, <code>DatePicker</code></td></tr>
+    <tr><td>Progress</td><td><code>ProgressBar</code>, <code>ActivityIndicator</code>, <code>Badge</code></td></tr>
+    <tr><td>Menus</td><td><code>PullDownButton</code>, <code>PopUpButton</code>, <code>MenuButton</code>, <code>ContextMenu</code>; in a menu, <code>MenuItem</code>, <code>MenuCheckboxItem</code>, <code>MenuRadioItem</code>, <code>MenuSection</code>, <code>MenuSeparator</code> and <code>Submenu</code></td></tr>
+    <tr><td>Popups and questions</td><td><code>Alert</code>, <code>ActionSheet</code>, <code>Popover</code>, <code>Tooltip</code></td></tr>
+  </tbody>
+</table>
+
+<h2>Buttons</h2>
+
+<p>A filled or prominent button is for the one thing a screen is about. A busy button shows an activity indicator in place of its icon and takes no press. Icons are your own drawings, as <a href="drawing.html">SVG</a>: Apple allows its SF Symbols in apps for its own systems only.</p>
+
+<snippet name="ios-buttons"/>
+
+<h2>Pickers and dates</h2>
+
+<p>A wheel turns under a finger and stops with one row in the middle; the signal changes as it comes to rest. A date picker is compact unless you ask for wheels or a calendar. It writes dates as the current culture does, or as the <code>DateTimeFormatInfo</code> you give it, in the Gregorian calendar whatever the culture's own is.</p>
+
+<snippet name="ios-pickers"/>
+
+<h2>Menus</h2>
+
+<p>A pull-down button and a context menu take a headless <a href="components.html">menu</a> and a function that builds its items. A pop-up button chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection. A context menu opens under a finger held for half a second, or on a right click. As in UIKit, one touch can do it all: press the button, slide to an item, and lift.</p>
+
+<snippet name="ios-menus"/>
+
+<img src="assets/ios-menus.png" width="1600" height="739" alt="Four iPhone screens: an Options menu of glass over a calendar, with Copy, Duplicate, Move, Sort By, Hidden Files checked and Delete in red; a calendar opened from its date; in dark, an alert that asks to allow notifications, and the menu again.">
+
+<h2>Alerts and action sheets</h2>
+
+<p>An alert shows while its signal holds. Pressing any of its buttons runs what it does and closes it. Two buttons stand side by side if their titles fit, and more go under one another. An action sheet given the button it belongs to opens under it, and a tap elsewhere cancels.</p>
+
+<snippet name="ios-alert"/>
+
+<h2>As iOS behaves</h2>
+
+<ul>
+  <li>Every control answers a finger within 44 points, whatever its height, and shows the press as it happens.</li>
+  <li>Switches, segments, wheels and menus play UIKit's haptics, for a finger only.</li>
+  <li>Text grows with the size the person picks in Settings, each style in its own steps, and controls grow with it.</li>
+  <li>With Reduce Motion, popups fade in at their size. With Reduce Transparency, glass is a solid surface. With Increase Contrast, faint shades give way to stronger ones.</li>
+  <li>Where the text reads from right to left, every control is the mirror image of itself.</li>
+</ul>

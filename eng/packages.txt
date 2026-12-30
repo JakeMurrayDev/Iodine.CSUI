@@ -6,4 +6,5 @@ Iodine.Headless.CSUI
 Iodine.Validation.CSUI
 Iodine.CSUI.Skins.Mac
 Iodine.CSUI.Skins.Windows
+Iodine.CSUI.Skins.iOS
 Iodine.CSUI.Templates

@@ -10,6 +10,8 @@
 //   --shots DIR    draws every page off-screen, whole, into DIR as PNGs (--light for the light theme,
 //                  --only NAME for one page, --scale N for N pixels a point)
 //   --text-size N  starts as if the person asked for text at N percent
+//   --beside-uikit DIR  draws the iPhone skin's controls beside the pictures of UIKit's that eng/ios/uikit/measure.sh
+//                  left in DIR, and says how far apart they are (--only NAME for the pictures with NAME in theirs)
 //   --contrast     starts as if they asked for more contrast, and --contrast-theme as if they picked Windows's Night sky
 
 using Iodine.CSUI;
@@ -64,6 +66,15 @@ static class Program
             using var offscreen = new PlaygroundApp(host);
             return offscreen.Shots(host, args[shots + 1], only >= 0 && only + 1 < args.Length ? args[only + 1] : null);
         }
+
+        int beside = Array.IndexOf(args, "--beside-uikit");
+        if (beside >= 0 && beside + 1 < args.Length)
+        {
+            using var gpu = GpuContext.CreateHeadless();
+            int only = Array.IndexOf(args, "--only");
+            return BesideUIKit.Run(gpu, text, args[beside + 1], only >= 0 && only + 1 < args.Length ? args[only + 1] : null);
+        }
+
         using var window = new PlatformWindow("Iodine Playground", 1360, 880, text);
         using var app = new PlaygroundApp(window);
         window.Input += e => app.Window.Dispatch(e);

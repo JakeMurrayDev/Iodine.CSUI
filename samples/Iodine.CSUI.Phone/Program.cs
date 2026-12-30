@@ -23,11 +23,15 @@ static class Program
         new("Drag", DragPage.Build),
         new("Menu", MenuPage.Build),
         new("Glass", GlassPage.Build),
+        new("Skin", SkinPage.Build),
         new("NativeViews", NativeViewsPage.Build),
         new("Services", ServicesPage.Build),
         new("Colour", ColourPage.Build),
         new("Windows", WindowsPage.Build),
     ];
+
+    /// <summary>How many pages there are, each with a tab.</summary>
+    public static int PageCount => s_pages.Length;
 
     static readonly TextSystem s_text = TextSystem.CreateDefault();
     static bool s_prints, s_fills, s_high;
@@ -37,7 +41,7 @@ static class Program
 
     static void Run(string[] args)
     {
-        Diagnostics.Message += static m => Console.WriteLine("Iodine: " + m);
+        Diagnostics.Message += static m => Console.WriteLine($"Iodine: {m}{(m.Error is null ? "" : "\n" + m.Error)}");
         (s_prints, s_fills, s_high) = (args.Contains("--events"), args.Contains("fill"), args.Contains("high"));
         Platform.WindowRequested += static request => Open(new WindowOptions { Title = "Phone", RestoreKey = request.RestoreKey });
         Platform.Opened += WindowsPage.Opened;

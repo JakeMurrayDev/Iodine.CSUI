@@ -8,7 +8,7 @@ using static Iodine.CSUI.UI;
 namespace Iodine.CSUI.Bench;
 
 /// <summary>
-/// The skins: each interaction on a Mac or a Windows control beside the same interaction on the headless control under it with
+/// The skins: each interaction on a Mac, a Windows or an iPhone control beside the same interaction on the headless control under it with
 /// a plain style, so the difference is what the look costs. Each operation includes the frame it causes, drawn by the
 /// test host (layout and the scene, no GPU). Medians of many runs on one thread; allocation is managed bytes per
 /// operation. With <see cref="Options.AllocCheck"/> it fails when a row allocated more than its budget.
@@ -305,6 +305,7 @@ static partial class SkinsBench
         });
 
         Windows(Add);
+        Phone(Add);
 
         var md = new System.Text.StringBuilder();
         md.AppendLine($"Skins · .NET {Environment.Version}");

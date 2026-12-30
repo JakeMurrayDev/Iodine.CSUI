@@ -108,6 +108,12 @@ This is an early preview.
   - **The title bar.** Resting the pointer on the maximise button doesn't show Windows 11's snap layouts.
   - **The navigation pane** folds at once, without WinUI's slide, and shows no tooltip with a place's name while it is folded.
   - **Shortcuts** show in a menu but aren't told to assistive technology.
+- **The iPhone and iPad skin:**
+  - **Compared at rest.** Each control was compared with UIKit's by pixels on iOS 27.3, in both modes and two text sizes. What shows only under a finger wasn't: the lens, a menu's highlight, an open submenu, a tooltip.
+  - **A menu that is already open** chooses the item a finger came down on, if it lifts there. UIKit's follows the finger to another and chooses that. A submenu opens as the finger lifts over its item, not as it rests there.
+  - **A slider's outline for VoiceOver** stands at the start of its track, as the bounds sent to assistive technology leave out transforms, so a finger that explores the screen finds the slider there and not under its knob. Swiping to it and changing it work.
+  - **Segments** are said as switches that are on or off, as AccessKit says a radio button on iOS.
+  - **Not every control yet.** There is no colour well.
 - **Native shell:**
   - **Windows** has been gone through by hand once, on one PC in December 2026: windows, the menu bar, dialogs, the tray, the clipboard and drags worked. Alt and F10 have since been made to reach the menu bar, which CI checks and nobody has tried by hand. The right Alt doesn't, since it is AltGr on many keyboards, nor do Alt with a menu's letter and Alt+Space for the window's own menu, which SDL keeps from Windows. Pasting from a rich text area into Word keeps bold, italic and underline; whether it keeps colours and sizes is Word's choice: its "Merge Formatting" drops them, and "Keep Source Formatting" keeps them.
   - **Linux is untried.** Tray icons need a StatusNotifier host there, and dialogs a portal or zenity.

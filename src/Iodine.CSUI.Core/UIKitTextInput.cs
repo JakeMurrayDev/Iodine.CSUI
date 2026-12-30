@@ -20,7 +20,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     /// <summary>The view the framework draws in, whose subview the text's view is.</summary>
     readonly IntPtr _root;
 
-    readonly IntPtr _view, _tokenizer, _undo, _noKeyboard;
+    readonly IntPtr _view, _tokenizer, _undo, _noKeyboard, _noShortcuts;
     readonly List<Bounds> _covered = [];
     readonly KeyEcho _echo = new();
 
@@ -89,6 +89,10 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             _tokenizer = ObjC.Send(ObjC.Send(s_tokenizerClass, "alloc"), ObjC.Selector("initWithTextInput:"), _view);
             _undo = UIKit.New(UndoClass());
             _noKeyboard = UIKit.New(ObjC.Class("UIView"));
+            _noShortcuts = UIKit.New(ObjC.Class("UITextInputAssistantItem"));
+            var none = ObjC.Send(ObjC.Class("NSArray"), "array");
+            ObjC.Send(_noShortcuts, ObjC.Selector("setLeadingBarButtonGroups:"), none);
+            ObjC.Send(_noShortcuts, ObjC.Selector("setTrailingBarButtonGroups:"), none);
             ObjC.SendBool(_view, ObjC.Selector("setClipsToBounds:"), 1);
             ObjC.SendBool(_view, ObjC.Selector("setMultipleTouchEnabled:"), 1);
             ObjC.SendBool(_view, ObjC.Selector("setHidden:"), 1);
@@ -483,6 +487,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         ObjC.Release(_tokenizer);
         ObjC.Release(_undo);
         ObjC.Release(_noKeyboard);
+        ObjC.Release(_noShortcuts);
         ObjC.Release(_floating);
         ObjC.Release(_view);
     }
