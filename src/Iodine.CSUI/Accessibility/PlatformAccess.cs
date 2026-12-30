@@ -6,7 +6,7 @@ public sealed partial class SignalWindow
 {
     WindowAccessibility? _platformAccess;
     AccessBridge? _accessBridge;
-    bool _accessDirty;
+    bool _accessDirty, _accessScrolled;
 
     /// <summary>
     /// Gets a value indicating whether a screen reader or other assistive technology is reading this window.
@@ -40,6 +40,11 @@ public sealed partial class SignalWindow
     {
         _accessDirty = false;
         _platformAccess!.Update();
+        if (_accessScrolled)
+        {
+            _accessScrolled = false;
+            _platformAccess.Scrolled();
+        }
     }
 
     /// <summary>The update the adapter would be sent, as AccessKit prints it: for tests, which have no adapter.</summary>
@@ -261,6 +266,10 @@ public sealed partial class SignalWindow
                 AccessKit.ActionDecrement => AccessAction.Decrement,
                 AccessKit.ActionExpand => AccessAction.Expand,
                 AccessKit.ActionCollapse => AccessAction.Collapse,
+                AccessKit.ActionScrollUp => AccessAction.ScrollUp,
+                AccessKit.ActionScrollDown => AccessAction.ScrollDown,
+                AccessKit.ActionScrollLeft => AccessAction.ScrollLeft,
+                AccessKit.ActionScrollRight => AccessAction.ScrollRight,
                 _ => null,
             };
             if (a == null)
@@ -268,10 +277,13 @@ public sealed partial class SignalWindow
                 return;
             }
 
-            window.DoAccessAction(node, a.Value, text ?? number?.ToString(CultureInfo.InvariantCulture));
+            bool did = window.DoAccessAction(node, a.Value, text ?? number?.ToString(CultureInfo.InvariantCulture));
+            window._accessScrolled |= did && a is >= AccessAction.ScrollUp and <= AccessAction.ScrollRight;
             window._accessDirty = true;
             window._windowHost?.RequestFrame();
         }
+
+        bool IAccessSource.Escape() => window.Dispatch(new KeyDownEvent(Key.Escape));
 
         ulong Id(Node n) => AccessKitId(n, window._root);
 
@@ -547,7 +559,8 @@ public sealed partial class SignalWindow
 
             if (store.HasClick(id) || Has(AccessAction.Click)
                 || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab
-                    or Role.MenuItemCheckBox or Role.MenuItemRadio or Role.ComboBox or Role.Option)
+                    or Role.MenuItemCheckBox or Role.MenuItemRadio or Role.ComboBox or Role.Option
+                || OperatingSystem.IsIOS() && IsEditor(role))
             {
                 node.Action(AccessKit.ActionClick);
             }
@@ -575,6 +588,22 @@ public sealed partial class SignalWindow
             if (Has(AccessAction.Collapse))
             {
                 node.Action(AccessKit.ActionCollapse);
+            }
+
+            ref readonly var style = ref store.Tree.StyleOf(id);
+            if (LayoutTree.IsScrollContainer(style))
+            {
+                if (style.OverflowY == Overflow.Scroll)
+                {
+                    node.Action(AccessKit.ActionScrollUp);
+                    node.Action(AccessKit.ActionScrollDown);
+                }
+
+                if (style.OverflowX == Overflow.Scroll)
+                {
+                    node.Action(AccessKit.ActionScrollLeft);
+                    node.Action(AccessKit.ActionScrollRight);
+                }
             }
 
             node.Action(AccessKit.ActionScrollIntoView);

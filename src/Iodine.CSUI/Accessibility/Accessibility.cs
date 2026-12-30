@@ -285,6 +285,18 @@ public enum AccessAction : byte
 
     /// <summary>Specifies that what the node opens is closed.</summary>
     Collapse,
+
+    /// <summary>Specifies that the node, or what is around it, scrolls by a page to show what is above.</summary>
+    ScrollUp,
+
+    /// <summary>Specifies that the node, or what is around it, scrolls by a page to show what is below.</summary>
+    ScrollDown,
+
+    /// <summary>Specifies that the node, or what is around it, scrolls by a page to show what is to the left.</summary>
+    ScrollLeft,
+
+    /// <summary>Specifies that the node, or what is around it, scrolls by a page to show what is to the right.</summary>
+    ScrollRight,
 }
 
 /// <summary>

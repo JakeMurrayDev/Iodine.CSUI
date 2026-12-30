@@ -363,6 +363,12 @@ public sealed partial class SignalWindow
         }
 
         _textInputVersion = _store.TextInputVersion;
+        if (_windowHost.EditsText)
+        {
+            FollowText();
+            return;
+        }
+
         var tree = _store.Tree;
         int target = 0;
         var focused = Focused;
@@ -387,8 +393,10 @@ public sealed partial class SignalWindow
         }
         _imeArea = _store.PlaceOf(target).Drawn;
         _imeCursor = 0;
-        _textInputKind = (_store.Ui[target].Flags & UiFlags.Editor) != 0 && _store.EditorRef(target).Secret != null ? TextInputKind.Password : TextInputKind.Text;
-        _windowHost.StartTextInput(_imeArea, 0, _textInputKind);
+        bool editor = (_store.Ui[target].Flags & UiFlags.Editor) != 0, secret = editor && _store.EditorRef(target).Secret != null;
+        _textInputKind = secret ? TextInputKind.Password : TextInputKind.Text;
+        _textInputTraits = editor ? _store.EditorRef(target).Traits.Resolved(secret) : default;
+        _windowHost.StartTextInput(new TextInputArea(_imeArea, 0, _textInputKind) { Traits = _textInputTraits });
         if ((_store.Ui[target].Flags & UiFlags.Editor) != 0)
         {
             _repaint = true;

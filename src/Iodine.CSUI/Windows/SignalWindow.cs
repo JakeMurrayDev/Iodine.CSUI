@@ -30,6 +30,7 @@ public sealed partial class SignalWindow : IDisposable
     bool _textInputSynced;
     int _textInputVersion;
     TextInputKind _textInputKind;
+    TextTraits _textInputTraits;
     int _textInputTarget;
     Bounds _imeArea;
     float _imeCursor;
@@ -159,15 +160,6 @@ public sealed partial class SignalWindow : IDisposable
     /// <see langword="false"/>.</value>
     public bool IsDirty => !_disposed && (Changed || Animator.Current.HasActive);
 
-    /// <summary>The person put the on-screen keyboard away: the field it typed into lets go of the focus, so a tap brings it back.</summary>
-    void TextInputEnded()
-    {
-        if (!_disposed && Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0)
-        {
-            ClearFocus();
-        }
-    }
-
     bool CaretMovedHere => _store.MovedCaret.IsAlive && Contains(_store.MovedCaret.Id);
 
     bool Changed => _store.Graph.HasCrossThreadWrites || CaretMovedHere || NeedsLayout || NeedsRepaint || _host.LogicalSize != _lastViewport || _host.ScaleFactor != _lastScale || HostInsets != InsetsNow || _store.HasRestyles(_root.Id) || BlinkDue || BarsDue || AtlasStale || _store.StatesQueued || _hoverStale || AnimationDue || _streamDue || _scrollRequests.Count > 0;
@@ -205,9 +197,8 @@ public sealed partial class SignalWindow : IDisposable
             Preferences.FollowSystem();
         }
 
-        if (host is PlatformWindow platform)
+        if (host is PlatformWindow)
         {
-            platform.TextInputEnded += TextInputEnded;
             IdleTrim.FollowSystem();
         }
 
@@ -494,9 +485,10 @@ public sealed partial class SignalWindow : IDisposable
                 _store.FreeSubtree(_root.Id);
             }
 
-            if (_host is PlatformWindow platform)
+            if (_textClient != null)
             {
-                platform.TextInputEnded -= TextInputEnded;
+                _textClient = null;
+                _windowHost?.EditText(null);
             }
 
             _store.SweepWindowHandlers();

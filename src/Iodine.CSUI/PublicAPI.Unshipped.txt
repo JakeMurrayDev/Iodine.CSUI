@@ -1,4 +1,8 @@
 #nullable enable
+Iodine.CSUI.AccessAction.ScrollDown = 9 -> Iodine.CSUI.AccessAction
+Iodine.CSUI.AccessAction.ScrollLeft = 10 -> Iodine.CSUI.AccessAction
+Iodine.CSUI.AccessAction.ScrollRight = 11 -> Iodine.CSUI.AccessAction
+Iodine.CSUI.AccessAction.ScrollUp = 8 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.PositionerOptions.BoundaryIn(in Iodine.CSUI.WindowBounds anchor) -> Iodine.CSUI.Bounds
 Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.All = Iodine.CSUI.SafeAreaEdges.Vertical | Iodine.CSUI.SafeAreaEdges.Horizontal | Iodine.CSUI.SafeAreaEdges.Keyboard -> Iodine.CSUI.SafeAreaEdges
@@ -23,3 +27,5 @@ Iodine.CSUI.WindowPointerEvent.PointerId.get -> byte
 Iodine.CSUI.WindowPointerEvent.PointerId.init -> void
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextContent content = Iodine.CSUI.TextContent.Unspecified, Iodine.CSUI.TextKeyboard keyboard = Iodine.CSUI.TextKeyboard.Default, Iodine.CSUI.ReturnKey returnKey = Iodine.CSUI.ReturnKey.Default, Iodine.CSUI.TextCapitalization capitalization = Iodine.CSUI.TextCapitalization.Default, Iodine.CSUI.TextCorrection correction = Iodine.CSUI.TextCorrection.Default) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextTraits traits) -> Iodine.CSUI.Node

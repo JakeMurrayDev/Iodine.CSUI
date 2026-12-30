@@ -70,6 +70,7 @@ internal struct EditorState
     public bool ReadOnly;
     public int MaxLength;
     public SecretText? Secret;
+    public TextTraits Traits;
 
     public readonly int SelectionStart => Math.Min(Caret, Anchor);
     public readonly int SelectionEnd => Math.Max(Caret, Anchor);
@@ -796,15 +797,19 @@ internal sealed partial class UiStore
                 return true;
             case EditCommand.Paste:
                 {
-                    if (!open || clipboard.GetText() is not { Length: > 0 } pasted)
+                    if (!open || !clipboard.HasText)
                     {
                         return false;
                     }
 
                     if (run)
                     {
-                        pasted = pasted.Replace("\r\n", "\n");
-                        Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
+                        if (clipboard.GetText() is not { Length: > 0 } pasted)
+                        {
+                            return false;
+                        }
+
+                        EditorPaste(box, pasted);
                     }
 
                     return true;
@@ -835,6 +840,14 @@ internal sealed partial class UiStore
                 return true;
         }
         return false;
+    }
+
+    /// <summary>Paste text over an editor's selection, with the formats it was copied with here.</summary>
+    internal void EditorPaste(int box, string pasted)
+    {
+        pasted = pasted.Replace("\r\n", "\n");
+        EndComposition(box);
+        Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
     }
 
     /// <summary>
@@ -1026,6 +1039,13 @@ internal sealed partial class UiStore
     /// </summary>
     internal void Insert(int box, ReadOnlySpan<char> s, EditKind kind = EditKind.Typing, EditSource source = EditSource.Typing, ReadOnlySpan<FormatSpan> spans = default)
     {
+        ref var ed = ref EditorRef(box);
+        InsertOver(box, ed.SelectionStart, ed.SelectionEnd, s, kind, source, spans);
+    }
+
+    /// <summary>As <see cref="Insert"/>, over [<paramref name="start"/>, <paramref name="end"/>) of what the line shows.</summary>
+    void InsertOver(int box, int start, int end, ReadOnlySpan<char> s, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default)
+    {
         bool multi = EditorRef(box).Multiline;
         int at = _scratchLength;
         ScratchReserve(s.Length);
@@ -1050,11 +1070,7 @@ internal sealed partial class UiStore
             }
         }
         _scratchLength += n;
-        try
-        {
-            ref var ed = ref EditorRef(box);
-            Replace(box, ed.SelectionStart, ed.SelectionEnd, _scratch.AsSpan(at, n), kind, source, n == s.Length ? spans : default);
-        }
+        try { Replace(box, start, end, _scratch.AsSpan(at, n), kind, source, n == s.Length ? spans : default); }
         finally { _scratchLength = at; }
     }
 

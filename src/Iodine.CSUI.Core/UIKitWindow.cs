@@ -38,6 +38,10 @@ internal sealed unsafe partial class UIKitWindow : IDisposable
     bool _lightText;
     KeyboardSlide _keyboard;
 
+    /// <summary>Gets the view the window draws in, which every other view in it is a subview of.</summary>
+    /// <value>The <c>UIView</c>, which the window owns.</value>
+    public IntPtr View => _view;
+
     /// <summary>Follows a window's view.</summary>
     /// <param name="window">The window told of changes.</param>
     /// <param name="uiWindow">Its <c>UIWindow</c>.</param>
@@ -151,34 +155,6 @@ internal sealed unsafe partial class UIKitWindow : IDisposable
             _lightText = light;
             ObjC.Send(_controller, "setNeedsStatusBarAppearanceUpdate");
         }
-    }
-
-    /// <summary>
-    /// Has the hidden field SDL types through keep no undo of its own. Undoing in it, as ⌘Z on a hardware keyboard and a
-    /// shake do, brought back the 64 spaces SDL keeps in it, and typed them into the app's field.
-    /// </summary>
-    public static void StopFieldUndo() =>
-        ObjC.TryAddMethod(ObjC.Class("SDLUITextField"), "undoManager", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)&NoUndo, "@@:");
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static IntPtr NoUndo(IntPtr self, IntPtr cmd) => 0;
-
-    /// <summary>Determines whether the field SDL types through still has the keyboard, which the person can put away.</summary>
-    /// <returns><see langword="true"/> if it has; otherwise, <see langword="false"/>.</returns>
-    public bool TextFieldHasKeyboard()
-    {
-        var views = ObjC.Send(ObjC.Send(_controller, "view"), "subviews");
-        nint count = views == 0 ? 0 : ObjC.GetInt(views, ObjC.Selector("count"));
-        for (nint i = 0; i < count; i++)
-        {
-            var view = ObjC.SendInt(views, ObjC.Selector("objectAtIndex:"), i);
-            if (ObjC.Send(view, "class") == ObjC.Class("SDLUITextField"))
-            {
-                return ObjC.GetBool(view, ObjC.Selector("isFirstResponder")) != 0;
-            }
-        }
-
-        return false;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

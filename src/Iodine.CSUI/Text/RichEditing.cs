@@ -152,7 +152,7 @@ internal sealed partial class UiStore
         return rich.After.AsSpan(0, _copiedRunCount);
     }
 
-    void ToggleFormat(int box, FormatFlags flags)
+    internal void ToggleFormat(int box, FormatFlags flags)
     {
         var editor = NodeOf(box);
         ApplyFormat(editor, SelectionHasFormat(editor, flags) ? new FormatChange(Clear: flags) : new FormatChange(Set: flags));

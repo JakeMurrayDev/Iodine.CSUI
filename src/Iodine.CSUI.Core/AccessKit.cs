@@ -6,7 +6,7 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// AccessKit's C API (accesskit-c 0.24): the platform side of accessibility. A toolkit describes its UI as a tree of
-/// nodes and pushes updates; AccessKit answers VoiceOver (NSAccessibility), Narrator and NVDA (UI Automation) and
+/// nodes and pushes updates; AccessKit answers VoiceOver (NSAccessibility, and UIAccessibility on iOS), Narrator and NVDA (UI Automation) and
 /// Orca (AT-SPI), and hands their requests back as actions. Only what the framework uses is declared.
 /// </summary>
 internal static unsafe partial class AccessKit
@@ -303,6 +303,9 @@ internal interface IAccessSource
 
     /// <summary>An assistive technology asks to select text in a field, from a character of one text run to one of another. Called on the UI thread.</summary>
     void SelectText(ulong target, ulong anchorRun, int anchorIndex, ulong focusRun, int focusIndex);
+
+    /// <summary>An assistive technology asks to leave what is open, as VoiceOver's scrub with two fingers does. Returns whether anything closed.</summary>
+    bool Escape();
 }
 
 /// <summary>
@@ -310,7 +313,7 @@ internal interface IAccessSource
 /// nothing until an assistive technology connects: then it asks the window's <see cref="Source"/> for the whole tree,
 /// and after that for what changed after each frame.
 /// </summary>
-internal sealed unsafe class WindowAccessibility : IDisposable
+internal sealed unsafe partial class WindowAccessibility : IDisposable
 {
     /// <summary>The id of the window's root node, whatever draws in it.</summary>
     public const ulong RootId = 1;
@@ -331,7 +334,7 @@ internal sealed unsafe class WindowAccessibility : IDisposable
     }
 
     /// <summary>An adapter for the window, or null where AccessKit's library isn't present or the platform has none.</summary>
-    public static WindowAccessibility? TryCreate(IntPtr nsWindow, IntPtr hwnd, Func<string> title, Func<float> scale)
+    public static WindowAccessibility? TryCreate(IntPtr nsWindow, IntPtr hwnd, IntPtr uiView, Func<string> title, Func<float> scale)
     {
         if (!AccessKit.Available)
         {
@@ -349,6 +352,11 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         else if (OperatingSystem.IsWindows() && hwnd != 0)
         {
             a._adapter = AccessKit.WinAdapterNew(hwnd, &Activate, data, &Act, data);
+        }
+        else if (OperatingSystem.IsIOS() && uiView != 0)
+        {
+            a._adapter = AccessKit.IosAdapterNew(uiView, &Activate, data, &Act, data, &Deactivate, data);
+            a.Answer(uiView);
         }
         else if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
         {
@@ -394,13 +402,17 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         {
             RaiseWin(AccessKit.WinUpdateIfActive(_adapter, &Factory, data));
         }
+        else if (OperatingSystem.IsIOS())
+        {
+            RaisePhone(AccessKit.IosUpdateIfActive(_adapter, &Factory, data));
+        }
         else
         {
             AccessKit.UnixUpdateIfActive(_adapter, &Factory, data);
         }
     }
 
-    /// <summary>The window gained or lost keyboard focus (Windows tracks this itself).</summary>
+    /// <summary>The window gained or lost keyboard focus (Windows and iOS track this themselves).</summary>
     public void FocusChanged(bool focused)
     {
         if (_disposed)
@@ -412,7 +424,7 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         {
             Raise(AccessKit.MacUpdateFocusState(_adapter, focused ? (byte)1 : (byte)0));
         }
-        else if (!OperatingSystem.IsWindows())
+        else if (!OperatingSystem.IsWindows() && !OperatingSystem.IsIOS())
         {
             AccessKit.UnixUpdateFocusState(_adapter, focused ? (byte)1 : (byte)0);
         }
@@ -421,7 +433,7 @@ internal sealed unsafe class WindowAccessibility : IDisposable
     /// <summary>Where the window is on screen, with and without its frame: AT-SPI can't ask the window (X11 only).</summary>
     public void WindowBounds(Bounds outer, Bounds inner)
     {
-        if (_disposed || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        if (_disposed || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || OperatingSystem.IsIOS())
         {
             return;
         }
@@ -589,6 +601,10 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         else if (OperatingSystem.IsWindows())
         {
             AccessKit.WinAdapterFree(_adapter);
+        }
+        else if (OperatingSystem.IsIOS())
+        {
+            DisposePhone();
         }
         else
         {

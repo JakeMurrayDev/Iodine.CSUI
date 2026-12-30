@@ -32,6 +32,11 @@ public sealed partial class SignalWindow
         }
 
         t_framesRun++;
+        if (_textClientStale || drew && _textClient is { Node.Id: not 0 })
+        {
+            TellTextHost();
+        }
+
         if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged))
         {
             UpdatePlatformAccess();

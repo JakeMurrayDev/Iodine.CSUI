@@ -5,7 +5,8 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// Finds native libraries in an iOS app, which carries each as a framework of its own: <c>SDL3</c> is at
-/// <c>Frameworks/SDL3.framework/SDL3</c>, where .NET doesn't look.
+/// <c>Frameworks/SDL3.framework/SDL3</c>, where .NET doesn't look. One made from a library file keeps the file's <c>lib</c>, which
+/// the name asked for may lack, as elsewhere.
 /// </summary>
 internal static class AppFrameworks
 {
@@ -16,7 +17,8 @@ internal static class AppFrameworks
     {
         if (Interlocked.Exchange(ref s_resolving, 1) == 0)
         {
-            AssemblyLoadContext.Default.ResolvingUnmanagedDll += static (_, name) => NativeLibrary.TryLoad(PathOf(name), out nint library) ? library : 0;
+            AssemblyLoadContext.Default.ResolvingUnmanagedDll += static (_, name) =>
+                NativeLibrary.TryLoad(PathOf(name), out nint library) || NativeLibrary.TryLoad(PathOf("lib" + name), out library) ? library : 0;
         }
     }
 

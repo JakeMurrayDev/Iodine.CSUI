@@ -5,6 +5,7 @@ Iodine.CSUI.AppState.Background = 2 -> Iodine.CSUI.AppState
 Iodine.CSUI.AppState.Inactive = 1 -> Iodine.CSUI.AppState
 Iodine.CSUI.ClickEvent.PointerId.get -> byte
 Iodine.CSUI.ClickEvent.PointerId.init -> void
+Iodine.CSUI.IClipboard.HasText.get -> bool
 Iodine.CSUI.InputEvent.PointerId.get -> byte
 Iodine.CSUI.LongPressEvent.PointerId.get -> byte
 Iodine.CSUI.LongPressEvent.PointerId.init -> void
@@ -16,7 +17,85 @@ Iodine.CSUI.MouseUpEvent.PointerId.get -> byte
 Iodine.CSUI.MouseUpEvent.PointerId.init -> void
 Iodine.CSUI.PanEvent.PointerId.get -> byte
 Iodine.CSUI.PanEvent.PointerId.init -> void
+Iodine.CSUI.PlatformWindow.HasText.get -> bool
 Iodine.CSUI.PlatformWindow.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Continue = 6 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Default = 0 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Done = 5 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Go = 1 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Join = 7 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Next = 2 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Route = 8 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Search = 3 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Send = 4 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.All = 4 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.Default = 0 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.None = 1 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.Sentences = 3 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.Words = 2 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.AddressLine1 = 14 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.AddressLine2 = 15 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Birthdate = 28 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.CardExpiration = 26 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.CardName = 25 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.CardNumber = 24 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.CardSecurityCode = 27 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.City = 16 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Country = 19 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Email = 10 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.FamilyName = 5 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.GivenName = 3 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.JobTitle = 8 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.MiddleName = 4 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Name = 1 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.NamePrefix = 2 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.NameSuffix = 6 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.NewPassword = 22 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Nickname = 7 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.OneTimeCode = 23 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Organization = 9 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Password = 21 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Phone = 11 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.PostalCode = 18 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.State = 17 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.StreetAddress = 13 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Unspecified = 0 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Url = 12 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Username = 20 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextCorrection.Default = 0 -> Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextCorrection.Off = 2 -> Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextCorrection.On = 1 -> Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextInputArea.Traits.get -> Iodine.CSUI.TextTraits
+Iodine.CSUI.TextInputArea.Traits.init -> void
+Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Ascii = 1 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Decimal = 4 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Default = 0 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Digits = 3 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Email = 6 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Phone = 5 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Punctuation = 2 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Url = 7 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.WebSearch = 8 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextTraits
+Iodine.CSUI.TextTraits.Capitalization.get -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextTraits.Capitalization.init -> void
+Iodine.CSUI.TextTraits.Content.get -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextTraits.Content.init -> void
+Iodine.CSUI.TextTraits.Correction.get -> Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextTraits.Correction.init -> void
+Iodine.CSUI.TextTraits.Deconstruct(out Iodine.CSUI.TextContent Content, out Iodine.CSUI.TextKeyboard Keyboard, out Iodine.CSUI.ReturnKey ReturnKey, out Iodine.CSUI.TextCapitalization Capitalization, out Iodine.CSUI.TextCorrection Correction) -> void
+Iodine.CSUI.TextTraits.Equals(Iodine.CSUI.TextTraits other) -> bool
+Iodine.CSUI.TextTraits.Keyboard.get -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextTraits.Keyboard.init -> void
+Iodine.CSUI.TextTraits.ReturnKey.get -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.TextTraits.ReturnKey.init -> void
+Iodine.CSUI.TextTraits.TextTraits() -> void
+Iodine.CSUI.TextTraits.TextTraits(Iodine.CSUI.TextContent Content = Iodine.CSUI.TextContent.Unspecified, Iodine.CSUI.TextKeyboard Keyboard = Iodine.CSUI.TextKeyboard.Default, Iodine.CSUI.ReturnKey ReturnKey = Iodine.CSUI.ReturnKey.Default, Iodine.CSUI.TextCapitalization Capitalization = Iodine.CSUI.TextCapitalization.Default, Iodine.CSUI.TextCorrection Correction = Iodine.CSUI.TextCorrection.Default) -> void
 Iodine.CSUI.WindowInsets
 Iodine.CSUI.WindowInsets.ClearArea(Iodine.CSUI.Size window) -> Iodine.CSUI.Bounds
 Iodine.CSUI.WindowInsets.Deconstruct(out Iodine.CSUI.Edges SafeArea, out float Keyboard) -> void
@@ -27,13 +106,18 @@ Iodine.CSUI.WindowInsets.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.WindowInsets.SafeArea.init -> void
 Iodine.CSUI.WindowInsets.WindowInsets() -> void
 Iodine.CSUI.WindowInsets.WindowInsets(Iodine.CSUI.Edges SafeArea, float Keyboard) -> void
+override Iodine.CSUI.TextTraits.GetHashCode() -> int
 override Iodine.CSUI.WindowInsets.GetHashCode() -> int
 static Iodine.CSUI.Platform.AppState.get -> Iodine.CSUI.AppState
 static Iodine.CSUI.Platform.AppStateChanged -> System.Action?
 static Iodine.CSUI.Platform.Launch(System.Action! main) -> void
 static Iodine.CSUI.Platform.MemoryLow -> System.Action?
 static Iodine.CSUI.Platform.Opened -> System.Action<string!>?
+static Iodine.CSUI.TextTraits.operator !=(Iodine.CSUI.TextTraits left, Iodine.CSUI.TextTraits right) -> bool
+static Iodine.CSUI.TextTraits.operator ==(Iodine.CSUI.TextTraits left, Iodine.CSUI.TextTraits right) -> bool
 static Iodine.CSUI.WindowInsets.operator !=(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool
 static Iodine.CSUI.WindowInsets.operator ==(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool
+~override Iodine.CSUI.TextTraits.Equals(object obj) -> bool
+~override Iodine.CSUI.TextTraits.ToString() -> string
 ~override Iodine.CSUI.WindowInsets.Equals(object obj) -> bool
 ~override Iodine.CSUI.WindowInsets.ToString() -> string
