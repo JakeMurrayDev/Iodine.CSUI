@@ -134,7 +134,11 @@ public static partial class Ios
                 },
                 OnChange = (wanted, ref details) =>
                 {
-                    if (!wanted && !Escaped(_popup, _shows, ref details) && Untrack(IsLocked))
+                    if (!wanted && details.Reason == ChangeReason.OutsidePress && Untrack(Rises))
+                    {
+                        details.Cancel();
+                    }
+                    else if (!wanted && !Escaped(_popup, _shows, ref details) && Untrack(IsLocked))
                     {
                         details.Cancel();
                         sheet.OnLocked?.Invoke();
@@ -142,6 +146,9 @@ public static partial class Ios
                 },
             };
         }
+
+        /// <summary>Whether it is still on its way up. A tap beside it may be meant for what isn't there yet, so it closes nothing.</summary>
+        bool Rises() => _drawer.Position - _drawer.SnapOffset > 1;
 
         bool IsLocked() => _sheet.Locked is { } locked && locked();
 
@@ -278,7 +285,8 @@ public static partial class Ios
                 Scrolls = () => _detents.Length == 1 || _drawer.SnapPoint == _detents.Length,
             };
             var inside = Div().Absolute().Top(0).Left(0).W(() => Width).H(() => ContentHeight)
-                .Transform(() => Transform.Scale(ScaleOf(Box(_drawer.Position))).About(0, 0)).Child(Alone(content, room, shows));
+                .Transform(() => Transform.Scale(ScaleOf(Box(_drawer.Position))).About(0, 0))
+                .Bind(() => ScaleOf(Box(_drawer.SnapOffset)), static (n, scale) => n.TransformGoal(Transform.Scale(scale).About(0, 0))).Child(Alone(content, room, shows));
             if (_sheet.Grabber ?? _detents.Length > 1)
             {
                 inside.Child(Div().Absolute().Top(0).Left(0).Right(0).H(16).FlexRow().JustifyCenter().Child(

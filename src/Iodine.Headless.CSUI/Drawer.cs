@@ -368,6 +368,8 @@ public sealed class Drawer
             float d = offset * Sign;
             n.Transform(Vertical ? Transform.Translate(0, d) : Transform.Translate(d, 0));
         });
+        node.Bind(() => _pulled.Value >= 0 || _store.Dragging ? (float?)null : _store.Open ? SnapOffsetFor(Size()) : Size(), (n, rests) =>
+            n.TransformGoal(rests * Sign is { } d ? Vertical ? Transform.Translate(0, d) : Transform.Translate(d, 0) : null));
         if (_parent is { } parent)
         {
             node.Bind(() => Open ? (_front.Value is var front and > 0 ? front : Size()) : 0f, (_, size) => parent.FrontOpened(this, size));

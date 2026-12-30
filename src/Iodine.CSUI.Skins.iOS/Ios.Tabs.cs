@@ -340,7 +340,8 @@ public static partial class Ios
         }
 
         var panel = Div().Absolute().Top(0).Bottom(0).Start(0).W(SidebarWidth).Glass().FlexCol()
-            .Transform(() => Transform.Translate((Mirrored ? 1 : -1) * (1 - open.Value) * SidebarWidth, 0));
+            .Transform(() => Transform.Translate((Mirrored ? 1 : -1) * (1 - open.Value) * SidebarWidth, 0))
+            .Bind(tabs.SidebarOpen, (n, opens) => n.TransformGoal(Transform.Translate(opens ? 0 : (Mirrored ? 1 : -1) * SidebarWidth, 0)));
         set.Around.Clear(panel, SafeAreaEdges.Vertical).Children(
             Div().FlexNone().H(BarGlass).Pe(16).FlexRow().JustifyEnd().Child(set.Closes = SidebarButton(set).Size(BarGlass)),
             Div().Flex1().MinH(0).OverflowYScroll().FlexCol().Child(rows));

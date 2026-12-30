@@ -78,6 +78,31 @@ public partial class IosScreensTests
         s.Built.Should().Be(1);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_sheets_button_is_tapped_by_its_outline_before_the_sheet_has_come_to_rest(bool low) => OnPhone(() =>
+    {
+        int sent = 0;
+        var open = Signal(false);
+        using var w = Whole(() => Ios.Sheet(open, () => Ios.Page(new() { Trailing = () => [Ios.BarDone("Send", () => sent++)] }, static () => Tall("Letter")),
+            new() { Detents = low ? [IosDetent.Medium, IosDetent.Large] : [IosDetent.Large] }));
+        open.Value = true;
+        w.Advance(TimeSpan.FromMilliseconds(16)).Draw();
+        var send = w.Get(Role.Button, "Send");
+        var told = Middle(send);
+        Settle(w, 100);
+        Tap(w, told);
+        (sent, open.Value).Should().Be((0, true), "what is behind it doesn't take a tap meant for the button");
+        Settle(w, 320);
+        (send.Node.WindowBounds().Box.Y - send.Bounds.Y).Should().BeGreaterThan(5, "it moves still");
+        Tap(w, told);
+        sent.Should().Be(1);
+        Settle(w);
+        Tap(w, new(200, 40));
+        open.Value.Should().BeFalse("at rest a tap beside it closes it");
+    });
+
     [Fact]
     public void A_finger_takes_a_sheet_from_one_detent_to_the_next_and_out() => OnPhone(() =>
     {

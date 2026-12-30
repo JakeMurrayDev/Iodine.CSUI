@@ -192,6 +192,9 @@ internal struct NodeEffects
     public int LayerStamp;
     public bool Live;
 
+    /// <summary>The app says where the transform comes to rest, which the store keeps.</summary>
+    public bool HasGoal;
+
     /// <summary>The store lists the node among those with a transform.</summary>
     public bool Listed;
     public Bounds PaintBox;
@@ -264,6 +267,10 @@ internal sealed partial class UiStore
         {
             _effects.Remove(id, out var fx);
             fx.Glass?.Dispose();
+            if (fx.HasGoal)
+            {
+                _transformGoals!.Remove(id);
+            }
         }
 
         if ((f & UiFlags.Content) != 0 && _contents.Remove(id, out var c))
@@ -765,6 +772,21 @@ public static class NodeDrawing
     public static Node BackdropBlur(this Node n, Func<float> radius)
     {
         n.Store.Declare(n, Declared.BackdropBlur, radius, static (node, v) => node.Store.SetBackdrop(node, v));
+        return n;
+    }
+
+    /// <summary>Says where the node's transform comes to rest while something the framework doesn't know the end of moves it, such as a spring.</summary>
+    /// <remarks>
+    /// Assistive technology is told that place as soon as it is said, and not each one on the way, so what opens can be found where it
+    /// will be from its first frame. Nothing is drawn or pressed by it. The framework knows the end of a transition, of
+    /// <see cref="NodeStates.Starting"/> and of a screen's way in a stack by itself. Without a goal, what moves is told once it rests.
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="goal">The transform it comes to rest at, or <see langword="null"/> while nobody knows, as when a finger has it.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node TransformGoal(this Node n, Transform? goal)
+    {
+        n.Store.SetTransformGoal(n, goal);
         return n;
     }
 

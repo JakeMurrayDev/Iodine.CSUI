@@ -124,6 +124,9 @@ static class PostCheck
         await Slide(new(Wide / 2, High * 0.7f), 0, -260);
         await Rest();
         That("the list is under the bar once it is scrolled", Frame(Element("Inbox")).Y < 80, Frame(Element("Inbox")));
+        var filter = Frame(Element("Filter"));
+        That("letters lie under the buttons of the bar", Elements().Any(e => Said(e, "accessibilityLabel") != "Filter" && !Traits(e).HasFlag(UIAccessibilityTrait.Header) && Frame(e).IntersectsWith(filter)));
+        Same("where a finger that explores finds the button", "Filter", Under(new CGPoint(filter.GetMidX(), filter.GetMidY())) is { } found ? Said(found, "accessibilityLabel") : null);
         That("the tabs make room", Element("Settings") is not { } settings || Frame(settings).Width < bar.Width, Element("Settings") is { } s ? Frame(s) : "gone");
         await Slide(new(Wide / 2, High * 0.3f), 0, 420);
         await Rest();
@@ -164,7 +167,18 @@ static class PostCheck
     static async Task Sheets(Post post)
     {
         await Tap(Element("Filter")!);
+        await Until(static () => Element("Done") != null);
+        var done = Frame(Element("Done"));
+        await Task.Delay(450);
+        await Tap(new Point((float)done.GetMidX(), (float)done.GetMidY()));
         await Rest();
+        That("a sheet's button is tapped by the outline it has as it comes", Element("Done") == null);
+        await Tap(Element("Filter")!);
+        await Until(static () => Element("Done") != null);
+        done = Frame(Element("Done"));
+        await Rest();
+        var rests = Frame(Element("Done"));
+        That("which is where it stays", Math.Abs(done.X - rests.X) < 9 && Math.Abs(done.Y - rests.Y) < 1, $"{done}, then {rests}");
         await Tap(Element("Unread")!, trailing: true);
         That("a switch in the sheet filters the list behind", post.OnlyUnread.Peek());
         await Tap(Element("Unread")!, trailing: true);

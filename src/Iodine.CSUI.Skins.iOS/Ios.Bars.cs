@@ -73,7 +73,7 @@ public static partial class Ios
     static Node Fading(Node glass, Func<float> shown)
     {
         const float Grows = 8;
-        glass.Inert(() => shown() < 0.5f).Opacity(shown).Transform(() =>
+        glass.Inert(() => shown() < 0.5f).Opacity(shown).TransformGoal(Transform.Identity).Transform(() =>
         {
             float s = shown();
             return s >= 1 || Preferences.ReduceMotion ? Transform.Identity : Transform.Scale(1 + (1 - s) * Grows / BarGlass);
@@ -290,7 +290,7 @@ public static partial class Ios
             n.Left(at.Item1).Right(at.Item2);
             _ = at.Item3 ? n.ItemsCenter() : n.ItemsStart();
         });
-        place.Opacity(() => page.Shown * page.Small).Transform(() => Transform.Translate(0, Preferences.ReduceMotion ? 0 : (1 - page.Small) * 15));
+        place.Opacity(() => page.Shown * page.Small).TransformGoal(Transform.Identity).Transform(() => Transform.Translate(0, Preferences.ReduceMotion ? 0 : (1 - page.Small) * 15));
         return page.Room.Clear(Div().Absolute().Top(0).Left(0).Right(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal | SafeAreaEdges.RowCorners)
             .Hidden(() => page.Weight == 0).Inert(() => !page.Stays).Child(row);
 
@@ -467,7 +467,7 @@ public static partial class Ios
         var floor = Div().Absolute().Bottom(0).Left(0).Right(0).Hidden(() => page.Weight == 0 || !HasBottom(bar)).Inert(() => !page.Stays);
         if (page.Room.Sinks is { } sinks)
         {
-            floor.Transform(() => Transform.Translate(0, sinks()));
+            floor.TransformGoal(Transform.Identity).Transform(() => Transform.Translate(0, sinks()));
         }
 
         if (!HasBottom(bar))

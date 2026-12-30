@@ -250,4 +250,73 @@ public partial class IosScreensTests
         w.Type("x");
         words.Value.Should().Be("sun");
     });
+
+    [Theory]
+    [InlineData("a sheet", 402, 874)]
+    [InlineData("a low sheet", 402, 874)]
+    [InlineData("a sheet that rises", 402, 874)]
+    [InlineData("a cover", 402, 874)]
+    [InlineData("a screen", 402, 874)]
+    [InlineData("a sheet", 834, 1210)]
+    [InlineData("a low sheet", 834, 1210)]
+    [InlineData("a sidebar", 834, 1210)]
+    [InlineData("a screen", 834, 1210)]
+    public void What_opens_is_outlined_where_it_will_be_from_its_first_frame(string what, float width, float height) => OnPhone(() =>
+    {
+        Signal<bool> sheet = Signal(false), low = Signal(false), cover = Signal(false), sidebar = Signal(false);
+        var detent = Signal(IosDetent.Medium);
+        var path = new ScreenPath<string>("Mail");
+        static Node Letter() => Ios.Page(new() { Title = static () => "Letter", Leading = static () => [Ios.BarClose("Close", static () => { })], Trailing = static () => [Ios.BarDone("Send", static () => { })],
+            Toolbar = static () => [Ios.BarButton("Attach", static () => { })] }, static () => Tall("Letter"));
+        using var w = Whole(() => Div().SizeFull().Children(
+            Ios.Tabs(new(Signal(0), [new(static () => "Mail", s_dot, () => Ios.NavigationStack(new ScreenStack<string>(path, static s => s.Value == "Letter"
+                ? Ios.Page(new() { Large = true, Trailing = static () => [Ios.BarButton("Reply", static () => { })], Toolbar = static () => [Ios.BarButton("Move", static () => { })] }, static () => Tall("Letter"))
+                : Ios.Page(new() { Large = true }, static () => Tall("Mail"))) { Title = static s => s }))]) { Sidebar = true, SidebarOpen = sidebar }),
+            Ios.Sheet(sheet, Letter), Ios.Sheet(low, Letter, new() { Detents = [IosDetent.Medium, IosDetent.Large], Detent = detent }), Ios.FullScreenCover(cover, Letter)), new(width, height));
+        if (what == "a sheet that rises")
+        {
+            low.Value = true;
+            Settle(w);
+        }
+
+        switch (what)
+        {
+            case "a sheet":
+                sheet.Value = true;
+                break;
+            case "a low sheet":
+                low.Value = true;
+                break;
+            case "a sheet that rises":
+                detent.Value = IosDetent.Large;
+                break;
+            case "a cover":
+                cover.Value = true;
+                break;
+            case "a sidebar":
+                sidebar.Value = true;
+                break;
+            default:
+                path.Push("Letter");
+                break;
+        }
+
+        List<(Node Node, Bounds Told)> told = [];
+        bool moved = false;
+        for (int i = 0; i < 90; i++)
+        {
+            w.Advance(TimeSpan.FromMilliseconds(16)).Draw();
+            foreach (var node in w.Tree.All.Where(static n => n.Name.Length > 0 && n.Role is Role.Button or Role.Heading or Role.Tab))
+            {
+                told.Add((node.Node, node.Bounds));
+                moved |= Math.Abs(node.Bounds.X - node.Node.WindowBounds().Box.X) + Math.Abs(node.Bounds.Y - node.Node.WindowBounds().Box.Y) > 20;
+            }
+        }
+
+        moved.Should().BeTrue("it is drawn on its way there");
+        const float Widens = 8.1f;
+        var wrong = w.Tree.All.SelectMany(n => told.Where(t => t.Node == n.Node && (Math.Abs(t.Told.X - n.Bounds.X) > Widens || Math.Abs(t.Told.Y - n.Bounds.Y) > 0.6f)).Take(1)
+            .Select(t => $"{n.Role} {n.Name} is at {n.Bounds}, told {t.Told}"));
+        string.Join("; ", wrong).Should().BeEmpty();
+    });
 }

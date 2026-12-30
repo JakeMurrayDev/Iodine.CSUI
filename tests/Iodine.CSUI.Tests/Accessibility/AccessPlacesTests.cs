@@ -552,6 +552,34 @@ public class AccessPlacesTests
         (sent + Update(w)).Should().Contain("role: TextRun").And.NotContain("Affine([-1");
     });
 
+    [Fact]
+    public void What_a_spring_moves_is_told_where_the_app_says_it_goes_as_it_sets_out() => TestWindow.Run(() =>
+    {
+        NeedsAccessKit();
+        var x = new Animated<float>(300);
+        Node card = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(card = Div().Size(40).FlexNone().Role(Role.Button).Label("Card")
+            .Transform(() => Transform.Translate(x.Value, 0)).TransformGoal(Transform.Identity)), Window);
+        w.Draw();
+        w.Window.AccessKitUpdate(full: true).Should().Contain("x0: 0.0");
+        x.SpringTo(0, SpringOptions.Default);
+        w.Advance(TimeSpan.FromMilliseconds(32)).Draw();
+        (card.WindowBounds().Box.X > 200, w.Get(Role.Button, "Card").Bounds.X).Should().Be((true, 0f));
+
+        w.Advance(TimeSpan.FromSeconds(3)).Draw();
+        Update(w);
+        card.TransformGoal(Transform.Translate(100, 0));
+        x.SpringTo(100, SpringOptions.Default);
+        w.Advance(TimeSpan.FromMilliseconds(16)).Draw();
+        Update(w).Should().Contain("x0: 100.0", "it is told as it sets out");
+        w.Advance(TimeSpan.FromSeconds(3)).Draw();
+        Update(w).Should().NotContain("x0:", "there is no more to say once it is there");
+
+        card.TransformGoal(null);
+        x.Set(30);
+        w.Get(Role.Button, "Card").Bounds.X.Should().Be(30, "without a goal it is where it is drawn");
+    });
+
     [Theory]
     [InlineData("Mac")]
     [InlineData("Windows")]
