@@ -180,6 +180,40 @@ public sealed class ImageData
         return new ImageData(width, height, rgba);
     }
 
+    /// <summary>The image with no side longer than asked: itself, or a smaller copy.</summary>
+    internal ImageData Within(int maxSide)
+    {
+        if (Width <= maxSide && Height <= maxSide)
+        {
+            return this;
+        }
+
+        float s = MathF.Min(maxSide / (float)Width, maxSide / (float)Height);
+        int w = Math.Max(1, (int)(Width * s)), h = Math.Max(1, (int)(Height * s));
+        var scaled = new byte[w * h * 4];
+        Downsample(_pixels, Width, Height, scaled, w, h);
+        return FromRgba(w, h, scaled, premultiplied: true);
+    }
+
+    /// <summary>The pixels with their colors no longer multiplied by alpha, as an image file has them.</summary>
+    internal byte[] Straight()
+    {
+        var rgba = new byte[_pixels.Length];
+        for (int i = 0; i < rgba.Length; i += 4)
+        {
+            int a = _pixels[i + 3], half = a / 2;
+            if (a > 0)
+            {
+                rgba[i] = (byte)Math.Min(255, (_pixels[i] * 255 + half) / a);
+                rgba[i + 1] = (byte)Math.Min(255, (_pixels[i + 1] * 255 + half) / a);
+                rgba[i + 2] = (byte)Math.Min(255, (_pixels[i + 2] * 255 + half) / a);
+                rgba[i + 3] = (byte)a;
+            }
+        }
+
+        return rgba;
+    }
+
     /// <summary>Multiply colors by their alpha, into <paramref name="to"/>, which may be the same pixels.</summary>
     static void Premultiply(ReadOnlySpan<byte> rgba, Span<byte> to)
     {

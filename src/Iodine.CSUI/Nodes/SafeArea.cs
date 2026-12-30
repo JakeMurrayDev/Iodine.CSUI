@@ -27,13 +27,25 @@ public enum SafeAreaEdges : byte
     /// </summary>
     Keyboard = 16,
 
+    /// <summary>
+    /// Specifies the window's corners, for a row along its top or bottom: with <see cref="Left"/> or <see cref="Right"/>, the
+    /// node keeps clear on that side of a round corner of the screen, and of an iPad window's buttons.
+    /// </summary>
+    RowCorners = 32,
+
+    /// <summary>
+    /// Specifies the window's corners, for a column down its side: with <see cref="Top"/> or <see cref="Bottom"/>, the node
+    /// keeps clear of them by starting lower or ending higher. The window's root does.
+    /// </summary>
+    ColumnCorners = 64,
+
     /// <summary>Specifies the left and right edges.</summary>
     Horizontal = Left | Right,
 
     /// <summary>Specifies the top and bottom edges, without the keyboard.</summary>
     Vertical = Top | Bottom,
 
-    /// <summary>Specifies every edge, and the keyboard.</summary>
+    /// <summary>Specifies every edge, and the keyboard. The corners are for the node to say, as it depends on its shape which way it clears them.</summary>
     All = Horizontal | Vertical | Keyboard,
 }
 
@@ -113,7 +125,7 @@ internal sealed partial class UiStore
     internal void InsetsChanged(Node root)
     {
         _insetsSeen = _safeAreasStale = true;
-        SetDefaultSafeArea(root, SafeAreaEdges.All, SafeAreaMode.Padding);
+        SetDefaultSafeArea(root, SafeAreaEdges.All | SafeAreaEdges.ColumnCorners, SafeAreaMode.Padding);
         if (_windowWatchList.Count != 0)
         {
             UpdateWindowWatches();
@@ -167,6 +179,18 @@ internal sealed partial class UiStore
     static Edges Covered(SafeAreaEdges edges, in WindowInsets insets)
     {
         var safe = insets.SafeArea;
+        if ((edges & SafeAreaEdges.RowCorners) != 0)
+        {
+            var row = insets.RowCorners;
+            safe = safe with { Left = MathF.Max(safe.Left, row.Left), Right = MathF.Max(safe.Right, row.Right) };
+        }
+
+        if ((edges & SafeAreaEdges.ColumnCorners) != 0)
+        {
+            var column = insets.ColumnCorners;
+            safe = safe with { Top = MathF.Max(safe.Top, column.Top), Bottom = MathF.Max(safe.Bottom, column.Bottom) };
+        }
+
         float bottom = (edges & SafeAreaEdges.Bottom) != 0 ? safe.Bottom : 0, keyboard = (edges & SafeAreaEdges.Keyboard) != 0 ? insets.Keyboard : 0;
         return new Edges(
             (edges & SafeAreaEdges.Top) != 0 ? MathF.Max(0, safe.Top) : 0,
@@ -251,10 +275,11 @@ public static partial class NodeExtensions
     /// <param name="mode">Whether to add to the node's padding, the default, or to the distances a fixed node is placed at.</param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// <para>The window's root does this from the start, for every edge and the keyboard, so its background covers the whole
-    /// window and its content is clear. An app that places the insets itself turns that off with
+    /// <para>The window's root does this from the start, for every edge, the keyboard and <see cref="SafeAreaEdges.ColumnCorners"/>,
+    /// so its background covers the whole window and its content is clear. An app that places the insets itself turns that off with
     /// <c>.SafeArea(SafeAreaEdges.None)</c> on the root, and calls this on the nodes at the edges: a bar at the top with
-    /// <see cref="SafeAreaEdges.Top"/>, a list with <see cref="SafeAreaEdges.Bottom"/> and <see cref="SafeAreaEdges.Keyboard"/>.</para>
+    /// <see cref="SafeAreaEdges.Top"/>, <see cref="SafeAreaEdges.Horizontal"/> and <see cref="SafeAreaEdges.RowCorners"/>, a list
+    /// with <see cref="SafeAreaEdges.Bottom"/> and <see cref="SafeAreaEdges.Keyboard"/>.</para>
     /// <para>The insets are added to whatever padding the node has, set before or after, bound or not, and follow the window's
     /// as they change, as while a keyboard slides in. A state style that sets padding sets the node's own, and the insets are
     /// added to that too. A transition on the padding moves the node's own: the insets show at once.

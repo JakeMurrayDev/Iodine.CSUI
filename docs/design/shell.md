@@ -87,7 +87,7 @@ iOS starts the app, sleeps in its own loop, says when a frame may begin and when
 
 ### What the system covers
 
-A phone draws its bars over the app's window, and its keyboard slides over it. `WindowInsets` says how much: `SafeArea`, how far the bars, the notch and the round corners reach in from each edge, and `Keyboard`, how far up from the bottom edge a docked keyboard reaches. `PlatformWindow.Insets` holds it, all 0 on a desktop.
+A phone draws its bars over the app's window, and its keyboard slides over it. `WindowInsets` says how much: `SafeArea`, how far the bars, the notch and the round corners reach in from each edge, and `Keyboard`, how far up from the bottom edge a docked keyboard reaches. `RowCorners` and `ColumnCorners` are the safe area with what the round corners add, and `Fold` is where a folding phone bends ([on an iPhone](ios.md#what-the-system-covers)). `PlatformWindow.Insets` holds it, all 0 on a desktop.
 
 - **The host changes it and asks for a frame.** The window compares it with what it last followed at the start of each frame, as it does the window's size, so a keyboard sliding in is one change a frame.
 - **The keyboard overlaps the bottom bar.** Both are measured from the window's edge, so what stands above the two takes the larger.
@@ -137,6 +137,23 @@ window.MenuBar = new NativeMenuBar(
   - **Alt and F10 enter the bar.** Windows gives the menu bar the keyboard when Alt or F10 is pressed alone, but SDL answers every key message itself, so Windows never hears of them, and SDL drops the command they would become. So the window decides: a key down that nothing took arms it, its own repeats while it is held leave it armed, anything else in between (another key, a press, the wheel, the window losing the keyboard) disarms it, and the key coming up posts `WM_SYSCOMMAND` with `SC_KEYMENU` to the window, whose wrapped procedure hands it to Windows past SDL if the window is still the active one. It may not be: as Alt+Tab leaves a window, SDL says Alt came up before it says the keyboard went. An app whose keymap or handler takes F10 keeps it. Only the left Alt does this: the right one is AltGr on many keyboards, and SDL reports both the same. SDL has a hint that lets Alt with a letter reach Windows, which would open a menu by its underlined letter, but Windows then beeps at every Alt shortcut that isn't a menu's.
 - **Linux** keeps the bar but shows none: draw one in the window, with the headless `Menubar` or [the Linux skin's](skins.md#the-linux-skin-iodinecsuiskinslinux) `Adw.MenuBar`.
 
+**Context menus.** `NativeContextMenu` gives a node a menu that the system draws, from the same items:
+
+```csharp
+PhotoView(photo).NativeContextMenu(() => new NativeMenu(photo.Name,
+    NativeMenuItem.For("Share…", new Share(photo)).Symbol("square.and.arrow.up"),
+    NativeMenuItem.Run("Favorite", photo.Toggle).Checked(() => photo.IsFavorite),
+    NativeMenuItem.Separator(),
+    NativeMenuItem.For("Delete", new Delete(photo)).Symbol("trash").Destructive()))
+```
+
+- **What opens it:** a right click on macOS (as the button goes down) and Windows (as it comes up), the menu key or Shift+F10 on Windows for the focused node, and [a long press or a secondary click on iOS](ios.md#long-press-menus). A menu given as a function is made as it opens, and `null` opens none. A right click has nothing to do with a hold, so an `.OnLongPress` or a drag on the node doesn't stop it; a node further in that has both a long press and an `.OnMouseDown` does, as it draws a menu of its own.
+- **Actions go from the node,** not from the focused one: a menu is about what it was opened on. If the node goes while its menu is open, an item does nothing. An item is enabled while the action finds a handler from there. `NativeMenuItem.Press` still presses its keys in the window.
+- **`.Symbol(name)`** is one of Apple's SF Symbols, shown beside the label on iOS and macOS. **`.Destructive()`** is drawn in red on iOS. Elsewhere, and in the menu bar and a tray, both do nothing.
+- **Left out:** items of the menu bar's own (`NativeMenuItem.Standard`), shortcuts, and lines with nothing on one side.
+- **macOS** pops up an `NSMenu`, and **Windows** a menu with `TrackPopupMenuEx`. Both run a loop of their own until the menu closes, so it is shown once the click has been handled.
+- **Linux has no such menus,** and the method does nothing there. An app that runs on Linux draws its own with the headless `ContextMenu`, on every platform or there alone.
+
 **File dialogs.** `Dialogs.OpenFile`, `SaveFile` and `OpenFolder` show the OS's dialogs and return a task: the paths chosen, or null if cancelled.
 
 ```csharp
@@ -146,6 +163,10 @@ if (path != null) await File.WriteAllLinesAsync(path, lines);
 ```
 
 With an owner, the dialog belongs to the window (a sheet on macOS), and the call returns at once. Without one, macOS shows it app-modal (SDL runs `runModal`): the call returns once it closes, and meanwhile the loop doesn't run, so windows don't draw and timers and posted work wait. `bench shell dialogs` measures this, ending the modal loop from another thread after a second and a half. The task completes on the UI thread, so code after `await` can touch the UI. Where the OS calls back on a thread of its own (Windows), the paths are copied there and sent over with `Platform.Post`. A filter lists extensions without dots (`"png;jpg"`), or `"*"`. A location is a full path: a folder to start in, or for Save a file whose folder opens with its name offered.
+
+On iOS they show [the Files screen](ios.md#files-sharing-and-photos). To open a file again at the next start, save what `PickedFiles.Keep(path)` gives, not the path, on every platform.
+
+**Sharing and photos.** `node.Share(…)` and `MediaPicker.Pick(…)` are [written for a phone](ios.md#files-sharing-and-photos). On a Mac the first shows the system's sharing menu at the node, and `ShareSheet.IsSupported` is false on Windows and Linux. The second opens a file dialog for pictures and videos on every desktop, and gives them in the same form.
 
 **Clipboard.** Besides text, the clipboard holds data by MIME type, several kinds of one thing at once, so an app pasting takes the kind it reads best:
 
@@ -181,7 +202,15 @@ They go to Notification Center on macOS, toasts on Windows 10 and later, and the
 Div().Draggable(() => card, preview).DragOut((Card c) => DragData.Text(c.Title))
 ```
 
-Inside the window it is the app's own drag, with its preview and typed drops. When the pointer leaves the window with the button held, it passes to the OS carrying the files (`DragData.Files(paths)`) or text, and any app that takes them can be dropped on. On macOS it is a dragging session with a source class of our own, shown as the system's icon for the file or for text. On Windows it is OLE's `DoDragDrop` with a data object (`CF_HDROP`, `CF_UNICODETEXT`) and a drop source, COM objects made by source-generated `ComWrappers`, which needs no reflection. Once the pointer is back over the window's content there, the OS's drag ends and the app's goes on, with its preview and the payload itself, and passes to the OS again if the pointer leaves again. Linux has no drag out yet. Drag a card from Playground's board into TextEdit to see its title arrive.
+Inside the window it is the app's own drag, with its preview and typed drops. When the pointer leaves the window with the button held, it passes to the OS carrying the files (`DragData.Files(paths)`) or text, and any app that takes them can be dropped on. On macOS it is a dragging session with a source class of our own, shown as the system's icon for the file or for text. On Windows it is OLE's `DoDragDrop` with a data object (`CF_HDROP`, `CF_UNICODETEXT`) and a drop source, COM objects made by source-generated `ComWrappers`, which needs no reflection. Once the pointer is back over the window's content there, the OS's drag ends and the app's goes on, with its preview and the payload itself, and passes to the OS again if the pointer leaves again. Linux has no drag out yet. Drag a card from Playground's board into TextEdit to see its title arrive. On iOS [the system has the drag from its start](ios.md#drags-between-apps).
+
+**Files still to be written.** `DragData.Promise(name, write)` carries a file the app makes only when it is wanted, such as an export. On iOS `write` runs as another app takes the drop, on a thread of its own. On macOS and Windows it runs on the UI thread as the drag first leaves the window, and the drag carries the finished file, also when it comes back and leaves again.
+
+- **The framework deletes it, a week later.** The app that took the drop may read the file at any time and never says that it is done. So each time a promised file is written, off the UI thread, those that nothing wrote to for a week are deleted.
+- **Only its own.** They are in one folder among the temporary files, each in a folder named by a number of ours. Anything else in there stays, and so does a link.
+- **A file dropped into the app on iOS** is a copy among the temporary files as well. It is the app's: move it to keep it, or delete it.
+
+**A name from outside stays a name.** A promised file is often named after a document or by a server, and what is dropped on iOS is named by the other app. Joined to a folder as it is, `C:notes.txt` lands in another folder on Windows, and `notes.txt:stream` isn't a file of its own there. So the name is changed first, by the same rules on every platform: each of `/ \ : * ? " < > |` and control characters becomes `_`, dots and spaces at the end go, and Windows's device names get a `_` in front. Each file has a folder of its own, and before anything is written the full path is checked to be in it.
 
 **Every window on the UI thread.** AppKit, and SDL's windows and event pump, work on one thread, and on macOS it must be the main thread. Opening a window anywhere else now fails with an error that says so. On Windows that thread must be in a single-threaded COM apartment: OLE, which drag and drop between apps go through both ways, won't start in a multithreaded one, and SDL then falls back to `WM_DROPFILES`, which takes files alone and says nothing of where the pointer is until the drop. .NET runs a `Main` without `[STAThread]` in a multithreaded apartment, statements at the top of a file included, and can't change it once it runs, so every program here declares `[STAThread] Main` (a policy test holds the samples, the bench and the template to it), and the platform reports through `Diagnostics` when it starts on Windows outside one. Work that would hold the UI goes to another thread, and its result comes back with `Platform.Post`, or with `await`, whose continuation the loop's synchronization context runs on the UI thread:
 
@@ -198,6 +227,10 @@ table.Rows.Value = rows;                           // back on the UI thread
 > - *Kept: SDL's dialogs, tray and notifications, imported where the bindings stop.* The calls take function pointers and plain handles, so they need no delegates and work under Native AOT.
 > - *Worked around: SDL's macOS tray changes enabled only on checkbox entries* (`SDL_SetTrayEntryEnabled` returns early otherwise). An entry whose enabled state changes is made again in its place, through SDL's own remove and insert. Other platforms use the setter. SDL's Windows tray sets the state right but reads it back wrong (`SDL_GetTrayEntryEnabled` tests for `MFS_ENABLED`, which is 0), so the shell check reads what it last set.
 > - *Kept: `[STAThread] Main` over statements at the top of a file.* Top-level statements can't carry the attribute, and nothing else moves a running thread out of the multithreaded apartment .NET starts it in, which leaves Windows without drag and drop or input methods.
+> - *Chosen: context menus from the menu bar's items.* One model has labels, checks, submenus and actions for the bar, the tray and a node, so an app writes a command once.
+> - *Chosen: a promised file's name is cleaned, over refusing it.* "Q3: what next?" is a fine title on a Mac or a phone. Refusing it would throw while someone drags, in an app whose author never tried such a title. Browsers clean the names of downloads the same way. Only a name with nothing left in it is refused.
+>   - *Rejected: the runtime's `Path.GetInvalidFileNameChars`.* It differs by platform, so a name that passed on a phone would go wrong once the file reached a PC.
+> - *Chosen: a promised file is deleted after a week.* Rejected: as the drag ends, when a mail program may not have read it yet; and leaving it to the system, as Windows empties its temporary folder only when asked.
 > - *Changed after checking: a Save location that is a folder gets a trailing separator.* SDL reads a location without one as a file to offer: the check's first Save offered the folder's own name, with `.txt` added.
 > - *Kept: the OS's own icon as a dragged item's image.* It is what Finder and Explorer show, and rendering the in-app preview to an image would need a GPU readback for each drag.
 > - *Chosen: on Windows the OS's drag is cancelled as the pointer comes back, and the app's own goes on.* The drop source's `QueryContinueDrag` asks whether the pointer is over the window the drag left, with no other window in front, and the app never ended its drag while `DoDragDrop` ran. A release back inside is therefore the app's typed drop, not text or a file from outside.

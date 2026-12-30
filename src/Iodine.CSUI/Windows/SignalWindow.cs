@@ -20,7 +20,7 @@ namespace Iodine.CSUI;
 /// nodes that changed, with the focus. Requests from the screen reader come back as <see cref="AccessAction"/>s, on the
 /// UI thread.</para>
 /// </remarks>
-public sealed partial class SignalWindow : IDisposable
+public sealed partial class SignalWindow : IDisposable, IWindowContent
 {
     static int s_nextStamp;
 
@@ -203,11 +203,13 @@ public sealed partial class SignalWindow : IDisposable
         {
             Themes.FollowSystem();
             Preferences.FollowSystem();
+            Power.FollowSystem();
         }
 
         if (host is PlatformWindow platform)
         {
             platform.TextInputEnded += TextInputEnded;
+            platform.Content = this;
             IdleTrim.FollowSystem();
         }
 
@@ -497,6 +499,7 @@ public sealed partial class SignalWindow : IDisposable
             if (_host is PlatformWindow platform)
             {
                 platform.TextInputEnded -= TextInputEnded;
+                platform.Content = null;
             }
 
             _store.SweepWindowHandlers();

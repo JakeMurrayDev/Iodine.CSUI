@@ -397,6 +397,25 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         return this;
     }
 
+    /// <summary>Sets what an iPad's pointer does as it comes onto the node: become a highlight behind it, go under it, or stay.</summary>
+    /// <param name="effect">What it does. The default lets the system choose by the node's size.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The pointer takes the shape of the node's box with its rounded corners, and <see cref="HitOutset"/> doesn't change that.
+    /// It goes before the node's cursor. A disabled node has none. The pointers of the other platforms stay as they are.
+    /// </remarks>
+    public Node PointerEffect(PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic)
+    {
+        int id = Store.Check(this);
+        if (effect != Iodine.CSUI.PointerEffect.None || (Store.Ui[id].Flags & UiFlags.Input) != 0)
+        {
+            Store.InputRef(this).PointerEffect = effect;
+            Store.HasPointerEffect |= effect != Iodine.CSUI.PointerEffect.None;
+        }
+
+        return this;
+    }
+
     /// <summary>
     /// Has the node take the pointer beyond its box too, so that what is drawn small or apart from its neighbors is easy to hit.
     /// </summary>

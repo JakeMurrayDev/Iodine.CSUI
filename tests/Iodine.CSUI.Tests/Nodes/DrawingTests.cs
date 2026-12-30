@@ -1175,6 +1175,32 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         });
     }
 
+    [Fact]
+    public void A_part_of_a_picture_is_read_as_the_whole_has_it()
+    {
+        if (gpu.Gpu == null)
+        {
+            throw gpu.Missing();
+        }
+
+        Run(_ =>
+        {
+            var text = TextSystem.CreateDefault();
+            using var host = new HeadlessHost(gpu.Gpu, text, new Size(100, 40), 1f);
+            using var w = SignalWindow.Mount(host, () => Div().SizeFull().Bg(Rgba.Hex(0x0000FF)).Child(
+                Div().Absolute().Left(30).Top(10).W(5).H(4).Bg(Rgba.Hex(0xFF0000))));
+            w.Draw();
+            var part = new byte[7 * 6 * 4];
+            host.ReadPixels(29, 9, 7, 6, part);
+
+            var frame = new Frame(part, 7);
+            Near(frame[0, 0], (0, 0, 255, 255));
+            Near(frame[1, 1], (255, 0, 0, 255));
+            Near(frame[5, 4], (255, 0, 0, 255));
+            Near(frame[6, 5], (0, 0, 255, 255));
+        });
+    }
+
     Frame Render(Func<Node> app, int width = 200, int height = 200)
     {
         if (gpu.Gpu == null)

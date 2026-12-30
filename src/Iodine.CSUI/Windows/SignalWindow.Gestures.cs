@@ -17,6 +17,12 @@ public sealed partial class SignalWindow
         /// <summary>Whether momentum has bounced a view at its end: the rest of that momentum is spent, as AppKit stops it there.</summary>
         public bool MomentumSpent;
 
+        /// <summary>The fingers on a trackpad that scroll as one on the screen does, kept from their first scroll, or null.</summary>
+        public PointerPress? Trackpad;
+
+        /// <summary>The node whose handler took the trackpad's last scroll.</summary>
+        public Node WheelTaker;
+
         /// <summary>The two fingers that pinch, or that may be about to, or null.</summary>
         public PointerPress? One, Other;
 
@@ -108,11 +114,11 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// A finger landed. With another down on the same node that hears pinches, the two may be about to pinch: until it
-    /// is known, neither begins a drag or holds.
+    /// is known, neither begins a drag or holds. A pen beside a finger draws, and doesn't pinch.
     /// </summary>
     void PinchLanded(PointerPress p)
     {
-        if (!p.IsDown || _gestures is { } busy && (busy.One != null || busy.PinchId != 0))
+        if (!p.IsDown || p.Pointer != PointerKind.Touch || _gestures is { } busy && (busy.One != null || busy.PinchId != 0))
         {
             return;
         }
@@ -508,7 +514,7 @@ public sealed partial class SignalWindow
     /// </summary>
     Point TakeStretch(int id, PointerPress p)
     {
-        if (p.Pointer != PointerKind.Touch || _gestures is not { Stretches.Count: > 0 } g || StretchIndex(id) is not (var i and >= 0))
+        if (!p.Touches || _gestures is not { Stretches.Count: > 0 } g || StretchIndex(id) is not (var i and >= 0))
         {
             return default;
         }

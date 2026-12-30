@@ -1,18 +1,26 @@
 #nullable enable
+Iodine.CSUI.NativeMenuItem.Destructive() -> Iodine.CSUI.NativeMenuItem!
+Iodine.CSUI.NativeMenuItem.Symbol(string! name) -> Iodine.CSUI.NativeMenuItem!
+Iodine.CSUI.Node.PointerEffect(Iodine.CSUI.PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic) -> Iodine.CSUI.Node
 Iodine.CSUI.PositionerOptions.BoundaryIn(in Iodine.CSUI.WindowBounds anchor) -> Iodine.CSUI.Bounds
+Iodine.CSUI.Power
 Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.All = Iodine.CSUI.SafeAreaEdges.Vertical | Iodine.CSUI.SafeAreaEdges.Horizontal | Iodine.CSUI.SafeAreaEdges.Keyboard -> Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.Bottom = 4 -> Iodine.CSUI.SafeAreaEdges
+Iodine.CSUI.SafeAreaEdges.ColumnCorners = 64 -> Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.Horizontal = Iodine.CSUI.SafeAreaEdges.Right | Iodine.CSUI.SafeAreaEdges.Left -> Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.Keyboard = 16 -> Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.Left = 8 -> Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.None = 0 -> Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.Right = 2 -> Iodine.CSUI.SafeAreaEdges
+Iodine.CSUI.SafeAreaEdges.RowCorners = 32 -> Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.Top = 1 -> Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.Vertical = Iodine.CSUI.SafeAreaEdges.Top | Iodine.CSUI.SafeAreaEdges.Bottom -> Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaMode
 Iodine.CSUI.SafeAreaMode.Offset = 1 -> Iodine.CSUI.SafeAreaMode
 Iodine.CSUI.SafeAreaMode.Padding = 0 -> Iodine.CSUI.SafeAreaMode
+Iodine.CSUI.Sharing
+Iodine.CSUI.SignalWindow.Fold.get -> Iodine.CSUI.Bounds?
 Iodine.CSUI.SignalWindow.KeyboardInset.get -> float
 Iodine.CSUI.SignalWindow.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.WindowBounds.Insets.get -> Iodine.CSUI.WindowInsets
@@ -22,4 +30,13 @@ Iodine.CSUI.WindowPointerEvent.IsCanceled.init -> void
 Iodine.CSUI.WindowPointerEvent.PointerId.get -> byte
 Iodine.CSUI.WindowPointerEvent.PointerId.init -> void
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.Power.FollowSystem() -> void
+static Iodine.CSUI.Power.Heat.get -> Iodine.CSUI.HeatLevel
+static Iodine.CSUI.Power.IsScarce.get -> bool
+static Iodine.CSUI.Power.LowPower.get -> bool
+static Iodine.CSUI.Power.Set(Iodine.CSUI.PowerState state) -> void
+static Iodine.CSUI.Sharing.Share(this Iodine.CSUI.Node node, params Iodine.CSUI.ShareItem[]! items) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.WindowInput.OnPenGesture(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.PenGestureEvent, bool>! handler) -> Iodine.CSUI.Node

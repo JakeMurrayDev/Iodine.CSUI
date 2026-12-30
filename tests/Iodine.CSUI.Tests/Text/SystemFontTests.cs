@@ -72,6 +72,37 @@ public sealed class SystemFontTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Off Windows, a font just written stays locked for a moment after it is closed when a process was started meanwhile,
+    /// which has a copy of the open file until its own program begins. It was then taken for no font at all.
+    /// </summary>
+    [Fact]
+    public void A_font_file_that_is_locked_for_a_moment_is_tried_again()
+    {
+        string path = Font("fresh.ttf");
+        var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        int waits = 0;
+        var blob = FontFile.Map(path, () =>
+        {
+            if (++waits == 3)
+            {
+                held.Dispose();
+            }
+        });
+        blob.Should().NotBe(IntPtr.Zero);
+        waits.Should().Be(3);
+        HB.BlobDestroy(blob);
+
+        using var kept = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        waits = 0;
+        FontFile.Map(path, () => waits++).Should().Be(IntPtr.Zero, "a file that stays locked is given up");
+        waits.Should().BeInRange(1, 200);
+
+        waits = 0;
+        FontFile.Map(Path.Combine(_folder, "missing.ttf"), () => waits++).Should().Be(IntPtr.Zero);
+        waits.Should().Be(0, "a missing file won't come by waiting");
+    }
+
     static string? FileOf(SystemFontRef? font) => font is { } f ? Path.GetFileName(f.Path) : null;
 
     [Fact]

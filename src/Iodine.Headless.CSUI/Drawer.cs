@@ -427,7 +427,7 @@ public sealed class Drawer
         return MathF.Max(0, size - MathF.Min(shown, size));
     }
 
-    void SetSnap(float point, ChangeDetails details)
+    bool SetSnap(float point, ChangeDetails details)
     {
         float? now;
         using (UntrackScope())
@@ -437,16 +437,17 @@ public sealed class Drawer
 
         if (now == point)
         {
-            return;
+            return false;
         }
 
         OnSnapPointChange?.Invoke(point, ref details);
         if (details.IsCanceled)
         {
-            return;
+            return false;
         }
 
         _snap.Value = point;
+        return true;
     }
 
     void Settled(bool opened)
@@ -625,6 +626,7 @@ public sealed class Drawer
         }
 
         _store.Dragging = true;
+        Haptics.Expect(e.Pointer, Haptic.LightImpact);
         return true;
     }
 
@@ -685,6 +687,10 @@ public sealed class Drawer
         {
             _store.Request(false, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers));
         }
+        else
+        {
+            Haptics.Answer(e.Pointer, Haptic.LightImpact);
+        }
     }
 
     void Snap(float along, float speed, float size, in PanEvent e)
@@ -743,7 +749,10 @@ public sealed class Drawer
 
         if (best >= 0)
         {
-            SetSnap(_points[which[best]], new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers));
+            if (SetSnap(_points[which[best]], new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers)))
+            {
+                Haptics.Answer(e.Pointer, Haptic.LightImpact);
+            }
         }
 
         _move.Value = 0;
@@ -787,6 +796,7 @@ public sealed class Drawer
         _strength.Value = strength;
         if (_store.Request(false, new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers)))
         {
+            Haptics.Answer(e.Pointer, Haptic.LightImpact);
             return true;
         }
 

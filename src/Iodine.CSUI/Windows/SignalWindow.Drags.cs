@@ -95,9 +95,9 @@ public sealed partial class SignalWindow
     /// <summary>
     /// Note what could take the drag a press may become, innermost first, and start counting a long press. A finger that
     /// only stopped a view, or is left from a pinch, presses nothing (<paramref name="presses"/>): it can pan and scroll,
-    /// but not hold or pick up.
+    /// but not hold or pick up. A trackpad's fingers scroll and no more (<paramref name="pans"/>).
     /// </summary>
-    void Contend(PointerPress p, bool presses = true)
+    void Contend(PointerPress p, bool presses = true, bool pans = true)
     {
         var c = p.Contest;
         c.Clear();
@@ -108,7 +108,7 @@ public sealed partial class SignalWindow
         }
 
         c.Sample(EventTime, p.At);
-        bool touch = p.Pointer == PointerKind.Touch, drags = true, clicks = false, holds = false;
+        bool touch = p.Touches, drags = true, clicks = false, holds = false;
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
@@ -132,12 +132,12 @@ public sealed partial class SignalWindow
 
             if (enabled)
             {
-                for (var pan = _store.PanHandlerOf(n.Id); pan != null; pan = pan.Earlier)
+                for (var pan = pans ? _store.PanHandlerOf(n.Id) : null; pan != null; pan = pan.Earlier)
                 {
                     c.Contenders.Add(new(n, DragKind.Pan, pan.Along, pan.Handler));
                 }
 
-                if ((flags & UiFlags.Draggable) != 0 && presses)
+                if ((flags & UiFlags.Draggable) != 0 && presses && !SystemDrags(n.Id))
                 {
                     c.Contenders.Add(new(n, DragKind.Source));
                 }
@@ -169,10 +169,11 @@ public sealed partial class SignalWindow
         }
 
         holds &= presses;
-        c.Alone = !clicks && !holds && c.Contenders.Count == 1 && c.Contenders[0].Kind == DragKind.Pan;
+        c.Alone = c.Contenders.Count == 1 && (!pans || !clicks && !holds && c.Contenders[0].Kind == DragKind.Pan);
         if (holds)
         {
             c.Hold = _dispatcher.After(s_holdTime, p.Held);
+            Haptics.Expect(p.Pointer, Haptic.MediumImpact);
         }
     }
 
@@ -361,7 +362,7 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            bool fingers = p.Pointer == PointerKind.Touch && q.Pointer == PointerKind.Touch;
+            bool fingers = p.Joins(q);
             if (owner.Node == w.Node || fingers && _store.Within(w.Node.Id, owner.Node.Id))
             {
                 lead = fingers ? q : null;
@@ -456,7 +457,7 @@ public sealed partial class SignalWindow
     /// <summary>Tell the nodes a press went through, innermost first, that it ended without the button coming up, but for <paramref name="keep"/>.</summary>
     void LosePress(PointerPress p, Node keep, Point at, Modifiers modifiers, List<Exception>? errors = null)
     {
-        if (p.Capture.IsAlive && p.Capture != keep && p.Pointer != PointerKind.Touch)
+        if (p.Capture.IsAlive && p.Capture != keep && !p.Touches)
         {
             ReleaseTextDrag(p.Capture.Id);
         }
@@ -593,6 +594,7 @@ public sealed partial class SignalWindow
             Moved = Moved(place, p.Contest.Start, at),
             Velocity = VelocityOver(p.Contest, place),
             PointerId = p.Id,
+            Pen = phase == PanPhase.Canceled ? null : p.Pen,
         };
     }
 
@@ -634,10 +636,17 @@ public sealed partial class SignalWindow
     {
         foreach (var p in Presses)
         {
-            if (p is { Contest: { Owner: { Kind: DragKind.Scroll, Node.IsAlive: true } } c } && c.Owner.Node.Id == id)
-            {
-                c.ScrollStart = new Point(c.ScrollStart.X, c.ScrollStart.Y - by);
-            }
+            ShiftDrag(p, id, by);
+        }
+
+        ShiftDrag(_gestures?.Trackpad, id, by);
+    }
+
+    static void ShiftDrag(PointerPress? p, int id, float by)
+    {
+        if (p is { Contest: { Owner: { Kind: DragKind.Scroll, Node.IsAlive: true } } c } && c.Owner.Node.Id == id)
+        {
+            c.ScrollStart = new Point(c.ScrollStart.X, c.ScrollStart.Y - by);
         }
     }
 
@@ -653,7 +662,7 @@ public sealed partial class SignalWindow
             st.OverflowY == Overflow.Scroll ? c.ScrollStart.Y - by.Y : c.ScrollStart.Y);
         var within = Clamp(id, to);
         SetScroll(id, within);
-        if (p.Pointer == PointerKind.Touch)
+        if (p.Touches)
         {
             var along = c.Owner.Along;
             PullStretch(view, p, new Point(
@@ -667,7 +676,7 @@ public sealed partial class SignalWindow
     {
         ref readonly var st = ref _store.Tree.StyleOf(view.Id);
         var v = new Point(st.OverflowX == Overflow.Scroll ? -speed.X : 0, st.OverflowY == Overflow.Scroll ? -speed.Y : 0);
-        if (p.Pointer == PointerKind.Touch)
+        if (p.Touches)
         {
             v = LetStretchesGo(p, v);
         }
@@ -716,7 +725,13 @@ public sealed partial class SignalWindow
             if (_store.LongPressHandler(n.Id) is { } hold)
             {
                 _handlerNode = n;
+                int played = Haptics.t_played;
                 bool took = hold(new LongPressEvent(p.At, p.Pointer) { LocalPosition = LocalAt(n.Id, p.At), PointerId = p.Id });
+                if (took && played == Haptics.t_played)
+                {
+                    Haptics.Answer(p.Pointer, Haptic.MediumImpact);
+                }
+
                 if (c.Press != press)
                 {
                     return;
@@ -729,11 +744,17 @@ public sealed partial class SignalWindow
                 }
             }
 
+            if (SystemHolds(n.Id))
+            {
+                return;
+            }
+
             if (n == c.Waits && !_dndActive)
             {
                 Claim(p, new(n, DragKind.Source), p.At, Modifiers.None);
                 if (c.Press == press)
                 {
+                    Haptics.Answer(p.Pointer, Haptic.MediumImpact);
                     StartDnd(n, c.Start);
                     DndMoved(p, p.At);
                 }
