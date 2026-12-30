@@ -56,11 +56,12 @@ internal struct RefreshPacer
 
     /// <summary>
     /// Determines whether frames should come as fast as the display can show them. The full rate costs battery, so only
-    /// what a finger moves gets it.
+    /// what a finger moves gets it, and nothing while power is scarce.
     /// </summary>
     /// <param name="now">The time now.</param>
+    /// <param name="scarce">Whether the person saves power or the device is hot.</param>
     /// <returns><see langword="true"/> for a while after a touch; otherwise, <see langword="false"/>.</returns>
-    internal readonly bool IsLively(long now) => _touched != 0 && now - _touched < Lively;
+    internal readonly bool IsLively(long now, bool scarce) => !scarce && _touched != 0 && now - _touched < Lively;
 
     /// <summary>Forgets the last frame, as when the app goes to the background: the next may begin at once.</summary>
     internal void Rest()

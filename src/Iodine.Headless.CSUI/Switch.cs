@@ -66,6 +66,11 @@ public sealed class Switch
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
         }
 
+        if (PlatformConventions.Current.TouchFeedback)
+        {
+            node.OnMouseDown(static e => Haptics.Expect(e.Pointer, Haptic.LightImpact));
+        }
+
         Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
         if (_label.IsAlive)
         {
@@ -107,6 +112,7 @@ public sealed class Switch
         if (!details.IsCanceled)
         {
             _checked.Set(next);
+            Haptics.Answer(details.Pointer, Haptic.LightImpact);
         }
     }
 }

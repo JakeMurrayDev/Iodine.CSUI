@@ -20,9 +20,16 @@ public sealed unsafe partial class PlatformWindow
     /// <value>The insets, in logical pixels; none on a desktop.</value>
     public WindowInsets Insets => _insets;
 
+    /// <summary>The window's UIWindow (iOS), or 0.</summary>
+    internal IntPtr UIWindow { get; private set; }
+
+    /// <summary>How many of the system's own points a logical pixel is, which places what it shows beside a node.</summary>
+    internal float PointsPerPixel => _scale / _density;
+
     /// <summary>Has a window on iOS follow the display, the safe area and the keyboard.</summary>
     void FollowUIKit(IntPtr uiWindow)
     {
+        UIWindow = uiWindow;
         _link = new DisplayLink(uiWindow);
         _uiKit = new UIKitWindow(this, uiWindow);
         _uiKit.SetBackground(_renderer.ClearColor, _metalView);
@@ -38,7 +45,12 @@ public sealed unsafe partial class PlatformWindow
 
         var now = ui.Read(Clock.Now, out bool moving);
         float k = _density / _scale;
-        _insets = new WindowInsets(now.SafeArea.Scale(k), now.Keyboard * k);
+        _insets = new WindowInsets(now.SafeArea.Scale(k), now.Keyboard * k)
+        {
+            RowCorners = now.RowCorners.Scale(k),
+            ColumnCorners = now.ColumnCorners.Scale(k),
+            Fold = now.Fold is { } fold ? new Bounds(fold.X * k, fold.Y * k, fold.Width * k, fold.Height * k) : null,
+        };
         if (moving)
         {
             RequestFrame();
@@ -136,9 +148,6 @@ public sealed unsafe partial class PlatformWindow
     }
 
     void IWindowHost.ShowEditMenu() => _uiText?.ShowMenu();
-
-    /// <summary>UIKit's points to the framework's logical pixel.</summary>
-    internal double PointsPerPixel => _scale / _density;
 
     IPasteControl? IWindowHost.NewPasteControl(IReadOnlyList<string> mimeTypes, PasteButtonLabel label, Action<ClipboardItem> pasted) =>
         _uiKit is { } ui && UIKitPasteControl.Exists ? new UIKitPasteControl(this, ui.View, mimeTypes, label, pasted) : null;

@@ -115,10 +115,11 @@ public record struct PositionerOptions()
     /// <param name="anchor">Where the trigger is drawn, as <see cref="NodeLayout.WindowBounds"/> gives it: its window's size and insets are used.</param>
     /// <returns>
     /// What shows of <see cref="CollisionBoundary"/>, clear of what the system covers of the window; all of the window that is
-    /// clear if there is none, or if it was removed, has no size or is out of sight.
+    /// clear if there is none, or if it was removed, has no size or is out of sight. Where a folding phone bends through the
+    /// window, it is the side the trigger is on.
     /// </returns>
     /// <remarks>Reading it inside a computation subscribes the computation to where the node is.</remarks>
-    public readonly Bounds BoundaryIn(in WindowBounds anchor) => Within(anchor.Insets.ClearArea(anchor.Window));
+    public readonly Bounds BoundaryIn(in WindowBounds anchor) => Within(anchor.Insets.ClearAreaBeside(anchor.Window, new Point(anchor.Box.X + anchor.Box.Width / 2, anchor.Box.Y + anchor.Box.Height / 2)));
 
     /// <summary>
     /// Returns the box the popup keeps within in a window of a size, in window coordinates, for <see cref="AnchorRequest.Boundary"/>.

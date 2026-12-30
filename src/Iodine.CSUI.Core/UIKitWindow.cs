@@ -37,6 +37,7 @@ internal sealed unsafe partial class UIKitWindow : IDisposable
     readonly bool _toTheEdge;
     bool _lightText;
     KeyboardSlide _keyboard;
+    readonly UIKitRegions _regions;
 
     /// <summary>Gets the view the window draws in, which every other view in it is a subview of.</summary>
     /// <value>The <c>UIView</c>, which the window owns.</value>
@@ -55,6 +56,7 @@ internal sealed unsafe partial class UIKitWindow : IDisposable
             _controller = ObjC.Send(uiWindow, "rootViewController");
             _view = ObjC.Send(_controller, "view");
             _probe = Probe(_view, out _toTheEdge);
+            _regions = new UIKitRegions(_view, window);
             ObjC.TryAddMethod(ClassOf(_controller), "preferredStatusBarStyle", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, nint>)&StatusBarStyle, "q@:");
         }
         finally { ObjC.PoolPop(pool); }
@@ -125,7 +127,9 @@ internal sealed unsafe partial class UIKitWindow : IDisposable
             }
 
             moving = _keyboard.Moves;
-            return new WindowInsets(new Edges((float)safe.Top, (float)safe.Right, (float)safe.Bottom, (float)safe.Left), _keyboard.Height);
+            var area = new Edges((float)safe.Top, (float)safe.Right, (float)safe.Bottom, (float)safe.Left);
+            _regions.Follow(area);
+            return new WindowInsets(area, _keyboard.Height) { RowCorners = _regions.Row, ColumnCorners = _regions.Column, Fold = _regions.Fold };
         }
         finally { ObjC.PoolPop(pool); }
     }
@@ -198,6 +202,7 @@ internal sealed unsafe partial class UIKitWindow : IDisposable
         {
             ObjC.Send(_probe, "removeFromSuperview");
             ObjC.Release(_probe);
+            _regions.Dispose();
         }
     }
 }

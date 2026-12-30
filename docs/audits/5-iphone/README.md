@@ -37,11 +37,17 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 
 **Built since**, in December 2026:
 
-| Capability | Before | What it took | Why it is underneath |
+| Capability | Before | What it took | Where, or why it is underneath |
 | --- | --- | --- | --- |
 | **[Text editing](../../design/ios.md#text)** | Typing through a hidden field of SDL's that never saw our text. Chinese, Japanese and Korean showed nothing until a word was chosen, and with a hardware keyboard a correction was added after the word. No handles, loupe, edit menu or autofill | A view of ours that implements `UITextInput`, with `UITextInteraction` on it. `Traits` says what a field holds | The text and where it is drawn are the framework's |
 | **[VoiceOver, Voice Control, Switch Control](../../design/ios.md#voiceover-voice-control-and-switch-control)** | Nothing: the whole screen was one silent picture | AccessKit's iOS adapter, with its methods put on SDL's view by us so that native views can be named beside the drawing | Text is read and edited through the `UITextInput` view, so the two are one design |
 | **[Paste without a question](../../design/ios.md#pasting)** | Reading the clipboard from code makes iOS ask the user | The edit menu's Paste, and `PasteButton`, which has a `UIPasteControl` over a node | Only a control of iOS's own is trusted, and it has to follow the layout |
+| **Touch feedback** | None | UIKit's three generators, prepared as the finger comes down. The framework's controls play by themselves, under a finger only | Framework |
+| **Share sheet, file and photo pickers** | `Dialogs` said files can't be chosen | `UIActivityViewController`, `UIDocumentPickerViewController` and `PHPickerViewController`, with the leave to a picked file held until the app ends | Framework: 16 KB in an app that uses none of it, and nothing more linked |
+| **The fold and the corners** | The window followed a Duo as it opened; nothing knew where the fold is | More insets. Popups stay on one side of the fold. Tried on a closed Duo only | Framework |
+| **Heat and Low Power Mode** | The system lowered the frame rate itself, and the display link followed | Signals, on macOS too. The framework no longer asks for 120 Hz then; blur and shadows are left to the app | Framework |
+
+[How the last four work](../../design/ios.md#touch-feedback), and what was decided.
 
 ## 2. What comes next
 
@@ -50,16 +56,12 @@ In the order to build them.
 | Capability | Today | What it needs | Where |
 | --- | --- | --- | --- |
 | **An iOS skin and moving between screens** | Components are there, without an iPhone's look | A stack of screens with the swipe back from the left edge, which UIKit gives only to its own navigation controller; bars, sheets and lists | Its own package, as for the Mac and Windows |
-| **Touch feedback** | None | `UIImpactFeedbackGenerator` and its two sisters; a few lines through the Objective-C runtime | Framework: components should give it by themselves |
-| **Share sheet, file and photo pickers** | `Dialogs` says files can't be chosen | `UIActivityViewController`, `UIDocumentPickerViewController`, `PHPickerViewController`. A share sheet needs a rectangle to point at on an iPad, and a picked file may be read only between two calls | Files behind `Dialogs`; the rest in an optional package |
 | **Trackpad and mouse** | Clicks and hover. Scrolling has no phases or coasting, and the pointer keeps one shape | `UIPanGestureRecognizer` with scroll types, `UIPointerInteraction`. iPhone Mirroring sends the same events, so it isn't only for iPads | Framework |
 | **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
-| **The fold and the corners** | The window follows a Duo as it opens; nothing knows where the fold is | `reservedRegionsOfKind:` (iOS 27.1), and `edgeInsetsForLayoutRegion:` for corners (26). Apple gives no corner radius | Framework, as more insets |
 | **Drags between apps, long-press menus** | Inside the app only | `UIDragInteraction`, `UIDropInteraction`, `UIContextMenuInteraction`, each able to ask our nodes what is under the finger | Framework |
 | **Native views inside a screen** | Not possible | A `UIView` above the Metal layer that follows a node. Nothing of ours can be drawn over it without a second layer | Framework, for maps, web pages, video and ads |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
 | **Wide colour and HDR** | sRGB, tagged as such | A P3 layer and colours to match; the whole pipeline is sRGB today | Framework, on every platform at once |
-| **Heat and Low Power Mode** | The system lowers the frame rate itself, and the display link follows | `thermalState` and `lowPowerModeEnabled`, to drop blur and shadows as well | Framework, small |
 | **Pencil** | By SDL's source it arrives as a pen, with position and hover. Untried | Pressure and tilt on events, the samples between frames, squeeze and double tap | Framework for the first two, app for the rest |
 
 ## 3. What stays with the app

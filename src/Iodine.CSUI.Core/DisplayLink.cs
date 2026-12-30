@@ -68,7 +68,7 @@ internal sealed unsafe partial class DisplayLink : IDisposable
     public void Presented(long now)
     {
         _pacer.Presented(now);
-        Hurry(_pacer.IsLively(now));
+        Hurry(_pacer.IsLively(now, SystemPower.Now.IsScarce));
         if (!_running)
         {
             _running = true;
@@ -80,7 +80,7 @@ internal sealed unsafe partial class DisplayLink : IDisposable
     /// <param name="now">The time now, as a <see cref="Clock.Now"/> value.</param>
     public void Touched(long now) => _pacer.Touched(now);
 
-    /// <summary>Asks a 120 Hz display for its full rate, or leaves the rate to the system.</summary>
+    /// <summary>Asks a 120 Hz display for its full rate, or leaves the rate to the system, as while power is scarce.</summary>
     void Hurry(bool fast)
     {
         if (fast != _fast)
