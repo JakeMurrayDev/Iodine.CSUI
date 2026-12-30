@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 
 using CoreGraphics;
 
@@ -35,6 +36,7 @@ static class PostCheck
             await Pull(post);
             await Tabs(post);
             await Sheets(post);
+            await NewBox(post);
             await Costs();
         }
         catch (InvalidOperationException)
@@ -210,6 +212,61 @@ static class PostCheck
         await Tap(Element("Delete Draft")!);
         await Rest();
         That("and goes away when told", Element("Send") == null && Element("New Letter") != null);
+    }
+
+    /// <summary>An alert that asks for a name where little of it fits: on a phone on its side, with the keyboard up and the largest text.</summary>
+    static async Task NewBox(Post post)
+    {
+        if (Wide >= 600 || !OperatingSystem.IsIOSVersionAtLeast(16))
+        {
+            return;
+        }
+
+        await Tap(Tab("Boxes"));
+        await Rest();
+        float usual = Preferences.TextScale;
+        Preferences.TextScale = 53 / 17f;
+        await Turn(UIInterfaceOrientationMask.LandscapeRight, static () => Wide > High);
+        await Tap(Element("New Box")!);
+        await Until(static () => Element("Name") != null && Keyboard < High);
+        await Rest();
+        That("the keyboard comes up under an alert's field, on a phone on its side", Keyboard < High - 100, Keyboard);
+        var field = Frame(Element("Name"));
+        That("which is seen over it at the largest text", field.Y >= 0 && field.Bottom <= Keyboard && field.Height > 60, field);
+        TypeInFramework("Attic");
+        await Rest();
+        for (int i = 0; i < 6 && !(Element("Cancel") is { } last && Frame(last).GetMidY() < Keyboard - 10); i++)
+        {
+            await Slide(new(Wide / 2 - 140, Keyboard - 30), 0, -40);
+            await Rest();
+        }
+
+        That("a finger scrolls to its last answer", Element("Cancel") is { } cancel && Frame(cancel).GetMidY() < Keyboard - 10, Frame(Element("Cancel")));
+        for (int i = 0; i < 6 && !(Element("Add") is { } first && Frame(first).GetMidY() > Frame(Element("Name")).Bottom); i++)
+        {
+            await Slide(new(Wide / 2 - 140, Keyboard - 60), 0, 40);
+            await Rest();
+        }
+
+        await Tap(Element("Add")!);
+        await Rest();
+        That("and back to the first, which makes the box", post.Boxes.Peek().Contains("Attic") && Element("Cancel") == null, string.Join(", ", post.Boxes.Peek()));
+        await Turn(UIInterfaceOrientationMask.Portrait, static () => Wide < High);
+        Preferences.TextScale = usual;
+        await Rest();
+        await Tap(Tab("Inbox"));
+        await Rest();
+    }
+
+    /// <summary>The top of the keyboard, or the window's bottom while there is none.</summary>
+    static float Keyboard => High - Window.KeyboardInset;
+
+    [SupportedOSPlatform("ios16.0")]
+    static async Task Turn(UIInterfaceOrientationMask to, Func<bool> turned)
+    {
+        Root.Window!.WindowScene!.RequestGeometryUpdate(new UIWindowSceneGeometryPreferencesIOS(to), static error => Console.WriteLine($"  the phone doesn't turn: {error}"));
+        await Until(turned);
+        await Rest();
     }
 
     /// <summary>Where a finger takes hold of the sheet with a new letter: the middle of its bar.</summary>
