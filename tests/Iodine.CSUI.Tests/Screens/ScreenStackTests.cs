@@ -444,4 +444,22 @@ public class ScreenStackTests
         below.Window.Draw();
         below.Holder("B").Style.CornerRadii.Should().Be(new Corners(0, 0, 62, 62), "it reaches the lower corners alone");
     });
+
+    [Theory, InlineData(PopupModal.None), InlineData(PopupModal.Modal)]
+    public void A_popup_that_a_screen_left_open_is_not_over_the_next_one(PopupModal modality) => OnPhone(() =>
+    {
+        var open = Signal(true);
+        using var a = new App("A").Show(s => s.Value != "A" ? Div().SizeFull() : Div().SizeFull().Child(
+            new Popup(open) { Anchored = false, Modality = modality } is var popup ? popup.Portal(() => popup.Surface(Div().Fixed().Top(200).Left(0).H(300).W(400).Label("Menu"), Role.Dialog)) : default));
+        a.Window.Draw();
+        a.Window.Get(Role.Dialog, "Menu");
+        a.Path.Push("B");
+        a.Settle();
+        a.Window.Query(Role.Dialog, "Menu").Should().BeNull();
+        a.Window.Get(Role.Group, "B");
+        a.Window.Key(Key.Escape);
+        a.Path.Current.Should().Be("A", "nothing of A's is in the way of going back from B");
+        a.Settle();
+        a.Window.Get(Role.Dialog, "Menu");
+    });
 }
