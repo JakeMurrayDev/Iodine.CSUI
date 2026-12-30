@@ -58,7 +58,7 @@ public sealed class Avatar
     /// <param name="fit">How the image fits its box.</param>
     /// <param name="keepMounted">Whether the image node stays in the tree throughout, hidden from screen readers until loaded.</param>
     /// <param name="onStatusChange">The handler that hears <see cref="ImageLoadingStatus.Loading"/>, <see cref="ImageLoadingStatus.Loaded"/> and <see cref="ImageLoadingStatus.Error"/> as they happen, or <see langword="null"/> for none.</param>
-    /// <param name="load">The function that loads the image of a path, such as one that asks a server; or <see langword="null"/> to read the file there with <see cref="ImageData.LoadAsync"/>.</param>
+    /// <param name="load">The function that loads the image of a path, such as one that asks a server; or <see langword="null"/> to read the file there with <see cref="ImageData.LoadAsync(string, ColorRange, CancellationToken)"/>.</param>
     /// <returns>The node the image is shown in.</returns>
     /// <remarks>
     /// A load overtaken by a newer path is cancelled, and dropped if it ends all the same. An empty path is an error.

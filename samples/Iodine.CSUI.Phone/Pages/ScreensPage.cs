@@ -1,3 +1,9 @@
+using CoreGraphics;
+
+using CoreLocation;
+
+using MapKit;
+
 using static Iodine.CSUI.UI;
 using Dialog = Iodine.CSUI.Components.Popup;
 
@@ -5,9 +11,10 @@ namespace Iodine.CSUI.Phone;
 
 /// <summary>
 /// Screens pushed over each other and swiped away: one with what takes a sideways drag itself, one with a field, one that asks
-/// before it is left, and a path that opens several deep. The bar over them is this page's own, and moves with the finger.
+/// before it is left, one with a map of UIKit's and glass, and a path that opens several deep. The bar over them is this page's
+/// own, and moves with the finger. Each window has a path of its own, kept while the window shows another page.
 /// </summary>
-static class ScreensPage
+sealed class ScreensPage
 {
     enum Place
     {
@@ -15,42 +22,62 @@ static class ScreensPage
         Sideways,
         Field,
         Draft,
+        Map,
         Deeper,
     }
 
-    static readonly ScreenPath<Place> s_path = new(Place.Start);
-    static readonly Signal<float> s_level = Signal(0.4f);
-    static readonly Signal<string> s_note = Signal(""), s_draft = Signal("Not sent yet");
-    static readonly Signal<bool> s_asks = Signal(false);
+    static readonly Dictionary<PlatformWindow, ScreensPage> s_pages = [];
+
+    readonly ScreenPath<Place> _path = new(Place.Start);
+    readonly Signal<float> _level = Signal(0.4f);
+    readonly Signal<string> _note = Signal(""), _draft = Signal("Not sent yet");
+    readonly Signal<bool> _asks = Signal(false);
+    bool _fills;
+
+    /// <summary>What a window's page holds.</summary>
+    public static ScreensPage Of(PlatformWindow window)
+    {
+        if (!s_pages.TryGetValue(window, out var page))
+        {
+            s_pages[window] = page = new ScreensPage();
+            window.Closed += () => s_pages.Remove(window);
+        }
+
+        return page;
+    }
+
+    public static Node Build() => Of(WindowsPage.Window.Value!).Show();
+
+    /// <summary>The stack alone, from edge to edge of the window with the bar over it, as an app for a phone has it.</summary>
+    public static Node Fill() => Of(WindowsPage.Window.Value!).ShowFilling();
 
     /// <summary>The stack shown last, for the check.</summary>
-    public static ScreenStack? Stack { get; private set; }
+    public ScreenStack? Stack { get; private set; }
 
     /// <summary>Goes back to the first screen, whatever the others hold.</summary>
-    public static void Restart()
+    public void Restart()
     {
-        s_draft.Value = "";
-        s_path.PopToRoot();
-        s_draft.Value = "Not sent yet";
+        _draft.Value = "";
+        _path.PopToRoot();
+        _draft.Value = "Not sent yet";
     }
 
     /// <summary>Puts something in the field.</summary>
-    public static void Write(string note) => s_note.Value = note;
+    public void Write(string note) => _note.Value = note;
 
     /// <summary>Goes on to a screen by its name.</summary>
-    public static void Push(string place) => s_path.Push(Enum.Parse<Place>(place));
+    public void Push(string place) => _path.Push(Enum.Parse<Place>(place));
 
-    public static Node Build()
+    Node Show()
     {
-        s_fills = false;
+        _fills = false;
         var stack = Make();
         return Div().SizeFull().FlexCol().Children(Bar(stack), stack.Host(Div().Flex1().MinH(0)), Ask());
     }
 
-    /// <summary>The stack alone, from edge to edge of the window with the bar over it, as an app for a phone has it.</summary>
-    public static Node Fill()
+    Node ShowFilling()
     {
-        s_fills = true;
+        _fills = true;
         var stack = Make();
         return Div().SizeFull().SafeArea(SafeAreaEdges.None).Bg(static t => t.Background).TextColor(static t => t.Text).Children(
             stack.Host(Div().SizeFull()),
@@ -58,16 +85,15 @@ static class ScreensPage
             Ask());
     }
 
-    static bool s_fills;
-
-    static ScreenStack Make()
+    ScreenStack Make()
     {
-        var stack = new ScreenStack<Place>(s_path, static screen => screen.Value switch
+        var stack = new ScreenStack<Place>(_path, screen => screen.Value switch
         {
             Place.Start => Start(),
             Place.Sideways => Sideways(),
             Place.Field => Field(),
             Place.Draft => Draft(screen),
+            Place.Map => Map(),
             _ => Deeper(screen),
         })
         { Title = static place => place == Place.Start ? "Screens" : place.ToString() };
@@ -79,7 +105,7 @@ static class ScreensPage
         Div().H(44).FlexNone().OverflowHidden().Children(
             Title(() => stack.Front.Title, () => stack.Cover, () => (1 - stack.Cover) * 120),
             Title(() => stack.Behind?.Title, () => 1 - stack.Cover, () => stack.Cover * -120),
-            stack.Back(Div().Absolute().Top(0).Start(8).H(44).Px(12).FlexRow().ItemsCenter()).TextColor(static t => t.Accent)
+            stack.Back(Div().Absolute().Top(4).Start(12).H(36).Px(14).Rounded(18).FlexRow().ItemsCenter()).Glass(Glass.Regular with { Interactive = true }).TextColor(static t => t.Accent)
                 .Label(() => "Back to " + stack.Front.Below?.Title).Opacity(() => stack.CanGoBack ? 1 : stack.Front.Below != null ? stack.Cover : 0)
                 .Child(Text(() => "‹ " + stack.Front.Below?.Title)));
 
@@ -87,85 +113,102 @@ static class ScreensPage
         Div().Absolute().Top(0).Left(0).Right(0).H(44).FlexRow().ItemsCenter().JustifyCenter().PointerPassThrough().Opacity(opacity)
             .Transform(() => Transform.Translate(shift(), 0)).Child(Text(() => title() ?? "").SemiBold());
 
-    static Node Start() => Page().Children(
-        Button("Sideways", static () => s_path.Push(Place.Sideways)),
-        Button("Field", static () => s_path.Push(Place.Field)),
-        Button("Draft", static () => s_path.Push(Place.Draft)),
-        Button("Four deep", static () => s_path.Set(Place.Start, Place.Deeper, Place.Deeper, Place.Field)),
+    Node Start() => Page().Children(
+        Button("Sideways", () => _path.Push(Place.Sideways)),
+        Button("Field", () => _path.Push(Place.Field)),
+        Button("Draft", () => _path.Push(Place.Draft)),
+        Button("Map", () => _path.Push(Place.Map)),
+        Button("Four deep", () => _path.Set(Place.Start, Place.Deeper, Place.Deeper, Place.Field)),
         Rows("Start"));
 
-    static Node Sideways() => Page().Children(
+    Node Sideways() => Page().Children(
         Text("A list across, and a slider. A finger on them moves them. At the list's start, or from the edge, it goes back."),
         Div().FlexRow().FlexNone().Gap(8).OverflowXScroll().Role(Role.List).Label("Cards").Children(
             [.. Enumerable.Range(1, 20).Select(static i => Div().Role(Role.ListItem).FlexNone().W(96).H(64).Rounded(12).FlexRow().ItemsCenter().JustifyCenter()
                 .Bg(static t => t.Surface).Child(Text("Card " + i)))]),
         Slider(),
-        Button("Deeper", static () => s_path.Push(Place.Deeper)),
+        Button("Deeper", () => _path.Push(Place.Deeper)),
         Rows("Sideways"));
 
-    static Node Field() => Page().Children(
+    Node Field() => Page().Children(
         Text("The keyboard goes away as this screen starts to leave, and comes back if it stays."),
-        TextField(s_note, "Type here").Label("Note").H(44).Px(12).Rounded(10).Border(1).BorderColor(static t => t.Border).FlexNone(),
-        Button("Deeper", static () => s_path.Push(Place.Deeper)),
+        TextField(_note, "Type here").Label("Note").H(44).Px(12).Rounded(10).Border(1).BorderColor(static t => t.Border).FlexNone(),
+        Button("Deeper", () => _path.Push(Place.Deeper)),
         Rows("Field"));
 
-    static Node Draft(Screen screen)
+    /// <summary>A map from side to side with a button of glass over it, and glass over rows: who draws each changes as they lie over a map or not.</summary>
+    Node Map()
     {
-        screen.OnLeaving = static (_, ref details) =>
+        var map = new MKMapView(new CGRect(0, 0, 320, 220));
+        map.SetRegion(MKCoordinateRegion.FromDistance(new CLLocationCoordinate2D(50.1503, -5.0697), 6000, 6000), false);
+        return Page().Relative().Px(0).Children(
+            Div().Relative().FlexNone().H(220).Children(
+                NativeView(map.Handle).SizeFull().Label("Map"),
+                Glassy("Over the map").Left(20).Bottom(16)),
+            Div().Px(20).FlexCol().Gap(12).Children(Button("Deeper", () => _path.Push(Place.Deeper)), Rows("Map")),
+            Glassy("Over the rows").Left(20).Bottom(40));
+    }
+
+    static Node Glassy(string name) =>
+        Div().Absolute().H(44).Px(18).Rounded(22).FlexRow().ItemsCenter().Glass().Child(Text(name).SemiBold());
+
+    Node Draft(Screen screen)
+    {
+        screen.OnLeaving = (_, ref details) =>
         {
-            if (s_draft.Peek().Length > 0)
+            if (_draft.Peek().Length > 0)
             {
                 details.Cancel();
-                s_asks.Value = true;
+                _asks.Value = true;
             }
         };
         return Page().Children(
             Text("While the field has something in it, this screen asks before it is left."),
-            TextField(s_draft).Label("Draft").H(44).Px(12).Rounded(10).Border(1).BorderColor(static t => t.Border).FlexNone(),
+            TextField(_draft).Label("Draft").H(44).Px(12).Rounded(10).Border(1).BorderColor(static t => t.Border).FlexNone(),
             Rows("Draft"));
     }
 
-    static Node Deeper(Screen screen) => Page().Children(
+    Node Deeper(Screen screen) => Page().Children(
         Text(t => t.Append("Level ").Append(screen.Index)).TextSize(28).SemiBold(),
-        Button("Deeper", static () => s_path.Push(Place.Deeper)),
-        Button("All the way back", static () => s_path.PopToRoot()),
+        Button("Deeper", () => _path.Push(Place.Deeper)),
+        Button("All the way back", () => _path.PopToRoot()),
         Rows("Deeper"));
 
-    static Node Ask() =>
-        Dialog.Root(new Popup(s_asks) { Modality = PopupModal.Modal }, static () => Dialog.Portal(static () => Div().Children(
+    Node Ask() =>
+        Dialog.Root(new Popup(_asks) { Modality = PopupModal.Modal }, () => Dialog.Portal(() => Div().Children(
             Dialog.Backdrop(Div().Bg(static t => t.Overlay)),
             Dialog.Viewport(Div().FlexRow().ItemsCenter().JustifyCenter().Child(
                 Dialog.Surface(Div().W(280).P(20).FlexCol().Gap(12).Rounded(16).Bg(static t => t.SurfaceRaised), Role.Dialog).Children(
                     Dialog.Title(Text("Discard the draft?").SemiBold()),
-                    Button("Discard", static () =>
+                    Button("Discard", () =>
                     {
-                        s_draft.Value = "";
-                        s_asks.Value = false;
-                        s_path.Pop();
+                        _draft.Value = "";
+                        _asks.Value = false;
+                        _path.Pop();
                     }),
                     Dialog.Close(Button("Keep writing", static () => { }))))))));
 
-    static Node Page()
+    Node Page()
     {
         var page = Div().SizeFull().FlexCol().Gap(12).Px(20).Bg(static t => t.Background);
-        return s_fills ? page.Pt(44).SafeArea(SafeAreaEdges.Top) : page;
+        return _fills ? page.Pt(44).SafeArea(SafeAreaEdges.Top) : page;
     }
 
     static Node Rows(string name) =>
         Div().Flex1().MinH(0).OverflowYScroll().FlexCol().Role(Role.List).Label("Rows of " + name).Children(
             [.. Enumerable.Range(1, 60).Select(i => Div().Role(Role.ListItem).Py(12).FlexNone().BorderT(1).BorderColor(static t => t.Border).Child(Text($"{name} {i}")))]);
 
-    static Node Slider()
+    Node Slider()
     {
         Node track = default;
         track = Div().H(28).FlexNone().Rounded(14).Role(Role.Slider).Label("Level").Focusable().Bg(static t => t.Border)
-            .Range(static () => s_level.Value, 0, 1)
+            .Range(() => _level.Value, 0, 1)
             .OnPan(e =>
             {
-                s_level.Value = Math.Clamp(e.LocalPosition.X / Math.Max(1, track.BoundsIn().Width), 0, 1);
+                _level.Value = Math.Clamp(e.LocalPosition.X / Math.Max(1, track.BoundsIn().Width), 0, 1);
                 return true;
             }, Orientation.Horizontal)
-            .Child(Div().H(28).Rounded(14).Bg(static t => t.Accent).W(static () => Length.Percent(s_level.Value * 100)));
+            .Child(Div().H(28).Rounded(14).Bg(static t => t.Accent).W(() => Length.Percent(_level.Value * 100)));
         return track;
     }
 

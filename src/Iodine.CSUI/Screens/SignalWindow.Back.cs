@@ -50,6 +50,20 @@ public sealed partial class SignalWindow
         return edge;
     }
 
+    /// <summary>Whether a finger on a node lands at the edge of a stack around it that it could go back in.</summary>
+    bool IsBackEdge(int id, Point at)
+    {
+        for (; _store.HasStacks && id != 0; id = _store.Tree.Parent(id))
+        {
+            if (_store.StackOf(id) is { CanSwipeNow: true } stack && stack.AtEdge(LocalAt(id, at)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Whether a finger that has gone <paramref name="by"/> means to go back. Until it has gone far enough to say so, a tap that
     /// strays still presses, and what is on the page has every drag it would have at the root.

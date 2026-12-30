@@ -11,7 +11,7 @@ public class StartingTypesTests
 {
     /// <summary>What the types begin with that only an iPhone uses, and those that only Apple's systems do.</summary>
     static readonly string[] Phone = ["UIKit"], Apple =
-        [.. Phone, "Mac", "Ios", "ObjC", "DisplayLink", "NativeBlock", "MainRunLoop", "AppleView", "NativePresses", "NativeStack"];
+        [.. Phone, "Mac", "Ios", "ObjC", "DisplayLink", "NativeBlock", "MainRunLoop", "AppleView", "AppleScreen", "NativePresses", "NativeStack"];
 
     [Fact]
     public void Every_type_a_platform_uses_starts_there()

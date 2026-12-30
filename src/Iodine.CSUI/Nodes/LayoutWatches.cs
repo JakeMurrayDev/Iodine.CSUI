@@ -32,8 +32,9 @@ internal sealed partial class UiStore
         public Node Node = node;
         public readonly Signal<WindowBounds> Bounds = UI.Signal(now);
         public readonly Signal<bool> Showing = UI.Signal(false);
+        public Signal<ScreenColors>? Colors;
 
-        public bool HasReaders => Bounds.HasReaders || Showing.HasReaders;
+        public bool HasReaders => Bounds.HasReaders || Showing.HasReaders || Colors is { HasReaders: true };
     }
 
     Dictionary<int, WindowWatch>? _windowWatches;
@@ -119,6 +120,37 @@ internal sealed partial class UiStore
         return w.Showing.Value;
     }
 
+    internal ScreenColors WatchColors(Node node)
+    {
+        int id = Check(node);
+        if (_windowWatches is not null && _windowWatches.TryGetValue(id, out var w) && w.Node == node && w.Colors is { HasReaders: true } told)
+        {
+            return told.Value;
+        }
+
+        var now = ColorsOf(id);
+        if (Graph.Listener == 0)
+        {
+            return now;
+        }
+
+        var colors = WindowWatchOf(node, WindowBoundsOf(id)).Colors ??= UI.Signal(now);
+        colors.Renew(now);
+        return colors.Value;
+    }
+
+    /// <summary>What the screen of a node's window can show; sRGB's colors while the node isn't in one.</summary>
+    ScreenColors ColorsOf(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.ColorsNow : ScreenColors.Standard;
+
+    /// <summary>A window's screen can show other colors than it could: tell the bindings that read it.</summary>
+    internal void ColorsChanged()
+    {
+        if (_windowWatchList.Count != 0)
+        {
+            UpdateWindowWatches();
+        }
+    }
+
     /// <summary>Whether any of a node drawn at <paramref name="at"/> shows: it is in a window, nothing hides it, and it isn't clipped away.</summary>
     bool Showing(int id, in WindowBounds at) => ShownRoot(id) is var root and not 0 && _windows.ContainsKey(root) && !at.IsHidden;
 
@@ -170,6 +202,12 @@ internal sealed partial class UiStore
         if (w.Showing.HasReaders && Showing(w.Node.Id, now) is var showing && showing != w.Showing.Peek())
         {
             w.Showing.Value = showing;
+            changed = true;
+        }
+
+        if (w.Colors is { HasReaders: true } told && ColorsOf(w.Node.Id) is var colors && colors != told.Peek())
+        {
+            told.Value = colors;
             changed = true;
         }
 
@@ -620,6 +658,21 @@ public static class NodeLayout
     /// <param name="node">The node.</param>
     /// <returns><see langword="true"/> if some of the node's box shows; otherwise, <see langword="false"/>.</returns>
     public static bool IsShowing(this Node node) => node.Store.WatchShowing(node);
+
+    /// <summary>Returns what of a node's window's colors its screen can show now, read as a signal.</summary>
+    /// <remarks>
+    /// <para>It says whether colors beyond sRGB show, and how much brighter than white the screen can go at this moment, which
+    /// changes with the screen's brightness, the device's heat and power, and the screen the window is on. A binding that
+    /// reads it runs again when that changes, in the same frame.</para>
+    /// <para>A color the screen can't show needs no care: it shows as the nearest one it can. Read this to choose another
+    /// picture, or to say that a photo is shown brighter than white.</para>
+    /// </remarks>
+    /// <param name="node">The node.</param>
+    /// <returns>
+    /// The colors; <see cref="Iodine.CSUI.ScreenColors.Standard"/> in a window that didn't ask for more with
+    /// <see cref="PlatformWindow.ColorRange"/>, and while the node isn't in a window.
+    /// </returns>
+    public static ScreenColors ScreenColors(this Node node) => node.Store.WatchColors(node);
 }
 
 /// <summary>
