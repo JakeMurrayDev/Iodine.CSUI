@@ -86,6 +86,11 @@ public sealed partial class SignalWindow
                         WindowPointer(new WindowPointerEvent(PointerPhase.Down, d.Position, PathTarget(), d.Button, d.Modifiers, d.Pointer) { BlockedBy = Blocked(), PointerId = d.PointerId });
                     }
 
+                    if (d.Button == MouseButton.Right && _store.HasNodeMenu && !bar && !PlatformConventions.Current.ContextMenuOnRelease)
+                    {
+                        took |= ShowMenuAt(d.Position);
+                    }
+
                     return took;
                 }
             case MouseUpEvent u:
@@ -94,6 +99,11 @@ public sealed partial class SignalWindow
                     if (_store.HasWindowPointers)
                     {
                         WindowPointer(new WindowPointerEvent(PointerPhase.Up, u.Position, PathTarget(), u.Button, u.Modifiers, u.Pointer) { BlockedBy = Blocked(), PointerId = u.PointerId, IsCanceled = u.IsCanceled });
+                    }
+
+                    if (u is { Button: MouseButton.Right, IsCanceled: false } && _store.HasNodeMenu && PlatformConventions.Current.ContextMenuOnRelease)
+                    {
+                        took |= ShowMenuAt(u.Position);
                     }
 
                     return took;
@@ -105,6 +115,11 @@ public sealed partial class SignalWindow
                     bool held = k.IsRepeat && k.Key == _barKey;
                     _barKey = Key.Unknown;
                     bool took = OnKeyDown(k);
+                    if (!took && _store.HasNodeMenu && k is { Key: Key.Menu, Modifiers: Modifiers.None } or { Key: Key.F10, Modifiers: Modifiers.Shift })
+                    {
+                        took = ShowMenuOfFocused();
+                    }
+
                     if (!took && (held || !k.IsRepeat) && k is { Key: Key.AltLeft, Modifiers: Modifiers.Alt } or { Key: Key.F10, Modifiers: Modifiers.None })
                     {
                         _barKey = k.Key;

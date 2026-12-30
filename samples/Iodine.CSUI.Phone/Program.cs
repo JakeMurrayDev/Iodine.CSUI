@@ -15,6 +15,8 @@ static class Program
         new("Scroll", ScrollPage.Build),
         new("Pointer", PointerPage.Build),
         new("Draw", DrawPage.Build),
+        new("Drag", DragPage.Build),
+        new("Menu", MenuPage.Build),
     ];
 
     static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);

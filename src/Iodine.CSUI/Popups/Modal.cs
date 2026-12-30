@@ -172,6 +172,16 @@ internal sealed partial class UiStore
     /// <summary>Whether any node has asked an iPad's pointer to do something with it.</summary>
     internal bool HasPointerEffect;
 
+    /// <summary>Whether any node has a native menu of its own, so a right click looks for one.</summary>
+    internal bool HasNodeMenu;
+
+    /// <summary>What makes a node's own native menu.</summary>
+    internal Func<NativeMenu?>? MenuOf(int id)
+    {
+        ref var input = ref InputOf(id);
+        return System.Runtime.CompilerServices.Unsafe.IsNullRef(ref input) ? null : input.Menu;
+    }
+
     /// <summary>What an iPad's pointer does with a node.</summary>
     internal PointerEffect PointerEffectOf(int id)
     {

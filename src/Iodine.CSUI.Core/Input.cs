@@ -1239,6 +1239,19 @@ internal interface IWindowHost
     bool StartSystemDrag(DragData data) => false;
 
     /// <summary>
+    /// Gets a value indicating whether the system itself picks up what can leave the app, and shows nodes' native menus, once a
+    /// finger holds still: the window then leaves such a hold alone, and the system asks what is there.
+    /// </summary>
+    /// <value><see langword="true"/> on iOS; other hosts keep the default, <see langword="false"/>.</value>
+    bool TakesHolds => false;
+
+    /// <summary>Shows a node's native menu for a right click, on hosts whose system doesn't ask for it.</summary>
+    /// <param name="menu">The menu.</param>
+    /// <param name="at">Where it opens, in logical pixels.</param>
+    /// <returns><see langword="true"/> if it is shown, now or once the events waiting are handled; <see langword="false"/> where the host has no such menus.</returns>
+    bool ShowMenu(SystemMenu menu, Point at) => false;
+
+    /// <summary>
     /// Sets what the window asks about a point the pointer presses or moves over in the window: whether a press there
     /// drags the window, as on a title bar, or goes to the content.
     /// </summary>

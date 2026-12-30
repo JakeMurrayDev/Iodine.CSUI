@@ -50,7 +50,8 @@ public sealed class PenInput
     private int _count;
     private int _guesses;
 
-    /// <summary>Initializes a new instance of the <see cref="PenInput"/> class, as for a test that draws.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PenInput"/> class.</summary>
+    /// <remarks>An app makes one to test what it draws: a window makes those of a real pen.</remarks>
     /// <param name="samples">Where the pen was, oldest first; the last is where the event is.</param>
     /// <param name="predicted">Where it is expected next, soonest first.</param>
     /// <exception cref="ArgumentException"><paramref name="samples"/> is empty.</exception>

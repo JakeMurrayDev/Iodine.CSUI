@@ -137,7 +137,7 @@ public sealed partial class SignalWindow
                     c.Contenders.Add(new(n, DragKind.Pan, pan.Along, pan.Handler));
                 }
 
-                if ((flags & UiFlags.Draggable) != 0 && presses)
+                if ((flags & UiFlags.Draggable) != 0 && presses && !SystemDrags(n.Id))
                 {
                     c.Contenders.Add(new(n, DragKind.Source));
                 }
@@ -735,6 +735,11 @@ public sealed partial class SignalWindow
                     Claim(p, new(n, DragKind.Held), p.At, Modifiers.None);
                     return;
                 }
+            }
+
+            if (SystemHolds(n.Id))
+            {
+                return;
             }
 
             if (n == c.Waits && !_dndActive)

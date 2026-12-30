@@ -11,6 +11,8 @@ public sealed unsafe partial class PlatformWindow
     UIKitScroll? _scroll;
     UIKitPointer? _pointer;
     UIKitPen? _uiKitPen;
+    UIKitDrag? _uiKitDrag;
+    UIKitMenu? _uiKitMenu;
     Scene? _shown;
 
     /// <summary>What the window shows, which the system asks about places in it, or null before there is any.</summary>
@@ -35,6 +37,8 @@ public sealed unsafe partial class PlatformWindow
             _scroll = new UIKitScroll(this, view);
             _pointer = new UIKitPointer(this, view);
             _uiKitPen = new UIKitPen(this, view);
+            _uiKitDrag = new UIKitDrag(this, view);
+            _uiKitMenu = new UIKitMenu(this, view);
         }
         finally { ObjC.PoolPop(pool); }
     }
@@ -44,11 +48,15 @@ public sealed unsafe partial class PlatformWindow
         _scroll?.Dispose();
         _pointer?.Dispose();
         _uiKitPen?.Dispose();
+        _uiKitDrag?.Dispose();
+        _uiKitMenu?.Dispose();
         _pointer = null;
         Content = null;
     }
 
     bool IWindowHost.AsksPointer => _pointer is not null;
+
+    bool IWindowHost.TakesHolds => _uiKitDrag is not null;
 
     void IWindowHost.PointerStale() => _pointer?.Changed();
 
@@ -83,6 +91,10 @@ public sealed unsafe partial class PlatformWindow
         _renderer.Render(scene, target.Texture, target.View, wait: false);
         target.ReadPixels((uint)x, (uint)y, (uint)width, (uint)height, pixels);
     }
+
+    /// <summary>Who takes a file or text dropped at a place: a node, or the window's input where nothing is mounted in it.</summary>
+    internal Action<string>? TakerAt(Point at, bool file) =>
+        Content is { } content ? content.TakerAt(at, file) : s => Raise(file ? new FileDropEvent(at, s) : new TextDropEvent(at, s));
 
     /// <summary>A place UIKit gives in a window's view, in logical pixels.</summary>
     internal Point ToLogical(ObjC.CGPoint at) => ToLogical((float)at.X, (float)at.Y);

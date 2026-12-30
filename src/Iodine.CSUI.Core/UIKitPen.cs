@@ -128,24 +128,28 @@ internal sealed unsafe partial class UIKitPen : IDisposable
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void TouchesEnded(IntPtr self, IntPtr cmd, IntPtr touches, IntPtr uiEvent) => Ended(self, touches, uiEvent, canceled: false);
+    static void TouchesEnded(IntPtr self, IntPtr cmd, IntPtr touches, IntPtr uiEvent)
+    {
+        try { Of(self)?.End(touches, uiEvent, canceled: false); }
+        catch (Exception ex) { Platform.Fail(ex); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void TouchesCanceled(IntPtr self, IntPtr cmd, IntPtr touches, IntPtr uiEvent) => Ended(self, touches, uiEvent, canceled: true);
-
-    static void Ended(IntPtr self, IntPtr touches, IntPtr uiEvent, bool canceled)
+    static void TouchesCanceled(IntPtr self, IntPtr cmd, IntPtr touches, IntPtr uiEvent)
     {
-        try
-        {
-            if (Of(self) is { } p && p.Follows(touches))
-            {
-                long when = p.Read(uiEvent, predicts: false);
-                p._touch = 0;
-                ObjC.SendInt(self, s_setState, Failed);
-                p._window.PenCame(new MouseUpEvent(p._last, MouseButton.Left, PlatformWindow.ModifiersNow, PointerKind.Pen) { Pen = p._input, IsCanceled = canceled }, when);
-            }
-        }
+        try { Of(self)?.End(touches, uiEvent, canceled: true); }
         catch (Exception ex) { Platform.Fail(ex); }
+    }
+
+    void End(IntPtr touches, IntPtr uiEvent, bool canceled)
+    {
+        if (Follows(touches))
+        {
+            long when = Read(uiEvent, predicts: false);
+            _touch = 0;
+            ObjC.SendInt(_touches, s_setState, Failed);
+            _window.PenCame(new MouseUpEvent(_last, MouseButton.Left, PlatformWindow.ModifiersNow, PointerKind.Pen) { Pen = _input, IsCanceled = canceled }, when);
+        }
     }
 
     /// <summary>UIKit is done with the recognizer's touches: if one is still down, something else has it now.</summary>

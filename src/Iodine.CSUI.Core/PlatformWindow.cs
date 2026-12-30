@@ -925,12 +925,30 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     {
         if (OperatingSystem.IsMacOS() && _nsWindow != 0)
         {
-            return MacDrag.Begin(_nsWindow, data);
+            return MacDrag.Begin(_nsWindow, data.Kept());
         }
 
         if (OperatingSystem.IsWindows() && _hwnd != 0)
         {
-            return WinDrag.Run(_hwnd, data);
+            return WinDrag.Run(_hwnd, data.Kept());
+        }
+
+        return false;
+    }
+
+    bool IWindowHost.ShowMenu(SystemMenu menu, Point at)
+    {
+        int x = ToWindow(at.X), y = ToWindow(at.Y), height = ToWindow(LogicalSize.Height);
+        if (OperatingSystem.IsMacOS() && _nsWindow != 0)
+        {
+            Platform.Post(() => { if (_nsWindow != 0) { MacPopup.Show(_nsWindow, menu, x, y, height); } });
+            return true;
+        }
+
+        if (OperatingSystem.IsWindows() && _hwnd != 0)
+        {
+            Platform.Post(() => { if (_hwnd != 0) { WinPopup.Show(_hwnd, menu, x, y); } });
+            return true;
         }
 
         return false;

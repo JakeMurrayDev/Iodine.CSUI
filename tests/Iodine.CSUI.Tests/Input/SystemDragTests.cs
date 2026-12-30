@@ -1,0 +1,325 @@
+using System.Runtime.InteropServices;
+
+using Iodine.CSUI.Testing;
+
+using static Iodine.CSUI.UI;
+
+namespace Iodine.CSUI.Tests;
+
+/// <summary>What a window answers when iOS lifts, drags and drops over its nodes.</summary>
+public class SystemDragTests
+{
+    sealed record Card(string Name);
+
+    static Node Box(float x, float y, float width = 100, float height = 40) => Div().Absolute().Left(x).Top(y).W(width).H(height);
+
+    static TestWindow Pad(Func<Node> view)
+    {
+        var w = new TestWindow(view);
+        w.Host.TakesHolds = true;
+        return w;
+    }
+
+    static IWindowContent Asked(TestWindow w) => w.Window;
+
+    static Node Source(float x, float y, string name) =>
+        Box(x, y).Draggable(() => new Card(name)).DragOut((Card c) => c.Name.Length > 0 ? DragData.Text(c.Name) : null);
+
+    static void Press(TestWindow w, float x, float y, PointerKind by = PointerKind.Touch) =>
+        w.Window.Dispatch(new MouseDownEvent(new Point(x, y), MouseButton.Left, Pointer: by) { PointerId = by == PointerKind.Touch ? (byte)1 : (byte)0 });
+
+    static void Move(TestWindow w, float x, float y, PointerKind by = PointerKind.Touch) =>
+        w.Window.Dispatch(new MouseMoveEvent(new Point(x, y), Pointer: by) { PointerId = by == PointerKind.Touch ? (byte)1 : (byte)0 });
+
+    [Fact]
+    public void A_node_whose_drag_can_leave_is_lifted_with_its_payload_its_data_and_where_it_is()
+    {
+        using var w = Pad(() => Div().SizeFull().Child(Source(10, 20, "Ada").Rounded(6).Child(Div().W(20).H(20).OnClick(_ => { }))));
+
+        var item = Asked(w).DragAt(new Point(15, 25))!;
+        item.Payload.Should().Be(new Card("Ada"));
+        item.Data.PlainText.Should().Be("Ada");
+        (item.Region, item.Radius).Should().Be((new Bounds(10, 20, 100, 40), 6f));
+        Asked(w).PlaceOf(item.Node, out var now, out _).Should().BeTrue();
+        now.Should().Be(item.Region);
+        Asked(w).DragAt(new Point(300, 300)).Should().BeNull();
+    }
+
+    [Fact]
+    public void Nothing_is_lifted_where_there_is_no_data_or_the_node_is_disabled_or_drags_only_in_the_app()
+    {
+        using var w = Pad(() => Div().SizeFull().Children(
+            Source(0, 0, ""),
+            Source(0, 50, "Off").Disabled(),
+            Box(0, 100).Draggable(() => new Card("Here"))));
+
+        Asked(w).DragAt(new Point(5, 5)).Should().BeNull();
+        Asked(w).DragAt(new Point(5, 55)).Should().BeNull();
+        Asked(w).DragAt(new Point(5, 105)).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_hold_inside_a_node_that_drags_goes_to_what_is_held()
+    {
+        using var w = Pad(() => Div().SizeFull().Child(
+            Source(0, 0, "Card").W(400).H(200).Children(
+                Box(0, 0).OnLongPress(_ => true),
+                TextField("Some text").Absolute().Left(0).Top(50).W(100).H(30),
+                Box(0, 100).OnPan(_ => true))));
+
+        Asked(w).DragAt(new Point(5, 5)).Should().BeNull("the button inside is held for itself");
+        Asked(w).DragAt(new Point(5, 60)).Should().BeNull("a hold in a field selects its text");
+        Asked(w).DragAt(new Point(5, 110)).Should().NotBeNull("a finger that holds still pans nothing");
+        Press(w, 5, 110, PointerKind.Mouse);
+        Asked(w).DragAt(new Point(5, 110)).Should().BeNull("a mouse drags a slider as soon as it moves");
+        Asked(w).DragAt(new Point(200, 150)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_finger_that_scrolls_lifts_nothing()
+    {
+        using var w = Pad(() => Div().SizeFull().Child(Div().W(200).H(100).OverflowYScroll().FlexCol().Children(
+            Div().H(80).FlexNone().Draggable(() => new Card("Row")).DragOut((Card c) => DragData.Text(c.Name)), Div().H(500).FlexNone())));
+
+        Press(w, 10, 50);
+        Asked(w).DragAt(new Point(10, 50)).Should().NotBeNull();
+        Move(w, 10, 20);
+        w.Draw();
+        Asked(w).DragAt(new Point(10, 20)).Should().BeNull();
+    }
+
+    [Fact]
+    public void The_window_leaves_the_hold_and_the_drag_of_such_a_node_to_the_system()
+    {
+        int outer = 0;
+        Node own = default;
+        using var w = Pad(() => Div().SizeFull().OnLongPress(_ => { outer++; return true; }).Children(
+            Source(0, 0, "System"),
+            own = Box(0, 100).Draggable(() => new Card("Own"))));
+
+        Press(w, 5, 5, PointerKind.Mouse);
+        Move(w, 60, 60, PointerKind.Mouse);
+        w.Window.IsDragging.Should().BeFalse();
+        w.Window.Dispatch(new MouseUpEvent(new Point(60, 60), MouseButton.Left));
+
+        Press(w, 5, 5);
+        w.Advance(TimeSpan.FromSeconds(1));
+        outer.Should().Be(0, "the node held is the system's to lift, and what is around it hears nothing");
+        w.Window.Dispatch(new MouseUpEvent(new Point(5, 5), MouseButton.Left, Pointer: PointerKind.Touch) { PointerId = 1 });
+
+        Press(w, 5, 105, PointerKind.Mouse);
+        Move(w, 60, 160, PointerKind.Mouse);
+        w.Window.IsDragging.Should().BeTrue("a drag that stays in the app is the app's own");
+    }
+
+    [Fact]
+    public void Where_the_system_has_no_such_drags_the_window_drags_the_node_itself()
+    {
+        using var w = new TestWindow(() => Div().SizeFull().Child(Source(0, 0, "Card")));
+
+        Press(w, 5, 5, PointerKind.Mouse);
+        Move(w, 60, 60, PointerKind.Mouse);
+        w.Window.IsDragging.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_drag_of_the_apps_shows_where_it_would_drop_and_gives_the_payload_itself()
+    {
+        var dropped = new List<(Card, Point)>();
+        Node target = default;
+        using var w = Pad(() => Div().SizeFull().Children(
+            Source(0, 0, "Ada"),
+            target = Box(200, 0).DragOver(static s => s.Opacity(0.5f)).OnDrop<Card>((c, at) => dropped.Add((c, at)), c => c.Name == "Ada")));
+
+        var item = Asked(w).DragAt(new Point(5, 5))!;
+        Asked(w).DragOver(new Point(210, 10), [item], false, false).Should().BeTrue();
+        target.States().HasFlag(NodeStates.DragOver).Should().BeTrue();
+        w.Window.DropTarget.Should().Be(target);
+        Asked(w).DragOver(new Point(150, 100), [item], false, false).Should().BeFalse();
+        target.States().HasFlag(NodeStates.DragOver).Should().BeFalse();
+
+        Asked(w).DragOver(new Point(210, 10), [item], false, false);
+        Asked(w).DropOwn(new Point(210, 10), item).Should().BeTrue();
+        Asked(w).DragLeft();
+        dropped.Should().Equal((new Card("Ada"), new Point(210, 10)));
+        target.States().HasFlag(NodeStates.DragOver).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_drag_of_the_apps_goes_to_a_node_that_takes_text_from_anywhere_as_its_text()
+    {
+        var texts = new List<string>();
+        using var w = Pad(() => Div().SizeFull().Children(Source(0, 0, "Ada"), Box(200, 0).OnDrop<DroppedText>((t, _) => texts.Add(t.Text))));
+
+        var item = Asked(w).DragAt(new Point(5, 5))!;
+        Asked(w).DragOver(new Point(210, 10), [item], false, false).Should().BeTrue();
+        Asked(w).DropOwn(new Point(210, 10), item).Should().BeFalse();
+        Asked(w).TakerAt(new Point(210, 10), file: true).Should().BeNull();
+        Asked(w).TakerAt(new Point(210, 10), file: false)!(item.Data.PlainText!);
+        texts.Should().Equal("Ada");
+    }
+
+    [Fact]
+    public void What_another_app_drags_goes_to_the_node_it_was_dropped_on_however_late_it_arrives()
+    {
+        var files = new List<string>();
+        var moved = new Signal<float>(0);
+        Node inner = default;
+        using var w = Pad(() => Div().SizeFull().Child(
+            Div().Absolute().Top(0).Bind(moved, static (n, x) => n.Left(x)).W(300).H(300).OnDrop<DroppedFile>((f, _) => files.Add("outer " + f.Path)).Child(
+                inner = Box(0, 0).DragOver(static s => s.Opacity(0.5f)).OnDrop<DroppedFile>((f, _) => files.Add("inner " + f.Path), f => f.Path.EndsWith(".png", StringComparison.Ordinal)))));
+
+        Asked(w).DragOver(new Point(10, 10), [], files: false, texts: true).Should().BeFalse();
+        Asked(w).DragOver(new Point(10, 10), [], files: true, texts: false).Should().BeTrue();
+        inner.States().HasFlag(NodeStates.DragOver).Should().BeTrue();
+
+        var takes = Asked(w).TakerAt(new Point(10, 10), file: true)!;
+        moved.Value = 600;
+        w.Draw();
+        takes("/a.png");
+        takes("/a.txt");
+        files.Should().Equal("inner /a.png", "outer /a.txt");
+    }
+
+    [Fact]
+    public void Once_the_system_has_the_press_the_button_coming_up_clicks_nothing()
+    {
+        int clicks = 0;
+        using var w = Pad(() => Div().SizeFull().Child(Source(0, 0, "Card").OnClick(_ => clicks++)));
+
+        Press(w, 5, 5, PointerKind.Mouse);
+        Asked(w).PressTaken();
+        w.Window.Dispatch(new MouseUpEvent(new Point(5, 5), MouseButton.Left));
+        clicks.Should().Be(0);
+        Press(w, 5, 5, PointerKind.Mouse);
+        w.Window.Dispatch(new MouseUpEvent(new Point(5, 5), MouseButton.Left));
+        clicks.Should().Be(1);
+    }
+
+    [Fact]
+    public void An_error_in_a_payload_goes_to_the_boundary_around_the_node_and_nothing_is_lifted()
+    {
+        using var w = Pad(() => Div().SizeFull().ErrorBoundary(
+            () => Box(0, 0).Draggable<Card>(() => throw new InvalidOperationException("broken")).DragOut((Card c) => DragData.Text(c.Name)),
+            (error, _) => Text(error.Message)));
+
+        Asked(w).DragAt(new Point(5, 5)).Should().BeNull();
+        w.Draw();
+        w.GetByText("broken").Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_drag_held_over_the_window_allocates_nothing()
+    {
+        using var w = Pad(() => Div().SizeFull().Children(Source(0, 0, "Ada"), Box(200, 0).OnDrop<Card>((_, _) => { })));
+        SystemDragItem[] own = [Asked(w).DragAt(new Point(5, 5))!];
+        void Hover(int from)
+        {
+            for (int i = 0; i < 50; i++)
+            {
+                Asked(w).DragOver(new Point(from + i * 2, 10), own, false, false);
+            }
+        }
+
+        Hover(180);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Hover(180);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("..")]
+    [InlineData("a/b.txt")]
+    public void A_promised_file_has_a_name_and_no_folder(string name) =>
+        FluentActions.Invoking(() => DragData.Promise(name, _ => { })).Should().ThrowExactly<ArgumentException>();
+
+    [Fact]
+    public void A_promised_file_is_written_once_it_is_wanted_and_carried_as_a_file()
+    {
+        int written = 0;
+        var data = DragData.Promise("Report.txt", path => { written++; File.WriteAllText(path, "Sold: 4"); });
+        (data.PromisedFile, data.FilePaths, data.PlainText, written).Should().Be(("Report.txt", null, null, 0));
+
+        var kept = data.Kept();
+        written.Should().Be(1);
+        Path.GetFileName(kept.FilePaths!.Single()).Should().Be("Report.txt");
+        File.ReadAllText(kept.FilePaths![0]).Should().Be("Sold: 4");
+        Directory.Delete(Path.GetDirectoryName(kept.FilePaths![0])!, recursive: true);
+    }
+
+    [Fact]
+    public void Item_providers_carry_files_text_and_a_promised_file()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("NSItemProvider is Apple's");
+        }
+
+        var pool = ObjC.PoolPush();
+        try
+        {
+            var folder = DragData.NewFolder();
+            var (a, b) = (Path.Combine(folder, "a.txt"), Path.Combine(folder, "b.png"));
+            File.WriteAllText(a, "a");
+            File.WriteAllText(b, "b");
+            var files = UIKitDrag.Providers(DragData.Files(a, b));
+            files.Should().HaveCount(2);
+            files.ConvertAll(Name).Should().Equal("a", "b");
+            files.ConvertAll(UIKitDrag.KindOf).Should().AllBeEquivalentTo(UIKitDrag.Kind.File);
+
+            var text = UIKitDrag.Providers(DragData.Text("Hello")).Single();
+            UIKitDrag.KindOf(text).Should().Be(UIKitDrag.Kind.Text);
+
+            var promised = UIKitDrag.Providers(DragData.Promise("Report.pdf", _ => { })).Single();
+            Name(promised).Should().Be("Report");
+            Types(promised).Should().Be("com.adobe.pdf");
+            UIKitDrag.KindOf(promised).Should().Be(UIKitDrag.Kind.File);
+            Directory.Delete(folder, recursive: true);
+        }
+        finally { ObjC.PoolPop(pool); }
+
+        static string Name(IntPtr provider) => Marshal.PtrToStringUTF8(ObjC.Send(ObjC.Send(provider, "suggestedName"), "UTF8String"))!;
+        static string Types(IntPtr provider) =>
+            Marshal.PtrToStringUTF8(ObjC.Send(ObjC.Send(ObjC.Send(provider, "registeredTypeIdentifiers"), "firstObject"), "UTF8String"))!;
+    }
+
+    [Fact]
+    public async Task What_an_item_provider_carries_arrives_as_text_or_as_a_file_that_is_the_apps_to_keep()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("NSItemProvider is Apple's");
+        }
+
+        var folder = DragData.NewFolder();
+        var kept = Path.Combine(folder, "a.txt");
+        File.WriteAllText(kept, "a");
+
+        (await Fetched(DragData.Text("Hello"))).Should().Be("Hello");
+        var copy = await Fetched(DragData.Files(kept));
+        (Path.GetFileName(copy), File.ReadAllText(copy)).Should().Be(("a.txt", "a"));
+        copy.Should().NotBe(kept);
+        var promised = await Fetched(DragData.Promise("Report.txt", static path => File.WriteAllText(path, "Sold: 4")));
+        (Path.GetFileName(promised), File.ReadAllText(promised)).Should().Be(("Report.txt", "Sold: 4"));
+
+        foreach (var path in (string[])[kept, copy, promised])
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+
+        static Task<string> Fetched(DragData data)
+        {
+            var came = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pool = ObjC.PoolPush();
+            try
+            {
+                var provider = UIKitDrag.Providers(data).Single();
+                UIKitDrag.Fetch(provider, UIKitDrag.KindOf(provider), came.SetResult);
+            }
+            finally { ObjC.PoolPop(pool); }
+
+            return came.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+    }
+}

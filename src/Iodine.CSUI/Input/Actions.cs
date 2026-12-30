@@ -559,12 +559,12 @@ public sealed partial class SignalWindow
     /// <summary>Returns whether an action of type <typeparamref name="T"/> would find a handler from the focused node now.</summary>
     /// <typeparam name="T">The type of the action.</typeparam>
     /// <returns><see langword="true"/> if a handler would run; otherwise, <see langword="false"/>.</returns>
-    public bool CanDispatch<T>() where T : class => CanDispatch(TypeKey<T>.Id);
+    public bool CanDispatch<T>() where T : class => CanDispatch(TypeKey<T>.Id, default);
 
-    /// <summary>Whether an action of the type with key <paramref name="type"/> would find a handler from the focused node now.</summary>
-    internal bool CanDispatch(int type)
+    /// <summary>Whether an action of the type with key <paramref name="type"/> would find a handler now, from a node or else the focused one.</summary>
+    internal bool CanDispatch(int type, Node from)
     {
-        var from = Focused.IsAlive ? Focused : _root;
+        from = From(from);
         return EditTarget(type, from, run: false) || FindHandler(type, from, out _) != null;
     }
 
@@ -585,12 +585,14 @@ public sealed partial class SignalWindow
             : (flags & UiFlags.Selectable) != 0 && _store.SelectableCommand(from.Id, (EditCommand)command, Clipboard, run);
     }
 
-    /// <summary>Dispatch an action whose type is known only by its key (a menu item's) from the focused node.</summary>
-    internal bool DispatchAction(int type, object action)
+    /// <summary>Dispatch an action whose type is known only by its key (a menu item's), from a node or else the focused one.</summary>
+    internal bool DispatchAction(int type, object action, Node from)
     {
         using var _ = Reactive.BatchScope();
-        return Deliver(type, action, Focused.IsAlive ? Focused : _root);
+        return Deliver(type, action, From(from));
     }
+
+    Node From(Node from) => from.IsAlive ? from : Focused.IsAlive ? Focused : _root;
 
     /// <summary>Dispatches <paramref name="action"/> from <paramref name="from"/> up to the root, to the nearest handler for its type.</summary>
     /// <remarks><paramref name="from"/> need not have focus.</remarks>

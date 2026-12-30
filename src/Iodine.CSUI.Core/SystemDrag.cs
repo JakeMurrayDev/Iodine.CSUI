@@ -4,14 +4,18 @@ using System.Runtime.InteropServices.Marshalling;
 
 namespace Iodine.CSUI;
 
-/// <summary>Represents what a drag carries out of the app to another one: files, by their paths, or text.</summary>
+/// <summary>Represents what a drag carries out of the app to another one: files, by their paths, a file still to be written, or text.</summary>
 public sealed class DragData
 {
-    DragData(string[]? paths, string? text)
+    DragData(string[]? paths, string? text, string? promised = null, Action<string>? write = null)
     {
         FilePaths = paths;
         PlainText = text;
+        PromisedFile = promised;
+        Write = write;
     }
+
+    internal readonly Action<string>? Write;
 
     /// <summary>Gets the files the drag carries.</summary>
     /// <value>The full paths of files that exist, or <see langword="null"/> if it carries text.</value>
@@ -20,6 +24,10 @@ public sealed class DragData
     /// <summary>Gets the text the drag carries.</summary>
     /// <value>The text, or <see langword="null"/> if it carries files.</value>
     public string? PlainText { get; }
+
+    /// <summary>Gets the name of the file the drag promises.</summary>
+    /// <value>The file's name with its extension, or <see langword="null"/> if it promises none.</value>
+    public string? PromisedFile { get; }
 
     /// <summary>Creates drag data that carries files, by their full paths.</summary>
     /// <remarks>The other app gets the files themselves: Finder or Explorer copies them.</remarks>
@@ -48,6 +56,47 @@ public sealed class DragData
     /// <param name="text">The text.</param>
     /// <returns>The drag data.</returns>
     public static DragData Text(string text) => new(null, text);
+
+    /// <summary>Creates drag data that carries a file the app writes only once it is wanted, such as an export or a download.</summary>
+    /// <remarks>
+    /// On iOS <paramref name="write"/> runs as another app takes the drop, on a thread of its own, so it must leave nodes
+    /// and signals alone. On macOS and Windows it runs on the UI thread as the drag leaves the window, and the drag carries
+    /// the finished file. Either way the file is the system's to delete, with the app's other temporary ones.
+    /// </remarks>
+    /// <param name="name">The file's name with its extension, which says what it is to other apps.</param>
+    /// <param name="write">Writes the file to the full path it is given.</param>
+    /// <returns>The drag data.</returns>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a folder in it.</exception>
+    public static DragData Promise(string name, Action<string> write)
+    {
+        if (name.Length == 0 || name is "." or ".." || name.AsSpan().ContainsAny('/', '\\'))
+        {
+            throw new ArgumentException($"Iodine: A promised file has a name and no folder, not \"{name}\".", nameof(name));
+        }
+
+        return new DragData(null, null, name, write);
+    }
+
+    /// <summary>The same data with the file it promises written, in a folder of its own among the app's temporary files.</summary>
+    internal DragData Kept()
+    {
+        if (Write is not { } write)
+        {
+            return this;
+        }
+
+        var path = Path.Combine(NewFolder(), PromisedFile!);
+        write(path);
+        return Files(path);
+    }
+
+    /// <summary>A new folder for a file on its way between apps.</summary>
+    internal static string NewFolder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "Iodine drags", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
 }
 
 /// <summary>
