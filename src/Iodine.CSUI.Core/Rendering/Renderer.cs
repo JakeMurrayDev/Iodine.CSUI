@@ -1996,7 +1996,7 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         api.CommandEncoderCopyTextureToBuffer(enc, &src, &dst, &ext);
         var cb = api.CommandEncoderFinish(enc, null);
         api.QueueSubmit(_gpu.Queue, 1, &cb);
-        int* answer = GpuContext.Asking();
+        var answer = GpuContext.Asking();
         api.BufferMapAsync(buf, MapMode.Read, 0, row * height, new PfnBufferMapCallback(&GpuContext.Mapped), answer);
         var status = (BufferMapAsyncStatus?)_gpu.Await(answer);
         if (status != BufferMapAsyncStatus.Success)

@@ -4,11 +4,6 @@ using Silk.NET.WebGPU;
 
 namespace Iodine.CSUI.Rendering;
 
-/// <summary>
-/// Waiting for the GPU. wgpu's own wait gives up after 5 seconds, doesn't say so, and takes the work for done: what is read is
-/// then not drawn yet, and memory the GPU still uses goes to the next frame. So it is only ever polled, which goes by what
-/// the GPU has done, until the callback of what is waited for has answered.
-/// </summary>
 public sealed unsafe partial class GpuContext
 {
     /// <summary>How long a wait only yields before it sleeps between polls, in milliseconds: a frame is mostly done in this.</summary>
@@ -37,12 +32,12 @@ public sealed unsafe partial class GpuContext
 
     /// <summary>Makes room for the answer to a callback that <see cref="Await"/> is to wait for.</summary>
     /// <returns>Where the callback writes. It isn't on the stack, as a wait given up leaves the callback to come.</returns>
-    internal static int* Asking() => (int*)NativeMemory.AllocZeroed(sizeof(int));
+    internal static Reply* Asking() => (Reply*)NativeMemory.AllocZeroed((nuint)sizeof(Reply));
 
     /// <summary>Waits for a callback to answer. A GPU that takes longer than <see cref="Patience"/> loses its device.</summary>
     /// <param name="answer">Where the callback writes, from <see cref="Asking"/>. It is let go of with the answer.</param>
     /// <returns>The status the callback was given, or <see langword="null"/> if the device was lost first.</returns>
-    internal int? Await(int* answer)
+    internal int? Await(Reply* answer)
     {
         int generation = Generation;
         var status = Wait(answer, Patience);
@@ -54,21 +49,26 @@ public sealed unsafe partial class GpuContext
         return status;
     }
 
-    int* Submitted()
+    Reply* Submitted()
     {
-        int* answer = Asking();
+        var answer = Asking();
         Api.QueueOnSubmittedWorkDone(Queue, new PfnQueueWorkDoneCallback(&Done), answer);
         return answer;
     }
 
-    int? Wait(int* answer, long mostMs)
+    /// <summary>
+    /// Polls until the callback of what is waited for has answered. wgpu can wait by itself, but gives up after 5 seconds,
+    /// doesn't say so, and takes the work for done: what is read is then not drawn yet, and memory the GPU still uses goes to
+    /// the next frame. Polling goes by what the GPU has done.
+    /// </summary>
+    int? Wait(Reply* answer, long mostMs)
     {
         int generation = Generation;
         long from = Environment.TickCount64;
         while (!_lost && generation == Generation)
         {
             Ext.DevicePoll(Device, false, null);
-            int answered = Volatile.Read(ref *answer);
+            int answered = answer->Status;
             if (answered != 0)
             {
                 NativeMemory.Free(answer);
@@ -87,10 +87,16 @@ public sealed unsafe partial class GpuContext
         return null;
     }
 
+    /// <summary>What a callback was given, plus 1: 0 is none yet. Any thread that polls may be the one that writes it.</summary>
+    internal struct Reply
+    {
+        public volatile int Status;
+    }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void Done(QueueWorkDoneStatus status, void* answer) => Volatile.Write(ref *(int*)answer, 1 + (int)status);
+    static void Done(QueueWorkDoneStatus status, void* answer) => ((Reply*)answer)->Status = 1 + (int)status;
 
     /// <summary>Tells <see cref="Await"/> how mapping a buffer went.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    internal static void Mapped(BufferMapAsyncStatus status, void* answer) => Volatile.Write(ref *(int*)answer, 1 + (int)status);
+    internal static void Mapped(BufferMapAsyncStatus status, void* answer) => ((Reply*)answer)->Status = 1 + (int)status;
 }
