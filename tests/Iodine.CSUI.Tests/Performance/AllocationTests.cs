@@ -27,7 +27,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw trackpad", "draw pinch",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout virtual grid", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
-        "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services fingers", "services pen", "services theme",
+        "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services fingers", "services screens", "services screens push", "services pen", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
         "services hover details", "services side transitions",
         "services slider", "services slider transformed",
@@ -233,7 +233,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     /// Framework services: a sweep over forty buttons with hover and press styles; a key binding dispatching an
     /// action to a handler on the focus path; a card dragged with a preview over drop targets that restyle; whole
     /// gestures by finger, a press, its moves and its release each frame, that pan a card, then scroll the page around it,
-    /// then hold it; and the theme switching between light and dark under a hundred token-bound rows.
+    /// then hold it; screens swiped back by a finger and let go again, and one pushed over another; and the theme switching between light and dark under a hundred token-bound rows.
     /// </summary>
     static Action<int> ServicesScenario(string name, IRenderHost host, out IDisposable app)
     {
@@ -635,6 +635,78 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         {
                             throw new InvalidOperationException($"frame {i}: scrolled {scrolled}, {pans} pans and {holds} long presses after {taken}");
                         }
+                    };
+                }
+            case "services screens":
+            case "services screens push":
+                {
+                    var d = Dispatcher.Current;
+                    d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
+                    var before = PlatformConventions.Current;
+                    PlatformConventions.Current = PlatformConventions.IOS;
+                    bool pushes = name.EndsWith("push");
+                    var path = new ScreenPath<int>(0, 1);
+                    ScreenStack<int> stack = null!;
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        stack = new ScreenStack<int>(path, screen => U().SizeFull().FlexCol().Bg(Rgba.White).Children(
+                            U().H(44).FlexNone().Child(Iodine.CSUI.UI.Text(screen.Value == 0 ? "All" : "One")),
+                            U().Flex1().OverflowYScroll().Child(U().H(4000).FlexNone())))
+                        { Title = static at => at == 0 ? "All" : "One" };
+                        return U().SizeFull().Children(
+                            stack.Host(U().SizeFull()),
+                            U().Absolute().Top(0).Left(0).H(44).Child(Iodine.CSUI.UI.Text("Title")).Opacity(() => stack.Cover));
+                    });
+                    app = new Restoring(window, () =>
+                    {
+                        PlatformConventions.Current = before;
+                        d.UseRealTime();
+                    });
+                    window.Draw();
+                    if (pushes)
+                    {
+                        stack.Motion = ScreenMotion.Slide with { Duration = TimeSpan.FromHours(1) };
+                        path.Push(2);
+                        window.Draw();
+                    }
+
+                    void Touch(int step) => window.Dispatch(new MouseMoveEvent(new Point(5 + 40 * step, 300), Modifiers.None, PointerKind.Touch));
+
+                    return i =>
+                    {
+                        int step = i % 40;
+                        if (pushes)
+                        {
+                            if (!stack.IsMoving)
+                            {
+                                throw new InvalidOperationException($"frame {i}: the push is over");
+                            }
+                        }
+                        else if (step == 0)
+                        {
+                            if (stack.IsMoving)
+                            {
+                                throw new InvalidOperationException($"frame {i}: the last swipe goes on");
+                            }
+
+                            window.Dispatch(new MouseDownEvent(new Point(5, 300), MouseButton.Left, Modifiers.None, 1, PointerKind.Touch));
+                        }
+                        else if (step <= 10)
+                        {
+                            Touch(step);
+                            if (!stack.IsSwiping)
+                            {
+                                throw new InvalidOperationException($"frame {i}: the finger swipes nothing");
+                            }
+                        }
+                        else if (step == 11)
+                        {
+                            Touch(9);
+                            window.Dispatch(new MouseUpEvent(new Point(365, 300), MouseButton.Left, Modifiers.None, PointerKind.Touch) { IsCanceled = true });
+                        }
+
+                        d.AdvanceTime(TimeSpan.FromMilliseconds(16));
+                        window.Draw();
                     };
                 }
             case "services fingers":
