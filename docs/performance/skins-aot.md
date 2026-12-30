@@ -52,7 +52,7 @@ The iPhone skin, from the quietest of five runs of them on 30 December 2026, a b
 | arrow key through an iPhone segmented control of 3, its thumb moved (11 frames) | 21.668 | 0 B | the thumb moved each frame |
 | arrow key steps an iPhone slider | 15.927 | 0 B | track, knob and value, frame |
 | an iPhone wheel turned by a row (21 frames) | 58.279 | 0 B | nine rows moved, turned and faded each frame |
-| build and remove an iPhone calendar (two frames) | 156.578 | 39800 B | 42 days, each a button that says its date |
+| build and remove an iPhone calendar (two frames) | 156.578 | 39640 B | 42 days, each a button that says its date |
 | an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 39.032 | 2616 B | glass surface and rows built, focus in and back |
 | an iPhone alert built on show, answered with Return and removed (four frames) | 52.379 | 1144 B | backdrop, glass panel and two buttons built, focus in and back |
 | arrow key moves an iPhone menu's highlight | 1.816 | 0 B | focus moved, two rows restyled, frame |
