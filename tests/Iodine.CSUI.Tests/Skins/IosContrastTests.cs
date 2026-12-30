@@ -25,8 +25,9 @@ public sealed class IosContrastTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         Ios.SearchField(Signal("")).W(300),
         Ios.DatePicker(Signal(new DateTime(2026, 12, 30, 9, 30, 0)), IosDatePickerMode.DateAndTime));
 
-    static Node Calendar() => Ios.Root(Div().SizeFull().FlexCol().ItemsStart().Gap(8).P(8)).Children(
-        Ios.DatePicker(Signal(new DateTime(2026, 12, 30)), style: IosDatePickerStyle.Inline));
+    /// <summary>This month, with today chosen or another day: today stands on a color of its own in both.</summary>
+    static Func<Node> Calendar(bool today) => () => Ios.Root(Div().SizeFull().FlexCol().ItemsStart().Gap(8).P(8)).Children(
+        Ios.DatePicker(Signal(today ? DateTime.Today : DateTime.Today.AddDays(DateTime.Today.Day == 1 ? 1 : -1)), style: IosDatePickerStyle.Inline));
 
     static Node Menu()
     {
@@ -50,7 +51,7 @@ public sealed class IosContrastTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         Ios.UseThemes();
         Themes.Mode = mode;
-        foreach (var build in new Func<Node>[] { Calendar, Menu, Alert })
+        foreach (var build in new[] { Calendar(today: true), Calendar(today: false), Menu, Alert })
         {
             using var w = new TestWindow(build, new Size(500, 980));
             if (w.QueryAll(Role.Button, "Edit") is [var edit])
