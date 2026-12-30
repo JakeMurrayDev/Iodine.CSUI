@@ -191,8 +191,8 @@ public static partial class Ios
         return floor;
     }
 
-    /// <summary>The capsule under the chosen tab: UIKit darkens the glass there in both modes.</summary>
-    static Rgba ChosenTab(Theme theme) => Rgba.Black.WithAlpha(theme.IsDark ? IosColors.Strong ? 0.42f : 0.27f : IosColors.Strong ? 0.18f : 0.11f);
+    /// <summary>The capsule under the chosen tab: UIKit darkens the glass there in both modes, and for someone who asks for more contrast more in dark mode and less in light.</summary>
+    static Rgba ChosenTab(Theme theme) => Rgba.Black.WithAlpha(theme.IsDark ? IosColors.Strong ? 0.6f : 0.27f : IosColors.Strong ? 0.09f : 0.11f);
 
     /// <summary>The chosen tab's own color: the accent, or as much darker as it takes to read on the capsule for someone who asks for more contrast.</summary>
     static Rgba OnChosenTab(Theme theme) => Themed.Readable(theme, theme.Accent, ChosenTab(theme));

@@ -374,7 +374,7 @@ What only a finger shows wasn't compared: how far a pull has to go before it fet
 > - *Chosen: a destructive action runs once its row is out.* The list would otherwise close the gap under a row still moving. An action that keeps its row runs at once.
 > - *Chosen: a list that changes under a dragged row leaves the row where the finger has it.* Rows that come or go move the place it would land, not the row. *Rejected: moving it with its neighbours*, which takes it from under the finger.
 > - *Chosen: a row that stands open takes the first tap*, wherever it lands, to close. One pushed shut by a finger is shut, and takes none.
-> - *Chosen: with Increase Contrast the chosen tab's pill is darker,* so that its tint stands out from it by 4.5 to 1. *Not known:* whether UIKit's is as dark.
+> - *Chosen: with Increase Contrast the chosen tab's word stands out from its pill by 4.5 to 1.* The pill is as UIKit's: 0.6 of black on dark glass, 0.09 on light. In light mode UIKit's blue has 4 to 1 there, so ours is a little darker.
 > - *Chosen: a tab that is chosen for the first time is built then.* UIKit does so too. The others keep their nodes, hidden.
 > - *Chosen: words of its own.* VoiceOver's names for what the skin adds (“Back”, “Move Up”) are in `IosStrings`, for an app to translate.
 > - *Left out:* a split view, whose three columns collapse into one stack. `ScreenStack` shows one path in one place, so columns need a path cut in three and screens that move between stacks alive. Also the menu of screens that holding the back button opens, a tap on the status bar that scrolls to the top, sections in a list of any length, and swiping a row with a trackpad's two fingers.

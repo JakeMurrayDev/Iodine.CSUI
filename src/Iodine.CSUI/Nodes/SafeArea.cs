@@ -323,7 +323,9 @@ public static partial class NodeExtensions
     /// <see cref="Node.Style"/> gives the two together.</para>
     /// <para>It adds the window's insets wherever the node is, so call it on a node that reaches the edge and not on what is
     /// inside another that already keeps clear. On a scroll container the padding scrolls with the content, which shows
-    /// under the bars on its way. Calling it again replaces the edges. On a desktop the insets are 0, and it does nothing.</para>
+    /// under the bars on its way. Calling it again replaces the edges. On a desktop the insets are 0, and it adds nothing.</para>
+    /// <para>A node that keeps clear and is drawn as something, by a fill, a border, glass or a blur, is taken for a bar: it keeps
+    /// the presses on it, with a handler or without. A clear one lets them through to what it lies over.</para>
     /// </remarks>
     public static Node SafeArea(this Node node, SafeAreaEdges edges = SafeAreaEdges.All, SafeAreaMode mode = SafeAreaMode.Padding)
     {
