@@ -61,7 +61,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>Whether a node is inside <paramref name="scope"/>, and nothing between the two is hidden, inert or disabled.</summary>
-    bool InReach(int id, int scope)
+    internal bool InReach(int id, int scope)
     {
         if (IsDisabled(id))
         {
