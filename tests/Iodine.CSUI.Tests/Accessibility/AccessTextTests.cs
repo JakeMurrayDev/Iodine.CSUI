@@ -64,6 +64,7 @@ public sealed class AccessTextTests
             full.Should().Contain($"(#{first}, Node {{ role: TextRun, value: \"Hello world\\n\", character_lengths: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], word_starts: [0, 6], character_positions: [0.0, ");
             full.Should().Contain($"(#{second}, Node {{ role: TextRun, value: \"Second\", character_lengths: [1, 1, 1, 1, 1, 1], word_starts: [0]");
             full.Should().Contain($"actions: [Focus, ScrollIntoView, SetTextSelection, SetValue], children: [#{first}, #{second}]");
+            System.Text.RegularExpressions.Regex.Count(full, "text_direction: LeftToRight").Should().Be(2, "AccessKit finds no character of a run that doesn't say which way it runs");
             full.Should().Contain($"text_selection: TextSelection {{ anchor: TextPosition {{ node: #{second}, character_index: 6 }}, focus: TextPosition {{ node: #{second}, character_index: 6 }} }}");
 
             w.Key("left");
@@ -197,7 +198,10 @@ public sealed class AccessTextTests
                 (r0.Positions[c] + r0.Widths[c]).Should().BeLessThanOrEqualTo(r0.Bounds.Width + 0.01f);
             }
 
-            r0.Positions[0].Should().BeGreaterThan(r0.Positions[3]);
+            r0.Positions[0].Should().Be(0, "right to left, a character's place is counted from the run's right edge");
+            r0.Positions[3].Should().BeGreaterThan(r0.Positions[0]);
+            (r0.Positions[8] + r0.Widths[8]).Should().BeApproximately(r0.Bounds.Width, 0.01f);
+            r0.Widths[8].Should().BeApproximately(r0.Widths[3], 0.1f, "the last character is the fourth again, and as wide");
 
             runs = RunsOf(secret);
             runs.Count.Should().Be(1);

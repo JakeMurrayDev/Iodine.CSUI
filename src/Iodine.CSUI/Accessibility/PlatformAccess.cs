@@ -38,8 +38,13 @@ public sealed partial class SignalWindow
 
     void UpdatePlatformAccess()
     {
+        bool asked = _accessDirty;
         _accessDirty = false;
-        _platformAccess!.Update();
+        if (_platformAccess!.Active && (asked || _accessBridge!.HasNews))
+        {
+            _platformAccess.Update();
+        }
+
         if (_accessScrolled)
         {
             _accessScrolled = false;
@@ -64,6 +69,9 @@ public sealed partial class SignalWindow
         }
         finally { update.Free(); }
     }
+
+    /// <summary>Whether a frame that ended now would send the adapter an update: for tests, which have no adapter.</summary>
+    internal bool AccessKitHasNews => _accessBridge?.HasNews ?? true;
 
     /// <summary>Write an update as the adapter would be sent, then drop it: for the benchmark.</summary>
     internal void AccessKitWriteOnly(bool full)
@@ -114,7 +122,7 @@ public sealed partial class SignalWindow
         bool _announcementChanged;
         ulong[] _ids = new ulong[16];
         int _writes;
-        Node _selectedIn;
+        Node _selectedIn, _sentFocus;
 
         /// <summary>Send the whole tree with the next update: the window's tree was made again.</summary>
         public void SendAll() => _sent = -1;
@@ -123,6 +131,36 @@ public sealed partial class SignalWindow
         public bool TitleChanged => _sent >= 0 && Title != _sentTitle;
 
         string Title => window._windowHost?.Title ?? "";
+
+        bool RootChanged => _sent < 0 || window._host.ScaleFactor != _sentScale || window._host.LogicalSize != _sentSize || _announcementChanged || Title != _sentTitle;
+
+        /// <summary>
+        /// Gets whether an update would say anything new. Most frames change nothing that is told, such as those of an
+        /// animation, and for them nothing is sent.
+        /// </summary>
+        public bool HasNews
+        {
+            get
+            {
+                if (RootChanged || window.AccessIsStale || window._access is not { } tree || tree.LastChange > _sent || Focus(tree) != _sentFocus)
+                {
+                    return true;
+                }
+
+                int rec = tree.FocusRecord;
+                return rec >= 0 && IsEditor(tree.Records[rec].Role) && Unsent(tree, rec);
+            }
+        }
+
+        static Node Focus(AccessRecords tree) => tree.FocusRecord >= 0 ? tree.Records[tree.FocusRecord].Node : default;
+
+        /// <summary>Whether an editor whose record did not change has a new selection or runs, after a caret move or a scroll of its text.</summary>
+        bool Unsent(AccessRecords tree, int rec)
+        {
+            var runs = tree.FieldRuns(rec);
+            window._store.TextRuns(tree.Records[rec].Node.Id, runs.Box, runs);
+            return runs.Unsent();
+        }
 
         public void Announce(string message, LiveRegion priority)
         {
@@ -145,7 +183,7 @@ public sealed partial class SignalWindow
             }
 
             string title = Title;
-            bool rootChanged = _sent < 0 || scale != _sentScale || size != _sentSize || _announcementChanged || title != _sentTitle;
+            bool rootChanged = RootChanged;
             if (tree.LastChange > _sent || rootChanged)
             {
                 Push(update, tree, tree.RootRecord, scale, size, rootChanged);
@@ -170,7 +208,8 @@ public sealed partial class SignalWindow
 
             _selectedIn = default;
 
-            update.Focus(tree.FocusRecord >= 0 ? Id(tree.Records[tree.FocusRecord].Node) : WindowAccessibility.RootId);
+            _sentFocus = Focus(tree);
+            update.Focus(tree.FocusRecord >= 0 ? Id(_sentFocus) : WindowAccessibility.RootId);
             _sent = tree.Pass;
             _sentScale = scale;
             _sentSize = size;
@@ -178,20 +217,12 @@ public sealed partial class SignalWindow
             _announcementChanged = false;
         }
 
-        /// <summary>An editor's record that did not change may have a new selection or runs, after a caret move or a scroll: push it if so.</summary>
+        /// <summary>Push an editor's record that did not change if its selection or runs did.</summary>
         void Recheck(AccessKitUpdate update, AccessRecords tree, int rec, float scale, Size size)
         {
-            var runs = tree.FieldRuns(rec);
-            if (runs.DescribedAt == _writes)
+            if (tree.FieldRuns(rec).DescribedAt != _writes && Unsent(tree, rec))
             {
-                return;
-            }
-
-            ref readonly var f = ref tree.Records[rec];
-            window._store.TextRuns(f.Node.Id, f.Bounds.Origin, runs);
-            if (runs.Unsent())
-            {
-                update.Push(Id(f.Node), Describe(update, tree, rec, false, scale, size));
+                update.Push(Id(tree.Records[rec].Node), Describe(update, tree, rec, false, scale, size));
             }
         }
 
@@ -244,7 +275,7 @@ public sealed partial class SignalWindow
 
             var runs = tree.FieldRuns(rec);
             var store = window._store;
-            store.TextRuns(node.Id, tree.Records[rec].Bounds.Origin, runs);
+            store.TextRuns(node.Id, runs.Box, runs);
             int anchor = store.TextRunOffset(node.Id, runs, (int)(anchorRun & 0xFFFFF), anchorIndex);
             int caret = store.TextRunOffset(node.Id, runs, (int)(focusRun & 0xFFFFF), focusIndex);
             node.Select(anchor, caret);
@@ -347,7 +378,8 @@ public sealed partial class SignalWindow
             if (IsEditor(n.Role))
             {
                 runs = tree.FieldRuns(rec);
-                window._store.TextRuns(n.Node.Id, n.Bounds.Origin, runs);
+                runs.Place(window._store.PlaceOf(n.Node.Id));
+                window._store.TextRuns(n.Node.Id, runs.Box, runs);
             }
 
             int count = n.KidCount + (root && _announcement != null ? 1 : 0) + (runs?.Count ?? 0);
@@ -499,8 +531,6 @@ public sealed partial class SignalWindow
             return node;
         }
 
-        static bool IsEditor(Role role) => role is Role.TextField or Role.TextArea or Role.SearchBox or Role.PasswordField or Role.ComboBox;
-
         /// <summary>Push the runs of an editor's text that changed since they were last sent, and say where its selection is.</summary>
         void Runs(AccessKitUpdate update, AccessKitNode field, Node node, AccessRuns runs)
         {
@@ -526,15 +556,16 @@ public sealed partial class SignalWindow
                 var run = update.Node(AccessKit.RoleTextRun);
                 run.Value(text[r.TextStart..r.TextEnd]);
                 run.Bounds(r.Bounds);
+                if (!runs.Transform.IsIdentity)
+                {
+                    run.Transform(runs.Transform);
+                }
+
                 run.CharacterLengths(r.Lengths.AsSpan(0, r.Chars));
                 run.CharacterPositions(r.Positions.AsSpan(0, r.Chars));
                 run.CharacterWidths(r.Widths.AsSpan(0, r.Chars));
                 run.WordStarts(r.WordStarts.AsSpan(0, r.Words));
-                if (runs.RightToLeft)
-                {
-                    run.TextDirection(AccessKit.TextDirectionRightToLeft);
-                }
-
+                run.TextDirection(runs.RightToLeft ? AccessKit.TextDirectionRightToLeft : AccessKit.TextDirectionLeftToRight);
                 update.Push(AccessKitRunId(node, i), run);
             }
 

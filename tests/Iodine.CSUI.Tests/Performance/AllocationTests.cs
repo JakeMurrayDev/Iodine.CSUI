@@ -194,6 +194,47 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         finally { table.Dispose(); }
     }
 
+    /// <summary>
+    /// With a screen reader reading the window, twenty cards, one of them with a field that has the focus, move by their
+    /// transforms for nine frames and rest for one. The frames that move send nothing, the one after sends where all of them
+    /// came to, and neither allocates.
+    /// </summary>
+    [Fact]
+    public void Transforms_that_move_and_rest_while_a_screen_reader_reads_allocate_nothing() => TestWindow.Run(() =>
+    {
+        if (!AccessKit.Available)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("AccessKit's native library isn't shipped for this platform yet");
+        }
+
+        var x = UI.Signal(0f);
+        Node field = default;
+        using var window = SignalWindow.Mount(new CpuHost(TextSystem.CreateDefault()), () => UI.Div().SizeFull().FlexCol().Children(
+            [.. Enumerable.Range(0, 20).Select(i => UI.Div().W(200).H(20).Label("Card " + i).Transform(() => Transform.Translate(x.Value, 0).Then(Transform.Rotate(x.Value)))
+                .Child(i == 0 ? field = UI.TextField("Ada").Label("Name") : UI.Div().Size(10).Label("Dot " + i)))]));
+        window.Draw();
+        field.Focus();
+        window.Draw();
+        window.AccessKitWriteOnly(full: true);
+        int told = 0, summed = window.AccessPositionsSummed;
+        Allocation.Steady(i =>
+        {
+            if (i % 10 != 9)
+            {
+                x.Value = (i % 10) + (i / 10 % 2 * 20);
+            }
+
+            window.Draw();
+            if (window.AccessKitHasNews)
+            {
+                told++;
+                window.AccessKitWriteOnly(full: false);
+            }
+        }, 200, 200).Should().Be(0);
+        told.Should().BeGreaterThan(0);
+        (window.AccessPositionsSummed - summed).Should().Be(told * 40, "each rest places the forty nodes once, and nothing else places any");
+    });
+
     static void AssertZero(string scenario, IRenderHost host)
     {
         var frame = Scenario(scenario, host, out var dispose);

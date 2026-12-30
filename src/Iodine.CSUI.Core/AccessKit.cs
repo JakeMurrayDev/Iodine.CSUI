@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -256,6 +257,8 @@ internal readonly unsafe struct AccessKitNode
 
     public void Bounds(Bounds b) => AccessKit.NodeSetBounds(Handle, new AccessKit.Rect(b.X, b.Y, b.X + b.Width, b.Y + b.Height));
     public void Scale(double s) => AccessKit.NodeSetTransform(Handle, AccessKit.AffineScale(s));
+    public void Transform(in Matrix3x2 m) =>
+        AccessKit.NodeSetTransform(Handle, new AccessKit.Affine { A = m.M11, B = m.M12, C = m.M21, D = m.M22, E = m.M31, F = m.M32 });
     public void Children(ReadOnlySpan<ulong> ids)
     {
         fixed (ulong* p = ids)

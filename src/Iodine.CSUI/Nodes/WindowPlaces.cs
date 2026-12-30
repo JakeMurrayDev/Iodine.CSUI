@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Iodine.CSUI;
 
@@ -23,24 +24,19 @@ internal struct DrawnPlace
     /// <summary>The window's size.</summary>
     public Size Window;
 
-    /// <summary>What the system covers of the window.</summary>
-    public WindowInsets Insets;
-
     /// <summary>The box around the node as drawn.</summary>
     public readonly Bounds Drawn => Around(Box);
 
     /// <summary>The box around <paramref name="b"/>, a box beside <see cref="Box"/>, as drawn.</summary>
-    public readonly Bounds Around(Bounds b)
-    {
-        if (!Transformed)
-        {
-            return b;
-        }
+    public readonly Bounds Around(Bounds b) => Transformed ? Around(b, Transform) : b;
 
-        var p0 = Vector2.Transform(new Vector2(b.X, b.Y), Transform);
-        var p1 = Vector2.Transform(new Vector2(b.Right, b.Y), Transform);
-        var p2 = Vector2.Transform(new Vector2(b.X, b.Bottom), Transform);
-        var p3 = Vector2.Transform(new Vector2(b.Right, b.Bottom), Transform);
+    /// <summary>The upright box around <paramref name="b"/> drawn through <paramref name="m"/>.</summary>
+    public static Bounds Around(Bounds b, in Matrix3x2 m)
+    {
+        var p0 = Vector2.Transform(new Vector2(b.X, b.Y), m);
+        var p1 = Vector2.Transform(new Vector2(b.Right, b.Y), m);
+        var p2 = Vector2.Transform(new Vector2(b.X, b.Bottom), m);
+        var p3 = Vector2.Transform(new Vector2(b.Right, b.Bottom), m);
         var min = Vector2.Min(Vector2.Min(p0, p1), Vector2.Min(p2, p3));
         var max = Vector2.Max(Vector2.Max(p0, p1), Vector2.Max(p2, p3));
         return new Bounds(min.X, min.Y, max.X - min.X, max.Y - min.Y);
@@ -87,6 +83,71 @@ internal sealed partial class UiStore
     /// <summary>A transform changed since the bindings watching where nodes are drawn last heard.</summary>
     internal bool TransformsMoved;
 
+    /// <summary>
+    /// The nodes whose transform changed and hasn't rested since, for the accessibility trees, which place what a
+    /// transform moves once it rests. Empty while no tree is kept.
+    /// </summary>
+    internal readonly List<Node> InMotion = [];
+
+    /// <summary>A node's transform changed: what it holds is drawn somewhere else.</summary>
+    internal void TransformMoved(int id, ref NodeEffects e)
+    {
+        TransformsMoved = true;
+        if (!Tree.TracksMoves)
+        {
+            return;
+        }
+
+        if (!e.InMotion)
+        {
+            InMotion.Add(NodeOf(id));
+        }
+
+        e.InMotion = e.JustMoved = true;
+    }
+
+    /// <summary>How a node's own transform moves what is in its box, from the box's corner, or null without one. A screen on its way counts as where it goes.</summary>
+    internal Matrix3x2? RestsThrough(int id)
+    {
+        ref var e = ref EffectsOf(id);
+        ref readonly var box = ref Tree.Box(id);
+        return !Unsafe.IsNullRef(ref e) && !e.Travels && e.Transform is { } t ? t.ToDevice(new Bounds(0, 0, box.Width, box.Height), 1) : null;
+    }
+
+    /// <summary>
+    /// Leaves a move mark on the nodes of a window whose transform is as it was when last asked, or with
+    /// <paramref name="now"/> on all of them. Returns whether any is still in motion.
+    /// </summary>
+    internal bool SettleTransforms(SignalWindow window, bool now = false)
+    {
+        bool moving = false;
+        for (int i = InMotion.Count - 1; i >= 0; i--)
+        {
+            var node = InMotion[i];
+            if (node.IsAlive)
+            {
+                if (_windows.TryGetValue(RootOf(node.Id), out var its) && its != window)
+                {
+                    continue;
+                }
+
+                ref var e = ref EffectsOf(node.Id);
+                if (e.JustMoved && !now)
+                {
+                    (e.JustMoved, moving) = (false, true);
+                    continue;
+                }
+
+                e.InMotion = e.JustMoved = false;
+                Tree.MarkMoved(node.Id);
+            }
+
+            InMotion.RemoveAt(i);
+        }
+
+        return moving;
+    }
+
     /// <summary>Where the last layout, the scroll offsets and the transforms put a node, as paint draws it.</summary>
     internal DrawnPlace PlaceOf(int id)
     {
@@ -95,36 +156,51 @@ internal sealed partial class UiStore
         return place;
     }
 
+    /// <summary>What the system covers of the window a node is in.</summary>
+    internal WindowInsets InsetsAround(int id) => _insetsSeen && _windows.TryGetValue(RootOf(id), out var window) ? window.InsetsNow : default;
+
     void Place(int id, ref DrawnPlace d)
     {
-        ref readonly var box = ref Tree.Box(id);
         int p = Tree.Parent(id);
         Point from = default;
         if (p == 0)
         {
+            ref readonly var box = ref Tree.Box(id);
             d.Window = new Size(box.Width, box.Height);
-            d.Insets = _insetsSeen && _windows.TryGetValue(id, out var window) ? window.InsetsNow : default;
             d.Clip = d.Port = new Bounds(0, 0, box.Width, box.Height);
             d.Transform = Matrix3x2.Identity;
         }
         else
         {
             Place(p, ref d);
-            ref readonly var ps = ref Tree.StyleOf(p);
-            if (ps.ClipsContent)
-            {
-                d.Clip = d.Clip.Intersect(d.Around(Painter.Inner(ps, d.Box)));
-            }
-
-            if (HasSticky && LayoutTree.IsScrollContainer(ps))
-            {
-                d.Port = ClearOf(p, Painter.Inner(ps, d.Box));
-            }
-
-            var shift = ScrollShift(p);
-            from = new Point(d.Box.X - shift.X, d.Box.Y - shift.Y);
+            from = Enter(p, ref d);
         }
 
+        PlaceIn(id, from, ref d);
+    }
+
+    /// <summary>Goes into a node that <paramref name="d"/> is the place of: what clips and scrolls its children is noted, and where their boxes count from is given.</summary>
+    internal Point Enter(int id, ref DrawnPlace d)
+    {
+        ref readonly var style = ref Tree.StyleOf(id);
+        if (style.ClipsContent)
+        {
+            d.Clip = d.Clip.Intersect(d.Around(Painter.Inner(style, d.Box)));
+        }
+
+        if (HasSticky && LayoutTree.IsScrollContainer(style))
+        {
+            d.Port = ClearOf(id, Painter.Inner(style, d.Box));
+        }
+
+        var shift = ScrollShift(id);
+        return new Point(d.Box.X - shift.X, d.Box.Y - shift.Y);
+    }
+
+    /// <summary>Makes <paramref name="d"/>, gone into the parent of a node, the node's own place. Its box counts from <paramref name="from"/>.</summary>
+    internal void PlaceIn(int id, Point from, ref DrawnPlace d)
+    {
+        ref readonly var box = ref Tree.Box(id);
         var at = new Point(from.X + box.X, from.Y + box.Y);
         bool pinned = Tree.StyleOf(id).Position == Position.Fixed;
         if (pinned)

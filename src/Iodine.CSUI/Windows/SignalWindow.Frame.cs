@@ -47,7 +47,12 @@ public sealed partial class SignalWindow
             HearNatives();
         }
 
-        if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged))
+        if (_store.InMotion.Count > 0 && _store.SettleTransforms(this))
+        {
+            _windowHost?.RequestFrame();
+        }
+
+        if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged || _store.Tree.HasMoves(_root.Id)))
         {
             UpdatePlatformAccess();
         }
