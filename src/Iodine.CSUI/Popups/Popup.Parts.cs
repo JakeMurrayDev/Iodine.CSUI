@@ -100,7 +100,7 @@ public sealed partial class Popup
             }
             host.Overlay(Layer, snapToWindow: false);
             host.PartHidden(() => !_presence.Mounted);
-            host.PointerPassThrough(() => !Open);
+            host.Inert(Closing);
             var content = build;
             build = () => Provide(ParentDialog, this, content);
         }
@@ -120,6 +120,12 @@ public sealed partial class Popup
 
         return host;
     }
+
+    /// <summary>
+    /// Whether the popup closed and still shows as it animates out. It was answered then: nothing reaches what it holds, so
+    /// that a second press, key or assistive technology's action doesn't answer it again.
+    /// </summary>
+    bool Closing() => !Open && _presence.Mounted;
 
     readonly Signal<bool> _kept = Signal(false);
 
@@ -194,6 +200,7 @@ public sealed partial class Popup
         node.Fixed().Overlay(_posOptions.Layer);
         node.PartHidden(_notMounted ??= () => !_presence.Mounted);
         node.PointerPassThrough(_passThrough ??= () => !Open || !ReachesPopup);
+        node.Inert(Closing);
         node.OnHover(_onPopupHover ??= on => _overPopup = on);
         node.State(NodeStates.Open | NodeStates.Instant, _partStates ??= PartStates);
         Reactive.Bind(node, this, static (n, p) => p.ApplyPlace(n));

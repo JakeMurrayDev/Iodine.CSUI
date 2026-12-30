@@ -144,7 +144,8 @@ public sealed partial class SignalWindow
     /// <param name="action">The action to do.</param>
     /// <param name="value">The new text, for <see cref="AccessAction.SetValue"/>; otherwise ignored.</param>
     /// <returns>
-    /// <see langword="true"/> if anything was done; otherwise, <see langword="false"/>, as for a disabled or freed node.
+    /// <see langword="true"/> if anything was done; otherwise, <see langword="false"/>, as for a node that is disabled, freed or
+    /// inside one that is <see cref="WindowInput.Inert(Node, bool)"/>.
     /// </returns>
     /// <remarks>
     /// <para>A handler from <see cref="NodeExtensions.OnAccessAction"/> goes first. Otherwise a click runs the node's click
@@ -155,7 +156,7 @@ public sealed partial class SignalWindow
     /// </remarks>
     public bool DoAccessAction(Node node, AccessAction action, string? value = null)
     {
-        if (!node.IsAlive || _store.IsDisabled(node.Id))
+        if (!node.IsAlive || _store.IsDisabled(node.Id) || _store.IsInertWithin(node.Id))
         {
             return false;
         }

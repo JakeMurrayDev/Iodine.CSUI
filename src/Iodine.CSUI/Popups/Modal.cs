@@ -288,6 +288,20 @@ internal sealed partial class UiStore
         return top == root;
     }
 
+    /// <summary>Whether <paramref name="id"/>, or a node it is in, is out of reach.</summary>
+    internal bool IsInertWithin(int id)
+    {
+        for (int n = id; n != 0; n = Tree.Parent(n))
+        {
+            if (IsInert(n, Ui[n].Flags))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether <paramref name="id"/> is <paramref name="layer"/> or inside it.</summary>
     internal bool Within(int id, int layer)
     {
