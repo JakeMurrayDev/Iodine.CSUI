@@ -706,6 +706,60 @@ public class TouchTests
         MarkTop(w).Should().Be(60);
     });
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Room_that_comes_and_goes_at_any_moment_of_a_scroll_moves_nothing(int seed) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        var random = new Random(seed);
+        for (int round = 0; round < 40; round++)
+        {
+            Node page = default;
+            var room = Signal(0f);
+            float rest = random.Next(3) switch { 0 => 100, 1 => 900, _ => 3000 };
+            using var w = new TestWindow(() => page = Div().SizeFull().FlexCol().OverflowYScroll().AlwaysStretches().Pt(() => room.Value)
+                .Children(Div().H(20).FlexNone().Bg(Mark), Div().H(rest).FlexNone()));
+            float? finger = null;
+            for (int step = 0; step < 25; step++)
+            {
+                w.Draw();
+                switch (random.Next(5))
+                {
+                    case 0 when finger is null:
+                        finger = 400;
+                        w.TouchDown(1, new Point(300, 400));
+                        break;
+                    case 0:
+                        finger = null;
+                        w.TouchUp(1);
+                        break;
+                    case 1 or 2 when finger is { } y:
+                        finger = Math.Clamp(y + random.Next(-160, 200), 20, 780);
+                        w.TouchMove(1, new Point(300, finger.Value));
+                        break;
+                    case 3:
+                        w.Advance(TimeSpan.FromMilliseconds(random.Next(8, 120)));
+                        break;
+                    case 4:
+                        float was = MarkTop(w), past = page.ScrollState().Past.Y, now = random.Next(4) * 40, by = now - room.Peek();
+                        bool fits = past <= 0 && page.ScrollOffset.Y + past + by <= Math.Max(0, 20 + rest + now - 800);
+                        page.KeepShown(by);
+                        room.Value = now;
+                        w.Draw();
+                        if (fits && !float.IsNaN(was))
+                        {
+                            MarkTop(w).Should().BeApproximately(was, 1, "round {0}, step {1}: {2} of room, {3} past", round, step, by, past);
+                        }
+
+                        break;
+                }
+            }
+        }
+    });
+
     [Fact]
     public void A_finger_that_catches_a_view_on_its_way_back_pulls_it() => TestWindow.Run(() =>
     {

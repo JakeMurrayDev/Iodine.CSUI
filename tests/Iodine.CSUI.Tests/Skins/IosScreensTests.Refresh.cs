@@ -157,4 +157,63 @@ public partial class IosScreensTests
         Settle(w);
         loads.Should().Be(1);
     });
+
+    [Fact]
+    public void A_page_another_one_covers_ends_its_refresh_unseen() => OnPhone(() =>
+    {
+        var path = new ScreenPath<string>("Mail");
+        var load = new TaskCompletionSource();
+        using var w = Settle(Stack(path, s => Ios.Page(new() { Large = true, Refresh = s == "Mail" ? () => load.Task : null }, () => Tall(s))));
+        float top = w.Get(Role.Heading, "Mail").Bounds.Y;
+        w.Do(w.Get(Role.Heading, "Mail"), IosStrings.Refresh);
+        Settle(w);
+        path.Push("Letter");
+        Settle(w);
+        FramesAtRest(w).Should().BeLessThan(3, "nothing that shows moves");
+        load.SetResult();
+        Settle(w);
+        path.Pop();
+        Settle(w);
+        w.Query(Role.ProgressBar).Should().BeNull();
+        w.Get(Role.Heading, "Mail").Bounds.Y.Should().Be(top);
+        FramesAtRest(w).Should().BeLessThan(3);
+    });
+
+    [Fact]
+    public void A_page_that_leaves_as_it_refreshes_lets_go_of_it() => OnPhone(() =>
+    {
+        var path = new ScreenPath<string>("Boxes", "Mail");
+        var load = new TaskCompletionSource();
+        using var w = Settle(Stack(path, s => Ios.Page(new() { Large = true, Refresh = () => load.Task }, () => Tall(s))));
+        w.Do(w.Get(Role.Heading, "Mail"), IosStrings.Refresh);
+        Settle(w);
+        path.Pop();
+        Settle(w);
+        load.SetResult();
+        Settle(w);
+        FramesAtRest(w).Should().BeLessThan(3);
+    });
+
+    [Fact]
+    public void A_list_that_loaded_a_row_at_its_top_ends_with_that_row_under_the_title() => OnPhone(() =>
+    {
+        var load = new TaskCompletionSource();
+        var rows = Signal<IReadOnlyList<string>>([.. Enumerable.Range(0, 30).Select(static i => "Row " + i)]);
+        using var w = Settle(Stack(new("Mail"), _ => Ios.Page(new() { Large = true, Refresh = () => load.Task },
+            () => Ios.List(IosListStyle.Plain, () => Ios.Section(() => rows.Value, static r => Ios.Row(r))))));
+        float top = w.Get(Role.ListItem, "Row 0").Bounds.Y;
+        Finger(w, new(200, 400), 0, 290, rests: true);
+        Settle(w);
+        rows.Value = ["New", .. rows.Peek()];
+        load.SetResult();
+        Settle(w);
+        w.Get(Role.ListItem, "New").Bounds.Y.Should().Be(top);
+    });
+
+    static int FramesAtRest(TestWindow w)
+    {
+        int before = w.Host.FramesRequested;
+        Settle(w);
+        return w.Host.FramesRequested - before;
+    }
 }

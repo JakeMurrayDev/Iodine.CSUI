@@ -221,4 +221,33 @@ public partial class IosScreensTests
         w.Key(Key.Escape);
         open.Value.Should().BeFalse();
     });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_pushed_from_a_search_takes_the_keyboard_away(bool tab) => OnPhone(() =>
+    {
+        var words = Signal("");
+        var path = new ScreenPath<string>("Mail");
+        Node Pages() => Ios.NavigationStack(new ScreenStack<string>(path, s => s.Value == "Mail"
+            ? Ios.Page(new() { Search = tab ? null : new(words) }, () => Ios.List(IosListStyle.Plain, () => Ios.Section(null, null, Ios.Row("Ana").OnClick(_ => path.Push("Ana")))))
+            : Ios.Page(new() { Toolbar = static () => [Ios.BarButton("Reply", static () => { })] }, () => Tall(s.Value))) { Title = static s => s });
+        using var w = Whole(() => tab ? Ios.Tabs(new(Signal(0), [new(static () => "Files", s_dot, static () => Tall("Files"))]) { Search = new(words, Pages) }) : Pages());
+        if (tab)
+        {
+            w.Click(w.Get(Role.Tab, IosStrings.Search));
+            Settle(w);
+        }
+
+        w.Click(w.Get(Role.SearchBox));
+        w.SetInsets(s_bars with { Keyboard = 336 }).Type("sun");
+        Settle(w);
+        w.Host.TextInput.Should().BeTrue();
+        Tap(w, Middle(w.QueryAll(Role.Button, "Ana") is [var row] ? row : w.Get(Role.ListItem, "Ana")));
+        Settle(w);
+        path.Current.Should().Be("Ana");
+        w.Host.TextInput.Should().BeFalse("the field isn't there any more");
+        w.Type("x");
+        words.Value.Should().Be("sun");
+    });
 }

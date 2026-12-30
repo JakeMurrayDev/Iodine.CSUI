@@ -37,6 +37,23 @@ public sealed class PostTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         return w.Draw();
     }
 
+    [Theory]
+    [InlineData(1210, 834, 834, 1210)]
+    [InlineData(834, 1210, 1210, 834)]
+    [InlineData(1210, 834, 500, 834)]
+    public void An_iPad_that_turns_with_its_sidebar_open_keeps_its_tabs_in_reach(float width, float height, float then, float high) => TestWindow.Run(() =>
+    {
+        using var w = Open(new Post(), new(width, height), s_pad);
+        Tap(w, Role.Button, IosStrings.Sidebar);
+        w.Resize(new(then, high));
+        Settle(w);
+        Tap(w, Role.Tab, "Settings");
+        First(w, Role.Tab, "Settings").States.Should().HaveFlag(AccessStates.Selected);
+        int before = w.Host.FramesRequested;
+        Settle(w);
+        (w.Host.FramesRequested - before).Should().BeLessThan(5, "it is at rest");
+    });
+
     static AccessNode First(TestWindow w, Role role, string name) => w.QueryAll(role).First(n => n.Name.StartsWith(name, StringComparison.Ordinal));
 
     static Point Middle(AccessNode node) => new(node.Bounds.X + node.Bounds.Width / 2, node.Bounds.Y + node.Bounds.Height / 2);
