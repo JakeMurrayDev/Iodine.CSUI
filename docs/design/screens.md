@@ -59,6 +59,8 @@ Measured from a `UINavigationController` in the iOS 27.3 simulator of an iPhone 
 
 At 40 % of a swipe the shade beside the front screen reads 240 falling to 235 of 255 in both.
 
+![40 % of a swipe back: a UIKit app on the left, the Phone sample on the right](../assets/iphone-swipe-back.png)
+
 ## What a bar and tabs are built on
 
 `Front` is the screen on top, `Behind` the one under it while the stack moves, and `Cover` how far the first covers the second, from 0 to 1, in a push, a way back and a swipe alike. `Arriving` and `Leaving` say which is which. A bar binds the transform and opacity of its titles to `Cover`, which moves them with the finger at no layout.

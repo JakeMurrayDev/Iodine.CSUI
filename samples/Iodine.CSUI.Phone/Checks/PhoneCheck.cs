@@ -66,8 +66,29 @@ static partial class PhoneCheck
     /// <summary>Says whether two things are the same.</summary>
     public static void Same<T>(string what, T should, T found) => That(what, EqualityComparer<T>.Default.Equals(should, found), $"{found}");
 
-    /// <summary>Lets a few frames pass.</summary>
-    public static Task Frames() => Task.Delay(150);
+    /// <summary>
+    /// Gives the window time to hear what was done and to draw it: 150 ms, and then as long as two more passes of its loop take,
+    /// which on a busy machine is longer. A window nobody sees may have none, so it waits for a second at most.
+    /// </summary>
+    public static async Task Frames()
+    {
+        await Task.Delay(150);
+        int passes = 0;
+        void Pass()
+        {
+            passes++;
+            s_host!.RequestFrame();
+        }
+
+        s_host!.Frame += Pass;
+        s_host.RequestFrame();
+        for (int i = 0; i < 20 && passes < 2; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        s_host.Frame -= Pass;
+    }
 
     /// <summary>Waits until something is so, for five seconds at most: how long a dialog takes to come and go depends on how busy the machine is.</summary>
     public static async Task Until(Func<bool> so)
