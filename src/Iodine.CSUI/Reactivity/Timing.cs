@@ -229,6 +229,16 @@ public sealed class Animated<T> : IAnimation where T : struct
         Animator.Current.Start(this);
     }
 
+    /// <summary>Springs toward <paramref name="target"/> from the value now, setting out at a speed.</summary>
+    /// <param name="target">The value to move to.</param>
+    /// <param name="speed">How fast it goes at first, in its own units a second: a finger's as it lets go.</param>
+    /// <param name="spring">The spring to use.</param>
+    internal void SpringOn(T target, T speed, SpringOptions spring)
+    {
+        _velocity = Vec.To(speed);
+        SpringTo(target, spring);
+    }
+
     /// <summary>Stops where the value is.</summary>
     public void Stop()
     {

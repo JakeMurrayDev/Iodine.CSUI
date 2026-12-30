@@ -250,7 +250,7 @@ internal sealed partial class UiStore
         }
 
         ref var s = ref SelectionRef(id);
-        if (Unsafe.IsNullRef(ref s) || s.Anchor == s.Caret || _windows.TryGetValue(RootOf(id), out var window) && window.HostEdits(id))
+        if (Unsafe.IsNullRef(ref s) || s.Anchor == s.Caret || _windows.TryGetValue(RootOf(id), out var window) && window.HostDraws(id))
         {
             return;
         }

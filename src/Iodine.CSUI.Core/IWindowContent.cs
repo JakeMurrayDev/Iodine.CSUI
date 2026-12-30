@@ -57,8 +57,9 @@ internal interface IWindowContent
 
     /// <summary>Says which of the system's own views a pointer meets at a place.</summary>
     /// <param name="at">The place, in logical pixels.</param>
+    /// <param name="touch">Whether a finger is about to land there, which the window may want for itself where a view would take it.</param>
     /// <returns>The view's item, or <see langword="null"/> where something of the window's own lies over them and takes the pointer.</returns>
-    NativeItem? NativeAt(Point at);
+    NativeItem? NativeAt(Point at, bool touch);
 
     /// <summary>A pointer went down on one of the system's own views, which takes it from the window.</summary>
     /// <param name="press">The press.</param>

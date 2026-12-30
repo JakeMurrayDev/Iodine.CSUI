@@ -70,7 +70,7 @@ wgpu 0.19 hands the drawable to a command buffer instead, which presents it from
 
 ### Whose touch, whose keys
 
-- **A view takes a pointer** where nothing of the window's that takes pointers lies above it.
+- **A view takes a pointer** where nothing of the window's that takes pointers lies above it. A finger at the edge of a [stack of screens](screens.md) with one to go back to is the stack's.
 - **A view that does nothing with a touch leaves it to the window,** so a page scrolls from a hosted label or a plain video. It counts as doing something if it, or a view around it up to the node, has a gesture recognizer or a method for touches.
 - **What a view leaves of a touch ends there.** UIKit passes it up to SDL's view, and the page moved 7 points before a map's recognizer had made up its mind.
 - **A press on a view is told to what listens to the whole window** (`OnWindowPointer`), so a popup closes when a map beside it is pressed. Its window becomes the one in use, as by any press. A gesture recognizer around all the views hears it first, and fails at once so nothing waits for it. The window is told that the pointer came up in the same moment: a control of AppKit's keeps that to itself.

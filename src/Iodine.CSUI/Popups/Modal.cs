@@ -252,14 +252,15 @@ internal sealed partial class UiStore
 
     /// <summary>
     /// The newest layer on in the window rooted at <paramref name="root"/> that holds <paramref name="part"/>: its
-    /// node's id, or 0 for none, and the node outside it the pointer still reaches.
+    /// node's id, or 0 for none, and the node outside it the pointer still reaches. One that is itself out of reach, as on a
+    /// screen another comes in over, keeps nothing from the rest.
     /// </summary>
     internal int ModalLayer(int root, ModalMode part, out Node reach)
     {
         for (int i = _modalCount - 1; i >= 0; i--)
         {
             ref readonly var e = ref _modals[i];
-            if ((e.Mode & part) == 0 || Tree.StyleOf(e.Id).Hidden || RootOf(e.Id) != root)
+            if ((e.Mode & part) == 0 || Tree.StyleOf(e.Id).Hidden || !IsReachedFrom(root, e.Id))
             {
                 continue;
             }
@@ -269,6 +270,22 @@ internal sealed partial class UiStore
         }
         reach = default;
         return 0;
+    }
+
+    bool IsReachedFrom(int root, int id)
+    {
+        int top = 0;
+        for (int n = id; n != 0; n = Tree.Parent(n))
+        {
+            if (IsInert(n, Ui[n].Flags))
+            {
+                return false;
+            }
+
+            top = n;
+        }
+
+        return top == root;
     }
 
     /// <summary>Whether <paramref name="id"/> is <paramref name="layer"/> or inside it.</summary>
