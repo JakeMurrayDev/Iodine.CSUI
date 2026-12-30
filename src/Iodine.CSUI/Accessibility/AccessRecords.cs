@@ -493,7 +493,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         ref var r = ref Records[rec];
         int id = r.Node.Id;
         var bounds = at.Drawn;
-        if (r.Bounds != bounds || at.Transformed && SignalWindow.IsEditor(r.Role))
+        if (r.Bounds != bounds || at.Transformed && (store.Ui[id].Flags & UiFlags.Editor) != 0)
         {
             r.Bounds = bounds;
             Change(ref r);

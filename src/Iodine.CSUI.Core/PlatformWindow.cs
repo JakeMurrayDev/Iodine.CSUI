@@ -1100,8 +1100,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     public string? NativeAccessibilityTree(int maxElements = 200) =>
         OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 ? NativeAccessibility.Describe(_nsWindow, maxElements) : null;
 
-    /// <summary>Reads the window's first text field, or text area, through the OS's accessibility API, as VoiceOver does: its value, the selected range, and the text in that range.</summary>
-    /// <remarks>It works on macOS only, and makes the window's accessibility adapter active.</remarks>
+    /// <summary>Reads the window's first text field, or text area, through the OS's accessibility API, as VoiceOver does: its value, the selected range, the text in that range, and how large the outline around it is.</summary>
+    /// <remarks>It works on macOS only, and makes the window's accessibility adapter active. On an Intel Mac the outline reads as 0 by 0.</remarks>
     /// <param name="multiline"><see langword="true"/> to read the first text area; <see langword="false"/> to read the first single-line field.</param>
     /// <returns>A line describing the field, or <see langword="null"/> if there is none or the platform isn't macOS.</returns>
     public string? NativeAccessibilityFieldText(bool multiline = false) =>

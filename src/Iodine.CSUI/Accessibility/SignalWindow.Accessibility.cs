@@ -138,9 +138,6 @@ public sealed partial class SignalWindow
         or CSUI.Role.SpinButton or CSUI.Role.Separator or CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.Label or CSUI.Role.Link
         or CSUI.Role.ComboBox or CSUI.Role.Option or CSUI.Role.SearchBox or CSUI.Role.PasswordField;
 
-    /// <summary>Roles of nodes whose text is sent as runs, if they are editors.</summary>
-    internal static bool IsEditor(Role role) => role is CSUI.Role.TextField or CSUI.Role.TextArea or CSUI.Role.SearchBox or CSUI.Role.PasswordField or CSUI.Role.ComboBox;
-
     /// <summary>
     /// Roles named by the text inside them when the app gave no label. Their plain text is their name, so it is
     /// never a node of its own: a leaf takes all its text, and the others (a list item, a cell, a heading, a tooltip)
