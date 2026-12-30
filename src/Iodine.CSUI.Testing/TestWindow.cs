@@ -26,6 +26,9 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <inheritdoc />
     public WindowInsets Insets { get; internal set; }
 
+    /// <inheritdoc />
+    public ScreenColors ScreenColors { get; internal set; } = ScreenColors.Standard;
+
     internal bool NativeGlass { get; set; }
 
     bool IWindowHost.HasNativeGlass => NativeGlass;
@@ -472,6 +475,19 @@ public sealed class TestWindow : IDisposable
     public TestWindow SetInsets(WindowInsets insets)
     {
         Host.Insets = insets;
+        return Draw();
+    }
+
+    /// <summary>Puts the window on a screen that shows more colors, or has another headroom, and draws a frame.</summary>
+    /// <param name="colors">What the screen can show from now on, as a window that asked for it all is told.</param>
+    /// <returns>This test window.</returns>
+    /// <remarks>
+    /// A phone that shows a photo brighter than white: <c>w.SetScreenColors(new(IsWide: true, Headroom: 4, MostHeadroom: 8))</c>.
+    /// Pictures are still in sRGB.
+    /// </remarks>
+    public TestWindow SetScreenColors(ScreenColors colors)
+    {
+        Host.ScreenColors = colors;
         return Draw();
     }
 

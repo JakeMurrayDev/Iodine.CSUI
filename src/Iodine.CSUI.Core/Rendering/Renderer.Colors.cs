@@ -14,6 +14,10 @@ internal sealed unsafe partial class SceneRenderer
     /// <value>What the screen has room for as the next frame shows; 1 for nothing brighter than white.</value>
     public float Headroom { get; set; } = 1;
 
+    /// <summary>Gets or sets a value indicating whether the screen has Display P3's colors.</summary>
+    /// <value><see langword="false"/> if it has only sRGB's: a stronger one is then dimmed until sRGB has it.</value>
+    public bool IsWide { get; set; } = true;
+
     /// <summary>Gets how many times as bright as white the brightest color of the last scene drawn is.</summary>
     /// <value>At least 1, before it is dimmed to <see cref="Headroom"/>. It stays 1 unless <see cref="IsRanged"/>.</value>
     public float Brightest { get; private set; } = 1;

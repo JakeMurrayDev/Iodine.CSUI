@@ -1391,7 +1391,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
 
         var vp = scene.ViewportDevice;
-        var globals = stackalloc float[4] { vp.Width, vp.Height, Headroom, 0 };
+        var globals = stackalloc float[4] { vp.Width, vp.Height, Headroom, IsWide ? 1 : 0 };
         _api.QueueWriteBuffer(_gpu.Queue, _globals, 0, globals, 16);
         if (!draw)
         {

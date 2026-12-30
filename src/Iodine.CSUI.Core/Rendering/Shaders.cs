@@ -27,8 +27,9 @@ static class Shaders
 
     /// <summary>What every primitive's shader reads and uses: the bindings, layers and clips. The glass's own module starts with it too.</summary>
     internal const string Common = """
-// headroom: how many times as bright as white a color may be drawn now; 1 where nothing is brighter.
-struct Globals { viewport: vec2<f32>, headroom: f32, _pad: f32 };
+// headroom: how many times as bright as white a color may be drawn now; 1 where nothing is brighter. wide: whether the
+// screen has Display P3's colors, or only sRGB's.
+struct Globals { viewport: vec2<f32>, headroom: f32, wide: f32 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 
 struct Quad { bounds: vec4<f32>, mask: vec4<f32>, bg: vec4<f32>, border_color: vec4<f32>, border: vec4<f32>, radii: vec4<f32>, layer: u32, gradient: u32, sides: u32, shape: u32 };
@@ -140,8 +141,10 @@ fn encoded(c: vec3<f32>) -> vec3<f32> {
     return sign(c) * select(1.055 * pow(a, vec3<f32>(1.0 / 2.4)) - 0.055, a * 12.92, a <= vec3<f32>(0.0031308));
 }
 
-// How bright a light's brightest channel is in Display P3, whose strongest colors are as bright as white's channels are: 1.
+// How bright a light's brightest channel is, in the primaries of the screen: its strongest colors are as bright there as
+// white's channels are, 1.
 fn brightest(l: vec3<f32>) -> f32 {
+    if (globals.wide == 0.0) { return max(l.r, max(l.g, l.b)); }
     return max(dot(l, vec3<f32>(0.82246197, 0.17753803, 0.0)),
         max(dot(l, vec3<f32>(0.0331942, 0.9668058, 0.0)), dot(l, vec3<f32>(0.01708263, 0.07239744, 0.91051993))));
 }

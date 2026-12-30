@@ -1583,7 +1583,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _unpresented = null;
-        _renderer.Headroom = _screenColors.Headroom;
+        (_renderer.IsWide, _renderer.Headroom) = (_screenColors.IsWide, _screenColors.Headroom);
         var view = api.TextureCreateView(st.Texture, null);
         try
         {

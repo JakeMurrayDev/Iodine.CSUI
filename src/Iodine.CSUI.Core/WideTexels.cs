@@ -88,13 +88,13 @@ internal static class WideTexels
 
     /// <summary>
     /// An encoded color of an image whose brightest pixel has the light <paramref name="peak"/>, on a screen with nothing
-    /// brighter than white: what <c>rolled</c> does in the shader.
+    /// brighter than white and sRGB's colors: what <c>rolled</c> does in the shader.
     /// </summary>
     public static Vector3 Rolled(Vector3 c, float peak)
     {
         const float knee = 0.5f;
         var light = Light(c);
-        float m = WideColor.Brightness(light);
+        float m = MathF.Max(light.X, MathF.Max(light.Y, light.Z));
         if (m <= knee)
         {
             return c;

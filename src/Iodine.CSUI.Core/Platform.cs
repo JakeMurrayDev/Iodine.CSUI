@@ -229,7 +229,7 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
         }
 
         _renderer.Retarget(Format, _colorRange != ColorRange.Standard);
-        _renderer.Headroom = ScreenColors.Headroom;
+        (_renderer.IsWide, _renderer.Headroom) = (ScreenColors.IsWide, ScreenColors.Headroom);
     }
 
     /// <summary>Makes the texture and renderer again on the context's new device, once it has one.</summary>
@@ -245,7 +245,7 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
         SceneRenderer renderer;
         try
         {
-            renderer = new SceneRenderer(Gpu, Format, Text, ranged: _colorRange != ColorRange.Standard) { ClearColor = _renderer.ClearColor, Headroom = ScreenColors.Headroom };
+            renderer = new SceneRenderer(Gpu, Format, Text, ranged: _colorRange != ColorRange.Standard) { ClearColor = _renderer.ClearColor, IsWide = ScreenColors.IsWide, Headroom = ScreenColors.Headroom };
         }
         catch
         {
