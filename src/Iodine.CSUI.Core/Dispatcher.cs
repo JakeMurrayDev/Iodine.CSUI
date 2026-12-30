@@ -489,6 +489,9 @@ public sealed class Dispatcher
     /// <summary>Follows the clock again.</summary>
     public void UseRealTime() => _manual = false;
 
+    /// <summary>Gets a value indicating whether time moves only when a test says so.</summary>
+    internal bool IsManual => _manual;
+
     /// <summary>Moves manual time on, running each timer as its time comes, in order.</summary>
     /// <remarks>Each timer sees the time it was due at.</remarks>
     /// <param name="span">How far to move time on.</param>
