@@ -170,7 +170,7 @@ internal sealed partial class UiStore
     /// <summary>The names of the actions a node offers now, in the order they were added.</summary>
     internal IReadOnlyList<string> NamedActions(Node node)
     {
-        if (!node.IsAlive || AccessOf(node.Id)?.Named is not { Count: > 0 } named || IsDisabled(node.Id))
+        if (!node.IsAlive || AccessOf(node.Id)?.Named is not { Count: > 0 } named || IsDisabled(node.Id) || IsInertWithin(node.Id))
         {
             return [];
         }

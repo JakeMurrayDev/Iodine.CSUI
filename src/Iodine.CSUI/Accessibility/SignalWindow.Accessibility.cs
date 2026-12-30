@@ -139,12 +139,15 @@ public sealed partial class SignalWindow
     /// <summary>Does what a node offers by name, as an assistive technology, or a test, asks for it.</summary>
     /// <param name="node">The node to act on.</param>
     /// <param name="name">The action's name, as <see cref="NodeExtensions.OnAccessAction(Node, string, Action)"/> gave it.</param>
-    /// <returns><see langword="true"/> if the node offers the action now; otherwise, <see langword="false"/>, as for a disabled or freed node.</returns>
+    /// <returns>
+    /// <see langword="true"/> if the node offers the action now; otherwise, <see langword="false"/>, as for a node that is disabled, freed or
+    /// inside one that is <see cref="WindowInput.Inert(Node, bool)"/>.
+    /// </returns>
     /// <remarks>An exception from the handler goes to the error boundary around the node.</remarks>
     public bool DoAccessAction(Node node, string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        if (!node.IsAlive || _store.AccessOf(node.Id)?.Named is not { } named || _store.IsDisabled(node.Id))
+        if (!node.IsAlive || _store.AccessOf(node.Id)?.Named is not { } named || _store.IsDisabled(node.Id) || _store.IsInertWithin(node.Id))
         {
             return false;
         }

@@ -37,6 +37,32 @@ public class NamedActionTests
         source.NamedActions(12345).Should().BeEmpty("a node that is gone offers nothing");
     });
 
+    [Fact]
+    public void A_node_in_an_inert_part_does_nothing_by_name_either() => TestWindow.Run(() =>
+    {
+        int did = 0;
+        var inert = Signal(true);
+        Node letter = default;
+        using var w = new TestWindow(() => Div().Inert(() => inert.Value).Child(
+            letter = Div().H(40).Role(Role.Button).Label("Letter").OnClick(_ => did++).OnAccessAction("Delete", () => did++)));
+        w.Window.DoAccessAction(letter, AccessAction.Click).Should().BeFalse();
+        w.Window.DoAccessAction(letter, "Delete").Should().BeFalse();
+        did.Should().Be(0);
+        letter.Store.NamedActions(letter).Should().BeEmpty();
+        inert.Value = false;
+        w.Draw();
+        w.Window.DoAccessAction(letter, "Delete").Should().BeTrue();
+    });
+
+    [Fact]
+    public void An_action_may_take_its_own_node_away() => TestWindow.Run(() =>
+    {
+        var there = Signal(true);
+        using var w = new TestWindow(() => Div().Show(() => there.Value, () => Div().H(40).Role(Role.Button).Label("Letter").OnAccessAction("Delete", () => there.Value = false)));
+        w.Do(w.Get(Role.Button, "Letter"), "Delete").Draw();
+        w.Query(Role.Button).Should().BeNull();
+    });
+
     static IAccessSource Bridge(TestWindow w)
     {
         w.Window.AccessKitUpdate(full: true);
