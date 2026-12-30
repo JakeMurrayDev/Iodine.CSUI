@@ -177,8 +177,6 @@ public sealed partial class SignalWindow
 
     bool _hoverStale;
 
-    Bounds _cull = Bounds.Infinite;
-
     void PaintNode(int id, Point parentOrigin, Bounds mask, TextStyle ts, float scale)
     {
         var tree = _store.Tree;
@@ -216,7 +214,7 @@ public sealed partial class SignalWindow
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    bool InView(in Bounds ink, Bounds mask) => _scene.InLiveLayer ? InLiveView(ink) : _scene.ToWindow(ink).Intersects(mask);
+    bool InView(in Bounds ink, Bounds mask) => _scene.MayShow(ink, mask);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     void PaintWithEffects(int id, Point parentOrigin, in Style st, in LayoutBox box, Point at, Bounds mask, TextStyle ts, float scale)
@@ -241,7 +239,7 @@ public sealed partial class SignalWindow
         if (e != EffectsDone)
         {
             var ink = _store.Tree.Ink![id].Offset(at).Scale(scale);
-            if (_scene.InLiveLayer ? InLiveView(ink) : _scene.ToWindow(ink).Intersects(mask))
+            if (_scene.MayShow(ink, mask))
             {
                 if (travels && !noHits)
                 {
@@ -323,17 +321,14 @@ public sealed partial class SignalWindow
         return EffectsDone;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    bool InLiveView(in Bounds ink) => _scene.ToLiveSpace(ink).Intersects(_cull);
-
     /// <summary>A live node, its layer pushed: nothing in it is skipped for lying outside the window now, since it may move into view.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     void PaintLive(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
     {
-        var cull = _cull;
-        _cull = Bounds.Infinite;
+        var cull = _scene.LiveCull;
+        _scene.LiveCull = Bounds.Infinite;
         PaintBox(id, in st, in box, b, mask, ts, scale);
-        _cull = cull;
+        _scene.LiveCull = cull;
         _scene.PopLayer();
     }
 
@@ -479,7 +474,7 @@ public sealed partial class SignalWindow
 
         if (liveClip)
         {
-            _cull = _cullStack.Pop();
+            _scene.LiveCull = _cullStack.Pop();
         }
     }
 
@@ -713,8 +708,8 @@ public sealed partial class SignalWindow
     [MethodImpl(MethodImplOptions.NoInlining)]
     void LiveClip(in Bounds inner)
     {
-        _cullStack.Push(_cull);
-        _cull = _scene.ToLiveSpace(inner).Intersect(_cull);
+        _cullStack.Push(_scene.LiveCull);
+        _scene.LiveCull = _scene.ToLiveSpace(inner).Intersect(_scene.LiveCull);
     }
 
     /// <summary>An image, SVG drawing or canvas, in the box inside its padding and border.</summary>

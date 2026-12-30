@@ -554,6 +554,18 @@ internal sealed partial class Scene
     /// <remarks>See <see cref="PushLayer"/> for what a live layer is.</remarks>
     public bool InLiveLayer => _liveDepth > 0;
 
+    /// <summary>What the boxes that clip inside the innermost live layer leave to be seen of it, in its own space.</summary>
+    internal Bounds LiveCull { get; set; } = Bounds.Infinite;
+
+    /// <summary>Whether anything of a box of the current layer shows, or may once a live layer has moved, so that what is in it is worth drawing.</summary>
+    /// <param name="local">A box in the current layer's space.</param>
+    /// <param name="mask">The rectangle it is clipped to, in the window's.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool MayShow(in Bounds local, in Bounds mask) => _transformed || _liveDepth > 0 ? MayShowMoved(local, mask) : local.Intersects(mask);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool MayShowMoved(in Bounds local, in Bounds mask) => _liveDepth > 0 ? ToLiveSpace(local).Intersects(LiveCull) : ToWindow(local).Intersects(mask);
+
     /// <summary>Computes, inside a live layer, the box around a box of the current layer in the innermost live layer's own space.</summary>
     /// <param name="local">A box in the current layer's space.</param>
     /// <returns>The box around <paramref name="local"/> in the innermost live layer's space.</returns>
