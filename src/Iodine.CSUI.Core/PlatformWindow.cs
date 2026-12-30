@@ -2079,6 +2079,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _link?.Dispose();
         _uiKit?.Dispose();
         _natives?.Dispose();
+        _natives = null;
         _renderer.Dispose();
         Accessibility?.Dispose();
         Accessibility = null;

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -20,7 +21,7 @@ internal static unsafe partial class StepPresenter
 {
     const string Runtime = "/usr/lib/libobjc.A.dylib", System = "/usr/lib/libSystem.B.dylib";
 
-    /// <summary>How long to wait for the GPU's work to be scheduled, in nanoseconds, and how many frames may miss it.</summary>
+    /// <summary>How long a frame waits for the GPU's work to be scheduled, in nanoseconds, and how many frames may miss it.</summary>
     const long Patience = 50_000_000;
     const int MissesAllowed = 3;
 
@@ -35,8 +36,10 @@ internal static unsafe partial class StepPresenter
 
     static IntPtr s_layerClass, s_drawableClass, s_plainPresent, s_next, s_asked, s_nextDrawable, s_present, s_retain, s_release, s_setInStep, s_inStep;
     static IntPtr s_transaction, s_begin, s_commit, s_setDisableActions;
-    static readonly IntPtr[] s_caught = new IntPtr[8];
-    static int s_count, s_misses;
+
+    /// <summary>The drawables of this frame, and in the same places those of them the GPU's work isn't scheduled for yet. Another thread clears these.</summary>
+    static IntPtr[] s_caught = new IntPtr[4], s_waiting = new IntPtr[4];
+    static int s_count, s_misses, s_late;
     static bool s_catching;
 
     /// <summary>Gets a value indicating whether the system presents as this expects, which only trying tells.</summary>
@@ -96,9 +99,22 @@ internal static unsafe partial class StepPresenter
     /// Starts noting the drawables that layers in step give out. A frame before that was asked for after all, only late, was
     /// slow and not presented another way, so it is no miss.
     /// </summary>
-    public static void Begin()
+    /// <param name="surfaces">The most drawables the frame can have.</param>
+    public static void Begin(int surfaces)
     {
+        Forget();
+        if (surfaces > s_caught.Length)
+        {
+            int length = (int)BitOperations.RoundUpToPowerOf2((uint)surfaces);
+            s_caught = new IntPtr[length];
+            Volatile.Write(ref s_waiting, new IntPtr[length]);
+        }
+
         while (dispatch_semaphore_wait(s_asked, 0) == 0)
+        {
+        }
+
+        if (Interlocked.Exchange(ref s_late, 0) != 0)
         {
             s_misses = 0;
         }
@@ -115,13 +131,12 @@ internal static unsafe partial class StepPresenter
     {
         s_catching = false;
         long from = Clock.Now;
-        int asked = 0;
-        while (asked < s_count && dispatch_semaphore_wait(s_asked, dispatch_time(0, Patience)) == 0)
+        ulong until = dispatch_time(0, Patience);
+        while (Waits() && dispatch_semaphore_wait(s_asked, until) == 0)
         {
-            asked++;
         }
 
-        bool all = asked == s_count;
+        bool all = !Waits();
         WaitMs = Clock.Between(from, Clock.Now);
         if (Works)
         {
@@ -153,10 +168,25 @@ internal static unsafe partial class StepPresenter
         Forget();
     }
 
+    /// <summary>Whether the GPU's work for any drawable of this frame isn't scheduled yet.</summary>
+    static bool Waits()
+    {
+        for (int i = 0; i < s_count; i++)
+        {
+            if (Volatile.Read(ref s_waiting[i]) != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     static void Forget()
     {
         for (int i = 0; i < s_count; i++)
         {
+            Volatile.Write(ref s_waiting[i], 0);
             ObjC.Send(s_caught[i], s_release);
             s_caught[i] = 0;
         }
@@ -193,9 +223,31 @@ internal static unsafe partial class StepPresenter
 
         ObjC.Send(drawable, s_retain);
         SetClass(drawable, s_drawableClass);
-        s_caught[s_count++] = drawable;
+        s_caught[s_count] = drawable;
+        Volatile.Write(ref s_waiting[s_count++], drawable);
     }
 
+    /// <summary>
+    /// The GPU's work for a drawable is scheduled: said for that one alone, as one of a frame that wasn't waited for any
+    /// longer may still come, while the next frame waits for its own.
+    /// </summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void Asked(IntPtr self, IntPtr cmd) => dispatch_semaphore_signal(s_asked);
+    static void Asked(IntPtr self, IntPtr cmd)
+    {
+        try
+        {
+            var waiting = Volatile.Read(ref s_waiting);
+            for (int i = 0; i < waiting.Length; i++)
+            {
+                if (Interlocked.CompareExchange(ref waiting[i], 0, self) == self)
+                {
+                    dispatch_semaphore_signal(s_asked);
+                    return;
+                }
+            }
+
+            Volatile.Write(ref s_late, 1);
+        }
+        catch (Exception ex) { Platform.Fail(ex); }
+    }
 }

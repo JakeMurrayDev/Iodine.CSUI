@@ -31,6 +31,7 @@ internal sealed unsafe class NativeStack : IDisposable
     readonly Action<Scene> _place;
     readonly List<IntPtr> _order = [], _next = [];
     double _width, _height, _density;
+    bool _resized, _disposed;
     int _stamp;
 
     /// <summary>A Metal layer over some of the views, and what is drawn into it this frame.</summary>
@@ -127,15 +128,51 @@ internal sealed unsafe class NativeStack : IDisposable
     /// <value>The number of layers.</value>
     public int LayerCount => _overlays.Count;
 
-    /// <summary>Gets a drawable for every level the scene draws at above the first.</summary>
+    /// <summary>
+    /// Draws a frame into the window's surface and the layers over the system's views, and shows all of it at once. The
+    /// window's surface has its drawable already, since <see cref="StepPresenter.Begin"/>.
+    /// </summary>
     /// <param name="scene">The finished scene.</param>
-    /// <param name="targets">The levels' targets, as many as the scene has levels; the first is the window's own and is left alone.</param>
+    /// <param name="renderer">What draws it.</param>
+    /// <param name="surface">The window's surface.</param>
+    /// <param name="window">What the window's surface gave to draw into.</param>
     /// <param name="format">The format of the window's surface, which the layers share, as they share its pipelines.</param>
     /// <param name="width">The window's width in device pixels.</param>
     /// <param name="height">The window's height in device pixels.</param>
     /// <param name="density">The device pixels to one of the system's points.</param>
-    /// <returns><see langword="true"/> if there is one for each; <see langword="false"/> if the frame can't be drawn now.</returns>
-    public bool Acquire(Scene scene, SceneTarget* targets, TextureFormat format, int width, int height, float density)
+    /// <param name="stats">What the frame took.</param>
+    /// <returns><see langword="true"/> if the frame shows; <see langword="false"/> if a layer has nothing to draw into now.</returns>
+    public bool Show(Scene scene, SceneRenderer renderer, Surface* surface, in SceneTarget window, TextureFormat format, int width, int height, float density, out GpuFrameStats stats)
+    {
+        var targets = stackalloc SceneTarget[scene.LevelCount];
+        targets[0] = window;
+        stats = default;
+        bool shown = false;
+        var pool = ObjC.PoolPush();
+        try
+        {
+            if (Acquire(scene, targets, format, width, height, density))
+            {
+                stats = renderer.Render(scene, targets, scene.LevelCount, wait: false);
+                Present(scene, surface);
+                shown = true;
+            }
+        }
+        finally
+        {
+            if (!shown)
+            {
+                Cancel();
+            }
+
+            ObjC.PoolPop(pool);
+        }
+
+        return shown;
+    }
+
+    /// <summary>Gets a drawable for every level the scene draws at above the first, or returns <see langword="false"/> if one can't be had now.</summary>
+    bool Acquire(Scene scene, SceneTarget* targets, TextureFormat format, int width, int height, float density)
     {
         Fit(width, height, density);
         int used = 0;
@@ -170,7 +207,6 @@ internal sealed unsafe class NativeStack : IDisposable
             if (o.Got.Status != SurfaceGetCurrentTextureStatus.Success)
             {
                 o.Width = 0;
-                Release();
                 return false;
             }
 
@@ -181,27 +217,21 @@ internal sealed unsafe class NativeStack : IDisposable
         return true;
     }
 
-    /// <summary>Gives the stack and its layers the size of the window, in device pixels.</summary>
+    /// <summary>
+    /// Notes the size of the window, in device pixels. The views and layers take it with the frame that is drawn for it: a
+    /// Metal layer has no view to keep Core Animation from sliding it to a size it is given outside of that transaction.
+    /// </summary>
     internal void Fit(int width, int height, float density)
     {
         var (w, h) = (width / (double)density, height / (double)density);
-        if (w == _width && h == _height && density == _density)
+        if (w != _width || h != _height || density != _density)
         {
-            return;
-        }
-
-        (_width, _height, _density) = (w, h, density);
-        AppleView.Fill(_root, w, h);
-        foreach (var o in _overlays)
-        {
-            AppleView.Resize(o.View, o.Layer, w, h, density);
+            (_width, _height, _density, _resized) = (w, h, density, true);
         }
     }
 
     /// <summary>Shows a frame: the drawables of the window and of the layers, and the system's views where the scene has them, all at once.</summary>
-    /// <param name="scene">The scene the frame drew.</param>
-    /// <param name="surface">The window's surface.</param>
-    public void Present(Scene scene, Surface* surface)
+    void Present(Scene scene, Surface* surface)
     {
         _gpu.Api.SurfacePresent(surface);
         foreach (var o in _overlays)
@@ -237,8 +267,21 @@ internal sealed unsafe class NativeStack : IDisposable
         }
     }
 
-    /// <summary>Lets go of what <see cref="Acquire"/> got.</summary>
-    public void Release()
+    /// <summary>
+    /// Nothing is shown after all: gives back every drawable. A layer that has one still can't be asked for the next, and
+    /// one that has none can't be shown, and wgpu ends the process over either.
+    /// </summary>
+    void Cancel()
+    {
+        StepPresenter.Cancel();
+        Release();
+        foreach (var o in _overlays)
+        {
+            o.Used = false;
+        }
+    }
+
+    void Release()
     {
         foreach (var o in _overlays)
         {
@@ -299,6 +342,16 @@ internal sealed unsafe class NativeStack : IDisposable
     {
         _stamp++;
         _next.Clear();
+        if (_resized)
+        {
+            _resized = false;
+            AppleView.Fill(_root, _width, _height);
+            foreach (var o in _overlays)
+            {
+                AppleView.Resize(o.View, o.Layer, _width, _height, _density);
+            }
+        }
+
         int level = 1, overlay = 0;
         foreach (ref readonly var n in scene.Natives)
         {
@@ -563,6 +616,12 @@ internal sealed unsafe class NativeStack : IDisposable
     /// <summary>Takes every view and layer off the window.</summary>
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         s_stacks.Remove(this);
         while (_shown.Count > 0)
         {

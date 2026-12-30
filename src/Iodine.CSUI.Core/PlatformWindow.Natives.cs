@@ -75,7 +75,7 @@ public sealed unsafe partial class PlatformWindow
         }
 
         StepPresenter.Follow(SDL_Metal_GetLayer(_metalView), StepPresenter.Works);
-        StepPresenter.Begin();
+        StepPresenter.Begin(scene.LevelCount);
         return true;
     }
 
@@ -83,22 +83,11 @@ public sealed unsafe partial class PlatformWindow
     bool PresentNatives(Scene scene, Texture* texture, TextureView* view, out GpuFrameStats stats)
     {
         var natives = _natives!;
-        var targets = stackalloc SceneTarget[scene.LevelCount];
-        targets[0] = new SceneTarget { Texture = _copyable ? texture : null, View = view };
-        stats = default;
-        var pool = ObjC.PoolPush();
-        try
+        var target = new SceneTarget { Texture = _copyable ? texture : null, View = view };
+        if (!natives.Show(scene, _renderer, _surface, in target, _format, _pixelWidth, _pixelHeight, _density, out stats))
         {
-            if (!natives.Acquire(scene, targets, _format, _pixelWidth, _pixelHeight, _density))
-            {
-                StepPresenter.Cancel();
-                return false;
-            }
-
-            stats = _renderer.Render(scene, targets, scene.LevelCount, wait: false);
-            natives.Present(scene, _surface);
+            return false;
         }
-        finally { ObjC.PoolPop(pool); }
 
         if (natives.IsEmpty)
         {
