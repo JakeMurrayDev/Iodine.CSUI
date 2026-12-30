@@ -88,6 +88,7 @@ for manifest in "$app" "$app/Frameworks/SDL3.framework" "$app/Frameworks/libwgpu
 done
 check "the signature covers them" codesign --verify --deep --strict "$app"
 check "the package adds SDL's scene delegate" plist UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication.0.UISceneDelegateClassName SDLUIKitSceneDelegate
+check "an iPad opens several windows of the app" plist UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes true
 check "the package adds a launch screen" plutil -extract UILaunchScreen xml1 -o - "$app/Info.plist"
 check "the app's own devices win" plist UIDeviceFamily 1
 check "the app's own frame rate wins" plist CADisableMinimumFrameDurationOnPhone false

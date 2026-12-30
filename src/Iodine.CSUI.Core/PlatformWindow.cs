@@ -1264,7 +1264,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             }
         }
         catch (Exception e) { Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: " + e.Message, e); }
-        _away = waits;
+        _away = _toldAway = waits;
         if (!waits)
         {
             SDL_ShowWindow(_window);

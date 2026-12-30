@@ -65,7 +65,7 @@ Web links the app takes for its own (universal links) come the same way, at laun
 
 | What happens | What the app sees |
 | --- | --- |
-| The app opens a window | It is there at once, `Minimized` until its scene has come, which takes about half a second. One the system refuses closes, with a line in `Diagnostics` |
+| The app opens a window | It is there at once, `Minimized` until its scene has come: about 0.1 s later in a simulator. One the system refuses closes, with a line in `Diagnostics` |
 | The person asks the system for one | `Platform.WindowRequested`. The first window opened there is the one they see |
 | The system brings back a window after the app has ended | The same, with the window's `RestoreKey`. The first window opened at the start has the key of whichever scene the system started the app in |
 | The person puts a window away, or another covers it | `State` is `Minimized`, and `StateChanged`. It draws nothing and its display link rests |
