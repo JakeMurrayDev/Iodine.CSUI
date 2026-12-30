@@ -145,11 +145,7 @@ public sealed unsafe partial class PlatformWindow
     /// </summary>
     void SettleFocus()
     {
-        if (Platform.FrontWindow is { } front)
-        {
-            UIKitScenes.Focus(front);
-        }
-
+        Platform.GiveKeyboard();
         bool focused = HasKeyboardFocus;
         if (_toldFocus != focused)
         {

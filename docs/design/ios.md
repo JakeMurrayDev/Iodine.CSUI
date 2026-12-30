@@ -66,7 +66,7 @@ SDL's wait on iOS looks for events a thousand times a second. An app that did no
 Web links the app takes for its own (universal links) come the same way, at launch and while it runs.
 
 - **The request says for which window:** the one whose scene the system passed it to. A scene that has no window yet keeps it until the app has opened one there.
-- **A document can be read at once.** Only the URL the system passes carries the leave to use a file outside the app's folder, and SDL hands on a path. So the framework takes it from the scene itself and holds the leave as it does for [a picked file](#files-sharing-and-photos).
+- **A document can be read at once.** Only the URL object the system passes carries the leave to use a file outside the app's folder: SDL hands on a path, and even a URL made from that one has none. So the framework takes it from the scene itself and holds it as it does for [a picked file](#files-sharing-and-photos).
 
 ## Several windows
 
@@ -79,15 +79,19 @@ Web links the app takes for its own (universal links) come the same way, at laun
 | The system brings back a window after the app has ended | The same, with the window's `RestoreKey`. The first window opened at the start has the key of whichever scene the system started the app in |
 | The person puts a window away, or another takes its place | `State` is `Minimized`, and `StateChanged`. It draws nothing and its display link rests |
 | The person closes a window | `Closed`. iOS asks nobody first, so there is no `CloseRequested` |
-| The app closes a window | Its scene goes. If the person sees no other of the app's, the one used before comes forward |
+| The app closes a window | Its scene goes. If the person sees no other of the app's, the one used before comes forward. If the scene hadn't come yet, it goes as it comes |
+| The app quits with `Platform.Quit` | The system keeps its windows, and brings them all back at the next start |
 | The last window closes | The app ends if it doesn't handle `WindowRequested`. If it does, `Run` goes on, and pressing its icon asks for a window. iOS itself ends an app once it keeps no window of its to reopen, as if the person had swiped it away; the icon then starts it afresh. `Background` comes first, so what is saved there is safe. On an iPhone the app ends either way |
 
 - **Every window is SDL's own.** `UIKitScenes` answers the calls SDL's scene delegate gets, `SceneBook` keeps which window is in which scene, and `SceneDisplays` has SDL make a window in one. SDL allows one window for each display, so each further window gets a display that is a stand-in for the device's own. Touches, the keyboard, insets and the display link are each window's as they were.
 - **`PlatformWindow.Scenes.cs` is where a window finds its native parts:** the `UIWindow`, SDL's view controller, its view and its Metal view. A window can be given another scene while it lives, so nothing holds on to one.
-- **The window in front** is where dialogs, the share sheet and haptics go when no window is named, and where keys go. Every scene seen is active and has a key window, so neither says which is in use, and SDL gives each window the keyboard in turn as the app comes to the front. The system draws one of them as active, and UIKit has that in a trait. Before iOS 17 there is no word of a change to it: a press or a scene coming forward tells.
+- **The window in front** is where dialogs, the share sheet and haptics go when no window is named, and where keys go. Every scene seen is active and has a key window, so neither says which is in use, and SDL gives each window the keyboard in turn as the app comes to the front. The system draws one of them as active, and UIKit has that in a trait. Before iOS 17 there is no word of a change to it: a press or a scene coming forward tells. A window on another display takes no input and is never the one in front.
+- **The keyboard is taken back from the app's own windows only.** Another `UIWindow` in the scene, such as a library's to sign in, keeps the keys UIKit gave it.
+- **VoiceOver's cursor is told to every window,** and the windows share one node store. Only the window that has the node acts.
 - **A sheet belongs to its window.** Its task completes as cancelled when the window closes under it.
-- **`WindowOptions.ExternalDisplay`** opens a window for a connected display, on an iPhone too. It waits, minimized, until there is one.
-- **The sizes a window may have** (`MinimumSize`, `MaximumSize`) and its title are passed on to the scene.
+- **`WindowOptions.ExternalDisplay`** opens a window for a connected display, on an iPhone too. It waits, minimized, until there is one. Once the last of them closes, the system shows the device's own screen there again.
+- **The sizes a window may have** (`MinimumSize`, `MaximumSize`) and its title are passed on to the scene. A size that is cleared gives the scene back the one it came with.
+- **`State` can be set to `FullScreen` or back while nobody sees the window,** and in its options. It shows once the window does.
 
 An app that wants one window sets `IodineMultipleWindows` to `false` in its project, or writes the scene manifest in its own `Info.plist`.
 
@@ -259,6 +263,7 @@ The system's sheets come up over SDL's view controller while our loop runs on. T
 - *Chosen: SDL makes each window, on a display of its own.* Tried first with two scenes in a simulator. SDL takes a scene when it makes a window, and one check stands in the way, in the SDL this ships with and in the newest. Rejected: a `UIWindow`, a view and a Metal layer of our own for every further scene. A bare one opened, but touches, the pencil, the pointer, keys, text and sizes would have needed a second path beside SDL's, and so would every feature after them. Rejected: an SDL built here without the check. It runs the same code and adds a build to every update.
 - *Kept safe as SDL changes:* the binary is pinned. If its scene delegate goes, one window works as before. If its way of adding a display goes, opening a second window fails and says so. Once SDL drops the check, `SceneDisplays` can go.
 - *Chosen: an app says what a window shows with one string.* Rejected: a dictionary the system would keep, as `NSUserActivity` has. An app has its own store for the rest, and the string finds it.
+- *Chosen: two windows with the same string are two windows.* Each gets a scene, and both come back. Rejected: bringing the first forward in place of opening the second, as `new PlatformWindow` would then return a window that isn't the one seen. An app that wants one of each looks among its windows and calls `Activate`.
 - *Chosen: a window that isn't seen is `Minimized`.* Rejected: a state of its own, which every app would have to treat the same way.
 - *Chosen: without a handler for `WindowRequested`, a scene the person opens goes again and the app's window comes forward.* Rejected: showing it empty, or opening a copy of the first window, which the app didn't write for.
 - *Chosen: a second window on an iPhone throws.* Rejected: showing it in place of the first, which hides a window the app believes is seen.

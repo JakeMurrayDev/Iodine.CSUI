@@ -157,7 +157,7 @@
 <snippet name="several-windows"/>
 
 <ul>
-  <li><strong><code>RestoreKey</code></strong> is a short text of yours that names what a window shows. The system keeps it with the window, and hands it back. Set it on the window again when it comes to show something else.</li>
+  <li><strong><code>RestoreKey</code></strong> is a short text of yours that names what a window shows. The system keeps it with the window, and hands it back. Set it on the window again when it comes to show something else. Two windows may have the same one, and both come back. To show the open one instead of a second, call <code>Activate</code> on it.</li>
   <li><strong>A window nobody sees</strong> is <code>WindowState.Minimized</code> and draws nothing, while the others go on. <code>Platform.AppState</code> is the whole app's: <code>Background</code> once none is seen.</li>
   <li><strong>Closing the last window</strong> ends an app that doesn't handle <code>WindowRequested</code>. One that does goes on, on an iPad, until the system ends it. That may be at once, so save in <code>AppStateChanged</code> here too.</li>
   <li><strong>On an iPhone</strong> there is one window, <code>Platform.SupportsMultipleWindows</code> is <code>false</code>, and opening a second throws.</li>

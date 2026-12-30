@@ -115,8 +115,8 @@ public sealed record WindowOptions
     /// <value>A short text of the app's own, or <see langword="null"/>, the default. <see cref="PlatformWindow.RestoreKey"/> says how it is used.</value>
     /// <remarks>
     /// Leave it out for the app's first window, and read <see cref="PlatformWindow.RestoreKey"/> once it is open: the system may
-    /// have started the app in any of the windows it had. A window whose key the system still keeps a window by, one the person
-    /// hasn't closed, opens as that one.
+    /// have started the app in any of the windows it had. A window opens as one the system still keeps by that key, if the person
+    /// hasn't closed that one and it isn't open already. Several windows may have the same key.
     /// </remarks>
     public string? RestoreKey { get; init; }
 

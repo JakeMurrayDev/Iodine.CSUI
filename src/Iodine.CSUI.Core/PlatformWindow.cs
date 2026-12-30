@@ -860,7 +860,24 @@ public static unsafe class Platform
             w.RequestFrame();
         }
 
+        if (state == AppState.Active && OperatingSystem.IsIOS())
+        {
+            Post(GiveKeyboard);
+        }
+
         AppStateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Gives the keyboard to the window in front as the app comes back. SDL gives it to the window that had it before, and to
+    /// none if that one closed.
+    /// </summary>
+    internal static void GiveKeyboard()
+    {
+        if (FrontWindow is { } front)
+        {
+            UIKitScenes.Focus(front);
+        }
     }
 
     const int ScrollRing = 64;
