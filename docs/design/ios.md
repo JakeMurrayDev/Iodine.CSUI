@@ -79,7 +79,7 @@ Web links the app takes for its own (universal links) come the same way, at laun
 | The system brings back a window after the app has ended | The same, with the window's `RestoreKey`. The first window opened at the start has the key of whichever scene the system started the app in |
 | The person puts a window away, or another takes its place | `State` is `Minimized`, and `StateChanged`. It draws nothing and its display link rests |
 | The person closes a window | `Closed`. iOS asks nobody first, so there is no `CloseRequested` |
-| The app closes a window | Its scene goes. If the person sees no other of the app's, the one used before comes forward. If the scene hadn't come yet, it goes as it comes |
+| The app closes a window | Its scene goes. The one used before comes forward, or the one the app has just asked for. If the scene hadn't come yet, it goes as it comes |
 | The app quits with `Platform.Quit` | The system keeps its windows, and brings them all back at the next start |
 | The last window closes | The app ends if it doesn't handle `WindowRequested`. If it does, `Run` goes on, and pressing its icon asks for a window. iOS itself ends an app once it keeps no window of its to reopen, as if the person had swiped it away; the icon then starts it afresh. `Background` comes first, so what is saved there is safe. On an iPhone the app ends either way |
 
@@ -88,10 +88,27 @@ Web links the app takes for its own (universal links) come the same way, at laun
 - **The window in front** is where dialogs, the share sheet and haptics go when no window is named, and where keys go. Every scene seen is active and has a key window, so neither says which is in use. The system draws one of them as active, and UIKit has that in a trait. Before iOS 17 there is no word of a change to it: a press or a scene coming forward tells. A window on another display takes no input and is never the one in front.
 - **The keyboard is taken back from the app's own windows only.** Another `UIWindow` in the scene, such as a library's to sign in, keeps the keys UIKit gave it. As the app comes back, SDL gives the focus only to the window that had it before, which may have closed, so the framework gives it to the window in front.
 - **VoiceOver's cursor is told to every window,** and the windows share one node store. Only the window that has the node acts.
+- **A window counts as seen for about a second after another covers it,** as the system says it left the screen only once its animation is over. So when a window closes, the next is asked for whether or not it counts as seen. Before, a window opened and closed at once left the Home Screen. The scene is asked to go first and the next to come second: the other way round, the system kept a scene that lay over the next, and said nothing.
 - **A sheet belongs to its window.** Its task completes as cancelled when the window closes under it.
 - **`WindowOptions.ExternalDisplay`** opens a window for a connected display, on an iPhone too. It waits, minimized, until there is one. Once the last of them closes, the system shows the device's own screen there again.
 - **The sizes a window may have** (`MinimumSize`, `MaximumSize`) and its title are passed on to the scene. A size that is cleared gives the scene back the one it came with.
 - **`State` can be set to `FullScreen` or back while nobody sees the window,** and in its options. It shows once the window does.
+
+### When a scene comes and goes
+
+A scene belongs to a session, which has the identifier and the restore key and outlives it. iOS says that a session was discarded with `application:didDiscardSceneSessions:`, and that isn't always the end of a window. Seen on an iPhone and an iPad with iOS 27.3, in simulators:
+
+| What happened | What UIKit says, in this order |
+| --- | --- |
+| The person closes a window they see | The scene leaves the screen, it disconnects, its session is discarded |
+| An app is killed in front, having never been away, and is started again on an iPhone | The scene connects and shows. Then, on the fourth start after the app was installed and every second one after that, *its own* session is discarded: the same identifier and the same object, with the scene in it. It isn't among `openSessions` for the rest of that run |
+| The same on an iPad with several windows | A window the person had used before connects and shows. Then the session of the one that was in front is discarded, which has no scene |
+| The app was away before it was killed, quit by itself, or was installed over an older one while it ran | The scene connects and shows. Nothing is discarded |
+
+- **So a session whose scene is there keeps its place.** A window closes once its session was discarded and its scene is gone, whichever is said first. What is said before the app has opened its window doesn't count: it is said of the last run. Before, the window of such a start had no title and no restore key, and didn't hear that it went away.
+- **A scene that is there is asked for its session.** Only for one the system took away does the framework look among `openSessions`.
+- **The system saves a restore key as its window goes away.** One set since then is lost when the app is killed in front, and the window comes back without it. In a run whose own session was discarded it saves none at all: the start after that one has no key, and the one after that has it again if the app was away before.
+- **Not seen: a person swiping the app away,** which nothing but a finger does in a simulator. UIKit's header promises the word of it shortly after the next start, so it comes before or after the scene connects, and a place is kept in both.
 
 An app that wants one window sets `IodineMultipleWindows` to `false` in its project, or writes the scene manifest in its own `Info.plist`.
 
