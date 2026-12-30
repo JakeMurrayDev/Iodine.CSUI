@@ -65,7 +65,6 @@ This is an early preview.
 - **Accessibility:**
   - **Tried with AppKit, not with a voice.** The macOS adapter is checked through AppKit's accessibility API in process (`--access-check`), but VoiceOver itself hasn't been run against it by hand.
   - **Windows and Linux.** Narrator on Windows reads the controls Tab reaches, and frames them at 150% scale. Pressing, lists, dialogs, typing and announcements haven't been tried with it, nor has NVDA, nor anything on Linux. The Core package includes [AccessKit for Linux x64](../src/Iodine.CSUI.Core/native/accesskit/README.md). Upstream has no Linux Arm64 binary in this release, so that target runs without the adapter.
-  - **Transforms.** The bounds sent to assistive technology are from layout and scrolling, so a screen reader outlines a scaled or turned node where it would be without its transform. Its actions work.
   - **A value read only by accessibility.** A value an accessibility function reads that changes without anything being drawn (a checked state whose box looks the same) is sent with the next frame that draws.
   - **A scroll container reads as a plain group** until it is first scrolled: the store marks a node as one only when it keeps a scroll offset for it.
   - **Text outside fields** is named per node: a label or a paragraph is read whole, not as runs a screen reader can move through by character. Fields and areas send runs.
@@ -111,7 +110,6 @@ This is an early preview.
 - **The iPhone and iPad skin:**
   - **Compared at rest.** Each control was compared with UIKit's by pixels on iOS 27.3, in both modes and two text sizes. What shows only under a finger wasn't: the lens, a menu's highlight, an open submenu, a tooltip.
   - **Corners** are round where UIKit's are continuous.
-  - **A slider's outline for VoiceOver** stands at the start of its track, as the bounds sent to assistive technology leave out transforms, so a finger that explores the screen finds the slider there and not under its knob. Swiping to it and changing it work.
   - **Segments** are said as switches that are on or off, as AccessKit says a radio button on iOS.
   - **Not every control yet.** There is no colour well.
 - **Native shell:**

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Iodine.CSUI;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace Iodine.CSUI;
 /// is stamped with the update that last changed it, so an adapter sends just the records stamped since it last
 /// sent. A string is made only for text that changed: an update that finds nothing new allocates nothing.
 /// </summary>
-internal sealed class AccessRecords(UiStore store, Node root)
+internal sealed partial class AccessRecords(UiStore store, Node root)
 {
     /// <summary>Records whose positions were summed again after a move, all told. For tests.</summary>
     internal int PositionsSummed;
@@ -34,7 +36,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
         public string? Value, Placeholder, Description;
         public string? LiveText;
         public AccessRange? Range;
+        /// <summary>Where layout and scrolling put it in the window.</summary>
         public Bounds Bounds;
+        /// <summary>From there to where it is drawn within the record it is in, with <see cref="Transformed"/>.</summary>
+        public Matrix3x2 Transform;
+        public bool Transformed;
     }
 
     internal Record[] Records = [];
@@ -1254,6 +1260,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     /// <summary>The focus, and what live nodes say now.</summary>
     void Finish(Node focused)
     {
+        FollowTransforms();
         FocusRecord = -1;
         if (focused.IsAlive && focused.Id < _of.Length && _of[focused.Id] - 1 is var f and >= 0 && Records[f].Node == focused)
         {
@@ -1338,7 +1345,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         AccessNode? focus = null;
         List<(AccessNode From, Node To)>? actives = null, controls = null;
         Dictionary<Node, AccessNode>? made = null;
-        var top = Make(RootRecord, null);
+        var top = Make(RootRecord, null, Matrix3x2.Identity);
         if (actives != null || controls != null)
         {
             made = new();
@@ -1376,9 +1383,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
         }
 
-        AccessNode Make(int rec, AccessNode? parent)
+        AccessNode Make(int rec, AccessNode? parent, Matrix3x2 around)
         {
             ref readonly var r = ref Records[rec];
+            around = r.Transformed ? r.Transform * around : around;
             var n = new AccessNode(r.Node, r.Role, parent, r.KidCount)
             {
                 Name = r.Name,
@@ -1386,7 +1394,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 States = r.States,
                 Popup = r.Popup,
                 Live = r.Live,
-                Bounds = r.Bounds,
+                Bounds = new DrawnPlace { Transform = around, Transformed = !around.IsIdentity }.Around(r.Bounds),
             };
             n.SetRare(r.Description, r.Placeholder, r.Level, r.Current, r.Multiselectable, r.Range);
             n.Actions = r.Node.Store.NamedActions(r.Node);
@@ -1407,7 +1415,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
             for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
             {
-                n.Add(Make(KidRecord(k), n));
+                n.Add(Make(KidRecord(k), n, around));
             }
 
             return n;

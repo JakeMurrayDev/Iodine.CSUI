@@ -355,6 +355,10 @@ public sealed partial class SignalWindow
             else
             {
                 node.Bounds(n.Bounds);
+                if (n.Transformed)
+                {
+                    node.Transform(n.Transform);
+                }
             }
 
             AccessRuns? runs = null;

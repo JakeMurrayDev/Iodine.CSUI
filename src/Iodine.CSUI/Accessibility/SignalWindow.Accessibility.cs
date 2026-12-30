@@ -51,7 +51,7 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// Bring the kept tree up to date where the layout tree's change and move marks lead. With nothing marked it costs
-    /// two flag tests. <paramref name="full"/> walks
+    /// three flag tests. <paramref name="full"/> walks
     /// every node instead, as the first update does.
     /// </summary>
     internal AccessRecords UpdateAccess(bool full)
@@ -69,7 +69,7 @@ public sealed partial class SignalWindow
         {
             access.Update(Focused, hide, hideGen);
         }
-        else if (_store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id))
+        else if (_store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id) || access.TransformsMoved)
         {
             access.Refresh(Focused);
         }

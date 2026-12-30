@@ -167,7 +167,7 @@ public sealed class AccessNode
     public LiveRegion Live { get; internal set; }
 
     /// <summary>
-    /// Gets where the node is in the window.
+    /// Gets where the node is drawn in the window: the upright box around it, through every transform.
     /// </summary>
     /// <value>The node's bounds, in logical px.</value>
     public Bounds Bounds { get; internal set; }

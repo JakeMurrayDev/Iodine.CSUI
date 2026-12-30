@@ -85,7 +85,18 @@ internal sealed partial class UiStore
     internal bool HasTransforms;
 
     /// <summary>A transform changed since the bindings watching where nodes are drawn last heard.</summary>
-    internal bool TransformsMoved;
+    internal bool TransformsMoved
+    {
+        get;
+        set
+        {
+            field = value;
+            TransformVersion += value ? 1 : 0;
+        }
+    }
+
+    /// <summary>How often a transform has changed, for an accessibility tree, which looks when it is asked for.</summary>
+    internal int TransformVersion { get; private set; }
 
     /// <summary>Where the last layout, the scroll offsets and the transforms put a node, as paint draws it.</summary>
     internal DrawnPlace PlaceOf(int id)
