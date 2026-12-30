@@ -90,7 +90,7 @@ public class SystemDragTests
     }
 
     [Fact]
-    public void The_window_leaves_the_hold_and_the_drag_of_such_a_node_to_the_system()
+    public void The_window_leaves_the_hold_and_the_drag_of_such_a_node_to_the_system() => TestWindow.Run(() =>
     {
         int outer = 0;
         Node own = default;
@@ -111,7 +111,7 @@ public class SystemDragTests
         Press(w, 5, 105, PointerKind.Mouse);
         Move(w, 60, 160, PointerKind.Mouse);
         w.Window.IsDragging.Should().BeTrue("a drag that stays in the app is the app's own");
-    }
+    });
 
     [Fact]
     public void Where_the_system_has_no_such_drags_the_window_drags_the_node_itself()
