@@ -178,8 +178,8 @@ public static partial class Ios
                 .Bind(() => Lerp(21, active.Value ? 28 + SmallTab + 8 : 28), static (n, x) => n.End(x)).Bind(() => Lerp(0, 7), static (n, y) => n.Bottom(y)).H(() => Lerp(TabHeight, SmallTab))
                 .W(() => float.Lerp(Lerp(TabHeight, SmallTab), Taken(), search.Value))
                 .Children(open, Plain(SearchField(find.Text, find.Placeholder ?? IosStrings.Search)).Absolute().Top(0).Start(0).H(SmallTab).W(() => Taken())
-                    .Opacity(() => Math.Clamp((search.Value - 0.5f) * 2, 0, 1)).Hidden(() => search.Value < 0.5f).Also(field => Focuses(field, active))));
-            row.Child(GivesUp(find.Text, active, () => set.Front?.Scroller ?? default).Absolute().End(28).Bottom(7).Hidden(() => !(set.Searching && active.Value)));
+                    .Opacity(() => Math.Clamp((search.Value - 0.5f) * 2, 0, 1)).Hidden(() => search.Value < 0.5f).Also(field => Focuses(field, active)).Also(field => EndsByEscape(field, find.Text, () => set.Front?.Scroller ?? default))));
+            row.Child(GivesUp(find.Text, active, () => set.Front?.Scroller ?? default).TabStop(false).Absolute().End(28).Bottom(7).Hidden(() => !(set.Searching && active.Value)));
         }
 
         var floor = Div().Absolute().Left(0).Right(0);
@@ -210,13 +210,31 @@ public static partial class Ios
 
     static void Focuses(Node field, Signal<bool> active) => field.FirstChild.NextSibling.OnFocus(on => active.Value = on);
 
+    /// <summary>
+    /// Escape in a field that is empty ends the search and nothing around it: the page has the focus after it, and the keyboard
+    /// goes. With words in it, it clears those first.
+    /// </summary>
+    static void EndsByEscape(Node field, Signal<string> text, Func<Node> to) => field.FirstChild.NextSibling.OnKeyDown(e =>
+    {
+        if (e.Key != Key.Escape || e.Modifiers != Modifiers.None || text.Peek().Length != 0 || to() is not { IsAlive: true } page)
+        {
+            return false;
+        }
+
+        page.Focus();
+        return true;
+    });
+
     static Node Also(this Node node, Action<Node> then)
     {
         then(node);
         return node;
     }
 
-    /// <summary>The round button beside a field at the bottom that gives up the search, and with it the keyboard.</summary>
+    /// <summary>
+    /// The round button beside a field at the bottom that gives up the search, and with it the keyboard. Tab passes it by where it
+    /// goes as the field loses the focus: Escape does the same.
+    /// </summary>
     static Node GivesUp(Signal<string> text, Signal<bool> active, Func<Node> to) =>
         Capsule(Div().FlexNone().Size(SmallTab)).FlexRow().ItemsCenter().JustifyCenter().TextColor(static t => t.Text).Glass(Iodine.CSUI.Glass.Regular with { Interactive = true })
             .Role(Role.Button).Label(static () => IosStrings.Cancel).KeepsFocus()
@@ -299,7 +317,7 @@ public static partial class Ios
             float Beside() => (row.BoundsIn(row).Width - (set.HasSidebar ? 0 : glass.BoundsIn(row).Width)) / 2 - FieldEnd - BarGap;
             var shown = Motion.Follow(() => set.Finds ? 1 : 0, TabShrinks);
             row.Child(set.Field.Value = Fading(SearchField(search.Text, search.Placeholder ?? IosStrings.Search).SizeFull(), () => Math.Clamp(shown.Value, 0, 1))
-                .W(() => Math.Clamp(Beside(), 120, 240)).H(BarGlass).Absolute().Top(0).End(FieldEnd).Hidden(() => !set.Searching || shown.Value <= 0));
+                .Also(field => EndsByEscape(field.FirstChild, search.Text, () => set.Front?.Scroller ?? default)).W(() => Math.Clamp(Beside(), 120, 240)).H(BarGlass).Absolute().Top(0).End(FieldEnd).Hidden(() => !set.Searching || shown.Value <= 0));
         }
 
         return set.Around.Clear(Div().Absolute().Top(0).Left(0).Right(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal).Inert(() => set.IsCovered).Child(row);

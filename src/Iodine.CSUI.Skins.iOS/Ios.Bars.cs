@@ -233,7 +233,7 @@ public static partial class Ios
         if (bar.Search is { Stacked: true } search)
         {
             header.Child(Div().FlexNone().H(54).Bind(() => SideOf(page.Scroller), static (n, side) => n.Px(side)).Child(SearchField(search.Text, search.Placeholder ?? IosStrings.Search)
-                .Glass(static () => null).Bg(IosColors.TertiarySystemFill)));
+                .Glass(static () => null).Bg(IosColors.TertiarySystemFill).Also(field => EndsByEscape(field, search.Text, () => page.Scroller))));
         }
 
         return header;
@@ -518,9 +518,10 @@ public static partial class Ios
         var active = Signal(false);
         var field = SearchField(search.Text, search.Placeholder ?? IosStrings.Search).H(SmallTab);
         Focuses(field, active);
+        EndsByEscape(field, search.Text, () => page.Scroller);
         return Div().Flex1().MinW(0).FlexRow().ItemsCenter().Gap(8).Children(
             Fading(field, () => page.Shown).Flex1().MinW(0),
-            Fading(GivesUp(search.Text, active, () => page.Scroller), () => page.Shown).Hidden(() => !active.Value && search.Text.Value.Length == 0));
+            Fading(GivesUp(search.Text, active, () => page.Scroller).Bind(() => search.Text.Value.Length > 0, static (n, stays) => n.TabStop(stays)), () => page.Shown).Hidden(() => !active.Value && search.Text.Value.Length == 0));
     }
 }
 

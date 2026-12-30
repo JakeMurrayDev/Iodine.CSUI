@@ -128,6 +128,78 @@ public partial class IosScreensTests
         }
     });
 
+    /// <summary>A page with a search in each of the places it can have one, and what is around it.</summary>
+    static Node Searched(string where, Signal<bool> open, ScreenPath<string> path, Signal<string> words)
+    {
+        Node Of(string name) => Ios.Page(new()
+        {
+            Title = () => name, Large = true, Search = where.Contains("tab", StringComparison.Ordinal) ? null : new(words) { Stacked = where.Contains("title", StringComparison.Ordinal) },
+            Leading = where.Contains("sheet", StringComparison.Ordinal) ? () => [Ios.BarClose("Close", () => open.Value = false)] : null,
+            Toolbar = where.Contains("toolbar", StringComparison.Ordinal) ? static () => [Ios.BarButton("File", static () => { }), Ios.BarSpacer(), Ios.BarButton("Bin", static () => { })] : null,
+        }, static () => Ios.List(IosListStyle.Plain, static () => Ios.Section(null, null, Ios.Row("One").OnClick(static _ => { }), Ios.Row("Two").OnClick(static _ => { }))));
+        Node Pages() => Ios.NavigationStack(new ScreenStack<string>(path, s => Of(s.Value)) { Title = static s => s });
+        return where.Contains("tab", StringComparison.Ordinal) ? Ios.Tabs(new(Signal(1), [new(static () => "Mail", s_dot, () => Of("Mail"))]) { Search = new(words, Pages) })
+            : where.Contains("sheet", StringComparison.Ordinal) ? Ios.Sheet(open, Pages) : Pages();
+    }
+
+    [Theory]
+    [InlineData("in a page", 402, 874)]
+    [InlineData("in a page's toolbar", 402, 874)]
+    [InlineData("in a sheet", 402, 874)]
+    [InlineData("under a sheet's title", 402, 874)]
+    [InlineData("under a page's title", 402, 874)]
+    [InlineData("in a phone's tabs", 402, 874)]
+    [InlineData("in an iPad's tabs", 834, 1210)]
+    public void Escape_in_a_search_clears_it_then_ends_it_and_only_then_goes_on(string where, float width, float height) => OnPhone(() =>
+    {
+        bool sheet = where.Contains("sheet", StringComparison.Ordinal);
+        var open = Signal(true);
+        var path = sheet || where.Contains("tab", StringComparison.Ordinal) ? new ScreenPath<string>("Boxes") : new ScreenPath<string>("Boxes", "Inbox");
+        var words = Signal("");
+        using var w = Whole(() => Searched(where, open, path, words), new(width, height));
+        string was = path.Current;
+        w.Click(w.Get(Role.SearchBox));
+        w.Type("sun");
+        Settle(w);
+        w.Key(Key.Escape);
+        Settle(w);
+        (words.Value, w.Host.TextInput, path.Current, open.Value).Should().Be(("", true, was, true), "it clears the words");
+        w.Key(Key.Escape);
+        Settle(w);
+        (w.Host.TextInput, path.Current, open.Value).Should().Be((false, was, true), "it ends the search, and the keyboard goes");
+        w.Focused.IsAlive.Should().BeTrue("the page has the focus");
+        w.Key(Key.Escape);
+        Settle(w);
+        (path.Current, open.Value).Should().Be(("Boxes", !sheet), "now it is for the page");
+    });
+
+    [Theory]
+    [InlineData("in a page", 402, 874)]
+    [InlineData("in a page's toolbar", 402, 874)]
+    [InlineData("in a sheet", 402, 874)]
+    [InlineData("in a phone's tabs", 402, 874)]
+    [InlineData("in an iPad's tabs", 834, 1210)]
+    public void Tab_goes_on_from_a_search_with_words_and_without(string where, float width, float height) => OnPhone(() =>
+    {
+        var words = Signal("");
+        using var w = Whole(() => Searched(where, Signal(true), new ScreenPath<string>("Boxes"), words), new(width, height));
+        foreach (string text in (string[])["", "sun"])
+        {
+            foreach (bool back in (bool[])[false, true])
+            {
+                words.Value = text;
+                w.Get(Role.SearchBox).Node.Focus();
+                Settle(w);
+                w.Key(Key.Tab, back ? Modifiers.Shift : Modifiers.None);
+                Settle(w);
+                var next = w.Tree.Focus;
+                next.Should().NotBeNull($"from \"{text}\", back {back}");
+                next!.Role.Should().NotBe(Role.SearchBox);
+                w.Focused.IsInReach().Should().BeTrue();
+            }
+        }
+    });
+
     [Theory]
     [InlineData(834, 1210)]
     [InlineData(1210, 834)]
