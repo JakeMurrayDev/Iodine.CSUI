@@ -151,6 +151,15 @@ public sealed record PlatformConventions
     /// <remarks>Ask it of a press rather than <c>Pointer == PointerKind.Touch</c>, so that a pen on a tablet works as a finger there.</remarks>
     public bool Touches(PointerKind pointer) => pointer == PointerKind.Touch || pointer == PointerKind.Pen && PenTouches;
 
+    /// <summary>Gets or initializes a value indicating whether the framework's components answer a finger with feedback the hand feels.</summary>
+    /// <value><see langword="true"/> on iOS; otherwise, <see langword="false"/>.</value>
+    /// <remarks>
+    /// To turn it off for the whole app, as when the person asks in the app's own settings, set <see cref="Default"/>:
+    /// <c>PlatformConventions.Default = PlatformConventions.Default with { TouchFeedback = false };</c>. What the app plays
+    /// itself with <see cref="Haptics.Play"/> stays. A mouse, a key or a pen never causes any.
+    /// </remarks>
+    public bool TouchFeedback { get; init; }
+
     /// <summary>
     /// Gets how long a view flung by a finger takes to slow by e: UIKit's lists lose 0.2% of their speed each
     /// millisecond (<c>UIScrollViewDecelerationRateNormal</c>), and the other platforms slow as a dragged view always has here.
@@ -230,6 +239,7 @@ public sealed record PlatformConventions
         KeyboardReach = KeyboardReach.AllControls,
         ListSelection = SelectionBehavior.Toggle,
         ActivateOnDoubleClick = false,
+        TouchFeedback = true,
     };
 
     /// <summary>Gets the conventions of Android, for touch.</summary>

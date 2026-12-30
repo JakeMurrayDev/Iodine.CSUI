@@ -57,12 +57,13 @@ public class RefreshPacerTests
     public void The_display_goes_at_its_fastest_for_a_while_after_a_touch_only()
     {
         var pacer = new RefreshPacer();
-        pacer.IsLively(Now).Should().BeFalse();
+        pacer.IsLively(Now, scarce: false).Should().BeFalse();
 
         pacer.Touched(Now);
 
-        pacer.IsLively(Now + RefreshPacer.Lively - 1).Should().BeTrue();
-        pacer.IsLively(Now + RefreshPacer.Lively).Should().BeFalse();
+        pacer.IsLively(Now + RefreshPacer.Lively - 1, scarce: false).Should().BeTrue();
+        pacer.IsLively(Now + RefreshPacer.Lively, scarce: false).Should().BeFalse();
+        pacer.IsLively(Now + 1, scarce: true).Should().BeFalse("Low Power Mode and a hot phone come first");
     }
 
     [Fact]

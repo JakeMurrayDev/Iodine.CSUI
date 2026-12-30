@@ -8,6 +8,7 @@ public sealed partial class SignalWindow
         public WindowInsets Now = now;
         public readonly Signal<Edges> SafeArea = new(now.SafeArea);
         public readonly Signal<float> Keyboard = new(now.Keyboard);
+        public readonly Signal<Bounds?> Fold = new(now.Fold);
     }
 
     Covering? _covering;
@@ -28,6 +29,17 @@ public sealed partial class SignalWindow
     /// </value>
     /// <remarks>It overlaps the bottom of <see cref="SafeArea"/>: what stands above both takes the larger.</remarks>
     public float KeyboardInset => (_covering ??= new(default)).Keyboard.Value;
+
+    /// <summary>Gets the strip where a folding phone, held partly folded, bends through the window.</summary>
+    /// <value>
+    /// The strip, in window coordinates, or <see langword="null"/> while the window is on one flat screen. Reading it inside a
+    /// computation subscribes the computation.
+    /// </value>
+    /// <remarks>
+    /// Show two things side by side as the strip divides the window, such as a picture above and its controls below. Popups
+    /// already stay on the side their trigger is on.
+    /// </remarks>
+    public Bounds? Fold => (_covering ??= new(default)).Fold.Value;
 
     /// <summary>The insets the window's tree follows: the host's, as of this frame.</summary>
     internal WindowInsets InsetsNow => _covering is { } c ? c.Now : default;
@@ -55,6 +67,7 @@ public sealed partial class SignalWindow
         {
             covering.SafeArea.Value = now.SafeArea;
             covering.Keyboard.Value = now.Keyboard;
+            covering.Fold.Value = now.Fold;
         }
 
         var (safe, before) = (now.SafeArea, was.SafeArea);

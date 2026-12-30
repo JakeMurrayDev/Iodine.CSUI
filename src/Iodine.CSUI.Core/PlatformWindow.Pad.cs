@@ -21,9 +21,6 @@ public sealed unsafe partial class PlatformWindow
     /// <summary>Whether the window's pixels have blue first.</summary>
     internal bool IsBgra => _format is TextureFormat.Bgra8Unorm or TextureFormat.Bgra8UnormSrgb;
 
-    /// <summary>UIKit's points to a logical pixel.</summary>
-    internal float PointsPerPixel => 1 / _toLogical;
-
     /// <summary>
     /// Has a window on iOS hear what UIKit says beyond SDL, a trackpad's and a wheel's scrolling, and answer what it asks
     /// about a place, as how the pointer looks there.

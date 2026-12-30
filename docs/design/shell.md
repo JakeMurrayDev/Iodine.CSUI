@@ -86,7 +86,7 @@ iOS starts the app, sleeps in its own loop, says when a frame may begin and when
 
 ### What the system covers
 
-A phone draws its bars over the app's window, and its keyboard slides over it. `WindowInsets` says how much: `SafeArea`, how far the bars, the notch and the round corners reach in from each edge, and `Keyboard`, how far up from the bottom edge a docked keyboard reaches. `PlatformWindow.Insets` holds it, all 0 on a desktop.
+A phone draws its bars over the app's window, and its keyboard slides over it. `WindowInsets` says how much: `SafeArea`, how far the bars, the notch and the round corners reach in from each edge, and `Keyboard`, how far up from the bottom edge a docked keyboard reaches. `RowCorners` and `ColumnCorners` are the safe area with what the round corners add, and `Fold` is where a folding phone bends ([on an iPhone](ios.md#what-the-system-covers)). `PlatformWindow.Insets` holds it, all 0 on a desktop.
 
 - **The host changes it and asks for a frame.** The window compares it with what it last followed at the start of each frame, as it does the window's size, so a keyboard sliding in is one change a frame.
 - **The keyboard overlaps the bottom bar.** Both are measured from the window's edge, so what stands above the two takes the larger.
@@ -162,6 +162,10 @@ if (path != null) await File.WriteAllLinesAsync(path, lines);
 ```
 
 With an owner, the dialog belongs to the window (a sheet on macOS), and the call returns at once. Without one, macOS shows it app-modal (SDL runs `runModal`): the call returns once it closes, and meanwhile the loop doesn't run, so windows don't draw and timers and posted work wait. `bench shell dialogs` measures this, ending the modal loop from another thread after a second and a half. The task completes on the UI thread, so code after `await` can touch the UI. Where the OS calls back on a thread of its own (Windows), the paths are copied there and sent over with `Platform.Post`. A filter lists extensions without dots (`"png;jpg"`), or `"*"`. A location is a full path: a folder to start in, or for Save a file whose folder opens with its name offered.
+
+On iOS they show [the Files screen](ios.md#files-sharing-and-photos). To open a file again at the next start, save what `PickedFiles.Keep(path)` gives, not the path, on every platform.
+
+**Sharing and photos.** `node.Share(…)` and `MediaPicker.Pick(…)` are [written for a phone](ios.md#files-sharing-and-photos). On a Mac the first shows the system's sharing menu at the node, and `ShareSheet.IsSupported` is false on Windows and Linux. The second opens a file dialog for pictures and videos on every desktop, and gives them in the same form.
 
 **Clipboard.** Besides text, the clipboard holds data by MIME type, several kinds of one thing at once, so an app pasting takes the kind it reads best:
 

@@ -141,6 +141,35 @@ public static unsafe class Platform
     /// </remarks>
     public static SystemPreferences Preferences => SystemDisplay.Read();
 
+    /// <summary>Occurs when Low Power Mode is turned on or off, or the device gets warmer or cooler, on the UI thread.</summary>
+    /// <remarks>It is raised on iOS and macOS, when <see cref="Power"/> has another value than before.</remarks>
+    public static event Action? PowerChanged
+    {
+        add
+        {
+            if (value is not null)
+            {
+                SystemPower.Add(value);
+            }
+        }
+
+        remove
+        {
+            if (value is not null)
+            {
+                SystemPower.Remove(value);
+            }
+        }
+    }
+
+    /// <summary>Gets whether the person saves power, and how warm the device is.</summary>
+    /// <value>The state now, on iOS and macOS; elsewhere, no Low Power Mode and <see cref="HeatLevel.Normal"/>.</value>
+    /// <remarks>
+    /// While power is scarce the framework no longer asks a 120 Hz iPhone for its full rate after a touch. What else to do
+    /// without is the app's to say. It needs no window, and an app reads it as signals through <c>Power</c>.
+    /// </remarks>
+    public static PowerState Power => SystemPower.Read();
+
     /// <summary>Windows that share a GPU device: the first window's, unless a window was given its own.</summary>
     internal static GpuContext? SharedGpu { get => s_gpu; set => s_gpu = value; }
 
@@ -210,6 +239,12 @@ public static unsafe class Platform
             SDL_SetHint(n, v);
         }
     }
+
+    /// <summary>Whether this is the thread the windows run on.</summary>
+    internal static bool OnUIThread => s_started && Environment.CurrentManagedThreadId == s_thread;
+
+    /// <summary>The window the system shows its own screens over when none is named: the first one, which is the only one on a phone.</summary>
+    internal static PlatformWindow? FrontWindow => s_windows.Count > 0 ? s_windows[0] : null;
 
     /// <summary>How many windows are open, for checks that pump the loop themselves.</summary>
     internal static int WindowCount => s_windows.Count;

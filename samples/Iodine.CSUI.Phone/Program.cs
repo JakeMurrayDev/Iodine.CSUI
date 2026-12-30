@@ -17,12 +17,13 @@ static class Program
         new("Draw", DrawPage.Build),
         new("Drag", DragPage.Build),
         new("Menu", MenuPage.Build),
+        new("Services", ServicesPage.Build),
     ];
 
     static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);
 
     [STAThread]
-    static void Main(string[] args) => Platform.Launch(() => Run(args));
+    static void Main() => Platform.Launch(static () => Run(Foundation.NSProcessInfo.ProcessInfo.Arguments));
 
     static void Run(string[] args)
     {

@@ -35,14 +35,20 @@ Without these an app is wrong on every iPhone, or can't be shipped.
 
 What iOS refuses without, all in place: a scene manifest (an app built with the 27 SDK doesn't start without one), a launch screen, libraries wrapped as frameworks with a minimum version, and a privacy manifest for each of them. `CADisableMinimumFrameDurationOnPhone` isn't required, but without it an iPhone never goes above 60 Hz.
 
-## Built since
+**Built since**, in December 2026:
 
-| Capability | Before | What it took |
-| --- | --- | --- |
-| **Trackpad and mouse** | Clicks and hover. Scrolling had no phases or coasting, and the pointer kept one shape | [Two pan recognizers with scroll types and a pointer interaction](../../design/ios.md#a-trackpad-and-a-mouse). A trackpad scrolls with the fling and spring a finger has, and a node gives the pointer a shape or is highlighted, lifted or grown by it |
-| **Pencil** | SDL's one sample a frame, with position and hover | [Pressure, lean, roll, hover and the samples between frames](../../design/text-input.md#pens) on every pointer event, for tablets on a desktop too, and the double tap and squeeze with what the person chose for them |
-| **Drags between apps** | Inside the app only | [The system's own drags](../../design/ios.md#drags-between-apps) behind `DragOut` and `OnDrop`, with several items and files written only once they are wanted |
-| **Long-press menus** | Only those the app draws | [`NativeContextMenu`](../../design/ios.md#long-press-menus), from the menu bar's items, on macOS and Windows as well |
+| Capability | Before | What it took | Where, or why it is underneath |
+| --- | --- | --- | --- |
+| **Touch feedback** | None | UIKit's three generators, prepared as the finger comes down. The framework's controls play by themselves, under a finger only | Framework |
+| **Share sheet, file and photo pickers** | `Dialogs` said files can't be chosen | `UIActivityViewController`, `UIDocumentPickerViewController` and `PHPickerViewController`, with the leave to a picked file held until the app ends | Framework: 16 KB in an app that uses none of it, and nothing more linked |
+| **The fold and the corners** | The window followed a Duo as it opened; nothing knew where the fold is | More insets. Popups stay on one side of the fold. Tried on a closed Duo only | Framework |
+| **Heat and Low Power Mode** | The system lowered the frame rate itself, and the display link followed | Signals, on macOS too. The framework no longer asks for 120 Hz then; blur and shadows are left to the app | Framework |
+| **Trackpad and mouse** | Clicks and hover. Scrolling had no phases or coasting, and the pointer kept one shape | [Two pan recognizers with scroll types and a pointer interaction](../../design/ios.md#a-trackpad-and-a-mouse). A trackpad scrolls with the fling and spring a finger has, and a node gives the pointer a shape or is highlighted, lifted or grown by it | Framework |
+| **Pencil** | SDL's one sample a frame, with position and hover | [Pressure, lean, roll, hover and the samples between frames](../../design/text-input.md#pens) on every pointer event, for tablets on a desktop too, and the double tap and squeeze with what the person chose for them | Framework |
+| **Drags between apps** | Inside the app only | [The system's own drags](../../design/ios.md#drags-between-apps) behind `DragOut` and `OnDrop`, with several items and files written only once they are wanted | Framework |
+| **Long-press menus** | Only those the app draws | [`NativeContextMenu`](../../design/ios.md#long-press-menus), from the menu bar's items, on macOS and Windows as well | Framework |
+
+[How the first four work](../../design/ios.md#touch-feedback), and what was decided.
 
 ## 2. What comes next
 
@@ -54,14 +60,10 @@ In the order to build them.
 | **VoiceOver, Voice Control, Switch Control** | Nothing: the whole screen is one silent picture | AccessKit's iOS adapter (`accesskit-c` 0.24), which subclasses SDL's view. For text it asks that the `UITextInput` view use its own positions and ranges, so **the two are one design** | Framework |
 | **An iOS skin and moving between screens** | Components are there, without an iPhone's look | A stack of screens with the swipe back from the left edge, which UIKit gives only to its own navigation controller; bars, sheets and lists | Its own package, as for the Mac and Windows |
 | **Paste without a question** | Reading the clipboard from code makes iOS ask the user | The edit menu above, and `UIPasteControl` for a button | With text editing |
-| **Touch feedback** | None | `UIImpactFeedbackGenerator` and its two sisters; a few lines through the Objective-C runtime | Framework: components should give it by themselves |
-| **Share sheet, file and photo pickers** | `Dialogs` says files can't be chosen | `UIActivityViewController`, `UIDocumentPickerViewController`, `PHPickerViewController`. A share sheet needs a rectangle to point at on an iPad, and a picked file may be read only between two calls | Files behind `Dialogs`; the rest in an optional package |
 | **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
-| **The fold and the corners** | The window follows a Duo as it opens; nothing knows where the fold is | `reservedRegionsOfKind:` (iOS 27.1), and `edgeInsetsForLayoutRegion:` for corners (26). Apple gives no corner radius | Framework, as more insets |
 | **Native views inside a screen** | Not possible | A `UIView` above the Metal layer that follows a node. Nothing of ours can be drawn over it without a second layer | Framework, for maps, web pages, video and ads |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
 | **Wide colour and HDR** | sRGB, tagged as such | A P3 layer and colours to match; the whole pipeline is sRGB today | Framework, on every platform at once |
-| **Heat and Low Power Mode** | The system lowers the frame rate itself, and the display link follows | `thermalState` and `lowPowerModeEnabled`, to drop blur and shadows as well | Framework, small |
 
 ## 3. What stays with the app
 

@@ -205,6 +205,7 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 - **Draw** has a sheet to draw on. Strokes follow a pen's pressure, and the lines under it say how the pen is held.
 - **Drag** has cards to drag to the boxes below them or to another app, one of them a file written only once it is wanted, and boxes that take people, files or text.
 - **Menu** has the system's menu on two boxes, one of which can be dragged as well, a menu the app draws, and a long press of its own.
+- **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave.
 
 It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
 
@@ -233,10 +234,10 @@ xcrun simctl install booted out/bin/Iodine.CSUI.Phone/Release/net11.0-ios/iossim
 xcrun simctl launch --console booted dev.iodine.csui.phone
 ```
 
-The app's arguments come after the identifier. The iOS runtime takes them only with `-app-arg:` before each:
+The app's arguments come after the identifier. .NET hands an iOS app's `Main` none of them, so the sample asks iOS:
 
 ```bash
-xcrun simctl launch --console booted dev.iodine.csui.phone -app-arg:Draw -app-arg:--pen
+xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 ```
 
 | Argument | What it does |
@@ -244,6 +245,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone -app-arg:Draw -app-ar
 | A page's name | Starts the app on that page |
 | `--events` | Prints each input event as it comes, with its time in milliseconds |
 | `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
+| `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
 
 [What an app for iOS takes from its package](design/ios-packaging.md) says what the build adds to it.
 

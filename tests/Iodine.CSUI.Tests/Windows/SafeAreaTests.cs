@@ -63,6 +63,74 @@ public class SafeAreaTests
         w.Window.Draw().Should().BeFalse("nothing is left to do");
     });
 
+    /// <summary>What an iPhone Duo's outer screen says: round corners the safe area leaves to the content.</summary>
+    static readonly WindowInsets Outer = new(new Edges(0, 84, 34, 0), 0)
+    {
+        RowCorners = new Edges(0, 84, 34, 2),
+        ColumnCorners = new Edges(17, 84, 34, 0),
+    };
+
+    [Fact]
+    public void Corners_are_cleared_the_way_a_node_says() => TestWindow.Run(() =>
+    {
+        Node content = default, row = default, column = default, edge = default;
+        using var w = new TestWindow(() => Div().SizeFull().Children(content = Div().SizeFull(),
+            row = Div().Absolute().SafeArea(SafeAreaEdges.Top | SafeAreaEdges.Horizontal | SafeAreaEdges.RowCorners),
+            column = Div().Absolute().SafeArea(SafeAreaEdges.Vertical | SafeAreaEdges.ColumnCorners),
+            edge = Div().Absolute().SafeArea(SafeAreaEdges.Right | SafeAreaEdges.RowCorners)), new Size(466, 678)).SetInsets(Outer);
+        At(content).Should().Be(new Bounds(0, 17, 466 - 84, 678 - 17 - 34), "the root begins under the round corner");
+        Padding(row).Should().Be(new Edges(0, 84, 0, 2));
+        Padding(column).Should().Be(new Edges(17, 0, 34, 0));
+        Padding(edge).Should().Be(new Edges(0, 84, 0, 0), "it says nothing of the left");
+
+        w.SetInsets(new WindowInsets(Outer.SafeArea, 0));
+        Padding(row).Should().Be(new Edges(0, 84, 0, 0), "a system that says nothing of corners leaves the safe area");
+        At(content).Y.Should().Be(0);
+    });
+
+    [Fact]
+    public void The_fold_parts_the_clear_area()
+    {
+        var size = new Size(700, 900);
+        var bars = new WindowInsets(new Edges(40, 0, 30, 0), 0);
+        bars.ClearAreaBeside(size, new Point(350, 800)).Should().Be(bars.ClearArea(size), "there is no fold");
+
+        var across = bars with { Fold = new Bounds(0, 430, 700, 40) };
+        across.ClearAreaBeside(size, new Point(350, 100)).Should().Be(new Bounds(0, 40, 700, 390));
+        across.ClearAreaBeside(size, new Point(350, 700)).Should().Be(new Bounds(0, 470, 700, 400));
+        (across with { Keyboard = 500 }).ClearAreaBeside(size, new Point(350, 700)).Should().Be(new Bounds(0, 40, 700, 360), "the keyboard has all of the lower half");
+
+        var down = bars with { Fold = new Bounds(330, 0, 40, 900) };
+        down.ClearAreaBeside(size, new Point(100, 100)).Should().Be(new Bounds(0, 40, 330, 830));
+        down.ClearAreaBeside(size, new Point(600, 100)).Should().Be(new Bounds(370, 40, 330, 830));
+        across.ClearArea(size).Should().Be(bars.ClearArea(size), "nothing covers the fold");
+    }
+
+    [Fact]
+    public void What_reads_the_fold_follows_it() => TestWindow.Run(() =>
+    {
+        Node panes = default;
+        int runs = 0;
+        var again = Signal(0);
+        SignalWindow? window = null;
+        using var w = TestWindow.Attach(h => window = SignalWindow.Mount(h, () =>
+        {
+            Effect(() => { runs++; _ = again.Value; _ = window?.Fold; });
+            return panes = Div().SizeFull();
+        }), Phone);
+        w.Window.Fold.Should().BeNull();
+        var fold = new Bounds(0, 430, 402, 30);
+        again.Value++;
+        w.Draw();
+        runs.Should().Be(2, "it now knows its window");
+        w.SetInsets(Bars with { Fold = fold });
+        w.Window.Fold.Should().Be(fold);
+        runs.Should().Be(3);
+        w.SetInsets(Bars with { Fold = fold, Keyboard = 100 });
+        runs.Should().Be(3);
+        panes.IsAlive.Should().BeTrue();
+    });
+
     [Fact]
     public void Insets_the_host_has_from_the_start_are_in_the_first_frame() => TestWindow.Run(() =>
     {

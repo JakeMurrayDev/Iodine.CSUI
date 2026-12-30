@@ -116,7 +116,9 @@ This is an early preview.
   - **The Pencil** hasn't been tried: only made-up samples have been drawn. UIKit's later corrections of a sample's pressure aren't followed. The headless Select, Menu, Combobox, Number Field and OTP Field open and choose under a Pencil as under a mouse, on the press.
   - **Drags between apps and long-press menus** haven't been made by a finger. What UIKit is told, and what is dropped, was checked by calling its delegate from inside the app, and the menu by having UIKit open it. A drag of a node with `DragOut` shows a picture of the node, not the app's `preview`, and the node stays visible where it was. Holding a drag at a list's edge doesn't scroll it, and holding it over a button doesn't open what the button opens.
   - **A public test can't open a native menu:** `TestWindow` shows none, so test the actions it dispatches.
-  - **No file dialogs, share sheet or haptics.** An app calls UIKit for them.
+  - **Touch feedback hasn't been felt,** as a simulator plays none. Which strength suits a switch or a slider is a guess from UIKit's names.
+  - **Picked files** were tried in a simulator, which doesn't enforce the leave a phone asks for. A document another app opens in this one (`Platform.Opened`) has no such leave taken for it yet. A sandboxed Mac app needs bookmarks of another kind for `PickedFiles`, which aren't made.
+  - **The fold has only been tried in tests.** The Duo simulator was looked at closed. A dialog in the middle of the window doesn't step aside for the fold.
 - **Window insets:**
   - A node placed by hand against the window's edge (fixed, absolute or an overlay) isn't moved: give it `.SafeArea(…)`, with `SafeAreaMode.Offset` if it is fixed.
   - The caret is kept clear by where layout put the views around it, so one inside a transform, such as a drawer resting part open, can be off by as much as the transform moves it.

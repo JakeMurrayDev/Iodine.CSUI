@@ -173,6 +173,7 @@ public sealed partial class SignalWindow
         if (holds)
         {
             c.Hold = _dispatcher.After(s_holdTime, p.Held);
+            Haptics.Expect(p.Pointer, Haptic.MediumImpact);
         }
     }
 
@@ -724,7 +725,13 @@ public sealed partial class SignalWindow
             if (_store.LongPressHandler(n.Id) is { } hold)
             {
                 _handlerNode = n;
+                int played = Haptics.t_played;
                 bool took = hold(new LongPressEvent(p.At, p.Pointer) { LocalPosition = LocalAt(n.Id, p.At), PointerId = p.Id });
+                if (took && played == Haptics.t_played)
+                {
+                    Haptics.Answer(p.Pointer, Haptic.MediumImpact);
+                }
+
                 if (c.Press != press)
                 {
                     return;
@@ -747,6 +754,7 @@ public sealed partial class SignalWindow
                 Claim(p, new(n, DragKind.Source), p.At, Modifiers.None);
                 if (c.Press == press)
                 {
+                    Haptics.Answer(p.Pointer, Haptic.MediumImpact);
                     StartDnd(n, c.Start);
                     DndMoved(p, p.At);
                 }
