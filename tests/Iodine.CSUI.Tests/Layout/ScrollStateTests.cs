@@ -174,4 +174,20 @@ public class ScrollStateTests
         w.Window.Draw().Should().BeFalse();
         runs.Should().Be(0);
     });
+
+    [Fact]
+    public void A_view_is_told_a_place_to_scroll_to_and_eases_there() => TestWindow.Run(() =>
+    {
+        Node list = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(list = List(out _)));
+        w.Draw();
+        list.ScrollTo(new Point(0, 9000));
+        w.Draw();
+        list.ScrollOffset.Y.Should().Be(700, "no further than the content");
+        list.ScrollTo(default, animate: true);
+        w.Advance(TimeSpan.FromMilliseconds(16)).Advance(TimeSpan.FromMilliseconds(100)).Draw();
+        list.ScrollOffset.Y.Should().BeInRange(1, 699);
+        w.Advance(TimeSpan.FromSeconds(1)).Draw();
+        list.ScrollOffset.Y.Should().Be(0);
+    });
 }

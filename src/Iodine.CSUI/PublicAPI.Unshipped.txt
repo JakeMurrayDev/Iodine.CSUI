@@ -33,6 +33,7 @@ Iodine.CSUI.NativeViews
 Iodine.CSUI.Node.KeepShown(float by) -> void
 Iodine.CSUI.Node.OnTextInput(System.Func<Iodine.CSUI.TextInputEvent, bool>! handler, bool keyboard) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.PointerEffect(Iodine.CSUI.PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic) -> Iodine.CSUI.Node
+Iodine.CSUI.Node.ScrollTo(Iodine.CSUI.Point offset, bool animate = false) -> void
 Iodine.CSUI.NodeGlass
 Iodine.CSUI.PasteButtonOptions
 Iodine.CSUI.PasteButtonOptions.<Clone>$() -> Iodine.CSUI.PasteButtonOptions!
@@ -165,6 +166,7 @@ Iodine.CSUI.WindowPointerEvent.PointerId.init -> void
 abstract Iodine.CSUI.Screen.Title.get -> string?
 abstract Iodine.CSUI.ScreenStack.CanGoBack.get -> bool
 abstract Iodine.CSUI.ScreenStack.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
+abstract Iodine.CSUI.ScreenStack.GoToRoot(ref Iodine.CSUI.ChangeDetails details) -> bool
 override Iodine.CSUI.Glass.GetHashCode() -> int
 override Iodine.CSUI.PasteButtonOptions.Equals(object? obj) -> bool
 override Iodine.CSUI.PasteButtonOptions.GetHashCode() -> int
@@ -176,6 +178,7 @@ override Iodine.CSUI.ScreenMotion.ToString() -> string!
 override Iodine.CSUI.ScreenPose.GetHashCode() -> int
 override Iodine.CSUI.ScreenStack<T>.CanGoBack.get -> bool
 override Iodine.CSUI.ScreenStack<T>.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
+override Iodine.CSUI.ScreenStack<T>.GoToRoot(ref Iodine.CSUI.ChangeDetails details) -> bool
 static Iodine.CSUI.Glass.Clear.get -> Iodine.CSUI.Glass
 static Iodine.CSUI.Glass.NativeSupported.get -> bool
 static Iodine.CSUI.Glass.Regular.get -> Iodine.CSUI.Glass

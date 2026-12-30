@@ -787,6 +787,8 @@ public sealed partial class SignalWindow
 
     internal Point? GlideTarget(int id) => _motion.TargetOf(id);
 
+    internal void EaseScroll(Node n, Point to) => _motion.JumpTo(n, Clamp(n.Id, to), byUser: false);
+
     internal void MoveGlide(int id, Point to) => _motion.Move(id, to);
 
     /// <summary>Layout starts a view's content further down: what is kept of places in it counts from there.</summary>
