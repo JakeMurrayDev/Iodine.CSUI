@@ -17,6 +17,8 @@ Iodine.CSUI.Haptic.SoftImpact = 4 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptic.Success = 6 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptic.Warning = 7 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptics
+Iodine.CSUI.HeadlessHost.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.HeadlessHost.Insets.set -> void
 Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Critical = 3 -> Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Fair = 1 -> Iodine.CSUI.HeatLevel

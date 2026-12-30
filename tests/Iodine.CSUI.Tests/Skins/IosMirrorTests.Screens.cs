@@ -25,6 +25,26 @@ public partial class IosMirrorTests
             w.Draw().Advance(TimeSpan.FromMilliseconds(100)).Draw().Advance(TimeSpan.FromSeconds(1)).Draw();
             w.Get(Role.ListItem, "Two").QueryAll(Role.Button).Should().HaveCount(3);
         }),
+        new($"{nameof(Ios.NavigationStack)} {nameof(Ios.Page)} {nameof(Ios.BarButton)} {nameof(Ios.BarGroup)} {nameof(Ios.BarDone)}", static () => Div().W(402).H(400).Child(
+            Ios.NavigationStack(new ScreenStack<string>(new("Mail", "Inbox"), static s => Ios.Page(new()
+            {
+                Large = true,
+                Subtitle = static () => "3 letters",
+                Leading = static () => [Ios.BarButton("Select", static () => { })],
+                Trailing = static () => [Ios.BarGroup(Ios.BarButton("Add", static () => { }, Icon()), Ios.BarButton("Sort", static () => { }, Icon())), Ios.BarDone("Done", static () => { })],
+                Search = new(Signal("")) { Stacked = true },
+            }, static () => Div().H(900).FlexNone())) { Title = static s => s })), static w =>
+            {
+                w.Wheel(new Point(230, 300), 300);
+                w.Draw();
+            }),
+        new($"{nameof(Ios.Page)} {nameof(Ios.BarClose)} {nameof(Ios.BarSpacer)}", static () => Div().W(402).H(400).Child(Ios.Page(new()
+        {
+            Title = static () => "A title that is much too long for the room that the buttons leave it",
+            Leading = static () => [Ios.BarClose("Close", static () => { })],
+            Toolbar = static () => [Ios.BarButton("All", static () => { }), Ios.BarSpacer(), Ios.BarButton("Unread", static () => { }), Ios.BarSpacer(), Ios.BarButton("Write", static () => { }, Icon())],
+        }, static () => Div().H(900).FlexNone()))),
+        new(nameof(Ios.Page), static () => Div().W(402).H(400).Child(Ios.Page(new() { Search = new(Signal("ship")) }, static () => Div().H(900).FlexNone()))),
     ];
 
     static Node Edited()

@@ -1,0 +1,151 @@
+using System.Collections.Immutable;
+
+using Iodine.CSUI;
+using static Iodine.CSUI.UI;
+
+namespace Iodine.CSUI.Skins.iOS;
+
+/// <summary>Which edges of the window what is being built reaches, and what bars around it cover of them: a tab bar the bottom, a sheet nothing of the top.</summary>
+/// <param name="Edges">The edges of the window it reaches.</param>
+/// <param name="More">What the bars around it cover beyond the system's own.</param>
+internal sealed record BarRoom(SafeAreaEdges Edges, Func<Edges>? More)
+{
+    public const SafeAreaEdges Around = SafeAreaEdges.Vertical | SafeAreaEdges.Horizontal;
+
+    public static readonly Context<BarRoom> Current = new(new(Around, null));
+
+    /// <summary>What all the bars around cover beyond the system's own, read as a signal.</summary>
+    public Edges Covered => More?.Invoke() ?? Iodine.CSUI.Edges.Zero;
+
+    /// <summary>Keeps a bar's node clear along some of its edges.</summary>
+    public Node Clear(Node node, SafeAreaEdges edges)
+    {
+        node.SafeArea(edges & (Edges | SafeAreaEdges.RowCorners));
+        return More is not { } more ? node : node.MoreSafeArea(() =>
+        {
+            var e = more();
+            return new((edges & SafeAreaEdges.Top) != 0 ? e.Top : 0, (edges & SafeAreaEdges.Right) != 0 ? e.Right : 0,
+                (edges & SafeAreaEdges.Bottom) != 0 ? e.Bottom : 0, (edges & SafeAreaEdges.Left) != 0 ? e.Left : 0);
+        });
+    }
+
+    /// <summary>From the bottom of the window to a row of glass there: 28 points above an iPhone's home indicator, which is where its corners leave room.</summary>
+    public float Below(Node bar)
+    {
+        var insets = bar.WindowBounds().Insets;
+        if ((Edges & SafeAreaEdges.Bottom) == 0)
+        {
+            return 16 + Covered.Bottom;
+        }
+
+        float rest = insets.SafeArea.Bottom, bars = Covered.Bottom;
+        return Math.Max(insets.Keyboard > 0 ? insets.Keyboard + 8 : 0, bars > 0 ? rest + bars + 6 : rest > 0 ? Math.Max(8, rest - 6) : 16);
+    }
+}
+
+/// <summary>What of the bars is being built: buttons are a little larger in a toolbar than at the top.</summary>
+internal sealed class BarParts(bool toolbar)
+{
+    public static readonly Context<BarParts?> Current = new(null);
+
+    public bool Toolbar => toolbar;
+
+    /// <summary>How high its glass is, from the glass to a button, and what a button leaves beside a picture and beside words.</summary>
+    public float Height => toolbar ? 48 : 44;
+
+    public float Inset => toolbar ? 5 : 4;
+
+    public float BesidePicture => toolbar ? 9 : 6;
+
+    public float BesideWords => toolbar ? 11 : 12;
+
+    public float Between => toolbar ? 14 : 16;
+
+    /// <summary>The groups that have their glass already, and the spacers.</summary>
+    public readonly HashSet<Node> Grouped = [], Spacers = [];
+
+    /// <summary>The main buttons, whose glass is tinted.</summary>
+    public readonly HashSet<Node> Prominent = [];
+
+    /// <summary>Buttons with a picture alone, which stand in a circle when nothing is beside them.</summary>
+    public readonly HashSet<Node> Pictures = [];
+}
+
+/// <summary>The bars around the pages of a stack, which don't move with them.</summary>
+internal sealed class BarHost(ScreenStack stack)
+{
+    public static readonly Context<BarHost?> Current = new(null);
+
+    public ScreenStack Stack => stack;
+
+    public readonly Signal<ImmutableArray<PageBar>> Pages = Signal(ImmutableArray<PageBar>.Empty);
+}
+
+/// <summary>A page and its part of the bars.</summary>
+internal sealed class PageBar
+{
+    readonly BarHost? _host;
+    Animated<float>? _small;
+
+    public PageBar(IosBar bar, BarHost? host, Screen? screen, BarRoom room) => (Bar, _host, Screen, Room) = (bar, host, screen, room);
+
+    public IosBar Bar { get; }
+
+    public Screen? Screen { get; }
+
+    public BarRoom Room { get; }
+
+    /// <summary>What scrolls in the page.</summary>
+    public Node Scroller { get; private set; }
+
+    /// <summary>What the page is filled with: a list in it says, as UIKit's gray goes on above and below its rows.</summary>
+    public readonly Signal<Func<Theme, Rgba>?> Ground = Signal<Func<Theme, Rgba>?>(null);
+
+    public static readonly Context<PageBar?> Current = new(null);
+
+    /// <summary>The page's color.</summary>
+    public Rgba Color(Theme theme) => Ground.Value is { } ground ? ground(theme) : theme.Background;
+
+    public string Title => Bar.Title?.Invoke() ?? Screen?.Title ?? "";
+
+    /// <summary>UIKit's spring for the small title and the edge under the bar, read from its layers: critically damped, 18 a second.</summary>
+    static readonly SpringOptions Rise = new(324, 36, 1, 0.002f);
+
+    /// <summary>From here on the page's scroll view is known: the small title and the edge follow it.</summary>
+    public void Follow(Node scroller)
+    {
+        Scroller = scroller;
+        _small = Motion.Follow(() => scroller.ScrollState().Offset.Y > (Bar.Large ? Ios.TitleZone - 0.5f : 0.5f) ? 1 : 0, Rise);
+    }
+
+    /// <summary>How much of the edge shows under the bar: none while the page is at its top.</summary>
+    public float Edge => Math.Clamp(_small?.Value ?? 0, 0, 1);
+
+    /// <summary>How much of the small title shows: all of it where there is no large one.</summary>
+    public float Small => Bar.Large ? Edge : 1;
+
+    /// <summary>How much of the page's part of the bars there is: all, none, or something between while pages move.</summary>
+    public float Weight
+    {
+        get
+        {
+            if (_host is not { Stack: var stack } || Screen is not { } screen)
+            {
+                return 1;
+            }
+
+            return stack.Behind is not { } behind ? stack.Front == screen ? 1 : 0
+                : stack.Front == screen ? stack.Cover
+                : behind == screen ? 1 - stack.Cover : 0;
+        }
+    }
+
+    /// <summary>The same as UIKit fades it: what goes is gone before what comes is there, so that two pieces of glass in one place don't mix.</summary>
+    public float Shown => Shows(Weight);
+
+    public static float Shows(float weight)
+    {
+        float t = Math.Clamp((weight - 0.25f) / 0.75f, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+}

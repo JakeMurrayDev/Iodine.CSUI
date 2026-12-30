@@ -19,7 +19,7 @@ public static partial class Ios
     public static Node List(IosListStyle style, params ReadOnlySpan<Func<Node>> sections)
     {
         var look = ListLook.Of(style);
-        var list = Font(Div(), IosTextStyle.Body).FlexCol().WFull().FlexShrink(0).Bg(look.Page);
+        var list = OnPage(Font(Div(), IosTextStyle.Body).FlexCol().WFull().FlexShrink(0), look);
         var begun = new ListBegun();
         foreach (var section in sections)
         {
@@ -56,8 +56,20 @@ public static partial class Ios
             var rows = VirtualList(items, rowHeight, r => list.Item(row(r).H(rowHeight), r, key));
             list.Layout = rows;
             Node root = rows;
-            return list.Root(Font(root, IosTextStyle.Body).WFull().Px(look.Side).Bg(look.Page));
+            return list.Root(OnPage(Font(root, IosTextStyle.Body).WFull().Px(look.Side), look));
         });
+    }
+
+    /// <summary>Fills a list with its page's color, or the whole page it is in, which goes on above and below it.</summary>
+    static Node OnPage(Node list, ListLook look)
+    {
+        if (PageBar.Current.Value is not { } page)
+        {
+            return list.Bg(look.Page);
+        }
+
+        page.Ground.Value = look.Page;
+        return list;
     }
 
     /// <summary>Builds a section of a list: a header, a group of rows with lines between them, and a footer.</summary>

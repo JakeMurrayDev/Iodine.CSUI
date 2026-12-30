@@ -15,6 +15,24 @@ Iodine.CSUI.Skins.iOS.IosAlertButton.Role.get -> Iodine.CSUI.Skins.iOS.IosButton
 Iodine.CSUI.Skins.iOS.IosAlertButton.Role.init -> void
 Iodine.CSUI.Skins.iOS.IosAlertButton.Title.get -> string!
 Iodine.CSUI.Skins.iOS.IosAlertButton.Title.init -> void
+Iodine.CSUI.Skins.iOS.IosBar
+Iodine.CSUI.Skins.iOS.IosBar.<Clone>$() -> Iodine.CSUI.Skins.iOS.IosBar!
+Iodine.CSUI.Skins.iOS.IosBar.Equals(Iodine.CSUI.Skins.iOS.IosBar? other) -> bool
+Iodine.CSUI.Skins.iOS.IosBar.IosBar() -> void
+Iodine.CSUI.Skins.iOS.IosBar.Large.get -> bool
+Iodine.CSUI.Skins.iOS.IosBar.Large.init -> void
+Iodine.CSUI.Skins.iOS.IosBar.Leading.get -> System.Func<System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Node>!>?
+Iodine.CSUI.Skins.iOS.IosBar.Leading.init -> void
+Iodine.CSUI.Skins.iOS.IosBar.Search.get -> Iodine.CSUI.Skins.iOS.IosSearch?
+Iodine.CSUI.Skins.iOS.IosBar.Search.init -> void
+Iodine.CSUI.Skins.iOS.IosBar.Subtitle.get -> System.Func<string!>?
+Iodine.CSUI.Skins.iOS.IosBar.Subtitle.init -> void
+Iodine.CSUI.Skins.iOS.IosBar.Title.get -> System.Func<string!>?
+Iodine.CSUI.Skins.iOS.IosBar.Title.init -> void
+Iodine.CSUI.Skins.iOS.IosBar.Toolbar.get -> System.Func<System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Node>!>?
+Iodine.CSUI.Skins.iOS.IosBar.Toolbar.init -> void
+Iodine.CSUI.Skins.iOS.IosBar.Trailing.get -> System.Func<System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Node>!>?
+Iodine.CSUI.Skins.iOS.IosBar.Trailing.init -> void
 Iodine.CSUI.Skins.iOS.IosButtonRole
 Iodine.CSUI.Skins.iOS.IosButtonRole.Cancel = 2 -> Iodine.CSUI.Skins.iOS.IosButtonRole
 Iodine.CSUI.Skins.iOS.IosButtonRole.Destructive = 3 -> Iodine.CSUI.Skins.iOS.IosButtonRole
@@ -46,6 +64,17 @@ Iodine.CSUI.Skins.iOS.IosListStyle.Grouped = 1 -> Iodine.CSUI.Skins.iOS.IosListS
 Iodine.CSUI.Skins.iOS.IosListStyle.InsetGrouped = 0 -> Iodine.CSUI.Skins.iOS.IosListStyle
 Iodine.CSUI.Skins.iOS.IosListStyle.Plain = 2 -> Iodine.CSUI.Skins.iOS.IosListStyle
 Iodine.CSUI.Skins.iOS.IosListStyle.Sidebar = 3 -> Iodine.CSUI.Skins.iOS.IosListStyle
+Iodine.CSUI.Skins.iOS.IosSearch
+Iodine.CSUI.Skins.iOS.IosSearch.<Clone>$() -> Iodine.CSUI.Skins.iOS.IosSearch!
+Iodine.CSUI.Skins.iOS.IosSearch.Deconstruct(out Iodine.CSUI.Signal<string!>! Text) -> void
+Iodine.CSUI.Skins.iOS.IosSearch.Equals(Iodine.CSUI.Skins.iOS.IosSearch? other) -> bool
+Iodine.CSUI.Skins.iOS.IosSearch.IosSearch(Iodine.CSUI.Signal<string!>! Text) -> void
+Iodine.CSUI.Skins.iOS.IosSearch.Placeholder.get -> string?
+Iodine.CSUI.Skins.iOS.IosSearch.Placeholder.init -> void
+Iodine.CSUI.Skins.iOS.IosSearch.Stacked.get -> bool
+Iodine.CSUI.Skins.iOS.IosSearch.Stacked.init -> void
+Iodine.CSUI.Skins.iOS.IosSearch.Text.get -> Iodine.CSUI.Signal<string!>!
+Iodine.CSUI.Skins.iOS.IosSearch.Text.init -> void
 Iodine.CSUI.Skins.iOS.IosStrings
 Iodine.CSUI.Skins.iOS.IosSwipeAction
 Iodine.CSUI.Skins.iOS.IosSwipeAction.<Clone>$() -> Iodine.CSUI.Skins.iOS.IosSwipeAction!
@@ -77,6 +106,12 @@ Iodine.CSUI.Skins.iOS.IosTextStyle.Title3 = 3 -> Iodine.CSUI.Skins.iOS.IosTextSt
 override Iodine.CSUI.Skins.iOS.IosAlertButton.Equals(object? obj) -> bool
 override Iodine.CSUI.Skins.iOS.IosAlertButton.GetHashCode() -> int
 override Iodine.CSUI.Skins.iOS.IosAlertButton.ToString() -> string!
+override Iodine.CSUI.Skins.iOS.IosBar.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.iOS.IosBar.GetHashCode() -> int
+override Iodine.CSUI.Skins.iOS.IosBar.ToString() -> string!
+override Iodine.CSUI.Skins.iOS.IosSearch.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.iOS.IosSearch.GetHashCode() -> int
+override Iodine.CSUI.Skins.iOS.IosSearch.ToString() -> string!
 override Iodine.CSUI.Skins.iOS.IosSwipeAction.Equals(object? obj) -> bool
 override Iodine.CSUI.Skins.iOS.IosSwipeAction.GetHashCode() -> int
 override Iodine.CSUI.Skins.iOS.IosSwipeAction.ToString() -> string!
@@ -87,6 +122,11 @@ static Iodine.CSUI.Skins.iOS.Ios.Alert(Iodine.CSUI.Signal<bool>! open, string! t
 static Iodine.CSUI.Skins.iOS.Ios.Alert(Iodine.CSUI.Signal<bool>! open, string! title, string? message, System.ReadOnlySpan<Iodine.CSUI.Skins.iOS.IosAlertButton!> buttons) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.AlertField(Iodine.CSUI.Signal<string!>! value, string! placeholder, bool secure = false) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Badge(System.Func<string!>! text) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.BarButton(string! title, System.Action? onClick = null, Iodine.CSUI.SvgDocument? icon = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.BarClose(string! label, System.Action! onClick) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.BarDone(string! label, System.Action! onClick, Iodine.CSUI.SvgDocument? icon = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.BarGroup(params System.ReadOnlySpan<Iodine.CSUI.Node> buttons) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.BarSpacer() -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Button(string! title, Iodine.CSUI.Skins.iOS.IosButtonStyle style = Iodine.CSUI.Skins.iOS.IosButtonStyle.Plain, Iodine.CSUI.Skins.iOS.IosButtonRole role = Iodine.CSUI.Skins.iOS.IosButtonRole.Normal, Iodine.CSUI.Skins.iOS.IosControlSize size = Iodine.CSUI.Skins.iOS.IosControlSize.Medium, Iodine.CSUI.SvgDocument? icon = null, System.Func<bool>? busy = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.ContextMenu<TKey>(Iodine.CSUI.Node area, Iodine.Headless.CSUI.ContextMenu<TKey>! menu, System.Func<Iodine.CSUI.Node[]!>! items) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Dark.get -> Iodine.CSUI.Theme!
@@ -105,6 +145,8 @@ static Iodine.CSUI.Skins.iOS.Ios.MenuItem<TKey>(Iodine.Headless.CSUI.MenuBase<TK
 static Iodine.CSUI.Skins.iOS.Ios.MenuRadioItem<TKey, T>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>! group, TKey key, T value, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.MenuSection<TKey>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, string! title, params Iodine.CSUI.Node[]! items) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.MenuSeparator(Iodine.Headless.CSUI.Menu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.NavigationStack(Iodine.CSUI.ScreenStack! stack) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.Page(Iodine.CSUI.Skins.iOS.IosBar! bar, System.Func<Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.PageControl(Iodine.CSUI.Signal<int>! page, int pages, bool background = false) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Picker<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title)> rows, string! label, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.PopUpButton<TKey>(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.SelectionModel<TKey>! selection, Iodine.CSUI.Skins.iOS.IosButtonStyle style = Iodine.CSUI.Skins.iOS.IosButtonStyle.Plain, Iodine.CSUI.Skins.iOS.IosControlSize size = Iodine.CSUI.Skins.iOS.IosControlSize.Medium, string? placeholder = null, string? label = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
@@ -133,6 +175,8 @@ static Iodine.CSUI.Skins.iOS.Ios.Wheel(Iodine.CSUI.Signal<int>! row, System.Func
 static Iodine.CSUI.Skins.iOS.Ios.Wheels(params System.ReadOnlySpan<Iodine.CSUI.Node> wheels) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.IosAlertButton.operator !=(Iodine.CSUI.Skins.iOS.IosAlertButton? left, Iodine.CSUI.Skins.iOS.IosAlertButton? right) -> bool
 static Iodine.CSUI.Skins.iOS.IosAlertButton.operator ==(Iodine.CSUI.Skins.iOS.IosAlertButton? left, Iodine.CSUI.Skins.iOS.IosAlertButton? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosBar.operator !=(Iodine.CSUI.Skins.iOS.IosBar? left, Iodine.CSUI.Skins.iOS.IosBar? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosBar.operator ==(Iodine.CSUI.Skins.iOS.IosBar? left, Iodine.CSUI.Skins.iOS.IosBar? right) -> bool
 static Iodine.CSUI.Skins.iOS.IosColors.Label(Iodine.CSUI.Theme! theme) -> Iodine.CSUI.Rgba
 static Iodine.CSUI.Skins.iOS.IosColors.OpaqueSeparator(Iodine.CSUI.Theme! theme) -> Iodine.CSUI.Rgba
 static Iodine.CSUI.Skins.iOS.IosColors.PlaceholderText(Iodine.CSUI.Theme! theme) -> Iodine.CSUI.Rgba
@@ -168,6 +212,8 @@ static Iodine.CSUI.Skins.iOS.IosColors.TertiaryLabel(Iodine.CSUI.Theme! theme) -
 static Iodine.CSUI.Skins.iOS.IosColors.TertiarySystemBackground(Iodine.CSUI.Theme! theme) -> Iodine.CSUI.Rgba
 static Iodine.CSUI.Skins.iOS.IosColors.TertiarySystemFill(Iodine.CSUI.Theme! theme) -> Iodine.CSUI.Rgba
 static Iodine.CSUI.Skins.iOS.IosColors.TertiarySystemGroupedBackground(Iodine.CSUI.Theme! theme) -> Iodine.CSUI.Rgba
+static Iodine.CSUI.Skins.iOS.IosSearch.operator !=(Iodine.CSUI.Skins.iOS.IosSearch? left, Iodine.CSUI.Skins.iOS.IosSearch? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosSearch.operator ==(Iodine.CSUI.Skins.iOS.IosSearch? left, Iodine.CSUI.Skins.iOS.IosSearch? right) -> bool
 static Iodine.CSUI.Skins.iOS.IosStrings.Back.get -> string!
 static Iodine.CSUI.Skins.iOS.IosStrings.Back.set -> void
 static Iodine.CSUI.Skins.iOS.IosStrings.Cancel.get -> string!
