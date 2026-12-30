@@ -263,7 +263,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voice
 xcrun simctl launch --console booted dev.iodine.csui.phone Screens check-screens
 ```
 
-`Screens show 40` holds a swipe back at 40 %, for a screenshot, and with `fill` before `show` the screens reach the window's edges, as in an app.
+`Screens show 40` holds a swipe back at 40 %, for a screenshot; `Screens show field` holds one over a field that was being typed in. With `fill` before `show` the screens reach the window's edges, as in an app.
 
 `Text show selection` leaves a field as a person would see it, for a screenshot. Instead of `selection` it takes `caret`, `composing`, `line`, `middle`, `floating`, `reading`, `pasting` or `all`.
 
