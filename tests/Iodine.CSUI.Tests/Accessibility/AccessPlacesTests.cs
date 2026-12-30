@@ -581,6 +581,72 @@ public class AccessPlacesTests
     });
 
     [Theory]
+    [InlineData(NodeStates.Open)]
+    [InlineData(NodeStates.NestedOpen)]
+    [InlineData(NodeStates.Dragging)]
+    public void A_drawer_that_a_state_moves_is_told_where_it_is_drawn(NodeStates state) => TestWindow.Run(() =>
+    {
+        foreach (int seed in Enumerable.Range(0, 60))
+        {
+            var random = new Random(seed);
+            PlatformConventions.Current = PlatformConventions.For((seed % 3) switch { 0 => PlatformKind.IOS, 1 => PlatformKind.MacOS, _ => PlatformKind.Windows });
+            var way = (SwipeDirection)(seed % 4);
+            bool spring = random.Next(2) == 0, eases = random.Next(2) == 0;
+            float[]? snaps = random.Next(2) == 0 ? null : [0.5f, 1];
+            var (outer, inner) = (new Drawer { SwipeDirection = way, SnapPoints = snaps, Spring = spring ? SpringOptions.Default : null }, new Drawer { SwipeDirection = way });
+            Node Popup(Drawer d, Node box, string label) => d.Popup((way switch
+            {
+                SwipeDirection.Down => box.Fixed().Left(0).Bottom(0).W(600).H(400),
+                SwipeDirection.Up => box.Fixed().Left(0).Top(0).W(600).H(400),
+                SwipeDirection.Left => box.Fixed().Left(0).Top(0).H(600).W(400),
+                _ => box.Fixed().Right(0).Top(0).H(600).W(400),
+            }).Transition(StyleProps.Transform, eases ? 200 : 0).When(state, static s => s.Transform(Transform.Translate(0, -40).Then(Transform.Scale(0.9f))))).Child(Div().Size(50).Role(Role.Button).Label(label));
+            using var w = new TestWindow(() => Div().SizeFull().Child(outer.Portal(() => Popup(outer, Div(), "In").Child(inner.Portal(() => Popup(inner, Div(), "Further in"))))), Window);
+            w.Draw();
+            _ = w.Tree;
+            for (int step = 0; step < 8; step++)
+            {
+                string when = $"seed {seed}, step {step}, {way}, spring {spring}, eases {eases}";
+                bool down = false;
+                switch (random.Next(5))
+                {
+                    case 0 when outer.Open && inner.Open: inner.Hide(); break;
+                    case 0 when outer.Open: inner.Show(); break;
+                    case 1: outer.Hide(); break;
+                    case 2 when outer.Open:
+                        down = true;
+                        w.TouchDown(1, new Point(350, 350)).Draw();
+                        for (int i = 1; i <= 5; i++)
+                        {
+                            w.Advance(TimeSpan.FromMilliseconds(16)).TouchMove(1, new Point(350 + i * random.Next(-6, 7), 350 + i * random.Next(-6, 7))).Draw();
+                        }
+
+                        break;
+                    default: outer.Show(); break;
+                }
+
+                w.Draw();
+                for (int i = 0; i < 150; i++)
+                {
+                    w.Advance(TimeSpan.FromMilliseconds(16)).Draw();
+                }
+
+                AllAsDrawn(w, when + (down ? ", held" : ""));
+                if (down)
+                {
+                    w.TouchUp(1).Draw();
+                    for (int i = 0; i < 150; i++)
+                    {
+                        w.Advance(TimeSpan.FromMilliseconds(16)).Draw();
+                    }
+
+                    AllAsDrawn(w, when + ", let go");
+                }
+            }
+        }
+    });
+
+    [Theory]
     [InlineData("Mac")]
     [InlineData("Windows")]
     [InlineData("iOS")]

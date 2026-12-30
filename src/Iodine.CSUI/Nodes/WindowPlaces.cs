@@ -172,7 +172,8 @@ internal sealed partial class UiStore
 
     /// <summary>
     /// Whether something the framework knows the end of moves a node's transform, and what the transform is then: a transition,
-    /// the node's first state, a stack its screen is in, or what the app says. Without any it is what it is now.
+    /// the node's first state, a stack its screen is in, or what the app says of the node's own transform, which one that a state
+    /// holds is drawn instead of. Without any it is what it is now.
     /// </summary>
     bool GoesTo(int id, ref NodeEffects e, out Transform? to)
     {
@@ -182,10 +183,15 @@ internal sealed partial class UiStore
             return true;
         }
 
+        bool held = StateHoldsTransform(id, out var own);
         if (e.HasGoal)
         {
-            to = _transformGoals![id] is { IsIdentity: false } said ? said : null;
-            return true;
+            own = _transformGoals![id] is { IsIdentity: false } said ? said : null;
+            if (!held)
+            {
+                to = own;
+                return true;
+            }
         }
 
         if (TransformGoal(id) is { } goal)
@@ -194,8 +200,9 @@ internal sealed partial class UiStore
             return true;
         }
 
-        if ((StatesNow(id) & NodeStates.Starting) != 0 && StateHoldsTransform(id, out to))
+        if (held && (StatesNow(id) & NodeStates.Starting) != 0)
         {
+            to = own;
             return true;
         }
 

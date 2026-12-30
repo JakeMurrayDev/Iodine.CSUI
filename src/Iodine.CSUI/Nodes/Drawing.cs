@@ -786,6 +786,7 @@ public static class NodeDrawing
     /// Assistive technology is told that place as soon as it is said, and not each one on the way, so what opens can be found where it
     /// will be from its first frame. Nothing is drawn or pressed by it. The framework knows the end of a transition, of
     /// <see cref="NodeStates.Starting"/> and of a screen's way in a stack by itself. Without a goal, what moves is told once it rests.
+    /// It is the goal of the node's own transform: while a state style sets another, that one is told.
     /// </remarks>
     /// <param name="n">The node.</param>
     /// <param name="goal">The transform it comes to rest at, or <see langword="null"/> while nobody knows, as when a finger has it.</param>
