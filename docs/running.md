@@ -208,6 +208,7 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 - **VoiceOver** has a slider, a switch, buttons, a dialog and a long list for a screen reader.
 - **Menu** has the system's menu on two boxes, one of which can be dragged as well, a menu the app draws, and a long press of its own.
 - **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave.
+- **Windows** opens, closes and brings forward windows on an iPad, and lists them with their size and whether each is seen.
 
 It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
 
@@ -248,6 +249,8 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | `--events` | Prints each input event as it comes, with its time in milliseconds |
 | `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
 | `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
+| `"press=Open a window"` | On **Windows**, the same. Of several, the first is pressed after two seconds and the rest three seconds apart. Every two seconds the page writes which windows there are and how many frames each drew |
+| `--second` | On an iPad, opens a second window on the same page, where a check then looks |
 
 Two more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 

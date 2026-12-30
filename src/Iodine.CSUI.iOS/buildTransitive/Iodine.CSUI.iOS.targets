@@ -11,6 +11,7 @@
       <PartialAppManifest Remove="@(PartialAppManifest)" />
       <PartialAppManifest Include="$(MSBuildThisFileDirectory)Devices.plist" Condition="!$(_IodineOwnManifest.Contains('UIDeviceFamily'))" />
       <PartialAppManifest Include="@(_IodineOwnPartialManifest)" />
+      <PartialAppManifest Include="$(MSBuildThisFileDirectory)OneWindow.plist" Overwrite="false" Condition="'$(IodineMultipleWindows)' == 'false'" />
       <PartialAppManifest Include="$(MSBuildThisFileDirectory)Iodine.CSUI.iOS.plist" Overwrite="false" />
     </ItemGroup>
   </Target>

@@ -443,6 +443,23 @@ public sealed partial class ProjectPolicyTests
     }
 
     [Fact]
+    public void An_iPad_app_with_one_window_has_the_same_scene_manifest_otherwise()
+    {
+        var one = SceneManifest("OneWindow.plist");
+        one.Element("false").Should().NotBeNull();
+        one.Element("false")!.Name = "true";
+
+        XNode.DeepEquals(one, SceneManifest("Iodine.CSUI.iOS.plist")).Should().BeTrue("only UIApplicationSupportsMultipleScenes may differ");
+
+        static XElement SceneManifest(string file)
+        {
+            var plist = XDocument.Load(Path.Combine(Repository.Root, "src", "Iodine.CSUI.iOS", "buildTransitive", file));
+            var key = plist.Descendants("key").Single(static k => k.Value == "UIApplicationSceneManifest");
+            return key.ElementsAfterSelf().First();
+        }
+    }
+
+    [Fact]
     public void Packages_are_managed_centrally_and_pinned()
     {
         var violations = new Violations();
