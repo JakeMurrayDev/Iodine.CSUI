@@ -80,6 +80,7 @@ __attribute__((constructor)) static void Lists(void) {
   Specimen(@"rows-grouped", @"rows-grouped", 402, ^{ return List(UICollectionLayoutListAppearanceGrouped, @"Header", foot, nil); });
   Specimen(@"rows-plain", @"rows-plain", 402, ^{ return List(UICollectionLayoutListAppearancePlain, @"Header", foot, nil); });
   Specimen(@"rows-sidebar", @"rows-sidebar", 402, ^{ return List(UICollectionLayoutListAppearanceSidebar, @"Header", nil, nil); });
+  Specimen(@"rows-wide", @"rows-wide", 834, ^{ return List(Num(@"plain", 0) ? UICollectionLayoutListAppearancePlain : UICollectionLayoutListAppearanceInsetGrouped, @"Header", foot, nil); });
   Specimen(@"rows-bare", @"rows-bare", 402, ^{ return List(UICollectionLayoutListAppearanceInsetGrouped, nil, nil, nil); });
   Specimen(@"rows-pressed", @"rows-pressed", 402, ^{ return List(UICollectionLayoutListAppearanceInsetGrouped, @"Header", nil, ^(Rows *r) {
     [r.list layoutIfNeeded]; [r.list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:1 inSection:0]].highlighted = YES; [r.list selectItemAtIndexPath:[NSIndexPath indexPathForItem:3 inSection:0] animated:NO scrollPosition:0]; [r.list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:1 inSection:1]].highlighted = YES; }); });

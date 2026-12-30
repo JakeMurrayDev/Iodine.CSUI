@@ -17,7 +17,7 @@ public static partial class Ios
     static float BarScale => Math.Min(Preferences.TextScale, LargestBars);
 
     /// <summary>How high the large title's place is at the text size the person has.</summary>
-    internal static float TitleZone => Math.Max(52, TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale) + 6);
+    internal static float TitleZone => Math.Max(52, TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale) + (Preferences.TextScale >= LargestText ? 3.333f : 6));
 
     /// <summary>Builds a stack of screens with iOS's navigation bar over it, as a <c>UINavigationController</c> does.</summary>
     /// <remarks>

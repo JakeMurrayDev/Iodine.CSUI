@@ -55,6 +55,9 @@ internal sealed record ListLook(IosListStyle Style)
     /// <summary>The list being built, which its first section asks whether it is the first.</summary>
     public static readonly Context<ListBegun?> Begun = new(null);
 
+    /// <summary>What a wide page adds to the margin at each side of the list being built, read as a signal: UIKit's are 20 points there and 16 elsewhere.</summary>
+    public static readonly Context<Func<float>?> More = new(null);
+
     /// <summary>What a row being built says of itself, for a list that is edited; <see langword="null"/> in any other.</summary>
     public static readonly Context<RowParts?> Parts = new(null);
 

@@ -21,9 +21,16 @@ public static partial class Ios
         var look = ListLook.Of(style);
         var list = OnPage(Font(Div(), IosTextStyle.Body).FlexCol().WFull().FlexShrink(0), look);
         var begun = new ListBegun();
+        float More() => SideOf(list) - BarSide;
+        if (style == IosListStyle.InsetGrouped)
+        {
+            list.Bind(More, static (n, more) => n.Px(more));
+        }
+
+        Func<float>? inRows = look.Side > 0 ? null : More;
         foreach (var section in sections)
         {
-            list.Child(Provide(ListLook.Current, style, () => Provide(ListLook.Begun, begun, section)));
+            list.Child(Provide(ListLook.Current, style, () => Provide(ListLook.More, inRows, () => Provide(ListLook.Begun, begun, section))));
         }
 
         return ArrowKeys(list);
@@ -53,9 +60,14 @@ public static partial class Ios
         var look = ListLook.Of(style);
         return Provide(ListLook.Current, style, () =>
         {
-            var rows = VirtualList(items, rowHeight, r => list.Item(row(r).H(rowHeight), r, key));
-            list.Layout = rows;
-            Node root = rows;
+            Node root = default;
+            Func<float>? inRows = look.Side > 0 ? null : () => SideOf(root) - BarSide;
+            root = Provide(ListLook.More, inRows, () =>
+            {
+                var rows = VirtualList(items, rowHeight, r => list.Item(row(r).H(rowHeight), r, key));
+                list.Layout = rows;
+                return rows;
+            });
             return list.Root(OnPage(Font(root, IosTextStyle.Body).WFull().Px(look.Side), look));
         });
     }
@@ -136,7 +148,7 @@ public static partial class Ios
 
         if (header is not null)
         {
-            var title = Lined(Text(header), IosTextStyle.Body).Px(look.Side + look.Pad).Py(look.HeaderPad).TextColor(IosColors.SecondaryLabel).Heading(2);
+            var title = InMargins(Lined(Text(header), IosTextStyle.Body), look).Py(look.HeaderPad).TextColor(IosColors.SecondaryLabel).Heading(2);
             section.Child(look.Style == IosListStyle.Sidebar ? title.Medium() : title.SemiBold());
             group.LabelledBy(title);
         }
@@ -149,10 +161,17 @@ public static partial class Ios
 
         if (footer is not null)
         {
-            section.Child(Lined(Text(footer), IosTextStyle.Footnote).Px(look.Side + look.Pad).Pt(8).Pb(6.33f).TextColor(IosColors.SecondaryLabel));
+            section.Child(InMargins(Lined(Text(footer), IosTextStyle.Footnote), look).Pt(8).Pb(6.33f).TextColor(IosColors.SecondaryLabel));
         }
 
         return section;
+    }
+
+    /// <summary>Puts a header or a footer above the rows' text.</summary>
+    static Node InMargins(Node text, ListLook look)
+    {
+        float side = look.Side + look.Pad;
+        return ListLook.More.Value is { } more ? text.Bind(more, (n, extra) => n.Px(side + extra)) : text.Px(side);
     }
 
     /// <summary>The corners of an inset group.</summary>
@@ -209,6 +228,12 @@ public static partial class Ios
     {
         bool pictured = icon is not null || image.IsAlive;
         var content = Div().FlexRow().ItemsCenter().Px(look.Pad).MinH(() => look.RowHeight(Preferences.TextScale));
+        var more = ListLook.More.Value;
+        if (more is not null)
+        {
+            content.Bind(more, static (n, extra) => n.Mx(extra));
+        }
+
         if (pictured)
         {
             content.Child(Div().FlexNone().FlexRow().JustifyCenter().Me(look.ImageGap).MinW(() => look.ImageWidth(Preferences.TextScale))
@@ -271,8 +296,8 @@ public static partial class Ios
         }
         else
         {
-            row.Child(Hairline().Bottom(0).End(look.Pad).Bind(() => look.TextStart(pictured, Preferences.TextScale), static (n, start) => n.Start(start))
-                .Hidden(() => IsLast(row)));
+            row.Child(Hairline().Bottom(0).Bind(() => (look.TextStart(pictured, Preferences.TextScale), more?.Invoke() ?? 0),
+                (n, at) => n.Start(at.Item1 + at.Item2).End(look.Pad + at.Item2)).Hidden(() => IsLast(row)));
         }
 
         if (accessory != IosAccessory.Checkmark)

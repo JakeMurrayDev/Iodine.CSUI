@@ -60,6 +60,24 @@ public partial class IosScreensTests
         w.QueryAll(Role.List).Should().HaveCount(2).And.Contain(l => l.Name == "Sound");
     });
 
+    [Theory]
+    [InlineData(IosListStyle.InsetGrouped, 402, 16, 36)]
+    [InlineData(IosListStyle.InsetGrouped, 834, 20, 40)]
+    [InlineData(IosListStyle.Plain, 402, 0, 16)]
+    [InlineData(IosListStyle.Plain, 834, 0, 20)]
+    public void A_wide_page_has_wider_margins(IosListStyle style, float width, float row, float text) => TestWindow.Run(() =>
+    {
+        using var w = new TestWindow(() => Ios.Root(Div().SizeFull().FlexCol().Child(Ios.List(style, static () => Ios.Section("Header", "Footer", Ios.Row("One"), Ios.Row("Two"))))), new(width, 600), 2);
+        w.Draw();
+        var one = w.Get(Role.ListItem, "One");
+        (one.Bounds.X, one.Bounds.Width).Should().Be((row, width - 2 * row));
+        w.Get(Role.Heading, "Header").Node.Style.Padding.Left.Should().Be(style == IosListStyle.Plain ? text : 36);
+        var name = one.Node.FirstChild.FirstChild;
+        name.WindowBounds().Box.X.Should().Be(text);
+        var line = name.Parent.NextSibling;
+        (line.WindowBounds().Box.X, line.WindowBounds().Box.Right).Should().Be((text, width - text));
+    });
+
     [Fact]
     public void The_last_row_that_shows_has_no_line() => TestWindow.Run(() =>
     {
