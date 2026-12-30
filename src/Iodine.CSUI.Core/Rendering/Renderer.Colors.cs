@@ -39,7 +39,6 @@ internal sealed unsafe partial class SceneRenderer
 
         (Format, IsRanged, Brightest, _sceneBrightest) = (format, ranged, 1, 1);
         _pipelines = _gpu.Pipelines(format, _subpixel, _shortcuts, ranged);
-        Prepare(Curves);
         _heldVersion = -1;
         DisposeGlass();
         ReleaseAllScratch();

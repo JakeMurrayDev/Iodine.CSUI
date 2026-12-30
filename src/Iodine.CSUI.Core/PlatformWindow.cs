@@ -1786,7 +1786,6 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _format = ChooseFormat();
         var renderer = new SceneRenderer(Gpu, _format, Text, ranged: _colorRange != ColorRange.Standard) { ClearColor = _renderer.ClearColor };
 
-        renderer.Prepare(_renderer.Curves);
         if (_background != WindowBackground.Opaque)
         {
             _alpha = TransparentAlpha();

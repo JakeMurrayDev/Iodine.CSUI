@@ -269,7 +269,6 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
             throw;
         }
 
-        renderer.Prepare(_renderer.Curves);
         _renderer.Dispose();
         _target.Dispose();
         (_target, _renderer) = (target, renderer);

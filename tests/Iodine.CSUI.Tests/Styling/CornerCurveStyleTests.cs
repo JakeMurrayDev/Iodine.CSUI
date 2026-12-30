@@ -9,7 +9,7 @@ namespace Iodine.CSUI.Tests;
 public class CornerCurveStyleTests
 {
     static readonly Rgba Red = Rgba.Hex(0xFF0000), Green = Rgba.Hex(0x00FF00), Blue = Rgba.Hex(0x0000FF),
-        Yellow = Rgba.Hex(0xFFFF00), Cyan = Rgba.Hex(0x00FFFF), White = Rgba.Hex(0xFFFFFF), Black = Rgba.Hex(0x000000);
+        Yellow = Rgba.Hex(0xFFFF00), Cyan = Rgba.Hex(0x00FFFF), White = Rgba.Hex(0xFFFFFF), Black = Rgba.Hex(0x000000), Gray = Rgba.Hex(0x808080), Pink = Rgba.Hex(0xFF80C0);
 
     static readonly Theme Curved = Theme.Light with { Name = "Curved", CornerCurve = CornerCurve.Continuous };
 
@@ -138,12 +138,14 @@ public class CornerCurveStyleTests
                 code = Text("code ", Text("in it").Bg(Green).Rounded(3), Canvas(static _ => { }).Size(12).Bg(Blue).Rounded(4))
                     .Bg(Red).Rounded(6).Outline(2, 1, Yellow).CornerCurve(CornerCurve.Continuous).Hover(static s => s.CornerCurve(CornerCurve.Circular)),
                 " and ", Text("more").Bg(Cyan).Rounded(5))),
+            Div().Child(Text("a ", Text("part").Bg(Gray).Rounded(2).CornerCurve(CornerCurve.Continuous), Canvas(static _ => { }).Size(12).Bg(Pink).Rounded(9))),
             Div().CornerCurve(CornerCurve.Continuous).Child(Text("some ",
                 Text("code").Bg(White).Rounded(7).CornerCurve(CornerCurve.Circular),
                 Text("last").Bg(Black).Rounded(8)))), new Size(300, 300), 1);
         w.Draw();
         (Radius(w, Red), Radius(w, Green), Radius(w, Blue)).Should().Be((-6, -3, -4), "a part, a part in it and a drawing in it");
         Radius(w, Cyan).Should().Be(5, "what follows the part is outside it");
+        (Radius(w, Gray), Radius(w, Pink)).Should().Be((-2, 9), "and a drawing after it too");
         (Radius(w, White), Radius(w, Black)).Should().Be((7, -8));
         var scene = w.Window.Scene;
         scene.SortedQuads.Take(scene.QuadCount).Single(q => q.BorderColor == Yellow).CornerRadii.TopLeft.Should().Be(-9, "its outline goes round it");

@@ -1030,20 +1030,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <value>The format its pipelines were made for.</value>
     public TextureFormat Format { get; private set; }
 
-    /// <summary>Gets whether the last scene drawn had continuous corners or, before the first, whether it looks like having them.</summary>
-    /// <value>The last scene's <see cref="Scene.HasCurves"/> or what <see cref="Prepare"/> was told since; <see langword="null"/> before either.</value>
-    public bool? Curves { get; private set; }
-
     /// <summary>Has threads make the pipelines of the scenes to come before the first of them is drawn, on a platform where they do.</summary>
-    /// <param name="curves">Whether those scenes look like having continuous corners; <see langword="null"/> if nothing says, and nothing is made yet.</param>
-    public void Prepare(bool? curves)
-    {
-        Curves = curves;
-        if (curves is { } known)
-        {
-            _pipelines.Prepare(known);
-        }
-    }
+    /// <param name="curves">Whether those scenes look like having continuous corners.</param>
+    public void Prepare(bool curves) => _pipelines.Prepare(curves);
 
     /// <summary>Represents the color the target is cleared to before the scene is drawn.</summary>
     /// <remarks>Subpixel text is drawn only over an opaque clear color; over a translucent one, glyphs are drawn in grayscale.</remarks>
@@ -1377,7 +1366,6 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         _unsent = true;
         int errors = _gpu.ErrorCount;
-        Curves = scene.HasCurves;
         _pipelines.Start(scene.HasCurves);
         long t0 = Stopwatch.GetTimestamp();
         UploadAtlas();
