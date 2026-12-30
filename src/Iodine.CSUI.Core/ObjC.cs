@@ -45,10 +45,26 @@ internal static unsafe partial class ObjC
     [StructLayout(LayoutKind.Sequential)]
     public struct CGPoint(double x, double y) { public double X = x, Y = y; }
 
+    /// <summary>Room for a name on the stack: the runtime is asked for names as things move, and nothing is allocated then.</summary>
+    const int NameBytes = 256;
+
+    /// <summary>A name as C has it, in <paramref name="buffer"/> unless it is longer.</summary>
+    static ReadOnlySpan<byte> Utf8(string name, Span<byte> buffer)
+    {
+        int length = Encoding.UTF8.GetByteCount(name);
+        if (length >= buffer.Length)
+        {
+            buffer = new byte[length + 1];
+        }
+
+        Encoding.UTF8.GetBytes(name, buffer);
+        buffer[length] = 0;
+        return buffer[..(length + 1)];
+    }
+
     public static IntPtr Class(string name)
     {
-        var utf8 = Encoding.UTF8.GetBytes(name + "\0");
-        fixed (byte* n = utf8)
+        fixed (byte* n = Utf8(name, stackalloc byte[NameBytes]))
         {
             return GetClass(n);
         }
@@ -56,8 +72,7 @@ internal static unsafe partial class ObjC
 
     public static IntPtr Protocol(string name)
     {
-        var utf8 = Encoding.UTF8.GetBytes(name + "\0");
-        fixed (byte* n = utf8)
+        fixed (byte* n = Utf8(name, stackalloc byte[NameBytes]))
         {
             return GetProtocol(n);
         }

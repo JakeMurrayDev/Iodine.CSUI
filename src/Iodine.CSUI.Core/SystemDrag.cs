@@ -68,7 +68,12 @@ public sealed class DragData
     /// <para>
     /// On iOS <paramref name="write"/> runs as another app takes the drop, on a thread of its own, so it must leave nodes
     /// and signals alone. On macOS and Windows it runs on the UI thread as the drag leaves the window, and the drag carries
-    /// the finished file. Either way the file is the system's to delete, with the app's other temporary ones.
+    /// the finished file. It is written once for a drag, however often that leaves the window and comes back.
+    /// </para>
+    /// <para>
+    /// The file goes into a folder of its own among the temporary files, and the framework deletes it: a later promise that is
+    /// kept removes those that nobody has written to for a week. An app that takes a file may open it where it is, so none goes
+    /// sooner.
     /// </para>
     /// </remarks>
     /// <param name="name">The file's name with its extension, which says what it is to other apps.</param>
@@ -85,7 +90,16 @@ public sealed class DragData
         return new DragData(null, null, clean, write);
     }
 
-    /// <summary>The same data with the file it promises written, in a folder of its own among the app's temporary files.</summary>
+    /// <summary>The folders for files on their way out of the app, which <see cref="Clear"/> empties, and for those that came in, which are the app's.</summary>
+    internal const string Drags = "Iodine drags", Drops = "Iodine drops";
+
+    readonly Lock _keeping = new();
+    DragData? _kept;
+
+    /// <summary>
+    /// The same data with the file it promises written for another app. It is written the first time only: a drag may be handed
+    /// over again and again, and several apps' threads may want the file at once.
+    /// </summary>
     internal DragData Kept()
     {
         if (Write is not { } write)
@@ -93,9 +107,78 @@ public sealed class DragData
             return this;
         }
 
-        var path = NewFile(PromisedFile!);
-        write(path);
-        return Files(path);
+        lock (_keeping)
+        {
+            if (_kept is { } kept && Path.Exists(kept.FilePaths![0]))
+            {
+                return kept;
+            }
+
+            var path = NewFile(PromisedFile!, Drags);
+            write(path);
+            _kept = Files(path);
+            _ = Task.Run(static () => Clear(Path.Combine(Path.GetTempPath(), Drags), DateTime.UtcNow.AddDays(-7)));
+            return _kept;
+        }
+    }
+
+    /// <summary>Writes the file it promises for the app itself, which dropped it on a node of its own: it is the app's to keep.</summary>
+    internal string KeptByApp()
+    {
+        var path = NewFile(PromisedFile!, Drops);
+        Write!(path);
+        return path;
+    }
+
+    /// <summary>
+    /// Deletes the files written for other apps that nobody has touched since a time. Only folders named as
+    /// <see cref="NewFolder"/> names them go, and no link is followed. What another app has open, or another user made, stays.
+    /// </summary>
+    internal static void Clear(string among, DateTime since)
+    {
+        try
+        {
+            var all = new DirectoryInfo(among);
+            if (!all.Exists || IsLink(all))
+            {
+                return;
+            }
+
+            foreach (var folder in all.GetDirectories())
+            {
+                if (Guid.TryParseExact(folder.Name, "N", out _) && !IsLink(folder) && IsOlder(folder, since))
+                {
+                    Delete(folder);
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+
+        static bool IsLink(FileSystemInfo item) => (item.Attributes & FileAttributes.ReparsePoint) != 0;
+
+        static bool IsOlder(DirectoryInfo folder, DateTime since)
+        {
+            if (folder.LastWriteTimeUtc >= since)
+            {
+                return false;
+            }
+
+            foreach (var item in folder.GetFileSystemInfos())
+            {
+                if (item.LastWriteTimeUtc >= since)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        static void Delete(DirectoryInfo folder)
+        {
+            try { folder.Delete(recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>
@@ -135,18 +218,18 @@ public sealed class DragData
     /// <summary>The path for a new file on its way between apps, in a folder of its own, whatever its name is.</summary>
     /// <remarks>Windows may write the folder's letters in another case for a name with a <c>~</c> in it, so case is left out of the check.</remarks>
     /// <exception cref="IOException">The system would put the file elsewhere than in that folder.</exception>
-    internal static string NewFile(string name)
+    internal static string NewFile(string name, string among)
     {
-        var folder = Path.GetFullPath(NewFolder());
+        var folder = Path.GetFullPath(NewFolder(among));
         var path = Path.GetFullPath(Path.Join(folder, FileNameOf(name) is { Length: > 0 } clean ? clean : "_"));
         return string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase) ? path
             : throw new IOException($"Iodine: A dragged file named \"{name}\" would land outside its folder.");
     }
 
     /// <summary>A new folder for a file on its way between apps.</summary>
-    internal static string NewFolder()
+    internal static string NewFolder(string among)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "Iodine drags", Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(Path.GetTempPath(), among, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         return folder;
     }

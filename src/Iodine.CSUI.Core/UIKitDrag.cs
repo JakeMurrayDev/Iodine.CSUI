@@ -8,8 +8,8 @@ namespace Iodine.CSUI;
 /// anything is dragged over the view and dropped. The window is one view to it, so each question goes to the nodes.
 /// </summary>
 /// <remarks>
-/// A drag that began in this app carries its nodes' own payloads as well, by a number on UIKit's items. What another app
-/// drags arrives after the drop, on a thread of UIKit's.
+/// A drag that began in this app carries its nodes' own payloads as well, on UIKit's items. What another app drags arrives
+/// after the drop, on a thread of UIKit's.
 /// </remarks>
 internal sealed unsafe partial class UIKitDrag : IDisposable
 {
@@ -23,11 +23,8 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
     const nint Cancel = 0, Copy = 2, Move = 3;
 
     static readonly List<UIKitDrag> s_all = [];
-    static readonly IntPtr s_location = ObjC.Selector("locationInView:");
-
-    /// <summary>What this app's drags carry, by the numbers on UIKit's items, until each ends. One window's may be dropped on another.</summary>
-    static readonly Dictionary<nint, SystemDragItem> s_carried = [];
-    static nint s_next;
+    static readonly IntPtr s_location = ObjC.Selector("locationInView:"), s_items = ObjC.Selector("items"), s_count = ObjC.Selector("count"),
+        s_at = ObjC.Selector("objectAtIndex:"), s_localObject = ObjC.Selector("localObject"), s_setLocalObject = ObjC.Selector("setLocalObject:");
 
     /// <summary>What UIKit is told where nothing is picked up, and where nothing is taken.</summary>
     static readonly IntPtr s_nothing = ObjC.Send(ObjC.Send(ObjC.Class("NSArray"), "alloc"), "init"), s_refusal = ProposalOf(Cancel);
@@ -36,10 +33,7 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
     readonly IntPtr _view, _target, _drag, _drop;
     static readonly IntPtr[] s_proposals = new IntPtr[4];
 
-    /// <summary>The drag over the window and what it has, looked into once as it comes.</summary>
-    IntPtr _over;
-    readonly List<SystemDragItem> _own = [];
-    bool _files, _texts;
+    readonly Cargo _cargo = new();
 
     /// <summary>Lets a view's nodes be dragged and dropped on.</summary>
     /// <param name="window">The window it is.</param>
@@ -145,8 +139,7 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
         foreach (var provider in Providers(picked.Data))
         {
             var item = ObjC.Send(ObjC.Send(ObjC.Class("UIDragItem"), "alloc"), ObjC.Selector("initWithItemProvider:"), provider);
-            s_carried[++s_next] = picked;
-            ObjC.Send(item, ObjC.Selector("setLocalObject:"), ObjC.SendInt(ObjC.Class("NSNumber"), ObjC.Selector("numberWithInteger:"), s_next));
+            ObjC.Send(item, s_setLocalObject, NativeBlock.Holding(picked));
             ObjC.Send(items, ObjC.Selector("addObject:"), item);
             ObjC.Release(item);
         }
@@ -263,11 +256,11 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
     /// <summary>The first of the items a node gave: a drag of several files shows the node once.</summary>
     static IntPtr First(IntPtr session, SystemDragItem own)
     {
-        var items = ObjC.Send(session, "items");
-        nint count = ObjC.GetInt(items, ObjC.Selector("count"));
+        var items = ObjC.Send(session, s_items);
+        nint count = ObjC.GetInt(items, s_count);
         for (nint i = 0; i < count; i++)
         {
-            var item = ObjC.SendInt(items, ObjC.Selector("objectAtIndex:"), i);
+            var item = ObjC.SendInt(items, s_at, i);
             if (Carried(item) == own)
             {
                 return item;
@@ -307,58 +300,90 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
         catch (Exception ex) { Platform.Fail(ex); }
     }
 
+    /// <summary>
+    /// What a node gave belongs to UIKit's item for as long as that lives, so a lift that comes to nothing, of which UIKit says
+    /// nothing, keeps nothing. A drag that ended lets it go at once.
+    /// </summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Ended(IntPtr self, IntPtr cmd, IntPtr interaction, IntPtr session, nint operation)
     {
         try
         {
-            var items = ObjC.Send(session, "items");
-            nint count = ObjC.GetInt(items, ObjC.Selector("count"));
+            var items = ObjC.Send(session, s_items);
+            nint count = ObjC.GetInt(items, s_count);
             for (nint i = 0; i < count; i++)
             {
-                s_carried.Remove(NumberOf(ObjC.SendInt(items, ObjC.Selector("objectAtIndex:"), i)));
+                if (ObjC.SendInt(items, s_at, i) is var item && Carried(item) != null)
+                {
+                    ObjC.Send(item, s_setLocalObject, 0);
+                }
             }
         }
         catch (Exception ex) { Platform.Fail(ex); }
     }
 
-    static nint NumberOf(IntPtr item) => ObjC.Send(item, "localObject") is var number and not 0 ? ObjC.GetInt(number, ObjC.Selector("integerValue")) : 0;
-
-    static SystemDragItem? Carried(IntPtr item) => s_carried.GetValueOrDefault(NumberOf(item));
+    static SystemDragItem? Carried(IntPtr item) => NativeBlock.HeldBy<SystemDragItem>(ObjC.Send(item, s_localObject));
 
     /// <summary>What a drag of this app's carries, each node's once.</summary>
     static void Own(IntPtr session, List<SystemDragItem> into)
     {
         into.Clear();
-        var items = session == 0 ? 0 : ObjC.Send(session, "items");
-        nint count = items == 0 ? 0 : ObjC.GetInt(items, ObjC.Selector("count"));
+        var items = session == 0 ? 0 : ObjC.Send(session, s_items);
+        nint count = items == 0 ? 0 : ObjC.GetInt(items, s_count);
         for (nint i = 0; i < count; i++)
         {
-            if (Carried(ObjC.SendInt(items, ObjC.Selector("objectAtIndex:"), i)) is { } own && !into.Contains(own))
+            if (Carried(ObjC.SendInt(items, s_at, i)) is { } own && !into.Contains(own))
             {
                 into.Add(own);
             }
         }
     }
 
-    /// <summary>Looks into a drag as it comes over the window; UIKit asks many times a second where it would drop.</summary>
-    void Look(IntPtr session)
+    /// <summary>
+    /// What a drag over the window has. UIKit asks many times a second where it would drop, so it is looked into as it comes,
+    /// and again as a finger taps more into it.
+    /// </summary>
+    internal sealed class Cargo
     {
-        _over = session;
-        Own(ObjC.Send(session, "localDragSession"), _own);
-        (_files, _texts) = (false, false);
-        if (_own.Count > 0)
+        IntPtr _session;
+        nint _count;
+
+        /// <summary>What this app's nodes gave, if the drag began here.</summary>
+        public readonly List<SystemDragItem> Own = [];
+
+        /// <summary>Whether it has files of another app's.</summary>
+        public bool Files { get; private set; }
+
+        /// <summary>Whether it has text of another app's.</summary>
+        public bool Texts { get; private set; }
+
+        /// <summary>Notes what a session has, if that isn't known.</summary>
+        public void See(IntPtr session)
         {
-            return;
+            if (session != _session || ObjC.GetInt(ObjC.Send(session, s_items), s_count) != _count)
+            {
+                Look(session);
+            }
         }
 
-        var items = ObjC.Send(session, "items");
-        nint count = ObjC.GetInt(items, ObjC.Selector("count"));
-        for (nint i = 0; i < count; i++)
+        public void Look(IntPtr session)
         {
-            bool file = KindOf(ObjC.Send(ObjC.SendInt(items, ObjC.Selector("objectAtIndex:"), i), "itemProvider")) == Kind.File;
-            _files |= file;
-            _texts |= !file;
+            var items = ObjC.Send(session, s_items);
+            (_session, _count) = (session, ObjC.GetInt(items, s_count));
+            UIKitDrag.Own(ObjC.Send(session, "localDragSession"), Own);
+            (Files, Texts) = (false, false);
+            for (nint i = 0; i < _count && Own.Count == 0; i++)
+            {
+                bool file = KindOf(ObjC.Send(ObjC.SendInt(items, s_at, i), "itemProvider")) == Kind.File;
+                Files |= file;
+                Texts |= !file;
+            }
+        }
+
+        public void Forget()
+        {
+            (_session, _count) = (0, 0);
+            Own.Clear();
         }
     }
 
@@ -386,15 +411,11 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
         {
             if (Of(self) is { } d)
             {
-                if (d._over != session)
-                {
-                    d.Look(session);
-                }
-
+                d._cargo.See(session);
                 var at = d._window.ToLogical(PointIn(session, s_location, d._view));
-                bool taken = d._window.Content?.DragOver(at, d._own, d._files, d._texts) ?? true;
+                bool taken = d._window.Content?.DragOver(at, d._cargo.Own, d._cargo.Files, d._cargo.Texts) ?? true;
                 MainRunLoop.Wake();
-                return Proposal(!taken ? Cancel : d._own.Count > 0 ? Move : Copy);
+                return Proposal(!taken ? Cancel : d._cargo.Own.Count > 0 ? Move : Copy);
             }
         }
         catch (Exception ex) { Platform.Fail(ex); }
@@ -418,8 +439,7 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
 
     void Leave()
     {
-        _over = 0;
-        _own.Clear();
+        _cargo.Forget();
         _window.Content?.DragLeft();
         MainRunLoop.Wake();
     }
@@ -440,11 +460,11 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
 
     void Drop(IntPtr session)
     {
-        Look(session);
+        _cargo.Look(session);
         var at = _window.ToLogical(PointIn(session, s_location, _view));
-        if (_own.Count > 0)
+        if (_cargo.Own.Count > 0)
         {
-            foreach (var item in _own.ToArray())
+            foreach (var item in _cargo.Own.ToArray())
             {
                 if (_window.Content?.DropOwn(at, item) != true)
                 {
@@ -455,11 +475,11 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
             return;
         }
 
-        var items = ObjC.Send(session, "items");
-        nint count = ObjC.GetInt(items, ObjC.Selector("count"));
+        var items = ObjC.Send(session, s_items);
+        nint count = ObjC.GetInt(items, s_count);
         for (nint i = 0; i < count; i++)
         {
-            Load(ObjC.Send(ObjC.SendInt(items, ObjC.Selector("objectAtIndex:"), i), "itemProvider"), at);
+            Load(ObjC.Send(ObjC.SendInt(items, s_at, i), "itemProvider"), at);
         }
     }
 
@@ -483,7 +503,7 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
                 {
                     try
                     {
-                        var path = data.Kept().FilePaths![0];
+                        var path = data.KeptByApp();
                         Platform.Post(() => takes(path));
                     }
                     catch (Exception ex) { Platform.Post(() => Platform.Fail(ex)); }
@@ -535,7 +555,7 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
             if (url != 0 && TextOf(ObjC.Send(url, "path")) is { } from)
             {
                 var takes = NativeBlock.Target<Action<string>>(block);
-                var to = DragData.NewFile(Path.GetFileName(from));
+                var to = DragData.NewFile(Path.GetFileName(from), DragData.Drops);
                 MoveFile(from, to);
                 takes(to);
             }

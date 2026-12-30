@@ -31,12 +31,15 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial IntPtr WithPlace(IntPtr receiver, IntPtr selector, Place place);
 
     static readonly List<UIKitPointer> s_all = [];
-    static readonly IntPtr s_location = ObjC.Selector("location");
+    static readonly IntPtr s_location = ObjC.Selector("location"), s_identifier = ObjC.Selector("identifier"), s_number = ObjC.Selector("longLongValue");
 
     readonly PlatformWindow _window;
     readonly IntPtr _view, _delegate, _interaction;
     PointerLook _look;
+
+    /// <summary>The region UIKit was given for the look, the number it knows it by, and the view with a picture of the node, while the pointer is there.</summary>
     IntPtr _region, _picture;
+    nint _number;
     long _shownAt;
     bool _stale;
 
@@ -62,6 +65,7 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
         {
             ObjC.AddMethod(c, "pointerInteraction:regionForRequest:defaultRegion:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr>)&RegionFor, "@@:@@@");
             ObjC.AddMethod(c, "pointerInteraction:styleForRegion:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr>)&StyleFor, "@@:@@");
+            ObjC.AddMethod(c, "pointerInteraction:willExitRegion:animator:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, void>)&Exits, "v@:@@@");
             ObjC.AddProtocol(c, ObjC.Protocol("UIPointerInteractionDelegate"));
         });
         _delegate = ObjC.Send(ObjC.Send(cls, "alloc"), "init");
@@ -113,22 +117,46 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
         return whole;
     }
 
+    /// <summary>The pointer is to look another way. A node that only moved, as in a list that scrolls under the pointer, keeps its picture.</summary>
     void Turn(in PointerLook look)
     {
-        Forget();
+        if (look with { Region = _look.Region } != _look || look.Region.Width != _look.Region.Width || look.Region.Height != _look.Region.Height)
+        {
+            LetPictureGo();
+        }
+
+        ObjC.Release(_region);
+        _region = 0;
         _look = look;
         if (look.Node != 0)
         {
-            var number = ObjC.SendInt(ObjC.Class("NSNumber"), ObjC.Selector("numberWithLongLong:"), look.GetHashCode());
+            _number = look.GetHashCode();
+            var number = ObjC.SendInt(ObjC.Class("NSNumber"), ObjC.Selector("numberWithLongLong:"), _number);
             _region = ObjC.Send(WithRect(ObjC.Class("UIPointerRegion"), ObjC.Selector("regionWithRect:identifier:"), InPoints(look.Region), number), "retain");
         }
     }
 
-    void Forget()
+    void LetPictureGo()
     {
-        ObjC.Release(_region);
         ObjC.Release(_picture);
-        _region = _picture = 0;
+        _picture = 0;
+    }
+
+    /// <summary>
+    /// The pointer leaves a region: the picture there isn't kept up to date any longer. UIKit asks for the next region first,
+    /// so the one it leaves may not be the last it was given.
+    /// </summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Exits(IntPtr self, IntPtr cmd, IntPtr interaction, IntPtr region, IntPtr animator)
+    {
+        try
+        {
+            if (Of(self) is { } p && ObjC.GetInt(ObjC.Send(region, s_identifier), s_number) == p._number)
+            {
+                p.LetPictureGo();
+            }
+        }
+        catch (Exception ex) { Platform.Fail(ex); }
     }
 
     /// <summary>
@@ -182,7 +210,7 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
     }
 
     /// <summary>A pointer of a shape. The system has no hand and no sign for what can't be done, and shows its circle for those.</summary>
-    static IntPtr Shaped(in PointerLook look, float scale)
+    internal static IntPtr Shaped(in PointerLook look, float scale)
     {
         const nuint Vertical = 2;
         var style = ObjC.Class("UIPointerStyle");
@@ -238,8 +266,13 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
         }
 
         bool pictured = effect != PointerEffect.Highlight;
-        var view = UIKitPreview.View(_window, look.Region, pictured);
-        if (pictured)
+        var view = _picture;
+        if (view == 0)
+        {
+            view = UIKitPreview.View(_window, look.Region, pictured);
+        }
+
+        if (pictured && _picture == 0)
         {
             _picture = ObjC.Send(view, "retain");
             _shownAt = Clock.Now;
@@ -264,7 +297,8 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
             ObjC.Send(_view, ObjC.Selector("removeInteraction:"), _interaction);
             ObjC.Release(_interaction);
             ObjC.Release(_delegate);
-            Forget();
+            ObjC.Release(_region);
+            LetPictureGo();
         }
     }
 }

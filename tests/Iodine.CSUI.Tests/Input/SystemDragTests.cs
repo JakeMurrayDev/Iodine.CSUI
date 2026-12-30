@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 using Iodine.CSUI.Testing;
@@ -287,11 +288,154 @@ public class SystemDragTests
     [InlineData("C:notes.txt", "C_notes.txt")]
     public void A_dropped_file_has_a_place_of_its_own_whatever_the_other_app_calls_it(string name, string becomes)
     {
-        var path = DragData.NewFile(name);
+        var path = DragData.NewFile(name, DragData.Drops);
         Path.GetFileName(path).Should().Be(becomes);
         var folder = Path.GetDirectoryName(path)!;
-        Path.GetFileName(Path.GetDirectoryName(folder)).Should().Be("Iodine drags");
+        Path.GetFileName(Path.GetDirectoryName(folder)).Should().Be("Iodine drops");
         Directory.Delete(folder);
+    }
+
+    [Fact]
+    public void What_was_written_for_other_apps_goes_once_it_is_old_and_nothing_else_does()
+    {
+        var root = Directory.CreateTempSubdirectory("iodine-drags-test-").FullName;
+        try
+        {
+            var (old, now) = (DateTime.UtcNow.AddDays(-8), DateTime.UtcNow);
+            string Folder(string name, DateTime made, DateTime written)
+            {
+                var folder = Directory.CreateDirectory(Path.Combine(root, "drags", name)).FullName;
+                var file = Path.Combine(folder, "Report.txt");
+                File.WriteAllText(file, "Sold: 4");
+                File.SetLastWriteTimeUtc(file, written);
+                Directory.SetLastWriteTimeUtc(folder, made);
+                return folder;
+            }
+
+            static string Id() => Guid.NewGuid().ToString("N");
+            var gone = Folder(Id(), old, old);
+            string[] stay = [Folder(Id(), now, now), Folder(Id(), old, now), Folder("Holiday", old, old), Folder(Guid.NewGuid().ToString(), old, old)];
+            var elsewhere = Directory.CreateDirectory(Path.Combine(root, "photos")).FullName;
+            File.WriteAllText(Path.Combine(elsewhere, "a.png"), "a");
+            Directory.SetLastWriteTimeUtc(elsewhere, old);
+            if (!OperatingSystem.IsWindows())
+            {
+                Directory.CreateSymbolicLink(Path.Combine(root, "drags", Id()), elsewhere);
+                Directory.CreateSymbolicLink(Path.Combine(root, "linked"), Path.Combine(root, "drags"));
+                DragData.Clear(Path.Combine(root, "linked"), now.AddDays(-7));
+                Directory.Exists(gone).Should().BeTrue("the folder of folders is a link");
+            }
+
+            DragData.Clear(Path.Combine(root, "drags"), now.AddDays(-7));
+            Directory.Exists(gone).Should().BeFalse();
+            stay.Should().OnlyContain(static f => File.Exists(Path.Combine(f, "Report.txt")));
+            File.Exists(Path.Combine(elsewhere, "a.png")).Should().BeTrue();
+            DragData.Clear(Path.Combine(root, "none"), now);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>A drag and its items as UIKit gives them, which a Mac's AppKit has no class for.</summary>
+    static unsafe class Stand
+    {
+        static readonly Dictionary<IntPtr, IntPtr> s_first = [], s_second = [];
+
+        /// <summary>An item with a provider, and what this app put on it.</summary>
+        public static IntPtr Item(IntPtr provider, IntPtr local) => Make("IodineTestDragItem", "itemProvider", "localObject", provider, local);
+
+        /// <summary>A session with items, and the same drag as this app began it.</summary>
+        public static IntPtr Session(IntPtr items, IntPtr own) => Make("IodineTestDragSession", "items", "localDragSession", items, own);
+
+        static IntPtr Make(string name, string first, string second, IntPtr a, IntPtr b)
+        {
+            var cls = ObjC.DefineClass("NSObject", name, c =>
+            {
+                ObjC.AddMethod(c, first, (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)&First, "@@:");
+                ObjC.AddMethod(c, second, (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)&Second, "@@:");
+            });
+            var made = ObjC.Send(ObjC.Send(ObjC.Send(cls, "alloc"), "init"), "autorelease");
+            (s_first[made], s_second[made]) = (a, b);
+            return made;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        static IntPtr First(IntPtr self, IntPtr cmd) => s_first[self];
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        static IntPtr Second(IntPtr self, IntPtr cmd) => s_second[self];
+    }
+
+    [Fact]
+    public void A_drag_that_more_is_tapped_into_is_looked_into_again()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("NSItemProvider is Apple's");
+        }
+
+        var pool = ObjC.PoolPush();
+        try
+        {
+            var items = ObjC.Send(ObjC.Class("NSMutableArray"), "array");
+            void Tap(IntPtr item) => ObjC.Send(items, ObjC.Selector("addObject:"), item);
+            Tap(Stand.Item(UIKitDrag.Providers(DragData.Text("Hello")).Single(), 0));
+
+            var cargo = new UIKitDrag.Cargo();
+            var others = Stand.Session(items, 0);
+            cargo.See(others);
+            (cargo.Own.Count, cargo.Files, cargo.Texts).Should().Be((0, false, true));
+            Tap(Stand.Item(UIKitDrag.Providers(DragData.Promise("Report.pdf", _ => { })).Single(), 0));
+            cargo.See(others);
+            (cargo.Own.Count, cargo.Files, cargo.Texts).Should().Be((0, true, true));
+
+            var card = new SystemDragItem(1, 0, new Card("Ada"), DragData.Text("Ada"), default, 0);
+            Tap(Stand.Item(0, NativeBlock.Holding(card)));
+            cargo.See(Stand.Session(items, Stand.Session(items, 0)));
+            cargo.Own.Should().Equal([card]);
+            cargo.Forget();
+            cargo.Own.Should().BeEmpty();
+        }
+        finally { ObjC.PoolPop(pool); }
+    }
+
+    [Fact]
+    public void What_a_lift_gave_goes_with_the_systems_item_and_no_other_object_is_taken_for_it()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("blocks are Apple's");
+        }
+
+        var item = ObjC.Send(ObjC.Send(ObjC.Class("NSMutableArray"), "alloc"), "init");
+        var payload = Give(item);
+        GC.Collect();
+        payload.IsAlive.Should().BeTrue();
+        ObjC.Release(item);
+        for (int i = 0; i < 20 && payload.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        payload.IsAlive.Should().BeFalse("UIKit let go of the item, and says nothing of a lift that came to nothing");
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference Give(IntPtr item)
+        {
+            var pool = ObjC.PoolPush();
+            var given = new Card("Ada");
+            var held = NativeBlock.Holding(given);
+            ObjC.Send(item, ObjC.Selector("addObject:"), held);
+            NativeBlock.HeldBy<Card>(held).Should().BeSameAs(given);
+            NativeBlock.HeldBy<string>(held).Should().BeNull();
+            foreach (var other in (IntPtr[])[0, item, ObjC.SendInt(ObjC.Class("NSNumber"), ObjC.Selector("numberWithInteger:"), 1), ObjC.NSString("a"), ObjC.Class("NSObject")])
+            {
+                NativeBlock.HeldBy<Card>(other).Should().BeNull();
+            }
+
+            ObjC.PoolPop(pool);
+            return new WeakReference(given);
+        }
     }
 
     [Fact]
@@ -305,7 +449,12 @@ public class SystemDragTests
         written.Should().Be(1);
         Path.GetFileName(kept.FilePaths!.Single()).Should().Be("Report.txt");
         File.ReadAllText(kept.FilePaths![0]).Should().Be("Sold: 4");
+
+        data.Kept().FilePaths.Should().Equal(kept.FilePaths, "each time the drag leaves the window it carries the same file");
+        written.Should().Be(1);
         Directory.Delete(Path.GetDirectoryName(kept.FilePaths![0])!, recursive: true);
+        File.Exists(data.Kept().FilePaths!.Single()).Should().BeTrue("one that is gone is written again");
+        Directory.Delete(Path.GetDirectoryName(data.Kept().FilePaths![0])!, recursive: true);
     }
 
     [Fact]
@@ -319,7 +468,7 @@ public class SystemDragTests
         var pool = ObjC.PoolPush();
         try
         {
-            var folder = DragData.NewFolder();
+            var folder = DragData.NewFolder(DragData.Drops);
             var (a, b) = (Path.Combine(folder, "a.txt"), Path.Combine(folder, "b.png"));
             File.WriteAllText(a, "a");
             File.WriteAllText(b, "b");
@@ -352,7 +501,7 @@ public class SystemDragTests
             throw Xunit.Sdk.SkipException.ForSkip("NSItemProvider is Apple's");
         }
 
-        var folder = DragData.NewFolder();
+        var folder = DragData.NewFolder(DragData.Drops);
         var kept = Path.Combine(folder, "a.txt");
         File.WriteAllText(kept, "a");
 

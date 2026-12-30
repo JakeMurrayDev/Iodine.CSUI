@@ -3,7 +3,11 @@ using System.Numerics;
 namespace Iodine.CSUI;
 
 /// <summary>Represents a file dropped on a window from the system.</summary>
-/// <remarks>It is delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type.</remarks>
+/// <remarks>
+/// It is delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type. On macOS, Windows and Linux it is the
+/// file itself, where the person has it. On iOS it is a copy among the app's temporary files, which is the app's: move it
+/// to keep it, as the system empties that folder while the app isn't running.
+/// </remarks>
 /// <param name="Path">The full path of the dropped file.</param>
 public sealed record DroppedFile(string Path);
 
@@ -199,6 +203,9 @@ public sealed partial class SignalWindow
     Point _dndGrab, _dndAt;
     bool _dndActive, _noHits, _dndOutTried;
     object? _dndPayload;
+
+    /// <summary>What the payload is to other apps, once the drag has left the window: where the OS gives the drag back, it may leave again.</summary>
+    DragData? _dndOut;
     int _dndType;
     Owner _dndOwner;
 
@@ -259,7 +266,7 @@ public sealed partial class SignalWindow
         }
 
         _dndOutTried = true;
-        if (carry(_dndPayload!) is not { } data || !_windowHost.StartSystemDrag(data))
+        if ((_dndOut ??= carry(_dndPayload!)) is not { } data || !_windowHost.StartSystemDrag(data))
         {
             return false;
         }
@@ -408,6 +415,7 @@ public sealed partial class SignalWindow
         _dndActive = false;
         _dndSource = default;
         _dndPayload = null;
+        _dndOut = null;
         UpdateCursor();
     }
 
