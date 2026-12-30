@@ -8,8 +8,16 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
     ListLook look, bool mirrored)
     where T : notnull
 {
-    /// <summary>How far a row's content goes aside for its minus sign and for its lines, and how large UIKit draws them.</summary>
-    const float Shift = 40, Handle = 41, Minus = 19.67f, LinesWidth = 27, LinesPlace = 44, LineEnd = 32;
+    /// <summary>How large UIKit draws the minus sign and the lines at the usual text size.</summary>
+    const float Minus = 19.67f, Lines = 27;
+
+    /// <summary>How much larger they are at the text's size: they grow with it, and less at the accessibility sizes, as measured at each.</summary>
+    static float Grown => Preferences.TextScale is var scale && scale < 1.5f ? Math.Max(0.83f, scale) : scale * (scale < 2 ? 0.775f : 0.615f);
+
+    /// <summary>How far a row's content goes aside for its minus sign and for its lines.</summary>
+    static float Shift => 14.33f + 25.67f * Grown;
+
+    static float Handle => 14 + Lines * Grown;
 
     static readonly SpringOptions Settle = new(435, 41.7f, 1, 0.2f);
 
@@ -77,21 +85,22 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
         if (delete is not null)
         {
             content.Ps(() => look.Pad + aside.Value * Shift);
-            content.Show(() => aside.Value > 0, () => Div().Absolute().Top(0).Bottom(0).Start(look.Pad).W(24).FlexRow().PlaceItemsCenter().HitOutset(10, 10)
+            content.Show(() => aside.Value > 0, () => Div().Absolute().Top(0).Bottom(0).Start(look.Pad).W(static () => 24 * Grown).FlexRow().ItemsCenter().JustifyCenter().HitOutset(10, 10)
                 .Opacity(() => Math.Clamp(aside.Value, 0, 1)).Label(IosStrings.Delete).OnClick(_ => delete())
-                .Child(Ios.Capsule(Div().Size(Minus).FlexRow().PlaceItemsCenter().Bg(IosColors.SystemRed).TextColor(Rgba.White))
-                    .Child(Svg(ScreenGlyphs.Minus).Size(Minus))));
+                .Child(Ios.Capsule(Div().FlexNone().Size(static () => Minus * Grown).FlexRow().ItemsCenter().JustifyCenter().Bg(IosColors.SystemRed).TextColor(Rgba.White))
+                    .Child(Svg(ScreenGlyphs.Minus).Size(static () => Minus * Grown))));
         }
 
         if (onMove is not null)
         {
             content.Pe(() => look.Pad + aside.Value * Handle);
-            content.Show(() => aside.Value > 0, () => Div().Absolute().Top(0).Bottom(0).End(look.Pad - 10).W(LinesPlace).FlexRow().PlaceItemsCenter()
+            content.Show(() => aside.Value > 0, () => Div().Absolute().Top(0).Bottom(0).End(look.Pad - 10).W(static () => 17 + Lines * Grown).FlexRow().ItemsCenter().JustifyCenter()
                 .Opacity(() => Math.Clamp(aside.Value, 0, 1)).Label(IosStrings.Reorder).OnPan(e => Dragged(e, item), Orientation.Vertical).Role(Role.Image)
-                .Child(Svg(ScreenGlyphs.Lines).Size(LinesWidth).TextColor(IosColors.TertiaryLabel)));
+                .Child(Svg(ScreenGlyphs.Lines).Size(static () => Lines * Grown).TextColor(IosColors.TertiaryLabel)));
             if (parted)
             {
-                content.Show(() => aside.Value > 0, () => Div().Absolute().Top(0).Bottom(0).End(look.Pad + LineEnd).W(1).Bg(static t => t.Border)
+                content.Show(() => aside.Value > 0, () => Div().Absolute().Top(0).Bottom(0).W(1).Bg(static t => t.Border)
+                    .Bind(() => look.Pad + 5 + Lines * Grown, static (n, end) => n.End(end))
                     .Opacity(() => Math.Clamp(aside.Value, 0, 1)).PointerPassThrough());
             }
         }

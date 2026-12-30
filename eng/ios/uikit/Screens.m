@@ -51,7 +51,8 @@ static NSArray<NSArray<Line *> *> *Lines(void) {
 - (UICollectionViewCell *)collectionView:(UICollectionView *)c cellForItemAtIndexPath:(NSIndexPath *)p {
   UICollectionViewListCell *cell = [c dequeueReusableCellWithReuseIdentifier:@"row" forIndexPath:p]; Line *l = self.lines[p.section][p.item];
   UIListContentConfiguration *t = l.value ? [UIListContentConfiguration valueCellConfiguration] : l.second ? [UIListContentConfiguration subtitleCellConfiguration] : [UIListContentConfiguration cellConfiguration];
-  t.text = l.title; t.secondaryText = l.value ?: l.second; if (l.image) t.image = [UIImage systemImageNamed:l.image]; cell.contentConfiguration = t;
+  t.text = l.title; t.secondaryText = l.value ?: l.second; if (l.image) t.image = [UIImage systemImageNamed:l.image];
+  if (Num(@"pad", 0)) { NSDirectionalEdgeInsets m = t.directionalLayoutMargins; m.top += Num(@"pad", 0) / 2; m.bottom += Num(@"pad", 0) / 2; t.directionalLayoutMargins = m; } cell.contentConfiguration = t;
   NSMutableArray *a = [NSMutableArray new];
   if ([l.ends isEqual:@"chevron"]) [a addObject:[UICellAccessoryDisclosureIndicator new]];
   if ([l.ends isEqual:@"check"]) [a addObject:[UICellAccessoryCheckmark new]];

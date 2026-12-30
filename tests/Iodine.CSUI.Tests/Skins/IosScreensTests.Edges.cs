@@ -137,4 +137,35 @@ public partial class IosScreensTests
         Settle(m.Window);
         m.Shows("Delete").Should().BeFalse();
     });
+
+    [Theory]
+    [InlineData(58, 0, 1f)]
+    [InlineData(68, 40, 1f)]
+    [InlineData(92, 50, 1f)]
+    [InlineData(200, 50, 3.1f)]
+    public void A_high_row_has_the_words_of_its_actions_under_their_pictures(float height, float round, float text) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        Preferences.TextScale = text;
+        Node ana = default;
+        using var w = new TestWindow(() => Ios.Root(Div().SizeFull().FlexCol().Child(ana = Ios.SwipeActions(Ios.Row("Ana").H(height).FlexNone(), static () => [new("Delete", static () => { }) { Icon = s_dot }, new("Flag", static () => { }) { Icon = s_dot }]))), new(402, 874), 3);
+        Finger(w, new(300, height / 2), -160, 0);
+        Settle(w);
+        var row = ana.WindowBounds().Box;
+        var button = w.Get(Role.Button, "Delete");
+        var word = button.Node.WindowBounds().Box;
+        button.Bounds.Width.Should().BeLessThan(110, "the word doesn't grow with the text");
+        if (round == 0)
+        {
+            word.Height.Should().BeApproximately(50, 0.1f, "no button is higher");
+            return;
+        }
+
+        var picture = button.Node.FirstChild.WindowBounds().Box;
+        var icon = button.Node.FirstChild.FirstChild.WindowBounds().Box;
+        picture.Height.Should().BeApproximately(round, 0.7f);
+        picture.Width.Should().BeApproximately(round < 50 ? 60 : 50, 0.1f);
+        (icon.X + icon.Width / 2).Should().BeApproximately(picture.X + picture.Width / 2, 0.4f);
+        (picture.Y - row.Y).Should().BeApproximately(row.Bottom - button.Node.FirstChild.NextSibling.WindowBounds().Box.Bottom, 0.7f, "both together are in the row's middle");
+    });
 }

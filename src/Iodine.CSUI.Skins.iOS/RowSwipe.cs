@@ -9,6 +9,15 @@ internal sealed class RowSwipe
     /// <summary>The space around the buttons and between them, and what is left above and below them.</summary>
     const float Gap = 10, Inset = 4;
 
+    /// <summary>
+    /// From this height on a row has its actions as circles with the words under them, or as capsules of <see cref="Low"/> where
+    /// there is less room; below it the word is beside the picture. No button is higher than these, however high the row.
+    /// </summary>
+    const float Tall = 60, TallLarge = 66, Round = 50, Low = 60, Plain = 80;
+
+    /// <summary>The text sizes a button's word has. It stays as it is but for one step at the second accessibility size, as UIKit's does.</summary>
+    const float Word = 13, WordLarge = 15, LargeFrom = 1.9f;
+
     /// <summary>How much of the row's width a finger goes for the first action to take the whole of it. UIKit says it nowhere.</summary>
     const float FullShare = 0.6f;
 
@@ -247,13 +256,17 @@ internal sealed class RowSwipe
         var taken = _taken!;
         var left = _left ??= new(0);
         int side = _side.Peek(), count = _actions.Count;
-        _strip = Div().Absolute().Top(0).Bottom(0).Grid().GridCols(count).Gap(Gap).Px(Gap).Py(Inset).OnWindowPointer(Pressed);
+        float height = _row.Layout.Height, scale = Untrack(static () => Preferences.TextScale), word = scale >= LargeFrom ? WordLarge : Word;
+        bool under = height >= (scale > 1.5f ? TallLarge : Tall) && _actions.All(static a => a.Icon is not null);
+        float line = MathF.Ceiling(word * 3.6f) / 3, free = under ? height - 2 * Inset - Inset - line : height - 2 * Inset;
+        float high = Math.Clamp(free, 1, under || _actions.Any(static a => a.Icon is not null) ? Round : Plain);
+        _strip = Div().Absolute().Top(0).Bottom(0).Grid().GridCols(count).Gap(Gap).Px(Gap).Py(Math.Max(0, (height - high - (under ? Inset + line : 0)) / 2)).OnWindowPointer(Pressed);
         _ = side > 0 ? _strip.End(0) : _strip.Start(0);
         _strip.W(() => _width.Value is > 0 and var width ? Math.Max(width, open.Value) : Length.Auto);
         for (int i = 0; i < count; i++)
         {
             int place = side > 0 ? count - 1 - i : i;
-            _strip.Child(Button(_actions[place], place, count, side));
+            _strip.Child(Button(_actions[place], place, count, side, under ? Beneath(_actions[place], high, word, line) : Beside(_actions[place], word)));
         }
 
         _content.Transform(() => Transform.Translate(open.Value * (_mirrored ? side : -side), 0)).Bg(IosColors.SystemGray5);
@@ -321,19 +334,11 @@ internal sealed class RowSwipe
     /// One action's button. While the row opens it comes out of the edge, growing, and once the finger has gone far enough the
     /// first one stretches over the others.
     /// </summary>
-    Node Button(IosSwipeAction action, int place, int count, int side)
+    Node Button(IosSwipeAction action, int place, int count, int side, Node button)
     {
         var open = _open!;
         var taken = _taken!;
-        var button = Div().FlexRow().PlaceItemsCenter().Gap(4).Px(12).OverflowHidden().Bg(action.Fill).TextColor(Rgba.White).Label(action.Title)
-            .Active(s => s.Bg(t => Themed.Pressed(t, action.Fill(t)))).OnClick(_ => Do(action));
-        _ = action.Icon is null ? Ios.Corners(button, 16) : Ios.Capsule(button);
-        if (action.Icon is { } icon)
-        {
-            button.Child(Ios.Glyph(icon, IosTextStyle.Footnote, 1.4f));
-        }
-
-        button.Child(Ios.Label(action.Title, IosTextStyle.Footnote).NoWrap());
+        button.Label(action.Title).OnClick(_ => Do(action));
         button.Transform(() =>
         {
             float width = _width.Value, opened = width == 0 ? 0 : Math.Clamp(open.Value / width, 0, 1);
@@ -354,6 +359,33 @@ internal sealed class RowSwipe
 
         return button;
     }
+
+    /// <summary>A button in a low row: the picture and the word side by side, or the word alone.</summary>
+    static Node Beside(IosSwipeAction action, float word)
+    {
+        var button = Div().FlexRow().ItemsCenter().JustifyCenter().Gap(4).Px(12).OverflowHidden().Bg(action.Fill).TextColor(Rgba.White)
+            .Active(s => s.Bg(t => Themed.Pressed(t, action.Fill(t))));
+        _ = action.Icon is null ? Ios.Corners(button, 16) : Ios.Capsule(button);
+        if (action.Icon is { } icon)
+        {
+            button.Child(Ios.Glyph(icon, IosTextStyle.Footnote, 1.4f));
+        }
+
+        return button.Child(Says(action, word));
+    }
+
+    /// <summary>A button in a higher row: the picture on its color, and the word on the page under it.</summary>
+    static Node Beneath(IosSwipeAction action, float high, float word, float line)
+    {
+        var button = Div().FlexCol().Gap(Inset).MinW(high < Round ? Low : Round);
+        var held = Motion.Held(button, null);
+        return button.Children(
+            Ios.Capsule(Div().FlexNone().WFull().H(high).FlexRow().ItemsCenter().JustifyCenter().TextColor(Rgba.White).Bg(t => held.Value ? Themed.Pressed(t, action.Fill(t)) : action.Fill(t)))
+                .Child(Svg(action.Icon!).FlexNone().Size(26).AccessibilityHidden()),
+            Div().FlexNone().H(line).FlexRow().JustifyCenter().Child(Says(action, word).TextColor(IosColors.SecondaryLabel)));
+    }
+
+    static Node Says(IosSwipeAction action, float size) => Text(action.Title).FixedTextSize().TextSize(size).Leading(1.2f).Tracking(TextSizes.Tracking(size)).NoWrap();
 
     /// <summary>A press anywhere but on the buttons closes the row, and does nothing else.</summary>
     void Pressed(WindowPointerEvent e)
