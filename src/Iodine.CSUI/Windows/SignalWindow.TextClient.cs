@@ -12,6 +12,12 @@ public sealed partial class SignalWindow
     /// </summary>
     TextClient? _textClientBefore;
 
+    /// <summary>
+    /// Whether the host was given <see cref="_textClient"/>. Until then it holds the one before, however often the focus moves,
+    /// and that one must go on standing for the text it was given for.
+    /// </summary>
+    bool _textClientGiven;
+
     /// <summary>What has the focus changed since the host that edits text itself last heard.</summary>
     bool _textClientStale;
 
@@ -21,48 +27,54 @@ public sealed partial class SignalWindow
     /// <summary>Whether the host draws a node's caret and selection itself, as it edits the text there.</summary>
     internal bool HostEdits(int id) => _textClient is { } client && client.Node.Id == id && client.Node.IsAlive;
 
-    /// <summary>What on such a host the keyboard is for: a field, read-only too, selectable text, or a node that takes typed text.</summary>
+    /// <summary>
+    /// What on such a host the keyboard is for: a field, read-only too, selectable text, or a node that takes typed text. A
+    /// disabled one takes nothing, though it may keep the focus.
+    /// </summary>
     void FollowText()
     {
         var focused = Focused;
-        int target = 0;
-        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0)
-        {
-            target = focused.Id;
-        }
-        else
-        {
-            for (int id = focused.IsAlive ? focused.Id : _root.Id; id != 0; id = id == _root.Id ? 0 : _store.Tree.Parent(id))
-            {
-                ref var h = ref _store.InputOf(id);
-                if (!Unsafe.IsNullRef(ref h) && h.TextInput != null)
-                {
-                    target = id;
-                    break;
-                }
-            }
-        }
-
+        int target = focused.IsAlive && (_store.Ui[focused.Id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0
+            ? _store.IsDisabled(focused.Id) ? 0 : focused.Id
+            : TextTaker(focused);
         if (target == 0 && _textClient is null or { Node.IsAlive: false })
         {
             return;
         }
 
         var node = target == 0 ? default : _store.NodeOf(target);
-        if (_textClient?.Node != node)
+        if (_textClient == null || (_textClientGiven && _textClient.Node != node))
         {
             (_textClient, _textClientBefore) = (_textClientBefore ?? new TextClient(this), _textClient);
-            _textClient.Node = node;
+            _textClientGiven = false;
         }
+
+        _textClient.Node = node;
 
         _textClientStale = true;
         _windowHost!.RequestFrame();
+    }
+
+    /// <summary>The nearest node from <paramref name="focused"/> up that takes typed text itself, or 0.</summary>
+    int TextTaker(Node focused)
+    {
+        for (int id = focused.IsAlive ? focused.Id : _root.Id; id != 0; id = id == _root.Id ? 0 : _store.Tree.Parent(id))
+        {
+            ref var h = ref _store.InputOf(id);
+            if (!Unsafe.IsNullRef(ref h) && h.TextInput != null && !_store.IsDisabled(id))
+            {
+                return id;
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>After a frame: the host sees where the text is now, and what else than itself changed it.</summary>
     void TellTextHost()
     {
         _textClientStale = false;
+        _textClientGiven = true;
         bool there = _textClient is { Node.IsAlive: true };
         _windowHost!.EditText(there ? _textClient : null);
         if (_editMenuDue && there)
@@ -99,7 +111,7 @@ public sealed partial class SignalWindow
     bool HoldsText(int id) => _windowHost is { EditsText: true } && (_store.Ui[id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0 && !HostEdits(id);
 
     /// <summary>Runs an edit of the host's as <see cref="Dispatch"/> runs input: in one batch, an error going to the boundary around what threw.</summary>
-    void HostEdit<T>(Node node, T state, Action<UiStore, int, T> edit)
+    void HostEdit<T>(Node node, T state, Action<UiStore, int, T> edit) where T : allows ref struct
     {
         if (_disposed || !node.IsAlive)
         {
@@ -119,6 +131,13 @@ public sealed partial class SignalWindow
         }
     }
 
+    /// <summary>What the host puts in place of a range.</summary>
+    readonly ref struct HostText(int start, int end, ReadOnlySpan<char> text)
+    {
+        public readonly int Start = start, End = end;
+        public readonly ReadOnlySpan<char> Text = text;
+    }
+
     /// <summary>The focused text as the host sees it.</summary>
     sealed class TextClient(SignalWindow window) : ITextInputClient
     {
@@ -131,8 +150,11 @@ public sealed partial class SignalWindow
 
         public ulong Id => AccessKitId(Node, window._root);
 
+        /// <summary>Whether the node or one around it is disabled: until the next frame the host may still ask something of it.</summary>
+        bool Off => Store.IsDisabled(Node.Id);
+
         public TextClientKind Kind => !Node.IsAlive || !HasText ? TextClientKind.Keys
-            : IsEditor && !Store.EditorRef(Node.Id).ReadOnly ? TextClientKind.Editable : TextClientKind.Selectable;
+            : IsEditor && !Off && !Store.EditorRef(Node.Id).ReadOnly ? TextClientKind.Editable : TextClientKind.Selectable;
 
         public bool Keyboard => Node.IsAlive && Kind switch
         {
@@ -157,25 +179,29 @@ public sealed partial class SignalWindow
 
         public int Length => Node.IsAlive && HasText ? Store.ClientChars(Node.Id).Length : 0;
 
+        public int Layout => Node.IsAlive && HasText ? Store.ClientLayout(Node.Id) : 0;
+
+        public bool Upstream => Node.IsAlive && IsEditor && Store.EditorRef(Node.Id).Upstream;
+
         public (int Anchor, int Caret) Selection => Node.IsAlive && HasText ? Store.ClientSelection(Node.Id) : default;
 
         public (int Start, int End)? Marked => Node.IsAlive ? Store.ClientMarked(Node.Id) : null;
 
         public TextClientPlace Place => Node.IsAlive && HasText ? Store.ClientPlace(Node.Id) : default;
 
-        public string Text(int start, int end) => Node.IsAlive && HasText ? Store.ClientChars(Node.Id)[start..end].ToString() : "";
+        public ReadOnlySpan<char> Text(int start, int end) => Node.IsAlive && HasText ? Store.ClientChars(Node.Id)[start..end] : default;
 
         public void Select(int anchor, TextSpot caret)
         {
-            if (Node.IsAlive && HasText)
+            if (Node.IsAlive && HasText && !Off)
             {
                 window.HostEdit(Node, (anchor, caret), static (store, id, s) => store.ClientSelect(id, s.anchor, s.caret));
             }
         }
 
-        public void Insert(string text)
+        public void Insert(ReadOnlySpan<char> text)
         {
-            if (!Node.IsAlive)
+            if (!Node.IsAlive || Off)
             {
                 return;
             }
@@ -192,11 +218,11 @@ public sealed partial class SignalWindow
             }
         }
 
-        public void Replace(int start, int end, string text)
+        public void Replace(int start, int end, ReadOnlySpan<char> text)
         {
             if (Kind == TextClientKind.Editable)
             {
-                window.HostEdit(Node, (start, end, text), static (store, id, s) => store.ClientReplace(id, s.start, s.end, s.text));
+                window.HostEdit(Node, new HostText(start, end, text), static (store, id, s) => store.ClientReplace(id, s.Start, s.End, s.Text));
             }
         }
 
@@ -223,16 +249,17 @@ public sealed partial class SignalWindow
         public void KeyUp(Key key, Modifiers modifiers) => window.Dispatch(new KeyUpEvent(key, modifiers));
 
         public bool Edits(Key key, Modifiers modifiers) =>
-            Node.IsAlive && (HasText ? Store.TakesKey(Node.Id, new KeyDownEvent(key, modifiers)) : key == Key.Backspace);
+            Node.IsAlive && !Off && (HasText ? Store.TakesKey(Node.Id, new KeyDownEvent(key, modifiers)) : key == Key.Backspace);
 
         /// <summary>
         /// Enter goes to the field and what is around it, as on a desktop. If nothing there wants it, a field of one line is
         /// done with, or the next takes over, as the key says: an on-screen keyboard has no other key for either.
         /// </summary>
-        public void Return(Modifiers modifiers)
+        /// <remarks>Held down it does that once: the next field, and the one after it, would each be done with in turn.</remarks>
+        public void Return(Modifiers modifiers, bool repeat)
         {
             var from = Node;
-            if (window.Dispatch(new KeyDownEvent(Key.Enter, modifiers)) || !from.IsAlive || window.Focused != from || Multiline || !IsEditor)
+            if (window.Dispatch(new KeyDownEvent(Key.Enter, modifiers, repeat)) || repeat || !from.IsAlive || window.Focused != from || Multiline || !IsEditor || Off)
             {
                 return;
             }
@@ -249,7 +276,7 @@ public sealed partial class SignalWindow
 
         public bool Can(TextClientCommand command)
         {
-            if (!Node.IsAlive || !HasText)
+            if (!Node.IsAlive || !HasText || Off)
             {
                 return false;
             }

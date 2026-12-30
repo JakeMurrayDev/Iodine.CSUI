@@ -67,8 +67,17 @@ internal interface ITextInputClient
     /// <summary>How long the text is.</summary>
     int Length { get; }
 
+    /// <summary>
+    /// Moves when the selection's ends, or the lines they are on, are drawn elsewhere in the text's own coordinates, though the text
+    /// may be the same: a password shows its characters, or a word before the caret turns bold.
+    /// </summary>
+    int Layout { get; }
+
     /// <summary>The end of the selection that stays put, and the end that moves.</summary>
     (int Anchor, int Caret) Selection { get; }
+
+    /// <summary>Whether the caret, where a line wraps at it, shows at the end of the line above.</summary>
+    bool Upstream { get; }
 
     /// <summary>What an input method has in progress, or null.</summary>
     (int Start, int End)? Marked { get; }
@@ -76,17 +85,17 @@ internal interface ITextInputClient
     /// <summary>Where the text is drawn now.</summary>
     TextClientPlace Place { get; }
 
-    /// <summary>The characters from <paramref name="start"/> to <paramref name="end"/>.</summary>
-    string Text(int start, int end);
+    /// <summary>The characters from <paramref name="start"/> to <paramref name="end"/>, until the text next changes.</summary>
+    ReadOnlySpan<char> Text(int start, int end);
 
     /// <summary>Selects from <paramref name="anchor"/> to <paramref name="caret"/>, which is scrolled into view.</summary>
     void Select(int anchor, TextSpot caret);
 
     /// <summary>Types <paramref name="text"/> over the selection, or in place of what an input method has in progress.</summary>
-    void Insert(string text);
+    void Insert(ReadOnlySpan<char> text);
 
     /// <summary>Puts <paramref name="text"/> in place of what is between two indexes, as a correction does.</summary>
-    void Replace(int start, int end, string text);
+    void Replace(int start, int end, ReadOnlySpan<char> text);
 
     /// <summary>Pastes text over the selection.</summary>
     void Paste(string text);
@@ -106,8 +115,10 @@ internal interface ITextInputClient
     /// <summary>Whether the text itself would take a key, for moving its caret or erasing, rather than what is around it.</summary>
     bool Edits(Key key, Modifiers modifiers);
 
-    /// <summary>The return key of an on-screen keyboard.</summary>
-    void Return(Modifiers modifiers);
+    /// <summary>The return key of an on-screen keyboard, or Enter on another.</summary>
+    /// <param name="modifiers">What is held with it.</param>
+    /// <param name="repeat">Whether it is held down and has done this before.</param>
+    void Return(Modifiers modifiers, bool repeat = false);
 
     /// <summary>Whether an edit command applies now. Of the clipboard nothing is asked.</summary>
     bool Can(TextClientCommand command);

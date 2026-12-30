@@ -222,6 +222,12 @@ internal sealed partial class UiStore
         }
 
         ed.TextVersion++;
+        AccessMoved(ref ed, start, oldEnd, newEnd);
+    }
+
+    /// <summary>What an editor drew in [<paramref name="start"/>, <paramref name="oldEnd"/>) is drawn anew, as other text or in other formats.</summary>
+    static void AccessMoved(ref EditorState ed, int start, int oldEnd, int newEnd)
+    {
         int delta = newEnd - oldEnd;
         if (!ed.AccessDirty)
         {
@@ -252,7 +258,7 @@ internal sealed partial class UiStore
         var at = new Point(origin.X + lineBox.X - ed.ScrollX, origin.Y + lineBox.Y - ed.ScrollY);
         bool sameShape = into.Version >= 0 && into.WrapWidth == run.WrapWidth && into.FontSize == run.FontSize
             && into.Revealed == revealed && into.BaseLevel == run.BaseLevel;
-        bool sameText = into.Version == ed.TextVersion && into.Width == run.Width
+        bool sameText = into.Version == ed.TextVersion && !ed.AccessDirty && into.Width == run.Width
             && into.GlyphOffset == run.GlyphOffset && into.GlyphCount == run.GlyphCount;
         bool fresh = !sameShape || !sameText || into.Origin != at;
         if (fresh)
@@ -262,7 +268,7 @@ internal sealed partial class UiStore
             {
                 dirtyStart = int.MaxValue;
             }
-            else if (sameShape && ed.AccessDirty && into.Version != ed.TextVersion)
+            else if (sameShape && ed.AccessDirty)
             {
                 (dirtyStart, dirtyEnd, delta) = (ed.AccessDirtyStart, ed.AccessDirtyEnd, ed.AccessDelta);
             }

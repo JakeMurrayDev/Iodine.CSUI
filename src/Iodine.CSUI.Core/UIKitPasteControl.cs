@@ -82,17 +82,19 @@ internal sealed unsafe partial class UIKitPasteControl : IPasteControl
             bool shown = place.Shown && seen.Width > 0 && seen.Height > 0;
             if (shown)
             {
-                UIKit.SetRect(_frame, ObjC.Selector("setFrame:"), UIKit.Rect.Of(seen, points));
+                UIKit.SetRect(_frame, s_setFrame, UIKit.Rect.Of(seen, points));
                 var inside = UIKit.Rect.Of(new Bounds(place.Box.X - seen.X, place.Box.Y - seen.Y, place.Box.Width, place.Box.Height), points);
-                UIKit.SetRect(_back, ObjC.Selector("setFrame:"), inside);
-                UIKit.SetRect(_control, ObjC.Selector("setFrame:"), inside);
+                UIKit.SetRect(_back, s_setFrame, inside);
+                UIKit.SetRect(_control, s_setFrame, inside);
             }
 
-            ObjC.SendBool(_frame, ObjC.Selector("setHidden:"), shown ? (byte)0 : (byte)1);
+            ObjC.SendBool(_frame, s_setHidden, shown ? (byte)0 : (byte)1);
             Name(shown);
         }
         finally { ObjC.PoolPop(pool); }
     }
+
+    static readonly IntPtr s_setFrame = ObjC.Selector("setFrame:"), s_setHidden = ObjC.Selector("setHidden:");
 
     /// <summary>VoiceOver finds the control itself while it shows.</summary>
     void Name(bool shown)
@@ -118,7 +120,7 @@ internal sealed unsafe partial class UIKitPasteControl : IPasteControl
         var look = UIKit.Autorelease(UIKit.New(ObjC.Class("UIPasteControlConfiguration")));
         ObjC.SendInt(look, ObjC.Selector("setDisplayMode:"), (nint)_label);
         ObjC.SendInt(look, ObjC.Selector("setCornerStyle:"), -1);
-        double radius = Math.Min(place.Radius, Math.Min(place.Box.Width, place.Box.Height) / 2) * points;
+        double radius = place.Radius * points;
         UIKit.SetDouble(look, ObjC.Selector("setCornerRadius:"), radius);
         UIKit.SetDouble(ObjC.Send(_back, "layer"), ObjC.Selector("setCornerRadius:"), radius);
         ObjC.Send(_back, ObjC.Selector("setBackgroundColor:"), UIKit.Color(place.Background));
@@ -171,7 +173,18 @@ internal sealed unsafe partial class UIKitPasteControl : IPasteControl
         finally { ObjC.PoolPop(pool); }
     }
 
-    static UIKitPasteControl? Of(IntPtr target) => s_all.Find(c => c._target == target);
+    static UIKitPasteControl? Of(IntPtr target)
+    {
+        foreach (var control in s_all)
+        {
+            if (control._target == target)
+            {
+                return control;
+            }
+        }
+
+        return null;
+    }
 
     static IntPtr TargetClass() => ObjC.DefineClass("NSObject", "IodinePasteTarget", static cls =>
     {

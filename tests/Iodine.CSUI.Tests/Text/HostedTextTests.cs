@@ -87,7 +87,7 @@ public class HostedTextTests
         var first = host.Client!.Id;
         host.Client.Kind.Should().Be(TextClientKind.Editable);
         host.Client.Multiline.Should().BeFalse();
-        host.Client.Text(0, host.Client.Length).Should().Be("Ada");
+        host.Client.Text(0, host.Client.Length).ToString().Should().Be("Ada");
         notes.Focus();
         window.Draw();
         host.Client.Id.Should().NotBe(first);
@@ -112,7 +112,131 @@ public class HostedTextTests
         window.Draw();
         name.Text.Should().Be("the");
         town.Text.Should().Be("Oslo");
-        host.Client!.Text(0, 4).Should().Be("Oslo");
+        host.Client!.Text(0, 4).ToString().Should().Be("Oslo");
+        window.Dispose();
+    }
+
+    [Fact]
+    public void A_word_is_finished_in_the_field_the_host_knows_however_often_the_focus_moved_since()
+    {
+        Node name = default, town = default, notes = default;
+        var window = Mount(() => Div().FlexCol().Children(name = TextField("teh"), town = TextField("Oslo"), notes = TextArea("Two")), out var host);
+        name.Focus();
+        window.Draw();
+        var before = host.Client!;
+        notes.Focus();
+        town.Focus();
+        before.Replace(0, 3, "the");
+        name.Text.Should().Be("the");
+        town.Text.Should().Be("Oslo");
+        window.Draw();
+        host.Client.Should().NotBeSameAs(before);
+        host.Client!.Text(0, 4).ToString().Should().Be("Oslo");
+        before.Text(0, 3).ToString().Should().Be("the");
+
+        before = host.Client;
+        window.ClearFocus();
+        notes.Focus();
+        before.Replace(0, 4, "Bergen");
+        (town.Text, notes.Text).Should().Be(("Bergen", "Two"));
+        window.Draw();
+        host.Client!.Text(0, 3).ToString().Should().Be("Two");
+        window.Dispose();
+    }
+
+    [Fact]
+    public void A_disabled_field_that_keeps_the_focus_takes_nothing_from_the_host()
+    {
+        var off = Signal(false);
+        Node field = default;
+        var heard = new List<string>();
+        var window = Mount(() => field = TextField("teh").Disabled(() => off.Value).FocusableWhenDisabled(), out var host);
+        field.Focus();
+        window.Draw();
+        var client = host.Client!;
+        client.Insert("x");
+        client.Compose("か", 1, 0);
+        client.Marked.Should().NotBeNull();
+
+        off.Value = true;
+        field.IsFocused.Should().BeTrue();
+        field.Text.Should().Be("tehxか", "what was in progress is kept, as when the field is made read-only");
+        client.Marked.Should().BeNull();
+        client.Kind.Should().NotBe(TextClientKind.Editable);
+        client.Insert("y");
+        client.Replace(0, 3, "the");
+        client.Paste("z");
+        client.Compose("な", 1, 0);
+        client.Keep();
+        client.Select(0, new TextSpot(3));
+        client.Return(Modifiers.None);
+        foreach (var command in Enum.GetValues<TextClientCommand>())
+        {
+            client.Can(command).Should().BeFalse($"{command} does nothing in a disabled field on a desktop");
+            client.Do(command);
+        }
+
+        field.Text.Should().Be("tehxか");
+        field.Selection.Should().Be((5, 5));
+        field.IsFocused.Should().BeTrue();
+        window.Draw();
+        host.Client.Should().BeNull("the keyboard is of no use to it");
+
+        off.Value = false;
+        window.Draw();
+        host.Client!.Kind.Should().Be(TextClientKind.Editable);
+        host.Client.Insert("!");
+        field.Text.Should().Be("tehxか!");
+        window.Dispose();
+    }
+
+    [Fact]
+    public void Holding_a_finger_on_a_disabled_field_does_nothing() => TestWindow.Run(() =>
+    {
+        Node field = default;
+        var window = Mount(() => field = TextField("harbour").Disabled(true).FocusableWhenDisabled(), out var host);
+        var at = new Point(field.WindowPosition.X + 20, field.WindowPosition.Y + 15);
+        window.Dispatch(new MouseDownEvent(at, MouseButton.Left, Modifiers.None, 1, PointerKind.Touch) { PointerId = 1 });
+        Dispatcher.Current.AdvanceTime(TimeSpan.FromSeconds(1));
+        window.Dispatch(new MouseUpEvent(at, MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = 1 });
+        window.Draw();
+        host.Menus.Should().Be(0);
+        window.Dispose();
+    });
+
+    [Fact]
+    public void The_host_draws_the_caret_alone_from_the_first_frame_a_field_has_the_focus()
+    {
+        var caret = Rgba.Hex(0x12AB34);
+        var colors = TextFieldColors.FromTheme(Theme.Light) with { Caret = caret, Selection = Rgba.Hex(0x56CD78) };
+        var wide = Signal(100f);
+        Node name = default, town = default;
+        var window = Mount(() => Div().FlexCol().Children(
+            Div().H(10).W(() => wide.Value), name = TextField("Ada", colors: colors), town = TextField("Oslo", colors: colors)), out var host);
+        int Drawn(Rgba color)
+        {
+            int count = 0;
+            for (int i = 0; i < window.Scene.QuadCount; i++)
+            {
+                count += window.Scene.Quad(i).Background == color ? 1 : 0;
+            }
+
+            return count;
+        }
+
+        wide.Value++;
+        name.Focus();
+        window.Draw();
+        host.Client!.Text(0, 3).ToString().Should().Be("Ada");
+        Drawn(caret).Should().Be(0, "UIKit's shows, and blinks at its own times");
+
+        name.Select(0, 3);
+        wide.Value++;
+        town.Focus();
+        town.Select(0, 4);
+        window.Draw();
+        host.Client.Text(0, 4).ToString().Should().Be("Oslo");
+        (Drawn(caret), Drawn(colors.Selection)).Should().Be((0, 0));
         window.Dispose();
     }
 
@@ -141,7 +265,7 @@ public class HostedTextTests
         client.Compose("にほん", 1, 2);
         client.Marked.Should().Be((2, 5));
         client.Selection.Should().Be((3, 5));
-        client.Text(2, 5).Should().Be("にほん");
+        client.Text(2, 5).ToString().Should().Be("にほん");
         client.Compose("日本", 2, 0);
         client.Marked.Should().Be((2, 4));
         client.Keep();
@@ -225,6 +349,150 @@ public class HostedTextTests
         window.Draw();
         host.Client!.Return(Modifiers.None);
         window.Focused.IsAlive.Should().BeFalse("the last field is done with");
+        window.Dispose();
+    }
+
+    [Fact]
+    public void Return_held_down_starts_lines_but_goes_no_further_than_one_field()
+    {
+        Node name = default, town = default, notes = default;
+        var repeats = new List<bool>();
+        var window = Mount(() => Div().FlexCol().Children(
+            name = TextField("a").Traits(returnKey: ReturnKey.Next),
+            town = TextField("b").Traits(returnKey: ReturnKey.Next).OnKeyDown(e => { repeats.Add(e.IsRepeat); return false; }),
+            notes = TextArea("c", rows: 3)), out var host);
+        name.Focus();
+        window.Draw();
+        host.Client!.Return(Modifiers.None);
+        window.Draw();
+        host.Client!.Return(Modifiers.None, repeat: true);
+        window.Focused.Should().Be(town, "each field would be done with in turn");
+        repeats.Should().Equal(true);
+        notes.Focus();
+        window.Draw();
+        host.Client!.Select(1, new TextSpot(1));
+        host.Client!.Return(Modifiers.None);
+        host.Client!.Return(Modifiers.None, repeat: true);
+        notes.Text.Should().Be("c\n\n");
+        window.Dispose();
+    }
+
+    [Fact]
+    public void What_is_held_with_Enter_lasts_as_long_as_the_key_and_its_text()
+    {
+        var enter = new HeldEnter();
+        Typed().Should().Be((Modifiers.None, false), "return on the screen has nothing held with it");
+        enter.Down(Modifiers.Shift);
+        Typed().Should().Be((Modifiers.Shift, false));
+        Typed().Should().Be((Modifiers.Shift, true), "the key is still down");
+        Typed().Should().Be((Modifiers.Shift, true));
+        enter.Up();
+        Typed().Should().Be((Modifiers.None, false));
+        enter.Down(Modifiers.Shift);
+        enter.Up();
+        Typed().Should().Be((Modifiers.Shift, false), "the text of a quick press comes when the key is up");
+        Typed().Should().Be((Modifiers.None, false));
+        enter.Down(Modifiers.Shift);
+        Typed();
+        enter.Up();
+        enter.Down(Modifiers.None);
+        Typed().Should().Be((Modifiers.None, false));
+
+        (Modifiers, bool) Typed()
+        {
+            var with = enter.Typed(out bool repeat);
+            return (with, repeat);
+        }
+    }
+
+    [Fact]
+    public void The_host_hears_that_the_caret_is_elsewhere_though_the_text_is_the_same()
+    {
+        Node secret = default, rich = default, aligned = default;
+        var window = Mount(() => Div().FlexCol().Children(
+            secret = SecureField("Wiiiiii"),
+            rich = RichTextArea("one two three", rows: 3),
+            aligned = Text("Ada").Selectable().W(200)), out var host);
+
+        Look(secret, () => secret.Revealed(true)).Should().BeTrue("its characters are as wide as they are, not as a dot");
+        Look(secret, () => secret.Revealed(false)).Should().BeTrue();
+        Look(rich, () =>
+        {
+            rich.Select(0, 3);
+            rich.Formatting.SetSize(30);
+            rich.Select(13, 13);
+        }).Should().BeTrue("the words before the caret are larger");
+        Look(aligned, () => aligned.TextCenter()).Should().BeTrue();
+        Look(aligned, () => aligned.BorderColor(Rgba.Black)).Should().BeFalse();
+        Look(aligned, () => aligned.Focus()).Should().BeFalse();
+        window.Dispose();
+
+        bool Look(Node field, Action change)
+        {
+            field.Focus();
+            field.Select(field.Text.Length, field.Text.Length);
+            window.Draw();
+            var client = host.Client!;
+            var (version, layout, caret) = (client.Version, client.Layout, client.CaretAt(new TextSpot(client.Length)));
+            change();
+            window.Draw();
+            client.Version.Should().Be(version, "the text is the same");
+            (client.Layout != layout).Should().Be(client.CaretAt(new TextSpot(client.Length)) != caret);
+            return client.Layout != layout;
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void After_the_hosts_own_edit_a_frame_moves_nothing_more(int which)
+    {
+        Node field = default;
+        var window = Mount(() => Div().FlexRow().ItemsStart().Child(field = which switch
+        {
+            0 => TextField("Ada").W(120),
+            1 => TextField("Ada"),
+            2 => TextArea("Ada", rows: 2).W(160),
+            3 => TextArea("Ada", rows: 2).W(160).H(Length.Auto),
+            _ => RichTextArea("Ada", rows: 2).W(160),
+        }), out var host);
+        field.Focus();
+        window.Draw();
+        var client = host.Client!;
+        client.Select(3, new TextSpot(3));
+        foreach (string typed in new[] { " Lovelace", " and", " the", " Analytical", " Engine", "\n", "of", " Charles", " Babbage" })
+        {
+            client.Insert(typed);
+            int layout = client.Layout;
+            window.Draw();
+            client.Layout.Should().Be(layout, "the host would be told of a change it made, and forget the syllable it is on: {0}", typed);
+        }
+
+        window.Dispose();
+    }
+
+    [Fact]
+    public void The_host_knows_which_end_of_a_wrapped_line_the_caret_is_at()
+    {
+        var window = Focused(() => TextArea("The harbour master's letter came on the last boat", rows: 4).W(200), out var host, out var area);
+        var client = host.Client!;
+        client.Select(0, new TextSpot(0));
+        client.Upstream.Should().BeFalse();
+        int layout = client.Layout;
+        client.KeyDown(OperatingSystem.IsMacOS() ? Key.Right : Key.End, OperatingSystem.IsMacOS() ? Modifiers.Super : Modifiers.None, repeat: false).Should().BeTrue();
+        window.Draw();
+        int end = client.LineAt(new TextSpot(0)).End;
+        client.Selection.Should().Be((end, end));
+        client.Upstream.Should().BeTrue("the caret is where the line wraps, and shows at its end");
+        client.Layout.Should().NotBe(layout);
+        layout = client.Layout;
+        client.Select(end, new TextSpot(end));
+        client.Upstream.Should().BeFalse();
+        client.Layout.Should().NotBe(layout, "the same place in the text, on the next line");
+        area.Text.Length.Should().Be(client.Length);
         window.Dispose();
     }
 
@@ -333,7 +601,7 @@ public class HostedTextTests
 
     /// <summary>What the view on an iPhone reads after each frame.</summary>
     static void Look(ITextInputClient client) =>
-        _ = (client.Id, client.Kind, client.Secret, client.Multiline, client.Traits, client.Version, client.Selection, client.Marked, client.Place, client.Tint, client.Caret);
+        _ = (client.Id, client.Kind, client.Secret, client.Multiline, client.Traits, client.Version, client.Layout, client.Upstream, client.Selection, client.Marked, client.Place, client.Tint, client.Caret);
 
     [Fact]
     public void A_field_says_what_it_holds_and_the_rest_follows()
@@ -434,6 +702,22 @@ public class HostedTextTests
         there.Value = false;
         window.Draw();
         control.Gone.Should().BeTrue();
+        window.Dispose();
+    }
+
+    [Fact]
+    public void The_systems_paste_button_has_the_corners_its_node_shows()
+    {
+        var width = Signal(80f);
+        var window = Mount(() => Div().W(() => width.Value).H(40).FlexNone().Rounded(999).PasteButton(_ => { }).Child(Text("Paste")), out var host, pasteControl: true);
+        var control = host.Pastes.Single();
+        control.At.Radius.Should().Be(20, "corners stop at half its height");
+        width.Value = 24;
+        window.Draw();
+        control.At.Radius.Should().Be(12, "and at half its width");
+        width.Value = 200;
+        window.Draw();
+        control.At.Radius.Should().Be(20);
         window.Dispose();
     }
 

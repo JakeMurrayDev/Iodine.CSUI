@@ -39,6 +39,19 @@ internal sealed partial class UiStore
         (Ui[id].Flags & UiFlags.Editor) == 0 ? SelectionRef(id).Version
         : EditorRef(id) is { Secret: { } secret } ? secret.Version : EditorRef(id).TextVersion;
 
+    /// <summary>
+    /// A number that differs once the selection's ends or the lines of the text are drawn elsewhere. Drawn as before, the text
+    /// has the same one, however often it was shaped or wrapped since.
+    /// </summary>
+    internal int ClientLayout(int id)
+    {
+        ref var run = ref LinesOf(id, out _, out _, out _);
+        int lines = HashCode.Combine(run.Width, run.Widest, run.LineCount, run.LineHeight);
+        var (anchor, caret) = ClientSelection(id);
+        bool upstream = (Ui[id].Flags & UiFlags.Editor) != 0 && EditorRef(id).Upstream;
+        return HashCode.Combine(lines, ClientCaret(id, new TextSpot(caret, upstream)), anchor == caret ? default : ClientCaret(id, new TextSpot(anchor)));
+    }
+
     internal (int Anchor, int Caret) ClientSelection(int id)
     {
         if ((Ui[id].Flags & UiFlags.Editor) == 0)

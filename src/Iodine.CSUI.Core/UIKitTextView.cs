@@ -12,8 +12,10 @@ internal sealed unsafe partial class UIKitTextInput
     /// <summary>How wide UIKit's caret is, and how far from a handle a finger still takes it, in points.</summary>
     const double CaretWidth = 2, HandleReach = 22;
 
-    /// <summary>What was held as Enter went down on a hardware keyboard: the text it types comes without.</summary>
-    Modifiers _enter;
+    /// <summary>Text no longer than this, as anything typed is, is read into the stack.</summary>
+    const int Short = 256;
+
+    HeldEnter _enter;
 
     static UIKitTextInput? Of(IntPtr view)
     {
@@ -55,8 +57,8 @@ internal sealed unsafe partial class UIKitTextInput
         return true;
     }
 
-    /// <summary>A place UIKit names by its index alone: the caret's own, or the one just given for a point, says which line it is on.</summary>
-    TextSpot Spot(int index) => _pointed.Index == index ? _pointed : new TextSpot(index);
+    /// <summary>A place UIKit names by its index alone: the one just given for a point, or else the caret's own, says which line it is on.</summary>
+    TextSpot Spot(int index) => _pointed.Index == index ? _pointed : new TextSpot(index, _client!.Upstream && _client.Selection.Caret == index);
 
     UIKit.Rect Caret(TextSpot at)
     {
@@ -143,7 +145,11 @@ internal sealed unsafe partial class UIKitTextInput
     static readonly IntPtr[] s_commandSelectors = [.. s_commands.Select(static c => ObjC.Selector(c.Name))];
     static readonly IntPtr s_paste = ObjC.Selector("paste:"), s_allObjects = ObjC.Selector("allObjects"), s_count = ObjC.Selector("count"),
         s_objectAtIndex = ObjC.Selector("objectAtIndex:"), s_key = ObjC.Selector("key"), s_keyCode = ObjC.Selector("keyCode"),
-        s_modifierFlags = ObjC.Selector("modifierFlags"), s_nextResponder = ObjC.Selector("nextResponder");
+        s_modifierFlags = ObjC.Selector("modifierFlags"), s_nextResponder = ObjC.Selector("nextResponder"),
+        s_isFocused = ObjC.Selector("accessibilityElementIsFocused"), s_hasStrings = ObjC.Selector("hasStrings"),
+        s_generalPasteboard = ObjC.Selector("generalPasteboard");
+
+    static readonly IntPtr s_uiView = ObjC.Class("UIView"), s_uiPasteboard = ObjC.Class("UIPasteboard");
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static byte CanBecomeFirstResponder(IntPtr self, IntPtr cmd)
@@ -158,7 +164,7 @@ internal sealed unsafe partial class UIKitTextInput
         try
         {
             bool had = ObjC.GetBool(self, s_isFirstResponder) != 0;
-            bool gone = UIKit.Yes(UIKit.Above(self, ObjC.Class("UIView"), cmd));
+            bool gone = UIKit.Yes(UIKit.Above(self, s_uiView, cmd));
             if (had && gone)
             {
                 Of(self)?.Resigned();
@@ -250,6 +256,7 @@ internal sealed unsafe partial class UIKitTextInput
         catch (Exception ex) { Platform.Fail(ex); }
     }
 
+    /// <summary>Keys came up, or the system took them for itself, as it does with a shortcut of its own: they are held no longer either way.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void PressesEnded(IntPtr self, IntPtr cmd, IntPtr presses, IntPtr uiEvent)
     {
@@ -263,16 +270,29 @@ internal sealed unsafe partial class UIKitTextInput
             var all = ObjC.Send(presses, s_allObjects);
             for (nint i = 0, n = ObjC.GetInt(all, s_count); i < n; i++)
             {
-                if (ObjC.Send(ObjC.SendInt(all, s_objectAtIndex, i), s_key) is var key and not 0 && t._client is { } client)
+                if (ObjC.Send(ObjC.SendInt(all, s_objectAtIndex, i), s_key) is var pressed and not 0)
                 {
-                    client.KeyUp(SdlInput.MapScancode((SDL.SDL_Scancode)ObjC.GetInt(key, s_keyCode)), ModifiersOf(ObjC.GetInt(key, s_modifierFlags)));
-                    t.Changed();
+                    t.Released(SdlInput.MapScancode((SDL.SDL_Scancode)ObjC.GetInt(pressed, s_keyCode)), ModifiersOf(ObjC.GetInt(pressed, s_modifierFlags)));
                 }
             }
 
             ObjC.Send(ObjC.Send(t._root, s_nextResponder), cmd, presses, uiEvent);
         }
         catch (Exception ex) { Platform.Fail(ex); }
+    }
+
+    void Released(Key key, Modifiers modifiers)
+    {
+        if (key == Key.Enter)
+        {
+            _enter.Up();
+        }
+
+        if (_client is { } client)
+        {
+            client.KeyUp(key, modifiers);
+            Changed();
+        }
     }
 
     /// <summary>Gives a key to the framework, if it is its to have. Returns whether UIKit is not to.</summary>
@@ -300,7 +320,7 @@ internal sealed unsafe partial class UIKitTextInput
         switch (key)
         {
             case Key.Enter when (modifiers & Commands) == 0:
-                _enter = modifiers;
+                _enter.Down(modifiers);
                 return false;
             case Key.Left or Key.Right or Key.Up or Key.Down or Key.Backspace when client.Edits(key, modifiers):
             case Key.A or Key.C or Key.X or Key.V or Key.Z when (modifiers & Commands) != 0 && client.Edits(key, modifiers):
@@ -308,6 +328,7 @@ internal sealed unsafe partial class UIKitTextInput
         }
 
         bool taken = client.KeyDown(key, modifiers, repeat: false);
+        _pointed = s_nowhere;
         Changed();
         return taken;
     }
@@ -325,8 +346,20 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            return ClientOf(self) is not { } client ? 0
-                : UIKit.String(client.Secret ? new string('•', client.Length) : client.Text(0, client.Length));
+            if (ClientOf(self) is not { } client)
+            {
+                return 0;
+            }
+
+            int length = client.Length;
+            if (!client.Secret)
+            {
+                return UIKit.String(client.Text(0, length));
+            }
+
+            Span<char> marks = length <= Short ? stackalloc char[length] : new char[length];
+            marks.Fill('•');
+            return UIKit.String(marks);
         }
         catch (Exception ex) { Platform.Fail(ex); return 0; }
     }
@@ -336,7 +369,7 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            if (ObjC.GetBool(self, ObjC.Selector("accessibilityElementIsFocused")) != 0)
+            if (ObjC.GetBool(self, s_isFocused) != 0)
             {
                 Of(self)?._window.Accessibility?.RedirectFocus();
             }
@@ -361,15 +394,15 @@ internal sealed unsafe partial class UIKitTextInput
                 return;
             }
 
-            string typed = UIKit.Text(text);
+            int count = UIKit.Length(text);
+            Span<char> typed = count <= Short ? stackalloc char[count] : new char[count];
+            UIKit.Read(text, typed);
             var (anchor, caret) = client.Selection;
             var (start, end) = client.Marked ?? (Math.Min(anchor, caret), Math.Max(anchor, caret));
             int length = client.Length;
-            if (typed == "\n" && client.Marked == null)
+            if (typed is "\n" && client.Marked == null)
             {
-                var held = t._enter;
-                t._enter = Modifiers.None;
-                client.Return(held);
+                client.Return(t._enter.Typed(out bool repeat), repeat);
             }
             else
             {
@@ -382,9 +415,9 @@ internal sealed unsafe partial class UIKitTextInput
     }
 
     /// <summary>Whether the text is what putting <paramref name="text"/> in place of what was between two indexes makes of it.</summary>
-    bool Holds(int before, int start, int end, string text) =>
+    bool Holds(int before, int start, int end, ReadOnlySpan<char> text) =>
         _client is { } client && client.Length == before - (end - start) + text.Length && client.Selection == (start + text.Length, start + text.Length)
-        && client.Text(start, start + text.Length) == text;
+        && client.Text(start, start + text.Length).SequenceEqual(text);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void DeleteBackward(IntPtr self, IntPtr cmd)
@@ -398,7 +431,7 @@ internal sealed unsafe partial class UIKitTextInput
 
             if (client.Marked is var (start, end))
             {
-                string left = client.Text(start, Math.Max(start, client.Step(end, -1)));
+                string left = client.Text(start, Math.Max(start, client.Step(end, -1))).ToString();
                 client.Compose(left, left.Length, 0);
                 t.Known();
                 t.Changed();
@@ -434,7 +467,9 @@ internal sealed unsafe partial class UIKitTextInput
         {
             if (Of(self) is { _telling: false, _client: { Kind: TextClientKind.Editable } client } t && Range(client, range, out int start, out int end))
             {
-                string by = UIKit.Text(text);
+                int count = UIKit.Length(text);
+                Span<char> by = count <= Short ? stackalloc char[count] : new char[count];
+                UIKit.Read(text, by);
                 int length = client.Length;
                 client.Replace(start, end, by);
                 t.Made(t.Holds(length, start, end, by));
@@ -519,7 +554,8 @@ internal sealed unsafe partial class UIKitTextInput
         {
             if (Of(self) is { _telling: false, _client: { Marked: var (start, end) } client } t)
             {
-                string kept = client.Text(start, end);
+                Span<char> kept = end - start <= Short ? stackalloc char[end - start] : new char[end - start];
+                client.Text(start, end).CopyTo(kept);
                 int length = client.Length;
                 client.Keep();
                 t.Made(t.Holds(length, start, end, kept));
@@ -683,7 +719,7 @@ internal sealed unsafe partial class UIKitTextInput
 
             t._covered.Clear();
             client.Cover(start, end, t._covered);
-            return t._covered.Count > 0 ? UIKit.Rect.Of(t._covered[0], t._points) : t.Caret(new TextSpot(start));
+            return t._covered.Count > 0 ? UIKit.Rect.Of(t._covered[0], t._points) : t.Caret(t.Spot(start));
         }
         catch (Exception ex) { Platform.Fail(ex); return default; }
     }
@@ -709,10 +745,11 @@ internal sealed unsafe partial class UIKitTextInput
             covered.Clear();
             client.Cover(start, end, covered);
             nint direction = client.RightToLeft(start) ? 1 : 0;
-            var rects = new IntPtr[covered.Count];
-            for (int i = 0; i < rects.Length; i++)
+            int count = covered.Count;
+            Span<IntPtr> rects = count <= Short ? stackalloc IntPtr[count] : new IntPtr[count];
+            for (int i = 0; i < count; i++)
             {
-                rects[i] = SelectionRect(UIKit.Rect.Of(covered[i], t._points), direction, i == 0, i == rects.Length - 1);
+                rects[i] = SelectionRect(UIKit.Rect.Of(covered[i], t._points), direction, i == 0, i == count - 1);
             }
 
             return UIKit.Array(rects);
@@ -752,7 +789,7 @@ internal sealed unsafe partial class UIKitTextInput
             }
 
             int index = t.At(at).Index;
-            bool before = index == client.Length || (index > 0 && t.Caret(new TextSpot(index)).X > at.X != client.RightToLeft(index));
+            bool before = index == client.Length || (index > 0 && t.Caret(t.Spot(index)).X > at.X != client.RightToLeft(index));
             return before ? Range(client.Step(index, -1), index) : Range(index, client.Step(index, 1));
         }
         catch (Exception ex) { Platform.Fail(ex); return 0; }
@@ -846,9 +883,11 @@ internal sealed unsafe partial class UIKitTextInput
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static IntPtr ContentType(IntPtr self, IntPtr cmd)
     {
-        try { return Of(self) is { } t && ConstantOf(t._traits.Content) is { } name ? UIKit.Constant("UITextContentType" + name) : 0; }
+        try { return Of(self)?._content ?? 0; }
         catch (Exception ex) { Platform.Fail(ex); return 0; }
     }
+
+    static IntPtr ContentTypeOf(TextContent content) => ConstantOf(content) is { } name ? UIKit.Constant("UITextContentType" + name) : 0;
 
     static string? ConstantOf(TextContent content) => content switch
     {
@@ -896,17 +935,17 @@ internal sealed unsafe partial class UIKitTextInput
 
             if (action == s_paste)
             {
-                return t._kind == TextClientKind.Editable && ObjC.GetBool(Pasteboard(), ObjC.Selector("hasStrings")) != 0 ? (byte)1 : (byte)0;
+                return t._kind == TextClientKind.Editable && ObjC.GetBool(Pasteboard(), s_hasStrings) != 0 ? (byte)1 : (byte)0;
             }
 
             return Array.IndexOf(s_commandSelectors, action) is var i and >= 0
                 ? client.Can(s_commands[i].Command) ? (byte)1 : (byte)0
-                : UIKit.Yes(UIKit.Above(self, ObjC.Class("UIView"), cmd, action, sender)) ? (byte)1 : (byte)0;
+                : UIKit.Yes(UIKit.Above(self, s_uiView, cmd, action, sender)) ? (byte)1 : (byte)0;
         }
         catch (Exception ex) { Platform.Fail(ex); return 0; }
     }
 
-    static IntPtr Pasteboard() => ObjC.Send(ObjC.Class("UIPasteboard"), "generalPasteboard");
+    static IntPtr Pasteboard() => ObjC.Send(s_uiPasteboard, s_generalPasteboard);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Perform(IntPtr self, IntPtr cmd, IntPtr sender)

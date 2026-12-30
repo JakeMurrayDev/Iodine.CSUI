@@ -346,6 +346,13 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>
+    /// Whether text input has yet to follow the focus, or what the field there takes. A frame brings it up to date once it has
+    /// painted, as only then is it known where the field shows. For a host that edits text itself it does so before: that host
+    /// draws the caret in the field it follows, and the framework in any other.
+    /// </summary>
+    bool TextInputStale => !_textInputSynced || _textInputVersion != _store.TextInputVersion;
+
+    /// <summary>
     /// Text input (and an input method's composition window) is on only while what has focus takes text: a
     /// field, or a node in the focus path with a text handler. Elsewhere keys arrive as keys alone, so an
     /// input method doesn't open over shortcuts.
@@ -369,21 +376,10 @@ public sealed partial class SignalWindow
             return;
         }
 
-        var tree = _store.Tree;
-        int target = 0;
         var focused = Focused;
-        if (focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0)
-        {
-            target = _store.EditorRef(focused.Id).ReadOnly ? 0 : focused.Id;
-        }
-        else
-        {
-            for (int id = focused.IsAlive ? focused.Id : _root.Id; id != 0; id = id == _root.Id ? 0 : tree.Parent(id))
-            {
-                ref var h = ref _store.InputOf(id);
-                if (!Unsafe.IsNullRef(ref h) && h.TextInput != null) { target = id; break; }
-            }
-        }
+        int target = focused.IsAlive && (_store.Ui[focused.Id].Flags & UiFlags.Editor) != 0
+            ? _store.EditorRef(focused.Id).ReadOnly || _store.IsDisabled(focused.Id) ? 0 : focused.Id
+            : TextTaker(focused);
 
         _textInputTarget = target;
         if (target == 0)

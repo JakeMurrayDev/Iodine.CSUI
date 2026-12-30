@@ -113,21 +113,29 @@ internal static unsafe partial class UIKit
         fixed (char* p = text)
         {
             char none = '\0';
-            return WithCharacters(ObjC.Class("NSString"), s_stringWithCharacters, p == null ? &none : p, (nuint)text.Length);
+            return WithCharacters(s_nsString, s_stringWithCharacters, p == null ? &none : p, (nuint)text.Length);
         }
     }
 
     /// <summary>An <c>NSString</c>'s UTF-16, whole characters or not. An empty string for nil.</summary>
-    public static string Text(IntPtr nsString)
+    public static string Text(IntPtr nsString) =>
+        Length(nsString) is var length and not 0 ? string.Create(length, nsString, static (to, from) => Read(from, to)) : "";
+
+    /// <summary>How many UTF-16 code units an <c>NSString</c> holds, 0 for nil.</summary>
+    public static int Length(IntPtr nsString) => nsString == 0 ? 0 : (int)ObjC.GetInt(nsString, s_length);
+
+    /// <summary>Fills <paramref name="to"/>, no longer than the <c>NSString</c>, with its first UTF-16 code units.</summary>
+    public static void Read(IntPtr nsString, Span<char> to)
     {
-        nint length = nsString == 0 ? 0 : ObjC.GetInt(nsString, s_length);
-        return length == 0 ? "" : string.Create((int)length, nsString, static (to, from) =>
+        if (to.IsEmpty)
         {
-            fixed (char* p = to)
-            {
-                GetCharacters(from, s_getCharacters, p, new Span { Length = (nuint)to.Length });
-            }
-        });
+            return;
+        }
+
+        fixed (char* p = to)
+        {
+            GetCharacters(nsString, s_getCharacters, p, new Span { Length = (nuint)to.Length });
+        }
     }
 
     /// <summary>An autoreleased <c>NSArray</c>.</summary>
@@ -136,15 +144,17 @@ internal static unsafe partial class UIKit
         fixed (IntPtr* p = objects)
         {
             IntPtr none = 0;
-            return WithObjects(ObjC.Class("NSArray"), s_arrayWithObjects, p == null ? &none : p, (nuint)objects.Length);
+            return WithObjects(s_nsArray, s_arrayWithObjects, p == null ? &none : p, (nuint)objects.Length);
         }
     }
 
     /// <summary>An autoreleased <c>UIColor</c>.</summary>
-    public static IntPtr Color(Rgba c) => Color(ObjC.Class("UIColor"), s_color, c.R, c.G, c.B, c.A);
+    public static IntPtr Color(Rgba c) => Color(s_uiColor, s_color, c.R, c.G, c.B, c.A);
 
     /// <summary>A new object of a class of ours or the system's, owned by the caller.</summary>
     public static IntPtr New(IntPtr cls) => ObjC.Send(ObjC.Send(cls, s_alloc), s_init);
+
+    static readonly IntPtr s_nsString = ObjC.Class("NSString"), s_nsArray = ObjC.Class("NSArray"), s_uiColor = ObjC.Class("UIColor");
 
     static readonly IntPtr s_alloc = ObjC.Selector("alloc"), s_init = ObjC.Selector("init"), s_length = ObjC.Selector("length"),
         s_getCharacters = ObjC.Selector("getCharacters:range:"), s_stringWithCharacters = ObjC.Selector("stringWithCharacters:length:"),

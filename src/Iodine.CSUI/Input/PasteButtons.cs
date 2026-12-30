@@ -103,7 +103,8 @@ internal sealed class PasteButton(Node node, Action<ClipboardItem> pasted, Paste
         int id = node.Id;
         var place = store.PlaceOf(id);
         bool shown = onTop && !store.IsDisabled(id);
-        _control.Place(new PastePlace(place.Drawn, place.Clip, shown, store.Tree.StyleOf(id).CornerRadii.TopLeft, store.BackgroundOf(id), store.InheritedTextColor(id)));
+        float radius = Math.Min(store.Tree.StyleOf(id).CornerRadii.TopLeft, Math.Min(place.Drawn.Width, place.Drawn.Height) / 2);
+        _control.Place(new PastePlace(place.Drawn, place.Clip, shown, radius, store.BackgroundOf(id), store.InheritedTextColor(id)));
         if (shown != _covered)
         {
             _covered = shown;

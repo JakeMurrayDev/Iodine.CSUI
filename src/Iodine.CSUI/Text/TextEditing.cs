@@ -359,8 +359,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
-    /// Whether an editor's text is <paramref name="value"/> already, whatever an input method has in progress in it: a
-    /// binding writing back what was typed just before must not end that.
+    /// Whether an editor's text is <paramref name="value"/> already, whatever an input method has in progress in it.
     /// </summary>
     bool Holds(in EditorState ed, ReadOnlySpan<char> value)
     {
@@ -381,6 +380,10 @@ internal sealed partial class UiStore
     /// are not reported back. The accessible value leaves out text being composed, so setting the field to just what is
     /// being composed changes that value though no character changes.
     /// </summary>
+    /// <remarks>
+    /// Any value ends what an input method has in progress, but for one: an effect that writes the text the field has already.
+    /// That is a binding giving back what was typed just before, or what replacing the selection left as composing began.
+    /// </remarks>
     void SetFieldText(int box, ReadOnlySpan<char> value)
     {
         ref var ed = ref EditorRef(box);
@@ -392,6 +395,12 @@ internal sealed partial class UiStore
 
         if (Holds(ed, value))
         {
+            if (ed.Composing && !Graph.IsFlushing)
+            {
+                EndComposition(box);
+                InvalidatePaint(box);
+            }
+
             return;
         }
 
@@ -532,13 +541,8 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         var signal = ed.Value;
         var changed = ed.Changed;
-        int line = ed.Line, placeholder = ed.Placeholder, lineGen = Tree.Generation(line);
-        int length = Runs[Tree.Payload(line)].Length;
-        if (placeholder != 0)
-        {
-            SetHidden(NodeOf(placeholder), length > 0);
-        }
-
+        int line = ed.Line, lineGen = Tree.Generation(line);
+        HidePlaceholder(ed);
         var secret = ed.Secret;
         InvalidatePaint(box);
         changed?.Invoke(secret != null ? secret.Text : LineChars(line));
@@ -1224,14 +1228,20 @@ internal sealed partial class UiStore
             ed.ComposeMarkLength = Math.Clamp(c.SelectionLength, 0, text.Length - ed.ComposeMarkStart);
             int caret = start + ed.ComposeMarkStart;
             Placed(ref ed, caret, caret);
-        }
-        if (ed.Placeholder != 0)
-        {
-            SetHidden(NodeOf(ed.Placeholder), Runs[Tree.Payload(ed.Line)].Length > 0);
+            HidePlaceholder(ed);
         }
 
         InvalidatePaint(box);
         return true;
+    }
+
+    /// <summary>The placeholder shows while the editor shows no character, one in progress included.</summary>
+    void HidePlaceholder(in EditorState ed)
+    {
+        if (ed.Placeholder != 0)
+        {
+            SetHidden(NodeOf(ed.Placeholder), Runs[Tree.Payload(ed.Line)].Length > 0);
+        }
     }
 
     /// <summary>
@@ -1262,6 +1272,8 @@ internal sealed partial class UiStore
         {
             Placed(ref ed, start, start);
         }
+
+        HidePlaceholder(ed);
     }
 
     /// <summary>Losing focus while composing keeps what was composed, as typed text.</summary>

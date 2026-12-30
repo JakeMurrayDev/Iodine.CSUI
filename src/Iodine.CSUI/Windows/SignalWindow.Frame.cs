@@ -324,6 +324,13 @@ public sealed partial class SignalWindow
                 LayoutPreview(vp);
                 repaint = true;
             }
+
+            if (TextInputStale && _windowHost is { EditsText: true })
+            {
+                UpdateTextInput();
+                repaint |= NeedsRepaint;
+            }
+
             if (!repaint)
             {
                 repaint = !Restyle(scale);
@@ -417,7 +424,7 @@ public sealed partial class SignalWindow
         {
             UpdateCursor();
         }
-        if (!_textInputSynced || _textInputVersion != _store.TextInputVersion)
+        if (TextInputStale)
         {
             UpdateTextInput();
         }

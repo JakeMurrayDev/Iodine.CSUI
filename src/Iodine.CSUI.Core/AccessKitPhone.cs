@@ -55,6 +55,11 @@ internal sealed unsafe partial class WindowAccessibility
     [LibraryImport("/System/Library/Frameworks/UIKit.framework/UIKit", EntryPoint = "UIAccessibilityPostNotification")]
     private static partial void PostNotification(uint notification, IntPtr argument);
 
+    static readonly IntPtr s_mutableArray = ObjC.Class("NSMutableArray"), s_array = ObjC.Selector("array"), s_addObject = ObjC.Selector("addObject:"),
+        s_addAll = ObjC.Selector("addObjectsFromArray:"), s_frame = ObjC.Selector("accessibilityFrame"), s_isHidden = ObjC.Selector("isHidden"),
+        s_userInfo = ObjC.Selector("userInfo"), s_objectForKey = ObjC.Selector("objectForKey:"), s_identifier = ObjC.Selector("accessibilityIdentifier"),
+        s_focusedElement = UIKit.Constant("UIAccessibilityFocusedElementKey");
+
     /// <summary>Has the window's view answer for the adapter.</summary>
     void Answer(IntPtr uiView)
     {
@@ -203,26 +208,25 @@ internal sealed unsafe partial class WindowAccessibility
                 return drawn;
             }
 
-            var all = ObjC.Send(ObjC.Class("NSMutableArray"), "array");
-            var add = ObjC.Selector("addObject:");
+            var all = ObjC.Send(s_mutableArray, s_array);
             foreach (var (view, first) in a._native)
             {
                 if (first)
                 {
-                    ObjC.Send(all, add, view);
+                    ObjC.Send(all, s_addObject, view);
                 }
             }
 
             if (drawn != 0)
             {
-                ObjC.Send(all, ObjC.Selector("addObjectsFromArray:"), drawn);
+                ObjC.Send(all, s_addAll, drawn);
             }
 
             foreach (var (view, first) in a._native)
             {
                 if (!first)
                 {
-                    ObjC.Send(all, add, view);
+                    ObjC.Send(all, s_addObject, view);
                 }
             }
 
@@ -241,12 +245,11 @@ internal sealed unsafe partial class WindowAccessibility
                 return 0;
             }
 
-            var frame = ObjC.Selector("accessibilityFrame");
             for (int i = a._native.Count - 1; i >= 0; i--)
             {
                 var view = a._native[i].View;
-                var r = UIKit.GetRect(view, frame);
-                if (at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height && ObjC.GetBool(view, ObjC.Selector("isHidden")) == 0)
+                var r = UIKit.GetRect(view, s_frame);
+                if (at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height && ObjC.GetBool(view, s_isHidden) == 0)
                 {
                     return ObjC.Responds(view, cmd) && UIKit.HitTest(view, cmd, at, uiEvent) is var inside and not 0 ? inside : view;
                 }
@@ -266,10 +269,18 @@ internal sealed unsafe partial class WindowAccessibility
     {
         try
         {
-            var element = ObjC.Send(ObjC.Send(notification, "userInfo"), ObjC.Selector("objectForKey:"), UIKit.Constant("UIAccessibilityFocusedElementKey"));
-            var identifier = ObjC.Selector("accessibilityIdentifier");
-            if (Of(self) is { } a && element != 0 && ObjC.Responds(element, identifier)
-                && ulong.TryParse(UIKit.Text(ObjC.Send(element, identifier)), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong node))
+            var element = ObjC.Send(ObjC.Send(notification, s_userInfo), s_objectForKey, s_focusedElement);
+            if (Of(self) is not { } a || element == 0 || !ObjC.Responds(element, s_identifier))
+            {
+                return;
+            }
+
+            var name = ObjC.Send(element, s_identifier);
+            Span<char> digits = stackalloc char[16];
+            int length = UIKit.Length(name);
+            digits = digits[..Math.Min(length, digits.Length)];
+            UIKit.Read(name, digits);
+            if (length == digits.Length && ulong.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong node))
             {
                 a._source?.Perform(AccessKit.ActionScrollIntoView, node, null, null);
             }

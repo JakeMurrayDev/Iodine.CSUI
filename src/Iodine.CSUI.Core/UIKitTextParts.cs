@@ -42,7 +42,10 @@ internal sealed unsafe partial class UIKitTextInput
     }
 
     static IntPtr Super(IntPtr self, IntPtr cmd, IntPtr position, nint unit, nint direction) =>
-        UIKit.Above(self, ObjC.Class("UITextInputStringTokenizer"), cmd, position, unit, direction);
+        UIKit.Above(self, s_stringTokenizer, cmd, position, unit, direction);
+
+    static readonly IntPtr s_stringTokenizer = ObjC.Class("UITextInputStringTokenizer"), s_tokenizerClass = TokenizerClass(), s_rectClass = SelectionRectClass(),
+        s_init = ObjC.Selector("init");
 
     static bool Onward(nint direction) => direction is Forward or Right;
 
@@ -151,7 +154,7 @@ internal sealed unsafe partial class UIKitTextInput
     /// <summary>An autoreleased rectangle of a selection. What it says is kept in the object itself, so nothing here holds on to it.</summary>
     static IntPtr SelectionRect(UIKit.Rect rect, nint direction, bool first, bool last)
     {
-        var made = ObjC.Send(UIKit.CreateInstance(SelectionRectClass(), (nuint)sizeof(Selected)), "init");
+        var made = ObjC.Send(UIKit.CreateInstance(s_rectClass, (nuint)sizeof(Selected)), s_init);
         *(Selected*)UIKit.ExtraBytes(made) = new Selected { Rect = rect, Direction = direction, First = first ? (byte)1 : (byte)0, Last = last ? (byte)1 : (byte)0 };
         return UIKit.Autorelease(made);
     }

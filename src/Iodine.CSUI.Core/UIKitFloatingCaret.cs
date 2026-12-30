@@ -22,6 +22,8 @@ internal sealed unsafe partial class UIKitTextInput
         ObjC.AddMethod(cls, "endFloatingCursor", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)&FloatingEnded, "v@:");
     }
 
+    static readonly IntPtr s_setFrame = ObjC.Selector("setFrame:"), s_bringToFront = ObjC.Selector("bringSubviewToFront:"), s_cursorView = ObjC.Selector("cursorView");
+
     void Float(ObjC.CGPoint at)
     {
         if (_client is not { Kind: TextClientKind.Editable } client)
@@ -30,10 +32,10 @@ internal sealed unsafe partial class UIKitTextInput
         }
 
         var shown = _place.Shown;
-        double k = _points, height = Caret(new TextSpot(client.Selection.Caret)).Height;
+        double k = _points, height = Caret(Spot(client.Selection.Caret)).Height;
         double x = Math.Clamp(at.X, shown.X * k, Math.Max(shown.X, shown.Right) * k), y = Math.Clamp(at.Y, shown.Y * k, Math.Max(shown.Y, shown.Bottom) * k);
-        UIKit.SetRect(_floating, ObjC.Selector("setFrame:"), new UIKit.Rect(x - (CaretWidth / 2), y - (height / 2), CaretWidth, height));
-        ObjC.Send(_view, ObjC.Selector("bringSubviewToFront:"), _floating);
+        UIKit.SetRect(_floating, s_setFrame, new UIKit.Rect(x - (CaretWidth / 2), y - (height / 2), CaretWidth, height));
+        ObjC.Send(_view, s_bringToFront, _floating);
         var spot = At(at);
         if (client.Selection != (spot.Index, spot.Index))
         {
@@ -46,7 +48,7 @@ internal sealed unsafe partial class UIKitTextInput
     {
         if (_display != 0)
         {
-            UIKit.SetDouble(ObjC.Send(_display, "cursorView"), ObjC.Selector("setAlpha:"), faint ? Behind : 1);
+            UIKit.SetDouble(ObjC.Send(_display, s_cursorView), s_setAlpha, faint ? Behind : 1);
         }
     }
 
@@ -69,7 +71,7 @@ internal sealed unsafe partial class UIKitTextInput
             }
 
             ObjC.Send(t._floating, ObjC.Selector("setBackgroundColor:"), UIKit.Color(t._client.Caret));
-            ObjC.SendBool(t._floating, ObjC.Selector("setHidden:"), 0);
+            ObjC.SendBool(t._floating, s_setHidden, 0);
             t.Faint(true);
             t.Float(at);
         }
@@ -96,7 +98,7 @@ internal sealed unsafe partial class UIKitTextInput
         {
             if (Of(self) is { } t && t._floating != 0)
             {
-                ObjC.SendBool(t._floating, ObjC.Selector("setHidden:"), 1);
+                ObjC.SendBool(t._floating, s_setHidden, 1);
                 t.Faint(false);
             }
         }

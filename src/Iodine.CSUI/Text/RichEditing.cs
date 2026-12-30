@@ -90,6 +90,12 @@ internal sealed partial class UiStore
             NoteEdit(ref run, start, end, end);
         }
 
+        ref var ed = ref EditorRef(Tree.Parent(line));
+        if (!Unsafe.IsNullRef(ref ed))
+        {
+            AccessMoved(ref ed, start, end, end);
+        }
+
         Tree.MarkDirty(line);
     }
 
@@ -232,6 +238,7 @@ internal sealed partial class UiStore
     {
         int box = Check(editor);
         RichEditor(editor, out var rich);
+        EndComposition(box);
         SetFieldText(box, text);
         ref var ed = ref EditorRef(box);
         ed.History?.Clear();

@@ -289,6 +289,62 @@ public class TextInputTests
     }
 
     [Fact]
+    public void Setting_the_text_from_code_ends_what_is_being_composed_even_if_the_text_is_that_already()
+    {
+        var w = Mount(() => TextField(placeholder: "Message"), out var field);
+        w.Dispatch(new CompositionEvent("かな", 2, 0));
+        field.Text = "";
+        LineText(field).Should().Be("", "a field that is emptied shows nothing");
+        PlaceholderShows(field).Should().BeTrue();
+        w.Dispatch(new CompositionEvent("か", 1, 0));
+        LineText(field).Should().Be("か", "the input method can start again");
+        Type(w, "火");
+        field.Text.Should().Be("火");
+        w.Dispose();
+
+        w = Mount(() => TextField("hello"), out field);
+        w.Dispatch(new CompositionEvent("かな", 2, 0));
+        field.SetText("hello");
+        (field.Text, LineText(field), field.Selection).Should().Be(("hello", "hello", (5, 5)));
+        w.Dispose();
+    }
+
+    [Fact]
+    public void An_effect_of_the_apps_own_that_writes_back_what_was_typed_lets_composing_go_on()
+    {
+        var value = Signal("");
+        Node field = default;
+        var w = Mount(() =>
+        {
+            field = TextField(changed: t => value.Value = t.ToString());
+            Effect(() => field.Text = value.Value);
+            return field;
+        }, out _);
+        Batch(() =>
+        {
+            Type(w, "日本");
+            w.Dispatch(new CompositionEvent("ご", 1, 0));
+        });
+        LineText(field).Should().Be("日本ご");
+        w.Dispose();
+    }
+
+    [Fact]
+    public void A_field_that_refuses_what_was_composed_shows_its_placeholder_again()
+    {
+        var w = Mount(() => TextField(placeholder: "Digits").FilterEdits((_, _, _, _, _) => false), out var field);
+        PlaceholderShows(field).Should().BeTrue();
+        w.Dispatch(new CompositionEvent("か", 1, 0));
+        PlaceholderShows(field).Should().BeFalse();
+        w.ClearFocus();
+        (field.Text, LineText(field)).Should().Be(("", ""));
+        PlaceholderShows(field).Should().BeTrue();
+        w.Dispose();
+    }
+
+    static bool PlaceholderShows(Node field) => !field.ChildNodes.Skip(1).First().Style.Hidden;
+
+    [Fact]
     public void Losing_focus_keeps_what_was_composed()
     {
         var w = Mount(() => TextField("a"), out var field);

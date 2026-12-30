@@ -33,7 +33,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     IntPtr _display;
 
     /// <summary>What was drawn last: UIKit is told of it whoever changed it.</summary>
-    (int Version, int Anchor, int Caret, int MarkStart, int MarkEnd, Bounds Shown) _drawn;
+    (Seen Text, Bounds Shown) _drawn;
 
     /// <summary>Who UIKit wants told of changes. The view holds it weakly, and UIKit sets it to nil before it goes.</summary>
     IntPtr _listener;
@@ -45,7 +45,10 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     bool _secret, _multiline;
 
     /// <summary>What UIKit was last told, or did itself.</summary>
-    (int Version, int Anchor, int Caret, int MarkStart, int MarkEnd) _known;
+    Seen _known;
+
+    /// <summary>What the field's text is to UIKit, one of its constants, or 0.</summary>
+    IntPtr _content;
 
     TextClientPlace _place;
     Rgba _tint;
@@ -60,8 +63,16 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     /// </summary>
     bool _telling;
 
-    /// <summary>The last place UIKit was given for a point, which says which end of a wrapped line it meant.</summary>
-    TextSpot _pointed;
+    /// <summary>
+    /// The last place UIKit was given for a point or a line's end, which says which end of a wrapped line it meant. It is for what
+    /// UIKit does next with that place: once the caret or the text moved, the field knows the caret's side itself.
+    /// </summary>
+    TextSpot _pointed = s_nowhere;
+
+    static readonly TextSpot s_nowhere = new(-1);
+
+    /// <summary>The text as UIKit saw it: which it was, what was selected and in progress, and where that was drawn.</summary>
+    readonly record struct Seen(int Version, int Anchor, int Caret, int MarkStart, int MarkEnd, int Layout);
 
     public UIKitTextInput(PlatformWindow window, IntPtr root)
     {
@@ -72,7 +83,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         {
             _view = UIKit.New(ViewClass());
             s_all.Add(this);
-            _tokenizer = ObjC.Send(ObjC.Send(TokenizerClass(), "alloc"), ObjC.Selector("initWithTextInput:"), _view);
+            _tokenizer = ObjC.Send(ObjC.Send(s_tokenizerClass, "alloc"), ObjC.Selector("initWithTextInput:"), _view);
             _undo = UIKit.New(UndoClass());
             _noKeyboard = UIKit.New(ObjC.Class("UIView"));
             ObjC.SendBool(_view, ObjC.Selector("setClipsToBounds:"), 1);
@@ -112,6 +123,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         try
         {
             bool other = _client == null || client.Id != _id;
+            _content = other || client.Traits.Content != _traits.Content ? ContentTypeOf(client.Traits.Content) : _content;
             bool rebuild = other || client.Kind != _kind || client.Secret != _secret || client.Multiline != _multiline || client.Traits != _traits;
             var kind = _kind;
             if (other && _client != null)
@@ -131,7 +143,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             {
                 Known();
                 _echo.Clear();
-                ObjC.GetBool(_view, ObjC.Selector("becomeFirstResponder"));
+                ObjC.GetBool(_view, s_becomeFirstResponder);
                 _window.Accessibility?.Editing(_view, _id);
                 Display(anew: true);
                 return;
@@ -140,7 +152,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             if (rebuild)
             {
                 Tell(text: true, selection: true);
-                ObjC.Send(_view, "reloadInputViews");
+                ObjC.Send(_view, s_reloadInputViews);
                 if (other)
                 {
                     _window.Accessibility?.Editing(_view, _id);
@@ -150,10 +162,9 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
                 return;
             }
 
-            var was = _known;
-            if (was != State())
+            if (_known != State())
             {
-                Tell(was.Version != client.Version, (was.Anchor, was.Caret) != client.Selection || was.Version != client.Version);
+                Tell(text: _known.Version != client.Version, selection: true);
             }
 
             Display(anew: false);
@@ -195,14 +206,14 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         var (anchor, caret) = client.Selection;
         if (anchor == caret)
         {
-            return UIKit.Rect.Of(client.CaretAt(new TextSpot(caret)), _points);
+            return UIKit.Rect.Of(client.CaretAt(Spot(caret)), _points);
         }
 
         _covered.Clear();
         client.Cover(Math.Min(anchor, caret), Math.Max(anchor, caret), _covered);
         if (_covered.Count == 0)
         {
-            return UIKit.Rect.Of(client.CaretAt(new TextSpot(caret)), _points);
+            return UIKit.Rect.Of(client.CaretAt(Spot(caret)), _points);
         }
 
         var all = _covered[0];
@@ -232,6 +243,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             ObjC.SendBool(_view, ObjC.Selector("setHidden:"), 1);
             _client = null;
             _place = default;
+            _enter = default;
         }
         finally
         {
@@ -299,8 +311,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             return;
         }
 
-        var (version, anchor, caret, start, end) = State();
-        var now = (version, anchor, caret, start, end, _place.Shown);
+        var now = (State(), _place.Shown);
         if (!anew && now == _drawn)
         {
             return;
@@ -338,8 +349,8 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             UIKit.SetPoint(_view, s_setCenter, new ObjC.CGPoint(middle.X * points, middle.Y * points));
         }
 
-        ObjC.SendBool(_view, ObjC.Selector("setHidden:"), 0);
-        UIKit.SetDouble(_view, ObjC.Selector("setAlpha:"), shows ? 1 : 0);
+        ObjC.SendBool(_view, s_setHidden, 0);
+        UIKit.SetDouble(_view, s_setAlpha, shows ? 1 : 0);
         (_place, _points) = (place, points);
     }
 
@@ -354,21 +365,24 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         if (tint != _tint)
         {
             _tint = tint;
-            ObjC.Send(_view, ObjC.Selector("setTintColor:"), UIKit.Color(tint));
+            ObjC.Send(_view, s_setTintColor, UIKit.Color(tint));
         }
     }
 
-    (int, int, int, int, int) State()
+    Seen State()
     {
         var c = _client!;
         var (anchor, caret) = c.Selection;
-        var marked = c.Marked ?? (-1, -1);
-        return (c.Version, anchor, caret, marked.Item1, marked.Item2);
+        var (start, end) = c.Marked ?? (-1, -1);
+        return new Seen(c.Version, anchor, caret, start, end, c.Layout);
     }
 
-    void Known() => _known = State();
+    void Known() => (_known, _pointed) = (State(), s_nowhere);
 
-    /// <summary>Tells UIKit that the text or the selection isn't what it was: it asks again for what it needs.</summary>
+    /// <summary>
+    /// Tells UIKit that the text or the selection isn't what it was: it asks again for what it needs. That is also how it learns
+    /// that the caret is drawn elsewhere, as it asks for its place at no other time.
+    /// </summary>
     void Tell(bool text, bool selection)
     {
         Known();
@@ -447,12 +461,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     }
 
     /// <summary>The undo keys over an iPad's keyboard look again at whether there is anything to undo when their manager says something happened.</summary>
-    void UndoChanged() => ObjC.Send(ObjC.Send(ObjC.Class("NSNotificationCenter"), "defaultCenter"),
-        ObjC.Selector("postNotificationName:object:"), s_undoGroupClosed != 0 ? s_undoGroupClosed : s_undoGroupClosed = UndoGroupClosed(), _undo);
-
-    static IntPtr s_undoGroupClosed;
-
-    static IntPtr UndoGroupClosed() => ObjC.NewString("NSUndoManagerDidCloseUndoGroupNotification");
+    void UndoChanged() => ObjC.Send(s_center, s_post, s_undoGroupClosed, _undo);
 
     public void Dispose()
     {
@@ -477,7 +486,39 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         s_textDidChange = ObjC.Selector("textDidChange:"), s_selectionWillChange = ObjC.Selector("selectionWillChange:"),
         s_selectionDidChange = ObjC.Selector("selectionDidChange:"), s_isActivated = ObjC.Selector("isActivated"),
         s_setActivated = ObjC.Selector("setActivated:"), s_setNeedsSelectionUpdate = ObjC.Selector("setNeedsSelectionUpdate"),
-        s_layoutManagedSubviews = ObjC.Selector("layoutManagedSubviews");
+        s_layoutManagedSubviews = ObjC.Selector("layoutManagedSubviews"), s_becomeFirstResponder = ObjC.Selector("becomeFirstResponder"),
+        s_reloadInputViews = ObjC.Selector("reloadInputViews"), s_setHidden = ObjC.Selector("setHidden:"), s_setAlpha = ObjC.Selector("setAlpha:"),
+        s_setTintColor = ObjC.Selector("setTintColor:"), s_post = ObjC.Selector("postNotificationName:object:");
+
+    static readonly IntPtr s_center = ObjC.Send(ObjC.Class("NSNotificationCenter"), "defaultCenter"),
+        s_undoGroupClosed = ObjC.NewString("NSUndoManagerDidCloseUndoGroupNotification");
+}
+
+/// <summary>
+/// Enter on a hardware keyboard. UIKit tells of it twice, as a key with what is held with it, and as the text it types, without;
+/// held down, it goes on as the text alone. The text of a quick press may come when the key is up already.
+/// </summary>
+internal struct HeldEnter
+{
+    Modifiers _with;
+    bool _down, _due;
+
+    /// <summary>The key went down.</summary>
+    public void Down(Modifiers with) => (_with, _down, _due) = (with, true, true);
+
+    /// <summary>The key came up, or the system took it.</summary>
+    public void Up() => _down = false;
+
+    /// <summary>Its text came, or that of the return key on the screen, which has nothing held with it.</summary>
+    /// <param name="repeat">Whether the key is held down and its text came before.</param>
+    /// <returns>What is held with it.</returns>
+    public Modifiers Typed(out bool repeat)
+    {
+        repeat = _down && !_due;
+        var with = _down || _due ? _with : Modifiers.None;
+        _due = false;
+        return with;
+    }
 }
 
 /// <summary>
