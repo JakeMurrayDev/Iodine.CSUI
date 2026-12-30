@@ -74,6 +74,19 @@ internal static unsafe partial class UIKitPreview
         return shown;
     }
 
+    /// <summary>A view of another size with the picture that one made by <see cref="View"/> shows, stretched to it. It is the autorelease pool's.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="region">The part of the window the view is for, in logical pixels.</param>
+    /// <param name="from">The view that has the picture.</param>
+    /// <returns>The view.</returns>
+    public static IntPtr Resized(PlatformWindow window, Bounds region, IntPtr from)
+    {
+        float k = window.PointsPerPixel;
+        var view = Auto(WithRect(ObjC.Send(ObjC.Class("UIImageView"), "alloc"), ObjC.Selector("initWithFrame:"), new Rect(0, 0, region.Width * k, region.Height * k)));
+        ObjC.Send(view, s_setImage, ObjC.Send(from, "image"));
+        return view;
+    }
+
     /// <summary>Has a view made by <see cref="View"/> show what the window shows of a part now.</summary>
     /// <param name="window">The window.</param>
     /// <param name="region">The part, in logical pixels.</param>

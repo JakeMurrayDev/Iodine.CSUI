@@ -39,6 +39,7 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
 
     /// <summary>The region UIKit was given for the look, the number it knows it by, and the view with a picture of the node, while the pointer is there.</summary>
     IntPtr _region, _picture;
+    (float Width, float Height) _pictured;
     nint _number;
     long _shownAt;
     bool _stale;
@@ -117,10 +118,10 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
         return whole;
     }
 
-    /// <summary>The pointer is to look another way. A node that only moved, as in a list that scrolls under the pointer, keeps its picture.</summary>
+    /// <summary>The pointer is to look another way. A node that only moved or changed its size, as in a list that scrolls under the pointer, keeps its picture.</summary>
     void Turn(in PointerLook look)
     {
-        if (look with { Region = _look.Region } != _look || look.Region.Width != _look.Region.Width || look.Region.Height != _look.Region.Height)
+        if (look with { Region = _look.Region } != _look)
         {
             LetPictureGo();
         }
@@ -265,20 +266,7 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
             effect = at.Height > Small || at.Width > Large ? PointerEffect.Hover : PointerEffect.Highlight;
         }
 
-        bool pictured = effect != PointerEffect.Highlight;
-        var view = _picture;
-        if (view == 0)
-        {
-            view = UIKitPreview.View(_window, look.Region, pictured);
-        }
-
-        if (pictured && _picture == 0)
-        {
-            _picture = ObjC.Send(view, "retain");
-            _shownAt = Clock.Now;
-            _stale = false;
-        }
-
+        var view = effect == PointerEffect.Highlight ? UIKitPreview.View(_window, look.Region, false) : Pictured(look.Region);
         var preview = UIKitPreview.Of(_window, _view, look.Region, look.Radius, view);
         var made = ObjC.Send(ObjC.Class(effect switch
         {
@@ -288,6 +276,35 @@ internal sealed unsafe partial class UIKitPointer : IDisposable
         }), ObjC.Selector("effectWithPreview:"), preview);
         var shape = effect == PointerEffect.Highlight ? WithRect(ObjC.Class("UIPointerShape"), ObjC.Selector("shapeWithRoundedRect:cornerRadius:"), at, look.Radius * _window.PointsPerPixel) : 0;
         return ObjC.Send(ObjC.Class("UIPointerStyle"), ObjC.Selector("styleWithEffect:shape:"), made, shape);
+    }
+
+    /// <summary>
+    /// The view with the picture of the node. A node that a view's edge cuts off as it scrolls has another size with each
+    /// frame, so a view of another size starts with the picture there was, and a frame brings the new one when it is due.
+    /// </summary>
+    IntPtr Pictured(Bounds region)
+    {
+        if (_picture != 0 && _pictured == (region.Width, region.Height))
+        {
+            return _picture;
+        }
+
+        bool first = _picture == 0;
+        var view = first ? UIKitPreview.View(_window, region, true) : UIKitPreview.Resized(_window, region, _picture);
+        LetPictureGo();
+        _picture = ObjC.Send(view, "retain");
+        _pictured = (region.Width, region.Height);
+        _stale = !first;
+        if (first)
+        {
+            _shownAt = Clock.Now;
+        }
+        else
+        {
+            _window.RequestFrame();
+        }
+
+        return view;
     }
 
     public void Dispose()
