@@ -29,14 +29,14 @@ The samples don't use the package but its files: [`samples/Phone.props`](../../s
 - It leaves one runtime's files behind for the other. Release on the ordinary runtime, built after Native AOT in the same folders, stopped at "duplicate interface definition for class 'NSArray'", and Native AOT built after the ordinary runtime shipped that one's framework, 345 MB in the simulator. A build whose runtime differs from the last one's now starts clean.
 - It links UIKit only if the app's C# uses it, but .NET's own start code always does. Trimmed for an iPhone on the ordinary runtime, an app that draws everything itself didn't link.
 
-**Native AOT is what a published phone app should use**, and the project says so with `PublishAot`. The package can't say it: NuGet reads a package's props only after the restore that would fetch the compiler. The [Phone sample](../../samples/Iodine.CSUI.Phone), 29 December 2026:
+**Native AOT is what a published phone app should use**, and the project says so with `PublishAot`. The package can't say it: NuGet reads a package's props only after the restore that would fetch the compiler. The [Phone sample](../../samples/Iodine.CSUI.Phone), 30 December 2026, its launch times a day earlier:
 
 | | Native AOT | ordinary runtime |
 |---|---:|---:|
-| The app for an iPhone, unsigned | 11.6 MB | 25.2 MB |
-| The same, zipped | 5.0 MB | 9.5 MB |
+| The app for an iPhone, unsigned | 13.1 MB | 27.5 MB |
+| The same, zipped | 5.6 MB | 10.3 MB |
 | Launch to first window in the simulator, median of 6, two rounds | 617 and 387 ms | 2,880 and 2,262 ms |
 
 The simulator's ordinary build isn't trimmed, and other work ran on the machine, so the launch times show which is faster and not by how much on an iPhone. Neither has run on one. Debug stays on the ordinary runtime.
 
-**Where the 11.6 MB go:** the app and the framework 5.3 MB, wgpu 2.5, SDL 1.9, HarfBuzz 1.8. Optimizing wgpu as one crate and leaving out its GLSL and SPIR-V readers took it from 3.9 MB to 2.5; the framework's shaders are WGSL. SDL and HarfBuzz come built from their packages, so a smaller one of either means building it here.
+**Where the 13.1 MB go:** the app and the framework 6.2 MB, wgpu 2.5, SDL 2.0, HarfBuzz 1.8, AccessKit 0.5. Text editing and VoiceOver took the app from 5.3 MB to 6.2, the sample's two pages for them and the checks it runs on itself included. Optimizing wgpu as one crate and leaving out its GLSL and SPIR-V readers took it from 3.9 MB to 2.5; the framework's shaders are WGSL. SDL and HarfBuzz come built from their packages, so a smaller one of either means building it here.

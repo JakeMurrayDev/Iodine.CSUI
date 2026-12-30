@@ -4,11 +4,16 @@ namespace Iodine.CSUI;
 /// <remarks>Make one with <c>new()</c>, so that its defaults apply.</remarks>
 public sealed record PasteButtonOptions
 {
-    /// <summary>Gets the kinds of data the button takes, the one it likes best first.</summary>
+    /// <summary>Initializes a new instance of the <see cref="PasteButtonOptions"/> record.</summary>
+    public PasteButtonOptions()
+    {
+    }
+
+    /// <summary>Gets or initializes the kinds of data the button takes, the one it likes best first.</summary>
     /// <value>MIME types, such as <c>image/png</c>. The default is plain text alone.</value>
     public IReadOnlyList<string> MimeTypes { get; init; } = [ClipboardItem.TextType];
 
-    /// <summary>Gets what the system's own button shows, where there is one.</summary>
+    /// <summary>Gets or initializes what the system's own button shows, where there is one.</summary>
     /// <value>The default is <see cref="PasteButtonLabel.IconAndText"/>.</value>
     public PasteButtonLabel Label { get; init; }
 }

@@ -1123,7 +1123,7 @@ public enum TextInputKind : byte
 /// <param name="Kind">What the text is.</param>
 public readonly record struct TextInputArea(Bounds Line, float CaretX, TextInputKind Kind)
 {
-    /// <summary>Gets what the field said of its text, with what follows from that filled in.</summary>
+    /// <summary>Gets or initializes what the field said of its text, with what follows from that filled in.</summary>
     /// <value>The traits, which choose an on-screen keyboard and what the system offers beside it.</value>
     public TextTraits Traits { get; init; }
 }

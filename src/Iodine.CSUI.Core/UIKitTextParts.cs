@@ -157,16 +157,32 @@ internal sealed unsafe partial class UIKitTextInput
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static UIKit.Rect RectOf(IntPtr self, IntPtr cmd) => ((Selected*)UIKit.ExtraBytes(self))->Rect;
+    static UIKit.Rect RectOf(IntPtr self, IntPtr cmd)
+    {
+        try { return ((Selected*)UIKit.ExtraBytes(self))->Rect; }
+        catch (Exception ex) { Platform.Fail(ex); return default; }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static nint DirectionOf(IntPtr self, IntPtr cmd) => ((Selected*)UIKit.ExtraBytes(self))->Direction;
+    static nint DirectionOf(IntPtr self, IntPtr cmd)
+    {
+        try { return ((Selected*)UIKit.ExtraBytes(self))->Direction; }
+        catch (Exception ex) { Platform.Fail(ex); return 0; }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static byte ContainsStart(IntPtr self, IntPtr cmd) => ((Selected*)UIKit.ExtraBytes(self))->First;
+    static byte ContainsStart(IntPtr self, IntPtr cmd)
+    {
+        try { return ((Selected*)UIKit.ExtraBytes(self))->First; }
+        catch (Exception ex) { Platform.Fail(ex); return 0; }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static byte ContainsEnd(IntPtr self, IntPtr cmd) => ((Selected*)UIKit.ExtraBytes(self))->Last;
+    static byte ContainsEnd(IntPtr self, IntPtr cmd)
+    {
+        try { return ((Selected*)UIKit.ExtraBytes(self))->Last; }
+        catch (Exception ex) { Platform.Fail(ex); return 0; }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static byte IsVertical(IntPtr self, IntPtr cmd) => 0;
