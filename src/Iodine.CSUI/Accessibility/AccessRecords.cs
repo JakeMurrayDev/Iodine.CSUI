@@ -134,7 +134,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         int r = Take(root, -1);
         RootRecord = r;
-        Fill(r, root.Id, Role.Window, store.AccessOf(root.Id), store.PlaceOf(root.Id));
+        Fill(r, root.Id, Role.Window, store.AccessOf(root.Id), store.RestingPlaceOf(root.Id));
         Build(r);
         Sweep();
         _full = false;
@@ -149,7 +149,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         int start = _kidCount, id = Records[rec].Node.Id;
         if (!SignalWindow.Leaf(Records[rec].Role) && store.Tree.FirstChild(id) != 0)
         {
-            Gather(rec, id, store.PlaceOf(id), fill: true);
+            Gather(rec, id, store.RestingPlaceOf(id), fill: true);
         }
         Relist(rec, start);
         ref readonly var r = ref Records[rec];
@@ -242,13 +242,13 @@ internal sealed class AccessRecords(UiStore store, Node root)
         {
             if ((tree.Moves(root.Id) & (MoveMarks.Moved | MoveMarks.Scrolled)) != 0)
             {
-                Move(RootRecord, store.PlaceOf(root.Id));
+                Move(RootRecord, store.RestingPlaceOf(root.Id));
                 tree.ClearMoves(root.Id);
             }
             else
             {
                 tree.TakeMoves(root.Id);
-                FollowMoves(root.Id, store.PlaceOf(root.Id));
+                FollowMoves(root.Id, store.RestingPlaceOf(root.Id));
             }
         }
         Finish(focused);
@@ -437,7 +437,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
         }
         bool leaf = SignalWindow.Leaf(r.Role), named = SignalWindow.NamedByContent(r.Role);
-        Fill(rec, id, role, info, store.PlaceOf(id));
+        Fill(rec, id, role, info, store.RestingPlaceOf(id));
         if (SignalWindow.Leaf(role) != leaf || SignalWindow.NamedByContent(role) != named)
         {
             Queue(_regroup, ref Records[rec].Regroup, rec);
@@ -455,7 +455,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         int start = _kidCount, id = Records[rec].Node.Id;
         if (!SignalWindow.Leaf(Records[rec].Role))
         {
-            Gather(rec, id, store.PlaceOf(id), fill: false);
+            Gather(rec, id, store.RestingPlaceOf(id), fill: false);
         }
         int wasAt = Records[rec].Kids, wasCount = Records[rec].KidCount;
         for (int k = wasAt, end = wasAt + wasCount; k < end; k++)
@@ -513,7 +513,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             {
                 if (n == 0)
                 {
-                    (place, depth) = (store.PlaceOf(c), 0);
+                    (place, depth) = (store.RestingPlaceOf(c), 0);
                     break;
                 }
                 if (depth == _chain.Length)

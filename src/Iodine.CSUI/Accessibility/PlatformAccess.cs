@@ -388,7 +388,7 @@ public sealed partial class SignalWindow
             if (IsEditor(n.Node))
             {
                 runs = tree.FieldRuns(rec);
-                runs.Place(window._store.PlaceOf(n.Node.Id));
+                runs.Place(window._store.RestingPlaceOf(n.Node.Id));
                 window._store.TextRuns(n.Node.Id, runs.Box, runs);
                 ref readonly var ed = ref window._store.EditorRef(n.Node.Id);
                 runs.Told = runs.Told with { Anchor = ed.Anchor, Caret = ed.Caret };

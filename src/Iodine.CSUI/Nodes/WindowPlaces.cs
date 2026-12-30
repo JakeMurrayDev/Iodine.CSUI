@@ -24,6 +24,9 @@ internal struct DrawnPlace
     /// <summary>The window's size.</summary>
     public Size Window;
 
+    /// <summary>Whether what a transition or a stack of screens moves counts as where that takes it, and not as where it is now.</summary>
+    public bool AtRest;
+
     /// <summary>The box around the node as drawn.</summary>
     public readonly Bounds Drawn => Around(Box);
 
@@ -124,27 +127,45 @@ internal sealed partial class UiStore
     internal Matrix3x2? RestsThrough(int id)
     {
         ref var e = ref EffectsOf(id);
-        if (Unsafe.IsNullRef(ref e) || e.Travels)
+        if (Unsafe.IsNullRef(ref e))
         {
             return null;
         }
 
-        var rests = e.Transform;
-        if (TransformGoal(id) is { } goal)
-        {
-            rests = goal;
-        }
-        else if ((StatesNow(id) & NodeStates.Starting) != 0 && StateHoldsTransform(id, out var without))
-        {
-            rests = without;
-        }
-        else if (rests is not null && (_animator.WasLast(e.MovedIn) || IsAnimated(id, Declared.Transform)))
+        if (!GoesTo(id, ref e, out var rests) && rests is not null && (_animator.WasLast(e.MovedIn) || IsAnimated(id, Declared.Transform)))
         {
             return null;
         }
 
         ref readonly var box = ref Tree.Box(id);
         return rests?.ToDevice(new Bounds(0, 0, box.Width, box.Height), 1);
+    }
+
+    /// <summary>
+    /// Whether something the framework knows the end of moves a node's transform, and what the transform is then: a transition,
+    /// the node's first state, or a stack its screen is in. Without any it is what it is now.
+    /// </summary>
+    bool GoesTo(int id, ref NodeEffects e, out Transform? to)
+    {
+        to = null;
+        if (e.Travels)
+        {
+            return true;
+        }
+
+        if (TransformGoal(id) is { } goal)
+        {
+            to = goal;
+            return true;
+        }
+
+        if ((StatesNow(id) & NodeStates.Starting) != 0 && StateHoldsTransform(id, out to))
+        {
+            return true;
+        }
+
+        to = e.Transform;
+        return false;
     }
 
     /// <summary>
@@ -212,6 +233,17 @@ internal sealed partial class UiStore
     internal DrawnPlace PlaceOf(int id)
     {
         DrawnPlace place = default;
+        Place(id, ref place);
+        return place;
+    }
+
+    /// <summary>
+    /// Where a node is for assistive technology: as <see cref="PlaceOf"/> has it, but with what opens or slides in already where
+    /// it is to be, as a reader reads it out at once and is told of nothing it passes on the way.
+    /// </summary>
+    internal DrawnPlace RestingPlaceOf(int id)
+    {
+        DrawnPlace place = new() { AtRest = true };
         Place(id, ref place);
         return place;
     }
@@ -292,7 +324,13 @@ internal sealed partial class UiStore
         }
 
         d.Box = new Bounds(at.X, at.Y, box.Width, box.Height);
-        if (fx.Transform is { } t)
+        var moved = fx.Transform;
+        if (d.AtRest)
+        {
+            GoesTo(id, ref fx, out moved);
+        }
+
+        if (moved is { } t)
         {
             d.Transform = t.ToDevice(d.Box, 1) * d.Transform;
             d.Transformed = true;

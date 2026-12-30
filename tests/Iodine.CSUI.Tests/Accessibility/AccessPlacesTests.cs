@@ -317,7 +317,7 @@ public class AccessPlacesTests
     });
 
     [Fact]
-    public void A_screen_of_a_stack_is_told_where_it_is_and_once_at_rest_where_it_came_to() => ScreenStackTests.OnPhone(() =>
+    public void A_screen_of_a_stack_is_told_where_it_comes_to_as_it_sets_out() => ScreenStackTests.OnPhone(() =>
     {
         NeedsAccessKit();
         using var app = new ScreenStackTests.App("Home").Show();
@@ -326,25 +326,23 @@ public class AccessPlacesTests
         w.Window.AccessKitUpdate(full: true);
         app.Path.Push("Next");
         w.Draw();
-        Update(w);
+        Sent(Update(w), "Next of Next").Should().Be(new Bounds(0, 0, 100, 40));
         w.Advance(ScreenStackTests.Ms(100));
         w.Window.AccessKitHasNews.Should().BeFalse("the screens are on their way");
         var next = w.Get(Role.Button, "Next of Next");
-        next.Bounds.X.Should().BeInRange(1, 399);
-        next.Bounds.Should().Be(next.Node.WindowBounds().Box);
-        Update(w);
+        next.Node.WindowBounds().Box.X.Should().BeInRange(1, 399);
+        next.Bounds.Should().Be(new Bounds(0, 0, 100, 40));
 
         w.Advance(ScreenStackTests.Ms(1000));
-        Sent(Update(w), "Next of Next").Should().Be(new Bounds(0, 0, 100, 40));
         AllAsDrawn(w, "at rest");
     });
 
     /// <summary>
     /// A finger that explores, or a test that taps by outlines, finds a screen's buttons where they are as soon as it is there,
-    /// though a spinner on it goes on turning.
+    /// though a spinner on it goes on turning: also those of a screen that was read while it was elsewhere.
     /// </summary>
     [Fact]
-    public void A_screen_of_a_stack_is_told_in_the_frame_it_arrives_in() => ScreenStackTests.OnPhone(() =>
+    public void A_screen_of_a_stack_is_as_told_in_the_frame_it_arrives_in() => ScreenStackTests.OnPhone(() =>
     {
         NeedsAccessKit();
         using var app = new ScreenStackTests.App("Home").Show();
@@ -354,7 +352,7 @@ public class AccessPlacesTests
         w.Window.AccessKitUpdate(full: true);
         app.Path.Push("Next");
         w.Draw();
-        Update(w);
+        Sent(Update(w), "Next of Next").Should().Be(new Bounds(0, 0, 100, 40));
         for (int i = 0; app.Stack.IsMoving; i++)
         {
             i.Should().BeLessThan(100);
@@ -362,8 +360,7 @@ public class AccessPlacesTests
             w.Advance(TimeSpan.FromMilliseconds(16));
         }
 
-        w.Window.AccessKitHasNews.Should().BeTrue();
-        Sent(Update(w), "Next of Next").Should().Be(new Bounds(0, 0, 100, 40));
+        AllAsDrawn(w, "it has arrived");
     });
 
     [Theory]
@@ -398,6 +395,42 @@ public class AccessPlacesTests
             Sent(Update(w), "Card").Should().Be(new Bounds(to, 0, 20, 20));
             w.Advance(TimeSpan.FromSeconds(1));
         }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_opens_by_growing_or_sliding_is_told_at_once_where_it_will_be(bool grows) => TestWindow.Run(() =>
+    {
+        NeedsAccessKit();
+        var open = Signal(false);
+        Node menu = default;
+        using var w = new TestWindow(() =>
+        {
+            var presence = new Presence(() => open.Value);
+            return Div().Child(Div().Show(() => presence.Mounted, () => menu = presence.Part(Div().W(100).H(80).FlexCol()
+                .When(NodeStates.Starting, s => s.Transform(grows ? Transform.Scale(0.2f) : Transform.Translate(30, 60))).Transition(StyleProps.Transform, 300)
+                .Children(Div().H(20).Label("Item"), TextField("abc").W(100).H(20)))));
+        }, Window);
+        w.Draw();
+        w.Window.AccessKitUpdate(full: true);
+
+        open.Value = true;
+        w.Draw();
+
+        w.Window.AccessKitHasNews.Should().BeTrue();
+        Sent(Update(w), "Item").Should().Be(new Bounds(0, 0, 100, 20));
+        menu.WindowBounds().Box.Should().NotBe(new Bounds(0, 0, 100, 80), "it is on its way there");
+        for (int i = 0; i < 60; i++)
+        {
+            w.Advance(TimeSpan.FromMilliseconds(16));
+            if (w.Window.AccessKitHasNews)
+            {
+                Update(w).Should().Contain("nodes: []", "where it comes to is told");
+            }
+        }
+
+        menu.WindowBounds().Box.Should().Be(new Bounds(0, 0, 100, 80));
     });
 
     [Fact]
@@ -623,9 +656,13 @@ public class AccessPlacesTests
         TestWindow.Run(() =>
         {
             Node view = default, row = default;
-            using var w = new TestWindow(() => Div().Child(view = Div().W(200).H(200).OverflowYScroll().Child(Div().H(2000).FlexNone().Relative().Child(
-                Div().Show(() => shown.Value, () => row = Div().Absolute().Top(300).W(50).H(20).Label("Row")
-                    .When(NodeStates.Starting, static s => s.Transform(Transform.Translate(0, 400))).Transition(StyleProps.Transform, 200))))), Window);
+            using var w = new TestWindow(() =>
+            {
+                var presence = new Presence(() => shown.Value);
+                return Div().Child(view = Div().W(200).H(200).OverflowYScroll().Child(Div().H(2000).FlexNone().Relative().Child(
+                    Div().Show(() => presence.Mounted, () => row = presence.Part(Div().Absolute().Top(300).W(50).H(20).Label("Row")
+                        .When(NodeStates.Starting, static s => s.Transform(Transform.Translate(0, 400))).Transition(StyleProps.Transform, 200))))));
+            }, Window);
             w.Draw();
             shown.Value = true;
             row.ScrollIntoView();
