@@ -1,5 +1,6 @@
 // Phone: what the framework does on an iPhone or an iPad, a page for each part. Build it with eng/ios/build-wgpu.sh, then
-// dotnet build, on a Mac with the iOS workload. An argument names the page to start on.
+// dotnet build, on a Mac with the iOS workload. An argument names the page to start on, and
+// high has the window ask for every colour the screen has, whichever page it is.
 
 using Iodine.CSUI;
 using static Iodine.CSUI.UI;
@@ -32,6 +33,11 @@ static class Program
 
         using var window = new PlatformWindow("Phone", 400, 800, TextSystem.CreateDefault());
         ColourPage.Window = window;
+        if (args.Contains("high"))
+        {
+            window.ColorRange = ColorRange.High;
+        }
+
         using var content = SignalWindow.Mount(window, Screen);
         window.Input += e => content.Dispatch(e);
         window.Frame += () => content.Draw();

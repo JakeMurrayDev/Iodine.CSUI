@@ -7,7 +7,7 @@ namespace Iodine.CSUI.Phone;
 /// <summary>Colours beyond sRGB, and light above the interface's white, as far as the screen can go at the moment.</summary>
 /// <remarks>
 /// The argument <c>readback</c> draws the patches off screen too and writes their pixels to the console, which shows what is
-/// drawn where the screen can't. The window asks for the colours while the page shows, and lets go of them after.
+/// drawn where the screen can't, then has the window ask for each range in turn. The window asks for the colours while the page shows, and lets go of them after.
 /// </remarks>
 static class ColourPage
 {
@@ -57,7 +57,7 @@ static class ColourPage
     }
 
     static string Words(ScreenColors now) =>
-        $"{(now.IsWide ? "Display P3 shows" : "sRGB only")}. White can go {now.Headroom:0.##} times brighter now, {now.MostHeadroom:0.##} at most.";
+        $"{(now.IsWide ? "Display P3 shows" : "sRGB only")}. The brightest light is {now.Headroom:0.##} × white now, {now.MostHeadroom:0.##} × at most.";
 
     static Node Heading(string text) => Text(text).TextSize(17).SemiBold().Heading(2).FlexNone();
 
@@ -130,7 +130,23 @@ static class ColourPage
 
         s_read.Value = lines.ToString();
         Console.WriteLine("Iodine: " + s_read.Value);
-        Console.WriteLine($"Iodine: the window has {Window.ColorRange}, {Window.ScreenColors}, tagged {Window.ColorMatched}");
+        Walk(0);
+    }
+
+    /// <summary>Has the window ask for each range in turn, half a second each, and says what it then has.</summary>
+    static void Walk(int step)
+    {
+        ReadOnlySpan<ColorRange> ranges = [ColorRange.High, ColorRange.Standard, ColorRange.Wide, ColorRange.High];
+        if (step > 0)
+        {
+            Console.WriteLine($"Iodine: asked for {ranges[step - 1]}: {Window!.ScreenColors}, its layer tagged as drawn: {Window.ColorMatched}");
+        }
+
+        if (step < ranges.Length)
+        {
+            s_range.Value = ranges[step];
+            Dispatcher.Current.After(TimeSpan.FromSeconds(0.5), () => Walk(step + 1));
+        }
     }
 
     static int Brightest(Half[] pixels, int left, int side, int stride)
