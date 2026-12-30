@@ -81,9 +81,11 @@ jobs:
         run: dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll gpu
 
       # The test executable runs directly, so a crash names the tests that were running: each test prints
-      # STARTING and FINISHED, and the step after a failure lists those that never finished.
+      # STARTING and FINISHED, and the step after a failure lists those that never finished. A run takes 4 to 12 minutes;
+      # one that hangs would otherwise go on for six hours.
       - name: Test (.NET 10)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 30
         shell: bash
         run: |
           mkdir -p out/TestResults
@@ -92,6 +94,7 @@ jobs:
 
       - name: Test (.NET 11)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 30
         shell: bash
         run: |
           mkdir -p out/TestResults
