@@ -28,9 +28,6 @@ internal sealed class SceneBook<T> where T : class
         /// <summary>Whether the person sees it.</summary>
         public bool IsShown { get; set; }
 
-        /// <summary>Whether it takes input: it is seen, and nothing of the system's is over it.</summary>
-        public bool IsActive { get; set; }
-
         /// <summary>Whether its window has closed, so that it goes too unless another window takes it at once.</summary>
         public bool IsLeaving { get; set; }
 
@@ -131,7 +128,7 @@ internal sealed class SceneBook<T> where T : class
         }
 
         place.Scene = 0;
-        place.IsShown = place.IsActive = false;
+        place.IsShown = false;
         if (place.Window is null || place.IsExternal)
         {
             _places.Remove(place);

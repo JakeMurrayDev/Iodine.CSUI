@@ -12,7 +12,7 @@ public sealed unsafe partial class PlatformWindow
 {
     SceneBook<PlatformWindow>.Place? _place;
     IntPtr _linkedScene;
-    bool _away, _toldAway;
+    bool _away, _toldAway, _toldFocus;
     string? _restoreKey;
 
     /// <summary>The window's UIWindow (iOS), or 0.</summary>
@@ -116,6 +116,26 @@ public sealed unsafe partial class PlatformWindow
         }
 
         Platform.Post(TellState);
+    }
+
+    /// <summary>
+    /// SDL gave a window the keyboard or took it, perhaps in passing (<see cref="UIKitScenes.Focus"/>). The window in front has
+    /// it, and this one says so only if that changed something for it.
+    /// </summary>
+    void SettleFocus()
+    {
+        if (Platform.FrontWindow is { } front)
+        {
+            UIKitScenes.Focus(front);
+        }
+
+        bool focused = HasKeyboardFocus;
+        if (_toldFocus != focused)
+        {
+            _toldFocus = focused;
+            Accessibility?.FocusChanged(focused);
+            Raise(new WindowFocusEvent(focused));
+        }
     }
 
     /// <summary>Says the state changed, unless it changed back before the app could be told.</summary>

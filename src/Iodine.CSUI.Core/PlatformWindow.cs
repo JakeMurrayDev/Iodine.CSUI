@@ -1810,12 +1810,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             case SDL_EventType.SDL_EVENT_WINDOW_MOUSE_LEAVE:
                 Raise(new PointerLeaveEvent());
                 break;
+            case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED or SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST when OperatingSystem.IsIOS():
+                SettleFocus();
+                break;
             case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED:
-                if (!OperatingSystem.IsIOS())
-                {
-                    Platform.Used(this);
-                }
-
+                Platform.Used(this);
                 Accessibility?.FocusChanged(true);
                 Raise(new WindowFocusEvent(true));
                 break;
@@ -2180,6 +2179,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
         if (_window != null)
         {
+            if (OperatingSystem.IsIOS())
+            {
+                UIKitSheet.Leave(this);
+            }
+
             SDL_DestroyWindow(_window);
             _window = null;
             if (OperatingSystem.IsIOS())

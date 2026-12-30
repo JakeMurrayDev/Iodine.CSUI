@@ -53,7 +53,7 @@ internal static unsafe partial class UIKitScenes
         Replace(cls, "sceneWillEnterForeground:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Shown, "v@:@");
         Replace(cls, "sceneDidEnterBackground:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Hidden, "v@:@");
         Replace(cls, "sceneDidBecomeActive:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Activated, "v@:@");
-        Replace(cls, "sceneWillResignActive:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Deactivated, "v@:@");
+        Replace(cls, "sceneWillResignActive:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Nothing, "v@:@");
         Replace(cls, "sceneDidDisconnect:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Disconnected, "v@:@");
         Replace(cls, "scene:openURLContexts:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, void>)&OpenURLs, "v@:@@");
         Replace(cls, "scene:continueUserActivity:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, void>)&Continue, "v@:@@");
@@ -103,6 +103,7 @@ internal static unsafe partial class UIKitScenes
         {
             s_book.Put(window, place);
             window.Enter(place);
+            Look(place.Scene);
             Deliver(place);
         }
         else if (waits)
@@ -434,6 +435,7 @@ internal static unsafe partial class UIKitScenes
             if (place.Window is { } window)
             {
                 window.Enter(place);
+                Look(scene);
             }
             else
             {
@@ -457,6 +459,7 @@ internal static unsafe partial class UIKitScenes
             {
                 place.IsShown = shown;
                 place.Window?.See(shown);
+                Look(scene);
             }
         }
         catch (Exception e) { Platform.Fail(e); }
@@ -469,42 +472,72 @@ internal static unsafe partial class UIKitScenes
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Activated(IntPtr self, IntPtr cmd, IntPtr scene)
     {
-        try
-        {
-            if (s_book.At(scene) is not { } place)
-            {
-                return;
-            }
-
-            place.IsActive = true;
-            if (place is { IsExternal: false, Window: { } window } && !(Platform.FrontWindow is { } front && front != window && s_book.Of(front) is { IsActive: true }))
-            {
-                Platform.Used(window);
-            }
-        }
+        try { Look(scene); }
         catch (Exception e) { Platform.Fail(e); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void Deactivated(IntPtr self, IntPtr cmd, IntPtr scene)
+    static void Nothing(IntPtr self, IntPtr cmd, IntPtr scene)
     {
-        try
-        {
-            if (s_book.At(scene) is { } place)
-            {
-                place.IsActive = false;
-            }
-        }
-        catch (Exception e) { Platform.Fail(e); }
     }
 
     /// <summary>
-    /// Has SDL send the keys to the window the person turned to. In UIKit every scene has a key window of its own, which stays
-    /// that as another scene comes forward, and nothing is said. SDL sends all keys to the last window it heard became key.
+    /// Hears which window the person turns to. Every scene seen on an iPad is active, and every one has a key window, but the
+    /// system draws only the window in front as active, and says so in a trait. Before iOS 17 it is asked as a scene comes to
+    /// the front, and a press tells the rest.
+    /// </summary>
+    public static void Watch(IntPtr uiWindow)
+    {
+        var register = ObjC.Selector("registerForTraitChanges:withTarget:action:");
+        if (!ObjC.Responds(uiWindow, register))
+        {
+            return;
+        }
+
+        if (s_looks == 0)
+        {
+            var cls = ObjC.DefineClass("NSObject", "IodineLookObserver", static c =>
+                ObjC.AddMethod(c, "looked:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Looked, "v@:@"));
+            s_looks = ObjC.Send(ObjC.Send(cls, "alloc"), "init");
+        }
+
+        var pool = ObjC.PoolPush();
+        try
+        {
+            var traits = ObjC.Send(ObjC.Class("NSArray"), ObjC.Selector("arrayWithObject:"), ObjC.Class("UITraitActiveAppearance"));
+            ObjC.Send(uiWindow, register, traits, s_looks, ObjC.Selector("looked:"));
+        }
+        finally { ObjC.PoolPop(pool); }
+    }
+
+    static IntPtr s_looks;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Looked(IntPtr self, IntPtr cmd, IntPtr uiWindow)
+    {
+        try { Look(ObjC.Send(uiWindow, WindowScene)); }
+        catch (Exception e) { Platform.Fail(e); }
+    }
+
+    /// <summary>Takes a scene's window for the one the person uses, if the system draws it as that.</summary>
+    static void Look(IntPtr scene)
+    {
+        const nint Inactive = 0;
+        if (s_book.At(scene) is { IsExternal: false, IsShown: true, Window: { } window }
+            && ObjC.GetInt(ObjC.Send(window.UIWindow, "traitCollection"), ObjC.Selector("activeAppearance")) != Inactive)
+        {
+            Platform.Used(window);
+        }
+    }
+
+    /// <summary>
+    /// Has SDL send the keys to the window the person turned to. SDL sends them to the last window it heard became key, which
+    /// UIKit says once for each, as every scene has a key window of its own. And as the app comes to the front, SDL has each
+    /// window take the keyboard in turn, down to the oldest.
     /// </summary>
     public static void Focus(PlatformWindow window)
     {
-        if (window.HasKeyboardFocus || window.UIWindow == 0 || s_book.Of(window) is not { IsExternal: false, Scene: not 0 })
+        if (window.HasKeyboardFocus || window.UIWindow == 0 || Platform.AppState != AppState.Active || s_book.Of(window) is not { IsExternal: false, Scene: not 0 })
         {
             return;
         }

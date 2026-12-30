@@ -30,6 +30,7 @@ public sealed unsafe partial class PlatformWindow
         _linkedScene = Scene;
         _uiKit = new UIKitWindow(this, uiWindow);
         _uiKit.SetBackground(_renderer.ClearColor, _metalView);
+        UIKitScenes.Watch(uiWindow);
     }
 
     /// <summary>Reads the insets at the start of a frame, and asks for another while the keyboard slides.</summary>
