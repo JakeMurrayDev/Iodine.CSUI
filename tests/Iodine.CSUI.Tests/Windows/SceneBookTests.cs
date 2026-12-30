@@ -197,12 +197,54 @@ public class SceneBookTests
     [InlineData(null, "", "a", "the first there is, though none is in sight")]
     [InlineData(null, "x", "a", "the one in sight takes no input")]
     [InlineData("x", "xb", "b", "the one used last takes no input")]
-    public void The_window_in_front_is_one_the_person_can_press(string? last, string seen, string front, string why) =>
-        SceneBook<string>.Front(["x", "a", "b"], last, static w => w != "x", w => seen.Contains(w)).Should().Be(front, why);
+    public void The_window_in_front_is_one_the_person_can_press(string? last, string seen, string front, string why)
+    {
+        var byUse = new List<string> { "x", "a", "b" };
+        if (last is not null)
+        {
+            SceneBook<string>.Use(byUse, last);
+        }
+
+        SceneBook<string>.Front(byUse, static w => w != "x", w => seen.Contains(w)).Should().Be(front, why);
+    }
+
+    [Fact]
+    public void The_window_used_before_is_next_when_the_one_in_front_closes()
+    {
+        var byUse = new List<string> { "1", "b", "c" };
+        SceneBook<string>.Use(byUse, "b");
+        SceneBook<string>.Use(byUse, "c");
+        SceneBook<string>.Use(byUse, "1");
+        byUse.Remove("1");
+
+        SceneBook<string>.Front(byUse, static _ => true, static _ => false).Should().Be("c", "nobody sees either, and c was used after b");
+    }
+
+    [Fact]
+    public void As_a_window_closes_the_next_is_asked_for_unless_one_is_on_its_way()
+    {
+        _book.Put("a", _book.Connect("A", 1, null, isExternal: false, ticket: 0));
+        _book.Put("b", _book.Connect("B", 2, null, isExternal: false, ticket: 0));
+        _book.Next("a").Should().Be("a", "the system says late that nobody sees it");
+
+        _book.Coming = "b";
+        _book.Next("a").Should().Be("b", "the app asked for that one");
+        _book.Release("b");
+        _book.Next("a").Should().Be("a", "the one asked for closed");
+
+        int ticket = _book.Wait("c", isExternal: false);
+        _book.Next("a").Should().BeNull("a new one comes to the front with its scene");
+        _book.Connect("C", 3, null, isExternal: false, ticket);
+        _book.Next("a").Should().Be("c", "its scene has come, and isn't in front yet");
+
+        _book.Wait("slides", isExternal: true);
+        _book.Connect("X", 4, null, isExternal: true, ticket: 0);
+        _book.Next("a").Should().Be("c", "a window on another display takes nothing away here");
+    }
 
     [Fact]
     public void No_window_is_in_front_if_the_only_one_takes_no_input() =>
-        SceneBook<string>.Front(["x"], "x", static _ => false, static _ => true).Should().BeNull();
+        SceneBook<string>.Front(["x"], static _ => false, static _ => true).Should().BeNull();
 
     [Fact]
     public void A_limit_that_is_cleared_gives_the_scene_its_own_back()

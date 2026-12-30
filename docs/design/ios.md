@@ -79,7 +79,7 @@ Web links the app takes for its own (universal links) come the same way, at laun
 | The system brings back a window after the app has ended | The same, with the window's `RestoreKey`. The first window opened at the start has the key of whichever scene the system started the app in |
 | The person puts a window away, or another takes its place | `State` is `Minimized`, and `StateChanged`. It draws nothing and its display link rests |
 | The person closes a window | `Closed`. iOS asks nobody first, so there is no `CloseRequested` |
-| The app closes a window | Its scene goes. If the person sees no other of the app's, the one used before comes forward. If the scene hadn't come yet, it goes as it comes |
+| The app closes a window | Its scene goes. The one used before comes forward, or the one the app has just asked for. If the scene hadn't come yet, it goes as it comes |
 | The app quits with `Platform.Quit` | The system keeps its windows, and brings them all back at the next start |
 | The last window closes | The app ends if it doesn't handle `WindowRequested`. If it does, `Run` goes on, and pressing its icon asks for a window. iOS itself ends an app once it keeps no window of its to reopen, as if the person had swiped it away; the icon then starts it afresh. `Background` comes first, so what is saved there is safe. On an iPhone the app ends either way |
 
@@ -88,6 +88,7 @@ Web links the app takes for its own (universal links) come the same way, at laun
 - **The window in front** is where dialogs, the share sheet and haptics go when no window is named, and where keys go. Every scene seen is active and has a key window, so neither says which is in use. The system draws one of them as active, and UIKit has that in a trait. Before iOS 17 there is no word of a change to it: a press or a scene coming forward tells. A window on another display takes no input and is never the one in front.
 - **The keyboard is taken back from the app's own windows only.** Another `UIWindow` in the scene, such as a library's to sign in, keeps the keys UIKit gave it. As the app comes back, SDL gives the focus only to the window that had it before, which may have closed, so the framework gives it to the window in front.
 - **VoiceOver's cursor is told to every window,** and the windows share one node store. Only the window that has the node acts.
+- **A window counts as seen for about a second after another covers it,** as the system says it left the screen only once its animation is over. So when a window closes, the next is asked for whether or not it counts as seen. Before, a window opened and closed at once left the Home Screen.
 - **A sheet belongs to its window.** Its task completes as cancelled when the window closes under it.
 - **`WindowOptions.ExternalDisplay`** opens a window for a connected display, on an iPhone too. It waits, minimized, until there is one. Once the last of them closes, the system shows the device's own screen there again.
 - **The sizes a window may have** (`MinimumSize`, `MaximumSize`) and its title are passed on to the scene. A size that is cleared gives the scene back the one it came with.
