@@ -9,8 +9,9 @@ public static partial class Ios
     /// <summary>Builds a pull-down button: a button that opens a menu of actions over itself, as a <c>UIButton</c> with a menu does.</summary>
     /// <remarks>
     /// Make the items with <see cref="MenuItem"/> and the other menu parts here, in the order they show. The button is out of sight while
-    /// the menu lies over it, as UIKit's turns into its menu. A finger opens the
-    /// menu as it lifts; a pointer opens it as it presses, and can be let go over an item to choose it.
+    /// the menu lies over it, as UIKit's turns into its menu. A tap opens the
+    /// menu. So does a finger that rests on the button, which can then slide to an item and choose it by lifting there. A pointer
+    /// opens it as it presses, and can be let go over an item to choose it.
     /// </remarks>
     /// <typeparam name="TKey">The type of the items' keys.</typeparam>
     /// <param name="title">The button's title.</param>
@@ -100,7 +101,10 @@ public static partial class Ios
     }
 
     /// <summary>Gives an area a context menu, as a <c>UIContextMenuInteraction</c> does: held down for half a second, it opens a menu by the finger.</summary>
-    /// <remarks>A pointer opens it with the secondary button, and a keyboard with Shift+F10 or the menu key.</remarks>
+    /// <remarks>
+    /// The finger can slide on to an item and choose it by lifting there; lifting where it rested leaves the menu open. A pointer
+    /// opens it with the secondary button, and a keyboard with Shift+F10 or the menu key.
+    /// </remarks>
     /// <typeparam name="TKey">The type of the items' keys.</typeparam>
     /// <param name="area">The area the menu opens over.</param>
     /// <param name="menu">The menu, whose <see cref="HL.MenuBase{TKey}.OnAction"/> does what items say.</param>

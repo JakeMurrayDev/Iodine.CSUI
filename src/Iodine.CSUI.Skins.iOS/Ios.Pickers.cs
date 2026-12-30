@@ -10,15 +10,16 @@ public static partial class Ios
 {
     /// <summary>Builds a wheel of titles of which the one in the middle is chosen, as a <c>UIPickerView</c> draws one.</summary>
     /// <remarks>
-    /// The value changes as the wheel comes to rest, with a tick for a finger at each row that passes. For several wheels over
-    /// one band, such as an hour and a minute, see <see cref="Wheels"/>.
+    /// The value changes as the wheel comes to rest, with a tick for a finger at each row that passes. A value that no row has shows
+    /// the first row and stays as it is until a person turns the wheel. For several wheels over one band, such as an hour and a
+    /// minute, see <see cref="Wheels"/>.
     /// </remarks>
     /// <typeparam name="T">The type of the value the wheel chooses.</typeparam>
     /// <param name="value">The signal that holds the chosen row's value.</param>
     /// <param name="rows">Each row's value and title, in order.</param>
     /// <param name="label">What the wheel chooses, which names it to assistive technology.</param>
     /// <param name="disabled">A function that says whether the wheel is disabled, read as a signal; <see langword="null"/> for never.</param>
-    /// <returns>The wheel's node, 216 points high. It fills a column as any box does, and is 320 points wide where nothing sizes it.</returns>
+    /// <returns>The wheel's node, 216 points high. It fills a column as any box does, and is 320 points wide where nothing sizes it and there is room.</returns>
     public static Node Picker<T>(Signal<T> value, ReadOnlySpan<(T Value, string Title)> rows, string label, Func<bool>? disabled = null)
     {
         var values = new T[rows.Length];
@@ -28,16 +29,14 @@ public static partial class Ios
             (values[i], titles[i]) = rows[i];
         }
 
-        var row = Signal(Math.Max(0, Array.IndexOf(values, value.Peek())));
-        Effect(() =>
+        var row = Signal(Array.IndexOf(values, value.Peek()));
+        Effect(() => row.Value = Array.IndexOf(values, value.Value));
+        return Wheels(Column(new HL.Wheel(row, () => titles.Length)
         {
-            if (Array.IndexOf(values, value.Value) is >= 0 and var i)
-            {
-                row.Value = i;
-            }
-        });
-        Effect(() => value.Value = values[row.Value]);
-        return Wheels(Wheel(row, () => titles.Length, i => titles[i], label, disabled: disabled));
+            RowText = i => titles[i],
+            Disabled = disabled,
+            OnChange = (to, ref _) => value.Value = values[to],
+        }, label));
     }
 
     /// <summary>Builds one wheel of a <see cref="Wheels"/>, which shares its width with the others.</summary>
@@ -49,17 +48,20 @@ public static partial class Ios
     /// <param name="disabled">A function that says whether the wheel is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The wheel's node.</returns>
     public static Node Wheel(Signal<int> row, Func<int> count, Func<int, string> title, string label, bool loops = false, Func<bool>? disabled = null) =>
-        Wheel(new HL.Wheel(row, count) { RowText = title, Loops = loops, Disabled = disabled }, null, TextAlign.Center, 9, 9).Flex1().Label(label);
+        Column(new HL.Wheel(row, count) { RowText = title, Loops = loops, Disabled = disabled }, label);
+
+    static Node Column(HL.Wheel wheel, string label) => Wheel(wheel, null, TextAlign.Center, 9, 9).Flex1().Label(label);
 
     /// <summary>Lays wheels side by side with one band behind the rows they choose, as the columns of a <c>UIPickerView</c>.</summary>
     /// <param name="wheels">The wheels, made with <see cref="Wheel(Signal{int}, Func{int}, Func{int, string}, string, bool, Func{bool})"/>, in order.</param>
-    /// <returns>The node, 216 points high. It fills a column as any box does, and is 320 points wide where nothing sizes it.</returns>
+    /// <returns>The node, 216 points high. It fills a column as any box does, and is 320 points wide where nothing sizes it and there is room.</returns>
     public static Node Wheels(params ReadOnlySpan<Node> wheels) =>
         WheelFrame(Div().FlexRow().JustifyCenter().Gap(5).Px(9).Children(wheels));
 
     const float WheelHeight = 216, RowHeight = 32, BandHeight = 34;
 
-    static Node WheelFrame(Node columns) => Div().H(WheelHeight).MinW(320).FlexCol().Role(Role.Group).Children(
+    static Node WheelFrame(Node columns) => Div().H(WheelHeight).MinW(0).FlexCol().Role(Role.Group).Children(
+        Div().W(320).H(0),
         columns.Flex1(),
         Capsule(Div().Absolute().Top((WheelHeight - BandHeight) / 2).Left(9).Right(9).H(BandHeight).PointerPassThrough().Bg(IosColors.QuaternarySystemFill)));
 
@@ -81,7 +83,8 @@ public static partial class Ios
     /// <param name="align">Where a title stands among wider ones.</param>
     /// <param name="lead">The space before the titles.</param>
     /// <param name="trail">The space after them.</param>
-    static Node Wheel(HL.Wheel wheel, string? widest, TextAlign align, float lead, float trail)
+    /// <param name="write">Writes a row's title where there are too many for strings; <see langword="null"/> for the wheel's own.</param>
+    static Node Wheel(HL.Wheel wheel, string? widest, TextAlign align, float lead, float trail, Action<TextBuilder, int>? write = null)
     {
         const float radius = 87.5f, turn = 0.3658f, small = 21 / 23.5f;
         var column = Div().H(WheelHeight).OverflowHidden().FixedTextSize().TextSize(23.5f).Tracking(TextSizes.Tracking(23.5f)).TextColor(IosColors.Label)
@@ -106,7 +109,13 @@ public static partial class Ios
         {
             var node = Div().Absolute().Left(0).Right(0).Top((WheelHeight - RowHeight) / 2).H(RowHeight).Ps(lead).Pe(trail).FlexRow().ItemsCenter();
             node = align switch { TextAlign.Center => node.JustifyCenter(), TextAlign.End => node.JustifyEnd(), _ => node };
-            return node.Child(Text(() => row.Text).NoWrap())
+            return node.Child((write is null ? Text(() => row.Text) : Text(text =>
+                {
+                    if (row.Index is >= 0 and var i)
+                    {
+                        write(text, i);
+                    }
+                })).NoWrap())
                 .Opacity(() => Faded(MathF.Abs(row.Place)))
                 .Transform(() =>
                 {

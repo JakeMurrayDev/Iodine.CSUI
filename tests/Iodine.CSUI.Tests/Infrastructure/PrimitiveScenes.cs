@@ -5,7 +5,8 @@ namespace Iodine.CSUI.Tests;
 /// <summary>
 /// Scenes of random primitives of every kind, the same each time for a seed: on pixel edges and between them, larger
 /// and smaller than their corners and borders, inside masks, rounded clips and layers that fade, move, scale, mirror
-/// and turn them.
+/// and turn them. With continuous corners, about half of what each group holds has them. With wide colors, about two in
+/// three are beyond sRGB's, up to 8 times as bright as white.
 /// </summary>
 internal static class PrimitiveScenes
 {
@@ -13,13 +14,20 @@ internal static class PrimitiveScenes
 
     static readonly VectorPath s_star = VectorPath.Parse("M50 0 L61 35 L98 35 L68 57 L79 91 L50 70 L21 91 L32 57 L2 35 L39 35 Z");
 
-    public static void Fill(Scene scene, TextSystem text, int seed)
+    /// <summary>The numbers of a seed, and what the colors made of them may be.</summary>
+    sealed class Dice(int seed, bool wide) : Random(seed)
     {
-        var random = new Random(seed);
-        var picture = Picture(random);
+        public bool Wide => wide;
+    }
+
+    public static void Fill(Scene scene, TextSystem text, int seed, bool curves = false, bool wide = false)
+    {
+        var random = new Dice(seed, wide);
+        ImageData[] pictures = wide ? [Picture(random), Photo(random)] : [Picture(random)];
         scene.Begin(Viewport);
         for (int group = 0; group < 14; group++)
         {
+            scene.Curve = curves && group % 3 != 0 ? CornerCurve.Continuous : CornerCurve.Circular;
             int open = 0;
             while (open < 3 && random.Next(3) != 0)
             {
@@ -37,7 +45,12 @@ internal static class PrimitiveScenes
 
             for (int i = 0; i < 9; i++)
             {
-                Insert(scene, text, picture, random);
+                if (curves && i == 5)
+                {
+                    scene.Curve = group % 2 == 0 ? CornerCurve.Continuous : CornerCurve.Circular;
+                }
+
+                Insert(scene, text, pictures[pictures.Length > 1 ? random.Next(2) : 0], random);
             }
 
             for (; open > 0; open--)
@@ -73,7 +86,7 @@ internal static class PrimitiveScenes
                 break;
             case 6:
                 var slot = text.Images.Place(picture);
-                var image = new SpritePrim { Bounds = Box(random, 8, 220), ContentMask = mask, Color = new Rgba(1, 1, 1, random.NextSingle()), Texture = (uint)slot.Page };
+                var image = new SpritePrim { Bounds = Box(random, 8, 220), ContentMask = mask, Color = picture.SpriteColor(random.NextSingle()), Texture = (uint)slot.Page };
                 image.SetUv(slot.X, slot.Y, slot.Width, slot.Height);
                 scene.InsertImage(image);
                 break;
@@ -130,7 +143,32 @@ internal static class PrimitiveScenes
         _ => new Corners(random.Next(40), random.Next(40), random.NextSingle() * 40, random.Next(3) * 20),
     };
 
-    static Rgba Color(Random random) => new(random.NextSingle(), random.NextSingle(), random.NextSingle(), random.Next(3) == 0 ? random.NextSingle() : 1);
+    static Rgba Color(Random random)
+    {
+        var c = new Rgba(random.NextSingle(), random.NextSingle(), random.NextSingle(), random.Next(3) == 0 ? random.NextSingle() : 1);
+        if (random is not Dice { Wide: true })
+        {
+            return c;
+        }
+
+        return random.Next(3) switch
+        {
+            0 => c,
+            1 => Rgba.P3(c.R, c.G, c.B, c.A),
+            _ => Rgba.P3(c.R, c.G, c.B, c.A).Brighten(1 + 7 * random.NextSingle()),
+        };
+    }
+
+    static ImageData Photo(Random random)
+    {
+        var colors = new Rgba[48 * 32];
+        for (int i = 0; i < colors.Length; i++)
+        {
+            colors[i] = Color(random);
+        }
+
+        return ImageData.FromColors(48, 32, colors);
+    }
 
     static ImageData Picture(Random random)
     {

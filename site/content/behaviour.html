@@ -67,7 +67,7 @@
 
 <h2>Opening and closing</h2>
 
-<p><code>Presence</code> keeps a part that opens and closes in the tree while it animates out. Build the part while <code>Mounted</code> is true and hand its node to <code>Part</code>. Opening gives it the <code>Starting</code> state for its first drawn frame; closing gives it <code>Ending</code> until its <a href="animation.html#transitions">transitions</a> finish, then unmounts it.</p>
+<p><code>Presence</code> keeps a part that opens and closes in the tree while it animates out. Build the part while <code>Mounted</code> is true and hand its node to <code>Part</code>. Opening gives it the <code>Starting</code> state for its first drawn frame; closing gives it <code>Ending</code> until its <a href="animation.html#transitions">transitions</a> finish, then unmounts it. A popup that is closing can be seen and takes nothing: no press, no key, no focus.</p>
 
 <snippet name="presence"/>
 

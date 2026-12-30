@@ -9,7 +9,7 @@ internal enum StyleField : byte
     Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight,
     Display, Direction, Wrap, AlignItems, Justify, RowGap, ColumnGap, Grow, Shrink, Basis,
     Padding, Margin, Position,
-    Background, BorderWidths, BorderColor, Radius,
+    Background, BorderWidths, BorderColor, Radius, Curve,
     TextColor, FontSize, Weight, LineHeight, LetterSpacing, Underline, Strikethrough,
     Cursor, Hidden,
 }
@@ -34,6 +34,7 @@ internal static class StyleEdit
         Aligns = Choices<Align>(), Justifies = Choices<Justify>(), Positions = Choices<Position>(), Cursors = Choices<CursorStyle>(),
         Booleans = ["false", "true"],
         Lines = ["inherit", .. Booleans],
+        Curves = ["inherit", .. Choices<CornerCurve>()],
         Weights = ["inherit", .. Choices<FontWeight>()];
 
     internal static readonly Info[] Fields =
@@ -46,6 +47,7 @@ internal static class StyleEdit
         new("basis", Kind.Length),
         new("padding", Kind.Edges), new("margin", Kind.Edges), new("position", Kind.Choice, Positions),
         new("background", Kind.Color), new("border", Kind.Edges), new("border colour", Kind.SideColors), new("radius", Kind.Corners),
+        new("corner curve", Kind.Choice, Curves),
         new("text colour", Kind.OptionalColor), new("font size", Kind.OptionalNumber), new("weight", Kind.Choice, Weights),
         new("line height", Kind.OptionalNumber), new("letter spacing", Kind.OptionalNumber),
         new("underline", Kind.Choice, Lines), new("strikethrough", Kind.Choice, Lines),
@@ -99,6 +101,7 @@ internal static class StyleEdit
         StyleField.BorderWidths => Edges(st.BorderWidths),
         StyleField.BorderColor => SideColors(st),
         StyleField.Radius => Corners(st.CornerRadii),
+        StyleField.Curve => Curves[st.CornerCurve is { } curve ? (int)curve + 1 : 0],
         StyleField.FontSize => st.FontSize is { } fs ? Num(fs) : "inherit",
         StyleField.Weight => st.FontWeight is { } w ? WeightName(w) : "inherit",
         StyleField.LineHeight => st.LineHeight is { } lh ? Num(lh, 3) : "inherit",
@@ -271,6 +274,7 @@ internal static class StyleEdit
                         case StyleField.AlignItems: st.AlignItems = (Align)i; break;
                         case StyleField.Justify: st.JustifyContent = (Justify)i; break;
                         case StyleField.Position: st.Position = (Position)i; break;
+                        case StyleField.Curve: st.CornerCurve = i == 0 ? null : (CornerCurve)(i - 1); break;
                         case StyleField.Weight: st.FontWeight = i == 0 ? null : WeightValues[i - 1]; break;
                         case StyleField.Underline: st.Underline = LineOf(i); break;
                         case StyleField.Strikethrough: st.Strikethrough = LineOf(i); break;
@@ -447,6 +451,7 @@ internal static class StyleEdit
 
                     return $"// radius: new Corners({Float(e.Top)}, {Float(e.Right)}, {Float(e.Bottom)}, {Float(e.Left)})";
                 }
+            case StyleField.Curve: return IsInherit(text) ? "// corner curve: inherited" : $".CornerCurve(CornerCurve.{Title(text)})";
             case StyleField.Background: return $".Bg({ColorCode(text)})";
             case StyleField.BorderColor:
                 {

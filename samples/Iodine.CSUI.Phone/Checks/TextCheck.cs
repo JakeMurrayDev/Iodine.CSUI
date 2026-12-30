@@ -150,6 +150,8 @@ static class TextCheck
         Same("Next goes to the next field", "", All);
         Same("which holds an email address", "email", Said(View, "textContentType"));
         Same("with the keyboard for one", (nint)(long)UIKeyboardType.EmailAddress, Trait("keyboardType"));
+        int beside = (View.InputAssistantItem?.LeadingBarButtonGroups?.Length ?? 0) + (View.InputAssistantItem?.TrailingBarButtonGroups?.Length ?? 0);
+        That("and what an iPad puts beside a keyboard", beside > 0, beside);
 
         await Focus("Password");
         That("a password is said to be secret", Trait("isSecureTextEntry") != 0);

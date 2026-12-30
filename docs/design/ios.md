@@ -135,6 +135,7 @@ UIKit edits our text itself. A view with nothing in it (`UIKitTextInput`) lies o
 - **Return** goes to the field and what is around it as Enter. If nobody wants it, a field whose key says Next passes the focus on, and another field of one line puts the keyboard away. Held down, it does that once.
 - **What a field holds** is said with [`Traits`](text-input.md#on-screen-keyboards).
 - **Text to read** gets handles and Copy too: a finger held on `Selectable()` text chooses the word under it. No keyboard comes.
+- **Where no keyboard comes,** for text to read or a menu that letters jump in, an iPad would still show its microphone in a corner of the screen, over the app. The view gives it an empty `inputAssistantItem` there, and a field keeps what UIKit puts beside its keyboard.
 - **A touch is the text's** if it is on the field that has the focus, or by a handle. Any other goes to the framework, as before, also when it begins a scroll of what is around the field.
 
 ![The Text page: a word chosen in text to read, with the system's handles and menu](../assets/iphone-text.png)

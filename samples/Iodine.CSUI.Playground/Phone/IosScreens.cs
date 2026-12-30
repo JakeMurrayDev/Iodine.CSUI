@@ -315,7 +315,7 @@ static class IosScreens
                 Svg(cards[card].Icon).Size(96).TextColor(static t => t.Accent).AccessibilityHidden(),
                 Ios.Label(cards[card].Title, IosTextStyle.Title1).Bold().TextCenter().Heading(1),
                 Ios.Label(cards[card].Text, IosTextStyle.Body).TextCenter().TextColor(IosColors.SecondaryLabel))),
-            Ios.PageControl(over.Card, cards.Length, background: true),
+            Ios.PageControl(over.Card, () => cards.Length, background: true),
             Div().For<bool>(() => [over.Card.Value == cards.Length - 1], last => Ios.Button(last ? "Start" : "Continue", IosButtonStyle.Filled, size: IosControlSize.Large).OnClick(_ =>
             {
                 if (last)

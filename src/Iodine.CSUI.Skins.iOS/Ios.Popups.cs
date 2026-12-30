@@ -22,7 +22,7 @@ public static partial class Ios
     static Node PopoverAt(Node trigger, Func<Node> content, Side side, float gap, float radius, Signal<bool>? open, ChangeHandler<bool>? onChange = null)
     {
         var popover = new HL.Popover(open ?? Signal(false)) { OnChange = onChange };
-        return Div().FlexNone().FlexRow().Children(
+        return Div().MinW(0).FlexRow().Children(
             popover.Trigger(trigger),
             popover.Portal(() => popover.Positioner(Div(), new PositionerOptions { Side = side, SideOffset = gap, CollisionPadding = Edges.All(16) }).Child(
                 Opened(popover.Popup(Panel(Div().FlexCol().TextColor(static t => t.Text), radius).MaxW(() => popover.Placement.Available.Width).MaxH(() => popover.Placement.Available.Height).OverflowYScroll().Child(content())), () => popover.Status, () => popover.Placement))));
@@ -46,7 +46,7 @@ public static partial class Ios
     /// <summary>Builds an alert, as a <c>UIAlertController</c> draws one: a panel in the middle of the screen with a title, a message and buttons that answer it.</summary>
     /// <remarks>
     /// The alert holds the window while it is open. Any of its buttons does what it says and closes it; Return presses the
-    /// primary button and Escape the cancel button. Two buttons sit side by side where their titles fit, with the cancel
+    /// primary button, whichever has focus, and Escape the cancel button. Two buttons sit side by side where their titles fit, with the cancel
     /// button first; more stack, with the cancel button last.
     /// </remarks>
     /// <param name="open">The signal that holds whether the alert shows; set it to show the alert.</param>
@@ -131,6 +131,7 @@ public static partial class Ios
     static Node Asking(Signal<bool> open, string title, Func<string>? message, IosAlertButton[] answers, bool stacked, Func<Node>? fields)
     {
         var cancel = Array.Find(answers, static b => b.Role == IosButtonRole.Cancel);
+        bool primary = Array.Exists(answers, static b => b.Role == IosButtonRole.Primary);
         var alert = new HL.AlertDialog(open)
         {
             OnChange = (show, ref details) =>
@@ -155,7 +156,7 @@ public static partial class Ios
             var row = (stacked ? Div().FlexCol() : Div().FlexRow().FlexWrapReverse()).FlexNone().Gap(8);
             foreach (var answer in answers)
             {
-                var button = AlertButton(answer);
+                var button = AlertButton(answer).ActivateOnEnter(!primary);
                 if (answer.Pressed is { } pressed)
                 {
                     button.OnClick(_ => pressed());

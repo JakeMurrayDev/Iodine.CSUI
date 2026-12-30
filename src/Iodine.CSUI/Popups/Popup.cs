@@ -51,7 +51,7 @@ public sealed partial class Popup : IFreeWatcher
     PositionerOptions _posOptions;
     bool _posRtl;
     int _surfaceCount;
-    Func<bool>? _notMounted, _passThrough, _isModal, _backdropHidden;
+    Func<bool>? _notMounted, _closing, _passThrough, _isModal, _backdropHidden;
     Action<bool>? _onPopupHover;
     Func<NodeStates>? _partStates, _dialogStates, _coverStates;
 

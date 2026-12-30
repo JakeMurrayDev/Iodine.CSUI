@@ -80,7 +80,7 @@ static partial class IosControls
 
     static Node Choices(State s) => Box("Choices",
         Ios.Segmented(s.View, s_views).Label("View"),
-        Div().FlexRow().JustifyCenter().Child(Ios.PageControl(s.Page, 5, background: true).Label("Page")),
+        Div().FlexRow().JustifyCenter().Child(Ios.PageControl(s.Page, static () => 5, background: true).Label("Page")),
         Setting("Unread", Ios.Badge(static () => "12")));
 
     static Node Progress(State s) => Box("Progress",

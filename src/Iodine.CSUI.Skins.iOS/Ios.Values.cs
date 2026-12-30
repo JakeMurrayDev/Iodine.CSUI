@@ -66,7 +66,7 @@ public static partial class Ios
     /// <summary>Builds a slider over a range, as a <c>UISlider</c> draws one.</summary>
     /// <remarks>
     /// The knob stays inside the track at both ends. A press beside it moves it there, where UIKit's stays until it is dragged.
-    /// The arrow keys, and a swipe up or down with VoiceOver, move it by <paramref name="step"/>.
+    /// The arrow keys move it by <paramref name="step"/>, and a swipe up or down with VoiceOver by a tenth of the range in whole steps.
     /// </remarks>
     /// <param name="value">The signal that holds the value.</param>
     /// <param name="min">The value at the slider's start.</param>
@@ -82,7 +82,6 @@ public static partial class Ios
             Min = min,
             Max = max,
             Step = step,
-            LargeStep = Math.Max(step, (max - min) / 10),
             Alignment = HL.ThumbAlignment.Edge,
             Disabled = disabled,
         };
@@ -102,7 +101,10 @@ public static partial class Ios
     }
 
     /// <summary>Builds a stepper: two halves that take a step from a value and add one, as a <c>UIStepper</c> draws them.</summary>
-    /// <remarks>Held, a half goes on stepping. The half that would leave the range is disabled. It shows no number, so put one beside it.</remarks>
+    /// <remarks>
+    /// Held, a half goes on stepping. The half that would leave the range is disabled. Each half is a Tab stop, which Space and
+    /// Return press; a finger or a mouse leaves the focus where it is. It shows no number, so put one beside it.
+    /// </remarks>
     /// <param name="value">The signal that holds the value.</param>
     /// <param name="min">The least value.</param>
     /// <param name="max">The greatest value.</param>
@@ -128,9 +130,9 @@ public static partial class Ios
         };
         var line = Div().W(1).H(24).Rounded(0.5f).Bg(IosColors.TertiaryLabel).When(NodeStates.Disabled, static s => s.Bg(IosColors.QuaternaryLabel));
         return number.Group(Capsule(Div().FlexNone().W(width).H(height).FlexRow().ItemsCenter().HitOutset(0, (Metrics.Touch - height) / 2).Bg(StepperFill)).Children(
-            number.Decrement(StepperHalf(Glyphs.Minus, end: false)).Label("Decrement"),
+            number.Decrement(StepperHalf(Glyphs.Minus, end: false)).Focusable().Label("Decrement"),
             disabled is null ? line : line.Disabled(disabled),
-            number.Increment(StepperHalf(Glyphs.Plus, end: true)).Label("Increment")));
+            number.Increment(StepperHalf(Glyphs.Plus, end: true)).Focusable().Label("Increment")));
     }
 
     static Rgba StepperFill(Theme theme) => IosColors.Theirs ? theme.SurfaceRaised

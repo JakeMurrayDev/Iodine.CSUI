@@ -444,6 +444,18 @@ public static partial class NodeExtensions
         node.Declare(Declared.Range, value, (n, v) => n.Store.AccessRef(n).Range = new AccessRange(v, min, max));
 
     /// <summary>
+    /// Gives the node a value in a range that changes too, such as the page of a book still being laid out.
+    /// </summary>
+    /// <param name="node">The node to describe.</param>
+    /// <param name="range">
+    /// A function read as a signal that gives the value and the least and greatest there are; a value of <see cref="double.NaN"/>
+    /// says there is none now.
+    /// </param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    public static Node Range(this Node node, Func<AccessRange> range) =>
+        node.Declare(Declared.Range, range, static (n, v) => n.Store.AccessRef(n).Range = v);
+
+    /// <summary>
     /// Gives the node a level, such as a tree item's depth.
     /// </summary>
     /// <param name="node">The node to describe.</param>

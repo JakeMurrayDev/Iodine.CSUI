@@ -35,14 +35,14 @@ public sealed partial class SignalWindow
         {
             var item = glass.Native ??= NativeItem.Glass();
             item.Look = LookOf(in paint);
-            _scene.InsertNative(item, b.Scale(scale), mask, st.CornerRadii.Scale(scale), _nativeGroup);
+            _scene.InsertNative(item, b.Scale(scale), mask, CornerCurves.Scaled(st.CornerRadii, scale), _nativeGroup);
             glass.Index = paint.Glass.Interactive
-                ? _scene.InsertQuad(new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = st.CornerRadii.Scale(scale), Background = glass.Light(in b) })
+                ? _scene.InsertQuad(new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = CornerCurves.Scaled(st.CornerRadii, scale), Background = glass.Light(in b) })
                 : -1;
             return true;
         }
 
-        var prim = new GlassPrim { Shape = new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = st.CornerRadii.Scale(scale) }, Scale = scale };
+        var prim = new GlassPrim { Shape = new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = CornerCurves.Scaled(st.CornerRadii, scale) }, Scale = scale };
         Fill(ref prim, glass, in paint, _scene.LayerTransform, scale);
         glass.Index = _scene.InsertGlass(prim, SceneGlassReach * scale);
         return true;

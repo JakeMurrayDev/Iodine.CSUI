@@ -907,6 +907,7 @@ internal sealed partial class UiStore
 
         t.Outline = b.Outline;
         t.CornerRadii = b.CornerRadii;
+        t.CornerCurve = b.CornerCurve;
         t.Shadows = b.Shadows;
         t.Cursor = b.Cursor;
         t.Underline = b.Underline;

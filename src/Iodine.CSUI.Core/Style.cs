@@ -419,7 +419,7 @@ public record struct Style
 
     /// <summary>Gets or sets where the box sits across its grid cell, horizontally, in place of its container's <see cref="JustifyItems"/>.</summary>
     /// <value>Where the box sits, or <see langword="null"/> to follow the container.</value>
-    public Align? JustifySelf { readonly get => Opt.Get<Align>(_justifySelf); set => _justifySelf = Opt.Set(value); }
+    public Align? JustifySelf { readonly get => Opt.Get<Align>((byte)(_justifyAndCurve & 0x0F)); set => _justifyAndCurve = (byte)(_justifyAndCurve & 0xF0 | Opt.Set(value)); }
 
     /// <summary>Represents what the box does with content that doesn't fit it horizontally.</summary>
     public Overflow OverflowX;
@@ -563,6 +563,18 @@ public record struct Style
     /// <summary>Represents the radius of each corner.</summary>
     public Corners CornerRadii;
 
+    /// <summary>Gets or sets how the rounded corners turn, of the box and of what is in it.</summary>
+    /// <value>The curve, or <see langword="null"/> to inherit the parent's.</value>
+    /// <remarks>
+    /// Everything that follows the corners has the curve: the background and the border, the shadows, the outline, what the
+    /// box clips, and a blur or glass. A corner whose radius is half of the box's shorter side or more is part of a circle
+    /// with either curve, so a pill stays one.
+    /// </remarks>
+    public CornerCurve? CornerCurve { readonly get => Opt.Get<CornerCurve>((byte)(_justifyAndCurve >> 4)); set => _justifyAndCurve = (byte)(_justifyAndCurve & 0x0F | Opt.Set(value) << 4); }
+
+    /// <summary>Whether the box says how corners turn, rather than its parent.</summary>
+    internal readonly bool SetsCurve => _justifyAndCurve > 0x0F;
+
     /// <summary>Represents the shadows drawn under the box and inside it; none by default.</summary>
     public BoxShadows Shadows;
 
@@ -644,7 +656,7 @@ public record struct Style
     uint _borderTop, _borderRight, _borderBottom, _borderLeft;
     int _fontSize, _lineHeight, _family, _maxLines, _letterSpacing;
     ushort _weight;
-    byte _alignSelf, _justifySelf, _marks, _textAlign, _breaking, _features;
+    byte _alignSelf, _justifyAndCurve, _marks, _textAlign, _breaking, _features;
 
     const FontFeatures AllFeatures = (FontFeatures)127;
 

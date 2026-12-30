@@ -16,7 +16,7 @@ namespace Iodine.CSUI.Tests;
 /// panicking on input it doesn't expect. Each runs in a child process of the test runner, which must end cleanly
 /// with the case passed, so a regression reports here, by name, instead of taking the runner down.
 /// </summary>
-public partial class AbortClassTests(GpuFixture gpu) : IClassFixture<GpuFixture>
+public class AbortClassTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 {
     const string CaseVariable = "IODINE_CHILD_CASE";
 
@@ -74,46 +74,7 @@ public partial class AbortClassTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
     GpuContext Gpu() => gpu.Gpu ?? throw gpu.Missing();
 
-    static void RunChild(string name)
-    {
-        string host = Environment.ProcessPath!;
-        var start = new ProcessStartInfo(host);
-        if (Path.GetFileNameWithoutExtension(host) == "dotnet")
-        {
-            start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Iodine.CSUI.Tests.dll"));
-        }
-
-        foreach (string arg in new[] { "-method", typeof(AbortClassTests).FullName + "." + nameof(Child), "-explicit", "only", "-noColor", "-noLogo" })
-        {
-            start.ArgumentList.Add(arg);
-        }
-
-        start.Environment[CaseVariable] = name;
-        start.RedirectStandardOutput = true;
-        start.RedirectStandardError = true;
-        start.UseShellExecute = false;
-        using var child = Process.Start(start)!;
-        var output = child.StandardOutput.ReadToEndAsync();
-        var errors = child.StandardError.ReadToEndAsync();
-        bool ended = child.WaitForExit(TimeSpan.FromMinutes(3));
-        if (!ended)
-        {
-            child.Kill(entireProcessTree: true);
-        }
-
-        child.WaitForExit();
-        string said = output.Result + errors.Result;
-        ended.Should().BeTrue($"the child running {name} ends within three minutes; it said:\n{said}");
-        child.ExitCode.Should().Be(0, $"the child running {name} ends cleanly; it said:\n{said}");
-        var summary = Summary().Match(said);
-        summary.Success.Should().BeTrue($"the child running {name} reports its test; it said:\n{said}");
-        summary.Groups["total"].Value.Should().Be("1", $"the child ran its case; it said:\n{said}");
-        summary.Groups["failed"].Value.Should().Be("0", $"the case {name} passed; it said:\n{said}");
-        summary.Groups["skipped"].Value.Should().Be("0", $"the case {name} ran; it said:\n{said}");
-    }
-
-    [GeneratedRegex(@"Total: (?<total>\d+), Errors: (?<errors>\d+), Failed: (?<failed>\d+), Skipped: (?<skipped>\d+)")]
-    private static partial Regex Summary();
+    static void RunChild(string name) => ChildTest.Run(typeof(AbortClassTests).FullName + "." + nameof(Child), CaseVariable, name);
 
     static void DeepTree()
     {

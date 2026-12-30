@@ -74,7 +74,7 @@ The framework's glass bends and tints within sRGB, whatever lies under it. A str
 | The same with ten frosted panels | 2.367 ms | 2.472 ms | 20 % | 2 |
 | The same with ten pieces of glass | 2.397 ms | 2.295 ms | 17 % | 1 |
 
-The time differs by less than two runs do. Changing a window's range takes 4 to 9 ms once, for its shaders. Images and glyphs stay on the GPU.
+The time differs by less than two runs do. Changing a window's range takes 4 to 9 ms once, for [the pipelines](architecture.md) of the new one with the corners the window shows; changing back takes none. Images and glyphs stay on the GPU.
 
 A photo that fills such a window, with its smaller versions, drawn by a small Metal program made to choose between them:
 

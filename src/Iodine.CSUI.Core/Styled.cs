@@ -921,6 +921,17 @@ public static class StyledExtensions
     /// <returns>The same element, for chaining.</returns>
     public static T RoundedFull<T>(this T e) where T : IStyled { e.StyleRef.CornerRadii = Corners.All(9999); return e; }
 
+    /// <summary>Sets how rounded corners turn, on the element and on everything in it that doesn't say otherwise.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="curve"><see cref="CSUI.CornerCurve.Continuous"/> for the corners of iOS and macOS.</param>
+    /// <returns>The same element, for chaining.</returns>
+    /// <remarks>
+    /// Its borders, shadows, outline, clip, blur and glass follow. <see cref="Rounded{T}(T, float)"/> sets how round the
+    /// corners are, and a pill or a circle stays one. A theme sets the curve for a whole window.
+    /// </remarks>
+    public static T CornerCurve<T>(this T e, CornerCurve curve) where T : IStyled { e.Declare(Declared.CornerCurve).CornerCurve = curve; return e; }
+
     /// <summary>Draws a shadow under the element, or inside it.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>

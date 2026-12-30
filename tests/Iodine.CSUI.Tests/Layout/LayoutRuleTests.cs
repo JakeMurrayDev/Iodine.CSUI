@@ -78,7 +78,7 @@ public class LayoutRuleTests
     public void A_box_nothing_reads_any_more_is_no_rule(string reader) => TestWindow.Run(() =>
     {
         var width = Signal(100f);
-        var boxes = new Node[4];
+        var boxes = new Node[6];
         using var w = new TestWindow(() =>
         {
             for (int i = 0; i < boxes.Length; i++)
@@ -110,8 +110,8 @@ public class LayoutRuleTests
 
         width.Value = 150;
         w.Draw();
-        w.Window.LayoutProblem.Should().BeNull("the chain took the three layouts a chain may, and nothing waits for the last box");
-        (last.BoundsIn(last).Width, last.WindowBounds().Box.Width).Should().Be((153, 153), "a plain read says what is there now");
+        w.Window.LayoutProblem.Should().BeNull("the chain took the five layouts a chain may, and nothing waits for the last box");
+        (last.BoundsIn(last).Width, last.WindowBounds().Box.Width).Should().Be((155, 155), "a plain read says what is there now");
         var told = new List<float>();
         boxes[0].H(() => last.BoundsIn(last).Height);
         last.Bind(() => last.BoundsIn(last).Height, (_, v) => told.Add(v));

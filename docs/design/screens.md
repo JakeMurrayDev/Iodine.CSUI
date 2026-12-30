@@ -40,7 +40,7 @@ Measured from a `UINavigationController` in the iOS 27.3 simulator of an iPhone 
 | The screen beneath | shifted by 0.3 of the width, in step with the one in front | the same |
 | Its shade | black at 0.1 | the same |
 | The shadow of the one in front | black at 0.04, radius 12, 3 points up | the same |
-| Its corners | the display's, 62 points | the same, from `WindowInsets.CornerRadius` |
+| Its corners | the display's, 62 points, continuous | the same radius, from `WindowInsets.CornerRadius`, and the same shape where the app has [continuous corners](drawing.md) |
 | Push and back | a spring of ω 23.2 and ζ 1.04, within 0.45 points for a push and 1.5 for the way back. Removed after 0.49 s | stiffness 538, damping 48.3 |
 | After a swipe | a spring of ω 23 and ζ 0.9, starting at 5.2 times the finger's speed | stiffness 506, damping 40.5, the same speed |
 | Which way a swipe ends | the sign of the last speed, at each tenth from 0.1 to 0.9 | the same |

@@ -10,6 +10,9 @@ Iodine.CSUI.ColorRange
 Iodine.CSUI.ColorRange.High = 2 -> Iodine.CSUI.ColorRange
 Iodine.CSUI.ColorRange.Standard = 0 -> Iodine.CSUI.ColorRange
 Iodine.CSUI.ColorRange.Wide = 1 -> Iodine.CSUI.ColorRange
+Iodine.CSUI.CornerCurve
+Iodine.CSUI.CornerCurve.Circular = 0 -> Iodine.CSUI.CornerCurve
+Iodine.CSUI.CornerCurve.Continuous = 1 -> Iodine.CSUI.CornerCurve
 Iodine.CSUI.DragData.PromisedFile.get -> string?
 Iodine.CSUI.Haptic
 Iodine.CSUI.Haptic.Error = 8 -> Iodine.CSUI.Haptic
@@ -147,6 +150,8 @@ Iodine.CSUI.PlatformConventions.BackModifier.get -> Iodine.CSUI.Modifiers
 Iodine.CSUI.PlatformConventions.BackModifier.init -> void
 Iodine.CSUI.PlatformConventions.EscapeGoesBack.get -> bool
 Iodine.CSUI.PlatformConventions.EscapeGoesBack.init -> void
+Iodine.CSUI.PlatformConventions.MenuHoldDelay.get -> System.TimeSpan
+Iodine.CSUI.PlatformConventions.MenuHoldDelay.init -> void
 Iodine.CSUI.PlatformConventions.PenTouches.get -> bool
 Iodine.CSUI.PlatformConventions.PenTouches.init -> void
 Iodine.CSUI.PlatformConventions.TouchFeedback.get -> bool
@@ -213,6 +218,8 @@ Iodine.CSUI.ShareResult.Service.init -> void
 Iodine.CSUI.ShareResult.ShareResult() -> void
 Iodine.CSUI.ShareResult.ShareResult(bool Completed, string? Service) -> void
 Iodine.CSUI.ShareSheet
+Iodine.CSUI.Style.CornerCurve.get -> Iodine.CSUI.CornerCurve?
+Iodine.CSUI.Style.CornerCurve.set -> void
 Iodine.CSUI.TextCapitalization
 Iodine.CSUI.TextCapitalization.All = 4 -> Iodine.CSUI.TextCapitalization
 Iodine.CSUI.TextCapitalization.Default = 0 -> Iodine.CSUI.TextCapitalization
@@ -368,6 +375,7 @@ static Iodine.CSUI.ShareResult.operator !=(Iodine.CSUI.ShareResult left, Iodine.
 static Iodine.CSUI.ShareResult.operator ==(Iodine.CSUI.ShareResult left, Iodine.CSUI.ShareResult right) -> bool
 static Iodine.CSUI.ShareSheet.IsSupported.get -> bool
 static Iodine.CSUI.ShareSheet.Show(System.Collections.Generic.IReadOnlyList<Iodine.CSUI.ShareItem>! items, Iodine.CSUI.PlatformWindow? owner = null, Iodine.CSUI.Bounds? anchor = null) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.StyledExtensions.CornerCurve<T>(this T e, Iodine.CSUI.CornerCurve curve) -> T
 static Iodine.CSUI.TextTraits.operator !=(Iodine.CSUI.TextTraits left, Iodine.CSUI.TextTraits right) -> bool
 static Iodine.CSUI.TextTraits.operator ==(Iodine.CSUI.TextTraits left, Iodine.CSUI.TextTraits right) -> bool
 static Iodine.CSUI.WindowInsets.operator !=(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool

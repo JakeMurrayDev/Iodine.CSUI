@@ -270,6 +270,25 @@ public class DevToolsTests
     });
 
     [Fact]
+    public void Corners_turn_as_they_are_told_to_or_as_what_they_are_in() => TestWindow.Run(() =>
+    {
+        Node card = default;
+        using var app = new TestWindow(() => card = Div());
+        StyleEdit.IsDefault(UiStore.Current, card.Id, StyleField.Curve).Should().BeTrue();
+        foreach (var curve in Enum.GetValues<CornerCurve>())
+        {
+            string name = curve.ToString().ToLowerInvariant();
+            StyleEdit.Write(card, StyleField.Curve, name).Should().BeTrue();
+            card.StyleRef.CornerCurve.Should().Be(curve);
+            StyleEdit.Read(UiStore.Current, card.Id, StyleField.Curve).Should().Be(name);
+            StyleEdit.Code(StyleField.Curve, name).Should().Be($".CornerCurve(CornerCurve.{curve})");
+        }
+
+        StyleEdit.Write(card, StyleField.Curve, "inherit").Should().BeTrue();
+        card.StyleRef.CornerCurve.Should().BeNull();
+    });
+
+    [Fact]
     public void A_border_shows_one_colour_or_one_for_each_side() => TestWindow.Run(() =>
     {
         Rgba red = Rgba.Hex(0xFF0000), blue = Rgba.Hex(0x0000FF);

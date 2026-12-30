@@ -457,6 +457,10 @@ public sealed unsafe class GpuContext : IDisposable
         return true;
     }
 
+    /// <summary>Gets or sets a value indicating whether pool threads make pipelines while the app builds its window, ahead of its first frame.</summary>
+    /// <value><see langword="true"/> on Linux; elsewhere, <see langword="false"/> unless a test sets it.</value>
+    internal bool MakesAhead { get; set; } = OperatingSystem.IsLinux();
+
     /// <summary>Gets what renderers of a format draw with on the device there is now, made for the first that asks.</summary>
     /// <param name="format">The texture format of the targets drawn into.</param>
     /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
@@ -470,7 +474,7 @@ public sealed unsafe class GpuContext : IDisposable
             var key = (Generation, format, subpixel, shortcuts, ranged);
             if (!_pipelines.TryGetValue(key, out var made))
             {
-                made = new RenderPipelines(Api, Device, format, subpixel, shortcuts, ranged, ahead: OperatingSystem.IsLinux());
+                made = new RenderPipelines(Api, Device, format, subpixel, shortcuts, ranged, MakesAhead);
                 _pipelines.Add(key, made);
             }
 
@@ -1026,6 +1030,10 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <value>The format its pipelines were made for.</value>
     public TextureFormat Format { get; private set; }
 
+    /// <summary>Has threads make the pipelines of the scenes to come before the first of them is drawn, on a platform where they do.</summary>
+    /// <param name="curves">Whether those scenes look like having continuous corners.</param>
+    public void Prepare(bool curves) => _pipelines.Prepare(curves);
+
     /// <summary>Represents the color the target is cleared to before the scene is drawn.</summary>
     /// <remarks>Subpixel text is drawn only over an opaque clear color; over a translucent one, glyphs are drawn in grayscale.</remarks>
     public Rgba ClearColor = Rgba.Hex(0x16181D);
@@ -1358,6 +1366,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         _unsent = true;
         int errors = _gpu.ErrorCount;
+        _pipelines.Start(scene.HasCurves);
         long t0 = Stopwatch.GetTimestamp();
         UploadAtlas();
         UploadImages();
@@ -1580,7 +1589,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                     }
 
                     _api.RenderPassEncoderSetBindGroup(pass, 1, group, 0, null);
-                    _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.Backdrop));
+                    _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.Backdrop, scene.HasCurves));
                     _api.RenderPassEncoderDraw(pass, 4, 1, 0, (uint)(scene.QuadCount + i));
                     stats.DrawCalls++;
                 }
@@ -1592,11 +1601,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
             if (subpixel && b.Kind == PrimitiveKind.Sprite)
             {
-                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteRed));
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteRed, scene.HasCurves));
                 _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
-                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteGreen));
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteGreen, scene.HasCurves));
                 _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
-                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteBlue));
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteBlue, scene.HasCurves));
                 _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
                 stats.DrawCalls += 3;
                 current = null;
@@ -1611,7 +1620,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                     PrimitiveKind.ColorSprite => PipelineKind.ColorSprite,
                     PrimitiveKind.Image => PipelineKind.Image,
                     _ => PipelineKind.Sprite,
-                }));
+                }, scene.HasCurves));
                 current = b.Kind;
             }
             if (b.Kind != PrimitiveKind.Image)
@@ -1636,7 +1645,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 if (t.Texels != Texels.Srgb8 != wideImages)
                 {
                     wideImages = !wideImages;
-                    _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(wideImages ? PipelineKind.WideImage : PipelineKind.Image));
+                    _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(wideImages ? PipelineKind.WideImage : PipelineKind.Image, scene.HasCurves));
                 }
 
                 var group = t.Group;

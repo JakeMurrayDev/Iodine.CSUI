@@ -172,7 +172,7 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | arrow key through an iPhone segmented control of 3, its thumb moved (11 frames) | 15.2 | 19.0 | 0 B |
 | arrow key steps an iPhone slider | 6.78 | 11.0 | 0 B |
 | an iPhone wheel turned by a row (21 frames) | 26.4 | 31.9 | 0 B |
-| build and remove an iPhone calendar (two frames) | 139.6 | 156.6 | 49,016 / 39,800 B |
+| build and remove an iPhone calendar (two frames) | 139.6 | 156.6 | 48,856 / 39,640 B |
 | an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 23.6 | 35.1 | 2,968 / 2,616 B |
 | an iPhone alert built on show, answered with Return and removed (four frames) | 29.4 | 48.4 | 1,256 / 1,144 B |
 | arrow key moves an iPhone menu's highlight | 0.86 | 1.67 | 0 B |
@@ -207,9 +207,11 @@ SignalWindow.Mount(host, () => Ios.Root(Div().FlexCol().Gap(12).P(20).Children(
 - **Measured from UIKit.** Sizes, radii, fonts and colours come from UIKit's own controls on iOS 27.3, read by a small app that shows them in a simulator (`eng/ios/uikit`), and the skin's are drawn at the same places and compared with them pixel by pixel ([how to run it](../running.md#playground)). [What was measured](#what-was-measured) and [what differs](#what-differs-from-uikit) are below.
 - **Text sizes.** `IosTextStyle` has UIKit's eleven text styles. Each grows in its own steps with the text size the person picks, from a table of UIKit's: a large title goes from 31 points to 60 while a caption goes from 11 to 40. What UIKit keeps small stays small: a segment's 13 points, a calendar past the sixth step. A button's title takes a second line, and a compact time goes under its date, where one line has no room. At the five accessibility sizes a menu is 370 points wide and shows no pictures, and an alert whose words need more than the screen scrolls them and its answers apart, as UIKit's do.
 - **Colours.** `IosColors` has UIKit's system colours under their own names, each a function of the theme. `Ios.UseThemes(IosColors.SystemGreen)` gives the app another tint. On what lies over the screen, `Ios.Elevated(theme)` gives dark mode's lighter backgrounds.
+- **Corners.** The skin's themes have UIKit's [continuous corners](drawing.md), and so have its controls in a theme of the app's own. Buttons, segments and search fields are capsules, whose ends are half circles; the corners of panels and text fields turn little by little, as UIKit's do.
 - **Glass.** Glass buttons, the search field, menus, popovers and alerts are [the framework's glass](glass.md), which draws the same on iOS 15 as on 27, and in an app on a desktop. A panel of glass holds no glass: the buttons in an alert are filled. Under a finger a glass button swells a little and its highlight follows the finger, and the knobs of switches, sliders and segments turn to a lens.
-- **Dates.** `DatePicker` binds a `Signal<DateTime>` in three styles. Compact shows a date and a time in capsules, which open a calendar and wheels. The picker writes dates by the `DateTimeFormatInfo` it is given, or the current culture's: the order of day, month and year, the first day of the week, 12 or 24 hours. An app published with `InvariantGlobalization` has English ones only, and gives its own.
-- **Wheels.** `Ios.Picker` is a wheel of titles, and `Ios.Wheels` puts several over one band. They are the headless [`Wheel`](components.md#behaviour), with its rows laid on a drum. The value changes as the wheel comes to rest, and VoiceOver moves it a row at a time.
+- **Dates.** `DatePicker` binds a `Signal<DateTime>` in three styles. Compact shows a date and a time in capsules, which open a calendar and wheels. The picker writes dates by the `DateTimeFormatInfo` it is given, or the current culture's: the order of day, month and year, the first day of the week, 12 or 24 hours. The calendar is the Gregorian one, in the culture's words, whatever the culture's own is. A date keeps its `Kind`, and the pickers stop at the first and the last day there is. In a window too narrow for UIKit's 320 points the calendar gives up its margins, then width. An app published with `InvariantGlobalization` has English ones only, and gives its own.
+- **Wheels.** `Ios.Picker` is a wheel of titles, and `Ios.Wheels` puts several over one band. They are the headless [`Wheel`](components.md#behaviour), with its rows laid on a drum. The value changes as the wheel comes to rest, and VoiceOver moves it a row at a time. A wheel keeps turning whatever else changes, unless the app sets it.
+- **Menus under one finger.** A finger can tap a menu's button, then an item, or do it in one touch, as in UIKit: rest on the button until the menu opens, slide to an item and lift. Each item it reaches ticks. A context menu's finger can slide on too.
 - **What the person asks for.** With Reduce Motion, popups and alerts fade in at their size and nothing swells under a finger. With Reduce Transparency, glass is a solid surface. With Increase Contrast, the skin takes UIKit's stronger colours and goes further where theirs can't be read. The framework doesn't read Button Shapes or Bold Text.
 - **Right to left.** Every control is the mirror image of itself, as UIKit's are, and a test lays each out both ways.
 - **For VoiceOver.** A field is named by its placeholder, as a phone's fields seldom have a label beside them, and `.Label(…)` on a slider, a switch or a pop-up button's `label` names those. A badge isn't read by itself: say it in the label of what it is on.
@@ -258,7 +260,7 @@ The last column is the mean difference between UIKit's picture and ours over the
 
 | Control | How it differs, and why | Difference |
 |---|---|---:|
-| Buttons | Corners are round, not continuous. A destructive button is red outside a menu too. Glass has a slightly darker outline in light mode | 0.4 to 6.7; 10.8 for a small glass one |
+| Buttons | A destructive button is red outside a menu too. Glass has a slightly darker outline in light mode | 0.4 to 6.7; 10.8 for a small glass one |
 | Switch, slider, stepper | None seen at rest | 0.2 to 1.9 |
 | Segmented control, page control | Segments aren't rounded to whole points | 0 to 2.4; 7 with five segments |
 | Progress bar, activity indicator | None seen; the ring is caught at another turn | 0.2 to 0.6; 6.7 to 8.6 for the ring |
@@ -267,9 +269,11 @@ The last column is the mean difference between UIKit's picture and ours over the
 | Search field | None seen | 1 to 7.4 |
 | Wheels | It stops within 2 s, where UIKit's creeps along its last row | 0.8 to 3.4 |
 | Dates | The date is written by .NET's cultures, not Apple's. No empty space under an inline calendar with a time. At the largest text the names of the days stop at 17 points; UIKit's go on to 19 and touch | 1 to 6.1 |
-| Menus | A submenu opens over its item with a row to go back. No lift of the view under a context menu | 0.2 to 1.4 |
+| Menus | A submenu opens over its item with a row to go back, as a finger lifts and not as it rests there. In a menu that is open already, a finger that comes down on one item and slides to another chooses neither. No lift of the view under a context menu | 0.2 to 1.4 |
 | Alert | A destructive title is a red that can be read on glass | 3 to 7; 23 with a field, for the keyboard in UIKit's picture |
-| Action sheet by its button | It opens under the button, without an arrow, and the button isn't dimmed. UIKit's opens beside it | 3.3 |
+| Action sheet by its button | It opens under the button, without an arrow, and the button isn't dimmed. UIKit's opens beside it | 4.1 |
+
+**Corners.** With the text around them, corners hardly move these numbers, so the corners alone were compared too, in squares as wide as their radius. A text field's went from 0.96, when they were parts of circles, to 0.57; an opened calendar's from 3.9 to 3.2, and from 2.5 to 2.3 in dark; an alert's, moved to where UIKit's stands, from 3.0 to 2.1, and from 1.8 to 1.6. A menu's and a popover's stay at 2 to 8, which is the glass, its shadow and the words near by. Capsules draw the same pixels either way.
 
 The numbers are for the ordinary text sizes. At the accessibility sizes menus were 4 to 9 and an alert 8 to 27, by where each line falls: UIKit hyphenates a word too long for its line and gives a button wider sides, and the skin does neither.
 

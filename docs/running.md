@@ -218,7 +218,7 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 - **VoiceOver** has a slider, a switch, buttons, a dialog and a long list for a screen reader.
 - **Menu** has the system's menu on two boxes, one of which can be dragged as well, a menu the app draws, and a long press of its own.
 - **Glass** has the framework's glass above the system's, the same shapes over the same picture, with switches for dark, clear, tinted and flowing together.
-- **NativeViews** has a map, a web page, a switch and a field of UIKit's among what the framework draws, with a bar of glass over them and a field of the framework's beside.
+- **NativeViews** has a map, a web page, a switch and a field of UIKit's among what the framework draws, with a bar of glass over them and a field of the framework's beside. Under the web page the same rounded box is drawn twice, by the framework and by UIKit.
 - **Colour** has red in sRGB and in Display P3, a gradient and a photo in both, a photo of yours, a patch brighter than white, and what the screen can show now.
 - **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave.
 - **Windows** opens, closes and brings forward windows on an iPad, and lists them with their size and whether each is seen.
@@ -270,7 +270,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | `high` | Has every window ask for all the colours its screen has, whichever page it shows |
 | `--second` | On an iPad, opens a second window on the same page, where a check then looks |
 
-Six more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
+Seven more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
@@ -289,10 +289,6 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Screens check-screens
 ```
 
 `Screens show 40` holds a swipe back at 40 %, for a screenshot; `Screens show field` holds one over a field that was being typed in, `Screens show map` one with a map of UIKit's on it, and `Screens show overmap` one over that map. With `fill` before `show` the screens reach the window's edges, as in an app.
-
-```bash
-xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views
-```
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Skin check-skin

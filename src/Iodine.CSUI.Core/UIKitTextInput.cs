@@ -20,7 +20,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     /// <summary>The view the framework draws in, whose subview the text's view is.</summary>
     readonly IntPtr _root;
 
-    readonly IntPtr _view, _tokenizer, _undo, _noKeyboard;
+    readonly IntPtr _view, _tokenizer, _undo, _noKeyboard, _noShortcuts;
     readonly List<Bounds> _covered = [];
     readonly KeyEcho _echo = new();
 
@@ -28,11 +28,6 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     readonly IntPtr _menu;
 
     IntPtr _interaction;
-
-    /// <summary>The groups of the shortcuts bar, held while it shows none.</summary>
-    IntPtr _leading, _trailing;
-
-    bool _shortcutsGone;
 
     /// <summary>What draws the caret, the highlight and the handles for <see cref="_interaction"/>, which holds it, or 0 before iOS 17.</summary>
     IntPtr _display;
@@ -94,6 +89,10 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             _tokenizer = ObjC.Send(ObjC.Send(s_tokenizerClass, "alloc"), ObjC.Selector("initWithTextInput:"), _view);
             _undo = UIKit.New(UndoClass());
             _noKeyboard = UIKit.New(ObjC.Class("UIView"));
+            _noShortcuts = UIKit.New(ObjC.Class("UITextInputAssistantItem"));
+            var none = ObjC.Send(ObjC.Class("NSArray"), "array");
+            ObjC.Send(_noShortcuts, ObjC.Selector("setLeadingBarButtonGroups:"), none);
+            ObjC.Send(_noShortcuts, ObjC.Selector("setTrailingBarButtonGroups:"), none);
             ObjC.SendBool(_view, ObjC.Selector("setClipsToBounds:"), 1);
             ObjC.SendBool(_view, ObjC.Selector("setMultipleTouchEnabled:"), 1);
             ObjC.SendBool(_view, ObjC.Selector("setHidden:"), 1);
@@ -292,7 +291,6 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             _interaction = _display = 0;
         }
 
-        ShortcutsBar(_kind != TextClientKind.Keys);
         if (_kind == TextClientKind.Keys)
         {
             return;
@@ -310,36 +308,6 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
                 _display = UIKit.Yes(ObjC.Send(one, ObjC.Selector("isKindOfClass:"), displays)) ? one : 0;
             }
         }
-    }
-
-    /// <summary>
-    /// Shows an iPad's bar with undo, paste and dictation for text, and none for what only takes keys, as a menu that goes to
-    /// the item typed. With no on-screen keyboard the bar would stand alone at the bottom of the window.
-    /// </summary>
-    void ShortcutsBar(bool shows)
-    {
-        if (shows != _shortcutsGone)
-        {
-            return;
-        }
-
-        var bar = ObjC.Send(_view, "inputAssistantItem");
-        if (!shows)
-        {
-            (_leading, _trailing) = (UIKit.Retain(ObjC.Send(bar, "leadingBarButtonGroups")), UIKit.Retain(ObjC.Send(bar, "trailingBarButtonGroups")));
-        }
-
-        var none = shows ? 0 : ObjC.Send(ObjC.Class("NSArray"), "array");
-        ObjC.Send(bar, ObjC.Selector("setLeadingBarButtonGroups:"), shows ? _leading : none);
-        ObjC.Send(bar, ObjC.Selector("setTrailingBarButtonGroups:"), shows ? _trailing : none);
-        if (shows)
-        {
-            ObjC.Release(_leading);
-            ObjC.Release(_trailing);
-            _leading = _trailing = 0;
-        }
-
-        _shortcutsGone = !shows;
     }
 
     /// <summary>
@@ -519,8 +487,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         ObjC.Release(_tokenizer);
         ObjC.Release(_undo);
         ObjC.Release(_noKeyboard);
-        ObjC.Release(_leading);
-        ObjC.Release(_trailing);
+        ObjC.Release(_noShortcuts);
         ObjC.Release(_floating);
         ObjC.Release(_view);
     }

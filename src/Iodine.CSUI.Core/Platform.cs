@@ -81,6 +81,12 @@ public interface IRenderHost
     /// <value><see langword="true"/> until a frame is presented on a working device; otherwise, <see langword="false"/>.</value>
     internal bool NeedsPresent => false;
 
+    /// <summary>Has threads get ready to draw the scenes to come before the first of them is presented, on a platform where they do.</summary>
+    /// <param name="curve">How most corners in those scenes look like turning.</param>
+    internal void Prepare(CornerCurve curve)
+    {
+    }
+
     /// <summary>
     /// Sets the opaque color behind the scene. The host shows it from its next frame, which it asks for with
     /// <see cref="NeedsPresent"/>; a window that lets what is behind it through ignores it.
@@ -276,6 +282,21 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
     GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
 
     bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged || _colorsChanged;
+
+    void IRenderHost.Prepare(CornerCurve curve)
+    {
+        if (_renderer.Stale)
+        {
+            return;
+        }
+
+        if (_colorsChanged)
+        {
+            SyncColors();
+        }
+
+        _renderer.Prepare(curve != CornerCurve.Circular);
+    }
 
     void IRenderHost.SetBackground(Rgba color)
     {

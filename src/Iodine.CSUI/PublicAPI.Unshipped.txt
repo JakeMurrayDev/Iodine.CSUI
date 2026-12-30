@@ -164,6 +164,8 @@ Iodine.CSUI.SignalWindow.Fold.get -> Iodine.CSUI.Bounds?
 Iodine.CSUI.SignalWindow.KeyboardInset.get -> float
 Iodine.CSUI.SignalWindow.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.SignalWindow.ScreenColors.get -> Iodine.CSUI.ScreenColors
+Iodine.CSUI.Theme.CornerCurve.get -> Iodine.CSUI.CornerCurve
+Iodine.CSUI.Theme.CornerCurve.init -> void
 Iodine.CSUI.WindowBounds.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.WindowBounds.Insets.init -> void
 Iodine.CSUI.WindowPointerEvent.IsCanceled.get -> bool
@@ -201,6 +203,7 @@ static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, 
 static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.OnAccessAction(this Iodine.CSUI.Node node, System.Func<string?>! name, System.Action! handler) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.OnAccessAction(this Iodine.CSUI.Node node, string! name, System.Action! handler) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.Range(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.AccessRange>! range) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, Iodine.CSUI.Glass glass) -> Iodine.CSUI.Node

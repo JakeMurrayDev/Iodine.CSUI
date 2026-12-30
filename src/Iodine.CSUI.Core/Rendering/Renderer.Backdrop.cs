@@ -469,7 +469,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             return Copy(enc, level, x, y, w, h, n);
         }
 
-        Pass(enc, _pipelines.Get(PipelineKind.Lay), Copy(enc, level, x, y, w, h, LevelScratch), over, w, h, slot++, halfStep: 1, load: LoadOp.Load);
+        Pass(enc, _pipelines.Get(PipelineKind.Lay, curves: false), Copy(enc, level, x, y, w, h, LevelScratch), over, w, h, slot++, halfStep: 1, load: LoadOp.Load);
         return over;
     }
 
@@ -495,15 +495,15 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             int step = left >= 4 ? 4 : 2;
             int nw = (w + step - 1) / step, nh = (h + step - 1) / step;
             var to = ScratchOf(nw, nh, n);
-            Pass(enc, _pipelines.Get(PipelineKind.BlurBox), from, to, w, h, slot++, halfStep: step / 2);
+            Pass(enc, _pipelines.Get(PipelineKind.BlurBox, curves: false), from, to, w, h, slot++, halfStep: step / 2);
             (from, w, h) = (to, nw, nh);
             left /= step;
         }
 
         var across = ScratchOf(w, h, n + 1);
-        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), from, across, w, h, slot++, sigma: sigma, dx: 1);
+        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss, curves: false), from, across, w, h, slot++, sigma: sigma, dx: 1);
         var down = keep && factor == 1 ? ScratchOf(w, h, n) : from;
-        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), across, down, w, h, slot++, sigma: sigma, dy: 1);
+        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss, curves: false), across, down, w, h, slot++, sigma: sigma, dy: 1);
         return down;
     }
 

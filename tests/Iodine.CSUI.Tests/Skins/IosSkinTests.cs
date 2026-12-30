@@ -39,6 +39,39 @@ public class IosSkinTests
         both.Width.Should().BeLessThanOrEqualTo(200);
     });
 
+    [Fact]
+    public void Every_theme_of_the_skins_has_UIKits_continuous_corners() => TestWindow.Run(() =>
+    {
+        foreach (bool strong in (bool[])[false, true])
+        {
+            Preferences.IncreaseContrast = strong;
+            Ios.UseThemes(IosColors.SystemGreen);
+            foreach (var mode in (ThemeMode[])[ThemeMode.Light, ThemeMode.Dark])
+            {
+                Themes.Mode = mode;
+                foreach (var theme in (Theme[])[Themes.App, Ios.Elevated(Themes.App), mode == ThemeMode.Dark ? Ios.Dark : Ios.Light])
+                {
+                    theme.CornerCurve.Should().Be(CornerCurve.Continuous);
+                }
+            }
+        }
+    });
+
+    [Fact]
+    public void A_controls_corners_are_continuous_in_an_apps_own_theme_too() => TestWindow.Run(() =>
+    {
+        Themes.LightTheme = Theme.Light;
+        var name = new Signal<string>("Ada");
+        using var w = Window(() => Ios.TextField(name, "Name"));
+        var node = w.Get(Role.TextField, "Name").Node;
+        while (node.Style.CornerRadii is not { TopLeft: > 0 })
+        {
+            node = node.Parent;
+        }
+
+        node.Style.CornerCurve.Should().Be(CornerCurve.Continuous);
+    });
+
     [Theory]
     [InlineData(IosTextStyle.LargeTitle, 34, 40, 60)]
     [InlineData(IosTextStyle.Headline, 17, 23, 53)]
@@ -194,7 +227,7 @@ public class IosSkinTests
     public void A_page_control_turns_a_page_by_a_press_beside_the_dot_by_sliding_and_for_a_screen_reader() => OnPhone(felt =>
     {
         var page = Signal(1);
-        using var w = Window(() => Ios.PageControl(page, 5, background: true).Label("Page"));
+        using var w = Window(() => Ios.PageControl(page, static () => 5, background: true).Label("Page"));
         var node = w.Get(Role.Slider, "Page");
         node.Value.Should().Be("page 2 of 5");
         w.TouchDown(1, By(node, 40, 20)).TouchUp(1);
@@ -236,6 +269,92 @@ public class IosSkinTests
         fruit.Value = "Fig";
         w.Advance(Ms(1000));
         w.Get(Role.SpinButton, "Fruit").Value.Should().Be("Fig");
+    });
+
+    [Theory]
+    [InlineData("picker"), InlineData("no rows"), InlineData("slider"), InlineData("stepper"), InlineData("segmented"), InlineData("no segments"), InlineData("pages"), InlineData("no pages")]
+    public void Building_a_control_never_writes_the_apps_value(string control) => TestWindow.Run(() =>
+    {
+        var word = Signal("Kiwi");
+        var number = Signal(200.0);
+        var page = Signal(9);
+        using var w = Window(() => control switch
+        {
+            "picker" => Ios.Picker(word, [("Apple", "Apple"), ("Fig", "Fig")], "Fruit"),
+            "no rows" => Ios.Picker(word, ReadOnlySpan<(string, string)>.Empty, "Fruit"),
+            "slider" => Ios.Slider(number),
+            "stepper" => Ios.Stepper(number),
+            "segmented" => Ios.Segmented(word, [("Apple", "Apple"), ("Fig", "Fig")]),
+            "no segments" => Ios.Segmented(word, ReadOnlySpan<(string, string)>.Empty),
+            "pages" => Ios.PageControl(page, static () => 5),
+            _ => Ios.PageControl(page, static () => 0),
+        });
+        w.Advance(Ms(1000));
+        (word.Value, number.Value, page.Value).Should().Be(("Kiwi", 200, 9));
+        (word.Value, number.Value, page.Value) = ("Plum", 300, 12);
+        w.Advance(Ms(1000));
+        (word.Value, number.Value, page.Value).Should().Be(("Plum", 300, 12), "nor does following the app");
+    });
+
+    [Fact]
+    public void A_picker_shows_the_first_row_for_a_value_none_has_and_a_press_takes_it() => TestWindow.Run(() =>
+    {
+        var fruit = Signal("Fig");
+        using var w = Window(() => Ios.Picker(fruit, [("Apple", "Apple"), ("Banana", "Banana"), ("Fig", "Fig")], "Fruit"));
+        fruit.Value = "Kiwi";
+        w.Advance(Ms(1000));
+        var node = w.Get(Role.SpinButton, "Fruit");
+        node.Value.Should().BeNullOrEmpty("it doesn't say that Apple is chosen");
+        w.TouchDown(1, By(node, 0)).TouchUp(1).Advance(Ms(1000));
+        fruit.Value.Should().Be("Apple");
+        w.TouchDown(1, By(node, 0, 32)).TouchUp(1).Advance(Ms(1000));
+        fruit.Value.Should().Be("Banana");
+    });
+
+    [Fact]
+    public void A_page_control_follows_how_many_pages_there_are() => TestWindow.Run(() =>
+    {
+        var (page, pages) = (Signal(0), Signal(0));
+        using var w = Window(() => Ios.PageControl(page, () => pages.Value));
+        w.QueryAll(Role.Slider).Should().BeEmpty("there is no page to say");
+        pages.Value = 3;
+        w.Draw();
+        var three = w.Get(Role.Slider);
+        (three.Value, three.Range).Should().Be(("page 1 of 3", new AccessRange(1, 1, 3)));
+        pages.Value = 5;
+        w.Draw();
+        var five = w.Get(Role.Slider);
+        five.Value.Should().Be("page 1 of 5");
+        five.Bounds.Width.Should().BeApproximately(three.Bounds.Width + 2 * 17.667f, 0.01f);
+        w.TouchDown(1, By(five, 0)).TouchMove(1, By(five, 17)).TouchMove(1, By(five, 36)).TouchUp(1);
+        page.Value.Should().Be(4);
+        pages.Value = 2;
+        w.Draw();
+        (page.Value, w.Get(Role.Slider).Value).Should().Be((4, "page 2 of 2"));
+        w.Do(w.Get(Role.Slider), AccessAction.Decrement);
+        page.Value.Should().Be(1, "the page there isn't comes to the last first");
+        w.Do(w.Get(Role.Slider), AccessAction.Decrement);
+        page.Value.Should().Be(0);
+    });
+
+    [Fact]
+    public void Tab_reaches_both_halves_of_a_stepper_and_a_finger_leaves_the_focus() => OnPhone(_ =>
+    {
+        var guests = Signal(2.0);
+        using var w = Window(() => Div().Children(Ios.Button("Before"), Ios.Stepper(guests, 1, 8), Ios.Button("After")));
+        string Focused() => w.QueryAll(Role.Button).Single(static b => b.Node.IsFocused).Name!;
+        w.Tab().Tab();
+        Focused().Should().Be("Decrement");
+        w.Tab();
+        Focused().Should().Be("Increment");
+        w.Key(Key.Space);
+        w.Key(Key.Enter);
+        guests.Value.Should().Be(4);
+        w.Tab();
+        Focused().Should().Be("After");
+        w.TouchDown(1, w.Get(Role.Button, "Increment")).TouchUp(1);
+        guests.Value.Should().Be(5);
+        Focused().Should().Be("After");
     });
 
     [Fact]
@@ -427,6 +546,59 @@ public class IosSkinTests
         w.Get(Role.MenuItem, "Share").Should().NotBeNull("lifting leaves it open");
     });
 
+    public static TheoryData<string, bool, bool> Turns()
+    {
+        var data = new TheoryData<string, bool, bool>();
+        foreach (string what in new[] { "menu", "pop-up", "calendar", "popover", "long menu" })
+        {
+            data.Add(what, true, true);
+            data.Add(what, true, false);
+            data.Add(what, false, true);
+            data.Add(what, false, false);
+        }
+
+        return data;
+    }
+
+    /// <summary>A popup finds its size and its side together: as high as one side lets it be, then as high as the next. The frame that opens it, or turns the phone, shows where that ends.</summary>
+    [Theory]
+    [MemberData(nameof(Turns))]
+    public void What_a_button_opened_finds_its_place_as_the_phone_turns(string what, bool landscapeFirst, bool insetsFirst) => OnPhone(_ =>
+    {
+        var date = Signal(new DateTime(2026, 12, 30));
+        Size landscape = new(844, 390), portrait = new(390, 844);
+        WindowInsets low = new(new Edges(0, 59, 21, 59), 0), high = new(new Edges(59, 0, 34, 0), 0);
+        foreach (bool atBottom in new[] { true, false })
+        {
+            var menu = new Menu<string>(Titles([.. Enumerable.Range(0, what == "long menu" ? 12 : 2).Select(static i => $"Item {i}")]));
+            Node Build() => what switch
+            {
+                "calendar" => Ios.DatePicker(date),
+                "pop-up" => Ios.PopUpButton(menu.Items, new SelectionModel<string>(), placeholder: "Go"),
+                "popover" => Ios.Popover(Ios.Button("Go"), static () => Div().W(280).H(300)),
+                _ => Ios.PullDownButton("Go", menu, () => [.. Enumerable.Range(0, menu.Items.Count).Select(i => Ios.MenuItem(menu, $"Item {i}"))]),
+            };
+            using var w = new TestWindow(() => Ios.Root((atBottom ? Div().JustifyEnd() : Div()).SizeFull().FlexCol().ItemsEnd().P(20).Child(Build())),
+                landscapeFirst ? landscape : portrait);
+            w.SetInsets(landscapeFirst ? low : high);
+            w.TouchDown(1, w.QueryAll(Role.Button)[0]).TouchUp(1).Advance(Ms(1000));
+            AccessNode Panel() => w.Query(Role.Menu) ?? w.Query(Role.ListBox) ?? w.Get(Role.Dialog);
+            if (insetsFirst)
+            {
+                w.SetInsets(landscapeFirst ? high : low);
+            }
+
+            w.Resize(landscapeFirst ? portrait : landscape);
+            w.SetInsets(landscapeFirst ? high : low);
+            var at = Panel().Node.WindowBounds();
+            at.Box.Width.Should().BeGreaterThan(200);
+            Bounds clear = at.Insets.ClearArea(at.Window), box = at.Box;
+            (box.X >= clear.X && box.Right <= clear.Right && box.Y >= clear.Y && box.Bottom <= clear.Bottom).Should().BeTrue($"{box} lies in {clear}");
+            w.Advance(Ms(1000));
+            Panel().Node.WindowBounds().Box.Should().Be(box, "it was there at once");
+        }
+    });
+
     [Fact]
     public void An_alert_asks_in_the_middle_and_only_a_button_answers_it() => OnPhone(_ =>
     {
@@ -486,7 +658,7 @@ public class IosSkinTests
     {
         /// <summary>Pressing, flipping, sliding, stepping, choosing and turning the skin's controls allocates nothing, frames included.</summary>
         [Theory]
-        [InlineData("button"), InlineData("glass"), InlineData("switch"), InlineData("slider"), InlineData("segmented"), InlineData("pages"), InlineData("picker"), InlineData("dates"), InlineData("spinner"), InlineData("switch slid"), InlineData("menu")]
+        [InlineData("button"), InlineData("glass"), InlineData("switch"), InlineData("slider"), InlineData("segmented"), InlineData("pages"), InlineData("picker"), InlineData("dates"), InlineData("days"), InlineData("years"), InlineData("spinner"), InlineData("switch slid"), InlineData("menu")]
         public void Using_a_control_allocates_nothing(string scenario) => TestWindow.Run(() =>
         {
             int presses = 0;
@@ -503,9 +675,10 @@ public class IosSkinTests
                 "switch" or "switch slid" => Ios.Switch(on, "Wi-Fi"),
                 "slider" => Ios.Slider(volume).W(300),
                 "segmented" => Ios.Segmented(view, [(0, "Day"), (1, "Week"), (2, "Month")]),
-                "pages" => Ios.PageControl(page, 5),
+                "pages" => Ios.PageControl(page, static () => 5),
                 "picker" => Ios.Picker(view, [(0, "Apple"), (1, "Banana"), (2, "Cherry"), (3, "Fig")], "Fruit"),
-                "dates" => Ios.DatePicker(when, style: IosDatePickerStyle.Wheels),
+                "dates" or "years" => Ios.DatePicker(when, style: IosDatePickerStyle.Wheels),
+                "days" => Ios.DatePicker(when, IosDatePickerMode.DateAndTime, IosDatePickerStyle.Wheels),
                 "menu" => Ios.PullDownButton("Edit", menu, () => [Ios.MenuItem(menu, "Copy"), Ios.MenuItem(menu, "Paste"), Ios.MenuItem(menu, "Delete")]),
                 _ => Ios.ActivityIndicator(),
             });
@@ -547,6 +720,11 @@ public class IosSkinTests
                 case "dates":
                     w.QueryAll(Role.SpinButton)[1].Node.Focus();
                     step = i => { if (i % 20 == 0) { arrows(i / 20); } w.Advance(TimeSpan.FromMilliseconds(16)); };
+                    break;
+                case "days" or "years":
+                    var turned = By(w.Get(Role.SpinButton, scenario == "days" ? "Day" : "Year"), 0);
+                    w.TouchDown(1, turned).TouchMove(1, new Point(turned.X, turned.Y - 20));
+                    step = i => w.TouchMove(1, new Point(turned.X, turned.Y - 20 - i * 16)).Advance(TimeSpan.FromMilliseconds(16));
                     break;
                 case "menu":
                     w.Click(w.Get(Role.Button, "Edit")).Advance(Ms(1000));
