@@ -119,6 +119,12 @@ internal sealed class PageBar
     /// <summary>What scrolls in the page.</summary>
     public Node Scroller { get; private set; }
 
+    /// <summary>The pull that loads the page again, if it can be.</summary>
+    public PagePull? Pull { get; private set; }
+
+    /// <summary>What a page that is loading has above its content.</summary>
+    public float Above => Pull?.Room ?? 0;
+
     /// <summary>What the page is filled with: a list in it says, as UIKit's gray goes on above and below its rows.</summary>
     public readonly Signal<Func<Theme, Rgba>?> Ground = Signal<Func<Theme, Rgba>?>(null);
 
@@ -139,7 +145,8 @@ internal sealed class PageBar
     public void Follow(Node scroller)
     {
         Scroller = scroller;
-        _small = Motion.Follow(() => scroller.ScrollState().Offset.Y > (Bar.Large ? Ios.TitleZone - 0.5f : 0.5f) ? 1 : 0, Rise);
+        Pull = Bar.Refresh is { } work ? new(scroller, work) : null;
+        _small = Motion.Follow(() => scroller.ScrollState().Offset.Y > Above + (Bar.Large ? Ios.TitleZone - 0.5f : 0.5f) ? 1 : 0, Rise);
     }
 
     /// <summary>How much of the edge shows under the bar: none while the page is at its top.</summary>

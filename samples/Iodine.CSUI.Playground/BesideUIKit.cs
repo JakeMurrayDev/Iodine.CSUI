@@ -111,6 +111,11 @@ static class BesideUIKit
                 window.Dispatch(new MouseUpEvent(Specimens.Opener, MouseButton.Left));
             }
 
+            if (i == 2 && found.Any(static f => f.Name == "refresh"))
+            {
+                window.Dispatch(new KeyDownEvent(Key.R, ModifierKeys.Primary));
+            }
+
             Dispatcher.Current.RunDue();
             window.Draw();
         }

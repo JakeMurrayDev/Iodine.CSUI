@@ -98,10 +98,11 @@ public static partial class Ios
         var node = Font(Div().SizeFull().Relative().OverflowHidden(), IosTextStyle.Body).Bg(page.Fill);
         bool scrolls = held.Style.Scrolls;
         var scroller = scrolls ? held.SizeFull() : Div().SizeFull().OverflowYScroll().FlexCol();
+        page.Follow(scroller);
         scroller.SafeArea(room.Edges | SafeAreaEdges.Keyboard).MoreSafeArea(() =>
         {
             var around = room.Covered;
-            return new(around.Top + BarHeight, around.Right, around.Bottom + (HasBottom(bar) ? BottomRoom : 0), around.Left);
+            return new(around.Top + BarHeight + page.Above, around.Right, around.Bottom + (HasBottom(bar) ? BottomRoom : 0), around.Left);
         });
         scroller.Focusable().TabStop(false);
         if (room.Scrolls is { } can)
@@ -109,7 +110,25 @@ public static partial class Ios
             scroller.Bind(can, static (n, on) => { if (on) { n.OverflowYScroll(); } else { n.OverflowHidden(); } });
         }
 
-        page.Follow(scroller);
+        if (page.Pull is { } pull)
+        {
+            node.OnKeyDown(e =>
+            {
+                if (e is not { Key: Key.R, IsRepeat: false } || e.Modifiers != ModifierKeys.Primary)
+                {
+                    return false;
+                }
+
+                pull.Begin(null);
+                return true;
+            });
+            node.Child(room.Clear(Div().Absolute().Top(0).Left(0).Right(0), SafeAreaEdges.Top).PointerPassThrough().Child(Div().Pt(BarHeight).Child(pull.Spinner())));
+            if (scrolls)
+            {
+                scroller.Bg(Rgba.Transparent);
+            }
+        }
+
         if (!scrolls)
         {
             node.Child(scroller);
@@ -124,7 +143,7 @@ public static partial class Ios
         {
             scroller.Bg(Rgba.Transparent).Pt(() => HeaderZone(bar));
             node.Child(room.Clear(Div().Absolute().Top(0).Left(0).Right(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal).PointerPassThrough(bar.Search is not { Stacked: true })
-                .Transform(() => { var s = scroller.ScrollState(); return Transform.Translate(0, -s.Offset.Y - s.Past.Y); }).Child(over.Pt(BarHeight)));
+                .Transform(() => { var s = scroller.ScrollState(); return Transform.Translate(0, page.Above - s.Offset.Y - s.Past.Y); }).Child(over.Pt(BarHeight)));
             node.Child(scroller);
         }
         else
@@ -169,8 +188,9 @@ public static partial class Ios
         var header = Div().FlexCol().FlexNone().WFull();
         if (bar.Large)
         {
-            header.Child(Font(Text(() => page.Title), IosTextStyle.LargeTitle).Bold().Truncate().H(static () => TitleZone).Bind(() => SideOf(page.Scroller), static (n, side) => n.Px(side)).Heading()
-                .Pt(static () => Math.Max(0, (52 - TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale)) / 3.1f)));
+            var large = Font(Text(() => page.Title), IosTextStyle.LargeTitle).Bold().Truncate().H(static () => TitleZone).Bind(() => SideOf(page.Scroller), static (n, side) => n.Px(side)).Heading()
+                .Pt(static () => Math.Max(0, (52 - TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale)) / 3.1f));
+            header.Child(page.Pull?.Reach(large) ?? large);
         }
 
         if (bar.Search is { Stacked: true } search)
@@ -211,7 +231,7 @@ public static partial class Ios
         title = Div().Absolute().Top(0).Left(0).H(BarGlass).FlexCol().JustifyCenter().PointerPassThrough();
         bool two = bar.Subtitle is not null;
         var name = InBar(Text(() => page.Title), two ? IosTextStyle.Subheadline : IosTextStyle.Headline).SemiBold().Truncate();
-        title.Child(bar.Large ? name.AccessibilityHidden() : name.Heading());
+        title.Child(bar.Large ? name.AccessibilityHidden() : page.Pull is { } pull ? pull.Reach(name.Heading()) : name.Heading());
         if (bar.Subtitle is { } subtitle)
         {
             title.Child(InBar(Text(subtitle), IosTextStyle.Caption1).TextColor(IosColors.SecondaryLabel).Truncate());

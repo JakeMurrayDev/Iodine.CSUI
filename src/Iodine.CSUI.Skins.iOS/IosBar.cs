@@ -39,6 +39,13 @@ public sealed record IosBar
     /// <summary>Gets the field that searches the page.</summary>
     /// <value>The search; <see langword="null"/>, the default, for none.</value>
     public IosSearch? Search { get; init; }
+
+    /// <summary>Gets the work that loads the page again when it is pulled down from its top.</summary>
+    /// <value>
+    /// A function that starts the work, on the UI thread; <see langword="null"/>, the default, for a page that isn't refreshed. A spinner turns under
+    /// the bar until its task is done. VoiceOver has it as an action of the page's title, and a keyboard as Command-R.
+    /// </value>
+    public Func<Task>? Refresh { get; init; }
 }
 
 /// <summary>Represents the field that searches a page.</summary>

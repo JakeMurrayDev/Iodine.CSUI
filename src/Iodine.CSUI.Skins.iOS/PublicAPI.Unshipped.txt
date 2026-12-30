@@ -23,6 +23,8 @@ Iodine.CSUI.Skins.iOS.IosBar.Large.get -> bool
 Iodine.CSUI.Skins.iOS.IosBar.Large.init -> void
 Iodine.CSUI.Skins.iOS.IosBar.Leading.get -> System.Func<System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Node>!>?
 Iodine.CSUI.Skins.iOS.IosBar.Leading.init -> void
+Iodine.CSUI.Skins.iOS.IosBar.Refresh.get -> System.Func<System.Threading.Tasks.Task!>?
+Iodine.CSUI.Skins.iOS.IosBar.Refresh.init -> void
 Iodine.CSUI.Skins.iOS.IosBar.Search.get -> Iodine.CSUI.Skins.iOS.IosSearch?
 Iodine.CSUI.Skins.iOS.IosBar.Search.init -> void
 Iodine.CSUI.Skins.iOS.IosBar.Subtitle.get -> System.Func<string!>?
