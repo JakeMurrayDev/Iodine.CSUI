@@ -15,6 +15,12 @@ public enum MouseButton : byte
 
     /// <summary>Specifies the middle button.</summary>
     Middle,
+
+    /// <summary>Specifies the button at the side of a mouse that goes back.</summary>
+    Back,
+
+    /// <summary>Specifies the button at the side of a mouse that goes forward.</summary>
+    Forward,
 }
 
 /// <summary>Specifies the modifier keys held during an input event.</summary>

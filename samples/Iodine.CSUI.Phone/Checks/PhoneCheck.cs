@@ -12,7 +12,7 @@ namespace Iodine.CSUI.Phone;
 
 /// <summary>
 /// Checks run inside the app on a phone or a simulator, as what UIKit and VoiceOver ask of a window can only be asked there. The
-/// arguments "check-text", "check-voiceover" and "check-native-views" run one: it says a line for each thing it looked at, then ends the app.
+/// arguments "check-text", "check-voiceover", "check-native-views" and "check-screens" run one: it says a line for each thing it looked at, then ends the app.
 /// </summary>
 static partial class PhoneCheck
 {
@@ -24,7 +24,9 @@ static partial class PhoneCheck
         args.Contains("check-text") ? TextCheck.Run
         : args.Contains("check-voiceover") ? VoiceOverCheck.Run
         : args.Contains("check-native-views") ? NativeViewsCheck.Run
-        : args.Contains("show") ? () => TextCheck.Show(args.Last()) : null;
+        : args.Contains("check-screens") ? ScreensCheck.Run
+        : !args.Contains("show") ? null
+        : args.Contains("Screens") ? () => ScreensCheck.Show(args.Last()) : () => TextCheck.Show(args.Last());
 
     /// <summary>Runs a check and ends the app: with 0 if everything was as it should be.</summary>
     public static async void Run(Func<Task> check, SignalWindow window)

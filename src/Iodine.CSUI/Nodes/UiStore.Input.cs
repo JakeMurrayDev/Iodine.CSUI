@@ -422,7 +422,11 @@ internal sealed partial class UiStore
         _pinch is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
 
     /// <summary>A node's pan handlers, the one added last first. Each has its own direction, so each is asked on its own.</summary>
-    internal sealed record PanHandler(Func<PanEvent, bool> Handler, Orientation? Along, PanHandler? Earlier);
+    internal sealed record PanHandler(Func<PanEvent, bool> Handler, Orientation? Along, PanHandler? Earlier)
+    {
+        /// <summary>For a stack's swipe back, whether a finger that lands here goes to it before anything the finger is on; null for any other pan.</summary>
+        public Func<Point, bool>? AtEdge { get; init; }
+    }
 
     internal void SetPan(Node n, Func<PanEvent, bool> handler, Orientation? along)
     {

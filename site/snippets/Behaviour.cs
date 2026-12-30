@@ -91,4 +91,35 @@ static class Behaviour_
         Div().P(6).Label("Bold").Child(Text("B")).OnClick(_ => bold()).PressOnKeyDown()
     #endregion
         ;
+
+    static Node UseScreens()
+    {
+        #region screens
+        var path = new ScreenPath<string>("Inbox");
+        var stack = new ScreenStack<string>(path, screen => Div().SizeFull().P(20).Children(
+            Text(screen.Value),
+            Div().Role(Role.Button).Focusable().OnClick(_ => path.Push("Message")).Child(Text("Open"))))
+        { Title = name => name };
+        return Div().SizeFull().FlexCol().Children(
+            Div().H(44).FlexRow().ItemsCenter().Children(
+                stack.Back(Div().P(8)).Child(Text(() => stack.Front.Below?.Title ?? "")),
+                Div().Opacity(() => stack.Cover).Child(Text(() => stack.Front.Title ?? ""))),
+            stack.Host(Div().Flex1().MinH(0)));
+        #endregion
+    }
+
+    static Node EditDraft(Screen screen, Signal<string> draft, Action ask)
+    {
+        #region screens-refuse
+        screen.OnLeaving = (_, ref details) =>
+        {
+            if (draft.Peek().Length > 0)
+            {
+                details.Cancel();
+                ask();
+            }
+        };
+        #endregion
+        return Div().SizeFull().Child(TextField(draft));
+    }
 }

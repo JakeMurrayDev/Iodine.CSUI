@@ -4,13 +4,14 @@ using System.Runtime.InteropServices;
 namespace Iodine.CSUI;
 
 /// <summary>
-/// Where the corners and the fold of the screen are in a window, on iOS. UIKit tells a view that asked for either while it was
+/// Where the corners and the fold of the screen are in a window, and how round it is, on iOS. UIKit tells a view that asked for either while it was
 /// laid out when to ask again, so a view nobody sees asks: a frame then only reads what it noted.
 /// </summary>
 internal sealed unsafe partial class UIKitRegions : IDisposable
 {
     const string Runtime = "/usr/lib/libobjc.A.dylib";
     const nint AcrossAxis = 1, DownAxis = 2;
+    const nint AllCorners = -1;
     const nint FlexibleWidth = 1 << 1, FlexibleHeight = 1 << 4;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -27,14 +28,16 @@ internal sealed unsafe partial class UIKitRegions : IDisposable
 
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial EdgeInsets GetInsets(IntPtr receiver, IntPtr selector, IntPtr region);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial Rect GetRect(IntPtr receiver, IntPtr selector);
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial double GetRadius(IntPtr receiver, IntPtr selector, nint corner);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial IntPtr InitFrame(IntPtr receiver, IntPtr selector, Rect frame);
 
     static readonly List<UIKitRegions> s_all = [];
-    static readonly IntPtr s_insetsFor = ObjC.Selector("edgeInsetsForLayoutRegion:"), s_regionsOf = ObjC.Selector("reservedRegionsOfKind:");
+    static readonly IntPtr s_insetsFor = ObjC.Selector("edgeInsetsForLayoutRegion:"), s_regionsOf = ObjC.Selector("reservedRegionsOfKind:"),
+        s_radiusOf = ObjC.Selector("effectiveRadiusForCorner:");
 
     readonly PlatformWindow _window;
     readonly IntPtr _watch;
-    readonly bool _saysCorners, _saysFold;
+    readonly bool _saysCorners, _saysFold, _saysRadius;
     Edges _area;
 
     /// <summary>The safe area for a row at the top or bottom, clear of the corners by being shorter. In UIKit's points, as are the others.</summary>
@@ -46,6 +49,9 @@ internal sealed unsafe partial class UIKitRegions : IDisposable
     /// <summary>The strip the window should divide at, while the phone is partly folded.</summary>
     public Bounds? Fold { get; private set; }
 
+    /// <summary>How round the window's corners are: a view that fills it and asks for corners that go with what is around it is given them.</summary>
+    public float Radius { get; private set; }
+
     public UIKitRegions(IntPtr view, PlatformWindow window)
     {
         _window = window;
@@ -54,6 +60,13 @@ internal sealed unsafe partial class UIKitRegions : IDisposable
         _watch = InitFrame(ObjC.Send(cls, "alloc"), ObjC.Selector("initWithFrame:"), GetRect(view, ObjC.Selector("bounds")));
         _saysCorners = ObjC.Responds(_watch, s_insetsFor);
         _saysFold = ObjC.Responds(_watch, s_regionsOf);
+        _saysRadius = ObjC.Responds(_watch, s_radiusOf);
+        if (_saysRadius)
+        {
+            var concentric = ObjC.Send(ObjC.Class("UICornerRadius"), "containerConcentricRadius");
+            ObjC.Send(_watch, ObjC.Selector("setCornerConfiguration:"), ObjC.Send(ObjC.Class("UICornerConfiguration"), ObjC.Selector("configurationWithRadius:"), concentric));
+        }
+
         s_all.Add(this);
         ObjC.SendInt(_watch, ObjC.Selector("setAutoresizingMask:"), FlexibleWidth | FlexibleHeight);
         ObjC.SendBool(_watch, ObjC.Selector("setUserInteractionEnabled:"), 0);
@@ -75,7 +88,7 @@ internal sealed unsafe partial class UIKitRegions : IDisposable
     /// <returns><see langword="true"/> if something changed; otherwise, <see langword="false"/>.</returns>
     bool Read()
     {
-        var before = (Row, Column, Fold);
+        var before = (Row, Column, Fold, Radius);
         if (_saysCorners)
         {
             (Row, Column) = (Corners(AcrossAxis), Corners(DownAxis));
@@ -86,7 +99,12 @@ internal sealed unsafe partial class UIKitRegions : IDisposable
             Fold = Division();
         }
 
-        return before != (Row, Column, Fold);
+        if (_saysRadius)
+        {
+            Radius = (float)GetRadius(_watch, s_radiusOf, AllCorners);
+        }
+
+        return before != (Row, Column, Fold, Radius);
     }
 
     Edges Corners(nint axis)

@@ -2331,6 +2331,8 @@ internal static class SdlInput
     {
         2 => MouseButton.Middle,
         3 => MouseButton.Right,
+        4 => MouseButton.Back,
+        5 => MouseButton.Forward,
         _ => MouseButton.Left,
     };
 

@@ -601,6 +601,53 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
+            PlatformConventions.Current = PlatformConventions.IOS;
+            var path = new ScreenPath<int>(0, 1);
+            ScreenStack<int> stack = null!;
+            using var w = new TestWindow(() => (stack = new ScreenStack<int>(path, screen => Div().SizeFull().FlexCol().Bg(Rgba.Hex(0xFFFFFF)).Children(
+                Enumerable.Range(0, 20).Select(i => Div().H(38).Child(Text($"Screen {screen.Value}, row {i}"))).ToArray()))).Host(Div().SizeFull()));
+            Action swipe = () =>
+            {
+                w.Window.Dispatch(new MouseDownEvent(new Point(5, 400), MouseButton.Left, Pointer: PointerKind.Touch));
+                for (int i = 1; i <= 10; i++)
+                {
+                    w.Advance(TimeSpan.FromMilliseconds(16));
+                    w.Window.Dispatch(new MouseMoveEvent(new Point(5 + 30 * i, 400), Pointer: PointerKind.Touch));
+                }
+
+                if (!stack.IsSwiping)
+                {
+                    throw new InvalidOperationException("the screen didn't follow the finger");
+                }
+
+                w.Window.Dispatch(new MouseUpEvent(new Point(305, 400), MouseButton.Left, Pointer: PointerKind.Touch) { IsCanceled = true });
+                w.Advance(TimeSpan.FromMilliseconds(600));
+                if (stack.IsMoving)
+                {
+                    throw new InvalidOperationException("the screen didn't come back");
+                }
+            };
+            WarmFor(swipe, TimeSpan.FromSeconds(2));
+            Add("a screen swiped 300 px off another and let spring back", Micro.Time(swipe, 200, warmup: 10),
+                "the screen beneath put in the tree, both moved with the finger, the spring back, the one beneath taken out");
+            Action push = () =>
+            {
+                path.Push(2);
+                w.Advance(TimeSpan.FromMilliseconds(600));
+                path.Pop();
+                w.Advance(TimeSpan.FromMilliseconds(600));
+                if (stack.IsMoving || stack.Front.Index != 1)
+                {
+                    throw new InvalidOperationException("the screen didn't go");
+                }
+            };
+            WarmFor(push, TimeSpan.FromSeconds(2));
+            Add("a screen of twenty rows pushed over another and gone back from", Micro.Time(push, 200, warmup: 10),
+                "the screen built and laid out, both slid, the one beneath taken out and put back, the screen freed", budget: 40_000);
+        });
+
+        TestWindow.Run(() =>
+        {
             const int Count = 1000;
             var items = Enumerable.Range(0, Count).Select(i => ((char)('a' + i % 26)).ToString() + "option " + i).ToArray();
             var options = new ListCollection<int, int>(() => Enumerable.Range(0, Count).ToArray(), static i => i, i => items[i]);

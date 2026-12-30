@@ -1,6 +1,7 @@
 // Phone: what the framework does on an iPhone or an iPad, a page for each part. Build it with eng/ios/build-wgpu.sh, then
 // dotnet build, on a Mac with the iOS workload. An argument names the page to start on, another a check to run there;
-// --events prints the input it hears, and --pen has a made-up pen write on the Draw page.
+// --events prints the input it hears, --pen has a made-up pen write on the Draw page, and "fill" has the Screens page fill
+// the window.
 
 using Iodine.CSUI;
 using static Iodine.CSUI.UI;
@@ -15,6 +16,7 @@ static class Program
         new("Text", TextPage.Build),
         new("VoiceOver", VoiceOverPage.Build),
         new("Scroll", ScrollPage.Build),
+        new("Screens", ScreensPage.Build),
         new("Pointer", PointerPage.Build),
         new("Draw", DrawPage.Build),
         new("Drag", DragPage.Build),
@@ -39,7 +41,7 @@ static class Program
         }
 
         using var window = new PlatformWindow("Phone", 400, 800, TextSystem.CreateDefault());
-        using var content = SignalWindow.Mount(window, Screen);
+        using var content = SignalWindow.Mount(window, args.Contains("fill") ? ScreensPage.Fill : Screen);
         DrawPage.Send = e => content.Dispatch(e);
         bool prints = args.Contains("--events");
         window.Input += e =>
