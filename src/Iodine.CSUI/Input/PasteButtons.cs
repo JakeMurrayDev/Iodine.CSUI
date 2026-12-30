@@ -11,7 +11,7 @@ public sealed record PasteButtonOptions
 
     /// <summary>Gets or initializes the kinds of data the button takes, the one it likes best first.</summary>
     /// <value>MIME types, such as <c>image/png</c>. The default is plain text alone.</value>
-    public IReadOnlyList<string> MimeTypes { get; init; } = [ClipboardItem.TextType];
+    public IReadOnlyList<string> MimeTypes { get; init; } = Array.AsReadOnly([ClipboardItem.TextType]);
 
     /// <summary>Gets or initializes what the system's own button shows, where there is one.</summary>
     /// <value>The default is <see cref="PasteButtonLabel.IconAndText"/>.</value>
