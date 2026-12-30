@@ -2,7 +2,7 @@
 
 What is different on iOS, and why. What an iPhone app needs altogether, and what comes next, is in [audit 5](../audits/5-iphone/README.md). How the libraries and `Info.plist` get into an app is in [packaging](ios-packaging.md).
 
-Drawing, text, layout, signals and components are the same code as on the desktop: a Metal layer tagged sRGB, and CoreText for finding fonts. This page is about the parts that meet the system.
+Drawing, text, layout, signals and components are the same code as on the desktop: a Metal layer tagged sRGB, or [extended sRGB](colour.md) for wide colour and HDR, and CoreText for finding fonts. This page is about the parts that meet the system.
 
 ![Galley on an iPhone 18 Pro, clear of the camera, its stove leaning, with a bar at the foot that pulls up](../assets/iphone-galley.png)
 
@@ -100,7 +100,7 @@ The system's sheets come up over SDL's view controller while our loop runs on. T
   - **Saving makes an empty file at once,** and the app writes over it. UIKit moves only a file that is there already.
 - **Sharing.** `node.Share(ShareItem.Link(uri))` opens the system's sheet, on an iPad with its arrow at the node; `ShareSheet.Show` takes a rectangle. The result says whether it was completed and with which service. macOS has a menu of its own for this, and its result says that a service was chosen. `ShareSheet.IsSupported` is false on Windows and Linux, where `Show` throws.
   - **Saving a picture to Photos** needs a sentence in `Info.plist` (`NSPhotoLibraryAddUsageDescription`), and iOS ends an app that has none. The sheet leaves that service out of such an app.
-- **Photos.** `MediaPicker.Pick(MediaKinds.All, limit: 5)` shows the system's picker, which needs no permission: the app sees only what is picked. It returns items with nothing loaded yet. `LoadImage(maxSide)` decodes one off the UI thread straight to that size, upright and in sRGB, at most two at once; for a video it is the first frame. `Save(folder)` copies the original. On a desktop the same call opens a file dialog.
+- **Photos.** `MediaPicker.Pick(MediaKinds.All, limit: 5)` shows the system's picker, which needs no permission: the app sees only what is picked. It returns items with nothing loaded yet. `LoadImage(maxSide)` decodes one off the UI thread straight to that size, upright, at most two at once, in sRGB or with [its own colours and light](colour.md#photos) if asked for; for a video it is the first frame. `Save(folder)` copies the original. On a desktop the same call opens a file dialog.
 
 ## Heat and Low Power Mode
 

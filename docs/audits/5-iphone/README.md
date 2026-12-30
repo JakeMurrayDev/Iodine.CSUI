@@ -42,9 +42,10 @@ Built since, on the same ground:
 | **The fold and the corners** | The window followed a Duo as it opened; nothing knew where the fold is | More insets. Popups stay on one side of the fold. Tried on a closed Duo only | Framework |
 | **Heat and Low Power Mode** | The system lowered the frame rate itself, and the display link followed | Signals, on macOS too. The framework no longer asks for 120 Hz then; blur and shadows are left to the app | Framework |
 | **Native views inside a screen** | Not possible | A node that shows a `UIView`, in the same frame as what is drawn around it. A second Metal layer over it, only while something is drawn there | Framework, on macOS too: for maps, web pages, video and ads |
+| **Wide colour and HDR** | sRGB, tagged as such | A layer of 16-bit floats in extended sRGB, for a window that asks; Display P3 colours, light above white, and photos that keep both. How much brighter the screen can go now is a signal | Framework, on macOS too. Windows and Linux [lack a pass](../../design/colour.md#windows-and-linux) |
 | **Liquid Glass** | None | Drawn by the framework on every platform, and Apple's own behind the same node, which is the only glass that shows a hosted view | Framework |
 
-How they work, and what was decided: [the first four](../../design/ios.md#touch-feedback), [glass and native views](../../design/glass.md).
+How they work, and what was decided: [the first four](../../design/ios.md#touch-feedback), [glass and native views](../../design/glass.md), [wide colour](../../design/colour.md).
 
 What iOS refuses without, all in place: a scene manifest (an app built with the 27 SDK doesn't start without one), a launch screen, libraries wrapped as frameworks with a minimum version, and a privacy manifest for each of them. `CADisableMinimumFrameDurationOnPhone` isn't required, but without it an iPhone never goes above 60 Hz.
 
@@ -62,7 +63,6 @@ In the order to build them.
 | **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
 | **Drags between apps, long-press menus** | Inside the app only | `UIDragInteraction`, `UIDropInteraction`, `UIContextMenuInteraction`, each able to ask our nodes what is under the finger | Framework |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
-| **Wide colour and HDR** | sRGB, tagged as such | A P3 layer and colours to match; the whole pipeline is sRGB today | Framework, on every platform at once |
 | **Pencil** | By SDL's source it arrives as a pen, with position and hover. Untried | Pressure and tilt on events, the samples between frames, squeeze and double tap | Framework for the first two, app for the rest |
 
 ## 3. What stays with the app
@@ -93,5 +93,6 @@ In the order to build them.
 - **Touch as it feels**: slop, the length of a long press, palms, and how a flung list coasts.
 - **Pencil, haptics, dictation** and a real input method, which the simulator hasn't or only pretends to have.
 - **Glass and native views in motion**: whether they stay in step at 120 Hz, what a second full-screen layer costs a phone's battery, and Apple's glass where it leans with the phone, which a simulator can't.
+- **Light above white.** The simulators have none, so it was read back rather than seen: how it looks, how fast the room for it comes and goes, how it follows the screen's brightness, and what it costs the battery. Screenshots are in sRGB, so Display P3's colours want a look too.
 - **Signing and the App Store's own checks**, which run on an upload.
 - **iPhone Duo's panels.** Its simulator draws the inner screen at a size larger than the panel Apple lists.

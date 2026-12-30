@@ -107,7 +107,7 @@ public sealed unsafe partial class PlatformWindow
         _screenColors = ReadScreen(out _held);
         SyncFormat();
         float was = _renderer.Headroom, now = _screenColors.Headroom;
-        _colorsChanged |= now != was && _renderer.Brightest > MathF.Min(now, was);
+        _colorsChanged |= _screenColors.IsWide != _renderer.IsWide || (now != was && _renderer.Brightest > MathF.Min(now, was));
     }
 
     /// <summary>What the screen can show now of what the window asked for.</summary>

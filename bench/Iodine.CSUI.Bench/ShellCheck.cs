@@ -13,14 +13,14 @@ namespace Iodine.CSUI.Bench;
 /// OS's own calls and by a key press posted as the OS would, quitting through it, and windows closing. Run on the main
 /// thread.
 /// </summary>
-static unsafe class ShellCheck
+static unsafe partial class ShellCheck
 {
     static int s_failures;
 
     public static bool Run(TextSystem text, string? only = null)
     {
         s_failures = 0;
-        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard" or "desktop")
+        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard" or "desktop" or "colors")
         {
             if (only == "windows")
             {
@@ -29,6 +29,10 @@ static unsafe class ShellCheck
             else if (only == "lifecycle")
             {
                 LifecycleChecks(text);
+            }
+            else if (only == "colors")
+            {
+                ColorChecks(text);
             }
             else if (OperatingSystem.IsWindows() && only == "clipboard")
             {
@@ -112,6 +116,7 @@ static unsafe class ShellCheck
         window.Dispose();
         Pump(2);
         WindowOptionChecks(text);
+        ColorChecks(text);
         LifecycleChecks(text);
         Console.WriteLine(s_failures == 0 ? "shell check passed" : $"shell check: {s_failures} failed");
         return s_failures == 0;
