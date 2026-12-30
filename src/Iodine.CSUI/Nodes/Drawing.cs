@@ -191,6 +191,9 @@ internal struct NodeEffects
     public int Layer;
     public int LayerStamp;
     public bool Live;
+
+    /// <summary>The store lists the node among those with a transform.</summary>
+    public bool Listed;
     public Bounds PaintBox;
     public float Backdrop;
     public bool Sticky;
@@ -322,7 +325,12 @@ internal sealed partial class UiStore
         }
 
         e.Transform = t;
-        HasTransforms |= t is not null;
+        if (t is not null)
+        {
+            HasTransforms = true;
+            NoteTransformed(id, ref e);
+        }
+
         TransformsMoved = true;
         if (e.Live && e.Layer > 0)
         {

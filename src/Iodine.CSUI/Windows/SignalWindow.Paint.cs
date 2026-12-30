@@ -48,6 +48,7 @@ public sealed partial class SignalWindow
             (_sticky ??= new()).Port = new Bounds(0, 0, vp.Width, vp.Height);
         }
 
+        _store.FindStrays();
         PaintNode(_root.Id, Point.Zero, window, UiStore.RootTextStyle, scale);
         PaintOverlays(scale);
         PaintPreview(window, scale);
@@ -73,6 +74,12 @@ public sealed partial class SignalWindow
             ref var ui = ref _store.Ui[id];
             if (ui.PaintStamp != _stamp)
             {
+                if ((ui.Flags & UiFlags.Effects) != 0 && _store.EffectsOf(id).Transform.HasValue && _store.HasStrayed(id, _stamp))
+                {
+                    Profile?.Source(id, gen, FrameReason.LayerFallback, _store.Graph);
+                    return false;
+                }
+
                 continue;
             }
 
@@ -196,7 +203,7 @@ public sealed partial class SignalWindow
         ref readonly var ink = ref tree.Ink![id];
         if (_scene.IsTransformed || _scene.InLiveLayer)
         {
-            if (!InView(ink.Offset(at).Scale(scale), mask))
+            if (!InView(ink.Offset(at).Scale(scale), mask) && !_store.HoldsStray(id))
             {
                 return;
             }
@@ -205,7 +212,7 @@ public sealed partial class SignalWindow
         {
             float x = (ink.X + at.X) * scale, y = (ink.Y + at.Y) * scale, w = ink.Width * scale, h = ink.Height * scale;
             if (!(x < mask.X + mask.Width && mask.X < x + w && y < mask.Y + mask.Height && mask.Y < y + h
-                && w > 0 && h > 0 && mask.Width > 0 && mask.Height > 0))
+                && w > 0 && h > 0 && mask.Width > 0 && mask.Height > 0) && !_store.HoldsStray(id))
             {
                 return;
             }
@@ -239,7 +246,7 @@ public sealed partial class SignalWindow
         if (e != EffectsDone)
         {
             var ink = _store.Tree.Ink![id].Offset(at).Scale(scale);
-            if (_scene.MayShow(ink, mask))
+            if (_scene.MayShow(ink, mask) || _store.HoldsStray(id))
             {
                 if (travels && !noHits)
                 {
