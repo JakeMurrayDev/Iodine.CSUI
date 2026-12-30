@@ -68,6 +68,42 @@ public class AccessPlacesTests
         AllAsDrawn(w, "at first");
     });
 
+    [Fact]
+    public void What_is_drawn_over_the_window_is_out_of_the_transforms_around_it() => TestWindow.Run(() =>
+    {
+        var moved = Signal(80f);
+        using var w = new TestWindow(() => Div().SizeFull().Child(
+            Div().Label("Moves").Transform(() => Transform.Translate(moved.Value, 0)).Children(
+                Div().Size(100).Label("Within"),
+                Div().Size(100).Label("Over").Overlay(),
+                Div().Size(100).Label("Over and moved").Overlay().Transform(Transform.Translate(5, 0)))), Window, 2);
+        foreach (float x in (float[])[80, 20])
+        {
+            moved.Value = x;
+            AllAsDrawn(w, $"moved by {x}");
+            w.Get(Role.Group, "Within").Bounds.X.Should().Be(x);
+            w.Get(Role.Group, "Over").Bounds.X.Should().Be(0);
+            w.Get(Role.Group, "Over and moved").Bounds.X.Should().Be(5);
+        }
+    });
+
+    [Fact]
+    public void A_node_scaled_to_nothing_and_back_in_a_view_that_scrolls() => TestWindow.Run(() =>
+    {
+        var size = Signal(1f);
+        Node view = default;
+        using var w = new TestWindow(() => view = Div().SizeFull().OverflowYScroll().FlexCol().Children(
+            Div().Size(100).FlexNone().Label("First").Transform(() => Transform.Scale(size.Value)).Child(Div().Size(10).Label("In it")), Div().H(2000).FlexNone()), Window, 2);
+        AllAsDrawn(w, "at first");
+        w.Wheel(view, 40);
+        AllAsDrawn(w, "scrolled");
+        size.Value = 0;
+        w.Get(Role.Group, "In it").Bounds.Should().Be(new Bounds(50, 10, 0, 0));
+        size.Value = 1;
+        AllAsDrawn(w, "back");
+        w.Get(Role.Group, "In it").Bounds.Should().Be(new Bounds(0, -40, 10, 10));
+    });
+
     public static TheoryData<int> Seeds() => FuzzSeeds.Range(40);
 
     [Theory]

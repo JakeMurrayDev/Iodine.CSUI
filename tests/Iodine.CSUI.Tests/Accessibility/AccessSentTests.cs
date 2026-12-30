@@ -176,20 +176,32 @@ public class AccessSentTests
         });
     }
 
-    [Fact]
-    public void A_name_that_changes_with_nothing_to_draw() => TestWindow.Run(() =>
+    [Theory]
+    [InlineData("label")]
+    [InlineData("value")]
+    [InlineData("checked")]
+    public void What_only_a_reader_hears_that_changes_with_nothing_to_draw(string what) => TestWindow.Run(() =>
     {
         AccessPlacesTests.NeedsAccessKit();
-        var name = Signal("Play");
-        using var w = new TestWindow(() => Div().Child(Div().Size(20).Role(Role.Button).Label(() => name.Value)), Window);
+        var on = Signal(false);
+        using var w = new TestWindow(() =>
+        {
+            var node = Div().Size(20).Role(Role.CheckBox);
+            return Div().Child(what switch
+            {
+                "label" => node.Label(() => on.Value ? "Pause" : "Play"),
+                "value" => node.Label("Sound").AccessValue(() => on.Value ? "Loud" : "Soft"),
+                _ => node.Label("Sound").Checked(() => on.Value),
+            });
+        }, Window);
         w.Draw();
         w.Window.AccessKitUpdate(full: true);
         w.Window.AccessIsDue(w.Window.Draw()).Should().BeFalse();
-        name.Value = "Pause";
+        on.Value = true;
         bool drew = w.Window.Draw();
         drew.Should().BeFalse();
         w.Window.AccessIsDue(drew).Should().BeTrue();
-        w.Window.AccessKitUpdate(full: false).Should().Contain("Pause");
+        w.Window.AccessKitUpdate(full: false).Should().Contain(what switch { "label" => "Pause", "value" => "Loud", _ => "toggled: True" });
         w.Window.AccessIsDue(w.Window.Draw()).Should().BeFalse();
     });
 
