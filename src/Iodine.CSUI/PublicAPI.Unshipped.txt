@@ -1,4 +1,5 @@
 #nullable enable
+Iodine.CSUI.Node.PointerEffect(Iodine.CSUI.PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic) -> Iodine.CSUI.Node
 Iodine.CSUI.PositionerOptions.BoundaryIn(in Iodine.CSUI.WindowBounds anchor) -> Iodine.CSUI.Bounds
 Iodine.CSUI.SafeAreaEdges
 Iodine.CSUI.SafeAreaEdges.All = Iodine.CSUI.SafeAreaEdges.Vertical | Iodine.CSUI.SafeAreaEdges.Horizontal | Iodine.CSUI.SafeAreaEdges.Keyboard -> Iodine.CSUI.SafeAreaEdges

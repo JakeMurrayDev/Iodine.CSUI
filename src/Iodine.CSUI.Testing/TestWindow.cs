@@ -136,6 +136,13 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <inheritdoc />
     public void SetCursor(CursorStyle cursor) => Cursor = cursor;
 
+    /// <summary>How many times the window said that the node under a pointer at rest is another.</summary>
+    internal int PointerStales { get; private set; }
+
+    bool IWindowHost.AsksPointer => true;
+
+    void IWindowHost.PointerStale() => PointerStales++;
+
     /// <inheritdoc />
     public void StartTextInput(Bounds area, float cursor = 0) => TextInput = true;
 

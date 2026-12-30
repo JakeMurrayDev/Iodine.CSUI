@@ -1454,6 +1454,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         {
             Present(scene);
         }
+
+        if (_pointer is { } pointer)
+        {
+            _frameRequested |= pointer.Drawn(_presented);
+        }
     }
 
     internal void LiveResize()
@@ -1538,6 +1543,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _unpresented = null;
+        _shown = scene;
         var view = api.TextureCreateView(st.Texture, null);
         try
         {
@@ -1804,6 +1810,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _cursor = cursor;
+        if (_pointer is { } pointer)
+        {
+            pointer.Changed();
+            return;
+        }
+
         ref var c = ref s_cursors[(int)cursor];
         if (c == 0)
         {
@@ -2024,7 +2036,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         StopTextInput();
         SecureKeyboard(false);
         _link?.Dispose();
-        _scroll?.Dispose();
+        LeaveUIKit();
         _uiKit?.Dispose();
         _renderer.Dispose();
         Accessibility?.Dispose();

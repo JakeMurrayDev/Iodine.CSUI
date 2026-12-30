@@ -17,6 +17,12 @@ Iodine.CSUI.MouseUpEvent.PointerId.init -> void
 Iodine.CSUI.PanEvent.PointerId.get -> byte
 Iodine.CSUI.PanEvent.PointerId.init -> void
 Iodine.CSUI.PlatformWindow.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.Automatic = 1 -> Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.Highlight = 2 -> Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.Hover = 4 -> Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.Lift = 3 -> Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.None = 0 -> Iodine.CSUI.PointerEffect
 Iodine.CSUI.ScrollPhase.Ended = 4 -> Iodine.CSUI.ScrollPhase
 Iodine.CSUI.ScrollWheelEvent.Velocity.get -> Iodine.CSUI.Point
 Iodine.CSUI.ScrollWheelEvent.Velocity.init -> void

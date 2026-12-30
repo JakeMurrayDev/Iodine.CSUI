@@ -50,6 +50,7 @@ internal struct InputHandlers
     public bool PressOnKeyDown;
     public bool WindowDrag;
     public Size HitOutset;
+    public PointerEffect PointerEffect;
     public DialogButtonRole DialogRole;
     public char AccessKey;
 }

@@ -708,7 +708,7 @@ internal sealed partial class UiStore
     /// <summary>The text style a window's tree starts from: the usual one, at the size the person asks for.</summary>
     internal static TextStyle RootTextStyle => TextStyle.Default with { Larger = Preferences.Larger };
 
-    TextStyle ResolveTextStyle(int id) =>
+    internal TextStyle ResolveTextStyle(int id) =>
         _inTextPass ? Inherited(Tree.Parent(id)).Refine(in Tree.StyleOf(id)) : WalkTextStyle(id);
 
     TextStyle Inherited(int n)

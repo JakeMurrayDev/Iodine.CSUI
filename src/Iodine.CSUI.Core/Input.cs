@@ -1107,6 +1107,26 @@ public enum CursorStyle : byte
     Grabbing,
 }
 
+/// <summary>Specifies what an iPad's pointer does with a node it comes onto.</summary>
+/// <remarks>The other platforms' pointers stay as they are, so show what a press would do with a hover style as well.</remarks>
+public enum PointerEffect : byte
+{
+    /// <summary>Specifies that the pointer stays over the node as it is, with the shape its <see cref="CursorStyle"/> asks for.</summary>
+    None,
+
+    /// <summary>Specifies the system's choice by the node's size: a highlight for a small one, a lift or a hover for larger ones.</summary>
+    Automatic,
+
+    /// <summary>Specifies that the pointer becomes a highlight behind the node, with its shape: for buttons with no background of their own.</summary>
+    Highlight,
+
+    /// <summary>Specifies that the pointer goes under the node, which rises with a shadow: for small nodes that are filled.</summary>
+    Lift,
+
+    /// <summary>Specifies that the pointer stays and the node grows a little: for large nodes, such as cards.</summary>
+    Hover,
+}
+
 /// <summary>Specifies whether the OS is in light or dark mode.</summary>
 public enum SystemTheme : byte
 {
@@ -1142,6 +1162,13 @@ internal interface IWindowHost
     /// <summary>Sets the pointer's shape while it is over the window.</summary>
     /// <param name="cursor">The shape.</param>
     void SetCursor(CursorStyle cursor);
+
+    /// <summary>Gets a value indicating whether the system's pointer takes the shape of nodes, and asks which as it moves.</summary>
+    /// <value><see langword="true"/> on an iPad; other hosts keep the default, <see langword="false"/>.</value>
+    bool AsksPointer => false;
+
+    /// <summary>Has the system ask again how its pointer looks: a frame changed what is under it without the pointer having moved.</summary>
+    void PointerStale() { }
 
     /// <summary>Starts delivering typed text and input method composition, or moves the input method's candidate window.</summary>
     /// <param name="area">The line being edited, in logical pixels, which places the candidate window.</param>

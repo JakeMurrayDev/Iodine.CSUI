@@ -12,6 +12,7 @@ static class Program
     [
         new("Basics", BasicsPage.Build),
         new("Scroll", ScrollPage.Build),
+        new("Pointer", PointerPage.Build),
     ];
 
     static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);
