@@ -50,6 +50,7 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 | **Pencil** | SDL's one sample a frame, with position and hover | [Pressure, lean, roll, hover and the samples between frames](../../design/text-input.md#pens) on every pointer event, for tablets on a desktop too, and the double tap and squeeze with what the person chose for them | Framework |
 | **Drags between apps** | Inside the app only | [The system's own drags](../../design/ios.md#drags-between-apps) behind `DragOut` and `OnDrop`, with several items and files written only once they are wanted | Framework |
 | **Long-press menus** | Only those the app draws | [`NativeContextMenu`](../../design/ios.md#long-press-menus), from the menu bar's items, on macOS and Windows as well | Framework |
+| **[Moving between screens](../../design/screens.md)** | Nothing: an app showed one page in place of another | A path the app owns and a stack that follows it, with UIKit's swipe back, springs and shade, measured from its own. The keys, the mouse's back button and VoiceOver's scrub go back too | Framework: it takes part in the contest over a finger, and in focus |
 
 [How touch feedback, files, the fold and power work](../../design/ios.md#touch-feedback), and what was decided.
 
@@ -59,7 +60,7 @@ In the order to build them.
 
 | Capability | Today | What it needs | Where |
 | --- | --- | --- | --- |
-| **An iOS skin and moving between screens** | Components are there, without an iPhone's look | A stack of screens with the swipe back from the left edge, which UIKit gives only to its own navigation controller; bars, sheets and lists | Its own package, as for the Mac and Windows |
+| **An iOS skin** | Components and [a stack of screens](../../design/screens.md) are there, without an iPhone's look | Bars, tabs, sheets and lists | Its own package, as for the Mac and Windows |
 | **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
 | **Native views inside a screen** | Not possible | A `UIView` above the Metal layer that follows a node. Nothing of ours can be drawn over it without a second layer | Framework, for maps, web pages, video and ads |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |

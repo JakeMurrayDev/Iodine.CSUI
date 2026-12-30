@@ -249,7 +249,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
 | `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
 
-Two more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
+Three more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
@@ -258,6 +258,12 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voiceover
 ```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Screens check-screens
+```
+
+`Screens show 40` holds a swipe back at 40 %, for a screenshot, and with `fill` before `show` the screens reach the window's edges, as in an app.
 
 `Text show selection` leaves a field as a person would see it, for a screenshot. Instead of `selection` it takes `caret`, `composing`, `line`, `middle`, `floating`, `reading`, `pasting` or `all`.
 
