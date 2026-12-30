@@ -109,6 +109,15 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' }}
         run: dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll shell lifecycle
 
+      # A real window read through AppKit's accessibility API, as VoiceOver would read it, and a button pressed through
+      # it. A window goes on without its adapter if that fails, so nothing else here would tell.
+      - name: Screen reader's view of a window (macOS)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'macOS' }}
+        timeout-minutes: 3
+        run: |
+          dotnet out/bin/Iodine.CSUI.Playground/Release/net10.0/Iodine.CSUI.Playground.dll --access-check
+          dotnet out/bin/Iodine.CSUI.Playground/Release/net10.0/Iodine.CSUI.Playground.dll --access-text-check
+
       # The components and skins benchmarks' allocation check, under JIT: building a part, or typing, allocates within
       # its row's budget (above the JIT figure, which is above the Native AOT one), and every other row allocates
       # nothing. While it ran only by hand, seven pull requests added to what each node built costs, until seven rows
