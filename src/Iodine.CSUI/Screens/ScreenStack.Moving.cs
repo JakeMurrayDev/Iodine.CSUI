@@ -235,7 +235,7 @@ public abstract partial class ScreenStack
                 return;
             }
         }
-        else if (!_store.InWindow(_host.Id))
+        else if (!IsSeen)
         {
             return;
         }
@@ -249,11 +249,14 @@ public abstract partial class ScreenStack
         _store.RequestFocus(before.IsAlive && _store.Within(before.Id, arriving.Node.Id) && _store.CanFocus(before.Id) ? before : arriving.Node);
     }
 
+    /// <summary>Whether the stack is in a window and not in what is hidden, as a tab that isn't chosen is: there nothing moves, and focus stays away.</summary>
+    bool IsSeen => _store.InWindow(_host.Id) && _store.IsShown(_host.Id);
+
     /// <summary>Have the screens go where they are going by themselves, with <paramref name="release"/> the speed a finger let go at.</summary>
     void Run(float? release = null)
     {
         float to = _goesBack.Peek() ? 0 : 1;
-        if (_size.Width <= 0 || _motion.IsInstant || !_store.InWindow(_host.Id))
+        if (_size.Width <= 0 || _motion.IsInstant || !IsSeen)
         {
             Settle(Target);
         }
