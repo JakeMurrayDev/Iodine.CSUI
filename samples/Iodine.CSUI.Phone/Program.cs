@@ -1,5 +1,6 @@
 // Phone: what the framework does on an iPhone or an iPad, a page for each part. Build it with eng/ios/build-wgpu.sh, then
-// dotnet build, on a Mac with the iOS workload. An argument names the page to start on.
+// dotnet build, on a Mac with the iOS workload. An argument names the page to start on; --events prints the input it
+// hears, and --pen has a made-up pen write on the Draw page.
 
 using Iodine.CSUI;
 using static Iodine.CSUI.UI;
@@ -11,13 +12,18 @@ static class Program
     static readonly PhonePage[] s_pages =
     [
         new("Basics", BasicsPage.Build),
+        new("Scroll", ScrollPage.Build),
+        new("Pointer", PointerPage.Build),
+        new("Draw", DrawPage.Build),
+        new("Drag", DragPage.Build),
+        new("Menu", MenuPage.Build),
         new("Services", ServicesPage.Build),
     ];
 
     static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);
 
     [STAThread]
-    static void Main(string[] args) => Platform.Launch(() => Run(args));
+    static void Main() => Platform.Launch(static () => Run(Foundation.NSProcessInfo.ProcessInfo.Arguments));
 
     static void Run(string[] args)
     {
@@ -29,8 +35,28 @@ static class Program
 
         using var window = new PlatformWindow("Phone", 400, 800, TextSystem.CreateDefault());
         using var content = SignalWindow.Mount(window, Screen);
-        window.Input += e => content.Dispatch(e);
-        window.Frame += () => content.Draw();
+        DrawPage.Send = e => content.Dispatch(e);
+        bool prints = args.Contains("--events");
+        window.Input += e =>
+        {
+            if (prints)
+            {
+                Console.WriteLine($"{Clock.Now / (System.Diagnostics.Stopwatch.Frequency / 1000)} {e.Value}");
+            }
+
+            ScrollPage.Hear(e);
+            content.Dispatch(e);
+        };
+        bool writes = args.Contains("--pen");
+        window.Frame += () =>
+        {
+            content.Draw();
+            if (writes)
+            {
+                writes = false;
+                Platform.Post(static () => DrawPage.ByItself?.Invoke());
+            }
+        };
         Console.WriteLine($"Iodine: {window.LogicalSize} at {window.ScaleFactor}x on {window.Gpu.Backend}, dynamic code {System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported}");
         Platform.Run();
     }

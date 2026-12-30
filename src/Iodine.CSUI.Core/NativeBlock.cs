@@ -30,7 +30,8 @@ internal unsafe ref struct NativeBlock
         public delegate* unmanaged[Cdecl]<IntPtr, void> Dispose;
     }
 
-    static readonly IntPtr s_onStack = NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), "_NSConcreteStackBlock");
+    static readonly IntPtr s_system = NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), s_onStack = NativeLibrary.GetExport(s_system, "_NSConcreteStackBlock"),
+        s_onHeap = NativeLibrary.GetExport(s_system, "_NSConcreteMallocBlock"), s_holds = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, void>)&Nothing;
     static readonly Descriptor* s_descriptor = Describe();
 
     static int s_alive;
@@ -60,6 +61,26 @@ internal unsafe ref struct NativeBlock
 
     /// <summary>The object of the block a function was called with.</summary>
     public static T Target<T>(IntPtr block) where T : class => (T)GCHandle.FromIntPtr(((Literal*)block)->Target).Target!;
+
+    /// <summary>
+    /// Makes an Objective-C object that holds one of .NET's for as long as anything there holds it: a block that does nothing.
+    /// It is the autorelease pool's.
+    /// </summary>
+    /// <param name="target">The object, which <see cref="HeldBy{T}"/> finds again.</param>
+    public static IntPtr Holding(object target)
+    {
+        var block = new NativeBlock(s_holds, target);
+        var held = ObjC.Send(ObjC.Send(block.Pointer, "copy"), "autorelease");
+        block.Dispose();
+        return held;
+    }
+
+    /// <summary>The object that one made by <see cref="Holding"/> holds, or null for any other Objective-C object.</summary>
+    public static T? HeldBy<T>(IntPtr held) where T : class =>
+        held != 0 && ObjC.Send(held, "class") == s_onHeap && ((Literal*)held)->Invoke == s_holds ? GCHandle.FromIntPtr(((Literal*)held)->Target).Target as T : null;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Nothing(IntPtr block) { }
 
     /// <summary>Lets go of the stack's own hold on the object, once the call the block was passed to has returned.</summary>
     public void Dispose()

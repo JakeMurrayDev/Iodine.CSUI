@@ -220,7 +220,8 @@ jobs:
           run=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             changed=$(git diff --name-only HEAD^1 HEAD -- eng/ios eng/consumer/ios src/Iodine.CSUI.iOS samples/Phone.props 'samples/*Phone/*' \
-              'src/Iodine.CSUI.Core/*PlatformWindow*.cs' 'src/Iodine.CSUI.Core/*UIKitWindow.cs' 'src/Iodine.CSUI.Core/*DisplayLink.cs' \
+              'src/Iodine.CSUI.Core/*PlatformWindow*.cs' 'src/Iodine.CSUI.Core/*UIKit*.cs' 'src/Iodine.CSUI.Core/*DisplayLink.cs' \
+              'src/Iodine.CSUI.Core/*ObjC*.cs' 'src/Iodine.CSUI.Core/*Haptics.cs' 'src/Iodine.CSUI.Core/*Sheet.cs' 'src/Iodine.CSUI.Core/*MediaPicker.cs' \
               'src/Iodine.CSUI.Core/*MainRunLoop.cs' 'src/Iodine.CSUI.Core/*IosSettings.cs' 'src/Iodine.CSUI.Core/*AppFrameworks.cs' \
               Directory.Packages.props Directory.Build.targets global.json .github/workflows/ci.yml)
             [ -n "$changed" ] || run=false
@@ -318,6 +319,10 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_27.3*.app | head -1)
           [ -n "$xcode" ] || { echo "No Xcode 27.3 here:"; ls -d /Applications/Xcode*; exit 1; }
           echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      # UIKit is called by names in strings, so only the SDK's headers can say that one is newer than the oldest iOS an
+      # app may run on. A simulator of that version isn't on the runner.
+      - name: Nothing asks an older iOS for what it doesn't have
+        run: python3 -I eng/ios/check-availability.py
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json

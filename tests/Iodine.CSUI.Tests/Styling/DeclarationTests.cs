@@ -295,7 +295,7 @@ public class DeclarationTests
     });
 
     /// <summary>Methods that take a function or a signal and bind no property: they build children, carry data or handle events.</summary>
-    static readonly string[] NotProperties = ["Bind", "DragOut", "Draggable", "ErrorBoundary", "For", "OnWindowKeyDown", "Show", "Suspense"];
+    static readonly string[] NotProperties = ["Bind", "DragOut", "Draggable", "ErrorBoundary", "For", "NativeContextMenu", "OnPenGesture", "OnWindowKeyDown", "Show", "Suspense"];
 
     [Fact]
     public void Every_property_that_can_be_bound_is_held_to_the_rule_here()

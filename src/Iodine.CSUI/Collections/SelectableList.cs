@@ -583,7 +583,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
             return;
         }
 
-        if (e.Pointer == PointerKind.Touch)
+        if (PlatformConventions.Current.Touches(e.Pointer))
         {
             (_touched ??= []).Add((entry, entry.Key, e));
         }
