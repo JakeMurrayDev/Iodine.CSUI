@@ -55,10 +55,14 @@ internal sealed unsafe partial class WindowAccessibility
     [LibraryImport("/System/Library/Frameworks/UIKit.framework/UIKit", EntryPoint = "UIAccessibilityPostNotification")]
     private static partial void PostNotification(uint notification, IntPtr argument);
 
-    static readonly IntPtr s_mutableArray = ObjC.Class("NSMutableArray"), s_array = ObjC.Selector("array"), s_addObject = ObjC.Selector("addObject:"),
-        s_addAll = ObjC.Selector("addObjectsFromArray:"), s_frame = ObjC.Selector("accessibilityFrame"), s_isHidden = ObjC.Selector("isHidden"),
-        s_userInfo = ObjC.Selector("userInfo"), s_objectForKey = ObjC.Selector("objectForKey:"), s_identifier = ObjC.Selector("accessibilityIdentifier"),
-        s_focusedElement = UIKit.Constant("UIAccessibilityFocusedElementKey");
+    /// <summary>What UIKit knows things by. A class of its own, as the fields of this one are made on every platform, and only iOS has these.</summary>
+    static class UIKitNames
+    {
+        public static readonly IntPtr MutableArray = ObjC.Class("NSMutableArray"), Array = ObjC.Selector("array"), AddObject = ObjC.Selector("addObject:"),
+            AddAll = ObjC.Selector("addObjectsFromArray:"), Frame = ObjC.Selector("accessibilityFrame"), IsHidden = ObjC.Selector("isHidden"),
+            UserInfo = ObjC.Selector("userInfo"), ObjectForKey = ObjC.Selector("objectForKey:"), Identifier = ObjC.Selector("accessibilityIdentifier"),
+            FocusedElement = UIKit.Constant("UIAccessibilityFocusedElementKey");
+    }
 
     /// <summary>Has the window's view answer for the adapter.</summary>
     void Answer(IntPtr uiView)
@@ -214,25 +218,25 @@ internal sealed unsafe partial class WindowAccessibility
                 return drawn;
             }
 
-            var all = ObjC.Send(s_mutableArray, s_array);
+            var all = ObjC.Send(UIKitNames.MutableArray, UIKitNames.Array);
             foreach (var (view, first, _) in a._native)
             {
                 if (first)
                 {
-                    ObjC.Send(all, s_addObject, view);
+                    ObjC.Send(all, UIKitNames.AddObject, view);
                 }
             }
 
             if (drawn != 0)
             {
-                ObjC.Send(all, s_addAll, drawn);
+                ObjC.Send(all, UIKitNames.AddAll, drawn);
             }
 
             foreach (var (view, first, _) in a._native)
             {
                 if (!first)
                 {
-                    ObjC.Send(all, s_addObject, view);
+                    ObjC.Send(all, UIKitNames.AddObject, view);
                 }
             }
 
@@ -251,7 +255,7 @@ internal sealed unsafe partial class WindowAccessibility
                 return 0;
             }
 
-            var window = UIKit.GetRect(self, s_frame);
+            var window = UIKit.GetRect(self, UIKitNames.Frame);
             for (int i = a._native.Count - 1; i >= 0; i--)
             {
                 var (view, _, item) = a._native[i];
@@ -260,8 +264,8 @@ internal sealed unsafe partial class WindowAccessibility
                     continue;
                 }
 
-                var r = UIKit.GetRect(view, s_frame);
-                if (at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height && ObjC.GetBool(view, s_isHidden) == 0)
+                var r = UIKit.GetRect(view, UIKitNames.Frame);
+                if (at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height && ObjC.GetBool(view, UIKitNames.IsHidden) == 0)
                 {
                     return ObjC.Responds(view, cmd) && UIKit.HitTest(view, cmd, at, uiEvent) is var inside and not 0 ? inside : view;
                 }
@@ -281,13 +285,13 @@ internal sealed unsafe partial class WindowAccessibility
     {
         try
         {
-            var element = ObjC.Send(ObjC.Send(notification, s_userInfo), s_objectForKey, s_focusedElement);
-            if (Of(self) is not { } a || element == 0 || !ObjC.Responds(element, s_identifier))
+            var element = ObjC.Send(ObjC.Send(notification, UIKitNames.UserInfo), UIKitNames.ObjectForKey, UIKitNames.FocusedElement);
+            if (Of(self) is not { } a || element == 0 || !ObjC.Responds(element, UIKitNames.Identifier))
             {
                 return;
             }
 
-            var name = ObjC.Send(element, s_identifier);
+            var name = ObjC.Send(element, UIKitNames.Identifier);
             Span<char> digits = stackalloc char[16];
             int length = UIKit.Length(name);
             digits = digits[..Math.Min(length, digits.Length)];
