@@ -65,6 +65,15 @@ static partial class PhoneCheck
     /// <summary>Lets a few frames pass.</summary>
     public static Task Frames() => Task.Delay(150);
 
+    /// <summary>Waits until something is so, for five seconds at most: how long a dialog takes to come and go depends on how busy the machine is.</summary>
+    public static async Task Until(Func<bool> so)
+    {
+        for (int i = 0; i < 100 && !so(); i++)
+        {
+            await Task.Delay(50);
+        }
+    }
+
     /// <summary>The window the check looks at.</summary>
     public static SignalWindow Window => s_window!;
 
