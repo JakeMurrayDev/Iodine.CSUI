@@ -11,6 +11,7 @@ static class Program
     static readonly PhonePage[] s_pages =
     [
         new("Basics", BasicsPage.Build),
+        new("Services", ServicesPage.Build),
     ];
 
     static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);
