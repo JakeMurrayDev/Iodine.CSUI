@@ -305,6 +305,11 @@ public sealed partial class SignalWindow
             _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits, _scene.Curve));
             return EffectsDone;
         }
+        if (_noHits && fx.InFront && !_store.PointerPassesAround(id))
+        {
+            _noHits = false;
+        }
+
         bool blocks = fx.Travels && !_noHits;
         if (fx.PassThrough || fx.Inert)
         {

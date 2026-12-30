@@ -488,9 +488,10 @@ internal sealed partial class UiStore
 
     bool ShownWithin(int id, int scope)
     {
+        bool front = false;
         for (int n = id; n != 0; n = Tree.Parent(n))
         {
-            if (Tree.StyleOf(n).Hidden || IsInert(n, Ui[n].Flags))
+            if (Tree.StyleOf(n).Hidden || CutsOff(n, ref front))
             {
                 return false;
             }

@@ -186,6 +186,12 @@ internal struct NodeEffects
     public bool PassThrough;
     public bool Inert;
 
+    /// <summary>Whether being inert takes in the popups built in it, as in a popup that closes or a screen that leaves.</summary>
+    public bool InertWithPopups;
+
+    /// <summary>Whether it is drawn over the window and not in what it was built in, so that this being inert doesn't reach it.</summary>
+    public bool InFront;
+
     /// <summary>Whether it is a screen of a stack that moves: what pops up over it is drawn right after it, and while it is inert it keeps presses from what is under it.</summary>
     public bool Travels;
     public int Layer;
@@ -476,7 +482,7 @@ internal sealed partial class UiStore
         InvalidatePaint(id);
     }
 
-    internal void SetInert(Node n, bool on)
+    internal void SetInert(Node n, bool on, bool withPopups = false)
     {
         int id = Check(n);
         if (!on && !_effects.ContainsKey(id))
@@ -485,12 +491,12 @@ internal sealed partial class UiStore
         }
 
         ref var e = ref EffectsRef(id);
-        if (e.Inert == on)
+        if (e.Inert == on && e.InertWithPopups == (on && withPopups))
         {
             return;
         }
 
-        e.Inert = on;
+        (e.Inert, e.InertWithPopups) = (on, on && withPopups);
         InvalidatePaint(id);
         AccessRef(n).Inert = on;
     }

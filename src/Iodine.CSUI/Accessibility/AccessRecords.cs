@@ -564,9 +564,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
     /// <summary>
     /// The accessible nodes below <paramref name="id"/>, drawn at <paramref name="at"/>, plain boxes passed through,
     /// added to the children being listed for <paramref name="rec"/>. With <paramref name="fill"/> each is
-    /// worked out; else only those new to the tree, or whose role changed.
+    /// worked out; else only those new to the tree, or whose role changed. Of what is <paramref name="inert"/> only the popups
+    /// that show over the window are.
     /// </summary>
-    void Gather(int rec, int id, DrawnPlace at, bool fill)
+    void Gather(int rec, int id, DrawnPlace at, bool fill, bool inert = false)
     {
         var tree = store.Tree;
         var from = store.Enter(id, ref at);
@@ -585,8 +586,20 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
 
             var info = store.AccessOf(c);
-            if (info is { Unheard: true })
+            if (info is { Hidden: true } or { AnswersItself: true })
             {
+                continue;
+            }
+
+            var place = at;
+            if (info is { Inert: true } || inert && !store.IsInFront(c))
+            {
+                if (store.HasFrontIn(c) && !store.IsInertWithPopups(c))
+                {
+                    store.PlaceIn(c, from, ref place);
+                    Gather(rec, c, place, fill, inert: true);
+                }
+
                 continue;
             }
 
@@ -596,7 +609,6 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 continue;
             }
 
-            var place = at;
             store.PlaceIn(c, from, ref place);
             if (role == Role.Generic)
             {

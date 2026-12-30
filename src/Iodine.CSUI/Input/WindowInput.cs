@@ -259,8 +259,10 @@ public static class WindowInput
     /// <param name="on"><see langword="true"/> to make it inert; <see langword="false"/> to undo it.</param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// It is for something on its way out that lies over what is coming in, such as a panel fading as the next one
-    /// shows.
+    /// <para>It is for something on its way out that lies over what is coming in, such as a panel fading as the next one
+    /// shows.</para>
+    /// <para>A popup built in it that is open stays in reach, since it shows over the window and not in the node. One in a popup
+    /// that closes, or on a screen of a stack that leaves, goes with that.</para>
     /// </remarks>
     public static Node Inert(this Node node, bool on = true)
     {
@@ -278,6 +280,13 @@ public static class WindowInput
     public static Node Inert(this Node node, Func<bool> on)
     {
         node.Store.Declare(node, Declared.Inert, on, static (n, v) => n.Store.SetInert(n, v));
+        return node;
+    }
+
+    /// <summary>The same, with the popups built in the node.</summary>
+    internal static Node InertWithPopups(this Node node, Func<bool> on)
+    {
+        node.Store.Declare(node, Declared.Inert, on, static (n, v) => n.Store.SetInert(n, v, withPopups: true));
         return node;
     }
 
@@ -698,9 +707,10 @@ internal sealed partial class UiStore
 
     internal bool TabOpenAbove(int id, int root)
     {
+        bool front = IsInFront(id);
         for (int n = Tree.Parent(id); n != 0 && n != root; n = Tree.Parent(n))
         {
-            if (Tree.StyleOf(n).Hidden || (Ui[n].Flags & UiFlags.Disabled) != 0 || IsInert(n, Ui[n].Flags))
+            if (Tree.StyleOf(n).Hidden || (Ui[n].Flags & UiFlags.Disabled) != 0 || CutsOff(n, ref front))
             {
                 return false;
             }
@@ -736,6 +746,9 @@ internal sealed partial class UiStore
         return false;
     }
 
+    /// <summary>Whether a walk down the tree has nothing to look for in an inert node: no popup built in it shows.</summary>
+    internal bool PassesBy(int id, UiFlags flags) => IsInert(id, flags) && !HasFrontIn(id);
+
     /// <summary>The first Tab stop in <paramref name="top"/>'s subtree, in tree order, skipping hidden and disabled subtrees; 0 when none.</summary>
     internal int FirstTabStop(int top)
     {
@@ -743,10 +756,10 @@ internal sealed partial class UiStore
         for (int id = top; id != 0;)
         {
             var flags = Ui[id].Flags;
-            bool hidden = tree.StyleOf(id).Hidden || IsInert(id, flags);
+            bool hidden = tree.StyleOf(id).Hidden || PassesBy(id, flags);
             bool disabled = (flags & UiFlags.Disabled) != 0;
             if (!hidden && (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
-                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0))
+                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0) && (!HasFronts || !IsInertWithin(id, top)))
             {
                 return id;
             }

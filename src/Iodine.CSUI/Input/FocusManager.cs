@@ -426,11 +426,11 @@ internal sealed class FocusManager : IFreeWatcher
         for (int id = root; id != 0;)
         {
             var flags = _store.Ui[id].Flags;
-            bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
+            bool hidden = tree.StyleOf(id).Hidden || _store.PassesBy(id, flags);
             bool disabled = (flags & UiFlags.Disabled) != 0;
             bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
                 && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
-                && TReach.Reaches(this, id, flags);
+                && TReach.Reaches(this, id, flags) && (!_store.HasFronts || !_store.IsInertWithin(id, root));
             if (!hidden && id == s.Current)
             {
                 s.Seen = true;
@@ -497,11 +497,11 @@ internal sealed class FocusManager : IFreeWatcher
     {
         var tree = _store.Tree;
         var flags = _store.Ui[id].Flags;
-        bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
+        bool hidden = tree.StyleOf(id).Hidden || _store.PassesBy(id, flags);
         bool disabled = (flags & UiFlags.Disabled) != 0;
         bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
             && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
-            && (s.AllControls || ReachedInTextAndLists(id, flags));
+            && (s.AllControls || ReachedInTextAndLists(id, flags)) && (!_store.HasFronts || !_store.IsInertWithin(id, root));
         if (!hidden && id == s.Current)
         {
             s.Seen = true;
