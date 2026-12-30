@@ -401,7 +401,7 @@ internal sealed partial class UiStore
     /// <summary>
     /// A view's offset was set, or a list counted its content anew: tell a binding watching it, now, with who moved it. An
     /// offset the app set on a view waiting to be laid out goes with the size it will have, so it is told after the layout
-    /// (<see cref="UpdateLayoutWatches"/>).
+    /// (<see cref="UpdateLayoutWatches"/>). A hidden one waits for none.
     /// </summary>
     internal void ScrollMoved(int id, bool byUser)
     {
@@ -411,7 +411,7 @@ internal sealed partial class UiStore
         }
 
         if (_scrollWatches is null || !_scrollWatches.TryGetValue(id, out var w) || !w.Node.IsAlive || w.Node.Id != id || !w.State.HasReaders
-            || !byUser && !Tree.IsLayoutValid(id))
+            || !byUser && !Tree.IsLayoutValid(id) && !Tree.IsLayoutValid(RootOf(id)))
         {
             return;
         }

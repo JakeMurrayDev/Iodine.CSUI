@@ -785,17 +785,19 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <summary>Scrolls the node, a scroll view, to a place in its content.</summary>
     /// <param name="offset">The place that comes to the view's start, no further than the content goes.</param>
     /// <param name="animate"><see langword="true"/> to ease the scroll; <see langword="false"/> to jump.</param>
-    /// <remarks>To show a node wherever it is, use <see cref="ScrollIntoView"/> on that.</remarks>
+    /// <remarks>
+    /// The last place asked for is where the view ends up: one it was easing or coasting to is given up. Content added just before
+    /// counts, though it isn't laid out yet. To show a node wherever it is, use <see cref="ScrollIntoView"/> on that.
+    /// </remarks>
     public void ScrollTo(Point offset, bool animate = false)
     {
-        if (animate)
+        var store = Store;
+        if (store.FindWindow(store.Check(this)) is { } window && window.ScrollTo(this, offset, animate))
         {
-            Store.EaseScroll(this, offset);
+            return;
         }
-        else
-        {
-            ScrollOffset = offset;
-        }
+
+        ScrollOffset = offset;
     }
 
     /// <summary>Scrolls every scroll view around the node so that it shows.</summary>

@@ -190,4 +190,70 @@ public class ScrollStateTests
         w.Advance(TimeSpan.FromSeconds(1)).Draw();
         list.ScrollOffset.Y.Should().Be(0);
     });
+
+    [Fact]
+    public void The_last_place_a_view_is_told_to_scroll_to_is_where_it_ends_up() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        Node list = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(list = List(out _)));
+        w.Draw();
+        list.ScrollTo(new Point(0, 600), animate: true);
+        w.Advance(TimeSpan.FromMilliseconds(16)).Advance(TimeSpan.FromMilliseconds(100)).Draw();
+        list.ScrollOffset.Y.Should().BeInRange(1, 599);
+        list.ScrollTo(new Point(0, 30));
+        w.Draw().Advance(TimeSpan.FromSeconds(1)).Draw();
+        list.ScrollOffset.Y.Should().Be(30, "it gave up the first place");
+
+        list.ScrollTo(new Point(0, 600), animate: true);
+        list.ScrollTo(new Point(0, 40));
+        w.Draw().Advance(TimeSpan.FromSeconds(1)).Draw();
+        list.ScrollOffset.Y.Should().Be(40, "it hadn't begun");
+
+        var at = list.WindowBounds().Box;
+        var from = new Point(at.X + 10, at.Bottom - 10);
+        w.TouchDown(1, from);
+        for (int i = 1; i <= 6; i++)
+        {
+            w.Advance(TimeSpan.FromMilliseconds(8)).TouchMove(1, new Point(from.X, from.Y - i * 12));
+        }
+
+        w.TouchUp(1).Advance(TimeSpan.FromMilliseconds(16)).Draw();
+        list.ScrollTo(default);
+        w.Draw().Advance(TimeSpan.FromSeconds(1)).Draw();
+        list.ScrollOffset.Y.Should().Be(0, "it coasts no more");
+    });
+
+    [Fact]
+    public void A_view_that_is_hidden_as_it_eases_still_tells_where_it_is() => TestWindow.Run(() =>
+    {
+        Node list = default;
+        var hidden = Signal(false);
+        var told = new List<float>();
+        using var w = new TestWindow(() => Div().SizeFull().Child(Div().SizeFull().Hidden(hidden).Child(list = List(out _))));
+        list.Bind(() => list.ScrollState().Offset.Y, (_, y) => told.Add(y));
+        w.Draw();
+        list.ScrollTo(new Point(0, 600), animate: true);
+        w.Advance(TimeSpan.FromMilliseconds(16)).Advance(TimeSpan.FromMilliseconds(50)).Draw();
+        hidden.Value = true;
+        w.Draw().Advance(TimeSpan.FromMilliseconds(50)).Draw().Advance(TimeSpan.FromSeconds(1)).Draw();
+        told[^1].Should().Be(600);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_view_scrolls_as_far_as_content_that_was_just_added(bool animate) => TestWindow.Run(() =>
+    {
+        Node list = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(list = List(out _)));
+        w.Draw();
+        list.ScrollTo(new Point(0, 9000));
+        w.Draw();
+        list.ScrollOffset.Y.Should().Be(700);
+        list.Child(Div().H(500).FlexNone());
+        list.ScrollTo(new Point(0, 9000), animate);
+        w.Draw().Advance(TimeSpan.FromSeconds(1)).Advance(TimeSpan.FromSeconds(1)).Draw();
+        list.ScrollOffset.Y.Should().Be(1200);
+    });
 }

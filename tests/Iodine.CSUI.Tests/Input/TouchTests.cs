@@ -645,6 +645,81 @@ public class TouchTests
         w.TouchUp(1);
     });
 
+    [Fact]
+    public void Room_taken_from_a_short_page_pulled_up_past_its_end_moves_nothing() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        Node page = default;
+        var room = Signal(60f);
+        using var w = new TestWindow(() => page = Div().SizeFull().FlexCol().OverflowYScroll().AlwaysStretches().Pt(() => room.Value).Child(Div().H(20).FlexNone().Bg(Mark)));
+        w.TouchDown(1, new Point(300, 500)).TouchMove(1, new Point(300, 480)).TouchMove(1, new Point(300, 450)).Draw();
+        float at = MarkTop(w);
+        at.Should().BeInRange(20, 40);
+        page.KeepShown(-60);
+        room.Value = 0;
+        w.Draw();
+        MarkTop(w).Should().BeApproximately(at, 0.51f);
+        w.TouchMove(1, new Point(300, 449));
+        MarkTop(w).Should().BeInRange(at - 1.5f, at, "the finger drags it on from there");
+        w.TouchUp(1).Advance(TimeSpan.FromSeconds(1));
+        MarkTop(w).Should().Be(0);
+    });
+
+    [Theory]
+    [InlineData(PlatformKind.Windows)]
+    [InlineData(PlatformKind.Linux)]
+    public void Room_taken_from_a_view_with_firm_ends_stretches_nothing(PlatformKind platform) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.For(platform);
+        Node page = default;
+        var room = Signal(60f);
+        using var w = new TestWindow(() => Page(out page, Div().H(20).FlexNone().Bg(Mark)).Pt(() => room.Value));
+        w.Draw();
+        MarkTop(w).Should().Be(60);
+        page.KeepShown(-60);
+        room.Value = 0;
+        w.Draw();
+        (page.ScrollState().Past, MarkTop(w)).Should().Be((default(Point), 0f));
+    });
+
+    [Fact]
+    public void Room_made_under_a_trackpads_pull_waits_with_it_for_the_fingers_to_lift() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.MacOS;
+        Node page = default;
+        var room = Signal(0f);
+        using var w = new TestWindow(() => Page(out page, Div().H(20).FlexNone().Bg(Mark)).Pt(() => room.Value));
+        w.Draw();
+        for (int i = 0; i < 10; i++)
+        {
+            w.Window.Dispatch(new ScrollWheelEvent(new Point(300, 300), new Point(0, 20), Precise: true));
+            w.Advance(TimeSpan.FromMilliseconds(8)).Draw();
+        }
+
+        float at = MarkTop(w);
+        at.Should().BeGreaterThan(60);
+        page.KeepShown(60);
+        room.Value = 60;
+        w.Draw().Advance(TimeSpan.FromMilliseconds(32)).Draw();
+        MarkTop(w).Should().BeApproximately(at, 0.6f, "a trackpad says nothing while its fingers rest");
+        w.Advance(TimeSpan.FromMilliseconds(100)).Advance(TimeSpan.FromSeconds(1)).Draw();
+        MarkTop(w).Should().Be(60);
+    });
+
+    [Fact]
+    public void A_finger_that_catches_a_view_on_its_way_back_pulls_it() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        Node page = default;
+        using var w = new TestWindow(() => Page(out page));
+        var by = new List<PointerKind?>();
+        Effect(() => by.Add(page.ScrollState().PulledBy));
+        w.TouchDown(1, new Point(300, 100)).TouchMove(1, new Point(300, 300)).TouchUp(1).Advance(TimeSpan.FromMilliseconds(16)).Draw();
+        by[^1].Should().BeNull();
+        w.TouchDown(1, new Point(300, 100)).Draw();
+        by[^1].Should().Be(PointerKind.Touch);
+    });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

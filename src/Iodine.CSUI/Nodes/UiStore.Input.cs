@@ -569,15 +569,6 @@ internal sealed partial class UiStore
         }
     }
 
-    internal void EaseScroll(Node n, Point to)
-    {
-        int id = Check(n);
-        if (_windows.TryGetValue(RootOf(id), out var window))
-        {
-            window.EaseScroll(n, new Point(to.X, to.Y - Tree.OriginOf(id)));
-        }
-    }
-
     /// <summary>Where a view is gliding to, or null for one that isn't.</summary>
     internal Point? GlideTarget(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.GlideTarget(id) : null;
 

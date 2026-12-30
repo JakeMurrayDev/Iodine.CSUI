@@ -365,23 +365,24 @@ public sealed partial class SignalWindow
         int id = view.Id;
         int i = _gestures is null ? -1 : StretchIndex(id);
         var s = i < 0 ? default : Gestures.Stretches[i];
-        float offset = view.ScrollOffset.Y, past = MathF.Min(0, s.Shown.Y), shown = offset + past + by;
-        float to = MathF.Max(0, shown), left = MathF.Min(0, shown);
-        float height = _store.Tree.Box(id).Height, pull = s.Shown.Y > 0 ? s.Excess.Y : Unrubbered(left, height);
+        float height = _store.Tree.Box(id).Height, offset = view.ScrollOffset.Y, shown = offset + s.Shown.Y + by;
+        float end = s.Shown.Y > 0 ? MathF.Max(0, view.ContentSize.Height + by - height) : float.MaxValue;
+        float to = Math.Clamp(shown, 0, end), left = PlatformConventions.Current.ElasticScroll ? shown - to : 0, pull = Unrubbered(left, height);
         view.ScrollOffset = new Point(view.ScrollOffset.X, to);
         _motionField?.Shift(id, offset - to);
         ShiftDrags(id, offset + s.Excess.Y - to - pull);
-        if (s.Shown.Y > 0 || (left == 0 && i < 0))
+        if (left == 0 && i < 0)
         {
             return;
         }
 
+        bool pulled = i >= 0 && !s.Springing;
         i = StretchFor(view);
         s = Gestures.Stretches[i];
         s.Shown = new Point(s.Shown.X, left);
         s.Excess = new Point(s.Excess.X, pull);
         Gestures.Stretches[i] = s;
-        if (s.Holder is null)
+        if (!pulled)
         {
             SpringStretch(i, s.Springing ? s.Velocity : default);
         }
@@ -552,6 +553,7 @@ public sealed partial class SignalWindow
         (s.Holder, s.Springing) = (p, false);
         s.Excess = new Point(Unrubbered(s.Shown.X, box.Width), Unrubbered(s.Shown.Y, box.Height));
         g.Stretches[i] = s;
+        Restretched(id);
         return true;
     }
 

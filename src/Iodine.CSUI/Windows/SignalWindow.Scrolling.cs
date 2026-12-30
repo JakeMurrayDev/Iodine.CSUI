@@ -56,7 +56,8 @@ public sealed partial class SignalWindow
     bool _barDragVertical;
     float _barGrab;
 
-    readonly List<(Node Node, ScrollAlign Align, bool Animate, bool ByUser)> _scrollRequests = new();
+    /// <summary>What to show after the next layout: a node, in the views around it, or a place of a view.</summary>
+    readonly List<(Node Node, ScrollAlign Align, bool Animate, bool ByUser, Point? Place)> _scrollRequests = new();
 
     /// <summary>How many of the requests, the first ones, wait for what holds their node to finish opening.</summary>
     int _waitingScrolls;
@@ -787,7 +788,30 @@ public sealed partial class SignalWindow
 
     internal Point? GlideTarget(int id) => _motion.TargetOf(id);
 
-    internal void EaseScroll(Node n, Point to) => _motion.JumpTo(n, Clamp(n.Id, to), byUser: false);
+    /// <summary>
+    /// The app takes a view somewhere, which ends what moved it. Easing starts after the next layout, which knows how far the
+    /// content goes. Returns whether it does; else the view is to be put there.
+    /// </summary>
+    internal bool ScrollTo(Node view, Point to, bool animate)
+    {
+        _motionField?.Stop(view.Id);
+        for (int i = _scrollRequests.Count - 1; i >= 0; i--)
+        {
+            if (_scrollRequests[i] is { Place: not null } old && old.Node == view)
+            {
+                _scrollRequests.RemoveAt(i);
+            }
+        }
+
+        if (animate)
+        {
+            DropWaitingScrolls();
+            _scrollRequests.Add((view, ScrollAlign.Nearest, true, false, to));
+            _windowHost?.RequestFrame();
+        }
+
+        return animate;
+    }
 
     internal void MoveGlide(int id, Point to) => _motion.Move(id, to);
 
@@ -801,7 +825,7 @@ public sealed partial class SignalWindow
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate, bool byUser = false)
     {
         DropWaitingScrolls();
-        _scrollRequests.Add((n, align, animate, byUser));
+        _scrollRequests.Add((n, align, animate, byUser, null));
         _store.WillShow(this, n);
         _windowHost?.RequestFrame();
     }
@@ -826,9 +850,15 @@ public sealed partial class SignalWindow
         var tree = _store.Tree;
         for (int i = 0; i < _scrollRequests.Count; i++)
         {
-            var (n, align, animate, byUser) = _scrollRequests[i];
+            var (n, align, animate, byUser, place) = _scrollRequests[i];
             if (!n.IsAlive || !Contains(n.Id))
             {
+                continue;
+            }
+
+            if (place is { } to)
+            {
+                _motion.JumpTo(n, Clamp(n.Id, new Point(to.X, to.Y - tree.OriginOf(n.Id))), byUser);
                 continue;
             }
 
