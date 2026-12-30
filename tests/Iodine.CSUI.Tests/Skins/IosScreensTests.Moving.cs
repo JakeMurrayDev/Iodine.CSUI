@@ -2,6 +2,7 @@ using Iodine.CSUI;
 using Iodine.CSUI.Skins.iOS;
 using Iodine.CSUI.Testing;
 
+using static Iodine.CSUI.Tests.ScreenStackTests;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -9,9 +10,9 @@ namespace Iodine.CSUI.Tests;
 /// <summary>Rows dragged to another place while the list changes under the finger.</summary>
 public partial class IosScreensTests
 {
-    static (TestWindow Window, Signal<IReadOnlyList<Song>> Songs, Signal<bool> Editing) Edited(int more = 0)
+    static (TestWindow Window, Signal<IReadOnlyList<Song>> Songs, Signal<bool> Editing) Edited(int more = 0, bool scrolls = false)
     {
-        var list = Playlist(more);
+        var list = Playlist(more, scrolls);
         list.Editing.Value = true;
         Settle(list.Window);
         return list;
@@ -42,6 +43,47 @@ public partial class IosScreensTests
         Settle(w);
         Names(songs).Should().Be(then);
         Says(w, "Two").Should().Be(1);
+    });
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void A_song_held_at_an_edge_of_the_page_scrolls_it_and_lands_where_it_is_let_go(int way) => OnPhone(() =>
+    {
+        var (w, songs, _) = Edited(40, scrolls: true);
+        using var _w = w;
+        var all = songs.Peek();
+        string name = way > 0 ? "Two" : all[^1].Name;
+        var view = w.Get(Role.ListItem, "Two").Node;
+        while (!view.Style.Scrolls)
+        {
+            view = view.Parent;
+        }
+
+        if (way < 0)
+        {
+            view.ScrollTo(new Point(0, 9999));
+            Settle(w);
+        }
+
+        var from = Handle(w, name);
+        float start = view.ScrollOffset.Y, edge = way > 0 ? s_phone.Height - 40 : 90;
+        Finger(w, from, 0, edge - from.Y, lifts: false, rests: true);
+        for (int i = 0; i < 60; i++)
+        {
+            w.Advance(TimeSpan.FromMilliseconds(16)).TouchMove(1, new Point(from.X, edge)).Draw();
+        }
+
+        ((view.ScrollOffset.Y - start) * way).Should().BeGreaterThan(200);
+        var lifted = All(w.Window.Root).Last(n => TextOf(n) == name).WindowBounds().Box;
+        (lifted.Y + lifted.Height / 2).Should().BeApproximately(edge, 1, "it stays under the finger");
+        w.TouchUp(1);
+        Settle(w);
+        float rests = view.ScrollOffset.Y;
+        (w.Get(Role.ListItem, name).Bounds is var b ? b.Y + b.Height / 2 : 0).Should().BeApproximately(edge, 40);
+        songs.Peek().Should().BeEquivalentTo(all).And.NotEqual(all);
+        Settle(w);
+        view.ScrollOffset.Y.Should().Be(rests);
     });
 
     [Fact]

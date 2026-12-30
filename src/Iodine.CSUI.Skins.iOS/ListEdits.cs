@@ -19,6 +19,9 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
 
     static float Handle => 14 + Lines * Grown;
 
+    /// <summary>How near to an end of what shows of the page the finger makes it scroll, in points, and how fast at the end itself, in points a second.</summary>
+    const float Near = 60, Fastest = 720;
+
     static readonly SpringOptions Settle = new(435, 41.7f, 1, 0.2f);
 
     /// <summary>The items while one of them is dragged, or <see langword="null"/>. They may change under the finger.</summary>
@@ -37,6 +40,11 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
     T? _dragged;
     float _height, _finger, _grip;
     byte _pointer;
+
+    /// <summary>What scrolls the group, whether the finger is near enough to one of its ends to scroll it, and how fast.</summary>
+    Node _view;
+    readonly Signal<bool> _scrolls = Signal(false);
+    float _speed;
 
     /// <summary>1 while the rows are edited, and in between as they turn.</summary>
     Animated<float>? _aside;
@@ -134,6 +142,13 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
                 Changed(edited ? all : []);
             }
         });
+        Effect(() =>
+        {
+            if (_scrolls.Value)
+            {
+                EveryFrame(Scroll);
+            }
+        });
         return row.Absolute().Start(0).End(0).Top(0).AccessibilityHidden().Inert().Bg(IosColors.TertiarySystemGroupedBackground)
             .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.18f), new(0, 4), 18, 0)).Transform(() => Transform.Translate(0, _top.Value));
     }
@@ -196,6 +211,8 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
                     Haptics.Answer(e.Pointer, Haptic.Selection);
                 }
 
+                Steer();
+
                 break;
             default:
                 Drop(moves: e.Phase == PanPhase.Ended);
@@ -215,7 +232,12 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
             return false;
         }
 
-        (_dragged, _pointer, _height) = (item, e.PointerId, _tops[at + 1] - _tops[at]);
+        (_dragged, _pointer, _height, _view) = (item, e.PointerId, _tops[at + 1] - _tops[at], group.Parent);
+        while (_view.IsAlive && !_view.Style.Scrolls)
+        {
+            _view = _view.Parent;
+        }
+
         _grip = InGroup(_finger - e.Moved.Y) - _tops[at];
         Haptics.Answer(e.Pointer, Haptic.LightImpact);
         using (BatchScope())
@@ -300,6 +322,36 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
         return to != before;
     }
 
+    /// <summary>Says how fast the page scrolls for where the finger is: faster the nearer it is to the end of what the bars leave clear.</summary>
+    void Steer()
+    {
+        _speed = 0;
+        if (_view.IsAlive)
+        {
+            using var untracked = UntrackScope();
+            var view = _view.WindowBounds().Box;
+            var clear = _view.Style.Padding;
+            float above = view.Y + clear.Top + Near - _finger, below = _finger - (view.Bottom - clear.Bottom - Near);
+            _speed = Fastest * (below > 0 ? Math.Min(1, below / Near) : above > 0 ? -Math.Min(1, above / Near) : 0);
+        }
+
+        _scrolls.Value = _speed != 0;
+    }
+
+    /// <summary>Scrolls the page under the finger, until the end of the group shows. The row stays with the finger, as it follows where the group is.</summary>
+    void Scroll(TimeSpan since)
+    {
+        using var untracked = UntrackScope();
+        var (view, all) = (_view.WindowBounds().Box, group.WindowBounds().Box);
+        var (clear, state) = (_view.Style.Padding, _view.ScrollState());
+        float left = _speed > 0 ? Math.Max(0, all.Bottom - (view.Bottom - clear.Bottom)) : Math.Min(0, all.Y - (view.Y + clear.Top));
+        float by = _speed * (float)since.TotalSeconds, to = Math.Clamp(state.Offset.Y + (_speed > 0 ? Math.Min(by, left) : Math.Max(by, left)), 0, state.Range.Height);
+        if (to != state.Offset.Y)
+        {
+            _view.ScrollTo(new(state.Offset.X, to));
+        }
+    }
+
     void Drop(bool moves)
     {
         if (_all.Peek() is null)
@@ -310,7 +362,7 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
         int to = Math.Min(_to.Peek(), _places.Count - 1);
         moves &= _places.TryGetValue(_dragged!, out int from) && to >= 0 && to != from;
         using var batch = BatchScope();
-        (_all.Value, _from.Value, _to.Value, _dragged) = (null, -1, -1, default);
+        (_all.Value, _from.Value, _to.Value, _scrolls.Value, _dragged) = (null, -1, -1, false, default);
         if (moves)
         {
             onMove!(from, to);

@@ -222,11 +222,11 @@ public partial class IosScreensTests
 
     sealed record Song(string Name);
 
-    static (TestWindow Window, Signal<IReadOnlyList<Song>> Songs, Signal<bool> Editing) Playlist(int more = 0)
+    static (TestWindow Window, Signal<IReadOnlyList<Song>> Songs, Signal<bool> Editing) Playlist(int more = 0, bool scrolls = false)
     {
         var songs = Signal<IReadOnlyList<Song>>([new("One"), new("Two"), new("Three"), new("Four"), .. Enumerable.Range(5, more).Select(static i => new Song("No. " + i))]);
         var editing = Signal(false);
-        var w = Phone(() => Ios.List(IosListStyle.InsetGrouped, () => Ios.Section(() => songs.Value, static s => Ios.Row(s.Name), "Playlist", null, () => editing.Value,
+        Node List() => Ios.List(IosListStyle.InsetGrouped, () => Ios.Section(() => songs.Value, static s => Ios.Row(s.Name), "Playlist", null, () => editing.Value,
             s => songs.Value = [.. songs.Peek().Where(o => o != s)],
             (from, to) =>
             {
@@ -235,8 +235,8 @@ public partial class IosScreensTests
                 all.RemoveAt(from);
                 all.Insert(to, moved);
                 songs.Value = all;
-            })));
-        return (w, songs, editing);
+            }));
+        return (scrolls ? Whole(() => Ios.Page(new() { Title = static () => "Songs" }, List)) : Phone(List), songs, editing);
     }
 
     static string Names(Signal<IReadOnlyList<Song>> songs) => string.Join(' ', songs.Peek().Select(static s => s.Name));
