@@ -1,0 +1,210 @@
+using Iodine.CSUI;
+using Iodine.CSUI.Skins.iOS;
+using Iodine.CSUI.Testing;
+
+using static Iodine.CSUI.Tests.ScreenStackTests;
+using static Iodine.CSUI.UI;
+
+namespace Iodine.CSUI.Tests;
+
+public partial class IosScreensTests
+{
+    sealed class Tabbed : IDisposable
+    {
+        public readonly Signal<int> Chosen = Signal(0);
+        public readonly Signal<string> Badge = Signal("3"), Words = Signal("");
+        public readonly ScreenPath<string> Path = new("Mail", "Inbox");
+        public readonly List<string> Built = [];
+        public readonly TestWindow Window;
+        public readonly Node[] Rows = new Node[80];
+
+        public Tabbed(bool search = false, bool minimizes = false, bool sidebar = false, Size? size = null, bool mirrored = false)
+        {
+            Window = new TestWindow(() => Provide(ReadingDirection, mirrored ? TextDirection.RightToLeft : TextDirection.LeftToRight, () =>
+                Ios.Root(Div().SizeFull().SafeArea(SafeAreaEdges.None).Child(Ios.Tabs(new(Chosen,
+                [
+                    new(static () => "Mail", s_dot, () => Ios.NavigationStack(new ScreenStack<string>(Path, s => Ios.Page(new(), () => Tall(s.Value))) { Title = static s => s })) { Badge = () => Badge.Value },
+                    new(static () => "Files", s_dot, () => Of("Files")),
+                    new(static () => "Photos", s_dot, () => Of("Photos")),
+                ])
+                {
+                    Search = search ? new(Words, () => Of("Results")) : null, Minimizes = minimizes, Sidebar = sidebar,
+                })))), size ?? s_phone, 3).SetInsets(size is null ? s_bars : new(new Edges(32, 0, 20, 0), 0));
+            Settle(Window);
+        }
+
+        Node Of(string name)
+        {
+            Built.Add(name);
+            return Ios.Page(new() { Title = () => name, Large = true }, () =>
+            {
+                var all = Div().FlexCol().FlexNone();
+                for (int i = 0; i < Rows.Length; i++)
+                {
+                    var row = Div().H(50).FlexNone();
+                    all.Child(row);
+                    if (name == "Files")
+                    {
+                        Rows[i] = row;
+                    }
+                }
+
+                return all;
+            });
+        }
+
+        public AccessNode Tab(string name) => Window.Get(Role.Tab, name);
+
+        public Tabbed Press(string name)
+        {
+            Window.Click(Tab(name));
+            Settle(Window);
+            return this;
+        }
+
+        public float Scrolled => Rows[0].Parent.Parent.ScrollOffset.Y;
+
+        public void Dispose() => Window.Dispose();
+    }
+
+    [Fact]
+    public void Each_tab_keeps_its_place_and_pressing_it_again_goes_back_in_it() => OnPhone(() =>
+    {
+        using var a = new Tabbed();
+        a.Built.Should().BeEmpty("a tab is built when it is first chosen");
+        a.Tab("Mail, 3").States.Should().HaveFlag(AccessStates.Selected);
+        a.Badge.Value = "";
+        a.Press("Files").Built.Should().Equal("Files");
+        a.Chosen.Value.Should().Be(1);
+        a.Window.Query(Role.Heading, "Inbox").Should().BeNull();
+        Finger(a.Window, new(200, 500), 0, -300, rests: true);
+        Settle(a.Window);
+        float at = a.Scrolled;
+        at.Should().BeGreaterThan(200);
+        a.Press("Mail").Path.Screens.Should().Equal("Mail", "Inbox");
+        a.Press("Mail").Path.Screens.Should().Equal("Mail");
+        a.Press("Files").Built.Should().Equal("Files");
+        a.Scrolled.Should().Be(at);
+        a.Press("Files").Scrolled.Should().Be(0);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_finger_slides_over_the_tabs_and_chooses_the_one_it_leaves(bool mirrored) => OnPhone(() =>
+    {
+        var felt = new List<Haptic>();
+        Haptics.t_heard = (haptic, _) => felt.Add(haptic);
+        using var a = new Tabbed(mirrored: mirrored);
+        var (from, to) = (Middle(a.Tab("Mail, 3")), Middle(a.Tab("Photos")));
+        from.X.Should().BeApproximately(mirrored ? 201 + 86 : 201 - 86, 0.5f);
+        Finger(a.Window, from, to.X - from.X, lifts: false, rests: true);
+        a.Chosen.Value.Should().Be(0);
+        felt.Should().Equal(Haptic.Selection, Haptic.Selection);
+        Haptics.t_heard = null;
+        a.Window.TouchUp(1);
+        a.Chosen.Value.Should().Be(2);
+        Settle(a.Window);
+        a.Tab("Photos").States.Should().HaveFlag(AccessStates.Selected);
+    });
+
+    [Fact]
+    public void Rows_scroll_out_from_under_the_tabs() => OnPhone(() =>
+    {
+        using var a = new Tabbed();
+        a.Press("Files");
+        a.Rows[60].ScrollIntoView();
+        a.Window.Draw();
+        a.Rows[60].WindowPosition.Y.Should().BeApproximately(874 - 83 - 50, 0.5f);
+        var tab = a.Tab("Files").Bounds;
+        tab.Y.Should().BeApproximately(791, 0.1f);
+        tab.Height.Should().Be(62);
+    });
+
+    [Fact]
+    public void The_bar_shrinks_as_the_page_scrolls_on_and_comes_back() => OnPhone(() =>
+    {
+        using var a = new Tabbed(minimizes: true);
+        a.Press("Files");
+        using (var profile = a.Window.Window.StartFrameProfile(400))
+        {
+            Finger(a.Window, new(200, 500), 0, -200, rests: true);
+            Settle(a.Window);
+        }
+
+        a.Window.QueryAll(Role.Tab).Should().BeEmpty();
+        var one = a.Window.Get(Role.Button, "Files");
+        one.Bounds.Should().Be(new Bounds(28, 798, 48, 48));
+        Finger(a.Window, new(200, 500), 0, 40, rests: true);
+        Settle(a.Window);
+        a.Window.QueryAll(Role.Tab).Should().HaveCount(3);
+        Finger(a.Window, new(200, 500), 0, -100, rests: true);
+        Settle(a.Window);
+        a.Window.Click(a.Window.Get(Role.Button, "Files"));
+        Settle(a.Window);
+        a.Window.QueryAll(Role.Tab).Should().HaveCount(3, "a tap brings it back too");
+        a.Chosen.Value.Should().Be(1);
+    });
+
+    [Fact]
+    public void The_arrow_keys_go_through_the_tabs_and_the_search() => OnPhone(() =>
+    {
+        using var a = new Tabbed(search: true);
+        a.Tab("Photos").Node.Focus();
+        a.Window.Key(Key.Right).Draw();
+        a.Tab(IosStrings.Search).States.Should().HaveFlag(AccessStates.Focused);
+        a.Window.Key(Key.Left).Draw();
+        a.Tab("Photos").States.Should().HaveFlag(AccessStates.Focused);
+        a.Window.Key(Key.Enter);
+        Settle(a.Window);
+        a.Chosen.Value.Should().Be(2);
+    });
+
+    [Fact]
+    public void The_search_takes_the_other_tabs_place() => OnPhone(() =>
+    {
+        using var a = new Tabbed(search: true);
+        a.Press("Files").Press(IosStrings.Search);
+        a.Chosen.Value.Should().Be(3);
+        a.Built.Should().Equal("Files", "Results");
+        var field = a.Window.Get(Role.SearchBox);
+        a.Window.Get(Role.Button, "Files").Bounds.Should().Be(new Bounds(28, 798, 48, 48));
+        a.Window.Click(field);
+        a.Window.SetInsets(s_bars with { Keyboard = 336 }).Type("sun");
+        Settle(a.Window);
+        a.Words.Value.Should().Be("sun");
+        a.Window.Get(Role.SearchBox).Bounds.Bottom.Should().BeLessThan(874 - 336);
+        a.Window.Click(a.Window.Get(Role.Button, IosStrings.Cancel)).SetInsets(s_bars);
+        Settle(a.Window);
+        a.Words.Value.Should().BeEmpty();
+        a.Window.Host.TextInput.Should().BeFalse();
+        a.Window.Click(a.Window.Get(Role.Button, "Files"));
+        Settle(a.Window);
+        a.Chosen.Value.Should().Be(1);
+        a.Window.QueryAll(Role.Tab).Should().HaveCount(4);
+    });
+
+    [Fact]
+    public void A_wide_window_has_the_tabs_at_the_top_and_a_sidebar() => OnPhone(() =>
+    {
+        using var a = new Tabbed(search: true, sidebar: true, size: new(1210, 834));
+        var mail = a.Tab("Mail, 3").Bounds;
+        mail.Y.Should().BeApproximately(32 + 4, 0.1f);
+        mail.Height.Should().Be(36);
+        a.Window.Get(Role.Heading, "Inbox").Bounds.X.Should().BeLessThan(200, "the tabs have the middle");
+        a.Press("Files");
+        a.Window.Click(a.Window.Get(Role.Button, IosStrings.Sidebar));
+        Settle(a.Window);
+        a.Tab("Mail, 3").Bounds.Should().Be(new Bounds(20, 32 + 44 + 9, 244, 44));
+        a.Rows[0].WindowBounds().Box.X.Should().Be(280, "the page makes room");
+        a.Press("Photos").Chosen.Value.Should().Be(2);
+        a.Window.Click(a.Window.Get(Role.Button, IosStrings.Sidebar));
+        Settle(a.Window);
+        a.Tab("Photos").Bounds.Y.Should().BeApproximately(36, 0.1f);
+
+        a.Window.Resize(new(402, 834));
+        Settle(a.Window);
+        a.Tab("Photos").Bounds.Bottom.Should().BeGreaterThan(780, "a narrow window has them at the bottom");
+        a.Built.Should().Equal("Files", "Photos");
+    });
+}

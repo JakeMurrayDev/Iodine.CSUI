@@ -211,7 +211,7 @@ static UITabBarController *Tabs(int count, BOOL search) {
   UITabBarController *t = [UITabBarController new]; NSArray *names = @[@"Library", @"Browse", @"Radio", @"Shared", @"Profile"], *images = @[@"books.vertical", @"square.grid.2x2", @"dot.radiowaves.left.and.right", @"person.2", @"person.crop.circle"]; NSMutableArray *a = [NSMutableArray new];
   for (int i = 0; i < count; i++) [a addObject:[[UITab alloc] initWithTitle:names[i] image:[UIImage systemImageNamed:images[i]] identifier:names[i] viewControllerProvider:^(UITab *b) { Under *u = [Under new]; u.plain = Num(@"plain", 0); u.navigationItem.title = b.title; UINavigationController *n = [[UINavigationController alloc] initWithRootViewController:u]; n.navigationBar.prefersLargeTitles = YES; return n; }]];
   if (search) [a addObject:[[UISearchTab alloc] initWithViewControllerProvider:^(UITab *b) { Under *u = [Under new]; u.navigationItem.title = b.title; u.navigationItem.searchController = [[UISearchController alloc] initWithSearchResultsController:nil]; return [[UINavigationController alloc] initWithRootViewController:u]; }]];
-  t.tabs = a; ((UITab *)a[1]).badgeValue = @"3"; t.tabBarMinimizeBehavior = UITabBarMinimizeBehaviorOnScrollDown; if (search && Num(@"apart", 1)) t.prominentTabIdentifier = ((UITab *)a.lastObject).identifier; if (Num(@"sidebar", 0)) t.mode = UITabBarControllerModeTabSidebar; return t;
+  t.tabs = a; ((UITab *)a[1]).badgeValue = @"3"; t.tabBarMinimizeBehavior = UITabBarMinimizeBehaviorOnScrollDown; if (search && Num(@"apart", 1)) t.prominentTabIdentifier = ((UITab *)a.lastObject).identifier; if (Num(@"sidebar", 0)) t.mode = UITabBarControllerModeTabSidebar; if (Num(@"open", 0)) t.sidebar.hidden = NO; return t;
 }
 
 __attribute__((constructor)) static void TabBars(void) {
@@ -229,6 +229,7 @@ static UIViewController *Present(UIViewController *over, NSString *detent, BOOL 
   UINavigationController *n = [[UINavigationController alloc] initWithRootViewController:u]; if (Num(@"form", 0)) n.modalPresentationStyle = UIModalPresentationFormSheet; if (Num(@"cover", 0)) n.modalPresentationStyle = UIModalPresentationFullScreen;
   UISheetPresentationController *s = s_sheet = n.sheetPresentationController; s.prefersGrabberVisible = grabber;
   s.detents = @[[UISheetPresentationControllerDetent customDetentWithIdentifier:@"low" resolver:^CGFloat(id<UISheetPresentationControllerDetentResolutionContext> c) { return 200; }], UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent];
+  if (Num(@"single", 0)) s.detents = @[UISheetPresentationControllerDetent.largeDetent]; // with three an iPad's UIKit lays a large sheet out for ever
   s.selectedDetentIdentifier = [detent isEqual:@"medium"] ? UISheetPresentationControllerDetentIdentifierMedium : [detent isEqual:@"large"] ? UISheetPresentationControllerDetentIdentifierLarge : @"low";
   [over presentViewController:n animated:Num(@"slides", 0) completion:nil]; return n;
 }

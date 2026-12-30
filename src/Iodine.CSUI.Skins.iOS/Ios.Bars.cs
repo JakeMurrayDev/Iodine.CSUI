@@ -34,6 +34,11 @@ public static partial class Ios
         ArgumentNullException.ThrowIfNull(stack);
         var host = new BarHost(stack);
         var room = BarRoom.Current.Value;
+        if (TabPage.Current.Value is { } tab)
+        {
+            tab.Host.Value = host;
+        }
+
         var node = Div().SizeFull().Relative().OverflowHidden();
         node.Child(Provide(BarHost.Current, host, () => stack.Host(Div().Absolute().Top(0).Left(0).Right(0).Bottom(0))));
         node.Child(Div().Absolute().Top(0).Left(0).Right(0).For(() => host.Pages.Value, static page => TopBar(page)));
@@ -89,7 +94,7 @@ public static partial class Ios
         var room = BarRoom.Current.Value;
         var screen = host is null ? null : Screen.Current;
         var page = new PageBar(bar, host, screen, room);
-        var held = Provide(BarHost.Current, null, () => Provide(PageBar.Current, page, content));
+        var held = Provide(BarHost.Current, null, () => Provide(TabPage.Current, null, () => Provide(PageBar.Current, page, content)));
         var node = Font(Div().SizeFull().Relative().OverflowHidden(), IosTextStyle.Body).Bg(page.Color);
         bool scrolls = held.Style.Scrolls;
         var scroller = scrolls ? held.SizeFull() : Div().SizeFull().OverflowYScroll().FlexCol();
@@ -126,6 +131,10 @@ public static partial class Ios
         if (host is null)
         {
             node.Children(TopBar(page), BottomBar(page));
+            if (TabPage.Current.Value is { } tab)
+            {
+                tab.Page.Value = page;
+            }
         }
         else
         {
@@ -221,6 +230,12 @@ public static partial class Ios
             startsLeft = a.X <= b.X;
             var (left, right) = startsLeft ? (a, b) : (b, a);
             float from = left.Right + (left.Width > BarSide ? BarGap : 0), to = right.X - (right.Width > BarSide ? BarGap : 0);
+            if (page.Room.Middle?.Invoke() is > 0 and var taken)
+            {
+                float half = (row.BoundsIn(row).Width - taken) / 2 - BarGap;
+                (from, to) = startsLeft ? (from, Math.Min(to, half)) : (Math.Max(from, row.BoundsIn(row).Width - half), to);
+            }
+
             return new(from, 0, Math.Max(0, to - from), BarGlass);
         }
     }
@@ -408,19 +423,11 @@ public static partial class Ios
     static Node SearchCapsule(PageBar page, IosSearch search)
     {
         var active = Signal(false);
-        var field = SearchField(search.Text, search.Placeholder ?? IosStrings.Search).H(48).Flex1();
-        var text = field.FirstChild.NextSibling;
-        text.OnFocus(on => active.Value = on);
+        var field = SearchField(search.Text, search.Placeholder ?? IosStrings.Search).H(SmallTab).Flex1();
+        Focuses(field, active);
         return Div().Flex1().MinW(0).FlexRow().ItemsCenter().Gap(8).Children(
             Fading(field, () => page.Shown),
-            Capsule(Div().FlexNone().Size(48)).FlexRow().ItemsCenter().JustifyCenter().TextColor(static t => t.Text).Glass(Iodine.CSUI.Glass.Regular with { Interactive = true })
-                .Role(Role.Button).Label(static () => IosStrings.Cancel).KeepsFocus().Hidden(() => !active.Value && search.Text.Value.Length == 0)
-                .OnClick(_ =>
-                {
-                    search.Text.Value = "";
-                    page.Scroller.Focus();
-                })
-                .Child(Directed(ScreenGlyphs.Cross, 16)));
+            GivesUp(search.Text, active, () => page.Scroller).Hidden(() => !active.Value && search.Text.Value.Length == 0));
     }
 }
 

@@ -91,6 +91,49 @@ Iodine.CSUI.Skins.iOS.IosSwipeAction.Run.get -> System.Action!
 Iodine.CSUI.Skins.iOS.IosSwipeAction.Run.init -> void
 Iodine.CSUI.Skins.iOS.IosSwipeAction.Title.get -> string!
 Iodine.CSUI.Skins.iOS.IosSwipeAction.Title.init -> void
+Iodine.CSUI.Skins.iOS.IosTab
+Iodine.CSUI.Skins.iOS.IosTab.<Clone>$() -> Iodine.CSUI.Skins.iOS.IosTab!
+Iodine.CSUI.Skins.iOS.IosTab.Badge.get -> System.Func<string!>?
+Iodine.CSUI.Skins.iOS.IosTab.Badge.init -> void
+Iodine.CSUI.Skins.iOS.IosTab.ChosenIcon.get -> Iodine.CSUI.SvgDocument?
+Iodine.CSUI.Skins.iOS.IosTab.ChosenIcon.init -> void
+Iodine.CSUI.Skins.iOS.IosTab.Content.get -> System.Func<Iodine.CSUI.Node>!
+Iodine.CSUI.Skins.iOS.IosTab.Content.init -> void
+Iodine.CSUI.Skins.iOS.IosTab.Deconstruct(out System.Func<string!>! Title, out Iodine.CSUI.SvgDocument! Icon, out System.Func<Iodine.CSUI.Node>! Content) -> void
+Iodine.CSUI.Skins.iOS.IosTab.Equals(Iodine.CSUI.Skins.iOS.IosTab? other) -> bool
+Iodine.CSUI.Skins.iOS.IosTab.Icon.get -> Iodine.CSUI.SvgDocument!
+Iodine.CSUI.Skins.iOS.IosTab.Icon.init -> void
+Iodine.CSUI.Skins.iOS.IosTab.IosTab(System.Func<string!>! Title, Iodine.CSUI.SvgDocument! Icon, System.Func<Iodine.CSUI.Node>! Content) -> void
+Iodine.CSUI.Skins.iOS.IosTab.Title.get -> System.Func<string!>!
+Iodine.CSUI.Skins.iOS.IosTab.Title.init -> void
+Iodine.CSUI.Skins.iOS.IosTabSearch
+Iodine.CSUI.Skins.iOS.IosTabSearch.<Clone>$() -> Iodine.CSUI.Skins.iOS.IosTabSearch!
+Iodine.CSUI.Skins.iOS.IosTabSearch.Content.get -> System.Func<Iodine.CSUI.Node>!
+Iodine.CSUI.Skins.iOS.IosTabSearch.Content.init -> void
+Iodine.CSUI.Skins.iOS.IosTabSearch.Deconstruct(out Iodine.CSUI.Signal<string!>! Text, out System.Func<Iodine.CSUI.Node>! Content) -> void
+Iodine.CSUI.Skins.iOS.IosTabSearch.Equals(Iodine.CSUI.Skins.iOS.IosTabSearch? other) -> bool
+Iodine.CSUI.Skins.iOS.IosTabSearch.IosTabSearch(Iodine.CSUI.Signal<string!>! Text, System.Func<Iodine.CSUI.Node>! Content) -> void
+Iodine.CSUI.Skins.iOS.IosTabSearch.Placeholder.get -> string?
+Iodine.CSUI.Skins.iOS.IosTabSearch.Placeholder.init -> void
+Iodine.CSUI.Skins.iOS.IosTabSearch.Text.get -> Iodine.CSUI.Signal<string!>!
+Iodine.CSUI.Skins.iOS.IosTabSearch.Text.init -> void
+Iodine.CSUI.Skins.iOS.IosTabs
+Iodine.CSUI.Skins.iOS.IosTabs.<Clone>$() -> Iodine.CSUI.Skins.iOS.IosTabs!
+Iodine.CSUI.Skins.iOS.IosTabs.Chosen.get -> Iodine.CSUI.Signal<int>!
+Iodine.CSUI.Skins.iOS.IosTabs.Chosen.init -> void
+Iodine.CSUI.Skins.iOS.IosTabs.Deconstruct(out Iodine.CSUI.Signal<int>! Chosen, out System.Collections.Immutable.ImmutableArray<Iodine.CSUI.Skins.iOS.IosTab!> Tabs) -> void
+Iodine.CSUI.Skins.iOS.IosTabs.Equals(Iodine.CSUI.Skins.iOS.IosTabs? other) -> bool
+Iodine.CSUI.Skins.iOS.IosTabs.IosTabs(Iodine.CSUI.Signal<int>! Chosen, System.Collections.Immutable.ImmutableArray<Iodine.CSUI.Skins.iOS.IosTab!> Tabs) -> void
+Iodine.CSUI.Skins.iOS.IosTabs.Minimizes.get -> bool
+Iodine.CSUI.Skins.iOS.IosTabs.Minimizes.init -> void
+Iodine.CSUI.Skins.iOS.IosTabs.Search.get -> Iodine.CSUI.Skins.iOS.IosTabSearch?
+Iodine.CSUI.Skins.iOS.IosTabs.Search.init -> void
+Iodine.CSUI.Skins.iOS.IosTabs.Sidebar.get -> bool
+Iodine.CSUI.Skins.iOS.IosTabs.Sidebar.init -> void
+Iodine.CSUI.Skins.iOS.IosTabs.SidebarOpen.get -> Iodine.CSUI.Signal<bool>!
+Iodine.CSUI.Skins.iOS.IosTabs.SidebarOpen.init -> void
+Iodine.CSUI.Skins.iOS.IosTabs.Tabs.get -> System.Collections.Immutable.ImmutableArray<Iodine.CSUI.Skins.iOS.IosTab!>
+Iodine.CSUI.Skins.iOS.IosTabs.Tabs.init -> void
 Iodine.CSUI.Skins.iOS.IosTextStyle
 Iodine.CSUI.Skins.iOS.IosTextStyle.Body = 5 -> Iodine.CSUI.Skins.iOS.IosTextStyle
 Iodine.CSUI.Skins.iOS.IosTextStyle.Callout = 6 -> Iodine.CSUI.Skins.iOS.IosTextStyle
@@ -115,6 +158,15 @@ override Iodine.CSUI.Skins.iOS.IosSearch.ToString() -> string!
 override Iodine.CSUI.Skins.iOS.IosSwipeAction.Equals(object? obj) -> bool
 override Iodine.CSUI.Skins.iOS.IosSwipeAction.GetHashCode() -> int
 override Iodine.CSUI.Skins.iOS.IosSwipeAction.ToString() -> string!
+override Iodine.CSUI.Skins.iOS.IosTab.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.iOS.IosTab.GetHashCode() -> int
+override Iodine.CSUI.Skins.iOS.IosTab.ToString() -> string!
+override Iodine.CSUI.Skins.iOS.IosTabSearch.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.iOS.IosTabSearch.GetHashCode() -> int
+override Iodine.CSUI.Skins.iOS.IosTabSearch.ToString() -> string!
+override Iodine.CSUI.Skins.iOS.IosTabs.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.iOS.IosTabs.GetHashCode() -> int
+override Iodine.CSUI.Skins.iOS.IosTabs.ToString() -> string!
 static Iodine.CSUI.Skins.iOS.Ios.ActionSheet(Iodine.CSUI.Node source, string? title, string? message, System.ReadOnlySpan<Iodine.CSUI.Skins.iOS.IosAlertButton!> buttons) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.ActionSheet(Iodine.CSUI.Signal<bool>! open, string! title, string? message, System.ReadOnlySpan<Iodine.CSUI.Skins.iOS.IosAlertButton!> buttons) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.ActivityIndicator(Iodine.CSUI.Skins.iOS.IosControlSize size = Iodine.CSUI.Skins.iOS.IosControlSize.Medium, string! label = "In progress") -> Iodine.CSUI.Node
@@ -166,6 +218,7 @@ static Iodine.CSUI.Skins.iOS.Ios.Stepper(Iodine.CSUI.Signal<double>! value, doub
 static Iodine.CSUI.Skins.iOS.Ios.Submenu<TKey>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, Iodine.Headless.CSUI.Menu<TKey>! submenu, System.Func<Iodine.CSUI.Node[]!>! items, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.SwipeActions(Iodine.CSUI.Node row, System.Func<System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Skins.iOS.IosSwipeAction!>!>? trailing, System.Func<System.Collections.Generic.IReadOnlyList<Iodine.CSUI.Skins.iOS.IosSwipeAction!>!>? leading = null, bool fullSwipe = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Switch(Iodine.CSUI.Signal<bool>! value, string? title = null, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>? tint = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.Tabs(Iodine.CSUI.Skins.iOS.IosTabs! tabs) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.TextArea(Iodine.CSUI.Signal<string!>! value, string? placeholder = null, int rows = 4, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.TextField(Iodine.CSUI.Signal<string!>! value, string? placeholder = null, bool border = true, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.ThemeFor(System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Rgba>! tint, bool dark) -> Iodine.CSUI.Theme!
@@ -238,3 +291,9 @@ static Iodine.CSUI.Skins.iOS.IosStrings.Sidebar.get -> string!
 static Iodine.CSUI.Skins.iOS.IosStrings.Sidebar.set -> void
 static Iodine.CSUI.Skins.iOS.IosSwipeAction.operator !=(Iodine.CSUI.Skins.iOS.IosSwipeAction? left, Iodine.CSUI.Skins.iOS.IosSwipeAction? right) -> bool
 static Iodine.CSUI.Skins.iOS.IosSwipeAction.operator ==(Iodine.CSUI.Skins.iOS.IosSwipeAction? left, Iodine.CSUI.Skins.iOS.IosSwipeAction? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosTab.operator !=(Iodine.CSUI.Skins.iOS.IosTab? left, Iodine.CSUI.Skins.iOS.IosTab? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosTab.operator ==(Iodine.CSUI.Skins.iOS.IosTab? left, Iodine.CSUI.Skins.iOS.IosTab? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosTabSearch.operator !=(Iodine.CSUI.Skins.iOS.IosTabSearch? left, Iodine.CSUI.Skins.iOS.IosTabSearch? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosTabSearch.operator ==(Iodine.CSUI.Skins.iOS.IosTabSearch? left, Iodine.CSUI.Skins.iOS.IosTabSearch? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosTabs.operator !=(Iodine.CSUI.Skins.iOS.IosTabs? left, Iodine.CSUI.Skins.iOS.IosTabs? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosTabs.operator ==(Iodine.CSUI.Skins.iOS.IosTabs? left, Iodine.CSUI.Skins.iOS.IosTabs? right) -> bool

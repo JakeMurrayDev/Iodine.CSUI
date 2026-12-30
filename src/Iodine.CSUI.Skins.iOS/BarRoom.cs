@@ -14,6 +14,9 @@ internal sealed record BarRoom(SafeAreaEdges Edges, Func<Edges>? More)
 
     public static readonly Context<BarRoom> Current = new(new(Around, null));
 
+    /// <summary>How wide what lies in the middle of the bar at the top is, read as a signal: an iPad's tabs.</summary>
+    public Func<float>? Middle { get; init; }
+
     /// <summary>What all the bars around cover beyond the system's own, read as a signal.</summary>
     public Edges Covered => More?.Invoke() ?? Iodine.CSUI.Edges.Zero;
 
@@ -30,16 +33,17 @@ internal sealed record BarRoom(SafeAreaEdges Edges, Func<Edges>? More)
     }
 
     /// <summary>From the bottom of the window to a row of glass there: 28 points above an iPhone's home indicator, which is where its corners leave room.</summary>
-    public float Below(Node bar)
+    public float Below(Node bar, Func<bool>? rises = null)
     {
         var insets = bar.WindowBounds().Insets;
+        float keyboard = rises is null || rises() ? insets.Keyboard : 0;
         if ((Edges & SafeAreaEdges.Bottom) == 0)
         {
             return 16 + Covered.Bottom;
         }
 
         float rest = insets.SafeArea.Bottom, bars = Covered.Bottom;
-        return Math.Max(insets.Keyboard > 0 ? insets.Keyboard + 8 : 0, bars > 0 ? rest + bars + 6 : rest > 0 ? Math.Max(8, rest - 6) : 16);
+        return Math.Max(keyboard > 0 ? keyboard + 8 : 0, bars > 0 ? rest + bars + 6 : rest > 0 ? Math.Max(8, rest - 6) : 16);
     }
 }
 

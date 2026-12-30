@@ -44,8 +44,16 @@ public partial class IosMirrorTests
             Leading = static () => [Ios.BarClose("Close", static () => { })],
             Toolbar = static () => [Ios.BarButton("All", static () => { }), Ios.BarSpacer(), Ios.BarButton("Unread", static () => { }), Ios.BarSpacer(), Ios.BarButton("Write", static () => { }, Icon())],
         }, static () => Div().H(900).FlexNone()))),
+        new(nameof(Ios.Tabs), static () => Div().W(402).H(400).Child(TabsOf(0))),
+        new(nameof(Ios.Tabs), static () => Div().W(402).H(400).Child(TabsOf(2))),
+        new(nameof(Ios.Tabs), static () => Div().W(700).H(520).FlexNone().Child(TabsOf(1))),
+        new(nameof(Ios.Tabs), static () => Div().W(700).H(520).FlexNone().Child(TabsOf(1)), static w => w.Click(w.Get(Role.Button, IosStrings.Sidebar)).Advance(TimeSpan.FromSeconds(1)).Draw()),
         new(nameof(Ios.Page), static () => Div().W(402).H(400).Child(Ios.Page(new() { Search = new(Signal("ship")) }, static () => Div().H(900).FlexNone()))),
     ];
+
+    static Node TabsOf(int chosen) => Ios.Tabs(new(Signal(chosen), [new(static () => "Mail", Icon(), static () => Ios.Page(new() { Title = static () => "Mail" }, static () => Div().H(900).FlexNone())),
+        new(static () => "Files", Icon(), static () => Ios.Page(new() { Title = static () => "Files", Large = true }, static () => Div().H(900).FlexNone())) { Badge = static () => "12" }])
+        { Search = new(Signal("sun"), static () => Div()), Sidebar = true });
 
     static Node Edited()
     {
