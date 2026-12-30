@@ -70,7 +70,28 @@ sealed class Post
 
     public IReadOnlyList<Letter> Found => Words.Value is { Length: > 0 } words ? [.. Letters.Value.Where(l => l.Has(words))] : [];
 
-    public void Delete(Letter letter) => Letters.Value = [.. Letters.Peek().Where(l => l != letter)];
+    readonly Signal<IReadOnlyDictionary<Letter, string>> _kept = Signal<IReadOnlyDictionary<Letter, string>>(ImmutableDictionary<Letter, string>.Empty);
+
+    /// <summary>The letters in a box, the last one put there first.</summary>
+    public IReadOnlyList<Letter> In(string box) => [.. _kept.Value.Where(k => k.Value == box).Select(static k => k.Key).OrderByDescending(static l => l.Id)];
+
+    public void Delete(Letter letter)
+    {
+        Letters.Value = [.. Letters.Peek().Where(l => l != letter)];
+        _kept.Value = _kept.Peek().Where(k => k.Key != letter).ToImmutableDictionary();
+    }
+
+    /// <summary>Puts a letter in a box, which is made if there is none of that name.</summary>
+    public void Move(Letter letter, string box)
+    {
+        using var batch = BatchScope();
+        Delete(letter);
+        _kept.Value = _kept.Peek().Append(new(letter, box)).ToImmutableDictionary();
+        if (!Boxes.Peek().Contains(box))
+        {
+            Boxes.Value = [.. Boxes.Peek(), box];
+        }
+    }
 
     public void Send(string to, string subject, string text) => Updated.Value = $"Sent “{(subject.Length > 0 ? subject : text.Length > 0 ? text : "No subject")}” to {(to.Length > 0 ? to : "nobody")}";
 

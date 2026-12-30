@@ -84,7 +84,8 @@ static class IosScreens
             Inbox => Letters(post, over, path),
             Reading reading => Read(post, over, path, reading.Letter),
             Boxed box => Ios.Page(new() { Large = true }, () => Ios.List(IosListStyle.InsetGrouped,
-                () => Ios.Section(null, $"Letters you put in {box.Name} show here.", Ios.Row("Nothing here yet", icon: s_letter)))),
+                () => Ios.Section(() => post.In(box.Name), letter => Summary(post, letter).OnClick(_ => Open(path, letter))).Hidden(() => post.In(box.Name).Count == 0),
+                () => Ios.Section(null, $"Letters you put in {box.Name} show here.", Ios.Row("Nothing here yet", icon: s_letter)).Hidden(() => post.In(box.Name).Count > 0))),
             AllBoxes => Boxes(post, path),
             Old => Archive(post, path),
             Swipes => Ios.Page(new(), () => Ios.List(IosListStyle.InsetGrouped, () => Ios.Section(null, "The other action stays under “More”.",
@@ -124,8 +125,11 @@ static class IosScreens
             Ios.Label(letter.Subject, IosTextStyle.Subheadline).Truncate(),
             Ios.Label(letter.Text, IosTextStyle.Subheadline).TextColor(IosColors.SecondaryLabel).LineClamp(2).Hidden(() => !post.Previews.Value))), IosAccessory.Chevron);
 
+    /// <summary>Whether the text is too large for two things on a line.</summary>
+    static bool IsLarge => Preferences.TextScale >= 1.6f;
+
     /// <summary>A name with what is said of it at the end of its line, or under it where the text is too large for both.</summary>
-    static Node Beside(Node name, Node about) => Div().Children(name, about).Bind(static () => Preferences.TextScale >= 1.6f, (n, large) =>
+    static Node Beside(Node name, Node about) => Div().Children(name, about).Bind(static () => IsLarge, (n, large) =>
     {
         _ = large ? n.FlexCol().ItemsStart() : n.FlexRow().ItemsCenter().JustifyBetween().Gap(6);
         name.MinW(0).MaxW(Length.Full).FlexShrink(1);
@@ -133,10 +137,10 @@ static class IosScreens
 
     static Node Read(Post post, Over over, ScreenPath<Place> path, Letter letter)
     {
-        void Delete()
+        void Leave(Action<Letter> then)
         {
             path.Pop();
-            post.Delete(letter);
+            then(letter);
         }
 
         Node More()
@@ -149,7 +153,8 @@ static class IosScreens
                     {
                         case "Unread": letter.Unread.Value = true; break;
                         case "Flag": letter.Flagged.Value = !letter.Flagged.Peek(); break;
-                        default: Delete(); break;
+                        case "Move to Cabin": Leave(l => post.Move(l, "Cabin")); break;
+                        default: Leave(post.Delete); break;
                     }
                 },
             };
@@ -216,10 +221,8 @@ static class IosScreens
     {
         var keys = post.Archive.ToDictionary(static l => l.Id);
         var list = new HL.ListBox<int>(new ListCollection<Letter, int>(() => post.Archive, static l => l.Id, static l => l.From + ", " + l.Subject)) { OnAction = id => path.Push(new Reading(keys[id])) };
-        return Ios.List(IosListStyle.Plain, list, () => post.Archive, static l => l.Id, (float)Math.Ceiling(24 + 42 * Preferences.TextScale), static row => Ios.Row(Div().FlexCol().Gap(1).Children(
-            Div().FlexRow().Gap(8).Children(
-                Ios.Label(() => row.Item.From, IosTextStyle.Headline).Truncate().Flex1().MinW(0),
-                Ios.Label(() => row.Item.When, IosTextStyle.Subheadline).TextColor(IosColors.SecondaryLabel).FlexNone()),
+        return Ios.List(IosListStyle.Plain, list, () => post.Archive, static l => l.Id, (float)Math.Ceiling(24 + (IsLarge ? 62 : 42) * Preferences.TextScale), static row => Ios.Row(Div().FlexCol().Gap(1).Children(
+            Beside(Ios.Label(() => row.Item.From, IosTextStyle.Headline).Truncate(), Ios.Label(() => row.Item.When, IosTextStyle.Subheadline).TextColor(IosColors.SecondaryLabel).NoWrap().FlexNone()),
             Ios.Label(() => row.Item.Subject, IosTextStyle.Subheadline).TextColor(IosColors.SecondaryLabel).Truncate()), IosAccessory.Chevron));
     });
 
