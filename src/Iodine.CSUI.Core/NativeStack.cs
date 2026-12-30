@@ -508,9 +508,7 @@ internal sealed unsafe class NativeStack : IDisposable
         }
 
         ref readonly var layer = ref scene.Layers[n.Layer];
-        float round = MathF.Min(n.Bounds.Width, n.Bounds.Height) / 2;
-        var radii = new Corners(MathF.Min(round, n.CornerRadii.TopLeft), MathF.Min(round, n.CornerRadii.TopRight), MathF.Min(round, n.CornerRadii.BottomRight), MathF.Min(round, n.CornerRadii.BottomLeft));
-        var given = new Given(n.Bounds, layer.Transform, layer.Opacity, radii, default, default, default, (float)_density);
+        var given = new Given(n.Bounds, layer.Transform, layer.Opacity, Within(n.CornerRadii, n.Bounds), default, default, default, (float)_density);
         if (group == null)
         {
             Clips(scene, in n, ref given);
@@ -563,6 +561,15 @@ internal sealed unsafe class NativeStack : IDisposable
         }
 
         last = given;
+    }
+
+    /// <summary>Radii no larger than half of a box's shorter side, as the scene draws them. One that large makes a circle's corner, whatever the curve.</summary>
+    static Corners Within(in Corners radii, in Bounds box)
+    {
+        float room = MathF.Min(box.Width, box.Height) / 2;
+        return new(One(radii.TopLeft, room), One(radii.TopRight, room), One(radii.BottomRight, room), One(radii.BottomLeft, room));
+
+        static float One(float radius, float room) => MathF.Abs(radius) >= room ? room : radius;
     }
 
     static void Clip(Shown shown, in Given given)
@@ -618,7 +625,7 @@ internal sealed unsafe class NativeStack : IDisposable
             if (given.ClipRadii.IsZero && !clip.Radii.IsZero)
             {
                 given.Clip = box;
-                given.ClipRadii = clip.Radii.Scale(MathF.Sqrt(MathF.Abs(m.GetDeterminant())));
+                given.ClipRadii = Within(clip.Radii.Scale(MathF.Sqrt(MathF.Abs(m.GetDeterminant()))), box);
             }
         }
 

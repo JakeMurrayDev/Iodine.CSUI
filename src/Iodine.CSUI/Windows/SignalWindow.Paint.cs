@@ -266,7 +266,7 @@ public sealed partial class SignalWindow
         ref var fx = ref _store.EffectsOf(id);
         if (fx.Overlay && id != _overlayNow)
         {
-            _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits));
+            _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits, _scene.Curve));
             return EffectsDone;
         }
         if (fx.PassThrough || fx.Inert)
@@ -307,6 +307,27 @@ public sealed partial class SignalWindow
     }
 
     void PaintBox(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
+    {
+        if (st.SetsCurve)
+        {
+            PaintCurved(id, in st, in box, b, mask, ts, scale);
+            return;
+        }
+
+        PaintWithOutline(id, in st, in box, b, mask, ts, scale);
+    }
+
+    /// <summary>A node that says how corners turn, its own and those of all it holds.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintCurved(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
+    {
+        var around = _scene.Curve;
+        _scene.Curve = st.CornerCurve ?? around;
+        PaintWithOutline(id, in st, in box, b, mask, ts, scale);
+        _scene.Curve = around;
+    }
+
+    void PaintWithOutline(int id, in Style st, in LayoutBox box, Bounds b, Bounds mask, TextStyle ts, float scale)
     {
         PaintBoxAndContent(id, in st, in box, b, mask, ts, scale);
         if (UiStore.DrawsOutline(_store.Ui[id].Flags, in st, _ringsReserved))
@@ -770,7 +791,7 @@ public sealed partial class SignalWindow
             int end = _deferred.Count;
             for (; done < end; done++)
             {
-                var (id, origin, ts, _, noHits) = _deferred[done];
+                var (id, origin, ts, _, noHits, curve) = _deferred[done];
                 ref readonly var box = ref _store.Tree.Box(id);
                 ref var fx = ref _store.EffectsOf(id);
                 if (_store.Tree.StyleOf(id).Position == Position.Fixed)
@@ -786,11 +807,13 @@ public sealed partial class SignalWindow
                 _overlayNow = id;
                 bool hits = _noHits;
                 _noHits |= noHits;
+                _scene.Curve = curve;
                 PaintNode(id, origin, window, ts, scale);
                 _noHits = hits;
                 _overlayNow = 0;
             }
         }
+        _scene.Curve = CornerCurve.Circular;
         _deferred.Clear();
     }
 

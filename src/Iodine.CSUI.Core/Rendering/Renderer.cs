@@ -1348,6 +1348,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         _unsent = true;
         int errors = _gpu.ErrorCount;
+        _pipelines.Start(scene.HasCurves);
         long t0 = Stopwatch.GetTimestamp();
         UploadAtlas();
         UploadImages();
@@ -1555,7 +1556,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                     }
 
                     _api.RenderPassEncoderSetBindGroup(pass, 1, group, 0, null);
-                    _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.Backdrop));
+                    _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.Backdrop, scene.HasCurves));
                     _api.RenderPassEncoderDraw(pass, 4, 1, 0, (uint)(scene.QuadCount + i));
                     stats.DrawCalls++;
                 }
@@ -1567,11 +1568,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
             if (subpixel && b.Kind == PrimitiveKind.Sprite)
             {
-                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteRed));
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteRed, scene.HasCurves));
                 _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
-                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteGreen));
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteGreen, scene.HasCurves));
                 _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
-                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteBlue));
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.SpriteBlue, scene.HasCurves));
                 _api.RenderPassEncoderDraw(pass, 4, (uint)b.Count, 0, (uint)b.Start);
                 stats.DrawCalls += 3;
                 current = null;
@@ -1586,7 +1587,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                     PrimitiveKind.ColorSprite => PipelineKind.ColorSprite,
                     PrimitiveKind.Image => PipelineKind.Image,
                     _ => PipelineKind.Sprite,
-                }));
+                }, scene.HasCurves));
                 current = b.Kind;
             }
             if (b.Kind != PrimitiveKind.Image)

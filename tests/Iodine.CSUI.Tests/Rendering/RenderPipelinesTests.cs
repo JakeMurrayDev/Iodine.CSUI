@@ -14,16 +14,32 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
 
     public static TheoryData<int> Seeds => FuzzSeeds.Range(80);
 
+    public static TheoryData<int, bool> SeedsAndCurves
+    {
+        get
+        {
+            var all = new TheoryData<int, bool>();
+            foreach (var seed in Seeds)
+            {
+                all.Add(seed.Data, false);
+                all.Add(seed.Data, true);
+            }
+
+            return all;
+        }
+    }
+
     [Theory]
-    [MemberData(nameof(Seeds))]
-    public void The_shaders_shortcuts_change_no_pixel(int seed)
+    [MemberData(nameof(SeedsAndCurves))]
+    public void The_shaders_shortcuts_change_no_pixel(int seed, bool curves)
     {
         var text = TextSystem.CreateDefault();
         using var target = new OffscreenTarget(Gpu, (uint)PrimitiveScenes.Viewport.Width, (uint)PrimitiveScenes.Viewport.Height);
         using var quick = new SceneRenderer(Gpu, OffscreenTarget.Format, text);
         using var full = new SceneRenderer(Gpu, OffscreenTarget.Format, text, shortcuts: false);
         var scene = new Scene();
-        PrimitiveScenes.Fill(scene, text, seed);
+        PrimitiveScenes.Fill(scene, text, seed, curves);
+        scene.HasCurves.Should().Be(curves);
 
         var expected = Draw(full, target, scene);
         var drawn = Draw(quick, target, scene);
@@ -36,6 +52,66 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
         }
 
         at.Should().Be(expected.Length, $"seed {seed} differs first at x = {at / 4 % target.Width}, y = {at / 4 / target.Width}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Shaders_with_continuous_corners_draw_a_scene_without_one_the_same(int seed)
+    {
+        var text = TextSystem.CreateDefault();
+        using var target = new OffscreenTarget(Gpu, (uint)PrimitiveScenes.Viewport.Width, (uint)PrimitiveScenes.Viewport.Height);
+        using var renderer = new SceneRenderer(Gpu, OffscreenTarget.Format, text);
+        var scene = new Scene();
+        PrimitiveScenes.Fill(scene, text, seed);
+        scene.HasCurves.Should().BeFalse();
+        var expected = Draw(renderer, target, scene);
+        scene.HasCurves = true;
+        var drawn = Draw(renderer, target, scene);
+
+        int rounding = Gpu.AdapterType == "Cpu" ? 0 : 1;
+        int at = 0;
+        while (at < expected.Length && Math.Abs(drawn[at] - expected[at]) <= rounding)
+        {
+            at++;
+        }
+
+        at.Should().Be(expected.Length, $"seed {seed} differs first at x = {at / 4 % target.Width}, y = {at / 4 / target.Width}");
+    }
+
+    [Fact]
+    public void An_app_makes_the_pipelines_its_corners_need_and_not_the_others()
+    {
+        _ = Gpu;
+        var text = TextSystem.CreateDefault();
+        foreach (bool curves in new[] { false, true })
+        {
+            using var context = GpuContext.CreateHeadless();
+            using var target = new OffscreenTarget(context, 64, 64);
+            using var renderer = new SceneRenderer(context, OffscreenTarget.Format, text);
+            var made = context.Pipelines(OffscreenTarget.Format, subpixel: false, shortcuts: true);
+            var scene = new Scene();
+            Fill(curves ? CornerCurve.Continuous : CornerCurve.Circular);
+            Draw(renderer, target, scene);
+            made.Has(PipelineKind.Quad, curves).Should().BeTrue();
+            made.Has(PipelineKind.Sprite, curves).Should().BeTrue("the first scene has all of its kind made");
+            if (!OperatingSystem.IsLinux())
+            {
+                made.Has(PipelineKind.Quad, !curves).Should().BeFalse();
+            }
+
+            Fill(curves ? CornerCurve.Circular : CornerCurve.Continuous);
+            Draw(renderer, target, scene);
+            made.Has(PipelineKind.Quad, !curves).Should().BeTrue();
+
+            void Fill(CornerCurve curve)
+            {
+                scene.Begin(new Size(64, 64));
+                scene.Curve = curve;
+                var all = new Bounds(0, 0, 64, 64);
+                scene.InsertQuad(new QuadPrim { Bounds = all, ContentMask = all, Background = Rgba.White, CornerRadii = Corners.All(9) });
+                scene.Finish();
+            }
+        }
     }
 
     [Fact]

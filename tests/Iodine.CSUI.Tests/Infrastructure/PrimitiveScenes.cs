@@ -5,7 +5,7 @@ namespace Iodine.CSUI.Tests;
 /// <summary>
 /// Scenes of random primitives of every kind, the same each time for a seed: on pixel edges and between them, larger
 /// and smaller than their corners and borders, inside masks, rounded clips and layers that fade, move, scale, mirror
-/// and turn them.
+/// and turn them. With continuous corners, about half of what each group holds has them.
 /// </summary>
 internal static class PrimitiveScenes
 {
@@ -13,13 +13,14 @@ internal static class PrimitiveScenes
 
     static readonly VectorPath s_star = VectorPath.Parse("M50 0 L61 35 L98 35 L68 57 L79 91 L50 70 L21 91 L32 57 L2 35 L39 35 Z");
 
-    public static void Fill(Scene scene, TextSystem text, int seed)
+    public static void Fill(Scene scene, TextSystem text, int seed, bool curves = false)
     {
         var random = new Random(seed);
         var picture = Picture(random);
         scene.Begin(Viewport);
         for (int group = 0; group < 14; group++)
         {
+            scene.Curve = curves && group % 3 != 0 ? CornerCurve.Continuous : CornerCurve.Circular;
             int open = 0;
             while (open < 3 && random.Next(3) != 0)
             {
@@ -37,6 +38,11 @@ internal static class PrimitiveScenes
 
             for (int i = 0; i < 9; i++)
             {
+                if (curves && i == 5)
+                {
+                    scene.Curve = group % 2 == 0 ? CornerCurve.Continuous : CornerCurve.Circular;
+                }
+
                 Insert(scene, text, picture, random);
             }
 

@@ -52,6 +52,7 @@ internal static unsafe partial class AppleView
         s_setCenter = ObjC.Selector("setCenter:"), s_setTransform = ObjC.Selector("setTransform:"), s_setAffine = ObjC.Selector("setAffineTransform:"),
         s_setAlpha = ObjC.Selector(s_ui ? "setAlpha:" : "setAlphaValue:"), s_setMasks = ObjC.Selector("setMasksToBounds:"),
         s_setRadius = ObjC.Selector("setCornerRadius:"), s_setCorners = ObjC.Selector("setMaskedCorners:"),
+        s_setCurve = ObjC.Selector("setCornerCurve:"), s_circular = CurveNamed("kCACornerCurveCircular"), s_continuous = CurveNamed("kCACornerCurveContinuous"),
         s_remove = ObjC.Selector("removeFromSuperview"), s_superview = ObjC.Selector("superview"),
         s_recognizers = ObjC.Selector("gestureRecognizers"), s_count = ObjC.Selector("count"),
         s_down = ObjC.Selector(s_ui ? "touchesBegan:withEvent:" : "mouseDown:"), s_convert = ObjC.Selector("convertPoint:toView:"),
@@ -208,18 +209,26 @@ internal static unsafe partial class AppleView
 
     public static void Fade(IntPtr view, float opacity) => SendDouble(view, s_setAlpha, opacity);
 
-    /// <summary>Clips what a view holds to it, rounded at the corners that have a radius: Core Animation has one radius for all of them.</summary>
+    /// <summary>
+    /// Clips what a view holds to it, rounded at the corners that have a radius: Core Animation has one radius and one curve for
+    /// all of them. A radius below 0 is a continuous corner's.
+    /// </summary>
     public static void Clip(IntPtr view, bool clips, in Corners radii, float density)
     {
         var layer = ObjC.Send(view, s_layer);
-        float radius = MathF.Max(MathF.Max(radii.TopLeft, radii.TopRight), MathF.Max(radii.BottomLeft, radii.BottomRight));
+        float radius = Largest(radii);
         ObjC.SendBool(layer, s_setMasks, clips ? (byte)1 : (byte)0);
         SendDouble(layer, s_setRadius, radius / density);
         if (radius > 0)
         {
-            ObjC.SendInt(layer, s_setCorners, (radii.TopLeft > 0 ? 1 : 0) | (radii.TopRight > 0 ? 2 : 0) | (radii.BottomLeft > 0 ? 4 : 0) | (radii.BottomRight > 0 ? 8 : 0));
+            ObjC.SendInt(layer, s_setCorners, (radii.TopLeft != 0 ? 1 : 0) | (radii.TopRight != 0 ? 2 : 0) | (radii.BottomLeft != 0 ? 4 : 0) | (radii.BottomRight != 0 ? 8 : 0));
+            ObjC.Send(layer, s_setCurve, radii.TopLeft < 0 || radii.TopRight < 0 || radii.BottomLeft < 0 || radii.BottomRight < 0 ? s_continuous : s_circular);
         }
     }
+
+    static float Largest(in Corners radii) => MathF.Max(MathF.Max(MathF.Abs(radii.TopLeft), MathF.Abs(radii.TopRight)), MathF.Max(MathF.Abs(radii.BottomLeft), MathF.Abs(radii.BottomRight)));
+
+    static IntPtr CurveNamed(string name) => *(IntPtr*)NativeLibrary.GetExport(NativeLibrary.Load("/System/Library/Frameworks/QuartzCore.framework/QuartzCore"), name);
 
     /// <summary>Whether a view, or one in it, has the keyboard.</summary>
     public static bool HasKeyboard(IntPtr view)
@@ -384,12 +393,12 @@ internal static unsafe partial class AppleView
         ObjC.Send(glass, s_setAppearance, appearance);
     }
 
-    /// <summary>Rounds a view of the system's glass. AppKit's has one radius for every corner.</summary>
+    /// <summary>Rounds a view of the system's glass. AppKit's has one radius for every corner. The system's glass has continuous corners alone.</summary>
     public static void Round(IntPtr glass, in Corners radii, float density)
     {
         if (!s_ui)
         {
-            SendDouble(glass, s_setRadius, MathF.Max(MathF.Max(radii.TopLeft, radii.TopRight), MathF.Max(radii.BottomLeft, radii.BottomRight)) / density);
+            SendDouble(glass, s_setRadius, Largest(radii) / density);
             return;
         }
 
@@ -397,7 +406,7 @@ internal static unsafe partial class AppleView
         ObjC.Send(glass, s_setConfiguration, corners);
     }
 
-    static IntPtr Fixed(float radius) => GetWithDouble(s_radiusClass, s_fixed, radius);
+    static IntPtr Fixed(float radius) => GetWithDouble(s_radiusClass, s_fixed, MathF.Abs(radius));
 
     /// <summary>Puts a Metal layer over all of a view, which lets the views under it show through and takes no touches.</summary>
     public static IntPtr NewMetalLayer(IntPtr view, double width, double height, double density)

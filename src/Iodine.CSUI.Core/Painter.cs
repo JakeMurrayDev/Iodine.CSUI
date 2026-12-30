@@ -57,7 +57,7 @@ internal static class Painter
         {
             scene.InsertBackdrop(new BackdropPrim
             {
-                Shape = new QuadPrim { Bounds = db, ContentMask = maskDevice, CornerRadii = s.CornerRadii.Scale(scale) },
+                Shape = new QuadPrim { Bounds = db, ContentMask = maskDevice, CornerRadii = CornerCurves.Scaled(s.CornerRadii, scale) },
                 Radius = backdrop * scale,
             });
         }
@@ -236,7 +236,7 @@ internal static class Painter
 
         q.BorderWidths = s.BorderPaint(out var border) != BorderPaint.None ? s.BorderWidths.Scale(scale) : default;
         q.BorderColor = border;
-        q.CornerRadii = s.CornerRadii.Scale(scale);
+        q.CornerRadii = CornerCurves.Scaled(s.CornerRadii, scale);
     }
 
     /// <summary>Computes the box inside a box's border, which a clipping box's content is clipped to.</summary>

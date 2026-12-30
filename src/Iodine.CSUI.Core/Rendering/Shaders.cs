@@ -11,16 +11,23 @@ namespace Iodine.CSUI.Rendering;
 /// </summary>
 static class Shaders
 {
-    /// <summary>Gets the source for a glyph atlas, with the shortcuts for pixels well inside a primitive or without them.</summary>
+    /// <summary>Gets the source for a glyph atlas, with the shortcuts for pixels well inside a primitive or without them, and with continuous corners or without.</summary>
     /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
     /// <param name="shortcuts"><see langword="false"/> to work every pixel out in full, which draws the same more slowly:
     /// tests compare the two.</param>
+    /// <param name="curves">Whether a radius below 0 is a continuous corner. Without them the source is what it is for an app that has none.</param>
     /// <returns>The WGSL.</returns>
-    public static string For(bool subpixel, bool shortcuts)
+    public static string For(bool subpixel, bool shortcuts, bool curves)
     {
         var source = subpixel ? Source.Replace("const SUBPIXEL_ATLAS: bool = false;", "const SUBPIXEL_ATLAS: bool = true;") : Source;
-        return shortcuts ? source : source.Replace("const SHORTCUTS: bool = true;", "const SHORTCUTS: bool = false;");
+        source = shortcuts ? source : source.Replace("const SHORTCUTS: bool = true;", "const SHORTCUTS: bool = false;");
+        return curves ? WithCurves(source) : source;
     }
+
+    /// <summary>Gets a source that starts with <see cref="Common"/>, with its continuous corners.</summary>
+    /// <param name="source">The source.</param>
+    /// <returns>The WGSL.</returns>
+    public static string WithCurves(string source) => source.Replace("const CURVES: bool = false;", "const CURVES: bool = true;");
 
     /// <summary>What every primitive's shader reads and uses: the bindings, layers and clips. The glass's own module starts with it too.</summary>
     internal const string Common = """
@@ -94,9 +101,60 @@ fn pick_radius(rel: vec2<f32>, r: vec4<f32>) -> f32 {
     return r.z;
 }
 
-fn rrect_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
+// The radius of the corner that rel, a point from the box's middle, is nearest to: no more than half the box's shorter side,
+// and less than 0 for a continuous corner.
+fn corner_at(rel: vec2<f32>, radii: vec4<f32>, half_size: vec2<f32>) -> f32 {
+    let room = min(half_size.x, half_size.y);
+    if (!CURVES) { return min(pick_radius(rel, radii), room); }
+    return clamp(pick_radius(rel, radii), -room, room);
+}
+
+// The same corner on a box that much smaller all round.
+fn corner_inside(r: f32, by: f32) -> f32 {
+    if (CURVES && r < 0.0) { return min(r + by, 0.0); }
+    return max(r - by, 0.0);
+}
+
+// A continuous corner is part of the curve x^n + y^n = 1, where 1 is this many radii from the corner, and n CURVE_POWER. Both
+// come down to a circle's as the box leaves less room, so a capsule and a circle stay what they are. CornerCurves holds the
+// same numbers for the pointer. Without CURVES no radius is below 0, and none of this is compiled.
+const CURVES: bool = false;
+const CURVE_REACH: f32 = 1.23;
+const CURVE_POWER: f32 = 2.58;
+
+fn curve_power(reach: f32, r: f32) -> f32 {
+    return 2.0 + (CURVE_POWER - 2.0) * (reach / r - 1.0) / (CURVE_REACH - 1.0);
+}
+
+// How far along a box's sides its corners reach, at the most.
+fn corners_reach(radii: vec4<f32>, half_size: vec2<f32>) -> f32 {
+    var far = radii;
+    if (CURVES) { far = max(radii, radii * -CURVE_REACH); }
+    return max(min(max(max(far.x, far.y), max(far.z, far.w)), min(half_size.x, half_size.y)), 0.0);
+}
+
+fn round_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
     let q = abs(p) - half_size + vec2<f32>(r, r);
     return length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+fn curved_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
+    let reach = min(r * CURVE_REACH, min(half_size.x, half_size.y));
+    if (reach <= r) { return round_sdf(p, half_size, r); }
+    let q = abs(p) - half_size + vec2<f32>(reach, reach);
+    if (q.x <= 0.0 || q.y <= 0.0) { return max(q.x, q.y) - reach; }
+    let n = curve_power(reach, r);
+    let u = q / reach;
+    let c = pow(u, vec2<f32>(n, n));
+    let v = pow(c.x + c.y, 1.0 / n);
+    // How fast v grows across the edge makes a distance of it.
+    return (v - 1.0) * reach / length(pow(u / v, vec2<f32>(n - 1.0, n - 1.0)));
+}
+
+// How far p, a point from the box's middle, is from the box's edge: less than 0 inside.
+fn rrect_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
+    if (CURVES && r < 0.0) { return curved_sdf(p, half_size, -r); }
+    return round_sdf(p, half_size, r);
 }
 
 // How much of a window position the exact clips leave: each maps it back to its own space and keeps
@@ -110,7 +168,7 @@ fn clip_coverage(w: vec2<f32>, first: u32) -> f32 {
         let p = vec2<f32>(w.x * k.inv.x + w.y * k.inv.z + k.inv_t.x, w.x * k.inv.y + w.y * k.inv.w + k.inv_t.y);
         let half_size = k.bounds.zw * 0.5;
         let rel = p - (k.bounds.xy + half_size);
-        let r = min(pick_radius(rel, k.radii), min(half_size.x, half_size.y));
+        let r = corner_at(rel, k.radii, half_size);
         a = a * saturate(0.5 - rrect_sdf(rel, half_size, r) * k.scale);
         c = k.parent;
     }
@@ -141,8 +199,7 @@ fn whole_area(l: Layer, mask: vec4<f32>) -> vec4<f32> {
         if (c == 0u) { break; }
         let k = clips[c];
         let half_size = k.bounds.zw * 0.5;
-        let r = min(max(max(k.radii.x, k.radii.y), max(k.radii.z, k.radii.w)), min(half_size.x, half_size.y));
-        let inset = max(r, 0.0) + 1.0 / max(k.scale, 1e-4);
+        let inset = corners_reach(k.radii, half_size) + 1.0 / max(k.scale, 1e-4);
         if (k.inv.x == 0.0 || k.inv.w == 0.0 || k.inv.y != 0.0 || k.inv.z != 0.0 || min(half_size.x, half_size.y) <= inset) { return vec4<f32>(0.0); }
         let a = (k.bounds.xy + vec2<f32>(inset, inset) - k.inv_t) / vec2<f32>(k.inv.x, k.inv.w);
         let b = (k.bounds.xy + k.bounds.zw - vec2<f32>(inset, inset) - k.inv_t) / vec2<f32>(k.inv.x, k.inv.w);
@@ -222,8 +279,7 @@ fn plain_quad(q: Quad, l: Layer, o: ptr<function, QuadOut>) {
     if (q.shape != 0u || (q.gradient != 0u && q.gradient < 0x80000000u) || l.m.y != 0.0 || l.m.z != 0.0) { return; }
     let half_size = q.bounds.zw * 0.5;
     let border = max(max(max(q.border.x, q.border.y), max(q.border.z, q.border.w)), 0.0);
-    let r = min(max(max(q.radii.x, q.radii.y), max(q.radii.z, q.radii.w)), min(half_size.x, half_size.y));
-    let inset = max(border, r) + 1.0 / layer_scale(l);
+    let inset = max(border, corners_reach(q.radii, half_size)) + 1.0 / layer_scale(l);
     let center = q.bounds.xy + half_size;
     let a = layer_point(l, min(q.bounds.xy + vec2<f32>(inset, inset), center));
     let b = layer_point(l, max(q.bounds.xy + q.bounds.zw - vec2<f32>(inset, inset), center));
@@ -317,7 +373,7 @@ fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
     let half_size = q.bounds.zw * 0.5;
     let center = q.bounds.xy + half_size;
     let rel = i.p - center;
-    let r = min(pick_radius(rel, q.radii), min(half_size.x, half_size.y));
+    let r = corner_at(rel, q.radii, half_size);
     let outer_a = saturate(0.5 - rrect_sdf(rel, half_size, r) * s);
     let shown = layer_alpha(l, i.w, q.mask);
     var color = premul(q.bg);
@@ -328,7 +384,7 @@ fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
         let inner_max = q.bounds.xy + q.bounds.zw - vec2<f32>(b.y, b.z);
         let inner_half = max((inner_max - inner_min) * 0.5, vec2<f32>(0.0, 0.0));
         let inner_center = (inner_min + inner_max) * 0.5;
-        let ir = max(0.0, r - max(max(b.x, b.y), max(b.z, b.w)));
+        let ir = corner_inside(r, max(max(b.x, b.y), max(b.z, b.w)));
         let inner_a = saturate(0.5 - rrect_sdf(i.p - inner_center, inner_half, ir) * s);
         var edge = premul(q.border_color);
         if (q.sides != 0u) { edge = side_color(q, i.p, s); }
@@ -349,7 +405,7 @@ fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
     let l = layers[q.layer];
     let half_size = q.bounds.zw * 0.5;
     let rel = i.p - (q.bounds.xy + half_size);
-    let r = min(pick_radius(rel, q.radii), min(half_size.x, half_size.y));
+    let r = corner_at(rel, q.radii, half_size);
     let a = saturate(0.5 - rrect_sdf(rel, half_size, r) * layer_scale(l));
     let uv = (i.pos.xy - q.bg.xy) / q.bg.zw;
     return textureSampleLevel(image_tex, atlas_sampler, uv, 0.0) * (a * layer_alpha(l, i.w, q.mask));
@@ -393,8 +449,17 @@ fn erf2(v: vec2<f32>) -> vec2<f32> {
 }
 
 fn blur_along_x(x: f32, y: f32, sigma: f32, corner: f32, half_size: vec2<f32>) -> f32 {
-    let delta = min(half_size.y - corner - abs(y), 0.0);
-    let curved = half_size.x - corner + sqrt(max(0.0, corner * corner - delta * delta));
+    var curved = 0.0;
+    let reach = min(-corner * CURVE_REACH, min(half_size.x, half_size.y));
+    if (CURVES && corner < 0.0 && reach > -corner) {
+        let delta = min(half_size.y - reach - abs(y), 0.0);
+        let n = curve_power(reach, -corner);
+        curved = half_size.x - reach + reach * pow(max(0.0, 1.0 - pow(-delta / reach, n)), 1.0 / n);
+    } else {
+        let r = abs(corner);
+        let delta = min(half_size.y - r - abs(y), 0.0);
+        curved = half_size.x - r + sqrt(max(0.0, r * r - delta * delta));
+    }
     let integral = 0.5 + 0.5 * erf2((x + vec2<f32>(-curved, curved)) * (sqrt(0.5) / sigma));
     return integral.y - integral.x;
 }
@@ -424,18 +489,18 @@ fn box_shadow(pt: vec2<f32>, half_size: vec2<f32>, corner: f32, blur: f32, scale
     let scale = layer_scale(l);
     let half_size = s.bounds.zw * 0.5;
     let pt = i.p - (s.bounds.xy + half_size);
-    let edge = min(half_size.x, half_size.y);
+    let edge = corner_at(pt, s.radii, half_size);
     var alpha = 0.0;
     if (s.inset_spread >= 0x10000u) {
         let spread = unpack2x16float(s.inset_spread).x;
         let hole = half_size - vec2<f32>(spread, spread);
         let at = pt - unpack2x16float(s.inset);
         var corner = pick_radius(at, s.radii);
-        if (corner > 0.0) { corner = max(corner - spread, 0.0); }
-        alpha = saturate(0.5 - rrect_sdf(pt, half_size, min(pick_radius(pt, s.radii), edge)) * scale)
-            * (1.0 - box_shadow(at, hole, min(corner, min(hole.x, hole.y)), s.blur, scale));
+        if (corner != 0.0) { corner = corner_inside(corner, spread); }
+        let room = max(min(hole.x, hole.y), 0.0);
+        alpha = saturate(0.5 - rrect_sdf(pt, half_size, edge) * scale) * (1.0 - box_shadow(at, hole, clamp(corner, -room, room), s.blur, scale));
     } else {
-        alpha = box_shadow(pt, half_size, min(pick_radius(pt, s.radii), edge), s.blur, scale);
+        alpha = box_shadow(pt, half_size, edge, s.blur, scale);
     }
     return premul(s.color) * (alpha * layer_alpha(l, i.w, s.mask));
 }
