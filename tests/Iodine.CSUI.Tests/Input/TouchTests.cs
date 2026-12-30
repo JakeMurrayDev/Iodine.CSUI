@@ -645,6 +645,40 @@ public class TouchTests
         w.TouchUp(1);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_view_that_always_stretches_gives_way_though_all_it_holds_fits(bool elastic) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = TestWindow.Conventions with { ElasticScroll = elastic };
+        Node view = default;
+        int panned = 0;
+        using var w = new TestWindow(() => Div().SizeFull().Child(view = Div().SizeFull().OverflowYScroll().Child(Div().H(20).Bg(Mark))));
+        void Pull(float to, float x = 0) => w.TouchDown(1, new Point(300, 200)).TouchMove(1, new Point(300 + x / 2, 200 + to / 2)).TouchMove(1, new Point(300 + x, 200 + to)).Draw();
+        Pull(100);
+        MarkTop(w).Should().Be(0, "it has nothing to scroll");
+        w.TouchUp(1);
+
+        view.AlwaysStretches();
+        Pull(100);
+        MarkTop(w).Should().BeInRange(elastic ? 30 : 0, elastic ? 70 : 0);
+        w.TouchUp(1).Advance(TimeSpan.FromSeconds(1)).Draw();
+        MarkTop(w).Should().Be(0);
+        Pull(0, 100);
+        MarkTop(w).Should().Be(0, "it only goes the way it scrolls");
+        w.TouchUp(1);
+
+        view.Parent.OnPan(e =>
+        {
+            panned += e.Phase == PanPhase.Changed ? 1 : 0;
+            return true;
+        });
+        w.Draw();
+        Pull(100);
+        (MarkTop(w), panned > 0).Should().Be((0, true), "a node that wants the drag has it first");
+        w.TouchUp(1);
+    });
+
     [Fact]
     public void A_mouse_that_drags_a_view_past_its_end_doesnt_stretch_it() => TestWindow.Run(() =>
     {

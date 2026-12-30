@@ -180,6 +180,9 @@ internal struct NodeEffects
     public bool Overlay, Snap;
     public int OverlayPriority;
     public bool DragScroll;
+
+    /// <summary>Whether a finger pulls a scroll view past its ends though all it holds fits.</summary>
+    public bool Stretches;
     public bool PassThrough;
     public bool Inert;
 
@@ -438,6 +441,8 @@ internal sealed partial class UiStore
         EffectsRef(id).DragScroll = on;
         GainHandler(id, UiFlags.None);
     }
+
+    internal void SetStretches(Node n, bool on) => EffectsRef(Check(n)).Stretches = on;
 
     internal Node NewContent(NodeContent content)
     {
@@ -763,6 +768,22 @@ public static class NodeDrawing
     public static Node DragScroll(this Node n, bool on = true)
     {
         n.Store.SetDragScroll(n, on);
+        return n;
+    }
+
+    /// <summary>Lets a finger pull a scroll container past its ends, from where it springs back, even when all it holds fits.</summary>
+    /// <remarks>
+    /// Without it a view with nothing to scroll leaves the drag to what is around it. It is for a page or a list that people
+    /// expect to give way whatever its length, one pulled down to load it again above all, as <c>alwaysBounceVertical</c> is
+    /// on an iPhone. A node that wants the drag itself has it first. It does nothing where the platform's views don't stretch
+    /// (<see cref="PlatformConventions.ElasticScroll"/>).
+    /// </remarks>
+    /// <param name="n">The scroll container.</param>
+    /// <param name="on"><see langword="true"/> to always give way; <see langword="false"/> to do so only with something to scroll.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node AlwaysStretches(this Node n, bool on = true)
+    {
+        n.Store.SetStretches(n, on);
         return n;
     }
 

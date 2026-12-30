@@ -173,7 +173,7 @@ public sealed partial class SignalWindow
             if ((touch || (flags & UiFlags.Effects) != 0 && _store.EffectsOf(n.Id).DragScroll) && LayoutTree.IsScrollContainer(_store.Tree.StyleOf(n.Id)))
             {
                 _motion.Stop(n.Id);
-                if (Room(n.Id, out var along))
+                if (Room(n.Id, touch, out var along))
                 {
                     c.Contenders.Add(new(n, DragKind.Scroll, along));
                 }
@@ -197,12 +197,13 @@ public sealed partial class SignalWindow
         }
     }
 
-    /// <summary>Whether a scroll view's content is larger than it, and which way if only one.</summary>
-    bool Room(int id, out Orientation? along)
+    /// <summary>Whether a scroll view's content is larger than it, or a finger may pull it all the same, and which way if only one.</summary>
+    bool Room(int id, bool touch, out Orientation? along)
     {
         ref readonly var st = ref _store.Tree.StyleOf(id);
         Point least = Clamp(id, new Point(-1e9f, -1e9f)), most = Clamp(id, new Point(1e9f, 1e9f));
-        bool x = st.OverflowX == Overflow.Scroll && most.X - least.X > 0.5f, y = st.OverflowY == Overflow.Scroll && most.Y - least.Y > 0.5f;
+        bool pulls = touch && (_store.Ui[id].Flags & UiFlags.Effects) != 0 && _store.EffectsOf(id).Stretches && PlatformConventions.Current.ElasticScroll;
+        bool x = st.OverflowX == Overflow.Scroll && (pulls || most.X - least.X > 0.5f), y = st.OverflowY == Overflow.Scroll && (pulls || most.Y - least.Y > 0.5f);
         along = x == y ? null : x ? Orientation.Horizontal : Orientation.Vertical;
         return x || y;
     }
