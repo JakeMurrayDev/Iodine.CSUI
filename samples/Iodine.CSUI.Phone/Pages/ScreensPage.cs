@@ -39,6 +39,26 @@ static class ScreensPage
 
     public static Node Build()
     {
+        s_fills = false;
+        var stack = Make();
+        return Div().SizeFull().FlexCol().Children(Bar(stack), stack.Host(Div().Flex1().MinH(0)), Ask());
+    }
+
+    /// <summary>The stack alone, from edge to edge of the window with the bar over it, as an app for a phone has it.</summary>
+    public static Node Fill()
+    {
+        s_fills = true;
+        var stack = Make();
+        return Div().SizeFull().SafeArea(SafeAreaEdges.None).Bg(static t => t.Background).TextColor(static t => t.Text).Children(
+            stack.Host(Div().SizeFull()),
+            Div().Absolute().Top(0).Left(0).Right(0).SafeArea(SafeAreaEdges.Top).Child(Bar(stack)),
+            Ask());
+    }
+
+    static bool s_fills;
+
+    static ScreenStack Make()
+    {
         var stack = new ScreenStack<Place>(s_path, static screen => screen.Value switch
         {
             Place.Start => Start(),
@@ -49,7 +69,7 @@ static class ScreensPage
         })
         { Title = static place => place == Place.Start ? "Screens" : place.ToString() };
         Stack = stack;
-        return Div().SizeFull().FlexCol().Children(Bar(stack), stack.Host(Div().Flex1().MinH(0)), Ask());
+        return stack;
     }
 
     static Node Bar(ScreenStack stack) =>
@@ -122,7 +142,11 @@ static class ScreensPage
                     }),
                     Dialog.Close(Button("Keep writing", static () => { }))))))));
 
-    static Node Page() => Div().SizeFull().FlexCol().Gap(12).Px(20).Bg(static t => t.Background);
+    static Node Page()
+    {
+        var page = Div().SizeFull().FlexCol().Gap(12).Px(20).Bg(static t => t.Background);
+        return s_fills ? page.Pt(44).SafeArea(SafeAreaEdges.Top) : page;
+    }
 
     static Node Rows(string name) =>
         Div().Flex1().MinH(0).OverflowYScroll().FlexCol().Role(Role.List).Label("Rows of " + name).Children(
