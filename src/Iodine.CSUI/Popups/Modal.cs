@@ -166,6 +166,12 @@ internal sealed partial class UiStore
     /// <summary>Whether a node of this store was ever made sticky, so painting looks for sticky nodes.</summary>
     internal bool HasSticky;
 
+    /// <summary>Whether a node of this store was ever drawn over the nodes that follow it.</summary>
+    internal bool HasOver;
+
+    /// <summary>Whether a node of this store was ever either, so painting looks for nodes to draw after the rest.</summary>
+    internal bool HasLate;
+
     /// <summary>Whether a node of this store ever took the pointer beyond its box, so painting asks each node it leaves a hitbox for.</summary>
     internal bool HasHitOutset;
 

@@ -302,6 +302,35 @@ public sealed partial class SignalWindow
             return true;
         }
 
+        bool IAccessSource.FindsOver(Point at, out ulong found)
+        {
+            found = 0;
+            if (!window._store.HasOver)
+            {
+                return false;
+            }
+
+            var path = new List<(int, int)>();
+            window.HitTest(at, path);
+            if (path.Count == 0 || window.At(path, path.Count - 1) is not { IsAlive: true } top || window._store.OverAround(top.Id) is not (var over and not 0))
+            {
+                return false;
+            }
+
+            var bar = window._store.NodeOf(over);
+            var all = window.Accessibility().All;
+            for (int i = all.Count - 1; i > 0; i--)
+            {
+                if (all[i].Bounds.Contains(at) && bar.Contains(all[i].Node))
+                {
+                    found = Id(all[i].Node);
+                    break;
+                }
+            }
+
+            return true;
+        }
+
         bool IAccessSource.Escape() => window.Dispatch(new KeyDownEvent(Key.Escape));
 
         ulong Id(Node n) => AccessKitId(n, window._root);

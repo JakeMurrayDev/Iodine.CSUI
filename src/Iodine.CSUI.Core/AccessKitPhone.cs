@@ -63,7 +63,8 @@ internal sealed unsafe partial class WindowAccessibility
             UserInfo = ObjC.Selector("userInfo"), ObjectForKey = ObjC.Selector("objectForKey:"), Identifier = ObjC.Selector("accessibilityIdentifier"),
             FocusedElement = UIKit.Constant("UIAccessibilityFocusedElementKey"), Alloc = ObjC.Selector("alloc"),
             CustomAction = ObjC.Class("UIAccessibilityCustomAction"), InitAction = ObjC.Selector("initWithName:target:selector:"), DoNamed = ObjC.Selector("iodineDoNamed:"),
-            Name = ObjC.Selector("name"), Container = ObjC.Selector("accessibilityContainer");
+            Name = ObjC.Selector("name"), Container = ObjC.Selector("accessibilityContainer"), Elements = ObjC.Selector("accessibilityElements"),
+            Count = ObjC.Selector("count"), ObjectAt = ObjC.Selector("objectAtIndex:");
     }
 
     /// <summary>Has the window's view answer for the adapter.</summary>
@@ -105,6 +106,9 @@ internal sealed unsafe partial class WindowAccessibility
 
     /// <summary>What says which of the views the framework may draw over is uppermost at a place in the window's view, in UIKit's points.</summary>
     public Func<ObjC.CGPoint, NativeItem?>? Uppermost { get; set; }
+
+    /// <summary>What gives a place in the window's view, in UIKit's points, in the window's own pixels.</summary>
+    public Func<ObjC.CGPoint, Point>? ToLogical { get; set; }
 
     /// <summary>Stops naming a native view.</summary>
     public void RemoveNativeView(IntPtr view)
@@ -354,9 +358,36 @@ internal sealed unsafe partial class WindowAccessibility
 
             var found = AccessKit.IosHitTest(a._adapter, at.X, at.Y);
             OfferNamedActions(found);
-            return found;
+            if (a is not { _source: { } source, ToLogical: { } place } || !source.FindsOver(place(new(at.X - window.X, at.Y - window.Y)), out ulong over)
+                || NodeOf(found).Node == over)
+            {
+                return found;
+            }
+
+            return over == 0 ? 0 : ElementOf(AccessKit.IosElements(a._adapter), over);
         }
         catch (Exception e) { Report(e); return 0; }
+    }
+
+    /// <summary>The element that stands for a node, among some and what is in them, or 0.</summary>
+    static IntPtr ElementOf(IntPtr among, ulong node)
+    {
+        nint count = among == 0 ? 0 : ObjC.Send(among, UIKitNames.Count);
+        for (nint i = 0; i < count; i++)
+        {
+            var element = ObjC.Send(among, UIKitNames.ObjectAt, i);
+            if (NodeOf(element).Node == node)
+            {
+                return element;
+            }
+
+            if (ObjC.Responds(element, UIKitNames.Elements) && ElementOf(ObjC.Send(element, UIKitNames.Elements), node) is var inside and not 0)
+            {
+                return inside;
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>Whether a view shows at a place on the screen. It says where it is only once UIKit's code for assistive technology is loaded.</summary>

@@ -465,9 +465,9 @@ public sealed partial class SignalWindow
                 }
             }
 
-            if (_store.HasSticky)
+            if (_store.HasLate)
             {
-                PaintChildrenSticky(id, in st, b, first, origin, cmask, cts, scale);
+                PaintChildrenLate(id, in st, b, first, origin, cmask, cts, scale);
             }
             else
             {
@@ -684,28 +684,28 @@ public sealed partial class SignalWindow
 
     readonly Stack<Bounds> _cullStack = new();
 
-    /// <summary>What painting sticky nodes needs, made with the window's first one: a window with none keeps only this reference.</summary>
+    /// <summary>What painting nodes after those beside them needs, made with the window's first one: a window with none keeps only this reference.</summary>
     sealed class StickyPaint
     {
         /// <summary>The inside of the view that scrolls what is being painted, where sticky nodes stick, in paint space.</summary>
         public Bounds Port;
 
-        /// <summary>Sticky children waiting for their siblings to paint, a stack shared by every level of the walk.</summary>
+        /// <summary>Children waiting for their siblings to paint, a stack shared by every level of the walk.</summary>
         public readonly List<int> Later = [];
     }
 
     StickyPaint? _sticky;
 
     /// <summary>
-    /// A node's children, in a store that holds sticky nodes: in order, the sticky ones after the rest, as CSS paints
-    /// positioned boxes after the boxes in flow, and with the node's inside as where they stick if it scrolls them.
+    /// A node's children, in a store with nodes that are sticky or lie over those beside them: in order, these after the rest,
+    /// as CSS paints positioned boxes after the boxes in flow, and with the node's inside as where they stick if it scrolls them.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    void PaintChildrenSticky(int id, in Style st, Bounds b, int first, Point origin, Bounds cmask, TextStyle cts, float scale)
+    void PaintChildrenLate(int id, in Style st, Bounds b, int first, Point origin, Bounds cmask, TextStyle cts, float scale)
     {
         var sticky = _sticky ??= new();
         var port = sticky.Port;
-        if (LayoutTree.IsScrollContainer(st))
+        if (_store.HasSticky && LayoutTree.IsScrollContainer(st))
         {
             sticky.Port = _store.ClearOf(id, Painter.Inner(st, b));
         }
@@ -715,7 +715,7 @@ public sealed partial class SignalWindow
         int later = waiting.Count;
         for (int c = first; c != 0; c = tree.NextSibling(c))
         {
-            if ((_store.Ui[c].Flags & UiFlags.Effects) != 0 && _store.IsSticky(c))
+            if ((_store.Ui[c].Flags & UiFlags.Effects) != 0 && _store.IsLate(c))
             {
                 waiting.Add(c);
                 continue;

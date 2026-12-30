@@ -325,6 +325,13 @@ internal interface IAccessSource
     /// <summary>An assistive technology asks to select text in a field, from a character of one text run to one of another. Called on the UI thread.</summary>
     void SelectText(ulong target, ulong anchorRun, int anchorIndex, ulong focusRun, int focusIndex);
 
+    /// <summary>
+    /// What a finger finds at a place in the window, in its own pixels, if a node lies there that is drawn over ones that follow
+    /// it (AccessKit takes the last in the tree for the uppermost): its id, or 0 for nothing that is read. Returns whether one does.
+    /// Called on the UI thread.
+    /// </summary>
+    bool FindsOver(Point at, out ulong found);
+
     /// <summary>An assistive technology asks to leave what is open, as VoiceOver's scrub with two fingers does. Returns whether anything closed.</summary>
     bool Escape();
 }

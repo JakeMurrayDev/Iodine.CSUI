@@ -194,6 +194,9 @@ internal struct NodeEffects
     public Bounds PaintBox;
     public float Backdrop;
     public bool Sticky;
+
+    /// <summary>Whether it is drawn over the nodes beside it that follow it.</summary>
+    public bool Over;
     public Edges StickTo;
     public GlassEffect? Glass;
 
@@ -355,14 +358,41 @@ internal sealed partial class UiStore
         fx.Sticky = on;
         fx.StickTo = edges;
         HasSticky |= on;
+        HasLate |= on;
         InvalidatePaint(id);
     }
 
-    /// <summary>Whether a node with effects sticks to its scroll view's edges.</summary>
-    internal bool IsSticky(int id)
+    internal void SetOver(Node n, bool on)
+    {
+        int id = Check(n);
+        ref var e = ref EffectsOf(id);
+        if (Unsafe.IsNullRef(ref e) ? !on : e.Over == on)
+        {
+            return;
+        }
+
+        EffectsRef(id).Over = on;
+        HasOver |= on;
+        HasLate |= on;
+        InvalidatePaint(id);
+    }
+
+    /// <summary>Whether a node with effects is drawn after the nodes beside it: it sticks to its scroll view's edges, or lies over them.</summary>
+    internal bool IsLate(int id)
     {
         ref var e = ref EffectsOf(id);
-        return !Unsafe.IsNullRef(ref e) && e.Sticky;
+        return !Unsafe.IsNullRef(ref e) && (e.Sticky || e.Over);
+    }
+
+    /// <summary>The nearest node from <paramref name="id"/> up that is drawn over the nodes beside it, or 0.</summary>
+    internal int OverAround(int id)
+    {
+        while (id != 0 && !((Ui[id].Flags & UiFlags.Effects) != 0 && EffectsOf(id).Over))
+        {
+            id = Tree.Parent(id);
+        }
+
+        return id;
     }
 
     internal void SetBackdrop(Node n, float radius)
@@ -658,6 +688,21 @@ public static class NodeDrawing
     public static Node Sticky(this Node n, float? top = null, float? right = null, float? bottom = null, float? left = null)
     {
         n.Store.SetSticky(n, new Edges(top ?? float.NaN, right ?? float.NaN, bottom ?? float.NaN, left ?? float.NaN));
+        return n;
+    }
+
+    /// <summary>Draws the node over the nodes beside it, those that follow it too, where otherwise the last lies on top.</summary>
+    /// <remarks>
+    /// It is for what is read first and lies on top, such as a bar whose page scrolls under it: Tab, a screen reader and
+    /// layout go by the order of the tree, and so the bar comes before the page. The pointer goes by what is drawn. Several
+    /// of these beside each other are drawn in their own order, a <see cref="Sticky"/> one among them.
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="on"><see langword="true"/> to draw it over the others; <see langword="false"/> to draw it in its turn.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node OverSiblings(this Node n, bool on = true)
+    {
+        n.Store.SetOver(n, on);
         return n;
     }
 

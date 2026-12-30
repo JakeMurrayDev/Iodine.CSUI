@@ -95,6 +95,7 @@ UI.VirtualList<Message>(() => inbox.Value, 56, row =>
       Div().H(28).Bg(t => t.Surface).Sticky(top: 0).Child(Text(s.Title)),
       Rows(s)))
   ```
+- **On top, but first.** Of two boxes in one place the last is drawn on top. `.OverSiblings()` draws a node over the ones that follow it too, and changes nothing else: a bar over a page that scrolls under it comes first in the tree, so Tab and a screen reader come to it before the page. The pointer goes by what is drawn. AccessKit takes the last in the tree for the uppermost, so on iOS the window itself answers what VoiceOver finds under a finger there; on other platforms exploring by pointer still finds what lies beneath.
 - **Keeping clear of what the system covers.** `.SafeArea()` adds the [window's insets](shell.md#what-the-system-covers) to a node's padding: its box and background still reach the edge, and its content stays clear of the bars and the keyboard. The window's root does it from the start, so an app written for a desktop is right on a phone, and a root that scrolls shows its content under the bars on the way but can bring both ends clear.
   ```csharp
   Div().SizeFull().SafeArea(SafeAreaEdges.None).FlexCol().Children(        // the root leaves it to the nodes at its edges
