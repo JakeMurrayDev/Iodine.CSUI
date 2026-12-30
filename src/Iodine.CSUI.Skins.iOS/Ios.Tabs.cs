@@ -56,6 +56,7 @@ public static partial class Ios
         if (tabs.Sidebar)
         {
             root.Show(() => set.Wide.Value, () => TabSidebar(set).OverSiblings());
+            Effect(() => set.Turned(set.IsTiled));
         }
 
         for (int i = 0; i < set.Pages.Length; i++)
@@ -451,6 +452,34 @@ public static partial class Ios
 
         /// <summary>Whether the sidebar lies over the pages, under its veil, so that they can't be reached until it closes.</summary>
         public bool IsCovered => HasSidebar && Wide.Value && !IsTiled;
+
+        bool _wasTiled, _closedByTurn;
+
+        /// <summary>
+        /// A sidebar beside the page closes as the window gets too narrow for both, as when an iPad is turned upright, and opens
+        /// again once there is room: it doesn't come to lie over what a person was at. So does UIKit's.
+        /// </summary>
+        public void Turned(bool tiled)
+        {
+            using var untracked = UntrackScope();
+            if (tiled == _wasTiled)
+            {
+                return;
+            }
+
+            _wasTiled = tiled;
+            bool open = Tabs.SidebarOpen.Value;
+            if (!tiled)
+            {
+                _closedByTurn = open;
+                Tabs.SidebarOpen.Value = false;
+            }
+            else if (_closedByTurn)
+            {
+                _closedByTurn = false;
+                Tabs.SidebarOpen.Value = true;
+            }
+        }
 
         /// <summary>The page that shows.</summary>
         public PageBar? Front => Tabs.Chosen.Value is >= 0 and var i && i < Pages.Length ? Pages[i].Front : null;

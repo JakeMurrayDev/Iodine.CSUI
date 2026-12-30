@@ -54,6 +54,29 @@ public sealed class PostTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         (w.Host.FramesRequested - before).Should().BeLessThan(5, "it is at rest");
     });
 
+    [Theory]
+    [InlineData("Boxes", "New Box", Role.AlertDialog)]
+    [InlineData("Inbox", "New Letter", Role.Dialog)]
+    public void What_is_being_written_goes_on_as_an_iPad_with_its_sidebar_turns(string tab, string button, Role role) => OnPhone(() =>
+    {
+        var post = new Post();
+        using var w = Open(post, new(1210, 834), s_pad);
+        Tap(w, Role.Button, IosStrings.Sidebar);
+        Tap(w, Role.Tab, tab);
+        Tap(w, Role.Button, button);
+        w.QueryAll(Role.TextField)[0].Node.Focus();
+        w.Type("At");
+        w.Resize(new(834, 1210));
+        Settle(w);
+        w.QueryAll(role).Should().ContainSingle();
+        w.Type("tic").Draw();
+        w.QueryAll(Role.TextField)[0].Value.Should().Be("Attic");
+        w.Key(Key.Enter, role == Role.Dialog ? ModifierKeys.Primary : Modifiers.None);
+        Settle(w);
+        w.QueryAll(role).Should().BeEmpty();
+        post.Boxes.Value.Contains("Attic").Should().Be(role == Role.AlertDialog);
+    });
+
     static AccessNode First(TestWindow w, Role role, string name) => w.QueryAll(role).First(n => n.Name.StartsWith(name, StringComparison.Ordinal));
 
     static Point Middle(AccessNode node) => new(node.Bounds.X + node.Bounds.Width / 2, node.Bounds.Y + node.Bounds.Height / 2);
@@ -209,7 +232,7 @@ public sealed class PostTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         /// <summary>Does one thing, and says what.</summary>
         public string? Step()
         {
-            int kind = random.Next(17);
+            int kind = random.Next(18);
             bool rests = random.Next(2) == 0;
             int steps = random.Next(3, 12);
             switch (kind)
@@ -263,6 +286,8 @@ public sealed class PostTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     _keyboard = false;
                     w.Resize(Size).SetInsets(_insets).Draw();
                     return $"the window is {Size}";
+                case 17 when wide && w.QueryAll(Role.Dialog).Count + w.QueryAll(Role.AlertDialog).Count == 0:
+                    return TurnsWith(rests ? ("Boxes", "New Box") : ("Inbox", "New Letter"));
                 case 16 when random.Next(3) == 0:
                     _keyboard = !_keyboard;
                     w.SetInsets(_insets with { Keyboard = !_keyboard ? 0 : Size.Height > 600 ? 300 : 200 }).Draw();
@@ -272,12 +297,42 @@ public sealed class PostTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             }
         }
 
+        void Turns(int to)
+        {
+            (Size, _insets) = s_sizes[to];
+            _keyboard = false;
+            w.Resize(Size).SetInsets(_insets).Draw();
+        }
+
+        /// <summary>An iPad on its side, with its sidebar and then something from the page open, is turned upright.</summary>
+        string TurnsWith((string Tab, string Button) opens)
+        {
+            Turns(3);
+            Settle(w);
+            foreach (var (role, name) in new[] { (Role.Button, IosStrings.Sidebar), (Role.Tab, opens.Tab), (Role.Tab, opens.Tab), (Role.Button, opens.Button) })
+            {
+                if (w.QueryAll(role).FirstOrDefault(n => n.Name.StartsWith(name, StringComparison.Ordinal)) is { } node && !node.States.HasFlag(AccessStates.Expanded))
+                {
+                    Press(Middle(node));
+                    Settle(w, name == opens.Button ? random.Next(800) : 1200);
+                }
+            }
+
+            Turns(2);
+            return $"the iPad turns with its sidebar and {opens.Button} open";
+        }
+
         /// <summary>What is wrong with a window at rest: what is in reach has to be seen, uncovered and in the window, with nothing behind a dialog.</summary>
         public List<string> Wrong()
         {
             var wrong = new List<string>();
             var tree = w.Tree;
             var over = tree.All.Where(static n => n.Role is Role.Dialog or Role.AlertDialog).Select(static n => n.Node).ToArray();
+            if (over.Length == 0 && Everything(w.Window.Root).Any(static n => n.Store.AccessOf(n.Id) is { Role: Role.Dialog or Role.AlertDialog } && Seen(n) > 0.02f))
+            {
+                wrong.Add("a dialog shows that nobody can get to");
+            }
+
             var path = new List<(int Id, int Gen)>();
             foreach (var node in tree.All.Where(static n => n.Role is Role.Button or Role.Tab or Role.Option or Role.MenuItem or Role.TextField))
             {
@@ -346,6 +401,18 @@ public sealed class PostTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     });
 
     public static TheoryData<int> Seeds() => [.. Enumerable.Range(0, 21)];
+
+    static IEnumerable<Node> Everything(Node n)
+    {
+        yield return n;
+        for (var c = n.FirstChild; c.IsAlive; c = c.NextSibling)
+        {
+            foreach (var within in Everything(c))
+            {
+                yield return within;
+            }
+        }
+    }
 
     static IEnumerable<Node> Texts(Node n)
     {

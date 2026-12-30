@@ -221,6 +221,86 @@ public partial class IosScreensTests
         a.Window.QueryAll(Role.Tab).Should().HaveCount(4);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_sidebar_beside_the_page_goes_as_the_iPad_is_turned_upright_and_comes_back(bool sheet) => OnPhone(() =>
+    {
+        var side = Signal(true);
+        var open = Signal(false);
+        var name = Signal("");
+        Node Field() => Ios.Page(new() { Title = static () => "Letter" }, () => Ios.TextField(name, "To"));
+        using var w = Whole(() => Ios.Tabs(new(Signal(0), [new(static () => "Mail", s_dot, () => sheet ? Div().SizeFull().Child(Ios.Sheet(open, Field)) : Field())]) { Sidebar = true, SidebarOpen = side }), new(1210, 834));
+        open.Value = sheet;
+        Settle(w);
+        w.Click(w.Get(Role.TextField));
+        w.Type("An");
+        w.Resize(new(834, 1210));
+        Settle(w);
+        w.Type("a");
+        (side.Value, name.Value).Should().Be((false, "Ana"), "it doesn't come to lie over what a person writes in");
+        w.Resize(new(1210, 834));
+        Settle(w);
+        w.Type("!");
+        (side.Value, name.Value).Should().Be((true, "Ana!"));
+
+        side.Value = false;
+        w.Resize(new(834, 1210));
+        Settle(w);
+        w.Resize(new(1210, 834));
+        Settle(w);
+        side.Value.Should().BeFalse("it was shut before");
+    });
+
+    [Theory]
+    [InlineData("sheet")]
+    [InlineData("alert")]
+    [InlineData("cover")]
+    public void What_a_page_opens_while_a_sidebar_covers_it_works(string what) => OnPhone(() =>
+    {
+        int pressed = 0, asked = 0;
+        var side = Signal(true);
+        var open = Signal(false);
+        Node Inside() => Ios.Page(new()
+        {
+            Title = static () => "Over", Leading = () => [Ios.BarClose("Close", () => open.Value = false)], Trailing = () => [Ios.BarButton("Do", () => pressed++)],
+        }, static () => Tall("Over"));
+        Node Over() => what switch
+        {
+            "sheet" => Ios.Sheet(open, Inside),
+            "cover" => Ios.FullScreenCover(open, Inside),
+            _ => Ios.Alert(open, "Sure?", null, [new("No", IosButtonRole.Cancel, () => asked++), new("Do", IosButtonRole.Primary, () => pressed++)]),
+        };
+        using var w = Whole(() => Ios.Tabs(new(Signal(0),
+            [new(static () => "Mail", s_dot, () => Div().SizeFull().Children(Ios.Page(new() { Title = static () => "Mail", Trailing = static () => [Ios.BarButton("Write", static () => { })] }, static () => Tall("Mail")), Over()))])
+        { Sidebar = true, SidebarOpen = side }), new(834, 1210));
+        w.QueryAll(Role.Button, "Write").Should().BeEmpty("the sidebar covers the page");
+        for (int i = 1; i <= 2; i++)
+        {
+            open.Value = true;
+            Settle(w);
+            var act = w.Get(Role.Button, "Do");
+            w.QueryAll(Role.Tab).Should().BeEmpty("what is open holds the window");
+            if (i == 1)
+            {
+                Tap(w, Middle(act));
+                pressed.Should().Be(1);
+                open.Value = false;
+            }
+            else
+            {
+                w.Key(Key.Escape);
+                open.Value.Should().BeFalse("Escape is for what lies in front");
+            }
+
+            Settle(w);
+            (side.Value, asked).Should().Be((true, i == 2 && what == "alert" ? 1 : 0), "the sidebar stays under it, as UIKit's does");
+        }
+
+        w.Key(Key.Escape);
+        side.Value.Should().BeFalse();
+    });
+
     [Fact]
     public void A_wide_window_has_the_tabs_at_the_top_and_a_sidebar() => OnPhone(() =>
     {

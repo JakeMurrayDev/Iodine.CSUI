@@ -239,6 +239,37 @@ __attribute__((constructor)) static void TabBars(void) {
   Specimen(@"tabs-small", @"tabs-small", 0, ^{ return stage(Tabs(3, YES), ^(UITabBarController *t) { Under *u = (id)((UINavigationController *)t.selectedViewController).topViewController; for (int i = 0; i < 2; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 0.5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ Say(@"scrolls %d", [u.scroll accessibilityScroll:UIAccessibilityScrollDirectionDown]); }); }); });
 }
 
+/// What becomes of an iPad's sidebar when the page under it shows an alert or a sheet, and (-turns 1) when it is turned upright with both open,
+/// or (-alone 1) with the sidebar alone. It turns only as an app that asks for the full screen: UIRequiresFullScreen in Info.plist.
+static void Turn(UIWindow *w, BOOL side, void (^then)(void)) {
+  [w.windowScene requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:side ? UIInterfaceOrientationMaskLandscapeRight : UIInterfaceOrientationMaskPortrait] errorHandler:^(NSError *e) { Say(@"can't turn: %@", e.localizedDescription); }];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.5 * NSEC_PER_SEC), dispatch_get_main_queue(), then);
+}
+__attribute__((constructor)) static void Covers(void) {
+  Motion(@"covered", ^(UIView *root, void (^done)(void)) {
+    UIWindow *w = root.window; UITabBarController *t = Tabs(3, NO); t.mode = UITabBarControllerModeTabSidebar; w.rootViewController = t;
+    void (^say)(NSString *) = ^(NSString *when) {
+      Say(@"%@: window %.0f x %.0f, sidebar %@, presents %@", when, w.bounds.size.width, w.bounds.size.height, t.sidebar.hidden ? @"hidden" : @"shown", t.presentedViewController.class ?: t.selectedViewController.presentedViewController.class);
+      Shoot(w, [when stringByReplacingOccurrencesOfString:@" " withString:@"-"]);
+    };
+    void (^present)(void) = ^{
+      UIViewController *over = t.selectedViewController, *shows;
+      if (Num(@"sheet", 0)) { shows = [UINavigationController new]; shows.view.backgroundColor = UIColor.systemYellowColor; shows.modalPresentationStyle = UIModalPresentationFormSheet; }
+      else { UIAlertController *a = [UIAlertController alertControllerWithTitle:@"New Box" message:nil preferredStyle:UIAlertControllerStyleAlert]; [a addTextFieldWithConfigurationHandler:nil]; [a addAction:[UIAlertAction actionWithTitle:@"Add" style:UIAlertActionStyleDefault handler:nil]]; shows = a; }
+      [over presentViewController:shows animated:YES completion:nil];
+    };
+    BOOL side = Num(@"turns", 0), alone = Num(@"alone", 0);
+    Turn(w, side, ^{ t.sidebar.hidden = NO; Each(1.5, 6, ^(int i) {
+      if (i == 0) { say(@"0 open"); if (!alone) present(); }
+      if (i == 1) { say(@"1 presented"); if (side) Turn(w, NO, ^{}); }
+      if (i == 2 && side) say(@"2 turned upright");
+      if (i == 3) { say(@"3 before it goes"); [t dismissViewControllerAnimated:YES completion:nil]; }
+      if (i == 4) { say(@"4 gone"); if (side) Turn(w, YES, ^{}); }
+      if (i == 5 && side) say(@"5 turned back");
+    }, done); });
+  });
+}
+
 static UISheetPresentationController *s_sheet;
 static UIViewController *Present(UIViewController *over, NSString *detent, BOOL grabber) {
   Under *u = [Under new]; u.plain = YES; u.navigationItem.title = @"Sheet"; u.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:nil action:nil]; u.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:nil action:nil];
