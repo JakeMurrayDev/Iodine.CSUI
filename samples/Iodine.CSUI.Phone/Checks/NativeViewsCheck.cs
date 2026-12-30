@@ -1,3 +1,5 @@
+using CoreAnimation;
+
 using CoreGraphics;
 
 using Foundation;
@@ -17,6 +19,9 @@ static class NativeViewsCheck
     static List<NSObject> Named => [.. NSArray.FromArray<NSObject>((NSArray)Root.ValueForKey(new NSString("accessibilityElements"))!)!];
 
     static UIView View(string className) => Views(className).Single();
+
+    /// <summary>The corners a hosted view is cut to, which are those of the view around it.</summary>
+    static (double Radius, CACornerCurve Curve) Corners(UIView view) => (view.Superview!.Layer.CornerRadius, view.Superview.Layer.CornerCurve);
 
     static CGRect Place(UIView view) => view.ConvertRectToView(view.Bounds, Root);
 
@@ -41,6 +46,7 @@ static class NativeViewsCheck
         }
 
         Same("a view with no name has its node's", "Switch", Said(View("UISwitch"), "accessibilityLabel"));
+        Same("a view has the corners its node has", (28d, CACornerCurve.Continuous), Corners(View("MKMapView")));
         That("glass is not named", !Named.Any(static e => e is UIVisualEffectView));
 
         var map = View("MKMapView");

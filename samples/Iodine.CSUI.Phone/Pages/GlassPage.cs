@@ -2,7 +2,10 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Phone;
 
-/// <summary>Glass drawn by the framework beside the system's own, the same shapes over the same picture, which scrolls under both.</summary>
+/// <summary>
+/// Glass drawn by the framework beside the system's own, the same shapes over the same picture, which scrolls under both. The
+/// system's has continuous corners alone, so the page has them.
+/// </summary>
 static class GlassPage
 {
     /// <summary>The picture repeats after as much as a half is tall, so both halves always lie over the same part of it.</summary>
@@ -18,7 +21,7 @@ static class GlassPage
     {
         var gap = Animated(s_together.Peek() ? 0f : 48f);
         Effect(() => gap.SpringTo(s_together.Value ? 0 : 48));
-        return Div().SizeFull().Relative().TextColor(static t => t.Text).Children(
+        return Div().SizeFull().Relative().CornerCurve(CornerCurve.Continuous).TextColor(static t => t.Text).Children(
             Div().SizeFull().OverflowYScroll().FlexCol().Label("Picture").Children([.. Enumerable.Range(0, 8).Select(static _ => Picture())]),
             Div().Absolute().Top(0).Left(0).Right(0).FlexCol().Children(
                 Half("Rendered", GlassDrawing.Rendered, gap), Half("Native", GlassDrawing.Native, gap)),

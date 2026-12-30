@@ -161,7 +161,9 @@ internal sealed partial class Scene
 
         int index = _glass.Count;
         _glass.Add(glass, 0);
-        _glass.Items[index].Shape.Layer = (uint)_layer;
+        ref var shape = ref _glass.Items[index].Shape;
+        shape.Layer = (uint)_layer;
+        shape.CornerRadii = Curved(shape.CornerRadii);
         if (index >= _glassGroupOf.Length)
         {
             Array.Resize(ref _glassGroupOf, Math.Max(8, _glassGroupOf.Length * 2));

@@ -27,6 +27,18 @@
 
 <p>Side colours and shadows take part in state styles and transitions as any other style does: each side moves to its new colour, and each shadow to the one in its place.</p>
 
+<h2>Corners</h2>
+
+<p><code>Rounded</code> gives a corner's radius. <code>CornerCurve</code> says how it turns: <code>Circular</code>, part of a circle, or <code>Continuous</code>, as Apple rounds its icons, cards and sheets, where the curve starts further along the side and grows into the corner.</p>
+
+<snippet name="corner-curve"/>
+
+<ul>
+  <li>It is inherited, as a text colour is. A theme's <code>CornerCurve</code> starts it for the whole app.</li>
+  <li>The border, the shadow, the focus ring, a blur, glass and what the box clips all have the same corner.</li>
+  <li>A pill and a circle look the same with either.</li>
+</ul>
+
 <h2>Images</h2>
 
 <snippet name="images"/>

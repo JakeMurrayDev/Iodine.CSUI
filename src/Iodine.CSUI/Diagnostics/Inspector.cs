@@ -707,6 +707,11 @@ public sealed partial class SignalWindow
             yield return $"radius {Num(st.CornerRadii.TopLeft)} {Num(st.CornerRadii.TopRight)} {Num(st.CornerRadii.BottomRight)} {Num(st.CornerRadii.BottomLeft)}";
         }
 
+        if (st.CornerCurve is { } curve)
+        {
+            yield return curve == CornerCurve.Continuous ? "continuous corners" : "circular corners";
+        }
+
         if (st.TextColor is { } tc)
         {
             yield return $"text {Hex(tc)}";

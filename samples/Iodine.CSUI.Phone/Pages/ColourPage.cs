@@ -41,7 +41,7 @@ static class ColourPage
             Show(Path.GetFileName(file), ImageData.LoadAsync(file, ColorRange.High));
         }
 
-        var page = Div().SizeFull().OverflowYScroll().FlexCol().Gap(12).Px(20).Pb(24);
+        var page = Div().SizeFull().OverflowYScroll().FlexCol().Gap(12).Px(20).Pb(24).CornerCurve(CornerCurve.Continuous);
         return page.Children(
             Text(() => Words(page.ScreenColors())).TextSize(15).SemiBold().FlexNone(),
             Div().FlexRow().Gap(8).FlexNone().Role(Role.Group).Label("The window asks for").Children(
