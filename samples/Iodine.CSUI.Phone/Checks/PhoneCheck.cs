@@ -12,7 +12,7 @@ namespace Iodine.CSUI.Phone;
 
 /// <summary>
 /// Checks run inside the app on a phone or a simulator, as what UIKit and VoiceOver ask of a window can only be asked there. The
-/// arguments "check-text", "check-voiceover", "check-native-views" and "check-colour" run one: it says a line for each thing it looked at, then ends the app.
+/// arguments "check-text", "check-voiceover", "check-native-views", "check-colour" and "check-screens" run one: it says a line for each thing it looked at, then ends the app.
 /// </summary>
 static partial class PhoneCheck
 {
@@ -26,7 +26,9 @@ static partial class PhoneCheck
         : args.Contains("check-voiceover") ? VoiceOverCheck.Run
         : args.Contains("check-native-views") ? NativeViewsCheck.Run
         : args.Contains("check-colour") ? ColourCheck.Run
-        : args.Contains("show") ? () => TextCheck.Show(args.Last()) : null;
+        : args.Contains("check-screens") ? ScreensCheck.Run
+        : !args.Contains("show") ? null
+        : args.Contains("Screens") ? () => ScreensCheck.Show(args.Last()) : () => TextCheck.Show(args.Last());
 
     /// <summary>Runs a check and ends the app: with 0 if everything was as it should be.</summary>
     public static async void Run(Func<Task> check, PlatformWindow window)
@@ -64,8 +66,29 @@ static partial class PhoneCheck
     /// <summary>Says whether two things are the same.</summary>
     public static void Same<T>(string what, T should, T found) => That(what, EqualityComparer<T>.Default.Equals(should, found), $"{found}");
 
-    /// <summary>Lets a few frames pass.</summary>
-    public static Task Frames() => Task.Delay(150);
+    /// <summary>
+    /// Gives the window time to hear what was done and to draw it: 150 ms, and then as long as two more passes of its loop take,
+    /// which on a busy machine is longer. A window nobody sees may have none, so it waits for a second at most.
+    /// </summary>
+    public static async Task Frames()
+    {
+        await Task.Delay(150);
+        int passes = 0;
+        void Pass()
+        {
+            passes++;
+            s_host!.RequestFrame();
+        }
+
+        s_host!.Frame += Pass;
+        s_host.RequestFrame();
+        for (int i = 0; i < 20 && passes < 2; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        s_host.Frame -= Pass;
+    }
 
     /// <summary>Waits until something is so, for five seconds at most: how long a dialog takes to come and go depends on how busy the machine is.</summary>
     public static async Task Until(Func<bool> so)
@@ -150,10 +173,13 @@ static partial class PhoneCheck
     /// <summary>The view the framework draws in.</summary>
     public static UIView Root => RootOf(s_host!);
 
-    /// <summary>The view the framework draws a window in: the system lists the window's scene by the window's title.</summary>
+    /// <summary>
+    /// The view the framework draws a window in. The system lists the window's scene by the window's title, and may have windows
+    /// of its own in the scene, before the framework's once that has left the scene and come back.
+    /// </summary>
     public static UIView RootOf(PlatformWindow window) =>
         UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().Where(s => s.Title == window.Title).SelectMany(static s => s.Windows)
-            .First(static w => w.RootViewController != null).RootViewController!.View!;
+            .Select(static w => w.RootViewController?.View).First(static v => v != null && Views("SDL_uikitmetalview", v).Count > 0)!;
 
     /// <summary>Every view of a class in the window, those in others too.</summary>
     public static List<UIView> Views(string className) => Views(className, Root);

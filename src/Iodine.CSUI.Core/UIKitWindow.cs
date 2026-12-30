@@ -129,7 +129,7 @@ internal sealed unsafe partial class UIKitWindow : IDisposable
             moving = _keyboard.Moves;
             var area = new Edges((float)safe.Top, (float)safe.Right, (float)safe.Bottom, (float)safe.Left);
             _regions.Follow(area);
-            return new WindowInsets(area, _keyboard.Height) { RowCorners = _regions.Row, ColumnCorners = _regions.Column, Fold = _regions.Fold };
+            return new WindowInsets(area, _keyboard.Height) { RowCorners = _regions.Row, ColumnCorners = _regions.Column, Fold = _regions.Fold, CornerRadius = _regions.Radius };
         }
         finally { ObjC.PoolPop(pool); }
     }

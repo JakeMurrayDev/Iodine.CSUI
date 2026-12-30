@@ -1,4 +1,5 @@
 using Iodine.CSUI.Rendering;
+using Iodine.CSUI.Testing;
 
 namespace Iodine.CSUI.Tests;
 
@@ -276,14 +277,8 @@ public class SceneLevelTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         targets[1] = new SceneTarget { Texture = above.Texture, View = above.View };
         var scene = new Scene();
         var view = NativeItem.Glass();
-        long before = 0;
-        for (int i = 0; i < 60; i++)
+        Allocation.Steady(i =>
         {
-            if (i == 40)
-            {
-                before = GC.GetAllocatedBytesForCurrentThread();
-            }
-
             scene.Begin(new Size(64, 64));
             Quad(scene, 0, 0, 64, Red);
             scene.InsertNative(view, new Bounds(0, 0, 32 + i % 4, 32), Whole, default, null);
@@ -291,8 +286,6 @@ public class SceneLevelTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             scene.InsertGlass(new GlassPrim { Shape = new QuadPrim { Bounds = new Bounds(10, 10, 40, 40), ContentMask = Whole }, Scale = 1 }, 10);
             scene.Finish();
             renderer.Render(scene, targets, 2, wait: true);
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        }, warmUp: 40, steps: 20).Should().Be(0);
     }
 }

@@ -1,7 +1,8 @@
 // Phone: what the framework does on an iPhone or an iPad, a page for each part. Build it with eng/ios/build-wgpu.sh, then
 // dotnet build, on a Mac with the iOS workload. An argument names the page to start on, another a check to run there;
-// --events prints the input it hears, --pen has a made-up pen write on the Draw page, and --second opens another window on
-// the same page, where the check looks. With high every window asks for all the colours its screen has, whichever page it is.
+// --events prints the input it hears, --pen has a made-up pen write on the Draw page, --second opens another window on
+// the same page, where the check looks, "fill" has the Screens page fill the window, and with "high" every window asks for
+// all the colours its screen has, whichever page it is.
 
 using Iodine.CSUI;
 using static Iodine.CSUI.UI;
@@ -16,6 +17,7 @@ static class Program
         new("Text", TextPage.Build),
         new("VoiceOver", VoiceOverPage.Build),
         new("Scroll", ScrollPage.Build),
+        new("Screens", ScreensPage.Build),
         new("Pointer", PointerPage.Build),
         new("Draw", DrawPage.Build),
         new("Drag", DragPage.Build),
@@ -28,7 +30,7 @@ static class Program
     ];
 
     static readonly TextSystem s_text = TextSystem.CreateDefault();
-    static bool s_prints, s_high;
+    static bool s_prints, s_fills, s_high;
 
     [STAThread]
     static void Main() => Platform.Launch(static () => Run(Foundation.NSProcessInfo.ProcessInfo.Arguments));
@@ -36,8 +38,7 @@ static class Program
     static void Run(string[] args)
     {
         Diagnostics.Message += static m => Console.WriteLine("Iodine: " + m);
-        s_prints = args.Contains("--events");
-        s_high = args.Contains("high");
+        (s_prints, s_fills, s_high) = (args.Contains("--events"), args.Contains("fill"), args.Contains("high"));
         Platform.WindowRequested += static request => Open(new WindowOptions { Title = "Phone", RestoreKey = request.RestoreKey });
         Platform.Opened += WindowsPage.Opened;
         var page = s_pages.FirstOrDefault(p => args.Contains(p.Title, StringComparer.OrdinalIgnoreCase));
@@ -68,7 +69,7 @@ static class Program
         page ??= s_pages.FirstOrDefault(p => p.Title == window.RestoreKey) ?? s_pages[0];
         window.RestoreKey = page.Title;
         var shown = Signal<IReadOnlyList<PhonePage>>([page]);
-        var content = SignalWindow.Mount(window, () => Provide(WindowsPage.Window, window, () => Screen(window, shown)));
+        var content = SignalWindow.Mount(window, () => Provide(WindowsPage.Window, window, () => s_fills ? ScreensPage.Fill() : Screen(window, shown)));
         DrawPage.Send = e => content.Dispatch(e);
         window.Input += e =>
         {

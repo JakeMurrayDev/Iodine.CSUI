@@ -38,6 +38,9 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 **Transition:** a style property that moves to a new value instead of jumping.
 **Presence:** keeping a part in the tree while it animates in and out, with `Starting` and `Ending`.
 **Popup:** the behaviour of something opened beside a trigger or over the window: open state with a veto, hover rest, dismissal, focus in and back, placing, holding the window.
+**Path:** the screens the person went through, the root first, as values of the app's (`ScreenPath`).
+**Stack of screens:** what shows a path's last screen, keeps those under it, and moves between them (`ScreenStack`).
+**Cover:** how far the screen in front covers the one behind while a stack moves, from 0 to 1.
 **Composite:** a group the arrow keys move through, one Tab stop.
 **Virtual focus:** a highlight moved through a list while real focus stays elsewhere, named as the focused node's active descendant.
 

@@ -61,11 +61,17 @@ public sealed partial class SignalWindow
         int top = -1;
         for (int i = _hitCount - 1; i >= 0; i--)
         {
-            if (Hit(hits[i], p, scale) && (layer == 0 || Reaches(in hits[i], layer, reach) != 0)) { top = i; break; }
+            if (Hit(hits[i], p, scale) && (layer == 0 || hits[i].Blocks || Reaches(in hits[i], layer, reach) != 0)) { top = i; break; }
         }
 
         if (top < 0)
         {
+            return;
+        }
+
+        if (layer != 0 && hits[top].Blocks)
+        {
+            path.Add((hits[top].Id, hits[top].Gen));
             return;
         }
 
