@@ -210,6 +210,7 @@ public sealed partial class SignalWindow : IDisposable
         {
             platform.TextInputEnded += TextInputEnded;
             platform.NativeAt = NativeAt;
+            platform.NativePressed = NativePressed;
             IdleTrim.FollowSystem();
         }
 

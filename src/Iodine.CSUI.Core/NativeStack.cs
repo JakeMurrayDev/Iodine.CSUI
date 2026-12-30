@@ -8,6 +8,23 @@ using Silk.NET.WebGPU;
 
 namespace Iodine.CSUI;
 
+/// <summary>Defines what a <see cref="NativeStack"/> asks of its window, and tells it, in the system's points.</summary>
+internal interface INativeStackHost
+{
+    /// <summary>Gets the item whose view a pointer meets at a point: the uppermost thing there.</summary>
+    /// <param name="x">The point's x.</param>
+    /// <param name="y">The point's y.</param>
+    /// <returns>The item, or <see langword="null"/> where something of the window's own takes the pointer.</returns>
+    NativeItem? NativeUnder(double x, double y);
+
+    /// <summary>A pointer went down on one of the views, which is about to get it.</summary>
+    /// <param name="x">The point's x.</param>
+    /// <param name="y">The point's y.</param>
+    /// <param name="button">The button.</param>
+    /// <param name="pointer">What pressed.</param>
+    void NativePressed(double x, double y, MouseButton button, PointerKind pointer);
+}
+
 /// <summary>
 /// The system's views a window shows over its own drawing, and the see-through Metal layers between and above them for what
 /// the scene draws over them.
@@ -23,7 +40,7 @@ internal sealed unsafe class NativeStack : IDisposable
 {
     static readonly List<NativeStack> s_stacks = [];
 
-    readonly PlatformWindow _window;
+    readonly INativeStackHost _window;
     readonly GpuContext _gpu;
     readonly IntPtr _root;
     readonly List<Overlay> _overlays = [];
@@ -92,7 +109,7 @@ internal sealed unsafe class NativeStack : IDisposable
     /// <param name="gpu">The GPU the layers are drawn with.</param>
     /// <param name="parent">The view to put the stack in.</param>
     /// <param name="above">The view of <paramref name="parent"/>'s to put it right above, or 0 for under all of them.</param>
-    public NativeStack(PlatformWindow window, GpuContext gpu, IntPtr parent, IntPtr above)
+    public NativeStack(INativeStackHost window, GpuContext gpu, IntPtr parent, IntPtr above)
     {
         _window = window;
         _gpu = gpu;
@@ -102,6 +119,7 @@ internal sealed unsafe class NativeStack : IDisposable
             : (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, ObjC.CGPoint, IntPtr>)&PointerHits;
         _root = AppleView.New(AppleView.DefineStack(hit), default);
         AppleView.AddAt(parent, _root, 0, above);
+        NativePresses.Watch(_root);
         s_stacks.Add(this);
     }
 
@@ -587,6 +605,23 @@ internal sealed unsafe class NativeStack : IDisposable
         }
 
         return 0;
+    }
+
+    /// <summary>A pointer went down on one of the views, which takes it.</summary>
+    /// <param name="root">The view around them all.</param>
+    /// <param name="at">Where, in its coordinates.</param>
+    /// <param name="button">The button.</param>
+    /// <param name="pointer">What pressed.</param>
+    internal static void Pressed(IntPtr root, ObjC.CGPoint at, MouseButton button, PointerKind pointer)
+    {
+        foreach (var stack in s_stacks)
+        {
+            if (stack._root == root)
+            {
+                stack._window.NativePressed(at.X, at.Y, button, pointer);
+                return;
+            }
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

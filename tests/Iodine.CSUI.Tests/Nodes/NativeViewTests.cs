@@ -113,6 +113,33 @@ public class NativeViewTests
         w.Window.NativeAt(new Point(250, 50)).Should().BeNull();
     });
 
+    /// <summary>The view takes the pointer, so nothing of the window's own is pressed, and a popup stayed open over a map that was being moved.</summary>
+    [Theory]
+    [InlineData(PointerKind.Mouse)]
+    [InlineData(PointerKind.Touch)]
+    public void A_press_on_a_view_closes_a_popup_it_lies_outside_of(PointerKind pointer) => TestWindow.Run(() =>
+    {
+        NativeItem outside = Item(out _), inside = Item(out _);
+        List<(PointerPhase Phase, bool Outside)> heard = [];
+        Node there = default, trigger = default;
+        var popup = new Popup(Signal(false));
+        using var w = new TestWindow(() => Div().SizeFull().OnWindowPointer(e => heard.Add((e.Phase, e.Target == there))).Children(
+            there = Hosted(outside, 300, 300, 100),
+            trigger = Div().Size(40),
+            popup.Portal(() => popup.Positioner(Div()).Child(popup.Surface(Div().Child(HostView(inside).Size(60)), Role.Dialog)))));
+        popup.AddTrigger(trigger);
+        popup.Show(trigger);
+        w.Draw();
+        w.Draw();
+        var at = w.Window.Scene.Natives.ToArray().Single(n => n.Item == inside).Bounds;
+        w.Window.NativePressed(new MouseDownEvent(new Point(at.X / 2 + 5, at.Y / 2 + 5), MouseButton.Left, Pointer: pointer));
+        popup.Open.Should().BeTrue("the view is in it");
+        heard.Clear();
+        w.Window.NativePressed(new MouseDownEvent(new Point(350, 350), MouseButton.Left, Pointer: pointer));
+        popup.Open.Should().BeFalse();
+        heard.Should().Equal((PointerPhase.Down, true), (PointerPhase.Up, true));
+    });
+
     /// <summary>A field that kept the focus while a web page's had the keyboard showed a caret, and a click on it typed into the page.</summary>
     [Fact]
     public void Focus_takes_the_keyboard_back_from_a_view_that_had_it() => TestWindow.Run(() =>

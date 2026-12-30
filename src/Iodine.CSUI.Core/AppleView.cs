@@ -35,6 +35,7 @@ internal static unsafe partial class AppleView
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial IntPtr Color(IntPtr receiver, IntPtr selector, double red, double green, double blue, double alpha);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial ObjC.CGPoint SizeThatFits(IntPtr receiver, IntPtr selector, ObjC.CGPoint a);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial ObjC.CGPoint GetSize(IntPtr receiver, IntPtr selector);
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial ObjC.CGPoint GetPoint(IntPtr receiver, IntPtr selector, IntPtr a);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial IntPtr AddPlaced(IntPtr receiver, IntPtr selector, IntPtr view, nint place, IntPtr other);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial IntPtr AddAt(IntPtr receiver, IntPtr selector, IntPtr view, nint index);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial ObjC.CGPoint ConvertPoint(IntPtr receiver, IntPtr selector, ObjC.CGPoint point, IntPtr to);
@@ -289,6 +290,9 @@ internal static unsafe partial class AppleView
 
     /// <summary>A point of the view around one, in its own coordinates.</summary>
     public static ObjC.CGPoint FromAround(IntPtr view, ObjC.CGPoint at) => ConvertPoint(view, s_convertFrom, at, ObjC.Send(view, s_superview));
+
+    /// <summary>A point that something says when it is asked with a view, in that view's coordinates.</summary>
+    public static ObjC.CGPoint PointFrom(IntPtr receiver, IntPtr selector, IntPtr view) => GetPoint(receiver, selector, view);
 
     /// <summary>The size a view asks for, given a width.</summary>
     public static Size Natural(IntPtr view, float width)

@@ -461,7 +461,7 @@ public static unsafe class Platform
     /// </exception>
     public static void RunOnce(bool wait = true)
     {
-        if (!OperatingSystem.IsIOS())
+        if (!OperatingSystem.IsIOS() && !OperatingSystem.IsMacOS())
         {
             Pass(wait);
             return;
@@ -1655,13 +1655,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     {
         switch ((SDL_EventType)e->type)
         {
-            case SDL_EventType.SDL_EVENT_KEY_DOWN when !IsNativesKey(SdlInput.Mods(e->key.mod)):
+            case SDL_EventType.SDL_EVENT_KEY_DOWN when !IsNativesKey((int)e->key.scancode, SdlInput.Mods(e->key.mod)):
                 Raise(new KeyDownEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod), e->key.repeat));
                 break;
-            case SDL_EventType.SDL_EVENT_KEY_UP:
+            case SDL_EventType.SDL_EVENT_KEY_UP when !_nativeKeys.Up((int)e->key.scancode):
                 Raise(new KeyUpEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod)));
                 break;
-            case SDL_EventType.SDL_EVENT_TEXT_INPUT:
+            case SDL_EventType.SDL_EVENT_TEXT_INPUT when !NativesType:
                 {
                     var utf8 = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(e->text.text);
                     while (SdlInput.NextRune(ref utf8, out var rune))
@@ -1671,7 +1671,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
                     break;
                 }
-            case SDL_EventType.SDL_EVENT_TEXT_EDITING:
+            case SDL_EventType.SDL_EVENT_TEXT_EDITING when !NativesType:
                 Raise(Composition(e->edit.text, e->edit.start, e->edit.length));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
@@ -1796,6 +1796,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 AskToClose();
                 break;
         }
+
+        ResumeTextInput();
     }
 
     void Raise(InputEvent e) => Input?.Invoke(e);
@@ -1881,6 +1883,15 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             return;
         }
 
+        _textArea = new TextInputArea(area, cursor, kind);
+        _textWaits = null;
+        if ((!_textInput || _textKind != kind) && NativesType)
+        {
+            StopTextInput();
+            _textWaits = _textArea;
+            return;
+        }
+
         float k = 1 / _toLogical;
         var rect = new SDL_Rect
         {
@@ -1934,6 +1945,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <inheritdoc cref="IWindowHost.StopTextInput"/>
     internal void StopTextInput()
     {
+        _textWaits = null;
         if (!_textInput)
         {
             return;

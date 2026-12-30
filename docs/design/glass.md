@@ -61,7 +61,9 @@ Our drawing and the views have to move together, or a map slides against the pag
 
 wgpu 0.19 hands the drawable to a command buffer instead, which presents it from another thread. So `StepPresenter` gives the layer a subclass that notes each drawable, and the drawable one whose `present` only says that it was asked for. Then it presents the drawables itself, in the transaction that moves the views.
 
-- **It falls back.** If the system ever presents another way, waiting for it ends after 50 ms, and after three such frames in a row everything goes on without it: a hosted view may then be a frame off while it moves.
+- **It falls back.** If the system ever presents another way, waiting for it ends after 50 ms, and after three such frames in a row everything goes on without it: a hosted view may then be a frame off while it moves. Each drawable is waited for by itself, as one of a frame that was given up on may still come during the next.
+- **A new size waits for its frame.** The layers over the views have no view of their own, so Core Animation slides them to a size they are given outside of the transaction. They are given it with the frame drawn for it.
+- **A frame that can't be shown gives everything back.** wgpu ends the process when it is asked for a second drawable of a surface, or to present one it doesn't have.
 - **Only windows with hosted views do this.** The others present as before.
 
 ### Whose touch, whose keys
@@ -69,7 +71,8 @@ wgpu 0.19 hands the drawable to a command buffer instead, which presents it from
 - **A view takes a pointer** where nothing of the window's that takes pointers lies above it.
 - **A view that does nothing with a touch leaves it to the window,** so a page scrolls from a hosted label or a plain video. It counts as doing something if it, or a view around it up to the node, has a gesture recognizer or a method for touches.
 - **What a view leaves of a touch ends there.** UIKit passes it up to SDL's view, and the page moved 7 points before a map's recognizer had made up its mind.
-- **The keyboard has one owner.** SDL reports every key, whatever has the keyboard, so typing into a web page also worked the focused button behind it. A key goes to the hosted view alone while that has the keyboard, except shortcuts with ⌘, which are the window's too, as a menu's are. Focus in the window takes the keyboard back.
+- **A press on a view is told to what listens to the whole window** (`OnWindowPointer`), so a popup closes when a map beside it is pressed. A gesture recognizer around all the views hears it first, and fails at once so nothing waits for it. The window is told that the pointer came up in the same moment: a control of AppKit's keeps that to itself.
+- **The keyboard has one owner.** SDL reports every key, whatever has the keyboard, so typing into a web page also worked the focused button behind it. A key goes to the hosted view alone while that has the keyboard, except shortcuts with ⌘, which are the window's too, as a menu's are. So is the text SDL makes of the first key, before the window has heard of it and stops it. Focus in the window takes the keyboard back, and what took text there, as a list does for its type-ahead, takes it again once no hosted view has the keyboard.
 
 ## The system's own glass
 

@@ -66,7 +66,7 @@ internal static unsafe partial class MacDrag
     [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static partial void SetFrame(IntPtr receiver, IntPtr selector, CGRect frame, IntPtr contents);
     [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static partial IntPtr MouseEvent(IntPtr cls, IntPtr selector, nuint type, ObjC.CGPoint location, nuint flags, double timestamp,
+    internal static partial IntPtr MouseEvent(IntPtr cls, IntPtr selector, nuint type, ObjC.CGPoint location, nuint flags, double timestamp,
         nint windowNumber, IntPtr context, nint eventNumber, nint clickCount, float pressure);
 
     [StructLayout(LayoutKind.Sequential)]

@@ -98,6 +98,39 @@ public sealed partial class SignalWindow
         return path.Count > 0 && path[^1] is var (id, gen) && _store.Tree.IsLive(id, gen) && !_store.IsDisabled(id) ? _store.ContentOf(id)?.Native : null;
     }
 
+    /// <summary>
+    /// A pointer went down on one of the system's views, which takes it: whatever listens to the whole window hears it, as a
+    /// popup does that closes when something outside it is pressed. When the pointer comes up isn't known, so that is said at once.
+    /// </summary>
+    internal void NativePressed(MouseDownEvent d)
+    {
+        NativePointer(new WindowPointerEvent(PointerPhase.Down, d.Position, default, d.Button, d.Modifiers, d.Pointer) { PointerId = d.PointerId });
+        NativePointer(new WindowPointerEvent(PointerPhase.Up, d.Position, default, d.Button, d.Modifiers, d.Pointer) { PointerId = d.PointerId });
+    }
+
+    void NativePointer(in WindowPointerEvent e)
+    {
+        if (_disposed || !_store.HasWindowPointers)
+        {
+            return;
+        }
+
+        using var _ = Reactive.BatchScope();
+        _handlerNode = default;
+        IdleTrim.Touch();
+        _focus.Settle();
+        var path = _nativePath ??= new(8);
+        HitTest(e.Position, path);
+        try { WindowPointer(e with { Target = path.Count > 0 ? At(path, path.Count - 1) : default }); }
+        catch (Exception error)
+        {
+            if (!Routed(error))
+            {
+                throw;
+            }
+        }
+    }
+
     /// <summary>What is drawn this near a piece of glass, in logical pixels, is drawn before it if it comes before it: its frost reads that far.</summary>
     const float SceneGlassReach = 42;
 

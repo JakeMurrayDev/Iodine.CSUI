@@ -12,6 +12,18 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 {
     static readonly Bounds Whole = new(0, 0, 400, 400);
 
+    /// <summary>A window that says what its stack asks it, and notes what it is told.</summary>
+    sealed class Host : INativeStackHost
+    {
+        public readonly List<(double X, double Y, MouseButton Button, PointerKind Pointer)> Pressed = [];
+
+        public NativeItem? NativeUnder(double x, double y) => null;
+
+        public void NativePressed(double x, double y, MouseButton button, PointerKind pointer) => Pressed.Add((x, y, button, pointer));
+    }
+
+    readonly Host _host = new();
+
     void Run(Action<Scene, NativeStack, nint> test)
     {
         if (!OperatingSystem.IsMacOS())
@@ -27,7 +39,7 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         ObjC.LoadAppKit().Should().BeTrue();
         var pool = ObjC.PoolPush();
         nint parent = AppleView.New("NSView", new AppleView.Rect(0, 0, 200, 200));
-        using (var stack = new NativeStack(null!, g, parent, 0))
+        using (var stack = new NativeStack(_host, g, parent, 0))
         {
             stack.Fit(400, 400, 2);
             test(new Scene(), stack, parent);
@@ -228,6 +240,26 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var shows = new Shows(gpu.Gpu!);
         shows.Frame(stack, scene, 400).Should().BeTrue();
         stack.LayerCount.Should().Be(2);
+    });
+
+    /// <summary>A press on a view went to it alone, so nothing that closes when something outside it is pressed heard of it.</summary>
+    [Fact]
+    public void A_pointer_that_goes_down_on_a_view_is_told_to_the_window_and_kept_from_nothing() => Run((_, _, parent) =>
+    {
+        nint root = ObjC.SendInt(ObjC.Send(parent, "subviews"), ObjC.Selector("objectAtIndex:"), 0);
+        nint watch = ObjC.SendInt(ObjC.Send(root, "gestureRecognizers"), ObjC.Selector("objectAtIndex:"), 0);
+        foreach (string holdsBack in (ReadOnlySpan<string>)["delaysPrimaryMouseButtonEvents", "delaysSecondaryMouseButtonEvents", "delaysOtherMouseButtonEvents"])
+        {
+            ObjC.GetBool(watch, ObjC.Selector(holdsBack)).Should().Be(0);
+        }
+
+        foreach (string down in (ReadOnlySpan<string>)["mouseDown:", "rightMouseDown:", "otherMouseDown:"])
+        {
+            ObjC.Send(watch, ObjC.Selector(down), 0);
+        }
+
+        _host.Pressed.Select(static p => (p.Button, p.Pointer)).Should().Equal(
+            (MouseButton.Left, PointerKind.Mouse), (MouseButton.Right, PointerKind.Mouse), (MouseButton.Middle, PointerKind.Mouse));
     });
 
     [Fact]
