@@ -27,6 +27,7 @@ internal abstract unsafe partial class UIKitSheet
     static readonly TimeSpan s_again = TimeSpan.FromMilliseconds(30);
 
     bool _answered;
+    PlatformWindow? _over;
 
     /// <summary>The object the screen tells what the person did.</summary>
     protected IntPtr Delegate { get; private set; }
@@ -57,7 +58,7 @@ internal abstract unsafe partial class UIKitSheet
         s_open.Add(Delegate, this);
     }
 
-    /// <summary>The window a screen goes over: the one named, or the first.</summary>
+    /// <summary>The window a screen goes over: the one named, or the one in front.</summary>
     /// <exception cref="InvalidOperationException">No window is open, or this isn't the UI thread.</exception>
     public static PlatformWindow Under(PlatformWindow? owner)
     {
@@ -79,6 +80,7 @@ internal abstract unsafe partial class UIKitSheet
     /// <param name="anchor">What a popover points at, in the window's logical pixels, or <see langword="null"/> for a screen that is never one.</param>
     protected void Present(IntPtr controller, PlatformWindow window, Bounds? anchor = null)
     {
+        _over = window;
         var pool = ObjC.PoolPush();
         try
         {
@@ -89,7 +91,7 @@ internal abstract unsafe partial class UIKitSheet
                 return;
             }
 
-            var over = ObjC.Send(window.UIWindow, "rootViewController");
+            var over = window.RootController;
             var view = ObjC.Send(over, "view");
             while (ObjC.Send(over, "presentedViewController") is var next and not 0)
             {
@@ -129,6 +131,20 @@ internal abstract unsafe partial class UIKitSheet
             answer();
             Forget();
         }
+    }
+
+    /// <summary>A window closes, and the screens over it with it. UIKit says nothing of that, so they were cancelled.</summary>
+    public static void Leave(PlatformWindow window)
+    {
+        var pool = ObjC.PoolPush();
+        try
+        {
+            foreach (var sheet in s_open.Values.Where(s => s._over == window).ToArray())
+            {
+                sheet.Answered(sheet.Cancelled);
+            }
+        }
+        finally { ObjC.PoolPop(pool); }
     }
 
     /// <summary>Lets the delegate go, once UIKit is done with the message it is in.</summary>

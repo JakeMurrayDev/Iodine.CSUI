@@ -130,10 +130,13 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
             presses.RemoveAt(0);
             if (!_closing)
             {
+                Platform.Used(this);
                 Content?.NativePressed(first);
             }
         }
     }
+
+    bool INativeStackHost.DrawsFrames => IsSeen && Platform.AppState != AppState.Background;
 
     NativeItem? INativeStackHost.NativeUnder(double x, double y) => Content?.NativeAt(ToLogical((float)x, (float)y));
 

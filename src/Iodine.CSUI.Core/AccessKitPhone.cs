@@ -346,13 +346,7 @@ internal sealed unsafe partial class WindowAccessibility
             for (int i = a._native.Count - 1; i >= 0; i--)
             {
                 var (view, _, item) = a._native[i];
-                if (item != null && a.Uppermost?.Invoke(new(at.X - window.X, at.Y - window.Y)) != item)
-                {
-                    continue;
-                }
-
-                var r = UIKit.GetRect(view, UIKitNames.Frame);
-                if (at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height && ObjC.GetBool(view, UIKitNames.IsHidden) == 0)
+                if (item != null ? a.Uppermost?.Invoke(new(at.X - window.X, at.Y - window.Y)) == item : Covers(view, at))
                 {
                     return ObjC.Responds(view, cmd) && UIKit.HitTest(view, cmd, at, uiEvent) is var inside and not 0 ? inside : view;
                 }
@@ -363,6 +357,13 @@ internal sealed unsafe partial class WindowAccessibility
             return found;
         }
         catch (Exception e) { Report(e); return 0; }
+    }
+
+    /// <summary>Whether a view shows at a place on the screen. It says where it is only once UIKit's code for assistive technology is loaded.</summary>
+    static bool Covers(IntPtr view, ObjC.CGPoint at)
+    {
+        var r = UIKit.GetRect(view, UIKitNames.Frame);
+        return at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height && ObjC.GetBool(view, UIKitNames.IsHidden) == 0;
     }
 
     /// <summary>

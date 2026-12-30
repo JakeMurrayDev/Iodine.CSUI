@@ -23,6 +23,10 @@ internal interface INativeStackHost
     /// <param name="button">The button.</param>
     /// <param name="pointer">What pressed.</param>
     void NativePressed(double x, double y, MouseButton button, PointerKind pointer);
+
+    /// <summary>Gets a value indicating whether the window draws the frames it asks for: not while nobody sees it.</summary>
+    /// <value><see langword="true"/> if it does.</value>
+    bool DrawsFrames { get; }
 }
 
 /// <summary>
@@ -80,6 +84,10 @@ internal sealed unsafe class NativeStack : IDisposable
         public bool Turned;
         public int Stamp;
         internal Given Last;
+
+        /// <summary>Gets a value indicating whether the window will draw a frame in which the views can go, with what is drawn around them.</summary>
+        /// <value><see langword="false"/> for a window nobody sees: a frame of it may never come.</value>
+        public bool GoesWithFrame => Stack._window.DrawsFrames;
         WindowAccessibility? _heardBy;
         string? _label;
 
@@ -314,6 +322,18 @@ internal sealed unsafe class NativeStack : IDisposable
             {
                 Drop(_overlays[i]);
                 _overlays.RemoveAt(i);
+            }
+        }
+    }
+
+    /// <summary>Takes off, now, what the window has let go of since its last frame, as it draws none until it is seen again.</summary>
+    public void Rest()
+    {
+        for (int i = _shown.Count - 1; i >= 0; i--)
+        {
+            if (_shown[i].Item.IsGone)
+            {
+                _shown[i].Remove();
             }
         }
     }

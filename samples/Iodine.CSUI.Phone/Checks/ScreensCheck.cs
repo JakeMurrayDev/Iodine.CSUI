@@ -2,6 +2,8 @@ using CoreGraphics;
 
 using Foundation;
 
+using ObjCRuntime;
+
 using UIKit;
 
 using static Iodine.CSUI.Phone.PhoneCheck;
@@ -46,6 +48,12 @@ static class ScreensCheck
 
         ScreensPage.Push("Sideways");
         await Settled();
+        var button = Frame(Element("Deeper"));
+        await Tap((float)button.GetMidX(), (float)button.GetMidY(), straying: 12);
+        await Settled();
+        Same("a tap that strays presses", "Deeper", Shown);
+        That("a scrub goes back", Is(Root, "accessibilityPerformEscape"));
+        await Settled();
         var slider = Frame(Element("Level"));
         await Swipe(100, (float)slider.GetMidY(), 0.4f);
         That("a slider keeps a finger that lands on it", !Stack.IsMoving);
@@ -76,11 +84,18 @@ static class ScreensCheck
         ScreensPage.Push("Deeper");
         await Settled();
         That("a push sends it away", !KeyboardUp);
+        await Swipe(5, Middle - 100, 0.4f);
+        That("a swipe back to the field brings it", KeyboardUp);
+        That("with UIKit's caret out of sight, which would lie over the screen in front", TextView!.Alpha == 0);
+        await Lift(0.4f, Middle - 100, back: false);
+        await Settled();
+        await Task.Delay(600);
+        That("given up, it goes again", Shown == "Deeper" && !KeyboardUp);
         That("a scrub goes back", Is(Root, "accessibilityPerformEscape"));
         await Settled();
         await Task.Delay(600);
         Same("to the field", "Field", Shown);
-        That("with its keyboard", KeyboardUp);
+        That("with its keyboard and caret", KeyboardUp && TextView!.Alpha == 1);
         ScreensPage.Restart();
         await Settled();
 
@@ -104,13 +119,31 @@ static class ScreensCheck
         await Settled();
     }
 
-    /// <summary>Holds a screen partly swiped away, for a picture: "show 40" for four tenths.</summary>
-    public static async Task Show(string percent)
+    /// <summary>
+    /// Holds a screen partly swiped away, for a picture: "show 40" for four tenths, or "show field" for one over a field that was
+    /// being typed in.
+    /// </summary>
+    public static async Task Show(string what)
     {
         ScreensPage.Restart();
-        ScreensPage.Push("Sideways");
+        if (what == "field")
+        {
+            ScreensPage.Write("Long enough to reach the other side");
+            ScreensPage.Push("Field");
+            await Settled();
+            _ = Is(Element("Note")!, "accessibilityActivate");
+            await Task.Delay(800);
+            TextView!.PerformSelector(new Selector("selectAll:"), null, 0);
+            await Task.Delay(300);
+            ScreensPage.Push("Deeper");
+        }
+        else
+        {
+            ScreensPage.Push("Sideways");
+        }
+
         await Settled();
-        await Swipe(5, Middle, int.Parse(percent) / 100f);
+        await Swipe(5, Middle - 100, what == "field" ? 0.4f : int.Parse(what) / 100f);
         Console.WriteLine($"Iodine check: held at {Stack.Cover}");
     }
 
@@ -127,11 +160,16 @@ static class ScreensCheck
         await Frames();
     }
 
-    /// <summary>A finger that lands and moves right until it has gone a part of the width.</summary>
+    /// <summary>
+    /// A finger that lands and moves right until the screen has gone a part of the width. A swipe begins once the finger has gone
+    /// 15 points from the edge, or 30 elsewhere, and the screen counts from there: it goes just under that first.
+    /// </summary>
     static async Task Swipe(float x, float y, float part)
     {
-        PhoneCheck.Window.Dispatch(new MouseDownEvent(new Point(x, y), MouseButton.Left, Modifiers.None, 1, PointerKind.Touch) { PointerId = 1 });
-        s_from = x;
+        Land(x, y);
+        s_from = x + (x < 20 ? 14 : 29);
+        Move(s_from, y);
+        x = s_from;
         for (int i = 1; i <= 20; i++)
         {
             await Task.Delay(8);
@@ -141,7 +179,23 @@ static class ScreensCheck
         await Frames();
     }
 
+    /// <summary>A finger that lands, strays to the right and lifts.</summary>
+    static async Task Tap(float x, float y, float straying)
+    {
+        Land(x, y);
+        for (int i = 1; i <= 4; i++)
+        {
+            await Task.Delay(8);
+            Move(x + (straying * i / 4), y);
+        }
+
+        PhoneCheck.Window.Dispatch(new MouseUpEvent(new Point(x + straying, y), MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = 1 });
+    }
+
     static float s_from;
+
+    static void Land(float x, float y) =>
+        PhoneCheck.Window.Dispatch(new MouseDownEvent(new Point(x, y), MouseButton.Left, Modifiers.None, 1, PointerKind.Touch) { PointerId = 1 });
 
     static void Move(float x, float y) =>
         PhoneCheck.Window.Dispatch(new MouseMoveEvent(new Point(x, y), Modifiers.None, PointerKind.Touch) { PointerId = 1 });

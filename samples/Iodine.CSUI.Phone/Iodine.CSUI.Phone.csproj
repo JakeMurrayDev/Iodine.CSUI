@@ -6,6 +6,7 @@
     <ApplicationTitle>Iodine Phone</ApplicationTitle>
   </PropertyGroup>
   <ItemGroup>
+    <PartialAppManifest Include="Documents.plist" />
     <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
     <ProjectReference Include="../../src/Iodine.CSUI.Skins.iOS/Iodine.CSUI.Skins.iOS.csproj" />
     <Compile Include="../Iodine.CSUI.Playground/Phone/*.cs" LinkBase="Skin" />

@@ -49,7 +49,7 @@ static class NativeViewsCheck
             Under(new(over.GetMidX(), over.GetMidY())));
         var free = Place(map);
         var met = Under(new(free.GetMidX(), free.Y + 60));
-        That("a finger on the map finds something of the map's", met != null && Inside(met, map), met is null ? "nothing" : $"{met.Class.Name} {met}");
+        That("a finger on the map finds something of the map's", met != null && Inside(met, map), met is null ? $"nothing, though it says it is at {Frame(map)}" : $"{met.Class.Name} {met}");
 
         await Tap("Show the map");
         That("a map that is gone is not named", Views("MKMapView").Count == 0 && !Named.Any(static e => e.Class.Name == "MKMapView"));
@@ -59,6 +59,62 @@ static class NativeViewsCheck
         await Keyboard();
         Order();
         await Scrolled();
+        if (WindowsPage.Besides(Host).FirstOrDefault() is { } other)
+        {
+            await Beside(other);
+        }
+    }
+
+    /// <summary>
+    /// Another window shows the same page, as an iPad can have several. It has views of its own, and what the page shows
+    /// changes in both. A window nobody sees draws nothing, and still lets go of a view that is gone.
+    /// </summary>
+    static async Task Beside(PlatformWindow other)
+    {
+        int Maps() => Views("MKMapView", RootOf(other)).Count;
+
+        That("another window is open, out of sight", other.State == WindowState.Minimized, other.State);
+        Same("its map went when this window's did, though it draws nothing", 0, Maps());
+        await Forward(other);
+        That("one that came meanwhile shows once the person comes back to it", Maps() == 1, other.State);
+        Same("the one here stays", 1, Views("MKMapView").Count);
+        Same("and is out of sight", WindowState.Minimized, Host.State);
+
+        await Tap("Show the map");
+        Same("a map that is gone leaves the window out of sight", 0, Views("MKMapView").Count);
+        await Until(() => Maps() == 0);
+        Same("and the other with its next frame", 0, Maps());
+        await Tap("Show the map");
+        await Until(() => Maps() == 1);
+        Same("it comes back where it is seen", 1, Maps());
+
+        View("UITextField").BecomeFirstResponder();
+        var theirs = Views("UITextField", RootOf(other)).Single();
+        theirs.BecomeFirstResponder();
+        await Frames();
+        That("each has a field with the keyboard of its own", View("UITextField").IsFirstResponder && theirs.IsFirstResponder);
+
+        var map = Views("MKMapView", RootOf(other)).Single();
+        other.Close();
+        await Until(() => Host.State != WindowState.Minimized && map.Window == null && Host.IsActive);
+        That("one that closes takes its views with it", map.Window == null && map.Superview == null && theirs.Window == null);
+        That("this one comes forward", Host.State != WindowState.Minimized && Host.IsActive, $"{Host.State}, {Host.IsActive}");
+        That("its field has the keyboard still", View("UITextField").IsFirstResponder);
+        await Tap("Our field");
+        That("and hands it over to ours", TextView is { IsFirstResponder: true } && !View("UITextField").IsFirstResponder);
+        Same("the map is found as before", 1, Named.Count(static e => e.Class.Name == "MKMapView"));
+        await Tap("Show the map");
+        That("and goes as before", Views("MKMapView").Count == 0);
+        await Tap("Show the map");
+        Same("and comes", 1, Views("MKMapView").Count);
+    }
+
+    /// <summary>The person comes to a window. The system takes no further wish of the kind until it has moved the windows.</summary>
+    static async Task Forward(PlatformWindow window)
+    {
+        window.Activate();
+        await Until(() => window.State != WindowState.Minimized);
+        await Task.Delay(1500);
     }
 
     /// <summary>The keyboard goes from a field of the framework's to one of UIKit's in the page, and back.</summary>

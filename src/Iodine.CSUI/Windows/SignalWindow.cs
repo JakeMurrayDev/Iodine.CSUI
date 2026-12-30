@@ -78,10 +78,14 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         public bool Transformed;
         public int Layer;
         public uint Clip;
+
+        /// <summary>Whether it only keeps presses from what is under it, as a screen that leaves does.</summary>
+        public bool Blocks;
     }
 
     readonly List<(int Id, Point Origin, TextStyle Style, int Priority, bool NoHits)> _deferred = new();
     int _overlayNow;
+    Bounds _paintedWindow;
     readonly Canvas _canvas = new();
     List<(int Id, int Gen)> _hovered = new(), _hoveredSpare = new(), _paintHovered = new();
     readonly List<(int Id, int Gen)> _hoverTold = new();

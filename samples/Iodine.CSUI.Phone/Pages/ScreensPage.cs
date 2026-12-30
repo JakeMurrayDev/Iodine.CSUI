@@ -34,6 +34,9 @@ static class ScreensPage
         s_draft.Value = "Not sent yet";
     }
 
+    /// <summary>Puts something in the field.</summary>
+    public static void Write(string note) => s_note.Value = note;
+
     /// <summary>Goes on to a screen by its name.</summary>
     public static void Push(string place) => s_path.Push(Enum.Parse<Place>(place));
 

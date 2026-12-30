@@ -48,10 +48,10 @@ static class VoiceOverCheck
         That("and does its work", Element("Pressed 1 times") != null);
 
         That("a dialog's button is there", Is(Element("Open a dialog")!, "accessibilityActivate"));
-        await Task.Delay(500);
+        await Until(static () => Element("Count") == null && Element("Stay") != null);
         That("a dialog hides what is under it", Element("Count") == null && Element("Stay") != null, string.Join(", ", Elements().Select(static e => Said(e, "accessibilityLabel"))));
         That("a scrub closes it", Is(Root, "accessibilityPerformEscape"));
-        await Task.Delay(500);
+        await Until(static () => Element("Count") != null && Element("Stay") == null);
         That("and the page is back", Element("Count") != null && Element("Stay") == null);
         That("a scrub with nothing to close is left to the system", !Is(Root, "accessibilityPerformEscape"));
 

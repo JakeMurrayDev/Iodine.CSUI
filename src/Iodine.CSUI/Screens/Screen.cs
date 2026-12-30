@@ -32,6 +32,9 @@ public abstract class Screen
     internal Owner Owner;
     internal Node Node, Focused;
 
+    /// <summary>Whether building it failed the last time it was tried.</summary>
+    internal bool HasFailed;
+
     private protected Screen(ScreenStack stack) => Stack = stack;
 
     /// <summary>Gets the screen that what is being built is on.</summary>
@@ -85,8 +88,10 @@ public abstract class Screen
     internal void Build(UiStore store)
     {
         Owner = store.Graph.CreateBranch();
+        HasFailed = true;
         Node = store.Build(Owner, this, static s => Provide(s_around, s, s.BuildHolder));
         store.Share(Node);
+        HasFailed = false;
     }
 
     private protected abstract Node BuildContent();

@@ -226,4 +226,64 @@ public class ScreenBackTests
 
         a.Settle();
     });
+
+    [Fact]
+    public void Focus_that_was_let_go_of_does_not_come_back() => On(PlatformConventions.IOS, () =>
+    {
+        using var a = new App("A").Show();
+        a.Window.Click(a.Window.Get(Role.TextField, "Field of A"));
+        var field = a.Window.Focused;
+        a.Path.Push("B");
+        a.Settle();
+        a.Path.Pop();
+        a.Settle();
+        a.Window.Focused.Should().Be(field);
+        a.Window.Window.ClearFocus();
+        a.Path.Push("B");
+        a.Settle();
+        a.Path.Pop();
+        a.Settle();
+        a.Window.Focused.Should().Be(a.Holder("A"), "the person had closed the keyboard");
+    });
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Focus_on_a_bars_back_button_goes_to_the_root_when_the_button_has_no_more_to_do(bool barLast) => On(PlatformConventions.Windows, () =>
+    {
+        using var a = new App("A", "B", "C");
+        a.Window = new TestWindow(() =>
+        {
+            a.Stack = new ScreenStack<string>(a.Path, s => a.Pages[s.Value] = Div().SizeFull());
+            var host = barLast ? a.Stack.Host(Div().Flex1()) : default;
+            var back = a.Stack.Back(Div().H(40).W(80).Label("Back"));
+            return Div().SizeFull().FlexCol().Children(back, barLast ? host : a.Stack.Host(Div().Flex1()));
+        }, new Size(400, 800));
+        a.Window.Draw();
+        var button = a.Window.Get(Role.Button, "Back").Node;
+        button.Focus();
+        a.Window.Key(Key.Enter);
+        a.Window.Advance(TimeSpan.FromSeconds(1));
+        a.Path.Current.Should().Be("B");
+        a.Window.Focused.Should().Be(button, "it can go back once more");
+        a.Window.Key(Key.Enter);
+        a.Window.Advance(TimeSpan.FromSeconds(1));
+        a.Path.Current.Should().Be("A");
+        a.Window.Focused.Should().Be(a.Holder("A"));
+    });
+
+    [Fact]
+    public void Focus_asked_for_on_a_screen_that_leaves_waits_there_until_the_person_is_back() => On(PlatformConventions.IOS, () =>
+    {
+        using var a = new App("A").Show();
+        a.Window.Draw();
+        var field = a.Window.Get(Role.TextField, "Field of A").Node;
+        a.Path.Push("B");
+        a.Window.Draw().Advance(Ms(60));
+        field.Focus();
+        a.Window.Focused.Should().Be(a.Holder("B"), "the person is on their way to B");
+        a.Settle();
+        a.Window.Focused.Should().Be(a.Holder("B"));
+        a.Path.Pop();
+        a.Settle();
+        a.Window.Focused.Should().Be(field);
+    });
 }

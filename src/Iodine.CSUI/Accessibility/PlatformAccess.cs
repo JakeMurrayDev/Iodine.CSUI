@@ -211,6 +211,10 @@ public sealed partial class SignalWindow
             }
         }
 
+        /// <summary>
+        /// The node of an id, or none if this window doesn't have it. The windows share one store, and iOS tells all of them where
+        /// VoiceOver's cursor went.
+        /// </summary>
         Node NodeOf(ulong target)
         {
             if (target == WindowAccessibility.RootId)
@@ -218,7 +222,8 @@ public sealed partial class SignalWindow
                 return window._root;
             }
 
-            return target >> 63 == 1 ? new Node(window._store, (int)(uint)target, (int)(uint)(target >> 32) & int.MaxValue) : default;
+            var node = target >> 63 == 1 ? new Node(window._store, (int)(uint)target, (int)(uint)(target >> 32) & int.MaxValue) : default;
+            return node.IsAlive && window.Contains(node.Id) ? node : default;
         }
 
         void IAccessSource.SelectText(ulong target, ulong anchorRun, int anchorIndex, ulong focusRun, int focusIndex)

@@ -19,6 +19,7 @@ public class ScreenStackTests
         public readonly List<string> Built = [], Dropped = [];
         public Node Host;
         public TestWindow Window = null!;
+        public Point Finger;
 
         public App(params ReadOnlySpan<string> screens) => Path = new ScreenPath<string>(screens);
 
@@ -237,6 +238,9 @@ public class ScreenStackTests
         a.Path.Push("D");
         a.Path.Push("E");
         a.Path.Pop();
+        a.Stack.IsMoving.Should().BeFalse("E hadn't come in at all, so there is nothing to take out");
+        a.Stack.Front.Value.Should().Be("D");
+        a.Dropped.Should().Contain("E");
         a.Path.Push("F");
         a.Settle();
         a.Stack.Front.Value.Should().Be("F");
@@ -462,4 +466,169 @@ public class ScreenStackTests
         a.Settle();
         a.Window.Get(Role.Dialog, "Menu");
     });
+
+    [Fact]
+    public void A_push_taken_back_before_a_frame_leaves_the_stack_still()
+    {
+        OnPhone(Test);
+        TestWindow.Run(() =>
+        {
+            PlatformConventions.Current = PlatformConventions.Windows;
+            Test();
+        });
+
+        static void Test()
+        {
+            using var a = new App("A").Show();
+            a.Window.Draw();
+            a.Path.Push("B");
+            a.Path.Pop();
+            a.Stack.IsMoving.Should().BeFalse();
+            a.InTree.Should().Be(1);
+            a.Dropped.Should().Equal("B");
+        }
+    }
+
+    [Fact]
+    public void A_stack_that_goes_in_mid_motion_takes_a_replaced_screen_with_it() => OnPhone(() =>
+    {
+        var shown = Signal(true);
+        using var a = new App("Login");
+        a.Window = new TestWindow(() => Div().SizeFull().Show(() => shown.Value, () =>
+        {
+            a.Stack = new ScreenStack<string>(a.Path, s =>
+            {
+                OnCleanup(() => a.Dropped.Add(s.Value));
+                return a.Pages[s.Value] = Div().SizeFull();
+            });
+            return a.Stack.Host(Div().SizeFull());
+        }), new Size(400, 800));
+        a.Window.Draw();
+        var login = a.Holder("Login");
+        a.Path.Set("Home");
+        a.Window.Draw().Advance(Ms(50));
+        a.Stack.IsMoving.Should().BeTrue();
+        shown.Value = false;
+        a.Window.Draw();
+        a.Dropped.Order().Should().Equal("Home", "Login");
+        login.IsAlive.Should().BeFalse();
+    });
+
+    [Fact]
+    public void A_screen_that_cannot_be_built_leaves_the_stack_working() => OnPhone(() =>
+    {
+        bool fails = true;
+        using var a = new App("A", "B").Show(s => s.Value == "X" && fails ? throw new InvalidOperationException("no X") : Div().SizeFull());
+        a.Window.Draw();
+        FluentActions.Invoking(() => a.Path.Set("A", "X")).Should().Throw<InvalidOperationException>().WithMessage("no X");
+        a.Window.Draw();
+        (a.Stack.Front.Value, a.Stack.IsMoving).Should().Be(("B", false), "the person goes on seeing what there was");
+        a.Path.Pop();
+        a.Settle();
+        a.Stack.Front.Value.Should().Be("A");
+        a.Built.Count(static s => s == "X").Should().Be(1, "it isn't built to be left");
+        a.Dropped.Order().Should().Equal("B", "X");
+        FluentActions.Invoking(() => a.Path.Push("X")).Should().Throw<InvalidOperationException>();
+        fails = false;
+        a.Path.Push("C");
+        a.Settle();
+        a.Stack.Front.Value.Should().Be("C");
+        a.Path.Pop();
+        a.Settle();
+        a.Stack.Front.Value.Should().Be("X", "it is tried again when it is wanted again");
+        a.InTree.Should().Be(1);
+    });
+
+    [Fact]
+    public void Screens_that_leave_the_path_as_another_fails_are_let_go_of() => OnPhone(() =>
+    {
+        using var a = new App("A").Show(s => s.Value == "X" ? throw new InvalidOperationException("no X") : Div().SizeFull());
+        a.Path.Push("B");
+        a.Settle();
+        a.Path.Push("C");
+        a.Settle();
+        FluentActions.Invoking(() => a.Path.Set("A", "X")).Should().Throw<InvalidOperationException>();
+        a.Dropped.Should().Contain("B").And.NotContain("C", "it is what the person sees");
+        a.Path.Pop();
+        a.Settle();
+        a.Dropped.Should().Contain("C");
+    });
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void A_press_on_the_screen_that_leaves_goes_no_further_and_on_the_other_is_its_own(bool slides) => OnPhone(() =>
+    {
+        if (!slides)
+        {
+            PlatformConventions.Current = PlatformConventions.Windows;
+        }
+
+        var clicked = new List<string>();
+        using var a = new App("A", "B").Show(s => Div().SizeFull().Focusable().OnClick(_ => clicked.Add(s.Value)));
+        a.Window.Draw();
+        a.Path.Pop();
+        a.Window.Draw().Advance(Ms(slides ? 100 : 50));
+        a.Stack.IsMoving.Should().BeTrue();
+        var focused = a.Window.Focused;
+        var pointer = slides ? PointerKind.Touch : PointerKind.Mouse;
+        Press(new(390, 400));
+        clicked.Should().BeEmpty("what is under a screen that goes isn't what the person pressed");
+        a.Window.Focused.Should().Be(focused);
+        if (slides)
+        {
+            a.X("B").Should().BeGreaterThan(20);
+            Press(new(5, 400));
+            clicked.Should().Equal("A");
+        }
+
+        a.Settle();
+        Press(new(390, 400));
+        clicked.Last().Should().Be("A");
+
+        void Press(Point at)
+        {
+            a.Window.Window.Dispatch(new MouseDownEvent(at, MouseButton.Left, Pointer: pointer));
+            a.Window.Window.Dispatch(new MouseUpEvent(at, MouseButton.Left, Pointer: pointer));
+        }
+    });
+
+    [Theory, InlineData(PopupModal.None), InlineData(PopupModal.Modal)]
+    public void A_popup_is_over_the_screen_it_is_on_and_under_the_one_that_covers_it(PopupModal modality) => OnPhone(() =>
+    {
+        var open = Signal(true);
+        int clicks = 0;
+        using var a = new App("A").Show(s => s.Value != "A" ? Div().SizeFull().Bg(Rgba.White).OnClick(_ => clicks++) : Div().SizeFull().Child(
+            new Popup(open) { Anchored = false, Modality = modality } is var popup ? popup.Portal(() => popup.Surface(Div().Fixed().Top(200).Left(0).H(300).W(400).Bg(Rgba.Black), Role.Dialog)) : default));
+        a.Window.Draw();
+        a.Path.Push("B");
+        a.Window.Draw().Advance(Ms(150));
+        a.Stack.IsMoving.Should().BeTrue();
+        float at = a.X("B");
+        at.Should().BeInRange(20, 380);
+        a.Window.Window.Dispatch(new MouseDownEvent(new(395, 300), MouseButton.Left, Pointer: PointerKind.Touch));
+        a.Window.Window.Dispatch(new MouseUpEvent(new(395, 300), MouseButton.Left, Pointer: PointerKind.Touch));
+        clicks.Should().Be(1, "B is over all of A");
+        var (menu, front) = DrawnIn(a);
+        menu.Should().BeInRange(0, front, "it is drawn before the screen that covers it");
+        a.Settle();
+        open.Value = true;
+        a.Path.Pop();
+        a.Window.Draw().Advance(Ms(100));
+        (menu, front) = DrawnIn(a);
+        menu.Should().BeInRange(0, front, "and as that one uncovers it");
+    });
+
+    /// <summary>When a moving stack draws the black popup of the screen behind, and when the white screen in front.</summary>
+    static (int Popup, int Front) DrawnIn(App a)
+    {
+        var scene = a.Window.Window.Scene;
+        int popup = -1, front = -1;
+        for (int i = 0; i < scene.QuadCount; i++)
+        {
+            ref readonly var q = ref scene.Quad(i);
+            popup = popup < 0 && q.Background == Rgba.Black && q.Bounds.Size.Height > 200 ? i : popup;
+            front = q.Background == Rgba.White ? i : front;
+        }
+
+        return (popup, front);
+    }
 }

@@ -20,6 +20,8 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         public NativeItem? NativeUnder(double x, double y) => null;
 
         public void NativePressed(double x, double y, MouseButton button, PointerKind pointer) => Pressed.Add((x, y, button, pointer));
+
+        public bool DrawsFrames { get; set; } = true;
     }
 
     readonly Host _host = new();
@@ -276,6 +278,37 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         ObjC.Send(item.View, "superview").Should().Be(0);
         stack.IsEmpty.Should().BeTrue();
         item.Dispose();
+    });
+
+    /// <summary>
+    /// A view went with the next frame of its window, which a window nobody sees doesn't draw: a video in one played on after
+    /// its node was gone, until the person came back to the window.
+    /// </summary>
+    [Fact]
+    public void A_view_whose_node_is_gone_goes_with_the_next_frame_or_at_once_if_there_is_none() => Run((scene, stack, _) =>
+    {
+        NativeItem first = Hosted(), second = Hosted(), third = Hosted();
+        nint[] views = [first.View, second.View, third.View];
+        Frame(scene, stack, () =>
+        {
+            foreach (var item in (ReadOnlySpan<NativeItem>)[first, second, third])
+            {
+                scene.InsertNative(item, new Bounds(10, 10, 100, 100), Whole, default, null);
+            }
+        });
+        first.Dispose();
+        first.View.Should().Be(views[0], "it goes with what is drawn around it");
+
+        _host.DrawsFrames = false;
+        stack.Rest();
+        first.View.Should().Be(0, "the window is out of sight now");
+        second.View.Should().Be(views[1], "its node is still there");
+        second.Dispose();
+        second.View.Should().Be(0);
+        third.Shown.Should().NotBeNull();
+        stack.IsEmpty.Should().BeFalse();
+        third.Dispose();
+        stack.IsEmpty.Should().BeTrue();
     });
 
     /// <summary>The view that holds a group draws its pieces. Only they were told of a dark theme, and stayed light in it.</summary>
