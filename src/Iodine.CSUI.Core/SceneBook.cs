@@ -38,7 +38,12 @@ internal sealed class SceneBook<T> where T : class
         public Queue<string> Opens { get; } = new();
     }
 
-    readonly record struct Waiting(T Window, int Ticket, bool IsExternal);
+    readonly struct Waiting(T window, int ticket, bool isExternal)
+    {
+        public readonly T Window = window;
+        public readonly int Ticket = ticket;
+        public readonly bool IsExternal = isExternal;
+    }
 
     readonly List<Place> _places = [];
     readonly List<Waiting> _waiting = [];
@@ -160,7 +165,7 @@ internal sealed class SceneBook<T> where T : class
     /// <returns>The place it had, or <see langword="null"/> if it waited for one.</returns>
     public Place? Release(T window)
     {
-        _waiting.RemoveAll(w => w.Window == window);
+        _waiting.RemoveAll(w => Same(w.Window, window));
         if (Of(window) is not { } place)
         {
             return null;
@@ -178,7 +183,9 @@ internal sealed class SceneBook<T> where T : class
     public Place? NextFree() => _places.Find(static p => p is { Window: null, IsLeaving: false, IsExternal: false, Scene: not 0 });
 
     /// <summary>The place a window is in.</summary>
-    public Place? Of(T window) => _places.Find(p => p.Window == window);
+    public Place? Of(T window) => _places.Find(p => Same(p.Window, window));
+
+    static bool Same(T? one, T other) => EqualityComparer<T>.Default.Equals(one, other);
 
     /// <summary>The place that is a scene.</summary>
     public Place? At(IntPtr scene) => scene == 0 ? null : _places.Find(p => p.Scene == scene);

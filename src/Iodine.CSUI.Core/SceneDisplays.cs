@@ -144,5 +144,13 @@ internal static unsafe class SceneDisplays
 
     /// <summary>Who answers for the stand-in: the device's screen.</summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static IntPtr Forward(IntPtr self, IntPtr cmd, IntPtr selector) => ObjC.Send(ObjC.Class("UIScreen"), "mainScreen");
+    static IntPtr Forward(IntPtr self, IntPtr cmd, IntPtr selector)
+    {
+        try { return ObjC.Send(ObjC.Class("UIScreen"), "mainScreen"); }
+        catch (Exception e)
+        {
+            Platform.Fail(e);
+            return 0;
+        }
+    }
 }

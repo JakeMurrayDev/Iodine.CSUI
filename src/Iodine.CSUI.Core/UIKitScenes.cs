@@ -446,23 +446,27 @@ internal static unsafe partial class UIKitScenes
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void Shown(IntPtr self, IntPtr cmd, IntPtr scene) => See(scene, true);
+    static void Shown(IntPtr self, IntPtr cmd, IntPtr scene)
+    {
+        try { See(scene, true); }
+        catch (Exception e) { Platform.Fail(e); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void Hidden(IntPtr self, IntPtr cmd, IntPtr scene) => See(scene, false);
+    static void Hidden(IntPtr self, IntPtr cmd, IntPtr scene)
+    {
+        try { See(scene, false); }
+        catch (Exception e) { Platform.Fail(e); }
+    }
 
     static void See(IntPtr scene, bool shown)
     {
-        try
+        if (s_book.At(scene) is { } place)
         {
-            if (s_book.At(scene) is { } place)
-            {
-                place.IsShown = shown;
-                place.Window?.See(shown);
-                Look(scene);
-            }
+            place.IsShown = shown;
+            place.Window?.See(shown);
+            Look(scene);
         }
-        catch (Exception e) { Platform.Fail(e); }
     }
 
     /// <summary>

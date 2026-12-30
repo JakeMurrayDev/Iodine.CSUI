@@ -4,10 +4,6 @@ using static SDL.SDL3;
 
 namespace Iodine.CSUI;
 
-/// <summary>
-/// A window's place in iOS: the native window, controller and views SDL made for it, and the scene they are in. Whatever adds a
-/// view, a gesture or a layer to a window finds them here, in every window alike.
-/// </summary>
 public sealed unsafe partial class PlatformWindow
 {
     SceneBook<PlatformWindow>.Place? _place;
@@ -15,7 +11,10 @@ public sealed unsafe partial class PlatformWindow
     bool _away, _toldAway, _toldFocus;
     string? _restoreKey;
 
-    /// <summary>The window's UIWindow (iOS), or 0.</summary>
+    /// <summary>
+    /// The window's UIWindow (iOS), or 0. Whatever adds a view, a gesture or a layer to a window finds what SDL made for it in
+    /// this and the next four, in every window alike.
+    /// </summary>
     internal IntPtr UIWindow { get; private set; }
 
     /// <summary>SDL's view controller, over which the system's own screens are presented (iOS), or 0.</summary>
