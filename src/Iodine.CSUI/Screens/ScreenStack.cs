@@ -226,7 +226,7 @@ public sealed class ScreenStack<T> : ScreenStack where T : notnull
         for (int i = 0; i < next.Length; i++)
         {
             var screen = kept[i] ?? new Screen<T>(this, next[i]);
-            screen.Index = i;
+            (screen.Index, screen.Below) = (i, i > 0 ? _screens[i - 1] : null);
             _screens.Add(screen);
         }
     }

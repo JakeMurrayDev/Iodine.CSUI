@@ -15,6 +15,7 @@ static class Program
         new("Text", TextPage.Build),
         new("VoiceOver", VoiceOverPage.Build),
         new("Scroll", ScrollPage.Build),
+        new("Screens", ScreensPage.Build),
         new("Pointer", PointerPage.Build),
         new("Draw", DrawPage.Build),
         new("Drag", DragPage.Build),

@@ -37,6 +37,7 @@ Iodine.CSUI.SafeAreaMode
 Iodine.CSUI.SafeAreaMode.Offset = 1 -> Iodine.CSUI.SafeAreaMode
 Iodine.CSUI.SafeAreaMode.Padding = 0 -> Iodine.CSUI.SafeAreaMode
 Iodine.CSUI.Screen
+Iodine.CSUI.Screen.Below.get -> Iodine.CSUI.Screen?
 Iodine.CSUI.Screen.Index.get -> int
 Iodine.CSUI.Screen.OnLeaving.get -> Iodine.CSUI.ScreenLeaving?
 Iodine.CSUI.Screen.OnLeaving.set -> void
@@ -49,16 +50,12 @@ Iodine.CSUI.ScreenMotion
 Iodine.CSUI.ScreenMotion.<Clone>$() -> Iodine.CSUI.ScreenMotion!
 Iodine.CSUI.ScreenMotion.Behind.get -> Iodine.CSUI.ScreenPoser?
 Iodine.CSUI.ScreenMotion.Behind.init -> void
-Iodine.CSUI.ScreenMotion.Corner.get -> float
+Iodine.CSUI.ScreenMotion.Corner.get -> float?
 Iodine.CSUI.ScreenMotion.Corner.init -> void
 Iodine.CSUI.ScreenMotion.Duration.get -> System.TimeSpan?
 Iodine.CSUI.ScreenMotion.Duration.init -> void
 Iodine.CSUI.ScreenMotion.Easing.get -> Iodine.CSUI.Easing
 Iodine.CSUI.ScreenMotion.Easing.init -> void
-Iodine.CSUI.ScreenMotion.Edge.get -> Iodine.CSUI.Gradient
-Iodine.CSUI.ScreenMotion.Edge.init -> void
-Iodine.CSUI.ScreenMotion.EdgeWidth.get -> float
-Iodine.CSUI.ScreenMotion.EdgeWidth.init -> void
 Iodine.CSUI.ScreenMotion.Equals(Iodine.CSUI.ScreenMotion? other) -> bool
 Iodine.CSUI.ScreenMotion.Front.get -> Iodine.CSUI.ScreenPoser?
 Iodine.CSUI.ScreenMotion.Front.init -> void

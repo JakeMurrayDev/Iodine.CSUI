@@ -37,8 +37,7 @@ public sealed record ScreenMotion
         Behind = static (cover, size) => ScreenPose.Shift(cover * size.Width * -0.3f),
         Shade = new Rgba(0, 0, 0, 0.1f),
         Shadow = new BoxShadow(new Rgba(0, 0, 0, 0.04f), new Point(0, -3), 24, 0),
-        Edge = Gradient.Linear(90, new Rgba(0, 0, 0, 12 / 255f), new Rgba(0, 0, 0, 18 / 255f)),
-        EdgeWidth = 9,
+        Corner = null,
         Spring = new SpringOptions(538, 48.3f, 1, 0.01f),
         Release = new SpringOptions(506, 40.5f, 1, 0.01f),
     };
@@ -81,18 +80,13 @@ public sealed record ScreenMotion
     /// <value>The shadow, or <see langword="null"/>, the default, for none.</value>
     public BoxShadow? Shadow { get; init; }
 
-    /// <summary>Gets or initializes the strip of shade along the front screen's leading edge, fading as it leaves.</summary>
-    /// <value>The gradient across it, for a tree that reads from left to right. None by default.</value>
-    public Gradient Edge { get; init; }
-
-    /// <summary>Gets or initializes how wide <see cref="Edge"/> is.</summary>
-    /// <value>The width, in logical pixels; 0 by default, for none.</value>
-    public float EdgeWidth { get; init; }
-
     /// <summary>Gets or initializes how round the front screen's corners are while it moves.</summary>
-    /// <value>The radius, in logical pixels; 0 by default, for square ones.</value>
-    /// <remarks>From iOS 26 UIKit rounds them as the display's are, which suits a stack that fills the display.</remarks>
-    public float Corner { get; init; }
+    /// <value>
+    /// The radius, in logical pixels; 0 by default, for square ones. With <see langword="null"/> each corner that is in a corner of
+    /// the window is as round as that (<see cref="WindowInsets.CornerRadius"/>), and the others are square, as UIKit has it from
+    /// iOS 26.
+    /// </value>
+    public float? Corner { get; init; } = 0;
 
     /// <summary>Gets or initializes the spring that moves the screens.</summary>
     /// <value>The spring, of a value that runs from 0 to 1.</value>

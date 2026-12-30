@@ -18,7 +18,11 @@ UIKitPen.cs UIPencilInteractionDelegate.pencilInteraction:didReceiveSqueeze: the
 UIKitPen.cs UIPencilInteractionDelegate.pencilInteraction:didReceiveTap: the system calls it, or pencilInteractionDidTap:
 UIKitPen.cs UIPencilInteractionSqueeze.hoverPose comes with a gesture, which an older system tells without an object
 UIKitPen.cs UITouch.rollAngle asks the class, and takes the Pencil as not rolled
+UIKitRegions.cs UICornerConfiguration is asked for only where a view answers effectiveRadiusForCorner:
+UIKitRegions.cs UICornerRadius is asked for only where a view answers effectiveRadiusForCorner:
+UIKitRegions.cs UIView.setCornerConfiguration: is set only where a view answers effectiveRadiusForCorner:
 UIKitRegions.cs UIView.edgeInsetsForLayoutRegion: asks a view, and leaves the corners out
+UIKitRegions.cs UIView.effectiveRadiusForCorner: asks a view, and leaves the window square
 UIKitRegions.cs UIView.reservedRegionsOfKind: asks a view, and knows of no fold
 UIKitRegions.cs UIViewLayoutRegion is asked for only where a view answers edgeInsetsForLayoutRegion:
 UIKitRegions.cs UIViewReservedRegionKind is asked for only where a view answers reservedRegionsOfKind:

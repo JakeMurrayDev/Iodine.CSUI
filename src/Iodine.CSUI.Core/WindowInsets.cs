@@ -30,6 +30,10 @@ public readonly record struct WindowInsets(Edges SafeArea, float Keyboard)
     /// </value>
     public Bounds? Fold { get; init; }
 
+    /// <summary>Gets or initializes how round the window's own corners are, which on a phone are the display's.</summary>
+    /// <value>The radius, in logical pixels, for what should be as round as the window; 0 before iOS 26, which doesn't say, and on a desktop.</value>
+    public float CornerRadius { get; init; }
+
     /// <summary>Returns the part of a window that nothing of the system's covers, on one side of the fold if there is one.</summary>
     /// <param name="window">The window's size, in logical pixels.</param>
     /// <param name="near">A point in the window: the side it is on is the one returned.</param>

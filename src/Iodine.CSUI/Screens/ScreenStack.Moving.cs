@@ -10,7 +10,7 @@ public abstract partial class ScreenStack
     readonly Shown _shown = new();
     UiStore _store = null!;
     Owner _owner;
-    Node _host, _shade, _edge;
+    Node _host, _shade;
     Screen _top = null!;
     ScreenMotion _motion = ScreenMotion.None;
     Size _size;
@@ -39,7 +39,6 @@ public abstract partial class ScreenStack
         _mirrored = ReadingDirection.Value == TextDirection.RightToLeft;
         node.OverflowHidden();
         _shade = Div().Absolute().Top(0).Left(0).Right(0).Bottom(0).PointerPassThrough();
-        _edge = Div().Absolute().Top(0).Bottom(0).PointerPassThrough();
         _store.AddSegment(node, _shown);
         _store.SetBackSwipe(node, Swiped, AtEdge);
         _store.AddStack(this);
@@ -155,14 +154,6 @@ public abstract partial class ScreenStack
             _shown.Nodes.Add((_shade.Id, _shade.Gen));
         }
 
-        if (motion.EdgeWidth > 0 && !motion.Edge.IsNone)
-        {
-            _edge.W(motion.EdgeWidth).Bg(_mirrored ? Mirrored(motion.Edge) : motion.Edge);
-            _ = _mirrored ? _edge.Right(-motion.EdgeWidth) : _edge.Left(-motion.EdgeWidth);
-            Live(_edge, motion.Front);
-            _shown.Nodes.Add((_edge.Id, _edge.Gen));
-        }
-
         _shown.Nodes.Add((front.Node.Id, front.Node.Gen));
         _store.RebuildChildren(_host.Id);
         Turned(leaving: back ? front : behind, arriving: back ? behind : front);
@@ -181,22 +172,26 @@ public abstract partial class ScreenStack
     }
 
     /// <summary>The front screen's shadow and corners, which it has only while it moves.</summary>
-    static void Dress(Screen front, ScreenMotion? motion)
+    void Dress(Screen front, ScreenMotion? motion)
     {
-        front.Node.StyleRef.Shadow = motion?.Shadow;
-        front.Node.Rounded(motion?.Corner ?? 0);
-        front.Node.Store.InvalidatePaint(front.Node.Id);
+        ref var style = ref front.Node.StyleRef;
+        (style.Shadow, style.CornerRadii) = (motion?.Shadow, motion is null ? default : motion.Corner is { } corner ? Corners.All(corner) : WindowCorners());
+        _store.InvalidatePaint(front.Node.Id);
     }
 
-    static Gradient Mirrored(Gradient edge)
+    /// <summary>The window's own corners, for those of the stack that are in them.</summary>
+    Corners WindowCorners()
     {
-        Span<ColorStop> stops = stackalloc ColorStop[Gradient.MaxStops];
-        for (int i = 0; i < edge.Count; i++)
+        var place = _store.PlaceOf(_host.Id);
+        float radius = place.Insets.CornerRadius;
+        if (radius <= 0)
         {
-            stops[i] = edge[i];
+            return default;
         }
 
-        return edge.Kind == GradientKind.Linear ? Gradient.Linear(360 - edge.Angle, stops[..edge.Count]) : edge;
+        var at = place.Drawn;
+        bool left = at.X < 1, top = at.Y < 1, right = at.Right > place.Window.Width - 1, bottom = at.Bottom > place.Window.Height - 1;
+        return new Corners(top && left ? radius : 0, top && right ? radius : 0, bottom && right ? radius : 0, bottom && left ? radius : 0);
     }
 
     /// <summary>The motion goes the other way from where it is.</summary>
@@ -312,7 +307,6 @@ public abstract partial class ScreenStack
         }
 
         _store.ShowOpacity(_shade.Id, cover, keepLayer: true);
-        Pose(_edge, front with { Opacity = cover });
     }
 
     void Pose(Node node, in ScreenPose pose)
@@ -424,7 +418,6 @@ public abstract partial class ScreenStack
         ForEach(Drop);
         Drop(_front.Peek());
         FreeAlone(_shade);
-        FreeAlone(_edge);
 
         void Drop(Screen screen)
         {

@@ -421,4 +421,27 @@ public class ScreenStackTests
             var stack = new ScreenStack<string>(new ScreenPath<string>("A"), static _ => Div());
             return Div().Children(stack.Host(Div()), stack.Host(Div()));
         })).Should().Throw<InvalidOperationException>().WithMessage("Iodine: *"));
+
+    [Fact]
+    public void While_it_moves_it_is_as_round_as_the_corners_of_the_window_it_is_in() => OnPhone(() =>
+    {
+        using var a = new App("A").Show();
+        a.Window.SetInsets(new WindowInsets(default, 0) { CornerRadius = 62 });
+        a.Path.Push("B");
+        a.Window.Draw();
+        a.Holder("B").Style.CornerRadii.Should().Be(Corners.All(62));
+        a.Holder("A").Style.CornerRadii.Should().Be(default(Corners));
+        a.Settle();
+        a.Holder("B").Style.CornerRadii.Should().Be(default(Corners), "at rest nothing is cut from it");
+        a.Stack.Motion = ScreenMotion.Slide with { Corner = 10 };
+        a.Path.Push("C");
+        a.Window.Draw();
+        a.Holder("C").Style.CornerRadii.Should().Be(Corners.All(10));
+
+        using var below = new App("A").Show(around: host => Div().SizeFull().FlexCol().Children(Div().H(44).FlexNone(), host.H(0).Flex1()));
+        below.Window.SetInsets(new WindowInsets(default, 0) { CornerRadius = 62 });
+        below.Path.Push("B");
+        below.Window.Draw();
+        below.Holder("B").Style.CornerRadii.Should().Be(new Corners(0, 0, 62, 62), "it reaches the lower corners alone");
+    });
 }

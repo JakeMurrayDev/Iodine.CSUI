@@ -245,6 +245,8 @@ Iodine.CSUI.WindowInsets.ClearArea(Iodine.CSUI.Size window) -> Iodine.CSUI.Bound
 Iodine.CSUI.WindowInsets.ClearAreaBeside(Iodine.CSUI.Size window, Iodine.CSUI.Point near) -> Iodine.CSUI.Bounds
 Iodine.CSUI.WindowInsets.ColumnCorners.get -> Iodine.CSUI.Edges
 Iodine.CSUI.WindowInsets.ColumnCorners.init -> void
+Iodine.CSUI.WindowInsets.CornerRadius.get -> float
+Iodine.CSUI.WindowInsets.CornerRadius.init -> void
 Iodine.CSUI.WindowInsets.Deconstruct(out Iodine.CSUI.Edges SafeArea, out float Keyboard) -> void
 Iodine.CSUI.WindowInsets.Equals(Iodine.CSUI.WindowInsets other) -> bool
 Iodine.CSUI.WindowInsets.Fold.get -> Iodine.CSUI.Bounds?

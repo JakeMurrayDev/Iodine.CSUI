@@ -28,6 +28,7 @@ public abstract class Screen
 
     readonly Signal<ScreenState> _state = Signal(ScreenState.Covered);
     readonly Signal<int> _index = Signal(0);
+    readonly Signal<Screen?> _below = Signal<Screen?>(null);
     internal Owner Owner;
     internal Node Node, Focused;
 
@@ -50,6 +51,14 @@ public abstract class Screen
         internal set => _index.Value = value;
     }
 
+    /// <summary>Gets the screen under this one in the path, which going back from it leads to.</summary>
+    /// <value>The screen, built or not, or <see langword="null"/> for the root. A screen that has left the path and slides away keeps the one it had. Reading it inside a computation subscribes the computation.</value>
+    public Screen? Below
+    {
+        get => _below.Value;
+        internal set => _below.Value = value;
+    }
+
     /// <summary>Gets what the screen is doing.</summary>
     /// <value>The state. Reading it inside a computation subscribes the computation.</value>
     public ScreenState State
@@ -60,7 +69,7 @@ public abstract class Screen
 
     /// <summary>Gets the screen's name, from <see cref="ScreenStack{T}.Title"/>.</summary>
     /// <value>The name, or <see langword="null"/> if the stack names none. Reading it inside a computation subscribes the computation to what the name is made of.</value>
-    /// <remarks>A screen that hasn't been built yet has one too, so a back button can name where it goes.</remarks>
+    /// <remarks>A screen that hasn't been built yet has one too, so a back button can name where it goes: <c>stack.Front.Below?.Title</c>.</remarks>
     public abstract string? Title { get; }
 
     /// <summary>Gets or sets what is asked before the screen is left for good: by going back from it, or to a path without it.</summary>

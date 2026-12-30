@@ -51,6 +51,7 @@ public sealed unsafe partial class PlatformWindow
             RowCorners = now.RowCorners.Scale(k),
             ColumnCorners = now.ColumnCorners.Scale(k),
             Fold = now.Fold is { } fold ? new Bounds(fold.X * k, fold.Y * k, fold.Width * k, fold.Height * k) : null,
+            CornerRadius = now.CornerRadius * k,
         };
         if (moving)
         {
