@@ -16,6 +16,9 @@ static class TextPage
     static readonly Signal<string> s_search = Signal("");
     static readonly Signal<string> s_said = Signal("Nothing pasted yet");
 
+    /// <summary>The field "Formatted", for a check that must not wake assistive technology to find it.</summary>
+    public static Node Formatted { get; private set; }
+
     public static Node Build() =>
         Div().SizeFull().OverflowYScroll().Child(
             Div().FlexCol().Gap(14).Px(20).Pb(24).MaxW(402).FlexNone().Children(
@@ -32,8 +35,12 @@ static class TextPage
                 Labelled("Search", Boxed(TextField(s_search, "Search")).Traits(returnKey: ReturnKey.Search)
                     .OnKeyDown(static e => e.Key == Key.Enter && Say("Searched for " + s_search.Peek()))),
                 Labelled("One long line", Boxed(TextField(s_line))),
+                Labelled("Message", TextArea(rows: 3).H(84).P(10).Rounded(10).Border(1).BorderColor(static t => t.Border)
+                    .Traits(returnKey: ReturnKey.Send)
+                    .PassKeys(static (in KeyDownEvent k, int _, int _, int _) => k.Key == Key.Enter && k.Modifiers == Modifiers.None)
+                    .OnKeyDown(static e => e.Key == Key.Enter && Say("Sent"))),
                 Labelled("Notes", TextArea(s_notes, rows: 5).H(130).P(10).Rounded(10).Border(1).BorderColor(static t => t.Border)),
-                Labelled("Formatted", RichTextArea("Bold, italic and underline are on the menu above a selection.", rows: 3).H(84).P(10).Rounded(10).Border(1)
+                Labelled("Formatted", Formatted = RichTextArea("Bold, italic and underline are on the menu above a selection.", rows: 3).H(84).P(10).Rounded(10).Border(1)
                     .BorderColor(static t => t.Border)),
                 Text("To read and copy").TextSm().TextColor(static t => t.TextMuted),
                 Text(Letter).Selectable().Label("Letter"),

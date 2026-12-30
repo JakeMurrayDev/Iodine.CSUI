@@ -59,6 +59,9 @@ static partial class PhoneCheck
     /// <summary>Lets a few frames pass.</summary>
     public static Task Frames() => Task.Delay(150);
 
+    /// <summary>The window the check looks at.</summary>
+    public static SignalWindow Window => s_window!;
+
     /// <summary>What has the focus in the framework.</summary>
     public static Node Focused => s_window!.Focused;
 
@@ -69,6 +72,59 @@ static partial class PhoneCheck
         {
             s_window!.Dispatch(new TextInputEvent(rune));
         }
+    }
+
+    /// <summary>
+    /// Says that doing something many times over leaves nothing for the garbage collector on this thread. It is done as often
+    /// before anything is counted, so that what grows once has grown. It counts in a Release build alone: in a Debug one the
+    /// compiler puts on the heap what it otherwise keeps on the stack.
+    /// </summary>
+    public static void Free(string what, Action<int> act, int times = 60)
+    {
+        Repeat(act, times);
+#if DEBUG
+        Console.WriteLine($"Iodine check: --   {what} is measured in a Release build");
+#else
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Repeat(act, times);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        That($"{what} allocates nothing", bytes == 0, $"{bytes / (double)times:0.#} bytes each");
+#endif
+    }
+
+    static void Repeat(Action<int> act, int times)
+    {
+        for (int i = 0; i < times; i++)
+        {
+            var pool = PoolPush();
+            act(i);
+            PoolPop(pool);
+        }
+    }
+
+    /// <summary>A key goes down on a hardware keyboard, or comes up, as a responder hears of it.</summary>
+    /// <param name="to">The responder.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="with">What is held with it.</param>
+    /// <param name="how">The part of the method's name that says what happened: Began, Ended or Cancelled.</param>
+    public static void Press(UIView to, UIKeyboardHidUsage key, UIKeyModifierFlags with = 0, string how = "Began")
+    {
+        using var press = new KeyPress(new PressedKey(key, with));
+        using var all = new NSSet<UIPress>(press);
+        Call(to.Handle, Selector.GetHandle($"presses{how}:withEvent:"), all.Handle, 0);
+    }
+
+    sealed class KeyPress(UIKey key) : UIPress
+    {
+        public override UIKey Key => key;
+    }
+
+    sealed class PressedKey(UIKeyboardHidUsage key, UIKeyModifierFlags with) : UIKey(NSObjectFlag.Empty)
+    {
+        public override UIKeyboardHidUsage KeyCode => key;
+        public override UIKeyModifierFlags ModifierFlags => with;
+        public override string Characters => "";
+        public override string CharactersIgnoringModifiers => "";
     }
 
     /// <summary>The view the framework draws in.</summary>
@@ -184,11 +240,19 @@ static partial class PhoneCheck
     /// <summary>The traits VoiceOver goes by.</summary>
     public static UIAccessibilityTrait Traits(NSObject o) => (UIAccessibilityTrait)Bits(o.Handle, Selector.GetHandle("accessibilityTraits"));
 
+    /// <summary>A <c>CGPoint</c>, as a source-generated import takes one.</summary>
+    public readonly record struct Spot(double X, double Y);
+
     const string Library = "/usr/lib/libobjc.dylib";
 
     [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial byte Yes(IntPtr receiver, IntPtr selector);
     [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial byte Yes(IntPtr receiver, IntPtr selector, nint a);
     [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial byte Yes(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b);
-    [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial void Call(IntPtr receiver, IntPtr selector, IntPtr a);
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] public static partial void Call(IntPtr receiver, IntPtr selector, IntPtr a);
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] public static partial void Call(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b);
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] public static partial void Call(IntPtr receiver, IntPtr selector, Spot a);
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] public static partial IntPtr Get(IntPtr receiver, IntPtr selector, IntPtr a);
+    [LibraryImport(Library, EntryPoint = "objc_autoreleasePoolPush")] private static partial IntPtr PoolPush();
+    [LibraryImport(Library, EntryPoint = "objc_autoreleasePoolPop")] private static partial void PoolPop(IntPtr pool);
     [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial ulong Bits(IntPtr receiver, IntPtr selector);
 }

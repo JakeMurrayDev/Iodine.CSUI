@@ -86,6 +86,7 @@ static class TextCheck
     public static async Task Run()
     {
         That("no text has the focus at first", TextView is null or { Hidden: true });
+        await Costs();
         await PasteButtons();
         await Focus("Name");
         That("a double tap on a field gives it the keyboard", View.IsFirstResponder && !View.Hidden);
@@ -157,6 +158,8 @@ static class TextCheck
         await Focus("Amount");
         Same("an amount has digits and a decimal separator", (nint)(long)UIKeyboardType.DecimalPad, Trait("keyboardType"));
 
+        await Moves();
+        await Keys();
         await Lines();
         await Menu();
         await ReadOnly();
@@ -191,6 +194,170 @@ static class TextCheck
         That("a point over a caret is its place", there);
         That("the caret is inside the view", View.Bounds.Contains(Input.GetCaretRectForPosition(At(1))), $"{Input.GetCaretRectForPosition(At(1))} in {View.Bounds}");
         That("a range has rectangles", Input.GetSelectionRects(Between(1, 4)) is { Length: 1 } r && r[0].Rect.Width > 5);
+    }
+
+    /// <summary>Where UIKit drew something of its own in the view, by a part of its class's name.</summary>
+    static CGRect Drawn(string name) => View.Subviews.FirstOrDefault(v => v.Class.Name!.Contains(name, StringComparison.Ordinal) && !v.Hidden)?.Frame ?? default;
+
+    static void CaretIsDrawn(string what, int index)
+    {
+        CGRect should = Input.GetCaretRectForPosition(At(index)), drawn = Drawn("CursorView");
+        That(what, Math.Abs(should.X - drawn.X) < 1.5 && Math.Abs(should.GetMidY() - drawn.GetMidY()) < 1.5, $"{drawn}, and the text says {should}");
+    }
+
+    /// <summary>What UIKit draws goes along when the characters are drawn elsewhere though the text is the same.</summary>
+    static async Task Moves()
+    {
+        await Focus("Password");
+        await Frames();
+        TypeInFramework("WWWW");
+        await Frames();
+        Same("a longer password", 8, All.Length);
+        CaretIsDrawn("the caret is after a masked password", 8);
+        var masked = Drawn("CursorView");
+        Focused.Revealed(true);
+        await Frames();
+        CaretIsDrawn("and after it once it is shown", 8);
+        That("which is elsewhere", Math.Abs(masked.X - Drawn("CursorView").X) > 2, $"{masked} and {Drawn("CursorView")}");
+        Focused.Revealed(false);
+        await Frames();
+        CaretIsDrawn("and masked again", 8);
+
+        await Focus("Formatted");
+        string text = All;
+        Focused.Select(20, 20);
+        await Frames();
+        CaretIsDrawn("the caret is in the formatted text", 20);
+        Focused.Formatting.SetText(text, [new FormatRun(0, 12, new TextFormat(Size: 26))]);
+        await Frames();
+        CaretIsDrawn("and still is once the words before it are larger", 20);
+        Focused.Select(4, 20);
+        await Frames();
+        var chosen = Drawn("Highlight");
+        Focused.Formatting.SetText(text, []);
+        await Frames();
+        Same("the selection stays", (4, 20), Selected);
+        if (!OperatingSystem.IsIOSVersionAtLeast(17))
+        {
+            return;
+        }
+
+        var rect = Input.GetSelectionRects(Input.SelectedTextRange!)[0].Rect;
+        var lit = Runtime.GetINativeObject<IUITextSelectionHighlightView>(View.Subviews.First(static v => v.Class.Name!.Contains("Highlight", StringComparison.Ordinal)).Handle, false)!.SelectionRects;
+        That("and the highlight goes to its new place", lit.Length > 0 && Math.Abs(lit[0].Rect.Width - rect.Width) < 1.5 && Math.Abs(lit[0].Rect.Y - rect.Y) < 1.5,
+            $"{(lit.Length > 0 ? lit[0].Rect : chosen)}, and the text says {rect}");
+    }
+
+    /// <summary>A hardware keyboard's keys: Enter comes as a key first and then as text, again and again while it is held, and the framework moves the caret itself with some.</summary>
+    static async Task Keys()
+    {
+        await Focus("Message");
+        Input.InsertText("Hi");
+        Press(View, UIKeyboardHidUsage.KeyboardReturnOrEnter, UIKeyModifierFlags.Shift);
+        for (int i = 0; i < 3; i++)
+        {
+            Input.InsertText("\n");
+        }
+
+        Press(View, UIKeyboardHidUsage.KeyboardReturnOrEnter, UIKeyModifierFlags.Shift, "Ended");
+        await Frames();
+        Same("Shift+Enter held down goes on starting lines", "Hi\n\n\n", All);
+        That("and sends nothing", Element("Sent") == null);
+        Press(View, UIKeyboardHidUsage.KeyboardReturnOrEnter, UIKeyModifierFlags.Shift);
+        Press(View, UIKeyboardHidUsage.KeyboardReturnOrEnter, UIKeyModifierFlags.Shift, "Ended");
+        Input.InsertText("\n");
+        await Frames();
+        That("nor when the key is up before its text comes", All == "Hi\n\n\n\n" && Element("Sent") == null, All);
+        Press(View, UIKeyboardHidUsage.KeyboardReturnOrEnter, UIKeyModifierFlags.Shift);
+        Input.InsertText("\n");
+        Press(View, UIKeyboardHidUsage.KeyboardReturnOrEnter, UIKeyModifierFlags.Shift, "Cancelled");
+        Input.InsertText("\n");
+        await Frames();
+        That("Return on the screen after that has nothing held with it", All == "Hi\n\n\n\n\n" && Element("Sent") != null, All);
+
+        await Focus("Notes");
+        var tokenizer = Runtime.GetNSObject<UITextInputStringTokenizer>(((NSObject)Input.WeakTokenizer).Handle)!;
+        int end = Of(tokenizer.GetRangeEnclosingPosition(At(5), UITextGranularity.Line, (UITextDirection)0)).End;
+        CGRect first = Input.GetCaretRectForPosition(At(5)), second = Input.GetCaretRectForPosition(At(end + 3));
+        That("the text's first line wraps", second.Y > first.Y);
+        Input.GetClosestPositionToPoint(new CGPoint(1, second.GetMidY()));
+        Focused.Select(5, 5);
+        await Frames();
+        Strike(UIKeyboardHidUsage.KeyboardEnd);
+        await Frames();
+        Same("End goes to where the line wraps", (end, end), Selected);
+        CaretIsDrawn("where UIKit draws the caret", end);
+        That("on the line that ends there", Math.Abs(Drawn("CursorView").GetMidY() - first.GetMidY()) < 2, $"{Drawn("CursorView")}, the line is at {first}");
+        Input.GetClosestPositionToPoint(new CGPoint(View.Bounds.Right - 1, first.GetMidY()));
+        Focused.Select(end + 3, end + 3);
+        await Frames();
+        Strike(UIKeyboardHidUsage.KeyboardHome);
+        await Frames();
+        Same("Home on the next line has the same index", (end, end), Selected);
+        That("and shows there", Math.Abs(Drawn("CursorView").GetMidY() - second.GetMidY()) < 2, $"{Drawn("CursorView")}, the line is at {second}");
+    }
+
+    static void Strike(UIKeyboardHidUsage key)
+    {
+        Press(View, key);
+        Press(View, key, how: "Ended");
+    }
+
+    /// <summary>
+    /// What a person does many times a second leaves nothing for the garbage collector, on UIKit's side of the text either. This
+    /// comes before anything asks for what assistive technology reads, which is kept up to date from then on.
+    /// </summary>
+    static async Task Costs()
+    {
+        TextPage.Formatted.Focus();
+        await Task.Delay(500);
+        var view = View.Handle;
+        using var letter = new NSString("a");
+        IntPtr insert = Selector.GetHandle("insertText:"), erase = Selector.GetHandle("deleteBackward"), rectsFor = Selector.GetHandle("selectionRectsForRange:"),
+            textIn = Selector.GetHandle("textInRange:"), select = Selector.GetHandle("setSelectedTextRange:"), move = Selector.GetHandle("updateFloatingCursorAtPoint:"),
+            type = Selector.GetHandle("textContentType"), can = Selector.GetHandle("canPerformAction:withSender:"), copy = Selector.GetHandle("copy:");
+        Free("typing a letter and deleting it", i =>
+        {
+            Call(view, i % 2 == 0 ? insert : erase, letter.Handle);
+            Window.Draw();
+        });
+        var page = Focused;
+        while (page.Parent is { IsAlive: true } parent && page.ContentSize.Height <= page.Layout.Height + 1)
+        {
+            page = parent;
+        }
+
+        float at = page.ScrollOffset.Y;
+        Free("scrolling a field that has the focus, and the paste buttons", i =>
+        {
+            page.ScrollOffset = new Point(0, i % 2 == 0 ? 3 : 0);
+            Window.Draw();
+        });
+        page.ScrollOffset = new Point(0, at);
+        await Frames();
+        using UITextRange some = Between(2, 40), few = Between(3, 9);
+        Free("selecting", i =>
+        {
+            Call(view, select, i % 2 == 0 ? some.Handle : few.Handle);
+            Window.Draw();
+        });
+        Free("asking what covers a range", _ => Get(view, rectsFor, some.Handle));
+        Free("reading a range", _ => Get(view, textIn, some.Handle));
+        Free("asking what the text is and what the menu offers", _ =>
+        {
+            Get(view, type, 0);
+            Get(view, can, copy);
+        });
+        var from = Input.GetCaretRectForPosition(At(20));
+        Input.BeginFloatingCursor(new CGPoint(from.X, from.GetMidY()));
+        Free("moving the space bar's caret", i =>
+        {
+            Call(view, move, new Spot(from.X + (i % 2 * 30), from.GetMidY()));
+            Window.Draw();
+        });
+        Input.EndFloatingCursor();
+        Window.ClearFocus();
+        await Frames();
     }
 
     static async Task Lines()
