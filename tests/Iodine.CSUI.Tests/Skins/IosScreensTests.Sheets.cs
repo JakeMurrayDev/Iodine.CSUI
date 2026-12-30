@@ -60,6 +60,9 @@ public partial class IosScreensTests
         s.Window.Query(Role.Dialog).Should().BeNull();
         s.Show().Window.Get(Role.Dialog).Name.Should().Be("Sheet", "its page's title names it");
         ShouldBeAt(s.Box, 8, 641.31f, 386, 224.69f);
+        var done = s.Window.Get(Role.Button, "Done");
+        done.Bounds.Should().Be(done.Node.WindowBounds().Box);
+        done.Bounds.Y.Should().BeGreaterThan(641, "a screen reader finds it in the sheet");
         s.Detent.Value = IosDetent.Medium;
         Settle(s.Window);
         ShouldBeAt(s.Box, 8, 415.03f, 386, 450.97f);

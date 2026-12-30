@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 using Iodine.CSUI;
 using static Iodine.CSUI.UI;
 
@@ -33,14 +31,23 @@ internal sealed record BarRoom(SafeAreaEdges Edges, Func<Edges>? More)
     public Edges Covered => More?.Invoke() ?? Iodine.CSUI.Edges.Zero;
 
     /// <summary>Keeps a bar's node clear along some of its edges.</summary>
+    /// <remarks>With <see cref="SafeAreaEdges.RowCorners"/> it keeps clear of the controls an iPad's window has at one end, not of
+    /// the display's corners, which UIKit's bars leave to their own margin.</remarks>
     public Node Clear(Node node, SafeAreaEdges edges)
     {
-        node.SafeArea(edges & (Edges | SafeAreaEdges.RowCorners));
-        return More is not { } more ? node : node.MoreSafeArea(() =>
+        node.SafeArea(edges & Edges & ~SafeAreaEdges.RowCorners);
+        bool corners = (edges & SafeAreaEdges.RowCorners) != 0;
+        return More is null && !corners ? node : node.MoreSafeArea(() =>
         {
-            var e = more();
-            return new((edges & SafeAreaEdges.Top) != 0 ? e.Top : 0, (edges & SafeAreaEdges.Right) != 0 ? e.Right : 0,
-                (edges & SafeAreaEdges.Bottom) != 0 ? e.Bottom : 0, (edges & SafeAreaEdges.Left) != 0 ? e.Left : 0);
+            var e = Covered;
+            float left = (edges & SafeAreaEdges.Left) != 0 ? e.Left : 0, right = (edges & SafeAreaEdges.Right) != 0 ? e.Right : 0;
+            if (corners && node.WindowBounds().Insets is { SafeArea: var safe, RowCorners: var row } && MathF.Min(row.Left, row.Right) is var both)
+            {
+                left += (Edges & SafeAreaEdges.Left) != 0 ? MathF.Max(0, row.Left - both - safe.Left) : 0;
+                right += (Edges & SafeAreaEdges.Right) != 0 ? MathF.Max(0, row.Right - both - safe.Right) : 0;
+            }
+
+            return new((edges & SafeAreaEdges.Top) != 0 ? e.Top : 0, right, (edges & SafeAreaEdges.Bottom) != 0 ? e.Bottom : 0, left);
         });
     }
 
@@ -86,7 +93,7 @@ internal sealed class BarParts(bool toolbar)
     public readonly HashSet<Node> Grouped = [], Spacers = [];
 
     /// <summary>The main buttons, whose glass is tinted.</summary>
-    public readonly HashSet<Node> Prominent = [];
+    public readonly Dictionary<Node, Func<bool>?> Prominent = [];
 
     /// <summary>Buttons with a picture alone, which stand in a circle when nothing is beside them.</summary>
     public readonly HashSet<Node> Pictures = [];
@@ -99,7 +106,7 @@ internal sealed class BarHost(ScreenStack stack)
 
     public ScreenStack Stack => stack;
 
-    public readonly Signal<ImmutableArray<PageBar>> Pages = Signal(ImmutableArray<PageBar>.Empty);
+    public readonly Signal<PageBar[]> Pages = Signal<PageBar[]>([]);
 }
 
 /// <summary>A page and its part of the bars.</summary>

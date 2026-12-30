@@ -27,6 +27,12 @@ static partial class Specimens
             Leading = static () => [Ios.BarClose("Close", Nothing)],
             Trailing = static () => [Ios.BarGroup(Ios.BarButton("Folder", Nothing, Folder), Ios.BarButton("Favorite", Nothing, Heart), Ios.BarButton("Share", Nothing, Share)), Ios.BarDone("Done", Nothing)],
         }))]),
+        ("bar-disabled", [("bar-disabled", static () => Under(400, 1, new()
+        {
+            Title = static () => "Title",
+            Leading = static () => [Ios.BarButton("Edit", Nothing, disabled: static () => true)],
+            Trailing = static () => [Ios.BarButton("Favorite", Nothing, Heart, static () => true), Ios.BarDone("Done", Nothing, disabled: static () => true)],
+        }))]),
         ("bar-search", [("bar-search", () => Under(874, 1, Titled(large: true) with { Search = new(Signal("")) }))]),
         ("bar-search-stacked", [("bar-search-stacked", () => Under(874, 1, Titled(large: true) with { Search = new(Signal("")) { Stacked = true } }))]),
         ("bar-toolbar", [("bar-toolbar", static () => Under(874, 1, new()

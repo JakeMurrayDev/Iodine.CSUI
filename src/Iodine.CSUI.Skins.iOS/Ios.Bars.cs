@@ -162,8 +162,8 @@ public static partial class Ios
         }
         else
         {
-            host.Pages.Value = Untrack(() => host.Pages.Value).Add(page);
-            OnCleanup(() => host.Pages.Value = host.Pages.Peek().Remove(page));
+            host.Pages.Value = [.. host.Pages.Peek(), page];
+            OnCleanup(() => host.Pages.Value = [.. host.Pages.Peek().Where(p => p != page)]);
         }
 
         return node;
@@ -228,7 +228,7 @@ public static partial class Ios
         row.Children(
             start = Pieces(page, parts, bar.Leading).Bind(() => SideOfBar(row) + (back ? BarGlass + (bar.Leading is null ? 0 : BarGap) : 0), static (n, side) => n.Ps(side)),
             end = Pieces(page, parts, bar.Trailing).Bind(() => SideOfBar(row), static (n, side) => n.Pe(side)));
-        title = Div().Absolute().Top(0).Left(0).H(BarGlass).FlexCol().JustifyCenter().PointerPassThrough();
+        title = Div().FlexCol();
         bool two = bar.Subtitle is not null;
         var name = InBar(Text(() => page.Title), two ? IosTextStyle.Subheadline : IosTextStyle.Headline).SemiBold().Truncate();
         title.Child(bar.Large ? name.AccessibilityHidden() : page.Pull is { } pull ? pull.Reach(name.Heading()) : name.Heading());
@@ -237,23 +237,27 @@ public static partial class Ios
             title.Child(InBar(Text(subtitle), IosTextStyle.Caption1).TextColor(IosColors.SecondaryLabel).Truncate());
         }
 
-        row.Child(title);
-        title.MaxW(() => Math.Max(0, Free(out _).Width));
-        title.Opacity(() => page.Shown * page.Small).Transform(() =>
+        title.MaxW(() => Math.Max(0, Free().Width));
+        var place = Div().Absolute().Top(0).H(BarGlass).FlexCol().JustifyCenter().PointerPassThrough().Child(title);
+        row.Child(place);
+        place.Bind(() =>
         {
-            var free = Free(out bool startsLeft);
-            float all = row.BoundsIn(row).Width, width = title.BoundsIn(row).Width, middle = (all - width) / 2;
-            float along = middle >= free.X - 0.5f && middle + width <= free.Right + 0.5f ? middle : startsLeft ? free.X : all - free.Right;
-            along = MathF.Round(along * 3) / 3;
-            return Transform.Translate(startsLeft ? along : all - width - along, Preferences.ReduceMotion ? 0 : (1 - page.Small) * 15);
+            var free = Free();
+            float all = row.BoundsIn(row).Width, width = title.BoundsIn(place).Width, middle = (all - width) / 2;
+            return middle >= free.X - 0.5f && middle + width <= free.Right + 0.5f ? (0, 0, true) : (free.X, all - free.Right, false);
+        }, static (n, at) =>
+        {
+            n.Left(at.Item1).Right(at.Item2);
+            _ = at.Item3 ? n.ItemsCenter() : n.ItemsStart();
         });
+        place.Opacity(() => page.Shown * page.Small).Transform(() => Transform.Translate(0, Preferences.ReduceMotion ? 0 : (1 - page.Small) * 15));
         return page.Room.Clear(Div().Absolute().Top(0).Left(0).Right(0), SafeAreaEdges.Top | SafeAreaEdges.Horizontal | SafeAreaEdges.RowCorners)
             .Hidden(() => page.Weight == 0).Child(row);
 
-        Bounds Free(out bool startsLeft)
+        Bounds Free()
         {
             var (a, b) = (start.BoundsIn(row), end.BoundsIn(row));
-            startsLeft = a.X <= b.X;
+            bool startsLeft = a.X <= b.X;
             var (left, right) = startsLeft ? (a, b) : (b, a);
             float from = left.Right + (left.Width > BarSide ? BarGap : 0), to = right.X - (right.Width > BarSide ? BarGap : 0);
             if (page.Room.Middle?.Invoke() is > 0 and var taken)
@@ -305,9 +309,10 @@ public static partial class Ios
 
     static Node OnGlass(BarParts parts, params ReadOnlySpan<Node> buttons)
     {
-        bool prominent = buttons is [var one] && parts.Prominent.Contains(one), circle = buttons is [var only] && parts.Pictures.Contains(only);
+        Func<bool>? off = null;
+        bool prominent = buttons is [var one] && parts.Prominent.TryGetValue(one, out off), circle = buttons is [var only] && parts.Pictures.Contains(only);
         var glass = Capsule(Div().FlexRow().ItemsCenter().JustifyCenter().FlexNone().H(parts.Height).MinW(parts.Height)).Gap(parts.Between).TextColor(prominent ? static t => t.TextOnAccent : static t => t.Text)
-            .Glass(t => Iodine.CSUI.Glass.Regular with { Interactive = true, Tint = prominent ? t.Accent : null });
+            .Glass(t => Iodine.CSUI.Glass.Regular with { Interactive = true, Tint = !prominent ? null : off is not null && off() ? ButtonColors.DisabledGlass(t) : t.Accent });
         if (!circle)
         {
             glass.Px(parts.Inset);
@@ -370,7 +375,7 @@ public static partial class Ios
     {
         ArgumentNullException.ThrowIfNull(onClick);
         var button = BarButton(label, onClick, icon ?? BarGlyphs.Done, disabled).DefaultButton();
-        BarParts.Current.Value?.Prominent.Add(button);
+        BarParts.Current.Value?.Prominent.Add(button, disabled);
         return button;
     }
 

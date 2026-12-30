@@ -1,0 +1,140 @@
+using Iodine.CSUI;
+using Iodine.CSUI.Skins.iOS;
+using Iodine.CSUI.Testing;
+
+using static Iodine.CSUI.Tests.ScreenStackTests;
+using static Iodine.CSUI.UI;
+
+namespace Iodine.CSUI.Tests;
+
+/// <summary>What an app or a person does at a bad moment: values out of range, two presses on what is going, a window that is narrow or turned, and a list that changes under a finger.</summary>
+public partial class IosScreensTests
+{
+    [Fact]
+    public void A_press_on_a_swiped_rows_button_while_the_row_closes_does_nothing_more() => TestWindow.Run(() =>
+    {
+        using var m = Mail.Open();
+        Finger(m.Window, m.At("Ben"), -170, rests: true);
+        Settle(m.Window);
+        var flag = Middle(m.Window.Get(Role.Button, "Flag"));
+        m.Window.TouchDown(1, flag).TouchUp(1).Draw();
+        m.Window.Advance(TimeSpan.FromMilliseconds(32)).TouchDown(1, flag).TouchUp(1).Draw();
+        Settle(m.Window);
+        m.Done.Should().Equal("flag Ben");
+    });
+
+    [Fact]
+    public void A_row_the_app_takes_away_under_a_finger_leaves_the_others_as_they_were() => TestWindow.Run(() =>
+    {
+        using var m = Mail.Open();
+        Finger(m.Window, m.At("Ben"), -120, lifts: false);
+        m.Items.Value = ["Ana", "Cleo"];
+        m.Window.Draw().TouchMove(1, new Point(20, 100)).Draw().TouchUp(1).Draw();
+        Settle(m.Window);
+        m.Done.Should().BeEmpty();
+        m.Shows("Delete").Should().BeFalse();
+        m.Window.TouchDown(1, m.At("Cleo")).TouchUp(1);
+        m.Done.Should().Equal("open Cleo");
+    });
+
+    [Fact]
+    public void A_button_in_a_sheet_that_goes_is_pressed_once() => OnPhone(() =>
+    {
+        int sent = 0;
+        var open = Signal(true);
+        using var w = new TestWindow(() => Ios.Root(Div().SizeFull().SafeArea(SafeAreaEdges.None).Child(Ios.Sheet(open,
+            () => Ios.Page(new() { Title = static () => "Letter", Trailing = () => [Ios.BarDone("Send", () => { sent++; open.Value = false; })] }, static () => Tall("Letter"))))), s_phone, 3).SetInsets(s_bars);
+        Settle(w);
+        var send = Middle(w.Get(Role.Button, "Send"));
+        w.TouchDown(1, send).TouchUp(1).Draw();
+        w.Advance(TimeSpan.FromMilliseconds(32)).TouchDown(1, send).TouchUp(1).Draw();
+        Settle(w);
+        sent.Should().Be(1);
+    });
+
+    [Fact]
+    public void Building_writes_none_of_the_apps_values() => OnPhone(() =>
+    {
+        int writes = 0;
+        var (chosen, detent, open, side) = (Signal(1), Signal(IosDetent.Height(333)), Signal(true), Signal(false));
+        using var w = new TestWindow(() =>
+        {
+            Effect(() => { _ = (chosen.Value, detent.Value, open.Value, side.Value); writes++; });
+            return Ios.Root(Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(
+                Ios.Tabs(new(chosen, [new(static () => "One", s_dot, static () => Tall("One")), new(static () => "Two", s_dot, static () => Tall("Two"))]) { Sidebar = true, SidebarOpen = side }),
+                Ios.Sheet(open, static () => Tall("Sheet"), new() { Detents = [IosDetent.Medium, IosDetent.Large], Detent = detent })));
+        }, s_phone, 3).SetInsets(s_bars);
+        Settle(w);
+        (writes, chosen.Value, detent.Value).Should().Be((1, 1, IosDetent.Height(333)), "even one that fits no detent");
+        w.Get(Role.Dialog).Node.FirstChild.WindowBounds().Box.Y.Should().BeApproximately(415, 1, "a sheet with an unknown detent has its smallest");
+        open.Value = false;
+        chosen.Value = 7;
+        Settle(w);
+        chosen.Value.Should().Be(0, "a tab that isn't there gives way to the first, as in every tab list");
+        w.Get(Role.Tab, "One").States.Should().HaveFlag(AccessStates.Selected);
+    });
+
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(4, true)]
+    public void Tabs_fit_a_window_320_wide(int count, bool search) => OnPhone(() =>
+    {
+        using var w = new TestWindow(() => Ios.Root(Div().SizeFull().SafeArea(SafeAreaEdges.None).Child(Ios.Tabs(new(Signal(0),
+            [.. Enumerable.Range(1, count).Select(static i => new IosTab(() => "Tab " + i, s_dot, () => Tall("Tab " + i)))]) { Search = search ? new(Signal(""), static () => Tall("Found")) : null }))), new(320, 568), 2).SetInsets(new(new Edges(20, 0, 0, 0), 0));
+        Settle(w);
+        var tabs = w.QueryAll(Role.Tab);
+        tabs.Should().HaveCount(count + (search ? 1 : 0));
+        float end = 0;
+        foreach (var tab in tabs)
+        {
+            tab.Bounds.X.Should().BeGreaterThanOrEqualTo(end - 0.5f, "none lies over the one before");
+            tab.Bounds.Width.Should().BeGreaterThanOrEqualTo(44);
+            end = tab.Bounds.Right;
+        }
+
+        end.Should().BeLessThanOrEqualTo(320 - 8);
+    });
+
+    [Theory]
+    [InlineData(320, 568)]
+    [InlineData(500, 1100)]
+    [InlineData(834, 480)]
+    public void A_sheet_stays_in_a_window_of_any_size(float width, float height) => OnPhone(() =>
+    {
+        using var s = new Sheeted([IosDetent.Height(2000)], new(width, height)).Show();
+        var window = new Bounds(0, 0, width, height);
+        var box = s.Box;
+        (box.X >= 0 && box.Y >= 0 && box.Right <= width && box.Bottom <= height).Should().BeTrue("{0} is in {1}", box, window);
+        box.Height.Should().BeGreaterThan(height * 0.7f);
+    });
+
+    [Fact]
+    public void A_phone_that_turns_keeps_what_was_open() => OnPhone(() =>
+    {
+        using var s = new Sheeted([IosDetent.Medium, IosDetent.Large]).Show();
+        var turned = new WindowInsets(new Edges(0, 62, 20, 62), 0) { CornerRadius = 62 };
+        s.Window.Resize(new(874, 402)).SetInsets(turned);
+        Settle(s.Window);
+        (s.Open.Value, s.Detent.Value).Should().Be((true, IosDetent.Medium));
+        (s.Box.Y >= 0 && s.Box.Bottom <= 402).Should().BeTrue("{0}", s.Box);
+        var done = s.Window.Get(Role.Button, "Done").Bounds;
+        (done.Y >= s.Box.Y && done.Right <= 874 - 62).Should().BeTrue("Done is at {0}, clear of the rounded side", done);
+        s.Window.Resize(s_phone).SetInsets(s_bars with { CornerRadius = 62 });
+        Settle(s.Window);
+        ShouldBeAt(s.Box, 8, 415.03f, 386, 450.97f);
+    });
+
+    [Fact]
+    public void A_row_that_is_open_as_the_phone_turns_stays_with_its_buttons() => TestWindow.Run(() =>
+    {
+        using var m = Mail.Open();
+        Finger(m.Window, m.At("Ben"), -170, rests: true);
+        Settle(m.Window);
+        m.Window.Resize(new(874, 402));
+        Settle(m.Window);
+        m.Window.Get(Role.Button, "Delete").Bounds.Right.Should().BeApproximately(864, 0.5f);
+        m.Window.Click(m.At("Ana"));
+        Settle(m.Window);
+        m.Shows("Delete").Should().BeFalse();
+    });
+}

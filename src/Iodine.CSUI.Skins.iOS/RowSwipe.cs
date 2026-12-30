@@ -213,11 +213,11 @@ internal sealed class RowSwipe
 
     /// <summary>
     /// Does an action. One that takes the row away waits for it to slide out and for its place to close, or for the row to be
-    /// freed in another way meanwhile, so that it is always done, and once.
+    /// freed in another way meanwhile, so that it is always done, and once. A press on a button of a row that is closing does nothing.
     /// </summary>
     void Do(IosSwipeAction action)
     {
-        if (_leaves)
+        if (_leaves || _open!.Target <= 0)
         {
             return;
         }

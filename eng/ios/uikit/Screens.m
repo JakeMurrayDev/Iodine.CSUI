@@ -147,6 +147,9 @@ __attribute__((constructor)) static void NavigationBars(void) {
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:nil action:nil]; UIBarButtonItem *a = Item(@"square.and.arrow.up", nil), *b = Item(@"heart", nil), *c = Item(@"folder", nil);
     p.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:nil action:nil];
     p.navigationItem.rightBarButtonItems = @[done, [UIBarButtonItem fixedSpaceItemOfWidth:0], a, b, c]; p.navigationItem.subtitle = @"Subtitle"; }, ^(Under *p, UINavigationController *n) { Scrolled(p, Num(@"by", 0)); }); });
+  Specimen(@"bar-disabled", @"bar-disabled", 402, ^{ return Bar(400, 1, ^(Under *p, UINavigationController *n) {
+    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:nil action:nil], *heart = Item(@"heart", nil), *edit = Item(nil, @"Edit");
+    done.enabled = heart.enabled = edit.enabled = NO; p.navigationItem.leftBarButtonItem = edit; p.navigationItem.rightBarButtonItems = @[done, [UIBarButtonItem fixedSpaceItemOfWidth:0], heart]; }, nil); });
   Specimen(@"bar-search", @"bar-search", 402, ^{ return Bar(874, 1, ^(Under *p, UINavigationController *n) { large(p, n); p.navigationItem.searchController = [[UISearchController alloc] initWithSearchResultsController:nil]; p.navigationItem.hidesSearchBarWhenScrolling = NO;
     p.navigationItem.preferredSearchBarPlacement = Num(@"stacked", 0) ? UINavigationItemSearchBarPlacementStacked : UINavigationItemSearchBarPlacementAutomatic; }, ^(Under *p, UINavigationController *n) { Scrolled(p, Num(@"by", 0)); }); });
   Specimen(@"bar-toolbar", @"bar-toolbar", 402, ^{ return Bar(874, 1, ^(Under *p, UINavigationController *n) { n.toolbarHidden = NO;

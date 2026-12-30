@@ -114,6 +114,39 @@ public partial class IosScreensTests
     });
 
     [Fact]
+    public void Bars_leave_the_displays_corners_to_their_margin_and_make_room_for_a_windows_controls() => TestWindow.Run(() =>
+    {
+        var path = new ScreenPath<string>("Home");
+        path.Push("Mail");
+        using var w = Stack(path, static s => Ios.Page(new() { Title = () => s, Trailing = static () => [Ios.BarButton("Edit", static () => { })] }, () => Tall(s)));
+        w.Draw();
+        float Back() => Drawn(w.Get(Role.Button, "Home").Node).Box.X;
+        float Edit() => Drawn(w.Get(Role.Button, "Edit").Node).Box.Right;
+        Back().Should().Be(16);
+        float edit = Edit();
+        w.SetInsets(s_bars with { RowCorners = new(0, 18, 0, 18) });
+        w.Draw();
+        (Back(), Edit()).Should().Be((16, edit), "UIKit has its bars as near the corners");
+        w.SetInsets(s_bars with { RowCorners = new(0, 18, 0, 88) });
+        w.Draw();
+        (Back(), Edit()).Should().Be((86, edit), "the window's buttons take 70 more at the start");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_screen_reader_finds_the_title_where_it_is_drawn(bool subtitle) => TestWindow.Run(() =>
+    {
+        var path = new ScreenPath<string>("Home");
+        path.Push("Mail");
+        using var w = Stack(path, s => Ios.Page(new() { Title = () => s, Subtitle = subtitle ? static () => "Now" : null }, () => Tall(s)));
+        w.Draw();
+        var title = w.Get(Role.Heading, "Mail");
+        title.Bounds.Should().Be(Drawn(title.Node).Box);
+        title.Bounds.X.Should().BeGreaterThan(60, "the button back is before it");
+    });
+
+    [Fact]
     public void A_large_title_goes_with_its_page_and_leaves_a_small_one() => OnPhone(() =>
     {
         using var w = Stack(new("Mail"), static name => Ios.Page(new() { Large = true }, () => Tall(name)));

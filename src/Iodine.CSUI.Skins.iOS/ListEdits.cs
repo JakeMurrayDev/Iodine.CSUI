@@ -55,7 +55,7 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
         var parts = new RowParts();
         var row = Provide(ListLook.Parts, parts, () => build(item));
         var swipe = parts.Swipe ?? (onDelete is null ? null
-            : new RowSwipe(row, () => [new(IosStrings.Delete, () => onDelete(item)) { Destructive = true }], null, true, look, mirrored));
+            : new RowSwipe(row, () => new IosSwipeAction[] { new(IosStrings.Delete, () => onDelete(item)) { Destructive = true } }, null, true, look, mirrored));
         Edited(row, swipe is null ? null : swipe.Reveal, item, parts.HasEnd);
         if (onMove is not null)
         {
