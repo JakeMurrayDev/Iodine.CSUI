@@ -55,10 +55,10 @@ internal enum PipelineKind
 /// them for the first renderer and keeps them as long as the device, so a second window doesn't compile them again.
 /// </summary>
 /// <remarks>
-/// On Linux, pool threads make the pipelines while the app builds its first window. A renderer that needs one sooner
-/// makes it itself, or waits for the thread already making it: it never waits for a pool that has no thread to spare.
-/// Elsewhere the first scene drawn has them made, with continuous corners if it has one, so that an app whose theme rounds
-/// its corners that way doesn't make both. The others are made as a scene needs them.
+/// There are two sets, for scenes with continuous corners and for the others, and an app makes the one it needs. On Linux,
+/// pool threads make it while the app builds its first window, whose theme says which it is. A renderer that needs a
+/// pipeline sooner makes it itself, or waits for the thread already making it: it never waits for a pool that has no thread
+/// to spare. Elsewhere the first scene drawn has them made. The other set follows with the first scene that needs it.
 /// </remarks>
 internal sealed unsafe class RenderPipelines
 {
@@ -78,6 +78,8 @@ internal sealed unsafe class RenderPipelines
     PipelineLayout* _blurLayout;
     BindGroupLayout* _glassBindings;
     PipelineLayout* _glassLayout;
+    readonly bool _ahead;
+    readonly bool[] _begun = new bool[2];
     volatile bool _released, _started;
 
     /// <summary>Specifies the shaders that are compiled together, once with continuous corners and once without.</summary>
@@ -108,13 +110,13 @@ internal sealed unsafe class RenderPipelines
     /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
     /// <param name="shortcuts">Whether pixels well inside a primitive skip what can't change them; see <see cref="Shaders"/>.</param>
     /// <param name="ranged">Whether a color drawn may lie outside 0 to 1.</param>
-    /// <param name="ahead">Whether pool threads make the pipelines from now on, rather than <see cref="Start"/>.</param>
+    /// <param name="ahead">Whether pool threads make a set once <see cref="Prepare"/> says which, rather than <see cref="Start"/>.</param>
     public RenderPipelines(WebGPU api, Device* device, TextureFormat format, bool subpixel, bool shortcuts, bool ranged, bool ahead)
     {
         _api = api;
         _device = device;
         _format = format;
-        (_subpixel, _shortcuts, _ranged) = (subpixel, shortcuts, ranged);
+        (_subpixel, _shortcuts, _ranged, _ahead) = (subpixel, shortcuts, ranged, ahead);
         for (int i = 0; i < _making.Length; i++)
         {
             _making[i] = new Lock();
@@ -152,24 +154,36 @@ internal sealed unsafe class RenderPipelines
         var groups = stackalloc BindGroupLayout*[2] { Bindings, ImageBindings };
         var layout = new PipelineLayoutDescriptor { BindGroupLayoutCount = 2, BindGroupLayouts = groups };
         _layout = api.DeviceCreatePipelineLayout(device, &layout);
-
-        _started = ahead;
-        for (var kind = PipelineKind.Quad; ahead && kind <= PipelineKind.Backdrop; kind++)
-        {
-            if (Needs(kind))
-            {
-                ThreadPool.UnsafeQueueUserWorkItem(static job => job.All.Get(job.Kind, curves: false), (All: this, Kind: kind), preferLocal: false);
-            }
-        }
     }
 
     bool Needs(PipelineKind kind) => _subpixel || kind is not (PipelineKind.SpriteRed or PipelineKind.SpriteGreen or PipelineKind.SpriteBlue);
 
-    /// <summary>Makes, before the first scene is drawn, the pipelines any scene may need, unless pool threads do.</summary>
-    /// <param name="curves">Whether that scene has continuous corners.</param>
+    /// <summary>Has pool threads make the pipelines any scene may need, where they do that, unless they have begun.</summary>
+    /// <param name="curves">Whether the scenes to come look like having continuous corners.</param>
+    public void Prepare(bool curves)
+    {
+        ref bool begun = ref _begun[curves ? 1 : 0];
+        if (!_ahead || Volatile.Read(ref begun))
+        {
+            return;
+        }
+
+        Volatile.Write(ref begun, true);
+        for (var kind = PipelineKind.Quad; kind <= PipelineKind.Backdrop; kind++)
+        {
+            if (Needs(kind))
+            {
+                ThreadPool.UnsafeQueueUserWorkItem(static job => job.All.Get(job.Kind, job.Curves), (All: this, Kind: kind, Curves: curves), preferLocal: false);
+            }
+        }
+    }
+
+    /// <summary>Makes, before the first scene is drawn, the pipelines any scene may need. Where pool threads do that, it sees that they have begun.</summary>
+    /// <param name="curves">Whether the scene about to be drawn has continuous corners.</param>
     public void Start(bool curves)
     {
-        if (_started)
+        Prepare(curves);
+        if (_ahead || _started)
         {
             return;
         }

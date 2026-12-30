@@ -1273,6 +1273,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
             StartColors(options.ColorRange);
             _renderer = new SceneRenderer(Gpu, _format, Text, ranged: _colorRange != ColorRange.Standard);
+            _renderer.Prepare(CornerCurves.OfApp?.Invoke() == CornerCurve.Continuous);
         }
         catch
         {
@@ -1641,6 +1642,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged || _colorsChanged;
 
+    void IRenderHost.Prepare(CornerCurve curve)
+    {
+        if (!_renderer.Stale)
+        {
+            _renderer.Prepare(curve != CornerCurve.Circular);
+        }
+    }
+
     void IRenderHost.SetBackground(Rgba color)
     {
         if (_background != WindowBackground.Opaque || _renderer.ClearColor == color)
@@ -1777,6 +1786,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _format = ChooseFormat();
         var renderer = new SceneRenderer(Gpu, _format, Text, ranged: _colorRange != ColorRange.Standard) { ClearColor = _renderer.ClearColor };
 
+        renderer.Prepare(_renderer.Curves);
         if (_background != WindowBackground.Opaque)
         {
             _alpha = TransparentAlpha();

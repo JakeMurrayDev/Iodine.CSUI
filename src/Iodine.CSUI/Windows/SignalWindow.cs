@@ -211,7 +211,9 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         }
 
         ColorsNow = HostColors;
+        host.Prepare(Themes.AppNow.CornerCurve);
         Build();
+        host.Prepare(_store.CurveOf(_root.Id) ?? CornerCurve.Circular);
         if (host is PlatformWindow { Accessibility: { } access })
         {
             AttachAccessibility(access);

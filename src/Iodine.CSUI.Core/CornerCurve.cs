@@ -27,6 +27,10 @@ internal static class CornerCurves
     /// <summary>The power of the curve x^n + y^n = 1 there. A circle's is 2.</summary>
     public const float Power = 2.58f;
 
+    /// <summary>Gives how the corners of the app on this thread turn, or <see langword="null"/> while nothing has asked for a theme.</summary>
+    [ThreadStatic]
+    internal static Func<CornerCurve>? OfApp;
+
     /// <summary>These radii as those of continuous corners. A corner that is square keeps the mark, should it be rounded later.</summary>
     public static Corners Marked(in Corners r) => new(-MathF.Abs(r.TopLeft), -MathF.Abs(r.TopRight), -MathF.Abs(r.BottomRight), -MathF.Abs(r.BottomLeft));
 

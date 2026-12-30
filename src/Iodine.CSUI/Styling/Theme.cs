@@ -351,7 +351,13 @@ public static class Themes
 
 
     [ThreadStatic] static State? t_state;
-    static State S => t_state ??= new State();
+    static State S => t_state ?? Begin();
+
+    static State Begin()
+    {
+        CornerCurves.OfApp = static () => AppNow.CornerCurve;
+        return t_state = new State();
+    }
 
     /// <summary>A theme as it shows to this person: with more contrast if they ask for it.</summary>
     internal static Theme Shown(Theme theme) => Preferences.IncreaseContrast ? S.MoreContrast.Value(theme) : theme;

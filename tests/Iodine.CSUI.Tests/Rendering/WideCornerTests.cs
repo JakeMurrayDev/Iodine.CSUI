@@ -179,16 +179,24 @@ public class WideCornerTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     static readonly (TextureFormat Format, bool Ranged)[] s_targets =
         [(OffscreenTarget.Format, false), (OffscreenTarget.Format, true), (SceneRenderer.WideFormat, true)];
 
-    /// <summary>The sets of pipelines a context has made, the plain ones left out on Linux: threads make those ahead there.</summary>
-    static string Sets(GpuContext context, TextSystem text)
+    /// <summary>The sets of pipelines a context has made, once the threads that make some of them are done.</summary>
+    static string Sets(GpuContext context, TextSystem text, string expected)
     {
+        SpinWait.SpinUntil(() => Sets(context, text, whole: true) == expected, TimeSpan.FromSeconds(20));
+        return Sets(context, text, whole: false);
+    }
+
+    static string Sets(GpuContext context, TextSystem text, bool whole)
+    {
+        var kinds = new[] { PipelineKind.Quad, PipelineKind.Sprite, PipelineKind.Shadow, PipelineKind.Image, PipelineKind.ColorSprite, PipelineKind.Backdrop };
         bool subpixel = text.Atlas.BytesPerPixel == 4;
         var made = new List<string>();
         foreach (var (format, ranged) in s_targets)
         {
-            foreach (bool curves in OperatingSystem.IsLinux() ? [true] : new[] { false, true })
+            var pipelines = context.Pipelines(format, subpixel, shortcuts: true, ranged);
+            foreach (bool curves in new[] { false, true })
             {
-                if (context.Pipelines(format, subpixel, shortcuts: true, ranged).Has(PipelineKind.Quad, curves))
+                if (whole ? kinds.All(k => pipelines.Has(k, curves)) : kinds.Any(k => pipelines.Has(k, curves)))
                 {
                     made.Add($"{(format == SceneRenderer.WideFormat ? "wide" : ranged ? "ranged" : "plain")}{(curves ? ", curved" : "")}");
                 }
@@ -198,38 +206,44 @@ public class WideCornerTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         return string.Join("; ", made);
     }
 
-    [Fact]
-    public void A_window_makes_the_pipelines_for_what_it_shows_as_it_first_shows_it_on_a_new_device_too() => TestWindow.Run(() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_window_makes_the_pipelines_for_what_it_shows_as_it_first_shows_it_on_a_new_device_too(bool ahead) => TestWindow.Run(() =>
     {
         _ = Gpu;
         using var context = GpuContext.CreateHeadless();
+        context.MakesAhead = ahead;
         var text = TextSystem.CreateDefault();
         using var host = new HeadlessHost(context, text, new Size(Side, Side), 1) { ColorRange = ColorRange.High, ScreenColors = Phone };
-        using var w = SignalWindow.Mount(host, () => Div().SizeFull().Bg(White).CornerCurve(CornerCurve.Continuous).Children(
+        (Themes.LightTheme, Themes.Mode) = (Theme.Light with { CornerCurve = CornerCurve.Continuous }, ThemeMode.Light);
+        using var w = SignalWindow.Mount(host, () => Div().SizeFull().Bg(White).Children(
             Box().Bg(Rgba.P3(1, 0, 0)).Border(3).BorderColor(White.Brighten(3)).ShadowLg(), Div().Absolute().Left(40).Top(40).Size(50).Rounded(14).BackdropBlur(4)));
-        Sets(context, text).Should().BeEmpty("nothing is drawn yet");
+        Made(ahead ? "wide, curved" : "");
         w.Draw();
-        Sets(context, text).Should().Be("wide, curved");
+        Made("wide, curved");
         var wide = host.ReadColors();
 
         host.ColorRange = ColorRange.Standard;
         w.Draw();
-        Sets(context, text).Should().Be("plain, curved; wide, curved");
+        Made("plain, curved; wide, curved");
         var plain = host.ReadPixels();
 
         host.ScreenColors = ScreenColors.Standard;
         host.ColorRange = ColorRange.High;
         w.Draw();
-        Sets(context, text).Should().Be("plain, curved; ranged, curved; wide, curved");
+        Made("plain, curved; ranged, curved; wide, curved");
 
         context.Lose(GpuLossReason.Unknown, "Lost on purpose.");
         host.ScreenColors = Phone;
         w.Draw();
-        Sets(context, text).Should().Be("wide, curved", "the lost device's went with it");
+        Made("wide, curved");
         host.ReadColors().Should().Equal(wide);
         host.ColorRange = ColorRange.Standard;
         w.Draw();
         host.ReadPixels().Should().Equal(plain);
         context.ErrorCount.Should().Be(0);
+
+        void Made(string sets) => Sets(context, text, sets).Should().Be(sets);
     });
 }

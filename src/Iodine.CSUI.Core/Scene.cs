@@ -539,24 +539,28 @@ internal sealed partial class Scene
 
     /// <summary>Gets or sets how the corners of what is inserted now turn: of boxes, shadows, blurs, glass, clips and the system's views.</summary>
     /// <value>The curve. <see cref="Begin"/> sets it to <see cref="CornerCurve.Circular"/>.</value>
-    public CornerCurve Curve { get; set; }
+    public CornerCurve Curve
+    {
+        get => _curve;
+        set
+        {
+            _curve = value;
+            HasCurves |= value != CornerCurve.Circular;
+        }
+    }
 
-    /// <summary>Gets or sets whether anything was inserted with a continuous corner, which takes the pipelines that can draw one.</summary>
-    /// <value><see langword="true"/> from the first of them until <see cref="Begin"/>.</value>
+    CornerCurve _curve;
+
+    /// <summary>Gets or sets whether corners were continuous for any of the scene, which takes the pipelines that can draw them.</summary>
+    /// <value>
+    /// <see langword="true"/> from the first time <see cref="Curve"/> says so until <see cref="Begin"/>, whether or not
+    /// what is inserted then has corners: an app's first scene may be all text, and its next have boxes.
+    /// </value>
     public bool HasCurves { get; set; }
 
     /// <summary>Radii as the current curve has the shaders read them.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    Corners Curved(in Corners radii)
-    {
-        if (Curve == CornerCurve.Circular)
-        {
-            return radii;
-        }
-
-        HasCurves = true;
-        return CornerCurves.Marked(radii);
-    }
+    Corners Curved(in Corners radii) => _curve == CornerCurve.Circular ? radii : CornerCurves.Marked(radii);
 
     /// <summary>Gets the layer primitives inserted now are drawn through.</summary>
     /// <value>The index of the current layer in <see cref="Layers"/>; 0 outside every layer.</value>

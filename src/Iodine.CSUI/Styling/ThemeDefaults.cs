@@ -55,7 +55,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>What a node says of how corners turn, whatever state it is in.</summary>
-    CornerCurve? CurveOf(int id) => (Ui[id].Flags & UiFlags.StateStyled) != 0 ? _states[id].Base.CornerCurve : Tree.StyleOf(id).CornerCurve;
+    internal CornerCurve? CurveOf(int id) => (Ui[id].Flags & UiFlags.StateStyled) != 0 ? _states[id].Base.CornerCurve : Tree.StyleOf(id).CornerCurve;
 
     void SetCornerCurve(Node n, CornerCurve? curve)
     {

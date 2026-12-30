@@ -457,6 +457,10 @@ public sealed unsafe class GpuContext : IDisposable
         return true;
     }
 
+    /// <summary>Gets or sets a value indicating whether pool threads make pipelines while the app builds its window, ahead of its first frame.</summary>
+    /// <value><see langword="true"/> on Linux; elsewhere, <see langword="false"/> unless a test sets it.</value>
+    internal bool MakesAhead { get; set; } = OperatingSystem.IsLinux();
+
     /// <summary>Gets what renderers of a format draw with on the device there is now, made for the first that asks.</summary>
     /// <param name="format">The texture format of the targets drawn into.</param>
     /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
@@ -470,7 +474,7 @@ public sealed unsafe class GpuContext : IDisposable
             var key = (Generation, format, subpixel, shortcuts, ranged);
             if (!_pipelines.TryGetValue(key, out var made))
             {
-                made = new RenderPipelines(Api, Device, format, subpixel, shortcuts, ranged, ahead: OperatingSystem.IsLinux());
+                made = new RenderPipelines(Api, Device, format, subpixel, shortcuts, ranged, MakesAhead);
                 _pipelines.Add(key, made);
             }
 
@@ -1026,6 +1030,21 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <value>The format its pipelines were made for.</value>
     public TextureFormat Format { get; private set; }
 
+    /// <summary>Gets whether the last scene drawn had continuous corners or, before the first, whether it looks like having them.</summary>
+    /// <value>The last scene's <see cref="Scene.HasCurves"/> or what <see cref="Prepare"/> was told since; <see langword="null"/> before either.</value>
+    public bool? Curves { get; private set; }
+
+    /// <summary>Has threads make the pipelines of the scenes to come before the first of them is drawn, on a platform where they do.</summary>
+    /// <param name="curves">Whether those scenes look like having continuous corners; <see langword="null"/> if nothing says, and nothing is made yet.</param>
+    public void Prepare(bool? curves)
+    {
+        Curves = curves;
+        if (curves is { } known)
+        {
+            _pipelines.Prepare(known);
+        }
+    }
+
     /// <summary>Represents the color the target is cleared to before the scene is drawn.</summary>
     /// <remarks>Subpixel text is drawn only over an opaque clear color; over a translucent one, glyphs are drawn in grayscale.</remarks>
     public Rgba ClearColor = Rgba.Hex(0x16181D);
@@ -1358,6 +1377,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         _unsent = true;
         int errors = _gpu.ErrorCount;
+        Curves = scene.HasCurves;
         _pipelines.Start(scene.HasCurves);
         long t0 = Stopwatch.GetTimestamp();
         UploadAtlas();
