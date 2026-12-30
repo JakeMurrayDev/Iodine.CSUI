@@ -774,6 +774,27 @@ public sealed class Slider
         return Math.Clamp(RoundToStep((Max - Min) * fraction + Min), Min, Math.Max(Min, Max));
     }
 
+    /// <summary>How far apart steps are, in logical pixels, for each to be felt: closer ones would run into a buzz.</summary>
+    const double FeltStep = 24;
+
+    /// <summary>A finger feels the slider reach an end, and each step of one with few.</summary>
+    void Feel(double was, double now, PointerKind pointer)
+    {
+        if (was == now)
+        {
+            return;
+        }
+
+        if (now <= Min || now >= Max)
+        {
+            Haptics.Answer(pointer, Haptic.LightImpact);
+        }
+        else if (Step > 0 && Step / (Max - Min) * (Vertical ? _control.Layout.Height : _control.Layout.Width) >= FeltStep)
+        {
+            Haptics.Answer(pointer, Haptic.Selection);
+        }
+    }
+
     float ThumbSize(int i) => !_thumbs[i].IsAlive ? 0 : Vertical ? _thumbs[i].Layout.Height : _thumbs[i].Layout.Width;
 
     float GrabOffset(int i, Point position)
@@ -901,6 +922,7 @@ public sealed class Slider
     void Drag(in PanEvent m)
     {
         if (IsDisabled()) { Drop(); return; }
+        Haptics.Expect(m.Pointer, Haptic.LightImpact);
         double value = ValueAt(m.Position, ThumbSize(_pressed));
         if (!double.IsNaN(value))
         {
@@ -940,6 +962,7 @@ public sealed class Slider
         }
 
         shown.CopyTo(_candidate);
+        double was = shown[i];
         double gap = MinGap;
         int last = shown.Length - 1;
         int moved = i;
@@ -986,6 +1009,11 @@ public sealed class Slider
         if (!Propose(reason, moved, pointer, modifiers))
         {
             return;
+        }
+
+        if (reason == ChangeReason.Drag)
+        {
+            Feel(was, _candidate[moved], pointer);
         }
 
         _changed = true;

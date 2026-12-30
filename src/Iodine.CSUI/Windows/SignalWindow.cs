@@ -203,6 +203,7 @@ public sealed partial class SignalWindow : IDisposable
         {
             Themes.FollowSystem();
             Preferences.FollowSystem();
+            Power.FollowSystem();
         }
 
         if (host is PlatformWindow platform)
