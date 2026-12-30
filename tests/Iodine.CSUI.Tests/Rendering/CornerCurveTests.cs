@@ -270,4 +270,44 @@ public class CornerCurveTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             }
         }
     }
+
+    [Theory]
+    [InlineData(CornerCurve.Continuous, false, 0, 1)]
+    [InlineData(CornerCurve.Circular, false, 0, 2)]
+    [InlineData(CornerCurve.Continuous, true, 0, 1)]
+    [InlineData(CornerCurve.Continuous, false, 30, 1)]
+    [InlineData(CornerCurve.Circular, true, 200, 2)]
+    public void What_a_box_clips_is_pressed_only_where_it_shows_though_nothing_moves(CornerCurve curve, bool scrolls, float turn, float scale)
+    {
+        int heard = 0;
+        Node Page() => On(Black, Div().Absolute().Left(40).Top(40).W(160).H(110).Rounded(50).CornerCurve(curve).Border(4).Transform(Transform.Rotate(turn))
+            .Child(Div().SizeFull().Child(scrolls
+                ? Div().SizeFull().Rounded(46).OverflowYScroll().Child(Div().W(152).H(400).FlexNone().Bg(White).OnClick(_ => heard++))
+                : Div().SizeFull().Rounded(46).OverflowHidden().Child(Div().SizeFull().Bg(White).OnClick(_ => heard++)))));
+        var px = Render(Page, scale);
+        int side = (int)(Side * scale), wrong = 0, asked = 0;
+        TestWindow.Run(() =>
+        {
+            using var w = new TestWindow(Page, new Size(Side, Side), scale);
+            w.Draw();
+            for (int y = 1; y < side; y += 5)
+            {
+                for (int x = 1; x < side; x += 5)
+                {
+                    float cover = Cover(px, x, y, side);
+                    if (cover is > 0.1f and < 0.9f)
+                    {
+                        continue;
+                    }
+
+                    heard = 0;
+                    w.Click(new Point((x + 0.5f) / scale, (y + 0.5f) / scale));
+                    asked++;
+                    wrong += heard > 0 == cover > 0.5f ? 0 : 1;
+                }
+            }
+        });
+        asked.Should().BeGreaterThan(1500);
+        wrong.Should().Be(0);
+    }
 }

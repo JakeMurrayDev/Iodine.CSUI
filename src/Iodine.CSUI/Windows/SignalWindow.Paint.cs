@@ -476,14 +476,13 @@ public sealed partial class SignalWindow
     /// <summary>Let the pointer find a node in <paramref name="b"/>, and say whether it is there now.</summary>
     bool AddHitbox(int id, in Bounds b, in Bounds mask, float scale)
     {
-        var hit = new Hitbox { Id = id, Gen = _store.Tree.Generation(id), Mask = mask.Scale(1f / scale) };
+        var hit = new Hitbox { Id = id, Gen = _store.Tree.Generation(id), Mask = mask.Scale(1f / scale), Clip = _scene.CurrentClip };
         if (_scene.InLiveLayer)
         {
             Matrix3x2.Invert(_scene.LayerTransform, out hit.Inverse);
             hit.Transformed = true;
             hit.Bounds = b;
             hit.Layer = _scene.CurrentLayer;
-            hit.Clip = _scene.CurrentClip;
         }
         else if (_scene.IsTransformed)
         {
@@ -825,7 +824,7 @@ public sealed partial class SignalWindow
         _deferred.Clear();
     }
 
-    /// <summary>Whether <paramref name="p"/> (logical px) falls on the hitbox, through its layer's transform.</summary>
+    /// <summary>Whether <paramref name="p"/> (logical px) falls on the hitbox, through its layer's transform, where the clips it is in show it.</summary>
     bool Hit(in Hitbox h, Point p, float scale)
     {
         if (!h.Mask.Contains(p))
@@ -833,14 +832,14 @@ public sealed partial class SignalWindow
             return false;
         }
 
-        if (!h.Transformed)
+        var device = new Vector2(p.X * scale, p.Y * scale);
+        if (h.Transformed)
         {
-            return h.Bounds.Contains(p);
+            var d = Vector2.Transform(device, h.Inverse);
+            p = new Point(d.X / scale, d.Y / scale);
         }
 
-        var device = new Vector2(p.X * scale, p.Y * scale);
-        var d = Vector2.Transform(device, h.Inverse);
-        return h.Bounds.Contains(new Point(d.X / scale, d.Y / scale)) && (h.Clip == 0 || InsideClips(h.Clip, device));
+        return h.Bounds.Contains(p) && (h.Clip == 0 || InsideClips(h.Clip, device));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
