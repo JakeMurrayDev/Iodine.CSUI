@@ -446,7 +446,7 @@ public class HeadlessDrawerTests
     public void A_drawer_with_a_spring_goes_on_as_fast_as_it_was_let_go_and_leaves_once_it_is_out() => TestWindow.Run(() =>
     {
         var done = new List<bool>();
-        var d = new Drawer { Spring = new(200, 28), SnapPoints = [100, 300], OnChangeComplete = done.Add, Resistance = static o => o < 0 ? o / 2 : o };
+        var d = new Drawer { Spring = new(200, 28), SnapPoints = [1, 2], SnapHeight = static p => p == 1 ? 100 : 300, OnChangeComplete = done.Add, Resistance = static o => o < 0 ? o / 2 : o };
         using var w = DrawerWindow(d, out var app);
         w.Click(app.Trigger).Draw();
         d.Position.Should().Be(300, "it comes from under the edge");
@@ -460,7 +460,7 @@ public class HeadlessDrawerTests
         d.Position.Should().BeApproximately(-20, 0.01f, "past fully open it gives half as much");
         Lift(w, new(600, 480), PointerKind.Touch);
         w.Advance(TimeSpan.FromSeconds(2)).Draw();
-        (d.Position, d.SnapPoint).Should().Be((0, 300));
+        (d.Position, d.SnapPoint).Should().Be((0, 2));
 
         Swipe(w, new(600, 520), new(600, 560), 4, 64, PointerKind.Touch, release: false);
         float let = d.Position;

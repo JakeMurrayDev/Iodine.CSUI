@@ -141,6 +141,13 @@ public sealed class Drawer
         init => _points = value is null ? [] : [.. value];
     }
 
+    /// <summary>Gets or initializes the function that says how much of the drawer shows at a snap point.</summary>
+    /// <value>
+    /// A function given one of <see cref="SnapPoints"/> that returns pixels, read as a signal; <see langword="null"/>, the
+    /// default, for what the point itself says. With it the points are only names: a height can go by the window's insets.
+    /// </value>
+    public Func<float, float>? SnapHeight { get; init; }
+
     /// <summary>Gets or initializes the snap point the drawer opens at.</summary>
     /// <value>One of <see cref="SnapPoints"/>, or <see langword="null"/> for the first.</value>
     public float? DefaultSnapPoint
@@ -476,9 +483,9 @@ public sealed class Drawer
         return OffsetAt(point, size, Window());
     }
 
-    static float OffsetAt(float point, float size, (float Height, float Keyboard) window)
+    float OffsetAt(float point, float size, (float Height, float Keyboard) window)
     {
-        float shown = (point <= 1 ? point * window.Height : point) + window.Keyboard;
+        float shown = (SnapHeight is { } height ? height(point) : point <= 1 ? point * window.Height : point) + window.Keyboard;
         return MathF.Max(0, size - MathF.Min(shown, size));
     }
 
@@ -751,12 +758,8 @@ public sealed class Drawer
 
     void Snap(float along, float speed, float size, in PanEvent e)
     {
-        (float, float) window;
-        using (UntrackScope())
-        {
-            window = Window();
-        }
-
+        using var untracked = UntrackScope();
+        var window = Window();
         float at = _baseOffset + along;
         float projected = at + (MathF.Abs(speed) >= FlickSpeed ? Math.Clamp(speed, -MaxProjectedSpeed, MaxProjectedSpeed) * Projection : 0);
         Span<float> offsets = stackalloc float[_points.Length];
