@@ -137,6 +137,21 @@ public sealed class AccessTextTests
         });
     }
 
+    [Fact]
+    public void A_window_does_nothing_to_a_node_of_another_that_assistive_technology_asks_every_window_about() => TestWindow.Run(() =>
+    {
+        int pressed = 0;
+        using var other = new TestWindow(() => Div().Children(TextField("there"), Div().Role(Role.Button).Label("Send").OnClick(_ => pressed++).Size(40)));
+        using var w = new TestWindow(() => Div().Child(TextField("here")));
+        var button = other.Get(Role.Button);
+        ulong id = SignalWindow.AccessKitId(button.Node, other.Tree.Root.Node);
+
+        ((IAccessSource)GetBridge(w)).Perform(AccessKit.ActionClick, id, null, null);
+        pressed.Should().Be(0);
+        ((IAccessSource)GetBridge(other)).Perform(AccessKit.ActionClick, id, null, null);
+        pressed.Should().Be(1);
+    });
+
     static object GetBridge(TestWindow w)
     {
         w.Window.AccessKitSelectText(w.Get(Role.TextField).Node, 0, 0, 0, 0);
@@ -261,6 +276,41 @@ public sealed class AccessTextTests
             }
         });
     }
+
+    [Fact]
+    public void Runs_are_laid_out_again_when_characters_move_though_the_text_is_as_wide_as_before() => TestWindow.Run(() =>
+    {
+        using var w = new TestWindow(() => Div().SizeFull().P(10).Children(RichTextArea("one two one two\nand", rows: 3).W(300)));
+        var area = w.Get(Role.TextArea).Node;
+        w.Click(w.Get(Role.TextArea));
+        area.Select(0, 3);
+        area.Formatting.SetSize(30);
+        w.Draw();
+        var kept = RunsOf(area);
+        for (int turn = 0; turn < 4; turn++)
+        {
+            int large = turn % 2 == 0 ? 8 : 0;
+            Reactive.Batch(() =>
+            {
+                area.Select(0, area.Text.Length);
+                area.Formatting.SetSize(0);
+                area.Select(large, large + 3);
+                area.Formatting.SetSize(30);
+                if (turn > 1)
+                {
+                    area.Select(area.Text.Length, area.Text.Length);
+                    w.Window.Dispatch(new TextInputEvent(new System.Text.Rune('x')));
+                }
+            });
+            w.Draw();
+            area.Store.TextRuns(area.Id, default, kept);
+            var fresh = RunsOf(area);
+            for (int c = 0; c < fresh.Runs[0].Chars; c++)
+            {
+                Near(kept.Runs[0].Positions[c], fresh.Runs[0].Positions[c]).Should().BeTrue("turn {0}, character {1}", turn, c);
+            }
+        }
+    });
 
     static bool Near(float a, float b) => MathF.Abs(a - b) < 1e-2f;
 

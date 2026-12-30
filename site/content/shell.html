@@ -82,6 +82,10 @@
 
 <p>The data is handed to the OS only as another app pastes. On macOS text, HTML and PNG reach other apps as the system's own types for them, and a type of the app's own as one the system makes up for it, which another app asking for the same MIME type finds.</p>
 
+<p>On an iPhone or iPad, reading what another app copied makes the system ask the user first, unless they pressed something of the system's own. <code>PasteButton</code> makes a node such a button: there the system's paste button lies over it, in its background, text colour and corners, and elsewhere a press reads the clipboard. <code>PasteButtonOptions</code> takes other kinds than text.</p>
+
+<snippet name="paste-button"/>
+
 <h2>The tray</h2>
 
 <p><code>Tray.Create</code> puts an icon in the menu bar's status area (macOS) or the taskbar's notification area, with a menu of the same items as a menu bar. Action items act on the <code>target</code> window.</p>
@@ -139,8 +143,24 @@
 
 <ul>
   <li><strong>The app is put away, not closed.</strong> <code>Platform.AppState</code> is <code>Inactive</code> while a call or Control Center covers the app, which goes on drawing, and <code>Background</code> once nobody sees it. iOS then gives it a few seconds, and may end it later without telling it. So save in <code>AppStateChanged</code>, not after <code>Platform.Run</code>. On a desktop the state is always <code>Active</code>.</li>
+  <li><strong>Links and documents</strong> come to <code>Platform.Opened</code>, with the window they are for. A document's path can be used like any other until the app ends.</li>
   <li><strong>Memory is short.</strong> <code>Platform.MemoryLow</code> asks for what the app can load again. The framework gives back its own.</li>
   <li><strong>The camera, the home bar and the keyboard</strong> cover part of the window. The root keeps clear of them by itself; see <a href="layout.html#safe-area">Layout</a> for a page that draws to the edges.</li>
   <li><strong>Every finger presses for itself.</strong> Events say which with <code>PointerId</code>; see <a href="nodes.html">Nodes</a>.</li>
   <li><strong>The rest of iOS</strong> is a call away: an iOS project can use UIKit through .NET's own bindings beside Iodine, for a share sheet or the camera.</li>
+</ul>
+
+<h3 id="several-windows-on-an-ipad">Several windows on an iPad</h3>
+
+<p>An iPad shows several windows of an app, opened with <code>new PlatformWindow</code> as on a desktop. The person can open them from the system too, and the system brings back the ones an app had after it has ended. Then it asks the app what to show, through <code>Platform.WindowRequested</code>:</p>
+
+<snippet name="several-windows"/>
+
+<ul>
+  <li><strong><code>RestoreKey</code></strong> is a short text of yours that names what a window shows. The system keeps it with the window, and hands it back. Set it on the window again when it comes to show something else. Two windows may have the same one, and both come back. To show the open one instead of a second, call <code>Activate</code> on it.</li>
+  <li><strong>A window nobody sees</strong> is <code>WindowState.Minimized</code> and draws nothing, while the others go on. <code>Platform.AppState</code> is the whole app's: <code>Background</code> once none is seen.</li>
+  <li><strong>Closing the last window</strong> ends an app that doesn't handle <code>WindowRequested</code>. One that does goes on, on an iPad, until the system ends it. That may be at once, so save in <code>AppStateChanged</code> here too.</li>
+  <li><strong>On an iPhone</strong> there is one window, <code>Platform.SupportsMultipleWindows</code> is <code>false</code>, and opening a second throws.</li>
+  <li><strong>Another display</strong> shows the device's own screen until a window opened with <code>ExternalDisplay</code> is there for it, on an iPhone too.</li>
+  <li><strong>To have one window on an iPad too,</strong> put <code>&lt;IodineMultipleWindows&gt;false&lt;/IodineMultipleWindows&gt;</code> in the project.</li>
 </ul>

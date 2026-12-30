@@ -30,6 +30,7 @@ The public namespace stays `Iodine.CSUI` across those folders.
 | --- | --- | --- |
 | State and updates | [Reactivity/Graph.cs](../src/Iodine.CSUI/Reactivity/Graph.cs) | [Signals](design/architecture.md#signals), [timers and resources](design/animation.md) |
 | Tree and painting | [Nodes/UiStore.cs](../src/Iodine.CSUI/Nodes/UiStore.cs), [Windows/SignalWindow.Frame.cs](../src/Iodine.CSUI/Windows/SignalWindow.Frame.cs) | [Drawing and scrolling](design/drawing.md) |
+| Glass, and the system's own views | [Nodes/Glass.cs](../src/Iodine.CSUI/Nodes/Glass.cs), [Nodes/NativeViews.cs](../src/Iodine.CSUI/Nodes/NativeViews.cs) | [Glass and native views](design/glass.md) |
 | Input and editing | [Input/FocusManager.cs](../src/Iodine.CSUI/Input/FocusManager.cs), [Text/TextEditing.cs](../src/Iodine.CSUI/Text/TextEditing.cs) | [Keyboard and text input](design/text-input.md) |
 | Appearance | [Styling/StateStyles.cs](../src/Iodine.CSUI/Styling/StateStyles.cs) | [State styles, themes and transitions](design/services.md) |
 | Controls | [Popups/Popup.cs](../src/Iodine.CSUI/Popups/Popup.cs), [Collections/Selection.cs](../src/Iodine.CSUI/Collections/Selection.cs), [Forms/Forms.cs](../src/Iodine.CSUI/Forms/Forms.cs) | [Popup behavior](design/behavior.md), [building blocks](design/building-blocks.md), [component decisions](decisions/components.md) |

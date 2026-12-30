@@ -23,6 +23,9 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 **Hitbox:** a node and its clipped bounds as last drawn; input is tested against these, not against layout.
 **Live layer:** a node whose transform changed after it was drawn, moved since in place in the GPU's tables.
 **Overlay:** a node drawn after everything else in its window, outside its ancestors' clips.
+**Glass:** a node drawn as a lens over what is under it, by the framework (rendered) or by the system (native).
+**Hosted view:** a view of the system's own, a `UIView` or an `NSView`, that a node shows.
+**Level:** how many hosted views lie under a primitive, one over the other. Level 0 is the window's own surface; the drawing of each other level has a see-through layer above its views.
 **Fixed box:** a node placed and laid out against the window whatever holds or scrolls it.
 **Insets:** how far what the system draws over a window reaches in from its edges: a phone's bars and corners (the safe area) and its on-screen keyboard.
 

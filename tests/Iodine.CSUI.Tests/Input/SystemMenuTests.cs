@@ -125,7 +125,7 @@ public class SystemMenuTests
     }
 
     [Fact]
-    public void Where_the_system_opens_menus_nothing_around_the_node_hears_the_hold_and_a_right_click_shows_none()
+    public void Where_the_system_opens_menus_nothing_around_the_node_hears_the_hold_and_a_right_click_shows_none() => TestWindow.Run(() =>
     {
         int held = 0;
         using var w = Pad(() => Div().SizeFull().OnLongPress(_ => { held++; return true; }).Child(Box(0, 0).NativeContextMenu(Menu("Photo"))));
@@ -137,7 +137,7 @@ public class SystemMenuTests
         w.Window.Dispatch(new MouseDownEvent(new Point(5, 5), MouseButton.Right));
         w.Window.Dispatch(new MouseUpEvent(new Point(5, 5), MouseButton.Right));
         w.Host.Menus.Should().BeEmpty();
-    }
+    });
 
     [Fact]
     public void Elsewhere_a_right_click_shows_it_once_and_so_does_the_menu_key()

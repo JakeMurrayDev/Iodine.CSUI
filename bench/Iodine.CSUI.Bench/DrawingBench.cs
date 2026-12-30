@@ -465,6 +465,7 @@ static class DrawingBench
                 w.Dispose();
             }
 
+            Glass(gpu, text, Add);
 
             using var gallery = new SignalsGalleryApp(gpuHost);
             gallery.Draw();
@@ -551,6 +552,45 @@ static class DrawingBench
     /// What a repainted frame takes on the GPU when frames are sent back to back and waited for once, in ms: the time
     /// a waited frame reports includes the GPU waking, which can be more than the work.
     /// </summary>
+    /// <summary>Bars and buttons of an iPhone's screen, frosted and of glass, over a page of rows.</summary>
+    static void Glass(GpuContext gpu, TextSystem text, Action<string, (double Us, long Bytes), string> add)
+    {
+        using var phone = new HeadlessHost(gpu, text, new Size(402, 874), 3);
+        foreach (var (name, pieces, glass, group) in (ReadOnlySpan<(string, int, bool, bool)>)
+        [
+            ("nothing over it", 0, false, false),
+            ("one frosted bar", 1, false, false), ("one bar of glass", 1, true, false),
+            ("ten frosted pieces", 10, false, false), ("ten pieces of glass", 10, true, false), ("ten in one group", 10, true, true),
+        ])
+        {
+            Node root = default;
+            var w = SignalWindow.Mount(phone, () =>
+            {
+                root = UI.Div().SizeFull().Bg(Rgba.White);
+                for (int i = 0; i < 18; i++)
+                {
+                    root.Child(UI.Div().H(48).Px(16).FlexRow().ItemsCenter().Bg(Rgba.Hsl(i * 37 % 360 / 360f, 0.6f, 0.5f)).Child(UI.Text($"Row {i} of what scrolls behind")));
+                }
+
+                var over = UI.Div().Absolute().Left(0).Top(0).SizeFull();
+                for (int i = 0; i < pieces; i++)
+                {
+                    var piece = pieces == 1
+                        ? UI.Div().Absolute().Left(16).Top(790).W(370).H(62).Rounded(31)
+                        : UI.Div().Absolute().Left(i % 2 == 0 ? 16 : 206).Top(80 + i / 2 * 150).W(180).H(62).Rounded(31);
+                    over.Child(glass ? piece.Glass() : piece.BackdropBlur(20).Bg(Rgba.White.WithAlpha(0.25f)));
+                }
+
+                return root.Child(group ? over.GlassGroup(20) : over);
+            });
+            w.Draw();
+            var t = Micro.Time(() => { root.InvalidatePaint(); w.Draw(); }, 400, warmup: 40);
+            add($"GPU frame: a page at an iPhone's size, {name}", t,
+                $"{w.LastStats.DrawCalls} draw calls, {GpuThroughput(gpu, phone, root, w):0.000} ms a frame back to back");
+            w.Dispose();
+        }
+    }
+
     static double GpuThroughput(GpuContext gpu, HeadlessHost host, Node root, SignalWindow w)
     {
         host.WaitForGpu = false;

@@ -113,7 +113,7 @@ public static class ShareSheet
 
     /// <summary>Shows the share sheet.</summary>
     /// <param name="items">What to share. Several go together, as a picture and a text about it.</param>
-    /// <param name="owner">The window it belongs to, or <see langword="null"/> for the first one.</param>
+    /// <param name="owner">The window it belongs to, or <see langword="null"/> for the one in front.</param>
     /// <param name="anchor">
     /// What it points at, in the window's logical pixels: the button that opened it. An iPad and a Mac show it as a popover there.
     /// <see langword="null"/> has it in the middle of the window.

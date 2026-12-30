@@ -17,7 +17,7 @@ Windows, input, the clipboard and cursors come from SDL3, through ppy's SDL3-CS 
 - a timer falling due, or a wake asked for at a time (`Platform.WakeAt`, `Platform.WakeAfter`);
 - a frame asked for (`window.RequestFrame()`, for animation).
 
-It then delivers the input and raises `Frame` on each visible window, where the app draws if anything changed (`SignalWindow.Draw` returns at once when nothing did). A window that asked for a frame and presented one doesn't sleep at all on macOS and Windows: its present waits for the display (`Fifo`), which paces animation to the refresh rate. On Linux the loop [paces it](#frame-pacing-on-linux). One that asked but drew nothing waits a refresh interval, so a stray request cannot spin the loop. Hidden, minimized and fully covered windows don't draw, because on macOS presenting to a covered window can block for up to a second. While the user drags a window's edge, macOS and Windows run a loop of their own; SDL sends a live-resize expose for each step, and an event watch draws it, so the content follows the edge.
+It then delivers the input and raises `Frame` on each visible window, where the app draws if anything changed (`SignalWindow.Draw` returns at once when nothing did). A window that asked for a frame and presented one doesn't sleep at all on macOS and Windows: its present waits for the display (`Fifo`), which paces animation to the refresh rate. On Linux the loop [paces it](#frame-pacing-on-linux). One that asked but drew nothing waits a refresh interval, so a stray request cannot spin the loop. Hidden, minimized and fully covered windows don't draw, because on macOS presenting to a covered window can block for up to a second. While the user drags a window's edge, macOS and Windows run a loop of their own; SDL sends a live-resize expose for each step, and an event watch draws it, so the content follows the edge. On macOS each pass has an autorelease pool of its own, as nothing else empties what AppKit leaves in one while the loop runs.
 
 **Text input follows focus.** A signal window turns text input on only while what has focus takes text: a text field, or a node in the focus path with `.OnTextInput`. Elsewhere keys arrive as keys alone, so an input method doesn't open over shortcuts such as Playground's **M**. The input method's candidate window opens under the caret's line, at the caret.
 
@@ -83,7 +83,7 @@ Measured against the loop before it in [A/B runs](../archive/ab-runs.md#framewor
 
 ### On an iPhone
 
-iOS starts the app, sleeps in its own loop, says when a frame may begin and when the app is put away. All of it is in [iPhone and iPad](ios.md).
+iOS starts the app, sleeps in its own loop, says when a frame may begin and when the app is put away. An iPad opens [several windows](ios.md#several-windows) and brings them back later. All of it is in [iPhone and iPad](ios.md).
 
 ### What the system covers
 

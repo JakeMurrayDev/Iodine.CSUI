@@ -27,7 +27,20 @@ Div().Rounded(16).P(16).BackdropBlur(20).Bg(Rgba.White.WithAlpha(0.25f)).Child(T
 
 - **What it blurs.** Everything drawn before the node where it lies, the window's content under an overlay included, and nothing drawn after it. The radius is a Gaussian's standard deviation, in logical pixels, and the blur is within two levels of 255 of a true Gaussian at every radius the tests try, from 1 to 70 px.
 - **How it is drawn.** The backdrop takes its draw order from everything within three radii of its box, where the blur reads from. At that point the renderer ends its pass and copies the region under the backdrop out of the target. It shrinks the copy by a box filter in steps of 2 or 4, until the blur is at most 6 texels wide, then blurs it with a Gaussian across and then down, sampling two texels at once. Then it goes on drawing. The backdrop's shape samples the small blur where it draws, filtering scaling it back up, through its layer's transform, clips and opacity.
-- **Moving.** A backdrop under a live layer, or over content that moves, is blurred again every frame from where it is drawn, with no repaint. Scratch textures are kept by size, a region grown to a multiple of 32 px so a moving panel reuses them, and let go once 120 frames have drawn without them.
+- **Moving.** A backdrop under a live layer, or over content that moves, is blurred again every frame from where it is drawn, with no repaint. 
+- **Its textures.** Each size of region has scratch textures of its own, so a region takes few sizes and leaves none behind:
+  - *Sliding into view*, it goes through halves of the size it will have once all of it shows: 32 px, 64, and so on. A sheet that slides in passes four or five sizes and not one a frame. One that stays half out of view blurs at most twice the width and height it needs.
+  - *Growing*, it goes by steps of 32 px, or of a sixteenth to an eighth of a side above 512 px.
+  - Textures go once four frames, blurred or not, were drawn without them. [Idle trim](tools.md#tools-accessibility-testing-the-inspector-and-idle-memory) and `UI.TrimExcess()` let go of what the last frame did without, and a system short of memory gets all of them back.
+  - The objects that hold them are used again, so an animation allocates nothing at sizes it never had.
+  - *Before*, the size was what showed, to 32 px, and a texture stayed until 120 frames with a blur in them were drawn without it: for good, if the blur went away. A sheet of 402 × 600 at 3× left this behind as it slid in or grew over half a second:
+
+    | | Before, 60 Hz | Before, 120 Hz | Now, at most, 60 Hz | Now, 120 Hz | At rest |
+    |---|---|---|---|---|---|
+    | Blur, slides in | 152 MB | 242 MB | 18 MB | 18 MB | 12 MB |
+    | Blur, grows | 160 MB | 218 MB | 30 MB | 24 MB | 12 MB |
+    | Glass, slides in | 178 MB | 266 MB | 20 MB | 20 MB | 14 MB |
+    | Glass, grows | 177 MB | 250 MB | 32 MB | 26 MB | 14 MB |
 - **Where it works.** On a window on screen, whose surface allows copying from it from the first frame that has a backdrop, and on an offscreen host. A host that draws nothing ignores it.
 
 **Hit testing follows what is on top.** The pointer goes to the topmost hitbox under it (the last one painted) and to those of its ancestors under it, so a sibling or an overlay drawn over a node keeps the pointer from it. Hitboxes under a transform hold its inverse and are tested in their layer's space. Hover is settled the same way after each repaint. A node with `HitOutset(x, y)` leaves a hitbox that much larger than its box on each side, for rows drawn with a gap between them that should take the gap too; layout and drawing don't change.

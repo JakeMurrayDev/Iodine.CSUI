@@ -27,7 +27,7 @@ public static class MediaPicker
     /// <summary>Has the person choose photos.</summary>
     /// <param name="kinds">What they can choose.</param>
     /// <param name="limit">The most they can choose, or 0 for any number.</param>
-    /// <param name="owner">The window the picker belongs to, or <see langword="null"/> for the first on iOS and for none on a desktop.</param>
+    /// <param name="owner">The window the picker belongs to, or <see langword="null"/> for the one in front on iOS and for none on a desktop.</param>
     /// <returns>
     /// A task that completes on the UI thread with what they chose, in the order they chose it, or with <see langword="null"/> if
     /// they cancelled. Nothing is loaded yet: ask each for its picture or its file.

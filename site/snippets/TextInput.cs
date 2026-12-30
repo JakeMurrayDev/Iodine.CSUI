@@ -262,6 +262,28 @@ static class Keyboard
 
     public static Node UseCheckbox(Signal<bool> on) => Checkbox("Remember me", on);
 
+    static Node SignUp(Signal<string> email, Signal<string> code, Signal<string> amount, Action join)
+    {
+        #region field-traits
+        return Div().Gap(8).Children(
+            TextField(email, "Email")
+                .Traits(TextContent.Email, returnKey: ReturnKey.Next),        // has @, no capitals
+            TextField(amount, "Amount").Traits(keyboard: TextKeyboard.Decimal),
+            TextField(code, "Code")
+                .Traits(TextContent.OneTimeCode, returnKey: ReturnKey.Join)   // offered from a message
+                .OnKeyDown(e =>
+                {
+                    if (e.Key != Key.Enter)
+                    {
+                        return false;
+                    }
+
+                    join();   // the return key is Enter
+                    return true;
+                }));
+        #endregion
+    }
+
     static Node Focus(Signal<bool> focused)
     {
         #region on-focus

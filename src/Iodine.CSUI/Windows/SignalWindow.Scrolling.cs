@@ -679,6 +679,32 @@ public sealed partial class SignalWindow
         return false;
     }
 
+    /// <summary>Scroll the innermost view at or around a node that can go that way, by most of what it shows. Returns whether one moved.</summary>
+    bool ScrollPage(int node, int across, int down)
+    {
+        var tree = _store.Tree;
+        for (int id = node; id != 0; id = tree.StyleOf(id).Position == Position.Fixed ? 0 : tree.Parent(id))
+        {
+            ref readonly var st = ref tree.StyleOf(id);
+            if (!LayoutTree.IsScrollContainer(st) || (across != 0 ? st.OverflowX : st.OverflowY) != Overflow.Scroll)
+            {
+                continue;
+            }
+
+            var view = ViewOf(id, st);
+            var from = _store.ScrollOf(id);
+            var to = Clamp(id, new Point(from.X + across * MathF.Max(KeyLine, view.Width * WheelNotch.Page), from.Y + down * MathF.Max(KeyLine, view.Height * WheelNotch.Page)));
+            if (to != from)
+            {
+                _motion.Stop(id);
+                SetScroll(id, to);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Before layout: scroll lists asked to show an index, then let each make rows for its view. A row that throws can
     /// have an error boundary take lists away, its own among them: then it starts over, so none is passed by.
@@ -898,9 +924,26 @@ public sealed partial class SignalWindow
         return 0;
     }
 
-    /// <summary>The user moved a field's caret, or wrote at it: scroll the views around the field so its line shows.</summary>
-    bool ShowCaret(Node field) =>
-        Contains(field.Id) && _store.Tree.IsLayoutValid(field.Id) && Show(field.Id, _store.CaretBox(field.Id), caret: null, ScrollAlign.Nearest, animate: false, byUser: true, out _);
+    /// <summary>
+    /// The user moved a field's caret, or wrote at it: scroll the views around the field so its line shows. A host that edits
+    /// the text itself hangs a handle to drag under the line, which is to show too.
+    /// </summary>
+    bool ShowCaret(Node field)
+    {
+        const float Handle = 20;
+        if (!Contains(field.Id) || !_store.Tree.IsLayoutValid(field.Id))
+        {
+            return false;
+        }
+
+        var caret = _store.CaretBox(field.Id);
+        if (_windowHost is { EditsText: true })
+        {
+            caret = caret with { Height = caret.Height + Handle };
+        }
+
+        return Show(field.Id, caret, caret: null, ScrollAlign.Nearest, animate: false, byUser: true, out _);
+    }
 
     bool Opening(int id) => _store.IsTransitioning(id) || (_store.StatesNow(id) & NodeStates.Starting) != 0;
 
