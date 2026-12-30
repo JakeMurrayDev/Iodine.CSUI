@@ -110,7 +110,9 @@ This is an early preview.
   - **VoiceOver, Voice Control and Switch Control find nothing in the window.**
   - **One window.** A second scene is refused. On an iPad the one window resizes.
   - **A trackpad's scrolling** has no phases, so it neither coasts nor springs back.
-  - **No file dialogs, share sheet or haptics.** An app calls UIKit for them.
+  - **Touch feedback hasn't been felt,** as a simulator plays none. Which strength suits a switch or a slider is a guess from UIKit's names.
+  - **Picked files** were tried in a simulator, which doesn't enforce the leave a phone asks for. A document another app opens in this one (`Platform.Opened`) has no such leave taken for it yet. A sandboxed Mac app needs bookmarks of another kind for `PickedFiles`, which aren't made.
+  - **The fold has only been tried in tests.** The Duo simulator was looked at closed. A dialog in the middle of the window doesn't step aside for the fold.
 - **Window insets:**
   - A node placed by hand against the window's edge (fixed, absolute or an overlay) isn't moved: give it `.SafeArea(…)`, with `SafeAreaMode.Offset` if it is fixed.
   - The caret is kept clear by where layout put the views around it, so one inside a transform, such as a drawer resting part open, can be off by as much as the transform moves it.

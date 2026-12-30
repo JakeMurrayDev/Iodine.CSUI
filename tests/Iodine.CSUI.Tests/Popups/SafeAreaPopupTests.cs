@@ -44,6 +44,23 @@ public class SafeAreaPopupTests
     });
 
     [Fact]
+    public void A_popup_stays_on_its_triggers_side_of_the_fold() => TestWindow.Run(() =>
+    {
+        Node popup = default;
+        var pop = new Popover();
+        using var w = PhoneWindow(() => Div().SizeFull().Children(
+            pop.Trigger(Trigger(340)),
+            pop.Portal(() => pop.Positioner(popup = Div().Child(pop.Popup(Div().W(120).H(200)))))));
+        pop.Show();
+        Later(w);
+        At(popup).Y.Should().Be(370, "there is room under the trigger");
+        w.SetInsets(Bars with { Fold = new Bounds(0, 420, 402, 34) });
+        At(popup).Bottom.Should().Be(340, "under it the phone bends");
+        w.SetInsets(Bars);
+        At(popup).Y.Should().Be(370);
+    });
+
+    [Fact]
     public void A_popup_at_a_point_and_one_with_a_boundary_keep_clear_too() => TestWindow.Run(() =>
     {
         Node popup = default, pane = default;

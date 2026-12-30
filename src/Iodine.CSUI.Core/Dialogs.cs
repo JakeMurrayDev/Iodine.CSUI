@@ -27,10 +27,17 @@ public readonly record struct FileFilter(string Name, string Pattern);
 /// doesn't run, so windows don't draw and timers and posted work wait. Pass the window the dialog is for to keep them
 /// going.
 /// </para>
+/// <para>
 /// Open a dialog from the UI thread. The task completes on the UI thread, so code after <c>await</c> can touch the
 /// UI. Where the OS runs the dialog on a thread of its own (Windows), the paths are copied there and handed over
 /// with <see cref="Platform.Post"/>. An OS that has no dialog to show (a Linux desktop without a portal or zenity)
 /// fails the task with the reason SDL gives.
+/// </para>
+/// <para>
+/// iOS shows its Files screen over the app, which goes on running, and shows no title. A file chosen there can be read and
+/// written by its path until the app ends; <see cref="PickedFiles"/> keeps it for the next start. A file in the cloud is
+/// fetched before the task completes, and saving makes an empty file at once, for the app to write to.
+/// </para>
 /// </remarks>
 public static partial class Dialogs
 {
@@ -39,7 +46,7 @@ public static partial class Dialogs
     /// <param name="location">The full path of a folder to start in, or <see langword="null"/> for the OS's choice.</param>
     /// <param name="many"><see langword="true"/> to let the person choose several files; otherwise, <see langword="false"/>.</param>
     /// <param name="owner">The window the dialog belongs to, or <see langword="null"/> for none.</param>
-    /// <param name="title">The dialog's title, or <see langword="null"/> for the OS's.</param>
+    /// <param name="title">The dialog's title, or <see langword="null"/> for the OS's. Not shown on iOS.</param>
     /// <returns>A task that completes with the paths chosen, or with <see langword="null"/> if the person cancelled.</returns>
     public static Task<string[]?> OpenFile(IReadOnlyList<FileFilter>? filters = null, string? location = null, bool many = false,
         PlatformWindow? owner = null, string? title = null) =>
@@ -52,7 +59,7 @@ public static partial class Dialogs
     /// <see langword="null"/> for the OS's choice.
     /// </param>
     /// <param name="owner">The window the dialog belongs to, or <see langword="null"/> for none.</param>
-    /// <param name="title">The dialog's title, or <see langword="null"/> for the OS's.</param>
+    /// <param name="title">The dialog's title, or <see langword="null"/> for the OS's. Not shown on iOS.</param>
     /// <returns>A task that completes with the path chosen, or with <see langword="null"/> if the person cancelled.</returns>
     public static async Task<string?> SaveFile(IReadOnlyList<FileFilter>? filters = null, string? location = null,
         PlatformWindow? owner = null, string? title = null) =>
@@ -62,7 +69,7 @@ public static partial class Dialogs
     /// <param name="location">The full path of a folder to start in, or <see langword="null"/> for the OS's choice.</param>
     /// <param name="many"><see langword="true"/> to let the person choose several folders; otherwise, <see langword="false"/>.</param>
     /// <param name="owner">The window the dialog belongs to, or <see langword="null"/> for none.</param>
-    /// <param name="title">The dialog's title, or <see langword="null"/> for the OS's.</param>
+    /// <param name="title">The dialog's title, or <see langword="null"/> for the OS's. Not shown on iOS.</param>
     /// <returns>A task that completes with the paths chosen, or with <see langword="null"/> if the person cancelled.</returns>
     public static Task<string[]?> OpenFolder(string? location = null, bool many = false, PlatformWindow? owner = null, string? title = null) =>
         Show(Kind.OpenFolder, null, location, many, owner, title);
@@ -113,6 +120,12 @@ public static unsafe partial class Dialogs
         if (!SDL_IsMainThread())
         {
             throw new InvalidOperationException("Iodine: Open file dialogs from the UI thread: the one the windows run on.");
+        }
+
+        if (OperatingSystem.IsIOS())
+        {
+            return kind == Kind.SaveFile ? DocumentSheet.Save(filters ?? [], location, owner)
+                : DocumentSheet.Open(filters ?? [], kind == Kind.OpenFolder, location, many, owner);
         }
 
         var pending = new Pending();

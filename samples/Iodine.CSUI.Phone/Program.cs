@@ -13,6 +13,7 @@ static class Program
         new("Basics", BasicsPage.Build),
         new("Glass", GlassPage.Build),
         new("NativeViews", NativeViewsPage.Build),
+        new("Services", ServicesPage.Build),
     ];
 
     static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);
