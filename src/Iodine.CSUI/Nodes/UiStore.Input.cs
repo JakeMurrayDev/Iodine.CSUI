@@ -684,7 +684,7 @@ internal sealed partial class UiStore
     internal bool IsInteractive(int id, in Style st) =>
         (Ui[id].Flags & (UiFlags.Handlers | UiFlags.Focusable | UiFlags.KeepsFocus)) != 0
         || ((Ui[id].Flags & UiFlags.Effects) != 0 && _effects[id].DragScroll)
-        || (Ui[id].Flags & UiFlags.StateStyled) != 0
+        || ((Ui[id].Flags & UiFlags.StateStyled) != 0 && _states[id].Answers)
         || st.HoverBackground.HasValue || st.OverflowY == Overflow.Scroll || st.OverflowX == Overflow.Scroll
         || st.Cursor != CursorStyle.Auto
         || ((Ui[id].Flags & UiFlags.Content) != 0 && _contents[id].Native != null);

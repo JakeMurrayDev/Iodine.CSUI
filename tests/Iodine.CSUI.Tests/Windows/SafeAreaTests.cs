@@ -229,6 +229,7 @@ public class SafeAreaTests
         Padding(box).Should().Be(new Edges(70, 8, 8, 8));
 
         late.When(NodeStates.Hover, static s => s.Pt(1));
+        w.Draw();
         w.Hover(late);
         Padding(late).Should().Be(new Edges(63, 4, 4, 4), "a state style given after the insets came counts too");
     });
@@ -620,6 +621,26 @@ public class SafeAreaTests
         view.MoreSafeArea(Edges.Zero);
         w.SetInsets(default);
         At(content).Should().Be(new Bounds(0, 0, 402, 874));
+    });
+
+    [Fact]
+    public void A_box_that_only_keeps_clear_leaves_presses_to_what_it_lies_over() => TestWindow.Run(() =>
+    {
+        int under = 0;
+        Node bar = default, button = default;
+        using var w = PhoneWindow(() => Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(
+            Div().SizeFull().OnClick(_ => under++),
+            bar = Div().Absolute().Top(0).Left(0).Right(0).SafeArea(SafeAreaEdges.Top).FlexRow().Child(button = Div().Size(44).OnClick(static _ => { }))));
+        w.Draw();
+        w.Click(new Point(200, 80));
+        under.Should().Be(1, "the bar has nothing to press there");
+        w.Click(new Point(20, 80));
+        under.Should().Be(1, "it has a button here");
+
+        bar.When(NodeStates.Hover, static s => s.Bg(Rgba.Black));
+        w.Draw();
+        w.Click(new Point(200, 80));
+        under.Should().Be(1, "a bar that shows the pointer over it takes the press");
     });
 
     [Fact]
