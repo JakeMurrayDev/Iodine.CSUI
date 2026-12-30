@@ -93,6 +93,9 @@ public sealed class DragData
     /// <summary>The folders for files on their way out of the app, which <see cref="Clear"/> empties, and for those that came in, which are the app's.</summary>
     internal const string Drags = "Iodine drags", Drops = "Iodine drops";
 
+    /// <summary>All that is in a folder, at any depth and hidden or not, but nothing behind a link.</summary>
+    static readonly EnumerationOptions s_everything = new() { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint };
+
     readonly Lock _keeping = new();
     DragData? _kept;
 
@@ -163,7 +166,7 @@ public sealed class DragData
                 return false;
             }
 
-            foreach (var item in folder.GetFileSystemInfos())
+            foreach (var item in folder.EnumerateFileSystemInfos("*", s_everything))
             {
                 if (item.LastWriteTimeUtc >= since)
                 {

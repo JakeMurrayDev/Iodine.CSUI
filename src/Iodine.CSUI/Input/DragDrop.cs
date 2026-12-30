@@ -6,7 +6,7 @@ namespace Iodine.CSUI;
 /// <remarks>
 /// It is delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type. On macOS, Windows and Linux it is the
 /// file itself, where the person has it. On iOS it is a copy among the app's temporary files, which is the app's: move it
-/// to keep it, as the system empties that folder while the app isn't running.
+/// to keep it, as the system may empty that folder while the app isn't running.
 /// </remarks>
 /// <param name="Path">The full path of the dropped file.</param>
 public sealed record DroppedFile(string Path);

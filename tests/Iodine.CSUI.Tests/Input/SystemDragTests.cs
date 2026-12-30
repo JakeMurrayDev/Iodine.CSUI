@@ -315,6 +315,12 @@ public class SystemDragTests
             static string Id() => Guid.NewGuid().ToString("N");
             var gone = Folder(Id(), old, old);
             string[] stay = [Folder(Id(), now, now), Folder(Id(), old, now), Folder("Holiday", old, old), Folder(Guid.NewGuid().ToString(), old, old)];
+            var package = Folder(Id(), old, old);
+            var inside = Path.Combine(Directory.CreateDirectory(Path.Combine(package, "Report.txt.d", "Contents")).FullName, "text");
+            File.WriteAllText(inside, "Sold: 5");
+            Directory.SetLastWriteTimeUtc(Path.GetDirectoryName(inside)!, old);
+            Directory.SetLastWriteTimeUtc(Path.Combine(package, "Report.txt.d"), old);
+            Directory.SetLastWriteTimeUtc(package, old);
             var elsewhere = Directory.CreateDirectory(Path.Combine(root, "photos")).FullName;
             File.WriteAllText(Path.Combine(elsewhere, "a.png"), "a");
             Directory.SetLastWriteTimeUtc(elsewhere, old);
@@ -329,6 +335,7 @@ public class SystemDragTests
             DragData.Clear(Path.Combine(root, "drags"), now.AddDays(-7));
             Directory.Exists(gone).Should().BeFalse();
             stay.Should().OnlyContain(static f => File.Exists(Path.Combine(f, "Report.txt")));
+            File.Exists(inside).Should().BeTrue("something in it was written to since");
             File.Exists(Path.Combine(elsewhere, "a.png")).Should().BeTrue();
             DragData.Clear(Path.Combine(root, "none"), now);
         }
