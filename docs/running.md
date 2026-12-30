@@ -268,6 +268,8 @@ xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voice
 xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views
 ```
 
+With `--second` on an iPad the last one looks at the second window, and at what happens in the first meanwhile and as it closes.
+
 `Text show selection` leaves a field as a person would see it, for a screenshot. Instead of `selection` it takes `caret`, `composing`, `line`, `middle`, `floating`, `reading`, `pasting` or `all`.
 
 [What an app for iOS takes from its package](design/ios-packaging.md) says what the build adds to it.

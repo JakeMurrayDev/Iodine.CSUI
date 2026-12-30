@@ -59,7 +59,9 @@ internal sealed class NativeItem : IDisposable
     /// <value>The look; without meaning for a hosted view.</value>
     public NativeGlassLook Look { get; set; }
 
-    bool _gone;
+    /// <summary>Gets a value indicating whether the node is gone, so that no frame will show the item again.</summary>
+    /// <value><see langword="true"/> once it is disposed.</value>
+    internal bool IsGone { get; private set; }
 
     /// <summary>Represents what the window that shows the item keeps with it.</summary>
     internal NativeStack.Shown? Shown;
@@ -69,13 +71,20 @@ internal sealed class NativeItem : IDisposable
     /// <returns>The size the view asks for; zero for one that has none.</returns>
     public Size Natural(float width) => View == 0 || !IsSupported ? Size.Zero : AppleView.Natural(View, width);
 
-    /// <summary>Lets go of the view: now, or once the window that shows it has drawn a frame without it.</summary>
+    /// <summary>
+    /// Lets go of the view: once the window that shows it has drawn a frame without it, or now if it draws none, as nobody
+    /// sees it. What the view does goes on until then, such as the sound of a video.
+    /// </summary>
     public void Dispose()
     {
-        _gone = true;
+        IsGone = true;
         if (Shown == null)
         {
             Hidden();
+        }
+        else if (!Shown.GoesWithFrame)
+        {
+            Shown.Remove();
         }
     }
 
@@ -83,7 +92,7 @@ internal sealed class NativeItem : IDisposable
     internal void Hidden()
     {
         Shown = null;
-        if (_gone && View != 0)
+        if (IsGone && View != 0)
         {
             if (IsSupported)
             {

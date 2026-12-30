@@ -143,13 +143,22 @@ static partial class PhoneCheck
         public override string CharactersIgnoringModifiers => "";
     }
 
-    /// <summary>The view the framework draws in: the system lists the window's scene by the window's title.</summary>
-    public static UIView Root =>
-        UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().Where(static s => s.Title == s_host!.Title).SelectMany(static s => s.Windows)
+    /// <summary>The window the check looks at, as the platform has it.</summary>
+    public static PlatformWindow Host => s_host!;
+
+    /// <summary>The view the framework draws in.</summary>
+    public static UIView Root => RootOf(s_host!);
+
+    /// <summary>The view the framework draws a window in: the system lists the window's scene by the window's title.</summary>
+    public static UIView RootOf(PlatformWindow window) =>
+        UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().Where(s => s.Title == window.Title).SelectMany(static s => s.Windows)
             .First(static w => w.RootViewController != null).RootViewController!.View!;
 
     /// <summary>Every view of a class in the window, those in others too.</summary>
-    public static List<UIView> Views(string className)
+    public static List<UIView> Views(string className) => Views(className, Root);
+
+    /// <summary>Every view of a class under a view.</summary>
+    public static List<UIView> Views(string className, UIView root)
     {
         var found = new List<UIView>();
         void Under(UIView at)
@@ -165,7 +174,7 @@ static partial class PhoneCheck
             }
         }
 
-        Under(Root);
+        Under(root);
         return found;
     }
 

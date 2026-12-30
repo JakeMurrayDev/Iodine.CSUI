@@ -1912,11 +1912,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED:
                 _visible = false;
+                _natives?.Rest();
                 StateChanged?.Invoke();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_HIDDEN:
             case SDL_EventType.SDL_EVENT_WINDOW_OCCLUDED:
                 _visible = false;
+                _natives?.Rest();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_RESTORED:
             case SDL_EventType.SDL_EVENT_WINDOW_MAXIMIZED:

@@ -130,6 +130,7 @@ public sealed unsafe partial class PlatformWindow
         if (_away)
         {
             _link?.Stop();
+            _natives?.Rest();
         }
         else
         {
