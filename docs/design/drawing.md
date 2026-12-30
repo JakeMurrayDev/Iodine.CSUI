@@ -55,6 +55,21 @@ Div().Rounded(16).P(16).BackdropBlur(20).Bg(Rgba.White.WithAlpha(0.25f)).Child(T
 
 **Borders.** A border has a width and a colour on each side: `BorderT(2)`, `BorderBColor(c)` and so on. `BorderColor` sets every side and takes away a colour given to one before it, so the last call wins, as everywhere. Two sides of different colours meet on the line from the box's outer corner to its inner one. The border is drawn over the box's own background, as CSS draws it, so a translucent one shows that background and not what is behind the box. A border of one colour takes nothing extra; one whose sides differ names an entry in the scene's table of sides, rewritten in place when a side changes colour.
 
+**Corners.** `Rounded` gives a corner's radius, and `CornerCurve` how it turns: `Circular`, part of a circle, or `Continuous`, as Apple rounds its icons, sheets and cards. A continuous corner starts further along the side and bends more in the middle, so the eye finds no point where the straight line ends.
+
+```csharp
+Div().Rounded(20).CornerCurve(CornerCurve.Continuous)                 // this box, and what is in it
+Themes.LightTheme = Theme.Light with { CornerCurve = CornerCurve.Continuous };   // every box of the app
+```
+
+- **It is inherited,** as a text colour is, and a [theme](services.md) starts it. A look has one kind of corner, so it is said once, and a box that wants the other says so.
+- **All that follows a box's corners has the same ones:** its background, border, picture, shadow, focus ring, blur and [glass](glass.md), what it clips, the view it hosts, a canvas's `FillRect`, and where it takes a press. A border keeps its width round the corner. `Paths.AddRoundedRect` makes arcs of circles whatever the curve, as a path is only its points.
+- **The shape.** A corner is a quarter of xⁿ + yⁿ = 1, reaching 1.23 radii along each side, with n = 2.58. Both numbers are fitted to the paths SwiftUI gives `RoundedRectangle(cornerRadius:style:)` for `.continuous`, on macOS 27, for 57 boxes.
+- **A pill and a circle stay what they are.** A corner reaches no further than half the box's shorter side. As that leaves it less than 1.23 radii, n goes down to a circle's 2 by the same measure, so a radius can move from a card's to a pill's without a jump.
+- **How close it is.** Up to 80% of half the shorter side, a corner is at most 0.0037 radii from Apple's, 0.2 pixels for 20 points at 3×; a circle's is 0.0138 from it. A long box closer to a pill than that is up to 0.0105 off, and a pill 0.0138, as Apple's own pill in that style isn't quite round. On an iPhone's simulator, UIKit's corner of 36 points and ours are at most 0.4 pixels apart at 3×. Two powers, one along each side, would halve those last two, and turn every pill into something else. [Two tests](tests.md) hold it there.
+- **A radius below 0 is a continuous one,** in the buffers the GPU reads: the scene sets the sign as it takes a box, a shadow or a clip, so nothing in them grew. A square corner has the sign too (−0), for a radius that a state changes in place.
+- **What it costs.** Nothing without one. The shaders are compiled twice, and a scene without continuous corners is drawn by the pipelines that know of none. The first try, one shader with a branch, cost such an app 3 to 6% of a frame of 60 cards. With them on, 60 cards of 94 × 52 points at 3× take 0.20 ms rather than 0.17 on an M5 Pro, and 0.24 rather than 0.19 with borders. Pipelines are made for the first scene drawn, so an app that has them from the start makes one set. One where they first show later makes those it needs in that frame: about 7 ms, and once on a machine, before the system has cached them, up to 0.7 s.
+
 **Shadows.** `.Shadow(a, b, …)` takes up to four, the first drawn on top; `Shadows` in the theme or a design system can hold them as one `BoxShadows` value.
 - **Outside and inside.** A shadow lies under its box, and one with `Inset: true` inside its border, over the background and under what the box holds.
 - **Corners.** A shadow's round corners grow with its spread, and an inset one's shrink, so a shadow spread into a ring keeps an even width. A square corner stays square.
