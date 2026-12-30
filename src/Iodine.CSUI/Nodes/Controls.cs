@@ -119,6 +119,42 @@ public static partial class UI
         return field;
     }
 
+    /// <summary>Says what a text field or text area holds, so that a system with an on-screen keyboard helps with typing it.</summary>
+    /// <remarks>
+    /// On an iPhone or iPad it chooses the keyboard and what its return key says, turns capitals and corrections on or off, and has
+    /// the system offer a saved address, a password or a code from a message. What the field holds is usually enough to say; the
+    /// other values override what follows from it. A desktop has no use for most of it. The last call counts.
+    /// </remarks>
+    /// <param name="field">The text field or text area.</param>
+    /// <param name="content">What it holds.</param>
+    /// <param name="keyboard">The on-screen keyboard.</param>
+    /// <param name="returnKey">What the keyboard's return key says. <see cref="ReturnKey.Next"/> also goes to the next field, unless a handler takes Enter.</param>
+    /// <param name="capitalization">Which letters become capital by themselves.</param>
+    /// <param name="correction">Whether what is typed is corrected.</param>
+    /// <returns><paramref name="field"/>, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
+    public static Node Traits(this Node field, TextContent content = TextContent.Unspecified, TextKeyboard keyboard = TextKeyboard.Default,
+        ReturnKey returnKey = ReturnKey.Default, TextCapitalization capitalization = TextCapitalization.Default, TextCorrection correction = TextCorrection.Default) =>
+        field.Traits(new TextTraits(content, keyboard, returnKey, capitalization, correction));
+
+    /// <summary>Says what a text field or text area holds, so that a system with an on-screen keyboard helps with typing it.</summary>
+    /// <remarks>See <see cref="Traits(Node, TextContent, TextKeyboard, ReturnKey, TextCapitalization, TextCorrection)"/>.</remarks>
+    /// <param name="field">The text field or text area.</param>
+    /// <param name="traits">What the field says of its text.</param>
+    /// <returns><paramref name="field"/>, for chaining.</returns>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
+    public static Node Traits(this Node field, TextTraits traits)
+    {
+        ref var ed = ref field.Store.EditorRef(EditorId(field, "holds typed text"));
+        if (ed.Traits != traits)
+        {
+            ed.Traits = traits;
+            field.Store.TextInputVersion++;
+        }
+
+        return field;
+    }
+
     /// <summary>Limits how much a text field or text area holds, counted in graphemes: what a person sees as characters.</summary>
     /// <remarks>
     /// Typing past the limit is refused, and a paste is cut to what fits. Text set from code is kept whole.

@@ -1191,7 +1191,12 @@ public enum TextInputKind : byte
 /// <param name="Line">The line being edited, in the window's logical pixels.</param>
 /// <param name="CaretX">The caret's x, from the left edge of <paramref name="Line"/>.</param>
 /// <param name="Kind">What the text is.</param>
-public readonly record struct TextInputArea(Bounds Line, float CaretX, TextInputKind Kind);
+public readonly record struct TextInputArea(Bounds Line, float CaretX, TextInputKind Kind)
+{
+    /// <summary>Gets or initializes what the field said of its text, with what follows from that filled in.</summary>
+    /// <value>The traits, which choose an on-screen keyboard and what the system offers beside it.</value>
+    public TextTraits Traits { get; init; }
+}
 
 /// <summary>Defines what a window's host does for it beyond drawing.</summary>
 internal interface IWindowHost
@@ -1221,6 +1226,35 @@ internal interface IWindowHost
     /// <param name="cursor">The caret's x, from the left edge of <paramref name="area"/>.</param>
     /// <param name="kind">What the text is.</param>
     void StartTextInput(Bounds area, float cursor, TextInputKind kind) => StartTextInput(area, cursor);
+
+    /// <summary>
+    /// Starts delivering typed text of a kind, or moves the input method's candidate window, and says what the field said of
+    /// its text, for an on-screen keyboard.
+    /// </summary>
+    /// <remarks>A host with an on-screen keyboard implements it; the default leaves the traits out.</remarks>
+    /// <param name="area">The line, the caret, the kind and the traits.</param>
+    void StartTextInput(in TextInputArea area) => StartTextInput(area.Line, area.CaretX, area.Kind);
+
+    /// <summary>
+    /// Gets a value indicating whether the host edits text itself, as UIKit does: it reads the text that has the focus, draws the
+    /// caret and the selection, and says what to replace, instead of being sent where the caret is and sending what was typed.
+    /// </summary>
+    /// <value><see langword="true"/> if it does; the default is <see langword="false"/>.</value>
+    bool EditsText => false;
+
+    /// <summary>Follows the text that has the focus, on a host that edits text itself. The window calls it after each frame while there is one.</summary>
+    /// <param name="client">The text, or <see langword="null"/> once nothing that takes any has the focus.</param>
+    void EditText(ITextInputClient? client) { }
+
+    /// <summary>Shows the system's menu for the selection, with Copy and what else applies, on a host that edits text itself.</summary>
+    void ShowEditMenu() { }
+
+    /// <summary>Makes a paste button of the system's own, for a node to have over it.</summary>
+    /// <param name="mimeTypes">What it takes, the best first.</param>
+    /// <param name="label">What it shows.</param>
+    /// <param name="pasted">Gets what was pasted.</param>
+    /// <returns>The button, or <see langword="null"/> on a system that has none, which is the default.</returns>
+    IPasteControl? NewPasteControl(IReadOnlyList<string> mimeTypes, PasteButtonLabel label, Action<ClipboardItem> pasted) => null;
 
     /// <summary>Stops text input.</summary>
     /// <remarks>Keys still arrive, but no text, and no input method pops up.</remarks>
@@ -1296,6 +1330,14 @@ public interface IClipboard
     /// <summary>Gets the text on the clipboard.</summary>
     /// <returns>The text, or <see langword="null"/> if the clipboard holds none.</returns>
     string? GetText();
+
+    /// <summary>Gets a value indicating whether the clipboard holds text.</summary>
+    /// <remarks>
+    /// Reading the text to find out would have iOS ask the person whether the app may paste. A clipboard that can tell without
+    /// reading implements it; the default reads.
+    /// </remarks>
+    /// <value><see langword="true"/> if there is text to paste; otherwise, <see langword="false"/>.</value>
+    bool HasText => GetText() is { Length: > 0 };
 
     /// <summary>Puts text on the clipboard.</summary>
     /// <param name="text">The text.</param>

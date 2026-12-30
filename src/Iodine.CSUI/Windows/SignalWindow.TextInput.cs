@@ -23,7 +23,8 @@ public sealed partial class SignalWindow
         int composeStart = ed.ComposeStart, composeEnd = ed.ComposeStart + ed.ComposeLength;
         int markStart = composeStart + ed.ComposeMarkStart, markEnd = markStart + ed.ComposeMarkLength;
         var text = new Point(origin.X + lineBox.X - g.ScrollX, origin.Y + lineBox.Y - g.ScrollY);
-        if (focused && selection)
+        bool ours = !HostEdits(id);
+        if (focused && selection && ours)
         {
             _store.PaintEditorRange(id, lo, hi, colors.Selection, text, _scene, cmask, scale);
         }
@@ -41,7 +42,7 @@ public sealed partial class SignalWindow
                 _store.PaintEditorRange(id, markStart, markEnd, colors.Caret, text, _scene, cmask, scale, underline: 2);
             }
         }
-        if (focused && IsWindowFocused && !selection)
+        if (focused && IsWindowFocused && !selection && ours)
         {
             bool show = CaretShows(_dispatcher.Now);
             _caretColor = colors.Caret;
@@ -92,7 +93,7 @@ public sealed partial class SignalWindow
         {
             _imeArea = area;
             _imeCursor = cursor;
-            _windowHost.StartTextInput(area, cursor, _textInputKind);
+            _windowHost.StartTextInput(new TextInputArea(area, cursor, _textInputKind) { Traits = _textInputTraits });
         }
     }
 

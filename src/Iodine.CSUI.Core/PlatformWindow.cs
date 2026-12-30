@@ -276,7 +276,6 @@ public static unsafe class Platform
 
         AppFrameworks.Resolve();
         SDL_SetMainReady();
-        UIKitWindow.StopFieldUndo();
         SDL_RunApp(0, null, &Launched, 0);
     }
 
@@ -648,18 +647,6 @@ public static unsafe class Platform
             case SDL_EventType.SDL_EVENT_SYSTEM_THEME_CHANGED:
                 ThemeChanged?.Invoke();
                 return;
-            case SDL_EventType.SDL_EVENT_SCREEN_KEYBOARD_HIDDEN:
-                var pass = TakePass(out int count);
-                try
-                {
-                    for (int i = 0; i < count; i++)
-                    {
-                        pass[i]!.KeyboardPutAway();
-                    }
-                }
-                finally { GiveBack(pass, count); }
-
-                return;
             case SDL_EventType.SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
                 foreach (var w in s_windows)
                 {
@@ -912,6 +899,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     bool _frameRequested, _presented, _backgroundChanged, _visible = true, _closing, _textInput, _disposed, _secureKeyboard, _copyable;
     Scene? _unpresented;
     TextInputKind _textKind;
+    TextTraits _textTraits;
     string _title;
     CursorStyle _cursor;
     static readonly IntPtr[] s_cursors = new IntPtr[(int)CursorStyle.Grabbing + 1];
@@ -1238,7 +1226,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         try
         {
-            Accessibility = WindowAccessibility.TryCreate(_nsWindow, _hwnd, () => _title, () => _scale);
+            Accessibility = WindowAccessibility.TryCreate(_nsWindow, _hwnd, _uiKit?.View ?? 0, () => _title, () => _scale);
             if (Accessibility is null)
             {
                 Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: the AccessKit library isn't there or didn't start, so screen readers can't read this window.");
@@ -1246,6 +1234,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
         catch (Exception e) { Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: " + e.Message, e); }
         SDL_ShowWindow(_window);
+        Accessibility?.Shown();
         State = options.State;
         RememberPlacement();
         UpdateAccessBounds();
@@ -1690,10 +1679,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         switch ((SDL_EventType)e->type)
         {
-            case SDL_EventType.SDL_EVENT_KEY_DOWN:
+            case SDL_EventType.SDL_EVENT_KEY_DOWN when Hears(e->key):
                 Raise(new KeyDownEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod), e->key.repeat));
                 break;
-            case SDL_EventType.SDL_EVENT_KEY_UP:
+            case SDL_EventType.SDL_EVENT_KEY_UP when Hears(e->key):
                 Raise(new KeyUpEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod)));
                 break;
             case SDL_EventType.SDL_EVENT_TEXT_INPUT:
@@ -1838,7 +1827,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <summary>AT-SPI can't ask where the window is, so it is told (X11; the other platforms ask the window).</summary>
     void UpdateAccessBounds()
     {
-        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || OperatingSystem.IsIOS())
         {
             return;
         }
@@ -1911,11 +1900,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     void IWindowHost.StartTextInput(Bounds area, float cursor, TextInputKind kind) => StartTextInput(area, cursor, kind);
 
+    void IWindowHost.StartTextInput(in TextInputArea area) => StartTextInput(area.Line, area.CaretX, area.Kind, area.Traits);
+
     /// <inheritdoc cref="IWindowHost.StartTextInput(Bounds, float)"/>
     internal void StartTextInput(Bounds area, float cursor = 0) => StartTextInput(area, cursor, TextInputKind.Text);
 
     /// <inheritdoc cref="IWindowHost.StartTextInput(Bounds, float, TextInputKind)"/>
-    internal void StartTextInput(Bounds area, float cursor, TextInputKind kind)
+    internal void StartTextInput(Bounds area, float cursor, TextInputKind kind, TextTraits traits = default)
     {
         if (_closing)
         {
@@ -1928,10 +1919,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             x = (int)MathF.Floor(area.X * k),
             y = (int)MathF.Floor(area.Y * k),
             w = Math.Max(1, (int)MathF.Ceiling(area.Width * k)),
-            h = OperatingSystem.IsIOS() ? 0 : Math.Max(1, (int)MathF.Ceiling(area.Height * k)),
+            h = Math.Max(1, (int)MathF.Ceiling(area.Height * k)),
         };
         SDL_SetTextInputArea(_window, &rect, (int)MathF.Round(cursor * k));
-        if (_textInput && _textKind == kind)
+        if (_textInput && _textKind == kind && _textTraits == traits)
         {
             return;
         }
@@ -1941,19 +1932,30 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             SDL_StopTextInput(_window);
         }
 
-        if (kind == TextInputKind.Password)
+        if (kind == TextInputKind.Password || traits != default)
         {
             var props = SDL_CreateProperties();
             try
             {
                 fixed (byte* n = SDL_PROP_TEXTINPUT_TYPE_NUMBER)
                 {
-                    SDL_SetNumberProperty(props, n, (long)SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN);
+                    SDL_SetNumberProperty(props, n, (long)SdlInput.TextType(kind, traits));
                 }
 
-                fixed (byte* n = SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN)
+                if (traits.Capitalization != TextCapitalization.Default)
                 {
-                    SDL_SetBooleanProperty(props, n, false);
+                    fixed (byte* n = SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER)
+                    {
+                        SDL_SetNumberProperty(props, n, (long)SdlInput.Capitals(traits.Capitalization));
+                    }
+                }
+
+                if (kind == TextInputKind.Password || traits.Correction != TextCorrection.Default)
+                {
+                    fixed (byte* n = SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN)
+                    {
+                        SDL_SetBooleanProperty(props, n, traits.Correction == TextCorrection.On);
+                    }
                 }
 
                 SDL_StartTextInputWithProperties(_window, props);
@@ -1966,7 +1968,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _textInput = true;
-        _textKind = kind;
+        (_textKind, _textTraits) = (kind, traits);
         SecureKeyboard(kind == TextInputKind.Password);
     }
 
@@ -2024,6 +2026,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     /// <inheritdoc />
     public string? GetText() => SDL_HasClipboardText() ? SDL_GetClipboardText() : null;
+
+    /// <inheritdoc />
+    public bool HasText => SDL_HasClipboardText();
 
     /// <inheritdoc />
     public void SetText(string text)
@@ -2118,6 +2123,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         StopTextInput();
         SecureKeyboard(false);
         _link?.Dispose();
+        _uiText?.Dispose();
         LeaveUIKit();
         _uiKit?.Dispose();
         _renderer.Dispose();
@@ -2156,6 +2162,30 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 /// <summary>SDL's keys, buttons, modifiers and text, in the framework's terms.</summary>
 internal static class SdlInput
 {
+    /// <summary>What SDL calls the text of a field, which an on-screen keyboard outside iOS goes by.</summary>
+    public static SDL_TextInputType TextType(TextInputKind kind, TextTraits traits)
+    {
+        bool digits = traits.Keyboard is TextKeyboard.Digits or TextKeyboard.Decimal or TextKeyboard.Phone;
+        return kind == TextInputKind.Password
+            ? digits ? SDL_TextInputType.SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_HIDDEN : SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN
+            : digits ? SDL_TextInputType.SDL_TEXTINPUT_TYPE_NUMBER
+            : traits.Keyboard == TextKeyboard.Email ? SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_EMAIL
+            : traits.Content switch
+            {
+                TextContent.Username => SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_USERNAME,
+                >= TextContent.Name and <= TextContent.Nickname or TextContent.CardName => SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT_NAME,
+                _ => SDL_TextInputType.SDL_TEXTINPUT_TYPE_TEXT,
+            };
+    }
+
+    public static SDL_Capitalization Capitals(TextCapitalization capitals) => capitals switch
+    {
+        TextCapitalization.Words => SDL_Capitalization.SDL_CAPITALIZE_WORDS,
+        TextCapitalization.Sentences => SDL_Capitalization.SDL_CAPITALIZE_SENTENCES,
+        TextCapitalization.All => SDL_Capitalization.SDL_CAPITALIZE_LETTERS,
+        _ => SDL_Capitalization.SDL_CAPITALIZE_NONE,
+    };
+
     /// <summary>The key at a physical position, named by the US layout, as <see cref="Key"/> is.</summary>
     public static Key MapScancode(SDL_Scancode s)
     {

@@ -104,7 +104,8 @@ Div().FlexRow().Gap(6).Children(
 **Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly.
 - **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.
 - **Committing.** The result arrives as typed text, which replaces the text in progress and is one undo step. Losing focus while composing keeps what was composed. An empty composition cancels.
-- **A value set from outside cancels it.** A screen reader, Voice Control or an autofill tool setting the value through accessibility ends the composition first, as typed text does, so the new value replaces the text without it. Before, the editor kept offsets into the longer text, and reading the text, the next accessibility update and blurring all threw.
+- **A value set from outside cancels it.** A screen reader, Voice Control or an autofill tool setting the value through accessibility ends the composition first, as typed text does, so the new value replaces the text without it. Before, the editor kept offsets into the longer text, and reading the text, the next accessibility update and blurring all threw. Code that sets the text or the rich text ends it too, even with the text the field already has. An effect or a binding that writes back what was typed is the one exception: it does so after every key, and nobody could compose in its field.
+- **A field that is disabled while something is composed in it** keeps that as typed, and takes no more, also if it keeps the focus.
 - **Offsets.** `Text`, `Selection` and `Formatting` all leave the text in progress out, so an offset means the same in each: `Selection` is where the result will go.
 - **Placement.** The input method's candidate window opens under the caret's line, at the caret, and follows it across lines.
 
@@ -163,6 +164,33 @@ foreach (var run in doc.Formatting.Runs) Save(run.Start, run.Length, run.Format)
 | a colour on a selected word, then none, frame included | 70 | 93 | 0 B |
 | copy all of the formatted text, as text and HTML | 157–163 | 289–301 | 420 KB |
 | &nbsp;&nbsp;shaping all of the formatted text in its runs, for comparison | 1,480 | 2,122 | 0 B |
+
+## On-screen keyboards
+
+`Traits` says what a field holds, for a system that helps with typing it. On an iPhone or iPad it chooses the keyboard, what the return key says, capitals and correction, and has the system offer a saved address, a password or the code from a message. A desktop has no use for most of it.
+
+```csharp
+TextField(email).Traits(TextContent.Email, returnKey: ReturnKey.Next)   // the keyboard with @, no capitals, no correction
+TextField(amount).Traits(keyboard: TextKeyboard.Decimal)
+TextField(query).Traits(returnKey: ReturnKey.Search).OnKeyDown(e => e.Key == Key.Enter && Search())
+```
+
+- **What it holds is usually enough.** The rest follows from it, and each other value overrides what follows. A headless number field asks for a number pad, or for digits with punctuation if it can be negative, as a pad has no minus; a one-time code field for the code.
+- **Return is Enter.** If nothing takes it, `ReturnKey.Next` goes to the next field, and any other ends typing in a field of one line.
+- **Only typing brings the keyboard up.** `OnTextInput(handler, keyboard: false)` is for a list that finds an item by its first letters: it hears a hardware keyboard and leaves the one on the screen away. Lists, menus and selects do so.
+- **The caret's line stays clear of the keyboard,** with 20 px under it where the system puts a handle there.
+
+`PasteButton` makes any node a button that pastes. A press reads the clipboard; on iOS the system's own button does, as [only that isn't asked about](ios.md#pasting).
+
+```csharp
+Div().Px(14).H(40).Rounded(10).Bg(t => t.Accent).TextColor(t => t.TextOnAccent)
+    .PasteButton(item => address.Value = item.GetString()).Child(Text("Paste"))
+```
+
+> **On-screen keyboards: how they were decided.**
+> - *Chosen: traits as one value that a field holds,* over a method for each. The keyboard, capitals and correction belong together, and a field that only says "an email address" gets them right.
+> - *Chosen: names of our own for what a field holds.* UIKit's, Android's and HTML's lists differ; ours has what a form on any of them asks for.
+> - *Chosen: `PasteButton` on a node the app styles,* over a component. The core has no looks, and iOS takes a background, a text color and corners from any.
 
 ## Fingers
 

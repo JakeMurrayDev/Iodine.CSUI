@@ -122,7 +122,7 @@ public sealed partial class SignalWindow
             if (enabled)
             {
                 clicks |= _store.HasClick(n.Id);
-                holds |= _store.LongPressHandler(n.Id) != null;
+                holds |= _store.LongPressHandler(n.Id) != null || touch && HoldsText(n.Id);
             }
 
             if (!drags)
@@ -744,7 +744,7 @@ public sealed partial class SignalWindow
                 }
             }
 
-            if (SystemHolds(n.Id))
+            if (p.Touches && HoldText(p, n) || SystemHolds(n.Id))
             {
                 return;
             }

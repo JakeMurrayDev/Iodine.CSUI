@@ -1,6 +1,6 @@
 # Audit 5 · What an iPhone app needs
 
-**The foundation is what an app can't add from outside: when to draw, what the system covers, whose finger it is, and whether anyone is looking.** Those four are built. Text editing and VoiceOver come next and have to be designed as one piece. Everything the system shows in its own sheet, and everything that needs an entitlement, stays with the app.
+**The foundation is what an app can't add from outside: when to draw, what the system covers, whose finger it is, and whether anyone is looking.** Those four are built, and so are text editing and VoiceOver, which are one design. Everything the system shows in its own sheet, and everything that needs an entitlement, stays with the app.
 
 [How it works](../../design/ios.md) · [The sample](../../../samples/Iodine.CSUI.Phone) · [Running it](../../running.md#phone) · [Limitations](../../limitations.md)
 
@@ -39,6 +39,9 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 
 | Capability | Before | What it took | Where, or why it is underneath |
 | --- | --- | --- | --- |
+| **[Text editing](../../design/ios.md#text)** | Typing through a hidden field of SDL's that never saw our text. Chinese, Japanese and Korean showed nothing until a word was chosen, and with a hardware keyboard a correction was added after the word. No handles, loupe, edit menu or autofill | A view of ours that implements `UITextInput`, with `UITextInteraction` on it. `Traits` says what a field holds | The text and where it is drawn are the framework's |
+| **[VoiceOver, Voice Control, Switch Control](../../design/ios.md#voiceover-voice-control-and-switch-control)** | Nothing: the whole screen was one silent picture | AccessKit's iOS adapter, with its methods put on SDL's view by us so that native views can be named beside the drawing | Text is read and edited through the `UITextInput` view, so the two are one design |
+| **[Paste without a question](../../design/ios.md#pasting)** | Reading the clipboard from code makes iOS ask the user | The edit menu's Paste, and `PasteButton`, which has a `UIPasteControl` over a node | Only a control of iOS's own is trusted, and it has to follow the layout |
 | **Touch feedback** | None | UIKit's three generators, prepared as the finger comes down. The framework's controls play by themselves, under a finger only | Framework |
 | **Share sheet, file and photo pickers** | `Dialogs` said files can't be chosen | `UIActivityViewController`, `UIDocumentPickerViewController` and `PHPickerViewController`, with the leave to a picked file held until the app ends | Framework: 16 KB in an app that uses none of it, and nothing more linked |
 | **The fold and the corners** | The window followed a Duo as it opened; nothing knew where the fold is | More insets. Popups stay on one side of the fold. Tried on a closed Duo only | Framework |
@@ -48,7 +51,7 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 | **Drags between apps** | Inside the app only | [The system's own drags](../../design/ios.md#drags-between-apps) behind `DragOut` and `OnDrop`, with several items and files written only once they are wanted | Framework |
 | **Long-press menus** | Only those the app draws | [`NativeContextMenu`](../../design/ios.md#long-press-menus), from the menu bar's items, on macOS and Windows as well | Framework |
 
-[How the first four work](../../design/ios.md#touch-feedback), and what was decided.
+[How touch feedback, files, the fold and power work](../../design/ios.md#touch-feedback), and what was decided.
 
 ## 2. What comes next
 
@@ -56,10 +59,7 @@ In the order to build them.
 
 | Capability | Today | What it needs | Where |
 | --- | --- | --- | --- |
-| **Text editing** | Typing, autocorrect and dictation arrive, through a hidden field of SDL's that never sees our text. Chinese, Japanese and Korean show nothing until a word is chosen. With a hardware keyboard attached, a correction is added after the word instead of replacing it. No handles, loupe, edit menu or autofill, and the undo keys on an iPad's keyboard are off | A view of ours that implements `UITextInput`, in place of `SDL_StartTextInput`. `UITextInteraction` then brings the system's own handles, loupe and menu | Framework |
-| **VoiceOver, Voice Control, Switch Control** | Nothing: the whole screen is one silent picture | AccessKit's iOS adapter (`accesskit-c` 0.24), which subclasses SDL's view. For text it asks that the `UITextInput` view use its own positions and ranges, so **the two are one design** | Framework |
 | **An iOS skin and moving between screens** | Components are there, without an iPhone's look | A stack of screens with the swipe back from the left edge, which UIKit gives only to its own navigation controller; bars, sheets and lists | Its own package, as for the Mac and Windows |
-| **Paste without a question** | Reading the clipboard from code makes iOS ask the user | The edit menu above, and `UIPasteControl` for a button | With text editing |
 | **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
 | **Native views inside a screen** | Not possible | A `UIView` above the Metal layer that follows a node. Nothing of ours can be drawn over it without a second layer | Framework, for maps, web pages, video and ads |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
@@ -82,7 +82,7 @@ In the order to build them.
 - **The app's `Main` still runs the loop.** UIKit could own it, with our `Main` returning after it opens a window. Then `using var window` would close the window at once, and iPhone apps would be written unlike all others. Sleeping in the system's run loop from inside ours gives the same rest: with a clock that ticks once a second, 0.5 % of a core under Native AOT and 1 % on the ordinary runtime, against 8 % before.
 - **The keyboard is followed, not predicted.** iOS tells the keyboard's last frame, a length and a curve with the number 7, which no document explains. A hidden view tied to `keyboardLayoutGuide` is moved by UIKit itself, so reading where it is drawn gives the keyboard's place on each frame, whatever the curve, also in a rotation.
 - **Inactive isn't background.** SDL calls resigning active "will enter background" and marks the window minimized. Stopping there would freeze the app under Control Center, a call or the app switcher.
-- **SDL stays, for now.** It gives the scene, the Metal layer, touches, the pencil, hardware keyboards and the settings of a text field, and each gap so far closed from our side in a few lines. The text view is the first part that has to replace a piece of it.
+- **SDL stays, for now.** It gives the scene, the Metal layer, touches, the pencil, and hardware keyboards, and most gaps closed from our side in a few lines. The text view is the first part that replaced a piece of it.
 
 ## What only a real iPhone can settle
 

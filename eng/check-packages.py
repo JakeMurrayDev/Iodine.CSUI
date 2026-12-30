@@ -2,8 +2,8 @@
 
 The folder must hold exactly the packages eng/packages.txt lists, all at one version (the one given, if any) and built
 from the commit. Each carries its readme, icon, licence and tags. Each library has a symbol package with a PDB for every
-assembly, whose Source Link points at that commit on GitHub. The iOS package holds wgpu for the device and the simulator,
-each with its privacy manifest, what the app's build takes from it, and wgpu's licences. CI runs this on what it packs,
+assembly, whose Source Link points at that commit on GitHub. The iOS package holds wgpu and AccessKit for the device and
+the simulator, each with its privacy manifest, what the app's build takes from it, and their licences. CI runs this on what it packs,
 and a release on what it is about to publish.
 """
 import pathlib
@@ -36,12 +36,16 @@ def ios_problems(package, files, nuspec):
     wanted = {f"lib/{framework}/_._", f"{build}{ios}.props", f"{build}{ios}.targets", "licenses/wgpu/LICENSES.txt"}
     source = pathlib.Path(__file__).resolve().parent.parent / "src" / ios / "buildTransitive"
     wanted |= {build + file.name for file in source.iterdir()}
-    wgpu = "runtimes/ios/native/libwgpu_native.xcframework/"
-    slices = [f"{wgpu}{name}/libwgpu_native.framework/" for name in ("ios-arm64", "ios-arm64-simulator")]
-    wanted |= {f"{wgpu}Info.plist"} | {f"{s}{file}" for s in slices for file in ("Info.plist", "PrivacyInfo.xcprivacy", "libwgpu_native")}
+    wanted |= {f"licenses/accesskit/LICENSE{of}" for of in ("-APACHE", "-MIT", ".chromium")}
+    binaries = []
+    for library in ("libaccesskit", "libwgpu_native"):
+        both = f"runtimes/ios/native/{library}.xcframework/"
+        slices = [f"{both}{name}/{library}.framework/" for name in ("ios-arm64", "ios-arm64-simulator")]
+        wanted |= {f"{both}Info.plist"} | {f"{s}{file}" for s in slices for file in ("Info.plist", "PrivacyInfo.xcprivacy", library)}
+        binaries += [s + library for s in slices]
     found = [f"{ios}: no {file} in it" for file in sorted(wanted - files)]
     with zipfile.ZipFile(package) as archive:
-        for library in (f"{s}libwgpu_native" for s in slices):
+        for library in binaries:
             if library in files and archive.read(library)[:8] != bytes.fromhex("cffaedfe0c000001"):
                 found.append(f"{ios}: {library} isn't a library for arm64")
     for dependency in (f'<dependency id="Iodine.CSUI" version="[{version}]"', '<dependency id="HarfBuzzSharp.NativeAssets.iOS"'):

@@ -239,6 +239,15 @@ static class Windows
         #endregion
     }
 
+    static Node PasteLink(Signal<string> link)
+    {
+        #region paste-button
+        return Div().Px(14).H(40).ItemsCenter().Rounded(10).Bg(t => t.Accent).TextColor(t => t.TextOnAccent)
+            .PasteButton(item => link.Value = item.GetString())
+            .Child(Text("Paste"));
+        #endregion
+    }
+
     static class Phone
     {
         static Node Notes() => Div();

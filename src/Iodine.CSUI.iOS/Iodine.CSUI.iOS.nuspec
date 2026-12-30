@@ -29,5 +29,7 @@
     <file src="buildTransitive/*" target="buildTransitive/net11.0-ios26.0" />
     <file src="$natives$libwgpu_native.xcframework/**/*" target="runtimes/ios/native/libwgpu_native.xcframework" />
     <file src="$natives$wgpu-licenses.txt" target="licenses/wgpu/LICENSES.txt" />
+    <file src="native/libaccesskit.xcframework/**/*" target="runtimes/ios/native/libaccesskit.xcframework" />
+    <file src="../Iodine.CSUI.Core/native/accesskit/LICENSE*" target="licenses/accesskit" />
   </files>
 </package>

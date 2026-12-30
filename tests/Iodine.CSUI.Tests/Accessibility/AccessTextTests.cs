@@ -262,6 +262,41 @@ public sealed class AccessTextTests
         });
     }
 
+    [Fact]
+    public void Runs_are_laid_out_again_when_characters_move_though_the_text_is_as_wide_as_before() => TestWindow.Run(() =>
+    {
+        using var w = new TestWindow(() => Div().SizeFull().P(10).Children(RichTextArea("one two one two\nand", rows: 3).W(300)));
+        var area = w.Get(Role.TextArea).Node;
+        w.Click(w.Get(Role.TextArea));
+        area.Select(0, 3);
+        area.Formatting.SetSize(30);
+        w.Draw();
+        var kept = RunsOf(area);
+        for (int turn = 0; turn < 4; turn++)
+        {
+            int large = turn % 2 == 0 ? 8 : 0;
+            Reactive.Batch(() =>
+            {
+                area.Select(0, area.Text.Length);
+                area.Formatting.SetSize(0);
+                area.Select(large, large + 3);
+                area.Formatting.SetSize(30);
+                if (turn > 1)
+                {
+                    area.Select(area.Text.Length, area.Text.Length);
+                    w.Window.Dispatch(new TextInputEvent(new System.Text.Rune('x')));
+                }
+            });
+            w.Draw();
+            area.Store.TextRuns(area.Id, default, kept);
+            var fresh = RunsOf(area);
+            for (int c = 0; c < fresh.Runs[0].Chars; c++)
+            {
+                Near(kept.Runs[0].Positions[c], fresh.Runs[0].Positions[c]).Should().BeTrue("turn {0}, character {1}", turn, c);
+            }
+        }
+    });
+
     static bool Near(float a, float b) => MathF.Abs(a - b) < 1e-2f;
 
     [Fact]

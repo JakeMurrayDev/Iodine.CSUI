@@ -263,6 +263,19 @@ public sealed partial class ProjectPolicyTests
             violations.Add("src/Iodine.CSUI.Core/Iodine.CSUI.Core.csproj", "must pack AccessKit's licences into licenses/accesskit/.");
         }
 
+        string phone = Path.Combine(Repository.Root, "src", "Iodine.CSUI.iOS", "native", "libaccesskit.xcframework");
+        foreach (string slice in new[] { "ios-arm64", "ios-arm64-simulator" })
+        {
+            foreach (string file in new[] { "libaccesskit", "Info.plist", "PrivacyInfo.xcprivacy" })
+            {
+                string path = Path.Combine(phone, slice, "libaccesskit.framework", file);
+                if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                {
+                    violations.Add(Repository.Relative(path), "must ship in AccessKit's framework for iPhone and iPad; eng/ios/get-accesskit.sh makes it.");
+                }
+            }
+        }
+
         violations.AssertNone("Packages");
     }
 

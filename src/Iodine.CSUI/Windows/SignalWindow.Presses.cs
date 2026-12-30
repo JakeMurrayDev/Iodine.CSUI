@@ -325,19 +325,21 @@ public sealed partial class SignalWindow
     /// <summary>
     /// A finger lifted as a tap: focus goes to what it tapped, or nowhere, and a field's caret to where it tapped. A mouse
     /// does both as its button goes down, but until a finger lifts it may be about to scroll, and a field that took focus
-    /// then would bring up the keyboard under every scroll that began on one.
+    /// then would bring up the keyboard under every scroll that began on one. Text that a host edits itself takes its taps from
+    /// the host.
     /// </summary>
     void Tapped(PointerPress p, in MouseUpEvent u)
     {
         var by = u.Position - p.Contest.Start;
         bool still = MathF.Max(MathF.Abs(by.X), MathF.Abs(by.Y)) <= HoldSlop;
         var focus = FocusableAt(out bool keep);
+        var hosted = _textClient?.Node ?? default;
         if (!keep && (focus.IsAlive ? _store.IsDisabled(focus.Id) || p.Path.Contains((focus.Id, focus.Gen)) && (still || _store.HasClick(focus.Id)) : still))
         {
             SetFocus(focus);
         }
 
-        if (!still)
+        if (!still || focus.IsAlive && hosted == focus)
         {
             return;
         }

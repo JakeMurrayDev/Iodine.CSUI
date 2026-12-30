@@ -226,6 +226,8 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
 
     void IWindowHost.StartTextInput(Bounds area, float cursor, TextInputKind kind) => SetTextInput(new TextInputArea(area, cursor, kind));
 
+    void IWindowHost.StartTextInput(in TextInputArea area) => SetTextInput(area);
+
     void IWindowHost.StopTextInput() => SetTextInput(null);
 
     void SetTextInput(TextInputArea? area)

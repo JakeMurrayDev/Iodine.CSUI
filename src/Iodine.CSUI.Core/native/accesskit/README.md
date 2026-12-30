@@ -20,4 +20,9 @@ Every checkout includes the same file. The release has no Linux Arm64 build, so
 
 The package puts each folder's library in `runtimes/<folder>/native/`, and these licence files in `licenses/accesskit/`.
 
+The libraries for iPhone and iPad come from the same archive, `lib/ios/arm64` and `lib/ios-simulator/arm64`, but not
+into this folder: an iOS app takes frameworks, and the package `Iodine.CSUI.iOS` carries them. They are in
+`src/Iodine.CSUI.iOS/native/libaccesskit.xcframework`, made by `eng/ios/get-accesskit.sh`, which checks the archive
+against the SHA-256 above, sets the minimum iOS to 15.0 and strips the local symbols.
+
 AccessKit is licensed under MIT or Apache-2.0, with parts derived from Chromium (`LICENSE.chromium`).

@@ -79,7 +79,6 @@ Web links the app takes for its own (universal links) come the same way, at laun
 - **The keyboard is followed, not predicted.** iOS announces the keyboard's last frame, a length and a curve that no document explains. A hidden view tied to UIKit's `keyboardLayoutGuide` is moved with the keyboard by UIKit, so where it is drawn is where the keyboard is, on each frame, also while the phone turns. The window goes on asking until it has stood still for 200 ms and ten frames. The slide begins once the pass that caused it is over, and UIKit takes 300 ms of that pass to load the first keyboard in a simulator: by time alone it would look at rest before it had set off.
 - **SDL's own answer is off.** It pushes the whole window up, top bar and all, if the text area it was given would be covered. It is given one without height.
 - **A keyboard the person puts away** takes the focus with it, so that a tap in the same field brings it back. One that goes because a hardware keyboard was connected doesn't.
-- **What is typed goes through a hidden field of SDL's,** which it fills with 64 spaces so that there is always something to delete. The field had an undo of its own: ⌘Z on a hardware keyboard brought the spaces back and typed them into the app's field. It has none now, so ⌘Z is the app's field's alone. The next step for [text editing](../audits/5-iphone/README.md) replaces the field.
 
 ## Fingers
 
@@ -88,6 +87,51 @@ SDL's mouse made from the first finger is off, as it turns a touch that iOS take
 - **An event says when it happened.** Touches wait for the frame before them, some longer than others, so a fling measured from when they were handled would coast at the wrong speed. SDL's clock starts when it does, so the time is counted back from now.
 - **Taps are counted here,** as iOS counts none for a window that takes raw touches: within 350 ms and 40 points of the last.
 - **UIKit's pinch is a trackpad's only.** It sees one in two fingers on the glass as well, which the window has already made a pinch of.
+
+## Text
+
+UIKit edits our text itself. A view with nothing in it (`UIKitTextInput`) lies over the field that has the focus and speaks `UITextInput` for it: UIKit reads the text around the caret, asks where each character is drawn, and says what to replace. The keyboard, autocorrection, input methods, dictation, the space bar's caret, the handles, the loupe and the edit menu then work as on a text view of the system's. SDL's hidden field, which never saw the text, isn't used on iOS.
+
+- **One interface.** The window gives its host an `ITextInputClient`: the text, the selection, what is being composed, where each place is, and the edits. A host whose `EditsText` is true follows it after each frame. Fields, areas, rich text, passwords and selectable text are all that one client, so nothing but [the view](../../src/Iodine.CSUI.Core/UIKitTextView.cs) knows UIKit, and the desktop's tests drive the same interface.
+- **The view's coordinates are the text's.** Its bounds start where the field is scrolled to, so what UIKit drew stays at its characters while the field, or a list around it, scrolls. The view reaches 16 points above and below the field and 10 beside it, for the handles, except on a side where more words are hidden: there it cuts the highlight off at the field's edge.
+- **UIKit draws the caret, the highlight and the handles; the framework draws the words** and the line under what is being composed. The window leaves its own caret and highlight out while the host edits.
+- **UIKit is told only what it didn't do.** After an edit it asked for, it knows. A change by the app, an undo, or an edit a filter made something else of, it is told of. As it hears of one, it may try to put a correction it had in mind in place, at a selection that is no longer there: that isn't done. When the focus goes from one field to the next, it is, in the field that was left, however many the focus was in between.
+- **UIKit asks where the caret is only when it hears that the selection changed.** So it hears that too when the text is the same and is drawn elsewhere: a password shows its characters, a word before the caret grows, a line wraps anew. `ITextInputClient.Layout` is a number for where the lines and the selection's ends are. A frame after typing finds it as the edit left it, as UIKit, told of a change in the middle of a syllable, would forget the syllable.
+- **A place at a soft wrap is two places,** the end of one line and the start of the next, and UIKit's positions are one number. The view says which it means: the place it just gave for a finger or a line's end, or else the side the field's own caret is on.
+- **A disabled field that keeps the focus** (`FocusableWhenDisabled`) isn't followed: no keyboard, no caret, and nothing is typed, corrected or pasted.
+- **A hardware keyboard's keys** come twice: to SDL, and to the view. The view gives the framework every key first, except those the text would take, which stay UIKit's: it repeats them, and pastes without asking. `KeyEcho` counts each key once.
+- **Enter** is a key first, with what is held with it, and then text, without; held down, only the text comes again, and after a quick press it comes when the key is up. `HeldEnter` keeps the two together, so Shift+Enter held down goes on starting lines and doesn't send the message.
+- **Return** goes to the field and what is around it as Enter. If nobody wants it, a field whose key says Next passes the focus on, and another field of one line puts the keyboard away. Held down, it does that once.
+- **What a field holds** is said with [`Traits`](text-input.md#on-screen-keyboards).
+- **Text to read** gets handles and Copy too: a finger held on `Selectable()` text chooses the word under it. No keyboard comes.
+- **A touch is the text's** if it is on the field that has the focus, or by a handle. Any other goes to the framework, as before, also when it begins a scroll of what is around the field.
+
+![The Text page: a word chosen in text to read, with the system's handles and menu](../assets/iphone-text.png)
+
+> **Decisions for text**
+> - *Kept: `UITextInteraction`.* It brings the gestures, the loupe, the handles and the menu in one object, on every iOS from 13. The newer parts, `UITextSelectionDisplayInteraction` and `UIEditMenuInteraction`, leave the gestures to us. It makes the first of those itself from iOS 17, but turns it on only once a finger has chosen something, so a field that took the focus showed no caret: the view turns it on.
+> - *Rejected: our own caret and highlight under UIKit's handles.* Two owners of one selection are a frame apart, and the highlight moves under the handle.
+> - *Kept: UIKit's positions and ranges are AccessKit's classes.* VoiceOver edits through the same view, and AccessKit reads the positions it is given.
+> - *Kept: one view for the window.* One for each field would let the system fill in a name and a password at once, but it would have to know of fields that aren't on the screen.
+> - *Rejected: inline predictions.* The grey words after the caret would have to be drawn by us as text that isn't there. They are off; the bar above the keyboard has the same words.
+
+## Pasting
+
+iOS asks the person each time an app reads what another app copied, unless they pressed something of iOS's own. The edit menu's Paste is one such thing, and ⌘V while a field has the focus another. For a button in an app's layout, [`PasteButton`](text-input.md#on-screen-keyboards) makes a node one: from iOS 16 a `UIPasteControl` lies over it, in the node's background, text color and corners.
+
+- **It is clipped as the node is,** and hidden while anything lies over the node, as a view of the system's shows through all that is drawn.
+- **It is faint while there is nothing to paste** of the kinds it takes. UIKit asks its target, which has to answer `canPasteItemProviders:`; without that the button stayed faint for good.
+- **The kinds are MIME types,** as on the rest of the clipboard. What was copied is loaded off the main thread, as it may come from another device.
+
+## VoiceOver, Voice Control and Switch Control
+
+They read the window through [AccessKit](tools.md)'s adapter for UIKit, as screen readers do on the desktop. What is different here:
+
+- **The methods are on SDL's view, put there by us.** AccessKit can subclass the view itself, but a view that names its accessibility elements hides its subviews, and a native view among the drawing (the paste button, a map) would be silent ([AccessKit 883](https://github.com/AccessKit/accesskit/issues/883)). `WindowAccessibility.AddNativeView(view, first)` names one beside the drawn elements, and `RemoveNativeView` ends that.
+- **A field that has the focus is read and edited through the text's view.** AccessKit points VoiceOver at it.
+- **Scrolling by a page** with three fingers moves the innermost view that can go that way, and says so. A node offers it as `AccessAction.ScrollUp`, `ScrollDown`, `ScrollLeft` and `ScrollRight`.
+- **The cursor brings what it reaches into view.** AccessKit's adapter names rows that are scrolled out of sight, but doesn't scroll to them.
+- **The two-finger scrub is Escape,** which closes a dialog, a menu or a drawer.
 
 ## A trackpad and a mouse
 
@@ -198,4 +242,4 @@ Measured over 10 seconds in the simulator on an M-series Mac, with the Phone sam
 | A clock redraws once a second, Native AOT | 0.5 % of a core | |
 | The same on the ordinary runtime | 1 %; 8 % before the loop slept in the system's | |
 
-While a list coasts, frames come 16 to 17 ms apart, with a rare one of 26 to 66. Under Native AOT the app has 20 MB of memory of its own. The simulator draws at 60 Hz with the Mac's GPU, so a phone's own numbers are still to be measured.
+While a list coasts, frames come 16 to 17 ms apart, with a rare one of 26 to 66. Under Native AOT the app has 20 MB of memory of its own. Typing, selecting, scrolling a field that has the focus and moving the space bar's caret leave nothing for the garbage collector, UIKit's side included: the sample's `check-text` counts it in a Release build. The simulator draws at 60 Hz with the Mac's GPU, so a phone's own numbers are still to be measured.
