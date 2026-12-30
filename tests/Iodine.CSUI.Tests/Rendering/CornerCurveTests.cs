@@ -253,7 +253,7 @@ public class CornerCurveTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [InlineData(200, 200, 80, CornerCurve.Circular)]
     [InlineData(200, 120, 58, CornerCurve.Continuous)]
     [InlineData(200, 120, 9999, CornerCurve.Continuous)]
-    public void A_press_meets_what_shows(float width, float height, float radius, CornerCurve curve)
+    public void A_press_meets_what_a_clip_shows(float width, float height, float radius, CornerCurve curve)
     {
         var px = Render(() => On(Black, Box(width, height, radius, curve).Bg(White)));
         var scene = new Scene();
