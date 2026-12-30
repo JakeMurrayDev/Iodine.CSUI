@@ -238,7 +238,7 @@ internal sealed unsafe class RenderPipelines
         }
     }
 
-    /// <summary>Gets the layout of the two pictures a group of glass bends and blurs, made with the glass's shader the first time it is asked for.</summary>
+    /// <summary>Gets the layout of the three pictures a group of glass bends and blurs, made with the glass's shader the first time it is asked for.</summary>
     /// <value>The layout of bind group 1 while glass is drawn.</value>
     /// <remarks>A module of its own: an app without glass compiles none of it.</remarks>
     public BindGroupLayout* GlassBindings
@@ -253,13 +253,13 @@ internal sealed unsafe class RenderPipelines
                 }
 
                 _glassModule = Module(GlassShader.Source);
-                var entries = stackalloc BindGroupLayoutEntry[2];
-                for (uint i = 0; i < 2; i++)
+                var entries = stackalloc BindGroupLayoutEntry[3];
+                for (uint i = 0; i < 3; i++)
                 {
                     entries[i] = new BindGroupLayoutEntry { Binding = i, Visibility = ShaderStage.Fragment, Texture = new TextureBindingLayout { SampleType = TextureSampleType.Float, ViewDimension = TextureViewDimension.Dimension2D } };
                 }
 
-                var bindings = new BindGroupLayoutDescriptor { EntryCount = 2, Entries = entries };
+                var bindings = new BindGroupLayoutDescriptor { EntryCount = 3, Entries = entries };
                 var pictures = _api.DeviceCreateBindGroupLayout(_device, &bindings);
                 var groups = stackalloc BindGroupLayout*[2] { Bindings, pictures };
                 var layout = new PipelineLayoutDescriptor { BindGroupLayoutCount = 2, BindGroupLayouts = groups };

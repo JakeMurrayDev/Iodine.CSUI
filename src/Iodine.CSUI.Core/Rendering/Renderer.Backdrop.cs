@@ -32,7 +32,7 @@ internal sealed unsafe partial class SceneRenderer
         public Texture* Texture;
         public TextureView* View;
         public BindGroup* BlurGroup, ImageGroup, GlassGroup;
-        public Scratch? GlassFrost;
+        public Scratch? GlassFrost, GlassWide;
         public int Used;
     }
 
@@ -348,9 +348,10 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
 
     /// <summary>
     /// Shrink <paramref name="from"/> by <paramref name="factor"/> into scratch textures <paramref name="n"/>, and blur the
-    /// result across into texture <paramref name="n"/> + 1 of its size and back down. Unshrunk, the blur ends where it began.
+    /// result across into texture <paramref name="n"/> + 1 of its size and back down. Unshrunk, the blur ends where it began,
+    /// unless <paramref name="keep"/> says that <paramref name="from"/> is still needed as it is.
     /// </summary>
-    Scratch Blurred(CommandEncoder* enc, Scratch from, int w, int h, int factor, float sigma, int n, ref int slot)
+    Scratch Blurred(CommandEncoder* enc, Scratch from, int w, int h, int factor, float sigma, int n, ref int slot, bool keep = false)
     {
         for (int left = factor; left > 1;)
         {
@@ -364,8 +365,9 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
 
         var across = ScratchOf(w, h, n + 1);
         Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), from, across, w, h, slot++, sigma: sigma, dx: 1);
-        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), across, from, w, h, slot++, sigma: sigma, dy: 1);
-        return from;
+        var down = keep && factor == 1 ? ScratchOf(w, h, n) : from;
+        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), across, down, w, h, slot++, sigma: sigma, dy: 1);
+        return down;
     }
 
     /// <summary>One blur step: <paramref name="from"/>, <paramref name="w"/> by <paramref name="h"/> texels, sampled into all of <paramref name="to"/>.</summary>

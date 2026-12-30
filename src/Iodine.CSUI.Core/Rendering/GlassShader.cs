@@ -9,6 +9,7 @@ static class GlassShader
 {
     public const string Source = Shaders.Common + """
 @group(1) @binding(1) var frost_tex: texture_2d<f32>;
+@group(1) @binding(2) var wide_tex: texture_2d<f32>;
 
 const CLEAR: u32 = 1u;
 const DARK: u32 = 2u;
@@ -109,12 +110,22 @@ fn saturated(c: vec3<f32>, by: f32) -> vec3<f32> { return mix(vec3<f32>(luminanc
 
 // The tones glass keeps what is under it within, so what is on it can be read: near white in a light theme, held under the
 // middle in a dark one, the more the larger the glass.
-fn toned(c: vec3<f32>, look: u32, large: f32) -> vec3<f32> {
+fn toned(c: vec3<f32>, look: u32, side: f32, large: f32) -> vec3<f32> {
     let y = saturate(luminance(c));
     let y1 = pow(y, 1.15);
     if ((look & CLEAR) != 0u) { return 0.125 + 0.955 * vec3<f32>(y) + 1.06 * (c - y); }
-    if ((look & DARK) != 0u) { return max(0.125 + saturated(c, 1.3), vec3<f32>(0.0)) * (1.0 - (0.355 + 0.22 * large) * y1); }
+    if ((look & DARK) != 0u) { return max(0.125 + saturated(c, 1.3), vec3<f32>(0.0)) * (1.0 - (0.355 + 0.22 * saturate((side - 64.0) / 42.0)) * y1); }
     return (0.522 + 0.504 * saturated(c, 1.9)) * (1.0 - 0.031 * y1) + large * (1.0 - y) * (0.012 + 0.1 * y);
+}
+
+// A tint as it looks over something as light as `under`. A color grows deeper over the dark, as colored glass does; a grey
+// follows what is under it a little instead.
+fn tinted(t: vec3<f32>, under: f32, look: u32) -> vec3<f32> {
+    let color = min(1.0, 1.25 * (max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b))));
+    let y = luminance(t);
+    if ((look & CLEAR) != 0u) { return t + 0.06 * under * (1.0 - color) - (1.0 - under) * color * (0.29 * t + 0.06); }
+    if ((look & DARK) != 0u) { return mix(t, max(t, vec3<f32>(0.8)), 0.14 * under * min(1.0, 3.0 * y)) - 0.12 * (1.0 - color) * min(1.0, 2.0 - 2.0 * y) * (1.0 - under) * (1.0 - under); }
+    return t + 0.14 * under * (1.0 - color) * min(1.0, 0.45 + 1.1 * y) - (1.0 - under) * color * (0.1 * t + 0.07);
 }
 
 @fragment fn fs_glass(i: GlassOut) -> @location(0) vec4<f32> {
@@ -170,13 +181,18 @@ fn toned(c: vec3<f32>, look: u32, large: f32) -> vec3<f32> {
             c = mix(c, select(max(c, frost), min(c, frost), dark), 0.9);
         }
         under = saturate(luminance(c));
-        c = toned(c, look, large);
+        c = toned(c, look, b.side, large);
+        if (large > 0.0 && !clear) {
+            // Large glass takes on what is far around in it. In a light theme that thins its colors out, and never lightens it;
+            // in a dark one it lifts what is darker than its surroundings.
+            let wide = seen(textureSampleLevel(wide_tex, atlas_sampler, (w - g.bg.xy) / g.bg.zw, 0.0), dark);
+            let far = luminance(wide);
+            if (dark) { c = c + 0.2 * large * max(0.0, far - under); }
+            else { c = mix(c, min(luminance(c), 0.9 + 0.1 * far) + 1.05 * (wide - far), 0.41 * large); }
+        }
         if ((look & CONTRAST) != 0u) { c = mix(c, vec3<f32>(select(1.0, 0.08, dark)), 0.8); }
     }
-    if (b.tint.a > 0.0) {
-        let shift = select(select(0.125, 0.2, clear) * (under - 1.0), 0.08 * under, dark && !clear);
-        c = mix(c, b.tint.rgb + shift, b.tint.a);
-    }
+    if (b.tint.a > 0.0) { c = mix(c, tinted(b.tint.rgb, under, look), b.tint.a); }
     c = saturate(c) + (0.047 * b.press.x + 0.016 * b.press.y + b.press.z * (0.16 + 0.17 * b.press.y / max(b.press.x, 1e-3))) * select(0.75, 1.0, dark);
 
     // Light from above and below runs along the edge: a bright line a point wide, and a sheen that fades within a few.
