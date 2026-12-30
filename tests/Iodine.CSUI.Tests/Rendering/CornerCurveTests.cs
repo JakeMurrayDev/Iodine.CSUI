@@ -110,8 +110,8 @@ public class CornerCurveTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             outside |= p.X >= a.X && p.X < b.X && p.Y < a.Y + d.Y * (p.X - a.X) / d.X;
         }
 
-        // Past its ends the path goes on along the sides.
-        least = p.Y > path[0].Y ? MathF.Min(least, p.X) : p.X > path[^1].X ? MathF.Min(least, p.Y) : least;
+        float side = p.Y > path[0].Y ? p.X : p.X > path[^1].X ? p.Y : float.MaxValue;
+        least = MathF.Min(least, side);
         return outside ? least : -least;
     }
 
@@ -192,8 +192,7 @@ public class CornerCurveTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 thick += at.X >= 0 && at.Y >= 0 ? Cover(px, (int)at.X, (int)at.Y) * 0.05f : 0;
             }
 
-            // Straight across the border where the ray meets it squarely, and a little longer where it doesn't.
-            thick.Should().BeInRange(9.6f, 11.6f, "at {0} degrees", angle * 180 / MathF.PI);
+            thick.Should().BeInRange(9.6f, 11.6f, "the way across is a little longer where it isn't square to the edge, at {0} degrees", angle * 180 / MathF.PI);
         }
     }
 
@@ -238,14 +237,13 @@ public class CornerCurveTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         double off = 0, offRound = 0;
         for (int y = 24; y < 100; y++)
         {
-            off = Math.Max(off, Math.Abs(Wide(sharp, y) - Wide(soft, y)));
-            offRound = Math.Max(offRound, Math.Abs(Wide(sharp, y) - Wide(round, y)));
+            off = Math.Max(off, Math.Abs(WhiteLeftOfTheMiddle(sharp, y) - WhiteLeftOfTheMiddle(soft, y)));
+            offRound = Math.Max(offRound, Math.Abs(WhiteLeftOfTheMiddle(sharp, y) - WhiteLeftOfTheMiddle(round, y)));
         }
 
         off.Should().BeLessThan(offRound / 2);
 
-        // How far a row is white, from the middle to the left.
-        static double Wide(byte[] px, int y) => Enumerable.Range(0, Middle).Sum(x => (double)Cover(px, x, y));
+        static double WhiteLeftOfTheMiddle(byte[] px, int y) => Enumerable.Range(0, Middle).Sum(x => (double)Cover(px, x, y));
     }
 
     [Theory]
