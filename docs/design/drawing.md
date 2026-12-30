@@ -62,6 +62,8 @@ Div().Rounded(20).CornerCurve(CornerCurve.Continuous)                 // this bo
 Themes.LightTheme = Theme.Light with { CornerCurve = CornerCurve.Continuous };   // every box of the app
 ```
 
+![The same box with circular corners on the left and continuous ones on the right](../assets/corners.png)
+
 - **It is inherited,** as a text colour is, and a [theme](services.md) starts it. A look has one kind of corner, so it is said once, and a box that wants the other says so. So does a piece of text inside text, for its own background and the drawings in it.
 - **All that follows a box's corners has the same ones:** its background, border, picture, shadow, focus ring, blur and [glass](glass.md), what it clips, on the screen and for the pointer, the view it hosts, and a canvas's `FillRect`. A press on the box itself is taken in its whole rectangle, as with any corner, and one on what a rounded box clips only where it shows. A border keeps its width round the corner. `Paths.AddRoundedRect` makes arcs of circles whatever the curve, as a path is only its points.
 - **The shape.** A corner is a quarter of xⁿ + yⁿ = 1, reaching 1.23 radii along each side, with n = 2.58. Both numbers are fitted to the paths SwiftUI gives `RoundedRectangle(cornerRadius:style:)` for `.continuous`, on macOS 27, for 57 boxes.
