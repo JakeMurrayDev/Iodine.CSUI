@@ -56,7 +56,17 @@ On the sample pages and table, **⌥⌘I** (Ctrl+Alt+I elsewhere) opens [DevTool
 dotnet run -c Release --project samples/Iodine.CSUI.Playground
 ```
 
-The playground is a window of its own for trying everything by hand: each feature of the framework, and every headless family, on 26 pages with controls that change what they show (signals, text, editing, drawing, layout, lists, drag and drop, collections, forms, motion, services, the native shell, accessibility and tools; then buttons, choices, displays, disclosure, inputs, popups, menus, pickers and toasts; then the [Mac and Windows skins](design/skins.md), every control in light and dark side by side). **⌥1** to **⌥9** jump between pages, **F6** takes focus to the toasts, and **⌥⌘I** opens DevTools on whatever is showing. `--check` visits every page with the pointer and Tab, prints anything that threw and quits, with exit code 1 if anything did (or if the window closed first), and `--check-fails` makes one error on purpose to show the check fails; `--shots DIR` draws every page off screen, whole, into PNGs (`--light` for the light theme, `--text-size 225` for text at 225 %, `--contrast` for more contrast, and `--contrast-theme` for the colours of Windows's Night sky). A macOS publish (`dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/playground`) also makes `Iodine Playground.app`, from which notifications show.
+The playground is a window of its own for trying everything by hand: each feature of the framework, and every headless family, on 27 pages with controls that change what they show (signals, text, editing, drawing, layout, lists, drag and drop, collections, forms, motion, services, the native shell, accessibility and tools; then buttons, choices, displays, disclosure, inputs, popups, menus, pickers and toasts; then the [Mac, Windows and iPhone skins](design/skins.md), every control in light and dark side by side). **⌥1** to **⌥9** jump between pages, **F6** takes focus to the toasts, and **⌥⌘I** opens DevTools on whatever is showing. `--check` visits every page with the pointer and Tab, prints anything that threw and quits, with exit code 1 if anything did (or if the window closed first), and `--check-fails` makes one error on purpose to show the check fails; `--shots DIR` draws every page off screen, whole, into PNGs (`--light` for the light theme, `--text-size 225` for text at 225 %, `--contrast` for more contrast, and `--contrast-theme` for the colours of Windows's Night sky). A macOS publish (`dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/playground`) also makes `Iodine Playground.app`, from which notifications show.
+
+The iPhone skin is drawn beside UIKit's own controls with two commands, on a Mac with Xcode and a simulator that is booted:
+
+```bash
+bash eng/ios/uikit/measure.sh UDID out/uikit build
+bash eng/ios/uikit/measure.sh UDID out/uikit buttons -dark 1
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Playground -- --beside-uikit out/uikit --only buttons
+```
+
+The first command compiles a small app of UIKit's controls and installs it. The second shows one page of it, takes its picture and writes down each view's frame, radius, font and colours. The third draws the skin's controls of the same names at the same places, says how far apart the two are, and puts UIKit's, ours and the difference side by side in `out/uikit/buttons-dark-L-beside.png`. The script's header lists what else a page can be shown with (text sizes, more contrast, right to left) and how motion is written down.
 
 Playground also publishes as a Native AOT executable (about 8.5 MB on macOS arm64, plus `libSDL3`, `libwgpu_native`, `libHarfBuzzSharp` and `libaccesskit`). On macOS the publish also makes `Iodine Playground.app`, which notifications need; `--notify-check`, run from inside it (`"out/aot/Iodine Playground.app/Contents/MacOS/Iodine.CSUI.Playground" --notify-check`), shows, replaces and removes notifications. Iodine's own assemblies and the SDL bindings produce no trim or AOT warnings. The six remaining warnings come from Silk.NET's native-library path probing for WebGPU and are harmless when the libraries sit next to the executable.
 
@@ -251,6 +261,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | A page's name | Starts the app on that page |
 | `--events` | Prints each input event as it comes, with its time in milliseconds |
 | `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
+| `"tap=Options"` | On **Skin**, taps the control of that name and leaves the app so, for a picture. Several are tapped one after another, and `"tap=hold Hold here"` holds a finger down |
 | `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
 | `"press=Open a window"` | On **Windows**, the same. Of several, the first is pressed after two seconds and the rest three seconds apart. Every two seconds the page writes which windows there are and how many frames each drew |
 | `readback` | On **Colour**, draws the patches off screen as well, writes their pixels to the console, and has the window ask for each range of colours in turn |
@@ -258,7 +269,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | `high` | Has every window ask for all the colours its screen has, whichever page it shows |
 | `--second` | On an iPad, opens a second window on the same page, where a check then looks |
 
-Five more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
+Six more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
@@ -280,6 +291,10 @@ xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-nat
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Colour check-colour
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Skin check-skin
 ```
 
 With `--second` on an iPad `check-native-views` and `check-colour` look at the second window, and at what happens in the first meanwhile and as it closes.
@@ -398,5 +413,5 @@ The default output folder is `out/bench/`. For a comparison across commits, pass
 - `tools` times the accessibility tree and its diff, test steps, an idle trim, the inspector and DevTools, writes `out/bench/tools.md`, and renders the inspector over the services page to `out/bench/inspector.png` and DevTools on it to `out/bench/devtools.png` and `devtools-graph.png`.
 - `components` times the headless primitives (building toggle and radio groups, the arrow keys, presses of toggles, switches and check boxes, a parent check box, a moving progress bar and meter, a part opening and closing, typeahead), each with the frame it causes, and writes `out/bench/components.md`.
 - `app` measures what a person using an app would notice and writes `out/bench/app.md` (`app-aot.md` when published with Native AOT): cold start to the first frame over `--launches` new processes, input-to-present latency and missed frames over `--seconds` in a real window, and a soak that opens, uses and closes windows offscreen for `--minutes` (or `--cycles` times) and fails unless memory, GPU memory and the live counts stay flat. `--soak-only` skips the two that open windows, for a machine with no display. See [the app metrics](design/performance.md#app-metrics).
-- `skins` times the Mac and Windows skins' controls, each beside the same interaction on the bare headless control under it, so the difference is what the look costs, and writes `out/bench/skins.md`. Like `components`, it takes `--alloc-check`, which fails if a row allocates more than its budget: what building or typing allocates by design, and nothing for every other row. CI runs both checks under JIT on macOS.
+- `skins` times the Mac, Windows and iPhone skins' controls, each beside the same interaction on the bare headless control under it, so the difference is what the look costs, and writes `out/bench/skins.md`. Like `components`, it takes `--alloc-check`, which fails if a row allocates more than its budget: what building or typing allocates by design, and nothing for every other row. CI runs both checks under JIT on macOS.
 - `dotnet test -c Release` runs the reactive-core tests, the zero-allocation gate and the leak checks (see [Tests](design/tests.md#tests)). The gate needs Release: a Debug build turns off the JIT optimizations it measures, and steady frames that change text then allocate.

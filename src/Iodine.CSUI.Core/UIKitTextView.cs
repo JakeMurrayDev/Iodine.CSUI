@@ -72,6 +72,7 @@ internal sealed unsafe partial class UIKitTextInput
         ObjC.AddMethod(cls, "canBecomeFirstResponder", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, byte>)&CanBecomeFirstResponder, "B@:");
         ObjC.AddMethod(cls, "resignFirstResponder", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, byte>)&ResignFirstResponder, "B@:");
         ObjC.AddMethod(cls, "inputView", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)&InputView, "@@:");
+        ObjC.AddMethod(cls, "inputAssistantItem", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)&InputAssistantItem, "@@:");
         ObjC.AddMethod(cls, "undoManager", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)&UndoManager, "@@:");
         ObjC.AddMethod(cls, "pointInside:withEvent:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, ObjC.CGPoint, IntPtr, byte>)&PointInside, "B@:{CGPoint=dd}@");
         ObjC.AddMethod(cls, "pressesBegan:withEvent:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, void>)&PressesBegan, "v@:@@");
@@ -179,6 +180,14 @@ internal sealed unsafe partial class UIKitTextInput
     static IntPtr InputView(IntPtr self, IntPtr cmd)
     {
         try { return Of(self) is { _client.Keyboard: false } t ? t._noKeyboard : 0; }
+        catch (Exception ex) { Platform.Fail(ex); return 0; }
+    }
+
+    /// <summary>What an iPad puts beside a keyboard or, without one, in a corner of the screen: the microphone and buttons to undo and paste. Where no keyboard comes, a menu's say, none of it does.</summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static IntPtr InputAssistantItem(IntPtr self, IntPtr cmd)
+    {
+        try { return Of(self) is { _client.Keyboard: false } t ? t._noShortcuts : UIKit.Above(self, s_uiView, cmd); }
         catch (Exception ex) { Platform.Fail(ex); return 0; }
     }
 

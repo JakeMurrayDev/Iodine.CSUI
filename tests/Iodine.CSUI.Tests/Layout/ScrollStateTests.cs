@@ -169,7 +169,7 @@ public class ScrollStateTests
         w.Window.Draw();
         w.Window.LayoutProblem.Should().NotBeNull();
         w.Window.IsDirty.Should().BeFalse("a window that stayed dirty would draw for ever");
-        runs.Should().BeLessThan(6);
+        runs.Should().BeLessThan(7, "a frame lays out again for its rules five times at most");
         runs = 0;
         w.Window.Draw().Should().BeFalse();
         runs.Should().Be(0);

@@ -128,6 +128,19 @@ public sealed record PlatformConventions
     /// <value>The delay before a submenu opens.</value>
     public TimeSpan SubmenuDelay { get; init; }
 
+    /// <summary>
+    /// Gets or initializes how long a finger rests on a button that opens a menu before the menu opens under it, so that the
+    /// finger can slide to an item and choose it by lifting there.
+    /// </summary>
+    /// <value>
+    /// The delay: 150 ms on iOS, as UIKit has it; zero where a menu opens only as the finger lifts. The default is zero.
+    /// </value>
+    /// <remarks>
+    /// Inside a view that scrolls the finger rests twice as long, since it may be about to scroll. Where the delay isn't zero, a
+    /// finger that opened a context menu by holding can slide to an item too.
+    /// </remarks>
+    public TimeSpan MenuHoldDelay { get; init; }
+
     /// <summary>Gets or initializes how long typing to jump to an item waits for the next character before it starts again.</summary>
     /// <value>The time typing waits for the next character.</value>
     public TimeSpan TypeaheadTimeout { get; init; }
@@ -255,6 +268,7 @@ public sealed record PlatformConventions
         ActivateOnDoubleClick = false,
         TouchFeedback = true,
         EscapeGoesBack = true,
+        MenuHoldDelay = TimeSpan.FromMilliseconds(150),
     };
 
     /// <summary>Gets the conventions of Android, for touch.</summary>

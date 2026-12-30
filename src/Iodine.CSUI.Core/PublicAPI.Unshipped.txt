@@ -148,6 +148,8 @@ Iodine.CSUI.PlatformConventions.BackModifier.get -> Iodine.CSUI.Modifiers
 Iodine.CSUI.PlatformConventions.BackModifier.init -> void
 Iodine.CSUI.PlatformConventions.EscapeGoesBack.get -> bool
 Iodine.CSUI.PlatformConventions.EscapeGoesBack.init -> void
+Iodine.CSUI.PlatformConventions.MenuHoldDelay.get -> System.TimeSpan
+Iodine.CSUI.PlatformConventions.MenuHoldDelay.init -> void
 Iodine.CSUI.PlatformConventions.PenTouches.get -> bool
 Iodine.CSUI.PlatformConventions.PenTouches.init -> void
 Iodine.CSUI.PlatformConventions.TouchFeedback.get -> bool

@@ -74,6 +74,7 @@ public sealed class Select<TKey>
     string? _placeholder;
     bool _openLast;
     bool _pressing, _pressStart;
+    readonly HeldFinger _finger;
     bool _chooseArmed, _dragArmed;
     bool _fellBack;
     bool _sized;
@@ -127,6 +128,7 @@ public sealed class Select<TKey>
             ResetAfter = PlatformConventions.Current.TypeaheadTimeout,
         };
         _chooseTimer = Ticker(() => _chooseArmed = true);
+        _finger = new HeldFinger(OpenHeld);
         _arrowTimer = Ticker(ArrowTick);
         _start = new LateStart(() =>
         {
@@ -300,7 +302,8 @@ public sealed class Select<TKey>
             node.LabelledBy(_label);
         }
 
-        node.OnMouseDown(TriggerDown).OnPan(_ => _pressing).OnClick(TriggerClick).OnKeyDown(TriggerKey).OnTextInput(TriggerText, keyboard: false).OnFocus(TriggerFocus);
+        node.OnMouseDown(TriggerDown).OnPan(_ => _pressing || _finger.Holds).OnClick(TriggerClick).OnKeyDown(TriggerKey).OnTextInput(TriggerText, keyboard: false).OnFocus(TriggerFocus);
+        _finger.Keep(node);
         return Parts.Button(node, Disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
@@ -674,7 +677,7 @@ public sealed class Select<TKey>
         return default;
     }
 
-    ModalMode Layer() => (Modal || Aligns.Value.On) && (_store.OpenMethod != PointerKind.Touch || _store.SpansWindow)
+    ModalMode Layer() => (Modal || Aligns.Value.On) && (!Pointers.Taps(_store.OpenMethod) || _store.SpansWindow)
         ? ModalMode.BlockPointer : ModalMode.None;
 
     void Settled(bool opened)
@@ -687,6 +690,7 @@ public sealed class Select<TKey>
         _chooseTimer.Stop();
         _arrowTimer.Stop();
         _pressing = _pressStart = _chooseArmed = _dragArmed = _fellBack = _openLast = _aimed = false;
+        _finger.LetGo();
         _alignTo = default;
         _alignKey = default!;
         _alignBounds = default;
@@ -699,8 +703,19 @@ public sealed class Select<TKey>
 
     void TriggerDown(MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch || IsDisabled)
+        _finger.Lands(d.PointerId);
+        if (d.Button != MouseButton.Left || IsDisabled)
         {
+            return;
+        }
+
+        if (Pointers.Taps(d.Pointer))
+        {
+            if (!_store.IsOpenNow)
+            {
+                _finger.Press(_trigger, in d);
+            }
+
             return;
         }
 
@@ -726,9 +741,20 @@ public sealed class Select<TKey>
         _chooseTimer.Start(ChooseAfter);
     }
 
+    void OpenHeld(PointerKind pointer)
+    {
+        if (_store.IsOpenNow || IsDisabled)
+        {
+            return;
+        }
+
+        _openLast = false;
+        _store.Request(true, new ChangeDetails(ChangeReason.TriggerPress, pointer, trigger: _trigger));
+    }
+
     void TriggerClick(ClickEvent e)
     {
-        if (e.Pointer is PointerKind.Mouse or PointerKind.Pen || IsDisabled)
+        if (Pointers.Clicks(e.Pointer) || IsDisabled || _finger.Takes(in e))
         {
             return;
         }
@@ -819,9 +845,23 @@ public sealed class Select<TKey>
         return false;
     }
 
+    /// <summary>What the finger that opened the list by resting on the trigger does until it lifts.</summary>
+    void Finger(in WindowPointerEvent e)
+    {
+        if (e.Phase == PointerPhase.Move && _finger.Slides(in e))
+        {
+            Hover(in e, slides: true);
+        }
+        else if (e.Phase == PointerPhase.Up && _finger.Lifts(in e) && _store.IsOpenNow && OptionAt(e.Target, out var key))
+        {
+            Choose(key, new ChangeDetails(ChangeReason.ItemPress, e.Pointer, e.Modifiers, _list.RowOf(key)));
+        }
+    }
+
     /// <summary>What the pointer that pressed the trigger does until it lets go. Fingers tap the options and the trigger instead.</summary>
     void Pointer(WindowPointerEvent e)
     {
+        Finger(in e);
         if (e.PointerId != 0)
         {
             return;
@@ -850,7 +890,7 @@ public sealed class Select<TKey>
                     }
                 }
 
-                Hover(in e);
+                Hover(in e, slides: false);
                 break;
             case PointerPhase.Up:
                 if (_pressing)
@@ -877,9 +917,9 @@ public sealed class Select<TKey>
         return false;
     }
 
-    void Hover(in WindowPointerEvent e)
+    void Hover(in WindowPointerEvent e, bool slides)
     {
-        if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !_store.IsOpenNow || !_popup.IsAlive)
+        if (!HighlightOnHover || !slides && !Pointers.Hovers(e.Pointer) || !_store.IsOpenNow || !_popup.IsAlive)
         {
             return;
         }
@@ -894,6 +934,11 @@ public sealed class Select<TKey>
         {
             if (!_list.IsFocused(key) && _list.RowOf(key) is { IsAlive: true } row)
             {
+                if (slides)
+                {
+                    Haptics.Answer(e.Pointer, Haptic.Selection);
+                }
+
                 row.Focus();
             }
 
@@ -944,7 +989,7 @@ public sealed class Select<TKey>
 
     Overlap Measure()
     {
-        if (!AlignItemWithTrigger || !_store.Mounted || _fellBack || _store.OpenMethod == PointerKind.Touch)
+        if (!AlignItemWithTrigger || !_store.Mounted || _fellBack || Pointers.Taps(_store.OpenMethod))
         {
             return default;
         }
@@ -1222,7 +1267,7 @@ public sealed class Select<TKey>
     bool CanScroll(int way)
     {
         var view = _scroller.Value;
-        if (!view.IsAlive || !_store.Mounted || _store.OpenMethod == PointerKind.Touch)
+        if (!view.IsAlive || !_store.Mounted || Pointers.Taps(_store.OpenMethod))
         {
             return false;
         }

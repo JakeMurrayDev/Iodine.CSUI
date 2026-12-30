@@ -123,6 +123,8 @@ public sealed partial class SignalWindow
         {
             _windowHost?.RequestFrame();
         }
+
+        _store.ForgetInheritedText();
     }
 
     /// <summary>How often virtual lists may have a window laid out again in one frame. One is enough as a list scrolls.</summary>
@@ -167,14 +169,21 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>
+    /// How often a window may be laid out again in one frame for the rules that read the layout. The longest chain a popup makes is
+    /// four: it is measured, then as high as each side that turns out too small for it lets it be, then as high as the one it
+    /// keeps, and then it is put there.
+    /// </summary>
+    const int RulePasses = 5;
+
+    /// <summary>
     /// Tell the bindings watching where nodes are laid out and drawn what a layout changed, and lay out again for what they
     /// do, until they know what the frame shows. A virtual list can move its view without needing a layout, so one that did
-    /// is looked at again too. Bindings that undo their own condition never agree: they are left after three layouts with
-    /// nothing more to draw, and <see cref="LayoutProblem"/> says which.
+    /// is looked at again too. Bindings that undo their own condition never agree: they are left after
+    /// <see cref="RulePasses"/> layouts with nothing more to draw, and <see cref="LayoutProblem"/> says which.
     /// </summary>
     void TellWatches(Size vp)
     {
-        for (int pass = 0; pass < 3; pass++)
+        for (int pass = 0; pass < RulePasses; pass++)
         {
             if (!_store.HasLayoutWatches || !_store.UpdateLayoutWatches())
             {
@@ -202,7 +211,7 @@ public sealed partial class SignalWindow
 
         if (LayoutProblem is null && _store.Disagreement(this) is { } wrong)
         {
-            LayoutProblem = $"a layout rule never settled. After three more layouts, what watches {wrong}. A rule that undoes its own condition does this, such as one that narrows a box for being wide and widens it for being narrow: decide from a box the rule doesn't change.";
+            LayoutProblem = $"a layout rule never settled. After five more layouts, what watches {wrong}. A rule that undoes its own condition does this, such as one that narrows a box for being wide and widens it for being narrow: decide from a box the rule doesn't change.";
             Diagnostics.Report(DiagnosticOrigin.Layout, LayoutProblem);
         }
     }

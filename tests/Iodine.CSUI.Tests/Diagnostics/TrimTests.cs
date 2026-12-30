@@ -408,4 +408,36 @@ public class TrimTests
             IdleTrim.Count.Should().Be(0);
         });
     }
+
+    /// <summary>A graph counts the tables of the selectors a thread made. A busy app is never trimmed, and one more place for each control that ever came and went would add up.</summary>
+    [Fact]
+    public void Selectors_that_are_gone_leave_no_places_behind()
+    {
+        OnFreshThread(() =>
+        {
+            for (int round = 0; round < 10; round++)
+            {
+                MakeAndDrop(300);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+
+            Graph.Current.KeptPlaces.Should().BeLessThan(1000, "3,000 selectors came and went");
+        });
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void MakeAndDrop(int count)
+        {
+            var chosen = Signal("a");
+            for (int i = 0; i < count; i++)
+            {
+                Root(owner =>
+                {
+                    var selector = new Selector<string>(chosen);
+                    Effect(() => _ = selector.IsSelected("a"));
+                    return owner;
+                }).Dispose();
+            }
+        }
+    }
 }

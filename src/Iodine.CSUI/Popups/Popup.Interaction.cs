@@ -595,6 +595,15 @@ public sealed partial class Popup
 
     void ReturnFocus(ChangeReason openedBy, in ChangeDetails closed)
     {
+        MoveFocusBack(openedBy, in closed);
+        if (Holder is { IsAlive: true } holder && holder.FocusedInWindow() is { IsAlive: true } focused && holder.Contains(focused))
+        {
+            focused.Store.ClearFocusIn(focused.Id);
+        }
+    }
+
+    void MoveFocusBack(ChangeReason openedBy, in ChangeDetails closed)
+    {
         _focusWanted = false;
         if (!TakesFocus || closed.Reason is ChangeReason.FocusOut or ChangeReason.TriggerHover)
         {

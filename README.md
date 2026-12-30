@@ -91,7 +91,7 @@ To try what isn't released yet, reference `src/Iodine.CSUI/Iodine.CSUI.csproj` i
 - **Layout.** Flexbox with wrapping, grids with named areas and subgrids, sticky boxes, and virtual lists of 100,000 rows.
 - **Text.** HarfBuzz shaping, system font fallback, colour emoji, bidirectional text and Unicode 17 line breaking; text fields, text areas and rich text, with undo and input methods.
 - **Drawing.** Gradients, rounded clips, shadows, images with colour profiles and animated GIFs, SVG, a canvas and backdrop blur.
-- **Controls.** `Iodine.Headless.CSUI` has behaviour without a look, ported from Base UI: buttons, check boxes, tabs, sliders, menus, selects, combo boxes, dialogs, toasts, list boxes, trees and tables. `Iodine.CSUI.Skins.Mac` draws them as AppKit draws its own, and `Iodine.CSUI.Skins.Windows` as WinUI 3 does.
+- **Controls.** `Iodine.Headless.CSUI` has behaviour without a look, ported from Base UI: buttons, check boxes, tabs, sliders, menus, selects, combo boxes, dialogs, toasts, list boxes, trees and tables. `Iodine.CSUI.Skins.Mac` draws them as AppKit draws its own, `Iodine.CSUI.Skins.Windows` as WinUI 3 does, and `Iodine.CSUI.Skins.iOS` as UIKit does on iPhone and iPad.
 - **The OS around the window.** Native menus, file dialogs, the tray, notifications, the clipboard in several formats, drags to and from other apps, and windows with hidden title bars and materials.
 - **Accessibility and tools.** Screen readers through AccessKit; a testing package that finds nodes by role and name; an inspector, DevTools and hot reload.
 

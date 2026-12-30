@@ -818,7 +818,7 @@ public sealed class NumberField
     /// <summary>A finger hovers nothing, so its moves say whether it is still on the button. It drags nothing here.</summary>
     bool HoldMoved(Node button, in PanEvent e)
     {
-        if (e.Pointer != PointerKind.Touch || !_holding || e.PointerId != _holdFinger || e.Phase != PanPhase.Began)
+        if (!Pointers.Taps(e.Pointer) || !_holding || e.PointerId != _holdFinger || e.Phase != PanPhase.Began)
         {
             return false;
         }

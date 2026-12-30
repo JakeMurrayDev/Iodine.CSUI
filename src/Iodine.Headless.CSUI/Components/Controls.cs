@@ -191,19 +191,19 @@ public static class Slider
     /// <param name="min">The lower bound.</param>
     /// <param name="max">The upper bound.</param>
     /// <param name="step">The normal step.</param>
-    /// <param name="largeStep">The coarse step.</param>
+    /// <param name="largeStep">The coarse step, or null for a tenth of the range in whole steps.</param>
     /// <param name="orientation">The axis of the slider.</param>
     /// <param name="endValue">The second thumb for a range slider.</param>
     /// <param name="collision">How thumbs move when they meet.</param>
     /// <param name="minStepsBetweenValues">The minimum gap in steps.</param>
     /// <returns>The node built by the function.</returns>
     public static Node Root(Func<Node> build, Signal<double>? value = null, ChangeHandler<ReadOnlySpan<double>>? onChange = null,
-        double min = 0, double max = 100, double step = 1, double largeStep = 10,
+        double min = 0, double max = 100, double step = 1, double? largeStep = null,
         Orientation orientation = Orientation.Horizontal, Signal<double>? endValue = null,
         H.ThumbCollision collision = H.ThumbCollision.Push, int minStepsBetweenValues = 0) =>
         Root(new H.Slider(endValue is null ? new[] { value ?? UI.Signal(0d) } : [value ?? UI.Signal(0d), endValue])
         {
-            OnChange = onChange, Min = min, Max = max, Step = step, LargeStep = largeStep, Orientation = orientation,
+            OnChange = onChange, Min = min, Max = max, Step = step, LargeStep = largeStep ?? H.Slider.TenthOf(min, max, step), Orientation = orientation,
             Collision = collision, MinStepsBetweenValues = minStepsBetweenValues,
         }, build);
 
@@ -230,6 +230,42 @@ public static class Slider
 
     /// <inheritdoc cref="H.Slider.Thumb"/>
     public static Node Thumb(Node node, int index = -1, Func<bool>? disabled = null) => Required.Thumb(node, index, disabled);
+}
+
+/// <summary>Declares a wheel and connects its rows to the nearest root.</summary>
+public static class Wheel
+{
+    static readonly Context<H.Wheel?> Scope = new();
+
+    /// <summary>Gets the nearest wheel being built.</summary>
+    /// <value>The component, or <see langword="null"/> outside a matching root.</value>
+    public static H.Wheel? Current => Scope.Value;
+
+    static H.Wheel Required => Current
+        ?? throw new InvalidOperationException("Iodine: Build Wheel parts inside a matching Wheel.Root.");
+
+    /// <summary>Builds a root and provides it to the rows built inside.</summary>
+    /// <param name="row">The signal that holds the number of the chosen row, from 0.</param>
+    /// <param name="count">A function that gives how many rows there are, read as a signal.</param>
+    /// <param name="build">Builds the root node and its rows.</param>
+    /// <param name="rowText">A function from a row's number to its text, or <see langword="null"/> to say the number.</param>
+    /// <param name="rowHeight">How high a row is, in logical pixels.</param>
+    /// <param name="loops">Whether the first row comes after the last.</param>
+    /// <param name="onChange">The handler asked before another row is chosen.</param>
+    /// <param name="disabled">A function that says whether the wheel is disabled.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(Signal<int> row, Func<int> count, Func<Node> build, Func<int, string>? rowText = null, float rowHeight = 32,
+        bool loops = false, ChangeHandler<int>? onChange = null, Func<bool>? disabled = null) =>
+        Root(new H.Wheel(row, count) { RowText = rowText, RowHeight = rowHeight, Loops = loops, OnChange = onChange, Disabled = disabled }, build);
+
+    /// <summary>Builds parts with the options of an existing component.</summary>
+    /// <param name="component">The component with its options.</param>
+    /// <param name="build">Builds the root node and its rows.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(H.Wheel component, Func<Node> build) => component.Root(UI.Provide(Scope, component, build));
+
+    /// <inheritdoc cref="H.Wheel.Rows"/>
+    public static Node Rows(Node into, int shown, Func<H.WheelRow, Node> build) => Required.Rows(into, shown, build);
 }
 
 /// <summary>Declares a one-time code field and connects its parts to the nearest root.</summary>

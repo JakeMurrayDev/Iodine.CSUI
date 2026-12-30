@@ -1105,7 +1105,7 @@ public sealed class Toasts
         switch (e.Phase)
         {
             case PointerPhase.Down:
-                if (e.Pointer == PointerKind.Touch)
+                if (Pointers.Taps(e.Pointer))
                 {
                     if (inside)
                     {
@@ -1133,7 +1133,7 @@ public sealed class Toasts
 
                 break;
             case PointerPhase.Up:
-                if (e.Pointer == PointerKind.Touch && _touches != 0)
+                if (Pointers.Taps(e.Pointer) && _touches != 0)
                 {
                     _touches &= ~(1u << e.PointerId);
                     if (_leaveDeferred && _touches == 0 && !AnyEnding(_list.Peek()))

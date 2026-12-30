@@ -13,7 +13,7 @@ namespace Iodine.CSUI.Rendering;
 
 /// <summary>Represents a WebGPU instance, with the adapter, device and queue that windows and offscreen targets draw through.</summary>
 /// <remarks>WebGPU comes from wgpu-native, which drives Metal on macOS and Vulkan or Direct3D 12 elsewhere.</remarks>
-public sealed unsafe class GpuContext : IDisposable
+public sealed unsafe partial class GpuContext : IDisposable
 {
     /// <summary>Gets the WebGPU API the context calls.</summary>
     /// <value>Silk.NET's WebGPU bindings.</value>
@@ -634,16 +634,6 @@ public sealed unsafe class GpuContext : IDisposable
     /// <param name="attempts">How many attempts in a row have failed, or losses come quickly; at least 1.</param>
     /// <returns>The wait, in milliseconds.</returns>
     internal static long Wait(int attempts) => Math.Min(LongestWaitMs, 500L << Math.Clamp(attempts - 1, 0, 6));
-
-    /// <summary>Blocks until all submitted GPU work has completed.</summary>
-    /// <remarks>On a lost device it returns at once.</remarks>
-    public void WaitIdle()
-    {
-        if (!_lost && Device != null)
-        {
-            Ext.DevicePoll(Device, true, null);
-        }
-    }
 
     /// <summary>Reports an error the renderer found itself, as <see cref="Error"/> does the device's.</summary>
     /// <param name="kind">What went wrong.</param>
@@ -2006,19 +1996,17 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         api.CommandEncoderCopyTextureToBuffer(enc, &src, &dst, &ext);
         var cb = api.CommandEncoderFinish(enc, null);
         api.QueueSubmit(_gpu.Queue, 1, &cb);
-        int answer = 0;
-        api.BufferMapAsync(buf, MapMode.Read, 0, row * height, new PfnBufferMapCallback(&Mapped), &answer);
-        while (answer == 0)
-        {
-            _gpu.WaitIdle();
-        }
-
-        if (answer != 1 + (int)BufferMapAsyncStatus.Success)
+        var answer = GpuContext.Asking();
+        api.BufferMapAsync(buf, MapMode.Read, 0, row * height, new PfnBufferMapCallback(&GpuContext.Mapped), answer);
+        var status = (BufferMapAsyncStatus?)_gpu.Await(answer);
+        if (status != BufferMapAsyncStatus.Success)
         {
             GpuBytes.Releasing(api, buf);
             api.BufferDestroy(buf);
             api.BufferRelease(buf);
-            throw new InvalidOperationException("Iodine: The GPU could not map the pixels for reading: " + (BufferMapAsyncStatus)(answer - 1) + ".");
+            throw new InvalidOperationException(status is { } failed
+                ? $"Iodine: The GPU could not map the pixels for reading: {failed}."
+                : "Iodine: The GPU device was lost while its pixels were being read.");
         }
 
         var mapped = (byte*)api.BufferGetConstMappedRange(buf, 0, row * height);
@@ -2047,7 +2035,4 @@ internal sealed unsafe class OffscreenTarget : IDisposable
         _gpu.Api.TextureRelease(Texture);
         _gpu.Let(_generation);
     }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void Mapped(BufferMapAsyncStatus status, void* answer) => *(int*)answer = 1 + (int)status;
 }

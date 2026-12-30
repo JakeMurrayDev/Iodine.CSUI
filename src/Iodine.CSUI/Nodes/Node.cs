@@ -225,7 +225,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <remarks>
     /// The innermost node whose handler takes it has the press: it can't become a drag or a click, and the other nodes
     /// hear <see cref="OnMouseUp"/>, canceled. Nothing shows that a node can be held, and a keyboard can't hold it, so
-    /// offer what it does somewhere else too. Handlers add up, the one added last asked first.
+    /// offer what it does somewhere else too. Handlers add up, the one added last asked first. A finger feels a medium impact
+    /// as its press is taken, unless the handler answers with a <see cref="Haptics"/> of its own; one of strength 0 is silent.
     /// </remarks>
     public Node OnLongPress(Func<LongPressEvent, bool> handler) { Store.SetLongPress(this, handler); return this; }
 

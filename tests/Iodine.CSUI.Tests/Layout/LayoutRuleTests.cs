@@ -78,7 +78,7 @@ public class LayoutRuleTests
     public void A_box_nothing_reads_any_more_is_no_rule(string reader) => TestWindow.Run(() =>
     {
         var width = Signal(100f);
-        var boxes = new Node[4];
+        var boxes = new Node[6];
         using var w = new TestWindow(() =>
         {
             for (int i = 0; i < boxes.Length; i++)
@@ -110,8 +110,8 @@ public class LayoutRuleTests
 
         width.Value = 150;
         w.Draw();
-        w.Window.LayoutProblem.Should().BeNull("the chain took the three layouts a chain may, and nothing waits for the last box");
-        (last.BoundsIn(last).Width, last.WindowBounds().Box.Width).Should().Be((153, 153), "a plain read says what is there now");
+        w.Window.LayoutProblem.Should().BeNull("the chain took the five layouts a chain may, and nothing waits for the last box");
+        (last.BoundsIn(last).Width, last.WindowBounds().Box.Width).Should().Be((155, 155), "a plain read says what is there now");
         var told = new List<float>();
         boxes[0].H(() => last.BoundsIn(last).Height);
         last.Bind(() => last.BoundsIn(last).Height, (_, v) => told.Add(v));
@@ -129,5 +129,23 @@ public class LayoutRuleTests
         using var w = new TestWindow(() => Panel("settles", static width => width >= 200 ? 300 : 250), new Size(800, 300));
         w.Draw();
         w.Window.LayoutProblem.Should().BeNull();
+    });
+
+    [Fact]
+    public void A_rule_that_changes_the_text_size_of_a_box_reaches_the_texts_that_were_laid_out_in_the_same_frame() => TestWindow.Run(static () =>
+    {
+        const string Words = "A name that is long";
+        Node inside = default, small = default, large = default;
+        var words = Signal("");
+        using var w = new TestWindow(() =>
+        {
+            var box = Div().FlexRow().Child(Div().Child(inside = Text(() => words.Value).NoWrap()));
+            large = Text(() => words.Value).NoWrap().TextSize(20);
+            box.Bind(() => large.BoundsIn(large).Width > 100, static (n, wide) => n.TextSize(wide ? 5 : 20));
+            return Div().SizeFull().FlexCol().ItemsStart().Children(box, large, small = Text(Words).NoWrap().TextSize(5));
+        });
+        words.Value = Words;
+        w.Draw();
+        inside.WindowBounds().Box.Width.Should().Be(small.WindowBounds().Box.Width);
     });
 }
