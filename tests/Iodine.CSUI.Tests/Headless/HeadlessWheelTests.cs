@@ -280,6 +280,18 @@ public class HeadlessWheelTests
     });
 
     [Theory]
+    [InlineData(25, Key.Up, 18), InlineData(25, Key.Down, 19), InlineData(-1, Key.Down, 1), InlineData(-1, Key.Up, 0)]
+    public void A_step_from_a_row_there_isnt_goes_from_the_one_it_shows(int row, Key key, int to) => TestWindow.Run(() =>
+    {
+        using var r = new Rig(row: row);
+        r.Rest();
+        r.Root.Focus();
+        r.W.Key(key);
+        r.Rest();
+        r.Row.Value.Should().Be(to);
+    });
+
+    [Theory]
     [InlineData(false), InlineData(true)]
     public void It_goes_where_the_app_sets_it_under_a_resting_finger(bool turning) => TestWindow.Run(() =>
     {

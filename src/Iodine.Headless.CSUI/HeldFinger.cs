@@ -19,7 +19,7 @@ internal sealed class HeldFinger
     int _id;
     Point _from;
     PointerKind _kind;
-    bool _down, _slid;
+    bool _down, _slid, _spent;
 
     /// <summary>Initializes a finger that rests nowhere yet.</summary>
     /// <param name="open">Opens the menu, given what holds it: called once the finger has rested long enough.</param>
@@ -31,6 +31,38 @@ internal sealed class HeldFinger
 
     /// <summary>Whether the finger that opened the menu is still down.</summary>
     public bool Holds { get; private set; }
+
+    /// <summary>
+    /// Has a menu's button keep a finger that holds its menu, so that what is around the button does nothing of its own for
+    /// a long press.
+    /// </summary>
+    public void Keep(Node button)
+    {
+        if (PlatformConventions.Current.MenuHoldDelay <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        button.OnLongPress(e =>
+        {
+            if (!Holds || e.PointerId != _id)
+            {
+                return false;
+            }
+
+            Haptics.Answer(e.Pointer, Haptic.MediumImpact, strength: 0);
+            return true;
+        });
+    }
+
+    /// <summary>A pointer went down on the button: a finger that comes back has done with the menu it held before.</summary>
+    public void Lands(int id) => _spent &= id != _id;
+
+    /// <summary>
+    /// Whether a click on the button does nothing to the menu: its finger holds the menu, or held one that closed before it
+    /// lifted.
+    /// </summary>
+    public bool Takes(in ClickEvent e) => Holds || _spent && Pointers.Taps(e.Pointer);
 
     /// <summary>A finger went down on <paramref name="on"/>, which opens the menu.</summary>
     public void Press(Node on, in MouseDownEvent d)
@@ -94,6 +126,7 @@ internal sealed class HeldFinger
     public void LetGo()
     {
         _timer.Stop();
+        _spent |= Holds;
         _down = Holds = false;
         _on = default;
     }

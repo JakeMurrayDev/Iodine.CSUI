@@ -298,6 +298,7 @@ public abstract class Menu
             .Controls(() => _store.OpenOn(t) ? _menuNode.Value : default);
         node.OnMouseDown(d => TriggerDown(t, in d)).OnPan(_ => _dragging || _finger.Holds);
         node.OnClick(e => TriggerClick(t, in e));
+        _finger.Keep(node);
         node.OnKeyDown(k => TriggerKey(t, k));
         node.OnTextInput(text => _store.OpenOnNow(t) && TypeFromTrigger(in text), keyboard: false);
         _bar?.Add(this, node, off);
@@ -586,6 +587,7 @@ public abstract class Menu
 
     void TriggerDown(PopupTrigger t, in MouseDownEvent d)
     {
+        _finger.Lands(d.PointerId);
         if (d.Button == MouseButton.Left && Pointers.Taps(d.Pointer) && _bar is null && !_store.IsOpenNow && !t.IsDisabled)
         {
             _fingerOn = t;
@@ -624,7 +626,7 @@ public abstract class Menu
 
     void TriggerClick(PopupTrigger t, in ClickEvent e)
     {
-        if (_finger.Holds)
+        if (_finger.Takes(in e))
         {
             return;
         }

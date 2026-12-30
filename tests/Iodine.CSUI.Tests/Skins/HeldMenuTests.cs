@@ -143,6 +143,58 @@ public class HeldMenuTests
         w.QueryAll(RowOf(kind)).Should().HaveCount(3);
     });
 
+    [Theory]
+    [InlineData("pull-down", false)]
+    [InlineData("pull-down", true)]
+    [InlineData("pop-up", false)]
+    [InlineData("pop-up", true)]
+    public void A_button_that_holds_its_menu_keeps_the_long_press_from_what_is_around_it(string kind, bool scrolls) => OnPhone(felt =>
+    {
+        var (chosen, around, held) = (new List<string>(), new List<string>(), 0);
+        var row = new ContextMenu<string>(Items("Pin")) { OnAction = (key, _) => around.Add(key) };
+        using var w = new TestWindow(() => Ios.Root((scrolls ? Div().SizeFull().OverflowYScroll() : Div().SizeFull()).FlexCol().ItemsStart().P(100)
+            .OnLongPress(_ => { held++; return true; }).Children(
+                Ios.ContextMenu(Div().P(20).Child(Opener(kind, chosen, new(SelectionMode.Single) { OnChange = (keys, ref _) => chosen.Add(keys[0]) })), row, () => [Ios.MenuItem(row, "Pin")]),
+                Div().FlexNone().H(2000).W(10))));
+        w.TouchDown(1, Button(w)).Advance(Ms(350));
+        felt.Clear();
+        w.Advance(Ms(1000));
+        w.QueryAll(RowOf(kind)).Select(static r => r.Name).Should().Equal(Titles);
+        (held, felt.Count).Should().Be((0, 0));
+        w.TouchMove(1, w.Get(RowOf(kind), "Cut")).TouchMove(1, w.Get(RowOf(kind), "Copy")).TouchUp(1).Advance(Ms(1000));
+        chosen.Should().Equal("Copy");
+        around.Should().BeEmpty();
+    });
+
+    [Theory]
+    [InlineData("pull-down", 170)]
+    [InlineData("pull-down", 1000)]
+    [InlineData("pop-up", 170)]
+    [InlineData("pop-up", 1000)]
+    public void A_held_menu_that_closed_before_the_finger_lifts_stays_closed(string kind, int held) => OnPhone(_ =>
+    {
+        foreach (string how in new[] { "another finger chooses", "Escape" })
+        {
+            var chosen = new List<string>();
+            using var w = Window(kind, chosen);
+            w.TouchDown(1, Button(w)).Advance(Ms(held));
+            if (how == "Escape")
+            {
+                w.Key(Key.Escape);
+            }
+            else
+            {
+                w.Advance(Ms(600)).TouchDown(2, w.Get(RowOf(kind), "Copy")).TouchUp(2);
+                chosen.Should().Equal("Copy");
+            }
+
+            w.Advance(Ms(1000)).TouchUp(1).Advance(Ms(1000));
+            w.QueryAll(RowOf(kind)).Should().BeEmpty(how);
+            w.TouchDown(1, Button(w)).TouchUp(1).Advance(Ms(1000));
+            w.QueryAll(RowOf(kind)).Should().HaveCount(3, "the next tap opens it, after " + how);
+        }
+    });
+
     [Fact]
     public void Sliding_to_a_submenus_item_opens_it() => OnPhone(_ =>
     {

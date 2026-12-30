@@ -109,9 +109,13 @@ public static partial class Ios
                 return Transform.Scale(DotScale(place, Fits(), start.Value > 0.5f, start.Value + Fits() < Pages() - 0.5f)).Then(Transform.Translate(onward * (Lead() + place * pitch), 0));
             }));
 
+        int Last() => Math.Max(1, Untrack(pages)) - 1;
+
+        int Shown() => Math.Clamp(page.Peek(), 0, Last());
+
         void Turn(int to, PointerKind? pointer)
         {
-            to = Math.Clamp(to, 0, Math.Max(1, Untrack(pages)) - 1);
+            to = Math.Clamp(to, 0, Last());
             if (to != page.Peek())
             {
                 page.Value = to;
@@ -119,7 +123,7 @@ public static partial class Ios
             }
         }
 
-        control.OnClick(e => Turn(page.Peek() + ((e.LocalPosition.X - Untrack(() => control.BoundsIn().Width) / 2) * onward > 0 ? 1 : -1), e.Pointer));
+        control.OnClick(e => Turn(Shown() + ((e.LocalPosition.X - Untrack(() => control.BoundsIn().Width) / 2) * onward > 0 ? 1 : -1), e.Pointer));
         control.OnPan(e =>
         {
             if (e.Phase is PanPhase.Began or PanPhase.Changed)
@@ -138,11 +142,11 @@ public static partial class Ios
                 return false;
             }
 
-            Turn(page.Peek() + by, PointerKind.Keyboard);
+            Turn(Shown() + by, PointerKind.Keyboard);
             return true;
         });
         return control.Role(Role.Slider).Range(() => new AccessRange(Current() + 1, 1, Pages())).Focusable()
-            .OnAccessAction(AccessAction.Increment, _ => Turn(page.Peek() + 1, null)).OnAccessAction(AccessAction.Decrement, _ => Turn(page.Peek() - 1, null))
+            .OnAccessAction(AccessAction.Increment, _ => Turn(Shown() + 1, null)).OnAccessAction(AccessAction.Decrement, _ => Turn(Shown() - 1, null))
             .AccessValue(text => { text.Append("page "); text.Append(Current() + 1); text.Append(" of "); text.Append(Pages()); });
     }
 

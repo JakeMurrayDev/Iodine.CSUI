@@ -444,7 +444,7 @@ public sealed class Wheel
             return;
         }
 
-        int count = Untrack(_count), to = _row.Peek() + by;
+        int count = Untrack(_count), to = Math.Clamp(_row.Peek(), 0, Math.Max(0, count - 1)) + by;
         if (count > 0)
         {
             Choose(Loops ? Mod(to, count) : Math.Clamp(to, 0, count - 1), reason, pointer);
