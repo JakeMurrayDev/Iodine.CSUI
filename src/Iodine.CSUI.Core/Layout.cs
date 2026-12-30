@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
 
@@ -141,7 +142,7 @@ internal sealed class LayoutTree
         Live = 1, Leaf = 2, SizeValid = 4, LayoutValid = 8,
         Changed = 16, ChangedBelow = 32, States = 64, StatesWithin = 128,
         RightToLeft = 256, OwnDirection = 512,
-        NaturalWidth = 1024,
+        NaturalWidth = 1024, Pinned = 2048,
     }
 
     /// <summary>
@@ -943,7 +944,16 @@ internal sealed class LayoutTree
     public Size ContentSize(int id) =>
         _content.TryGetValue(id, out var s) ? s : new Size(Nodes[id].Box.Width, Nodes[id].Box.Height);
 
-    internal void SetContentSize(int id, Size size) => _content[id] = size;
+    /// <summary>Notes a node's content extent. What it scrolls and what sticks in it may be drawn elsewhere for it, with no box moved.</summary>
+    internal void SetContentSize(int id, Size size)
+    {
+        ref var kept = ref CollectionsMarshal.GetValueRefOrAddDefault(_content, id, out _);
+        if (kept != size)
+        {
+            kept = size;
+            MarkMoved(id, MoveMarks.Scrolled);
+        }
+    }
 
     /// <summary>
     /// Counts a scroll container's content as longer, or shorter, before the layout that will find it so: the view can then be
@@ -2194,7 +2204,8 @@ internal static class FlexLayout
 
     /// <summary>
     /// Lay out and place a container's absolutely positioned children, relative to its padding box, and its fixed ones,
-    /// relative to the window (their boxes are in window coordinates).
+    /// relative to the window (their boxes are in window coordinates: one that starts or stops being fixed is somewhere else
+    /// with the same box).
     /// </summary>
     internal static void PlaceAbsolute(LayoutTree t, int id, in Style st, float outW, float outH, bool gather, ref Bounds ink)
     {
@@ -2205,6 +2216,12 @@ internal static class FlexLayout
         for (int c = nodes[id].FirstChild; c != 0; c = nodes[c].NextSibling)
         {
             ref readonly var cs = ref t.StyleOf(c);
+            if (((nodes[c].Flags & LayoutTree.RecordFlags.Pinned) != 0) != (cs.Position == Position.Fixed))
+            {
+                nodes[c].Flags ^= LayoutTree.RecordFlags.Pinned;
+                t.MarkMoved(c);
+            }
+
             if (cs.Hidden || cs.Position == Position.Relative)
             {
                 continue;

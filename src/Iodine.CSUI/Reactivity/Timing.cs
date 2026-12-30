@@ -12,6 +12,9 @@ internal interface IAnimation
 
     /// <summary>Advance to <paramref name="now"/>. Returns false once it has finished.</summary>
     bool Tick(long now);
+
+    /// <summary>The signal it writes, or <see langword="null"/> if it does something else.</summary>
+    object? Signal => null;
 }
 
 /// <summary>
@@ -26,9 +29,30 @@ internal sealed class Animator
     IAnimation?[] _active = new IAnimation?[16];
     int _count;
     long _lastTick = long.MinValue;
+    int _ticks;
 
     public bool HasActive => _count > 0;
     public int Count => _count;
+
+    /// <summary>The number of the tick that is running, with what its writes run, or 0 between ticks.</summary>
+    public int Running { get; private set; }
+
+    /// <summary>Whether something moves still, and <paramref name="tick"/>, the <see cref="Running"/> of some change, is that of the last tick.</summary>
+    public bool WasLast(int tick) => _count > 0 && tick != 0 && tick == _ticks;
+
+    /// <summary>Whether an animation that runs writes <paramref name="signal"/>.</summary>
+    public bool Moves(object signal)
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            if (_active[i]!.Signal == signal)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public void Start(IAnimation a)
     {
@@ -70,22 +94,27 @@ internal sealed class Animator
         }
 
         _lastTick = now;
-        using (Reactive.BatchScope())
+        Running = ++_ticks;
+        try
         {
-            for (int i = _count - 1; i >= 0; i--)
+            using (Reactive.BatchScope())
             {
-                if (i >= _count)
+                for (int i = _count - 1; i >= 0; i--)
                 {
-                    continue;
-                }
+                    if (i >= _count)
+                    {
+                        continue;
+                    }
 
-                var a = _active[i]!;
-                if (!a.Tick(now) && a.Slot >= 0)
-                {
-                    Stop(a);
+                    var a = _active[i]!;
+                    if (!a.Tick(now) && a.Slot >= 0)
+                    {
+                        Stop(a);
+                    }
                 }
             }
         }
+        finally { Running = 0; }
     }
 }
 
@@ -248,6 +277,7 @@ public sealed class Animated<T> : IAnimation where T : struct
     }
 
     int IAnimation.Slot { get => _slot; set => _slot = value; }
+    object IAnimation.Signal => _value;
 
     bool IAnimation.Tick(long now)
     {

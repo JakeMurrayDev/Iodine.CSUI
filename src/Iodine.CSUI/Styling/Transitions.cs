@@ -216,6 +216,18 @@ internal sealed partial class UiStore
     internal bool IsTransitioning(int id) =>
         (Ui[id].Flags & UiFlags.Transitions) != 0 && _transitions[id] is { } t && (t.Active >= 0 || t.Queued);
 
+    /// <summary>Where a transition that runs on the node's transform takes it, or null if none does. One about to start has the node hold where it goes.</summary>
+    internal Transform? TransformGoal(int id)
+    {
+        if ((Ui[id].Flags & UiFlags.Transitions) == 0 || _transitions[id] is not { } t || (t.Mask & ~t.Written & StyleProps.Transform) == 0)
+        {
+            return null;
+        }
+
+        ref var s = ref t.States[Slot(t.Mask, StyleProps.Transform)];
+        return s.Running ? Recompose(s.To) : null;
+    }
+
     /// <summary>Move <paramref name="props"/> to new values over <paramref name="duration"/> (after <paramref name="delay"/>).</summary>
     internal void AddTransition(Node n, StyleProps props, TimeSpan duration, Easing easing, TimeSpan delay)
     {

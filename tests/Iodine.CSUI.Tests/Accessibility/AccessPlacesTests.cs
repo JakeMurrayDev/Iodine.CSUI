@@ -27,6 +27,9 @@ public class AccessPlacesTests
         w.Window.AccessMissed().Should().BeEmpty(when);
     }
 
+    /// <summary>Lets what moved rest for as long as it takes to be told of.</summary>
+    static void Rest(TestWindow w) => w.Advance(TimeSpan.FromMilliseconds(270));
+
     static string Update(TestWindow w) => w.Window.AccessKitUpdate(full: false);
 
     static int Pushed(string update) => Regex.Count(update, @"\(#\d+, Node \{");
@@ -39,7 +42,7 @@ public class AccessPlacesTests
         return m.Success ? new Bounds(At(1), At(2), At(3) - At(1), At(4) - At(2)) : null;
     }
 
-    static void NeedsAccessKit()
+    internal static void NeedsAccessKit()
     {
         if (!AccessKit.Available)
         {
@@ -213,21 +216,24 @@ public class AccessPlacesTests
         Pushed(Update(w)).Should().Be(0);
         w.Window.AccessPositionsSummed.Should().Be(summed);
 
-        int asked = w.Host.FramesRequested;
-        turn.Value = 200;
-        w.Draw();
-        w.Host.FramesRequested.Should().BeGreaterThan(asked, "the frame after the last tells where it came to rest");
-        w.Window.AccessKitHasNews.Should().BeTrue("the card rested, though something else goes on turning");
+        for (int i = 1; i <= 15; i++)
+        {
+            turn.Value += 5;
+            w.Advance(TimeSpan.FromMilliseconds(17));
+            w.Window.AccessKitHasNews.Should().Be(i == 15, "the card rests from the 250th millisecond, though something else goes on turning");
+        }
+
         var rest = Update(w);
         Pushed(rest).Should().Be(2);
         Sent(rest, "Card").Should().Be(new Bounds(160, 10, 100, 40));
         Sent(rest, "In it").Should().Be(new Bounds(160, 10, 20, 20));
 
-        w.Draw();
+        int asked = w.Host.FramesRequested, timers = w.Dispatcher.TimerCount;
+        Rest(w);
+        w.Host.FramesRequested.Should().Be(asked, "it wakes when something will have rested, and draws nothing until then");
+        w.Dispatcher.TimerCount.Should().Be(timers - 1);
         Near(Sent(Update(w), "Forever")!.Value, card.Store.PlaceOf(w.Get(Role.Group, "Forever").Node.Id).Drawn).Should().BeTrue();
-        asked = w.Host.FramesRequested;
-        w.Draw();
-        w.Host.FramesRequested.Should().Be(asked, "nothing moves any more");
+        Rest(w);
         w.Window.AccessKitHasNews.Should().BeFalse();
 
         x.Value = 40;
@@ -248,7 +254,7 @@ public class AccessPlacesTests
         x.Value = 50;
         w.Draw();
         card.Store.InMotion.Should().ContainSingle();
-        w.Draw();
+        Rest(w);
         card.Store.InMotion.Should().BeEmpty("one that rests leaves the list, reader or none");
     });
 
@@ -267,9 +273,8 @@ public class AccessPlacesTests
 
         x.Value = 40;
         one.Draw();
-        other.Draw();
-        other.Draw();
-        one.Window.AccessKitHasNews.Should().BeFalse("only the other window has had a frame in which nothing moved");
+        Rest(other);
+        one.Window.AccessKitHasNews.Should().BeFalse("only the other window has had a frame since");
         other.Window.AccessKitHasNews.Should().BeTrue();
         one.Draw();
         one.Window.AccessKitHasNews.Should().BeTrue();
@@ -313,7 +318,7 @@ public class AccessPlacesTests
         turned.Value = 90;
         w.Draw();
         w.Window.AccessKitHasNews.Should().BeFalse("a field with the focus waits for its rest too");
-        w.Draw();
+        Rest(w);
         var sent = Update(w);
         Near(Sent(sent, "Name")!.Value, new Bounds(0, 100, 100, 100)).Should().BeTrue();
         sent.Should().Contain("role: TextRun").And.Contain(runs[runs.IndexOf("bounds:", StringComparison.Ordinal)..], "its characters stay where they are in the field");
@@ -322,17 +327,74 @@ public class AccessPlacesTests
         Pushed(Update(w)).Should().Be(0);
 
         turned.Value = 270;
-        w.Draw();
-        w.Draw();
+        Rest(w);
         Update(w).Should().Contain("role: TextRun");
         turned.Value = 90;
-        w.Draw();
-        w.Draw();
+        Rest(w);
         turned.Value = 91;
         turned.Value = 90;
-        w.Draw();
-        w.Draw();
+        Rest(w);
         Update(w).Should().Contain("role: TextRun", "it was sent the other way up");
+    });
+
+    /// <summary>From every way up a square field has the same bounds in, so only its characters say which it is.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_field_turned_back_to_no_transform_sends_its_characters(bool around, bool dialog) => TestWindow.Run(() =>
+    {
+        NeedsAccessKit();
+        var turned = Signal(true);
+        var mode = Signal(ModalMode.None);
+        Transform Turn() => turned.Value ? Transform.Rotate(180) : Transform.Identity;
+        using var w = new TestWindow(() => Div().SizeFull().P(100).Modal(() => mode.Value).Child(Div().Size(100).FlexNone().Transform(() => around ? Turn() : Transform.Identity).Child(
+            TextField("Ada").Label("Name").Size(100).FlexNone().Transform(() => around ? Transform.Identity : Turn()))), Window);
+        w.Click(w.Get(Role.TextField));
+        w.Window.AccessKitUpdate(full: true).Should().Contain("role: TextRun").And.Contain("transform: Affine([-1");
+        turned.Value = false;
+        w.Draw();
+        string sent = "";
+        if (dialog)
+        {
+            mode.Value = ModalMode.HideOthers;
+            w.Draw();
+            sent = Update(w);
+        }
+
+        Rest(w);
+        (sent + Update(w)).Should().Contain("role: TextRun").And.NotContain("Affine([-1");
+    });
+
+    [Theory]
+    [InlineData("Mac")]
+    [InlineData("Windows")]
+    public void A_spinner_that_goes_on_is_told_no_new_place_and_draws_no_more_for_a_reader(string skin) => TestWindow.Run(() =>
+    {
+        NeedsAccessKit();
+        int Frames(bool read)
+        {
+            using var w = new TestWindow(() => Div().SizeFull().P(50).Child(skin == "Mac" ? Skins.Mac.Mac.Spinner() : Skins.Windows.Win.ProgressRing()), Window);
+            w.Draw();
+            if (read)
+            {
+                w.Window.AccessKitUpdate(full: true);
+            }
+
+            for (int i = 0; i < 125; i++)
+            {
+                w.Advance(TimeSpan.FromMilliseconds(16));
+                (read && w.Window.AccessKitHasNews).Should().BeFalse("it goes on turning");
+            }
+
+            int asked = w.Host.FramesRequested;
+            var spinner = w.Get(Role.ProgressBar);
+            spinner.Bounds.Should().Be(spinner.Node.WindowBounds().Box, "who asks is told where it is now");
+            return asked;
+        }
+
+        Frames(read: true).Should().Be(Frames(read: false), "a reader changes nothing about what is drawn");
     });
 
     [Fact]
@@ -348,4 +410,102 @@ public class AccessPlacesTests
             (at.Y >= 0 && at.Bottom <= 200.01f).Should().BeTrue($"{label} is at {at}");
         }
     });
+
+    /// <summary>
+    /// Shows a row that is 300 down in a view 200 high, and that a transform moves further, and has <paramref name="start"/> move
+    /// it and scroll to it in one go. It has to be in view once at rest, <paramref name="rests"/> down.
+    /// </summary>
+    static void IsInViewAtRest(Func<float> y, float rests, Action<TestWindow, Node> start, Func<Node, Node>? styled = null) => TestWindow.Run(() =>
+    {
+        Node view = default, row = default;
+        using var w = new TestWindow(() =>
+        {
+            row = Div().Absolute().Top(300).W(50).H(20).Label("Row").Focusable();
+            styled?.Invoke(row);
+            row.Transform(() => Transform.Translate(0, y()));
+            return Div().Child(view = Div().W(200).H(200).OverflowYScroll().Child(Div().H(2000).FlexNone().Relative().Child(row)));
+        }, Window);
+        w.Draw();
+        start(w, row);
+        w.Draw();
+        w.Advance(TimeSpan.FromSeconds(2));
+        view.ScrollOffset.Y.Should().BeApproximately(rests + 20 - 200, 0.1f);
+        row.WindowBounds().Box.Y.Should().BeApproximately(180, 0.1f);
+    });
+
+    [Theory]
+    [InlineData("a curve")]
+    [InlineData("a spring")]
+    [InlineData("a memo of one")]
+    [InlineData("a callback in every frame")]
+    public void A_row_scrolled_to_as_an_animation_starts_to_slide_it_in(string by)
+    {
+        var y = new Animated<float>(400);
+        var counted = Signal(400f);
+        Memo<float> half = default;
+        IsInViewAtRest(() => by switch { "a memo of one" => half.Value * 2, "a callback in every frame" => counted.Value, _ => y.Value }, 300, (_, row) =>
+        {
+            switch (by)
+            {
+                case "a callback in every frame":
+                    FrameCallback? frames = null;
+                    frames = EveryFrame(_ =>
+                    {
+                        counted.Value = MathF.Max(0, counted.Peek() - 20);
+                        if (counted.Peek() == 0)
+                        {
+                            frames!.Dispose();
+                        }
+                    });
+                    break;
+                case "a spring": y.SpringTo(0); break;
+                default: y.AnimateTo(0, TimeSpan.FromMilliseconds(250)); break;
+            }
+
+            row.ScrollIntoView();
+        }, n =>
+        {
+            half = Memo(() => y.Value / 2);
+            return n;
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_row_scrolled_to_as_it_is_moved_at_once_or_by_a_transition(bool transition)
+    {
+        var y = Signal(0f);
+        IsInViewAtRest(() => y.Value, 1200, (_, row) =>
+        {
+            y.Value = 900;
+            row.ScrollIntoView();
+        }, n => transition ? n.Transition(StyleProps.Transform, 200) : n);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_moved_row_that_gets_the_focus_while_its_color_changes_or_not(bool transition) =>
+        IsInViewAtRest(static () => 900, 1200, static (w, _) => w.Tab(),
+            n => transition ? n.Focused(static s => s.Bg(Rgba.White)).Transition(StyleProps.Background, 200) : n);
+
+    [Fact]
+    public void A_row_scrolled_to_while_its_first_state_moves_it()
+    {
+        var shown = Signal(false);
+        TestWindow.Run(() =>
+        {
+            Node view = default, row = default;
+            using var w = new TestWindow(() => Div().Child(view = Div().W(200).H(200).OverflowYScroll().Child(Div().H(2000).FlexNone().Relative().Child(
+                Div().Show(() => shown.Value, () => row = Div().Absolute().Top(300).W(50).H(20).Label("Row")
+                    .When(NodeStates.Starting, static s => s.Transform(Transform.Translate(0, 400))).Transition(StyleProps.Transform, 200))))), Window);
+            w.Draw();
+            shown.Value = true;
+            row.ScrollIntoView();
+            w.Draw();
+            w.Advance(TimeSpan.FromSeconds(1));
+            view.ScrollOffset.Y.Should().Be(120);
+        });
+    }
 }

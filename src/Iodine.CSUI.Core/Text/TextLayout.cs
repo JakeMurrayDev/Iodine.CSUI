@@ -587,6 +587,37 @@ internal static class TextLayout
         return best;
     }
 
+    /// <summary>
+    /// Finds where on a line the glyphs of a character are, from the line's start before alignment. Where the direction changes
+    /// the carets before and after a character aren't its two edges.
+    /// </summary>
+    /// <returns><see langword="false"/> if no glyph is its own, as with a later character of a ligature.</returns>
+    internal static bool GlyphEdges(ReadOnlySpan<char> text, ReadOnlySpan<ShapedGlyph> glyphs, float paragraphWidth, in TextLine line, byte baseLevel, int start, int end, out float left, out float right)
+    {
+        LinePiece[] pieces = s_pieces ??= new LinePiece[16];
+        int count = VisualPieces(text, glyphs, line, baseLevel, ref pieces);
+        s_pieces = pieces;
+        (left, right) = (float.MaxValue, float.MinValue);
+        float x = 0;
+        for (int p = 0; p < count; p++)
+        {
+            var piece = pieces[p];
+            float pieceStart = glyphs[piece.Start].X;
+            for (int g = piece.Start; g < piece.End; g++)
+            {
+                if (glyphs[g].Cluster >= start && glyphs[g].Cluster < end)
+                {
+                    left = MathF.Min(left, x + glyphs[g].X - pieceStart);
+                    right = MathF.Max(right, x + PenAt(glyphs, g + 1, paragraphWidth) - pieceStart);
+                }
+            }
+
+            x += PenAt(glyphs, piece.End, paragraphWidth) - pieceStart;
+        }
+
+        return left <= right;
+    }
+
     [ThreadStatic] static LinePiece[]? s_pieces;
 
     /// <summary>Returns the text index nearest <paramref name="x"/> on a line: a caret position between grapheme clusters.</summary>

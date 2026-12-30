@@ -860,11 +860,9 @@ public sealed partial class SignalWindow
                 break;
             }
 
-            bool opens = Opening(c);
-            opening |= opens;
-
+            opening |= Opening(c);
             ref readonly var cb = ref tree.Box(c);
-            if (!opens && _store.RestsThrough(c) is { } through)
+            if (_store.RestsThrough(c) is { } through)
             {
                 r = DrawnPlace.Around(r, through);
                 caret = caret is { } line ? DrawnPlace.Around(line, through) : null;

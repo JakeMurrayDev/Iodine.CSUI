@@ -216,6 +216,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         field.Focus();
         window.Draw();
         window.AccessKitWriteOnly(full: true);
+        var time = Dispatcher.Current;
+        time.UseManualTime(time.Now);
         int told = 0, summed = window.AccessPositionsSummed;
         Allocation.Steady(i =>
         {
@@ -224,6 +226,8 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 x.Value = (i % 10) + (i / 10 % 2 * 20);
             }
 
+            time.UseManualTime(time.Now + (i % 10 != 9 ? Dispatcher.Ticks(TimeSpan.FromMilliseconds(16)) : UiStore.Rest));
+            time.RunDue();
             window.Draw();
             if (window.AccessKitHasNews)
             {

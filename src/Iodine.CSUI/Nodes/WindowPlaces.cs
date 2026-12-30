@@ -84,15 +84,24 @@ internal sealed partial class UiStore
     internal bool TransformsMoved;
 
     /// <summary>
-    /// The nodes whose transform changed and hasn't rested since, for the accessibility trees, which place what a
-    /// transform moves once it rests. Empty while no tree is kept.
+    /// How long a transform stays as it is before it counts as at rest. A spinner that turns in steps rests between them,
+    /// for 125 ms in the slowest the skins have, and is on its way all the same.
     /// </summary>
-    internal readonly List<Node> InMotion = [];
+    internal static readonly long Rest = Dispatcher.Ticks(TimeSpan.FromMilliseconds(250));
+
+    /// <summary>
+    /// The nodes whose transform changed and hasn't rested since, and when they will have, for the accessibility trees, which
+    /// place what a transform moves once it rests. Empty while no tree is kept.
+    /// </summary>
+    internal readonly List<(Node Node, long Rests)> InMotion = [];
+
+    readonly Animator _animator = Animator.Current;
 
     /// <summary>A node's transform changed: what it holds is drawn somewhere else.</summary>
     internal void TransformMoved(int id, ref NodeEffects e)
     {
         TransformsMoved = true;
+        e.MovedIn = _animator.Running;
         if (!Tree.TracksMoves)
         {
             return;
@@ -100,30 +109,55 @@ internal sealed partial class UiStore
 
         if (!e.InMotion)
         {
-            InMotion.Add(NodeOf(id));
+            InMotion.Add((NodeOf(id), 0));
         }
 
         e.InMotion = e.JustMoved = true;
     }
 
-    /// <summary>How a node's own transform moves what is in its box, from the box's corner, or null without one. A screen on its way counts as where it goes.</summary>
+    /// <summary>
+    /// How a node's own transform moves what is in its box, from the box's corner, once it is at rest, or null without one. One
+    /// that a transition runs on, or its first state holds, counts as where it goes. One an animation of the app's moves counts as
+    /// none, since where that goes isn't known; so does a screen's of a stack. One set just now, by whatever else, is where the
+    /// node is.
+    /// </summary>
     internal Matrix3x2? RestsThrough(int id)
     {
         ref var e = ref EffectsOf(id);
+        if (Unsafe.IsNullRef(ref e) || e.Travels)
+        {
+            return null;
+        }
+
+        var rests = e.Transform;
+        if (TransformGoal(id) is { } goal)
+        {
+            rests = goal;
+        }
+        else if ((StatesNow(id) & NodeStates.Starting) != 0 && StateHoldsTransform(id, out var without))
+        {
+            rests = without;
+        }
+        else if (rests is not null && (_animator.WasLast(e.MovedIn) || IsAnimated(id, Declared.Transform)))
+        {
+            return null;
+        }
+
         ref readonly var box = ref Tree.Box(id);
-        return !Unsafe.IsNullRef(ref e) && !e.Travels && e.Transform is { } t ? t.ToDevice(new Bounds(0, 0, box.Width, box.Height), 1) : null;
+        return rests?.ToDevice(new Bounds(0, 0, box.Width, box.Height), 1);
     }
 
     /// <summary>
-    /// Leaves a move mark on the nodes of a window whose transform is as it was when last asked, or with
-    /// <paramref name="now"/> on all of them. Returns whether any is still in motion.
+    /// Leaves a move mark on the nodes of a window whose transform has been at rest for long enough by <paramref name="now"/>:
+    /// on all of them if that is <see cref="long.MaxValue"/>. Returns when the next of them will have been, or
+    /// <see cref="long.MaxValue"/> if none is in motion.
     /// </summary>
-    internal bool SettleTransforms(SignalWindow window, bool now = false)
+    internal long SettleTransforms(SignalWindow window, long now)
     {
-        bool moving = false;
+        long next = long.MaxValue;
         for (int i = InMotion.Count - 1; i >= 0; i--)
         {
-            var node = InMotion[i];
+            var (node, rests) = InMotion[i];
             if (node.IsAlive)
             {
                 if (_windows.TryGetValue(RootOf(node.Id), out var its) && its != window)
@@ -132,10 +166,19 @@ internal sealed partial class UiStore
                 }
 
                 ref var e = ref EffectsOf(node.Id);
-                if (e.JustMoved && !now)
+                if (now != long.MaxValue)
                 {
-                    (e.JustMoved, moving) = (false, true);
-                    continue;
+                    if (e.JustMoved)
+                    {
+                        e.JustMoved = false;
+                        InMotion[i] = (node, rests = now + Rest);
+                    }
+
+                    if (now < rests)
+                    {
+                        next = Math.Min(next, rests);
+                        continue;
+                    }
                 }
 
                 e.InMotion = e.JustMoved = false;
@@ -145,7 +188,7 @@ internal sealed partial class UiStore
             InMotion.RemoveAt(i);
         }
 
-        return moving;
+        return next;
     }
 
     /// <summary>Where the last layout, the scroll offsets and the transforms put a node, as paint draws it.</summary>

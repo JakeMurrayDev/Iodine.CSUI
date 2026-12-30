@@ -24,6 +24,12 @@ internal struct AccessRun
 }
 
 /// <summary>
+/// Where the text of an editor is: the transforms it is drawn through, its line before them, scrolled, and what of it is
+/// selected. All of it can change while the editor's own bounds don't, as when a field is turned half way round.
+/// </summary>
+internal readonly record struct FieldPlace(Matrix3x2 Through, Bounds Line, int Anchor, int Caret);
+
+/// <summary>
 /// The text of one editor as a screen reader reads it: its visual lines as runs of at most 255 graphemes, and where
 /// the selection's ends fall in them. Kept beside the editor's accessibility record with what was last sent of it.
 /// An edit lays out again only the lines in the range it touched: lines before it are kept, and lines after it are
@@ -56,6 +62,9 @@ internal sealed class AccessRuns
     public Matrix3x2 Transform = Matrix3x2.Identity;
 
     readonly Stack<(byte[] Lengths, byte[] Words, float[] Positions, float[] Widths)> _spare = new();
+
+    /// <summary>What its record last had of where the editor's text is.</summary>
+    public FieldPlace Told;
 
     /// <summary>The editor is drawn at <paramref name="at"/>. Through other transforms than before, every run is to be sent again.</summary>
     public void Place(in DrawnPlace at)
@@ -372,10 +381,10 @@ internal sealed partial class UiStore
 
                         b = g1 < line.GlyphEnd ? glyphs[g1].X - start : MathF.Max(a, line.PenEnd - line.PenStart);
                     }
-                    else
+                    else if (oneWay || !TextLayout.GlyphEdges(text, glyphs, run.Width, line, run.BaseLevel, pos, next, out a, out b))
                     {
                         a = TextLayout.CaretX(text, glyphs, run.Width, line, run.BaseLevel, pos);
-                        b = next < line.TextEnd || oneWay ? TextLayout.CaretX(text, glyphs, run.Width, line, run.BaseLevel, next) : a;
+                        b = oneWay ? TextLayout.CaretX(text, glyphs, run.Width, line, run.BaseLevel, next) : a;
                     }
 
                     if (TextLayout.IsHardBreak(grapheme[0]))

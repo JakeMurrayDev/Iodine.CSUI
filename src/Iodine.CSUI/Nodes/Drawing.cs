@@ -197,6 +197,9 @@ internal struct NodeEffects
     /// <summary>Whether it is among <see cref="UiStore.InMotion"/>, and whether its transform changed since a frame last looked.</summary>
     public bool InMotion, JustMoved;
 
+    /// <summary>The tick of the animations its transform last changed in, or 0 if something else changed it.</summary>
+    public int MovedIn;
+
     /// <summary>How the node's layer moves what is drawn in <paramref name="b"/>: a press on its glass, then its transform.</summary>
     public readonly Matrix3x2 ToDevice(in Bounds b, float scale)
     {

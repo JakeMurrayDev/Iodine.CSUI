@@ -36,11 +36,13 @@ public sealed partial class SignalWindow
     /// <summary>Whether the host's title has changed since the adapter was last sent the window's name.</summary>
     internal bool AccessTitleChanged => _accessBridge?.TitleChanged ?? false;
 
-    void UpdatePlatformAccess()
+    void UpdatePlatformAccess(bool drew)
     {
-        bool asked = _accessDirty;
-        _accessDirty = false;
-        if (_platformAccess!.Active && (asked || _accessBridge!.HasNews))
+        if (!_platformAccess!.Active)
+        {
+            _accessDirty = false;
+        }
+        else if (AccessIsDue(drew))
         {
             _platformAccess.Update();
         }
@@ -50,6 +52,17 @@ public sealed partial class SignalWindow
             _accessScrolled = false;
             _platformAccess.Scrolled();
         }
+    }
+
+    /// <summary>
+    /// Whether the adapter is to be sent an update once a frame has run: something was asked for, or the frame drew, or found
+    /// something changed or moved that needs no drawing, and there is news of it. What was asked for is taken with it.
+    /// </summary>
+    internal bool AccessIsDue(bool drew)
+    {
+        bool asked = _accessDirty;
+        _accessDirty = false;
+        return asked || (drew || AccessTitleChanged || _store.Tree.HasMoves(_root.Id) || _store.Tree.HasChanges(_root.Id)) && AccessKitHasNews;
     }
 
     /// <summary>The update the adapter would be sent, as AccessKit prints it: for tests, which have no adapter.</summary>
@@ -122,7 +135,7 @@ public sealed partial class SignalWindow
         bool _announcementChanged;
         ulong[] _ids = new ulong[16];
         int _writes;
-        Node _selectedIn, _sentFocus;
+        Node _sentFocus;
 
         /// <summary>Send the whole tree with the next update: the window's tree was made again.</summary>
         public void SendAll() => _sent = -1;
@@ -201,12 +214,10 @@ public sealed partial class SignalWindow
                 Recheck(update, tree, tree.FocusRecord, scale, size);
             }
 
-            if (_selectedIn.IsAlive && tree.RecordOf(_selectedIn) is var selected and >= 0 && selected != tree.FocusRecord)
+            if (tree.RecordOf(_sentFocus) is var left and >= 0 && left != tree.FocusRecord && IsEditor(_sentFocus))
             {
-                Recheck(update, tree, selected, scale, size);
+                Recheck(update, tree, left, scale, size);
             }
-
-            _selectedIn = default;
 
             _sentFocus = Focus(tree);
             update.Focus(tree.FocusRecord >= 0 ? Id(_sentFocus) : WindowAccessibility.RootId);
@@ -279,7 +290,6 @@ public sealed partial class SignalWindow
             int anchor = store.TextRunOffset(node.Id, runs, (int)(anchorRun & 0xFFFFF), anchorIndex);
             int caret = store.TextRunOffset(node.Id, runs, (int)(focusRun & 0xFFFFF), focusIndex);
             node.Select(anchor, caret);
-            _selectedIn = node;
             window._accessDirty = true;
             window._windowHost?.RequestFrame();
         }

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Iodine.CSUI;
 
 /// <summary>
@@ -254,7 +256,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
     /// <summary>
     /// Follow the move marks down from <paramref name="id"/>, drawn at <paramref name="at"/>, taking them: a node that
-    /// moved has the positions in it summed again; one not marked is skipped.
+    /// moved, or an editor whose line did, has the positions in it summed again; one not marked is skipped.
     /// </summary>
     void FollowMoves(int id, DrawnPlace at)
     {
@@ -270,7 +272,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
             var place = at;
             store.PlaceIn(c, from, ref place);
-            if ((marks & (MoveMarks.Moved | MoveMarks.Scrolled)) != 0)
+            if ((marks & (MoveMarks.Moved | MoveMarks.Scrolled)) != 0 || (store.Ui[c].Flags & UiFlags.Editor) != 0)
             {
                 Moved(c, place);
                 tree.ClearMoves(c);
@@ -483,8 +485,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     }
 
     /// <summary>
-    /// Bring the record's and its descendants' positions up to date, the record's node drawn at <paramref name="at"/>. A
-    /// field that was turned can lie in the same box as before with its text another way up.
+    /// Bring the record's and its descendants' positions up to date, the record's node drawn at <paramref name="at"/>.
     /// </summary>
     void Move(int rec, DrawnPlace at)
     {
@@ -493,7 +494,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         ref var r = ref Records[rec];
         int id = r.Node.Id;
         var bounds = at.Drawn;
-        if (r.Bounds != bounds || at.Transformed && (store.Ui[id].Flags & UiFlags.Editor) != 0)
+        if ((store.Ui[id].Flags & UiFlags.Editor) != 0 && TextMoved(rec, id, at) || r.Bounds != bounds)
         {
             r.Bounds = bounds;
             Change(ref r);
@@ -906,7 +907,8 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
         }
         var bounds = at.Drawn;
-        if (r.Changed != Pass && (r.Role != role || !string.Equals(r.Name, name) || !string.Equals(r.Value, value)
+        bool textMoved = (flags & UiFlags.Editor) != 0 && TextMoved(rec, id, at);
+        if (r.Changed != Pass && (textMoved || r.Role != role || !string.Equals(r.Name, name) || !string.Equals(r.Value, value)
             || !string.Equals(r.Placeholder, placeholder) || !string.Equals(r.Description, description)
             || ((r.States ^ states) & ~AccessStates.Focused) != 0 || r.Level != level || r.Range != range || r.Live != live
             || r.Popup != popup || r.Current != current || r.Multiselectable != multi || r.Bounds != bounds
@@ -961,6 +963,28 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
             _live[_liveCount++] = rec;
         }
+    }
+
+    /// <summary>
+    /// Whether an editor's text is somewhere else than its record last had it, which it has now. What the one with the focus has
+    /// selected is left out: the adapter looks at that one in every frame.
+    /// </summary>
+    bool TextMoved(int rec, int id, in DrawnPlace at)
+    {
+        ref var ed = ref store.EditorRef(id);
+        ref readonly var line = ref store.Tree.Box(ed.Line);
+        var runs = FieldRuns(rec);
+        bool focused = (store.Ui[id].Flags & UiFlags.Focused) != 0;
+        var now = new FieldPlace(at.Transformed ? at.Transform : Matrix3x2.Identity,
+            new Bounds(at.Box.X + line.X - ed.ScrollX, at.Box.Y + line.Y - ed.ScrollY, line.Width, line.Height),
+            focused ? runs.Told.Anchor : ed.Anchor, focused ? runs.Told.Caret : ed.Caret);
+        if (now == runs.Told)
+        {
+            return false;
+        }
+
+        runs.Told = now;
+        return true;
     }
 
     Role RoleOf(int id, AccessInfo? info) => info is { Role: not Role.Unknown } ? info.Role : Derive(id, info);

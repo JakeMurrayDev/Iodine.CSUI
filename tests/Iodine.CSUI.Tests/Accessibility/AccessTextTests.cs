@@ -213,6 +213,26 @@ public sealed class AccessTextTests
     }
 
     [Theory]
+    [InlineData("abc שלום def")]
+    [InlineData("שלום abc")]
+    [InlineData("abc שלום")]
+    [InlineData("שלום 12 עולם")]
+    public void Where_the_direction_changes_a_character_covers_none_of_its_neighbors(string text) => TestWindow.Run(() =>
+    {
+        Node field = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(10).Child(field = TextField(text).W(300)));
+        var run = RunsOf(field).Runs[0];
+        run.Chars.Should().Be(text.Length);
+        var edges = Enumerable.Range(0, run.Chars).Select(i => (Left: run.Positions[i], Right: run.Positions[i] + run.Widths[i])).Order().ToList();
+        edges[0].Left.Should().BeApproximately(0, 0.01f);
+        edges[^1].Right.Should().BeApproximately(run.Bounds.Width, 0.01f);
+        for (int i = 1; i < edges.Count; i++)
+        {
+            edges[i].Left.Should().BeApproximately(edges[i - 1].Right, 0.01f);
+        }
+    });
+
+    [Theory]
     [InlineData(14f)]
     [InlineData(13.3f)]
     public void Runs_carried_over_an_edit_match_runs_laid_out_afresh_through_random_edits(float fontSize)

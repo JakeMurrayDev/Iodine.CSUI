@@ -49,7 +49,7 @@ public sealed partial class SignalWindow
     /// </remarks>
     public AccessTree Accessibility()
     {
-        _store.SettleTransforms(this, now: true);
+        _store.SettleTransforms(this, long.MaxValue);
         return UpdateAccess(full: false).Snapshot();
     }
 
