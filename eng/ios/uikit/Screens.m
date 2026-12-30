@@ -89,6 +89,12 @@ __attribute__((constructor)) static void Lists(void) {
 }
 
 
+/// A picture of the page as it is drawn at this moment, beside the text the motion writes.
+static void Shoot(UIView *root, NSString *name) {
+  UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithBounds:root.bounds]; NSData *d = [r PNGDataWithActions:^(UIGraphicsImageRendererContext *c) { [root drawViewHierarchyInRect:root.bounds afterScreenUpdates:NO]; }];
+  [d writeToFile:[NSHomeDirectory() stringByAppendingFormat:@"/Documents/%@.png", name] atomically:YES];
+}
+
 /// A press on a row's minus sign opens its swipe actions, which nothing else public does.
 static void Swipe(UIView *root, int section, int row) {
   UICollectionView *list = (id)Find(root, ^BOOL(UIView *v) { return [v isKindOfClass:UICollectionView.class]; });
@@ -101,6 +107,7 @@ static void Swipe(UIView *root, int section, int row) {
 __attribute__((constructor)) static void Swipes(void) {
   Motion(@"swipe", ^(UIView *root, void (^done)(void)) {
     Swipe(root, (int)Num(@"section", 0), (int)Num(@"row", 1));
+    for (int i = 1; i < 12 && Num(@"shoot", 0); i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 0.05 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ Shoot(root, [NSString stringWithFormat:@"swipe-%02d", i]); });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.4 * NSEC_PER_SEC), dispatch_get_main_queue(), done);
   });
 }
@@ -245,12 +252,6 @@ __attribute__((constructor)) static void Sheets(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3.9 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ Say(@"-- away"); Follow(@"sheet", v.layer, 0.9); [root.window.rootViewController dismissViewControllerAnimated:YES completion:nil]; });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), done);
   });
-}
-
-/// A picture of the page as it is drawn at this moment, beside the text the motion writes.
-static void Shoot(UIView *root, NSString *name) {
-  UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithBounds:root.bounds]; NSData *d = [r PNGDataWithActions:^(UIGraphicsImageRendererContext *c) { [root drawViewHierarchyInRect:root.bounds afterScreenUpdates:NO]; }];
-  [d writeToFile:[NSHomeDirectory() stringByAppendingFormat:@"/Documents/%@.png", name] atomically:YES];
 }
 
 __attribute__((constructor)) static void Refreshes(void) {
