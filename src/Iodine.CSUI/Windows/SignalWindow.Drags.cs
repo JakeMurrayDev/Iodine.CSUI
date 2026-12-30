@@ -95,9 +95,9 @@ public sealed partial class SignalWindow
     /// <summary>
     /// Note what could take the drag a press may become, innermost first, and start counting a long press. A finger that
     /// only stopped a view, or is left from a pinch, presses nothing (<paramref name="presses"/>): it can pan and scroll,
-    /// but not hold or pick up.
+    /// but not hold or pick up. A trackpad's fingers scroll and no more (<paramref name="pans"/>).
     /// </summary>
-    void Contend(PointerPress p, bool presses = true)
+    void Contend(PointerPress p, bool presses = true, bool pans = true)
     {
         var c = p.Contest;
         c.Clear();
@@ -132,7 +132,7 @@ public sealed partial class SignalWindow
 
             if (enabled)
             {
-                for (var pan = _store.PanHandlerOf(n.Id); pan != null; pan = pan.Earlier)
+                for (var pan = pans ? _store.PanHandlerOf(n.Id) : null; pan != null; pan = pan.Earlier)
                 {
                     c.Contenders.Add(new(n, DragKind.Pan, pan.Along, pan.Handler));
                 }
@@ -169,7 +169,7 @@ public sealed partial class SignalWindow
         }
 
         holds &= presses;
-        c.Alone = !clicks && !holds && c.Contenders.Count == 1 && c.Contenders[0].Kind == DragKind.Pan;
+        c.Alone = c.Contenders.Count == 1 && (!pans || !clicks && !holds && c.Contenders[0].Kind == DragKind.Pan);
         if (holds)
         {
             c.Hold = _dispatcher.After(s_holdTime, p.Held);
@@ -634,10 +634,17 @@ public sealed partial class SignalWindow
     {
         foreach (var p in Presses)
         {
-            if (p is { Contest: { Owner: { Kind: DragKind.Scroll, Node.IsAlive: true } } c } && c.Owner.Node.Id == id)
-            {
-                c.ScrollStart = new Point(c.ScrollStart.X, c.ScrollStart.Y - by);
-            }
+            ShiftDrag(p, id, by);
+        }
+
+        ShiftDrag(_gestures?.Trackpad, id, by);
+    }
+
+    static void ShiftDrag(PointerPress? p, int id, float by)
+    {
+        if (p is { Contest: { Owner: { Kind: DragKind.Scroll, Node.IsAlive: true } } c } && c.Owner.Node.Id == id)
+        {
+            c.ScrollStart = new Point(c.ScrollStart.X, c.ScrollStart.Y - by);
         }
     }
 

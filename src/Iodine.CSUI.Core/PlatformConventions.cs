@@ -147,6 +147,13 @@ public sealed record PlatformConventions
     /// <value>The time, in seconds.</value>
     internal float TouchFlingSeconds => Platform == PlatformKind.IOS ? 0.4995f : FlingSeconds;
 
+    /// <summary>
+    /// Gets a value indicating whether a view a trackpad scrolled coasts by itself once the fingers lift: iOS says when they
+    /// do and how fast they went, where macOS goes on scrolling for them.
+    /// </summary>
+    /// <value><see langword="true"/> on iOS; otherwise, <see langword="false"/>.</value>
+    internal bool TrackpadCoasts => Platform == PlatformKind.IOS;
+
     /// <summary>How long a view flung by the mouse or a pen takes to slow by e, in seconds.</summary>
     internal const float FlingSeconds = 0.325f;
 

@@ -1,5 +1,5 @@
 // Phone: what the framework does on an iPhone or an iPad, a page for each part. Build it with eng/ios/build-wgpu.sh, then
-// dotnet build, on a Mac with the iOS workload. An argument names the page to start on.
+// dotnet build, on a Mac with the iOS workload. An argument names the page to start on; --events prints the input it hears.
 
 using Iodine.CSUI;
 using static Iodine.CSUI.UI;
@@ -11,6 +11,7 @@ static class Program
     static readonly PhonePage[] s_pages =
     [
         new("Basics", BasicsPage.Build),
+        new("Scroll", ScrollPage.Build),
     ];
 
     static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);
@@ -28,7 +29,17 @@ static class Program
 
         using var window = new PlatformWindow("Phone", 400, 800, TextSystem.CreateDefault());
         using var content = SignalWindow.Mount(window, Screen);
-        window.Input += e => content.Dispatch(e);
+        bool prints = args.Contains("--events");
+        window.Input += e =>
+        {
+            if (prints)
+            {
+                Console.WriteLine($"{Clock.Now / (System.Diagnostics.Stopwatch.Frequency / 1000)} {e.Value}");
+            }
+
+            ScrollPage.Hear(e);
+            content.Dispatch(e);
+        };
         window.Frame += () => content.Draw();
         Console.WriteLine($"Iodine: {window.LogicalSize} at {window.ScaleFactor}x on {window.Gpu.Backend}, dynamic code {System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported}");
         Platform.Run();

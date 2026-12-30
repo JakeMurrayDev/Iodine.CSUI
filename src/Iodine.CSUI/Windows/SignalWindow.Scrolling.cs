@@ -488,6 +488,11 @@ public sealed partial class SignalWindow
     bool OnScroll(in ScrollWheelEvent e)
     {
         _mouse = e.Position;
+        if (e.Precise && e.Phase is ScrollPhase.Began or ScrollPhase.Changed or ScrollPhase.Ended && PlatformConventions.Current.TrackpadCoasts)
+        {
+            return TrackpadScrolled(e);
+        }
+
         bool elastic = e.Precise && PlatformConventions.Current.ElasticScroll;
         if (elastic)
         {

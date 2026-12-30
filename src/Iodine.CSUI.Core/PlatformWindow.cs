@@ -1630,7 +1630,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
                 Raise(new MouseUpEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), SdlInput.Pointer(e->button.which)));
                 break;
-            case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
+            case SDL_EventType.SDL_EVENT_MOUSE_WHEEL when !OperatingSystem.IsIOS():
                 {
                     bool precise = e->wheel.x != MathF.Round(e->wheel.x) || e->wheel.y != MathF.Round(e->wheel.y);
                     var phase = ScrollPhase.None;
@@ -2024,6 +2024,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         StopTextInput();
         SecureKeyboard(false);
         _link?.Dispose();
+        _scroll?.Dispose();
         _uiKit?.Dispose();
         _renderer.Dispose();
         Accessibility?.Dispose();

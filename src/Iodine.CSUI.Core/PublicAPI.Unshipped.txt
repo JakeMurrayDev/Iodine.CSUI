@@ -17,6 +17,9 @@ Iodine.CSUI.MouseUpEvent.PointerId.init -> void
 Iodine.CSUI.PanEvent.PointerId.get -> byte
 Iodine.CSUI.PanEvent.PointerId.init -> void
 Iodine.CSUI.PlatformWindow.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.ScrollPhase.Ended = 4 -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollWheelEvent.Velocity.get -> Iodine.CSUI.Point
+Iodine.CSUI.ScrollWheelEvent.Velocity.init -> void
 Iodine.CSUI.WindowInsets
 Iodine.CSUI.WindowInsets.ClearArea(Iodine.CSUI.Size window) -> Iodine.CSUI.Bounds
 Iodine.CSUI.WindowInsets.Deconstruct(out Iodine.CSUI.Edges SafeArea, out float Keyboard) -> void

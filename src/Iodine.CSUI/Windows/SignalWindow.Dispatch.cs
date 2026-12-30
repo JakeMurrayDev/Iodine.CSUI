@@ -343,6 +343,7 @@ public sealed partial class SignalWindow
             _mouse = d.Position;
         }
 
+        LeaveTrackpad(default);
         AbandonPress(p, d.Position, d.Modifiers);
         if (BarMouseDown(d)) { bar = true; return true; }
         HitTest(d.Position, _path);

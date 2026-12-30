@@ -108,6 +108,8 @@ public class InputEventTests
         InputEvent momentum = new ScrollWheelEvent(new Point(1, 2), new Point(0, -4), Precise: true) { Phase = ScrollPhase.Momentum };
         (momentum.TryGetValue(out ScrollWheelEvent m) && m.Phase == ScrollPhase.Momentum && m.Precise && m.Delta == new Point(0, -4)).Should().BeTrue();
         (momentum != (InputEvent)new ScrollWheelEvent(new Point(1, 2), new Point(0, -4), Precise: true)).Should().BeTrue("the phase is part of the event");
+        var lifted = new ScrollWheelEvent(new Point(1, 2), default, Modifiers.Shift, Precise: true) { Phase = ScrollPhase.Ended, Velocity = new Point(3, -900) };
+        ((InputEvent)lifted is ScrollWheelEvent back && back == lifted).Should().BeTrue("the speed the fingers lift at goes with the event");
         InputEvent pinch = new PinchEvent(new Point(7, 8), 0.9f, PinchPhase.Changed, Modifiers.Super);
         pinch.Kind.Should().Be(InputKind.Pinch);
         pinch.IsPointer.Should().BeTrue();

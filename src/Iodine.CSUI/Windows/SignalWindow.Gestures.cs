@@ -17,6 +17,12 @@ public sealed partial class SignalWindow
         /// <summary>Whether momentum has bounced a view at its end: the rest of that momentum is spent, as AppKit stops it there.</summary>
         public bool MomentumSpent;
 
+        /// <summary>The fingers on a trackpad that scroll as one on the screen does, kept from their first scroll, or null.</summary>
+        public PointerPress? Trackpad;
+
+        /// <summary>The node whose handler took the trackpad's last scroll.</summary>
+        public Node WheelTaker;
+
         /// <summary>The two fingers that pinch, or that may be about to, or null.</summary>
         public PointerPress? One, Other;
 

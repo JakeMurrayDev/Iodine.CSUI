@@ -123,18 +123,24 @@ public sealed partial class SignalWindow
     {
         foreach (var p in Presses)
         {
-            if (p == null)
-            {
-                continue;
-            }
-
-            p.Contest.Clear();
-            p.Path.Clear();
-            p.Active.Clear();
-            (p.Button, p.Clicks, p.Capture, p.Target, p.Joined) = (NoButton, 0, default, default, null);
+            Drop(p);
         }
 
+        Drop(_gestures?.Trackpad);
         _gestures?.ForgetFingers();
+    }
+
+    static void Drop(PointerPress? p)
+    {
+        if (p == null)
+        {
+            return;
+        }
+
+        p.Contest.Clear();
+        p.Path.Clear();
+        p.Active.Clear();
+        (p.Button, p.Clicks, p.Capture, p.Target, p.Joined) = (NoButton, 0, default, default, null);
     }
 
     /// <summary>

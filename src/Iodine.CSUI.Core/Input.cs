@@ -459,8 +459,9 @@ public readonly record struct MouseUpEvent(Point Position, MouseButton Button, M
 
 /// <summary>Represents the wheel or the trackpad scrolling.</summary>
 /// <remarks>
-/// A trackpad sends pixel-precise deltas, many to a gesture, with the system's momentum included. A mouse wheel's notches
-/// aren't precise, and a scroll view eases through them.
+/// A trackpad sends pixel-precise deltas, many to a gesture. On macOS the system's momentum comes with them; on iOS the
+/// gesture ends as the fingers lift, and a scroll view coasts by itself. A mouse wheel's notches aren't precise, and a
+/// scroll view eases through them.
 /// </remarks>
 /// <param name="Position">The pointer's position, in logical pixels.</param>
 /// <param name="Delta">How far content moves, in logical pixels.</param>
@@ -469,8 +470,12 @@ public readonly record struct MouseUpEvent(Point Position, MouseButton Button, M
 public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modifiers Modifiers = Modifiers.None, bool Precise = false)
 {
     /// <summary>Gets or initializes where in a trackpad gesture the scroll comes, where the platform says.</summary>
-    /// <value>The phase: fingers on the trackpad, the momentum after they lift, or <see cref="ScrollPhase.None"/> where the platform doesn't say.</value>
+    /// <value>The phase: fingers on the trackpad, their lifting, the momentum after it, or <see cref="ScrollPhase.None"/> where the platform doesn't say.</value>
     public ScrollPhase Phase { get; init; }
+
+    /// <summary>Gets or initializes how fast the fingers were moving the content as they lifted.</summary>
+    /// <value>The speed, in logical pixels a second, with <see cref="ScrollPhase.Ended"/>; otherwise zero.</value>
+    public Point Velocity { get; init; }
 
     /// <summary>Gets or initializes the pointer's position in the node whose handler hears the event.</summary>
     /// <value>The position, in logical pixels from the top-left corner of the node's border box, before any transform on it or around it: a quarter of the way along the node is a quarter of its laid-out width, however it is scaled or turned. The default is <see cref="Point.Zero"/>, outside a node's handler.</value>
@@ -478,20 +483,23 @@ public readonly record struct ScrollWheelEvent(Point Position, Point Delta, Modi
 }
 
 /// <summary>Specifies where in a trackpad gesture a scroll comes.</summary>
-/// <remarks>macOS says; elsewhere scrolls come with <see cref="None"/>.</remarks>
+/// <remarks>macOS and iOS say; elsewhere scrolls come with <see cref="None"/>.</remarks>
 public enum ScrollPhase : byte
 {
     /// <summary>Specifies a scroll the platform says nothing about: a wheel, or a trackpad elsewhere.</summary>
     None,
 
-    /// <summary>Specifies the first scroll of fingers on the trackpad.</summary>
+    /// <summary>Specifies fingers laid on the trackpad, or their first scroll: on iOS it may come before they move, with no delta.</summary>
     Began,
 
     /// <summary>Specifies fingers moving on the trackpad.</summary>
     Changed,
 
-    /// <summary>Specifies the momentum the system adds once the fingers lift.</summary>
+    /// <summary>Specifies the momentum the system adds once the fingers lift, which macOS does.</summary>
     Momentum,
+
+    /// <summary>Specifies the fingers lifting, on iOS, where the system adds no momentum: what they scrolled coasts from <see cref="ScrollWheelEvent.Velocity"/>.</summary>
+    Ended,
 }
 
 /// <summary>Represents two fingers pinching or spreading on a trackpad or a touch screen.</summary>
@@ -745,7 +753,7 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a scroll.</param>
-    public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Delta, repeat: e.Precise, value: (int)e.Phase) { }
+    public InputEvent(ScrollWheelEvent e) : this(InputKind.ScrollWheel, e.Position, e.Modifiers, delta: e.Phase == ScrollPhase.Ended ? e.Velocity : e.Delta, repeat: e.Precise, value: (int)e.Phase) { }
 
     /// <summary>Initializes a new instance of the <see cref="InputEvent"/> structure.</summary>
     /// <param name="e">The event it holds: a key press.</param>
@@ -918,7 +926,12 @@ public readonly struct InputEvent : IUnion, IEquatable<InputEvent>
     /// <summary>Gets the event as a scroll, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a scroll, if it is one.</param>
     /// <returns><see langword="true"/> if the event holds a scroll; otherwise, <see langword="false"/>.</returns>
-    public bool TryGetValue(out ScrollWheelEvent e) { e = new(_position, _delta, _modifiers, _repeat) { Phase = (ScrollPhase)_value }; return _kind == InputKind.ScrollWheel; }
+    public bool TryGetValue(out ScrollWheelEvent e)
+    {
+        bool ended = (ScrollPhase)_value == ScrollPhase.Ended;
+        e = new(_position, ended ? default : _delta, _modifiers, _repeat) { Phase = (ScrollPhase)_value, Velocity = ended ? _delta : default };
+        return _kind == InputKind.ScrollWheel;
+    }
 
     /// <summary>Gets the event as a pinch, if that is the case it holds.</summary>
     /// <param name="e">When this method returns, the event as a pinch, if it is one.</param>
