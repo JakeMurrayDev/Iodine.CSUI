@@ -49,7 +49,10 @@ public static partial class Ios
             menu.Popover(() => MenuSurface(items, () => menu.Status, () => menu.Placement), Over(button)));
 
     /// <summary>Builds a pop-up button: a button that shows the chosen one of its items and opens a menu of them over itself.</summary>
-    /// <remarks>It looks as a <c>UIButton</c> whose <c>changesSelectionAsPrimaryAction</c> is set. It is as wide as the chosen title.</remarks>
+    /// <remarks>
+    /// It looks as a <c>UIButton</c> whose <c>changesSelectionAsPrimaryAction</c> is set. It is as wide as the chosen title.
+    /// The chosen item has a check mark, and no highlight until a key or a pointer has moved to another.
+    /// </remarks>
     /// <typeparam name="TKey">The type of the items' keys.</typeparam>
     /// <param name="items">The items, with their titles.</param>
     /// <param name="selection">The model that holds which item is chosen.</param>
@@ -64,7 +67,13 @@ public static partial class Ios
         where TKey : notnull
     {
         var m = Metrics.Of(size);
-        var select = new HL.Select<TKey>(items, selection) { Disabled = disabled };
+        var quiet = Signal(false);
+        var select = new HL.Select<TKey>(items, selection)
+        {
+            Disabled = disabled,
+            AlignItemWithTrigger = false,
+            OnOpenChange = (open, ref details) => quiet.Value = open && details.Pointer != PointerKind.Keyboard,
+        };
         var keys = Memo(() => KeysOf(items));
         var button = Dress(Opener(m).Gap(5).Children(select.ValueText(Div().NoWrap(), placeholder), Glyph(Glyphs.UpDown, m.Text, 0.86f)),
             style, IosButtonRole.Normal, size, disabled);
@@ -74,12 +83,19 @@ public static partial class Ios
         }
 
         return Div().FlexNone().FlexRow().Children(
-            select.Trigger(button.Opacity(() => select.Open ? 0 : 1)),
+            select.Trigger(button.Opacity(() => select.Open ? 0 : 1)).Role(Role.Button),
             select.Popover(() => MenuPanel(() => select.Status, () => select.Placement, columns =>
             {
                 columns.Checks.Value = true;
+                Effect(() =>
+                {
+                    if (select.TryGetHighlighted(out var at) && !selection.IsSelected(at))
+                    {
+                        quiet.Value = false;
+                    }
+                });
                 return Div().FlexCol().For(() => keys.Value, key => select.Item(
-                    MenuRow(select.ItemText(TitleOf(items, key)), null, columns, select.ItemIndicator(Div(), key, CheckMark)), key));
+                    MenuRow(select.ItemText(TitleOf(items, key)), null, columns, select.ItemIndicator(Div(), key, CheckMark), quiet: quiet), key));
             }), Over(button)));
     }
 
@@ -215,11 +231,11 @@ public static partial class Ios
         return Opened(panel.Child(Provide(s_columns, columns, () => items(columns))), status, placement);
     }
 
-    static Node MenuRow(Node title, SvgDocument? icon, MenuColumns? columns, Node mark, string? subtitle = null, bool destructive = false)
+    static Node MenuRow(Node title, SvgDocument? icon, MenuColumns? columns, Node mark, string? subtitle = null, bool destructive = false, Signal<bool>? quiet = null)
     {
         var row = Corners(Div().Relative().FlexRow().ItemsCenter().Mx(MenuPadding), 21)
             .Py(static () => 10 + 12.278f * (Grown - 1)).Ps(Lead(columns, icon: false)).Pe(14.667f)
-            .When(NodeStates.Highlighted, static s => s.Bg(IosColors.TertiarySystemFill)).Active(static s => s.Bg(IosColors.TertiarySystemFill))
+            .When(NodeStates.Highlighted, s => s.Bg(t => quiet?.Value == true ? Rgba.Transparent : IosColors.TertiarySystemFill(t))).Active(static s => s.Bg(IosColors.TertiarySystemFill))
             .When(NodeStates.Disabled, static s => s.TextColor(IosColors.TertiaryLabel));
         if (destructive)
         {

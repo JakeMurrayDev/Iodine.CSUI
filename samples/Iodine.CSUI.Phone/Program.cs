@@ -25,6 +25,9 @@ static class Program
         new("Services", ServicesPage.Build),
     ];
 
+    /// <summary>How many pages there are, each with a tab.</summary>
+    public static int PageCount => s_pages.Length;
+
     static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);
 
     [STAThread]
@@ -32,7 +35,7 @@ static class Program
 
     static void Run(string[] args)
     {
-        Diagnostics.Message += static m => Console.WriteLine("Iodine: " + m);
+        Diagnostics.Message += static m => Console.WriteLine($"Iodine: {m}{(m.Error is null ? "" : "\n" + m.Error)}");
         if (s_pages.FirstOrDefault(p => args.Contains(p.Title, StringComparer.OrdinalIgnoreCase)) is { } first)
         {
             s_shown.Value = [first];

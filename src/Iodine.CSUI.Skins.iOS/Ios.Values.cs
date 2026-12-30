@@ -88,14 +88,17 @@ public static partial class Ios
         };
         var control = Div().H(height).FlexCol().JustifyCenter().HitOutset(0, (Metrics.Touch - height) / 2);
         var held = Motion.Held(control, disabled);
-        return slider.Root(Div().MinW(160).FlexCol().Child(
+        var thumb = slider.Thumb(Div().Top((track - knobHeight) / 2).W(knobWidth).H(knobHeight).Child(
+            Motion.Lens(Capsule(Div().SizeFull()), t => IsOff(disabled) ? Themed.Half(t, Rgba.White) : Rgba.White, () => held.Value, 16, 12)
+                .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.14f), new Point(0, 1), 5, 0))
+                .When(NodeStates.Disabled, static s => s.Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.07f), new Point(0, 1), 5, 0)))));
+        var root = slider.Root(Div().MinW(160).FlexCol().Child(
             slider.Control(control.Child(
                 slider.Track(Capsule(Div().H(track)).Bg(t => (t.IsDark ? Rgba.White : Rgba.Black).WithAlpha(IsOff(disabled) ? 0.05f : 0.1f)).Children(
                     slider.Indicator(Capsule(Div().H(track)).Bg(t => IsOff(disabled) ? t.Accent.WithAlpha(t.Accent.A / 2) : t.Accent)),
-                    slider.Thumb(Div().Top((track - knobHeight) / 2).W(knobWidth).H(knobHeight).Child(
-                        Motion.Lens(Capsule(Div().SizeFull()), t => IsOff(disabled) ? Themed.Half(t, Rgba.White) : Rgba.White, () => held.Value, 16, 12)
-                            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.14f), new Point(0, 1), 5, 0))
-                            .When(NodeStates.Disabled, static s => s.Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.07f), new Point(0, 1), 5, 0)))))))))));
+                    thumb))))));
+        thumb.LabelledBy(root);
+        return root;
     }
 
     /// <summary>Builds a stepper: two halves that take a step from a value and add one, as a <c>UIStepper</c> draws them.</summary>

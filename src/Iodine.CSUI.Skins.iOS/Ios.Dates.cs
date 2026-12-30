@@ -140,7 +140,7 @@ public static partial class Ios
             }
         }
 
-        /// <summary>A month's days in rows of a week. It is one Tab stop: the arrow keys move the day, Page Up and Page Down the month.</summary>
+        /// <summary>A month's days in rows of a week, which share the height of six where the month has fewer. It is one Tab stop: the arrow keys move the day, Page Up and Page Down the month.</summary>
         public Node Calendar(bool time, bool popup = false)
         {
             var month = Signal(FirstOf(value.Peek()));
@@ -172,7 +172,7 @@ public static partial class Ios
             for (int r = 0; r < 6; r++)
             {
                 int line = r * 7;
-                var days = Div().FlexRow().H(cell).Role(Role.Row).Hidden(() => DayOf(month.Value.AddMonths(1)) <= first.Value + line);
+                var days = Div().FlexRow().Flex1().Role(Role.Row).Hidden(() => DayOf(month.Value.AddMonths(1)) <= first.Value + line);
                 for (int c = 0; c < 7; c++)
                 {
                     int place = line + c;
@@ -216,22 +216,22 @@ public static partial class Ios
 
             var title = CalendarFont(Div().FlexRow().ItemsCenter().Gap(4), IosTextStyle.Headline).SemiBold().HitOutset(4, 11).Children(
                 Text(() => month.Value.ToString(format.YearMonthPattern, format)).NoWrap(),
-                Svg(Glyphs.RightBold).Size(14).AccessibilityHidden().TextColor(static t => t.Accent)
+                Svg(Glyphs.RightBold).Size(static () => 14 * CalendarScale).AccessibilityHidden().TextColor(static t => t.Accent)
                     .Transform(() => Transform.Rotate(wheels.Value ? 90 : Mirrored ? 180 : 0)).Transition(StyleProps.Transform, 250))
                 .Active(static s => s.TextColor(static t => Themed.Pressed(t, t.Text)));
             Node Chevron(SvgDocument glyph, string label, int by) => new HL.Button { Disabled = disabled }.Root(
-                Div().W(43.333f).HFull().FlexRow().ItemsCenter().JustifyCenter().HitOutset(0, 3).TextColor(arrows)
+                Div().W(static () => 43.333f + 4.667f * Growth).HFull().FlexRow().ItemsCenter().JustifyCenter().HitOutset(0, 3).TextColor(arrows)
                     .Active(s => s.TextColor(t => Themed.Pressed(t, arrows(t))))
                     .When(NodeStates.Disabled, static s => s.TextColor(IosColors.TertiaryLabel))
-                    .Label(label).Child(Svg(glyph).Size(21).AccessibilityHidden())).OnClick(_ => Turn(by));
+                    .Label(label).Child(Svg(glyph).Size(static () => 21 * CalendarScale).AccessibilityHidden())).OnClick(_ => Turn(by));
 
             bool mirrored = Mirrored;
             var calendar = Div().W(popup ? 320 : 330).Px(popup ? 10.667f : 0).FlexCol().Pt(16).Pb(popup ? 18 : time ? 0 : 10.667f).Children(
                 Div().H(static () => TextSizes.Height(IosTextStyle.Headline, CalendarScale) + 17.333f).Ps(popup ? 9.333f : 12).FlexRow().ItemsCenter().Children(
                     new HL.Button { Disabled = disabled }.Root(title).Expanded(() => wheels.Value).OnClick(_ => wheels.Value = !wheels.Peek()),
                     Div().Flex1(),
-                    Div().FlexRow().Me(-6).Hidden(() => wheels.Value).Children(Chevron(mirrored ? Glyphs.RightBold : Glyphs.LeftBold, "Previous month", -1), Chevron(mirrored ? Glyphs.LeftBold : Glyphs.RightBold, "Next month", 1))),
-                Div().FlexCol().Pt(16).Hidden(() => wheels.Value).Children(
+                    Div().FlexRow().Me(popup ? -8.667f : -6).Hidden(() => wheels.Value).Children(Chevron(mirrored ? Glyphs.RightBold : Glyphs.LeftBold, "Previous month", -1), Chevron(mirrored ? Glyphs.LeftBold : Glyphs.RightBold, "Next month", 1))),
+                Div().FlexCol().Pt(16).Px(() => popup ? 0 : 8.4f * Growth).Hidden(() => wheels.Value).Children(
                     CalendarFont(names, IosTextStyle.Footnote).SemiBold().TextColor(static t => t.TextMuted).AccessibilityHidden(),
                     grid.H(cell * 6)));
             calendar.Show(() => wheels.Value, () => Div().H(cell * 6 + 32).FlexCol().JustifyCenter().Child(WheelFrame(
@@ -243,6 +243,9 @@ public static partial class Ios
 
         /// <summary>The text of a calendar stops growing at the largest of the usual sizes, as its days have no more room.</summary>
         static float CalendarScale => Math.Min(Preferences.TextScale, 23 / 17f);
+
+        /// <summary>How far the text is from the usual size to the largest of a calendar's, from 0 to 1.</summary>
+        static float Growth => Math.Max(0, (CalendarScale - 1) * 17 / 6);
 
         static Node CalendarFont(Node node, IosTextStyle style) => node.FixedTextSize().Bind(static () => CalendarScale, (n, scale) =>
         {
@@ -301,7 +304,6 @@ public static partial class Ios
                 .MinH(() => TextSizes.Height(IosTextStyle.Body, Preferences.TextScale) + around)
                 .Bg(IosColors.TertiarySystemFill)
                 .Active(static s => s.TextColor(static t => Themed.Pressed(t, t.Text)))
-                .When(NodeStates.Open, static s => s.TextColor(static t => t.Accent))
                 .When(NodeStates.Disabled, static s => s.TextColor(IosColors.TertiaryLabel))
                 .Weight(FontWeight.Normal).Label(() => $"{label}, {text()}")
                 .Child(Text(text).NoWrap());

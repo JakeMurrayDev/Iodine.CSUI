@@ -35,15 +35,34 @@ static partial class Specimens
                 Ios.MenuSeparator(menu), Ios.MenuCheckboxItem(menu, "Show Hidden Files", Signal(true), subtitle: "In this folder only"),
             ];
         })),
+        ("menu-choices", static () => Whole(Ios.PopUpButton(Titled(["Daily", "Weekly", "Monthly"]), Weekly(), IosButtonStyle.Gray))),
         ("alert", static () => Asked("Allow Notifications?", "You can change this later in Settings.", [new("Cancel", IosButtonRole.Cancel), new("Allow", IosButtonRole.Primary)])),
         ("alert-one", static () => Asked("No Connection", "Check your network and try again.", [new("OK")])),
         ("alert-three", static () => Asked("Delete “Holiday”?", "The album is deleted from all your devices. This can’t be undone.",
             [new("Delete Album", IosButtonRole.Destructive), new("Delete Album and Photos", IosButtonRole.Destructive), new("Cancel", IosButtonRole.Cancel)])),
         ("alert-title", static () => Asked("Discard Changes?", null, [new("Cancel", IosButtonRole.Cancel), new("Delete", IosButtonRole.Destructive)])),
+        ("alert-field", static () => Whole(Ios.Alert(Signal(true), "New Folder", static () => "Enter a name for this folder.",
+            [new("Cancel", IosButtonRole.Cancel), new("Save", IosButtonRole.Primary)], static () => Ios.AlertField(Signal(""), "Name")))),
+        ("sheet-source", static () => Whole(Ios.ActionSheet(Ios.Button("Options", IosButtonStyle.Gray), null, null,
+            [new("Delete Photo", IosButtonRole.Destructive), new("Hide Photo"), new("Cancel", IosButtonRole.Cancel)]))),
+        ("date-open", static () => Whole(Div().Ps(4).Child(Picks(IosDatePickerMode.Date, IosDatePickerStyle.Compact)))),
         ("sheet", static () => Whole(Ios.ActionSheet(Signal(true), "Delete this photo?", "It is deleted from all your devices.",
             [new("Delete Photo", IosButtonRole.Destructive), new("Hide Photo"), new("Cancel", IosButtonRole.Cancel)]))),
         ("popover", static () => Whole(Ios.Popover(Ios.Button("Options", IosButtonStyle.Gray), static () => Div().W(240).H(160), open: Signal(true)))),
     ];
+
+    /// <summary>Where the button is that opens the ones that a press opens.</summary>
+    public static readonly Point Opener = new(60, 87);
+
+    public static bool OpensByPress(string name) => name is "menu-choices" or "sheet-source" or "date-open";
+
+    static SelectionModel<string> Weekly()
+    {
+        var model = new SelectionModel<string>();
+        var start = new ChangeDetails(ChangeReason.None);
+        model.Set(["Weekly"], ref start);
+        return model;
+    }
 
     static ListCollection<string, string> Titled(string[] titles, bool offered = false) => new(() => titles, static t => t, static t => t, offered ? null : static t => t == "Move");
 

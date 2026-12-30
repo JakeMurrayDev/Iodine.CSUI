@@ -125,6 +125,8 @@ static partial class Specimens
     static (string, Func<Node>)[] Calendars =>
     [
         ("calendar", static () => Picks(IosDatePickerMode.Date, IosDatePickerStyle.Inline)),
+        ("calendar-now", static () => Ios.DatePicker(Signal(DateTime.Now), style: IosDatePickerStyle.Inline, format: American)),
+        ("calendar-near", static () => Ios.DatePicker(Signal(DateTime.Now.AddDays(-3)), style: IosDatePickerStyle.Inline, format: American)),
         ("calendar-time", static () => Picks(IosDatePickerMode.DateAndTime, IosDatePickerStyle.Inline)),
     ];
 }

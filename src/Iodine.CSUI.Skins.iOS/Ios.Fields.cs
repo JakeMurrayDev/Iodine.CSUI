@@ -16,7 +16,7 @@ public static partial class Ios
     /// <param name="disabled">A function that says whether the field is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The field's node. It fills a column as any box does, and is 240 points wide where nothing sizes it.</returns>
     public static Node TextField(Signal<string> value, string? placeholder = null, bool border = true, Func<bool>? disabled = null) =>
-        Field(UI.TextField(value, placeholder), border, disabled);
+        Field(Named(UI.TextField(value, placeholder), placeholder), border, disabled);
 
     /// <summary>Builds a field for a password, whose text shows as dots.</summary>
     /// <param name="value">The signal that holds the field's text.</param>
@@ -25,17 +25,17 @@ public static partial class Ios
     /// <param name="disabled">A function that says whether the field is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The field's node. It fills a column as any box does, and is 240 points wide where nothing sizes it.</returns>
     public static Node SecureField(Signal<string> value, string? placeholder = null, bool border = true, Func<bool>? disabled = null) =>
-        Field(UI.SecureField(value, placeholder), border, disabled);
+        Field(Named(UI.SecureField(value, placeholder), placeholder), border, disabled);
 
     /// <summary>Builds a text area of several lines bound both ways to a signal, as a <c>UITextView</c> draws one: text on the screen's background, with no border.</summary>
     /// <param name="value">The signal that holds the area's text.</param>
-    /// <param name="placeholder">The text shown while the area is empty, which UIKit's has none of; <see langword="null"/> for none.</param>
+    /// <param name="placeholder">The text shown while the area is empty, which UIKit's has none of, and which also names it to assistive technology; <see langword="null"/> for none.</param>
     /// <param name="rows">How many lines high the area is.</param>
     /// <param name="disabled">A function that says whether the area is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The area's node. It fills a column as any box does, and is 320 points wide where nothing sizes it.</returns>
     public static Node TextArea(Signal<string> value, string? placeholder = null, int rows = 4, Func<bool>? disabled = null)
     {
-        var area = Bare(Font(UI.TextArea(value, placeholder, rows), IosTextStyle.Body)).Bg(static t => t.Background).Px(5).Py(8)
+        var area = Bare(Font(Named(UI.TextArea(value, placeholder, rows), placeholder), IosTextStyle.Body)).Bg(static t => t.Background).Px(5).Py(8)
             .H(() => rows * TextSizes.Leading(IosTextStyle.Body, Preferences.TextScale) + 16);
         return disabled is null ? area : area.Disabled(disabled, static s => s.TextColor(IosColors.TertiaryLabel));
     }
@@ -92,6 +92,9 @@ public static partial class Ios
 
         return disabled is null ? field : field.Disabled(disabled, border ? static s => s.Bg(DisabledField).BorderColor(DisabledFieldBorder) : null);
     }
+
+    /// <summary>A phone's fields seldom have a label beside them, so what one shows while it is empty is its name.</summary>
+    static Node Named(Node field, string? placeholder) => placeholder is null ? field : field.Label(placeholder);
 
     static Node Bare(Node field) => field.Border(0).Rounded(0).Outline(0, 0, Rgba.Transparent);
 

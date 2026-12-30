@@ -78,7 +78,7 @@ public partial class IosMirrorTests
             w.Get(Role.MenuItem, "Cut").Should().NotBeNull();
         }),
         new(nameof(Ios.PopUpButton), static () => Ios.PopUpButton(Titles("Small", "Extra large"), Chosen("Small"), label: "Size"),
-            static w => w.Click(w.Get(Role.ComboBox)).Advance(TimeSpan.FromSeconds(1)).Get(Role.Option, "Extra large").Should().NotBeNull()),
+            static w => w.Click(w.Get(Role.Button)).Advance(TimeSpan.FromSeconds(1)).Get(Role.Option, "Extra large").Should().NotBeNull()),
         new(nameof(Ios.ContextMenu), static () =>
         {
             var menu = new ContextMenu<string>(Titles("New card", "Paste"));
@@ -158,6 +158,10 @@ public partial class IosMirrorTests
             w.Draw();
             one.Then?.Invoke(w);
             w.Advance(TimeSpan.FromSeconds(1));
+            if (AccessKit.Available)
+            {
+                w.Window.AccessKitUpdate(full: true).Should().Contain("role: Window", "a screen reader is told of it");
+            }
         }
 
         Compare(leftRoot.Store.Tree, leftRoot, rightRoot, covers);

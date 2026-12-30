@@ -169,6 +169,18 @@ public class IosSkinTests
     });
 
     [Fact]
+    public void A_screen_reader_hears_the_name_an_app_gives_a_slider_and_what_a_field_is_for() => OnPhone(_ =>
+    {
+        using var w = Window(static () => Div().FlexCol().W(300).Children(
+            Ios.Slider(Signal(30.0)).Label("Volume"),
+            Ios.TextField(Signal(""), "Name"), Ios.SecureField(Signal(""), "Password"), Ios.TextArea(Signal(""), "Notes")));
+        w.Get(Role.Slider).Name.Should().Be("Volume");
+        w.Get(Role.TextField).Name.Should().Be("Name");
+        w.Get(Role.PasswordField).Name.Should().Be("Password");
+        w.Get(Role.TextArea).Name.Should().Be("Notes");
+    });
+
+    [Fact]
     public void A_page_control_turns_a_page_by_a_press_beside_the_dot_by_sliding_and_for_a_screen_reader() => OnPhone(felt =>
     {
         var page = Signal(1);
@@ -265,10 +277,18 @@ public class IosSkinTests
     {
         var repeat = new SelectionModel<string>();
         using var w = Window(() => Ios.PopUpButton(Titles("Daily", "Weekly"), repeat, IosButtonStyle.Gray, placeholder: "Never", label: "Repeat"));
-        w.TouchDown(1, w.Get(Role.ComboBox, "Repeat")).TouchUp(1).Advance(Ms(1000));
+        w.TouchDown(1, w.Get(Role.Button, "Repeat")).TouchUp(1).Advance(Ms(1000));
         w.TouchDown(1, w.Get(Role.Option, "Weekly")).TouchUp(1).Advance(Ms(1000));
         repeat.IsSelected("Weekly").Should().BeTrue();
-        w.Get(Role.ComboBox, "Repeat").Value.Should().Be("Weekly");
+        w.Get(Role.Button, "Repeat").Value.Should().Be("Weekly");
+
+        w.TouchDown(1, w.Get(Role.Button, "Repeat")).TouchUp(1).Advance(Ms(1000));
+        bool Shaded(string title) => w.Get(Role.Option, title).Node.Style.Background is { A: > 0 };
+        Shaded("Weekly").Should().BeFalse("UIKit's says what is chosen with the check mark alone");
+        w.Key(Key.Up);
+        (Shaded("Daily"), Shaded("Weekly")).Should().Be((true, false));
+        w.Key(Key.Down);
+        Shaded("Weekly").Should().BeTrue();
     });
 
     [Fact]
