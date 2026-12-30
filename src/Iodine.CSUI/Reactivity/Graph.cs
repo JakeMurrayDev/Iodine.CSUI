@@ -434,7 +434,22 @@ internal sealed partial class Graph
     readonly List<WeakReference<ITrimmable>> _kept = new();
 
     /// <summary>Trim and count <paramref name="storage"/> with the graph for as long as something else keeps it.</summary>
-    internal void Keep(ITrimmable storage) => _kept.Add(new WeakReference<ITrimmable>(storage));
+    internal void Keep(ITrimmable storage)
+    {
+        if (_kept.Count == _kept.Capacity)
+        {
+            _kept.RemoveAll(static weak => !weak.TryGetTarget(out _));
+            if (_kept.Count > _kept.Capacity / 2)
+            {
+                _kept.EnsureCapacity(_kept.Capacity * 2);
+            }
+        }
+
+        _kept.Add(new WeakReference<ITrimmable>(storage));
+    }
+
+    /// <summary>How many tables <see cref="Keep"/> holds a place for, the gone ones included.</summary>
+    internal int KeptPlaces => _kept.Count;
 
     internal long ReservedBytes
     {
