@@ -235,7 +235,7 @@ internal sealed class SceneBook<T> where T : class
     public bool WaitsForDisplay => _waiting.Exists(static w => w.IsExternal);
 
     /// <summary>Whether a window is for another display, waiting for one or on it.</summary>
-    public bool NeedsDisplay => WaitsForDisplay || _places.Exists(static p => p is { IsExternal: true, Window: not null });
+    public bool NeedsDisplay => WaitsForDisplay || _places.Exists(static p => p is { Window: not null, IsExternal: true });
 
     /// <summary>
     /// The window the system shows its own screens over when none is named: the one the person used last, while they see it, or
