@@ -63,7 +63,7 @@ internal sealed class AccessRuns
 
     readonly Stack<(byte[] Lengths, byte[] Words, float[] Positions, float[] Widths)> _spare = new();
 
-    /// <summary>What its record last had of where the editor's text is.</summary>
+    /// <summary>What its record last had of where the editor's text is, with the selection the adapter was sent since.</summary>
     public FieldPlace Told;
 
     /// <summary>The editor is drawn at <paramref name="at"/>. Through other transforms than before, every run is to be sent again.</summary>
