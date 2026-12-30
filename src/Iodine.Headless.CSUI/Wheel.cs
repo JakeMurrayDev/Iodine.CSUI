@@ -45,20 +45,31 @@ public sealed class Wheel
     readonly Ticker _rest;
     readonly List<WheelRow> _rows = [];
     float _from, _target, _start, _time, _slow, _rolled;
+    /// <summary>What turns the wheel, or null while the app does or nothing.</summary>
     PointerKind? _hand;
+    /// <summary>A finger rests on it, a finger drags it, and the press isn't one on a row, since the wheel was turning or turned under it.</summary>
     bool _pressed, _dragged, _stopped;
-    int _set;
+    /// <summary>Coming to rest chooses the row, which it doesn't where the app set the wheel or refused another.</summary>
+    bool _asks;
+    /// <summary>The app's row and how many rows there were, as the wheel last followed them.</summary>
+    int _set, _had;
 
     /// <summary>Initializes a new instance of the <see cref="Wheel"/> class.</summary>
-    /// <param name="row">The signal that holds the number of the chosen row, from 0; the wheel reads it, and sets it as it comes to rest.</param>
+    /// <param name="row">
+    /// The signal that holds the number of the chosen row, from 0; the wheel reads it, and sets it as it comes to rest. The number
+    /// of a row there isn't, such as -1 for none, shows the nearest and stays as it is until a person turns the wheel.
+    /// </param>
     /// <param name="count">A function that gives how many rows there are, read as a signal.</param>
     public Wheel(Signal<int> row, Func<int> count)
     {
         _row = row;
         _count = count;
         _set = row.Peek();
-        _at = Signal((float)_set);
-        _middle = Signal(_set);
+        _had = Untrack(count);
+        int at = Math.Clamp(_set, 0, Math.Max(0, _had - 1));
+        _target = at;
+        _at = Signal((float)at);
+        _middle = Signal(at);
         _frames = EveryFrame(Turn);
         _frames.Pause();
         _rest = Ticker(Rest);
@@ -87,7 +98,7 @@ public sealed class Wheel
 
     /// <summary>Gets or initializes a function, read as a signal, that says whether the wheel is disabled.</summary>
     /// <value>A function returning <see langword="true"/> while the wheel is disabled, or <see langword="null"/> if it never is.</value>
-    /// <remarks>A disabled wheel doesn't turn or take focus.</remarks>
+    /// <remarks>A disabled wheel doesn't turn or take focus. One disabled as a person turns it goes back to the row it was on.</remarks>
     public Func<bool>? Disabled { get; init; }
 
     /// <summary>Gets or initializes the handler asked before another row is chosen, with its number.</summary>
@@ -111,9 +122,19 @@ public sealed class Wheel
         node.Role(Role.SpinButton).Focusable()
             .AccessValue(text => Say(text, _row.Value))
             .OnAccessAction(AccessAction.Increment, _ => Step(1, ChangeReason.None, null)).OnAccessAction(AccessAction.Decrement, _ => Step(-1, ChangeReason.None, null));
-        if (Disabled is not null)
+        if (Disabled is { } disabled)
         {
-            node.Disabled(Disabled);
+            node.Disabled(disabled);
+            Effect(() =>
+            {
+                if (disabled())
+                {
+                    using (UntrackScope())
+                    {
+                        LetGo();
+                    }
+                }
+            });
         }
 
         node.OnMouseDown(e =>
@@ -126,23 +147,23 @@ public sealed class Wheel
             Haptics.Expect(e.Pointer, Haptic.Selection);
             _pressed = true;
             _dragged = false;
-            _stopped = _frames.IsRunning;
+            _stopped = _frames.IsRunning || _rest.IsRunning;
             _hand = e.Pointer;
             _frames.Pause();
-            _from = _at.Peek();
+            _rest.Stop();
         });
         node.OnMouseUp(_ =>
         {
-            if (_pressed && !_dragged)
-            {
-                _pressed = false;
-                if (_stopped || _at.Peek() != MathF.Round(_at.Peek()))
-                {
-                    Release(0);
-                }
-            }
-
+            bool held = _pressed && !_dragged && !_frames.IsRunning;
             _pressed = false;
+            if (held && _turning.Peek())
+            {
+                Release(0);
+            }
+            else if (held)
+            {
+                _hand = null;
+            }
         });
         node.OnPan(Pan, Orientation.Vertical);
         node.OnWheel(Roll);
@@ -189,7 +210,7 @@ public sealed class Wheel
                     if (!_stopped && !IsDisabled())
                     {
                         _hand = e.Pointer;
-                        Go(row.Number, 0);
+                        Go(Bounded(row.Number), 0);
                     }
                 }));
         }
@@ -228,36 +249,111 @@ public sealed class Wheel
         }
     }
 
-    /// <summary>The app chose a row, or there are fewer: the wheel turns there by the shorter way.</summary>
+    /// <summary>
+    /// The app chose a row, or there are more or fewer. The wheel turns to the app's row by the shorter way, but one that a person
+    /// turns goes on unless the app chose another, to the last row if there are now too few for the one it was going to.
+    /// </summary>
     void Follow(int row, int count)
     {
-        if (count <= 0 || _pressed || _set == row && Index((int)MathF.Round(_target)) == row && _target >= 0)
+        bool chosen = row != _set, lost = !chosen && row >= count && row < _had;
+        int had = _had;
+        (_set, _had) = (row, count);
+        if (count <= 0)
         {
             return;
         }
 
-        bool first = !_turning.Peek() && _rows.Count == 0;
-        _set = row;
-        _hand = null;
-        row = Math.Clamp(row, 0, count - 1);
-        int from = (int)MathF.Round(_at.Peek()), to = row;
-        if (Loops)
+        if (Loops && had > 0 && had != count)
         {
-            int by = Mod(row - from, count);
-            to = from + (by > count / 2 ? by - count : by);
+            Recount(had, count);
         }
 
-        if (first || Preferences.ReduceMotion)
+        if (_dragged)
         {
-            _frames.Pause();
+            return;
+        }
+
+        if (!chosen && _hand is not null && _turning.Peek())
+        {
+            if (_frames.IsRunning && Index((int)_target) < 0)
+            {
+                Go(Bounded((int)_target), 0);
+            }
+
+            return;
+        }
+
+        int to = Nearest(row, count);
+        if (Index((int)_target) == Index(to) && (_frames.IsRunning || _at.Peek() == _target))
+        {
+            return;
+        }
+
+        _rest.Stop();
+        _hand = null;
+        _stopped = true;
+        if (_rows.Count == 0)
+        {
             _target = to;
-            _turning.Value = false;
             Place(to);
         }
         else
         {
-            Go(to, 0);
+            Go(to, 0, asks: lost);
         }
+    }
+
+    /// <summary>The place nearest to where the wheel is that shows a row, or the row nearest to it that there is.</summary>
+    int Nearest(int row, int count)
+    {
+        row = Math.Clamp(row, 0, count - 1);
+        if (!Loops)
+        {
+            return row;
+        }
+
+        int from = (int)MathF.Round(_at.Peek()), by = Mod(row - from, count);
+        return from + (by > count / 2 ? by - count : by);
+    }
+
+    /// <summary>
+    /// A wheel that goes round has other numbers for its rows once there are more or fewer: it shows the row it showed, and goes
+    /// on to the one it was going to as far as it can.
+    /// </summary>
+    void Recount(int had, int count)
+    {
+        float at = _at.Peek(), left = _target - at, gone = _target - _start;
+        int middle = (int)MathF.Round(at), row = Math.Min(Mod(middle, had), count - 1);
+        float now = row + (at - middle);
+        int to = Math.Min(Mod((int)_target, had), count - 1);
+        to += (int)MathF.Round((now + left - to) / count) * count;
+        (_from, _rolled) = (_from + now - at, _rolled + now - at);
+        _start = left == 0 ? now : to - (to - now) * (gone / left);
+        _target = to;
+        _middle.Value = row;
+        _at.Value = now;
+    }
+
+    /// <summary>The wheel goes back to the app's row, or the nearest there is, and asks for nothing.</summary>
+    void TurnBack()
+    {
+        if (Untrack(_count) is > 0 and var count)
+        {
+            Go(Nearest(_row.Peek(), count), 0, asks: false);
+        }
+    }
+
+    /// <summary>It was disabled: who turns it has it no more.</summary>
+    void LetGo()
+    {
+        if (_hand is null)
+        {
+            return;
+        }
+
+        (_pressed, _dragged, _stopped, _hand) = (false, false, true, null);
+        _rest.Stop();
+        TurnBack();
     }
 
     bool Pan(PanEvent e)
@@ -274,13 +370,17 @@ public sealed class Wheel
                 _dragged = true;
                 _turning.Value = true;
                 _frames.Pause();
+                _rest.Stop();
+                _from = _at.Peek();
                 Place(Held(_from - e.Moved.Y / RowHeight));
+                break;
+            case var _ when !_dragged:
                 break;
             case PanPhase.Changed:
                 Place(Held(_from - e.Moved.Y / RowHeight));
                 break;
             default:
-                _pressed = false;
+                _pressed = _dragged = false;
                 Release(e.Phase == PanPhase.Ended ? -e.Velocity.Y / RowHeight : 0);
                 break;
         }
@@ -347,7 +447,7 @@ public sealed class Wheel
         int count = Untrack(_count), to = _row.Peek() + by;
         if (count > 0)
         {
-            Choose(Loops ? Mod(to, count) : Math.Clamp(to, 0, count - 1), reason, pointer, moved: false);
+            Choose(Loops ? Mod(to, count) : Math.Clamp(to, 0, count - 1), reason, pointer);
         }
     }
 
@@ -360,9 +460,9 @@ public sealed class Wheel
         Go(Bounded((int)MathF.Round(at + speed * Coast)), speed);
     }
 
-    void Go(int to, float speed)
+    void Go(int to, float speed, bool asks = true)
     {
-        to = Bounded(to);
+        _asks = asks;
         _start = _at.Peek();
         _target = to;
         _time = 0;
@@ -398,16 +498,16 @@ public sealed class Wheel
         Place(_target);
         _turning.Value = false;
         int row = Index((int)_target);
-        if (row >= 0 && row != _row.Peek())
+        if (_asks && row >= 0 && row != _row.Peek())
         {
-            Choose(row, _hand is null ? ChangeReason.None : ChangeReason.Drag, _hand, moved: true);
+            Choose(row, _hand is null ? ChangeReason.None : ChangeReason.Drag, _hand);
         }
 
         _hand = null;
     }
 
     /// <summary>Asks for a row and takes it. The wheel turns there after, unless it is there already.</summary>
-    void Choose(int row, ChangeReason reason, PointerKind? pointer, bool moved)
+    void Choose(int row, ChangeReason reason, PointerKind? pointer)
     {
         if (row < 0 || row == _row.Peek())
         {
@@ -418,14 +518,8 @@ public sealed class Wheel
         OnChange?.Invoke(row, ref details);
         if (details.IsCanceled)
         {
-            _set = -1;
-            Follow(_row.Peek(), Untrack(_count));
+            TurnBack();
             return;
-        }
-
-        if (moved)
-        {
-            _set = row;
         }
 
         _row.Value = row;

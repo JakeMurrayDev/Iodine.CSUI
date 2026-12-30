@@ -47,6 +47,9 @@ public class HeadlessWheelTests
             return new(box.X + box.Width / 2, box.Y + box.Height / 2 + y);
         }
 
+        /// <summary>The text of the row in the middle.</summary>
+        public string Middle() => Rows.Single(n => MathF.Abs(n.WindowBounds().Box.Y - Root.WindowBounds().Box.Y - 64) < 1).TextContent();
+
         public void Rest() => W.Advance(TimeSpan.FromSeconds(3));
 
         /// <summary>Drags by a finger that moves this far in steps of 16 ms, and lets go still moving or at rest.</summary>
@@ -199,6 +202,157 @@ public class HeadlessWheelTests
         r.Rest();
         asked.Should().Equal((7, ChangeReason.Drag));
         (r.Row.Value, r.Wheel.Position).Should().Be((5, 5));
+    });
+
+    [Fact]
+    public void A_flick_goes_on_when_the_rows_are_counted_again() => TestWindow.Run(() =>
+    {
+        using var r = new Rig(count: 60);
+        r.Drag(-128, rest: false);
+        r.W.Advance(Ms(100));
+        r.Count.Value = 58;
+        r.Rest();
+        r.Row.Value.Should().BeInRange(20, 28, "the row it was going to is still there");
+
+        r.Drag(-128, rest: false);
+        r.W.Advance(Ms(100));
+        r.Count.Value = 30;
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position).Should().Be((29, 29), "the row it was going to is gone, so it goes to the last");
+    });
+
+    [Fact]
+    public void One_that_loops_shows_the_same_row_when_there_are_fewer() => TestWindow.Run(() =>
+    {
+        using var r = new Rig(row: 25, count: 31, loops: true);
+        r.Drag(-32 * 9);
+        r.Rest();
+        r.Row.Value.Should().Be(3, "it went past the last of 31");
+        r.Count.Value = 28;
+        r.Rest();
+        (r.Row.Value, r.Middle()).Should().Be((3, "Row 3"));
+
+        r.Drag(-128, rest: false);
+        r.W.Advance(Ms(100));
+        float before = r.Wheel.Position;
+        r.Count.Value = 30;
+        r.Wheel.Position.Should().BeApproximately(before, 0.01f, "it doesn't jump");
+        r.Rest();
+        r.Row.Value.Should().BeInRange(17, 26);
+    });
+
+    [Fact]
+    public void A_change_that_is_always_refused_asks_once_when_there_are_fewer_rows() => TestWindow.Run(() =>
+    {
+        int asked = 0;
+        using var r = new Rig(row: 19, onChange: (_, ref details) =>
+        {
+            asked++;
+            details.Cancel();
+        });
+        r.Count.Value = 10;
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position, asked).Should().Be((19, 9, 1), "it shows the nearest there is, and leaves the app's row alone");
+        r.Root.Focus();
+        r.W.Key(Key.Up);
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position, asked).Should().Be((19, 9, 2));
+        r.Count.Value = 20;
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position, asked).Should().Be((19, 19, 2), "the app's row is there again");
+    });
+
+    [Theory]
+    [InlineData(-1, 0), InlineData(25, 19)]
+    public void A_row_there_isnt_is_shown_as_the_nearest_and_left_as_it_is(int row, int at) => TestWindow.Run(() =>
+    {
+        using var r = new Rig(row: row);
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position).Should().Be((row, at), "building a wheel never writes the app's value");
+        r.Row.Value = 4;
+        r.Rest();
+        r.Row.Value = row;
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position).Should().Be((row, at), "nor does following it");
+        r.W.TouchDown(1, r.At(0)).TouchUp(1);
+        r.Rest();
+        r.Row.Value.Should().Be(at, "a press on the row chooses it");
+    });
+
+    [Theory]
+    [InlineData(false), InlineData(true)]
+    public void It_goes_where_the_app_sets_it_under_a_resting_finger(bool turning) => TestWindow.Run(() =>
+    {
+        using var r = new Rig(count: 60);
+        if (turning)
+        {
+            r.Drag(-128, rest: false);
+            r.W.Advance(Ms(100));
+        }
+
+        r.W.TouchDown(1, r.At(32));
+        r.W.Advance(Ms(50));
+        r.Row.Value = 12;
+        r.Rest();
+        r.Wheel.Position.Should().Be(12);
+        r.W.TouchUp(1);
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position).Should().Be((12, 12), "lifting the finger isn't a press on a row that came under it");
+
+        r.W.TouchDown(1, r.At(0));
+        r.Row.Value = 30;
+        r.W.Advance(Ms(16));
+        r.W.TouchUp(1);
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position).Should().Be((30, 30), "lifted on the way, it goes on");
+    });
+
+    [Fact]
+    public void A_finger_that_drags_keeps_it_from_the_app() => TestWindow.Run(() =>
+    {
+        using var r = new Rig();
+        r.W.TouchDown(1, r.At(0)).TouchMove(1, r.At(-32)).TouchMove(1, r.At(-64));
+        r.Row.Value = 12;
+        r.W.Advance(Ms(200));
+        r.Wheel.Position.Should().Be(7);
+        r.W.TouchUp(1);
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position).Should().Be((7, 7));
+    });
+
+    [Theory]
+    [InlineData("coast"), InlineData("drag"), InlineData("trackpad")]
+    public void One_disabled_as_it_turns_goes_back_and_chooses_nothing(string how) => TestWindow.Run(() =>
+    {
+        var off = Signal(false);
+        using var r = new Rig(count: 60, disabled: () => off.Value);
+        switch (how)
+        {
+            case "coast":
+                r.Drag(-128, rest: false);
+                break;
+            case "drag":
+                r.W.TouchDown(1, r.At(0)).TouchMove(1, r.At(-32)).TouchMove(1, r.At(-96));
+                break;
+            default:
+                r.W.Window.Dispatch(new ScrollWheelEvent(r.At(0), new Point(0, -100), Precise: true));
+                break;
+        }
+
+        r.W.Advance(Ms(50));
+        r.Wheel.Position.Should().BeGreaterThan(6);
+        off.Value = true;
+        r.W.Advance(Ms(50));
+        if (how == "drag")
+        {
+            r.W.TouchMove(1, r.At(-128)).TouchUp(1);
+        }
+
+        r.Rest();
+        (r.Row.Value, r.Wheel.Position, r.Wheel.Turning).Should().Be((5, 5, false));
+        r.Row.Value = 9;
+        r.Rest();
+        r.Wheel.Position.Should().Be(9, "it still goes where the app sets it");
     });
 
     [Fact]
