@@ -578,24 +578,15 @@ public class HostedTextTests
         var window = Focused(() => Div().FlexCol().Children(TextField("Ada"), Text(t => t.Append(other.Value))), out var host, out var both);
         both.FirstChild.Focus();
         window.Draw();
-        for (int i = 0; i < 200; i++)
+        int followed = host.Followed, frames = 0;
+        Allocation.Steady(_ =>
         {
+            frames++;
             other.Value++;
             window.Draw();
             Look(host.Client!);
-        }
-
-        int followed = host.Followed;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++)
-        {
-            other.Value++;
-            window.Draw();
-            Look(host.Client!);
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
-        (host.Followed - followed).Should().Be(200);
+        }, warmUp: 200, steps: 200).Should().Be(0);
+        (host.Followed - followed).Should().Be(frames);
         window.Dispose();
     }
 

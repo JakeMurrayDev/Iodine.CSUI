@@ -214,18 +214,7 @@ public class SystemDragTests
     {
         using var w = Pad(() => Div().SizeFull().Children(Source(0, 0, "Ada"), Box(200, 0).OnDrop<Card>((_, _) => { })));
         SystemDragItem[] own = [Asked(w).DragAt(new Point(5, 5))!];
-        void Hover(int from)
-        {
-            for (int i = 0; i < 50; i++)
-            {
-                Asked(w).DragOver(new Point(from + i * 2, 10), own, false, false);
-            }
-        }
-
-        Hover(180);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Hover(180);
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        Allocation.Steady(i => Asked(w).DragOver(new Point(180 + (i % 50 * 2), 10), own, false, false), warmUp: 100, steps: 100).Should().Be(0);
     }
 
     [Theory]
