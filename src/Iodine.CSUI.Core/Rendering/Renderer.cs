@@ -182,7 +182,10 @@ public sealed unsafe class GpuContext : IDisposable
         }
     }
 
-    /// <summary>The bindings to wgpu-native, loaded once: finding the library and its functions takes milliseconds.</summary>
+    /// <summary>
+    /// The bindings to wgpu-native, loaded once: finding the library and its functions takes milliseconds. Silk.NET has
+    /// no name for the library on iOS, so there it is given the path.
+    /// </summary>
     static (WebGPU Api, Wgpu Ext) Native()
     {
         lock (s_lock)
@@ -192,7 +195,9 @@ public sealed unsafe class GpuContext : IDisposable
                 return native;
             }
 
-            var api = WebGPU.GetApi();
+            var api = OperatingSystem.IsIOS()
+                ? new WebGPU(new Silk.NET.Core.Contexts.DefaultNativeContext(AppFrameworks.PathOf("libwgpu_native")))
+                : WebGPU.GetApi();
             native = (api, new Wgpu(api.Context));
             s_native = native;
             return native;

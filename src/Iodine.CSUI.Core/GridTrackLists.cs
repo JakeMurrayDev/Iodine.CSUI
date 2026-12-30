@@ -59,6 +59,9 @@ internal static class GridTrackLists
         }
     }
 
+    /// <summary>How many places there are, the empty list's among them, before the table has to grow.</summary>
+    internal static int Room => s_entries.Length;
+
     /// <summary>The list with this number; the empty one for a number whose list was let go.</summary>
     internal static View At(int id)
     {
@@ -144,6 +147,7 @@ internal static class GridTrackLists
 
     static ref int FreeOf(int tracks) => ref s_free[Math.Min(tracks, s_free.Length - 1)];
 
+    /// <summary>Makes room for twice as many. Only lists in use go in the new buckets: those let go keep their own chains.</summary>
     static void Grow()
     {
         if (s_top > IndexMask / 2)
@@ -154,11 +158,16 @@ internal static class GridTrackLists
         var grown = new Entry[s_entries.Length * 2];
         s_entries.CopyTo(grown, 0);
         var buckets = new int[grown.Length * 2];
-        for (int at = 1; at < s_top; at++)
+        foreach (int first in s_buckets)
         {
-            ref int bucket = ref buckets[grown[at].Hash & (buckets.Length - 1)];
-            grown[at].Next = bucket;
-            bucket = at;
+            for (int at = first, next; at != 0; at = next)
+            {
+                ref var e = ref grown[at];
+                next = e.Next;
+                ref int bucket = ref buckets[e.Hash & (buckets.Length - 1)];
+                e.Next = bucket;
+                bucket = at;
+            }
         }
 
         s_buckets = buckets;

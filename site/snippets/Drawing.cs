@@ -273,7 +273,7 @@ static class Scrolling
     {
         #region drag-scroll
         return Div().W(320).H(220).OverflowYScroll()
-            .DragScroll()               // press and drag scrolls; let go while moving and it coasts
+            .DragScroll()               // by a mouse too; a finger always can
             .Children(rows);
         #endregion
     }

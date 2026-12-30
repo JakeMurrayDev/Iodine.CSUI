@@ -27,7 +27,7 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
         "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw pinch",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout virtual grid", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
-        "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services theme",
+        "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services fingers", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
         "services hover details", "services side transitions",
         "services slider", "services slider transformed",
@@ -634,6 +634,63 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         if (scrolled != (down ? 40 : 0) || pans + holds != taken + (down ? 0 : 1))
                         {
                             throw new InvalidOperationException($"frame {i}: scrolled {scrolled}, {pans} pans and {holds} long presses after {taken}");
+                        }
+                    };
+                }
+            case "services fingers":
+                {
+                    var d = Dispatcher.Current;
+                    d.UseManualTime(System.Diagnostics.Stopwatch.GetTimestamp());
+                    var before = PlatformConventions.Current;
+                    PlatformConventions.Current = PlatformConventions.IOS;
+                    Node page = default;
+                    int clicks = 0, pinches = 0;
+                    var window = SignalWindow.Mount(host, () => U().SizeFull().FlexRow().Children(
+                        page = U().Flex1().HFull().FlexCol().OverflowYScroll().DragScroll()
+                            .OnPinch(e => { pinches += e.Phase == PinchPhase.Ended ? 1 : 0; return true; })
+                            .Child(U().H(4000).FlexNone().OnMouseUp(static _ => { })),
+                        U().Size(200).FlexNone().Active(static s => s.Opacity(0.5f)).OnClick(_ => clicks++)));
+                    app = new Restoring(window, () =>
+                    {
+                        PlatformConventions.Current = before;
+                        d.UseRealTime();
+                    });
+                    window.Draw();
+
+                    void Down(byte finger, float x, float y) =>
+                        window.Dispatch(new MouseDownEvent(new Point(x, y), MouseButton.Left, Modifiers.None, 1, PointerKind.Touch) { PointerId = finger });
+                    void Move(byte finger, float x, float y) =>
+                        window.Dispatch(new MouseMoveEvent(new Point(x, y), Modifiers.None, PointerKind.Touch) { PointerId = finger });
+                    void Up(byte finger, float x, float y, bool canceled = false) =>
+                        window.Dispatch(new MouseUpEvent(new Point(x, y), MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = finger, IsCanceled = canceled });
+
+                    return i =>
+                    {
+                        int told = clicks + pinches;
+                        bool pinch = i % 2 == 0;
+                        Down(1, 100, 300);
+                        Down(2, pinch ? 200 : 1200, pinch ? 300 : 100);
+                        for (int step = 1; step <= 4; step++)
+                        {
+                            Move(1, pinch ? 100 - 10 * step : 100, 300 + 20 * step);
+                            if (pinch)
+                            {
+                                Move(2, 200 + 10 * step, 300 - 20 * step);
+                            }
+
+                            d.AdvanceTime(TimeSpan.FromMilliseconds(8));
+                            window.Draw();
+                        }
+
+                        Up(2, pinch ? 240 : 1200, pinch ? 220 : 100);
+                        Down(3, 300, 400);
+                        Up(1, pinch ? 60 : 100, 380);
+                        Up(3, 300, 400, canceled: true);
+                        d.AdvanceTime(TimeSpan.FromMilliseconds(8));
+                        window.Draw();
+                        if (clicks + pinches != told + 1 || page.ScrollOffset.Y != 0)
+                        {
+                            throw new InvalidOperationException($"frame {i}: {clicks} clicks and {pinches} pinches after {told}, scrolled {page.ScrollOffset.Y}");
                         }
                     };
                 }

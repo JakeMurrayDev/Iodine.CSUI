@@ -9,7 +9,9 @@ using Iodine.CSUI.Galley;
 static class Program
 {
     [STAThread]
-    static void Main()
+    static void Main() => Platform.Launch(Run);
+
+    static void Run()
     {
         var app = new GalleyApp(new Stores());
         double seconds = 0;

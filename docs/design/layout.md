@@ -95,6 +95,19 @@ UI.VirtualList<Message>(() => inbox.Value, 56, row =>
       Div().H(28).Bg(t => t.Surface).Sticky(top: 0).Child(Text(s.Title)),
       Rows(s)))
   ```
+- **Keeping clear of what the system covers.** `.SafeArea()` adds the [window's insets](shell.md#what-the-system-covers) to a node's padding: its box and background still reach the edge, and its content stays clear of the bars and the keyboard. The window's root does it from the start, so an app written for a desktop is right on a phone, and a root that scrolls shows its content under the bars on the way but can bring both ends clear.
+  ```csharp
+  Div().SizeFull().SafeArea(SafeAreaEdges.None).FlexCol().Children(        // the root leaves it to the nodes at its edges
+      Div().P(12).Bg(t => t.Surface).SafeArea(SafeAreaEdges.Top | SafeAreaEdges.Horizontal).Child(Text("Inbox")),
+      Div().Flex1().MinH(0).OverflowYScroll().SafeArea(SafeAreaEdges.Bottom | SafeAreaEdges.Horizontal | SafeAreaEdges.Keyboard).Child(Rows()))
+  ```
+  - **It adds to the padding the node has,** declared before or after it, bound or not, from either reading direction. A state style that sets padding sets the node's own, and the insets are added to that too. A transition moves the node's own padding; the insets show at once, since the keyboard brings its own motion. `node.Style` gives the two together.
+  - **`Bottom` and `Keyboard` together** are the larger of the two.
+  - **`SafeAreaMode.Offset`** adds to the distances a fixed node is placed at instead: a floating button, a stack of toasts.
+  - **It adds the window's insets wherever the node is.** It doesn't work out whether the node touches the edge, so call it on the ones that do.
+  - **Scroll views.** What sticks does so below the bar, and the scrollbars stay between the bars. Page keys move by what shows, and scrolling a node into view brings it clear, also where the app has left a view's end under the keyboard: along each axis the outermost view makes up for what is covered.
+  - **The caret.** When more of the window is covered, or focus moves while the keyboard is up, the views around the focused field scroll its caret clear, no further than that takes. While a finger or the mouse drags one of them, or it still coasts, they are left alone. When less is covered they only keep to their content.
+  - *Chosen: added where a node's state styles are worked out, not in layout.* Layout reads one padding, as before, so its hot path has nothing new to look at. A node with nothing to add takes no part, and a desktop window never adds its root to the table.
 - **State that follows items.** A row's own signals stay with the row as it moves from item to item. A value that should stay with the item, such as whether it is expanded or checked, goes in a `RowState`:
   ```csharp
   var expanded = UI.RowState(false, (Message m) => m.Id);

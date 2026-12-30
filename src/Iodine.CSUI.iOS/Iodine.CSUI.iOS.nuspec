@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Iodine.CSUI.iOS</id>
+    <version>$version$</version>
+    <authors>$authors$</authors>
+    <license type="expression">MIT</license>
+    <icon>icon.png</icon>
+    <readme>README.md</readme>
+    <projectUrl>$url$</projectUrl>
+    <description>$description$</description>
+    <copyright>$copyright$</copyright>
+    <tags>$tags$</tags>
+    <repository type="git" url="$repository$" commit="$commit$" />
+    <dependencies>
+      <!-- wgpu must be the one the framework's bindings were made for, so the two packages go together. -->
+      <group targetFramework="net11.0-ios26.0">
+        <dependency id="Iodine.CSUI" version="[$version$]" exclude="Build,Analyzers" />
+        <dependency id="HarfBuzzSharp.NativeAssets.iOS" version="$harfbuzz$" />
+      </group>
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="../README.md" target="README.md" />
+    <file src="../icon.png" target="icon.png" />
+    <file src="../../LICENSE" target="LICENSE" />
+    <file src="../../THIRD-PARTY-NOTICES.md" target="THIRD-PARTY-NOTICES.md" />
+    <file src="_._" target="lib/net11.0-ios26.0/_._" />
+    <file src="buildTransitive/*" target="buildTransitive/net11.0-ios26.0" />
+    <file src="$natives$libwgpu_native.xcframework/**/*" target="runtimes/ios/native/libwgpu_native.xcframework" />
+    <file src="$natives$wgpu-licenses.txt" target="licenses/wgpu/LICENSES.txt" />
+  </files>
+</package>

@@ -1,0 +1,58 @@
+<Project>
+  <!-- The Info.plist entries every app needs. Overwrite="false" leaves an entry the app's own Info.plist has as it is.
+       The devices need more care: the iOS SDK has filled in the iPhone alone by then, so that entry is overwritten, unless
+       the app's Info.plist has it, and comes before the app's partial manifests, which have the last word. -->
+  <Target Name="IodineAddAppManifest" DependsOnTargets="_DetectAppManifest" Condition="'$(OutputType)' == 'Exe' and '$(IodineAppManifest)' != 'false'">
+    <PropertyGroup>
+      <_IodineOwnManifest Condition="Exists('$(AppBundleManifest)')">$([System.IO.File]::ReadAllText($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(AppBundleManifest)'))))</_IodineOwnManifest>
+    </PropertyGroup>
+    <ItemGroup>
+      <_IodineOwnPartialManifest Include="@(PartialAppManifest)" />
+      <PartialAppManifest Remove="@(PartialAppManifest)" />
+      <PartialAppManifest Include="$(MSBuildThisFileDirectory)Devices.plist" Condition="!$(_IodineOwnManifest.Contains('UIDeviceFamily'))" />
+      <PartialAppManifest Include="@(_IodineOwnPartialManifest)" />
+      <PartialAppManifest Include="$(MSBuildThisFileDirectory)Iodine.CSUI.iOS.plist" Overwrite="false" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The App Store refuses an app whose privacy manifest doesn't say why it calls certain functions, and .NET's runtime
+       calls some. An app that brings a PrivacyInfo.xcprivacy of its own gets that alone, so it repeats these reasons. -->
+  <Target Name="IodineAddPrivacyManifest" Condition="'$(OutputType)' == 'Exe'">
+    <ItemGroup>
+      <_IodineOwnPrivacy Include="@(BundleResource);@(Content);@(None)" Condition="'%(Filename)%(Extension)' == 'PrivacyInfo.xcprivacy'" />
+      <BundleResource Include="$(MSBuildThisFileDirectory)App.xcprivacy" LogicalName="PrivacyInfo.xcprivacy" Condition="'@(_IodineOwnPrivacy)' == ''" />
+    </ItemGroup>
+  </Target>
+
+  <!-- A framework answers for its own calls, and SDL's package has no manifest in it. Before signing, which seals it. -->
+  <Target Name="IodineAddSdlPrivacyManifest" BeforeTargets="BeforeCodesign">
+    <PropertyGroup>
+      <_IodineSdl>$(AppBundleDir)/Frameworks/SDL3.framework/</_IodineSdl>
+    </PropertyGroup>
+    <Copy Condition="Exists('$(_IodineSdl)SDL3') and !Exists('$(_IodineSdl)PrivacyInfo.xcprivacy')" SourceFiles="$(MSBuildThisFileDirectory)SDL3.xcprivacy" DestinationFiles="$(_IodineSdl)PrivacyInfo.xcprivacy" />
+  </Target>
+
+  <!-- .NET's own start code uses UIKit, which the iOS SDK links only for an app whose C# does. Trimmed for an iPhone on the
+       ordinary runtime, a framework that draws everything itself leaves none, and the app didn't link. -->
+  <ItemGroup>
+    <LinkerArgument Include="-Wl,-framework,UIKit" />
+  </ItemGroup>
+
+  <!-- A build leaves what its runtime needs in obj and in the app, and the iOS SDK doesn't clear that away when the next
+       build is for the other one. The ordinary runtime after Native AOT then stops at a second declaration of NSArray, and
+       Native AOT after the ordinary runtime ships that one's framework, hundreds of megabytes in the simulator. So a change
+       of runtime starts clean, before this build has written anything. A project that builds straight into its obj, where
+       the restore's files are, cleans up itself. -->
+  <Target Name="IodineStartCleanForOtherRuntime" BeforeTargets="BuildOnlySettings" DependsOnTargets="_GenerateBundleName" Condition="'$(OutputType)' == 'Exe' and '$(IntermediateOutputPath)' != '' and '$(IntermediateOutputPath)' != '$(BaseIntermediateOutputPath)'">
+    <PropertyGroup>
+      <_IodineRuntime>CoreCLR</_IodineRuntime>
+      <_IodineRuntime Condition="'$(_UseNativeAot)' == 'true'">Native AOT</_IodineRuntime>
+      <_IodineRuntimeFile>$(IntermediateOutputPath)iodine-runtime.txt</_IodineRuntimeFile>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_IodineRuntimeFile)">
+      <Output TaskParameter="Lines" PropertyName="_IodineLastRuntime" />
+    </ReadLinesFromFile>
+    <RemoveDir Condition="'$(_IodineLastRuntime)' != '$(_IodineRuntime)'" Directories="$(IntermediateOutputPath);$(AppBundleDir)" />
+    <WriteLinesToFile Condition="'$(_IodineLastRuntime)' != '$(_IodineRuntime)'" File="$(_IodineRuntimeFile)" Lines="$(_IodineRuntime)" Overwrite="true" />
+  </Target>
+</Project>

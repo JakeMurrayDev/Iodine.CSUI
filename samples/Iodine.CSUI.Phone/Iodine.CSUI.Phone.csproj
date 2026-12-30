@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Phone.props" />
+  <PropertyGroup>
+    <RootNamespace>Iodine.CSUI.Phone</RootNamespace>
+    <ApplicationId>dev.iodine.csui.phone</ApplicationId>
+    <ApplicationTitle>Iodine Phone</ApplicationTitle>
+  </PropertyGroup>
+</Project>

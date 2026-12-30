@@ -303,7 +303,7 @@ internal sealed partial class UiStore
                 ref var s = ref t.States[Slot(t.Mask, prop)];
                 if (s.Running)
                 {
-                    Put(ref st, prop, s.To, s.ToAbsent);
+                    Put(id, ref st, prop, s.To, s.ToAbsent);
                 }
             }
         }
@@ -604,7 +604,7 @@ internal sealed partial class UiStore
             case StyleProps.BorderWidths: Edges(st.BorderWidths, ref v); break;
             case StyleProps.Width: (v[0], v[1]) = (st.Width.Value, (float)st.Width.Kind); break;
             case StyleProps.Height: (v[0], v[1]) = (st.Height.Value, (float)st.Height.Kind); break;
-            case StyleProps.Padding: Edges(st.Padding, ref v); break;
+            case StyleProps.Padding: Edges(OwnPadding(id, st.Padding), ref v); break;
             case StyleProps.Margin: Edges(st.Margin, ref v); break;
             case StyleProps.Gap: (v[0], v[1]) = (st.RowGap, st.ColumnGap); break;
         }
@@ -629,7 +629,7 @@ internal sealed partial class UiStore
                 }
                 else
                 {
-                    Put(ref Tree.MutableStyle(id), prop, v, absent);
+                    Put(id, ref Tree.MutableStyle(id), prop, v, absent);
                 }
 
                 InvalidateBox(id);
@@ -641,7 +641,7 @@ internal sealed partial class UiStore
                 }
                 else
                 {
-                    Put(ref Tree.MutableStyle(id), prop, v, absent);
+                    Put(id, ref Tree.MutableStyle(id), prop, v, absent);
                 }
 
                 TextColorChanged(id);
@@ -653,11 +653,11 @@ internal sealed partial class UiStore
             case RightColor:
             case BottomColor:
             case LeftColor:
-                Put(ref Tree.MutableStyle(id), prop, v, absent);
+                Put(id, ref Tree.MutableStyle(id), prop, v, absent);
                 InvalidateBox(id);
                 break;
             case StyleProps.CornerRadii:
-                Put(ref Tree.MutableStyle(id), prop, v, absent);
+                Put(id, ref Tree.MutableStyle(id), prop, v, absent);
                 if (Tree.StyleOf(id).ClipsContent || !Tree.StyleOf(id).Shadows.IsNone || (ui.Flags & UiFlags.Content) != 0)
                 {
                     InvalidatePaint(id);
@@ -672,18 +672,21 @@ internal sealed partial class UiStore
             case Shadow2:
             case Shadow3:
             case Shadow4:
-                Put(ref Tree.MutableStyle(id), prop, v, absent);
+                Put(id, ref Tree.MutableStyle(id), prop, v, absent);
                 InvalidatePaint(id);
                 break;
             default:
-                Put(ref Tree.MutableStyle(id), prop, v, absent);
+                Put(id, ref Tree.MutableStyle(id), prop, v, absent);
                 Tree.MarkDirty(id);
                 break;
         }
     }
 
-    /// <summary>Put <paramref name="v"/> for a property kept in the style into <paramref name="st"/>.</summary>
-    static void Put(ref Style st, StyleProps prop, in PropValue v, bool absent)
+    /// <summary>
+    /// Put <paramref name="v"/> for a property kept in the style into <paramref name="st"/>, the style of node <paramref name="id"/>.
+    /// Padding moves without what keeps the node clear of its window's edges, which shows at once.
+    /// </summary>
+    void Put(int id, ref Style st, StyleProps prop, in PropValue v, bool absent)
     {
         switch (prop)
         {
@@ -705,7 +708,7 @@ internal sealed partial class UiStore
             case StyleProps.BorderWidths: st.BorderWidths = ToEdges(v); break;
             case StyleProps.Width: st.Width = new Length((LengthKind)(int)v[1], v[0]); break;
             case StyleProps.Height: st.Height = new Length((LengthKind)(int)v[1], v[0]); break;
-            case StyleProps.Padding: st.Padding = ToEdges(v); break;
+            case StyleProps.Padding: st.Padding = Plus(ToEdges(v), SafePaddingOf(id)); break;
             case StyleProps.Margin: st.Margin = ToEdges(v); break;
             case StyleProps.Gap: (st.RowGap, st.ColumnGap) = (v[0], v[1]); break;
         }

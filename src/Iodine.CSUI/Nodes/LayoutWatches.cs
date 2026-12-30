@@ -180,7 +180,7 @@ internal sealed partial class UiStore
     internal WindowBounds WindowBoundsOf(int id)
     {
         var place = PlaceOf(id);
-        return new WindowBounds(place.Drawn, place.Clip, place.Window);
+        return new WindowBounds(place.Drawn, place.Clip, place.Window) { Insets = place.Insets };
     }
 
     /// <summary>
@@ -587,12 +587,12 @@ public static class NodeLayout
     /// <remarks>
     /// A turned or skewed node gives the upright box around it.
     /// The result also holds the part of the window that the boxes around the node that clip (scroll views, boxes hiding
-    /// their overflow) let it show in, and the window's size. A binding that reads it runs again when a layout, a
-    /// scroll or a transform moves the node, or the window resizes, in the same frame, as with <see cref="BoundsIn"/>. A popup is
-    /// placed beside its trigger with this. A hidden node isn't laid out, so it keeps the size it had when it last showed.
+    /// their overflow) let it show in, the window's size, and what the system covers of it. A binding that reads it runs again
+    /// when a layout, a scroll or a transform moves the node, the window resizes or its insets change, in the same frame, as
+    /// with <see cref="BoundsIn"/>. A popup is placed beside its trigger with this. A hidden node isn't laid out, so it keeps the size it had when it last showed.
     /// </remarks>
     /// <param name="node">The node.</param>
-    /// <returns>Where the node is drawn, what it can show in, and the window's size.</returns>
+    /// <returns>Where the node is drawn, what it can show in, and the window's size and insets.</returns>
     public static WindowBounds WindowBounds(this Node node) => node.Store.WatchWindow(node);
 
     /// <summary>
@@ -618,6 +618,14 @@ public static class NodeLayout
 /// <param name="Window">The window's size.</param>
 public readonly record struct WindowBounds(Bounds Box, Bounds Clip, Size Window)
 {
+    /// <summary>Gets or initializes what the system covers of the window: a phone's bars, notch and home indicator, and its on-screen keyboard.</summary>
+    /// <value>The window's insets; none on a desktop.</value>
+    /// <remarks>
+    /// For what places itself in the window, <c>Insets.ClearArea(Window)</c> is the part nothing covers. Content is kept clear
+    /// with <see cref="NodeExtensions.SafeArea"/>.
+    /// </remarks>
+    public WindowInsets Insets { get; init; }
+
     /// <summary>Gets a value indicating whether none of the box shows.</summary>
     /// <value>
     /// <see langword="true"/> if the box lies wholly outside its clip, or was not laid out; otherwise,

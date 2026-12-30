@@ -6,7 +6,7 @@ namespace Iodine.CSUI;
 public sealed partial class SignalWindow
 {
     /// <summary>Gets or sets the keys that open and close the inspector.</summary>
-    /// <value>The inspector's keystroke, or <see langword="null"/> for none. ⌥⌘I on macOS and Ctrl+Alt+I elsewhere by default.</value>
+    /// <value>The inspector's keystroke, or <see langword="null"/> for none. ⌥⌘I on macOS and iOS and Ctrl+Alt+I elsewhere by default.</value>
     /// <remarks>
     /// On a window on the platform, the shortcut opens <see cref="CSUI.DevTools"/> and picks for it instead; pressed while
     /// picking, it stops picking.
@@ -124,7 +124,11 @@ public sealed partial class SignalWindow
         }
         if (e.TryGetValue(out MouseMoveEvent m))
         {
-            _mouse = m.Position;
+            if (m.Pointer != PointerKind.Touch)
+            {
+                _mouse = m.Position;
+            }
+
             _inspected = NodeAt(m.Position);
             InspectorChanged();
             return true;
@@ -547,7 +551,7 @@ public sealed partial class SignalWindow
 
     internal IRenderHost Host => _host;
 
-    internal Node Captured => _capture.IsAlive ? _capture : default;
+    internal Node Captured => HeldNode;
     internal UiStore Store => _store;
     internal bool Picking => _picking;
     internal void RequestFrame() => _windowHost?.RequestFrame();

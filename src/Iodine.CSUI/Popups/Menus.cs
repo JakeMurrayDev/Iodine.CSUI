@@ -130,10 +130,10 @@ public sealed class NativeMenuItem
         MenuRole.HideOthers => "Hide Others",
         MenuRole.ShowAll => "Show All",
         MenuRole.Services => "Services",
-        MenuRole.Quit => OperatingSystem.IsMacOS() ? "Quit" : "Exit",
+        MenuRole.Quit => ApplePlatforms.Running ? "Quit" : "Exit",
         MenuRole.Minimize => "Minimize",
-        MenuRole.Zoom => OperatingSystem.IsMacOS() ? "Zoom" : "Maximize",
-        MenuRole.FullScreen => OperatingSystem.IsMacOS() ? "Enter Full Screen" : "Full Screen",
+        MenuRole.Zoom => ApplePlatforms.Running ? "Zoom" : "Maximize",
+        MenuRole.FullScreen => ApplePlatforms.Running ? "Enter Full Screen" : "Full Screen",
         MenuRole.BringAllToFront => "Bring All to Front",
         _ => "",
     };
@@ -183,11 +183,11 @@ public sealed class NativeMenuItem
 
     static Keystroke[]? RoleShortcut(MenuRole role) => role switch
     {
-        MenuRole.Quit => [OperatingSystem.IsMacOS() ? new Keystroke(Key.Q, Modifiers.Super) : new Keystroke(Key.F4, Modifiers.Alt)],
+        MenuRole.Quit => [ApplePlatforms.Running ? new Keystroke(Key.Q, Modifiers.Super) : new Keystroke(Key.F4, Modifiers.Alt)],
         MenuRole.Hide => [new Keystroke(Key.H, Modifiers.Super)],
         MenuRole.HideOthers => [new Keystroke(Key.H, Modifiers.Super | Modifiers.Alt)],
-        MenuRole.Minimize when OperatingSystem.IsMacOS() => [new Keystroke(Key.M, Modifiers.Super)],
-        MenuRole.FullScreen when OperatingSystem.IsMacOS() => [new Keystroke(Key.F, Modifiers.Super | Modifiers.Control)],
+        MenuRole.Minimize when ApplePlatforms.Running => [new Keystroke(Key.M, Modifiers.Super)],
+        MenuRole.FullScreen when ApplePlatforms.Running => [new Keystroke(Key.F, Modifiers.Super | Modifiers.Control)],
         _ => null,
     };
 
@@ -319,7 +319,7 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
         all.Add(NativeMenuItem.Standard(MenuRole.HideOthers));
         all.Add(NativeMenuItem.Standard(MenuRole.ShowAll));
         all.Add(NativeMenuItem.Separator());
-        all.Add(NativeMenuItem.Standard(MenuRole.Quit, (OperatingSystem.IsMacOS() ? "Quit " : "Exit ") + appName));
+        all.Add(NativeMenuItem.Standard(MenuRole.Quit, (ApplePlatforms.Running ? "Quit " : "Exit ") + appName));
         return new NativeMenu(appName, [.. all]);
     }
 
@@ -328,7 +328,7 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
     /// <returns>The menu.</returns>
     public static NativeMenu Edit(string title = "Edit") => new(title,
         NativeMenuItem.PressFor<CSUI.Edit.Undo>("Undo", "secondary-z"),
-        NativeMenuItem.PressFor<CSUI.Edit.Redo>("Redo", OperatingSystem.IsMacOS() ? "secondary-shift-z" : "secondary-y"),
+        NativeMenuItem.PressFor<CSUI.Edit.Redo>("Redo", ApplePlatforms.Running ? "secondary-shift-z" : "secondary-y"),
         NativeMenuItem.Separator(),
         NativeMenuItem.PressFor<CSUI.Edit.Cut>("Cut", "secondary-x"),
         NativeMenuItem.PressFor<CSUI.Edit.Copy>("Copy", "secondary-c"),

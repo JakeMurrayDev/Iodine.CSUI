@@ -114,6 +114,15 @@ public class InputEventTests
         pinch.Position.Should().Be(new Point(7, 8));
         (pinch.TryGetValue(out PinchEvent p) && p == new PinchEvent(new Point(7, 8), 0.9f, PinchPhase.Changed, Modifiers.Super)).Should().BeTrue();
         pinch.TryGetValue(out ScrollWheelEvent _).Should().BeFalse();
+        InputEvent moved = new MouseMoveEvent(new Point(1, 2), Modifiers.None, PointerKind.Touch) { PointerId = 3 };
+        InputEvent down = new MouseDownEvent(new Point(1, 2), MouseButton.Left, Modifiers.None, 2, PointerKind.Touch) { PointerId = 255 };
+        InputEvent up = new MouseUpEvent(new Point(1, 2), MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = 1, IsCanceled = true };
+        (moved.PointerId, down.PointerId, up.PointerId, wheel.PointerId).Should().Be((3, 255, 1, 0));
+        (moved.TryGetValue(out MouseMoveEvent mm) && mm.PointerId == 3 && mm.Pointer == PointerKind.Touch).Should().BeTrue();
+        (down.TryGetValue(out MouseDownEvent md) && md.PointerId == 255 && md.ClickCount == 2).Should().BeTrue();
+        (up.TryGetValue(out MouseUpEvent mu) && mu.PointerId == 1 && mu.IsCanceled).Should().BeTrue();
+        (up != (InputEvent)new MouseUpEvent(new Point(1, 2), MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = 1 }).Should().BeTrue();
+        (up != (InputEvent)new MouseUpEvent(new Point(1, 2), MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = 2, IsCanceled = true }).Should().BeTrue();
         Unsafe.SizeOf<InputEvent>().Should().Be(40, "the new cases ride in fields the union has");
     }
 

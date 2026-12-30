@@ -79,6 +79,27 @@ public class GridTrackListTests
     });
 
     [Fact]
+    public void A_list_let_go_is_not_found_again_once_the_table_has_grown()
+    {
+        var owner = new StyleTable();
+        GridTrack[] first = [.. Enumerable.Repeat(GridTrack.Px(0.25f), 13)], second = [.. Enumerable.Repeat(GridTrack.Px(0.75f), 13)];
+        int Find(GridTrack[] tracks) => GridTrackLists.Find(tracks, [], fill: false, subgrid: false, owner);
+
+        Find(first);
+        new GridTrackLists.Sweep(owner).Dispose();
+        int room = GridTrackLists.Room;
+        for (int i = 0; GridTrackLists.Room == room; i++)
+        {
+            Find([.. Enumerable.Repeat(GridTrack.Px(i + 0.25f), 12)]);
+        }
+
+        int one = Find(first), other = Find(second);
+        GridTrackLists.At(one).Tracks.ToArray().Should().Equal(first);
+        GridTrackLists.At(other).Tracks.ToArray().Should().Equal(second);
+        new GridTrackLists.Sweep(owner).Dispose();
+    }
+
+    [Fact]
     public void Lists_in_use_outlive_every_sweep() => TestWindow.Run(() =>
     {
         var width = Signal(50f);

@@ -230,8 +230,13 @@ public sealed class LineSelection
 
     void Press(MouseDownEvent e)
     {
+        if (e.Pointer == PointerKind.Touch)
+        {
+            return;
+        }
+
         _dragging = false;
-        if (e.Button != MouseButton.Left || e.Pointer == PointerKind.Touch || At(e.Position) is not { } hit)
+        if (e.Button != MouseButton.Left || At(e.Position) is not { } hit)
         {
             return;
         }
@@ -253,7 +258,7 @@ public sealed class LineSelection
     /// <summary>A drag extends what the press began. A finger's is left to scroll the view.</summary>
     bool Drag(PanEvent e)
     {
-        if (e.Phase == PanPhase.Began && !_dragging)
+        if (e.Phase == PanPhase.Began && (!_dragging || e.Pointer == PointerKind.Touch))
         {
             return false;
         }

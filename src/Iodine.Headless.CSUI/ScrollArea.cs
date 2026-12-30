@@ -69,6 +69,9 @@ public sealed class ScrollArea
     ScrollState _last;
     Point _dragFrom, _dragScroll;
 
+    /// <summary>The pointer that drags a scrollbar.</summary>
+    byte _hand;
+
     /// <summary>Initializes a new instance of the <see cref="ScrollArea"/> class.</summary>
     /// <remarks>Make it where its parts are built, so it reads the <see cref="UI.ReadingDirection"/> there.</remarks>
     public ScrollArea() => Direction = ReadingDirection.Value;
@@ -224,12 +227,18 @@ public sealed class ScrollArea
     /// <returns>The node.</returns>
     /// <remarks>
     /// A press on it jumps the thumb there and drags on, the wheel over it scrolls that way, and a press on it leaves
-    /// focus where it is. At the end it would move past, the wheel goes on to what holds the area. Assistive technology
-    /// doesn't see it: the view, a scroll view to it, is what scrolls.
+    /// focus where it is. At the end it would move past, the wheel goes on to what holds the area. On a phone or a tablet
+    /// it only shows where the view is, and takes no finger. Assistive technology doesn't see it: the view, a scroll view
+    /// to it, is what scrolls.
     /// </remarks>
     public Node Scrollbar(Node node, Orientation orientation = Orientation.Vertical, bool keepMounted = false)
     {
         bool down = orientation == Orientation.Vertical;
+        if (_dragging.Peek() == (down ? 2 : 1))
+        {
+            EndDrag(_hand);
+        }
+
         if (down)
         {
             _scrollbarY = node;
@@ -248,8 +257,8 @@ public sealed class ScrollArea
 
         node.State(NodeStates.Scrolling, () => down ? IsScrollingY : IsScrollingX);
         node.OnMouseDown(e => TrackPress(e, down));
-        node.OnPan(e => DragTo(e.Position));
-        node.OnMouseUp(_ => EndDrag());
+        node.OnPan(e => e.PointerId == _hand && DragTo(e.Position));
+        node.OnMouseUp(e => EndDrag(e.PointerId));
         node.OnWheel(e => Wheel(e, down));
         return node;
     }
@@ -370,17 +379,17 @@ public sealed class ScrollArea
 
     void ThumbPress(MouseDownEvent e, bool down)
     {
-        if (e.Button != MouseButton.Left || !_viewport.IsAlive)
+        if (!Takes(e))
         {
             return;
         }
 
-        StartDrag(e.Position, down);
+        StartDrag(e, down);
     }
 
     void TrackPress(MouseDownEvent e, bool down)
     {
-        if (e.Button != MouseButton.Left || !_viewport.IsAlive || _dragging.Peek() != 0)
+        if (!Takes(e))
         {
             return;
         }
@@ -407,12 +416,21 @@ public sealed class ScrollArea
         float pointer = down ? at.Y : at.X;
         var view = _viewport.Peek();
         ScrollTo(down, Least(view, down) + (pointer - start - length / 2) / maxOffset * (down ? view.Range.Height : view.Range.Width));
-        StartDrag(e.Position, down);
+        StartDrag(e, down);
     }
 
-    void StartDrag(Point at, bool down)
+    /// <summary>Whether a press takes a scrollbar: not while another pointer has one, nor a finger's where fingers scroll the view itself.</summary>
+    bool Takes(in MouseDownEvent e) =>
+        e.Button == MouseButton.Left && _viewport.IsAlive && !IsHeld
+        && !(e.Pointer == PointerKind.Touch && PlatformConventions.Current.Platform is PlatformKind.IOS or PlatformKind.Android);
+
+    /// <summary>Whether a pointer has a scrollbar that is there: one taken away doesn't hear its pointer lift.</summary>
+    bool IsHeld => _dragging.Peek() is var axis and not 0 && (axis == 2 ? _scrollbarY : _scrollbarX).IsAlive;
+
+    void StartDrag(in MouseDownEvent e, bool down)
     {
-        _dragFrom = at;
+        _hand = e.PointerId;
+        _dragFrom = e.Position;
         _dragScroll = _viewport.Peek().Offset;
         _dragging.Set(down ? (byte)2 : (byte)1);
     }
@@ -441,10 +459,10 @@ public sealed class ScrollArea
         return true;
     }
 
-    void EndDrag()
+    void EndDrag(byte pointer)
     {
         byte axis = _dragging.Peek();
-        if (axis == 0)
+        if (axis == 0 || pointer != _hand)
         {
             return;
         }

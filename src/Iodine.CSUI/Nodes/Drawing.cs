@@ -722,12 +722,14 @@ public static class NodeDrawing
         return n;
     }
 
-    /// <summary>Lets a press and drag on a scroll container's content scroll it, as on a touch screen.</summary>
+    /// <summary>Lets a mouse scroll a scroll container by dragging its content, as a finger always does.</summary>
     /// <remarks>
-    /// SDL turns touches into such presses. Let go while moving, the content coasts, slowing as a phone's lists do.
+    /// Let go while moving, the content coasts, slowing as the platform's lists do. Several fingers scroll it together, by
+    /// the middle between them. Where the platform's views stretch (<see cref="PlatformConventions.ElasticScroll"/>), a
+    /// finger pulls it past its end and it springs back; a mouse stops at the end.
     /// </remarks>
     /// <param name="n">The scroll container.</param>
-    /// <param name="on"><see langword="true"/> to scroll by dragging; <see langword="false"/> to stop.</param>
+    /// <param name="on"><see langword="true"/> to scroll by a mouse's drag too; <see langword="false"/> to leave that to fingers.</param>
     /// <returns><paramref name="n"/>, for chaining.</returns>
     public static Node DragScroll(this Node n, bool on = true)
     {

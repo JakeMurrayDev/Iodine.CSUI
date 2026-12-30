@@ -1,6 +1,6 @@
 # Third-party notices
 
-Iodine.CSUI reproduces the third-party work below, and its notice is kept here. Vendored binaries carry their licences beside them: AccessKit's native libraries in `src/Iodine.CSUI.Core/native/accesskit`. The other native libraries (SDL3, wgpu-native, HarfBuzz) come from NuGet packages under their own licences.
+Iodine.CSUI reproduces the third-party work below, and its notice is kept here. Vendored binaries carry their licences beside them: AccessKit's native libraries in `src/Iodine.CSUI.Core/native/accesskit`. The package `Iodine.CSUI.iOS` carries wgpu-native for iOS, with the licences of the crates it is made of in `licenses/wgpu/LICENSES.txt`. The other native libraries (SDL3, HarfBuzz, and wgpu-native on the desktop) come from NuGet packages under their own licences.
 
 ## Base UI (`@base-ui/react` v1.9.0)
 

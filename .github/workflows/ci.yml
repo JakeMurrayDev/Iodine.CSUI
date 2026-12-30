@@ -6,6 +6,11 @@
 # runs the policy tests, macOS opens real windows to check them closing and the app quitting, Windows checks what other
 # apps find on its clipboard, and a job of its own builds the guide into an empty output. All three Native AOT
 # consumers use the same packages. Pixel `verify` needs a real GPU and stays a local step.
+#
+# The packages include wgpu for iOS, which a Mac builds once per change to its script and keeps in the cache. The iPhone
+# job builds the sample every way it can be built and starts an app made from the packages in a simulator. It needs the
+# runner with Xcode 27 and a quarter of an hour, so a pull request runs it only when it touches what iOS alone uses;
+# main always does, and a release takes a commit that passed there.
 name: ci
 
 on:
@@ -76,9 +81,11 @@ jobs:
         run: dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll gpu
 
       # The test executable runs directly, so a crash names the tests that were running: each test prints
-      # STARTING and FINISHED, and the step after a failure lists those that never finished.
+      # STARTING and FINISHED, and the step after a failure lists those that never finished. A run takes 4 to 12 minutes;
+      # one that hangs would otherwise go on for six hours.
       - name: Test (.NET 10)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 30
         shell: bash
         run: |
           mkdir -p out/TestResults
@@ -87,6 +94,7 @@ jobs:
 
       - name: Test (.NET 11)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 30
         shell: bash
         run: |
           mkdir -p out/TestResults
@@ -150,15 +158,78 @@ jobs:
             test-net*.log
           if-no-files-found: ignore
 
-  packages:
-    name: packages
-    runs-on: ubuntu-latest
+  wgpu-ios:
+    name: wgpu for iOS
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: |
+            out/ios/libwgpu_native.xcframework
+            out/ios/wgpu-licenses.txt
+          key: wgpu-ios-${{ hashFiles('eng/ios/*', 'src/Iodine.CSUI.iOS/privacy/*') }}
+      # The script ends by comparing what the library exports with the desktop's, which this fetches.
+      - name: Restore the desktop's wgpu
+        run: dotnet restore src/Iodine.CSUI.Core
+      # Any Xcode with an iOS SDK will do. The Rust is pinned: wgpu 0.19 is old, and a newer compiler may refuse it.
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          RUSTUP_TOOLCHAIN: '1.101.0'
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim
+          export DEVELOPER_DIR="$(xcode-select -p)"
+          bash eng/ios/build-wgpu.sh "$RUNNER_TEMP/wgpu-native"
+      # A new Silk.NET brings another desktop library and leaves the cached one behind.
+      - name: Compare with the desktop's
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: bash eng/ios/build-wgpu.sh --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wgpu-ios
+          path: |
+            out/ios/libwgpu_native.xcframework
+            out/ios/wgpu-licenses.txt
+          if-no-files-found: error
+
+  packages:
+    needs: wgpu-ios
+    name: packages
+    runs-on: ubuntu-latest
+    outputs:
+      iphone: ${{ steps.iphone.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # a pull request's merge commit and main before it
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
           dotnet-version: 10.0.x
+      - name: Does the iPhone job run?
+        id: iphone
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD -- eng/ios eng/consumer/ios src/Iodine.CSUI.iOS samples/Phone.props 'samples/*Phone/*' \
+              'src/Iodine.CSUI.Core/*PlatformWindow*.cs' 'src/Iodine.CSUI.Core/*UIKitWindow.cs' 'src/Iodine.CSUI.Core/*DisplayLink.cs' \
+              'src/Iodine.CSUI.Core/*MainRunLoop.cs' 'src/Iodine.CSUI.Core/*IosSettings.cs' 'src/Iodine.CSUI.Core/*AppFrameworks.cs' \
+              Directory.Packages.props Directory.Build.targets global.json .github/workflows/ci.yml)
+            [ -n "$changed" ] || run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: wgpu-ios
+          path: out/ios
       - name: Pack all platforms
         run: bash eng/pack.sh "$RUNNER_TEMP/feed"
       # What a release asks of them: these are the very files release.yml publishes.
@@ -226,6 +297,57 @@ jobs:
           case "$RUNNER_OS" in macOS) rid=osx-arm64 ;; Linux) rid=linux-x64 ;; Windows) rid=win-x64 ;; esac
           bash eng/consumer/run.sh "$RUNNER_TEMP/feed" "$rid"
           bash eng/template/run.sh "$RUNNER_TEMP/feed" "$rid"
+
+  iphone:
+    needs: packages
+    if: needs.packages.outputs.iphone == 'true'
+    name: iPhone
+    # GitHub's own runner with Xcode 27, which macos-latest doesn't have: github.com/actions/runner-images lists it.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+      # The workload below is made for Xcode 27.3 and refuses another, and the runner's default is older.
+      - name: Xcode 27.3
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27.3*.app | head -1)
+          [ -n "$xcode" ] || { echo "No Xcode 27.3 here:"; ls -d /Applications/Xcode*; exit 1; }
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: The .NET workload for iOS
+        run: dotnet workload install ios --version 11.0.101.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: wgpu-ios
+          path: out/ios
+      - uses: actions/download-artifact@v4
+        with:
+          name: csui-packages
+          path: ${{ runner.temp }}/feed
+      # Every way there is to build it, one after the other in the same folders: what a build with Native AOT leaves
+      # behind once stopped the next one without. The last is for a real iPhone, which only an Apple account can sign.
+      - name: Debug
+        run: dotnet build samples/Iodine.CSUI.Phone -c Debug
+      - name: Release with Native AOT, for the simulator, and every other sample for the phone
+        run: |
+          for sample in samples/*Phone/; do
+            dotnet build "$sample" -c Release -r iossimulator-arm64 -p:_IsPublishing=true
+          done
+      - name: Release with the ordinary runtime
+        run: dotnet build samples/Iodine.CSUI.Phone -c Release
+      - name: Release with Native AOT, for an iPhone, unsigned
+        run: dotnet publish samples/Iodine.CSUI.Phone -c Release -p:EnableCodeSigning=false
+      - name: An app from the packages, in a simulator
+        run: |
+          dotnet build-server shutdown
+          bash eng/consumer/ios/run.sh "$RUNNER_TEMP/feed"
 
   site:
     name: guide

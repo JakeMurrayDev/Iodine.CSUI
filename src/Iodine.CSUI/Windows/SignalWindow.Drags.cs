@@ -16,6 +16,9 @@ public sealed partial class SignalWindow
         Pan,
         Source,
         Scroll,
+
+        /// <summary>A text area scrolled by a finger, which it holds the text of itself.</summary>
+        Text,
         Held,
     }
 
@@ -23,7 +26,7 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// Who a drag belongs to. A press notes every node it went through that could take a drag: one that pans, one that can be
-    /// picked up, a view that scrolls by dragging. Once the pointer has gone far enough to say which way it is going, the
+    /// picked up, a view that scrolls by dragging, as every one does for a finger. Once the pointer has gone far enough to say which way it is going, the
     /// innermost that goes that way has the drag until the button comes up. Every other node the press went through is told the
     /// press ended, and nothing is clicked.
     /// </summary>
@@ -37,12 +40,10 @@ public sealed partial class SignalWindow
         /// <summary>What a finger picks up by a long press, because dragging it scrolls the view around it.</summary>
         public Node Waits;
         public Point Start, ScrollStart;
-        public PointerKind Pointer;
 
         /// <summary>Whether one node alone wants the drag and nothing wants the press itself, so the first move begins it.</summary>
         public bool Alone;
         public TimerHandle Hold;
-        public Action? Held;
 
         /// <summary>Which press this is. A handler can end the press it hears about, by opening a dialog that takes the window's focus.</summary>
         public int Press;
@@ -58,8 +59,26 @@ public sealed partial class SignalWindow
             Hold = default;
         }
 
+        /// <summary>Whether the drag scrolls something, which follows every finger on it.</summary>
+        public bool Scrolls => Owner.Kind is DragKind.Scroll or DragKind.Text;
+
+        /// <summary>Count the drag from a place <paramref name="by"/> further on, as if it had been there all along.</summary>
+        public void Shift(Point by)
+        {
+            Start += by;
+            for (int i = 0; i < SampleCount; i++)
+            {
+                Samples[i].P += by;
+            }
+        }
+
         public void Sample(long now, Point p)
         {
+            if (SampleCount > 0)
+            {
+                now = Math.Max(now, Samples[SampleCount - 1].T);
+            }
+
             if (SampleCount == Samples.Length)
             {
                 Array.Copy(Samples, 1, Samples, 0, Samples.Length - 1);
@@ -70,21 +89,26 @@ public sealed partial class SignalWindow
         }
     }
 
-    DragContest? _contest;
+    /// <summary>When the event being handled happened: what the platform says, or else now.</summary>
+    long EventTime => InputTime.Now is var t and not 0 ? t : Now;
 
-    /// <summary>Note what could take the drag a press may become, innermost first, and start counting a long press.</summary>
-    void Contend(in MouseDownEvent d)
+    /// <summary>
+    /// Note what could take the drag a press may become, innermost first, and start counting a long press. A finger that
+    /// only stopped a view, or is left from a pinch, presses nothing (<paramref name="presses"/>): it can pan and scroll,
+    /// but not hold or pick up.
+    /// </summary>
+    void Contend(PointerPress p, bool presses = true)
     {
-        var c = _contest ??= new();
+        var c = p.Contest;
         c.Clear();
-        (c.Start, c.Pointer, c.SampleCount) = (d.Position, d.Pointer, 0);
-        if (d.Button != MouseButton.Left)
+        (c.Start, c.SampleCount) = (p.At, 0);
+        if (p.Button != MouseButton.Left)
         {
             return;
         }
 
-        c.Sample(Now, d.Position);
-        bool drags = true, clicks = false, holds = false;
+        c.Sample(EventTime, p.At);
+        bool touch = p.Pointer == PointerKind.Touch, drags = true, clicks = false, holds = false;
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
@@ -113,15 +137,20 @@ public sealed partial class SignalWindow
                     c.Contenders.Add(new(n, DragKind.Pan, pan.Along, pan.Handler));
                 }
 
-                if ((flags & UiFlags.Draggable) != 0)
+                if ((flags & UiFlags.Draggable) != 0 && presses)
                 {
                     c.Contenders.Add(new(n, DragKind.Source));
                 }
 
-                drags = (flags & (UiFlags.Editor | UiFlags.Selectable)) == 0;
+                if (touch && (flags & UiFlags.Editor) != 0 && _store.EditorScrollRoom(n.Id) > 0.5f)
+                {
+                    c.Contenders.Add(new(n, DragKind.Text, Orientation.Vertical));
+                }
+
+                drags = touch || (flags & (UiFlags.Editor | UiFlags.Selectable)) == 0;
             }
 
-            if ((flags & UiFlags.Effects) != 0 && _store.EffectsOf(n.Id).DragScroll && LayoutTree.IsScrollContainer(_store.Tree.StyleOf(n.Id)))
+            if ((touch || (flags & UiFlags.Effects) != 0 && _store.EffectsOf(n.Id).DragScroll) && LayoutTree.IsScrollContainer(_store.Tree.StyleOf(n.Id)))
             {
                 _motion.Stop(n.Id);
                 if (Room(n.Id, out var along))
@@ -131,7 +160,7 @@ public sealed partial class SignalWindow
             }
         }
 
-        if (d.Pointer == PointerKind.Touch && c.Contenders.FindIndex(static x => x.Kind == DragKind.Source) is var source and >= 0
+        if (touch && c.Contenders.FindIndex(static x => x.Kind == DragKind.Source) is var source and >= 0
             && c.Contenders.FindIndex(static x => x.Kind == DragKind.Scroll) >= 0)
         {
             c.Waits = c.Contenders[source].Node;
@@ -139,10 +168,11 @@ public sealed partial class SignalWindow
             holds = true;
         }
 
+        holds &= presses;
         c.Alone = !clicks && !holds && c.Contenders.Count == 1 && c.Contenders[0].Kind == DragKind.Pan;
         if (holds)
         {
-            c.Hold = _dispatcher.After(s_holdTime, c.Held ??= Held);
+            c.Hold = _dispatcher.After(s_holdTime, p.Held);
         }
     }
 
@@ -157,13 +187,25 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>The pointer moved with the button down: give the drag to whoever wants it, or on to whoever has it.</summary>
-    bool DragMoved(in MouseMoveEvent m)
+    bool DragMoved(PointerPress p, in MouseMoveEvent m)
     {
-        if (_contest is not { } c || _downButton != MouseButton.Left)
+        if (p.Button != MouseButton.Left)
         {
             return false;
         }
 
+        if (p.Joined is { } lead)
+        {
+            if (lead.Contest.Scrolls)
+            {
+                lead.Contest.Sample(EventTime, Middle(lead));
+                Follow(lead, m);
+            }
+
+            return true;
+        }
+
+        var c = p.Contest;
         if (c.Owner.Kind == DragKind.None)
         {
             var by = m.Position - c.Start;
@@ -172,35 +214,42 @@ public sealed partial class SignalWindow
                 c.Hold.Cancel();
             }
 
-            return c.Contenders.Count > 0 && Decide(c, m, by);
+            return c.Contenders.Count > 0 && Decide(p, m, by);
         }
 
-        c.Sample(Now, m.Position);
-        return Follow(c, m);
+        c.Sample(EventTime, Middle(p));
+        return Follow(p, m);
     }
 
-    bool Follow(DragContest c, in MouseMoveEvent m)
+    bool Follow(PointerPress p, in MouseMoveEvent m)
     {
-        var (node, kind, _, pan) = c.Owner;
+        var (node, kind, _, pan) = p.Contest.Owner;
         switch (kind)
         {
             case DragKind.Pan:
                 if (node.IsAlive && !_store.IsDisabled(node.Id))
                 {
                     _handlerNode = node;
-                    pan!(PanOf(c, node.Id, m.Position, m.Modifiers, PanPhase.Changed));
+                    pan!(PanOf(p, node.Id, m.Position, m.Modifiers, PanPhase.Changed));
                 }
 
                 return true;
             case DragKind.Scroll:
                 if (node.IsAlive)
                 {
-                    DragScrollTo(c, node.Id, m.Position);
+                    DragScrollTo(p, node, Middle(p));
+                }
+
+                return true;
+            case DragKind.Text:
+                if (node.IsAlive)
+                {
+                    _store.EditorScrollTo(node.Id, p.Contest.ScrollStart.Y - Moved(node.Id, p.Contest.Start, Middle(p)).Y);
                 }
 
                 return true;
             case DragKind.Source:
-                return DndMoved(m.Position);
+                return Carries(node) && DndMoved(p, m.Position);
             default:
                 return false;
         }
@@ -208,10 +257,12 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// Offer the drag to whoever wants one going this way, until one takes it. With each move while none does, all are
-    /// asked again: the pointer may have turned.
+    /// asked again: the pointer may have turned. What another pointer drags already isn't offered: a finger joins the drag
+    /// of another on the same node or one around it.
     /// </summary>
-    bool Decide(DragContest c, in MouseMoveEvent m, Point by)
+    bool Decide(PointerPress p, in MouseMoveEvent m, Point by)
     {
+        var c = p.Contest;
         ulong asked = 0;
         int press = c.Press;
         while (Winner(c, by, asked) is var i and >= 0)
@@ -223,20 +274,36 @@ public sealed partial class SignalWindow
                 continue;
             }
 
+            if (Taken(p, w, out var lead))
+            {
+                if (lead == null)
+                {
+                    continue;
+                }
+
+                LosePress(p, default, m.Position, m.Modifiers);
+                if (c.Press == press && p.IsDown && lead.Contest.Owner.Kind != DragKind.None)
+                {
+                    Join(p, lead);
+                }
+
+                return true;
+            }
+
             if (BitOperations.IsPow2(asked))
             {
-                c.Sample(Now, m.Position);
+                c.Sample(EventTime, m.Position);
             }
 
             if (w.Kind == DragKind.Pan)
             {
                 _handlerNode = w.Node;
-                bool took = w.Pan!(PanOf(c, w.Node.Id, m.Position, m.Modifiers, PanPhase.Began));
+                bool took = w.Pan!(PanOf(p, w.Node.Id, m.Position, m.Modifiers, PanPhase.Began));
                 if (c.Press != press)
                 {
                     if (took && w.Node.IsAlive)
                     {
-                        w.Pan(PanOf(c, w.Node.Id, m.Position, m.Modifiers, PanPhase.Canceled));
+                        w.Pan(PanOf(p, w.Node.Id, m.Position, m.Modifiers, PanPhase.Canceled));
                     }
 
                     return true;
@@ -247,12 +314,17 @@ public sealed partial class SignalWindow
                     continue;
                 }
 
-                Claim(c, w, m.Position, m.Modifiers);
+                Claim(p, w, m.Position, m.Modifiers);
                 return true;
             }
 
-            c.ScrollStart = w.Kind == DragKind.Scroll ? _store.ScrollOf(w.Node.Id) : default;
-            Claim(c, w, m.Position, m.Modifiers);
+            c.ScrollStart = w.Kind switch
+            {
+                DragKind.Scroll => _store.ScrollOf(w.Node.Id) + TakeStretch(w.Node.Id, p),
+                DragKind.Text => new Point(0, _store.EditorRef(w.Node.Id).ScrollY),
+                _ => default,
+            };
+            Claim(p, w, m.Position, m.Modifiers);
             if (c.Press != press)
             {
                 return true;
@@ -263,8 +335,38 @@ public sealed partial class SignalWindow
                 StartDnd(w.Node, c.Start);
             }
 
-            Follow(c, m);
+            Follow(p, m);
             return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether another pointer has the drag <paramref name="w"/> stands for: one thing is carried at a time, and a node
+    /// follows one drag. Where both are fingers, <paramref name="lead"/> is the one whose drag this joins.
+    /// </summary>
+    bool Taken(PointerPress p, in Contender w, out PointerPress? lead)
+    {
+        lead = null;
+        if (w.Kind == DragKind.Source && _dndActive)
+        {
+            return true;
+        }
+
+        foreach (var q in Presses)
+        {
+            if (q == null || q == p || q.Contest.Owner is not { Kind: DragKind.Pan or DragKind.Source or DragKind.Scroll or DragKind.Text, Node.IsAlive: true } owner)
+            {
+                continue;
+            }
+
+            bool fingers = p.Pointer == PointerKind.Touch && q.Pointer == PointerKind.Touch;
+            if (owner.Node == w.Node || fingers && _store.Within(w.Node.Id, owner.Node.Id))
+            {
+                lead = fingers ? q : null;
+                return true;
+            }
         }
 
         return false;
@@ -309,7 +411,7 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            if (w.Kind != DragKind.Scroll || CanScroll(w.Node.Id, own, mostly))
+            if (w.Kind is not (DragKind.Scroll or DragKind.Text) || CanScroll(w, own, mostly))
             {
                 return i;
             }
@@ -323,8 +425,15 @@ public sealed partial class SignalWindow
         return still >= 0 ? still : other;
     }
 
-    bool CanScroll(int id, Point by, Orientation along)
+    bool CanScroll(in Contender w, Point by, Orientation along)
     {
+        int id = w.Node.Id;
+        if (w.Kind == DragKind.Text)
+        {
+            float y = _store.EditorRef(id).ScrollY;
+            return MathF.Abs(Math.Clamp(y - by.Y, 0, _store.EditorScrollRoom(id)) - y) > 0.01f;
+        }
+
         var at = _store.ScrollOf(id);
         var moved = Clamp(id, at - by) - Clamp(id, at);
         return MathF.Abs(along == Orientation.Horizontal ? moved.X : moved.Y) > 0.01f;
@@ -334,56 +443,54 @@ public sealed partial class SignalWindow
     /// The drag is one node's now. It keeps its press, unless it scrolls, which a press on it was never for; the other
     /// nodes the press went through are told theirs ended.
     /// </summary>
-    void Claim(DragContest c, Contender owner, Point at, Modifiers modifiers)
+    void Claim(PointerPress p, Contender owner, Point at, Modifiers modifiers)
     {
+        var c = p.Contest;
         c.Contenders.Clear();
         c.Hold.Cancel();
         c.Owner = owner;
-        _downClicks = 0;
-        LosePress(owner.Kind == DragKind.Scroll ? default : owner.Node, at, modifiers);
+        p.Clicks = 0;
+        LosePress(p, c.Scrolls ? default : owner.Node, at, modifiers);
     }
 
     /// <summary>Tell the nodes a press went through, innermost first, that it ended without the button coming up, but for <paramref name="keep"/>.</summary>
-    void LosePress(Node keep, Point at, Modifiers modifiers, List<Exception>? errors = null)
+    void LosePress(PointerPress p, Node keep, Point at, Modifiers modifiers, List<Exception>? errors = null)
     {
-        if (_capture.IsAlive && _capture != keep)
+        if (p.Capture.IsAlive && p.Capture != keep && p.Pointer != PointerKind.Touch)
         {
-            ReleaseTextDrag(_capture.Id);
+            ReleaseTextDrag(p.Capture.Id);
         }
 
-        _capture = keep;
-        for (int i = _pressed.Count - 1; i >= 0; i--)
+        p.Capture = keep;
+        for (int i = p.Active.Count - 1; i >= 0; i--)
         {
-            var n = At(_pressed, i);
-            if (n != keep)
+            var node = p.Active[i];
+            if (At(p.Active, i) != keep)
             {
-                _pressed.RemoveAt(i);
-                if (n.IsAlive)
-                {
-                    _store.SetState(n.Id, NodeStates.Active, false);
-                }
+                p.Active.RemoveAt(i);
+                Unpress(node);
             }
         }
 
         bool kept = false;
-        var up = new MouseUpEvent(at, _downButton, modifiers, _contest!.Pointer) { IsCanceled = true };
-        while (_downPath.Count > 0)
+        var up = new MouseUpEvent(at, p.Button, modifiers, p.Pointer) { IsCanceled = true, PointerId = p.Id };
+        while (p.Path.Count > 0)
         {
-            var n = At(_downPath, _downPath.Count - 1);
-            _downPath.RemoveAt(_downPath.Count - 1);
+            var n = At(p.Path, p.Path.Count - 1);
+            p.Path.RemoveAt(p.Path.Count - 1);
             if (n == keep)
             {
                 kept = true;
             }
             else
             {
-                PressEnded(n, up, ref errors);
+                PressEnded(p, n, up, ref errors);
             }
         }
 
         if (kept)
         {
-            _downPath.Add((keep.Id, keep.Gen));
+            p.Path.Add((keep.Id, keep.Gen));
         }
 
         UpdateCursor();
@@ -391,40 +498,61 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>
-    /// A press can't go on: the window lost focus, or another button went down. What it had become ends, and every node it
-    /// went through is told.
+    /// A press can't go on: the window lost focus, another button of its pointer went down, or the platform took the touch
+    /// back. What it had become ends, and every node it went through is told.
     /// </summary>
-    void AbandonPress(Point at, Modifiers modifiers)
+    void AbandonPress(PointerPress p, Point at, Modifiers modifiers)
     {
-        if (_downButton == NoButton || _contest is not { } c)
+        if (!p.IsDown)
         {
             return;
         }
 
-        var (node, kind, _, pan) = c.Owner;
-        c.Clear();
-        CancelDrag();
-        _downClicks = 0;
         List<Exception>? errors = null;
+        try { LeavePinch(p, at, modifiers, resumes: false); }
+        catch (Exception error) { Keep(error, ref errors); }
+
+        try { EndPress(p, at, modifiers, errors); }
+        finally { p.Button = NoButton; }
+    }
+
+    /// <summary>
+    /// End what a press had become, telling every node it went through, and leave its pointer pressing nothing. A view it
+    /// scrolled with other fingers goes on with them.
+    /// </summary>
+    void EndPress(PointerPress p, Point at, Modifiers modifiers, List<Exception>? errors = null)
+    {
+        LeaveDrag(p);
+        var (node, kind, _, pan) = p.Contest.Owner;
+        p.Contest.Clear();
+        if (kind == DragKind.Source && _dndSource == node)
+        {
+            CancelDrag();
+        }
+
+        p.Clicks = 0;
+        LetStretchesGo(p, default);
         if (kind == DragKind.Pan && node.IsAlive)
         {
             _handlerNode = node;
-            try { pan!(PanOf(c, node.Id, at, modifiers, PanPhase.Canceled)); }
-            catch (Exception error)
-            {
-                if (!Routed(error))
-                {
-                    errors = [error];
-                }
-            }
+            try { pan!(PanOf(p, node.Id, at, modifiers, PanPhase.Canceled)); }
+            catch (Exception error) { Keep(error, ref errors); }
         }
 
-        try { LosePress(default, at, modifiers, errors); }
-        finally { _downButton = NoButton; }
+        LosePress(p, default, at, modifiers, errors);
+    }
+
+    /// <summary>An error thrown as a press ends goes to the boundary around the node, or is kept until everybody has heard.</summary>
+    void Keep(Exception error, ref List<Exception>? errors)
+    {
+        if (!Routed(error))
+        {
+            (errors ??= new()).Add(error);
+        }
     }
 
     /// <summary>The button came up: end what its press had become. A view let go while moving coasts.</summary>
-    bool DragReleased(in Contender owner, in MouseUpEvent u)
+    bool DragReleased(PointerPress p, in Contender owner, in MouseUpEvent u)
     {
         var node = owner.Node;
         switch (owner.Kind)
@@ -433,7 +561,7 @@ public sealed partial class SignalWindow
                 if (node.IsAlive)
                 {
                     _handlerNode = node;
-                    owner.Pan!(PanOf(_contest!, node.Id, u.Position, u.Modifiers, _store.IsDisabled(node.Id) ? PanPhase.Canceled : PanPhase.Ended));
+                    owner.Pan!(PanOf(p, node.Id, u.Position, u.Modifiers, _store.IsDisabled(node.Id) ? PanPhase.Canceled : PanPhase.Ended));
                 }
 
                 _hoverStale = true;
@@ -441,27 +569,30 @@ public sealed partial class SignalWindow
             case DragKind.Scroll:
                 if (node.IsAlive)
                 {
-                    Coast(node, VelocityOver(_contest!, _store.PlaceOf(node.Id)));
+                    Coast(p, node, VelocityOver(p.Contest, _store.PlaceOf(node.Id)));
                 }
 
                 _hoverStale = true;
                 return true;
+            case DragKind.Text:
+                return true;
             case DragKind.Source:
-                return DndReleased(u);
+                return Carries(node) && DndReleased(u);
             default:
                 return false;
         }
     }
 
     /// <summary>What a pan hears of the pointer. The node's place is a walk to the root, so one answers all three questions.</summary>
-    PanEvent PanOf(DragContest c, int id, Point at, Modifiers modifiers, PanPhase phase)
+    PanEvent PanOf(PointerPress p, int id, Point at, Modifiers modifiers, PanPhase phase)
     {
         var place = _store.PlaceOf(id);
-        return new(at, phase, modifiers, c.Pointer)
+        return new(at, phase, modifiers, p.Pointer)
         {
             LocalPosition = place.ToLocal(at),
-            Moved = Moved(place, c.Start, at),
-            Velocity = VelocityOver(c, place),
+            Moved = Moved(place, p.Contest.Start, at),
+            Velocity = VelocityOver(p.Contest, place),
+            PointerId = p.Id,
         };
     }
 
@@ -473,7 +604,7 @@ public sealed partial class SignalWindow
             return default;
         }
 
-        long since = Now - Ticks(0.08);
+        long since = Math.Max(EventTime, c.Samples[c.SampleCount - 1].T) - Ticks(0.08);
         int first = c.SampleCount - 1;
         while (first > 0 && c.Samples[first - 1].T >= since)
         {
@@ -501,28 +632,49 @@ public sealed partial class SignalWindow
     /// <summary>A view that a drag scrolls counts its offsets from a place <paramref name="by"/> further down.</summary>
     void ShiftDrags(int id, float by)
     {
-        if (_contest is { Owner.Kind: DragKind.Scroll } c && c.Owner.Node.IsAlive && c.Owner.Node.Id == id)
+        foreach (var p in Presses)
         {
-            c.ScrollStart = new Point(c.ScrollStart.X, c.ScrollStart.Y - by);
+            if (p is { Contest: { Owner: { Kind: DragKind.Scroll, Node.IsAlive: true } } c } && c.Owner.Node.Id == id)
+            {
+                c.ScrollStart = new Point(c.ScrollStart.X, c.ScrollStart.Y - by);
+            }
         }
     }
 
-    void DragScrollTo(DragContest c, int id, Point at)
+    /// <summary>Scroll a view to where its drag has it. A finger that pulls one past its end stretches it, where the platform's views do.</summary>
+    void DragScrollTo(PointerPress p, Node view, Point at)
     {
+        var c = p.Contest;
+        int id = view.Id;
         var by = Moved(id, c.Start, at);
         ref readonly var st = ref _store.Tree.StyleOf(id);
-        SetScroll(id, Clamp(id, new Point(
+        var to = new Point(
             st.OverflowX == Overflow.Scroll ? c.ScrollStart.X - by.X : c.ScrollStart.X,
-            st.OverflowY == Overflow.Scroll ? c.ScrollStart.Y - by.Y : c.ScrollStart.Y)));
+            st.OverflowY == Overflow.Scroll ? c.ScrollStart.Y - by.Y : c.ScrollStart.Y);
+        var within = Clamp(id, to);
+        SetScroll(id, within);
+        if (p.Pointer == PointerKind.Touch)
+        {
+            var along = c.Owner.Along;
+            PullStretch(view, p, new Point(
+                along == Orientation.Vertical ? 0 : to.X - within.X,
+                along == Orientation.Horizontal ? 0 : to.Y - within.Y));
+        }
     }
 
-    void Coast(Node view, Point speed)
+    /// <summary>A view let go goes on at the speed it was dragged at, unless it is stretched, and springs back.</summary>
+    void Coast(PointerPress p, Node view, Point speed)
     {
         ref readonly var st = ref _store.Tree.StyleOf(view.Id);
         var v = new Point(st.OverflowX == Overflow.Scroll ? -speed.X : 0, st.OverflowY == Overflow.Scroll ? -speed.Y : 0);
+        if (p.Pointer == PointerKind.Touch)
+        {
+            v = LetStretchesGo(p, v);
+        }
+
         if (MathF.Abs(v.X) + MathF.Abs(v.Y) > 60)
         {
-            _motion.Fling(view, v);
+            _motion.Fling(view, v, p.Pointer);
         }
     }
 
@@ -530,16 +682,16 @@ public sealed partial class SignalWindow
     /// The button has been down half a second without moving: the innermost node that takes a long press has the press, or
     /// what a finger would pick up is picked up.
     /// </summary>
-    void Held()
+    void Held(PointerPress p)
     {
-        if (_disposed || _contest is not { } c || _downButton != MouseButton.Left || c.Owner.Kind != DragKind.None)
+        if (_disposed || p.Button != MouseButton.Left || p.Contest.Owner.Kind != DragKind.None)
         {
             return;
         }
 
         using var _ = Reactive.BatchScope();
         _handlerNode = default;
-        try { Hold(c); }
+        try { Hold(p); }
         catch (Exception error)
         {
             if (!Routed(error))
@@ -549,12 +701,13 @@ public sealed partial class SignalWindow
         }
     }
 
-    void Hold(DragContest c)
+    void Hold(PointerPress p)
     {
+        var c = p.Contest;
         int press = c.Press;
-        for (int i = _downPath.Count - 1; i >= 0 && c.Press == press; i--)
+        for (int i = p.Path.Count - 1; i >= 0 && c.Press == press; i--)
         {
-            var n = At(_downPath, i);
+            var n = At(p.Path, i);
             if (!n.IsAlive || _store.IsDisabled(n.Id))
             {
                 continue;
@@ -563,7 +716,7 @@ public sealed partial class SignalWindow
             if (_store.LongPressHandler(n.Id) is { } hold)
             {
                 _handlerNode = n;
-                bool took = hold(new LongPressEvent(_mouse, c.Pointer) { LocalPosition = LocalAt(n.Id, _mouse) });
+                bool took = hold(new LongPressEvent(p.At, p.Pointer) { LocalPosition = LocalAt(n.Id, p.At), PointerId = p.Id });
                 if (c.Press != press)
                 {
                     return;
@@ -571,18 +724,18 @@ public sealed partial class SignalWindow
 
                 if (took)
                 {
-                    Claim(c, new(n, DragKind.Held), _mouse, Modifiers.None);
+                    Claim(p, new(n, DragKind.Held), p.At, Modifiers.None);
                     return;
                 }
             }
 
-            if (n == c.Waits)
+            if (n == c.Waits && !_dndActive)
             {
-                Claim(c, new(n, DragKind.Source), _mouse, Modifiers.None);
+                Claim(p, new(n, DragKind.Source), p.At, Modifiers.None);
                 if (c.Press == press)
                 {
                     StartDnd(n, c.Start);
-                    DndMoved(_mouse);
+                    DndMoved(p, p.At);
                 }
 
                 return;

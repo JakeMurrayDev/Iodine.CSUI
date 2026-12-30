@@ -20,7 +20,8 @@ internal sealed class PopupSizes
     FrameCallback _frame = null!;
     Ticker _resizing = null!;
     Sizing _sizing;
-    Size _current, _measured, _held, _remembered, _window;
+    Size _current, _measured, _held, _remembered;
+    (Size Size, WindowInsets Insets) _window;
     long _sizedAt;
     Node _popup, _positioner;
     int _popupCount;
@@ -112,10 +113,11 @@ internal sealed class PopupSizes
     void Laid(Bounds box)
     {
         var size = new Size(box.Width, box.Height);
-        var window = _popup.IsAlive ? _popup.WindowBounds().Window : default;
+        var at = _popup.IsAlive ? _popup.WindowBounds() : default;
+        var window = (at.Window, at.Insets);
         if (window != _window)
         {
-            if (_window.Width > 0)
+            if (_window.Size.Width > 0)
             {
                 _resizing.Start(TimeSpan.FromMilliseconds(100));
             }

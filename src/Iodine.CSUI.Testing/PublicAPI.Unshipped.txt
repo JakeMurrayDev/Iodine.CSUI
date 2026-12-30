@@ -1,1 +1,8 @@
 #nullable enable
+Iodine.CSUI.Testing.TestHost.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.Testing.TestWindow.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.Testing.TestWindow.SetInsets(Iodine.CSUI.WindowInsets insets) -> Iodine.CSUI.Testing.TestWindow!
+Iodine.CSUI.Testing.TestWindow.TouchDown(byte finger, Iodine.CSUI.Testing.Target target, int count = 1) -> Iodine.CSUI.Testing.TestWindow!
+Iodine.CSUI.Testing.TestWindow.TouchMove(byte finger, Iodine.CSUI.Testing.Target target) -> Iodine.CSUI.Testing.TestWindow!
+Iodine.CSUI.Testing.TestWindow.TouchPinch(Iodine.CSUI.Testing.Target target, params System.ReadOnlySpan<float> scales) -> Iodine.CSUI.Testing.TestWindow!
+Iodine.CSUI.Testing.TestWindow.TouchUp(byte finger, bool canceled = false) -> Iodine.CSUI.Testing.TestWindow!

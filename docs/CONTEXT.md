@@ -24,6 +24,7 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 **Live layer:** a node whose transform changed after it was drawn, moved since in place in the GPU's tables.
 **Overlay:** a node drawn after everything else in its window, outside its ancestors' clips.
 **Fixed box:** a node placed and laid out against the window whatever holds or scrolls it.
+**Insets:** how far what the system draws over a window reaches in from its edges: a phone's bars and corners (the safe area) and its on-screen keyboard.
 
 ## Styling and behaviour
 

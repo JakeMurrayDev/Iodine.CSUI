@@ -52,9 +52,11 @@
 
 <snippet name="pan"/>
 
-<p>A drag has one owner. When several nodes under the pointer want it (one that pans, one that is <a href="text-input.html#drag-and-drop"><code>Draggable</code></a>, a view with <a href="drawing.html#scroll-views"><code>DragScroll</code></a>), the innermost that is dragged the way the pointer went has it. Give <code>OnPan</code> an orientation and a drag the other way goes to what is around the node, so a page still scrolls under a finger that started on a slider. A view already scrolled to that end passes the drag on too.</p>
+<p>A drag has one owner. When several nodes under the pointer want it (one that pans, one that is <a href="text-input.html#drag-and-drop"><code>Draggable</code></a>, a view that <a href="drawing.html#scroll-views">scrolls</a>, for a finger or with <code>DragScroll</code>), the innermost that is dragged the way the pointer went has it. Give <code>OnPan</code> an orientation and a drag the other way goes to what is around the node, so a page still scrolls under a finger that started on a slider. A view already scrolled to that end passes the drag on too.</p>
 
 <p>Every node a press went through hears <code>OnMouseUp</code> once. If the press became another node's drag, or the window lost focus, that comes early, with <code>IsCanceled</code>: stop what the press started, and do nothing that letting go would do.</p>
+
+<p>Where the platform tracks each finger, each presses on its own, and <code>PointerId</code> on the event says which it is. A control that follows one drag at a time notes the number as the press comes and ignores the others.</p>
 
 <p>A node can't be held with the keyboard, and nothing shows that it can be held at all. Offer what a long press does in some other way too.</p>
 

@@ -89,6 +89,28 @@ public class HeadlessScrollAreaTests
     });
 
     [Fact]
+    public void A_scrollbar_that_went_while_its_thumb_was_held_drags_again_once_it_is_back() => TestWindow.Run(() =>
+    {
+        var area = new ScrollArea();
+        var bars = Signal(true);
+        Node view = default, thumb = default;
+        using var w = new TestWindow(() => Div().SizeFull().Child(area.Root(Div().W(200).H(100).Child(
+            view = area.Viewport(Div().SizeFull().OverflowScroll().Child(area.Content(Div().W(200).H(400)))))
+            .Show(() => bars.Value, () => area.Scrollbar(Div().Absolute().Top(0).Right(0).Bottom(0).W(10).P(2)).Child(thumb = area.Thumb(Div().W(6)))))));
+        w.Draw().Press(thumb);
+        bars.Value = false;
+        w.Draw().Release();
+        bars.Value = true;
+        w.Draw().Draw();
+        var at = thumb.WindowPosition + new Point(3, 20);
+        w.Press(at).Hover(at + new Point(0, 1));
+        view.ScrollOffset.Y.Should().BeInRange(1, 10, "it is dragged from where it is held now");
+        w.Hover(at + new Point(0, 24));
+        view.ScrollOffset.Y.Should().BeGreaterThan(50);
+        w.Release();
+    });
+
+    [Fact]
     public void Dragging_the_thumb_scrolls_in_proportion_and_letting_go_stops_scrolling_at_once() => TestWindow.Run(() =>
     {
         var (w, a) = Make(new ScrollArea());
