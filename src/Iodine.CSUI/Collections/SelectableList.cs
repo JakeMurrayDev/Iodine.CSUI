@@ -321,7 +321,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
         node.OnMouseDown(_onMouseDown ??= PressedIn).OnMouseUp(_onMouseUp ??= ReleasedIn);
         if (TypeToSelect)
         {
-            node.OnTextInput(_onTextInput ??= t => _typeahead.Text(in t));
+            node.OnTextInput(_onTextInput ??= t => _typeahead.Text(in t), keyboard: false);
         }
 
         node.OnWindowActive(_onWindowActive ??= WindowActive);
@@ -583,7 +583,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
             return;
         }
 
-        if (e.Pointer == PointerKind.Touch)
+        if (PlatformConventions.Current.Touches(e.Pointer))
         {
             (_touched ??= []).Add((entry, entry.Key, e));
         }

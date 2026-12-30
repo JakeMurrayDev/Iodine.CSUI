@@ -14,6 +14,9 @@ internal sealed class SecretText(char mask)
 
     public bool Revealed;
 
+    /// <summary>Moves with each change of the text.</summary>
+    public int Version;
+
     public ReadOnlySpan<char> Text => _chars.AsSpan(0, _length);
 
     /// <summary>Where in the text the line's index <paramref name="index"/> falls.</summary>
@@ -59,6 +62,7 @@ internal sealed class SecretText(char mask)
 
     public void Replace(int start, int end, ReadOnlySpan<char> insert)
     {
+        Version++;
         int length = _length - (end - start) + insert.Length;
         if (length > _chars.Length)
         {
@@ -84,6 +88,7 @@ internal sealed class SecretText(char mask)
 
     public void Clear()
     {
+        Version++;
         Array.Clear(_chars);
         _length = 0;
     }

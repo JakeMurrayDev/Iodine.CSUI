@@ -103,6 +103,14 @@
 
 <p>The number field and <code>Input</code> of <a href="components.html">the headless primitives</a> are built on these: a change their <code>OnChange</code> cancels is an edit refused.</p>
 
+<h3>What a field holds</h3>
+
+<p><code>Traits</code> says what is typed into a field. On an iPhone or iPad it chooses the on-screen keyboard, what its return key says, capitals and correction, and has the system offer a saved address, a password or the code from a message. What the field holds is usually enough to say; the other values override what follows from it.</p>
+
+<snippet name="field-traits"/>
+
+<p>The return key is <kbd>Enter</kbd>. If nothing takes it, <code>ReturnKey.Next</code> goes to the next field, and in a field of one line any other puts the keyboard away. Handles, the loupe, autocorrection, dictation and the menu with Cut, Copy and Paste are the system's own, in every field.</p>
+
 <h3>Colours</h3>
 
 <p>A field's background, borders, selection, caret and placeholder colours come from its theme, through <code>TextFieldColors.FromTheme</code>: a raised surface, a strong border, the focus colour when focused. They follow the theme when it changes, a theme provided to the field's part of the tree included. A background or border the app sets on the field stays when the theme changes. To fix the colours instead, pass a <code>TextFieldColors</code>:</p>
@@ -183,7 +191,7 @@
 
 <p><code>outer.Contains(node)</code> says whether a node is inside another in the tree, which is how a press is told to be inside or out. <code>FocusFirst()</code> focuses the first <kbd>Tab</kbd> stop inside a node, <code>IsFocusVisible()</code> says whether its focus came from the keyboard, and <code>FocusedInWindow()</code> and <code>IsInWindow()</code> ask about its window.</p>
 
-<p>Typed text arrives separately from keys, as whole characters. A node in the focus path with <code>OnTextInput</code> receives them; while nothing focused takes text, the window turns text input off, so an input method never opens over a shortcut.</p>
+<p>Typed text arrives separately from keys, as whole characters. A node in the focus path with <code>OnTextInput</code> receives them; while nothing focused takes text, the window turns text input off, so an input method never opens over a shortcut. On a phone such a node brings up the on-screen keyboard as it takes focus; <code>keyboard: false</code> is for one that only listens to a hardware keyboard, such as a list that finds an item by its first letters.</p>
 
 <snippet name="text-input"/>
 

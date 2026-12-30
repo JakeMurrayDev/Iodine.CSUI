@@ -5,6 +5,7 @@ Iodine.CSUI.AppState.Background = 2 -> Iodine.CSUI.AppState
 Iodine.CSUI.AppState.Inactive = 1 -> Iodine.CSUI.AppState
 Iodine.CSUI.ClickEvent.PointerId.get -> byte
 Iodine.CSUI.ClickEvent.PointerId.init -> void
+Iodine.CSUI.DragData.PromisedFile.get -> string?
 Iodine.CSUI.Haptic
 Iodine.CSUI.Haptic.Error = 8 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptic.HeavyImpact = 3 -> Iodine.CSUI.Haptic
@@ -21,7 +22,11 @@ Iodine.CSUI.HeatLevel.Critical = 3 -> Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Fair = 1 -> Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Normal = 0 -> Iodine.CSUI.HeatLevel
 Iodine.CSUI.HeatLevel.Serious = 2 -> Iodine.CSUI.HeatLevel
+Iodine.CSUI.IClipboard.HasText.get -> bool
+Iodine.CSUI.InputEvent.InputEvent(Iodine.CSUI.PenGestureEvent e) -> void
 Iodine.CSUI.InputEvent.PointerId.get -> byte
+Iodine.CSUI.InputEvent.TryGetValue(out Iodine.CSUI.PenGestureEvent e) -> bool
+Iodine.CSUI.InputKind.PenGesture = 15 -> Iodine.CSUI.InputKind
 Iodine.CSUI.LongPressEvent.PointerId.get -> byte
 Iodine.CSUI.LongPressEvent.PointerId.init -> void
 Iodine.CSUI.MediaKinds
@@ -29,10 +34,16 @@ Iodine.CSUI.MediaKinds.All = Iodine.CSUI.MediaKinds.Images | Iodine.CSUI.MediaKi
 Iodine.CSUI.MediaKinds.Images = 1 -> Iodine.CSUI.MediaKinds
 Iodine.CSUI.MediaKinds.Videos = 2 -> Iodine.CSUI.MediaKinds
 Iodine.CSUI.MediaPicker
+Iodine.CSUI.MouseDownEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.MouseDownEvent.Pen.init -> void
 Iodine.CSUI.MouseDownEvent.PointerId.get -> byte
 Iodine.CSUI.MouseDownEvent.PointerId.init -> void
+Iodine.CSUI.MouseMoveEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.MouseMoveEvent.Pen.init -> void
 Iodine.CSUI.MouseMoveEvent.PointerId.get -> byte
 Iodine.CSUI.MouseMoveEvent.PointerId.init -> void
+Iodine.CSUI.MouseUpEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.MouseUpEvent.Pen.init -> void
 Iodine.CSUI.MouseUpEvent.PointerId.get -> byte
 Iodine.CSUI.MouseUpEvent.PointerId.init -> void
 Iodine.CSUI.OpenRequest
@@ -44,19 +55,91 @@ Iodine.CSUI.OpenRequest.OpenRequest() -> void
 Iodine.CSUI.OpenRequest.OpenRequest(string! Location, Iodine.CSUI.PlatformWindow? Window) -> void
 Iodine.CSUI.OpenRequest.Window.get -> Iodine.CSUI.PlatformWindow?
 Iodine.CSUI.OpenRequest.Window.init -> void
+Iodine.CSUI.PanEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.PanEvent.Pen.init -> void
 Iodine.CSUI.PanEvent.PointerId.get -> byte
 Iodine.CSUI.PanEvent.PointerId.init -> void
+Iodine.CSUI.PasteButtonLabel
+Iodine.CSUI.PasteButtonLabel.Icon = 1 -> Iodine.CSUI.PasteButtonLabel
+Iodine.CSUI.PasteButtonLabel.IconAndText = 0 -> Iodine.CSUI.PasteButtonLabel
+Iodine.CSUI.PasteButtonLabel.Text = 2 -> Iodine.CSUI.PasteButtonLabel
+Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.None = 0 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.RunShortcut = 6 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.ShowColors = 3 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.ShowInkAttributes = 4 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.ShowToolsAtPen = 5 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.SwitchEraser = 1 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenAction.SwitchPrevious = 2 -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenGesture
+Iodine.CSUI.PenGesture.DoubleTap = 0 -> Iodine.CSUI.PenGesture
+Iodine.CSUI.PenGesture.Squeeze = 1 -> Iodine.CSUI.PenGesture
+Iodine.CSUI.PenGestureEvent
+Iodine.CSUI.PenGestureEvent.Action.get -> Iodine.CSUI.PenAction
+Iodine.CSUI.PenGestureEvent.Action.init -> void
+Iodine.CSUI.PenGestureEvent.Deconstruct(out Iodine.CSUI.PenGesture Gesture, out Iodine.CSUI.PenAction Action, out Iodine.CSUI.PenGesturePhase Phase) -> void
+Iodine.CSUI.PenGestureEvent.Equals(Iodine.CSUI.PenGestureEvent other) -> bool
+Iodine.CSUI.PenGestureEvent.Gesture.get -> Iodine.CSUI.PenGesture
+Iodine.CSUI.PenGestureEvent.Gesture.init -> void
+Iodine.CSUI.PenGestureEvent.Pen.get -> Iodine.CSUI.PenInput?
+Iodine.CSUI.PenGestureEvent.Pen.init -> void
+Iodine.CSUI.PenGestureEvent.PenGestureEvent() -> void
+Iodine.CSUI.PenGestureEvent.PenGestureEvent(Iodine.CSUI.PenGesture Gesture, Iodine.CSUI.PenAction Action, Iodine.CSUI.PenGesturePhase Phase = Iodine.CSUI.PenGesturePhase.Ended) -> void
+Iodine.CSUI.PenGestureEvent.Phase.get -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGestureEvent.Phase.init -> void
+Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGesturePhase.Began = 0 -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGesturePhase.Canceled = 3 -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGesturePhase.Changed = 1 -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenGesturePhase.Ended = 2 -> Iodine.CSUI.PenGesturePhase
+Iodine.CSUI.PenInput
+Iodine.CSUI.PenInput.IsEraser.get -> bool
+Iodine.CSUI.PenInput.IsEraser.set -> void
+Iodine.CSUI.PenInput.Latest.get -> Iodine.CSUI.PenSample
+Iodine.CSUI.PenInput.PenInput(System.ReadOnlySpan<Iodine.CSUI.PenSample> samples, System.ReadOnlySpan<Iodine.CSUI.PenSample> predicted = default(System.ReadOnlySpan<Iodine.CSUI.PenSample>)) -> void
+Iodine.CSUI.PenInput.Predicted.get -> System.ReadOnlySpan<Iodine.CSUI.PenSample>
+Iodine.CSUI.PenInput.Samples.get -> System.ReadOnlySpan<Iodine.CSUI.PenSample>
+Iodine.CSUI.PenSample
+Iodine.CSUI.PenSample.Altitude.get -> float
+Iodine.CSUI.PenSample.Altitude.init -> void
+Iodine.CSUI.PenSample.Azimuth.get -> float
+Iodine.CSUI.PenSample.Azimuth.init -> void
+Iodine.CSUI.PenSample.Deconstruct(out Iodine.CSUI.Point Position, out float Pressure) -> void
+Iodine.CSUI.PenSample.Distance.get -> float
+Iodine.CSUI.PenSample.Distance.init -> void
+Iodine.CSUI.PenSample.Equals(Iodine.CSUI.PenSample other) -> bool
+Iodine.CSUI.PenSample.PenSample() -> void
+Iodine.CSUI.PenSample.PenSample(Iodine.CSUI.Point Position, float Pressure) -> void
+Iodine.CSUI.PenSample.Position.get -> Iodine.CSUI.Point
+Iodine.CSUI.PenSample.Position.init -> void
+Iodine.CSUI.PenSample.Pressure.get -> float
+Iodine.CSUI.PenSample.Pressure.init -> void
+Iodine.CSUI.PenSample.Roll.get -> float
+Iodine.CSUI.PenSample.Roll.init -> void
+Iodine.CSUI.PenSample.Timestamp.get -> long
+Iodine.CSUI.PenSample.Timestamp.init -> void
+Iodine.CSUI.PenSettings
 Iodine.CSUI.PickedFiles
 Iodine.CSUI.PickedMedia
 Iodine.CSUI.PickedMedia.IsVideo.get -> bool
 Iodine.CSUI.PickedMedia.LoadImage(int maxSide = 2048, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
 Iodine.CSUI.PickedMedia.Name.get -> string!
 Iodine.CSUI.PickedMedia.Save(string! folder, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Iodine.CSUI.PlatformConventions.PenTouches.get -> bool
+Iodine.CSUI.PlatformConventions.PenTouches.init -> void
 Iodine.CSUI.PlatformConventions.TouchFeedback.get -> bool
 Iodine.CSUI.PlatformConventions.TouchFeedback.init -> void
+Iodine.CSUI.PlatformConventions.Touches(Iodine.CSUI.PointerKind pointer) -> bool
+Iodine.CSUI.PlatformWindow.HasText.get -> bool
 Iodine.CSUI.PlatformWindow.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.PlatformWindow.RestoreKey.get -> string?
 Iodine.CSUI.PlatformWindow.RestoreKey.set -> void
+Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.Automatic = 1 -> Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.Highlight = 2 -> Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.Hover = 4 -> Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.Lift = 3 -> Iodine.CSUI.PointerEffect
+Iodine.CSUI.PointerEffect.None = 0 -> Iodine.CSUI.PointerEffect
 Iodine.CSUI.PowerState
 Iodine.CSUI.PowerState.Deconstruct(out bool LowPower, out Iodine.CSUI.HeatLevel Heat) -> void
 Iodine.CSUI.PowerState.Equals(Iodine.CSUI.PowerState other) -> bool
@@ -67,6 +150,19 @@ Iodine.CSUI.PowerState.LowPower.get -> bool
 Iodine.CSUI.PowerState.LowPower.init -> void
 Iodine.CSUI.PowerState.PowerState() -> void
 Iodine.CSUI.PowerState.PowerState(bool LowPower, Iodine.CSUI.HeatLevel Heat) -> void
+Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Continue = 6 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Default = 0 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Done = 5 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Go = 1 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Join = 7 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Next = 2 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Route = 8 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Search = 3 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ReturnKey.Send = 4 -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.ScrollPhase.Ended = 4 -> Iodine.CSUI.ScrollPhase
+Iodine.CSUI.ScrollWheelEvent.Velocity.get -> Iodine.CSUI.Point
+Iodine.CSUI.ScrollWheelEvent.Velocity.init -> void
 Iodine.CSUI.ShareItem
 Iodine.CSUI.ShareItem.Equals(Iodine.CSUI.ShareItem other) -> bool
 Iodine.CSUI.ShareItem.ShareItem() -> void
@@ -80,6 +176,73 @@ Iodine.CSUI.ShareResult.Service.init -> void
 Iodine.CSUI.ShareResult.ShareResult() -> void
 Iodine.CSUI.ShareResult.ShareResult(bool Completed, string? Service) -> void
 Iodine.CSUI.ShareSheet
+Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.All = 4 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.Default = 0 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.None = 1 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.Sentences = 3 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextCapitalization.Words = 2 -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.AddressLine1 = 14 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.AddressLine2 = 15 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Birthdate = 28 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.CardExpiration = 26 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.CardName = 25 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.CardNumber = 24 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.CardSecurityCode = 27 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.City = 16 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Country = 19 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Email = 10 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.FamilyName = 5 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.GivenName = 3 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.JobTitle = 8 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.MiddleName = 4 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Name = 1 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.NamePrefix = 2 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.NameSuffix = 6 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.NewPassword = 22 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Nickname = 7 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.OneTimeCode = 23 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Organization = 9 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Password = 21 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Phone = 11 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.PostalCode = 18 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.State = 17 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.StreetAddress = 13 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Unspecified = 0 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Url = 12 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextContent.Username = 20 -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextCorrection.Default = 0 -> Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextCorrection.Off = 2 -> Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextCorrection.On = 1 -> Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextInputArea.Traits.get -> Iodine.CSUI.TextTraits
+Iodine.CSUI.TextInputArea.Traits.init -> void
+Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Ascii = 1 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Decimal = 4 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Default = 0 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Digits = 3 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Email = 6 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Phone = 5 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Punctuation = 2 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.Url = 7 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextKeyboard.WebSearch = 8 -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextTraits
+Iodine.CSUI.TextTraits.Capitalization.get -> Iodine.CSUI.TextCapitalization
+Iodine.CSUI.TextTraits.Capitalization.init -> void
+Iodine.CSUI.TextTraits.Content.get -> Iodine.CSUI.TextContent
+Iodine.CSUI.TextTraits.Content.init -> void
+Iodine.CSUI.TextTraits.Correction.get -> Iodine.CSUI.TextCorrection
+Iodine.CSUI.TextTraits.Correction.init -> void
+Iodine.CSUI.TextTraits.Deconstruct(out Iodine.CSUI.TextContent Content, out Iodine.CSUI.TextKeyboard Keyboard, out Iodine.CSUI.ReturnKey ReturnKey, out Iodine.CSUI.TextCapitalization Capitalization, out Iodine.CSUI.TextCorrection Correction) -> void
+Iodine.CSUI.TextTraits.Equals(Iodine.CSUI.TextTraits other) -> bool
+Iodine.CSUI.TextTraits.Keyboard.get -> Iodine.CSUI.TextKeyboard
+Iodine.CSUI.TextTraits.Keyboard.init -> void
+Iodine.CSUI.TextTraits.ReturnKey.get -> Iodine.CSUI.ReturnKey
+Iodine.CSUI.TextTraits.ReturnKey.init -> void
+Iodine.CSUI.TextTraits.TextTraits() -> void
+Iodine.CSUI.TextTraits.TextTraits(Iodine.CSUI.TextContent Content = Iodine.CSUI.TextContent.Unspecified, Iodine.CSUI.TextKeyboard Keyboard = Iodine.CSUI.TextKeyboard.Default, Iodine.CSUI.ReturnKey ReturnKey = Iodine.CSUI.ReturnKey.Default, Iodine.CSUI.TextCapitalization Capitalization = Iodine.CSUI.TextCapitalization.Default, Iodine.CSUI.TextCorrection Correction = Iodine.CSUI.TextCorrection.Default) -> void
 Iodine.CSUI.WindowInsets
 Iodine.CSUI.WindowInsets.ClearArea(Iodine.CSUI.Size window) -> Iodine.CSUI.Bounds
 Iodine.CSUI.WindowInsets.ClearAreaBeside(Iodine.CSUI.Size window, Iodine.CSUI.Point near) -> Iodine.CSUI.Bounds
@@ -109,18 +272,29 @@ Iodine.CSUI.WindowRequest.RestoreKey.init -> void
 Iodine.CSUI.WindowRequest.WindowRequest() -> void
 Iodine.CSUI.WindowRequest.WindowRequest(string? RestoreKey) -> void
 override Iodine.CSUI.OpenRequest.GetHashCode() -> int
+override Iodine.CSUI.PenGestureEvent.GetHashCode() -> int
+override Iodine.CSUI.PenSample.GetHashCode() -> int
 override Iodine.CSUI.PowerState.GetHashCode() -> int
 override Iodine.CSUI.ShareItem.GetHashCode() -> int
 override Iodine.CSUI.ShareResult.GetHashCode() -> int
+override Iodine.CSUI.TextTraits.GetHashCode() -> int
 override Iodine.CSUI.WindowInsets.GetHashCode() -> int
 override Iodine.CSUI.WindowRequest.GetHashCode() -> int
+static Iodine.CSUI.DragData.Promise(string! name, System.Action<string!>! write) -> Iodine.CSUI.DragData!
 static Iodine.CSUI.Haptics.Answer(Iodine.CSUI.PointerKind? pointer, Iodine.CSUI.Haptic haptic, float strength = 1) -> void
 static Iodine.CSUI.Haptics.Expect(Iodine.CSUI.PointerKind? pointer, Iodine.CSUI.Haptic haptic) -> void
 static Iodine.CSUI.Haptics.Play(Iodine.CSUI.Haptic haptic, float strength = 1) -> void
 static Iodine.CSUI.Haptics.Prepare(Iodine.CSUI.Haptic haptic) -> void
+static Iodine.CSUI.InputEvent.implicit operator Iodine.CSUI.InputEvent(Iodine.CSUI.PenGestureEvent e) -> Iodine.CSUI.InputEvent
 static Iodine.CSUI.MediaPicker.Pick(Iodine.CSUI.MediaKinds kinds = Iodine.CSUI.MediaKinds.Images, int limit = 1, Iodine.CSUI.PlatformWindow? owner = null) -> System.Threading.Tasks.Task<Iodine.CSUI.PickedMedia![]?>!
 static Iodine.CSUI.OpenRequest.operator !=(Iodine.CSUI.OpenRequest left, Iodine.CSUI.OpenRequest right) -> bool
 static Iodine.CSUI.OpenRequest.operator ==(Iodine.CSUI.OpenRequest left, Iodine.CSUI.OpenRequest right) -> bool
+static Iodine.CSUI.PenGestureEvent.operator !=(Iodine.CSUI.PenGestureEvent left, Iodine.CSUI.PenGestureEvent right) -> bool
+static Iodine.CSUI.PenGestureEvent.operator ==(Iodine.CSUI.PenGestureEvent left, Iodine.CSUI.PenGestureEvent right) -> bool
+static Iodine.CSUI.PenSample.operator !=(Iodine.CSUI.PenSample left, Iodine.CSUI.PenSample right) -> bool
+static Iodine.CSUI.PenSample.operator ==(Iodine.CSUI.PenSample left, Iodine.CSUI.PenSample right) -> bool
+static Iodine.CSUI.PenSettings.PenOnlyDrawing.get -> bool
+static Iodine.CSUI.PenSettings.ShowsHoverPreview.get -> bool
 static Iodine.CSUI.PickedFiles.Find(string? kept) -> string?
 static Iodine.CSUI.PickedFiles.Keep(string! path) -> string!
 static Iodine.CSUI.PickedFiles.LetGo(string! path) -> void
@@ -145,18 +319,26 @@ static Iodine.CSUI.ShareResult.operator !=(Iodine.CSUI.ShareResult left, Iodine.
 static Iodine.CSUI.ShareResult.operator ==(Iodine.CSUI.ShareResult left, Iodine.CSUI.ShareResult right) -> bool
 static Iodine.CSUI.ShareSheet.IsSupported.get -> bool
 static Iodine.CSUI.ShareSheet.Show(System.Collections.Generic.IReadOnlyList<Iodine.CSUI.ShareItem>! items, Iodine.CSUI.PlatformWindow? owner = null, Iodine.CSUI.Bounds? anchor = null) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.TextTraits.operator !=(Iodine.CSUI.TextTraits left, Iodine.CSUI.TextTraits right) -> bool
+static Iodine.CSUI.TextTraits.operator ==(Iodine.CSUI.TextTraits left, Iodine.CSUI.TextTraits right) -> bool
 static Iodine.CSUI.WindowInsets.operator !=(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool
 static Iodine.CSUI.WindowInsets.operator ==(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool
 static Iodine.CSUI.WindowRequest.operator !=(Iodine.CSUI.WindowRequest left, Iodine.CSUI.WindowRequest right) -> bool
 static Iodine.CSUI.WindowRequest.operator ==(Iodine.CSUI.WindowRequest left, Iodine.CSUI.WindowRequest right) -> bool
 ~override Iodine.CSUI.OpenRequest.Equals(object obj) -> bool
 ~override Iodine.CSUI.OpenRequest.ToString() -> string
+~override Iodine.CSUI.PenGestureEvent.Equals(object obj) -> bool
+~override Iodine.CSUI.PenGestureEvent.ToString() -> string
+~override Iodine.CSUI.PenSample.Equals(object obj) -> bool
+~override Iodine.CSUI.PenSample.ToString() -> string
 ~override Iodine.CSUI.PowerState.Equals(object obj) -> bool
 ~override Iodine.CSUI.PowerState.ToString() -> string
 ~override Iodine.CSUI.ShareItem.Equals(object obj) -> bool
 ~override Iodine.CSUI.ShareItem.ToString() -> string
 ~override Iodine.CSUI.ShareResult.Equals(object obj) -> bool
 ~override Iodine.CSUI.ShareResult.ToString() -> string
+~override Iodine.CSUI.TextTraits.Equals(object obj) -> bool
+~override Iodine.CSUI.TextTraits.ToString() -> string
 ~override Iodine.CSUI.WindowInsets.Equals(object obj) -> bool
 ~override Iodine.CSUI.WindowInsets.ToString() -> string
 ~override Iodine.CSUI.WindowRequest.Equals(object obj) -> bool

@@ -45,11 +45,16 @@ internal struct InputHandlers
     public Func<KeyDownEvent, bool>? KeyDown;
     public Func<KeyUpEvent, bool>? KeyUp;
     public Func<TextInputEvent, bool>? TextInput;
+
+    /// <summary>One of the <see cref="TextInput"/> handlers wants an on-screen keyboard.</summary>
+    public bool TextKeyboard;
     public Action<bool>? Focus;
     public Action<MouseMoveEvent>? MouseMove;
     public bool PressOnKeyDown;
     public bool WindowDrag;
     public Size HitOutset;
+    public PointerEffect PointerEffect;
+    public Func<NativeMenu?>? Menu;
     public DialogButtonRole DialogRole;
     public char AccessKey;
 }

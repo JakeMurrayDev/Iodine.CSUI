@@ -70,6 +70,7 @@ internal struct EditorState
     public bool ReadOnly;
     public int MaxLength;
     public SecretText? Secret;
+    public TextTraits Traits;
 
     public readonly int SelectionStart => Math.Min(Caret, Anchor);
     public readonly int SelectionEnd => Math.Max(Caret, Anchor);
@@ -358,10 +359,31 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
+    /// Whether an editor's text is <paramref name="value"/> already, whatever an input method has in progress in it.
+    /// </summary>
+    bool Holds(in EditorState ed, ReadOnlySpan<char> value)
+    {
+        var shown = LineChars(ed.Line);
+        if (!ed.Composing)
+        {
+            return shown.SequenceEqual(value);
+        }
+
+        int start = ed.ComposeStart, held = ed.HeldLength;
+        var after = shown[(start + ed.ComposeLength)..];
+        return value.Length == start + held + after.Length && value[..start].SequenceEqual(shown[..start])
+            && value.Slice(start, held).SequenceEqual(ed.Held.AsSpan(0, held)) && value[(start + held)..].SequenceEqual(after);
+    }
+
+    /// <summary>
     /// Set an editor's text from outside (code or a binding): the caret goes to the end, and the history starts over. Edits
     /// are not reported back. The accessible value leaves out text being composed, so setting the field to just what is
     /// being composed changes that value though no character changes.
     /// </summary>
+    /// <remarks>
+    /// Any value ends what an input method has in progress, but for one: an effect that writes the text the field has already.
+    /// That is a binding giving back what was typed just before, or what replacing the selection left as composing began.
+    /// </remarks>
     void SetFieldText(int box, ReadOnlySpan<char> value)
     {
         ref var ed = ref EditorRef(box);
@@ -371,8 +393,14 @@ internal sealed partial class UiStore
             return;
         }
 
-        if (LineChars(ed.Line).SequenceEqual(value) && !ed.Composing)
+        if (Holds(ed, value))
         {
+            if (ed.Composing && !Graph.IsFlushing)
+            {
+                EndComposition(box);
+                InvalidatePaint(box);
+            }
+
             return;
         }
 
@@ -513,13 +541,8 @@ internal sealed partial class UiStore
         ref var ed = ref EditorRef(box);
         var signal = ed.Value;
         var changed = ed.Changed;
-        int line = ed.Line, placeholder = ed.Placeholder, lineGen = Tree.Generation(line);
-        int length = Runs[Tree.Payload(line)].Length;
-        if (placeholder != 0)
-        {
-            SetHidden(NodeOf(placeholder), length > 0);
-        }
-
+        int line = ed.Line, lineGen = Tree.Generation(line);
+        HidePlaceholder(ed);
         var secret = ed.Secret;
         InvalidatePaint(box);
         changed?.Invoke(secret != null ? secret.Text : LineChars(line));
@@ -796,15 +819,19 @@ internal sealed partial class UiStore
                 return true;
             case EditCommand.Paste:
                 {
-                    if (!open || clipboard.GetText() is not { Length: > 0 } pasted)
+                    if (!open || !clipboard.HasText)
                     {
                         return false;
                     }
 
                     if (run)
                     {
-                        pasted = pasted.Replace("\r\n", "\n");
-                        Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
+                        if (clipboard.GetText() is not { Length: > 0 } pasted)
+                        {
+                            return false;
+                        }
+
+                        EditorPaste(box, pasted);
                     }
 
                     return true;
@@ -835,6 +862,14 @@ internal sealed partial class UiStore
                 return true;
         }
         return false;
+    }
+
+    /// <summary>Paste text over an editor's selection, with the formats it was copied with here.</summary>
+    internal void EditorPaste(int box, string pasted)
+    {
+        pasted = pasted.Replace("\r\n", "\n");
+        EndComposition(box);
+        Insert(box, pasted, EditKind.Other, EditSource.Paste, PastedFormats(box, pasted));
     }
 
     /// <summary>
@@ -1026,6 +1061,13 @@ internal sealed partial class UiStore
     /// </summary>
     internal void Insert(int box, ReadOnlySpan<char> s, EditKind kind = EditKind.Typing, EditSource source = EditSource.Typing, ReadOnlySpan<FormatSpan> spans = default)
     {
+        ref var ed = ref EditorRef(box);
+        InsertOver(box, ed.SelectionStart, ed.SelectionEnd, s, kind, source, spans);
+    }
+
+    /// <summary>As <see cref="Insert"/>, over [<paramref name="start"/>, <paramref name="end"/>) of what the line shows.</summary>
+    void InsertOver(int box, int start, int end, ReadOnlySpan<char> s, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default)
+    {
         bool multi = EditorRef(box).Multiline;
         int at = _scratchLength;
         ScratchReserve(s.Length);
@@ -1050,11 +1092,7 @@ internal sealed partial class UiStore
             }
         }
         _scratchLength += n;
-        try
-        {
-            ref var ed = ref EditorRef(box);
-            Replace(box, ed.SelectionStart, ed.SelectionEnd, _scratch.AsSpan(at, n), kind, source, n == s.Length ? spans : default);
-        }
+        try { Replace(box, start, end, _scratch.AsSpan(at, n), kind, source, n == s.Length ? spans : default); }
         finally { _scratchLength = at; }
     }
 
@@ -1190,14 +1228,20 @@ internal sealed partial class UiStore
             ed.ComposeMarkLength = Math.Clamp(c.SelectionLength, 0, text.Length - ed.ComposeMarkStart);
             int caret = start + ed.ComposeMarkStart;
             Placed(ref ed, caret, caret);
-        }
-        if (ed.Placeholder != 0)
-        {
-            SetHidden(NodeOf(ed.Placeholder), Runs[Tree.Payload(ed.Line)].Length > 0);
+            HidePlaceholder(ed);
         }
 
         InvalidatePaint(box);
         return true;
+    }
+
+    /// <summary>The placeholder shows while the editor shows no character, one in progress included.</summary>
+    void HidePlaceholder(in EditorState ed)
+    {
+        if (ed.Placeholder != 0)
+        {
+            SetHidden(NodeOf(ed.Placeholder), Runs[Tree.Payload(ed.Line)].Length > 0);
+        }
     }
 
     /// <summary>
@@ -1228,6 +1272,8 @@ internal sealed partial class UiStore
         {
             Placed(ref ed, start, start);
         }
+
+        HidePlaceholder(ed);
     }
 
     /// <summary>Losing focus while composing keeps what was composed, as typed text.</summary>

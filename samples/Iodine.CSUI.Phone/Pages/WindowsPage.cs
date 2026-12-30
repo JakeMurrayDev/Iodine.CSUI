@@ -4,7 +4,7 @@ namespace Iodine.CSUI.Phone;
 
 /// <summary>Several windows on an iPad: opening, naming and closing them, and which of them are seen.</summary>
 /// <remarks>
-/// Arguments such as <c>press="Open a window"</c> press the buttons of the first window by themselves, one after the other,
+/// Arguments such as <c>"press=Open a window"</c> press the buttons of the first window by themselves, one after the other,
 /// three seconds apart. Which windows there are, and how many frames each drew, is written to the console every two seconds.
 /// </remarks>
 static class WindowsPage
@@ -19,9 +19,10 @@ static class WindowsPage
     static int s_number;
     static bool s_started;
 
-    sealed class Entry(PlatformWindow window, int number)
+    sealed class Entry(PlatformWindow window, SignalWindow content, int number)
     {
         public PlatformWindow Window { get; } = window;
+        public SignalWindow Content { get; } = content;
         public int Number { get; } = number;
         public int Frames { get; set; }
 
@@ -30,9 +31,9 @@ static class WindowsPage
     }
 
     /// <summary>Lists a window until it closes.</summary>
-    public static void Follow(PlatformWindow window)
+    public static void Follow(PlatformWindow window, SignalWindow content)
     {
-        var entry = new Entry(window, ++s_number);
+        var entry = new Entry(window, content, ++s_number);
         window.Title = $"Phone {entry.Number}";
         s_windows.Value = [.. s_windows.Value, entry];
         window.Frame += () => entry.Frames++;
@@ -55,7 +56,7 @@ static class WindowsPage
         {
             s_started = true;
             Dispatcher.Current.Every(TimeSpan.FromSeconds(2), Report);
-            var presses = Environment.GetCommandLineArgs().Where(static a => a.StartsWith("press=", StringComparison.Ordinal)).Select(static a => a["press=".Length..]).ToArray();
+            var presses = Foundation.NSProcessInfo.ProcessInfo.Arguments.Where(static a => a.StartsWith("press=", StringComparison.Ordinal)).Select(static a => a["press=".Length..]).ToArray();
             for (int i = 0; i < presses.Length; i++)
             {
                 string name = presses[i];
@@ -70,6 +71,9 @@ static class WindowsPage
             }
         }
     }
+
+    /// <summary>What a window shows.</summary>
+    public static SignalWindow ContentOf(PlatformWindow window) => s_windows.Value.First(w => w.Window == window).Content;
 
     /// <summary>Shows what the system asked the app to open, and in which window.</summary>
     public static void Opened(OpenRequest request)

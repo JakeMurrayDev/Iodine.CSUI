@@ -1,4 +1,20 @@
 #nullable enable
+Iodine.CSUI.AccessAction.ScrollDown = 9 -> Iodine.CSUI.AccessAction
+Iodine.CSUI.AccessAction.ScrollLeft = 10 -> Iodine.CSUI.AccessAction
+Iodine.CSUI.AccessAction.ScrollRight = 11 -> Iodine.CSUI.AccessAction
+Iodine.CSUI.AccessAction.ScrollUp = 8 -> Iodine.CSUI.AccessAction
+Iodine.CSUI.NativeMenuItem.Destructive() -> Iodine.CSUI.NativeMenuItem!
+Iodine.CSUI.NativeMenuItem.Symbol(string! name) -> Iodine.CSUI.NativeMenuItem!
+Iodine.CSUI.Node.OnTextInput(System.Func<Iodine.CSUI.TextInputEvent, bool>! handler, bool keyboard) -> Iodine.CSUI.Node
+Iodine.CSUI.Node.PointerEffect(Iodine.CSUI.PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic) -> Iodine.CSUI.Node
+Iodine.CSUI.PasteButtonOptions
+Iodine.CSUI.PasteButtonOptions.<Clone>$() -> Iodine.CSUI.PasteButtonOptions!
+Iodine.CSUI.PasteButtonOptions.Equals(Iodine.CSUI.PasteButtonOptions? other) -> bool
+Iodine.CSUI.PasteButtonOptions.Label.get -> Iodine.CSUI.PasteButtonLabel
+Iodine.CSUI.PasteButtonOptions.Label.init -> void
+Iodine.CSUI.PasteButtonOptions.MimeTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Iodine.CSUI.PasteButtonOptions.MimeTypes.init -> void
+Iodine.CSUI.PasteButtonOptions.PasteButtonOptions() -> void
 Iodine.CSUI.PositionerOptions.BoundaryIn(in Iodine.CSUI.WindowBounds anchor) -> Iodine.CSUI.Bounds
 Iodine.CSUI.Power
 Iodine.CSUI.SafeAreaEdges
@@ -26,11 +42,22 @@ Iodine.CSUI.WindowPointerEvent.IsCanceled.get -> bool
 Iodine.CSUI.WindowPointerEvent.IsCanceled.init -> void
 Iodine.CSUI.WindowPointerEvent.PointerId.get -> byte
 Iodine.CSUI.WindowPointerEvent.PointerId.init -> void
+override Iodine.CSUI.PasteButtonOptions.Equals(object? obj) -> bool
+override Iodine.CSUI.PasteButtonOptions.GetHashCode() -> int
+override Iodine.CSUI.PasteButtonOptions.ToString() -> string!
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.PasteButtonOptions.operator !=(Iodine.CSUI.PasteButtonOptions? left, Iodine.CSUI.PasteButtonOptions? right) -> bool
+static Iodine.CSUI.PasteButtonOptions.operator ==(Iodine.CSUI.PasteButtonOptions? left, Iodine.CSUI.PasteButtonOptions? right) -> bool
 static Iodine.CSUI.Power.FollowSystem() -> void
 static Iodine.CSUI.Power.Heat.get -> Iodine.CSUI.HeatLevel
 static Iodine.CSUI.Power.IsScarce.get -> bool
 static Iodine.CSUI.Power.LowPower.get -> bool
 static Iodine.CSUI.Power.Set(Iodine.CSUI.PowerState state) -> void
 static Iodine.CSUI.Sharing.Share(this Iodine.CSUI.Node node, params Iodine.CSUI.ShareItem[]! items) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.UI.PasteButton(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.ClipboardItem>! pasted, Iodine.CSUI.PasteButtonOptions? options = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextContent content = Iodine.CSUI.TextContent.Unspecified, Iodine.CSUI.TextKeyboard keyboard = Iodine.CSUI.TextKeyboard.Default, Iodine.CSUI.ReturnKey returnKey = Iodine.CSUI.ReturnKey.Default, Iodine.CSUI.TextCapitalization capitalization = Iodine.CSUI.TextCapitalization.Default, Iodine.CSUI.TextCorrection correction = Iodine.CSUI.TextCorrection.Default) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextTraits traits) -> Iodine.CSUI.Node
+static Iodine.CSUI.WindowInput.OnPenGesture(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.PenGestureEvent, bool>! handler) -> Iodine.CSUI.Node

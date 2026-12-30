@@ -1,5 +1,7 @@
 // Phone: what the framework does on an iPhone or an iPad, a page for each part. Build it with eng/ios/build-wgpu.sh, then
-// dotnet build, on a Mac with the iOS workload. An argument names the page to start on.
+// dotnet build, on a Mac with the iOS workload. An argument names the page to start on, another a check to run there;
+// --events prints the input it hears, --pen has a made-up pen write on the Draw page, and --second opens another window on
+// the same page, where the check looks.
 
 using Iodine.CSUI;
 using static Iodine.CSUI.UI;
@@ -11,22 +13,47 @@ static class Program
     static readonly PhonePage[] s_pages =
     [
         new("Basics", BasicsPage.Build),
+        new("Text", TextPage.Build),
+        new("VoiceOver", VoiceOverPage.Build),
+        new("Scroll", ScrollPage.Build),
+        new("Pointer", PointerPage.Build),
+        new("Draw", DrawPage.Build),
+        new("Drag", DragPage.Build),
+        new("Menu", MenuPage.Build),
         new("Services", ServicesPage.Build),
         new("Windows", WindowsPage.Build),
     ];
 
     static readonly TextSystem s_text = TextSystem.CreateDefault();
+    static bool s_prints;
 
     [STAThread]
-    static void Main(string[] args) => Platform.Launch(() => Run(args));
+    static void Main() => Platform.Launch(static () => Run(Foundation.NSProcessInfo.ProcessInfo.Arguments));
 
     static void Run(string[] args)
     {
         Diagnostics.Message += static m => Console.WriteLine("Iodine: " + m);
+        s_prints = args.Contains("--events");
         Platform.WindowRequested += static request => Open(new WindowOptions { Title = "Phone", RestoreKey = request.RestoreKey });
         Platform.Opened += WindowsPage.Opened;
-        var window = Open(new WindowOptions { Title = "Phone", Size = new Size(400, 800) }, s_pages.FirstOrDefault(p => args.Contains(p.Title, StringComparer.OrdinalIgnoreCase)));
+        var page = s_pages.FirstOrDefault(p => args.Contains(p.Title, StringComparer.OrdinalIgnoreCase));
+        var window = Open(new WindowOptions { Title = "Phone", Size = new Size(400, 800) }, page);
         Console.WriteLine($"Iodine: {window.LogicalSize} at {window.ScaleFactor}x on {window.Gpu.Backend}, dynamic code {System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported}");
+        if (args.Contains("--second"))
+        {
+            window = Open(new WindowOptions { Title = "Phone" }, page);
+        }
+
+        if (args.Contains("--pen"))
+        {
+            Dispatcher.Current.After(TimeSpan.FromSeconds(1), static () => DrawPage.ByItself?.Invoke());
+        }
+
+        if (PhoneCheck.Named(args) is { } check)
+        {
+            Dispatcher.Current.Post(() => PhoneCheck.Run(check, window));
+        }
+
         Platform.Run();
     }
 
@@ -38,10 +65,20 @@ static class Program
         window.RestoreKey = page.Title;
         var shown = Signal<IReadOnlyList<PhonePage>>([page]);
         var content = SignalWindow.Mount(window, () => Provide(WindowsPage.Window, window, () => Screen(window, shown)));
-        window.Input += e => content.Dispatch(e);
+        DrawPage.Send = e => content.Dispatch(e);
+        window.Input += e =>
+        {
+            if (s_prints)
+            {
+                Console.WriteLine($"{Clock.Now / (System.Diagnostics.Stopwatch.Frequency / 1000)} {e.Value}");
+            }
+
+            ScrollPage.Hear(e);
+            content.Dispatch(e);
+        };
         window.Frame += () => content.Draw();
         window.Closed += content.Dispose;
-        WindowsPage.Follow(window);
+        WindowsPage.Follow(window, content);
         return window;
     }
 

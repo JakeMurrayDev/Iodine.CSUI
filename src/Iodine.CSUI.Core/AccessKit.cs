@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -6,7 +7,7 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// AccessKit's C API (accesskit-c 0.24): the platform side of accessibility. A toolkit describes its UI as a tree of
-/// nodes and pushes updates; AccessKit answers VoiceOver (NSAccessibility), Narrator and NVDA (UI Automation) and
+/// nodes and pushes updates; AccessKit answers VoiceOver (NSAccessibility, and UIAccessibility on iOS), Narrator and NVDA (UI Automation) and
 /// Orca (AT-SPI), and hands their requests back as actions. Only what the framework uses is declared.
 /// </summary>
 internal static unsafe partial class AccessKit
@@ -50,6 +51,7 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_value")] public static partial void NodeSetValue(IntPtr node, byte* value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_description")] public static partial void NodeSetDescription(IntPtr node, byte* value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_placeholder")] public static partial void NodeSetPlaceholder(IntPtr node, byte* value);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_author_id_with_length")] public static partial void NodeSetAuthorId(IntPtr node, byte* value, nuint length);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_bounds")] public static partial void NodeSetBounds(IntPtr node, Rect value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_transform")] public static partial void NodeSetTransform(IntPtr node, Affine value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_children")] public static partial void NodeSetChildren(IntPtr node, nuint length, ulong* values);
@@ -131,7 +133,7 @@ internal static unsafe partial class AccessKit
         {
             if (s_available == 0)
             {
-                s_available = NativeLibrary.TryLoad(Lib, typeof(AccessKit).Assembly, null, out _) ? 1 : -1;
+                s_available = NativeLibrary.TryLoad(Lib, typeof(AccessKit).Assembly, null, out _) || AppFrameworks.TryLoad(Lib, out _) ? 1 : -1;
             }
 
             return s_available > 0;
@@ -218,6 +220,17 @@ internal readonly unsafe struct AccessKitNode
     public void Description(ReadOnlySpan<char> s) => Text(s, 2);
     public void Placeholder(ReadOnlySpan<char> s) => Text(s, 3);
 
+    /// <summary>Gives the platform's object for the node a name of its own, by which the node is found again: its id.</summary>
+    public void Identifier(ulong id)
+    {
+        Span<byte> text = stackalloc byte[16];
+        id.TryFormat(text, out int length, "x", CultureInfo.InvariantCulture);
+        fixed (byte* p = text)
+        {
+            AccessKit.NodeSetAuthorId(Handle, p, (nuint)length);
+        }
+    }
+
     void Text(ReadOnlySpan<char> s, int which)
     {
         int max = Encoding.UTF8.GetMaxByteCount(s.Length) + 1;
@@ -303,6 +316,9 @@ internal interface IAccessSource
 
     /// <summary>An assistive technology asks to select text in a field, from a character of one text run to one of another. Called on the UI thread.</summary>
     void SelectText(ulong target, ulong anchorRun, int anchorIndex, ulong focusRun, int focusIndex);
+
+    /// <summary>An assistive technology asks to leave what is open, as VoiceOver's scrub with two fingers does. Returns whether anything closed.</summary>
+    bool Escape();
 }
 
 /// <summary>
@@ -310,7 +326,7 @@ internal interface IAccessSource
 /// nothing until an assistive technology connects: then it asks the window's <see cref="Source"/> for the whole tree,
 /// and after that for what changed after each frame.
 /// </summary>
-internal sealed unsafe class WindowAccessibility : IDisposable
+internal sealed unsafe partial class WindowAccessibility : IDisposable
 {
     /// <summary>The id of the window's root node, whatever draws in it.</summary>
     public const ulong RootId = 1;
@@ -331,7 +347,7 @@ internal sealed unsafe class WindowAccessibility : IDisposable
     }
 
     /// <summary>An adapter for the window, or null where AccessKit's library isn't present or the platform has none.</summary>
-    public static WindowAccessibility? TryCreate(IntPtr nsWindow, IntPtr hwnd, Func<string> title, Func<float> scale)
+    public static WindowAccessibility? TryCreate(IntPtr nsWindow, IntPtr hwnd, IntPtr uiView, Func<string> title, Func<float> scale)
     {
         if (!AccessKit.Available)
         {
@@ -349,6 +365,11 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         else if (OperatingSystem.IsWindows() && hwnd != 0)
         {
             a._adapter = AccessKit.WinAdapterNew(hwnd, &Activate, data, &Act, data);
+        }
+        else if (OperatingSystem.IsIOS() && uiView != 0)
+        {
+            a._adapter = AccessKit.IosAdapterNew(uiView, &Activate, data, &Act, data, &Deactivate, data);
+            a.Answer(uiView);
         }
         else if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
         {
@@ -394,13 +415,17 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         {
             RaiseWin(AccessKit.WinUpdateIfActive(_adapter, &Factory, data));
         }
+        else if (OperatingSystem.IsIOS())
+        {
+            RaisePhone(AccessKit.IosUpdateIfActive(_adapter, &Factory, data));
+        }
         else
         {
             AccessKit.UnixUpdateIfActive(_adapter, &Factory, data);
         }
     }
 
-    /// <summary>The window gained or lost keyboard focus (Windows tracks this itself).</summary>
+    /// <summary>The window gained or lost keyboard focus (Windows and iOS track this themselves).</summary>
     public void FocusChanged(bool focused)
     {
         if (_disposed)
@@ -412,7 +437,7 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         {
             Raise(AccessKit.MacUpdateFocusState(_adapter, focused ? (byte)1 : (byte)0));
         }
-        else if (!OperatingSystem.IsWindows())
+        else if (!OperatingSystem.IsWindows() && !OperatingSystem.IsIOS())
         {
             AccessKit.UnixUpdateFocusState(_adapter, focused ? (byte)1 : (byte)0);
         }
@@ -421,7 +446,7 @@ internal sealed unsafe class WindowAccessibility : IDisposable
     /// <summary>Where the window is on screen, with and without its frame: AT-SPI can't ask the window (X11 only).</summary>
     public void WindowBounds(Bounds outer, Bounds inner)
     {
-        if (_disposed || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
+        if (_disposed || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || OperatingSystem.IsIOS())
         {
             return;
         }
@@ -590,6 +615,10 @@ internal sealed unsafe class WindowAccessibility : IDisposable
         {
             AccessKit.WinAdapterFree(_adapter);
         }
+        else if (OperatingSystem.IsIOS())
+        {
+            DisposePhone();
+        }
         else
         {
             AccessKit.UnixAdapterFree(_adapter);
@@ -617,8 +646,7 @@ internal static unsafe partial class ObjC
     /// <summary>An autoreleased NSString holding <paramref name="s"/>.</summary>
     public static IntPtr NSString(string s)
     {
-        var utf8 = Encoding.UTF8.GetBytes(s + "\0");
-        fixed (byte* p = utf8)
+        fixed (byte* p = Utf8(s, stackalloc byte[NameBytes]))
         {
             return SendUtf8(Class("NSString"), Selector("stringWithUTF8String:"), p);
         }
@@ -630,8 +658,7 @@ internal static unsafe partial class ObjC
 
     public static IntPtr Selector(string name)
     {
-        var utf8 = Encoding.UTF8.GetBytes(name + "\0");
-        fixed (byte* n = utf8)
+        fixed (byte* n = Utf8(name, stackalloc byte[NameBytes]))
         {
             return Selector(n);
         }

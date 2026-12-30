@@ -32,6 +32,16 @@ public sealed partial class SignalWindow
         }
 
         t_framesRun++;
+        if (_textClientStale || drew && _textClient is { Node.Id: not 0 })
+        {
+            TellTextHost();
+        }
+
+        if (drew && _store.PasteButtons.Count > 0)
+        {
+            PlacePasteButtons();
+        }
+
         if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged))
         {
             UpdatePlatformAccess();
@@ -314,6 +324,13 @@ public sealed partial class SignalWindow
                 LayoutPreview(vp);
                 repaint = true;
             }
+
+            if (TextInputStale && _windowHost is { EditsText: true })
+            {
+                UpdateTextInput();
+                repaint |= NeedsRepaint;
+            }
+
             if (!repaint)
             {
                 repaint = !Restyle(scale);
@@ -406,8 +423,16 @@ public sealed partial class SignalWindow
         if (repaint)
         {
             UpdateCursor();
+            if (_store.HasPointerEffect && _mouse.X >= 0 && _windowHost is { AsksPointer: true } host)
+            {
+                var before = _look;
+                if (PointerAt(_mouse) != before)
+                {
+                    host.PointerStale();
+                }
+            }
         }
-        if (!_textInputSynced || _textInputVersion != _store.TextInputVersion)
+        if (TextInputStale)
         {
             UpdateTextInput();
         }

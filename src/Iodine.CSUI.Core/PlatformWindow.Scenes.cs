@@ -96,6 +96,7 @@ public sealed unsafe partial class PlatformWindow
         if ((SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_HIDDEN) != 0)
         {
             SDL_ShowWindow(_window);
+            Accessibility?.Shown();
         }
         else if (moves)
         {

@@ -226,6 +226,8 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
 
     void IWindowHost.StartTextInput(Bounds area, float cursor, TextInputKind kind) => SetTextInput(new TextInputArea(area, cursor, kind));
 
+    void IWindowHost.StartTextInput(in TextInputArea area) => SetTextInput(area);
+
     void IWindowHost.StopTextInput() => SetTextInput(null);
 
     void SetTextInput(TextInputArea? area)
@@ -244,6 +246,9 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
     /// <summary>Reads the texture's pixels back from the GPU.</summary>
     /// <returns>The pixels, 4 bytes each in RGBA order, row by row from the top.</returns>
     public byte[] ReadPixels() => _target.ReadPixels();
+
+    /// <inheritdoc cref="OffscreenTarget.ReadPixels(uint, uint, uint, uint, Span{byte})"/>
+    internal void ReadPixels(uint x, uint y, uint width, uint height, Span<byte> pixels) => _target.ReadPixels(x, y, width, height, pixels);
 
     /// <summary>Reads the texture's pixels back from the GPU and writes them to a PNG file.</summary>
     /// <param name="path">The file to write.</param>

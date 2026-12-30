@@ -19,6 +19,7 @@ Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.TextInputEvent
 Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.TextDropEvent
 Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.DropHoverEvent
 Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.PinchEvent
+Iodine.CSUI.InputEvent::get_Value box Iodine.CSUI.PenGestureEvent
 
 # TTarget is constrained to `class`: boxing a reference is a no-op the JIT drops.
 Iodine.CSUI.Reactive::Bind box !!0

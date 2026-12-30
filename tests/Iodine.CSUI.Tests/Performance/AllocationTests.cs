@@ -25,9 +25,9 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         "text rewrap", "text select", "text long bidi line", "text parts", "text parts hover",
         "animate colors", "animate widths", "timer text", "frame callback",
         "draw fade", "draw spin", "draw scrollbars", "draw glide", "draw fling", "draw images", "draw svg", "draw colour glyphs", "draw subpixel text",
-        "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw pinch",
+        "draw gif kept", "draw gif streamed", "draw backdrop", "draw backdrop moving", "draw stretch", "draw trackpad", "draw pinch",
         "layout virtual", "layout virtual heights", "layout virtual sideways", "layout virtual grid", "layout grid", "layout grid dragged", "layout grid columns", "layout grid areas", "layout wrap", "layout sticky",
-        "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services fingers", "services theme",
+        "services hover styles", "services state signals", "services actions", "services drag", "services gestures", "services fingers", "services pen", "services theme",
         "services activate", "services provided theme", "services transitions", "services state effects", "services focus ring",
         "services hover details", "services side transitions",
         "services slider", "services slider transformed",
@@ -1168,6 +1168,70 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                             case 20: window.Dispatch(new ScrollWheelEvent(at, new Point(0, -2000), Precise: true) { Phase = ScrollPhase.Changed }); break;
                             case 30: window.Dispatch(new ScrollWheelEvent(at, new Point(0, -40), Precise: true) { Phase = ScrollPhase.Momentum }); break;
                             case 35: window.Dispatch(new ScrollWheelEvent(at, new Point(0, 2000), Precise: true) { Phase = ScrollPhase.Began }); break;
+                        }
+
+                        window.Draw();
+                    };
+                }
+
+            case "services pen":
+                {
+                    var pen = new PenInput();
+                    float width = 0;
+                    Node sheet = default;
+                    var window = SignalWindow.Mount(host, () =>
+                        sheet = Iodine.CSUI.UI.Canvas(c => c.StrokeLine([new Point(10, 10), new Point(200, 10 + width)], 1 + width, blue)).W(400).H(400)
+                            .OnMouseMove(e =>
+                            {
+                                foreach (var s in e.Pen!.Samples)
+                                {
+                                    width = s.Pressure * 20;
+                                }
+
+                                sheet.InvalidatePaint();
+                            }));
+                    app = window;
+                    window.Draw();
+                    window.Dispatch(new MouseDownEvent(new Point(20, 20), MouseButton.Left, Pointer: PointerKind.Pen) { Pen = pen });
+                    return i =>
+                    {
+                        pen.Clear();
+                        for (int k = 0; k < 4; k++)
+                        {
+                            pen.Add(new PenSample(new Point(20 + i % 90 + k, 60), (i % 10 + k) / 14f) { Altitude = 40, Azimuth = i % 360 });
+                            pen.Predict(new PenSample(new Point(24 + i % 90 + k, 60), 0.5f));
+                        }
+
+                        window.Dispatch(new MouseMoveEvent(pen.Latest.Position, Pointer: PointerKind.Pen) { Pen = pen });
+                        window.Draw();
+                    };
+                }
+
+            case "draw trackpad":
+                {
+                    var conventions = PlatformConventions.Current;
+                    PlatformConventions.Current = PlatformConventions.IOS;
+                    var window = SignalWindow.Mount(host, () =>
+                    {
+                        var list = Iodine.CSUI.UI.Div().W(400).H(600).OverflowYScroll();
+                        for (int i = 0; i < 60; i++)
+                        {
+                            list.Child(Iodine.CSUI.UI.Div().H(30).FlexNone().Bg(i % 2 == 0 ? red : blue).Child(Iodine.CSUI.UI.Text("row")));
+                        }
+
+                        return Iodine.CSUI.UI.Div().SizeFull().Child(list);
+                    });
+                    app = new Restoring(window, () => PlatformConventions.Current = conventions);
+                    window.Draw();
+                    var at = new Point(100, 300);
+                    return i =>
+                    {
+                        float way = i % 80 < 40 ? -1 : 1;
+                        switch (i % 40)
+                        {
+                            case 0: window.Dispatch(new ScrollWheelEvent(at, new Point(0, 9 * way), Precise: true) { Phase = ScrollPhase.Began }); break;
+                            case < 8: window.Dispatch(new ScrollWheelEvent(at, new Point(0, 9 * way), Precise: true) { Phase = ScrollPhase.Changed }); break;
+                            case 8: window.Dispatch(new ScrollWheelEvent(at, default, Precise: true) { Phase = ScrollPhase.Ended, Velocity = new Point(0, 3000 * way) }); break;
                         }
 
                         window.Draw();
