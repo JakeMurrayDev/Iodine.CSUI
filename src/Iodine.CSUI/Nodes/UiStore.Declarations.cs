@@ -192,6 +192,21 @@ internal sealed partial class UiStore
         first = entry;
     }
 
+    /// <summary>Whether a binding of a property on the node reads a signal, itself or through memos, that an animation moves now.</summary>
+    bool IsAnimated(int id, Declared property)
+    {
+        for (int entry = FirstDeclaration(id); entry != 0; entry = _declarations[entry].Next)
+        {
+            ref var d = ref _declarations[entry];
+            if ((d.Properties & property) != 0 && Graph.IsLive(d.Binding, d.Gen))
+            {
+                return Graph.ReadsAnimated(d.Binding, _animator);
+            }
+        }
+
+        return false;
+    }
+
     void FreeDeclaration(int entry)
     {
         _declarations[entry] = new Declaration { Next = _freeDeclaration };

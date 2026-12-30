@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Iodine.CSUI;
 
@@ -23,24 +24,22 @@ internal struct DrawnPlace
     /// <summary>The window's size.</summary>
     public Size Window;
 
-    /// <summary>What the system covers of the window.</summary>
-    public WindowInsets Insets;
+    /// <summary>Whether what a transition or a stack of screens moves counts as where that takes it, and not as where it is now.</summary>
+    public bool AtRest;
 
     /// <summary>The box around the node as drawn.</summary>
     public readonly Bounds Drawn => Around(Box);
 
     /// <summary>The box around <paramref name="b"/>, a box beside <see cref="Box"/>, as drawn.</summary>
-    public readonly Bounds Around(Bounds b)
-    {
-        if (!Transformed)
-        {
-            return b;
-        }
+    public readonly Bounds Around(Bounds b) => Transformed ? Around(b, Transform) : b;
 
-        var p0 = Vector2.Transform(new Vector2(b.X, b.Y), Transform);
-        var p1 = Vector2.Transform(new Vector2(b.Right, b.Y), Transform);
-        var p2 = Vector2.Transform(new Vector2(b.X, b.Bottom), Transform);
-        var p3 = Vector2.Transform(new Vector2(b.Right, b.Bottom), Transform);
+    /// <summary>The upright box around <paramref name="b"/> drawn through <paramref name="m"/>.</summary>
+    public static Bounds Around(Bounds b, in Matrix3x2 m)
+    {
+        var p0 = Vector2.Transform(new Vector2(b.X, b.Y), m);
+        var p1 = Vector2.Transform(new Vector2(b.Right, b.Y), m);
+        var p2 = Vector2.Transform(new Vector2(b.X, b.Bottom), m);
+        var p3 = Vector2.Transform(new Vector2(b.Right, b.Bottom), m);
         var min = Vector2.Min(Vector2.Min(p0, p1), Vector2.Min(p2, p3));
         var max = Vector2.Max(Vector2.Max(p0, p1), Vector2.Max(p2, p3));
         return new Bounds(min.X, min.Y, max.X - min.X, max.Y - min.Y);
@@ -87,6 +86,158 @@ internal sealed partial class UiStore
     /// <summary>A transform changed since the bindings watching where nodes are drawn last heard.</summary>
     internal bool TransformsMoved;
 
+    /// <summary>
+    /// How long a transform stays as it is before it counts as at rest, unless it is known to have <see cref="Arrived"/>. A
+    /// spinner that turns in steps rests between them, for 125 ms in the slowest the skins have, and is on its way all the same.
+    /// </summary>
+    internal static readonly long Rest = Dispatcher.Ticks(TimeSpan.FromMilliseconds(250));
+
+    /// <summary>
+    /// The nodes whose transform changed and hasn't rested since, and when they will have, for the accessibility trees, which
+    /// place what a transform moves once it rests. Empty while no tree is kept.
+    /// </summary>
+    internal readonly List<(Node Node, long Rests)> InMotion = [];
+
+    readonly Animator _animator = Animator.Current;
+
+    /// <summary>A node's transform changed: what it holds is drawn somewhere else.</summary>
+    internal void TransformMoved(int id, ref NodeEffects e)
+    {
+        TransformsMoved = true;
+        (e.MovedIn, e.Arrived) = (_animator.Running, false);
+        if (!Tree.TracksMoves)
+        {
+            return;
+        }
+
+        if (!e.InMotion)
+        {
+            InMotion.Add((NodeOf(id), 0));
+        }
+
+        e.InMotion = e.JustMoved = true;
+    }
+
+    /// <summary>
+    /// How a node's own transform moves what is in its box, from the box's corner, once it is at rest, or null without one. One
+    /// that a transition runs on, or its first state holds, counts as where it goes. One an animation of the app's moves counts as
+    /// none, since where that goes isn't known; so does a screen's of a stack. One set just now, by whatever else, is where the
+    /// node is.
+    /// </summary>
+    internal Matrix3x2? RestsThrough(int id)
+    {
+        ref var e = ref EffectsOf(id);
+        if (Unsafe.IsNullRef(ref e))
+        {
+            return null;
+        }
+
+        if (!GoesTo(id, ref e, out var rests) && rests is not null && (_animator.WasLast(e.MovedIn) || IsAnimated(id, Declared.Transform)))
+        {
+            return null;
+        }
+
+        ref readonly var box = ref Tree.Box(id);
+        return rests?.ToDevice(new Bounds(0, 0, box.Width, box.Height), 1);
+    }
+
+    /// <summary>
+    /// Whether something the framework knows the end of moves a node's transform, and what the transform is then: a transition,
+    /// the node's first state, or a stack its screen is in. Without any it is what it is now.
+    /// </summary>
+    bool GoesTo(int id, ref NodeEffects e, out Transform? to)
+    {
+        to = null;
+        if (e.Travels)
+        {
+            return true;
+        }
+
+        if (TransformGoal(id) is { } goal)
+        {
+            to = goal;
+            return true;
+        }
+
+        if ((StatesNow(id) & NodeStates.Starting) != 0 && StateHoldsTransform(id, out to))
+        {
+            return true;
+        }
+
+        to = e.Transform;
+        return false;
+    }
+
+    /// <summary>
+    /// Leaves a move mark on the nodes of a window whose transform has been at rest for long enough by <paramref name="now"/>:
+    /// on all of them if that is <see cref="long.MaxValue"/>. Returns when the next of them will have been, or
+    /// <see cref="long.MaxValue"/> if none is in motion.
+    /// </summary>
+    internal long SettleTransforms(SignalWindow window, long now)
+    {
+        long next = long.MaxValue;
+        for (int i = InMotion.Count - 1; i >= 0; i--)
+        {
+            var (node, rests) = InMotion[i];
+            if (node.IsAlive)
+            {
+                if (_windows.TryGetValue(RootOf(node.Id), out var its) && its != window)
+                {
+                    continue;
+                }
+
+                ref var e = ref EffectsOf(node.Id);
+                if (now != long.MaxValue)
+                {
+                    if (e.JustMoved)
+                    {
+                        bool told = e.Sets ? SetsOut(ref e, now) : Arrived(node.Id, ref e, now);
+                        e.JustMoved = e.Sets = false;
+                        InMotion[i] = (node, rests = told ? now : now + Rest);
+                    }
+
+                    if (now < rests)
+                    {
+                        next = Math.Min(next, rests);
+                        continue;
+                    }
+                }
+
+                e.InMotion = e.JustMoved = e.Sets = false;
+                Tree.MarkMoved(node.Id);
+            }
+
+            InMotion.RemoveAt(i);
+        }
+
+        return next;
+    }
+
+    /// <summary>
+    /// Whether a transform that just changed is known to go no further: a transition is over, a stack's screen is in its place, or
+    /// an animation changed it and none runs any more. One that had stopped so shortly before may be turning in steps, and has to
+    /// stay still like any other.
+    /// </summary>
+    bool Arrived(int id, ref NodeEffects e, long now)
+    {
+        if (!e.Arrived && !TransitionIsOver(id) && (e.MovedIn == 0 || _animator.HasActive))
+        {
+            return false;
+        }
+
+        long last = Math.Max(e.Stopped, e.SetOut);
+        e.Stopped = now;
+        return last == 0 || now - last >= Rest;
+    }
+
+    /// <summary>Whether a transition that just began is told where it goes: not if another began so shortly before, as in a spinner that turns by them.</summary>
+    static bool SetsOut(ref NodeEffects e, long now)
+    {
+        long last = e.SetOut;
+        e.SetOut = now;
+        return last == 0 || now - last >= Rest;
+    }
+
     /// <summary>Where the last layout, the scroll offsets and the transforms put a node, as paint draws it.</summary>
     internal DrawnPlace PlaceOf(int id)
     {
@@ -95,36 +246,62 @@ internal sealed partial class UiStore
         return place;
     }
 
+    /// <summary>
+    /// Where a node is for assistive technology: as <see cref="PlaceOf"/> has it, but with what opens or slides in already where
+    /// it is to be, as a reader reads it out at once and is told of nothing it passes on the way.
+    /// </summary>
+    internal DrawnPlace RestingPlaceOf(int id)
+    {
+        DrawnPlace place = new() { AtRest = true };
+        Place(id, ref place);
+        return place;
+    }
+
+    /// <summary>What the system covers of the window a node is in.</summary>
+    internal WindowInsets InsetsAround(int id) => _insetsSeen && _windows.TryGetValue(RootOf(id), out var window) ? window.InsetsNow : default;
+
     void Place(int id, ref DrawnPlace d)
     {
-        ref readonly var box = ref Tree.Box(id);
         int p = Tree.Parent(id);
         Point from = default;
         if (p == 0)
         {
+            ref readonly var box = ref Tree.Box(id);
             d.Window = new Size(box.Width, box.Height);
-            d.Insets = _insetsSeen && _windows.TryGetValue(id, out var window) ? window.InsetsNow : default;
             d.Clip = d.Port = new Bounds(0, 0, box.Width, box.Height);
             d.Transform = Matrix3x2.Identity;
         }
         else
         {
             Place(p, ref d);
-            ref readonly var ps = ref Tree.StyleOf(p);
-            if (ps.ClipsContent)
-            {
-                d.Clip = d.Clip.Intersect(d.Around(Painter.Inner(ps, d.Box)));
-            }
-
-            if (HasSticky && LayoutTree.IsScrollContainer(ps))
-            {
-                d.Port = ClearOf(p, Painter.Inner(ps, d.Box));
-            }
-
-            var shift = ScrollShift(p);
-            from = new Point(d.Box.X - shift.X, d.Box.Y - shift.Y);
+            from = Enter(p, ref d);
         }
 
+        PlaceIn(id, from, ref d);
+    }
+
+    /// <summary>Goes into a node that <paramref name="d"/> is the place of: what clips and scrolls its children is noted, and where their boxes count from is given.</summary>
+    internal Point Enter(int id, ref DrawnPlace d)
+    {
+        ref readonly var style = ref Tree.StyleOf(id);
+        if (style.ClipsContent)
+        {
+            d.Clip = d.Clip.Intersect(d.Around(Painter.Inner(style, d.Box)));
+        }
+
+        if (HasSticky && LayoutTree.IsScrollContainer(style))
+        {
+            d.Port = ClearOf(id, Painter.Inner(style, d.Box));
+        }
+
+        var shift = ScrollShift(id);
+        return new Point(d.Box.X - shift.X, d.Box.Y - shift.Y);
+    }
+
+    /// <summary>Makes <paramref name="d"/>, gone into the parent of a node, the node's own place. Its box counts from <paramref name="from"/>.</summary>
+    internal void PlaceIn(int id, Point from, ref DrawnPlace d)
+    {
+        ref readonly var box = ref Tree.Box(id);
         var at = new Point(from.X + box.X, from.Y + box.Y);
         bool pinned = Tree.StyleOf(id).Position == Position.Fixed;
         if (pinned)
@@ -156,7 +333,13 @@ internal sealed partial class UiStore
         }
 
         d.Box = new Bounds(at.X, at.Y, box.Width, box.Height);
-        if (fx.Transform is { } t)
+        var moved = fx.Transform;
+        if (d.AtRest)
+        {
+            GoesTo(id, ref fx, out moved);
+        }
+
+        if (moved is { } t)
         {
             d.Transform = t.ToDevice(d.Box, 1) * d.Transform;
             d.Transformed = true;

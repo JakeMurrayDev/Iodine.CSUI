@@ -31,6 +31,8 @@ static class VoiceOverCheck
         await Frames();
         That("a flick down takes one away", Said(Element("Volume")!, "accessibilityValue") is "3" or "30%", Said(Element("Volume")!, "accessibilityValue"));
 
+        await Places();
+
         string? before = Said(Element("Quiet hours")!, "accessibilityValue");
         That("a switch takes a double tap", Is(Element("Quiet hours")!, "accessibilityActivate"));
         await Frames();
@@ -66,6 +68,55 @@ static class VoiceOverCheck
         That("a finger lands on the drawing view", hit?.Handle == Root.Handle, hit?.Class.Name);
         That("announcing breaks nothing", Is(Element("Announce")!, "accessibilityActivate"));
         await Frames();
+    }
+
+    /// <summary>Says whether VoiceOver's outline is where a slider's thumb and a turned vane are drawn, as they come to rest.</summary>
+    static async Task Places()
+    {
+        await Drawn("a slider's outline is around its thumb", "Depth", VoiceOverPage.Thumb);
+        var start = Frame(Element("Depth"));
+        VoiceOverPage.Depth.Value = 90;
+        await Until(() => Frame(Element("Depth")).X > start.X + 50);
+        await Drawn("it follows when the app moves the thumb", "Depth", VoiceOverPage.Thumb);
+        That("and has moved", Frame(Element("Depth")).X > start.X + 50, Frame(Element("Depth")));
+
+        var from = Centre(VoiceOverPage.Thumb);
+        await Drag(from, -100);
+        await Until(() => Frame(Element("Depth")).X < from.X - 64);
+        await Drawn("it follows when a finger moves the thumb", "Depth", VoiceOverPage.Thumb);
+        That("and has moved back", Frame(Element("Depth")).X < from.X - 64, Frame(Element("Depth")));
+        Same("a finger that explores finds the slider at its thumb", "Depth", Label(Under(Centre(VoiceOverPage.Thumb))));
+        That("and not where the thumb was", Label(Under(from)) != "Depth");
+
+        await Drawn("a turned node's outline is the box around it", "Vane", VoiceOverPage.Vane);
+        var turned = Frame(Element("Vane"));
+        That("which is taller than the node", turned.Height > 30, turned);
+        VoiceOverPage.Wind.Value = 90;
+        await Until(() => Frame(Element("Vane")).Height > 60);
+        await Drawn("it is right again when the node has turned", "Vane", VoiceOverPage.Vane);
+        Same("as wide as the node is thick", 12, (int)Math.Round((double)Frame(Element("Vane")).Width));
+    }
+
+    static CGPoint Centre(Node node)
+    {
+        var at = node.WindowBounds().Box;
+        return new CGPoint(at.X + at.Width / 2, at.Y + at.Height / 2);
+    }
+
+    static string? Label(NSObject? e) => e == null ? null : Said(e, "accessibilityLabel");
+
+    /// <summary>Waits until the frame UIKit is told is where a node is drawn, and says whether it is.</summary>
+    static async Task Drawn(string what, string label, Node node)
+    {
+        bool So()
+        {
+            var (told, drawn) = (Frame(Element(label)), node.WindowBounds().Box);
+            return Math.Abs(told.X - drawn.X) < 0.6 && Math.Abs(told.Y - drawn.Y) < 0.6
+                && Math.Abs(told.Width - drawn.Width) < 0.6 && Math.Abs(told.Height - drawn.Height) < 0.6;
+        }
+
+        await Until(So);
+        That(what, So(), $"told {Frame(Element(label))}, drawn {node.WindowBounds().Box}");
     }
 
     /// <summary>Asks an element to scroll, then what is around it, as UIKit does.</summary>

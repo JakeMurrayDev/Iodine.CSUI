@@ -216,6 +216,23 @@ internal sealed partial class UiStore
     internal bool IsTransitioning(int id) =>
         (Ui[id].Flags & UiFlags.Transitions) != 0 && _transitions[id] is { } t && (t.Active >= 0 || t.Queued);
 
+    /// <summary>Where a transition that runs on the node's transform takes it, or null if none does. One about to start has the node hold where it goes.</summary>
+    internal Transform? TransformGoal(int id)
+    {
+        if ((Ui[id].Flags & UiFlags.Transitions) == 0 || _transitions[id] is not { } t || (t.Mask & ~t.Written & StyleProps.Transform) == 0)
+        {
+            return null;
+        }
+
+        ref var s = ref t.States[Slot(t.Mask, StyleProps.Transform)];
+        return s.Running ? Recompose(s.To) : null;
+    }
+
+    /// <summary>Whether the node's transform moves by a transition, and none runs or is about to.</summary>
+    bool TransitionIsOver(int id) =>
+        (Ui[id].Flags & UiFlags.Transitions) != 0 && _transitions[id] is { } t && (t.Mask & ~t.Written & StyleProps.Transform) != 0
+        && !t.States[Slot(t.Mask, StyleProps.Transform)].Running;
+
     /// <summary>Move <paramref name="props"/> to new values over <paramref name="duration"/> (after <paramref name="delay"/>).</summary>
     internal void AddTransition(Node n, StyleProps props, TimeSpan duration, Easing easing, TimeSpan delay)
     {
@@ -394,6 +411,13 @@ internal sealed partial class UiStore
                 s.Shortening = shortening;
                 s.Running = true;
                 Write(id, prop, s.Now, s.NowAbsent);
+                if (prop == StyleProps.Transform && Tree.TracksMoves)
+                {
+                    ref var e = ref EffectsRef(id);
+                    TransformMoved(id, ref e);
+                    e.Sets = true;
+                }
+
                 if (t.Active < 0)
                 {
                     t.Active = _transitioning.Count;

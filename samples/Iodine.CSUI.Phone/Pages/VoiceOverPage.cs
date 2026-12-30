@@ -1,20 +1,32 @@
+using Iodine.Headless.CSUI;
+
 using static Iodine.CSUI.UI;
 using Dialog = Iodine.CSUI.Components.Popup;
 
 namespace Iodine.CSUI.Phone;
 
-/// <summary>What a screen reader does: activates, steps a value, scrolls by a page, closes with a scrub, and hears announcements.</summary>
+/// <summary>
+/// What a screen reader does: activates, steps a value, scrolls by a page, closes with a scrub, hears announcements, and draws its
+/// outline around a slider's thumb and a turned vane, which are drawn away from where layout put them.
+/// </summary>
 static class VoiceOverPage
 {
     static readonly Signal<int> s_volume = Signal(4);
     static readonly Signal<bool> s_quiet = Signal(false), s_open = Signal(false);
     static readonly Signal<int> s_pressed = Signal(0);
 
+    /// <summary>What the slider "Depth" is set to, from 0 to 100, and how far the vane is turned, in degrees.</summary>
+    internal static readonly Signal<double> Depth = Signal(40.0), Wind = Signal(30.0);
+
+    /// <summary>The slider's thumb, and the vane.</summary>
+    internal static Node Thumb, Vane;
+
     public static Node Build()
     {
         return Div().SizeFull().FlexCol().Gap(16).Px(20).Children(
             Text("VoiceOver").TextSize(32).SemiBold().Heading(),
             Div().FlexRow().ItemsCenter().Gap(12).FlexNone().Children(Slider(), Text(static t => t.Append("Volume ").Append(s_volume.Value)).TabularNums()),
+            Div().FlexRow().ItemsCenter().Gap(24).H(44).FlexNone().Children(Moved(), Turned()),
             Div().FlexRow().ItemsCenter().Gap(10).H(44).FlexNone().Role(Role.Switch).Label("Quiet hours").Focusable().Checked(static () => s_quiet.Value)
                 .OnClick(static _ => s_quiet.Value = !s_quiet.Peek()).Children(
                     Div().W(48).H(28).Rounded(14).P(2).FlexRow().Bg(static t => s_quiet.Value ? t.Success : t.Border)
@@ -41,6 +53,18 @@ static class VoiceOverPage
             .OnAccessAction(AccessAction.Increment, static _ => s_volume.Value = Math.Min(10, s_volume.Peek() + 1))
             .OnAccessAction(AccessAction.Decrement, static _ => s_volume.Value = Math.Max(0, s_volume.Peek() - 1))
             .Child(Div().H(28).Rounded(14).Bg(static t => t.Accent).W(static () => 28 + s_volume.Value * 17.2f));
+
+    static Node Moved()
+    {
+        var depth = new Slider(Depth);
+        return depth.Control(Div().W(200).H(44).FlexRow().ItemsCenter()).Child(depth.Track(Div().Relative().Flex1().H(6).Rounded(3).Bg(static t => t.Border)).Children(
+            depth.Indicator(Div().Absolute().Top(0).H(6).Rounded(3).Bg(static t => t.Accent)),
+            Thumb = depth.Thumb(Div().Label("Depth").Top(-11).Size(28).Rounded(14).Bg(Rgba.White).Border(1).BorderColor(static t => t.Border).ShadowLg())));
+    }
+
+    static Node Turned() =>
+        Vane = Div().W(64).H(12).FlexNone().Rounded(6).Bg(static t => t.Accent).Role(Role.Image).Label("Vane")
+            .Transform(static () => Transform.Rotate((float)Wind.Value)).Transition(StyleProps.Transform, 300);
 
     static Node Button(string label, Action<Node> press)
     {

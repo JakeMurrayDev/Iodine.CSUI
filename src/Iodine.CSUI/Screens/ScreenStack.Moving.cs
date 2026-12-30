@@ -217,7 +217,7 @@ public abstract partial class ScreenStack
     Corners WindowCorners()
     {
         var place = _store.PlaceOf(_host.Id);
-        float radius = place.Insets.CornerRadius;
+        float radius = _store.InsetsAround(_host.Id).CornerRadius;
         if (radius <= 0)
         {
             return default;
@@ -438,7 +438,8 @@ public abstract partial class ScreenStack
         }
 
         (effects.Transform, effects.Opacity, effects.Live, effects.KeepLayer, effects.Travels) = (null, 1, false, false, false);
-        _store.TransformsMoved = true;
+        _store.TransformMoved(node.Id, ref effects);
+        effects.Arrived = true;
         _store.InvalidatePaint(node.Id);
     }
 

@@ -146,8 +146,8 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
-    /// Work out what a node adds to its style, and queue it if that changed. A node in no window keeps what it had, and is
-    /// looked at again until it is in one.
+    /// Work out what a node adds to its style, and queue it if that changed: what sticks in it does so elsewhere, though no box
+    /// may move. A node in no window keeps what it had, and is looked at again until it is in one.
     /// </summary>
     void FollowInsets(int id)
     {
@@ -171,6 +171,7 @@ internal sealed partial class UiStore
 
         _safeAreasAdded += (added.IsZero ? 0 : 1) - (use.Added.IsZero ? 0 : 1);
         use.Added = added;
+        Tree.MarkMoved(id, MoveMarks.Scrolled);
         var ss = StatesOf(id);
         ss.AddsSafeArea = !added.IsZero;
         QueueState(id, ss);

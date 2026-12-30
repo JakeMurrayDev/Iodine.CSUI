@@ -47,7 +47,21 @@ public sealed partial class SignalWindow
     /// makes these objects from them. A live node whose name changed since the tree was last brought up to date is announced
     /// through <see cref="Announced"/>.
     /// </remarks>
-    public AccessTree Accessibility() => UpdateAccess(full: false).Snapshot();
+    public AccessTree Accessibility()
+    {
+        _store.SettleTransforms(this, long.MaxValue);
+        return UpdateAccess(full: false).Snapshot();
+    }
+
+    /// <summary>The modal layer that hides the rest of the window from assistive technology now, or 0.</summary>
+    int AccessHide => _store.HasModals ? _store.ModalLayer(_root.Id, ModalMode.HideOthers, out _) : 0;
+
+    /// <summary>Whether the kept tree has to be made again from every node: there is none yet, or another layer hides the rest.</summary>
+    bool AccessIsNew(int hide) => _access is not { Pass: > 0 } access || hide != access.Hide
+        || hide != 0 && (_store.Tree.Generation(hide) != access.HideGen || access.OverVersion != _store.OverModalVersion);
+
+    /// <summary>Whether bringing the kept tree up to date now would look at any node.</summary>
+    bool AccessIsStale => AccessIsNew(AccessHide) || _store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id);
 
     /// <summary>
     /// Bring the kept tree up to date where the layout tree's change and move marks lead. With nothing marked it costs
@@ -62,12 +76,10 @@ public sealed partial class SignalWindow
             _access = new AccessRecords(_store, _root);
         }
         var access = _access;
-        int hide = _store.HasModals ? _store.ModalLayer(_root.Id, ModalMode.HideOthers, out _) : 0;
-        int hideGen = hide == 0 ? 0 : _store.Tree.Generation(hide);
-        if (full || access.Pass == 0 || hide != access.Hide || hideGen != access.HideGen
-            || hide != 0 && access.OverVersion != _store.OverModalVersion)
+        int hide = AccessHide;
+        if (full || AccessIsNew(hide))
         {
-            access.Update(Focused, hide, hideGen);
+            access.Update(Focused, hide, hide == 0 ? 0 : _store.Tree.Generation(hide));
         }
         else if (_store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id))
         {
@@ -98,7 +110,7 @@ public sealed partial class SignalWindow
     /// </summary>
     internal IReadOnlyList<AccessNode> AccessMissed()
     {
-        var kept = UpdateAccess(full: false).Snapshot();
+        var kept = Accessibility();
         int last = _access!.LastChange, records = _access.Count;
         var walked = UpdateAccess(full: true).Snapshot();
         var missed = walked.ChangedSince(kept);

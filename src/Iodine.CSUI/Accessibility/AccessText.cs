@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -8,8 +9,9 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// One text run of an editor, as a screen reader is told it: a stretch of one visual line, with the UTF-8 length,
-/// start and width of each of its graphemes and the graphemes its words start at. Each run keeps its own arrays, so a
-/// run carried over from before an edit moves as a whole.
+/// start and width of each of its graphemes and the graphemes its words start at. A grapheme's start is counted from the
+/// run's left edge, or its right one in a paragraph that runs right to left, as AccessKit has it. Each run keeps its own
+/// arrays, so a run carried over from before an edit moves as a whole.
 /// </summary>
 internal struct AccessRun
 {
@@ -20,6 +22,12 @@ internal struct AccessRun
     public ulong Content, Hash;
     public bool Plain;
 }
+
+/// <summary>
+/// Where the text of an editor is: the transforms it is drawn through, its line before them, scrolled, and what of it is
+/// selected. All of it can change while the editor's own bounds don't, as when a field is turned half way round.
+/// </summary>
+internal readonly record struct FieldPlace(Matrix3x2 Through, Bounds Line, int Anchor, int Caret);
 
 /// <summary>
 /// The text of one editor as a screen reader reads it: its visual lines as runs of at most 255 graphemes, and where
@@ -49,7 +57,25 @@ internal sealed class AccessRuns
     public int SentAnchorRun, SentAnchorChar, SentFocusRun, SentFocusChar;
     public int DescribedAt;
 
+    /// <summary>Where the editor's box was when it was last described, and the transforms from there to the window.</summary>
+    public Point Box;
+    public Matrix3x2 Transform = Matrix3x2.Identity;
+
     readonly Stack<(byte[] Lengths, byte[] Words, float[] Positions, float[] Widths)> _spare = new();
+
+    /// <summary>What its record last had of where the editor's text is, with the selection the adapter was sent since.</summary>
+    public FieldPlace Told;
+
+    /// <summary>The editor is drawn at <paramref name="at"/>. Through other transforms than before, every run is to be sent again.</summary>
+    public void Place(in DrawnPlace at)
+    {
+        Box = at.Box.Origin;
+        var through = at.Transformed ? at.Transform : Matrix3x2.Identity;
+        if (through != Transform)
+        {
+            (Transform, SentCount) = (through, -1);
+        }
+    }
 
     /// <summary>Begin laying out again: the runs so far become the old ones, which the new ones may take over.</summary>
     public void Begin()
@@ -242,8 +268,8 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
-    /// Bring an editor's runs up to date for a screen reader, in window coordinates from the editor's box at
-    /// <paramref name="origin"/>, its scroll applied, and find where its selection's ends fall in them.
+    /// Bring an editor's runs up to date for a screen reader, from the editor's box at <paramref name="origin"/> in the
+    /// window before any transforms, its scroll applied, and find where its selection's ends fall in them.
     /// A password field's runs hold its mask, and a revealed one has none.
     /// </summary>
     /// <returns><see langword="true"/> if any run was laid out again; <see langword="false"/> if only the selection was found.</returns>
@@ -324,6 +350,7 @@ internal sealed partial class UiStore
                 plain = Plain(glyphs, line, run.BaseLevel);
             }
 
+            bool oneWay = plain || OneWay(glyphs, line, run.BaseLevel);
             int g0 = line.GlyphStart;
             float start = g0 < line.GlyphEnd ? glyphs[g0].X : 0;
             int pos = line.TextStart;
@@ -354,10 +381,10 @@ internal sealed partial class UiStore
 
                         b = g1 < line.GlyphEnd ? glyphs[g1].X - start : MathF.Max(a, line.PenEnd - line.PenStart);
                     }
-                    else
+                    else if (oneWay || !TextLayout.GlyphEdges(text, glyphs, run.Width, line, run.BaseLevel, pos, next, out a, out b))
                     {
                         a = TextLayout.CaretX(text, glyphs, run.Width, line, run.BaseLevel, pos);
-                        b = next < line.TextEnd ? TextLayout.CaretX(text, glyphs, run.Width, line, run.BaseLevel, next) : a;
+                        b = oneWay ? TextLayout.CaretX(text, glyphs, run.Width, line, run.BaseLevel, next) : a;
                     }
 
                     if (TextLayout.IsHardBreak(grapheme[0]))
@@ -391,7 +418,7 @@ internal sealed partial class UiStore
 
                 for (int c = 0; c < r.Chars; c++)
                 {
-                    r.Positions[c] -= left;
+                    r.Positions[c] = into.RightToLeft ? right - r.Positions[c] - r.Widths[c] : r.Positions[c] - left;
                     hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(r.Positions[c])) * 1099511628211UL;
                 }
 
@@ -406,15 +433,18 @@ internal sealed partial class UiStore
     }
 
     /// <summary>Whether every glyph of a line runs left to right, in a paragraph that does.</summary>
-    static bool Plain(ReadOnlySpan<ShapedGlyph> glyphs, in TextLine line, byte baseLevel)
+    static bool Plain(ReadOnlySpan<ShapedGlyph> glyphs, in TextLine line, byte baseLevel) => (baseLevel & 1) == 0 && OneWay(glyphs, line, baseLevel);
+
+    /// <summary>Whether every glyph of a line runs the way its paragraph does, so the last character ends where the line does.</summary>
+    static bool OneWay(ReadOnlySpan<ShapedGlyph> glyphs, in TextLine line, byte baseLevel)
     {
-        bool plain = (baseLevel & 1) == 0;
-        for (int g = line.GlyphStart; plain && g < line.GlyphEnd; g++)
+        bool same = true;
+        for (int g = line.GlyphStart; same && g < line.GlyphEnd; g++)
         {
-            plain = (glyphs[g].Level & 1) == 0;
+            same = ((glyphs[g].Level ^ baseLevel) & 1) == 0;
         }
 
-        return plain;
+        return same;
     }
 
     /// <summary>

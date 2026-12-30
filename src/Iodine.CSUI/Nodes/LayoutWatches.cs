@@ -218,7 +218,7 @@ internal sealed partial class UiStore
     internal WindowBounds WindowBoundsOf(int id)
     {
         var place = PlaceOf(id);
-        return new WindowBounds(place.Drawn, place.Clip, place.Window) { Insets = place.Insets };
+        return new WindowBounds(place.Drawn, place.Clip, place.Window) { Insets = InsetsAround(id) };
     }
 
     /// <summary>
