@@ -318,7 +318,7 @@ public static partial class Ios
                 .State(NodeStates.Selected, Chosen)
                 .When(NodeStates.Selected, static s => s.SemiBold())
                 .Bg(t => day() == today ? Chosen() ? t.Accent : t.Accent.WithAlpha(0.12f) : Chosen() ? t.Text : Rgba.Transparent)
-                .TextColor(t => Chosen() ? day() == today ? t.TextOnAccent : t.Background : Off() ? IosColors.TertiaryLabel(t) : day() == today ? Themed.Readable(t, t.Accent, t.Background) : t.Text)
+                .TextColor(t => Chosen() ? day() == today ? t.TextOnAccent : t.Background : Off() ? IosColors.TertiaryLabel(t) : day() == today ? Themed.Readable(t, t.Accent, t.Accent.WithAlpha(0.12f)) : t.Text)
                 .Child(Text(() => s_numbers[Date(day()).Day]));
             return Div().Flex1().FlexRow().Child(Div().Flex1().FlexRow().ItemsCenter().JustifyCenter().Role(Role.Button).Selected(Chosen).PartHidden(() => !Shown())
                 .Label(() => Date(day()).ToString(format.LongDatePattern, format)).Disabled(Off)
