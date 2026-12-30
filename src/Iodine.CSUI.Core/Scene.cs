@@ -428,7 +428,7 @@ internal sealed partial class Scene
     Matrix3x2[] _layerLocal = new Matrix3x2[16];
     Matrix3x2[] _layerToLive = new Matrix3x2[16];
     int[] _layerEnd = new int[16];
-    bool[] _layerLive = new bool[16];
+    bool[] _layerLive = new bool[16], _layerStays = new bool[16];
     int _layerCount, _layer, _liveDepth;
     bool _transformed, _axisAligned = true, _layersEdited, _clipsEdited, _fillsEdited;
 
@@ -513,6 +513,7 @@ internal sealed partial class Scene
         ViewportDevice = viewportDevice;
         _quads.Clear(); _shadows.Clear(); _sprites.Clear(); _colorSprites.Clear(); _images.Clear(); _backdrops.Clear();
         ClearGlass();
+        ClearNatives();
         Batches.Clear();
         _grid.Reset(viewportDevice);
         Layers[0] = new LayerPrim { M11 = 1, M22 = 1, Opacity = 1 };
@@ -574,6 +575,7 @@ internal sealed partial class Scene
     /// <param name="transform">The layer's own transform, from its space to the current layer's.</param>
     /// <param name="opacity">The layer's own opacity, which multiplies the current layer's.</param>
     /// <param name="live"><see langword="true"/> to make a layer whose transform can change in the finished scene, through <see cref="SetLayerTransform"/>.</param>
+    /// <param name="stays"><see langword="true"/> for a live layer that moves a few pixels and no further, outside any other transform: what is drawn in it is ordered by where it lies now.</param>
     /// <returns>The index of the new layer.</returns>
     /// <remarks>
     /// Nothing in a live layer is culled by where it lies now. Everything inserted in it draws above everything
@@ -581,16 +583,23 @@ internal sealed partial class Scene
     /// order it was painted. Inside it, primitives are ordered by their overlaps as usual, since moving them all
     /// together can't make two that miss each other meet.
     /// </remarks>
-    public int PushLayer(in Matrix3x2 transform, float opacity, bool live = false)
+    public int PushLayer(in Matrix3x2 transform, float opacity, bool live = false, bool stays = false)
     {
         ref readonly var parent = ref Layers[_layer];
         var m = transform * parent.Transform;
         if (live)
         {
-            _grid.RaiseFloor();
             _liveDepth++;
+            if (!stays)
+            {
+                _grid.RaiseFloor();
+                _grid.LiveDepth++;
+            }
         }
-        return AddLayer(m, opacity, parent.Clip, transform, live);
+
+        int layer = AddLayer(m, opacity, parent.Clip, transform, live);
+        _layerStays[layer] = stays;
+        return layer;
     }
 
     /// <summary>Clips what is inserted until <see cref="PopLayer"/> to a rounded rectangle, inside whatever clips it already.</summary>
@@ -638,6 +647,7 @@ internal sealed partial class Scene
             Array.Resize(ref _layerToLive, n);
             Array.Resize(ref _layerEnd, n);
             Array.Resize(ref _layerLive, n);
+            Array.Resize(ref _layerStays, n);
         }
         int index = _layerCount++;
         Layers[index] = new LayerPrim
@@ -654,6 +664,7 @@ internal sealed partial class Scene
         _layerParent[index] = _layer;
         _layerOpacity[index] = opacity;
         _layerLive[index] = live;
+        _layerStays[index] = false;
         if (_liveDepth > 0)
         {
             _layerLocal[index] = local;
@@ -677,7 +688,11 @@ internal sealed partial class Scene
         if (_layerLive[_layer])
         {
             _liveDepth--;
-            _grid.RaiseFloor();
+            if (!_layerStays[_layer])
+            {
+                _grid.RaiseFloor();
+                _grid.LiveDepth--;
+            }
         }
         Enter(_layerParent[_layer]);
     }
@@ -1372,6 +1387,11 @@ internal sealed partial class Scene
             _layerEnd[i] = _layerCount;
         }
 
+        if (_nativeCount > 0)
+        {
+            SortNatives();
+        }
+
         _quads.SortInto(ref SortedQuads);
         _shadows.SortInto(ref SortedShadows);
         _sprites.SortInto(ref SortedSprites);
@@ -1380,7 +1400,7 @@ internal sealed partial class Scene
         _backdrops.SortInto(ref SortedBackdrops);
         SortGlass();
 
-        const int Kinds = 7;
+        int level = 0;
         Span<int> pos = stackalloc int[Kinds];
         Span<int> cnt = stackalloc int[Kinds];
         cnt[0] = _shadows.Count; cnt[1] = _quads.Count; cnt[2] = _sprites.Count; cnt[3] = _colorSprites.Count; cnt[4] = _images.Count;
@@ -1412,6 +1432,12 @@ internal sealed partial class Scene
             int start = pos[bestKind];
             var orders = SortedOrdersOf(bestKind);
             int i = start + 1;
+            if (_nativeCount > 0)
+            {
+                level = LevelOf(orders[start], level);
+                second = Math.Min(second, (ulong)_levelEnd[level] << 3);
+            }
+
             while (i < cnt[bestKind] && (((ulong)orders[i] << 3) | (uint)bestKind) < second
                 && (bestKind != (int)PrimitiveKind.Glass || orders[i] == orders[start]))
             {
@@ -1421,7 +1447,15 @@ internal sealed partial class Scene
             pos[bestKind] = i;
             Batches.Add(new PrimitiveBatch((PrimitiveKind)bestKind, start, i - start));
         }
+
+        while (++level < LevelCount)
+        {
+            _levelBatch[level] = Batches.Count;
+        }
     }
+
+    /// <summary>The kinds of primitive the batcher merges, as many as <see cref="PrimitiveKind"/> has.</summary>
+    const int Kinds = 7;
 
     uint[] SortedOrdersOf(int kind) => kind switch
     {
@@ -1446,6 +1480,9 @@ internal sealed partial class Scene
 
         public void Clear() => Count = 0;
 
+        /// <summary>The draw orders as inserted.</summary>
+        public Span<uint> Unsorted => Orders.AsSpan(0, Count);
+
         public int SortedIndex(int insertion) => _identity ? insertion : _sortedIndex[insertion];
 
         static int Capacity(int n) => (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(n, FirstCapacity));
@@ -1465,7 +1502,7 @@ internal sealed partial class Scene
 
         /// <summary>
         /// Stable sort by draw order. An order is 1 + the highest order of the primitives it overlaps
-        /// (see <see cref="OrderGrid"/>), so it never exceeds the scene's primitive count. That makes
+        /// (see <see cref="OrderGrid"/>), so it never exceeds the scene's primitive count and levels. That makes
         /// this a counting sort: O(n + max order), no comparisons, and no allocation once its bucket
         /// buffer has grown. (A comparison sort through <c>Array.Sort</c> also allocates on some
         /// runtimes: on .NET 11 without dynamic code, as under Native AOT, it creates a comparison
@@ -1494,11 +1531,6 @@ internal sealed partial class Scene
                 _sortedIndex = new int[Capacity(Count)];
             }
 
-            if (_counts.Length < Count + 2)
-            {
-                _counts = new int[Capacity(Count + 2)];
-            }
-
             bool sorted = true;
             uint max = 0;
             for (int i = 0; i < Count; i++)
@@ -1522,6 +1554,11 @@ internal sealed partial class Scene
                 return;
             }
             int buckets = (int)max + 2;
+            if (_counts.Length < buckets)
+            {
+                _counts = new int[Capacity(buckets)];
+            }
+
             var counts = _counts;
             Array.Clear(counts, 0, buckets);
             for (int i = 0; i < Count; i++)
@@ -1558,6 +1595,7 @@ internal sealed partial class Scene
         int _cols, _rows;
         Bounds[] _eb = [];
         uint[] _eo = [];
+        bool[] _live = [];
         int _ec;
         int[] _linkEntry = [];
         int[] _linkNext = [];
@@ -1566,6 +1604,9 @@ internal sealed partial class Scene
 
         /// <summary>What is inserted from now on draws above everything inserted so far.</summary>
         public void RaiseFloor() => _floor = _max + 1;
+
+        /// <summary>Represents how many live layers what is inserted now is in, whose own space its boxes are in.</summary>
+        public int LiveDepth;
 
         public void Reset(Size viewport)
         {
@@ -1577,6 +1618,7 @@ internal sealed partial class Scene
             Array.Clear(_cellMax, 0, n);
             _ec = 0; _lc = 0;
             _floor = 0; _max = 0;
+            LiveDepth = 0;
         }
 
         /// <summary>A place in the order above everything so far and below all that is inserted from now on.</summary>
@@ -1594,6 +1636,41 @@ internal sealed partial class Scene
             int c1 = Math.Clamp((int)((b.Right - 0.001f) / CellSize), 0, _cols - 1);
             int r0 = Math.Clamp((int)(b.Y / CellSize), 0, _rows - 1);
             int r1 = Math.Clamp((int)((b.Bottom - 0.001f) / CellSize), 0, _rows - 1);
+            uint order = Math.Max(Under(b, c0, c1, r0, r1) + 1, _floor);
+            if (order > _max)
+            {
+                _max = order;
+            }
+
+            Add(b, order, c0, c1, r0, r1);
+            return order;
+        }
+
+        /// <summary>The start of the first level above all that <paramref name="b"/> overlaps, for one of the system's views to lie at.</summary>
+        public uint InsertLevel(in Bounds b)
+        {
+            int c0 = Math.Clamp((int)(b.X / CellSize), 0, _cols - 1);
+            int c1 = Math.Clamp((int)((b.Right - 0.001f) / CellSize), 0, _cols - 1);
+            int r0 = Math.Clamp((int)(b.Y / CellSize), 0, _rows - 1);
+            int r1 = Math.Clamp((int)((b.Bottom - 0.001f) / CellSize), 0, _rows - 1);
+            uint order = After(Math.Max(Under(b, c0, c1, r0, r1), _floor));
+            Add(b, order, c0, c1, r0, r1);
+            return order;
+        }
+
+        /// <summary>The start of a level above everything so far.</summary>
+        public uint InsertLevel() => After(_max);
+
+        uint After(uint under)
+        {
+            uint order = ((under >> LevelShift) + 1) << LevelShift;
+            _max = Math.Max(_max, order);
+            return order;
+        }
+
+        /// <summary>The highest draw order that <paramref name="b"/> overlaps.</summary>
+        uint Under(in Bounds b, int c0, int c1, int r0, int r1)
+        {
             uint max = 0;
             for (int r = r0; r <= r1; r++)
             {
@@ -1625,14 +1702,26 @@ internal sealed partial class Scene
                     }
                 }
             }
-            uint order = Math.Max(max + 1, _floor);
-            if (order > _max)
+
+            return max;
+        }
+
+        /// <summary>
+        /// Whether something drawn between two levels' starts lies in <paramref name="b"/>, or may once a live layer moves. An
+        /// order at a level's very start is one of the system's views, which isn't drawn.
+        /// </summary>
+        public bool Meets(in Bounds b, uint from, uint to)
+        {
+            for (int i = 0; i < _ec; i++)
             {
-                _max = order;
+                uint order = _eo[i];
+                if (order > from && order < to && (order & LevelMask) != 0 && (_live[i] || _eb[i].Intersects(b)))
+                {
+                    return true;
+                }
             }
 
-            Add(b, order, c0, c1, r0, r1);
-            return order;
+            return false;
         }
 
         /// <summary>Says that something drawn at <paramref name="order"/> covers <paramref name="b"/>, for what is inserted later.</summary>
@@ -1647,9 +1736,9 @@ internal sealed partial class Scene
 
         void Add(in Bounds b, uint order, int c0, int c1, int r0, int r1)
         {
-            if (_ec == _eb.Length) { int n = Math.Max(FirstCapacity, _ec * 2); Array.Resize(ref _eb, n); Array.Resize(ref _eo, n); }
+            if (_ec == _eb.Length) { int n = Math.Max(FirstCapacity, _ec * 2); Array.Resize(ref _eb, n); Array.Resize(ref _eo, n); Array.Resize(ref _live, n); }
             int entry = _ec++;
-            _eb[entry] = b; _eo[entry] = order;
+            _eb[entry] = b; _eo[entry] = order; _live[entry] = LiveDepth > 0;
             for (int r = r0; r <= r1; r++)
             {
                 for (int c = c0; c <= c1; c++)

@@ -208,6 +208,7 @@ public sealed partial class SignalWindow : IDisposable
         if (host is PlatformWindow platform)
         {
             platform.TextInputEnded += TextInputEnded;
+            platform.NativeAt = NativeAt;
             IdleTrim.FollowSystem();
         }
 

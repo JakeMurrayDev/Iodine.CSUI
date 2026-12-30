@@ -665,5 +665,6 @@ internal sealed partial class UiStore
         || ((Ui[id].Flags & UiFlags.Effects) != 0 && _effects[id].DragScroll)
         || (Ui[id].Flags & UiFlags.StateStyled) != 0
         || st.HoverBackground.HasValue || st.OverflowY == Overflow.Scroll || st.OverflowX == Overflow.Scroll
-        || st.Cursor != CursorStyle.Auto;
+        || st.Cursor != CursorStyle.Auto
+        || ((Ui[id].Flags & UiFlags.Content) != 0 && _contents[id].Native != null);
 }

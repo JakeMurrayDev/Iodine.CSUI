@@ -26,6 +26,10 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <inheritdoc />
     public WindowInsets Insets { get; internal set; }
 
+    internal bool NativeGlass { get; set; }
+
+    bool IWindowHost.HasNativeGlass => NativeGlass;
+
     /// <inheritdoc />
     public TextSystem Text => text;
 

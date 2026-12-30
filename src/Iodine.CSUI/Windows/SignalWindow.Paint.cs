@@ -96,7 +96,7 @@ public sealed partial class SignalWindow
 
                 if (fx.Glass is { } glass)
                 {
-                    RestyleGlass(glass, scale);
+                    RestyleGlass(glass, in fx.PaintBox, scale);
                 }
             }
             ref readonly var st = ref tree.StyleOf(id);
@@ -280,7 +280,7 @@ public sealed partial class SignalWindow
         }
 
         var m = fx.ToDevice(in b, scale);
-        fx.Layer = _scene.PushLayer(m, fx.Opacity, fx.Live);
+        fx.Layer = _scene.PushLayer(m, fx.Opacity, fx.Live, fx.Glass is { MadeLive: true } glass && StaysNative(glass, in b, scale));
         fx.LayerStamp = _stamp;
         fx.PaintBox = b;
         if (!fx.Live)
@@ -390,9 +390,10 @@ public sealed partial class SignalWindow
 
         var origin = b.Origin;
         bool group = effects && _store.GlassOf(id) is { Spacing: >= 0 };
+        var groupAround = _nativeGroup;
         if (group)
         {
-            _scene.BeginGlassGroup(_store.GlassOf(id)!.Spacing * scale);
+            BeginGlassGroup(_store.GlassOf(id)!, scale);
         }
 
         if ((ui.Flags & UiFlags.Editor) != 0)
@@ -437,6 +438,7 @@ public sealed partial class SignalWindow
         if (group)
         {
             _scene.EndGlassGroup();
+            _nativeGroup = groupAround;
         }
 
         if (clip)
@@ -720,6 +722,9 @@ public sealed partial class SignalWindow
                 }
             case ContentKind.Svg when c.Svg is { } svg:
                 svg.Paint(_scene, _host.Text.Paths, UiStore.Fit(inner, c.Natural, c.Fit == ImageFit.Fill ? ImageFit.Contain : c.Fit), scale, ts.Color, mask);
+                break;
+            case ContentKind.Native:
+                _scene.InsertNative(c.Native!, inner.Scale(scale), mask, Painter.InnerRadii(st).Scale(scale));
                 break;
             case ContentKind.Canvas when c.Draw is { } draw:
                 {

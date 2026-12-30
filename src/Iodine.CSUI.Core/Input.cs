@@ -1184,6 +1184,11 @@ internal interface IWindowHost
     /// </remarks>
     /// <value>The insets as they are now, in logical pixels.</value>
     WindowInsets Insets => default;
+
+    /// <summary>Gets a value indicating whether the window can show the system's own glass.</summary>
+    /// <remarks>A host that draws everything itself keeps the default.</remarks>
+    /// <value><see langword="true"/> if it can; otherwise, <see langword="false"/>.</value>
+    bool HasNativeGlass => false;
 }
 
 /// <summary>Specifies what a press at a point of a window does.</summary>

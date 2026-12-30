@@ -42,6 +42,9 @@ internal enum PipelineKind
 
     /// <summary>Specifies a group of glass.</summary>
     Glass,
+
+    /// <summary>Specifies the pass that lays what one level of a scene drew over what the levels under it did, for a blur or glass to read.</summary>
+    Lay,
 }
 
 /// <summary>
@@ -54,7 +57,7 @@ internal enum PipelineKind
 /// </remarks>
 internal sealed unsafe class RenderPipelines
 {
-    const int Kinds = (int)PipelineKind.Glass + 1;
+    const int Kinds = (int)PipelineKind.Lay + 1;
 
     readonly WebGPU _api;
     readonly Device* _device;
@@ -184,6 +187,7 @@ internal sealed unsafe class RenderPipelines
         PipelineKind.Backdrop => Primitive("vs_quad", "fs_backdrop"),
         PipelineKind.BlurBox => Blur("fs_box"),
         PipelineKind.Glass => Glass(),
+        PipelineKind.Lay => Blur("fs_box", over: true),
         _ => Blur("fs_gauss"),
     };
 
@@ -204,9 +208,11 @@ internal sealed unsafe class RenderPipelines
         return Pipeline(module, layout, vertex, fragment, PrimitiveTopology.TriangleStrip, &target);
     }
 
-    RenderPipeline* Blur(string fragment)
+    RenderPipeline* Blur(string fragment, bool over = false)
     {
-        var target = new ColorTargetState { Format = _format, WriteMask = ColorWriteMask.All };
+        var laid = new BlendComponent { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.OneMinusSrcAlpha, Operation = BlendOperation.Add };
+        var blend = new BlendState { Color = laid, Alpha = laid };
+        var target = new ColorTargetState { Format = _format, Blend = over ? &blend : null, WriteMask = ColorWriteMask.All };
         _ = BlurBindings;
         return Pipeline(_blurModule, _blurLayout, "vs_full", fragment, PrimitiveTopology.TriangleList, &target);
     }

@@ -131,9 +131,9 @@ public sealed class Canvas
         UiStore.PaintImage(Scene, Text, image, rect.Offset(Origin).Scale(Scale), Mask, opacity);
 }
 
-internal enum ContentKind : byte { Image, Svg, Canvas }
+internal enum ContentKind : byte { Image, Svg, Canvas, Native }
 
-/// <summary>What a content leaf (an image, an SVG drawing or a canvas) shows.</summary>
+/// <summary>What a content leaf (an image, an SVG drawing, a canvas or a view of the system's own) shows.</summary>
 internal sealed class NodeContent
 {
     public ContentKind Kind;
@@ -142,6 +142,7 @@ internal sealed class NodeContent
     public float PixelScale = 1;
     public SvgDocument? Svg;
     public ICanvasDraw? Draw;
+    public NativeItem? Native;
     public ImageFit Fit = ImageFit.Contain;
     public CancellationTokenSource? Loading;
 
@@ -234,12 +235,14 @@ internal sealed partial class UiStore
     {
         if ((f & UiFlags.Effects) != 0)
         {
-            _effects.Remove(id);
+            _effects.Remove(id, out var fx);
+            fx.Glass?.Dispose();
         }
 
         if ((f & UiFlags.Content) != 0 && _contents.Remove(id, out var c))
         {
             c.Loading?.Cancel();
+            c.Native?.Dispose();
         }
     }
 
@@ -498,6 +501,12 @@ internal sealed partial class UiStore
     Size MeasureContent(int id, float availableWidth)
     {
         var c = _contents[id];
+        if (c.Native is { } native)
+        {
+            var size = native.Natural(availableWidth);
+            return new Size(MathF.Min(size.Width, availableWidth), size.Height);
+        }
+
         var natural = c.Natural;
         if (natural.Width <= 0 || natural.Height <= 0)
         {

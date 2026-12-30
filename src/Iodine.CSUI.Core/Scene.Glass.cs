@@ -76,6 +76,9 @@ internal sealed partial class Scene
     struct GlassOpening
     {
         public uint Order;
+
+        /// <summary>The draw order of the group's glass that the system draws, or 0 before it has any.</summary>
+        public uint Native;
         public float Spacing;
         public int Around, Count;
     }
@@ -99,17 +102,17 @@ internal sealed partial class Scene
     public int GlassCount => _glass.Count;
 
     /// <summary>Gets the number of groups the scene's glass is drawn in, a piece alone being one.</summary>
-    /// <value>The number of groups since <see cref="Begin"/>, those that got no glass included.</value>
-    public int GlassGroupCount => _glassGroupCount;
+    /// <value>The number of groups since <see cref="Begin"/> that got any glass, as one whose glass is all the system's gets none.</value>
+    public int GlassGroupCount { get; private set; }
 
     /// <summary>Gets a value indicating whether drawing the scene reads what it has drawn so far, so its target must be one that can be copied from.</summary>
     /// <value><see langword="true"/> if it has a backdrop or glass.</value>
-    public bool ReadsTarget => BackdropCount > 0 || _glassGroupCount > 0;
+    public bool ReadsTarget => BackdropCount > 0 || GlassGroupCount > 0;
 
     void ClearGlass()
     {
         _glass.Clear();
-        _glassGroupCount = 0;
+        (_glassGroupCount, GlassGroupCount) = (0, 0);
         _glassOpen = -1;
     }
 
@@ -165,7 +168,11 @@ internal sealed partial class Scene
         }
 
         _glassGroupOf[index] = group;
-        _glassGroups[group].Count++;
+        if (_glassGroups[group].Count++ == 0)
+        {
+            GlassGroupCount++;
+        }
+
         return index;
     }
 
@@ -193,7 +200,7 @@ internal sealed partial class Scene
     /// <summary>Sort the groups by draw order, and the pieces group by group.</summary>
     void SortGlass()
     {
-        int groups = _glassGroupCount, pieces = _glass.Count;
+        int groups = GlassGroupCount, pieces = _glass.Count;
         if (groups == 0)
         {
             return;
@@ -210,9 +217,14 @@ internal sealed partial class Scene
             (SortedGlass, _glassAt) = (new GlassPrim[_glassGroupOf.Length], new int[_glassGroupOf.Length]);
         }
 
-        for (int i = 0; i < groups; i++)
+        for (int i = 0, found = 0; i < _glassGroupCount; i++)
         {
-            int at = i;
+            if (_glassGroups[i].Count == 0)
+            {
+                continue;
+            }
+
+            int at = found++;
             for (; at > 0 && _glassGroups[_glassSorted[at - 1]].Order > _glassGroups[i].Order; at--)
             {
                 _glassSorted[at] = _glassSorted[at - 1];

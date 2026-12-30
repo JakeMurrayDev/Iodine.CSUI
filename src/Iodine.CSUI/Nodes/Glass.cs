@@ -55,6 +55,10 @@ public readonly record struct Glass
     /// <value>Glass of <see cref="GlassVariant.Clear"/>.</value>
     public static Glass Clear => new() { Variant = GlassVariant.Clear };
 
+    /// <summary>Gets a value indicating whether the system has glass of its own, which <see cref="GlassDrawing.Native"/> asks for.</summary>
+    /// <value><see langword="true"/> on iOS, iPadOS and macOS 26 and later; otherwise, <see langword="false"/>.</value>
+    public static bool NativeSupported => NativeItem.HasGlass;
+
     /// <summary>Gets how much of what is under it the glass shows.</summary>
     /// <value>The variant; <see cref="GlassVariant.Regular"/> by default.</value>
     public GlassVariant Variant { get; init; }
@@ -113,7 +117,10 @@ internal sealed class GlassEffect
     /// <summary>How near the glass inside the node comes before it flows together, or less than 0 when the node is no group.</summary>
     public float Spacing = -1;
 
-    /// <summary>Where it is in the scene painted at <see cref="Stamp"/>, or less than 0 if it was out of view.</summary>
+    /// <summary>
+    /// Where it is in the scene painted at <see cref="Stamp"/>, or less than 0 if it was out of view. For the system's glass
+    /// this is the quad that lights it up under a press, over it.
+    /// </summary>
     public int Index = -1, Stamp;
 
     /// <summary>How far it is pressed, from 0 to a little over 1, and how fast that changes, a second.</summary>
@@ -127,11 +134,29 @@ internal sealed class GlassEffect
 
     public bool Down;
 
+    /// <summary>The system's glass, once the node had it, and what holds the system's glass of the group the node is.</summary>
+    public NativeItem? Native, Holder;
+
+    /// <summary>The system drew the glass in the scene painted at <see cref="Stamp"/>.</summary>
+    public bool IsNative;
+
     /// <summary>The press gave the node its live layer, which goes with it.</summary>
     public bool MadeLive;
 
     /// <summary>Whether a press changes how the node is drawn now.</summary>
     public bool Moves => Pressed != 0 || Pull != Vector2.Zero;
+
+    public void Dispose()
+    {
+        Native?.Dispose();
+        Holder?.Dispose();
+    }
+
+    /// <summary>What lights the system's glass up under a press: as much light as the framework's own takes on, evenly.</summary>
+    public Rgba Light(in Bounds box) => Rgba.White.WithAlpha(Math.Clamp(Pressed, 0, 1) * (0.047f + 0.16f * Small(in box)));
+
+    /// <summary>How small a piece is: 1 for a button or less, and less the larger it is.</summary>
+    static float Small(in Bounds box) => MathF.Min(1, 1936 / MathF.Max(1, box.Width * box.Height));
 
     /// <summary>
     /// How a press moves the glass, in device pixels about the middle of <paramref name="box"/>. The swelling is so many
@@ -140,7 +165,7 @@ internal sealed class GlassEffect
     /// </summary>
     public Matrix3x2 Press(in Bounds box, float scale)
     {
-        float area = MathF.Max(1, box.Width * box.Height), small = MathF.Min(1, 1936 / area);
+        float area = MathF.Max(1, box.Width * box.Height), small = Small(in box);
         float grown = 1 + Pressed * MathF.Min(0.36f, 800 / area);
         float far = Pull.Length(), pulled = far / (far + 80);
         var middle = new Vector2(box.X + box.Width / 2, box.Y + box.Height / 2) * scale;

@@ -1516,6 +1516,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             Configure();
         }
 
+        bool inStep = HoldsNatives(scene);
         SurfaceTexture st;
         long asked = Clock.Now;
         api.SurfaceGetCurrentTexture(_surface, &st);
@@ -1532,6 +1533,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 Configure();
             }
 
+            if (inStep)
+            {
+                StepPresenter.Cancel();
+            }
+
             _unpresented = scene;
             _frameRequested = true;
             return default;
@@ -1541,9 +1547,20 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         var view = api.TextureCreateView(st.Texture, null);
         try
         {
-            var stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
+            GpuFrameStats stats;
+            if (!inStep)
+            {
+                stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
+                api.SurfacePresent(_surface);
+            }
+            else if (!PresentNatives(scene, st.Texture, view, out stats))
+            {
+                _unpresented = scene;
+                _frameRequested = true;
+                return default;
+            }
+
             stats.SurfaceWaitMs = Clock.Between(asked, got);
-            api.SurfacePresent(_surface);
             _presented = true;
             _pacer.Presented(_frameStart, asked, got, _paceInterval);
             _link?.Presented(_frameStart);
@@ -1589,6 +1606,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         _configuredWidth = _configuredHeight = 0;
         Configure();
+        _natives?.Renew();
         _renderer.Dispose();
         _renderer = renderer;
         return true;
@@ -2025,6 +2043,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         SecureKeyboard(false);
         _link?.Dispose();
         _uiKit?.Dispose();
+        _natives?.Dispose();
         _renderer.Dispose();
         Accessibility?.Dispose();
         Accessibility = null;

@@ -331,12 +331,48 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             return null;
         }
 
-        var from = Copied(enc, target, blur.X, blur.Y, blur.W, blur.H, 0);
+        var from = Copied(enc, target, blur.X, blur.Y, blur.W, blur.H, 0, ref slot);
         return Blurred(enc, from, blur.W, blur.H, blur.Factor, blur.Sigma, 0, ref slot).ImageGroup;
     }
 
-    /// <summary>A region of the target, copied into scratch texture <paramref name="n"/> of its size.</summary>
-    Scratch Copied(CommandEncoder* enc, Texture* target, int x, int y, int w, int h, int n)
+    /// <summary>The scratch texture a level's part of a region is copied into before it is drawn over what lies under the level.</summary>
+    const int LevelScratch = -1;
+
+    /// <summary>The targets of the scene's levels while it is drawn, and how many of them lie under the one drawn into now.</summary>
+    SceneTarget* _under;
+    int _underCount;
+
+    /// <summary>
+    /// A region of what is drawn so far, in scratch texture <paramref name="n"/> of its size: of the target, over the same of
+    /// the targets of the levels under it.
+    /// </summary>
+    Scratch Copied(CommandEncoder* enc, Texture* target, int x, int y, int w, int h, int n, ref int slot)
+    {
+        Scratch? to = null;
+        for (int i = 0; i < _underCount; i++)
+        {
+            if (_under[i].Texture != null)
+            {
+                to = Laid(enc, _under[i].Texture, x, y, w, h, n, to, ref slot);
+            }
+        }
+
+        return Laid(enc, target, x, y, w, h, n, to, ref slot);
+    }
+
+    /// <summary>Copies a region of a level into scratch texture <paramref name="n"/>, or draws it over what is there.</summary>
+    Scratch Laid(CommandEncoder* enc, Texture* level, int x, int y, int w, int h, int n, Scratch? over, ref int slot)
+    {
+        if (over == null)
+        {
+            return Copy(enc, level, x, y, w, h, n);
+        }
+
+        Pass(enc, _pipelines.Get(PipelineKind.Lay), Copy(enc, level, x, y, w, h, LevelScratch), over, w, h, slot++, halfStep: 1, load: LoadOp.Load);
+        return over;
+    }
+
+    Scratch Copy(CommandEncoder* enc, Texture* target, int x, int y, int w, int h, int n)
     {
         var to = ScratchOf(w, h, n);
         var src = new ImageCopyTexture { Texture = target, Origin = new Origin3D((uint)x, (uint)y, 0), Aspect = TextureAspect.All };
@@ -371,7 +407,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
     }
 
     /// <summary>One blur step: <paramref name="from"/>, <paramref name="w"/> by <paramref name="h"/> texels, sampled into all of <paramref name="to"/>.</summary>
-    void Pass(CommandEncoder* enc, RenderPipeline* pipe, Scratch from, Scratch to, int w, int h, int slot, int halfStep = 0, float sigma = 0, float dx = 0, float dy = 0)
+    void Pass(CommandEncoder* enc, RenderPipeline* pipe, Scratch from, Scratch to, int w, int h, int slot, int halfStep = 0, float sigma = 0, float dx = 0, float dy = 0, LoadOp load = LoadOp.Clear)
     {
         var p = (float*)(_paramData + slot * ParamStride);
         p[0] = 1f / w;
@@ -380,7 +416,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
         p[3] = sigma;
         p[4] = dx;
         p[5] = dy;
-        var ca = new RenderPassColorAttachment { View = to.View, LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store };
+        var ca = new RenderPassColorAttachment { View = to.View, LoadOp = load, StoreOp = StoreOp.Store };
         var rp = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &ca };
         var pass = _api.CommandEncoderBeginRenderPass(enc, &rp);
         _api.RenderPassEncoderSetPipeline(pass, pipe);

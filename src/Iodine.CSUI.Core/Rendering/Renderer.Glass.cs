@@ -44,6 +44,11 @@ internal sealed unsafe partial class SceneRenderer
             slots += PrepareGlass(scene, readable);
         }
 
+        if (readable && scene.LevelCount > 1)
+        {
+            slots += (scene.BackdropCount + scene.GlassGroupCount) * (scene.LevelCount - 1);
+        }
+
         if (slots > 0)
         {
             _blurFrame++;
@@ -265,7 +270,7 @@ internal sealed unsafe partial class SceneRenderer
                 ended = true;
             }
 
-            var under = Copied(enc, target, p.X, p.Y, p.W, p.H, n);
+            var under = Copied(enc, target, p.X, p.Y, p.W, p.H, n, ref slot);
             var frost = under;
             var wide = under;
             if (p.Frost >= 0.5f)

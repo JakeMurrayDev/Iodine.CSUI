@@ -25,11 +25,77 @@ public sealed partial class SignalWindow
             Painter.PaintShadows(_scene, in st, in b, in mask, scale, inset: false);
         }
 
+        if (!glass.MadeLive)
+        {
+            glass.IsNative = DrawsNative(in paint, in b, scale);
+        }
+
+        glass.Stamp = _stamp;
+        if (glass.IsNative)
+        {
+            var item = glass.Native ??= NativeItem.Glass();
+            item.Look = LookOf(in paint);
+            _scene.InsertNative(item, b.Scale(scale), mask, st.CornerRadii.Scale(scale), _nativeGroup);
+            glass.Index = paint.Glass.Interactive
+                ? _scene.InsertQuad(new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = st.CornerRadii.Scale(scale), Background = glass.Light(in b) })
+                : -1;
+            return true;
+        }
+
         var prim = new GlassPrim { Shape = new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = st.CornerRadii.Scale(scale) }, Scale = scale };
         Fill(ref prim, glass, in paint, _scene.LayerTransform, scale);
         glass.Index = _scene.InsertGlass(prim, SceneGlassReach * scale);
-        glass.Stamp = _stamp;
         return true;
+    }
+
+    NativeItem? _nativeGroup;
+    List<(int Id, int Gen)>? _nativePath;
+
+    bool HasNativeGlass => _windowHost is { HasNativeGlass: true };
+
+    /// <summary>Whether the system draws a node's glass: it can, and was asked to, or a view the app hosts lies under it, which only the system's shows.</summary>
+    bool DrawsNative(in GlassPaint paint, in Bounds b, float scale) => paint.Glass.Drawing != GlassDrawing.Rendered && HasNativeGlass && paint.Glass.Drawing switch
+    {
+        GlassDrawing.Native => true,
+        GlassDrawing.Automatic => _scene.HostsUnder(b.Scale(scale)),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Say who draws glass under a press before its layer begins, in which nothing tells what lies under it any more, and
+    /// whether that layer is drawn where the glass lies: the system's glass would otherwise need a surface of its own for as
+    /// long as it is pressed.
+    /// </summary>
+    bool StaysNative(GlassEffect glass, in Bounds b, float scale)
+    {
+        glass.IsNative = glass.Paint is { } paint && DrawsNative(in paint, in b, scale);
+        return glass.IsNative && !_scene.IsTransformed;
+    }
+
+    void BeginGlassGroup(GlassEffect group, float scale)
+    {
+        _scene.BeginGlassGroup(group.Spacing * scale);
+        if (HasNativeGlass)
+        {
+            _nativeGroup = group.Holder ??= NativeItem.GlassGroup(group.Spacing);
+            _nativeGroup.Spacing = group.Spacing;
+        }
+    }
+
+    static NativeGlassLook LookOf(in GlassPaint paint) =>
+        new(paint.Glass.Variant == GlassVariant.Clear, (paint.Look & GlassLook.Dark) != 0, paint.Glass.Tint ?? default);
+
+    /// <summary>Which view of the app's own a pointer meets at a point: one that is uppermost there.</summary>
+    internal NativeItem? NativeAt(Point at)
+    {
+        if (_disposed)
+        {
+            return null;
+        }
+
+        var path = _nativePath ??= new(8);
+        HitTest(at, path);
+        return path.Count > 0 && path[^1] is var (id, gen) && _store.Tree.IsLive(id, gen) && !_store.IsDisabled(id) ? _store.ContentOf(id)?.Native : null;
     }
 
     /// <summary>What is drawn this near a piece of glass, in logical pixels, is drawn before it if it comes before it: its frost reads that far.</summary>
@@ -51,10 +117,26 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>Paint a node's glass anew in the kept scene, its layer moved already.</summary>
-    void RestyleGlass(GlassEffect glass, float scale)
+    void RestyleGlass(GlassEffect glass, in Bounds box, float scale)
     {
-        if (glass.Stamp != _stamp || glass.Index < 0 || glass.Paint is not { } paint)
+        if (glass.Stamp != _stamp || glass.Paint is not { } paint)
         {
+            return;
+        }
+
+        if (glass.IsNative)
+        {
+            glass.Native!.Look = LookOf(in paint);
+        }
+
+        if (glass.Index < 0)
+        {
+            return;
+        }
+
+        if (glass.IsNative)
+        {
+            _scene.RestyleQuad(glass.Index, _scene.Quad(glass.Index) with { Background = glass.Light(in box) });
             return;
         }
 
