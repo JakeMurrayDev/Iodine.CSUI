@@ -35,6 +35,53 @@ public class FieldOptionsTests
         return window;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_a_fields_filter_and_listeners_are_given_stays_put_while_they_make_the_text_store_grow(bool rich) => TestWindow.Run(() =>
+    {
+        Node other = default;
+        var heard = new List<string>();
+        var window = Mount(() =>
+        {
+            other = Text("");
+            return (rich ? RichTextArea("abc") : TextField("abc"))
+                .FilterEdits((text, _, _, _, _) => { Hear(text); return true; })
+                .OnTextChange(Hear);
+        }, out var field);
+        field.Select(3, 3);
+
+        Type(window, "d");
+        Press(window, Key.Z, P);
+        Press(window, Key.Z, P | Modifiers.Shift);
+        heard.Should().Equal("abc", "abcd", "abcd", "abc", "abc", "abcd");
+        window.Dispose();
+
+        void Hear(ReadOnlySpan<char> text)
+        {
+            var arena = other.Store.Arena;
+            text.Overlaps(arena.Chars.AsSpan()).Should().BeFalse("the store moves as it grows");
+            int length = arena.Chars.Length;
+            other.Text = new string('x', length + 1);
+            arena.Chars.Length.Should().BeGreaterThan(length);
+            heard.Add(text.ToString());
+        }
+    });
+
+    [Fact]
+    public void A_key_acts_on_the_text_as_it_is_once_the_field_was_asked_whether_to_pass_it() => TestWindow.Run(() =>
+    {
+        Node made = default;
+        var window = Mount(() => made = TextField("short").PassKeys((in KeyDownEvent _, int _, int _, int _) =>
+        {
+            made.Text = "a much longer text";
+            return false;
+        }), out var field);
+        Press(window, Key.Left, ModifierKeys.Word);
+        field.Selection.Should().Be((14, 14));
+        window.Dispose();
+    });
+
     [Fact]
     public void A_read_only_field_selects_and_copies_but_changes_nothing()
     {
