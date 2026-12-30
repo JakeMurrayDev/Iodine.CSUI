@@ -123,7 +123,7 @@ Both pictures were drawn on a Mac, so their letters are its system font's and no
 
 ## What they cost
 
-Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The iPhone rows were measured on a busier day, when the bare headless rows took from a tenth longer to twice as long as they do here. The quietest run's own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
+Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The iPhone rows were measured on a busier day, when the bare headless rows took from a tenth longer to twice as long as they do here. Those of its pages, tabs and sheets were added later, on a day as busy, and aren't in the output committed below. The quietest run's own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
@@ -176,12 +176,19 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 23.6 | 35.1 | 2,968 / 2,616 B |
 | an iPhone alert built on show, answered with Return and removed (four frames) | 29.4 | 48.4 | 1,256 / 1,144 B |
 | arrow key moves an iPhone menu's highlight | 0.86 | 1.67 | 0 B |
+| build and remove an iPhone page with a list of 30 rows (two frames) | 342 | 343 | 98,640 / 84,216 B |
+| an iPhone page scrolled by a finger, its large title going under the bar | 28.0 | 32.2 | 0 B |
+| an iPhone row swiped aside by a finger | 34.8 | 39.9 | 0 B |
+| another tab of an iPhone app chosen (21 frames) | 116 | 129 | 0 B |
+| an iPhone sheet with a list of 30 rows built on open, closed and removed, without motion | 957 | 986 | 102,088 / 87,168 B |
+| an iPhone sheet dragged by a finger | 113 | 178 | 0 B |
 
 - **The look costs little per interaction.** A key press on a skinned control costs a few tenths of a microsecond more than on the bare one: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. Moving a menu's highlight restyles two rows to and from the accent, their text recoloured in place.
 - **A Windows toggle switch costs more to flip than the Mac's,** by about 3 µs, as the word beside it changes from Off to On and is laid out. One made with neither word has none to lay out.
 - **Building costs what styling costs.** A colour bound to the theme allocates 88 B under JIT. A plainly styled headless button allocates 32 B, a Mac push button 88 and a Windows one 384: its fill and its border's sides, top and bottom are four such colours. Building happens as a part appears, not on each frame.
 - **What opens is built on each open.** A popover, a flyout, an alert and a dialog allocate what their headless parts do and the buttons in them. A menu of five with shortcuts allocates 2,000 B in the Mac skin and 2,488 in the Windows one, against 864 for a plainly styled headless menu. A select, a pop-up button and a combo box are built once and then only shown, so opening one allocates nothing.
 - **An iPhone's controls bind more.** Their colours, their text size and their paddings follow the theme and the person's text size, so an iPhone button allocates 512 B as it is built, and a calendar of 42 days 49 KB. The segments and the wheel cost what they do because each row of the table is 11 or 21 frames of motion: a wheel's frame, with nine rows moved, turned and faded, takes about 1.3 µs.
+- **An iPhone's page costs what its rows do.** Each of the 30 has an icon, a title, a value, a chevron and two swipe actions, and takes about 11 µs and 3 KB to build and remove, its share of the bar and the groups included. Moving it by a finger lays nothing out and allocates nothing. A sheet's frame costs the most, as two such pages are on the screen: 0.18 ms under Native AOT, of the 8.3 ms that a frame has at 120 Hz.
 - **Animation stays off the main path.** The switches' knobs and the progress bars' sweeps (a fade, where the person asks for less motion) move their layers in place. The Mac spinner turns on a timer every 125 ms rather than every frame.
 
 A/B runs against earlier commits are in [docs/archive/ab-runs.md](../archive/ab-runs.md).
@@ -330,7 +337,7 @@ On an iPhone of 402 × 874 points at the usual text size. Colours and an iPad's 
 | Piece | UIKit on iOS 27.3 |
 |---|---|
 | Row | 52 high, 68⅓ with a second line. Text 20 in from its group, 44 after an icon. A separator from the text to 20 before the end |
-| Group | 16 from the sides, 20 in a page of 600 points or more; corners of about 26 |
+| Group | 16 from the sides, 20 in a page of 600 points or more; continuous corners of about 26 |
 | Swipe actions | 10 apart. In a row of 60 or more a circle of 50 with the word under it, 60 × the room left where that is less; in a lower one a capsule with the word beside the picture, 4 in from the row and at most 50 high. The words are 13 at every text size up to the first accessibility one, then 15. They open on a spring that never overshoots, ω ≈ 14 |
 | Editing | The minus sign and the lines grow with the text up to XXXL, then by about 0.6 of it: 1.92 times at AX5 |
 | Navigation bar | 54 high, glass 44 high and 16 from the sides, 12 between groups. It grows with the text up to 21 points, no further. A press between its buttons does nothing; one beside the glass of a toolbar or a tab bar goes to the page |
@@ -338,7 +345,7 @@ On an iPhone of 402 × 874 points at the usual text size. Colours and an iPad's 
 | Edge under the bar | The page blurred under a veil of its own colour, and a line of ⅓ |
 | Toolbar, search at the bottom | 48 high, 28 from the bottom and the sides |
 | Tab bar | 62 high, 21 from the bottom and sides, a tab 94 × 54. Search is a circle of 62 beside it. Text doesn't grow |
-| Sheet | Below the largest detent it stands 8 from the sides and the bottom, its content scaled by 0.96. Medium is 451 high. Corners 38 above and 54 below |
+| Sheet | Below the largest detent it stands 8 from the sides and the bottom, its content scaled by 0.96. Medium is 451 high. Corners 38 above and 54 below, continuous |
 | Form on an iPad | 580 × 660 in the middle; 20 from the bottom with smaller detents |
 | Refresh | A zone of 60, the spinner 30 wide in eight spokes. It fades in from 10 points of pull to 100 |
 
@@ -353,7 +360,7 @@ Mean differences as [above](#what-differs-from-uikit), light and dark at the usu
 | Navigation bar | Large titles don't shrink or stretch in either. A disabled word in the bar can still be read; UIKit's nearly can't | 0.2 to 2.6 |
 | Toolbar, search | None seen | 0.4 to 0.6; 1.6 at AX3 |
 | Tab bar | Icons | 0.5 to 1.1 |
-| Sheets | At partial detents UIKit's is glass; ours is a blur under a veil, as the controls in it may be glass | 0.1 to 0.9; 1.8 to 3.2 in dark |
+| Sheets | At partial detents UIKit's is glass; ours is a blur under a veil, as the controls in it may be glass. UIKit's also has a faint shadow and a rim of a hair's breadth | 0.1 to 0.9; 1.8 to 3.2 in dark |
 | Refresh | None seen | 0.4 to 0.5 |
 
 What only a finger shows wasn't compared: how far a pull has to go before it fetches (100 points here) and the haptic with it, a tab bar's shrinking (after 20 points on, back after 8), and a finger that slides over tabs.
