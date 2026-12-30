@@ -348,6 +348,10 @@ public sealed partial class SignalWindow
     /// <summary><see cref="StretchOf"/>, for a binding that reads it.</summary>
     internal Point StretchShown(int id) => _gestures is { Stretches.Count: > 0 } ? StretchOf(id) : default;
 
+    /// <summary>What pulls a view past its end now: a finger, or a trackpad, which holds nothing. Null while it springs back.</summary>
+    internal PointerKind? StretchPulledBy(int id) =>
+        _gestures is { Stretches.Count: > 0 } g && StretchIndex(id) is var i and >= 0 && g.Stretches[i] is { Springing: false } s ? s.Holder?.Pointer ?? PointerKind.Mouse : null;
+
     /// <summary>A view shows further past its end than before, or less far: draw it so, and tell who reads it.</summary>
     void Restretched(int id)
     {

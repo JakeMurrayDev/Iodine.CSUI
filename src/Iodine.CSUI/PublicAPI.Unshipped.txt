@@ -156,6 +156,8 @@ Iodine.CSUI.ScreenState.Leaving = 3 -> Iodine.CSUI.ScreenState
 Iodine.CSUI.ScreenState.Shown = 2 -> Iodine.CSUI.ScreenState
 Iodine.CSUI.ScrollState.Past.get -> Iodine.CSUI.Point
 Iodine.CSUI.ScrollState.Past.init -> void
+Iodine.CSUI.ScrollState.PulledBy.get -> Iodine.CSUI.PointerKind?
+Iodine.CSUI.ScrollState.PulledBy.init -> void
 Iodine.CSUI.Sharing
 Iodine.CSUI.SignalWindow.DoAccessAction(Iodine.CSUI.Node node, string! name) -> bool
 Iodine.CSUI.SignalWindow.Fold.get -> Iodine.CSUI.Bounds?

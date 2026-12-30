@@ -347,6 +347,7 @@ internal sealed partial class UiStore
         return new ScrollState(WholeOffset(id, Tree.ClampScroll(id, ScrollOf(id))), content, new Size(box.Width, box.Height), byUser, Tree.IsRightToLeft(id))
         {
             Past = FindWindow(id)?.StretchShown(id) ?? default,
+            PulledBy = FindWindow(id)?.StretchPulledBy(id),
         };
     }
 
@@ -379,7 +380,7 @@ internal sealed partial class UiStore
 
         var now = ScrollStateOf(id, byUser);
         var was = w.State.Peek();
-        if (now.Offset == was.Offset && now.Content == was.Content && now.Past == was.Past)
+        if (now.Offset == was.Offset && now.Content == was.Content && now.Past == was.Past && now.PulledBy == was.PulledBy)
         {
             return;
         }
@@ -526,7 +527,7 @@ internal sealed partial class UiStore
 
             var now = ScrollStateOf(w.Node.Id, byUser: false);
             var was = w.State.Peek();
-            if (now.Offset == was.Offset && now.Content == was.Content && now.View == was.View && now.Past == was.Past)
+            if (now.Offset == was.Offset && now.Content == was.Content && now.View == was.View && now.Past == was.Past && now.PulledBy == was.PulledBy)
             {
                 continue;
             }
@@ -671,4 +672,9 @@ public readonly record struct ScrollState(Point Offset, Size Content, Size View,
     /// <summary>Gets how far past its ends the view shows, pulled there by a finger or springing back.</summary>
     /// <value>Below 0 before its start and above 0 past its end; 0 while it isn't stretched, and always where views have firm ends.</value>
     public Point Past { get; init; }
+
+    /// <summary>Gets what pulls the view past its end now, so that a pull is told from a fling that went too far.</summary>
+    /// <value><see cref="PointerKind.Touch"/> for a finger that is still down and <see cref="PointerKind.Mouse"/> for a trackpad's scroll;
+    /// <see langword="null"/> while the view springs back, and while it isn't stretched.</value>
+    public PointerKind? PulledBy { get; init; }
 }

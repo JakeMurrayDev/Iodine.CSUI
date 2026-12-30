@@ -596,7 +596,9 @@ public class TouchTests
         var room = Signal(0f);
         var past = new List<float>();
         using var w = new TestWindow(() => Page(out page, Div().H(20).FlexNone().Bg(Mark)).Pt(() => room.Value));
+        var by = new List<PointerKind?>();
         Effect(() => past.Add(page.ScrollState().Past.Y));
+        Effect(() => by.Add(page.ScrollState().PulledBy));
         void Room(float now)
         {
             page.KeepShown(now - room.Peek());
@@ -606,12 +608,15 @@ public class TouchTests
         w.TouchDown(1, new Point(300, 100)).TouchMove(1, new Point(300, 260));
         float pulled = MarkTop(w);
         past[^1].Should().BeApproximately(-pulled, 0.51f, "it is told as it is pulled");
+        by[^1].Should().Be(PointerKind.Touch);
         Room(60);
         w.Draw();
         MarkTop(w).Should().BeApproximately(pulled, 0.51f, "nothing moves under the finger");
         w.TouchMove(1, new Point(300, 270));
         MarkTop(w).Should().BeInRange(pulled + 3, pulled + 10, "and the finger pulls it on from there");
-        w.TouchUp(1).Advance(TimeSpan.FromSeconds(1));
+        w.TouchUp(1).Advance(TimeSpan.FromMilliseconds(16)).Draw();
+        (by[^1], past[^1] < 0).Should().Be((null, true), "it is on its way back by itself");
+        w.Advance(TimeSpan.FromSeconds(1));
         MarkTop(w).Should().Be(60, "it springs back to its start, which is the room now");
         past[^1].Should().Be(0);
 
