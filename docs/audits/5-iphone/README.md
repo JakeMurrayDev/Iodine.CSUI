@@ -35,6 +35,15 @@ Without these an app is wrong on every iPhone, or can't be shipped.
 
 What iOS refuses without, all in place: a scene manifest (an app built with the 27 SDK doesn't start without one), a launch screen, libraries wrapped as frameworks with a minimum version, and a privacy manifest for each of them. `CADisableMinimumFrameDurationOnPhone` isn't required, but without it an iPhone never goes above 60 Hz.
 
+## Built since
+
+| Capability | Before | What it took |
+| --- | --- | --- |
+| **Trackpad and mouse** | Clicks and hover. Scrolling had no phases or coasting, and the pointer kept one shape | [Two pan recognizers with scroll types and a pointer interaction](../../design/ios.md#a-trackpad-and-a-mouse). A trackpad scrolls with the fling and spring a finger has, and a node gives the pointer a shape or is highlighted, lifted or grown by it |
+| **Pencil** | SDL's one sample a frame, with position and hover | [Pressure, lean, roll, hover and the samples between frames](../../design/text-input.md#pens) on every pointer event, for tablets on a desktop too, and the double tap and squeeze with what the person chose for them |
+| **Drags between apps** | Inside the app only | [The system's own drags](../../design/ios.md#drags-between-apps) behind `DragOut` and `OnDrop`, with several items and files written only once they are wanted |
+| **Long-press menus** | Only those the app draws | [`NativeContextMenu`](../../design/ios.md#long-press-menus), from the menu bar's items, on macOS and Windows as well |
+
 ## 2. What comes next
 
 In the order to build them.
@@ -47,15 +56,12 @@ In the order to build them.
 | **Paste without a question** | Reading the clipboard from code makes iOS ask the user | The edit menu above, and `UIPasteControl` for a button | With text editing |
 | **Touch feedback** | None | `UIImpactFeedbackGenerator` and its two sisters; a few lines through the Objective-C runtime | Framework: components should give it by themselves |
 | **Share sheet, file and photo pickers** | `Dialogs` says files can't be chosen | `UIActivityViewController`, `UIDocumentPickerViewController`, `PHPickerViewController`. A share sheet needs a rectangle to point at on an iPad, and a picked file may be read only between two calls | Files behind `Dialogs`; the rest in an optional package |
-| **Trackpad and mouse** | Clicks and hover. Scrolling has no phases or coasting, and the pointer keeps one shape | `UIPanGestureRecognizer` with scroll types, `UIPointerInteraction`. iPhone Mirroring sends the same events, so it isn't only for iPads | Framework |
 | **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
 | **The fold and the corners** | The window follows a Duo as it opens; nothing knows where the fold is | `reservedRegionsOfKind:` (iOS 27.1), and `edgeInsetsForLayoutRegion:` for corners (26). Apple gives no corner radius | Framework, as more insets |
-| **Drags between apps, long-press menus** | Inside the app only | `UIDragInteraction`, `UIDropInteraction`, `UIContextMenuInteraction`, each able to ask our nodes what is under the finger | Framework |
 | **Native views inside a screen** | Not possible | A `UIView` above the Metal layer that follows a node. Nothing of ours can be drawn over it without a second layer | Framework, for maps, web pages, video and ads |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
 | **Wide colour and HDR** | sRGB, tagged as such | A P3 layer and colours to match; the whole pipeline is sRGB today | Framework, on every platform at once |
 | **Heat and Low Power Mode** | The system lowers the frame rate itself, and the display link follows | `thermalState` and `lowPowerModeEnabled`, to drop blur and shadows as well | Framework, small |
-| **Pencil** | By SDL's source it arrives as a pen, with position and hover. Untried | Pressure and tilt on events, the samples between frames, squeeze and double tap | Framework for the first two, app for the rest |
 
 ## 3. What stays with the app
 
@@ -83,6 +89,8 @@ In the order to build them.
 - **Memory**: how much an app may take before iOS ends it, and whether the warning comes in time.
 - **Speed of the GPU and launch time.** The simulator runs on the Mac's own.
 - **Touch as it feels**: slop, the length of a long press, palms, and how a flung list coasts.
-- **Pencil, haptics, dictation** and a real input method, which the simulator hasn't or only pretends to have.
+- **Pencil, haptics, dictation** and a real input method, which the simulator hasn't or only pretends to have. Of the Pencil: whether strokes keep up with the tip, how far the predicted samples are off, and the squeeze.
+- **A real trackpad and pointer**: whether a list coasts and stops under it as the system's do.
+- **Drags by hand**, to and from Files and other apps, with several fingers, and how a long press, a drag and scrolling share a finger.
 - **Signing and the App Store's own checks**, which run on an upload.
 - **iPhone Duo's panels.** Its simulator draws the inner screen at a size larger than the panel Apple lists.

@@ -125,8 +125,8 @@ public sealed class NativeMenuItem
     /// <returns>This item, for chaining.</returns>
     public NativeMenuItem Shortcut(string keys) { ShortcutKeys = Keymap.ParseKeys(keys); return this; }
 
-    /// <summary>Shows one of Apple's SF Symbols beside the label, on iOS and macOS.</summary>
-    /// <remarks>Windows, Linux and a tray's menu show the label alone, as does a system that has no symbol by that name.</remarks>
+    /// <summary>Shows one of Apple's SF Symbols beside the label in a node's own menu, on iOS and macOS.</summary>
+    /// <remarks>Windows, the menu bar and a tray's menu show the label alone, as does a system that has no symbol by that name.</remarks>
     /// <param name="name">The symbol's name: <c>"square.and.arrow.up"</c>.</param>
     /// <returns>This item, for chaining.</returns>
     public NativeMenuItem Symbol(string name) { SymbolName = name; return this; }

@@ -172,6 +172,29 @@ Where a platform tracks each finger itself, every pointer event says which one i
 - **What a finger does otherwise than a mouse** (`PointerKind.Touch`, on any platform). It hovers nothing, and what the mouse had left hovered isn't as a finger lands. Focus moves, a caret is put and a double tap selects a word as the finger lifts from a tap, not as it lands: a scroll that begins on a field neither focuses it nor brings up a keyboard. A tap elsewhere clears focus. It doesn't select by moving, so a field or selectable text leaves the drag to what is around it, and a text area taller than its box scrolls its own text first.
 - **When it happened.** Events wait for a frame, some longer than others. `InputTime` holds when the one being delivered happened, where the platform says, and speeds are measured by it. `TapCounter` counts a finger's taps for a platform that doesn't: the next within 350 ms and 40 px of the last.
 
+### A trackpad's fingers
+
+Where the platform says when a trackpad's fingers are laid down and lifted, and leaves the momentum to the app, as iOS does, they have a drag of their own (`SignalWindow.Trackpad.cs`). A scroll's `Phase` is then `Began`, which may come before they move, `Changed` and `Ended`, which has the fingers' `Velocity`.
+- **Only scroll views want it.** The first that can go that way has it until the fingers lift. It follows them, stretches at its end, coasts and springs back with the code a finger's drag uses.
+- **`.OnScrollWheel` comes first where it is further in.** A node that takes the wheel, such as a map that zooms, is asked before the view around it and after a view inside it. If it had the last scroll, it hears the fingers lift.
+- **On macOS** the system scrolls on for the fingers, and views only follow, as before.
+
+### Pens
+
+A move, a press, a release and a pan have a `Pen` (`PenInput`) when a pen made them, and `null` when a mouse or a finger did.
+- **A sample** (`PenSample`) is the tip's place, the pressure from 0 to 1, how the pen leans (`Altitude`, `Azimuth`), how it is turned (`Roll`), how far away it hovers, and when. What a pen can't tell stays at a pen held upright that presses with 0.5.
+- **`Samples`** are all since the event before, so a stroke through them is as smooth as the hand drew it. **`Predicted`** are where iOS expects the tip next: draw them after the stroke and leave them out with the next event.
+- **`.OnPenGesture`** hears a double tap on the pen's side, or a squeeze, with what the person chose for it to do (`PenAction`). The hand makes them away from the screen, so they belong to no node under the pen: the newest handler in the window has them first, as with `.OnWindowKeyDown`.
+- **Tablets on a desktop** come from SDL, which tells place, pressure and lean one after another. `PenTracker` puts what belongs to one moment into one sample, and the moves between two frames into one event. A button on the pen's side is the mouse's, and the other end is an eraser (`IsEraser`).
+- **Whether a pen is like a finger or a mouse** is the platform's: `PlatformConventions.Touches(pointer)` says so for a press. On iOS and Android a pen scrolls what it drags; on a desktop it selects and drags. Hovering, it is always like the mouse.
+
+A window fills the same `PenInput` for every event, so a pen that draws allocates nothing, and a mouse's event has one more reference that is null.
+
+> **Pens: how they were decided.**
+> - *Chosen: a reference in the events, over fields for pressure and lean.* Six numbers for each of up to a dozen samples don't fit an event that has to stay small, and every mouse move would carry them. The cost is that a handler copies what it wants to keep.
+> - *Rejected: SDL's own mouse events for a pen.* They have no pressure, and come beside the pen's, so each press would be heard twice.
+> - *Rejected: reporting a tablet's pen as `PointerKind.Touch`.* Everything written for fingers would have worked at once, but an app couldn't let only the pen draw while fingers scroll, which is what iOS's own setting asks for.
+
 > **Fingers: how they were decided.**
 > - *Chosen: one record per pointer, over one press that passes from finger to finger.* With one, a second finger ended what the first was doing, which is what the window did before: holding a button stopped a scroll beside it.
 > - *Chosen: a second finger joins a drag and presses nothing.* As a press of its own it would click a row in the list it helps to scroll, or drag a view nested in it the other way.

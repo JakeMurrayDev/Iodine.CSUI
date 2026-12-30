@@ -77,6 +77,65 @@ SDL's mouse made from the first finger is off, as it turns a touch that iOS take
 - **Taps are counted here,** as iOS counts none for a window that takes raw touches: within 350 ms and 40 points of the last.
 - **UIKit's pinch is a trackpad's only.** It sees one in two fingers on the glass as well, which the window has already made a pinch of.
 
+## A trackpad and a mouse
+
+`UIKitScroll`. SDL reads a mouse's wheel from the game controller framework and hears no trackpad at all. The window has two of UIKit's pan recognizers instead, one that hears only trackpads and one that hears only wheels.
+
+- **A trackpad scrolls as a finger does.** UIKit says when the fingers move, when they lift and how fast they went, and adds no momentum of its own, where macOS goes on scrolling for them. So the view follows the fingers and coasts with [the fling and the spring it has for a finger](text-input.md#a-trackpads-fingers). Fingers laid on the trackpad stop a view that coasts.
+- **A wheel steps,** each notch gliding as on the desktop, without coasting or stretching.
+- **iPhone Mirroring** sends the same events by Apple's documentation, which hasn't been tried.
+
+`UIKitPointer`. An iPad's pointer is a circle until something gives it another shape. UIKit asks for each place it comes to, and the node there answers.
+
+- **`Cursor` gives it a shape:** the I-beam over text, as tall as the text's line, a cross, and arrows around the circle for resizing and moving. The system has no hand and no sign for what isn't allowed, so its circle stays there.
+- **`PointerEffect` has it do something with the node:** become a highlight behind it, lift it, or grow it a little. `Automatic` is a highlight up to 160 by 60 points and grows what is larger. A node has none unless it asks, since rows of a list shouldn't. Off iOS it does nothing.
+- **UIKit moves a view, and a node has none.** So one stands where the node is: a clear one for a highlight, which the node shows through, and a picture of the node for a lift or a hover. The picture is read back from the GPU and made again as the node changes, such as while it is pressed, at most every 50 ms.
+- **UIKit asks with every move.** It is given the same region again while the answer stays, or the highlight would leave the node and come back.
+
+> **The pointer: how it was decided.**
+> - *Chosen: a picture of the node, over a view that the node is drawn into.* A live view would need a Metal layer for each node with an effect. The picture costs one read of the node's pixels as the pointer arrives.
+> - *Rejected: a clear view for a lift and a hover too.* UIKit then raises nothing one can see, and only its shadow shows.
+> - *Chosen: the effect before the cursor,* where a node has both. An effect that becomes the node has no shape left to give.
+
+## The Pencil
+
+`UIKitPen`. SDL passes on one sample of a Pencil for each frame, and neither the squeeze nor the double tap. A gesture recognizer that recognizes nothing hears the Pencil's touches beside SDL's view, with all samples between two frames and the ones UIKit predicts; another hears it hover; and a `UIPencilInteraction` hears its side. What events have of it is the same for every pen: [pens](text-input.md#pens).
+
+- **The Pencil presses as a finger does** (`PlatformConventions.PenTouches`): it scrolls what it drags, and a tap chooses as it lifts. A node that draws takes the drag with `.OnPan`, so it doesn't scroll there.
+- **When the system takes a touch back** for a gesture of its own, the recognizer fails, and the press is canceled.
+- **`PenSettings`** has two of the person's choices: whether only the Pencil draws, and whether to show a tool's effect under a Pencil that hovers.
+
+> **The Pencil: how it was decided.**
+> - *Chosen: a recognizer beside SDL's view, over replacing the view's own touch methods.* SDL's class changes with SDL, and a second change to the same methods, as an accessibility adapter makes, would depend on which came first.
+
+## Drags between apps
+
+`UIKitDrag`, behind the same [`Draggable`, `DragOut` and `OnDrop`](services.md) as on the desktop. UIKit sees one view, so each of its questions goes to the nodes: what is under the finger, what it looks like, and whether anything there takes what is dragged.
+
+- **The system has the drag from its start,** not only once it leaves the window as [on the desktop](shell.md): a finger holds a node with a `DragOut`, UIKit lifts a picture of it, and moving on drags it. Further nodes tapped with another finger join the drag. An iPhone has all this too.
+- **Nodes of the app get the payload itself,** as from any drag of its own. UIKit's items carry only a number, by which it is found again, so a drag may also end in another window of the app. A target that takes files or text from anywhere gets what `DragOut` gave for others.
+- **What another app drags** is known by its kind while it hovers, and fetched after the drop, on a thread of UIKit's. A file is moved to a folder of its own before the target hears of it, as UIKit deletes it at once. It is the app's to keep or delete.
+- **A promised file** (`DragData.Promise`) is written only as another app takes the drop.
+- **The other app names its files,** so [the name is made safe](shell.md) before it becomes a path.
+- **A drag of the app alone,** `.Draggable` without `DragOut`, stays the framework's own, with its preview.
+
+> **Drags between apps: how they were decided.**
+> - *Chosen: the system's drag from the start, over the app's own until it leaves the window.* UIKit has no call that hands it a drag midway: it starts one from a touch it has followed itself. So `DragOut` is asked as the node is lifted, and the app's `preview` isn't used.
+> - *Chosen: where the drop goes is settled at the drop.* The data comes later, and by then the list under it may have moved.
+
+## Long-press menus
+
+`UIKitMenu`. [`NativeContextMenu`](shell.md) on a node is the system's own menu there: a long press lifts a picture of the node and opens it, with a title, symbols, submenus, and items that are checked, disabled or destructive. A secondary click with a mouse or a trackpad opens it too.
+
+- **An app chooses by what it puts on the node.** `NativeContextMenu` is the system's; the headless `ContextMenu` is drawn by the app and opens by a long press as well.
+- **One hold has one meaning.** The innermost node under the finger that does something with a hold decides, whether it is a native menu, an `.OnLongPress` or a drag. What is outside it doesn't hear of it, and text keeps the hold for selecting.
+- **On one node, a menu and a `DragOut` go together,** as in the system's own apps: the hold opens the menu, and moving on closes it and drags. A node's own `.OnLongPress` wins over both.
+- **Once the system has the finger,** the press is canceled: no click, no scrolling. A press that already scrolls or drags opens nothing.
+
+> **Long-press menus: how they were decided.**
+> - *Chosen: two methods on the node, over a setting that swaps every context menu for the system's.* A drawn menu can hold anything a node can, such as a row of colors, which a native one can't show. Whoever writes the menu knows which it is.
+> - *Chosen: the innermost node wins.* If the system's menu came first anywhere, a card with a native menu would swallow the long press of a control inside it.
+
 ## The status bar
 
 Its text is light or dark by the window's background. SDL owns the view controller that UIKit asks, so the window adds the method to SDL's class.
