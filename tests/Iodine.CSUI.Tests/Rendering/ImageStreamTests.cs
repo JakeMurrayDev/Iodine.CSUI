@@ -109,25 +109,12 @@ public sealed class ImageStreamTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var frame = Frame(1, 2, 3, 64 * 64);
         Show(() => Image(stream).Size(40), (window, _, dispatcher) =>
         {
-            for (int i = 0; i < 40; i++)
-            {
-                Step();
-            }
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-            {
-                Step();
-            }
-
-            (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
-
-            void Step()
+            Allocation.Steady(_ =>
             {
                 stream.Write(frame);
                 dispatcher.RunDue();
                 window.Draw();
-            }
+            }, warmUp: 40, steps: 100).Should().Be(0);
         });
     }
 
