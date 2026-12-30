@@ -266,7 +266,8 @@ internal static unsafe partial class UIKitScenes
     /// <summary>
     /// A window has closed, and the scene goes with it, unless another window took it. The last scene of an app that opens no
     /// window when asked stays, as the app ends or is about to open its next window there. The window used before comes forward,
-    /// as on a desktop (<see cref="SceneBook{T}.Next"/>).
+    /// as on a desktop (<see cref="SceneBook{T}.Next"/>), and is asked for second: a scene that lies over it, asked to go
+    /// after it was to come forward, stays with the system, which says nothing.
     /// </summary>
     /// <param name="place">The place the window had.</param>
     public static void End(SceneBook<PlatformWindow>.Place? place)
@@ -277,14 +278,14 @@ internal static unsafe partial class UIKitScenes
             var pool = ObjC.PoolPush();
             try
             {
-                if (Platform.AppState != AppState.Background && s_book.Next(Platform.FrontWindow) is { } next)
-                {
-                    Activate(next);
-                }
-
                 if (Session(place.Id) is var session and not 0)
                 {
                     ObjC.Send(Application, ObjC.Selector("requestSceneSessionDestruction:options:errorHandler:"), session, 0, 0);
+                }
+
+                if (Platform.AppState != AppState.Background && s_book.Next(Platform.FrontWindow) is { } next)
+                {
+                    Activate(next);
                 }
             }
             finally { ObjC.PoolPop(pool); }
