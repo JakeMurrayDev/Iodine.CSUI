@@ -64,6 +64,12 @@ internal static unsafe partial class AppleView
         s_corners = ObjC.Selector("configurationWithTopLeftRadius:topRightRadius:bottomLeftRadius:bottomRightRadius:"),
         s_color = ObjC.Selector(s_ui ? "colorWithRed:green:blue:alpha:" : "colorWithSRGBRed:green:blue:alpha:");
 
+    static readonly IntPtr s_window = ObjC.Selector("window"), s_firstResponder = ObjC.Selector("firstResponder"), s_isFirst = ObjC.Selector("isFirstResponder"),
+        s_isInside = ObjC.Selector("isDescendantOf:"), s_responds = ObjC.Selector("respondsToSelector:"), s_subviews = ObjC.Selector("subviews"),
+        s_at = ObjC.Selector("objectAtIndex:"), s_setAppearance = ObjC.Selector("setAppearance:");
+
+    static IntPtr s_lightAppearance, s_darkAppearance;
+
     static readonly IntPtr s_viewClass = ObjC.Class(s_ui ? "UIView" : "NSView"), s_colorClass = ObjC.Class(s_ui ? "UIColor" : "NSColor"),
         s_effectClass = ObjC.Class("UIGlassEffect"), s_radiusClass = ObjC.Class("UICornerRadius"), s_cornersClass = ObjC.Class("UICornerConfiguration");
 
@@ -219,20 +225,20 @@ internal static unsafe partial class AppleView
     {
         if (!s_ui)
         {
-            var first = ObjC.Send(ObjC.Send(view, "window"), "firstResponder");
-            return first != 0 && ObjC.Responds(first, s_superview) && GetBoolWith(first, ObjC.Selector("isDescendantOf:"), view) != 0;
+            var first = ObjC.Send(ObjC.Send(view, s_window), s_firstResponder);
+            return first != 0 && GetBoolWith(first, s_responds, s_superview) != 0 && GetBoolWith(first, s_isInside, view) != 0;
         }
 
-        if (ObjC.GetBool(view, ObjC.Selector("isFirstResponder")) != 0)
+        if (ObjC.GetBool(view, s_isFirst) != 0)
         {
             return true;
         }
 
-        var views = ObjC.Send(view, "subviews");
+        var views = ObjC.Send(view, s_subviews);
         nint count = ObjC.GetInt(views, s_count);
         for (nint i = 0; i < count; i++)
         {
-            if (HasKeyboard(ObjC.SendInt(views, ObjC.Selector("objectAtIndex:"), i)))
+            if (HasKeyboard(ObjC.SendInt(views, s_at, i)))
             {
                 return true;
             }
@@ -250,7 +256,7 @@ internal static unsafe partial class AppleView
         }
         else
         {
-            ObjC.Send(ObjC.Send(view, "window"), ObjC.Selector("makeFirstResponder:"), ObjC.Send(view, s_superview));
+            ObjC.Send(ObjC.Send(view, s_window), ObjC.Selector("makeFirstResponder:"), ObjC.Send(view, s_superview));
         }
     }
 
@@ -352,8 +358,13 @@ internal static unsafe partial class AppleView
             return;
         }
 
-        var appearance = ObjC.Send(ObjC.Class("NSAppearance"), ObjC.Selector("appearanceNamed:"), ObjC.NSString(look.Dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"));
-        ObjC.Send(glass, ObjC.Selector("setAppearance:"), appearance);
+        ref var appearance = ref look.Dark ? ref s_darkAppearance : ref s_lightAppearance;
+        if (appearance == 0)
+        {
+            appearance = ObjC.Send(ObjC.Send(ObjC.Class("NSAppearance"), ObjC.Selector("appearanceNamed:"), ObjC.NSString(look.Dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua")), "retain");
+        }
+
+        ObjC.Send(glass, s_setAppearance, appearance);
         ObjC.SendInt(glass, s_setStyle, style);
         ObjC.Send(glass, s_setTint, tint);
     }

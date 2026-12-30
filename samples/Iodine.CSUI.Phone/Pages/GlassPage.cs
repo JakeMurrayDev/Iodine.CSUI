@@ -55,7 +55,7 @@ static class GlassPage
             Div().H(74).FlexNone(),
             Div().H(72).FlexNone().FlexRow().Children([.. s_stripes.Select(static c => Div().Flex1().Bg(c))]),
             Div().Flex1().Px(12).Py(8).TextColor(Rgba.Hex(0x111827)).Child(
-                Text("A ship in harbour is safe, but that is not what ships are built for. Red sky at night, sailors' delight; red sky in the morning, sailors take warning. The wind and the waves are always on the side of the ablest navigator.").TextSize(17)));
+                Text("The first ferry leaves at ten past six, if the fog has lifted. Bring a coat, as the wind off the water is colder than it looks. Tea is served on the lower deck until we round the lighthouse, and the last boat home is at a quarter to nine.").TextSize(17)));
 
     static Node Toggle(string name, Signal<bool> on) =>
         Div().Role(Role.Button).Focusable().FlexRow().ItemsCenter().FlexNone().H(40).Px(16).Rounded(20)

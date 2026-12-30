@@ -33,7 +33,7 @@ internal static unsafe partial class StepPresenter
     [LibraryImport(System)] private static partial nint dispatch_semaphore_wait(IntPtr semaphore, ulong timeout);
     [LibraryImport(System)] private static partial ulong dispatch_time(ulong when, long delta);
 
-    static IntPtr s_layerClass, s_drawableClass, s_plainPresent, s_next, s_asked, s_nextDrawable, s_present, s_retain, s_setInStep, s_inStep;
+    static IntPtr s_layerClass, s_drawableClass, s_plainPresent, s_next, s_asked, s_nextDrawable, s_present, s_retain, s_release, s_setInStep, s_inStep;
     static IntPtr s_transaction, s_begin, s_commit, s_setDisableActions;
     static readonly IntPtr[] s_caught = new IntPtr[8];
     static int s_count, s_misses;
@@ -78,6 +78,7 @@ internal static unsafe partial class StepPresenter
         s_nextDrawable = ObjC.Selector("nextDrawable");
         s_present = ObjC.Selector("present");
         s_retain = ObjC.Selector("retain");
+        s_release = ObjC.Selector("release");
         s_setInStep = ObjC.Selector("setPresentsWithTransaction:");
         s_inStep = ObjC.Selector("presentsWithTransaction");
         s_transaction = ObjC.Class("CATransaction");
@@ -156,7 +157,7 @@ internal static unsafe partial class StepPresenter
     {
         for (int i = 0; i < s_count; i++)
         {
-            ObjC.Release(s_caught[i]);
+            ObjC.Send(s_caught[i], s_release);
             s_caught[i] = 0;
         }
 
