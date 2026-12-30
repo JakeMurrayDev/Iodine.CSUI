@@ -987,10 +987,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     /// <summary>Gets a value indicating whether the system is told the window's pixels are sRGB, and converts them for the display.</summary>
     /// <value>
-    /// On macOS and iOS, <see langword="true"/> if the window's layer is tagged sRGB; otherwise, <see langword="false"/>.
+    /// On macOS and iOS, <see langword="true"/> if the window's layer is tagged sRGB, or extended sRGB; otherwise, <see langword="false"/>.
     /// <see langword="null"/> elsewhere, where every window's pixels are taken as sRGB.
     /// </value>
-    public bool? ColorMatched => OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() ? DisplayColor.IsSrgb(SDL_Metal_GetLayer(_metalView)) : null;
+    public bool? ColorMatched => OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() ? DisplayColor.IsSrgb(SDL_Metal_GetLayer(_metalView), _taggedWide) : null;
 
     /// <summary>The window's AccessKit adapter: null where its native library isn't shipped.</summary>
     internal WindowAccessibility? Accessibility { get; private set; }
@@ -1271,8 +1271,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 Gpu.Initialize(_surface);
             }
 
-            _format = NegotiateFormat();
-            _renderer = new SceneRenderer(Gpu, _format, Text);
+            StartColors(options.ColorRange);
+            _renderer = new SceneRenderer(Gpu, _format, Text, ranged: _colorRange != ColorRange.Standard);
         }
         catch
         {
@@ -1324,6 +1324,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _toldState = State;
         RememberPlacement();
         UpdateAccessBounds();
+        FollowScreen();
         Platform.Add(this);
         if (OperatingSystem.IsIOS())
         {
@@ -1483,7 +1484,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         return hasRgba ? TextureFormat.Rgba8Unorm : firstUsable != TextureFormat.Undefined ? firstUsable : TextureFormat.Bgra8Unorm;
     }
 
-    TextureFormat NegotiateFormat()
+    void NegotiateFormat()
     {
         SurfaceCapabilities caps = default;
         Gpu.Api.SurfaceGetCapabilities(_surface, Gpu.Adapter, &caps);
@@ -1492,7 +1493,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             var span = caps.Formats != null && caps.FormatCount > 0
                 ? new ReadOnlySpan<TextureFormat>(caps.Formats, (int)Math.Min(caps.FormatCount, (nuint)int.MaxValue))
                 : default;
-            return SelectSurfaceFormat(span);
+            _plainFormat = SelectSurfaceFormat(span);
+            _hasWideFormat = _metalView != 0 && span.Contains(SceneRenderer.WideFormat);
         }
         finally
         {
@@ -1584,6 +1586,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             AlphaMode = _alpha,
         };
         Gpu.Api.SurfaceConfigure(_surface, &cfg);
+        TagLayer();
         _configuredWidth = _pixelWidth;
         _configuredHeight = _pixelHeight;
     }
@@ -1603,6 +1606,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         _frameRequested = false;
         SyncInsets();
+        SyncColors();
         _presented = false;
         _frameStart = Clock.Now;
         Frame?.Invoke();
@@ -1610,6 +1614,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         {
             Present(scene);
         }
+
+        SyncBrightness();
 
         if (_pointer is { } pointer)
         {
@@ -1633,7 +1639,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
 
-    bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged;
+    bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged || _colorsChanged;
 
     void IRenderHost.SetBackground(Rgba color)
     {
@@ -1713,6 +1719,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _unpresented = null;
+        (_renderer.IsWide, _renderer.Headroom) = (_screenColors.IsWide, _screenColors.Headroom);
         _shown = scene;
         var view = api.TextureCreateView(st.Texture, null);
         try
@@ -1734,7 +1741,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             _presented = true;
             _pacer.Presented(_frameStart, asked, got, _paceInterval);
             _link?.Presented(_frameStart);
-            _backgroundChanged = false;
+            _backgroundChanged = _colorsChanged = false;
             return stats;
         }
         finally
@@ -1766,8 +1773,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             SurfacesMade++;
         }
 
-        _format = NegotiateFormat();
-        var renderer = new SceneRenderer(Gpu, _format, Text) { ClearColor = _renderer.ClearColor };
+        NegotiateFormat();
+        _format = ChooseFormat();
+        var renderer = new SceneRenderer(Gpu, _format, Text, ranged: _colorRange != ColorRange.Standard) { ClearColor = _renderer.ClearColor };
 
         if (_background != WindowBackground.Opaque)
         {
@@ -2274,6 +2282,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     internal void Destroy()
     {
         _closing = true;
+        FollowScreen();
         Platform.Remove(this);
         if (_window != null && Closed is { } closed)
         {

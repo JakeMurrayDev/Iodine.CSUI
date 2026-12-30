@@ -2,7 +2,7 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// One read and one decoding of a file however many ask for it. Each caller's cancellation is its own: the load stops
-/// once the last one has given up. An image is remembered only while something holds it, a failure never is, and a file
+/// once the last one has given up. A file asked for with other colors is another image. An image is remembered only while something holds it, a failure never is, and a file
 /// whose time or length changed is read again.
 /// </summary>
 internal static class ImageLoads
@@ -14,7 +14,7 @@ internal static class ImageLoads
         public int Waiting;
     }
 
-    readonly record struct FileVersion(string Path, long Written, long Length);
+    readonly record struct FileVersion(string Path, long Written, long Length, ColorRange Range);
 
     const int FirstSweep = 64;
 
@@ -36,12 +36,12 @@ internal static class ImageLoads
     }
 
     /// <summary>Finds the image of a file, loading it if nothing has it. Nothing is read or opened on the caller's thread.</summary>
-    internal static Task<ImageData> Get(string path, CancellationToken cancel) => Task.Run(() => Find(path, cancel), cancel);
+    internal static Task<ImageData> Get(string path, ColorRange range, CancellationToken cancel) => Task.Run(() => Find(path, range, cancel), cancel);
 
-    static async Task<ImageData> Find(string path, CancellationToken cancel)
+    static async Task<ImageData> Find(string path, ColorRange range, CancellationToken cancel)
     {
         var file = new FileInfo(path);
-        var key = new FileVersion(file.FullName, file.Exists ? file.LastWriteTimeUtc.Ticks : 0, file.Exists ? file.Length : 0);
+        var key = new FileVersion(file.FullName, file.Exists ? file.LastWriteTimeUtc.Ticks : 0, file.Exists ? file.Length : 0, range);
         Load load;
         lock (s_gate)
         {
@@ -86,7 +86,7 @@ internal static class ImageLoads
     {
         var bytes = await File.ReadAllBytesAsync(key.Path, stop).ConfigureAwait(false);
         stop.ThrowIfCancellationRequested();
-        var image = ImageData.Decode(bytes);
+        var image = ImageData.Decode(bytes, key.Range);
         lock (s_gate)
         {
             if (s_loaded.Count >= s_sweepAt)

@@ -74,6 +74,7 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         readonly GpuContext _gpu;
         readonly nint _view, _layer;
         readonly Surface* _surface;
+        TextureFormat _format;
 
         public Shows(GpuContext gpu)
         {
@@ -83,21 +84,28 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             var metal = new SurfaceDescriptorFromMetalLayer { Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromMetalLayer }, Layer = (void*)_layer };
             var from = new SurfaceDescriptor { NextInChain = &metal.Chain };
             _surface = gpu.Api.InstanceCreateSurface(gpu.Instance, &from);
+            Configure(TextureFormat.Bgra8Unorm);
+            Renderer = new SceneRenderer(gpu, _format, TextSystem.CreateDefault());
+        }
+
+        public SceneRenderer Renderer { get; }
+
+        /// <summary>Has the window drawn in another format, as when it comes to show more colors, or no longer does.</summary>
+        public void Configure(TextureFormat format)
+        {
+            _format = format;
             var cfg = new SurfaceConfiguration
             {
-                Device = gpu.Device,
-                Format = TextureFormat.Bgra8Unorm,
+                Device = _gpu.Device,
+                Format = format,
                 Usage = TextureUsage.RenderAttachment,
                 Width = 64,
                 Height = 64,
                 PresentMode = PresentMode.Fifo,
                 AlphaMode = CompositeAlphaMode.Auto,
             };
-            gpu.Api.SurfaceConfigure(_surface, &cfg);
-            Renderer = new SceneRenderer(gpu, TextureFormat.Bgra8Unorm, TextSystem.CreateDefault());
+            _gpu.Api.SurfaceConfigure(_surface, &cfg);
         }
-
-        public SceneRenderer Renderer { get; }
 
         public bool Frame(NativeStack stack, Scene scene, int size)
         {
@@ -114,7 +122,7 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             var target = new SceneTarget { View = _gpu.Api.TextureCreateView(got.Texture, null) };
             try
             {
-                return stack.Show(scene, Renderer, _surface, in target, TextureFormat.Bgra8Unorm, size, size, 2, out _);
+                return stack.Show(scene, Renderer, _surface, in target, _format, size, size, 2, out _);
             }
             finally
             {
@@ -330,5 +338,32 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
 
         static bool IsDark(nint view) => Marshal.PtrToStringUTF8(ObjC.Send(ObjC.Send(ObjC.Send(view, "appearance"), "name"), "UTF8String"))!.Contains("Dark", StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void What_is_drawn_over_a_view_has_the_colors_of_the_window() => Run((scene, stack, _) =>
+    {
+        var item = Hosted();
+        scene.Begin(new Size(400, 400));
+        scene.InsertNative(item, new Bounds(10, 10, 100, 100), Whole, default, null);
+        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(20, 20, 40, 40), ContentMask = Whole, Background = Rgba.P3(1, 0, 0) });
+        scene.Finish();
+        scene.LevelCount.Should().Be(2);
+        using var shows = new Shows(gpu.Gpu!);
+        foreach (var format in new[] { TextureFormat.Bgra8Unorm, SceneRenderer.WideFormat, TextureFormat.Bgra8Unorm })
+        {
+            bool wide = format == SceneRenderer.WideFormat;
+            shows.Configure(format);
+            shows.Renderer.Retarget(format, wide);
+            stack.Brighten(wide);
+            shows.Frame(stack, scene, 64).Should().BeTrue();
+            DisplayColor.IsSrgb(stack.FirstLayer, extended: wide).Should().BeTrue();
+            AppleScreen.IsExtended(stack.FirstLayer).Should().Be(wide);
+            if (wide)
+            {
+                stack.Brighten(false);
+                AppleScreen.IsExtended(stack.FirstLayer).Should().BeFalse("nothing brighter than white is left in the window");
+            }
+        }
     });
 }

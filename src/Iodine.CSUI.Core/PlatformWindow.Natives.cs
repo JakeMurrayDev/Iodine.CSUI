@@ -156,6 +156,7 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
             _natives = OperatingSystem.IsIOS()
                 ? new NativeStack(this, Gpu, _metalView, 0)
                 : new NativeStack(this, Gpu, ObjC.Send(_metalView, "superview"), _metalView);
+            _natives.Brighten(_bright);
         }
 
         StepPresenter.Follow(SDL_Metal_GetLayer(_metalView), StepPresenter.Works);
