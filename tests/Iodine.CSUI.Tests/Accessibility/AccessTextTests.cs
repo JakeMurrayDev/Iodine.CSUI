@@ -38,6 +38,16 @@ public sealed class AccessTextTests
     });
 
     [Fact]
+    public void What_a_library_says_a_node_is_gives_way_to_a_click_and_to_the_app() => TestWindow.Run(() =>
+    {
+        using var w = new TestWindow(static () => Div().Children(
+            Div().DefaultRole(Role.ListItem).Child(Text("Row")),
+            Div().DefaultRole(Role.ListItem).OnClick(static _ => { }).Child(Text("Opens")),
+            Div().Role(Role.Option).DefaultRole(Role.ListItem).Child(Text("Chosen"))));
+        w.Tree.Root.Children.Select(static n => (n.Role, n.Name)).Should().Equal((Role.ListItem, "Row"), (Role.Button, "Opens"), (Role.Option, "Chosen"));
+    });
+
+    [Fact]
     public void A_box_named_or_described_by_another_node_is_a_group_as_one_with_a_name_of_its_own_is() => TestWindow.Run(() =>
     {
         Node label = default, hint = default;

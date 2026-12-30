@@ -26,6 +26,22 @@ public static partial class NodeExtensions
     }
 
     /// <summary>
+    /// Says what the node is for when the app says nothing else, as a library does for a part the app may make a button of.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="role">What it is.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// <see cref="Role(Node, Role)"/> wins over it, whether it comes before or after, and so does a click handler, which makes
+    /// the node a button: a row of a list is a list item until it opens something.
+    /// </remarks>
+    public static Node DefaultRole(this Node node, Role role)
+    {
+        node.Store.AccessRef(node).DefaultRole = role;
+        return node;
+    }
+
+    /// <summary>
     /// Sets the node's name, which a screen reader reads.
     /// </summary>
     /// <param name="node">The node to name.</param>

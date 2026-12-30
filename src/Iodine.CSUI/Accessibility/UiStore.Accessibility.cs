@@ -20,9 +20,17 @@ internal sealed class AccessInfo
         public char[]? Written;
         public int WrittenLength;
         public List<(Func<string?> Name, Action Run)>? Named;
+        public Role DefaultRole;
     }
 
     public Role Role;
+
+    /// <summary>What a library says the node is, for when the app says nothing else and doesn't have it clicked.</summary>
+    public Role DefaultRole
+    {
+        get => _more?.DefaultRole ?? Role.Unknown;
+        set => (_more ??= new()).DefaultRole = value;
+    }
 
     /// <summary>The name a library gave the node, for when the app gives none.</summary>
     public string? DefaultLabel
@@ -129,6 +137,7 @@ internal sealed class AccessInfo
             _more.Written = null;
             _more.WrittenLength = 0;
             _more.Named?.Clear();
+            _more.DefaultRole = Role.Unknown;
         }
 
         Role = Role.Unknown;

@@ -1026,6 +1026,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
             return Role.Button;
         }
 
+        if (info is { DefaultRole: not Role.Unknown })
+        {
+            return info.DefaultRole;
+        }
+
         if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id)))
         {
             return Role.ScrollView;
