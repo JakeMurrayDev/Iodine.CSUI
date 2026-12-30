@@ -25,7 +25,14 @@ public sealed partial class SignalWindow
     bool _editMenuDue;
 
     /// <summary>Whether the host draws a node's caret and selection itself, as it edits the text there.</summary>
-    internal bool HostEdits(int id) => _textClient is { } client && client.Node.Id == id && client.Node.IsAlive;
+    /// <remarks>
+    /// Not while the node is on a screen that moves, as in a swipe back: the host's view lies over all the window draws, so the
+    /// caret would show over the screen in front. It is out of sight until the stack is still, with the keyboard still up.
+    /// </remarks>
+    internal bool HostDraws(int id) => HostEdits(id) && !_store.IsTraveling(id);
+
+    /// <summary>Whether the host edits the text of a node.</summary>
+    bool HostEdits(int id) => _textClient is { } client && client.Node.Id == id && client.Node.IsAlive;
 
     /// <summary>
     /// What on such a host the keyboard is for while a node has the focus: a field, read-only too, selectable text, or a node
@@ -189,7 +196,8 @@ public sealed partial class SignalWindow
 
         public (int Start, int End)? Marked => Node.IsAlive ? Store.ClientMarked(Node.Id) : null;
 
-        public TextClientPlace Place => Node.IsAlive && HasText ? Store.ClientPlace(Node.Id) : default;
+        /// <summary>Where the text shows: nowhere while a screen carries it (<see cref="HostDraws"/>).</summary>
+        public TextClientPlace Place => Node.IsAlive && HasText && !Store.IsTraveling(Node.Id) ? Store.ClientPlace(Node.Id) : default;
 
         public ReadOnlySpan<char> Text(int start, int end) => Node.IsAlive && HasText ? Store.ClientChars(Node.Id)[start..end] : default;
 

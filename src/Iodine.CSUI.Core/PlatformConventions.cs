@@ -160,6 +160,18 @@ public sealed record PlatformConventions
     /// </remarks>
     public bool TouchFeedback { get; init; }
 
+    /// <summary>Gets or initializes the key that goes back to the screen before, with <see cref="BackModifier"/>.</summary>
+    /// <value>The key: <c>[</c> on Apple's platforms, the left arrow elsewhere. Where the tree reads from right to left, an arrow is the other one.</value>
+    public Key BackKey { get; init; } = Key.Left;
+
+    /// <summary>Gets or initializes the modifier held with <see cref="BackKey"/>.</summary>
+    /// <value>The modifier: ⌘ on Apple's platforms, Alt elsewhere.</value>
+    public Modifiers BackModifier { get; init; } = Modifiers.Alt;
+
+    /// <summary>Gets or initializes a value indicating whether Escape goes back to the screen before, once no dialog, menu or control wants it.</summary>
+    /// <value><see langword="true"/> on iOS, where VoiceOver's two-finger scrub is one, and on Android, where the system's back is; <see langword="false"/> on a desktop.</value>
+    public bool EscapeGoesBack { get; init; }
+
     /// <summary>
     /// Gets how long a view flung by a finger takes to slow by e: UIKit's lists lose 0.2% of their speed each
     /// millisecond (<c>UIScrollViewDecelerationRateNormal</c>), and the other platforms slow as a dragged view always has here.
@@ -194,6 +206,8 @@ public sealed record PlatformConventions
         TypeaheadTimeout = TimeSpan.FromMilliseconds(1000),
         MaskCharacter = '\u2022',
         ElasticScroll = true,
+        BackKey = Key.LeftBracket,
+        BackModifier = Modifiers.Super,
     };
 
     /// <summary>Gets the conventions of Windows.</summary>
@@ -240,6 +254,7 @@ public sealed record PlatformConventions
         ListSelection = SelectionBehavior.Toggle,
         ActivateOnDoubleClick = false,
         TouchFeedback = true,
+        EscapeGoesBack = true,
     };
 
     /// <summary>Gets the conventions of Android, for touch.</summary>
@@ -254,6 +269,7 @@ public sealed record PlatformConventions
         ActivateOnDoubleClick = false,
         MaskCharacter = '\u2022',
         ElasticScroll = false,
+        EscapeGoesBack = true,
     };
 
     /// <summary>Gets or sets the conventions of the platform the app runs on, read once from the platform's settings where they say more than its preset.</summary>

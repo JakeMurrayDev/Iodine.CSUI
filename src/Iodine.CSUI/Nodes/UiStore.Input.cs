@@ -422,7 +422,11 @@ internal sealed partial class UiStore
         _pinch is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
 
     /// <summary>A node's pan handlers, the one added last first. Each has its own direction, so each is asked on its own.</summary>
-    internal sealed record PanHandler(Func<PanEvent, bool> Handler, Orientation? Along, PanHandler? Earlier);
+    internal sealed record PanHandler(Func<PanEvent, bool> Handler, Orientation? Along, PanHandler? Earlier)
+    {
+        /// <summary>The stack whose swipe back it is; null for any other pan.</summary>
+        public ScreenStack? Stack { get; init; }
+    }
 
     internal void SetPan(Node n, Func<PanEvent, bool> handler, Orientation? along)
     {
@@ -611,10 +615,18 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>
+    /// Gives a node focus, or notes that it is to have it: once it is in a window, or, on a screen that is on its way out, when
+    /// the person comes back to that screen.
+    /// </summary>
     internal void RequestFocus(Node n)
     {
         int id = Check(n);
-        if (_windows.TryGetValue(RootOf(id), out var window))
+        if (LeavingAround(id) is { } leaving)
+        {
+            leaving.Focused = n;
+        }
+        else if (_windows.TryGetValue(RootOf(id), out var window))
         {
             window.SetFocus(n);
         }

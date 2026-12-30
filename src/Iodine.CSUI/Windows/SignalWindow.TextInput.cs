@@ -23,7 +23,7 @@ public sealed partial class SignalWindow
         int composeStart = ed.ComposeStart, composeEnd = ed.ComposeStart + ed.ComposeLength;
         int markStart = composeStart + ed.ComposeMarkStart, markEnd = markStart + ed.ComposeMarkLength;
         var text = new Point(origin.X + lineBox.X - g.ScrollX, origin.Y + lineBox.Y - g.ScrollY);
-        bool ours = !HostEdits(id);
+        bool ours = !HostDraws(id);
         if (focused && selection && ours)
         {
             _store.PaintEditorRange(id, lo, hi, colors.Selection, text, _scene, cmask, scale);

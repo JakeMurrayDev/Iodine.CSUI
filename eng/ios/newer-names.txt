@@ -1,5 +1,14 @@
 # Names newer than the iOS an app may run on, for check-availability.py: the file, the name, and how the file does without it.
 AccessKitPhone.cs NSObject.accessibilityHitTest:withEvent: the system calls it, and an older one finds the element by the frames of all of them
+AppleScreen.cs CAMetalLayer.setWantsExtendedDynamicRangeContent: asks the layer, and gives the class one that does nothing, as wgpu asks for it too
+AppleScreen.cs CAMetalLayer.wantsExtendedDynamicRangeContent asks the layer, and gives the class one that says no
+AppleScreen.cs UIScreen.currentEDRHeadroom asks the screen, and takes it to go no brighter than white
+AppleScreen.cs UIScreen.potentialEDRHeadroom is asked for only where a screen answers currentEDRHeadroom
+AppleScreen.cs UIScreenReferenceDisplayModeStatusDidChangeNotification is a name in a string, which an older system never posts
+AppleScreen.cs UITraitChangeObservable.registerForTraitChanges:withTarget:action: is asked only where UITraitHDRHeadroomUsageLimit is there
+AppleScreen.cs UITraitChangeObservable.unregisterForTraitChanges: is asked only where something was registered
+AppleScreen.cs UITraitCollection.hdrHeadroomUsageLimit asks the traits, and takes the window as free to use its light
+AppleScreen.cs UITraitHDRHeadroomUsageLimit asks for the class, and hears of no limit
 AppleView.cs UICornerConfiguration rounds the system's glass alone, which is made only where NativeItem.HasGlass found UIGlassEffect
 AppleView.cs UICornerRadius rounds the system's glass alone, which is made only where NativeItem.HasGlass found UIGlassEffect
 AppleView.cs UIGlassContainerEffect holds the system's glass alone, which is made only where NativeItem.HasGlass found UIGlassEffect
@@ -8,6 +17,8 @@ AppleView.cs UIView.setCornerConfiguration: rounds the system's glass alone, whi
 Haptics.cs UIFeedbackGenerator.feedbackGeneratorForView: asks the class, and makes a generator without a view
 Haptics.cs UIImpactFeedbackGenerator.feedbackGeneratorWithStyle:forView: asks the class, and makes a generator without a view
 NativeItem.cs UIGlassEffect asks for the class, and the framework draws the glass
+SystemImages.cs kCGImageSourceDecodeRequest looks the constant up, and decodes without the light above white
+SystemImages.cs kCGImageSourceDecodeToHDR looks the constant up, and decodes without the light above white
 UIKitFloatingCaret.cs UITextSelectionDisplayInteraction.cursorView is asked of that interaction, which only a system that has it gives
 UIKitMenu.cs UIContextMenuInteractionDelegate.contextMenuInteraction:configuration:dismissalPreviewForItemWithIdentifier: the system calls it, or the older one beside it
 UIKitMenu.cs UIContextMenuInteractionDelegate.contextMenuInteraction:configuration:highlightPreviewForItemWithIdentifier: the system calls it, or the older one beside it
@@ -24,7 +35,11 @@ UIKitPen.cs UIPencilInteractionDelegate.pencilInteraction:didReceiveSqueeze: the
 UIKitPen.cs UIPencilInteractionDelegate.pencilInteraction:didReceiveTap: the system calls it, or pencilInteractionDidTap:
 UIKitPen.cs UIPencilInteractionSqueeze.hoverPose comes with a gesture, which an older system tells without an object
 UIKitPen.cs UITouch.rollAngle asks the class, and takes the Pencil as not rolled
+UIKitRegions.cs UICornerConfiguration is asked for only where a view answers effectiveRadiusForCorner:
+UIKitRegions.cs UICornerRadius is asked for only where a view answers effectiveRadiusForCorner:
+UIKitRegions.cs UIView.setCornerConfiguration: is set only where a view answers effectiveRadiusForCorner:
 UIKitRegions.cs UIView.edgeInsetsForLayoutRegion: asks a view, and leaves the corners out
+UIKitRegions.cs UIView.effectiveRadiusForCorner: asks a view, and leaves the window square
 UIKitRegions.cs UIView.reservedRegionsOfKind: asks a view, and knows of no fold
 UIKitRegions.cs UIViewLayoutRegion is asked for only where a view answers edgeInsetsForLayoutRegion:
 UIKitRegions.cs UIViewReservedRegionKind is asked for only where a view answers reservedRegionsOfKind:

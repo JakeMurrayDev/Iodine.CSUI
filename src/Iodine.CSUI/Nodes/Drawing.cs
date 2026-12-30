@@ -182,6 +182,9 @@ internal struct NodeEffects
     public bool DragScroll;
     public bool PassThrough;
     public bool Inert;
+
+    /// <summary>Whether it is a screen of a stack that moves: what pops up over it is drawn right after it, and while it is inert it keeps presses from what is under it.</summary>
+    public bool Travels;
     public int Layer;
     public int LayerStamp;
     public bool Live;
@@ -467,14 +470,14 @@ internal sealed partial class UiStore
     }
 
     /// <summary>Load an image file on the thread pool, then show it (on this thread). A newer load wins.</summary>
-    internal void LoadImage(Node n, string path)
+    internal void LoadImage(Node n, string path, ColorRange range)
     {
         int id = Check(n);
         var c = ContentOf(id)!;
         c.Loading?.Cancel();
         var cts = c.Loading = new CancellationTokenSource();
         var dispatcher = Dispatcher.Current;
-        var task = ImageData.LoadAsync(path, cts.Token);
+        var task = ImageData.LoadAsync(path, range, cts.Token);
         task.ContinueWith(t =>
         {
             if (t.IsCompletedSuccessfully)
@@ -529,7 +532,7 @@ internal sealed partial class UiStore
     {
         if (device.Width > 0 && device.Height > 0)
         {
-            PaintSlot(scene, text.Images.Place(image), device, mask, opacity);
+            PaintSlot(scene, text.Images.Place(image), device, mask, image.SpriteColor(opacity));
         }
     }
 
@@ -538,17 +541,17 @@ internal sealed partial class UiStore
     {
         if (device.Width > 0 && device.Height > 0)
         {
-            PaintSlot(scene, text.Images.Place(stream), device, mask, 1);
+            PaintSlot(scene, text.Images.Place(stream), device, mask, Rgba.White);
         }
     }
 
-    static void PaintSlot(Scene scene, ImageSlot slot, in Bounds device, in Bounds mask, float opacity)
+    static void PaintSlot(Scene scene, ImageSlot slot, in Bounds device, in Bounds mask, Rgba color)
     {
         var s = new SpritePrim
         {
             Bounds = device,
             ContentMask = mask,
-            Color = new Rgba(1, 1, 1, opacity),
+            Color = color,
             Texture = (uint)slot.Page,
         };
         s.SetUv(slot.X, slot.Y, slot.Width, slot.Height);
@@ -805,11 +808,23 @@ public static partial class UI
     /// <param name="fit">How the image fills its box.</param>
     /// <param name="pixelScale">The image pixels to a logical pixel: 2 for an image made for 2× displays.</param>
     /// <returns>The new node.</returns>
-    public static Node Image(string path, ImageFit fit = ImageFit.Contain, float pixelScale = 1)
+    public static Node Image(string path, ImageFit fit = ImageFit.Contain, float pixelScale = 1) => LoadedImage(path, ColorRange.Standard, fit, pixelScale);
+
+    /// <summary>Makes a node that shows an image read and decoded from a file on the thread pool, which keeps its colors beyond sRGB.</summary>
+    /// <remarks>
+    /// Until the image arrives, and when it cannot be read, it is as the overload without a range. Fit it with
+    /// <see cref="NodeDrawing.Fit(Node, ImageFit)"/>.
+    /// </remarks>
+    /// <param name="path">The image file's path.</param>
+    /// <param name="range">The colors to keep: more than sRGB's for a photo in a window that shows them, by its <see cref="PlatformWindow.ColorRange"/>.</param>
+    /// <returns>The new node.</returns>
+    public static Node Image(string path, ColorRange range) => LoadedImage(path, range, ImageFit.Contain, 1);
+
+    static Node LoadedImage(string path, ColorRange range, ImageFit fit, float pixelScale)
     {
         var store = UiStore.Current;
         var n = store.NewContent(new NodeContent { Kind = ContentKind.Image, Fit = fit, PixelScale = pixelScale });
-        store.LoadImage(n, path);
+        store.LoadImage(n, path, range);
         return n;
     }
 

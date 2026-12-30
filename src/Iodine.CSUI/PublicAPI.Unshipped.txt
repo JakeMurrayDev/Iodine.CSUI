@@ -3,6 +3,10 @@ Iodine.CSUI.AccessAction.ScrollDown = 9 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollLeft = 10 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollRight = 11 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollUp = 8 -> Iodine.CSUI.AccessAction
+Iodine.CSUI.BackSwipe
+Iodine.CSUI.BackSwipe.Anywhere = 0 -> Iodine.CSUI.BackSwipe
+Iodine.CSUI.BackSwipe.Edge = 1 -> Iodine.CSUI.BackSwipe
+Iodine.CSUI.BackSwipe.None = 2 -> Iodine.CSUI.BackSwipe
 Iodine.CSUI.Glass
 Iodine.CSUI.Glass.Drawing.get -> Iodine.CSUI.GlassDrawing
 Iodine.CSUI.Glass.Drawing.init -> void
@@ -52,20 +56,121 @@ Iodine.CSUI.SafeAreaEdges.Vertical = Iodine.CSUI.SafeAreaEdges.Top | Iodine.CSUI
 Iodine.CSUI.SafeAreaMode
 Iodine.CSUI.SafeAreaMode.Offset = 1 -> Iodine.CSUI.SafeAreaMode
 Iodine.CSUI.SafeAreaMode.Padding = 0 -> Iodine.CSUI.SafeAreaMode
+Iodine.CSUI.Screen
+Iodine.CSUI.Screen.Below.get -> Iodine.CSUI.Screen?
+Iodine.CSUI.Screen.Index.get -> int
+Iodine.CSUI.Screen.OnLeaving.get -> Iodine.CSUI.ScreenLeaving?
+Iodine.CSUI.Screen.OnLeaving.set -> void
+Iodine.CSUI.Screen.Stack.get -> Iodine.CSUI.ScreenStack!
+Iodine.CSUI.Screen.State.get -> Iodine.CSUI.ScreenState
+Iodine.CSUI.Screen<T>
+Iodine.CSUI.Screen<T>.Value.get -> T
+Iodine.CSUI.ScreenLeaving
+Iodine.CSUI.ScreenMotion
+Iodine.CSUI.ScreenMotion.<Clone>$() -> Iodine.CSUI.ScreenMotion!
+Iodine.CSUI.ScreenMotion.Behind.get -> Iodine.CSUI.ScreenPoser?
+Iodine.CSUI.ScreenMotion.Behind.init -> void
+Iodine.CSUI.ScreenMotion.Corner.get -> float?
+Iodine.CSUI.ScreenMotion.Corner.init -> void
+Iodine.CSUI.ScreenMotion.Duration.get -> System.TimeSpan?
+Iodine.CSUI.ScreenMotion.Duration.init -> void
+Iodine.CSUI.ScreenMotion.Easing.get -> Iodine.CSUI.Easing
+Iodine.CSUI.ScreenMotion.Easing.init -> void
+Iodine.CSUI.ScreenMotion.Equals(Iodine.CSUI.ScreenMotion? other) -> bool
+Iodine.CSUI.ScreenMotion.Front.get -> Iodine.CSUI.ScreenPoser?
+Iodine.CSUI.ScreenMotion.Front.init -> void
+Iodine.CSUI.ScreenMotion.IsCalm.get -> bool
+Iodine.CSUI.ScreenMotion.IsCalm.init -> void
+Iodine.CSUI.ScreenMotion.Release.get -> Iodine.CSUI.SpringOptions
+Iodine.CSUI.ScreenMotion.Release.init -> void
+Iodine.CSUI.ScreenMotion.ScreenMotion() -> void
+Iodine.CSUI.ScreenMotion.Shade.get -> Iodine.CSUI.Rgba
+Iodine.CSUI.ScreenMotion.Shade.init -> void
+Iodine.CSUI.ScreenMotion.Shadow.get -> Iodine.CSUI.BoxShadow?
+Iodine.CSUI.ScreenMotion.Shadow.init -> void
+Iodine.CSUI.ScreenMotion.Spring.get -> Iodine.CSUI.SpringOptions
+Iodine.CSUI.ScreenMotion.Spring.init -> void
+Iodine.CSUI.ScreenPath<T>
+Iodine.CSUI.ScreenPath<T>.CanGoBack.get -> bool
+Iodine.CSUI.ScreenPath<T>.Current.get -> T
+Iodine.CSUI.ScreenPath<T>.OnChange.get -> Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<T>>?
+Iodine.CSUI.ScreenPath<T>.OnChange.init -> void
+Iodine.CSUI.ScreenPath<T>.Pop() -> bool
+Iodine.CSUI.ScreenPath<T>.Pop(ref Iodine.CSUI.ChangeDetails details) -> bool
+Iodine.CSUI.ScreenPath<T>.PopTo(int index) -> bool
+Iodine.CSUI.ScreenPath<T>.PopTo(int index, ref Iodine.CSUI.ChangeDetails details) -> bool
+Iodine.CSUI.ScreenPath<T>.PopToRoot() -> bool
+Iodine.CSUI.ScreenPath<T>.Push(T screen) -> bool
+Iodine.CSUI.ScreenPath<T>.Push(T screen, ref Iodine.CSUI.ChangeDetails details) -> bool
+Iodine.CSUI.ScreenPath<T>.ScreenPath(params System.ReadOnlySpan<T> screens) -> void
+Iodine.CSUI.ScreenPath<T>.Screens.get -> System.Collections.Immutable.ImmutableArray<T>
+Iodine.CSUI.ScreenPath<T>.Set(System.ReadOnlySpan<T> screens, ref Iodine.CSUI.ChangeDetails details) -> bool
+Iodine.CSUI.ScreenPath<T>.Set(params System.ReadOnlySpan<T> screens) -> bool
+Iodine.CSUI.ScreenPose
+Iodine.CSUI.ScreenPose.Deconstruct(out Iodine.CSUI.Transform Transform, out float Opacity) -> void
+Iodine.CSUI.ScreenPose.Equals(Iodine.CSUI.ScreenPose other) -> bool
+Iodine.CSUI.ScreenPose.Opacity.get -> float
+Iodine.CSUI.ScreenPose.Opacity.init -> void
+Iodine.CSUI.ScreenPose.ScreenPose() -> void
+Iodine.CSUI.ScreenPose.ScreenPose(Iodine.CSUI.Transform Transform, float Opacity = 1) -> void
+Iodine.CSUI.ScreenPose.Transform.get -> Iodine.CSUI.Transform
+Iodine.CSUI.ScreenPose.Transform.init -> void
+Iodine.CSUI.ScreenPoser
+Iodine.CSUI.ScreenStack
+Iodine.CSUI.ScreenStack.Arriving.get -> Iodine.CSUI.Screen?
+Iodine.CSUI.ScreenStack.Back(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.CSUI.ScreenStack.Behind.get -> Iodine.CSUI.Screen?
+Iodine.CSUI.ScreenStack.Cover.get -> float
+Iodine.CSUI.ScreenStack.Front.get -> Iodine.CSUI.Screen!
+Iodine.CSUI.ScreenStack.Host(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.CSUI.ScreenStack.IsMoving.get -> bool
+Iodine.CSUI.ScreenStack.IsSwiping.get -> bool
+Iodine.CSUI.ScreenStack.Leaving.get -> Iodine.CSUI.Screen?
+Iodine.CSUI.ScreenStack.Motion.get -> Iodine.CSUI.ScreenMotion?
+Iodine.CSUI.ScreenStack.Motion.set -> void
+Iodine.CSUI.ScreenStack.Swipe.get -> Iodine.CSUI.BackSwipe
+Iodine.CSUI.ScreenStack.Swipe.set -> void
+Iodine.CSUI.ScreenStack.SwipeMotion.get -> Iodine.CSUI.ScreenMotion?
+Iodine.CSUI.ScreenStack.SwipeMotion.set -> void
+Iodine.CSUI.ScreenStack<T>
+Iodine.CSUI.ScreenStack<T>.Arriving.get -> Iodine.CSUI.Screen<T>?
+Iodine.CSUI.ScreenStack<T>.Behind.get -> Iodine.CSUI.Screen<T>?
+Iodine.CSUI.ScreenStack<T>.Front.get -> Iodine.CSUI.Screen<T>!
+Iodine.CSUI.ScreenStack<T>.Leaving.get -> Iodine.CSUI.Screen<T>?
+Iodine.CSUI.ScreenStack<T>.Path.get -> Iodine.CSUI.ScreenPath<T>!
+Iodine.CSUI.ScreenStack<T>.ScreenStack(Iodine.CSUI.ScreenPath<T>! path, System.Func<Iodine.CSUI.Screen<T>!, Iodine.CSUI.Node>! build) -> void
+Iodine.CSUI.ScreenStack<T>.Title.get -> System.Func<T, string!>?
+Iodine.CSUI.ScreenStack<T>.Title.init -> void
+Iodine.CSUI.ScreenState
+Iodine.CSUI.ScreenState.Arriving = 1 -> Iodine.CSUI.ScreenState
+Iodine.CSUI.ScreenState.Covered = 0 -> Iodine.CSUI.ScreenState
+Iodine.CSUI.ScreenState.Leaving = 3 -> Iodine.CSUI.ScreenState
+Iodine.CSUI.ScreenState.Shown = 2 -> Iodine.CSUI.ScreenState
 Iodine.CSUI.Sharing
 Iodine.CSUI.SignalWindow.Fold.get -> Iodine.CSUI.Bounds?
 Iodine.CSUI.SignalWindow.KeyboardInset.get -> float
 Iodine.CSUI.SignalWindow.SafeArea.get -> Iodine.CSUI.Edges
+Iodine.CSUI.SignalWindow.ScreenColors.get -> Iodine.CSUI.ScreenColors
 Iodine.CSUI.WindowBounds.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.WindowBounds.Insets.init -> void
 Iodine.CSUI.WindowPointerEvent.IsCanceled.get -> bool
 Iodine.CSUI.WindowPointerEvent.IsCanceled.init -> void
 Iodine.CSUI.WindowPointerEvent.PointerId.get -> byte
 Iodine.CSUI.WindowPointerEvent.PointerId.init -> void
+abstract Iodine.CSUI.Screen.Title.get -> string?
+abstract Iodine.CSUI.ScreenStack.CanGoBack.get -> bool
+abstract Iodine.CSUI.ScreenStack.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
 override Iodine.CSUI.Glass.GetHashCode() -> int
 override Iodine.CSUI.PasteButtonOptions.Equals(object? obj) -> bool
 override Iodine.CSUI.PasteButtonOptions.GetHashCode() -> int
 override Iodine.CSUI.PasteButtonOptions.ToString() -> string!
+override Iodine.CSUI.Screen<T>.Title.get -> string?
+override Iodine.CSUI.ScreenMotion.Equals(object? obj) -> bool
+override Iodine.CSUI.ScreenMotion.GetHashCode() -> int
+override Iodine.CSUI.ScreenMotion.ToString() -> string!
+override Iodine.CSUI.ScreenPose.GetHashCode() -> int
+override Iodine.CSUI.ScreenStack<T>.CanGoBack.get -> bool
+override Iodine.CSUI.ScreenStack<T>.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
 static Iodine.CSUI.Glass.Clear.get -> Iodine.CSUI.Glass
 static Iodine.CSUI.Glass.NativeSupported.get -> bool
 static Iodine.CSUI.Glass.Regular.get -> Iodine.CSUI.Glass
@@ -81,6 +186,7 @@ static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, Iodine.CSUI.Glass gl
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Glass?>! glass) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Theme!, Iodine.CSUI.Glass?>! glass) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.GlassGroup(this Iodine.CSUI.Node n, float spacing = 20) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeLayout.ScreenColors(this Iodine.CSUI.Node node) -> Iodine.CSUI.ScreenColors
 static Iodine.CSUI.PasteButtonOptions.operator !=(Iodine.CSUI.PasteButtonOptions? left, Iodine.CSUI.PasteButtonOptions? right) -> bool
 static Iodine.CSUI.PasteButtonOptions.operator ==(Iodine.CSUI.PasteButtonOptions? left, Iodine.CSUI.PasteButtonOptions? right) -> bool
 static Iodine.CSUI.Power.FollowSystem() -> void
@@ -88,11 +194,27 @@ static Iodine.CSUI.Power.Heat.get -> Iodine.CSUI.HeatLevel
 static Iodine.CSUI.Power.IsScarce.get -> bool
 static Iodine.CSUI.Power.LowPower.get -> bool
 static Iodine.CSUI.Power.Set(Iodine.CSUI.PowerState state) -> void
+static Iodine.CSUI.Screen.Current.get -> Iodine.CSUI.Screen?
+static Iodine.CSUI.ScreenMotion.Default.get -> Iodine.CSUI.ScreenMotion!
+static Iodine.CSUI.ScreenMotion.Fade.get -> Iodine.CSUI.ScreenMotion!
+static Iodine.CSUI.ScreenMotion.None.get -> Iodine.CSUI.ScreenMotion!
+static Iodine.CSUI.ScreenMotion.Slide.get -> Iodine.CSUI.ScreenMotion!
+static Iodine.CSUI.ScreenMotion.operator !=(Iodine.CSUI.ScreenMotion? left, Iodine.CSUI.ScreenMotion? right) -> bool
+static Iodine.CSUI.ScreenMotion.operator ==(Iodine.CSUI.ScreenMotion? left, Iodine.CSUI.ScreenMotion? right) -> bool
+static Iodine.CSUI.ScreenPose.Shift(float x) -> Iodine.CSUI.ScreenPose
+static Iodine.CSUI.ScreenPose.operator !=(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
+static Iodine.CSUI.ScreenPose.operator ==(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.Sharing.Share(this Iodine.CSUI.Node node, params Iodine.CSUI.ShareItem[]! items) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.UI.Image(string! path, Iodine.CSUI.ColorRange range) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.NativeView(nint view) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.PasteButton(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.ClipboardItem>! pasted, Iodine.CSUI.PasteButtonOptions? options = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextContent content = Iodine.CSUI.TextContent.Unspecified, Iodine.CSUI.TextKeyboard keyboard = Iodine.CSUI.TextKeyboard.Default, Iodine.CSUI.ReturnKey returnKey = Iodine.CSUI.ReturnKey.Default, Iodine.CSUI.TextCapitalization capitalization = Iodine.CSUI.TextCapitalization.Default, Iodine.CSUI.TextCorrection correction = Iodine.CSUI.TextCorrection.Default) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextTraits traits) -> Iodine.CSUI.Node
 static Iodine.CSUI.WindowInput.OnPenGesture(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.PenGestureEvent, bool>! handler) -> Iodine.CSUI.Node
+static readonly Iodine.CSUI.ScreenPose.Rest -> Iodine.CSUI.ScreenPose
+virtual Iodine.CSUI.ScreenLeaving.Invoke(Iodine.CSUI.Screen! screen, ref Iodine.CSUI.ChangeDetails details) -> void
+virtual Iodine.CSUI.ScreenPoser.Invoke(float cover, Iodine.CSUI.Size size) -> Iodine.CSUI.ScreenPose
 ~override Iodine.CSUI.Glass.Equals(object obj) -> bool
 ~override Iodine.CSUI.Glass.ToString() -> string
+~override Iodine.CSUI.ScreenPose.Equals(object obj) -> bool
+~override Iodine.CSUI.ScreenPose.ToString() -> string

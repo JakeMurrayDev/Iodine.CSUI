@@ -59,12 +59,13 @@ static class Program
             case "verify":
             case "run":
             case "drawing":
+            case "color":
             case "layout":
             case "services":
             case "tools":
                 break;
             default:
-                Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|layout|services|tools|components|skins|app|shell] [--iterations N] [--warmup N] [--filter text] [--out dir] [--alloc-check]");
+                Console.WriteLine("usage: Iodine.CSUI.Bench [run|verify|screenshot|text|timing|drawing|color|layout|services|tools|components|skins|app|shell] [--iterations N] [--warmup N] [--filter text] [--out dir] [--alloc-check]");
                 return 2;
         }
 
@@ -97,6 +98,9 @@ static class Program
                 break;
             case "drawing":
                 DrawingBench.Run(gpu, text, opts);
+                break;
+            case "color":
+                ColorBench.Run(gpu, text, opts);
                 break;
             case "layout":
                 LayoutBench.Run(gpu, text, opts);

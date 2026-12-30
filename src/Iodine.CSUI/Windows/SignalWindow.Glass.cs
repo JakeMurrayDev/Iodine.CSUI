@@ -85,7 +85,7 @@ public sealed partial class SignalWindow
     static NativeGlassLook LookOf(in GlassPaint paint) =>
         new(paint.Glass.Variant == GlassVariant.Clear, (paint.Look & GlassLook.Dark) != 0, paint.Glass.Tint ?? default);
 
-    NativeItem? IWindowContent.NativeAt(Point at) => NativeAt(at);
+    NativeItem? IWindowContent.NativeAt(Point at, bool touch) => NativeAt(at, touch);
 
     void IWindowContent.NativePressed(MouseDownEvent press) => NativePressed(press);
 
@@ -145,8 +145,11 @@ public sealed partial class SignalWindow
         return true;
     }
 
-    /// <summary>Which view of the app's own a pointer meets at a point: one that is uppermost there.</summary>
-    internal NativeItem? NativeAt(Point at)
+    /// <summary>
+    /// Which view of the app's own a pointer meets at a point: one that is uppermost there. A finger that lands at the edge of a
+    /// stack of screens with one to go back to is the stack's, as it is before any slider.
+    /// </summary>
+    internal NativeItem? NativeAt(Point at, bool touch = false)
     {
         if (_disposed)
         {
@@ -155,7 +158,8 @@ public sealed partial class SignalWindow
 
         var path = _nativePath ??= new(8);
         HitTest(at, path);
-        return path.Count > 0 && path[^1] is var (id, gen) && _store.Tree.IsLive(id, gen) && !_store.IsDisabled(id) ? _store.ContentOf(id)?.Native : null;
+        return path.Count > 0 && path[^1] is var (id, gen) && _store.Tree.IsLive(id, gen) && !_store.IsDisabled(id)
+            && _store.ContentOf(id)?.Native is { } native && !(touch && IsBackEdge(id, at)) ? native : null;
     }
 
     /// <summary>

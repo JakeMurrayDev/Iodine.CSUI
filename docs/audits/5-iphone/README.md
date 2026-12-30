@@ -48,10 +48,12 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 | **Heat and Low Power Mode** | The system lowered the frame rate itself, and the display link followed | Signals, on macOS too. The framework no longer asks for 120 Hz then; blur and shadows are left to the app | Framework |
 | **[Native views inside a screen](../../design/glass.md)** | Not possible | A node that shows a `UIView`, in the same frame as what is drawn around it. A second Metal layer over it, only while something is drawn there | Framework, on macOS too: for maps, web pages, video and ads |
 | **[Liquid Glass](../../design/glass.md)** | None | Drawn by the framework on every platform, and Apple's own behind the same node, which is the only glass that shows a hosted view | Framework |
+| **[Wide colour and HDR](../../design/colour.md)** | sRGB, tagged as such | A layer of 16-bit floats in extended sRGB, for a window that asks; Display P3 colours, light above white, and photos that keep both. How much brighter the screen can go now is a signal | Framework, on macOS too. Windows and Linux [lack a pass](../../design/colour.md#windows-and-linux) |
 | **Trackpad and mouse** | Clicks and hover. Scrolling had no phases or coasting, and the pointer kept one shape | [Two pan recognizers with scroll types and a pointer interaction](../../design/ios.md#a-trackpad-and-a-mouse). A trackpad scrolls with the fling and spring a finger has, and a node gives the pointer a shape or is highlighted, lifted or grown by it | Framework |
 | **Pencil** | SDL's one sample a frame, with position and hover | [Pressure, lean, roll, hover and the samples between frames](../../design/text-input.md#pens) on every pointer event, for tablets on a desktop too, and the double tap and squeeze with what the person chose for them | Framework |
 | **Drags between apps** | Inside the app only | [The system's own drags](../../design/ios.md#drags-between-apps) behind `DragOut` and `OnDrop`, with several items and files written only once they are wanted | Framework |
 | **Long-press menus** | Only those the app draws | [`NativeContextMenu`](../../design/ios.md#long-press-menus), from the menu bar's items, on macOS and Windows as well | Framework |
+| **[Moving between screens](../../design/screens.md)** | Nothing: an app showed one page in place of another | A path the app owns and a stack that follows it, with UIKit's swipe back, springs and shade, measured from its own. The keys, the mouse's back button and VoiceOver's scrub go back too | Framework: it takes part in the contest over a finger, and in focus |
 | **Several windows on an iPad** | One, which resized | A window of SDL's in a scene each, opened by the app or by the person, and `Platform.WindowRequested`. SDL's rule of one window for each display is met with stand-in displays | Framework |
 | **Restoring windows** | Left to the app | The system reopens an iPad app's windows. `RestoreKey` says what each showed | Framework. What was on the screen inside a window stays with the app |
 | **A window on another display** | The system mirrored the device | `WindowOptions.ExternalDisplay`. Not tried with a display | Framework |
@@ -65,9 +67,8 @@ In the order to build them.
 
 | Capability | Today | What it needs | Where |
 | --- | --- | --- | --- |
-| **Moving between screens** | Controls have [an iPhone's look](../../design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios) | A stack of screens with the swipe back from the left edge, which UIKit gives only to its own navigation controller; bars, sheets and lists | The iPhone skin's package |
+| **Bars, sheets and lists** | Controls have [an iPhone's look](../../design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios), and there is [a stack of screens](../../design/screens.md) without one | Navigation bars, tabs, sheets and lists | The iPhone skin's package |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
-| **Wide colour and HDR** | sRGB, tagged as such | A P3 layer and colours to match; the whole pipeline is sRGB today | Framework, on every platform at once |
 
 ## 3. What stays with the app
 
@@ -99,5 +100,6 @@ In the order to build them.
 - **A real trackpad and pointer**: whether a list coasts and stops under it as the system's do.
 - **Drags by hand**, to and from Files and other apps, with several fingers, and how a long press, a drag and scrolling share a finger.
 - **Glass and native views in motion**: whether they stay in step at 120 Hz, what a second full-screen layer costs a phone's battery, and Apple's glass where it leans with the phone, which a simulator can't.
+- **Light above white.** The simulators have none, so it was read back rather than seen: how it looks, how fast the room for it comes and goes, how it follows the screen's brightness, and what it costs the battery. Screenshots are in sRGB, so Display P3's colours want a look too. And whether an iPhone's own photos bring their light: the simulators leave out every gain map.
 - **Signing and the App Store's own checks**, which run on an upload.
 - **iPhone Duo's panels.** Its simulator draws the inner screen at a size larger than the panel Apple lists.

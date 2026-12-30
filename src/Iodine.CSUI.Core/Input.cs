@@ -15,6 +15,12 @@ public enum MouseButton : byte
 
     /// <summary>Specifies the middle button.</summary>
     Middle,
+
+    /// <summary>Specifies the button at the side of a mouse that goes back.</summary>
+    Back,
+
+    /// <summary>Specifies the button at the side of a mouse that goes forward.</summary>
+    Forward,
 }
 
 /// <summary>Specifies the modifier keys held during an input event.</summary>
@@ -1308,6 +1314,11 @@ internal interface IWindowHost
     /// </remarks>
     /// <value>The insets as they are now, in logical pixels.</value>
     WindowInsets Insets => default;
+
+    /// <summary>Gets what of the window's colors its screen can show.</summary>
+    /// <remarks>The window looks at it at each frame. A host that shows sRGB's colors keeps the default.</remarks>
+    /// <value>The colors as they are now.</value>
+    ScreenColors ScreenColors => ScreenColors.Standard;
 
     /// <summary>Gets a value indicating whether the window can show the system's own glass.</summary>
     /// <remarks>A host that draws everything itself keeps the default.</remarks>

@@ -219,6 +219,7 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 - **Menu** has the system's menu on two boxes, one of which can be dragged as well, a menu the app draws, and a long press of its own.
 - **Glass** has the framework's glass above the system's, the same shapes over the same picture, with switches for dark, clear, tinted and flowing together.
 - **NativeViews** has a map, a web page, a switch and a field of UIKit's among what the framework draws, with a bar of glass over them and a field of the framework's beside.
+- **Colour** has red in sRGB and in Display P3, a gradient and a photo in both, a photo of yours, a patch brighter than white, and what the screen can show now.
 - **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave.
 - **Windows** opens, closes and brings forward windows on an iPad, and lists them with their size and whether each is seen.
 
@@ -263,9 +264,12 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | `"tap=Options"` | On **Skin**, taps the control of that name and leaves the app so, for a picture. Several are tapped one after another, and `"tap=hold Hold here"` holds a finger down |
 | `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
 | `"press=Open a window"` | On **Windows**, the same. Of several, the first is pressed after two seconds and the rest three seconds apart. Every two seconds the page writes which windows there are and how many frames each drew |
+| `readback` | On **Colour**, draws the patches off screen as well, writes their pixels to the console, and has the window ask for each range of colours in turn |
+| `photo=/path/to/a.heic` | On **Colour**, shows that photo as one picked there, and says how bright it is |
+| `high` | Has every window ask for all the colours its screen has, whichever page it shows |
 | `--second` | On an iPad, opens a second window on the same page, where a check then looks |
 
-Four more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
+Six more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
@@ -276,14 +280,24 @@ xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voice
 ```
 
 ```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Screens check-screens
+```
+
+`Screens show 40` holds a swipe back at 40 %, for a screenshot; `Screens show field` holds one over a field that was being typed in, `Screens show map` one with a map of UIKit's on it, and `Screens show overmap` one over that map. With `fill` before `show` the screens reach the window's edges, as in an app.
+
+```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Colour check-colour
 ```
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Skin check-skin
 ```
 
-With `--second` on an iPad `check-native-views` looks at the second window, and at what happens in the first meanwhile and as it closes.
+With `--second` on an iPad `check-native-views` and `check-colour` look at the second window, and at what happens in the first meanwhile and as it closes.
 
 `Text show selection` leaves a field as a person would see it, for a screenshot. Instead of `selection` it takes `caret`, `composing`, `line`, `middle`, `floating`, `reading`, `pasting` or `all`.
 
@@ -353,6 +367,10 @@ dotnet run -c Release --project bench/Iodine.CSUI.Bench -- drawing
 ```
 
 ```bash
+dotnet run -c Release --project bench/Iodine.CSUI.Bench -- color
+```
+
+```bash
 dotnet run -c Release --project bench/Iodine.CSUI.Bench -- layout
 ```
 
@@ -388,9 +406,10 @@ The default output folder is `out/bench/`. For a comparison across commits, pass
 - `text` times the text system on its own (shaping, wrapping, caret queries, paint) and editing through a window, and writes `out/bench/text.md`.
 - `timing` times timers, posted work and animation, and writes `out/bench/timing.md`.
 - `drawing` times paths, SVG, images, fades, transforms, clips and scrolling, writes `out/bench/drawing.md`, and renders the gallery to `out/bench/gallery.png`.
+- `color` draws the same scenes into 8 bits a channel and into the 16-bit floats of a window that shows [wide colour](design/colour.md), prints the time for both and how far their pixels differ, and writes `out/bench/color.md`.
 - `layout` times wrapping, grids and virtual lists, writes `out/bench/layout.md`, and renders the layout page to `out/bench/layout.png`.
 - `services` times contexts, error and loading boundaries, state styles, transitions, Tab with focus rings, key bindings, a drag and a theme switch, writes `out/bench/services.md`, and renders the services page mid-drag in both themes to `out/bench/services-{light,dark}.png`.
-- `shell` opens a real window and checks the native shell through the OS: the menu bar as AppKit holds it, items chosen by AppKit's own calls and by a ⌘N posted as the OS would, save and open sheets, the clipboard holding text, HTML and a type of the app's own at once (as AppKit holds them, or as other apps read them on Windows, then put back as it was), a tray's entries clicked through SDL and following signals, what a drag out of the app hands AppKit, and windows opened with options: placed, held to their limits, moved, maximized and restored, a hidden title bar with its buttons and drag region, a transparent window, the material, a backdrop blur's surface, and two windows drawing again after their device is lost. `shell windows` runs only the windows, `shell clipboard` only the clipboard (on Windows through a hidden window, so it needs no GPU), `shell desktop` only what Windows does with the app (its menu bar taking the keyboard for Alt and F10, animation effects switched for a moment and put back, and a few notifications shown and removed; it needs no GPU either), `shell dialogs` only the save and open sheets and a dialog with no owner, `shell views` only AppKit's own views in a window (a press on one closing a popup, the keyboard going to one and coming back, and a window with a map in it closing; macOS), and `shell lifecycle` only a wake asked for from another thread, a real window's frames allocating nothing with input posted from another thread, windows activated, windows closing and the app quitting: a closed window frees its renderer and secure keyboard entry with no `Dispose`, `Closed` and `Frame` handlers dispose other windows, and the last window's close button and a quit ask the windows first (or the app's `QuitRequested` handler), with `Platform.Run` still running a second later. It runs before the bench's headless GPU starts.
+- `shell` opens a real window and checks the native shell through the OS: the menu bar as AppKit holds it, items chosen by AppKit's own calls and by a ⌘N posted as the OS would, save and open sheets, the clipboard holding text, HTML and a type of the app's own at once (as AppKit holds them, or as other apps read them on Windows, then put back as it was), a tray's entries clicked through SDL and following signals, what a drag out of the app hands AppKit, and windows opened with options: placed, held to their limits, moved, maximized and restored, a hidden title bar with its buttons and drag region, a transparent window, the material, a backdrop blur's surface, two windows drawing again after their device is lost, and a window of [wide colour](design/colour.md) moved between screens. `shell windows` runs only the windows, `shell clipboard` only the clipboard (on Windows through a hidden window, so it needs no GPU), `shell desktop` only what Windows does with the app (its menu bar taking the keyboard for Alt and F10, animation effects switched for a moment and put back, and a few notifications shown and removed; it needs no GPU either), `shell colors` only the window of wide colour (on macOS: its surface and its layer as it is moved to a lesser screen and back, light above white asked for, noticed and let go, and, with the window still, every change of range, screen, power and the system's limit from every state), `shell dialogs` only the save and open sheets and a dialog with no owner, `shell views` only AppKit's own views in a window (a press on one closing a popup, the keyboard going to one and coming back, and a window with a map in it closing; macOS), and `shell lifecycle` only a wake asked for from another thread, a real window's frames allocating nothing with input posted from another thread, windows activated, windows closing and the app quitting: a closed window frees its renderer and secure keyboard entry with no `Dispose`, `Closed` and `Frame` handlers dispose other windows, and the last window's close button and a quit ask the windows first (or the app's `QuitRequested` handler), with `Platform.Run` still running a second later. It runs before the bench's headless GPU starts.
 - `tools` times the accessibility tree and its diff, test steps, an idle trim, the inspector and DevTools, writes `out/bench/tools.md`, and renders the inspector over the services page to `out/bench/inspector.png` and DevTools on it to `out/bench/devtools.png` and `devtools-graph.png`.
 - `components` times the headless primitives (building toggle and radio groups, the arrow keys, presses of toggles, switches and check boxes, a parent check box, a moving progress bar and meter, a part opening and closing, typeahead), each with the frame it causes, and writes `out/bench/components.md`.
 - `app` measures what a person using an app would notice and writes `out/bench/app.md` (`app-aot.md` when published with Native AOT): cold start to the first frame over `--launches` new processes, input-to-present latency and missed frames over `--seconds` in a real window, and a soak that opens, uses and closes windows offscreen for `--minutes` (or `--cycles` times) and fails unless memory, GPU memory and the live counts stay flat. `--soak-only` skips the two that open windows, for a machine with no display. See [the app metrics](design/performance.md#app-metrics).

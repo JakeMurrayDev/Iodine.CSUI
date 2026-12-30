@@ -447,7 +447,7 @@ public sealed partial class SignalWindow
             PinchLanded(p);
         }
 
-        return over;
+        return GoesBackByButton(d) || over;
     }
 
     bool OnMouseUp(in MouseUpEvent u)
@@ -735,7 +735,7 @@ public sealed partial class SignalWindow
             return true;
         }
 
-        return ScrollByKey(focused, k);
+        return GoesBackByKey(k) || ScrollByKey(focused, k);
     }
 
     int DialogScope() =>

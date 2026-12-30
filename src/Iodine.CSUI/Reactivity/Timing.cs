@@ -134,6 +134,9 @@ public sealed class Animated<T> : IAnimation where T : struct
     Easing _easing;
     SpringOptions _spring;
     Mode _mode;
+
+    /// <summary>Whether the motion starts from or goes to a color sRGB doesn't have. If not, a bounce past an end stays in sRGB.</summary>
+    bool _wide;
     int _slot = -1;
 
     /// <summary>Initializes a new instance of the <see cref="Animated{T}"/> class.</summary>
@@ -149,6 +152,7 @@ public sealed class Animated<T> : IAnimation where T : struct
 
         _value = new Signal<T>(initial);
         _current = _to = Vec.To(initial);
+        _wide = Vec.IsWide(initial);
     }
 
     /// <summary>Gets the value now.</summary>
@@ -161,7 +165,7 @@ public sealed class Animated<T> : IAnimation where T : struct
 
     /// <summary>Gets where the value is going, or where it is when still.</summary>
     /// <value>The target.</value>
-    public T Target => Vec.From(_to);
+    public T Target => Vec.From(_to, _wide);
 
     /// <summary>Gets a value indicating whether the value is moving.</summary>
     /// <value><see langword="true"/> if it is moving toward its target; otherwise, <see langword="false"/>.</value>
@@ -173,6 +177,7 @@ public sealed class Animated<T> : IAnimation where T : struct
     {
         Stop();
         _current = _to = Vec.To(value);
+        _wide = Vec.IsWide(value);
         _velocity = default;
         _value.Set(value);
     }
@@ -195,6 +200,7 @@ public sealed class Animated<T> : IAnimation where T : struct
 
         _from = _current;
         _to = to;
+        _wide = Vec.IsWide(target) || Vec.IsWide(_value.Peek());
         _velocity = default;
         _start = _dispatcher.Now;
         _durationTicks = Dispatcher.Ticks(duration);
@@ -211,6 +217,7 @@ public sealed class Animated<T> : IAnimation where T : struct
     public void SpringTo(T target, SpringOptions? spring = null)
     {
         _to = Vec.To(target);
+        _wide = Vec.IsWide(target) || Vec.IsWide(_value.Peek());
         _spring = spring ?? SpringOptions.Default;
         if (_mode != Mode.Spring)
         {
@@ -220,6 +227,16 @@ public sealed class Animated<T> : IAnimation where T : struct
         _mode = Mode.Spring;
         if (_current == _to && _velocity == Vector4.Zero) { Stop(); return; }
         Animator.Current.Start(this);
+    }
+
+    /// <summary>Springs toward <paramref name="target"/> from the value now, setting out at a speed.</summary>
+    /// <param name="target">The value to move to.</param>
+    /// <param name="speed">How fast it goes at first, in its own units a second: a finger's as it lets go.</param>
+    /// <param name="spring">The spring to use.</param>
+    internal void SpringOn(T target, T speed, SpringOptions spring)
+    {
+        _velocity = Vec.To(speed);
+        SpringTo(target, spring);
     }
 
     /// <summary>Stops where the value is.</summary>
@@ -270,7 +287,7 @@ public sealed class Animated<T> : IAnimation where T : struct
             _mode = Mode.Still;
         }
 
-        _value.Set(Vec.From(_current));
+        _value.Set(Vec.From(_current, _wide));
         return !done;
     }
 
@@ -306,7 +323,9 @@ public sealed class Animated<T> : IAnimation where T : struct
             throw new NotSupportedException();
         }
 
-        public static T From(Vector4 v)
+        public static bool IsWide(T value) => typeof(T) == typeof(Rgba) && Unsafe.As<T, Rgba>(ref value).IsWide;
+
+        public static T From(Vector4 v, bool wide)
         {
             if (typeof(T) == typeof(float)) { float f = v.X; return Unsafe.As<float, T>(ref f); }
             if (typeof(T) == typeof(double)) { double d = v.X; return Unsafe.As<double, T>(ref d); }
@@ -316,9 +335,9 @@ public sealed class Animated<T> : IAnimation where T : struct
             if (typeof(T) == typeof(Rgba))
             {
                 float a = Math.Clamp(v.W, 0, 1);
-                var c = a > 0
-                    ? new Rgba(Math.Clamp(v.X / a, 0, 1), Math.Clamp(v.Y / a, 0, 1), Math.Clamp(v.Z / a, 0, 1), a)
-                    : default;
+                var c = a <= 0 ? default
+                    : wide ? new Rgba(v.X / a, v.Y / a, v.Z / a, a)
+                    : new Rgba(Math.Clamp(v.X / a, 0, 1), Math.Clamp(v.Y / a, 0, 1), Math.Clamp(v.Z / a, 0, 1), a);
                 return Unsafe.As<Rgba, T>(ref c);
             }
             throw new NotSupportedException();
