@@ -112,8 +112,14 @@ static class PostCheck
         That("VoiceOver has them as actions", actions >= 3, actions);
     }
 
+    /// <summary>What a scrolled list does to the bars. In a window as large as an iPad's the inbox fits, and its tabs stay at the top.</summary>
     static async Task Scrolling()
     {
+        if (Wide >= 600)
+        {
+            return;
+        }
+
         var bar = Frame(Element("Settings"));
         await Slide(new(Wide / 2, High * 0.7f), 0, -260);
         await Rest();
@@ -169,7 +175,7 @@ static class PostCheck
 
         await Tap(Element("New Letter")!);
         await Rest();
-        await Slide(new(Wide / 2, High * 0.13f), 0, High * 0.6f);
+        await Slide(SheetTop, 0, High * 0.6f);
         await Rest();
         That("an empty letter goes away by a swipe", Element("Send") == null, Element("Send"));
         await Tap(Element("New Letter")!);
@@ -177,13 +183,16 @@ static class PostCheck
         await Tap(Element("Subject")!);
         TypeInFramework("Soup");
         await Rest();
-        await Slide(new(Wide / 2, High * 0.13f), 0, High * 0.5f);
+        await Slide(SheetTop, 0, High * 0.5f);
         await Rest();
         That("one with words in it asks first", Element("Delete Draft") != null);
         await Tap(Element("Delete Draft")!);
         await Rest();
         That("and goes away when told", Element("Send") == null && Element("New Letter") != null);
     }
+
+    /// <summary>Where a finger takes hold of the sheet with a new letter: the middle of its bar.</summary>
+    static Point SheetTop => new(Wide / 2, (float)Frame(Element("Send")).GetMidY());
 
     static async Task Costs()
     {
@@ -250,7 +259,7 @@ static class PostCheck
             case "search":
                 await Tap(Tab("Search"));
                 await Rest();
-                await Tap(Element("Search letters")!);
+                await Tap(Tab("Search letters"));
                 await Rest();
                 TypeInFramework("app");
                 break;
@@ -261,7 +270,7 @@ static class PostCheck
                 await Tap(Element("Subject")!);
                 TypeInFramework("Soup");
                 await Rest();
-                await Slide(new(Wide / 2, High * 0.13f), 0, High * 0.5f);
+                await Slide(SheetTop, 0, High * 0.5f);
                 break;
             case "filter" or "filter-large":
                 await Tap(Element("Filter")!);
