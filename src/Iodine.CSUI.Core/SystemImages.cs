@@ -50,8 +50,8 @@ internal static unsafe partial class SystemImages
         IntPtr image = 0;
         try
         {
-            image = video ? FirstFrame(url, maxSide) : Thumbnail(CGImageSourceCreateWithURL(url, 0), maxSide, upright: true, range);
-            return image != 0 ? (range != ColorRange.Standard ? WidePixels(image) : null) ?? Pixels(image) : throw new InvalidDataException("Iodine: The picture can't be read: it is damaged, or in a format the system doesn't know.");
+            image = video ? FirstFrame(url, maxSide) : Thumbnail(CGImageSourceCreateWithURL(url, 0), maxSide, range);
+            return Kept(image, range) ?? throw new InvalidDataException("Iodine: The picture can't be read: it is damaged, or in a format the system doesn't know.");
         }
         finally
         {
@@ -65,8 +65,8 @@ internal static unsafe partial class SystemImages
     }
 
     /// <summary>
-    /// Decodes a picture's bytes, its pixels in the order the file has them, keeping the colors sRGB doesn't have; or returns
-    /// <see langword="null"/> if it has none of them, or can't be read.
+    /// Decodes a picture's bytes, no side longer than an image's can be, or returns <see langword="null"/> if the system can't
+    /// read them.
     /// </summary>
     public static ImageData? TryDecode(ReadOnlySpan<byte> encoded, ColorRange range)
     {
@@ -77,8 +77,8 @@ internal static unsafe partial class SystemImages
             fixed (byte* p = encoded)
             {
                 var data = ObjC.Send(ObjC.Class("NSData"), ObjC.Selector("dataWithBytesNoCopy:length:freeWhenDone:"), (IntPtr)p, encoded.Length, 0);
-                image = Thumbnail(CGImageSourceCreateWithData(data, 0), ImageData.MaxSide, upright: false, range);
-                return image != 0 ? WidePixels(image) : null;
+                image = Thumbnail(CGImageSourceCreateWithData(data, 0), ImageData.MaxSide, range);
+                return Kept(image, range);
             }
         }
         finally
@@ -92,7 +92,11 @@ internal static unsafe partial class SystemImages
         }
     }
 
-    static IntPtr Thumbnail(IntPtr source, int maxSide, bool upright, ColorRange range)
+    /// <summary>An image of the system's in the colors asked for: 8 bits a channel if sRGB has all of its own, or <see langword="null"/> if there is no image.</summary>
+    static ImageData? Kept(IntPtr image, ColorRange range) =>
+        image == 0 ? null : (range != ColorRange.Standard ? WidePixels(image) : null) ?? Pixels(image);
+
+    static IntPtr Thumbnail(IntPtr source, int maxSide, ColorRange range)
     {
         if (source == 0)
         {
@@ -104,11 +108,7 @@ internal static unsafe partial class SystemImages
             var options = ObjC.Send(ObjC.Class("NSMutableDictionary"), "dictionary");
             var yes = ObjC.SendBool(ObjC.Class("NSNumber"), ObjC.Selector("numberWithBool:"), 1);
             Set(options, "kCGImageSourceCreateThumbnailFromImageAlways", yes);
-            if (upright)
-            {
-                Set(options, "kCGImageSourceCreateThumbnailWithTransform", yes);
-            }
-
+            Set(options, "kCGImageSourceCreateThumbnailWithTransform", yes);
             if (range == ColorRange.High && DecodeToHdr is var (request, hdr) && request != 0)
             {
                 ObjC.Send(options, ObjC.Selector("setObject:forKey:"), hdr, request);

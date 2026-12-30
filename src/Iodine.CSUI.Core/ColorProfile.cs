@@ -3,8 +3,6 @@ using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.Intrinsics;
 
-using StbImageSharp;
-
 namespace Iodine.CSUI;
 
 /// <summary>
@@ -14,7 +12,7 @@ namespace Iodine.CSUI;
 /// <para>ICC profiles of the matrix/TRC kind are used: a curve per channel and three primaries (or one grey
 /// curve). That covers Display P3, Adobe RGB, ProPhoto, camera and most working spaces. Profiles described only
 /// by lookup tables, and any whose connection space is Lab, draw as sRGB. Colours outside sRGB are clipped to it, unless
-/// the image is asked to keep them (<see cref="TryDecodeWide"/>).</para>
+/// the image is asked to keep them (<see cref="TryKeepWide"/>).</para>
 /// <para>Conversion goes through linear light: each channel's 256 values through its curve, a 3×3 matrix to linear
 /// sRGB (both spaces adapted to D50 white with Bradford's transform, as ICC's connection space is), then sRGB's
 /// curve from an 8,192-entry table, within a fifth of a level in the darkest values.</para>
@@ -499,24 +497,11 @@ internal sealed class ColorProfile
     }
 
     /// <summary>
-    /// Decodes the image this is the profile of, keeping the colors sRGB doesn't have, or returns <see langword="null"/> if
-    /// it has none of them.
+    /// Makes an image of straight-alpha RGBA pixels, keeping the colors sRGB doesn't have, or returns <see langword="null"/>
+    /// if none of them is one. The pixels stay as they are.
     /// </summary>
-    public ImageData? TryDecodeWide(ReadOnlySpan<byte> file)
-    {
-        ImageResult r;
-        unsafe
-        {
-            fixed (byte* p = file)
-            {
-                using var stream = new UnmanagedMemoryStream(p, file.Length);
-                r = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
-            }
-        }
-
-        var (rgba, width) = (r.Data, r.Width);
-        return ImageData.FromWide(width, r.Height, (y, rows) => ToExtended(rgba.AsSpan(y * width * 4), rows));
-    }
+    public ImageData? TryKeepWide(byte[] rgba, int width, int height) =>
+        ImageData.FromWide(width, height, (y, rows) => ToExtended(rgba.AsSpan(y * width * 4), rows));
 
     /// <summary>Convert straight-alpha RGBA pixels to premultiplied extended sRGB.</summary>
     internal void ToExtended(ReadOnlySpan<byte> rgba, Span<Vector4> to)
@@ -526,31 +511,35 @@ internal sealed class ColorProfile
         var y = new Vector4(_m[1], _m[4], _m[7], 0);
         var z = new Vector4(_m[2], _m[5], _m[8], 0);
         var half = new Vector4(0.5f);
-        var last = new Vector4(ExtendSteps - 1);
-        var enc = s_extend;
+        var last = new Vector4(Extended.Steps - 1);
+        var enc = Extended.Curve;
         for (int i = 0; i < to.Length; i++)
         {
             var light = x * lin[rgba[i * 4]] + y * lin[256 + rgba[i * 4 + 1]] + z * lin[512 + rgba[i * 4 + 2]];
-            var at = Vector4.Min(Vector4.Abs(light) * (ExtendSteps / ExtendTo) + half, last);
+            var at = Vector4.Min(Vector4.Abs(light) * (Extended.Steps / Extended.To) + half, last);
             float a = rgba[i * 4 + 3] / 255f;
             to[i] = new Vector4(MathF.CopySign(enc[(int)at.X], light.X) * a, MathF.CopySign(enc[(int)at.Y], light.Y) * a, MathF.CopySign(enc[(int)at.Z], light.Z) * a, a);
         }
     }
 
-    /// <summary>The most light a channel has in sRGB for a color of any space with real primaries no brighter than white: ProPhoto's red has 2.04.</summary>
-    const float ExtendTo = 2.1f;
-    const int ExtendSteps = 1 << 15;
-    static readonly float[] s_extend = MakeExtend();
-
-    static float[] MakeExtend()
+    /// <summary>sRGB's curve past 1, in a class of its own: its 128 KB are made for the first image asked to keep wide colors, and in no other app.</summary>
+    static class Extended
     {
-        var t = new float[ExtendSteps];
-        for (int i = 0; i < t.Length; i++)
-        {
-            t[i] = LinearToSrgb(i * ExtendTo / ExtendSteps);
-        }
+        /// <summary>The most light a channel has in sRGB for a color of any space with real primaries no brighter than white: ProPhoto's red has 2.04.</summary>
+        public const float To = 2.1f;
+        public const int Steps = 1 << 15;
+        public static readonly float[] Curve = Make();
 
-        return t;
+        static float[] Make()
+        {
+            var t = new float[Steps];
+            for (int i = 0; i < t.Length; i++)
+            {
+                t[i] = LinearToSrgb(i * To / Steps);
+            }
+
+            return t;
+        }
     }
 
     /// <summary>Off in tests and the bench, to compare the two.</summary>

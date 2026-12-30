@@ -11,6 +11,12 @@ internal static class WideColor
     /// <summary>The brightest a packed color can be, as an encoded value: 8.35 times the light of white.</summary>
     public const float Brightest = 2.5f;
 
+    /// <summary>
+    /// The light from which something is brighter than white. White and Display P3's strongest colors come out a rounding
+    /// above 1, and a screen makes room for whatever is above it, which costs power: nobody sees what is less than this.
+    /// </summary>
+    public const float AboveWhite = 1.02f;
+
     /// <summary>The light of a channel, 1 for white's, from its encoded value.</summary>
     public static float ToLinear(float v)
     {

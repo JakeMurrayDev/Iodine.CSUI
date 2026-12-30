@@ -97,7 +97,7 @@ public class WideImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         ImageData.Decode(png).Range.Should().Be(ColorRange.Standard);
         ImageData.Decode(png, ColorRange.Standard).Pixels.ToArray().Should().Equal(ImageData.Decode(png).Pixels.ToArray());
 
-        foreach (var image in new[] { ImageData.Decode(png, ColorRange.Wide), ImageData.Decode(png, ColorRange.High), ColorProfile.Of(png)!.TryDecodeWide(png)! })
+        foreach (var image in new[] { ImageData.Decode(png, ColorRange.Wide), ImageData.Decode(png, ColorRange.High), ImageData.DecodeHere(png, ColorRange.Wide), ImageData.DecodeHere(png, ColorRange.High) })
         {
             (image.Width, image.Height, image.Range, image.Brightest).Should().Be((4, 1, ColorRange.Wide, 1f));
             Near(Of(P3Red), Kept(image, 0), 0.006f);
@@ -240,5 +240,152 @@ public class WideImageTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             GC.KeepAlive(plain);
         }
         finally { File.Delete(file); }
+    }
+
+    static byte[] Data(string file) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "data", file));
+
+    static void OnMac()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Apple's decoder");
+        }
+    }
+
+    [Theory]
+    [InlineData(ColorRange.Standard)]
+    [InlineData(ColorRange.Wide)]
+    [InlineData(ColorRange.High)]
+    public void A_photo_only_the_system_reads_is_read_whatever_its_colors_and_whatever_was_asked(ColorRange range)
+    {
+        OnMac();
+        var grey = ImageData.Decode(Data("grey-p3.heic"), range);
+        (grey.Width, grey.Height, grey.Range).Should().Be((300, 200, ColorRange.Standard));
+        ((int)grey.Pixels.Span[0]).Should().BeInRange(87, 91);
+        var broken = () => ImageData.Decode([.. Data("grey-p3.heic").AsSpan(0, 40)], range);
+        broken.Should().Throw<Exception>();
+    }
+
+    [Theory]
+    [InlineData("turned.heic")]
+    [InlineData("turned.jpg")]
+    public async Task A_photo_taken_with_the_phone_on_its_side_is_upright_by_every_way_in(string file)
+    {
+        if (file.EndsWith("heic", StringComparison.Ordinal))
+        {
+            OnMac();
+        }
+
+        var cancel = TestContext.Current.CancellationToken;
+        string path = Path.Combine(AppContext.BaseDirectory, "data", file);
+        var images = new List<(string, ImageData)>();
+        foreach (var range in new[] { ColorRange.Standard, ColorRange.Wide, ColorRange.High })
+        {
+            images.Add(($"decoded, {range}", ImageData.Decode(Data(file), range)));
+            images.Add(($"loaded, {range}", await ImageData.LoadAsync(path, range, cancel)));
+            images.Add(($"picked, {range}", await new PickedMedia(path).LoadImage(range: range, cancel: cancel)));
+        }
+
+        images.Add(("decoded", ImageData.Decode(Data(file))));
+        foreach (var (how, image) in images)
+        {
+            (image.Width, image.Height).Should().Be((200, 300), how);
+            Color(image, 20, 150).Should().Be("red", how);
+            Color(image, 190, 20).Should().Be("green", how);
+            Color(image, 190, 280).Should().Be("green", how);
+        }
+
+        static string Color(ImageData image, int x, int y)
+        {
+            var px = image.Pixels.Span[((y * image.Width + x) * 4)..];
+            return px[0] > 200 && px[1] < 60 ? "red" : px[1] > 200 && px[0] < 60 ? "green" : $"{px[0]} {px[1]} {px[2]}";
+        }
+    }
+
+    /// <summary>Which of a 3 by 2 picture's pixels shows where, for each way a camera says it was held, as Exif has them.</summary>
+    public static TheoryData<int, string> Turns => new()
+    {
+        { 1, "012 345" }, { 2, "210 543" }, { 3, "543 210" }, { 4, "345 012" },
+        { 5, "03 14 25" }, { 6, "30 41 52" }, { 7, "52 41 30" }, { 8, "25 14 03" }, { 9, "012 345" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Turns))]
+    public void Every_way_a_camera_can_be_held_is_turned_upright(int orientation, string shown)
+    {
+        var px = new byte[6 * 4];
+        for (int i = 0; i < 6; i++)
+        {
+            (px[i * 4], px[i * 4 + 1], px[i * 4 + 2], px[i * 4 + 3]) = ((byte)(i * 40), 128, 60, 255);
+        }
+
+        var rows = shown.Split(' ');
+        foreach (bool big in new[] { true, false })
+        {
+            byte[] tiff = big
+                ? [.. "MM"u8, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte)orientation, 0, 0, 0, 0, 0, 0]
+                : [.. "II"u8, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, (byte)orientation, 0, 0, 0, 0, 0, 0, 0];
+            var png = ColorTests.Png(3, 2, 6, px, ("eXIf", tiff));
+            foreach (var range in new[] { ColorRange.Standard, ColorRange.High })
+            {
+                var image = ImageData.Decode(png, range);
+                (image.Width, image.Height).Should().Be((rows[0].Length, rows.Length), $"{range}");
+                string.Join(' ', Enumerable.Range(0, image.Height).Select(y => string.Concat(Enumerable.Range(0, image.Width).Select(x =>
+                    (char)('0' + (image.Pixels.Span[(y * image.Width + x) * 4] + 5) / 40))))).Should().Be(shown, $"{range}");
+            }
+        }
+    }
+
+    [Fact]
+    public void The_brightest_pixel_is_the_same_in_any_order()
+    {
+        Rgba red = P3Red.Brighten(3), white = White.Brighten(3.6f), little = White.Brighten(1.2f);
+        foreach (var colors in new[] { new[] { red, white }, [white, red], [P3Red, red, white], [white, P3Red, red] })
+        {
+            ImageData.FromColors(colors.Length, 1, colors).Brightest.Should().BeApproximately(3.6f, 0.01f);
+        }
+
+        foreach (var colors in new[] { new[] { P3Red, little }, [little, P3Red] })
+        {
+            var image = ImageData.FromColors(2, 1, colors);
+            image.Brightest.Should().BeApproximately(1.2f, 0.01f);
+            image.Range.Should().Be(ColorRange.High);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_image_larger_than_the_largest_takes_memory_for_what_is_kept_of_it(bool opaque)
+    {
+        const int width = ImageData.MaxSide * 8, height = 64;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var image = ImageData.FromWide(width, height, (y, rows) =>
+        {
+            for (int i = 0; i < rows.Length; i++)
+            {
+                float a = opaque ? 1 : 0.5f;
+                rows[i] = Of((i % width < width / 2 ? P3Red : Rgba.P3(0, 1, 0)) with { A = a });
+            }
+        })!;
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        (image.Width, image.Height, image.Range).Should().Be((ImageData.MaxSide, 8, ColorRange.Wide));
+        float alpha = opaque ? 1 : 0.5f;
+        Near(Of(P3Red with { A = alpha }), Kept(image, 3 * image.Width + 100), 0.004f);
+        Near(Of(Rgba.P3(0, 1, 0) with { A = alpha }), Kept(image, 3 * image.Width + image.Width - 100), 0.004f);
+        bytes.Should().BeLessThan(16 << 20, "the whole image is 32 MB in the least of formats");
+    }
+
+    [Fact]
+    public void An_app_that_asks_for_no_wide_colors_has_no_table_for_them()
+    {
+        ImageData.Decode(ColorTests.Png(1, 1, 6, [255, 0, 0, 255], ("iCCP", ColorTests.Iccp(ColorTests.DisplayP3))));
+        long held = 0;
+        foreach (var field in typeof(ColorProfile).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public))
+        {
+            held += field.GetValue(null) is Array { Length: var length } array ? length * System.Runtime.InteropServices.Marshal.SizeOf(array.GetType().GetElementType()!) : 0;
+        }
+
+        held.Should().BeInRange(1, 64 << 10, "every picture with a profile has these made");
     }
 }

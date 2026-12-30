@@ -58,21 +58,32 @@ public sealed partial class ImageData
 
     /// <summary>Decodes an encoded image, such as a PNG or a JPEG.</summary>
     /// <param name="encoded">The image file's bytes.</param>
-    /// <returns>The decoded image, converted to sRGB and premultiplied.</returns>
+    /// <returns>The decoded image, upright, converted to sRGB and premultiplied.</returns>
     /// <remarks>
-    /// Pixels in a color space other than sRGB (a PNG's or JPEG's ICC profile of the matrix and curve kind, or a PNG's
+    /// <para>Everywhere it reads PNG, JPEG, GIF, BMP, TGA and PSD. On macOS and iOS it reads whatever else the system does too,
+    /// such as the HEIC photos phones take.</para>
+    /// <para>A photo is turned the way its camera says it was held, so its width and height are those it shows with.</para>
+    /// <para>Pixels in a color space other than sRGB (a PNG's or JPEG's ICC profile of the matrix and curve kind, or a PNG's
     /// gamma and primaries) are converted to sRGB. Every frame of an animated GIF or PNG is decoded, each composed as it
     /// shows, into <see cref="Animation"/>. A still image over 256 pixels a side also gets the smaller versions it is
     /// drawn from when it is shown small, a third more memory, so decode large images off the UI thread and drawing one
-    /// for the first time holds nothing up.
+    /// for the first time holds nothing up.</para>
     /// </remarks>
-    public static ImageData Decode(ReadOnlySpan<byte> encoded)
-    {
-        if ((ImageAnimation.DecodeGif(encoded) ?? ImageAnimation.DecodePng(encoded)) is { } animated)
-        {
-            return animated;
-        }
+    public static ImageData Decode(ReadOnlySpan<byte> encoded) => Decode(encoded, ColorRange.Standard);
 
+    /// <summary>Whether the framework reads a file itself, by its first bytes.</summary>
+    static unsafe bool IsReadHere(ReadOnlySpan<byte> encoded)
+    {
+        fixed (byte* p = encoded)
+        {
+            using var stream = new UnmanagedMemoryStream(p, encoded.Length);
+            return ImageInfo.FromStream(stream) is not null;
+        }
+    }
+
+    /// <summary>Decodes a still image without the system: on Windows and Linux every one, and elsewhere those asked for in sRGB.</summary>
+    internal static ImageData DecodeHere(ReadOnlySpan<byte> encoded, ColorRange range)
+    {
         ImageResult r;
         unsafe
         {
@@ -84,10 +95,19 @@ public sealed partial class ImageData
                 }
             }
         }
-        var pixels = r.Data.AsSpan(0, r.Width * r.Height * 4);
-        ColorProfile.Of(encoded)?.ToSrgb(pixels);
+
+        var (width, height) = (r.Width, r.Height);
+        var rgba = PhotoTurn.Apply(PhotoTurn.Of(encoded), r.Data, ref width, ref height);
+        var profile = ColorProfile.Of(encoded);
+        if (range != ColorRange.Standard && profile?.TryKeepWide(rgba, width, height) is { } wide)
+        {
+            return wide;
+        }
+
+        var pixels = rgba.AsSpan(0, width * height * 4);
+        profile?.ToSrgb(pixels);
         Premultiply(pixels, pixels);
-        return FromRgba(r.Width, r.Height, r.Data, premultiplied: true);
+        return FromRgba(width, height, rgba, premultiplied: true);
     }
 
     /// <summary>Whether the image gets a page of its own, with mipmaps, rather than sharing one.</summary>
@@ -166,7 +186,7 @@ public sealed partial class ImageData
             throw new ArgumentOutOfRangeException(nameof(width), "Iodine: An image needs pixels.");
         }
 
-        if (rgba.Length < width * height * 4)
+        if (rgba.Length < (long)width * height * 4)
         {
             throw new ArgumentException("Iodine: Too few bytes for the size.", nameof(rgba));
         }
@@ -179,13 +199,19 @@ public sealed partial class ImageData
         }
         if (width > MaxSide || height > MaxSide)
         {
-            float s = MathF.Min(MaxSide / (float)width, MaxSide / (float)height);
-            int w = Math.Max(1, (int)(width * s)), h = Math.Max(1, (int)(height * s));
+            var (w, h) = Fit(width, height, MaxSide);
             var scaled = new byte[w * h * 4];
             Downsample(rgba, width, height, scaled, w, h);
             return new ImageData(w, h, scaled);
         }
         return new ImageData(width, height, rgba);
+    }
+
+    /// <summary>The size of an image with a side longer than <paramref name="side"/>, scaled down until neither is.</summary>
+    static (int Width, int Height) Fit(int width, int height, int side)
+    {
+        float s = MathF.Min(side / (float)width, side / (float)height);
+        return (Math.Max(1, (int)(width * s)), Math.Max(1, (int)(height * s)));
     }
 
     /// <summary>The image with no side longer than asked: itself, or a smaller copy.</summary>
@@ -196,8 +222,7 @@ public sealed partial class ImageData
             return this;
         }
 
-        float s = MathF.Min(maxSide / (float)Width, maxSide / (float)Height);
-        int w = Math.Max(1, (int)(Width * s)), h = Math.Max(1, (int)(Height * s));
+        var (w, h) = Fit(Width, Height, maxSide);
         if (Texels != Texels.Srgb8)
         {
             return WideWithin(w, h);

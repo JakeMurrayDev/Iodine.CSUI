@@ -53,6 +53,7 @@
   <li>A profile built from lookup tables is not read, and its pixels are taken as sRGB.</li>
   <li>Colours outside sRGB are clipped to it, unless the image is asked to keep them.</li>
 </ul>
+<p>A photo shows the way it was taken: one a phone wrote on its side is turned upright as it is decoded. PNG, JPEG, GIF, BMP, TGA and PSD files are read on every platform, and on macOS and iOS whatever else the system reads, such as HEIC and WebP.</p>
 <p>On macOS the window tells the system its pixels are sRGB, so they are shown correctly on a wide-gamut display.</p>
 
 <h3 id="wide-colour">Wide colour and HDR</h3>
@@ -76,7 +77,7 @@
   <li>A new frame does not repaint the window. A timer wakes it when the frame is due, and it shows the scene it already has with the new frame in it.</li>
   <li>One scrolled out of view, or in a window not drawing, is not played, and costs nothing. Its clock keeps time, so it comes back where it would be.</li>
   <li>Frames that fit in 32 MB together stay on the GPU, so a new frame costs almost nothing. A larger animation keeps one frame there and uploads the next as it comes. <code>ImagePages.ResidentAnimationBytes</code> sets the limit.</li>
-  <li>All frames of an animated GIF or PNG are decoded when it loads, so a long, large one takes memory for each. WebP is not read.</li>
+  <li>All frames of an animated GIF or PNG are decoded when it loads, so a long, large one takes memory for each. An animated WebP shows its first frame on macOS and iOS, and is not read on Windows and Linux.</li>
 </ul>
 
 <h3>Pictures that keep changing</h3>

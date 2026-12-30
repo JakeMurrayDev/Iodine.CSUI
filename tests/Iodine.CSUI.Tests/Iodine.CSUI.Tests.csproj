@@ -53,8 +53,8 @@
     <Compile Include="../../bench/Fixtures/*.cs" Link="Fixtures/%(Filename)%(Extension)" />
     <!-- Unicode conformance data (Unicode 17), gzipped. -->
     <None Include="data/*.gz" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Four strips, mid grey, white, white at 4 times its light and Display P3's red, as a phone would write them: in PQ, in HLG, and with a gain map. -->
-    <None Include="data/*.heic" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Four strips, mid grey, white, white at 4 times its light and Display P3's red, as a phone would write them: in PQ, in HLG, and with a gain map. Then a grey one in Display P3, and two of a phone held on its side. -->
+    <None Include="data/*.heic;data/*.jpg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

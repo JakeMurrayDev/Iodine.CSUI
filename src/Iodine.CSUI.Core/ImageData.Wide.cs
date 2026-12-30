@@ -35,7 +35,7 @@ public sealed partial class ImageData
     /// The colors to keep: <see cref="ColorRange.Wide"/> for a photo's stronger ones, <see cref="ColorRange.High"/> for the
     /// light above white of an HDR photo too. <see cref="ColorRange.Standard"/> is the same as leaving it out.
     /// </param>
-    /// <returns>The decoded image. One that has no such colors is the same as if they weren't asked for.</returns>
+    /// <returns>The decoded image, upright. One that has no such colors keeps 8 bits a channel, as if they weren't asked for.</returns>
     /// <remarks>
     /// <para>An opaque image takes no more memory for it. One with transparency takes twice as much. Ask only where the window
     /// shows them, with its own <see cref="ColorRange"/>.</para>
@@ -45,17 +45,18 @@ public sealed partial class ImageData
     /// </remarks>
     public static ImageData Decode(ReadOnlySpan<byte> encoded, ColorRange range)
     {
-        if (range == ColorRange.Standard || (ImageAnimation.DecodeGif(encoded) ?? ImageAnimation.DecodePng(encoded)) is { })
+        if ((ImageAnimation.DecodeGif(encoded) ?? ImageAnimation.DecodePng(encoded)) is { } animated)
         {
-            return Decode(encoded);
+            return animated;
         }
 
-        if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS())
+        if ((OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()) && (range != ColorRange.Standard || !IsReadHere(encoded))
+            && SystemImages.TryDecode(encoded, range) is { } image)
         {
-            return SystemImages.TryDecode(encoded, range) ?? Decode(encoded);
+            return image;
         }
 
-        return ColorProfile.Of(encoded)?.TryDecodeWide(encoded) ?? Decode(encoded);
+        return DecodeHere(encoded, range);
     }
 
     /// <summary>Opens, reads and decodes an image file on the thread pool.</summary>
@@ -116,16 +117,23 @@ public sealed partial class ImageData
 
     /// <summary>
     /// Makes an image that keeps colors sRGB doesn't have, or returns <see langword="null"/> if none of these is one. It
-    /// takes the image for an opaque one first, as photos are, and reads the rows again if it isn't.
+    /// takes the image for an opaque one first, as photos are, and reads the rows again if it isn't. One larger than an
+    /// image can be is made smaller as it is read, so it is never whole in memory in more than 8 bits.
     /// </summary>
     internal static ImageData? FromWide(int width, int height, WideRows read, bool opaque = true)
     {
-        const int strip = 64;
+        if (width > MaxSide || height > MaxSide)
+        {
+            var (w, h) = Fit(width, height, MaxSide);
+            return FromWide(w, h, new ShrunkRows(read, width, height, w, h).Read, opaque);
+        }
+
+        int strip = StripRows(width, height);
         var texels = opaque ? Texels.Wide10 : Texels.Float16;
         int size = texels.Bytes();
         var kept = new byte[width * height * size];
-        var rows = new Vector4[width * Math.Min(strip, height)];
-        float least = 0, most = 1, brightest = 1;
+        var rows = new Vector4[width * strip];
+        float least = 0, most = 1, brightest = 1, seen = 1;
         for (int y = 0; y < height; y += strip)
         {
             var some = rows.AsSpan(0, width * Math.Min(strip, height - y));
@@ -152,10 +160,10 @@ public sealed partial class ImageData
                     max = WideTexels.Most;
                 }
 
-                if (max > most)
+                most = MathF.Max(most, max);
+                if (max > seen && WideColor.Brightness(new Rgba(c.X / a, c.Y / a, c.Z / a, 1)) is var light && light > brightest)
                 {
-                    most = max;
-                    brightest = MathF.Max(brightest, WideColor.Brightness(new Rgba(c.X / a, c.Y / a, c.Z / a, 1)));
+                    (brightest, seen) = (light, WideColor.FromLinear(light));
                 }
 
                 WideTexels.Write(texels, c, to[(i * size)..]);
@@ -168,18 +176,61 @@ public sealed partial class ImageData
             return null;
         }
 
-        var image = new ImageData(width, height, kept) { Texels = texels, Brightest = brightest > 1.02f ? brightest : 1 };
-        if (width > MaxSide || height > MaxSide)
-        {
-            return image.Within(MaxSide);
-        }
-
+        var image = new ImageData(width, height, kept) { Texels = texels, Brightest = brightest > WideColor.AboveWhite ? brightest : 1 };
         if (image.IsLarge)
         {
             image.Levels();
         }
 
         return image;
+    }
+
+    /// <summary>How many rows are read at a time: 64, or fewer of very long ones, so a strip takes at most 4 MB or one row.</summary>
+    static int StripRows(int width, int height) => Math.Min(height, Math.Clamp((1 << 18) / width, 1, 64));
+
+    /// <summary>
+    /// The rows of an image too large to keep, as the smaller one's that is kept: each pixel averages those it covers, as
+    /// <see cref="Downsample"/> has it. It reads the large one a strip at a time.
+    /// </summary>
+    sealed class ShrunkRows(WideRows read, int width, int height, int toWidth, int toHeight)
+    {
+        readonly Vector4[] _strip = new Vector4[width * StripRows(width, height)];
+
+        public void Read(int y, Span<Vector4> rows)
+        {
+            rows.Clear();
+            double by = height / (double)toHeight;
+            int end = y + rows.Length / toWidth, last = Math.Min(height, (int)Math.Ceiling(end * by));
+            for (int from = (int)(y * by); from < last;)
+            {
+                var strip = _strip.AsSpan(0, Math.Min(_strip.Length / width, last - from) * width);
+                read(from, strip);
+                for (; !strip.IsEmpty; strip = strip[width..], from++)
+                {
+                    for (int row = Math.Max(y, (int)(from / by)); row < end && row * by < from + 1; row++)
+                    {
+                        double part = Math.Min(from + 1, (row + 1) * by) - Math.Max(from, row * by);
+                        Add(strip[..width], rows.Slice((row - y) * toWidth, toWidth), (float)(part / by));
+                    }
+                }
+            }
+        }
+
+        static void Add(ReadOnlySpan<Vector4> row, Span<Vector4> to, float share)
+        {
+            double by = row.Length / (double)to.Length;
+            for (int x = 0; x < to.Length; x++)
+            {
+                double left = x * by, right = Math.Min(left + by, row.Length);
+                var sum = Vector4.Zero;
+                for (int i = (int)left; i < right; i++)
+                {
+                    sum += row[i] * (float)(Math.Min(i + 1, right) - Math.Max(i, left));
+                }
+
+                to[x] += sum * (share / (float)by);
+            }
+        }
     }
 
     ImageData WideWithin(int w, int h)

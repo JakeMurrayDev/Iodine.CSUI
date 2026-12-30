@@ -48,7 +48,8 @@ Div().Rounded(16).P(16).BackdropBlur(20).Bg(Rgba.White.WithAlpha(0.25f)).Child(T
 - **Size.** The style keeps them packed, in 12 bytes each: colours at 8 bits a channel, offsets, blur and spread as half floats. A box with one shadow draws one primitive, as before.
 
 **Images.** `UI.Image(imageData)`, `UI.Image(path)` (opened, read and decoded on the thread pool, shown when ready; a file that cannot be read or decoded leaves the box empty and says why through `Diagnostics.Message`) or `UI.Image(() => current)`. An image's natural size (at `pixelScale` image pixels per logical pixel) sizes its box unless the style does, and narrowed it keeps its shape. `ImageFit` places it: `Contain`, `Cover`, `Fill`, `None`, `ScaleDown`.
-- **Decoding.** StbImageSharp (PNG, JPEG, BMP, GIF, TGA, PSD, HDR), premultiplied once. A side larger than 8,192 px is halved until it fits.
+- **Decoding.** StbImageSharp (PNG, JPEG, BMP, GIF, TGA, PSD, HDR), premultiplied once. On macOS and iOS the system reads any other format it knows, such as HEIC. A side larger than 8,192 px is halved until it fits.
+- **Upright.** A JPEG or PNG whose Exif says the camera was held on its side or upside down is turned as it is decoded, so its size is the one it shows with.
 - **Colour.** An image in another colour space is converted to sRGB as it is decoded, unless it is asked to [keep its wide colours](colour.md#photos). The framework reads the colour space itself, because stb_image does not expose it:
   - a PNG's `iCCP` profile, else its `sRGB` chunk, else its `gAMA` and `cHRM` chunks;
   - a JPEG's ICC profile, put back together from its `APP2` chunks in order.
