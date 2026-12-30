@@ -12,12 +12,18 @@ public sealed partial class SignalWindow
     /// </summary>
     internal void SetFocus(Node n)
     {
-        if (n.IsAlive && _windowHost is { } host && host.TakeKeyboard())
+        bool toEdit = n.IsAlive && _windowHost is { EditsText: true } && TextTarget(n) != 0;
+        bool took = n.IsAlive && _windowHost is { } host && host.TakeKeyboard(toEdit);
+        if (took)
         {
             _focus.Set(default);
         }
 
         _focus.Set(n);
+        if (took && toEdit && Focused != n)
+        {
+            _windowHost!.TakeKeyboard(toEdit: false);
+        }
     }
 
     /// <summary>Moves focus to what a pointer pressed, or nowhere, which takes the keyboard from the system's own views as well.</summary>
@@ -25,7 +31,7 @@ public sealed partial class SignalWindow
     {
         if (!n.IsAlive)
         {
-            _windowHost?.TakeKeyboard();
+            _windowHost?.TakeKeyboard(toEdit: false);
         }
 
         SetFocus(n);
@@ -73,26 +79,43 @@ public sealed partial class SignalWindow
     /// <summary>Gets the id of the window's root, where the focus states stop.</summary>
     internal int RootId => _root.Id;
 
+    /// <summary>
+    /// A node was disabled or enabled. If the focus stays in it, what is being composed there is kept, as nothing more can come of
+    /// it, and text input stops, or starts again, with the next frame.
+    /// </summary>
+    internal void TextInputMayChange(int id)
+    {
+        if (!Focused.IsAlive || !IsIn(Focused, id))
+        {
+            return;
+        }
+
+        if ((_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0 && _store.IsDisabled(Focused.Id))
+        {
+            _store.ClientKeep(Focused.Id);
+        }
+
+        _store.TextInputVersion++;
+        _store.InvalidatePaint(Focused.Id);
+    }
+
+    bool IsIn(Node n, int id)
+    {
+        for (int a = n.IsAlive ? n.Id : 0; a != 0; a = _store.Tree.Parent(a))
+        {
+            if (a == id)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>A node was disabled: focus, a held press and pointer capture inside it end, whichever pointers press it.</summary>
     internal void Disabled(int id)
     {
-        bool Inside(Node n)
-        {
-            if (!n.IsAlive)
-            {
-                return false;
-            }
-
-            for (int a = n.Id; a != 0; a = _store.Tree.Parent(a))
-            {
-                if (a == id)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
+        bool Inside(Node n) => IsIn(n, id);
         if (Inside(Focused) && !_store.CanHoldFocus(Focused.Id))
         {
             ClearFocus();

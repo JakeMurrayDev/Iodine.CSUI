@@ -1,7 +1,7 @@
 <Project>
   <!-- What the samples for iPhone and iPad share. A project imports this and adds its name, its identifier and its
-       sources. It takes the package Iodine.CSUI.iOS apart: the package's own props and targets from its folder, and wgpu
-       from where eng/ios/build-wgpu.sh leaves it. It needs the .NET iOS workload and Xcode, so no such project is in
+       sources. It takes the package Iodine.CSUI.iOS apart: the package's own props and targets and AccessKit from its
+       folder, and wgpu from where eng/ios/build-wgpu.sh leaves it. It needs the .NET iOS workload and Xcode, so no such project is in
        Iodine.CSUI.slnx. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -18,6 +18,7 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Iodine.CSUI/Iodine.CSUI.csproj" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.iOS" />
     <NativeReference Include="$(IodineIosNatives)libwgpu_native.xcframework" Kind="Framework" />
+    <NativeReference Include="$(MSBuildThisFileDirectory)../src/Iodine.CSUI.iOS/native/libaccesskit.xcframework" Kind="Framework" />
   </ItemGroup>
   <Target Name="CheckWgpu" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(IodineIosNatives)libwgpu_native.xcframework')" Text="Iodine: run eng/ios/build-wgpu.sh first; it makes wgpu for iOS." />
@@ -25,7 +26,7 @@
   <!-- A project reference to Core brings the build machine's AccessKit along. The package keeps it to the desktop. -->
   <Target Name="DropDesktopNatives" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'libaccesskit'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libaccesskit.dylib'" />
     </ItemGroup>
   </Target>
 </Project>

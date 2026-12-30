@@ -39,5 +39,28 @@ public static partial class UI
         return view != 0 ? HostView(NativeItem.Hosting(view)) : throw new ArgumentException("Iodine: The view's handle is zero.", nameof(view));
     }
 
-    internal static Node HostView(NativeItem item) => UiStore.Current.NewContent(new NodeContent { Kind = ContentKind.Native, Native = item });
+    internal static Node HostView(NativeItem item)
+    {
+        var store = UiStore.Current;
+        var node = store.NewContent(new NodeContent { Kind = ContentKind.Native, Native = item });
+        store.NativeNodes.Add(node);
+        return node;
+    }
+}
+
+internal sealed partial class UiStore
+{
+    /// <summary>The nodes that show views of the system's own.</summary>
+    internal readonly List<Node> NativeNodes = [];
+
+    void ForgetNative(int id)
+    {
+        for (int i = NativeNodes.Count - 1; i >= 0; i--)
+        {
+            if (NativeNodes[i].Id == id)
+            {
+                NativeNodes.RemoveAt(i);
+            }
+        }
+    }
 }

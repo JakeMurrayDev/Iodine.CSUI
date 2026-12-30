@@ -39,6 +39,7 @@ internal interface INativeStackHost
 internal sealed unsafe class NativeStack : IDisposable
 {
     static readonly List<NativeStack> s_stacks = [];
+    static readonly IntPtr s_label = ObjC.Selector("accessibilityLabel"), s_setLabel = ObjC.Selector("setAccessibilityLabel:");
 
     readonly INativeStackHost _window;
     readonly GpuContext _gpu;
@@ -79,6 +80,42 @@ internal sealed unsafe class NativeStack : IDisposable
         public bool Turned;
         public int Stamp;
         internal Given Last;
+        WindowAccessibility? _heardBy;
+        string? _label;
+
+        /// <summary>
+        /// Has assistive technology find a hosted view itself, or stop finding it, and calls it what the app calls its node if
+        /// it has no name of its own.
+        /// </summary>
+        /// <param name="by">What names it there, or <see langword="null"/> if it isn't to be found.</param>
+        /// <param name="label">What the app calls the node.</param>
+        public void Hear(WindowAccessibility? by, string? label)
+        {
+            if (label != _label && Item.View != 0)
+            {
+                var pool = ObjC.PoolPush();
+                try
+                {
+                    var own = ObjC.Send(Item.View, s_label);
+                    if (own == 0 || (_label != null && UIKit.Text(own) == _label))
+                    {
+                        ObjC.Send(Item.View, s_setLabel, label == null ? 0 : UIKit.String(label));
+                    }
+                }
+                finally { ObjC.PoolPop(pool); }
+
+                _label = label;
+            }
+
+            if (by == _heardBy)
+            {
+                return;
+            }
+
+            _heardBy?.RemoveNativeView(Item.View);
+            by?.AddNativeView(Item.View, first: false, Item);
+            _heardBy = by;
+        }
 
         /// <summary>Takes the views off the window, now, and lets go of them.</summary>
         public void Remove()
@@ -88,6 +125,7 @@ internal sealed unsafe class NativeStack : IDisposable
                 return;
             }
 
+            Hear(null, _label);
             if (Item.View != 0 && ObjC.Send(Item.View, "superview") == Box)
             {
                 AppleView.Remove(Item.View);
@@ -122,6 +160,10 @@ internal sealed unsafe class NativeStack : IDisposable
         NativePresses.Watch(_root);
         s_stacks.Add(this);
     }
+
+    /// <summary>Gets the view that holds all of it, which lies under whatever else the framework has over its drawing.</summary>
+    /// <value>The view.</value>
+    public IntPtr Root => _root;
 
     /// <summary>Gets a value indicating whether the last frame showed none of the system's views, so the window can do without the stack.</summary>
     /// <value><see langword="true"/> if it is empty.</value>

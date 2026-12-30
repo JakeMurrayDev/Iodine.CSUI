@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- What an app needs to run on an iPhone or an iPad beside Iodine.CSUI: wgpu, HarfBuzz's library, and the Info.plist
+  <!-- What an app needs to run on an iPhone or an iPad beside Iodine.CSUI: wgpu, AccessKit, HarfBuzz's library, and the Info.plist
        and privacy manifest entries every app has. Nothing is compiled, and the nuspec is written by hand: NuGet reads a
        dependency on an iOS-only package from a project that targets iOS alone, and that takes the iOS workload, which
        the machine that packs doesn't have. The samples import the same props and targets from here. -->
@@ -11,7 +11,7 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeSymbols>false</IncludeSymbols>
     <NoBuild>true</NoBuild>
-    <Description>Runs Iodine.CSUI apps on iPhone and iPad: wgpu and HarfBuzz for iOS, and the Info.plist and privacy manifest entries every app needs.</Description>
+    <Description>Runs Iodine.CSUI apps on iPhone and iPad: wgpu, AccessKit and HarfBuzz for iOS, and the Info.plist and privacy manifest entries every app needs.</Description>
     <PackageTags>ui;gui;mobile;gpu;signals;aot;iodine;ios;iphone;ipad</PackageTags>
     <NuspecFile>Iodine.CSUI.iOS.nuspec</NuspecFile>
     <NuspecBasePath>$(MSBuildThisFileDirectory)</NuspecBasePath>
@@ -31,10 +31,17 @@
       <_Native Include="$(_Wgpu)ios-arm64-simulator/libwgpu_native.framework/PrivacyInfo.xcprivacy" />
       <_Native Include="$(IodineIosNatives)wgpu-licenses.txt" />
     </ItemGroup>
+    <ItemGroup>
+      <_Adapter Include="native/libaccesskit.xcframework/ios-arm64/libaccesskit.framework/libaccesskit" />
+      <_Adapter Include="native/libaccesskit.xcframework/ios-arm64/libaccesskit.framework/PrivacyInfo.xcprivacy" />
+      <_Adapter Include="native/libaccesskit.xcframework/ios-arm64-simulator/libaccesskit.framework/libaccesskit" />
+      <_Adapter Include="native/libaccesskit.xcframework/ios-arm64-simulator/libaccesskit.framework/PrivacyInfo.xcprivacy" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_Adapter.FullPath)')" Text="Iodine: the iOS package needs %(_Adapter.Identity), which is in the repository. eng/ios/get-accesskit.sh makes it again on a Mac." />
     <Error Condition="!Exists('%(_Native.FullPath)')" Text="Iodine: the iOS package needs %(_Native.Identity). Run eng/ios/build-wgpu.sh on a Mac, or copy out/ios from one." />
     <Error Condition="'$(_HarfBuzz)' == ''" Text="Iodine: Directory.Packages.props pins no HarfBuzzSharp.NativeAssets.iOS for the iOS package to depend on." />
     <ItemGroup>
-      <NuGetPackInput Include="@(_Native);$(NuspecFile);buildTransitive/*" />
+      <NuGetPackInput Include="@(_Native);@(_Adapter);$(NuspecFile);buildTransitive/*" />
     </ItemGroup>
     <PropertyGroup>
       <NuspecProperties>version=$(PackageVersion);authors=$(Authors);copyright=$(Copyright);description=$(Description);tags=$(PackageTags.Replace(';', ' '));url=$(PackageProjectUrl);repository=$(RepositoryUrl);commit=$(SourceRevisionId);harfbuzz=$(_HarfBuzz);natives=$(IodineIosNatives)</NuspecProperties>

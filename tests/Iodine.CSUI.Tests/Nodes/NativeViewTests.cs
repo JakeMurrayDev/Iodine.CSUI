@@ -88,6 +88,50 @@ public class NativeViewTests
     });
 
     [Fact]
+    public void A_screen_reader_finds_the_view_in_place_of_its_node() => TestWindow.Run(() =>
+    {
+        var item = Item(out _);
+        var hidden = Signal(false);
+        var modal = Signal(false);
+        var there = Signal(true);
+        var name = Signal("Map");
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            Div().Inert(() => modal.Value).Show(() => there.Value, () =>
+                HostView(item).Size(100).Role(Role.Image).Label(() => name.Value).AccessibilityHidden(() => hidden.Value))));
+        w.Draw();
+        w.Query(Role.Image, "Map").Should().NotBeNull("a system that doesn't look into the view has the node");
+
+        w.Host.HeardNatives = [];
+        w.Window.InvalidatePaint();
+        w.Draw();
+        w.Host.HeardNatives.Should().ContainSingle();
+        w.Host.HeardNatives[item].Should().Be("Map");
+        w.QueryAll(Role.Image).Should().BeEmpty("it would be found twice");
+
+        name.Value = "Chart";
+        w.Draw();
+        w.Host.HeardNatives[item].Should().Be("Chart");
+
+        modal.Value = true;
+        w.Draw();
+        w.Host.HeardNatives.Should().BeEmpty("a dialog hides what is under it");
+        modal.Value = false;
+        w.Draw();
+        w.Host.HeardNatives.Should().ContainKey(item);
+
+        hidden.Value = true;
+        w.Draw();
+        w.Host.HeardNatives.Should().BeEmpty("the app hid it");
+        hidden.Value = false;
+        w.Draw();
+        w.Host.HeardNatives.Should().ContainKey(item);
+
+        there.Value = false;
+        w.Draw();
+        UiStore.Current.NativeNodes.Should().BeEmpty();
+    });
+
+    [Fact]
     public void A_pointer_meets_the_view_where_nothing_that_takes_it_lies_above() => TestWindow.Run(() =>
     {
         var item = Item(out _);

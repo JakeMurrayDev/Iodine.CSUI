@@ -165,6 +165,35 @@ public class WindowHostTests
     }
 
     [Fact]
+    public void A_drag_that_leaves_again_and_again_carries_the_same_file_until_it_ends()
+    {
+        var host = new RecordingHost(Text) { TakesSystemDrags = false };
+        int asked = 0;
+        Node report = default;
+        var window = SignalWindow.Mount(host, () => Div().SizeFull().Child(
+            report = Div().W(100).H(40).Draggable(() => new Photo("")).DragOut((Photo p) => ++asked == 1 ? null : DragData.Promise("Report.txt", _ => { }))));
+        window.Draw();
+
+        for (int drag = 1; drag <= 2; drag++)
+        {
+            window.Dispatch(new MouseDownEvent(Inside(report), MouseButton.Left));
+            for (int trip = 1; trip <= 3; trip++)
+            {
+                window.Dispatch(new MouseMoveEvent(new Point(-5, 300)));
+                window.Dispatch(new MouseMoveEvent(new Point(300, 300)));
+            }
+
+            window.Dispatch(new MouseUpEvent(new Point(300, 300), MouseButton.Left));
+        }
+
+        asked.Should().Be(3, "it is asked until it gives something, once for each drag");
+        host.SystemDrags.Should().HaveCount(5);
+        host.SystemDrags.Take(2).Distinct().Should().ContainSingle();
+        host.SystemDrags.Skip(2).Distinct().Should().ContainSingle().Which.Should().NotBeSameAs(host.SystemDrags[0]);
+        window.Dispose();
+    }
+
+    [Fact]
     public void The_cursor_comes_from_the_innermost_node_that_sets_one_and_a_field_shows_an_I_beam()
     {
         var host = new RecordingHost(Text);

@@ -110,6 +110,26 @@ static class Shell
         #endregion
     }
 
+    static Node DragOutPromise(string title, Func<string> export)
+    {
+        #region drag-out-promise
+        return Div().Child(Text(title))
+            .Draggable(() => title)
+            .DragOut((string t) => DragData.Promise(t + ".csv", path => File.WriteAllText(path, export())));   // made once it is wanted
+        #endregion
+    }
+
+    static Node ContextMenuOf(string path, Signal<bool> favorite, Action delete)
+    {
+        #region native-context-menu
+        return Div().Child(Text(Path.GetFileName(path)))
+            .NativeContextMenu(() => new NativeMenu(Path.GetFileName(path),
+                NativeMenuItem.Run("Favorite", () => favorite.Value = !favorite.Value).Symbol("star").Checked(() => favorite.Value),
+                NativeMenuItem.Separator(),
+                NativeMenuItem.Run("Delete", delete).Symbol("trash").Destructive()));
+        #endregion
+    }
+
     static async Task Load(Signal<IReadOnlyList<string>> rows, string path)
     {
         #region ui-thread
@@ -216,6 +236,15 @@ static class Windows
         {
             paste(new BoardCard(text, "", []));
         }
+        #endregion
+    }
+
+    static Node PasteLink(Signal<string> link)
+    {
+        #region paste-button
+        return Div().Px(14).H(40).ItemsCenter().Rounded(10).Bg(t => t.Accent).TextColor(t => t.TextOnAccent)
+            .PasteButton(item => link.Value = item.GetString())
+            .Child(Text("Paste"));
         #endregion
     }
 

@@ -85,6 +85,66 @@ public sealed partial class SignalWindow
     static NativeGlassLook LookOf(in GlassPaint paint) =>
         new(paint.Glass.Variant == GlassVariant.Clear, (paint.Look & GlassLook.Dark) != 0, paint.Glass.Tint ?? default);
 
+    NativeItem? IWindowContent.NativeAt(Point at) => NativeAt(at);
+
+    void IWindowContent.NativePressed(MouseDownEvent press) => NativePressed(press);
+
+    /// <summary>A field lets go of the focus, so that a tap brings the keyboard back to it.</summary>
+    void IWindowContent.KeyboardTaken()
+    {
+        if (!_disposed && Focused.IsAlive && (_store.Ui[Focused.Id].Flags & UiFlags.Editor) != 0)
+        {
+            ClearFocus();
+        }
+    }
+
+    /// <summary>
+    /// After a frame: assistive technology finds the system's own views themselves, where the host can have it do so, in place of
+    /// the nodes that show them.
+    /// </summary>
+    void HearNatives()
+    {
+        if (_windowHost is not { } host)
+        {
+            return;
+        }
+
+        foreach (var node in _store.NativeNodes)
+        {
+            if (_store.WindowOf(node.Id) != this || _store.ContentOf(node.Id)?.Native is not { } item)
+            {
+                continue;
+            }
+
+            var info = _store.AccessOf(node.Id);
+            bool answers = host.HearNative(item, IsHeard(node.Id), info?.Label);
+            if (answers != (info?.AnswersItself ?? false))
+            {
+                _store.AccessRef(node).AnswersItself = answers;
+                _accessDirty = true;
+            }
+        }
+
+        _nativesHeard = _store.AccessVersion;
+    }
+
+    /// <summary>What had been said about the nodes as the system's own views were last named in their place.</summary>
+    int _nativesHeard;
+
+    /// <summary>Whether nothing keeps a node from assistive technology: neither the app nor something modal over it.</summary>
+    bool IsHeard(int id)
+    {
+        for (; id != 0; id = _store.Tree.Parent(id))
+        {
+            if (_store.AccessOf(id) is { } info && (info.Hidden || info.Inert))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Which view of the app's own a pointer meets at a point: one that is uppermost there.</summary>
     internal NativeItem? NativeAt(Point at)
     {

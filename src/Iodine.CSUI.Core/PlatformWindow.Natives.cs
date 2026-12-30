@@ -12,17 +12,10 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
     HeldKeys _nativeKeys;
     TextInputArea _textArea;
     TextInputArea? _textWaits;
+    ITextInputClient? _clientWaits;
+    bool _handsOver;
     List<MouseDownEvent>? _nativePresses;
     Action? _raisePresses;
-
-    /// <summary>
-    /// Gets or sets what says which of the system's views the pointer meets at a point of the window, in logical pixels:
-    /// none where something of the window's own lies over them and takes the pointer.
-    /// </summary>
-    internal Func<Point, NativeItem?>? NativeAt { get; set; }
-
-    /// <summary>Gets or sets what hears a pointer go down on one of the system's views, which takes it from the window.</summary>
-    internal Action<MouseDownEvent>? NativePressed { get; set; }
 
     /// <summary>Gets the stack of the system's views, for checks.</summary>
     /// <value>The stack, or <see langword="null"/> while the window shows none.</value>
@@ -30,15 +23,32 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
 
     bool IWindowHost.HasNativeGlass => NativeItem.HasGlass;
 
-    bool IWindowHost.TakeKeyboard()
+    bool IWindowHost.TakeKeyboard(bool toEdit)
     {
         if (_natives is not { HasKeyboard: true } natives)
         {
             return false;
         }
 
-        natives.TakeKeyboard();
+        _handsOver = toEdit;
+        if (!toEdit)
+        {
+            natives.TakeKeyboard();
+        }
+
         return true;
+    }
+
+    bool IWindowHost.HearNative(NativeItem item, bool heard, string? label)
+    {
+        if (!OperatingSystem.IsIOS() || Accessibility is not { } access || item.Shown is not { } shown)
+        {
+            return false;
+        }
+
+        access.Uppermost ??= at => Content?.NativeAt(ToLogical(at));
+        shown.Hear(heard ? access : null, label);
+        return heard;
     }
 
     /// <summary>
@@ -54,7 +64,7 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
             var area = _textArea;
             StopTextInput();
             _textWaits = area;
-            TextInputEnded?.Invoke();
+            Content?.KeyboardTaken();
         }
 
         typed &= (mods & ModifierKeys.Primary) == 0;
@@ -68,24 +78,46 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
     /// </summary>
     bool NativesType => _natives is { HasKeyboard: true };
 
+    /// <summary>
+    /// Whether what the window would edit has to wait, on a system whose own view edits text: one of the views it shows took
+    /// the keyboard, and nobody gave the window's text the focus since, which hands the keyboard over.
+    /// </summary>
+    bool TextWaits(ITextInputClient? client)
+    {
+        bool theirs = _natives != null && _uiText is not { HasKeyboard: true } && NativesType;
+        if (_handsOver && theirs && client == null)
+        {
+            _natives!.TakeKeyboard();
+        }
+
+        _clientWaits = theirs && !_handsOver ? client : null;
+        _handsOver = false;
+        return _clientWaits != null;
+    }
+
     /// <summary>Takes text again for what had the focus when one of the system's views took the keyboard, once none has it.</summary>
     void ResumeTextInput()
     {
-        if (_textWaits is { } at && !_closing && !NativesType)
+        if ((_textWaits == null && _clientWaits == null) || _closing || NativesType)
         {
-            StartTextInput(at.Line, at.CaretX, at.Kind);
+            return;
+        }
+
+        if (_textWaits is { } at)
+        {
+            StartTextInput(at.Line, at.CaretX, at.Kind, at.Traits);
+        }
+
+        if (_clientWaits is { } client)
+        {
+            ((IWindowHost)this).EditText(client);
         }
     }
 
     /// <summary>The system waits while this is called, so what listens hears of it with the events that came with it.</summary>
     void INativeStackHost.NativePressed(double x, double y, MouseButton button, PointerKind pointer)
     {
-        if (NativePressed == null)
-        {
-            return;
-        }
-
-        var at = new Point((float)x * _toLogical, (float)y * _toLogical);
+        var at = ToLogical((float)x, (float)y);
         (_nativePresses ??= new(2)).Add(new MouseDownEvent(at, button, SdlInput.Mods(SDL_GetModState()), Pointer: pointer));
         Platform.Post(_raisePresses ??= RaisePresses);
     }
@@ -98,12 +130,12 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
             presses.RemoveAt(0);
             if (!_closing)
             {
-                NativePressed?.Invoke(first);
+                Content?.NativePressed(first);
             }
         }
     }
 
-    NativeItem? INativeStackHost.NativeUnder(double x, double y) => NativeAt?.Invoke(new Point((float)x * _toLogical, (float)y * _toLogical));
+    NativeItem? INativeStackHost.NativeUnder(double x, double y) => Content?.NativeAt(ToLogical((float)x, (float)y));
 
     /// <summary>
     /// Whether a frame has some of the system's views in it, or the last one had, and is shown in step with them. Readies

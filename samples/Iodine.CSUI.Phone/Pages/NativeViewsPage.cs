@@ -12,11 +12,12 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Phone;
 
-/// <summary>Views of UIKit's own in the screen: a map, a web view and a switch that scroll with the rest, with things of ours over them.</summary>
+/// <summary>Views of UIKit's own in the screen: a map, a web view, a switch and a field that scroll with the rest, with things of ours over them and beside them.</summary>
 static class NativeViewsPage
 {
     static readonly Signal<bool> s_faded = Signal(false), s_turned = Signal(false), s_there = Signal(true), s_covered = Signal(true);
     static readonly Signal<int> s_taps = Signal(0);
+    static readonly Signal<string> s_ours = Signal("");
 
     public static Node Build() =>
         Div().SizeFull().Relative().Children(
@@ -26,10 +27,15 @@ static class NativeViewsPage
                     Toggle("Fade", s_faded), Toggle("Turn", s_turned), Toggle("Show the map", s_there), Toggle("Badge", s_covered)),
                 Div().FlexCol().FlexNone().Relative().Child(
                     Div().FlexCol().Show(static () => s_there.Value, Map)),
-                Text("A web view, which scrolls by itself").SemiBold(),
-                NativeView(Web()).H(220).Rounded(20).FlexNone().Label("Web view"),
+                Div().FlexRow().ItemsCenter().FlexNone().Gap(12).Children(
+                    TextField(s_ours, "A field of ours").Flex1().H(40).Px(10).Rounded(8).Border(1).BorderColor(static t => t.Border).Label("Our field"),
+                    NativeView(new UITextField { Placeholder = "One of UIKit's", BorderStyle = UITextBorderStyle.RoundedRect }.Handle).Flex1().H(40).Label("UIKit's field"),
+                    Div().W(56).H(40).FlexNone().Rounded(8).FlexRow().ItemsCenter().JustifyCenter().Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent)
+                        .Label("Paste text").Child(Text("Paste")).PasteButton(static item => s_ours.Value = item.GetString() ?? "", new() { Label = PasteButtonLabel.Icon })),
                 Div().FlexRow().ItemsCenter().FlexNone().Gap(12).Children(
                     Text("A switch, in the size it asks for"), NativeView(new UISwitch { On = true }.Handle).Label("Switch")),
+                Text("A web view, which scrolls by itself").SemiBold(),
+                NativeView(Web()).H(220).Rounded(20).FlexNone().Label("Web view"),
                 Div().FlexCol().FlexNone().Children(
                     [.. Enumerable.Range(1, 40).Select(static i => Div().Py(12).FlexNone().BorderT(1).BorderColor(static t => t.Border).Child(Text("Row " + i)))])),
             Div().Absolute().Top(12).Left(20).Right(20).H(48).Px(20).Rounded(24).FlexRow().ItemsCenter().JustifyBetween().Glass().Children(

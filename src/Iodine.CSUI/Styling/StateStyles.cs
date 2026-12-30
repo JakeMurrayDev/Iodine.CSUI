@@ -517,10 +517,17 @@ internal sealed partial class UiStore
         else { ui.Flags &= ~UiFlags.Disabled; _disabled--; }
         Tree.MarkChanged(id, ChangeMarks.StatesWithin);
         SetState(id, NodeStates.Disabled, disabled);
-        if (disabled && FindWindow(id) is { } window)
+        if (FindWindow(id) is not { } window)
+        {
+            return;
+        }
+
+        if (disabled)
         {
             window.Disabled(id);
         }
+
+        window.TextInputMayChange(id);
     }
 
     /// <summary>Whether <paramref name="id"/> or a node holding it is disabled.</summary>
