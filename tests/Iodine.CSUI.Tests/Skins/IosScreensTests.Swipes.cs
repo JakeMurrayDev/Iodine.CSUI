@@ -144,6 +144,78 @@ public partial class IosScreensTests
         }
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_touch_right_after_a_minus_leaves_no_button_unseen(bool twice) => OnPhone(() =>
+    {
+        for (int frames = 0; frames < 10; frames++)
+        {
+            var (w, _, editing) = Playlist();
+            using var _w = w;
+            editing.Value = true;
+            Settle(w);
+            var minus = Middle(w.Get(Role.ListItem, "Two").Get(Role.Button, "Delete"));
+            Tap(w, minus);
+            for (int i = 0; i < frames; i++)
+            {
+                w.Advance(TimeSpan.FromMilliseconds(16)).Draw();
+            }
+
+            Tap(w, twice ? minus : Middle(w.Get(Role.ListItem, "Four")));
+            Settle(w, 3000);
+            var all = w.Get(Role.ListItem, "Two").QueryAll(Role.Button, "Delete");
+            all.Count(static b => !b.Node.IsInReach() || !SeenWhole(b.Node)).Should().Be(0, $"{frames} frames after it, each button that is read can be seen");
+        }
+
+        static bool SeenWhole(Node n)
+        {
+            for (; n.IsAlive; n = n.Parent)
+            {
+                if (n.Style.Hidden || n.Store.EffectsRef(n.Id).Opacity < 0.98f)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_drag_that_was_cut_off_at_the_pages_end_scrolls_nothing_after_it(bool editingEnds) => OnPhone(() =>
+    {
+        var items = Signal<IReadOnlyList<string>>([.. Enumerable.Range(1, 40).Select(static i => $"Item {i}.")]);
+        var editing = Signal(true);
+        using var w = Whole(() => Ios.Page(new() { Title = static () => "All" }, () => Ios.List(IosListStyle.InsetGrouped, () => Ios.Section(() => items.Value, static i => Ios.Row(i), editing: () => editing.Value, onMove: static (_, _) => { }))));
+        Point Handle(string name) => Middle(w.Get(Role.ListItem, name).QueryAll(Role.Image).First(static n => n.Name == IosStrings.Reorder));
+        var from = Handle("Item 8.");
+        w.TouchDown(1, from);
+        for (int i = 1; i <= 12; i++)
+        {
+            w.Advance(TimeSpan.FromMilliseconds(16)).TouchMove(1, new Point(from.X, from.Y + (850 - from.Y) * i / 12)).Draw();
+            if (i == 10)
+            {
+                editing.Value = !editingEnds;
+                items.Value = editingEnds ? items.Peek() : [.. items.Peek().Where(static i => i != "Item 8.")];
+                w.Draw();
+            }
+        }
+
+        w.TouchUp(1).Draw();
+        editing.Value = true;
+        Settle(w);
+        var at = Handle("Item 5.");
+        w.TouchDown(1, at);
+        w.Advance(TimeSpan.FromMilliseconds(16)).TouchMove(1, new Point(at.X, at.Y + 12)).Draw();
+        float before = w.Get(Role.ListItem, "Item 2.").Bounds.Y;
+        Settle(w, 500);
+        w.Get(Role.ListItem, "Item 2.").Bounds.Y.Should().BeApproximately(before, 1, "the finger is in the middle of the page");
+        w.TouchUp(1).Draw();
+    });
+
     /// <summary>A long list whose rows are used again. Its actions keep the item they were asked for, or ask the row again as they run.</summary>
     static (TestWindow Window, Signal<IReadOnlyList<string>> Items, List<string> Done) Endless(bool keeps)
     {

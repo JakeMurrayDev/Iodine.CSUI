@@ -146,10 +146,16 @@ internal sealed class RowSwipe
         }
 
         Finish();
-        _reveals = false;
-        _open!.Set(0);
         _row.MaxH(Length.Auto);
         _phase.Value = Phase.Free;
+        Shut();
+    }
+
+    /// <summary>The row is shut now. One that was to open and hasn't moved yet has nothing else that says so.</summary>
+    void Shut()
+    {
+        _reveals = false;
+        _open!.Set(0);
         _side.Value = 0;
     }
 
@@ -265,6 +271,12 @@ internal sealed class RowSwipe
 
     void Go(float to, float speed = 0)
     {
+        if (to <= 0 && speed <= 0 && _open!.Peek() <= 0 && _phase.Peek() == Phase.Free)
+        {
+            Shut();
+            return;
+        }
+
         if (Preferences.ReduceMotion)
         {
             _open!.Set(to);

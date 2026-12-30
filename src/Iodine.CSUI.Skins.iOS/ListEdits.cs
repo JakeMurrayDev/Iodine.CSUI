@@ -205,6 +205,8 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
         {
             case PanPhase.Began:
                 return Take(e, item);
+            case PanPhase.Changed when _all.Peek() is null:
+                break;
             case PanPhase.Changed:
                 if (Follow())
                 {
@@ -354,6 +356,7 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
 
     void Drop(bool moves)
     {
+        _scrolls.Value = false;
         if (_all.Peek() is null)
         {
             return;
@@ -362,7 +365,7 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
         int to = Math.Min(_to.Peek(), _places.Count - 1);
         moves &= _places.TryGetValue(_dragged!, out int from) && to >= 0 && to != from;
         using var batch = BatchScope();
-        (_all.Value, _from.Value, _to.Value, _scrolls.Value, _dragged) = (null, -1, -1, false, default);
+        (_all.Value, _from.Value, _to.Value, _dragged) = (null, -1, -1, default);
         if (moves)
         {
             onMove!(from, to);
