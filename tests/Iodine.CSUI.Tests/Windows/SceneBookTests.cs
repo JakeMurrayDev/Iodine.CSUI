@@ -78,6 +78,35 @@ public class SceneBookTests
     }
 
     [Fact]
+    public void A_scene_that_is_there_keeps_its_place_though_the_system_says_its_session_was_discarded()
+    {
+        var launch = _book.Connect("A", 1, "inbox", isExternal: false, ticket: 0);
+
+        _book.Discard("A").Should().BeNull("iOS says so of the session it has just started the app in, by the same identifier");
+        _book.For("inbox", isExternal: false).Should().BeSameAs(launch);
+        _book.Put("inbox", launch);
+        _book.Discard("A").Should().BeNull();
+        _book.At(1).Should().BeSameAs(launch, "the window hears by it of coming to the front and going away");
+        _book.Of("inbox").Should().BeSameAs(launch);
+    }
+
+    [Fact]
+    public void A_scene_that_comes_after_the_word_that_its_session_was_discarded_has_a_place()
+    {
+        _book.Discard("A").Should().BeNull();
+
+        var launch = _book.Connect("A", 1, null, isExternal: false, ticket: 0);
+        _book.NextFree().Should().BeSameAs(launch);
+
+        _book.Put("inbox", launch);
+        _book.Disconnect(1);
+        _book.Discard("A").Should().Be("inbox");
+        _book.Put("another", _book.Connect("A", 2, null, isExternal: false, ticket: 0));
+        _book.Of("inbox").Should().BeNull();
+        _book.At(2)!.Window.Should().Be("another");
+    }
+
+    [Fact]
     public void A_window_opened_as_another_closes_takes_its_scene()
     {
         var place = _book.Connect("A", 1, "splash", isExternal: false, ticket: 0);

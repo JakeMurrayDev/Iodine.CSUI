@@ -5,8 +5,10 @@
 # Like eng/consumer/run.sh: the app is copied out of the repository, restores from the feed (and its dependencies from
 # nuget.org, or the extra source) into a folder of its own, and is built with Native AOT. Its bundle must hold the four
 # native libraries and nothing of the desktop's, a privacy manifest for each that needs one, and the Info.plist entries
-# the package adds beside the app's own. Then it must start, say that it drew a frame, leave the keyboard to a UIWindow of
-# the app's own, and end when it quits.
+# the package adds beside the app's own. Then it must start, say that it drew a frame, know the scene its window is in, hear
+# that it goes away and comes back, leave the keyboard to a UIWindow of the app's own, and end when it quits.
+# It is killed three times before that: from the fourth start after it was installed, iOS says of every other session it has
+# just started a killed app in that it was discarded, which once left the window without its scene.
 # The simulator is a name or an identifier; without one, the first iPhone of the newest iOS there is. One that isn't
 # running is started, and shut down again at the end. Each thing asked of it has a time limit, since one that hangs takes
 # the log with it on GitHub's machines. It needs a Mac with Xcode and the .NET iOS workload.
@@ -100,23 +102,57 @@ if ! xcrun simctl list devices booted | grep -qF "$udid"; then
 fi
 step "it is ready" 600 bootstatus "$udid"
 step "installed the app" 300 install "$udid" "$app"
-xcrun simctl launch --console --terminate-running-process "$udid" "$id" > "$work/app.log" 2>&1 &
-console=$!
-for _ in $(seq 600); do
-  grep -q "consumer drew a frame" "$work/app.log" && break
-  kill -0 "$console" 2> /dev/null || break
-  sleep 1
+log=
+start() { # the name of its log
+  log="$work/$1.log"
+  xcrun simctl launch --console --terminate-running-process "$udid" "$id" > "$log" 2>&1 &
+  console=$!
+}
+said() { # the seconds to wait at most, then what the app is to say: until it has, or has ended
+  local until=$((SECONDS + $1))
+  while ! grep -q "$2" "$log" && [ "$SECONDS" -lt "$until" ] && kill -0 "$console" 2> /dev/null; do sleep 0.5; done
+  grep "$2" "$log"
+}
+ended() { # the seconds to wait at most
+  local until=$((SECONDS + $1))
+  while [ "$SECONDS" -lt "$until" ] && kill -0 "$console" 2> /dev/null; do sleep 0.5; done
+  ! kill -0 "$console" 2> /dev/null
+}
+answers() { # what, the seconds to wait at most, then the question the app answers with True or False
+  local answer
+  answer="$(said "$2" "$3: ")" || true
+  case "$answer" in
+    *": True"*) echo "ok    $1" ;;
+    "") echo "FAIL  $1: the app never said so. What it said:"; sed 's/^/      | /' "$log"; crashed; failures=$((failures + 1)) ;;
+    *) echo "FAIL  $1: it said \"${answer##*] }\""; failures=$((failures + 1)) ;;
+  esac
+}
+touch "$work/began"
+crashed() { # what the system noted of a crash since, as an app that crashes in native code says nothing itself
+  local report
+  report="$(find ~/Library/Logs/DiagnosticReports -name 'Consumer*.ips' -newer "$work/began" 2> /dev/null | tail -1)"
+  [ -z "$report" ] || { echo "      It crashed:"; head -c 6000 "$report"; echo; }
+}
+for n in 1 2 3; do
+  start "start-$n"
+  answers "start $n: the window knows its scene" 600 "window knows its scene"
+  step "killed it" 60 terminate "$udid" "$id"
+  ended 60 || true
 done
-for _ in $(seq 120); do
-  kill -0 "$console" 2> /dev/null || break
-  sleep 1
-done
-cat "$work/app.log"
-check "the app started and drew a frame" grep "consumer drew a frame" "$work/app.log"
-found_accesskit() { ! grep "No accessibility adapter" "$work/app.log"; }
+start app
+said 600 "consumer drew a frame" > /dev/null || true
+answers "start 4: the window knows its scene" 60 "window knows its scene"
+step "another app came to the front" 120 launch "$udid" com.apple.Preferences
+check "the window hears that it goes away" said 60 "window is Minimized"
+step "it came back" 120 launch "$udid" "$id"
+check "the window hears that it comes back" said 60 "window is Normal"
+answers "a window of the app's own keeps the keyboard" 60 "own window has the keyboard"
+check "the app quits by itself" ended 120
+cat "$log"
+check "the app started and drew a frame" grep "consumer drew a frame" "$log"
+found_accesskit() { ! grep "No accessibility adapter" "$log"; }
 check "a screen reader can read the window" found_accesskit
-check "the app has no JIT" grep "dynamic code False" "$work/app.log"
-check "a window of the app's own keeps the keyboard" grep "own window has the keyboard: True" "$work/app.log"
+check "the app has no JIT" grep "dynamic code False" "$log"
 left() { local running; running="$(limited 120 spawn "$udid" launchctl list)" && ! grep -F "$id" <<< "$running"; }
 check "the app ends when it quits" left
 [ "$failures" -eq 0 ] || { echo "iPhone consumer failed: $failures check(s)"; exit 1; }

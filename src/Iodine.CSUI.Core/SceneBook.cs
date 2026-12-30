@@ -191,12 +191,16 @@ internal sealed class SceneBook<T> where T : class
         return place.Window;
     }
 
-    /// <summary>The person closed a scene for good.</summary>
-    /// <returns>The window to close.</returns>
+    /// <summary>
+    /// The system discarded a session, as it does once the person has closed a scene for good. One whose scene is there keeps
+    /// its place: iOS also says so of the session it has just started the app in, and a scene the person closes goes first.
+    /// </summary>
+    /// <param name="id">The session's identifier.</param>
+    /// <returns>The window to close, or <see langword="null"/>.</returns>
     public T? Discard(string id)
     {
         var place = _places.Find(p => p.Id == id);
-        if (place is null)
+        if (place is null or { Scene: not 0 })
         {
             return null;
         }
