@@ -3,31 +3,75 @@ namespace Iodine.CSUI;
 public sealed partial class SignalWindow
 {
     /// <summary>
+    /// How far a finger goes back before the screen follows it, anywhere and from the edge; how far another way before it can't
+    /// go back any more, up or down and forward; and how far up or down a list has to be dragged by a finger that goes mostly
+    /// sideways to have it first. UIKit's, measured on iOS 27 (docs/design/screens.md).
+    /// </summary>
+    const float BackSlop = 30, EdgeSlop = 15, UprightSlop = 10, ForwardSlop = 15, ListTurn = 15;
+
+    enum BackWish : byte
+    {
+        No,
+        Perhaps,
+        Yes,
+    }
+
+    /// <summary>
     /// A stack of screens wants a finger's swipe back. One that lands at its edge is the stack's before it is anything's the
-    /// finger is on, so a page that is all sliders can still be left; of two there, the inner one's. A trackpad's fingers have no edge to come from, and the
-    /// mouse no swipe. Returns whether the finger is at the edge.
+    /// finger is on, so a page that is all sliders can still be left; of two there, the inner one's. A trackpad's fingers have
+    /// no edge to come from, and the mouse no swipe. A pen has none either, as in UIKit: it draws, and a stroke may start at
+    /// the edge. Returns whether the finger is at the edge.
     /// </summary>
     bool ContendBack(PointerPress p, Node stack, UiStore.PanHandler pan, bool onScreen)
     {
-        if (!p.Touches || !PointsAt(stack))
+        var screens = pan.Stack!;
+        if (p.Pointer != PointerKind.Touch || screens.Swipe == BackSwipe.None || !PointsAt(stack))
         {
             return false;
         }
 
         var contenders = p.Contest.Contenders;
         int at = contenders.Count;
-        bool edge = onScreen && pan.AtEdge!(LocalAt(stack.Id, p.At));
+        bool edge = onScreen && screens.AtEdge(LocalAt(stack.Id, p.At));
         if (edge)
         {
             at = 0;
-            while (at < contenders.Count && contenders[at].GoesBack)
+            while (at < contenders.Count && contenders[at].Stack != null)
             {
                 at++;
             }
         }
+        else if (onScreen && screens.Swipe == BackSwipe.Edge)
+        {
+            return false;
+        }
 
-        contenders.Insert(at, new(stack, DragKind.Pan, pan.Along, pan.Handler) { GoesBack = true });
+        contenders.Insert(at, new(stack, DragKind.Pan, pan.Along, pan.Handler) { Stack = screens, AtEdge = edge });
         return edge;
+    }
+
+    /// <summary>
+    /// Whether a finger that has gone <paramref name="by"/> means to go back. Until it has gone far enough to say so, a tap that
+    /// strays still presses, and what is on the page has every drag it would have at the root.
+    /// </summary>
+    BackWish WantsBack(DragContest c, in Contender w, Point by)
+    {
+        var own = Moved(w.Node.Id, c.Start, c.Start + by);
+        float back = w.Stack!.Along(own.X), up = MathF.Abs(own.Y);
+        c.Astray |= up >= UprightSlop && up >= MathF.Abs(back) || back <= -ForwardSlop;
+        return c.Astray || back <= up || !w.Stack.CanSwipeNow ? BackWish.No
+            : back >= (w.AtEdge ? EdgeSlop : BackSlop) ? BackWish.Yes
+            : BackWish.Perhaps;
+    }
+
+    /// <summary>A pointer moved and nobody has its drag yet: note where, for a swipe back to count from and to know its speed by.</summary>
+    void Undecided(DragContest c, Point at)
+    {
+        if (_store.HasStacks)
+        {
+            c.Last = at;
+            c.Sample(EventTime, at);
+        }
     }
 
     /// <summary>Whether the pointer is on a stack itself, and not on a menu or a dialog that a page of it opened over it, or shut out by one.</summary>
@@ -50,7 +94,7 @@ public sealed partial class SignalWindow
         Contender? only = null;
         foreach (var contender in c.Contenders)
         {
-            if (contender.GoesBack)
+            if (contender.Stack != null)
             {
                 continue;
             }
@@ -70,7 +114,7 @@ public sealed partial class SignalWindow
     void TrackpadWentBack(PointerPress p, in ScrollWheelEvent e)
     {
         var owner = p.Contest.Owner;
-        if (owner is not { GoesBack: true, Node.IsAlive: true })
+        if (owner is not { Stack: not null, Node.IsAlive: true })
         {
             return;
         }

@@ -2,36 +2,38 @@ namespace Iodine.CSUI;
 
 public abstract partial class ScreenStack
 {
-    /// <summary>
-    /// How near the edge a finger lands for its swipe to go before what is there, how far it goes for a swipe to count, and how
-    /// much faster than the finger UIKit's screens leave it.
-    /// </summary>
-    const float EdgeZone = 20, LeastSwipe = 15, SpeedGain = 5.2f;
+    /// <summary>How near the edge a finger lands for its swipe to go before what is there, and how much faster than the finger UIKit's screens leave it.</summary>
+    const float EdgeZone = 20, SpeedGain = 5.2f;
 
-    float _swipedFrom;
+    float _swipedFrom, _swipedWidth;
 
     /// <summary>Whether a finger that lands here swipes from the edge where reading starts.</summary>
-    bool AtEdge(Point at)
+    internal bool AtEdge(Point at)
     {
         ref readonly var box = ref _store.Tree.Box(_host.Id);
         return Swipe != BackSwipe.None && (_mirrored ? box.Width - at.X : at.X) < EdgeZone;
     }
 
-    float Along(float x) => _mirrored ? -x : x;
+    /// <summary>How far a way to the right is the way back.</summary>
+    internal float Along(float x) => _mirrored ? -x : x;
+
+    /// <summary>Whether a finger can uncover the screen beneath now. One that failed to be built isn't tried again until the path changes.</summary>
+    internal bool CanSwipeNow => Swipe != BackSwipe.None && CanGoBackNow && _top.IsBuilt && Beneath is { HasFailed: false };
 
     bool Swiped(PanEvent e)
     {
-        float width = _store.Tree.Box(_host.Id).Width, along = Along(e.Moved.X);
+        float width = e.Phase == PanPhase.Began ? _store.Tree.Box(_host.Id).Width : _swipedWidth, along = Along(e.Moved.X);
         switch (e.Phase)
         {
             case PanPhase.Began:
-                return width > 0 && along > 0 && BeginSwipe(e, along / width);
+                _swipedWidth = width;
+                return width > 0 && along > 0 && BeginSwipe(along / width);
             case PanPhase.Changed:
                 Swiping(along / width);
                 break;
             case PanPhase.Ended:
                 Swiping(along / width);
-                Released(e, along, Along(e.Velocity.X) / width);
+                Released(e, Along(e.Velocity.X) / width);
                 break;
             default:
                 GiveUp(0);
@@ -41,9 +43,9 @@ public abstract partial class ScreenStack
         return true;
     }
 
-    bool BeginSwipe(in PanEvent e, float moved)
+    bool BeginSwipe(float moved)
     {
-        if (Swipe == BackSwipe.None || !CanGoBackNow || Swipe == BackSwipe.Edge && e.PointerId != byte.MaxValue && !AtEdge(e.LocalPosition - e.Moved))
+        if (!CanSwipeNow)
         {
             return false;
         }
@@ -80,31 +82,39 @@ public abstract partial class ScreenStack
 
     /// <summary>
     /// The finger lifts. As in UIKit, its last speed alone decides, however far it went: toward the end the screen goes, and
-    /// at rest or the other way it comes back. The path is asked now, and the screen comes back if it refuses.
+    /// at rest or the other way it comes back. The path is asked now, and the screen comes back if it refuses, or if asking fails.
     /// </summary>
-    void Released(in PanEvent e, float along, float speed)
+    void Released(in PanEvent e, float speed)
     {
         if (!_swiping.Peek())
         {
             return;
         }
 
-        if (speed > 0 && along >= LeastSwipe)
+        if (speed <= 0)
+        {
+            GiveUp(-speed * SpeedGain);
+            return;
+        }
+
+        bool goes = false;
+        try
         {
             _release = -speed * SpeedGain;
             var details = new ChangeDetails(ChangeReason.Swipe, e.Pointer, e.Modifiers);
-            if (GoBack(ref details))
-            {
-                return;
-            }
-
-            _release = null;
-            speed = 0;
+            goes = GoBack(ref details);
         }
-
-        GiveUp(-speed * SpeedGain);
+        finally
+        {
+            if (!goes)
+            {
+                _release = null;
+                GiveUp(0);
+            }
+        }
     }
 
+    /// <summary>The screen comes back to cover the one beneath, at <paramref name="speed"/> first: that of a finger that was bringing it back itself, and never one away.</summary>
     void GiveUp(float speed)
     {
         if (!_swiping.Peek())

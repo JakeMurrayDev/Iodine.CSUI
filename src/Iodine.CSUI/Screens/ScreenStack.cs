@@ -35,6 +35,7 @@ public abstract partial class ScreenStack
     readonly Signal<Screen?> _behind = Signal<Screen?>(null);
     readonly Signal<bool> _goesBack = Signal(false), _swiping = Signal(false);
     readonly Animated<float> _cover = new(1f);
+    readonly List<Node> _backs = [];
 
     private protected ScreenStack() => _front = Signal<Screen>(null!);
 
@@ -95,12 +96,16 @@ public abstract partial class ScreenStack
     /// <param name="node">The button's node. It gets the role of a button and can take focus.</param>
     /// <returns>The node.</returns>
     /// <remarks>It has no name of its own: give it one with text or a label.</remarks>
-    public Node Back(Node node) =>
-        node.Role(Role.Button).Focusable().Disabled(() => !CanGoBack).OnClick(this, static (stack, click) =>
+    public Node Back(Node node)
+    {
+        _backs.RemoveAll(static back => !back.IsAlive);
+        _backs.Add(node);
+        return node.Role(Role.Button).Focusable().Disabled(() => !CanGoBack).OnClick(this, static (stack, click) =>
         {
             var details = ChangeDetails.From(click, ChangeReason.ClosePress, stack._store.HandlerNodeIn(stack._host.Id));
             stack.GoBack(ref details);
         });
+    }
 }
 
 /// <summary>Shows the screens of a <see cref="ScreenPath{T}"/> one at a time, and moves between them.</summary>

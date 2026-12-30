@@ -30,7 +30,7 @@ public sealed partial class SignalWindow
         _hitCount = 0;
         _deferred.Clear();
         BeginBars();
-        var window = new Bounds(0, 0, vp.Width * scale, vp.Height * scale);
+        var window = _paintedWindow = new Bounds(0, 0, vp.Width * scale, vp.Height * scale);
         if (_store.Tree.FixedPlaced is { Count: > 0 } placed)
         {
             foreach (var (id, gen) in placed)
@@ -49,7 +49,7 @@ public sealed partial class SignalWindow
         }
 
         PaintNode(_root.Id, Point.Zero, window, UiStore.RootTextStyle, scale);
-        PaintOverlays(window, scale);
+        PaintOverlays(scale);
         PaintPreview(window, scale);
         PaintInspector(window, scale);
         EndBars();
@@ -230,13 +230,19 @@ public sealed partial class SignalWindow
         }
 
         var b = new Bounds(at.X, at.Y, box.Width, box.Height);
-        bool noHits = _noHits;
+        bool noHits = _noHits, travels = _store.EffectsOf(id).Travels;
+        int over = _deferred.Count;
         var e = PaintEffects(id, parentOrigin, in st, in box, b, mask, ts, scale);
         if (e != EffectsDone)
         {
             var ink = _store.Tree.Ink![id].Offset(at).Scale(scale);
             if (_scene.InLiveLayer ? InLiveView(ink) : _scene.ToWindow(ink).Intersects(mask))
             {
+                if (travels && !noHits)
+                {
+                    Block(id, in b, in mask, scale);
+                }
+
                 PaintBox(id, in st, in box, b, mask, ts, scale);
             }
 
@@ -246,6 +252,25 @@ public sealed partial class SignalWindow
             }
         }
         _noHits = noHits;
+        if (travels && !_scene.InLiveLayer && !_scene.IsTransformed)
+        {
+            PaintOverlays(scale, over);
+        }
+    }
+
+    /// <summary>A screen that leaves keeps presses from what is under it, wherever it has got to.</summary>
+    void Block(int id, in Bounds b, in Bounds mask, float scale)
+    {
+        int at = _hitCount;
+        if (_store.EffectsOf(id).Inert)
+        {
+            AddHitbox(id, in b, in mask, scale);
+        }
+
+        if (_hitCount > at)
+        {
+            _hits[at].Blocks = true;
+        }
     }
 
     const int EffectsNone = 0, EffectsLayer = 1, EffectsDone = 2;
@@ -264,6 +289,7 @@ public sealed partial class SignalWindow
             _deferred.Add((id, parentOrigin, ts, fx.OverlayPriority, _noHits));
             return EffectsDone;
         }
+        bool blocks = fx.Travels && !_noHits;
         if (fx.PassThrough || fx.Inert)
         {
             _noHits = true;
@@ -281,6 +307,11 @@ public sealed partial class SignalWindow
         if (!fx.Live)
         {
             return EffectsLayer;
+        }
+
+        if (blocks)
+        {
+            Block(id, in b, in mask, scale);
         }
 
         PaintLive(id, in st, in box, b, mask, ts, scale);
@@ -731,10 +762,11 @@ public sealed partial class SignalWindow
     /// <summary>
     /// Paint the overlays the walk put off, above everything, outside the clips, transforms and opacity around
     /// them: by priority, then in the order met. One inside an overlay is met while painting that one, and follows.
+    /// Those of a screen in a stack that moves, put off since <paramref name="first"/>, are above that screen alone.
     /// </summary>
-    void PaintOverlays(Bounds window, float scale)
+    void PaintOverlays(float scale, int first = 0)
     {
-        int done = 0;
+        int done = first, around = _overlayNow;
         while (done < _deferred.Count)
         {
             for (int i = done + 1; i < _deferred.Count; i++)
@@ -763,12 +795,12 @@ public sealed partial class SignalWindow
                 _overlayNow = id;
                 bool hits = _noHits;
                 _noHits |= noHits;
-                PaintNode(id, origin, window, ts, scale);
+                PaintNode(id, origin, _paintedWindow, ts, scale);
                 _noHits = hits;
-                _overlayNow = 0;
+                _overlayNow = around;
             }
         }
-        _deferred.Clear();
+        _deferred.RemoveRange(first, _deferred.Count - first);
     }
 
     /// <summary>Whether <paramref name="p"/> (logical px) falls on the hitbox, through its layer's transform.</summary>

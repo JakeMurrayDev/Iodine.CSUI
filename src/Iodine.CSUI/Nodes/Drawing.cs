@@ -181,6 +181,9 @@ internal struct NodeEffects
     public bool DragScroll;
     public bool PassThrough;
     public bool Inert;
+
+    /// <summary>Whether it is a screen of a stack that moves: what pops up over it is drawn right after it, and while it is inert it keeps presses from what is under it.</summary>
+    public bool Travels;
     public int Layer;
     public int LayerStamp;
     public bool Live;
