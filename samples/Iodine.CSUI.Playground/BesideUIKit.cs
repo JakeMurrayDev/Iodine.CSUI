@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 
 using Iodine.CSUI;
@@ -17,6 +18,9 @@ static class BesideUIKit
 {
     const float Scale = 3;
     const int Margin = 10;
+
+    /// <summary>How long what a press opened is given to fade in before its picture is taken.</summary>
+    static readonly TimeSpan Opened = TimeSpan.FromSeconds(1);
 
     sealed record Found(string Name, Bounds Box, float Width);
 
@@ -100,9 +104,11 @@ static class BesideUIKit
 
                 return screen;
             })));
-        for (int i = 0; i < 40; i++)
+        bool opens = found.Any(static f => Specimens.OpensByPress(f.Name));
+        var fading = Stopwatch.StartNew();
+        for (int i = 0; i < 40 || (opens && fading.Elapsed < Opened); i++)
         {
-            if (i == 2 && found.Any(static f => Specimens.OpensByPress(f.Name)))
+            if (i == 2 && opens)
             {
                 window.Dispatch(new MouseDownEvent(Specimens.Opener, MouseButton.Left));
                 window.Dispatch(new MouseUpEvent(Specimens.Opener, MouseButton.Left));

@@ -15,7 +15,7 @@
 
 <h2>Controls</h2>
 
-<p>Each method of <code>Ios</code> takes what your app holds (a signal, a title, a collection), makes the headless control, styles its parts and returns its node. <code>Ios.UseThemes()</code> makes UIKit's light and dark the app's themes; give it a colour, such as <code>IosColors.SystemGreen</code>, for a tint of your own. <code>Ios.Root</code> gives a node the screen's background, text colour and 17-point text.</p>
+<p>Each method of <code>Ios</code> takes what your app holds (a signal, a title, a collection), makes the headless control, styles its parts and returns its node. <code>Ios.UseThemes()</code> makes UIKit's light and dark the app's themes; give it a colour, such as <code>IosColors.SystemGreen</code>, for a tint of your own. Call it before you open a window, which then gets ready to draw the <a href="drawing.html#corners">continuous corners</a> these themes have. <code>Ios.Root</code> gives a node the screen's background, text colour and 17-point text.</p>
 
 <snippet name="ios-app"/>
 
@@ -41,13 +41,13 @@
 
 <h2>Pickers and dates</h2>
 
-<p>A wheel turns under a finger and stops with one row in the middle; the signal changes as it comes to rest. A date picker is compact unless you ask for wheels or a calendar. It writes dates as the current culture does, or as the <code>DateTimeFormatInfo</code> you give it.</p>
+<p>A wheel turns under a finger and stops with one row in the middle; the signal changes as it comes to rest. A date picker is compact unless you ask for wheels or a calendar. It writes dates as the current culture does, or as the <code>DateTimeFormatInfo</code> you give it, in the Gregorian calendar whatever the culture's own is.</p>
 
 <snippet name="ios-pickers"/>
 
 <h2>Menus</h2>
 
-<p>A pull-down button and a context menu take a headless <a href="components.html">menu</a> and a function that builds its items. A pop-up button chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection. A context menu opens under a finger held for half a second, or on a right click.</p>
+<p>A pull-down button and a context menu take a headless <a href="components.html">menu</a> and a function that builds its items. A pop-up button chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection. A context menu opens under a finger held for half a second, or on a right click. As in UIKit, one touch can do it all: press the button, slide to an item, and lift.</p>
 
 <snippet name="ios-menus"/>
 

@@ -42,6 +42,7 @@ public static partial class Ios
         RadiusSm = 8,
         RadiusMd = 12,
         RadiusLg = 26,
+        CornerCurve = CornerCurve.Continuous,
     };
 
     /// <summary>Gets iOS's colors in dark mode with its blue tint, as UIKit's system colors give them.</summary>
@@ -73,6 +74,7 @@ public static partial class Ios
         RadiusSm = 8,
         RadiusMd = 12,
         RadiusLg = 26,
+        CornerCurve = CornerCurve.Continuous,
     };
 
     /// <summary>Gets iOS's colors in light or dark mode with a tint of the app's.</summary>
@@ -104,7 +106,8 @@ public static partial class Ios
     /// <remarks>
     /// Which of the two shows still follows <see cref="Themes.Mode"/> and the system. Someone who asks for more contrast gets
     /// UIKit's own stronger colors: the method sets <see cref="Themes.MoreContrast"/>, which leaves other themes to the
-    /// framework.
+    /// framework. Call it before a window opens, as in <c>Program.Main</c>: the window then gets ready to draw the continuous
+    /// corners these themes have, rather than in the first frame that needs them.
     /// </remarks>
     public static void UseThemes(Func<Theme, Rgba>? tint = null)
     {
@@ -154,7 +157,7 @@ public static partial class Ios
     static bool Mirrored => ReadingDirection.Value == TextDirection.RightToLeft;
 
     /// <summary>Rounds a node's corners as UIKit rounds a control's. Every corner of the skin is made here or in <see cref="Capsule"/>.</summary>
-    internal static Node Corners(Node node, float radius) => node.Rounded(radius);
+    internal static Node Corners(Node node, float radius) => node.Rounded(radius).CornerCurve(CornerCurve.Continuous);
 
     /// <summary>Rounds a node's ends, however high it grows.</summary>
     internal static Node Capsule(Node node) => node.RoundedFull();

@@ -39,6 +39,39 @@ public class IosSkinTests
         both.Width.Should().BeLessThanOrEqualTo(200);
     });
 
+    [Fact]
+    public void Every_theme_of_the_skins_has_UIKits_continuous_corners() => TestWindow.Run(() =>
+    {
+        foreach (bool strong in (bool[])[false, true])
+        {
+            Preferences.IncreaseContrast = strong;
+            Ios.UseThemes(IosColors.SystemGreen);
+            foreach (var mode in (ThemeMode[])[ThemeMode.Light, ThemeMode.Dark])
+            {
+                Themes.Mode = mode;
+                foreach (var theme in (Theme[])[Themes.App, Ios.Elevated(Themes.App), mode == ThemeMode.Dark ? Ios.Dark : Ios.Light])
+                {
+                    theme.CornerCurve.Should().Be(CornerCurve.Continuous);
+                }
+            }
+        }
+    });
+
+    [Fact]
+    public void A_controls_corners_are_continuous_in_an_apps_own_theme_too() => TestWindow.Run(() =>
+    {
+        Themes.LightTheme = Theme.Light;
+        var name = new Signal<string>("Ada");
+        using var w = Window(() => Ios.TextField(name, "Name"));
+        var node = w.Get(Role.TextField, "Name").Node;
+        while (node.Style.CornerRadii is not { TopLeft: > 0 })
+        {
+            node = node.Parent;
+        }
+
+        node.Style.CornerCurve.Should().Be(CornerCurve.Continuous);
+    });
+
     [Theory]
     [InlineData(IosTextStyle.LargeTitle, 34, 40, 60)]
     [InlineData(IosTextStyle.Headline, 17, 23, 53)]
