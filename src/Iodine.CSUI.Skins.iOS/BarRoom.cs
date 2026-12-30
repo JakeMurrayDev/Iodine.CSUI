@@ -153,7 +153,7 @@ internal sealed class PageBar
     {
         Scroller = scroller;
         Pull = Bar.Refresh is { } work ? new(scroller, work) : null;
-        _small = Motion.Follow(() => scroller.ScrollState().Offset.Y > Above + (Bar.Large ? Ios.TitleZone - 0.5f : 0.5f) ? 1 : 0, Rise);
+        _small = Motion.Follow(() => scroller.ScrollState().Offset.Y > Above + (Bar.Large ? Ios.LargeZone(Bar) - 0.5f : 0.5f) ? 1 : 0, Rise);
     }
 
     /// <summary>How much of the edge shows under the bar: none while the page is at its top.</summary>

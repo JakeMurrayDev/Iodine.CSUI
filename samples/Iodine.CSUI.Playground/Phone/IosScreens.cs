@@ -118,12 +118,18 @@ static class IosScreens
     static Node Summary(Post post, Letter letter) => Ios.Row(Div().FlexRow().Py(10).Children(
         Div().FlexNone().W(18).Pt(6).Child(Div().Size(10).RoundedFull().Bg(static t => t.Accent).Hidden(() => !letter.Unread.Value).Role(Role.Image).Label("Unread")),
         Div().Flex1().MinW(0).FlexCol().Gap(1).Children(
-            Div().FlexRow().ItemsCenter().Gap(6).Children(
-                Ios.Label(letter.From, IosTextStyle.Headline).Truncate().Flex1().MinW(0),
+            Beside(Ios.Label(letter.From, IosTextStyle.Headline).Truncate(), Div().FlexRow().FlexNone().ItemsCenter().Gap(6).Children(
                 Svg(s_flag).Size(15).FlexNone().TextColor(IosColors.SystemOrange).Hidden(() => !letter.Flagged.Value).Role(Role.Image).Label("Flagged"),
-                Ios.Label(letter.When, IosTextStyle.Subheadline).TextColor(IosColors.SecondaryLabel).FlexNone()),
+                Ios.Label(letter.When, IosTextStyle.Subheadline).TextColor(IosColors.SecondaryLabel))),
             Ios.Label(letter.Subject, IosTextStyle.Subheadline).Truncate(),
             Ios.Label(letter.Text, IosTextStyle.Subheadline).TextColor(IosColors.SecondaryLabel).LineClamp(2).Hidden(() => !post.Previews.Value))), IosAccessory.Chevron);
+
+    /// <summary>A name with what is said of it at the end of its line, or under it where the text is too large for both.</summary>
+    static Node Beside(Node name, Node about) => Div().Children(name, about).Bind(static () => Preferences.TextScale >= 1.6f, (n, large) =>
+    {
+        _ = large ? n.FlexCol().ItemsStart() : n.FlexRow().ItemsCenter().JustifyBetween().Gap(6);
+        name.MinW(0).MaxW(Length.Full).FlexShrink(1);
+    });
 
     static Node Read(Post post, Over over, ScreenPath<Place> path, Letter letter)
     {

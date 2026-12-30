@@ -174,6 +174,27 @@ public partial class IosScreensTests
     });
 
     [Fact]
+    public void A_large_title_keeps_its_second_line_under_it() => OnPhone(() =>
+    {
+        var letters = Signal("5,000 letters");
+        using var w = Stack(new("Archive"), name => Ios.Page(new() { Large = true, Subtitle = () => letters.Value }, () => Tall(name)));
+        Settle(w);
+        Word(w, "5,000 letters", 11).Box.Y.Should().BeApproximately(161, 0.5f);
+        Word(w, "Archive", 34).Box.Y.Should().BeApproximately(116, 0.1f, "its text is 6.67 under that");
+
+        letters.Value = "4,999 letters";
+        Settle(w);
+        Word(w, "4,999 letters", 11).Opacity.Should().Be(1);
+        Word(w, "4,999 letters", 12).Opacity.Should().Be(0, "the bar's own comes with the small title");
+        Finger(w, new(200, 500), 0, -60, rests: true);
+        Settle(w);
+        Word(w, "4,999 letters", 12).Opacity.Should().Be(0);
+        Finger(w, new(200, 500), 0, -30, rests: true);
+        Settle(w);
+        Word(w, "4,999 letters", 12).Opacity.Should().Be(1);
+    });
+
+    [Fact]
     public void The_bar_changes_with_the_finger_in_a_swipe_back() => OnPhone(() =>
     {
         var path = new ScreenPath<string>("Mail", "Inbox", "Letter");

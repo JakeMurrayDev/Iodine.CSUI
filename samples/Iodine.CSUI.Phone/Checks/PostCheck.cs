@@ -236,7 +236,7 @@ static class PostCheck
                 await Rest();
                 await Slide(new(4, High / 2), Wide * 0.45f, 0, letGo: false);
                 break;
-            case "swiped": await Slide(Middle(Row("Harbor Library")), -110, 0); break;
+            case "swiped": await Slide(Middle(Row("Harbor Library")), -Wide * 0.45f, 0); break;
             case "pulled": await Slide(new(Wide / 2, High * 0.4f), 0, 160, letGo: false); break;
             case "fetching": await Slide(new(Wide / 2, High * 0.4f), 0, 330); break;
             case "boxes": await Tap(Tab("Boxes")); break;
@@ -249,6 +249,8 @@ static class PostCheck
             case "settings": await Tap(Tab("Settings")); break;
             case "search":
                 await Tap(Tab("Search"));
+                await Rest();
+                await Tap(Element("Search letters")!);
                 await Rest();
                 TypeInFramework("app");
                 break;

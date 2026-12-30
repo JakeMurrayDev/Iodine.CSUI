@@ -13,7 +13,7 @@ public sealed record IosBar
     /// <value>A function that gives the title; <see langword="null"/>, the default, for the title of the <see cref="Screen"/> the page is in.</value>
     public Func<string>? Title { get; init; }
 
-    /// <summary>Gets a second line under the title in the bar, read as a signal.</summary>
+    /// <summary>Gets a second line under the title, the large one and the one in the bar, read as a signal.</summary>
     /// <value>A function that gives the line; <see langword="null"/>, the default, for none.</value>
     public Func<string>? Subtitle { get; init; }
 

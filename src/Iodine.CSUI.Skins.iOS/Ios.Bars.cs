@@ -174,7 +174,16 @@ public static partial class Ios
     /// <summary>What the glass at the bottom takes above the home indicator, with a little air over it.</summary>
     const float BottomRoom = 50;
 
-    static float HeaderZone(IosBar bar) => (bar.Large ? TitleZone : 0) + (bar.Search is { Stacked: true } ? 54 : 0);
+    /// <summary>How high the place of a page's large title is, and of the line under it.</summary>
+    internal static float LargeZone(IosBar bar) => TitleZone + (bar.Subtitle is null ? 0 : TextSizes.Height(IosTextStyle.Caption2, Preferences.TextScale) + 6.1f);
+
+    /// <summary>How far UIKit pulls the line under a large title into the title's own.</summary>
+    static float UnderTitle => 2.24f + 0.1955f * (TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale) - 40.57f);
+
+    static float OverTitle(IosBar bar) =>
+        Math.Max(0, (52 - TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale)) / 3.1f) + (bar.Subtitle is null ? 0 : Math.Max(3, 1.06f * UnderTitle));
+
+    static float HeaderZone(IosBar bar) => (bar.Large ? LargeZone(bar) : 0) + (bar.Search is { Stacked: true } ? 54 : 0);
 
     /// <summary>What begins the page and goes with it: the large title, and the field that searches it if it has it there.</summary>
     static Node? Header(PageBar page)
@@ -188,9 +197,15 @@ public static partial class Ios
         var header = Div().FlexCol().FlexNone().WFull();
         if (bar.Large)
         {
-            var large = Font(Text(() => page.Title), IosTextStyle.LargeTitle).Bold().Truncate().H(static () => TitleZone).Bind(() => SideOf(page.Scroller), static (n, side) => n.Px(side)).Heading()
-                .Pt(static () => Math.Max(0, (52 - TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale)) / 3.1f));
+            var large = Font(Text(() => page.Title), IosTextStyle.LargeTitle).Bold().Truncate().Bind(() => SideOf(page.Scroller), static (n, side) => n.Px(side)).Heading().Pt(() => OverTitle(bar))
+                .H(() => bar.Subtitle is null ? TitleZone : OverTitle(bar) + TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale));
             header.Child(page.Pull?.Reach(large) ?? large);
+            if (bar.Subtitle is { } subtitle)
+            {
+                header.Child(Div().Relative().FlexNone().H(() => LargeZone(bar) - OverTitle(bar) - TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale)).Child(
+                    Font(Text(subtitle), IosTextStyle.Caption2).Medium().TextColor(IosColors.SecondaryLabel).Truncate().Absolute().Left(0).Right(0)
+                        .Bind(() => (Side: SideOf(page.Scroller), Over: UnderTitle), static (n, at) => n.Px(at.Side).Top(-at.Over))));
+            }
         }
 
         if (bar.Search is { Stacked: true } search)

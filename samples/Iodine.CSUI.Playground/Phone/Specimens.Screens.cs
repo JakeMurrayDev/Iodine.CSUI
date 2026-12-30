@@ -16,6 +16,7 @@ static partial class Specimens
     static (string Page, (string Name, Func<Node> Build)[] Items)[] BarPages =>
     [
         ("bar-large", [("bar-large", () => Under(400, 1, Titled(large: true)))]),
+        ("bar-large-subtitle", [("bar-large-subtitle", () => Under(400, 1, Titled(large: true) with { Subtitle = static () => "Subtitle" }))]),
         ("bar-large-scrolled", [("bar-large-scrolled", () => Under(400, 1, Titled(large: true), scrolled: 252))]),
         ("bar-inline", [("bar-inline", static () => Under(400, 1, new() { Title = static () => "Title", Trailing = static () => [Ios.BarButton("Edit", Nothing)] }))]),
         ("bar-back", [("bar-back", static () => Under(400, 2, new() { Title = static () => "Title", Trailing = static () => [Ios.BarButton("Add", Nothing, Plus)] }, scrolled: 200))]),

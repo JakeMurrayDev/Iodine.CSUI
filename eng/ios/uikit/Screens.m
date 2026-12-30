@@ -139,6 +139,7 @@ static void Scrolled(Under *p, CGFloat by) { p.scroll.contentOffset = CGPointMak
 __attribute__((constructor)) static void NavigationBars(void) {
   void (^large)(Under *, UINavigationController *) = ^(Under *p, UINavigationController *n) { n.navigationBar.prefersLargeTitles = YES; p.navigationItem.rightBarButtonItems = @[Item(@"plus", nil), Item(@"ellipsis", nil)]; };
   Specimen(@"bar-large", @"bar-large", 402, ^{ return Bar(400, 1, large, nil); });
+  Specimen(@"bar-large-subtitle", @"bar-large-subtitle", 402, ^{ return Bar(400, 1, ^(Under *p, UINavigationController *n) { large(p, n); p.navigationItem.subtitle = @"Subtitle"; }, nil); });
   Specimen(@"bar-large-scrolled", @"bar-large-scrolled", 402, ^{ return Bar(400, 1, large, ^(Under *p, UINavigationController *n) { Scrolled(p, Num(@"by", 200)); }); });
   Specimen(@"bar-inline", @"bar-inline", 402, ^{ return Bar(400, 1, ^(Under *p, UINavigationController *n) { p.navigationItem.rightBarButtonItem = Item(nil, @"Edit"); }, nil); });
   Specimen(@"bar-back", @"bar-back", 402, ^{ return Bar(400, 2, ^(Under *p, UINavigationController *n) { p.navigationItem.rightBarButtonItems = @[Item(@"plus", nil)]; }, ^(Under *p, UINavigationController *n) { Scrolled(p, Num(@"by", 200)); }); });
