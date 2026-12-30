@@ -172,7 +172,7 @@ internal sealed unsafe partial class UIKitTextInput
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static IntPtr InputView(IntPtr self, IntPtr cmd)
     {
-        try { return Of(self) is { _kind: TextClientKind.Selectable } t ? t._noKeyboard : 0; }
+        try { return Of(self) is { _client.Keyboard: false } t ? t._noKeyboard : 0; }
         catch (Exception ex) { Platform.Fail(ex); return 0; }
     }
 

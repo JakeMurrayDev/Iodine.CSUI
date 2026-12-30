@@ -192,12 +192,16 @@ public sealed class NumberField
     /// symbol can't be typed twice, unless the one there is typed over. Pasted text that isn't a number is refused.</para>
     /// <para>Leaving the field takes what was typed (rounded, if the format rounds), commits it, and shows the value
     /// formatted. Text left that isn't a number stays as it is, and nothing is asked or committed.</para>
+    /// <para>On a phone it brings up a number pad, or, since a number pad has no minus, the keyboard's digits where the number
+    /// can be negative: set <see cref="Min"/> to 0 for one that can't. <c>Traits</c> on the returned field asks for another.</para>
     /// </remarks>
     public Node Input(Node field)
     {
         _input = field;
         _inputShown.Value = field;
-        _symbols = Format.TypableSymbols(negatives: Min is not { } min || min < 0 || AllowOutOfRange);
+        bool negatives = Min is not { } min || min < 0 || AllowOutOfRange;
+        _symbols = Format.TypableSymbols(negatives);
+        field.Traits(keyboard: negatives ? TextKeyboard.Punctuation : Format.MaximumFractionDigits == 0 ? TextKeyboard.Digits : TextKeyboard.Decimal);
         field.Bind(() => _value.Value, (_, v) => { if (!_textDirty) { WriteText(v); } });
         field.FilterEdits(Accepts);
         field.OnTextChange(Typed);

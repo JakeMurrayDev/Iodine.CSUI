@@ -57,6 +57,7 @@ internal static unsafe partial class UIKit
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial IntPtr AtPoint(IntPtr receiver, IntPtr selector, IntPtr identifier, ObjC.CGPoint point);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial void InRect(IntPtr receiver, IntPtr selector, IntPtr view, Rect rect);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial IntPtr HitTest(IntPtr receiver, IntPtr selector, ObjC.CGPoint point, IntPtr uiEvent);
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] public static partial void InsertAt(IntPtr receiver, IntPtr selector, IntPtr view, nint index);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial IntPtr WithCharacters(IntPtr receiver, IntPtr selector, char* characters, nuint length);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial void GetCharacters(IntPtr receiver, IntPtr selector, char* buffer, Span range);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial IntPtr WithObjects(IntPtr receiver, IntPtr selector, IntPtr* objects, nuint count);

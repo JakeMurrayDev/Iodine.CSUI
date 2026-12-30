@@ -132,10 +132,16 @@ public sealed unsafe partial class PlatformWindow
             return;
         }
 
-        (_uiText ??= new UIKitTextInput(this, ui.View)).Follow(client, _scale / _density);
+        (_uiText ??= new UIKitTextInput(this, ui.View)).Follow(client, PointsPerPixel);
     }
 
     void IWindowHost.ShowEditMenu() => _uiText?.ShowMenu();
+
+    /// <summary>UIKit's points to the framework's logical pixel.</summary>
+    internal double PointsPerPixel => _scale / _density;
+
+    IPasteControl? IWindowHost.NewPasteControl(IReadOnlyList<string> mimeTypes, PasteButtonLabel label, Action<ClipboardItem> pasted) =>
+        _uiKit is { } ui && UIKitPasteControl.Exists ? new UIKitPasteControl(this, ui.View, mimeTypes, label, pasted) : null;
 
     /// <summary>A key SDL heard. One the text's view heard too is not said twice.</summary>
     bool Hears(in SDL_KeyboardEvent key) => _uiText is not { } text || !text.Hears((int)key.scancode, key.down);

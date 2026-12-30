@@ -75,6 +75,27 @@ static partial class PhoneCheck
     public static UIView Root =>
         UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().SelectMany(static s => s.Windows).First(static w => w.RootViewController != null).RootViewController!.View!;
 
+    /// <summary>Every view of a class in the window, those in others too.</summary>
+    public static List<UIView> Views(string className)
+    {
+        var found = new List<UIView>();
+        void Under(UIView at)
+        {
+            if (at.Class.Name == className)
+            {
+                found.Add(at);
+            }
+
+            foreach (var v in at.Subviews)
+            {
+                Under(v);
+            }
+        }
+
+        Under(Root);
+        return found;
+    }
+
     /// <summary>The view that edits text for UIKit, or null.</summary>
     public static UIView? TextView => Root.Subviews.FirstOrDefault(static v => v.Class.Name == "IodineTextInputView");
 
@@ -104,7 +125,21 @@ static partial class PhoneCheck
         var found = new List<NSObject>();
         void Under(NSObject at)
         {
-            if (at.ValueForKey(new NSString("accessibilityElements")) is NSArray inside)
+            if (at is UIView { Hidden: false } view && view != Root)
+            {
+                foreach (var v in view.Subviews)
+                {
+                    if (Is(v, "isAccessibilityElement"))
+                    {
+                        found.Add(v);
+                    }
+                    else
+                    {
+                        Under(v);
+                    }
+                }
+            }
+            else if (at.ValueForKey(new NSString("accessibilityElements")) is NSArray inside)
             {
                 for (nuint i = 0; i < inside.Count; i++)
                 {
@@ -133,6 +168,9 @@ static partial class PhoneCheck
 
     /// <summary>A method with no arguments that answers yes or no.</summary>
     public static bool Is(NSObject o, string getter) => Yes(o.Handle, Selector.GetHandle(getter)) != 0;
+
+    /// <summary>A method with one object that answers yes or no.</summary>
+    public static bool Is(NSObject o, string method, NSObject argument) => Yes(o.Handle, Selector.GetHandle(method), argument.Handle) != 0;
 
     /// <summary>A method with one whole number that answers yes or no.</summary>
     public static bool Is(NSObject o, string method, nint argument) => Yes(o.Handle, Selector.GetHandle(method), argument) != 0;

@@ -1172,6 +1172,13 @@ internal interface IWindowHost
     /// <summary>Shows the system's menu for the selection, with Copy and what else applies, on a host that edits text itself.</summary>
     void ShowEditMenu() { }
 
+    /// <summary>Makes a paste button of the system's own, for a node to have over it.</summary>
+    /// <param name="mimeTypes">What it takes, the best first.</param>
+    /// <param name="label">What it shows.</param>
+    /// <param name="pasted">Gets what was pasted.</param>
+    /// <returns>The button, or <see langword="null"/> on a system that has none, which is the default.</returns>
+    IPasteControl? NewPasteControl(IReadOnlyList<string> mimeTypes, PasteButtonLabel label, Action<ClipboardItem> pasted) => null;
+
     /// <summary>Stops text input.</summary>
     /// <remarks>Keys still arrive, but no text, and no input method pops up.</remarks>
     void StopTextInput();

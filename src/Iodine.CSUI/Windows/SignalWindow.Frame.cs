@@ -37,6 +37,11 @@ public sealed partial class SignalWindow
             TellTextHost();
         }
 
+        if (drew && _store.PasteButtons.Count > 0)
+        {
+            PlacePasteButtons();
+        }
+
         if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged))
         {
             UpdatePlatformAccess();

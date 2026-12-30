@@ -52,6 +52,9 @@ static class TextCheck
                 await Frames();
                 Focused.Select(20, 34);
                 break;
+            case "pasting":
+                UIPasteboard.General.String = "Meet at the lock";
+                return;
             case "floating":
                 await Focus("Notes");
                 await Floats();
@@ -71,6 +74,7 @@ static class TextCheck
     public static async Task Run()
     {
         That("no text has the focus at first", TextView is null or { Hidden: true });
+        await PasteButtons();
         await Focus("Name");
         That("a double tap on a field gives it the keyboard", View.IsFirstResponder && !View.Hidden);
         That("the view is over the others", Root.Subviews[^1].Handle == View.Handle);
@@ -258,6 +262,36 @@ static class TextCheck
         await Frames();
         That("all of it is copied", UIPasteboard.General.String == All && All.EndsWith("has no rope.", StringComparison.Ordinal));
     }
+
+    /// <summary>What a press on the system's paste buttons does, but for the press, which iOS takes from a finger alone.</summary>
+    static async Task PasteButtons()
+    {
+        var buttons = Views("UIPasteControl").OrderBy(static b => b.Superview!.Frame.X).ToList();
+        Same("the system's paste buttons are there", 2, buttons.Count);
+        That("they lie over their nodes", buttons[0].Superview!.Frame is { Width: var w, Height: var h } && w == 120 && h == 44, buttons[0].Superview!.Frame);
+        Same("assistive technology finds each once", 2, Elements().Count(static e => Said(e, "accessibilityLabel")?.StartsWith("Paste", StringComparison.Ordinal) == true));
+        var words = new NSItemProvider(new NSString("Meet at the lock 🚤"));
+        That("only the one for text can paste text", Takes(buttons[0], words) && !Takes(buttons[1], words));
+        Hand(buttons[0], words);
+        await Task.Delay(500);
+        That("text is handed over", Element("Pasted Meet at the lock 🚤") != null);
+        using var picture = new UIGraphicsImageRenderer(new CGSize(8, 8)).CreateImage(static c => { UIColor.Red.SetFill(); c.FillRect(new CGRect(0, 0, 8, 8)); });
+        using var png = picture.AsPNG()!;
+        var provider = new NSItemProvider();
+        provider.RegisterDataRepresentation("public.png", NSItemProviderRepresentationVisibility.All, done => { done(png, null!); return new NSProgress(); });
+        Hand(buttons[1], provider);
+        await Task.Delay(500);
+        That("so is a picture", Element($"Pasted a picture of {png.Length} bytes") != null);
+        Hand(buttons[1], words);
+        await Task.Delay(300);
+        That("what a button doesn't take isn't", Element($"Pasted a picture of {png.Length} bytes") != null);
+    }
+
+    static bool Takes(UIView button, NSItemProvider provider) =>
+        Is(button.ValueForKey(new NSString("target"))!, "canPasteItemProviders:", NSArray.FromNSObjects(provider));
+
+    static void Hand(UIView to, NSItemProvider provider) =>
+        to.ValueForKey(new NSString("target"))!.PerformSelector(new Selector("pasteItemProviders:"), NSArray.FromNSObjects(provider), 0);
 
     /// <summary>A finger on the space bar moves the caret up and to the left.</summary>
     static async Task Floats()

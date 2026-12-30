@@ -134,6 +134,13 @@ public sealed partial class SignalWindow
         public TextClientKind Kind => !Node.IsAlive || !HasText ? TextClientKind.Keys
             : IsEditor && !Store.EditorRef(Node.Id).ReadOnly ? TextClientKind.Editable : TextClientKind.Selectable;
 
+        public bool Keyboard => Node.IsAlive && Kind switch
+        {
+            TextClientKind.Editable => true,
+            TextClientKind.Keys => !Unsafe.IsNullRef(ref Store.InputOf(Node.Id)) && Store.InputOf(Node.Id).TextKeyboard,
+            _ => false,
+        };
+
         public bool Secret => Node.IsAlive && IsEditor && Store.EditorRef(Node.Id).Secret != null;
 
         public bool Multiline => Node.IsAlive && IsEditor && Store.EditorRef(Node.Id).Multiline;

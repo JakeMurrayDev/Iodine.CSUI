@@ -14,12 +14,16 @@ static class TextPage
     static readonly Signal<string> s_notes = Signal(Letter);
     static readonly Signal<string> s_line = Signal("One long line that goes on past the end of its field, so the words slide under its edge as you move through them");
     static readonly Signal<string> s_search = Signal("");
-    static readonly Signal<string> s_said = Signal("Nothing sent yet");
+    static readonly Signal<string> s_said = Signal("Nothing pasted yet");
 
     public static Node Build() =>
         Div().SizeFull().OverflowYScroll().Child(
             Div().FlexCol().Gap(14).Px(20).Pb(24).FlexNone().Children(
                 Text("Text").TextSize(32).SemiBold().Heading(),
+                Div().FlexRow().Gap(10).FlexNone().Children(
+                    PasteLook(PasteButtonLabel.IconAndText, 120, static item => Say("Pasted " + item.GetString())),
+                    PasteLook(PasteButtonLabel.Icon, 56, static item => Say($"Pasted a picture of {item.Data.Length} bytes"), "image/png")),
+                Text(s_said).TextSm().TextColor(static t => t.TextMuted).Live(),
                 Labelled("Name", Boxed(TextField(s_name, "Ada Lovelace")).Traits(TextContent.Name, returnKey: ReturnKey.Next)),
                 Labelled("Email", Boxed(TextField(s_email, "ada@example.com")).Traits(TextContent.Email, returnKey: ReturnKey.Next)),
                 Labelled("Password", Boxed(SecureField(s_password)).Traits(TextContent.Password, returnKey: ReturnKey.Next)),
@@ -33,8 +37,12 @@ static class TextPage
                     .BorderColor(static t => t.Border)),
                 Text("To read and copy").TextSm().TextColor(static t => t.TextMuted),
                 Text(Letter).Selectable().Label("Letter"),
-                Text(s_said).TextSm().TextColor(static t => t.TextMuted).Live(),
                 Div().H(320).FlexNone()));
+
+    static Node PasteLook(PasteButtonLabel label, float width, Action<ClipboardItem> pasted, params string[] types) =>
+        Div().W(width).H(44).FlexRow().ItemsCenter().JustifyCenter().Rounded(10).Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent)
+            .Label(types.Length == 0 ? "Paste text" : "Paste a picture").Child(Text("Paste"))
+            .PasteButton(pasted, types.Length == 0 ? new() { Label = label } : new() { Label = label, MimeTypes = types });
 
     static bool Say(string words)
     {

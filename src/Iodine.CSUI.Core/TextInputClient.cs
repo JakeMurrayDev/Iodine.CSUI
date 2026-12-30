@@ -43,6 +43,9 @@ internal interface ITextInputClient
     /// <summary>What can be done with it.</summary>
     TextClientKind Kind { get; }
 
+    /// <summary>Whether a keyboard on the screen is of use: not to text that is only read, nor to a list that finds an item by its first letters.</summary>
+    bool Keyboard { get; }
+
     /// <summary>Whether the text is a password, which is not to be learnt from, copied or read out.</summary>
     bool Secret { get; }
 

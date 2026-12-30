@@ -17,6 +17,10 @@ Iodine.CSUI.MouseUpEvent.PointerId.get -> byte
 Iodine.CSUI.MouseUpEvent.PointerId.init -> void
 Iodine.CSUI.PanEvent.PointerId.get -> byte
 Iodine.CSUI.PanEvent.PointerId.init -> void
+Iodine.CSUI.PasteButtonLabel
+Iodine.CSUI.PasteButtonLabel.Icon = 1 -> Iodine.CSUI.PasteButtonLabel
+Iodine.CSUI.PasteButtonLabel.IconAndText = 0 -> Iodine.CSUI.PasteButtonLabel
+Iodine.CSUI.PasteButtonLabel.Text = 2 -> Iodine.CSUI.PasteButtonLabel
 Iodine.CSUI.PlatformWindow.HasText.get -> bool
 Iodine.CSUI.PlatformWindow.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.ReturnKey
