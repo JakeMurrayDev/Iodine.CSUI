@@ -247,6 +247,9 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
     /// <returns>The pixels, 4 bytes each in RGBA order, row by row from the top.</returns>
     public byte[] ReadPixels() => _target.ReadPixels();
 
+    /// <inheritdoc cref="OffscreenTarget.ReadPixels(uint, uint, uint, uint, Span{byte})"/>
+    internal void ReadPixels(uint x, uint y, uint width, uint height, Span<byte> pixels) => _target.ReadPixels(x, y, width, height, pixels);
+
     /// <summary>Reads the texture's pixels back from the GPU and writes them to a PNG file.</summary>
     /// <param name="path">The file to write.</param>
     public void SavePng(string path) => Png.Write(path, (int)_target.Width, (int)_target.Height, _target.ReadPixels());

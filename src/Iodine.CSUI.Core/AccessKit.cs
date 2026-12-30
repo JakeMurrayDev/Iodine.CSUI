@@ -646,8 +646,7 @@ internal static unsafe partial class ObjC
     /// <summary>An autoreleased NSString holding <paramref name="s"/>.</summary>
     public static IntPtr NSString(string s)
     {
-        var utf8 = Encoding.UTF8.GetBytes(s + "\0");
-        fixed (byte* p = utf8)
+        fixed (byte* p = Utf8(s, stackalloc byte[NameBytes]))
         {
             return SendUtf8(Class("NSString"), Selector("stringWithUTF8String:"), p);
         }
@@ -659,8 +658,7 @@ internal static unsafe partial class ObjC
 
     public static IntPtr Selector(string name)
     {
-        var utf8 = Encoding.UTF8.GetBytes(name + "\0");
-        fixed (byte* n = utf8)
+        fixed (byte* n = Utf8(name, stackalloc byte[NameBytes]))
         {
             return Selector(n);
         }

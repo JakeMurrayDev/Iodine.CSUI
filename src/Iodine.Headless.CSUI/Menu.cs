@@ -1041,7 +1041,7 @@ public abstract class Menu
 
     bool LongPressed(LongPressEvent e)
     {
-        if (e.Pointer != PointerKind.Touch || AreaDisabled)
+        if (!PlatformConventions.Current.Touches(e.Pointer) || AreaDisabled)
         {
             return false;
         }

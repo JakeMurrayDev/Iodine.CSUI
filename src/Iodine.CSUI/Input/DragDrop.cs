@@ -3,7 +3,11 @@ using System.Numerics;
 namespace Iodine.CSUI;
 
 /// <summary>Represents a file dropped on a window from the system.</summary>
-/// <remarks>It is delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type.</remarks>
+/// <remarks>
+/// It is delivered to <see cref="NodeExtensions.OnDrop{T}"/> handlers for this type. On macOS, Windows and Linux it is the
+/// file itself, where the person has it. On iOS it is a copy among the app's temporary files, which is the app's: move it
+/// to keep it, as the system may empty that folder while the app isn't running.
+/// </remarks>
 /// <param name="Path">The full path of the dropped file.</param>
 public sealed record DroppedFile(string Path);
 
@@ -44,6 +48,20 @@ internal sealed class DropTarget
 
             return false;
         }
+    }
+
+    /// <summary>Whether it has a handler for a type, whatever that would say to one payload.</summary>
+    public bool Takes(int type)
+    {
+        foreach (var (t, _, _) in Handlers)
+        {
+            if (t == type)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public Action<object, Point>? Find(int type, object payload)
@@ -126,6 +144,12 @@ public static partial class NodeExtensions
     /// gives for the payload (files or text), and any app that takes it can be dropped on, the Finder or Explorer
     /// included. Inside the window it is the app's own drag as before. Where the OS can't take it over (Linux, for now),
     /// or <paramref name="data"/> gives <see langword="null"/>, it stays the app's own.
+    /// <para>
+    /// On iOS the system has the drag from the start: a finger holds the node to lift it, further nodes can be tapped into the
+    /// drag, and it goes between windows and apps on an iPad. What it shows is a picture of the node, not the preview given to
+    /// <see cref="Draggable{T}"/>, and <paramref name="data"/> is asked for as the node is lifted: <see langword="null"/> then
+    /// means that it isn't dragged at all. Nodes of the app get the payload itself, as from any other drag of its own.
+    /// </para>
     /// </remarks>
     /// <typeparam name="T">The type of the payload, as given to <see cref="Draggable{T}"/>.</typeparam>
     /// <param name="node">The draggable node.</param>
@@ -179,6 +203,9 @@ public sealed partial class SignalWindow
     Point _dndGrab, _dndAt;
     bool _dndActive, _noHits, _dndOutTried;
     object? _dndPayload;
+
+    /// <summary>What the payload is to other apps, once the drag has left the window: where the OS gives the drag back, it may leave again.</summary>
+    DragData? _dndOut;
     int _dndType;
     Owner _dndOwner;
 
@@ -239,7 +266,7 @@ public sealed partial class SignalWindow
         }
 
         _dndOutTried = true;
-        if (carry(_dndPayload!) is not { } data || !_windowHost.StartSystemDrag(data))
+        if ((_dndOut ??= carry(_dndPayload!)) is not { } data || !_windowHost.StartSystemDrag(data))
         {
             return false;
         }
@@ -388,6 +415,7 @@ public sealed partial class SignalWindow
         _dndActive = false;
         _dndSource = default;
         _dndPayload = null;
+        _dndOut = null;
         UpdateCursor();
     }
 

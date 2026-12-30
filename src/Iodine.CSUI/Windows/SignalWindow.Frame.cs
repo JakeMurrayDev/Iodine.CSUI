@@ -423,6 +423,14 @@ public sealed partial class SignalWindow
         if (repaint)
         {
             UpdateCursor();
+            if (_store.HasPointerEffect && _mouse.X >= 0 && _windowHost is { AsksPointer: true } host)
+            {
+                var before = _look;
+                if (PointerAt(_mouse) != before)
+                {
+                    host.PointerStale();
+                }
+            }
         }
         if (TextInputStale)
         {

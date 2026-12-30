@@ -20,6 +20,7 @@ git clone https://github.com/JakeMurrayDev/Iodine.CSUI.git
 | Record public API added or removed in a project's `PublicAPI.Unshipped.txt` | `bash eng/update-public-api.sh src/Iodine.CSUI` (the project's folder) |
 | Native AOT check (exactly six Silk.NET warnings) | `dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/aot` |
 | Build wgpu for iOS, which the full pack and the iPhone samples need (a Mac with Xcode and Rust; once) | `bash eng/ios/build-wgpu.sh` |
+| Check that nothing asks an older iOS for a class or method it doesn't have (a Mac with Xcode) | `python3 -I eng/ios/check-availability.py` |
 | Pack every library, with every OS's native libraries, and the `dotnet new` template into a folder | `bash eng/pack.sh out/feed` (`--this-os` packs this machine's natives alone, for a quick local check, and leaves out the iOS package if wgpu for iOS isn't built) |
 | Check a folder of packages as a release does: names, version, commit, icon, symbols | `python3 -I eng/check-packages.py out/feed $(git rev-parse HEAD)` |
 | An app made from the packages alone: Native AOT for a RID, run | `bash eng/consumer/run.sh out/feed osx-arm64` |

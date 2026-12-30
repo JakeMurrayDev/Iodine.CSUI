@@ -297,7 +297,6 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
                 _display = UIKit.Yes(ObjC.Send(one, ObjC.Selector("isKindOfClass:"), displays)) ? one : 0;
             }
         }
-
     }
 
     /// <summary>

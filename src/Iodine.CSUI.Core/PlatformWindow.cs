@@ -193,6 +193,7 @@ public static unsafe class Platform
         SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1"u8);
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
         SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
+        SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0"u8);
         if (OperatingSystem.IsIOS())
         {
             SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"u8);
@@ -503,6 +504,8 @@ public static unsafe class Platform
             {
                 Guarded(&e);
             }
+
+            FlushPens();
         }
         try { Rethrow(); }
         catch (Exception error) when (Diagnostics.Handled(error)) { }
@@ -545,6 +548,27 @@ public static unsafe class Platform
                 {
                     pass[i]!.Destroy();
                 }
+            }
+        }
+        finally { GiveBack(pass, count); }
+    }
+
+    /// <summary>What the pens have said since the last frame goes to their windows, before the next is made.</summary>
+    static void FlushPens()
+    {
+        if (!PlatformWindow.PenWaits)
+        {
+            return;
+        }
+
+        PlatformWindow.PenWaits = false;
+        var pass = TakePass(out int count);
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                try { pass[i]!.FlushPen(); }
+                catch (Exception error) when (Diagnostics.Handled(error)) { }
             }
         }
         finally { GiveBack(pass, count); }
@@ -924,12 +948,30 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     {
         if (OperatingSystem.IsMacOS() && _nsWindow != 0)
         {
-            return MacDrag.Begin(_nsWindow, data);
+            return MacDrag.Begin(_nsWindow, data.Kept());
         }
 
         if (OperatingSystem.IsWindows() && _hwnd != 0)
         {
-            return WinDrag.Run(_hwnd, data);
+            return WinDrag.Run(_hwnd, data.Kept());
+        }
+
+        return false;
+    }
+
+    bool IWindowHost.ShowMenu(SystemMenu menu, Point at)
+    {
+        int x = ToWindow(at.X), y = ToWindow(at.Y), height = ToWindow(LogicalSize.Height);
+        if (OperatingSystem.IsMacOS() && _nsWindow != 0)
+        {
+            Platform.Post(() => { if (_nsWindow != 0) { MacPopup.Show(_nsWindow, menu, x, y, height); } });
+            return true;
+        }
+
+        if (OperatingSystem.IsWindows() && _hwnd != 0)
+        {
+            Platform.Post(() => { if (_hwnd != 0) { WinPopup.Show(_hwnd, menu, x, y); } });
+            return true;
         }
 
         return false;
@@ -1478,6 +1520,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         {
             Present(scene);
         }
+
+        if (_pointer is { } pointer)
+        {
+            _frameRequested |= pointer.Drawn(_presented);
+        }
     }
 
     internal void LiveResize()
@@ -1562,6 +1609,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _unpresented = null;
+        _shown = scene;
         var view = api.TextureCreateView(st.Texture, null);
         try
         {
@@ -1624,6 +1672,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     internal void Handle(SDL_Event* e)
     {
+        if (PenSaid(e))
+        {
+            return;
+        }
+
         switch ((SDL_EventType)e->type)
         {
             case SDL_EventType.SDL_EVENT_KEY_DOWN when Hears(e->key):
@@ -1654,7 +1707,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
                 Raise(new MouseUpEvent(ToLogical(e->button.x, e->button.y), SdlInput.Button(e->button.button), SdlInput.Mods(SDL_GetModState()), SdlInput.Pointer(e->button.which)));
                 break;
-            case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
+            case SDL_EventType.SDL_EVENT_MOUSE_WHEEL when !OperatingSystem.IsIOS():
                 {
                     bool precise = e->wheel.x != MathF.Round(e->wheel.x) || e->wheel.y != MathF.Round(e->wheel.y);
                     var phase = ScrollPhase.None;
@@ -1828,6 +1881,12 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _cursor = cursor;
+        if (_pointer is { } pointer)
+        {
+            pointer.Changed();
+            return;
+        }
+
         ref var c = ref s_cursors[(int)cursor];
         if (c == 0)
         {
@@ -2065,6 +2124,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         SecureKeyboard(false);
         _link?.Dispose();
         _uiText?.Dispose();
+        LeaveUIKit();
         _uiKit?.Dispose();
         _renderer.Dispose();
         Accessibility?.Dispose();
@@ -2223,9 +2283,9 @@ internal static class SdlInput
         return r;
     }
 
-    /// <summary>What a mouse event came from: SDL makes mouse events from touches and pens, with these ids.</summary>
+    /// <summary>What a mouse event came from: SDL makes mouse events from touches, with this id. A pen's events are its own (<see cref="PenTracker"/>).</summary>
     public static PointerKind Pointer(SDL_MouseID which) =>
-        which == SDL_TOUCH_MOUSEID ? PointerKind.Touch : which == SDL_PEN_MOUSEID ? PointerKind.Pen : PointerKind.Mouse;
+        which == SDL_TOUCH_MOUSEID ? PointerKind.Touch : PointerKind.Mouse;
 
     public static MouseButton Button(byte b) => b switch
     {

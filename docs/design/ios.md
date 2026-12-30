@@ -17,6 +17,15 @@ iOS starts an app itself, and only then may it open a window. So an iPhone app's
 - **Native libraries are frameworks.** .NET doesn't look inside an app's `Frameworks` folder, so `AppFrameworks` finds SDL and HarfBuzz there, and `GpuContext` gives Silk.NET the path of wgpu.
 - **wgpu is built here,** by [eng/ios/build-wgpu.sh](../../eng/ios/build-wgpu.sh). Silk.NET's package has none for iOS, and the first iOS builds wgpu-native published have another API than its bindings. The script pins the commit the desktop library matches, which lies between releases: the tag `v0.19.4.1` has the same wgpu but older structs, and aborts at the first render pass.
 
+### Older versions
+
+Apps run on iOS 15 and later. A class or a method that a newer iOS added is asked for by name first (`ObjC.Responds`, `ObjC.ObjectsRespond`), and what it does is left out or done the older way. Sending a message that an object doesn't have ends the app, and no test on this year's simulator shows it. So [a script](../../eng/ios/check-availability.py) looks up every Objective-C name and system function in the code in the headers of Xcode's SDK, in two seconds, and fails for one that is newer than iOS 15 unless `eng/ios/newer-names.txt` says how its file does without. CI runs it.
+
+> **The check: how it was decided.**
+> - *Rejected: running on an older simulator.* It finds only what is called while it runs, and a pen's squeeze or a drag isn't called there. Each version is also a download of several gigabytes.
+> - *Rejected: Apple's own bindings, whose analyzer warns of this.* The libraries are built for every platform at once and call the Objective-C runtime by name.
+> - *What it doesn't see:* the values of enumerations, which are numbers here, and whether the code asks before the call, which the list only claims.
+
 ## The loop sleeps in the system's own
 
 SDL's wait on iOS looks for events a thousand times a second. An app that did nothing used 8 % of a core. `MainRunLoop` sleeps in the main thread's `CFRunLoop` instead, and SDL is asked for events only after something woke it.
@@ -123,6 +132,65 @@ They read the window through [AccessKit](tools.md)'s adapter for UIKit, as scree
 - **Scrolling by a page** with three fingers moves the innermost view that can go that way, and says so. A node offers it as `AccessAction.ScrollUp`, `ScrollDown`, `ScrollLeft` and `ScrollRight`.
 - **The cursor brings what it reaches into view.** AccessKit's adapter names rows that are scrolled out of sight, but doesn't scroll to them.
 - **The two-finger scrub is Escape,** which closes a dialog, a menu or a drawer.
+
+## A trackpad and a mouse
+
+`UIKitScroll`. SDL reads a mouse's wheel from the game controller framework and hears no trackpad at all. The window has two of UIKit's pan recognizers instead, one that hears only trackpads and one that hears only wheels.
+
+- **A trackpad scrolls as a finger does.** UIKit says when the fingers move, when they lift and how fast they went, and adds no momentum of its own, where macOS goes on scrolling for them. So the view follows the fingers and coasts with [the fling and the spring it has for a finger](text-input.md#a-trackpads-fingers). Fingers laid on the trackpad stop a view that coasts.
+- **A wheel steps,** each notch gliding as on the desktop, without coasting or stretching.
+- **iPhone Mirroring** sends the same events by Apple's documentation, which hasn't been tried.
+
+`UIKitPointer`. An iPad's pointer is a circle until something gives it another shape. UIKit asks for each place it comes to, and the node there answers.
+
+- **`Cursor` gives it a shape:** the I-beam over text, as tall as the text's line, a cross, and arrows around the circle for resizing and moving. The system has no hand and no sign for what isn't allowed, so its circle stays there.
+- **`PointerEffect` has it do something with the node:** become a highlight behind it, lift it, or grow it a little. `Automatic` is a highlight up to 160 by 60 points and grows what is larger. A node has none unless it asks, since rows of a list shouldn't. Off iOS it does nothing.
+- **UIKit moves a view, and a node has none.** So one stands where the node is: a clear one for a highlight, which the node shows through, and a picture of the node for a lift or a hover. The picture is read back from the GPU as the pointer arrives, which holds the UI thread for some 3 ms in a simulator. It is made again as the node changes, such as while it is pressed or as a view's edge cuts it off, at most every 50 ms and only until the pointer leaves. A node that only moves, as in a list that scrolls, keeps its picture, and one that changes its size shows the last one until the next is due.
+- **UIKit asks with every move.** It is given the same region again while the answer stays, or the highlight would leave the node and come back.
+
+> **The pointer: how it was decided.**
+> - *Chosen: a picture of the node, over a view that the node is drawn into.* A live view would need a Metal layer for each node with an effect. A picture costs a read of the node's pixels.
+> - *Rejected: a clear view for a lift and a hover too.* The node is drawn under the view and doesn't rise or grow with it.
+> - *Chosen: the effect before the cursor,* where a node has both. An effect that becomes the node has no shape left to give.
+
+## The Pencil
+
+`UIKitPen`. SDL passes on one sample of a Pencil for each frame, and neither the squeeze nor the double tap. A gesture recognizer that recognizes nothing hears the Pencil's touches beside SDL's view, with all samples between two frames and the ones UIKit predicts; another hears it hover; and a `UIPencilInteraction` hears its side. Before iOS 17.5 it hears only the double tap, and not where the Pencil was. What events have of it is the same for every pen: [pens](text-input.md#pens).
+
+- **The Pencil presses as a finger does** (`PlatformConventions.PenTouches`): it scrolls what it drags, and a tap chooses as it lifts. A node that draws takes the drag with `.OnPan`, so it doesn't scroll there.
+- **When the system takes a touch back** for a gesture of its own, the recognizer fails, and the press is canceled.
+- **`PenSettings`** has two of the person's choices: whether only the Pencil draws, and whether to show a tool's effect under a Pencil that hovers.
+
+> **The Pencil: how it was decided.**
+> - *Chosen: a recognizer beside SDL's view, over replacing the view's own touch methods.* SDL's class changes with SDL, and a second change to the same methods, as an accessibility adapter makes, would depend on which came first.
+
+## Drags between apps
+
+`UIKitDrag`, behind the same [`Draggable`, `DragOut` and `OnDrop`](services.md) as on the desktop. UIKit sees one view, so each of its questions goes to the nodes: what is under the finger, what it looks like, and whether anything there takes what is dragged.
+
+- **The system has the drag from its start,** not only once it leaves the window as [on the desktop](shell.md): a finger holds a node with a `DragOut`, UIKit lifts a picture of it, and moving on drags it. Further nodes tapped with another finger join the drag. An iPhone has all this too.
+- **Nodes of the app get the payload itself,** as from any drag of its own. UIKit's item holds it (`localObject`), so a drag may also end in another window of the app, and what a lift gave goes with the item: UIKit doesn't say when a lift comes to nothing. A target that takes files or text from anywhere gets what `DragOut` gave for others.
+- **What another app drags** is known by its kind while it hovers, also as more items are tapped into it, and fetched after the drop, on a thread of UIKit's. A file is moved to a folder of its own among the temporary files before the target hears of it, as UIKit deletes it at once. It is the app's to move or delete.
+- **A promised file** (`DragData.Promise`) is written only as another app takes the drop, once, and [deleted a week later](shell.md#native-app-shell-windows-menus-dialogs-the-tray-notifications-and-drags-between-apps).
+- **The other app names its files,** so [the name is made safe](shell.md) before it becomes a path.
+- **A drag of the app alone,** `.Draggable` without `DragOut`, stays the framework's own, with its preview.
+
+> **Drags between apps: how they were decided.**
+> - *Chosen: the system's drag from the start, over the app's own until it leaves the window.* UIKit has no call that hands it a drag midway: it starts one from a touch it has followed itself. So `DragOut` is asked as the node is lifted, and the app's `preview` isn't used.
+> - *Chosen: where the drop goes is settled at the drop.* The data comes later, and by then the list under it may have moved.
+
+## Long-press menus
+
+`UIKitMenu`. [`NativeContextMenu`](shell.md) on a node is the system's own menu there: a long press lifts a picture of the node and opens it, with a title, symbols, submenus, and items that are checked, disabled or destructive. A secondary click with a mouse or a trackpad opens it too.
+
+- **An app chooses by what it puts on the node.** `NativeContextMenu` is the system's; the headless `ContextMenu` is drawn by the app and opens by a long press as well.
+- **One hold has one meaning.** The innermost node under the finger that does something with a hold decides, whether it is a native menu, an `.OnLongPress` or a drag. What is outside it doesn't hear of it, and text keeps the hold for selecting.
+- **On one node, a menu and a `DragOut` go together,** as in the system's own apps: the hold opens the menu, and moving on closes it and drags. A node's own `.OnLongPress` wins over both.
+- **Once the system has the finger,** the press is canceled: no click, no scrolling. A press that already scrolls or drags opens nothing.
+
+> **Long-press menus: how they were decided.**
+> - *Chosen: two methods on the node, over a setting that swaps every context menu for the system's.* A drawn menu can hold anything a node can, such as a row of colors, which a native one can't show. Whoever writes the menu knows which it is.
+> - *Chosen: the innermost node wins.* If the system's menu came first anywhere, a card with a native menu would swallow the long press of a control inside it.
 
 ## Touch feedback
 

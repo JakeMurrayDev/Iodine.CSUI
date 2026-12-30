@@ -198,7 +198,18 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 
 ## Phone
 
-[Phone](../samples/Iodine.CSUI.Phone) shows what works on iPhone and iPad, a page for each part, chosen at the top. **Basics** has words in several scripts, a card that grows as two fingers spread on it, a text field for the on-screen keyboard, a button, and a list to fling. **Text** has a field of each kind, text to select and two paste buttons. **VoiceOver** has a slider, a switch, buttons, a dialog and a long list for a screen reader. **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave. [What is different there](design/ios.md). It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
+[Phone](../samples/Iodine.CSUI.Phone) shows what works on iPhone and iPad, a page for each part, chosen at the top. [What is different there](design/ios.md).
+- **Basics** has words in several scripts, a card that grows as two fingers spread on it, a text field for the on-screen keyboard, a button, and a list to fling.
+- **Scroll** has a list down with lists in it, one across, and a box that takes the wheel, and says what the last scroll was.
+- **Pointer** has a button for each effect of an iPad's pointer, and a box for each of its shapes.
+- **Draw** has a sheet to draw on. Strokes follow a pen's pressure, and the lines under it say how the pen is held.
+- **Drag** has cards to drag to the boxes below them or to another app, one of them a file written only once it is wanted, and boxes that take people, files or text.
+- **Text** has a field of each kind, text to select and two paste buttons.
+- **VoiceOver** has a slider, a switch, buttons, a dialog and a long list for a screen reader.
+- **Menu** has the system's menu on two boxes, one of which can be dragged as well, a menu the app draws, and a long press of its own.
+- **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave.
+
+It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
 
 ```bash
 bash eng/ios/build-wgpu.sh
@@ -225,7 +236,20 @@ xcrun simctl install booted out/bin/Iodine.CSUI.Phone/Release/net11.0-ios/iossim
 xcrun simctl launch --console booted dev.iodine.csui.phone
 ```
 
-A page's name after the identifier starts the app on that page. Two more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
+The app's arguments come after the identifier. .NET hands an iOS app's `Main` none of them, so the sample asks iOS:
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
+```
+
+| Argument | What it does |
+|---|---|
+| A page's name | Starts the app on that page |
+| `--events` | Prints each input event as it comes, with its time in milliseconds |
+| `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
+| `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
+
+Two more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
@@ -236,8 +260,6 @@ xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voice
 ```
 
 `Text show selection` leaves a field as a person would see it, for a screenshot. Instead of `selection` it takes `caret`, `composing`, `line`, `middle`, `floating`, `reading`, `pasting` or `all`.
-
-`Services "press=Share a text"` presses that button of the Services page by itself after a second and a half, and the page writes what came of it to the console.
 
 [What an app for iOS takes from its package](design/ios-packaging.md) says what the build adds to it.
 
