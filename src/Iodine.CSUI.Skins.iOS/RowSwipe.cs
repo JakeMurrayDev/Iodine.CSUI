@@ -81,7 +81,11 @@ internal sealed class RowSwipe
     }
 
     /// <summary>Opens the row at its end by itself, as a press on its minus sign does.</summary>
-    public void Reveal() => _reveals = Begin(1);
+    public void Reveal()
+    {
+        _reveals = true;
+        _reveals = Begin(1) && _reveals;
+    }
 
     bool Begin(int side)
     {
