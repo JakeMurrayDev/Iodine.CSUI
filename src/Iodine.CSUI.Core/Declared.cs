@@ -58,6 +58,7 @@ internal enum Declared : ulong
     PartDescription = 1UL << 47,
     Controls = 1UL << 48,
     Glass = 1UL << 49,
+    MoreSafeArea = 1UL << 50,
 
     Size = Width | Height,
     PaddingX = PaddingLeft | PaddingRight,

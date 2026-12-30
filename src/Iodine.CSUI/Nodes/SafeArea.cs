@@ -343,6 +343,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static Node MoreSafeArea(this Node node, Edges more)
     {
+        node.Store.Declare(node, Declared.MoreSafeArea);
         node.Store.SetMoreSafeArea(node, more);
         return node;
     }
@@ -352,5 +353,9 @@ public static partial class NodeExtensions
     /// <param name="more">A function that gives what the app's bars cover on each side, read as a signal.</param>
     /// <returns>The node.</returns>
     /// <inheritdoc cref="MoreSafeArea(Node, Edges)" path="/remarks"/>
-    public static Node MoreSafeArea(this Node node, Func<Edges> more) => node.Bind(more, static (n, e) => n.MoreSafeArea(e));
+    public static Node MoreSafeArea(this Node node, Func<Edges> more)
+    {
+        node.Store.Declare(node, Declared.MoreSafeArea, more, static (n, e) => n.Store.SetMoreSafeArea(n, e));
+        return node;
+    }
 }
