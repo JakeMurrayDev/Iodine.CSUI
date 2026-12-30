@@ -292,7 +292,8 @@ public static unsafe class Platform
     /// before the handler returns is the one the person sees. If none is, an app with a window open has that brought forward.
     /// </para>
     /// <para>
-    /// An app that handles this goes on when its last window has closed, as the person can open one again. Desktops have no such
+    /// <see cref="Run"/> goes on when the last window of an app that handles this has closed, as the person can open one again.
+    /// The system may still end the app then: it does once it keeps no window of the app's to reopen. Desktops have no such
     /// request, and never raise it.
     /// </para>
     /// </remarks>
@@ -359,7 +360,7 @@ public static unsafe class Platform
     }
 
     /// <summary>Runs the loop until every window has closed or <see cref="Quit"/> is called.</summary>
-    /// <remarks>On an iPad, an app that handles <see cref="WindowRequested"/> goes on without a window.</remarks>
+    /// <remarks>On an iPad it goes on without a window for an app that handles <see cref="WindowRequested"/>, until the system ends the app.</remarks>
     /// <exception cref="InvalidOperationException">
     /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL failed to start.
     /// </exception>

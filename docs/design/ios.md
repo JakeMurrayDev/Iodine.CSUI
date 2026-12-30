@@ -71,7 +71,7 @@ Web links the app takes for its own (universal links) come the same way, at laun
 | The person puts a window away, or another takes its place | `State` is `Minimized`, and `StateChanged`. It draws nothing and its display link rests |
 | The person closes a window | `Closed`. iOS asks nobody first, so there is no `CloseRequested` |
 | The app closes a window | Its scene goes. If the person sees no other of the app's, the one used before comes forward |
-| The last window closes | The app ends if it doesn't handle `WindowRequested`. If it does, it goes on, and pressing its icon asks for a window. On an iPhone it ends either way |
+| The last window closes | The app ends if it doesn't handle `WindowRequested`. If it does, `Run` goes on, and pressing its icon asks for a window. iOS itself ends an app once it keeps no window of its to reopen, as if the person had swiped it away; the icon then starts it afresh. `Background` comes first, so what is saved there is safe. On an iPhone the app ends either way |
 
 - **Every window is SDL's own.** `UIKitScenes` answers the calls SDL's scene delegate gets, `SceneBook` keeps which window is in which scene, and `SceneDisplays` has SDL make a window in one. SDL allows one window for each display, so each further window gets a display that is a stand-in for the device's own. Touches, the keyboard, insets and the display link are each window's as they were.
 - **`PlatformWindow.Scenes.cs` is where a window finds its native parts:** the `UIWindow`, SDL's view controller, its view and its Metal view. A window can be given another scene while it lives, so nothing holds on to one.
