@@ -158,7 +158,7 @@ public sealed partial class SignalWindow
                 a.Live((byte)_announcementPriority);
                 update.Push(AnnouncementId, a);
             }
-            if (tree.FocusRecord >= 0 && IsEditor(tree.Records[tree.FocusRecord].Role))
+            if (tree.FocusRecord >= 0 && IsEditor(tree.Records[tree.FocusRecord].Node))
             {
                 Recheck(update, tree, tree.FocusRecord, scale, size);
             }
@@ -314,7 +314,7 @@ public sealed partial class SignalWindow
                 node.Label(n.Name);
             }
 
-            if (n.Value != null && n.Role != Role.Label && !(IsEditor(n.Role) && n.Role != Role.TextArea))
+            if (n.Value != null && n.Role != Role.Label && !(IsEditor(n.Node) && n.Role != Role.TextArea))
             {
                 node.Value(n.Value);
             }
@@ -344,7 +344,7 @@ public sealed partial class SignalWindow
             }
 
             AccessRuns? runs = null;
-            if (IsEditor(n.Role))
+            if (IsEditor(n.Node))
             {
                 runs = tree.FieldRuns(rec);
                 window._store.TextRuns(n.Node.Id, n.Bounds.Origin, runs);
@@ -499,7 +499,8 @@ public sealed partial class SignalWindow
             return node;
         }
 
-        static bool IsEditor(Role role) => role is Role.TextField or Role.TextArea or Role.SearchBox or Role.PasswordField or Role.ComboBox;
+        /// <summary>Whether a node holds text that is edited. Its role doesn't say: a select's trigger is a combo box too.</summary>
+        bool IsEditor(Node node) => (window._store.Ui[node.Id].Flags & UiFlags.Editor) != 0;
 
         /// <summary>Push the runs of an editor's text that changed since they were last sent, and say where its selection is.</summary>
         void Runs(AccessKitUpdate update, AccessKitNode field, Node node, AccessRuns runs)
@@ -570,7 +571,7 @@ public sealed partial class SignalWindow
             if (store.HasClick(id) || Has(AccessAction.Click)
                 || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab
                     or Role.MenuItemCheckBox or Role.MenuItemRadio or Role.ComboBox or Role.Option
-                || OperatingSystem.IsIOS() && IsEditor(role))
+                || OperatingSystem.IsIOS() && (store.Ui[id].Flags & UiFlags.Editor) != 0)
             {
                 node.Action(AccessKit.ActionClick);
             }
