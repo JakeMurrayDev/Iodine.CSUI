@@ -52,6 +52,7 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 | **Pencil** | SDL's one sample a frame, with position and hover | [Pressure, lean, roll, hover and the samples between frames](../../design/text-input.md#pens) on every pointer event, for tablets on a desktop too, and the double tap and squeeze with what the person chose for them | Framework |
 | **Drags between apps** | Inside the app only | [The system's own drags](../../design/ios.md#drags-between-apps) behind `DragOut` and `OnDrop`, with several items and files written only once they are wanted | Framework |
 | **Long-press menus** | Only those the app draws | [`NativeContextMenu`](../../design/ios.md#long-press-menus), from the menu bar's items, on macOS and Windows as well | Framework |
+| **[An iPhone's look](../../design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios)** | Components without one | A skin measured from UIKit: buttons, switches, fields, wheels, dates, menus and alerts, on the framework's glass. A wheel among the headless components, and a pen that presses as a finger | Its own package, as for the Mac and Windows |
 
 [How touch feedback, files, the fold and power work](../../design/ios.md#touch-feedback), and what was decided.
 
@@ -61,7 +62,7 @@ In the order to build them.
 
 | Capability | Today | What it needs | Where |
 | --- | --- | --- | --- |
-| **An iOS skin and moving between screens** | Components are there, without an iPhone's look | A stack of screens with the swipe back from the left edge, which UIKit gives only to its own navigation controller; bars, sheets and lists | Its own package, as for the Mac and Windows |
+| **Moving between screens** | Controls have [an iPhone's look](../../design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios) | A stack of screens with the swipe back from the left edge, which UIKit gives only to its own navigation controller; bars, sheets and lists | The iPhone skin's package |
 | **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
 | **Wide colour and HDR** | sRGB, tagged as such | A P3 layer and colours to match; the whole pipeline is sRGB today | Framework, on every platform at once |

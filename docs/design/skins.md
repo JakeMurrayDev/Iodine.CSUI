@@ -123,7 +123,7 @@ Both pictures were drawn on a Mac, so their letters are its system font's and no
 
 ## What they cost
 
-Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The quietest run's own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
+Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The iPhone rows were measured on a busier day, when the bare headless rows took from a tenth longer to twice as long as they do here. The quietest run's own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
@@ -166,11 +166,22 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | a Windows menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 23.2 | 36.6 | 2,488 / 2,168 B |
 | arrow key moves a Windows menu's highlight | 0.86 | 1.39 | 0 B |
 | a letter typed into a Windows editable combo box of 8, or erased | 5.58 | 10.8 | 12 B |
+| build and remove 20 iPhone buttons (two frames) | 45.0 | 38.0 | 10,240 / 9,280 B |
+| an iPhone button pressed and let go (two frames) | 0.72 | 1.01 | 0 B |
+| an iPhone switch flipped and its knob moved (11 frames) | 5.15 | 6.01 | 0 B |
+| arrow key through an iPhone segmented control of 3, its thumb moved (11 frames) | 15.2 | 19.0 | 0 B |
+| arrow key steps an iPhone slider | 6.78 | 11.0 | 0 B |
+| an iPhone wheel turned by a row (21 frames) | 26.4 | 31.9 | 0 B |
+| build and remove an iPhone calendar (two frames) | 139.6 | 156.6 | 49,016 / 39,800 B |
+| an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 23.6 | 35.1 | 2,968 / 2,568 B |
+| an iPhone alert built on show, answered with Return and removed (four frames) | 29.4 | 48.4 | 1,256 / 1,144 B |
+| arrow key moves an iPhone menu's highlight | 0.86 | 1.67 | 0 B |
 
 - **The look costs little per interaction.** A key press on a skinned control costs a few tenths of a microsecond more than on the bare one: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. Moving a menu's highlight restyles two rows to and from the accent, their text recoloured in place.
 - **A Windows toggle switch costs more to flip than the Mac's,** by about 3 µs, as the word beside it changes from Off to On and is laid out. One made with neither word has none to lay out.
 - **Building costs what styling costs.** A colour bound to the theme allocates 88 B under JIT. A plainly styled headless button allocates 32 B, a Mac push button 88 and a Windows one 384: its fill and its border's sides, top and bottom are four such colours. Building happens as a part appears, not on each frame.
 - **What opens is built on each open.** A popover, a flyout, an alert and a dialog allocate what their headless parts do and the buttons in them. A menu of five with shortcuts allocates 2,000 B in the Mac skin and 2,488 in the Windows one, against 864 for a plainly styled headless menu. A select, a pop-up button and a combo box are built once and then only shown, so opening one allocates nothing.
+- **An iPhone's controls bind more.** Their colours, their text size and their paddings follow the theme and the person's text size, so an iPhone button allocates 512 B as it is built, and a calendar of 42 days 49 KB. The segments and the wheel cost what they do because each row of the table is 11 or 21 frames of motion: a wheel's frame, with nine rows moved, turned and faded, takes about 1.3 µs.
 - **Animation stays off the main path.** The switches' knobs and the progress bars' sweeps (a fade, where the person asks for less motion) move their layers in place. The Mac spinner turns on a timer every 125 ms rather than every frame.
 
 A/B runs against earlier commits are in [docs/archive/ab-runs.md](../archive/ab-runs.md).
@@ -183,14 +194,95 @@ using Iodine.CSUI.Skins.iOS;
 Ios.UseThemes();                                                   // the app's light and dark themes are UIKit's
 SignalWindow.Mount(host, () => Ios.Root(Div().FlexCol().Gap(12).P(20).Children(
     Ios.Label("Trip", IosTextStyle.LargeTitle),
+    Ios.TextField(name, "Name"),
+    Ios.Segmented(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month")]),
+    Ios.DatePicker(starts, IosDatePickerMode.DateAndTime),
     Ios.Button("Continue", IosButtonStyle.Filled, IosButtonRole.Primary, IosControlSize.Large).OnClick(_ => Next()))));
 ```
 
-- **Measured from UIKit.** Sizes, radii, fonts and colours come from UIKit's own controls on iOS 27.3, read by a small app that shows them in a simulator (`eng/ios/uikit`), and the skin's are drawn at the same places and compared with them pixel by pixel ([how to run it](../running.md#playground)). A button is as high as a line of its text and its paddings: 28, 34⅓ and 50⅓ points at the usual text size.
-- **Text sizes.** `IosTextStyle` has UIKit's eleven text styles. Each grows in its own steps with the text size the person picks, from a table of UIKit's: a large title goes from 31 points to 60 while a caption goes from 11 to 40.
+![The iPhone skin in the simulator, in light and in dark: buttons, switches, a slider, a stepper and segments, then progress, fields and a wheel](../assets/ios-skin.png)
+
+- **What it is made of.** As in the other skins, each method takes what the app holds, makes the headless control, styles its parts and returns the node. Behaviour, keys, roles and states are the headless family's. The skin adds UIKit's look and what a finger needs: every control answers within 44 points whatever its height, shows a press as it happens, and plays UIKit's haptics, for a finger only.
+- **The controls.** Buttons (plain, gray, tinted, filled, glass and prominent glass, at UIKit's three heights, with an icon, a busy state, and primary, cancel and destructive roles), switches, sliders, steppers, segmented controls, page controls, text fields, password fields, text areas, search fields, progress bars, activity indicators, badges, wheel pickers, dates and times (compact, on wheels, and as a calendar), pull-down and pop-up buttons, context menus, submenus, alerts, action sheets, popovers and tooltips.
+- **Measured from UIKit.** Sizes, radii, fonts and colours come from UIKit's own controls on iOS 27.3, read by a small app that shows them in a simulator (`eng/ios/uikit`), and the skin's are drawn at the same places and compared with them pixel by pixel ([how to run it](../running.md#playground)). [What was measured](#what-was-measured) and [what differs](#what-differs-from-uikit) are below.
+- **Text sizes.** `IosTextStyle` has UIKit's eleven text styles. Each grows in its own steps with the text size the person picks, from a table of UIKit's: a large title goes from 31 points to 60 while a caption goes from 11 to 40. What UIKit keeps small stays small: a segment's 13 points, a calendar past the sixth step.
 - **Colours.** `IosColors` has UIKit's system colours under their own names, each a function of the theme. `Ios.UseThemes(IosColors.SystemGreen)` gives the app another tint. On what lies over the screen, `Ios.Elevated(theme)` gives dark mode's lighter backgrounds.
+- **Glass.** Glass buttons, the search field, menus, popovers and alerts are [the framework's glass](glass.md), which draws the same on iOS 15 as on 27, and in an app on a desktop. A panel of glass holds no glass: the buttons in an alert are filled. Under a finger a glass button swells a little and its highlight follows the finger, and the knobs of switches, sliders and segments turn to a lens.
+- **Dates.** `DatePicker` binds a `Signal<DateTime>` in three styles. Compact shows a date and a time in capsules, which open a calendar and wheels. The picker writes dates by the `DateTimeFormatInfo` it is given, or the current culture's: the order of day, month and year, the first day of the week, 12 or 24 hours. An app published with `InvariantGlobalization` has English ones only, and gives its own.
+- **Wheels.** `Ios.Picker` is a wheel of titles, and `Ios.Wheels` puts several over one band. They are the headless [`Wheel`](components.md#behaviour), with its rows laid on a drum. The value changes as the wheel comes to rest, and VoiceOver moves it a row at a time.
+- **What the person asks for.** With Reduce Motion, popups and alerts fade in at their size and nothing swells under a finger. With Reduce Transparency, glass is a solid surface. With Increase Contrast, the skin takes UIKit's stronger colours and goes further where theirs can't be read. The framework doesn't read Button Shapes or Bold Text.
+- **Right to left.** Every control is the mirror image of itself, as UIKit's are, and a test lays each out both ways.
+- **For VoiceOver.** A field is named by its placeholder, as a phone's fields seldom have a label beside them, and `.Label(…)` on a slider, a switch or a pop-up button's `label` names those. A badge isn't read by itself: say it in the label of what it is on.
+
+```csharp
+var menu = new Menu<string>(new ListCollection<string, string>(() => ["Copy", "Move", "Delete"], s => s, s => s)) { OnAction = (key, _) => Do(key) };
+Div().FlexCol().Gap(12).Children(
+    Ios.PullDownButton("Options", menu, () => [
+        Ios.MenuItem(menu, "Copy", copyIcon),
+        Ios.MenuItem(menu, "Move"),
+        Ios.MenuSeparator(menu),
+        Ios.MenuItem(menu, "Delete", role: IosButtonRole.Destructive)]),
+    Ios.PopUpButton(repeats, chosenRepeat, label: "Repeat"),         // a collection and a selection
+    Ios.Alert(asking, "Delete “Holiday”?", "This can’t be undone.", [
+        new("Cancel", IosButtonRole.Cancel),
+        new("Delete", IosButtonRole.Destructive, Delete)]));
+```
+
+![The iPhone skin's pull-down menu and calendar over a page in light, and an alert and the menu in dark](../assets/ios-menus.png)
+
+### What was measured
+
+At the usual text size, in points. Colours are light / dark.
+
+| Control | UIKit on iOS 27.3 |
+|---|---|
+| Button | 28, 34⅓ and 50⅓ high; with an icon alone 40⅓ × 28, 47 × 34⅓, 63 × 50⅓, and a circle in glass |
+| Switch | 63 × 28, knob 37 × 24, 2 in from the edge; the knob crosses on a spring in about 350 ms |
+| Slider | 34 high, track 6, knob 37 × 24 |
+| Stepper | 93 × 32, a line 1 × 24 between the halves |
+| Segmented control | 32 high, text of 13 at every text size |
+| Page control | 25⅔ high, dots 7⅔ wide every 17⅔ |
+| Progress bar, activity indicator | 4 high; 20 and 37 wide, 16 pictures in 0.8 s |
+| Text field, search field | 34 high with a radius of 5; 44 high, a capsule of glass |
+| Badge | 18⅓ high, text of 12 |
+| Wheel | 216 high, rows of 32, the band 34 high and 9 in from the sides; the chosen row 23.5, the others 21 at 45 % |
+| Compact date and time | capsules 34⅓ and 36 high, 4 apart |
+| Calendar | 330 × 393, a day's circle 44; a month of five weeks spreads over the height of six |
+| Opened calendar | 320 × 332, radius 28, over its capsule by 11 |
+| Menu | 250 wide, rows of 42, radius 34, a separator every 21, titles 28 in, or 43 beside check marks and 64 beside icons |
+| Alert | 320 wide, radius 34, buttons 48 high and 8 apart; it shrinks from 1.2 to 1 as it fades in, in about 350 ms; black at 20 % / 48 % behind it |
+
+### What differs from UIKit
+
+The last column is the mean difference between UIKit's picture and ours over the control, out of 255, in light at the usual text size. Text alone, drawn by another rasterizer, makes 1 to 3 of it.
+
+| Control | How it differs, and why | Difference |
+|---|---|---:|
+| Buttons | Corners are round, not continuous. A destructive button is red outside a menu too. Glass has a slightly darker outline in light mode | 0.4 to 6.7 |
+| Switch, slider, stepper | None seen at rest | 0.2 to 1.9 |
+| Segmented control, page control | Segments aren't rounded to whole points | 0 to 2.4; 7 with five segments |
+| Text fields | The placeholder is darker, so that it can be read. A password shows the framework's dots | 1 to 4.6 |
+| Text area | A placeholder, which UIKit's has none of | 6.7 |
+| Search field | None seen | 1 to 7.4 |
+| Wheels | It stops within 2 s, where UIKit's creeps along its last row | 0.8 to 3.4 |
+| Dates | The date is written by .NET's cultures, not Apple's. No empty space under an inline calendar with a time | 1 to 5.9 |
+| Menus | A submenu opens over its item with a row to go back. No lift of the view under a context menu | 0.2 to 1.4 |
+| Alert | A destructive title is a red that can be read on glass | 3 to 7 |
+| Action sheet by its button | It opens under the button, without an arrow, and the button isn't dimmed. UIKit's opens beside it | 4.1 |
+
+An alert's number is mostly its place: the comparison runs on a desktop, which has no safe area, so ours stands a little lower than on a phone. A calendar's is its many numbers, each a fraction of a point off. A lens under a finger, an open submenu, a menu's highlight, a context menu's preview and a tooltip can't be shown by public API without a touch, so the skin's were drawn from what the system looks like in use, and not compared.
 
 > **Decisions for the iPhone and iPad skin**
 > - *Chosen: letters spaced as San Francisco's own table says.* The framework doesn't read a font's tracking table (`trak`), so "Button" at 17 points was 2.6 points wider than UIKit's. The skin sets the spacing with the size, from what Core Text adds at each size, on Apple's systems only.
-> - *Chosen: more contrast than UIKit's where its own can't be read.* With Increase Contrast, UIKit leaves white on a light blue in dark mode (2.2:1) and a tinted button's title at 3.5:1. The skin takes UIKit's stronger colours, then makes the title black, or moves it on towards the text's colour, until it reads at 4.5:1.
+> - *Chosen: more contrast than UIKit's where its own can't be read.* With Increase Contrast, UIKit leaves white on a light blue in dark mode (2.2:1) and a tinted button's title at 3.5:1. The skin takes UIKit's stronger colours, then makes the title black, or moves it on towards the text's colour, until it reads at 4.5:1. A badge's number and an alert's red title do the same.
 > - *Chosen: a destructive button is red.* `UIButton`'s destructive role changes nothing one can see outside a menu or an alert. An app that says a button destroys something means it to look so.
+> - *Chosen: no SF Symbols.* Apple's licence allows them in apps for Apple's systems only, and the skin runs everywhere the framework does. It draws the few signs its controls need, a chevron, a check mark, a magnifying glass, as strokes of its own, and an app gives its icons as an `SvgDocument`. An app for the iPhone alone can still show a symbol: it is a picture that UIKit makes.
+> - *Chosen: disabled controls mix their colours.* `Opacity` fades each box by itself, so a half-faded knob showed the track through it. A disabled control's colours are worked out against what is under them.
+> - *Chosen: a wheel that comes to rest sooner than UIKit's.* A scroll view of UIKit's slows exponentially. A wheel that did so crept along its last row for two seconds before its value changed, which UIKit hides by reporting early. Ours slows by the fourth power of the time left, goes as far, and is still at 2 seconds.
+> - *Chosen: the value of a wheel changes at rest.* A signal that changed with each row passed would run an app's work dozens of times in a flick, and a month's length would change the days while they turn.
+> - *Chosen: a slider takes a press on its track.* UIKit's moves only by its knob. The headless slider moves to where the finger lifts, unless the page scrolled, and the skin keeps it.
+> - *Chosen: a context menu opens by the finger.* UIKit lifts a picture of the view and lays the menu beside it. The skin has the menu alone, with the same impact under the finger. An app on an iPhone can have UIKit's own with [`NativeContextMenu`](ios.md#long-press-menus).
+> - *Chosen: no arrow on a popover.* UIKit's glass flows into its arrow in one shape, which a panel and a triangle don't make.
+> - *Chosen: a pop-up button is a button to VoiceOver.* The headless select's trigger is a combo box, for which AccessKit gives iOS no trait, so nothing said it could be pressed.
+> - *Fixed, in the framework: a window with a select in it had no accessibility tree.* The adapter asked a node's role whether it edits text. A select's trigger has a combo box's role and no text, so building the tree threw, on every platform. It asks the node now, and the mirror tests give each control of this skin to the adapter.
+> - *Left out:* a colour well, whose sheet of colours is a screen of its own.

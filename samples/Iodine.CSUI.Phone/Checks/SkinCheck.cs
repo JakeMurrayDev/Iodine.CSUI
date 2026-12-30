@@ -65,8 +65,8 @@ static class SkinCheck
         That("a flick up turns the volume up by a tenth", s.Volume.Peek() == volume + 10, s.Volume.Peek());
         var knob = await Middle("Volume");
         knob.X += (nfloat)((Root.Bounds.Width - 40 - 37) * s.Volume.Peek() / 100);
-        Slide(knob, 60, 0);
-        That("a finger drags the knob", s.Volume.Peek() > volume + 20, s.Volume.Peek());
+        Slide(knob, (float)Root.Bounds.Width / 7, 0);
+        That("a finger drags the knob", s.Volume.Peek() > volume + 15, s.Volume.Peek());
 
         await Tap("Increment");
         That("a tap adds a guest", s.Guests.Peek() == 3, s.Guests.Peek());

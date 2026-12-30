@@ -272,6 +272,31 @@ public class IosSkinTests
         w.QueryAll(Role.Menu).Should().BeEmpty();
     });
 
+    [Theory]
+    [InlineData(PointerKind.Mouse)]
+    [InlineData(PointerKind.Pen)]
+    [InlineData(PointerKind.Touch)]
+    public void A_quick_press_opens_a_menu_over_its_button_and_chooses_nothing_in_it(PointerKind pointer) => OnPhone(_ =>
+    {
+        string did = "";
+        var repeat = new SelectionModel<string>();
+        var menu = new Menu<string>(Titles("Copy", "Delete")) { OnAction = (k, _) => did = k };
+        using var w = Window(() => Div().FlexCol().Gap(300).Children(
+            Ios.PullDownButton("Options", menu, () => [Ios.MenuItem(menu, "Copy"), Ios.MenuItem(menu, "Delete")]),
+            Ios.PopUpButton(Titles("Daily", "Weekly"), repeat, IosButtonStyle.Gray, placeholder: "Never", label: "Repeat")));
+        w.PointerKind = pointer;
+        foreach (var (button, role) in new[] { ("Options", Role.Menu), ("Repeat", Role.ListBox) })
+        {
+            w.Press(w.Get(Role.Button, button)).Advance(Ms(90)).Release().Advance(Ms(1000));
+            w.QueryAll(role).Should().ContainSingle($"{button} stays open");
+            w.Key(Key.Escape).Advance(Ms(1000));
+        }
+
+        did.Should().BeEmpty();
+        repeat.IsSelected("Daily").Should().BeFalse();
+        repeat.IsSelected("Weekly").Should().BeFalse();
+    });
+
     [Fact]
     public void A_pop_up_button_shows_what_is_chosen_from_it() => OnPhone(_ =>
     {

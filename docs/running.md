@@ -259,9 +259,10 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | A page's name | Starts the app on that page |
 | `--events` | Prints each input event as it comes, with its time in milliseconds |
 | `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
+| `"tap=Options"` | On **Skin**, taps the control of that name and leaves the app so, for a picture. Several are tapped one after another, and `"tap=hold Hold here"` holds a finger down |
 | `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
 
-Three more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
+Four more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
@@ -273,6 +274,10 @@ xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voice
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Skin check-skin
 ```
 
 `Text show selection` leaves a field as a person would see it, for a screenshot. Instead of `selection` it takes `caret`, `composing`, `line`, `middle`, `floating`, `reading`, `pasting` or `all`.

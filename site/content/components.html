@@ -211,6 +211,14 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <p>Several values make a range: one thumb each, in order, each value its own signal. <code>OnChange</code> and <code>OnCommit</code> get the values as a <code>ReadOnlySpan&lt;double&gt;</code>, so a drag allocates nothing. The values stay <code>MinStepsBetweenValues</code> steps apart. A thumb dragged into another pushes it along (<code>Push</code>), passes it and takes over its value (<code>Swap</code>, focus following), or stops at it (<code>None</code>); with the keys a thumb stops at its neighbours.</p>
 
+<h2>Wheels</h2>
+
+<p>A wheel is a column of rows that turns and stops with one of them in the middle: a choice from a run of values, such as an hour. Its value is a signal that holds the row's number, and changes as the wheel comes to rest. <code>Rows</code> makes as many nodes as show, whatever the number of rows, and each reads its text and its place from the middle as signals. You decide whether they lie flat or on a drum.</p>
+
+<snippet name="wheel"/>
+
+<p>A finger, a pen and a mouse drag it, and the mouse's wheel turns it. Let go in motion, it coasts to a row. A press on a row brings it to the middle. <kbd>Up</kbd> and <kbd>Down</kbd> move a row, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> five, <kbd>Home</kbd> and <kbd>End</kbd> to the ends. <code>Loops</code> puts the first row after the last. To a screen reader it is a spin button whose value is the row's text.</p>
+
 <h2>Popups beside a trigger</h2>
 
 <p>Tooltips, popovers and preview cards are the framework's <a href="behaviour.html#popups"><code>Popup</code></a> with their own options, and share its parts. The <b>trigger</b> is the node that opens it. The <b>portal</b> is a node that takes no space, placed just after the trigger, holding what it builds while the popup is open or closing (or always, with <code>keepMounted</code>). The <b>positioner</b> is the box placed beside the trigger. The <b>popup</b> is the surface, which holds <code>Starting</code> and <code>Ending</code> as it opens and closes and leaves the tree once its transitions end. An optional <b>arrow</b> points at the trigger.</p>

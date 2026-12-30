@@ -1,4 +1,5 @@
 #nullable enable
+Iodine.Headless.CSUI.Components.Wheel
 Iodine.Headless.CSUI.Wheel
 Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
 Iodine.Headless.CSUI.Wheel.Disabled.init -> void
@@ -19,3 +20,7 @@ Iodine.Headless.CSUI.WheelRow
 Iodine.Headless.CSUI.WheelRow.Index.get -> int
 Iodine.Headless.CSUI.WheelRow.Place.get -> float
 Iodine.Headless.CSUI.WheelRow.Text.get -> string!
+static Iodine.Headless.CSUI.Components.Wheel.Current.get -> Iodine.Headless.CSUI.Wheel?
+static Iodine.Headless.CSUI.Components.Wheel.Root(Iodine.CSUI.Signal<int>! row, System.Func<int>! count, System.Func<Iodine.CSUI.Node>! build, System.Func<int, string!>? rowText = null, float rowHeight = 32, bool loops = false, Iodine.CSUI.ChangeHandler<int>? onChange = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Wheel.Root(Iodine.Headless.CSUI.Wheel! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Wheel.Rows(Iodine.CSUI.Node into, int shown, System.Func<Iodine.Headless.CSUI.WheelRow!, Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
