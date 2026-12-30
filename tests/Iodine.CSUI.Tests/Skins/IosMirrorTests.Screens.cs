@@ -49,7 +49,18 @@ public partial class IosMirrorTests
         new(nameof(Ios.Tabs), static () => Div().W(700).H(520).FlexNone().Child(TabsOf(1))),
         new(nameof(Ios.Tabs), static () => Div().W(700).H(520).FlexNone().Child(TabsOf(1)), static w => w.Click(w.Get(Role.Button, IosStrings.Sidebar)).Advance(TimeSpan.FromSeconds(1)).Draw()),
         new(nameof(Ios.Page), static () => Div().W(402).H(400).Child(Ios.Page(new() { Search = new(Signal("ship")) }, static () => Div().H(900).FlexNone()))),
+        new(nameof(Ios.Sheet), static () => Ios.Sheet(Signal(true), Raised, new() { Detents = [IosDetent.Medium, IosDetent.Large] }), static w => w.Advance(TimeSpan.FromSeconds(1)).Draw()),
+        new(nameof(Ios.Sheet), static () => Ios.Sheet(Signal(true), Raised), static w => w.Advance(TimeSpan.FromSeconds(1)).Draw()),
+        new(nameof(Ios.FullScreenCover), static () => Ios.FullScreenCover(Signal(true), Raised), static w => w.Advance(TimeSpan.FromSeconds(1)).Draw()),
     ];
+
+    static Node Raised() => Ios.Page(new()
+    {
+        Title = static () => "New",
+        Leading = static () => [Ios.BarClose("Close", static () => { })],
+        Trailing = static () => [Ios.BarDone("Done", static () => { })],
+        Toolbar = static () => [Ios.BarButton("All", static () => { })],
+    }, static () => Div().Child(Text("Within")));
 
     static Node TabsOf(int chosen) => Ios.Tabs(new(Signal(chosen), [new(static () => "Mail", Icon(), static () => Ios.Page(new() { Title = static () => "Mail" }, static () => Div().H(900).FlexNone())),
         new(static () => "Files", Icon(), static () => Ios.Page(new() { Title = static () => "Files", Large = true }, static () => Div().H(900).FlexNone())) { Badge = static () => "12" }])

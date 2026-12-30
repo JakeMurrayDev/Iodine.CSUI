@@ -242,7 +242,7 @@ static void Tell(UIView *v, int depth) {
 
 __attribute__((constructor)) static void Sheets(void) {
   for (NSString *k in @[@"low", @"medium", @"large"]) Specimen([@"sheet-" stringByAppendingString:k], [@"sheet-" stringByAppendingString:k], 0, ^{
-    Under *behind = [Under new]; behind.navigationItem.title = @"Behind"; Stage *s = StageOf(Num(@"across", 402), Num(@"high", 874), [[UINavigationController alloc] initWithRootViewController:behind]); s.at = 0; __weak Stage *w = s;
+    Under *behind = [Under new]; behind.plain = Num(@"plain", 0); behind.navigationItem.title = @"Behind"; Stage *s = StageOf(Num(@"across", 402), Num(@"high", 874), [[UINavigationController alloc] initWithRootViewController:behind]); s.at = 0; __weak Stage *w = s;
     s.then = ^{ [Over(w.superview) addChildViewController:behind.navigationController]; Present(Over(w.superview), k, Num(@"grabber", 1)); dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (!Arg(@"motion", nil)) Tell(w.window, 0); }); }; return (UIView *)s; });
   Motion(@"detents", ^(UIView *root, void (^done)(void)) {
     UIView *v = s_sheet.presentedView; NSArray *to = @[UISheetPresentationControllerDetentIdentifierLarge, @"low", UISheetPresentationControllerDetentIdentifierMedium];

@@ -21,6 +21,9 @@ public static partial class Ios
     /// <summary>Whether a window has the room that UIKit calls regular: an iPad's, unless it shares the screen with others.</summary>
     static bool IsRoomy(Bounds box) => box.Width >= 600 && box.Height >= 500;
 
+    /// <summary>From a bar's side to its glass: less in a roomy window, where UIKit's bars stand ten points in.</summary>
+    static float SideOfBar(Node bar) => bar.WindowBounds().Window is var window && IsRoomy(new(0, 0, window.Width, window.Height)) ? 10 : BarSide;
+
     /// <summary>From a page's side to what is on it: UIKit leaves more where there is more.</summary>
     static float SideOf(Node page) => page.BoundsIn(page).Width >= 600 ? 20 : BarSide;
 

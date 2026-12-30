@@ -53,7 +53,7 @@ public static partial class Ios
             .Glass(Iodine.CSUI.Glass.Regular with { Interactive = true })
             .Child(Directed(ScreenGlyphs.Back, 17.5f * 1.05f));
         return Fading(stack.Back(button.Label(() => stack.Front.Below?.Title is { Length: > 0 } title ? title : IosStrings.Back)), Shown).Hidden(() => Shown() == 0)
-            .Ms(BarSide);
+            .Bind(() => SideOfBar(button), static (n, side) => n.Ms(side));
 
         static float Has(Screen screen) => screen.Index > 0 ? 1 : 0;
     }
@@ -95,7 +95,7 @@ public static partial class Ios
         var screen = host is null ? null : Screen.Current;
         var page = new PageBar(bar, host, screen, room);
         var held = Provide(BarHost.Current, null, () => Provide(TabPage.Current, null, () => Provide(PageBar.Current, page, content)));
-        var node = Font(Div().SizeFull().Relative().OverflowHidden(), IosTextStyle.Body).Bg(page.Color);
+        var node = Font(Div().SizeFull().Relative().OverflowHidden(), IosTextStyle.Body).Bg(page.Fill);
         bool scrolls = held.Style.Scrolls;
         var scroller = scrolls ? held.SizeFull() : Div().SizeFull().OverflowYScroll().FlexCol();
         scroller.SafeArea(room.Edges | SafeAreaEdges.Keyboard).MoreSafeArea(() =>
@@ -104,6 +104,11 @@ public static partial class Ios
             return new(around.Top + BarHeight, around.Right, around.Bottom + (HasBottom(bar) ? BottomRoom : 0), around.Left);
         });
         scroller.Focusable().TabStop(false);
+        if (room.Scrolls is { } can)
+        {
+            scroller.Bind(can, static (n, on) => { if (on) { n.OverflowYScroll(); } else { n.OverflowHidden(); } });
+        }
+
         page.Follow(scroller);
         if (!scrolls)
         {
@@ -164,13 +169,13 @@ public static partial class Ios
         var header = Div().FlexCol().FlexNone().WFull();
         if (bar.Large)
         {
-            header.Child(Font(Text(() => page.Title), IosTextStyle.LargeTitle).Bold().Truncate().H(static () => TitleZone).Px(BarSide).Heading()
+            header.Child(Font(Text(() => page.Title), IosTextStyle.LargeTitle).Bold().Truncate().H(static () => TitleZone).Bind(() => SideOf(page.Scroller), static (n, side) => n.Px(side)).Heading()
                 .Pt(static () => Math.Max(0, (52 - TextSizes.Height(IosTextStyle.LargeTitle, Preferences.TextScale)) / 3.1f)));
         }
 
         if (bar.Search is { Stacked: true } search)
         {
-            header.Child(Div().FlexNone().H(54).Px(BarSide).Child(SearchField(search.Text, search.Placeholder ?? IosStrings.Search)
+            header.Child(Div().FlexNone().H(54).Bind(() => SideOf(page.Scroller), static (n, side) => n.Px(side)).Child(SearchField(search.Text, search.Placeholder ?? IosStrings.Search)
                 .Glass(static () => null).Bg(IosColors.TertiarySystemFill)));
         }
 
@@ -199,9 +204,10 @@ public static partial class Ios
         var parts = new BarParts(toolbar: false);
         bool back = page.Screen is { Index: > 0 };
         Node start = default, end = default, title = default;
-        var row = Div().Relative().H(BarHeight).FlexNone().WFull().FlexRow().ItemsStart().JustifyBetween().Children(
-            start = Pieces(page, parts, bar.Leading).Ps(back ? BarSide + BarGlass + (bar.Leading is null ? 0 : BarGap) : BarSide),
-            end = Pieces(page, parts, bar.Trailing).Pe(BarSide));
+        var row = Div().Relative().H(BarHeight).FlexNone().WFull().FlexRow().ItemsStart().JustifyBetween();
+        row.Children(
+            start = Pieces(page, parts, bar.Leading).Bind(() => SideOfBar(row) + (back ? BarGlass + (bar.Leading is null ? 0 : BarGap) : 0), static (n, side) => n.Ps(side)),
+            end = Pieces(page, parts, bar.Trailing).Bind(() => SideOfBar(row), static (n, side) => n.Pe(side)));
         title = Div().Absolute().Top(0).Left(0).H(BarGlass).FlexCol().JustifyCenter().PointerPassThrough();
         bool two = bar.Subtitle is not null;
         var name = InBar(Text(() => page.Title), two ? IosTextStyle.Subheadline : IosTextStyle.Headline).SemiBold().Truncate();
@@ -377,6 +383,11 @@ public static partial class Ios
     {
         var bar = page.Bar;
         var floor = Div().Absolute().Bottom(0).Left(0).Right(0).Hidden(() => page.Weight == 0 || !HasBottom(bar));
+        if (page.Room.Sinks is { } sinks)
+        {
+            floor.Transform(() => Transform.Translate(0, sinks()));
+        }
+
         if (!HasBottom(bar))
         {
             return floor;

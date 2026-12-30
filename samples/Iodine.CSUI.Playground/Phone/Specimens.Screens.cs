@@ -8,7 +8,7 @@ namespace Iodine.CSUI.Playground;
 static partial class Specimens
 {
     /// <summary>What <c>eng/ios/uikit/Screens.m</c> has: rows, bars and sheets.</summary>
-    static (string Page, (string Name, Func<Node> Build)[] Items)[] ScreenPages => [.. RowPages, .. BarPages, .. TabPages];
+    static (string Page, (string Name, Func<Node> Build)[] Items)[] ScreenPages => [.. RowPages, .. BarPages, .. TabPages, .. SheetPages];
 
     /// <summary>Whether a page's specimens are whole screens, with a status bar over them.</summary>
     public static bool IsScreen(string page) => page is "bar" or "tabs" or "sheet" or "refresh";

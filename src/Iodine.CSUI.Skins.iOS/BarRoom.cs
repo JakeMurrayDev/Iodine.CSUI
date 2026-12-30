@@ -14,6 +14,18 @@ internal sealed record BarRoom(SafeAreaEdges Edges, Func<Edges>? More)
 
     public static readonly Context<BarRoom> Current = new(new(Around, null));
 
+    /// <summary>What a page lies on unless it has a color of its own, for a sheet; <see langword="null"/> for the theme's background.</summary>
+    public Func<Theme, Rgba>? Ground { get; init; }
+
+    /// <summary>From the bottom of what the bars are in to a row of glass there, where that isn't the window's.</summary>
+    public Func<float>? Floor { get; init; }
+
+    /// <summary>Whether a page here scrolls: in a sheet that can grow a finger makes it grow first.</summary>
+    public Func<bool>? Scrolls { get; init; }
+
+    /// <summary>How far what is at the bottom goes with an edge that moves, as a sheet's does while a finger has it.</summary>
+    public Func<float>? Sinks { get; init; }
+
     /// <summary>How wide what lies in the middle of the bar at the top is, read as a signal: an iPad's tabs.</summary>
     public Func<float>? Middle { get; init; }
 
@@ -35,6 +47,11 @@ internal sealed record BarRoom(SafeAreaEdges Edges, Func<Edges>? More)
     /// <summary>From the bottom of the window to a row of glass there: 28 points above an iPhone's home indicator, which is where its corners leave room.</summary>
     public float Below(Node bar, Func<bool>? rises = null)
     {
+        if (Floor is { } floor)
+        {
+            return floor();
+        }
+
         var insets = bar.WindowBounds().Insets;
         float keyboard = rises is null || rises() ? insets.Keyboard : 0;
         if ((Edges & SafeAreaEdges.Bottom) == 0)
@@ -109,6 +126,9 @@ internal sealed class PageBar
 
     /// <summary>The page's color.</summary>
     public Rgba Color(Theme theme) => Ground.Value is { } ground ? ground(theme) : theme.Background;
+
+    /// <summary>What the page is filled with: nothing on a sheet that has its own.</summary>
+    public Rgba Fill(Theme theme) => Ground.Value is null && Room.Ground is { } under ? under(theme) : Color(theme);
 
     public string Title => Bar.Title?.Invoke() ?? Screen?.Title ?? "";
 
