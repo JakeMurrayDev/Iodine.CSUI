@@ -259,7 +259,7 @@ At the usual text size, in points. Colours are light / dark.
 | Calendar | 330 × 393, a day's circle 44; a month of five weeks spreads over the height of six |
 | Opened calendar | 320 × 332, radius 28, over its capsule by 11 |
 | Menu | 250 wide, rows of 42, radius 34, a separator every 21, titles 28 in, or 43 beside check marks and 64 beside icons |
-| Alert | 320 wide, radius 34, buttons 48 high and 8 apart; it shrinks from 1.2 to 1 as it fades in, in about 350 ms; black at 20 % / 48 % behind it |
+| Alert | 320 wide, radius 34, buttons 48 high and 8 apart; it shrinks from 1.2 to 1 as it fades in, in about 350 ms; black at 20 % / 48 % behind it. Where it doesn't fit, what it asks scrolls and its answers scroll by themselves. The answers keep about what they take at the usual text size, and no more than half of it. On a phone on its side with the keyboard up it is 170 high, 4 from the edge and from the keyboard, with less space around its text, and the field with the focus is scrolled into view |
 
 ### What differs from UIKit
 

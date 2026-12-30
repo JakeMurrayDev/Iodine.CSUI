@@ -206,9 +206,6 @@ public sealed class PostTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         void Press(Point at) => w.TouchDown(1, at).TouchUp(1).Draw();
 
-        /// <summary>Whether the keyboard leaves an alert no room for its field: on a phone on its side, at the largest text.</summary>
-        bool IsCramped => Size.Height < 600 && Preferences.TextScale > 2;
-
         /// <summary>Does one thing, and says what.</summary>
         public string? Step()
         {
@@ -266,7 +263,7 @@ public sealed class PostTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                     _keyboard = false;
                     w.Resize(Size).SetInsets(_insets).Draw();
                     return $"the window is {Size}";
-                case 16 when random.Next(3) == 0 && !IsCramped:
+                case 16 when random.Next(3) == 0:
                     _keyboard = !_keyboard;
                     w.SetInsets(_insets with { Keyboard = !_keyboard ? 0 : Size.Height > 600 ? 300 : 200 }).Draw();
                     return $"the keyboard is {(_keyboard ? "up" : "down")}";

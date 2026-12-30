@@ -5,7 +5,7 @@
 #   eng/ios/uikit/measure.sh UDID OUT buttons [-dark 1] [-size XXXL]     OUT/buttons-light-L.png and .txt
 #   eng/ios/uikit/measure.sh UDID OUT toggle -motion toggle              only the .txt, which says what moved
 #
-# The arguments after the page: -dark 1, -size XS…XXXL or AX1…AX5, -contrast 1, -elevated 1, -rtl 1, -on grouped or
+# The arguments after the page: -dark 1, -size XS…XXXL or AX1…AX5, -contrast 1, -elevated 1, -rtl 1, -landscape 1, -on grouped or
 # picture, -only NAME, -motion NAME (tokens for the colours and text styles), -wait SECONDS.
 # Then draw the skin's specimens beside it:
 #   dotnet run --project samples/Iodine.CSUI.Playground -- --beside-uikit OUT
@@ -26,7 +26,7 @@ look=light; size=L; more=""; motion=""; args=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
     -dark) [ "$2" = 1 ] && look=dark ;; -size) size="$2" ;; -motion) motion="$2" ;;
-    -contrast|-elevated|-rtl) [ "$2" = 1 ] && more="$more-${1#-}" ;; -on) more="$more-$2" ;;
+    -contrast|-elevated|-rtl|-landscape) [ "$2" = 1 ] && more="$more-${1#-}" ;; -on) more="$more-$2" ;;
   esac; shift 2
 done
 name="$page-$look-$size$more${motion:+-$motion}"

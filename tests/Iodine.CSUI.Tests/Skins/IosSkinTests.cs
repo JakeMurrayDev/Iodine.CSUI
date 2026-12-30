@@ -463,6 +463,81 @@ public class IosSkinTests
         }
     });
 
+    /// <summary>A phone on its side with the keyboard up: its window, what the keyboard covers, and how many answers the alert has.</summary>
+    [Theory]
+    [InlineData(874, 402, 224, 2)]
+    [InlineData(874, 402, 224, 3)]
+    [InlineData(667, 375, 200, 2)]
+    [InlineData(667, 375, 200, 3)]
+    [InlineData(568, 320, 200, 2)]
+    [InlineData(568, 320, 200, 3)]
+    public void An_alerts_field_is_seen_and_its_answers_are_reached_on_a_phone_on_its_side_with_the_keyboard_up(int width, int height, int keyboard, int count) => OnPhone(_ =>
+    {
+        foreach (float body in new[] { 17f, 23f, 28f, 40f, 53f })
+        {
+            Preferences.TextScale = body / 17f;
+            foreach (string answer in new[] { "Save", "Cancel", "Later" }.Take(count))
+            {
+                string at = $"at {body} points";
+                var (open, name, said) = (Signal(true), Signal(""), "");
+                IosAlertButton[] answers = [new("Cancel", IosButtonRole.Cancel, () => said = "Cancel"), new("Save", IosButtonRole.Primary, () => said = "Save"), new("Later", IosButtonRole.Normal, () => said = "Later")];
+                var insets = new WindowInsets(new Edges(0, 62, 20, 62), 0);
+                using var w = new TestWindow(() => Ios.Root(Div().SizeFull().Child(Ios.Alert(open, "New Folder", static () => "Enter a name for this folder.",
+                    answers.AsSpan(0, count), () => Ios.AlertField(name, "Name")))), new Size(width, height)).SetInsets(insets);
+                w.Advance(Ms(1000));
+                w.SetInsets(insets with { Keyboard = keyboard }).Advance(Ms(1000));
+                float bottom = height - keyboard;
+                var field = w.Get(Role.TextField, "Name").Node;
+                field.IsFocused.Should().BeTrue(at);
+                var seen = Seen(field, bottom);
+                seen.Height.Should().BeGreaterThanOrEqualTo(Math.Min(44, field.WindowBounds().Box.Height), "the field is where one types, {0}", at);
+                w.Type("Ana");
+                name.Value.Should().Be("Ana");
+
+                var button = w.Get(Role.Button, answer).Node;
+                for (int i = 0; i < 12 && Seen(button, bottom).Height < 40; i++)
+                {
+                    var over = Seen(Scroller(button), bottom);
+                    float away = button.WindowBounds().Box.Y > over.Y ? -30 : 30;
+                    var from = new Point(over.X + 8, over.Y + over.Height / 2);
+                    w.TouchDown(1, from).Advance(Ms(16)).TouchMove(1, new Point(from.X, from.Y + away / 2)).Advance(Ms(16)).TouchMove(1, new Point(from.X, from.Y + away)).Advance(Ms(200)).TouchUp(1).Advance(Ms(1000));
+                }
+
+                var shown = Seen(button, bottom);
+                shown.Height.Should().BeGreaterThanOrEqualTo(40, "a finger scrolls to {0}, {1}", answer, at);
+                w.TouchDown(1, new Point(shown.X + shown.Width / 2, shown.Y + shown.Height / 2)).TouchUp(1).Advance(Ms(1000));
+                said.Should().Be(answer, at);
+                open.Value.Should().BeFalse();
+            }
+        }
+
+        static Node Scroller(Node node)
+        {
+            do
+            {
+                node = node.Parent;
+            }
+            while (node.Style.OverflowY != Overflow.Scroll);
+            return node;
+        }
+
+        static Bounds Seen(Node node, float bottom)
+        {
+            var box = node.WindowBounds().Box;
+            float top = Math.Max(0, box.Y), end = Math.Min(bottom, box.Bottom);
+            for (var n = node.Parent; n.IsAlive; n = n.Parent)
+            {
+                if (n.Style.ClipsContent)
+                {
+                    var clip = n.WindowBounds().Box;
+                    (top, end) = (Math.Max(top, clip.Y), Math.Min(end, clip.Bottom));
+                }
+            }
+
+            return new Bounds(box.X, top, box.Width, Math.Max(0, end - top));
+        }
+    });
+
     [Theory]
     [InlineData(17, true)]
     [InlineData(33, true)]
