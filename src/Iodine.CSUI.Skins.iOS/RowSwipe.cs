@@ -6,6 +6,9 @@ namespace Iodine.CSUI.Skins.iOS;
 /// <summary>One row that is swiped aside. Its buttons are built as a swipe begins and freed as the row closes; in between things are only moved.</summary>
 internal sealed class RowSwipe
 {
+    /// <summary>What a row does: rest or move by itself, follow a finger, slide out with what it was swiped for still to do, or close its place.</summary>
+    enum Phase : byte { Free, Held, Leaves, Closes }
+
     /// <summary>The space around the buttons and between them, and what is left above and below them.</summary>
     const float Gap = 10, Inset = 4;
 
@@ -37,6 +40,8 @@ internal sealed class RowSwipe
     /// <summary>Which side shows: 1 the end's actions, -1 the start's, 0 none.</summary>
     readonly Signal<int> _side = Signal(0);
 
+    readonly Signal<Phase> _phase = Signal(Phase.Free);
+
     /// <summary>How far the row is aside, how much of the buttons the first one has taken, and what is left of the height of a row that goes.</summary>
     Animated<float>? _open, _taken, _left;
 
@@ -46,7 +51,7 @@ internal sealed class RowSwipe
     IReadOnlyList<IosSwipeAction> _actions = [];
     Node _strip;
     float _from;
-    bool _held, _dragged, _past, _leaves, _closes, _reveals;
+    bool _dragged, _past, _reveals;
     Action? _pending;
 
     public RowSwipe(Node row, Func<IReadOnlyList<IosSwipeAction>>? trailing, Func<IReadOnlyList<IosSwipeAction>>? leading, bool full, ListLook look, bool mirrored)
@@ -68,7 +73,13 @@ internal sealed class RowSwipe
         for (int i = 0; actions is not null && i < Most; i++)
         {
             int at = i;
-            _row.OnAccessAction(() => actions() is var all && at < all.Count ? all[at].Title : null, () => actions()[at].Run());
+            _row.OnAccessAction(() => actions() is var all && at < all.Count ? all[at].Title : null, () =>
+            {
+                if (actions() is var all && at < all.Count)
+                {
+                    Act(all[at]);
+                }
+            });
         }
     }
 
@@ -83,15 +94,45 @@ internal sealed class RowSwipe
         {
             foreach (var action in actions?.Invoke() ?? [])
             {
-                var item = NativeMenuItem.Run(action.Title, action.Run);
+                var item = NativeMenuItem.Run(action.Title, () => Act(action));
                 items.Add(action.Destructive ? item.Destructive() : item);
             }
         }
     }
 
-    /// <summary>Opens the row at its end by itself, as a press on its minus sign does.</summary>
+    /// <summary>Whether the row does what it was swiped for: nothing else is done to it then.</summary>
+    bool Leaves => _phase.Peek() >= Phase.Leaves;
+
+    /// <summary>Does an action that was chosen from a menu or by VoiceOver, at once.</summary>
+    void Act(IosSwipeAction action)
+    {
+        if (Leaves)
+        {
+            return;
+        }
+
+        if (_side.Peek() != 0)
+        {
+            Go(0);
+        }
+
+        action.Run();
+    }
+
+    /// <summary>Opens the row at its end by itself, as a press on its minus sign does. One that stands open stays so.</summary>
     public void Reveal()
     {
+        if (Leaves || _reveals)
+        {
+            return;
+        }
+
+        if (_side.Peek() != 0)
+        {
+            Go(_width.Peek());
+            return;
+        }
+
         _reveals = true;
         _reveals = Begin(1) && _reveals;
     }
@@ -112,7 +153,7 @@ internal sealed class RowSwipe
         _actions = actions;
         (_open ??= new(0)).Set(0);
         (_taken ??= new(0)).Set(0);
-        (_past, _leaves, _closes) = (false, false, false);
+        _past = false;
         _side.Value = side;
         return true;
     }
@@ -124,18 +165,23 @@ internal sealed class RowSwipe
 
     bool Panned(PanEvent e)
     {
+        if (e.Phase != PanPhase.Began && _phase.Peek() != Phase.Held)
+        {
+            return true;
+        }
+
         switch (e.Phase)
         {
             case PanPhase.Began:
-                if (_leaves || e.Pointer == PointerKind.Mouse && PlatformConventions.Current.Platform == PlatformKind.IOS)
+                if (Leaves || e.Pointer == PointerKind.Mouse && PlatformConventions.Current.Platform == PlatformKind.IOS)
                 {
                     return false;
                 }
 
-                _held = true;
+                _phase.Value = Phase.Held;
                 if (!Begin(Along(e.Moved.X, 1) > 0 ? 1 : -1))
                 {
-                    _held = false;
+                    _phase.Value = Phase.Free;
                     return false;
                 }
 
@@ -150,12 +196,11 @@ internal sealed class RowSwipe
                 break;
             case PanPhase.Ended:
                 Drag(e);
-                _held = false;
-                Released(Along(e.Velocity.X, _side.Peek()));
+                _phase.Value = Released(Along(e.Velocity.X, _side.Peek())) ? Phase.Leaves : Phase.Free;
                 break;
             default:
-                _held = false;
                 Go(0);
+                _phase.Value = Phase.Free;
                 break;
         }
 
@@ -183,17 +228,18 @@ internal sealed class RowSwipe
     /// <summary>How far UIKit lets something go that is dragged past where it ends, in what is as long as <paramref name="length"/>.</summary>
     internal static float Stretched(float past, float length) => length <= 0 ? 0 : (1 - 1 / (past * 0.55f / length + 1)) * length;
 
-    void Released(float speed)
+    /// <summary>Lets the row go where the finger sent it, and returns whether that is out.</summary>
+    bool Released(float speed)
     {
         if (_past)
         {
-            Do(_actions[0]);
-            return;
+            return Does(_actions[0]);
         }
 
         float at = _open!.Peek(), width = _width.Peek();
         bool opens = Math.Abs(speed) > Flick ? speed > 0 : at > width / 2;
         Go(opens ? width : 0, speed);
+        return false;
     }
 
     void Go(float to, float speed = 0)
@@ -220,27 +266,32 @@ internal sealed class RowSwipe
         }
     }
 
-    /// <summary>
-    /// Does an action. One that takes the row away waits for it to slide out and for its place to close, or for the row to be
-    /// freed in another way meanwhile, so that it is always done, and once. A press on a button of a row that is closing does nothing.
-    /// </summary>
-    void Do(IosSwipeAction action)
+    /// <summary>A press on a button. On one of a row that is closing, or going, it does nothing.</summary>
+    void Pressed(IosSwipeAction action)
     {
-        if (_leaves || _open!.Target <= 0)
+        if (!Leaves && _open!.Target > 0 && Does(action))
         {
-            return;
+            _phase.Value = Phase.Leaves;
         }
+    }
 
+    /// <summary>
+    /// Does an action, and returns whether it takes the row away. That one waits for the row to slide out and for its place to
+    /// close, or for the row to be freed in another way meanwhile, so that it is always done, and once.
+    /// </summary>
+    bool Does(IosSwipeAction action)
+    {
         if (!action.Destructive)
         {
             Go(0);
             action.Run();
-            return;
+            return false;
         }
 
-        (_leaves, _pending) = (true, action.Run);
+        _pending = action.Run;
         Animate(_taken!, 1, Quick);
         Go(RowWidth);
+        return true;
     }
 
     void Finish()
@@ -287,27 +338,28 @@ internal sealed class RowSwipe
         });
         Effect(() =>
         {
-            float at = open.Value;
-            if (_leaves)
+            float at = open.Value, width = _row.BoundsIn(_row).Width;
+            switch (_phase.Value)
             {
-                if (at >= RowWidth - 1 && !_closes)
-                {
-                    _closes = true;
+                case Phase.Free when at <= 0 && open.Target <= 0 && !_reveals:
+                    _side.Value = 0;
+                    break;
+                case Phase.Leaves when at >= width - 1:
                     left.Set(_row.Layout.Height);
+                    _phase.Value = Phase.Closes;
                     Animate(left, 0, Closing);
-                }
-            }
-            else if (at <= 0 && open.Target == 0 && !_held && !_reveals)
-            {
-                _side.Value = 0;
+                    break;
+                case Phase.Leaves when open.Target != width:
+                    Go(width);
+                    break;
             }
         });
         Effect(() =>
         {
             float height = left.Value;
-            if (_closes)
+            if (_phase.Value == Phase.Closes)
             {
-                _row.H(height);
+                _row.MaxH(height);
                 if (height <= 0.5f)
                 {
                     Untrack(Gone);
@@ -338,7 +390,7 @@ internal sealed class RowSwipe
     {
         var open = _open!;
         var taken = _taken!;
-        button.Label(action.Title).OnClick(_ => Do(action));
+        button.Label(action.Title).OnClick(_ => Pressed(action));
         button.Transform(() =>
         {
             float width = _width.Value, opened = width == 0 ? 0 : Math.Clamp(open.Value / width, 0, 1);
@@ -387,10 +439,10 @@ internal sealed class RowSwipe
 
     static Node Says(IosSwipeAction action, float size) => Text(action.Title).FixedTextSize().TextSize(size).Leading(1.2f).Tracking(TextSizes.Tracking(size)).NoWrap();
 
-    /// <summary>A press anywhere but on the buttons closes the row, and does nothing else.</summary>
+    /// <summary>While the row stands open, a press anywhere but on its buttons closes it, and does nothing else.</summary>
     void Pressed(WindowPointerEvent e)
     {
-        if (_leaves || _strip.Contains(e.Target))
+        if (Leaves || _open!.Target <= 0 || _strip.Contains(e.Target))
         {
             return;
         }
@@ -405,7 +457,7 @@ internal sealed class RowSwipe
             }
         }
 
-        if (e.Phase == (here ? PointerPhase.Up : PointerPhase.Down) && !_dragged && _open!.Target > 0)
+        if (e.Phase == (here ? PointerPhase.Up : PointerPhase.Down) && !_dragged)
         {
             Go(0);
         }
@@ -414,13 +466,12 @@ internal sealed class RowSwipe
     /// <summary>The row's place has closed. If the row is still there after the action, it comes back.</summary>
     void Gone()
     {
-        _closes = false;
         Finish();
         if (_row.IsAlive)
         {
-            _leaves = false;
-            _row.H(Length.Auto);
+            _row.MaxH(Length.Auto);
             Go(0);
+            _phase.Value = Phase.Free;
         }
     }
 }
