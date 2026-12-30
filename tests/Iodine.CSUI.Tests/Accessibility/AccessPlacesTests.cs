@@ -339,6 +339,96 @@ public class AccessPlacesTests
         AllAsDrawn(w, "at rest");
     });
 
+    /// <summary>
+    /// A finger that explores, or a test that taps by outlines, finds a screen's buttons where they are as soon as it is there,
+    /// though a spinner on it goes on turning.
+    /// </summary>
+    [Fact]
+    public void A_screen_of_a_stack_is_told_in_the_frame_it_arrives_in() => ScreenStackTests.OnPhone(() =>
+    {
+        NeedsAccessKit();
+        using var app = new ScreenStackTests.App("Home").Show();
+        var w = app.Window;
+        using var turning = EveryFrame(static _ => { });
+        w.Draw();
+        w.Window.AccessKitUpdate(full: true);
+        app.Path.Push("Next");
+        w.Draw();
+        Update(w);
+        for (int i = 0; app.Stack.IsMoving; i++)
+        {
+            i.Should().BeLessThan(100);
+            w.Window.AccessKitHasNews.Should().BeFalse("the screens are on their way");
+            w.Advance(TimeSpan.FromMilliseconds(16));
+        }
+
+        w.Window.AccessKitHasNews.Should().BeTrue();
+        Sent(Update(w), "Next of Next").Should().Be(new Bounds(0, 0, 100, 40));
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_card_that_a_transition_or_an_animation_moves_is_told_in_the_frame_it_arrives_in(bool transition) => TestWindow.Run(() =>
+    {
+        NeedsAccessKit();
+        var x = Signal(0f);
+        var moving = new Animated<float>(0);
+        using var w = new TestWindow(() =>
+        {
+            var card = Div().Size(20).Label("Card").Transform(() => Transform.Translate(transition ? x.Value : moving.Value, 0));
+            return Div().Child(transition ? card.Transition(StyleProps.Transform, 200) : card);
+        }, Window);
+        w.Draw();
+        w.Window.AccessKitUpdate(full: true);
+        var node = w.Get(Role.Group, "Card").Node;
+        foreach (float to in (float[])[300, 100])
+        {
+            x.Value = to;
+            moving.AnimateTo(to, TimeSpan.FromMilliseconds(200));
+            w.Draw();
+            for (int i = 0; node.WindowBounds().Box.X != to; i++)
+            {
+                i.Should().BeLessThan(50);
+                w.Window.AccessKitHasNews.Should().BeFalse("it is on its way");
+                w.Advance(TimeSpan.FromMilliseconds(16));
+            }
+
+            w.Window.AccessKitHasNews.Should().BeTrue();
+            Sent(Update(w), "Card").Should().Be(new Bounds(to, 0, 20, 20));
+            w.Advance(TimeSpan.FromSeconds(1));
+        }
+    });
+
+    [Fact]
+    public void A_spinner_whose_steps_are_transitions_is_told_after_the_first_and_once_it_stops() => TestWindow.Run(() =>
+    {
+        NeedsAccessKit();
+        var turn = Signal(0);
+        using var w = new TestWindow(() => Div().P(50).Child(
+            Div().Size(20).Label("Spinner").Transform(() => Transform.Rotate(turn.Value * 45)).Transition(StyleProps.Transform, 60)), Window);
+        w.Draw();
+        w.Window.AccessKitUpdate(full: true);
+        int told = 0;
+        for (int i = 1; i <= 160; i++)
+        {
+            turn.Value = i / 8;
+            w.Advance(TimeSpan.FromMilliseconds(16));
+            if (w.Window.AccessKitHasNews)
+            {
+                told++;
+                Update(w);
+            }
+        }
+
+        told.Should().Be(1);
+        w.Advance(TimeSpan.FromMilliseconds(80));
+        w.Window.AccessKitHasNews.Should().BeFalse("it may take another step");
+        Rest(w);
+        w.Window.AccessKitHasNews.Should().BeTrue();
+        Sent(Update(w), "Spinner").Should().Be(w.Get(Role.Group, "Spinner").Node.WindowBounds().Box);
+    });
+
     [Fact]
     public void A_turned_fields_characters_are_where_they_are_drawn() => TestWindow.Run(() =>
     {

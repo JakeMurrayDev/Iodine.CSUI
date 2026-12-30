@@ -84,8 +84,8 @@ internal sealed partial class UiStore
     internal bool TransformsMoved;
 
     /// <summary>
-    /// How long a transform stays as it is before it counts as at rest. A spinner that turns in steps rests between them,
-    /// for 125 ms in the slowest the skins have, and is on its way all the same.
+    /// How long a transform stays as it is before it counts as at rest, unless it is known to have <see cref="Arrived"/>. A
+    /// spinner that turns in steps rests between them, for 125 ms in the slowest the skins have, and is on its way all the same.
     /// </summary>
     internal static readonly long Rest = Dispatcher.Ticks(TimeSpan.FromMilliseconds(250));
 
@@ -101,7 +101,7 @@ internal sealed partial class UiStore
     internal void TransformMoved(int id, ref NodeEffects e)
     {
         TransformsMoved = true;
-        e.MovedIn = _animator.Running;
+        (e.MovedIn, e.Arrived) = (_animator.Running, false);
         if (!Tree.TracksMoves)
         {
             return;
@@ -171,7 +171,7 @@ internal sealed partial class UiStore
                     if (e.JustMoved)
                     {
                         e.JustMoved = false;
-                        InMotion[i] = (node, rests = now + Rest);
+                        InMotion[i] = (node, rests = Arrived(node.Id, ref e, now) ? now : now + Rest);
                     }
 
                     if (now < rests)
@@ -189,6 +189,23 @@ internal sealed partial class UiStore
         }
 
         return next;
+    }
+
+    /// <summary>
+    /// Whether a transform that just changed is known to go no further: a transition is over, a stack's screen is in its place, or
+    /// an animation changed it and none runs any more. One that had stopped so shortly before may be turning in steps, and has to
+    /// stay still like any other.
+    /// </summary>
+    bool Arrived(int id, ref NodeEffects e, long now)
+    {
+        if (!e.Arrived && !TransitionIsOver(id) && (e.MovedIn == 0 || _animator.HasActive))
+        {
+            return false;
+        }
+
+        bool steps = e.Stopped != 0 && now - e.Stopped < Rest;
+        e.Stopped = now;
+        return !steps;
     }
 
     /// <summary>Where the last layout, the scroll offsets and the transforms put a node, as paint draws it.</summary>

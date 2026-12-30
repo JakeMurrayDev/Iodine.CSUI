@@ -439,6 +439,7 @@ public abstract partial class ScreenStack
 
         (effects.Transform, effects.Opacity, effects.Live, effects.KeepLayer, effects.Travels) = (null, 1, false, false, false);
         _store.TransformMoved(node.Id, ref effects);
+        effects.Arrived = true;
         _store.InvalidatePaint(node.Id);
     }
 

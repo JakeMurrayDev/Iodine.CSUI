@@ -197,6 +197,12 @@ internal struct NodeEffects
     /// <summary>Whether it is among <see cref="UiStore.InMotion"/>, and whether its transform changed since a frame last looked.</summary>
     public bool InMotion, JustMoved;
 
+    /// <summary>Whether whoever last changed its transform said that it moves it no further.</summary>
+    public bool Arrived;
+
+    /// <summary>When its transform last stopped where it was known to, or 0.</summary>
+    public long Stopped;
+
     /// <summary>The tick of the animations its transform last changed in, or 0 if something else changed it.</summary>
     public int MovedIn;
 
