@@ -4,6 +4,8 @@ using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
 
+using Drawn = Iodine.Headless.CSUI.Components.ContextMenu<string>;
+
 namespace Iodine.CSUI.Tests;
 
 /// <summary>The native menus of nodes: what the system is given to show, when, and what choosing an item does.</summary>
@@ -142,6 +144,27 @@ public class SystemMenuTests
         w.Draw();
         w.GetByText("broken").Should().NotBeNull();
     }
+
+    [Theory]
+    [InlineData(PlatformKind.IOS, PointerKind.Touch, true)]
+    [InlineData(PlatformKind.IOS, PointerKind.Pen, true)]
+    [InlineData(PlatformKind.IOS, PointerKind.Mouse, false)]
+    [InlineData(PlatformKind.MacOS, PointerKind.Pen, false)]
+    public void A_menu_the_app_draws_opens_for_a_hold_by_what_touches_and_the_system_shows_none(PlatformKind platform, PointerKind by, bool opens) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.For(platform);
+        string[] all = ["Copy"];
+        using var w = Pad(() => Div().SizeFull().NativeContextMenu(Menu("Page")).Child(
+            Drawn.Root(new ListCollection<string, string>(() => all, static s => s, static s => s), () => Div().Children(
+                Drawn.Trigger(Box(0, 0)),
+                Drawn.Popover(() => Div().W(100).Child(Drawn.Item(Div().H(30).Child(Text("Copy")), "Copy")))))));
+
+        w.Window.Dispatch(new MouseDownEvent(new Point(5, 5), MouseButton.Left, Pointer: by));
+        At(w, 5, 5).Should().BeNull("the app's own menu is inside");
+        w.Advance(TimeSpan.FromSeconds(1));
+        w.Draw();
+        (w.Query(Role.MenuItem, "Copy") is not null).Should().Be(opens);
+    });
 
     static readonly SystemMenuItem[] s_items =
     [
