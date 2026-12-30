@@ -8,7 +8,10 @@ public sealed unsafe partial class PlatformWindow
 {
     SceneBook<PlatformWindow>.Place? _place;
     IntPtr _linkedScene;
-    bool _away, _toldFocus;
+    bool _away;
+
+    /// <summary>What the window last said of the keyboard. Until it says something, what it shows takes itself to have it.</summary>
+    bool? _toldFocus;
     WindowState _toldState;
     string? _restoreKey;
 
