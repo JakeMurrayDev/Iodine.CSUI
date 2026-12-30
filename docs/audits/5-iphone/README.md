@@ -57,7 +57,7 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 | **Several windows on an iPad** | One, which resized | A window of SDL's in a scene each, opened by the app or by the person, and `Platform.WindowRequested`. SDL's rule of one window for each display is met with stand-in displays | Framework |
 | **Restoring windows** | Left to the app | The system reopens an iPad app's windows. `RestoreKey` says what each showed | Framework. What was on the screen inside a window stays with the app |
 | **A window on another display** | The system mirrored the device | `WindowOptions.ExternalDisplay`. Not tried with a display | Framework |
-| **[An iPhone's look](../../design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios)** | Components without one | A skin measured from UIKit: buttons, switches, fields, wheels, dates, menus and alerts, on the framework's glass. A wheel among the headless components, and a pen that presses as a finger | Its own package, as for the Mac and Windows |
+| **[An iPhone's look](../../design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios)** | Components without one | A skin measured from UIKit: buttons, switches, fields, wheels, dates, menus and alerts, then [what a screen is made of](../../design/skins.md#screens-lists-bars-tabs-sheets): lists with swipes and editing, bars, tabs, sheets and pull to refresh, on the framework's glass. A wheel among the headless components, and a pen that presses as a finger | Its own package, as for the Mac and Windows |
 
 [How touch feedback, files, the fold and power work](../../design/ios.md#touch-feedback), and what was decided.
 
@@ -67,6 +67,7 @@ In the order to build them.
 
 | Capability | Today | What it needs | Where |
 | --- | --- | --- | --- |
+| **A split view on an iPad** | Lists, tabs with a sidebar, and one stack of screens | Columns for the sidebar, the list and what it opens, which become one stack in a narrow window: a path cut in three, and screens that go from one stack to another alive | Framework, then the skin |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
 
 ## 3. What stays with the app

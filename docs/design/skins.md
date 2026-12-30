@@ -289,3 +289,76 @@ An alert's number is mostly its place: the comparison runs on a desktop, which h
 > - *Chosen: a pop-up button is a button to VoiceOver.* The headless select's trigger is a combo box, for which AccessKit gives iOS no trait, so nothing said it could be pressed.
 > - *Fixed, in the framework: a window with a select in it had no accessibility tree.* The adapter asked a node's role whether it edits text. A select's trigger has a combo box's role and no text, so building the tree threw, on every platform. It asks the node now, and the mirror tests give each control of this skin to the adapter.
 > - *Left out:* a colour well, whose sheet of colours is a screen of its own.
+
+### Screens: lists, bars, tabs, sheets
+
+What an iPhone app is made of around its controls. [Post](../running.md#phone), a mail app with nothing real in it, has all of it in one place, on a phone and in the Playground.
+
+```csharp
+Ios.Tabs(new(chosen, [
+    new(() => "Inbox", inbox, () => Ios.NavigationStack(new ScreenStack<Place>(path, screen => screen.Value is Reading r ? Read(r.Letter) : Inbox()))) { Badge = () => $"{unread.Value}" },
+    new(() => "Settings", gears, Settings),
+]) { Search = new(query, Results), Sidebar = true });
+
+Node Inbox() => Div().SizeFull().Children(
+    Ios.Page(new() { Title = () => "Inbox", Large = true, Refresh = Fetch, Trailing = () => [Ios.BarButton("New", () => writing.Value = true, pencil)] },
+        () => Ios.List(IosListStyle.Plain, () => Ios.Section(() => letters.Value, letter => Ios.SwipeActions(
+            Ios.Row(letter.From, letter.Subject, accessory: IosAccessory.Chevron).OnClick(_ => path.Push(new Reading(letter))),
+            () => [new("Delete", () => Delete(letter)) { Destructive = true }])))),
+    Ios.Sheet(writing, Write, new() { Detents = [IosDetent.Medium, IosDetent.Large] }));
+```
+
+- **Lists.** `Ios.List` takes sections in UIKit's four styles: inset grouped, grouped, plain and sidebar. `Ios.Section` has a header, a footer and rows, fixed or from a list the app holds. `Ios.Row` has a title, a second line, a value, an icon or a picture, a control, a chevron or a check mark, and an information button. At the accessibility sizes a value goes under its title. For any length, `Ios.List` takes a headless `ListBox` and one height for all its rows, and makes those in view.
+- **Swipes.** `Ios.SwipeActions` puts actions at a row's end, at its start, or both. A finger opens them with UIKit's resistance, and all the way does the first, with a tap under the finger as it gets there. A press anywhere else closes them. VoiceOver has them as the row's actions, and a right click or a long press as a menu. A mouse doesn't drag rows.
+- **Editing.** A section with `editing` shows a minus and lines to drag by. The minus opens the row's own actions, as UIKit's does. With VoiceOver a row moves up and down by two actions.
+- **A page and its bar.** `Ios.Page` is content that scrolls under the bars. `IosBar` says what the bar has: a title, small or large, a second line, buttons at both ends, a search field under the title or at the bottom, a toolbar, and what fetches. In `Ios.NavigationStack` one bar stays while the screens move, and what is in it goes from the one page's to the other's with the finger. Buttons stand on glass, each on its own or several in a `BarGroup`. `BarDone` is the main one, in the app's tint: Return presses it, and Escape presses `BarClose`.
+- **Tabs.** `Ios.Tabs` floats at the bottom of a phone. A finger slides over it and chooses where it lets go. Search stands apart and turns the bar into a field. As a page scrolls on, the bar shrinks to the chosen tab. In a window of 600 × 500 points or more it is at the top, in the navigation bar's row, and may open as a sidebar: over the page, or beside it from 1,000 points. A tab is built when it is first chosen and keeps its place and its path. Pressing it again goes to its first page, and then to the top.
+- **Sheets.** `Ios.Sheet` is a [`Drawer`](components.md#behaviour) with UIKit's detents, sizes and springs. `Locked` keeps one with unsaved work open: it gives way under the finger, comes back and calls `OnLocked`, where the app asks. On an iPad it is a form in the middle. `Ios.FullScreenCover` leaves only by its own buttons.
+- **Pull to refresh.** `IosBar.Refresh` is a function that ends when the new content is there. ⌘R and an action of VoiceOver's on the title call it too.
+- **Nothing is laid out while things move.** A page's scrolling, a large title that gives way to the small one, a swipe back, a row's swipe, a sheet between its detents and a bar that shrinks are transforms, opacities and clips. A sheet's content is laid out once, at the largest size it has. The tests hold each to no layout and no allocation.
+
+![Post on the iPhone skin: the inbox, a row swiped aside, a letter's menu, a sheet at half its height, and the tabs shrunk in dark](../assets/ios-screens.png)
+
+#### What was measured of screens
+
+On an iPhone of 402 × 874 points at the usual text size. Colours and an iPad's sizes are in the source.
+
+| Piece | UIKit on iOS 27.3 |
+|---|---|
+| Row | 52 high, 68⅓ with a second line. Text 20 in from its group, 44 after an icon. A separator from the text to 20 before the end |
+| Group | 16 from the sides, 20 in a page of 600 points or more; corners of about 26 |
+| Swipe actions | 10 apart. In a row of 60 or more a circle of 50 with the word under it, 60 × the room left where that is less; in a lower one a capsule with the word beside the picture, 4 in from the row and at most 50 high. The words are 13 at every text size up to the first accessibility one, then 15. They open on a spring that never overshoots, ω ≈ 14 |
+| Editing | The minus sign and the lines grow with the text up to XXXL, then by about 0.6 of it: 1.92 times at AX5 |
+| Navigation bar | 54 high, glass 44 high and 16 from the sides, 12 between groups. It grows with the text up to 21 points, no further. A press between its buttons does nothing; one beside the glass of a toolbar or a tab bar goes to the page |
+| Large title | 34 bold in a zone of 52, or 71⅓ with a second line. It goes with the page; at the zone's end the small one rises 15 and fades in |
+| Edge under the bar | The page blurred under a veil of its own colour, and a line of ⅓ |
+| Toolbar, search at the bottom | 48 high, 28 from the bottom and the sides |
+| Tab bar | 62 high, 21 from the bottom and sides, a tab 94 × 54. Search is a circle of 62 beside it. Text doesn't grow |
+| Sheet | Below the largest detent it stands 8 from the sides and the bottom, its content scaled by 0.96. Medium is 451 high. Corners 38 above and 54 below |
+| Form on an iPad | 580 × 660 in the middle; 20 from the bottom with smaller detents |
+| Refresh | A zone of 60, the spinner 30 wide in eight spokes. It fades in from 10 points of pull to 100 |
+
+#### Where screens differ from UIKit
+
+Mean differences as [above](#what-differs-from-uikit), light and dark at the usual size.
+
+| Piece | How it differs, and why | Difference |
+|---|---|---:|
+| Rows | Icons are ours, not SF Symbols. A sidebar's row with a value is 44 high, not 52 | 1.1 to 5 |
+| Rows swiped aside | UIKit's picture was taken while its spring still moved. From the second accessibility size on UIKit has capsules up to 92 wide; ours stay circles | 3.1 to 3.3; 9.3 at AX3 |
+| Navigation bar | Large titles don't shrink or stretch in either. A disabled word in the bar can still be read; UIKit's nearly can't | 0.2 to 2.6 |
+| Toolbar, search | None seen | 0.4 to 0.6; 1.6 at AX3 |
+| Tab bar | Icons | 0.5 to 1.1 |
+| Sheets | At partial detents UIKit's is glass; ours is a blur under a veil, as the controls in it may be glass | 0.1 to 0.9; 1.8 to 3.2 in dark |
+| Refresh | None seen | 0.4 to 0.5 |
+
+What only a finger shows wasn't compared: how far a pull has to go before it fetches (100 points here) and the haptic with it, a tab bar's shrinking (after 20 points on, back after 8), and a finger that slides over tabs.
+
+> **Decisions for screens**
+> - *Chosen: what UIKit was seen to do over what was asked for.* On iOS 27.3 a large title neither shrinks nor stretches with the page, and the page behind a sheet is neither scaled nor moved, only dimmed. So neither happens here.
+> - *Chosen: one bar over the stack.* Each page registers what it has, and the bar shows the front's and the one's behind, weighed by `Cover`. *Rejected: a bar in each page*, which would slide with it.
+> - *Chosen: a sheet is laid out once, at its largest.* Laying it out at each height would run the page's layout on every frame of a drag. So a page in a sheet scrolls only at the largest detent, and what is at its bottom is out of sight below that.
+> - *Chosen: a destructive action runs once its row is out.* The list would otherwise close the gap under a row still moving. An action that keeps its row runs at once.
+> - *Chosen: a tab that is chosen for the first time is built then.* UIKit does so too. The others keep their nodes, hidden.
+> - *Chosen: words of its own.* VoiceOver's names for what the skin adds (“Back”, “Move Up”) are in `IosStrings`, for an app to translate.
+> - *Left out:* a split view, whose three columns collapse into one stack. `ScreenStack` shows one path in one place, so columns need a path cut in three and screens that move between stacks alive. Also the menu of screens that holding the back button opens, a tap on the status bar that scrolls to the top, sections in a list of any length, and swiping a row with a trackpad's two fingers.

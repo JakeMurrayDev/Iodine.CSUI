@@ -67,7 +67,7 @@ At 40 % of a swipe the shade beside the front screen reads 240 falling to 235 of
 
 - **A large title that shrinks** needs its page's scroll position. The page's part of a skin notes its scroll view under `Screen.Current`, and the bar reads `node.ScrollState()` of `Front`'s and `Behind`'s, and mixes the two heights by `Cover`.
 - **What the back button says** is `Front.Below?.Title`.
-- **A stack in each tab** is a path and a stack for each, in nodes hidden while another tab is chosen. Pressing the chosen tab again is `path.PopToRoot()`.
+- **A stack in each tab** is a path and a stack for each, in nodes hidden while another tab is chosen. Pressing the chosen tab again is `path.PopToRoot()`, or `stack.GoToRoot(ref details)` for a bar that has the stack and not the path's type.
 
 Both are in [ScreenBarTests](../../tests/Iodine.CSUI.Tests/Screens/ScreenBarTests.cs), made from the public API.
 

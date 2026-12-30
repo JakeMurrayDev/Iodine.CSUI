@@ -165,7 +165,7 @@ static class IosScreens
         }, () => Div().FlexCol().Gap(16).Px(16).Py(12).Children(
             Ios.Label(letter.Subject, IosTextStyle.Title1).Bold().Heading(1),
             Div().FlexRow().ItemsCenter().Gap(12).Children(
-                Div().FlexNone().Size(44).RoundedFull().Bg(IosColors.SystemIndigo).TextColor(Rgba.White).FlexRow().ItemsCenter().JustifyCenter().AccessibilityHidden().Child(Ios.Label(letter.Initials, IosTextStyle.Headline)),
+                Div().FlexNone().Size(44).RoundedFull().Bg(IosColors.SystemIndigo).TextColor(Rgba.White).FlexRow().ItemsCenter().JustifyCenter().AccessibilityHidden().Child(Text(letter.Initials).TextSize(17).FixedTextSize().SemiBold()),
                 Div().FlexCol().MinW(0).Children(Ios.Label(letter.From, IosTextStyle.Headline).Truncate(), Ios.Label("To you, " + letter.When, IosTextStyle.Subheadline).TextColor(IosColors.SecondaryLabel))),
             Div().H(1).Bg(static t => t.Border),
             Ios.Label(letter.Text, IosTextStyle.Body).Selectable()));
