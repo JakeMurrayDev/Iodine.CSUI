@@ -229,10 +229,69 @@ public class SystemDragTests
 
     [Theory]
     [InlineData("")]
+    [InlineData(".")]
     [InlineData("..")]
-    [InlineData("a/b.txt")]
-    public void A_promised_file_has_a_name_and_no_folder(string name) =>
+    [InlineData(" . ")]
+    public void A_promised_file_needs_a_name(string name) =>
         FluentActions.Invoking(() => DragData.Promise(name, _ => { })).Should().ThrowExactly<ArgumentException>();
+
+    [Theory]
+    [InlineData("Report.txt", "Report.txt")]
+    [InlineData(".gitignore", ".gitignore")]
+    [InlineData("Übersicht 1.0 – 航海.pdf", "Übersicht 1.0 – 航海.pdf")]
+    [InlineData("Q3: what next?.pdf", "Q3_ what next_.pdf")]
+    [InlineData("C:notes.txt", "C_notes.txt")]
+    [InlineData("C:\\Windows\\notes.txt", "C__Windows_notes.txt")]
+    [InlineData("notes.txt:stream", "notes.txt_stream")]
+    [InlineData("notes.txt::$DATA", "notes.txt__$DATA")]
+    [InlineData("/etc/hosts", "_etc_hosts")]
+    [InlineData("../../notes.txt", ".._.._notes.txt")]
+    [InlineData("..\\..\\notes.txt", ".._.._notes.txt")]
+    [InlineData("\\\\server\\share\\a.txt", "__server_share_a.txt")]
+    [InlineData("\\\\.\\NUL", "__._NUL")]
+    [InlineData("a*b\"c<d>e|f.txt", "a_b_c_d_e_f.txt")]
+    [InlineData("a\0b\nc\u007Fd\u0085e.txt", "a_b_c_d_e.txt")]
+    [InlineData("notes.txt. .", "notes.txt")]
+    [InlineData("notes.txt ", "notes.txt")]
+    [InlineData("CON", "_CON")]
+    [InlineData("nul.txt", "_nul.txt")]
+    [InlineData("NUL.tar.gz", "_NUL.tar.gz")]
+    [InlineData("Aux .txt", "_Aux .txt")]
+    [InlineData("NUL. .", "_NUL")]
+    [InlineData("COM1.log", "_COM1.log")]
+    [InlineData("lpt9", "_lpt9")]
+    [InlineData("COM\u00B9.log", "_COM\u00B9.log")]
+    [InlineData("CONIN$", "_CONIN$")]
+    [InlineData("COM10.log", "COM10.log")]
+    [InlineData("Console.txt", "Console.txt")]
+    public void Any_name_becomes_that_of_a_file_in_a_folder_of_its_own_on_every_platform(string name, string becomes)
+    {
+        string? written = null;
+        var data = DragData.Promise(name, path => File.WriteAllText(written = path, "Sold: 4"));
+        data.PromisedFile.Should().Be(becomes);
+
+        var kept = data.Kept().FilePaths!.Single();
+        kept.Should().Be(written);
+        var folder = Path.GetDirectoryName(kept)!;
+        Path.GetFileName(Path.GetDirectoryName(folder)).Should().Be("Iodine drags");
+        Directory.GetFiles(folder).Should().Equal(Path.Join(folder, becomes));
+        File.ReadAllText(kept).Should().Be("Sold: 4");
+        Directory.Delete(folder, recursive: true);
+    }
+
+    [Theory]
+    [InlineData("..", "_")]
+    [InlineData("...", "_")]
+    [InlineData("", "_")]
+    [InlineData("C:notes.txt", "C_notes.txt")]
+    public void A_dropped_file_has_a_place_of_its_own_whatever_the_other_app_calls_it(string name, string becomes)
+    {
+        var path = DragData.NewFile(name);
+        Path.GetFileName(path).Should().Be(becomes);
+        var folder = Path.GetDirectoryName(path)!;
+        Path.GetFileName(Path.GetDirectoryName(folder)).Should().Be("Iodine drags");
+        Directory.Delete(folder);
+    }
 
     [Fact]
     public void A_promised_file_is_written_once_it_is_wanted_and_carried_as_a_file()
@@ -303,7 +362,12 @@ public class SystemDragTests
         var promised = await Fetched(DragData.Promise("Report.txt", static path => File.WriteAllText(path, "Sold: 4")));
         (Path.GetFileName(promised), File.ReadAllText(promised)).Should().Be(("Report.txt", "Sold: 4"));
 
-        foreach (var path in (string[])[kept, copy, promised])
+        var odd = Path.Join(folder, "C:notes.txt");
+        File.WriteAllText(odd, "odd");
+        var safe = await Fetched(DragData.Files(odd));
+        (Path.GetFileName(safe), File.ReadAllText(safe)).Should().Be(("C_notes.txt", "odd"), "the name is another app's word");
+
+        foreach (var path in (string[])[kept, copy, promised, safe])
         {
             Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
         }

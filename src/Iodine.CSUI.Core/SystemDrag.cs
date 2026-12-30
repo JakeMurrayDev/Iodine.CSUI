@@ -59,22 +59,30 @@ public sealed class DragData
 
     /// <summary>Creates drag data that carries a file the app writes only once it is wanted, such as an export or a download.</summary>
     /// <remarks>
+    /// <para>
+    /// The name can be a document's title as it stands. What some system doesn't allow in a file's name, or takes for a folder,
+    /// a drive or a device, is changed the same way on every platform, as browsers do with a download: each of
+    /// <c>/ \ : * ? " &lt; &gt; |</c> and control characters becomes <c>_</c>, dots and spaces at the end go, and a name of
+    /// Windows's own such as <c>NUL.txt</c> becomes <c>_NUL.txt</c>. <see cref="PromisedFile"/> has the name that came of it.
+    /// </para>
+    /// <para>
     /// On iOS <paramref name="write"/> runs as another app takes the drop, on a thread of its own, so it must leave nodes
     /// and signals alone. On macOS and Windows it runs on the UI thread as the drag leaves the window, and the drag carries
     /// the finished file. Either way the file is the system's to delete, with the app's other temporary ones.
+    /// </para>
     /// </remarks>
     /// <param name="name">The file's name with its extension, which says what it is to other apps.</param>
     /// <param name="write">Writes the file to the full path it is given.</param>
     /// <returns>The drag data.</returns>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a folder in it.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> has nothing but dots and spaces, or is empty.</exception>
     public static DragData Promise(string name, Action<string> write)
     {
-        if (name.Length == 0 || name is "." or ".." || name.AsSpan().ContainsAny('/', '\\'))
+        if (FileNameOf(name) is not { Length: > 0 } clean)
         {
-            throw new ArgumentException($"Iodine: A promised file has a name and no folder, not \"{name}\".", nameof(name));
+            throw new ArgumentException($"Iodine: A promised file needs a name, not \"{name}\".", nameof(name));
         }
 
-        return new DragData(null, null, name, write);
+        return new DragData(null, null, clean, write);
     }
 
     /// <summary>The same data with the file it promises written, in a folder of its own among the app's temporary files.</summary>
@@ -85,9 +93,53 @@ public sealed class DragData
             return this;
         }
 
-        var path = Path.Combine(NewFolder(), PromisedFile!);
+        var path = NewFile(PromisedFile!);
         write(path);
         return Files(path);
+    }
+
+    /// <summary>
+    /// Makes a name from outside the name of a file on any platform, so that no system reads a folder, a drive, a stream or a
+    /// device in it: the rules are Windows's everywhere, as a file goes on from one system to another.
+    /// </summary>
+    /// <returns>The name, or an empty one if nothing is left of it.</returns>
+    internal static string FileNameOf(string name)
+    {
+        var clean = string.Create(name.Length, name, static (to, from) =>
+        {
+            for (int i = 0; i < to.Length; i++)
+            {
+                to[i] = char.IsControl(from[i]) || from[i] is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' ? '_' : from[i];
+            }
+        }).TrimEnd(['.', ' ']);
+
+        int dot = clean.IndexOf('.');
+        return IsDevice(clean.AsSpan(0, dot < 0 ? clean.Length : dot).TrimEnd(' ')) ? "_" + clean : clean;
+    }
+
+    /// <summary>Whether Windows takes a name for a device, whatever folder and extension it has.</summary>
+    static bool IsDevice(ReadOnlySpan<char> name)
+    {
+        foreach (var device in (ReadOnlySpan<string>)["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"])
+        {
+            if (name.Equals(device, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return name.Length == 4 && name[3] is >= '0' and <= '9' or '\u00B9' or '\u00B2' or '\u00B3'
+            && (name.StartsWith("COM", StringComparison.OrdinalIgnoreCase) || name.StartsWith("LPT", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The path for a new file on its way between apps, in a folder of its own, whatever its name is.</summary>
+    /// <exception cref="IOException">The system would put the file elsewhere than in that folder.</exception>
+    internal static string NewFile(string name)
+    {
+        var folder = Path.GetFullPath(NewFolder());
+        var path = Path.GetFullPath(Path.Join(folder, FileNameOf(name) is { Length: > 0 } clean ? clean : "_"));
+        return Path.GetDirectoryName(path) == folder ? path
+            : throw new IOException($"Iodine: A dragged file named \"{name}\" would land outside its folder.");
     }
 
     /// <summary>A new folder for a file on its way between apps.</summary>

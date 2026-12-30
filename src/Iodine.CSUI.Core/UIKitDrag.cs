@@ -523,7 +523,10 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
         read.Dispose();
     }
 
-    /// <summary>A file came, on a thread of UIKit's, which deletes it as this returns: it is moved to where the app may keep it.</summary>
+    /// <summary>
+    /// A file came, on a thread of UIKit's, which deletes it as this returns: it is moved to where the app may keep it. Its
+    /// name is the other app's word, so it is made safe first.
+    /// </summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void FileCame(IntPtr block, IntPtr url, IntPtr error)
     {
@@ -532,7 +535,7 @@ internal sealed unsafe partial class UIKitDrag : IDisposable
             if (url != 0 && TextOf(ObjC.Send(url, "path")) is { } from)
             {
                 var takes = NativeBlock.Target<Action<string>>(block);
-                var to = Path.Combine(DragData.NewFolder(), Path.GetFileName(from));
+                var to = DragData.NewFile(Path.GetFileName(from));
                 MoveFile(from, to);
                 takes(to);
             }
