@@ -259,4 +259,40 @@ public class SceneLevelTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         ((int)px[at + 2]).Should().BeGreaterThan(200, "the blue is on the target below");
         ((int)px[at + 3]).Should().Be(255);
     }
+
+    [Fact]
+    public unsafe void Drawing_levels_into_their_targets_allocates_nothing()
+    {
+        if (gpu.Gpu == null)
+        {
+            throw gpu.Missing();
+        }
+
+        using var below = new OffscreenTarget(gpu.Gpu, 64, 64);
+        using var above = new OffscreenTarget(gpu.Gpu, 64, 64);
+        using var renderer = new SceneRenderer(gpu.Gpu, OffscreenTarget.Format, TextSystem.CreateDefault());
+        var targets = stackalloc SceneTarget[2];
+        targets[0] = new SceneTarget { Texture = below.Texture, View = below.View };
+        targets[1] = new SceneTarget { Texture = above.Texture, View = above.View };
+        var scene = new Scene();
+        var view = NativeItem.Glass();
+        long before = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            if (i == 40)
+            {
+                before = GC.GetAllocatedBytesForCurrentThread();
+            }
+
+            scene.Begin(new Size(64, 64));
+            Quad(scene, 0, 0, 64, Red);
+            scene.InsertNative(view, new Bounds(0, 0, 32 + i % 4, 32), Whole, default, null);
+            Quad(scene, 8, 8, 16, Green);
+            scene.InsertGlass(new GlassPrim { Shape = new QuadPrim { Bounds = new Bounds(10, 10, 40, 40), ContentMask = Whole }, Scale = 1 }, 10);
+            scene.Finish();
+            renderer.Render(scene, targets, 2, wait: true);
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+    }
 }
