@@ -31,7 +31,8 @@ internal sealed unsafe partial class SceneRenderer
     {
         public Texture* Texture;
         public TextureView* View;
-        public BindGroup* BlurGroup, ImageGroup;
+        public BindGroup* BlurGroup, ImageGroup, GlassGroup;
+        public Scratch? GlassFrost;
         public int Used;
     }
 
@@ -176,6 +177,11 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
     {
         _api.BindGroupRelease(s.BlurGroup);
         _api.BindGroupRelease(s.ImageGroup);
+        if (s.GlassGroup != null)
+        {
+            _api.BindGroupRelease(s.GlassGroup);
+        }
+
         _api.TextureViewRelease(s.View);
         GpuBytes.Releasing(_api, s.Texture);
         _api.TextureDestroy(s.Texture);
@@ -207,10 +213,10 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
 
     /// <summary>
     /// Work out where each backdrop's blur comes from and how it is made, and upload the backdrops' shapes after the
-    /// scene's quads, each carrying in its background the region its blur covers, for the shader. Returns whether any
-    /// backdrop has a region to blur.
+    /// scene's quads, each carrying in its background the region its blur covers, for the shader. Returns how many passes
+    /// the blurs take.
     /// </summary>
-    bool PrepareBackdrops(Scene scene)
+    int PrepareBackdrops(Scene scene)
     {
         int n = scene.BackdropCount;
         if (_blurs.Length < n)
@@ -219,7 +225,6 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             _backdropQuads = new QuadPrim[Math.Max(n, 4)];
         }
 
-        _blurFrame++;
         var vp = scene.ViewportDevice;
         int vw = (int)vp.Width, vh = (int)vp.Height;
         int slots = 0;
@@ -242,17 +247,15 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
 
         if (slots == 0)
         {
-            return false;
+            return 0;
         }
 
-        EnsureBlur(slots);
         fixed (QuadPrim* p = _backdropQuads)
         {
             _api.QueueWriteBuffer(_gpu.Queue, _quads.Buffer, (ulong)(scene.QuadCount * sizeof(QuadPrim)), p, (nuint)(n * sizeof(QuadPrim)));
         }
 
-        TrimScratch();
-        return true;
+        return slots;
     }
 
     /// <summary>
@@ -262,9 +265,20 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
     /// </summary>
     static (int X, int Y, int W, int H) Region(Scene scene, in BackdropPrim bd, int vw, int vh)
     {
-        var b = bd.Shape.Bounds;
-        ref readonly var l = ref scene.Layers[bd.Shape.Layer];
-        float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+        if (!Covered(scene, in bd.Shape, out float x0, out float y0, out float x1, out float y1))
+        {
+            return default;
+        }
+
+        return Region(x0, y0, x1, y1, 3 * bd.Radius, vw, vh);
+    }
+
+    /// <summary>The box a shape covers in the window: its bounds as its layer draws them, inside its content mask. False if it covers nothing.</summary>
+    static bool Covered(Scene scene, in QuadPrim shape, out float x0, out float y0, out float x1, out float y1)
+    {
+        var b = shape.Bounds;
+        ref readonly var l = ref scene.Layers[shape.Layer];
+        (x0, y0, x1, y1) = (float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
         for (int c = 0; c < 4; c++)
         {
             float px = (c & 1) == 0 ? b.Origin.X : b.Origin.X + b.Size.Width;
@@ -273,15 +287,15 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             x0 = MathF.Min(x0, wx); y0 = MathF.Min(y0, wy); x1 = MathF.Max(x1, wx); y1 = MathF.Max(y1, wy);
         }
 
-        var m = bd.Shape.ContentMask;
+        var m = shape.ContentMask;
         x0 = MathF.Max(x0, m.Origin.X); y0 = MathF.Max(y0, m.Origin.Y);
         x1 = MathF.Min(x1, m.Origin.X + m.Size.Width); y1 = MathF.Min(y1, m.Origin.Y + m.Size.Height);
-        if (x1 <= x0 || y1 <= y0)
-        {
-            return default;
-        }
+        return x1 > x0 && y1 > y0;
+    }
 
-        float reach = 3 * bd.Radius;
+    /// <summary>A box grown by <paramref name="reach"/> and to a multiple of 32 px, inside the target.</summary>
+    static (int X, int Y, int W, int H) Region(float x0, float y0, float x1, float y1, float reach, int vw, int vh)
+    {
         int left = Math.Max(0, (int)MathF.Floor(x0 - reach)), top = Math.Max(0, (int)MathF.Floor(y0 - reach));
         int right = Math.Min(vw, (int)MathF.Ceiling(x1 + reach)), bottom = Math.Min(vh, (int)MathF.Ceiling(y1 + reach));
         int w = Math.Min(vw, (right - left + 31) & ~31), h = Math.Min(vh, (bottom - top + 31) & ~31);
@@ -317,26 +331,41 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             return null;
         }
 
-        var from = ScratchOf(blur.W, blur.H);
-        var src = new ImageCopyTexture { Texture = target, Origin = new Origin3D((uint)blur.X, (uint)blur.Y, 0), Aspect = TextureAspect.All };
-        var dst = new ImageCopyTexture { Texture = from.Texture, Aspect = TextureAspect.All };
-        var size = new Extent3D((uint)blur.W, (uint)blur.H, 1);
+        var from = Copied(enc, target, blur.X, blur.Y, blur.W, blur.H, 0);
+        return Blurred(enc, from, blur.W, blur.H, blur.Factor, blur.Sigma, 0, ref slot).ImageGroup;
+    }
+
+    /// <summary>A region of the target, copied into scratch texture <paramref name="n"/> of its size.</summary>
+    Scratch Copied(CommandEncoder* enc, Texture* target, int x, int y, int w, int h, int n)
+    {
+        var to = ScratchOf(w, h, n);
+        var src = new ImageCopyTexture { Texture = target, Origin = new Origin3D((uint)x, (uint)y, 0), Aspect = TextureAspect.All };
+        var dst = new ImageCopyTexture { Texture = to.Texture, Aspect = TextureAspect.All };
+        var size = new Extent3D((uint)w, (uint)h, 1);
         _api.CommandEncoderCopyTextureToTexture(enc, &src, &dst, &size);
-        int w = blur.W, h = blur.H;
-        for (int left = blur.Factor; left > 1;)
+        return to;
+    }
+
+    /// <summary>
+    /// Shrink <paramref name="from"/> by <paramref name="factor"/> into scratch textures <paramref name="n"/>, and blur the
+    /// result across into texture <paramref name="n"/> + 1 of its size and back down. Unshrunk, the blur ends where it began.
+    /// </summary>
+    Scratch Blurred(CommandEncoder* enc, Scratch from, int w, int h, int factor, float sigma, int n, ref int slot)
+    {
+        for (int left = factor; left > 1;)
         {
             int step = left >= 4 ? 4 : 2;
             int nw = (w + step - 1) / step, nh = (h + step - 1) / step;
-            var to = ScratchOf(nw, nh);
+            var to = ScratchOf(nw, nh, n);
             Pass(enc, _pipelines.Get(PipelineKind.BlurBox), from, to, w, h, slot++, halfStep: step / 2);
             (from, w, h) = (to, nw, nh);
             left /= step;
         }
 
-        var across = ScratchOf(w, h, 1);
-        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), from, across, w, h, slot++, sigma: blur.Sigma, dx: 1);
-        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), across, from, w, h, slot++, sigma: blur.Sigma, dy: 1);
-        return from.ImageGroup;
+        var across = ScratchOf(w, h, n + 1);
+        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), from, across, w, h, slot++, sigma: sigma, dx: 1);
+        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss), across, from, w, h, slot++, sigma: sigma, dy: 1);
+        return from;
     }
 
     /// <summary>One blur step: <paramref name="from"/>, <paramref name="w"/> by <paramref name="h"/> texels, sampled into all of <paramref name="to"/>.</summary>

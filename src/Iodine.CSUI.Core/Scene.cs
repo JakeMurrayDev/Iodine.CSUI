@@ -339,6 +339,9 @@ internal enum PrimitiveKind : byte
 
     /// <summary>Specifies a <see cref="BackdropPrim"/>: the renderer ends its pass, blurs what is under it, and goes on.</summary>
     Backdrop = 5,
+
+    /// <summary>Specifies a <see cref="GlassGroup"/>: the renderer ends its pass, copies what is under it, and draws it bent through the glass.</summary>
+    Glass = 6,
 }
 
 /// <summary>Represents a run of primitives of one kind, drawn with one instanced draw call.</summary>
@@ -363,7 +366,7 @@ internal readonly record struct PrimitiveBatch(PrimitiveKind Kind, int Start, in
 /// <para>All coordinates are device pixels: a primitive's own bounds, corners and gradient geometry in the space of
 /// its layer, before the layer's transform; its content mask in the window's, after it.</para>
 /// </remarks>
-internal sealed class Scene
+internal sealed partial class Scene
 {
     static int s_nextId;
 
@@ -509,6 +512,7 @@ internal sealed class Scene
         ClearEdits();
         ViewportDevice = viewportDevice;
         _quads.Clear(); _shadows.Clear(); _sprites.Clear(); _colorSprites.Clear(); _images.Clear(); _backdrops.Clear();
+        ClearGlass();
         Batches.Clear();
         _grid.Reset(viewportDevice);
         Layers[0] = new LayerPrim { M11 = 1, M22 = 1, Opacity = 1 };
@@ -1374,12 +1378,13 @@ internal sealed class Scene
         _colorSprites.SortInto(ref SortedColorSprites);
         _images.SortInto(ref SortedImages);
         _backdrops.SortInto(ref SortedBackdrops);
+        SortGlass();
 
-        const int Kinds = 6;
+        const int Kinds = 7;
         Span<int> pos = stackalloc int[Kinds];
         Span<int> cnt = stackalloc int[Kinds];
         cnt[0] = _shadows.Count; cnt[1] = _quads.Count; cnt[2] = _sprites.Count; cnt[3] = _colorSprites.Count; cnt[4] = _images.Count;
-        cnt[5] = _backdrops.Count;
+        cnt[5] = _backdrops.Count; cnt[6] = GlassGroupCount;
         while (true)
         {
             ulong best = ulong.MaxValue, second = ulong.MaxValue;
@@ -1407,7 +1412,8 @@ internal sealed class Scene
             int start = pos[bestKind];
             var orders = SortedOrdersOf(bestKind);
             int i = start + 1;
-            while (i < cnt[bestKind] && (((ulong)orders[i] << 3) | (uint)bestKind) < second)
+            while (i < cnt[bestKind] && (((ulong)orders[i] << 3) | (uint)bestKind) < second
+                && (bestKind != (int)PrimitiveKind.Glass || orders[i] == orders[start]))
             {
                 i++;
             }
@@ -1424,7 +1430,8 @@ internal sealed class Scene
         2 => _sprites.SortedOrders,
         3 => _colorSprites.SortedOrders,
         4 => _images.SortedOrders,
-        _ => _backdrops.SortedOrders,
+        5 => _backdrops.SortedOrders,
+        _ => _glassOrders,
     };
 
     sealed class PrimList<T> where T : struct
@@ -1572,6 +1579,15 @@ internal sealed class Scene
             _floor = 0; _max = 0;
         }
 
+        /// <summary>A place in the order above everything so far and below all that is inserted from now on.</summary>
+        public uint Reserve()
+        {
+            uint order = _max + 1;
+            _max = order;
+            _floor = order + 1;
+            return order;
+        }
+
         public uint Insert(in Bounds b)
         {
             int c0 = Math.Clamp((int)(b.X / CellSize), 0, _cols - 1);
@@ -1615,6 +1631,22 @@ internal sealed class Scene
                 _max = order;
             }
 
+            Add(b, order, c0, c1, r0, r1);
+            return order;
+        }
+
+        /// <summary>Says that something drawn at <paramref name="order"/> covers <paramref name="b"/>, for what is inserted later.</summary>
+        public void Note(in Bounds b, uint order)
+        {
+            int c0 = Math.Clamp((int)(b.X / CellSize), 0, _cols - 1);
+            int c1 = Math.Clamp((int)((b.Right - 0.001f) / CellSize), 0, _cols - 1);
+            int r0 = Math.Clamp((int)(b.Y / CellSize), 0, _rows - 1);
+            int r1 = Math.Clamp((int)((b.Bottom - 0.001f) / CellSize), 0, _rows - 1);
+            Add(b, order, c0, c1, r0, r1);
+        }
+
+        void Add(in Bounds b, uint order, int c0, int c1, int r0, int r1)
+        {
             if (_ec == _eb.Length) { int n = Math.Max(FirstCapacity, _ec * 2); Array.Resize(ref _eb, n); Array.Resize(ref _eo, n); }
             int entry = _ec++;
             _eb[entry] = b; _eo[entry] = order;
@@ -1633,7 +1665,6 @@ internal sealed class Scene
                     }
                 }
             }
-            return order;
         }
     }
 }

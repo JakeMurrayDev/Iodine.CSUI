@@ -188,6 +188,14 @@ internal struct NodeEffects
     public float Backdrop;
     public bool Sticky;
     public Edges StickTo;
+    public GlassEffect? Glass;
+
+    /// <summary>How the node's layer moves what is drawn in <paramref name="b"/>: a press on its glass, then its transform.</summary>
+    public readonly Matrix3x2 ToDevice(in Bounds b, float scale)
+    {
+        var m = Transform is { } t ? t.ToDevice(b, scale) : Matrix3x2.Identity;
+        return Glass is { Moves: true } g && !Preferences.Still ? g.Press(in b, scale) * m : m;
+    }
 
     public static NodeEffects New => new() { Opacity = 1 };
 }
@@ -309,6 +317,11 @@ internal sealed partial class UiStore
             if (Ui[id].PaintStamp != 0)
             {
                 e.Live = true;
+            }
+
+            if (e.Glass is { } glass)
+            {
+                glass.MadeLive = false;
             }
 
             InvalidatePaint(id);

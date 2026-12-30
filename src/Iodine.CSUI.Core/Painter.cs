@@ -43,11 +43,12 @@ internal static class Painter
     /// <param name="hovered">Whether the box is hovered, so its hover background shows.</param>
     /// <param name="reserve">Whether to add a quad even when it would draw nothing, so it can be restyled in place.</param>
     /// <param name="backdrop">How far to blur what is under the box, in logical pixels; 0 for none.</param>
+    /// <param name="shadowed">Whether the shadows under the box are drawn already.</param>
     /// <returns>The quad's index in the scene, <see cref="NoQuad"/> or <see cref="ClippedQuad"/>.</returns>
-    public static int PaintBox(Scene scene, in Style s, Rgba background, in Bounds logical, in Bounds maskDevice, float scale, bool hovered, bool reserve, float backdrop)
+    public static int PaintBox(Scene scene, in Style s, Rgba background, in Bounds logical, in Bounds maskDevice, float scale, bool hovered, bool reserve, float backdrop, bool shadowed = false)
     {
         var db = logical.Scale(scale);
-        if (!s.Shadows.IsNone)
+        if (!s.Shadows.IsNone && !shadowed)
         {
             PaintShadows(scene, in s, in logical, in maskDevice, scale, inset: false);
         }
@@ -91,7 +92,7 @@ internal static class Painter
     }
 
     /// <summary>Paints a box's shadows under it, or those inside it, the last first.</summary>
-    static void PaintShadows(Scene scene, in Style s, in Bounds logical, in Bounds maskDevice, float scale, bool inset)
+    internal static void PaintShadows(Scene scene, in Style s, in Bounds logical, in Bounds maskDevice, float scale, bool inset)
     {
         for (int i = s.Shadows.Count - 1; i >= 0; i--)
         {

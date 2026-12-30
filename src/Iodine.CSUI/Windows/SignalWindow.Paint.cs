@@ -85,13 +85,18 @@ public sealed partial class SignalWindow
                     _scene.SetLayerOpacity(fx.Layer, fx.Opacity);
                     if (fx.Live)
                     {
-                        MoveLayer(fx.Layer, fx.Transform is { } t ? t.ToDevice(fx.PaintBox, scale) : Matrix3x2.Identity);
+                        MoveLayer(fx.Layer, fx.ToDevice(fx.PaintBox, scale));
                     }
                 }
                 else if (fx.Opacity != 1 || fx.KeepLayer || fx.Live)
                 {
                     Profile?.Source(id, gen, FrameReason.LayerFallback, _store.Graph);
                     return false;
+                }
+
+                if (fx.Glass is { } glass)
+                {
+                    RestyleGlass(glass, scale);
                 }
             }
             ref readonly var st = ref tree.StyleOf(id);
@@ -274,7 +279,7 @@ public sealed partial class SignalWindow
             return EffectsNone;
         }
 
-        var m = fx.Transform is { } t ? t.ToDevice(b, scale) : Matrix3x2.Identity;
+        var m = fx.ToDevice(in b, scale);
         fx.Layer = _scene.PushLayer(m, fx.Opacity, fx.Live);
         fx.LayerStamp = _stamp;
         fx.PaintBox = b;
@@ -333,9 +338,11 @@ public sealed partial class SignalWindow
         NoteHovered(id, ref ui, hovered);
         bool own = (ui.Flags & UiFlags.OwnBackground) != 0;
         var background = _store.BackgroundOf(in ui, in st);
+        bool effects = (ui.Flags & UiFlags.Effects) != 0;
+        bool shadowed = effects && PaintGlass(id, in st, in b, in mask, scale);
         ui.Quad = Painter.PaintBox(_scene, st, background, b, mask, scale, hovered,
             reserve: own || st.HoverBackground.HasValue || (ui.Flags & UiFlags.StateStyled) != 0,
-            backdrop: (ui.Flags & UiFlags.Effects) != 0 ? _store.BackdropOf(id) : 0);
+            backdrop: effects ? _store.BackdropOf(id) : 0, shadowed);
         if ((ui.Flags & UiFlags.Text) != 0)
         {
             var shown = _store.WithOwnColor(in ui, ts.Refine(st));
@@ -382,6 +389,12 @@ public sealed partial class SignalWindow
         }
 
         var origin = b.Origin;
+        bool group = effects && _store.GlassOf(id) is { Spacing: >= 0 };
+        if (group)
+        {
+            _scene.BeginGlassGroup(_store.GlassOf(id)!.Spacing * scale);
+        }
+
         if ((ui.Flags & UiFlags.Editor) != 0)
         {
             PaintField(id, in box, in st, (ui.Flags & UiFlags.Focused) != 0, origin, cmask, cts, scale);
@@ -421,6 +434,11 @@ public sealed partial class SignalWindow
                 PaintBars(id, in st, b, cmask, scale);
             }
         }
+        if (group)
+        {
+            _scene.EndGlassGroup();
+        }
+
         if (clip)
         {
             _scene.PopLayer();

@@ -1338,7 +1338,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         UploadAtlas();
         UploadImages();
 
-        ulong quads = (ulong)(scene.QuadCount + scene.BackdropCount) * (ulong)sizeof(QuadPrim);
+        ulong quads = (ulong)(scene.QuadCount + scene.BackdropCount + scene.GlassCount + scene.GlassGroupCount) * (ulong)sizeof(QuadPrim);
         ulong shadows = (ulong)scene.ShadowCount * (ulong)sizeof(ShadowPrim);
         ulong sprites = (ulong)(scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * (ulong)sizeof(SpritePrim);
         ulong layers = (ulong)scene.LayerCount * (ulong)sizeof(LayerPrim);
@@ -1477,8 +1477,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             }
         }
         scene.ClearEdits();
-        bool blurs = draw && scene.BackdropCount > 0 && targetTexture != null && PrepareBackdrops(scene);
         int slot = 0;
+        bool blurs = draw && (scene.BackdropCount > 0 || scene.GlassGroupCount > 0) && PrepareUnder(scene, targetTexture != null);
 
         var enc = _api.DeviceCreateCommandEncoder(_gpu.Device, null);
         var c = ClearColor;
@@ -1494,6 +1494,14 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         bool subpixel = _subpixel && ClearColor.A >= 1;
         foreach (var b in draw ? scene.Batches : s_noBatches)
         {
+            if (b.Kind == PrimitiveKind.Glass)
+            {
+                pass = DrawGlass(scene, enc, pass, targetTexture, target, b, ref slot, ref stats);
+                current = null;
+                boundGroup = null;
+                continue;
+            }
+
             if (b.Kind == PrimitiveKind.Backdrop)
             {
                 for (int i = b.Start; blurs && i < b.Start + b.Count; i++)
@@ -1501,10 +1509,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                     _api.RenderPassEncoderEnd(pass);
                     _api.RenderPassEncoderRelease(pass);
                     var group = EncodeBlur(enc, targetTexture, i, ref slot);
-                    var resume = new RenderPassColorAttachment { View = target, LoadOp = LoadOp.Load, StoreOp = StoreOp.Store };
-                    var resumed = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &resume };
-                    pass = _api.CommandEncoderBeginRenderPass(enc, &resumed);
-                    _api.RenderPassEncoderSetBindGroup(pass, 0, _bindGroup, 0, null);
+                    pass = Resume(enc, target);
                     if (group == null)
                     {
                         _api.RenderPassEncoderSetBindGroup(pass, 1, _noImage.BindGroup, 0, null);
@@ -1576,10 +1581,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             }
         }
         _api.RenderPassEncoderEnd(pass);
-        if (blurs)
-        {
-            UploadBlurParams(slot);
-        }
+        UploadBlurParams(slot);
 
         var cb = _api.CommandEncoderFinish(enc, null);
         _api.QueueSubmit(_gpu.Queue, 1, &cb);
@@ -1598,6 +1600,16 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         stats.Errors = _gpu.ErrorCount - errors;
         return stats;
+    }
+
+    /// <summary>Goes on drawing over what a pass before drew.</summary>
+    RenderPassEncoder* Resume(CommandEncoder* enc, TextureView* target)
+    {
+        var over = new RenderPassColorAttachment { View = target, LoadOp = LoadOp.Load, StoreOp = StoreOp.Store };
+        var resumed = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &over };
+        var pass = _api.CommandEncoderBeginRenderPass(enc, &resumed);
+        _api.RenderPassEncoderSetBindGroup(pass, 0, _bindGroup, 0, null);
+        return pass;
     }
 
     static readonly List<PrimitiveBatch> s_noBatches = [];
@@ -1649,6 +1661,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             _unsent = false;
         }
 
+        DisposeGlass();
         DisposeBackdrops();
         if (_bindGroup != null)
         {

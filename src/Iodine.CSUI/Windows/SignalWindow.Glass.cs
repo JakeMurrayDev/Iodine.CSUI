@@ -1,0 +1,218 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
+namespace Iodine.CSUI;
+
+public sealed partial class SignalWindow
+{
+    GlassMotion? _glassMotion;
+
+    /// <summary>
+    /// Put a node's glass into the scene, between the shadows its style asks for and its background, and say whether the
+    /// shadows are drawn already.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool PaintGlass(int id, in Style st, in Bounds b, in Bounds mask, float scale)
+    {
+        if (_store.GlassOf(id) is not { Paint: { } paint } glass)
+        {
+            return false;
+        }
+
+        if (!st.Shadows.IsNone)
+        {
+            Painter.PaintShadows(_scene, in st, in b, in mask, scale, inset: false);
+        }
+
+        var prim = new GlassPrim { Shape = new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = st.CornerRadii.Scale(scale) }, Scale = scale };
+        Fill(ref prim, glass, in paint, _scene.LayerTransform, scale);
+        glass.Index = _scene.InsertGlass(prim, SceneGlassReach * scale);
+        glass.Stamp = _stamp;
+        return true;
+    }
+
+    /// <summary>What is drawn this near a piece of glass, in logical pixels, is drawn before it if it comes before it: its frost reads that far.</summary>
+    const float SceneGlassReach = 42;
+
+    static void Fill(ref GlassPrim prim, GlassEffect glass, in GlassPaint paint, in Matrix3x2 layer, float scale)
+    {
+        prim.Tint = paint.Glass.Tint ?? default;
+        prim.Look = paint.Look;
+        if (glass.Pressed == 0)
+        {
+            prim.Glow = default;
+            return;
+        }
+
+        Matrix3x2.Invert(layer, out var back);
+        var at = Vector2.Transform(new Vector2(glass.Pointer.X, glass.Pointer.Y) * scale, back);
+        prim.Glow = (new Point(at.X, at.Y), MathF.Max(0, glass.Pressed));
+    }
+
+    /// <summary>Paint a node's glass anew in the kept scene, its layer moved already.</summary>
+    void RestyleGlass(GlassEffect glass, float scale)
+    {
+        if (glass.Stamp != _stamp || glass.Index < 0 || glass.Paint is not { } paint)
+        {
+            return;
+        }
+
+        var prim = _scene.Glass(glass.Index);
+        Fill(ref prim, glass, in paint, _scene.Layers[prim.Shape.Layer].Transform, scale);
+        _scene.RestyleGlass(glass.Index, prim);
+    }
+
+    /// <summary>A node a pointer presses, or lets go of, swells or settles if it is made of glass that answers.</summary>
+    void PressGlass(int id, bool down, Point at)
+    {
+        if ((_store.Ui[id].Flags & UiFlags.Effects) == 0 || _store.GlassOf(id) is not { Paint.Glass.Interactive: true } glass || glass.Down == down)
+        {
+            return;
+        }
+
+        glass.Down = down;
+        if (down)
+        {
+            glass.Pointer = at;
+        }
+
+        (_glassMotion ??= new GlassMotion(this)).Run(id, glass);
+    }
+
+    /// <summary>The glass under a press leans after the pointer.</summary>
+    void GlassPointerMoved(PointerPress p) => _glassMotion?.Follow(p);
+
+    /// <summary>Swells pressed glass and settles it again, on the spring the system's own was measured to have. Ticked by the animator at the start of each frame.</summary>
+    sealed class GlassMotion(SignalWindow window) : IAnimation
+    {
+        /// <summary>The spring: it gets there in a fifth of a second, 7% too far, and comes back.</summary>
+        const float Frequency = 20.6f, Damping = 0.645f;
+
+        readonly List<(int Id, int Gen)> _moving = new(4);
+        long _last;
+
+        public int Slot { get; set; } = -1;
+
+        public void Run(int id, GlassEffect glass)
+        {
+            var node = (id, window._store.Tree.Generation(id));
+            if (!_moving.Contains(node))
+            {
+                _moving.Add(node);
+            }
+
+            ref var fx = ref window._store.EffectsRef(id);
+            if (!fx.Live)
+            {
+                (fx.Live, glass.MadeLive) = (true, true);
+                window._store.InvalidatePaint(id);
+            }
+
+            Wake();
+        }
+
+        void Wake()
+        {
+            if (Slot < 0)
+            {
+                _last = window._dispatcher.Now;
+                Animator.Current.Start(this);
+                window._windowHost?.RequestFrame();
+            }
+        }
+
+        public void Follow(PointerPress p)
+        {
+            for (int i = 0; i < _moving.Count; i++)
+            {
+                if (p.Active.Contains(_moving[i]) && window._store.GlassOf(_moving[i].Id) is { Down: true } glass)
+                {
+                    glass.Pointer = p.At;
+                    Wake();
+                }
+            }
+        }
+
+        public bool Tick(long now)
+        {
+            float dt = Math.Clamp((now - _last) / (float)Stopwatch.Frequency, 0, 0.1f);
+            _last = now;
+            bool moving = false;
+            for (int i = _moving.Count - 1; i >= 0; i--)
+            {
+                var (id, gen) = _moving[i];
+                if (!window._store.Tree.IsLive(id, gen) || window._store.GlassOf(id) is not { } glass)
+                {
+                    _moving.RemoveAt(i);
+                    continue;
+                }
+
+                bool goes = Step(id, glass, dt);
+                moving |= goes;
+                if (!goes && !glass.Down)
+                {
+                    Settle(id, glass);
+                    _moving.RemoveAt(i);
+                }
+                else
+                {
+                    window._store.InvalidateBox(id);
+                }
+            }
+
+            return moving;
+        }
+
+        /// <summary>Move one piece on by <paramref name="dt"/> seconds. Returns whether it is still moving.</summary>
+        bool Step(int id, GlassEffect glass, float dt)
+        {
+            var pull = Vector2.Zero;
+            if (glass.Down && !Preferences.Still)
+            {
+                var box = window._store.EffectsOf(id).PaintBox;
+                var by = new Vector2(glass.Pointer.X - box.X - box.Width / 2, glass.Pointer.Y - box.Y - box.Height / 2);
+                pull = box.Contains(glass.Pointer) ? Vector2.Zero : by;
+            }
+
+            float to = glass.Down ? 1 : 0;
+            for (float left = dt; left > 0; left -= 1 / 240f)
+            {
+                float h = MathF.Min(left, 1 / 240f);
+                Spring(ref glass.Pressed, ref glass.PressSpeed, to, h);
+                Spring(ref glass.Pull.X, ref glass.PullSpeed.X, pull.X, h);
+                Spring(ref glass.Pull.Y, ref glass.PullSpeed.Y, pull.Y, h);
+            }
+
+            if (MathF.Abs(glass.Pressed - to) < 0.002f && MathF.Abs(glass.PressSpeed) < 0.02f
+                && MathF.Abs(glass.Pull.X - pull.X) + MathF.Abs(glass.Pull.Y - pull.Y) < 0.5f
+                && MathF.Abs(glass.PullSpeed.X) + MathF.Abs(glass.PullSpeed.Y) < 5)
+            {
+                (glass.Pressed, glass.PressSpeed, glass.Pull, glass.PullSpeed) = (to, 0, pull, Vector2.Zero);
+                return false;
+            }
+
+            return true;
+        }
+
+        static void Spring(ref float at, ref float speed, float to, float h)
+        {
+            speed += (Frequency * Frequency * (to - at) - 2 * Damping * Frequency * speed) * h;
+            at += speed * h;
+        }
+
+        /// <summary>The press is over: the layer it needed goes, so what is drawn beside it is drawn together with it again.</summary>
+        void Settle(int id, GlassEffect glass)
+        {
+            if (!glass.MadeLive)
+            {
+                window._store.InvalidateBox(id);
+                return;
+            }
+
+            glass.MadeLive = false;
+            window._store.EffectsRef(id).Live = false;
+            window._store.InvalidatePaint(id);
+        }
+    }
+}
