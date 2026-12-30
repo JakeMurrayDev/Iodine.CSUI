@@ -215,6 +215,8 @@ public sealed partial class Popup
             return;
         }
 
+        placed.At = placed.At with { Available = SameRoom(_placement.Peek().Available, placed.At.Available) };
+
         ref var s = ref n.StyleRef;
         s.Inset.Left = placed.At.Position.X;
         s.Inset.Top = placed.At.Position.Y;
@@ -224,6 +226,14 @@ public sealed partial class Popup
             _anchor.Value = placed.Anchor;
         }
     }
+
+    /// <summary>
+    /// The room a popup was told, while what is counted now differs by no more than rounding. It is counted from the popup's own
+    /// box, so one as high as its room would else take turns between two heights and never settle.
+    /// </summary>
+    static Size SameRoom(Size told, Size now) => new(Same(told.Width, now.Width), Same(told.Height, now.Height));
+
+    static float Same(float told, float now) => MathF.Abs(told - now) < 0.01f ? told : now;
 
     (AnchorPlacement At, Bounds Anchor) Place(Node positioner, in PositionerOptions o, bool rtl)
     {
