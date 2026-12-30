@@ -397,7 +397,12 @@ public sealed partial class SignalWindow
         bool hovered = false;
         if (!_noHits && (_store.IsInteractive(id, in st) || _store.IsFilledBar(id, in ui, in st)))
         {
+            int hits = _hitCount;
             hovered = AddHitbox(id, _store.HasHitOutset ? _store.HitBoundsOf(id, in b) : b, in mask, scale);
+            if (_hitCount > hits)
+            {
+                _hits[hits].Bar = !_store.IsInteractive(id, in st);
+            }
         }
 
         NoteHovered(id, ref ui, hovered);

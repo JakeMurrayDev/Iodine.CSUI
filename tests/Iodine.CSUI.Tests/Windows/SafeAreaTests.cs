@@ -675,6 +675,59 @@ public class SafeAreaTests
         Press(new(20, 120)).Should().Be(0);
     });
 
+    [Theory]
+    [InlineData(PlatformKind.Windows)]
+    [InlineData(PlatformKind.MacOS)]
+    [InlineData(PlatformKind.IOS)]
+    public void A_filled_bar_keeps_presses_and_nothing_else(PlatformKind platform) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.For(platform);
+        int under = 0, dropped = 0;
+        Node list = default, source = default;
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            list = Div().SizeFull().OverflowYScroll().FlexCol().OnClick(_ => under++).OnDrop<string>((_, _) => dropped++).Child(Div().H(3000).FlexNone()),
+            Div().Absolute().Left(0).Right(0).Top(0).H(40).WindowDrag().Child(Div().SizeFull().SafeArea(SafeAreaEdges.Horizontal).Bg(Rgba.Black)),
+            source = Div().Absolute().Left(0).Top(100).Size(50).Draggable(static () => "it"),
+            Div().Absolute().Left(0).Right(0).Bottom(0).H(80).SafeArea(SafeAreaEdges.Bottom).Bg(Rgba.White)), new Size(900, 700));
+        w.Draw();
+        var bar = new Point(300, 660);
+        w.Click(bar);
+        under.Should().Be(0);
+        w.Window.RegionAt(new Point(300, 20)).Should().Be(WindowRegion.Drag, "the window is dragged by what fills its title bar");
+        w.Window.Dispatch(new ScrollWheelEvent(bar, new Point(0, -100), Precise: true));
+        w.Draw();
+        list.ScrollOffset.Y.Should().BeGreaterThan(50, "the wheel scrolls what is under it");
+        if (platform == PlatformKind.IOS)
+        {
+            return;
+        }
+
+        w.Drag(source, bar);
+        dropped.Should().Be(1, "what is dropped on it goes to what is under it");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_filled_bar_that_cant_be_seen_lets_presses_through(bool around) => TestWindow.Run(() =>
+    {
+        int under = 0;
+        var opacity = Signal(1f);
+        using var w = PhoneWindow(() =>
+        {
+            var bar = Div().Absolute().Bottom(0).Left(0).Right(0).H(80).SafeArea(SafeAreaEdges.Bottom).Bg(Rgba.White);
+            var holds = around ? Div().Absolute().Left(0).Top(0).SizeFull().Child(bar) : bar;
+            holds.Opacity(() => opacity.Value);
+            return Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(Div().SizeFull().OnClick(_ => under++), holds);
+        });
+        foreach (var (at, presses) in ((float, int)[])[(1, 0), (0, 1), (0.5f, 1), (0, 2)])
+        {
+            opacity.Value = at;
+            w.Draw().Click(new Point(200, 850));
+            under.Should().Be(presses, $"its opacity is {at}");
+        }
+    });
+
     [Fact]
     public void A_state_given_after_the_insets_went_is_found_by_the_pointer() => TestWindow.Run(() =>
     {

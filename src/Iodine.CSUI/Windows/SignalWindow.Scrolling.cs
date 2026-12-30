@@ -515,7 +515,7 @@ public sealed partial class SignalWindow
             }
         }
 
-        HitTest(e.Position, _path);
+        HitTestPastBars(e.Position, _path);
         Node atEnd = default;
         Point beyond = default;
         for (int i = _path.Count - 1; i >= 0; i--)

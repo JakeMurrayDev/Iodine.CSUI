@@ -260,7 +260,8 @@ internal sealed partial class UiStore
 
     /// <summary>
     /// Whether a node is a bar that takes the presses on it though it does nothing with them: it keeps clear of an edge, whether
-    /// or not the window has insets there, and it is drawn as something, which a person wouldn't expect to press through.
+    /// or not the window has insets there, and it is drawn as something, which a person wouldn't expect to press through. Its
+    /// hitbox says that it is a bar, for all that isn't a press to go through it.
     /// </summary>
     internal bool IsFilledBar(int id, in UiRecord ui, in Style st) =>
         _safeAreas is not null && (Painter.HasQuad(in st, BackgroundOf(in ui, in st), hovered: false) || (ui.Flags & UiFlags.Effects) != 0 && (GlassOf(id) is not null || BackdropOf(id) > 0))
@@ -325,7 +326,8 @@ public static partial class NodeExtensions
     /// inside another that already keeps clear. On a scroll container the padding scrolls with the content, which shows
     /// under the bars on its way. Calling it again replaces the edges. On a desktop the insets are 0, and it adds nothing.</para>
     /// <para>A node that keeps clear and is drawn as something, by a fill, a border, glass or a blur, is taken for a bar: it keeps
-    /// the presses on it, with a handler or without. A clear one lets them through to what it lies over.</para>
+    /// the presses on it, with a handler or without, while its opacity isn't 0. A clear one lets them through to what it lies over.
+    /// The wheel, what is dropped and a drag of the window go through both.</para>
     /// </remarks>
     public static Node SafeArea(this Node node, SafeAreaEdges edges = SafeAreaEdges.All, SafeAreaMode mode = SafeAreaMode.Padding)
     {

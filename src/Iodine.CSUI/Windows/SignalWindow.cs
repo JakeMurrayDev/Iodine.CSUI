@@ -81,6 +81,9 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
 
         /// <summary>Whether it only keeps presses from what is under it, as a screen that leaves does.</summary>
         public bool Blocks;
+
+        /// <summary>Whether it is there for the presses alone, as that of a filled bar is: the wheel, a drop and a drag of the window go through it.</summary>
+        public bool Bar;
     }
 
     readonly List<(int Id, Point Origin, TextStyle Style, int Priority, bool NoHits, CornerCurve Curve)> _deferred = new();

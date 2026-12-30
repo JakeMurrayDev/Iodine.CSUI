@@ -17,7 +17,7 @@ public sealed partial class SignalWindow
             return TrackpadLifted(g, p, e);
         }
 
-        HitTest(e.Position, _path);
+        HitTestPastBars(e.Position, _path);
         bool caught = false;
         if (e.Phase == ScrollPhase.Began)
         {
