@@ -174,13 +174,13 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | an iPhone wheel turned by a row (21 frames) | 26.4 | 31.9 | 0 B |
 | build and remove an iPhone calendar (two frames) | 139.6 | 156.6 | 49,200 / 39,952 B |
 | an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 23.6 | 35.1 | 2,968 / 2,616 B |
-| an iPhone alert built on show, answered with Return and removed (four frames) | 29.4 | 48.4 | 1,256 / 1,144 B |
+| an iPhone alert built on show, answered with Return and removed (four frames) | 34.2 | 44.4 | 1,720 / 1,512 B |
 | arrow key moves an iPhone menu's highlight | 0.86 | 1.67 | 0 B |
-| build and remove an iPhone page with a list of 30 rows (two frames) | 342 | 343 | 101,216 / 86,760 B |
+| build and remove an iPhone page with a list of 30 rows (two frames) | 342 | 343 | 101,232 / 86,776 B |
 | an iPhone page scrolled by a finger, its large title going under the bar | 28.0 | 32.2 | 0 B |
 | an iPhone row swiped aside by a finger | 34.8 | 39.9 | 0 B |
 | another tab of an iPhone app chosen (21 frames) | 116 | 129 | 0 B |
-| an iPhone sheet with a list of 30 rows built on open, closed and removed, without motion | 957 | 986 | 104,824 / 89,816 B |
+| an iPhone sheet with a list of 30 rows built on open, closed and removed, without motion | 957 | 986 | 104,840 / 89,832 B |
 | an iPhone sheet dragged by a finger | 113 | 178 | 0 B |
 
 - **The look costs little per interaction.** A key press on a skinned control costs a few tenths of a microsecond more than on the bare one: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. Moving a menu's highlight restyles two rows to and from the accent, their text recoloured in place.
