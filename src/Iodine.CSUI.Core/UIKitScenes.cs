@@ -179,6 +179,7 @@ internal static unsafe partial class UIKitScenes
     {
         if (s_book.Of(window) is { IsExternal: false } place)
         {
+            s_book.Coming = window;
             var pool = ObjC.PoolPush();
             try { Activate(Session(place.Id), 0, 0); }
             finally { ObjC.PoolPop(pool); }
@@ -264,8 +265,9 @@ internal static unsafe partial class UIKitScenes
 
     /// <summary>
     /// A window has closed, and the scene goes with it, unless another window took it. The last scene of an app that opens no
-    /// window when asked stays, as the app ends or is about to open its next window there. If the person sees no other window of
-    /// the app's, the one used before comes forward, as on a desktop: the system would show its Home Screen.
+    /// window when asked stays, as the app ends or is about to open its next window there. The window used before comes forward,
+    /// as on a desktop (<see cref="SceneBook{T}.Next"/>), and is asked for second: a scene that lies over it, asked to go
+    /// after it was to come forward, stays with the system, which says nothing.
     /// </summary>
     /// <param name="place">The place the window had.</param>
     public static void End(SceneBook<PlatformWindow>.Place? place)
@@ -276,14 +278,14 @@ internal static unsafe partial class UIKitScenes
             var pool = ObjC.PoolPush();
             try
             {
-                if (place.IsShown && Platform.FrontWindow is { IsSeen: false } next)
-                {
-                    Activate(next);
-                }
-
                 if (Session(place.Id) is var session and not 0)
                 {
                     ObjC.Send(Application, ObjC.Selector("requestSceneSessionDestruction:options:errorHandler:"), session, 0, 0);
+                }
+
+                if (Platform.AppState != AppState.Background && s_book.Next(Platform.FrontWindow) is { } next)
+                {
+                    Activate(next);
                 }
             }
             finally { ObjC.PoolPop(pool); }
@@ -608,6 +610,13 @@ internal static unsafe partial class UIKitScenes
         {
             Platform.Used(window);
         }
+    }
+
+    /// <summary>The person turned to a window: none is on its way to the front any more, and this one has the keyboard.</summary>
+    public static void Used(PlatformWindow window)
+    {
+        s_book.Coming = null;
+        Focus(window);
     }
 
     /// <summary>
