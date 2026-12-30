@@ -196,6 +196,31 @@ public class WindowHooksTests
         Div().IsInWindow().Should().BeFalse();
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_window_focus_handler_can_give_the_focus_of_a_node_that_went_to_another(bool gives) => TestWindow.Run(() =>
+    {
+        var editing = Signal(false);
+        Node place = default, page = default;
+        using var w = new TestWindow(() => page = Div().Focusable().Children(
+            Div().W(10).H(10).Focusable(),
+            place = Div().Show(() => editing.Value, static () => Div().W(10).H(10).Focusable().Label("Done"), static () => Div().W(10).H(10).Focusable().Label("Edit"))
+                .OnWindowFocus(n =>
+                {
+                    if (gives && !n.IsAlive)
+                    {
+                        place.FocusFirst().Should().BeTrue("what came is there already");
+                    }
+                })), Window);
+        place.FocusFirst();
+        w.Draw();
+        editing.Value = true;
+        w.Draw();
+        w.Draw();
+        (w.Focused == page, place.Contains(w.Focused)).Should().Be((!gives, gives));
+    });
+
     [Fact]
     public void What_holds_a_node_that_is_to_be_shown_hears_of_it_before_a_view_scrolls() => TestWindow.Run(() =>
     {

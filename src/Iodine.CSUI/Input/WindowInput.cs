@@ -116,7 +116,11 @@ public static class WindowInput
     /// <param name="handler">Called after focus moves, with the node that now holds it, or <see langword="default"/>
     /// when nothing does.</param>
     /// <returns>The node.</returns>
-    /// <remarks>The newest of these handlers runs first. A popup closes when focus leaves it this way.</remarks>
+    /// <remarks>
+    /// The newest of these handlers runs first. A popup closes when focus leaves it this way. When the node that holds focus
+    /// is freed, they hear first that nothing does, and may focus what came in its place; if none does, focus goes to the
+    /// nearest node around it that can have it.
+    /// </remarks>
     public static Node OnWindowFocus(this Node node, Action<Node> handler)
     {
         node.Store.AddWindowFocus(node, handler);
