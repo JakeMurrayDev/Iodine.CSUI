@@ -700,8 +700,7 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            if (Of(self) is not { _client: { } client } t || !Range(client, range, out int start, out int end)
-                || (client.Marked is { } marked && start >= marked.Start && end <= marked.End))
+            if (Of(self) is not { _client: { } client } t || !Range(client, range, out int start, out int end))
             {
                 return UIKit.Array([]);
             }

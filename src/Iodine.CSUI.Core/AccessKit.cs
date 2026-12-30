@@ -133,7 +133,7 @@ internal static unsafe partial class AccessKit
         {
             if (s_available == 0)
             {
-                s_available = NativeLibrary.TryLoad(Lib, typeof(AccessKit).Assembly, null, out _) ? 1 : -1;
+                s_available = NativeLibrary.TryLoad(Lib, typeof(AccessKit).Assembly, null, out _) || AppFrameworks.TryLoad(Lib, out _) ? 1 : -1;
             }
 
             return s_available > 0;

@@ -37,6 +37,7 @@ static class TextCheck
                 TypeInFramework("Ada ");
                 await Frames();
                 Input.SetMarkedText("にほんご", new NSRange(2, 2));
+                LookAgain();
                 break;
             case "selection":
                 await Focus("Notes");
@@ -70,6 +71,17 @@ static class TextCheck
 
         await Frames();
     }
+
+    /// <summary>Has UIKit read the selection anew. Its keyboard does so after each edit of its own, and an edit made here is made without one.</summary>
+    static void LookAgain()
+    {
+        var keyboard = Runtime.GetINativeObject<IUITextInputDelegate>(Input.WeakInputDelegate!.Handle, false)!;
+        keyboard.SelectionWillChange(Input);
+        keyboard.SelectionDidChange(Input);
+    }
+
+    /// <summary>Whether a view that UIKit put into ours to draw the caret or the highlight shows, by a part of its class's name.</summary>
+    static bool Shows(string name) => View.Subviews.Any(v => v.Class.Name!.Contains(name, StringComparison.Ordinal) && !v.Hidden && v.Frame.Height > 0);
 
     public static async Task Run()
     {
@@ -107,7 +119,10 @@ static class TextCheck
         Input.SetMarkedText("日本", new NSRange(0, 2));
         Same("a candidate takes its place", "Grace日本", All);
         Same("with a clause of it chosen", (5, 7), Selected);
+        LookAgain();
         await Frames();
+        That("which UIKit highlights", Shows("Highlight"));
+        That("in place of the caret", !Shows("CursorView"));
         Input.InsertText("日本");
         Same("and is kept", "Grace日本", All);
         That("with nothing marked", Input.MarkedTextRange == null);
@@ -269,6 +284,11 @@ static class TextCheck
         var buttons = Views("UIPasteControl").OrderBy(static b => b.Superview!.Frame.X).ToList();
         Same("the system's paste buttons are there", 2, buttons.Count);
         That("they lie over their nodes", buttons[0].Superview!.Frame is { Width: var w, Height: var h } && w == 120 && h == 44, buttons[0].Superview!.Frame);
+        for (int i = 0; i < 20 && string.IsNullOrEmpty(Said(buttons[0], "accessibilityLabel")); i++)
+        {
+            await Frames();
+        }
+
         Same("assistive technology finds each once", 2, Elements().Count(static e => Said(e, "accessibilityLabel")?.StartsWith("Paste", StringComparison.Ordinal) == true));
         var words = new NSItemProvider(new NSString("Meet at the lock 🚤"));
         That("only the one for text can paste text", Takes(buttons[0], words) && !Takes(buttons[1], words));

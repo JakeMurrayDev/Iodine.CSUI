@@ -111,6 +111,8 @@ for _ in $(seq 120); do
 done
 cat "$work/app.log"
 check "the app started and drew a frame" grep "consumer drew a frame" "$work/app.log"
+found_accesskit() { ! grep "No accessibility adapter" "$work/app.log"; }
+check "a screen reader can read the window" found_accesskit
 check "the app has no JIT" grep "dynamic code False" "$work/app.log"
 left() { local running; running="$(limited 120 spawn "$udid" launchctl list)" && ! grep -F "$id" <<< "$running"; }
 check "the app ends when it quits" left

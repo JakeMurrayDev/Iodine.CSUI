@@ -17,9 +17,18 @@ internal static class AppFrameworks
     {
         if (Interlocked.Exchange(ref s_resolving, 1) == 0)
         {
-            AssemblyLoadContext.Default.ResolvingUnmanagedDll += static (_, name) =>
-                NativeLibrary.TryLoad(PathOf(name), out nint library) || NativeLibrary.TryLoad(PathOf("lib" + name), out library) ? library : 0;
+            AssemblyLoadContext.Default.ResolvingUnmanagedDll += static (_, name) => TryLoad(name, out nint library) ? library : 0;
         }
+    }
+
+    /// <summary>
+    /// Loads a library from among the app's frameworks. For an import .NET asks that by itself, but for <see cref="NativeLibrary"/>'s own
+    /// TryLoad only on the ordinary runtime, not under Native AOT.
+    /// </summary>
+    public static bool TryLoad(string name, out nint library)
+    {
+        library = 0;
+        return OperatingSystem.IsIOS() && (NativeLibrary.TryLoad(PathOf(name), out library) || NativeLibrary.TryLoad(PathOf("lib" + name), out library));
     }
 
     /// <summary>Where the app's framework of a name keeps its library.</summary>

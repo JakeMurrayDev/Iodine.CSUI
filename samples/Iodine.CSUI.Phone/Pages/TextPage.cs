@@ -18,7 +18,7 @@ static class TextPage
 
     public static Node Build() =>
         Div().SizeFull().OverflowYScroll().Child(
-            Div().FlexCol().Gap(14).Px(20).Pb(24).FlexNone().Children(
+            Div().FlexCol().Gap(14).Px(20).Pb(24).MaxW(402).FlexNone().Children(
                 Text("Text").TextSize(32).SemiBold().Heading(),
                 Div().FlexRow().Gap(10).FlexNone().Children(
                     PasteLook(PasteButtonLabel.IconAndText, 120, static item => Say("Pasted " + item.GetString())),
