@@ -68,6 +68,7 @@ static Iodine.CSUI.Power.IsScarce.get -> bool
 static Iodine.CSUI.Power.LowPower.get -> bool
 static Iodine.CSUI.Power.Set(Iodine.CSUI.PowerState state) -> void
 static Iodine.CSUI.Sharing.Share(this Iodine.CSUI.Node node, params Iodine.CSUI.ShareItem[]! items) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.UI.Image(string! path, Iodine.CSUI.ColorRange range) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.NativeView(nint view) -> Iodine.CSUI.Node
 ~override Iodine.CSUI.Glass.Equals(object obj) -> bool
 ~override Iodine.CSUI.Glass.ToString() -> string

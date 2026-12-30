@@ -14,6 +14,7 @@ static class Program
         new("Glass", GlassPage.Build),
         new("NativeViews", NativeViewsPage.Build),
         new("Services", ServicesPage.Build),
+        new("Colour", ColourPage.Build),
     ];
 
     static readonly Signal<IReadOnlyList<PhonePage>> s_shown = Signal<IReadOnlyList<PhonePage>>([s_pages[0]]);
@@ -30,6 +31,7 @@ static class Program
         }
 
         using var window = new PlatformWindow("Phone", 400, 800, TextSystem.CreateDefault());
+        ColourPage.Window = window;
         using var content = SignalWindow.Mount(window, Screen);
         window.Input += e => content.Dispatch(e);
         window.Frame += () => content.Draw();
