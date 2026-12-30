@@ -441,4 +441,43 @@ public class HeadlessDrawerTests
             (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 20 swipes");
         });
     }
+
+    [Fact]
+    public void A_drawer_with_a_spring_goes_on_as_fast_as_it_was_let_go_and_leaves_once_it_is_out() => TestWindow.Run(() =>
+    {
+        var done = new List<bool>();
+        var d = new Drawer { Spring = new(200, 28), SnapPoints = [100, 300], OnChangeComplete = done.Add, Resistance = static o => o < 0 ? o / 2 : o };
+        using var w = DrawerWindow(d, out var app);
+        w.Click(app.Trigger).Draw();
+        d.Position.Should().Be(300, "it comes from under the edge");
+        w.Advance(Ms(16)).Advance(Ms(100)).Draw();
+        d.Position.Should().BeInRange(201, 299);
+        Shift(app.Popup).Y.Should().Be(d.Position);
+        w.Advance(TimeSpan.FromSeconds(2)).Draw();
+        (d.Position, done.Count).Should().Be((200, 1));
+
+        Swipe(w, new(600, 720), new(600, 480), 10, 160, PointerKind.Touch, release: false);
+        d.Position.Should().BeApproximately(-20, 0.01f, "past fully open it gives half as much");
+        Lift(w, new(600, 480), PointerKind.Touch);
+        w.Advance(TimeSpan.FromSeconds(2)).Draw();
+        (d.Position, d.SnapPoint).Should().Be((0, 300));
+
+        Swipe(w, new(600, 520), new(600, 560), 4, 64, PointerKind.Touch, release: false);
+        float let = d.Position;
+        Lift(w, new(600, 560), PointerKind.Touch);
+        w.Advance(Ms(16)).Draw();
+        d.Position.Should().BeGreaterThan(let, "it doesn't turn at once");
+        w.Advance(TimeSpan.FromSeconds(2)).Draw();
+
+        d.Hide();
+        w.Draw().Advance(Ms(16)).Advance(Ms(60)).Draw();
+        app.Popup.IsAlive.Should().BeTrue("it is on its way out");
+        for (int i = 0; i < 60; i++)
+        {
+            w.Advance(Ms(16)).Draw();
+        }
+
+        app.Popup.IsAlive.Should().BeFalse();
+        done.Should().Equal(true, false);
+    });
 }
