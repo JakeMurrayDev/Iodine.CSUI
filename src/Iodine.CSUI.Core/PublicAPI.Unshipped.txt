@@ -34,6 +34,8 @@ Iodine.CSUI.MediaKinds.All = Iodine.CSUI.MediaKinds.Images | Iodine.CSUI.MediaKi
 Iodine.CSUI.MediaKinds.Images = 1 -> Iodine.CSUI.MediaKinds
 Iodine.CSUI.MediaKinds.Videos = 2 -> Iodine.CSUI.MediaKinds
 Iodine.CSUI.MediaPicker
+Iodine.CSUI.MouseButton.Back = 3 -> Iodine.CSUI.MouseButton
+Iodine.CSUI.MouseButton.Forward = 4 -> Iodine.CSUI.MouseButton
 Iodine.CSUI.MouseDownEvent.Pen.get -> Iodine.CSUI.PenInput?
 Iodine.CSUI.MouseDownEvent.Pen.init -> void
 Iodine.CSUI.MouseDownEvent.PointerId.get -> byte
@@ -116,6 +118,12 @@ Iodine.CSUI.PickedMedia.IsVideo.get -> bool
 Iodine.CSUI.PickedMedia.LoadImage(int maxSide = 2048, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Iodine.CSUI.ImageData!>!
 Iodine.CSUI.PickedMedia.Name.get -> string!
 Iodine.CSUI.PickedMedia.Save(string! folder, System.Threading.CancellationToken cancel = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Iodine.CSUI.PlatformConventions.BackKey.get -> Iodine.CSUI.Key
+Iodine.CSUI.PlatformConventions.BackKey.init -> void
+Iodine.CSUI.PlatformConventions.BackModifier.get -> Iodine.CSUI.Modifiers
+Iodine.CSUI.PlatformConventions.BackModifier.init -> void
+Iodine.CSUI.PlatformConventions.EscapeGoesBack.get -> bool
+Iodine.CSUI.PlatformConventions.EscapeGoesBack.init -> void
 Iodine.CSUI.PlatformConventions.PenTouches.get -> bool
 Iodine.CSUI.PlatformConventions.PenTouches.init -> void
 Iodine.CSUI.PlatformConventions.TouchFeedback.get -> bool

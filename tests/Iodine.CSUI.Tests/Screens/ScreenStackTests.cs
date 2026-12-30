@@ -1,0 +1,424 @@
+using Iodine.CSUI.Testing;
+
+using static Iodine.CSUI.UI;
+
+namespace Iodine.CSUI.Tests;
+
+/// <summary>A stack of screens without a finger on it: what is built and kept, what a covered screen costs, and how a push and a way back run.</summary>
+public class ScreenStackTests
+{
+    internal static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
+
+    /// <summary>A stack whose screens are named by strings, on a phone 400 wide, with what the tests look at on each.</summary>
+    internal sealed class App : IDisposable
+    {
+        public readonly ScreenPath<string> Path;
+        public ScreenStack<string> Stack = null!;
+        public readonly Dictionary<string, Node> Pages = [];
+        public readonly Dictionary<string, Signal<string>> Fields = [];
+        public readonly List<string> Built = [], Dropped = [];
+        public Node Host;
+        public TestWindow Window = null!;
+
+        public App(params ReadOnlySpan<string> screens) => Path = new ScreenPath<string>(screens);
+
+        public App(ScreenPath<string> path) => Path = path;
+
+        public App Show(Func<Screen<string>, Node>? page = null, Action<ScreenStack<string>>? set = null, Func<Node, Node>? around = null)
+        {
+            Window = new TestWindow(() =>
+            {
+                Stack = new ScreenStack<string>(Path, screen =>
+                {
+                    Built.Add(screen.Value);
+                    OnCleanup(() => Dropped.Add(screen.Value));
+                    return Pages[screen.Value] = (page ?? Plain)(screen);
+                })
+                { Title = static s => s };
+                set?.Invoke(Stack);
+                Host = Stack.Host(Div().SizeFull());
+                return around?.Invoke(Host) ?? Host;
+            }, new Size(400, 800));
+            return this;
+        }
+
+        public Node Plain(Screen<string> screen)
+        {
+            var text = Fields[screen.Value] = Signal("");
+            return Div().SizeFull().FlexCol().Bg(Rgba.White).Children(
+                Div().H(40).W(100).Label($"Next of {screen.Value}").Role(Role.Button).Focusable().OnClick(_ => Path.Push(screen.Value + "+")),
+                TextField(text).H(40).W(200).Label($"Field of {screen.Value}"),
+                Div().Flex1().OverflowYScroll().FlexCol().Child(Div().H(5000).FlexNone().Child(Text($"Text of {screen.Value}"))));
+        }
+
+        public Node Holder(string screen) => Pages[screen].Parent;
+
+        public float X(string screen) => ShiftOf(Holder(screen));
+
+        /// <summary>How far a screen is dimmed or let through: its own opacity.</summary>
+        public float Opacity(string screen) => Holder(screen) is var n && System.Runtime.CompilerServices.Unsafe.IsNullRef(ref n.Store.EffectsOf(n.Id)) ? 1 : n.Store.EffectsOf(n.Id).Opacity;
+
+        public int InTree => Window.Window.Root.Store.ChildrenOf(Host).Count();
+
+        public App Settle()
+        {
+            Window.Advance(TimeSpan.FromSeconds(1));
+            Stack.IsMoving.Should().BeFalse();
+            return this;
+        }
+
+        public void Dispose() => Window.Dispose();
+    }
+
+    internal static float ShiftOf(Node n) => n.Store.EffectsRef(n.Id).Transform is { } t ? t.Matrix.M31 : 0;
+
+    internal static void OnPhone(Action test) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        test();
+    });
+
+    [Fact]
+    public void It_builds_the_last_screen_of_its_path_first_and_the_others_when_one_goes_back_to_them() => OnPhone(() =>
+    {
+        using var a = new App("A", "B", "C").Show();
+        a.Built.Should().Equal("C");
+        a.InTree.Should().Be(1);
+        a.Stack.Front.Value.Should().Be("C");
+        a.Stack.Front.State.Should().Be(ScreenState.Shown);
+        a.Path.Pop();
+        a.Window.Draw();
+        a.Built.Should().Equal("C", "B");
+        a.Settle();
+        a.Dropped.Should().Equal("C");
+        a.Path.Set("A", "B", "D");
+        a.Settle();
+        a.Built.Should().Equal("C", "B", "D");
+        a.Dropped.Should().Equal("C");
+        a.Path.PopToRoot();
+        a.Settle();
+        a.Built.Should().Equal("C", "B", "D", "A");
+        a.Dropped.Order().Should().Equal("B", "C", "D");
+    });
+
+    [Fact]
+    public void A_push_slides_in_from_the_end_as_UIKit_does_and_is_a_transform_alone() => OnPhone(() =>
+    {
+        using var a = new App("A").Show();
+        a.Window.Draw();
+        a.Path.Push("B");
+        a.Window.Draw();
+        a.X("B").Should().Be(400);
+        a.X("A").Should().Be(0);
+        a.Stack.Arriving!.Value.Should().Be("B");
+        a.Stack.Leaving!.Value.Should().Be("A");
+        a.Stack.Front.State.Should().Be(ScreenState.Arriving);
+        a.Stack.Behind!.State.Should().Be(ScreenState.Leaving);
+
+        using var profile = a.Window.Window.StartFrameProfile(200);
+        float last = 400;
+        for (int i = 0; i < 12; i++)
+        {
+            a.Window.Advance(Ms(16));
+            a.X("B").Should().BeLessThan(last);
+            last = a.X("B");
+            a.X("A").Should().BeApproximately(-0.3f * (400 - last), 0.01f);
+            a.Stack.Cover.Should().BeApproximately(1 - (last / 400), 0.001f);
+        }
+
+        for (int i = 0; i < profile.Count; i++)
+        {
+            (profile[i].LayoutPasses, profile[i].PaintPasses).Should().Be((0, 0), $"frame {i} only moves layers ({profile[i].Reasons})");
+        }
+
+        a.Settle();
+        a.X("B").Should().Be(0);
+        a.InTree.Should().Be(1);
+        a.Stack.Behind.Should().BeNull();
+        a.Stack.Cover.Should().Be(1);
+        a.Stack.Front.State.Should().Be(ScreenState.Shown);
+    });
+
+    [Fact]
+    public void A_push_takes_as_long_as_UIKits() => OnPhone(() =>
+    {
+        using var a = new App("A").Show();
+        a.Path.Push("B");
+        a.Window.Draw();
+        int ms = 0;
+        while (a.Stack.IsMoving && ms < 2000)
+        {
+            a.Window.Advance(Ms(8));
+            ms += 8;
+            if (ms == 96)
+            {
+                a.Stack.Cover.Should().BeApproximately(0.64f, 0.05f, "UIKit's is 64% of the way in after 96 ms");
+            }
+        }
+
+        ms.Should().BeInRange(380, 560);
+    });
+
+    [Fact]
+    public void A_covered_screen_keeps_its_state_its_scroll_and_its_text() => OnPhone(() =>
+    {
+        using var a = new App("A").Show();
+        var view = a.Pages["A"].Store.ChildrenOf(a.Pages["A"]).Last();
+        view.ScrollOffset = new Point(0, 700);
+        a.Window.Click(a.Window.Get(Role.TextField, "Field of A")).Type("kept");
+        view.ScrollOffset.Y.Should().Be(700);
+        var page = a.Pages["A"];
+        a.Path.Push("B");
+        a.Settle();
+        a.Window.Query(Role.TextField, "Field of A").Should().BeNull();
+        a.Window.Query(Role.TextField, "Field of B").Should().NotBeNull();
+        a.Holder("A").Parent.IsAlive.Should().BeFalse("it is out of the tree");
+        a.Path.Pop();
+        a.Settle();
+        a.Pages["A"].Should().Be(page);
+        view.ScrollOffset.Y.Should().Be(700);
+        a.Fields["A"].Value.Should().Be("kept");
+        a.Built.Should().Equal("A", "B");
+    });
+
+    [Fact]
+    public void A_covered_screen_costs_nothing_until_it_is_seen_again() => OnPhone(() =>
+    {
+        var width = Signal(50f);
+        using var a = new App("A").Show(s => Div().SizeFull().Child(Div().W(() => width.Value).H(20).Bg(Rgba.Black)));
+        a.Path.Push("B");
+        a.Settle();
+        a.Path.Push("C");
+        a.Settle();
+        a.Window.Draw();
+        var box = a.Pages["A"].Store.ChildrenOf(a.Pages["A"]).First();
+        using var profile = a.Window.Window.StartFrameProfile(20);
+        a.Window.Window.IsDirty.Should().BeFalse();
+        box.W(80);
+        a.Window.Window.IsDirty.Should().BeFalse("a covered screen's changes ask for no frame");
+        a.Path.PopToRoot();
+        a.Settle();
+        box.Store.Tree.Box(box.Id).Width.Should().Be(80);
+    });
+
+    [Fact]
+    public void A_way_back_during_a_push_turns_it_round_where_it_is() => OnPhone(() =>
+    {
+        using var a = new App("A").Show();
+        a.Path.Push("B");
+        a.Window.Draw().Advance(Ms(100));
+        float at = a.X("B");
+        at.Should().BeInRange(50, 350);
+        a.Path.Pop();
+        a.Window.Draw();
+        a.X("B").Should().BeApproximately(at, 40, "it goes on from there, slowing first");
+        a.Stack.Arriving!.Value.Should().Be("A");
+        a.Stack.Front.State.Should().Be(ScreenState.Leaving);
+        a.Settle();
+        a.Stack.Front.Value.Should().Be("A");
+        a.X("A").Should().Be(0);
+        a.Dropped.Should().Equal("B");
+        a.InTree.Should().Be(1);
+    });
+
+    [Fact]
+    public void Two_quick_pushes_end_the_first_at_once() => OnPhone(() =>
+    {
+        using var a = new App("A").Show();
+        a.Path.Push("B");
+        a.Window.Draw().Advance(Ms(50));
+        a.Path.Push("C");
+        a.Window.Draw();
+        a.Stack.Front.Value.Should().Be("C");
+        a.Stack.Behind!.Value.Should().Be("B");
+        a.X("C").Should().Be(400);
+        a.X("B").Should().Be(0);
+        a.Settle();
+        a.Path.Push("D");
+        a.Path.Push("E");
+        a.Path.Pop();
+        a.Path.Push("F");
+        a.Settle();
+        a.Stack.Front.Value.Should().Be("F");
+        a.InTree.Should().Be(1);
+        a.Path.Screens.Should().Equal("A", "B", "C", "D", "F");
+        a.Path.PopToRoot();
+        a.Settle();
+        a.Dropped.Order().Should().Equal("B", "C", "D", "E", "F");
+    });
+
+    [Fact]
+    public void Equal_screens_are_each_their_own() => OnPhone(() =>
+    {
+        using var a = new App("A", "B").Show();
+        a.Path.Push("A");
+        a.Settle();
+        a.Path.Push("B");
+        a.Settle();
+        a.Built.Should().Equal("B", "A", "B");
+        a.Path.Pop();
+        a.Settle();
+        a.Stack.Front.Index.Should().Be(2);
+        a.Path.PopTo(1);
+        a.Settle();
+        a.Built.Should().Equal("B", "A", "B");
+        a.Stack.Front.Index.Should().Be(1);
+    });
+
+    [Fact]
+    public void A_path_put_in_place_of_another_keeps_the_screens_both_have() => OnPhone(() =>
+    {
+        using var a = new App("A", "B").Show();
+        var page = a.Pages["B"];
+        a.Path.Set("A", "X", "B");
+        a.Window.Draw();
+        a.Stack.IsMoving.Should().BeFalse("the person sees the same screen");
+        a.Pages["B"].Should().Be(page);
+        a.Stack.Front.Index.Should().Be(2);
+        a.Path.Set("Z");
+        a.Window.Draw();
+        a.Stack.Front.Value.Should().Be("Z", "a screen that wasn't there comes in");
+        a.Settle();
+        a.Dropped.Should().Equal("B");
+    });
+
+    [Fact]
+    public void A_screen_can_refuse_to_be_left_and_is_not_asked_when_it_is_covered() => OnPhone(() =>
+    {
+        var asked = new List<string>();
+        bool refuse = true;
+        using var a = new App("A");
+        a.Show(s =>
+        {
+            Screen.Current.Should().BeSameAs(s);
+            s.OnLeaving = (Screen screen, ref ChangeDetails details) =>
+            {
+                asked.Add(((Screen<string>)screen).Value);
+                if (refuse && s.Value == "B")
+                {
+                    details.Cancel();
+                }
+            };
+            return a.Plain(s);
+        });
+        a.Path.Push("B");
+        a.Settle();
+        a.Path.Push("C");
+        a.Settle();
+        asked.Should().BeEmpty();
+        a.Path.PopToRoot().Should().BeFalse();
+        asked.Should().Equal("C", "B");
+        a.Stack.Front.Value.Should().Be("C");
+        a.Path.Pop().Should().BeTrue();
+        a.Settle();
+        a.Path.Pop().Should().BeFalse();
+        a.Stack.IsMoving.Should().BeFalse();
+        refuse = false;
+        a.Path.Pop().Should().BeTrue();
+        a.Settle();
+        a.Stack.Front.Value.Should().Be("A");
+    });
+
+    [Fact]
+    public void With_less_motion_it_fades() => OnPhone(() =>
+    {
+        Preferences.ReduceMotion = true;
+        try
+        {
+            using var a = new App("A").Show();
+            a.Path.Push("B");
+            a.Window.Draw().Advance(Ms(250));
+            (a.X("A"), a.X("B")).Should().Be((0, 0));
+            a.Opacity("B").Should().BeApproximately(0.5f, 0.05f);
+            a.Opacity("A").Should().BeApproximately(0.5f, 0.05f);
+            a.Settle();
+            a.Opacity("B").Should().Be(1);
+            a.Path.Pop();
+            a.Window.Draw().Advance(Ms(250));
+            a.Opacity("A").Should().BeApproximately(0.5f, 0.05f);
+            a.Settle();
+            a.Opacity("A").Should().Be(1);
+        }
+        finally
+        {
+            Preferences.ReduceMotion = false;
+        }
+    });
+
+    [Fact]
+    public void On_a_desktop_it_fades_quickly_and_the_app_can_say_otherwise() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        using var a = new App("A").Show();
+        a.Path.Push("B");
+        a.Window.Draw().Advance(Ms(75));
+        a.X("B").Should().Be(0);
+        a.Opacity("B").Should().BeInRange(0.2f, 0.8f);
+        a.Window.Advance(Ms(100));
+        a.Stack.IsMoving.Should().BeFalse();
+        a.Stack.Motion = ScreenMotion.None;
+        a.Path.Push("C");
+        a.Window.Draw();
+        a.Stack.IsMoving.Should().BeFalse();
+        a.Stack.Motion = ScreenMotion.Slide;
+        a.Path.Push("D");
+        a.Window.Draw();
+        a.X("D").Should().Be(400);
+    });
+
+    [Fact]
+    public void From_right_to_left_it_is_mirrored() => OnPhone(() =>
+    {
+        TestWindow? window = null;
+        var path = new ScreenPath<string>("A");
+        var pages = new Dictionary<string, Node>();
+        using var w = window = new TestWindow(() => Provide(ReadingDirection, TextDirection.RightToLeft, () =>
+            new ScreenStack<string>(path, s => pages[s.Value] = Div().SizeFull()).Host(Div().SizeFull())), new Size(400, 800));
+        path.Push("B");
+        w.Draw().Advance(Ms(60));
+        float x = ShiftOf(pages["B"].Parent);
+        x.Should().BeInRange(-390, -20);
+        ShiftOf(pages["A"].Parent).Should().BeApproximately(0.3f * (400 + x), 0.01f);
+    });
+
+    [Fact]
+    public void Everything_goes_with_the_stack() => OnPhone(() =>
+    {
+        var shown = Signal(true);
+        var path = new ScreenPath<string>("A", "B");
+        ScreenStack<string>? stack = null;
+        var dropped = new List<string>();
+        using var w = new TestWindow(() => Div().SizeFull().Show(() => shown.Value, () =>
+            (stack = new ScreenStack<string>(path, s =>
+            {
+                OnCleanup(() => dropped.Add(s.Value));
+                return Div().SizeFull().Child(Text(s.Value));
+            })).Host(Div().SizeFull())), new Size(400, 800));
+        w.Draw();
+        int nodes = UiStoreOf(w).LiveCounts.Nodes;
+        path.Push("C");
+        w.Draw().Advance(TimeSpan.FromSeconds(1));
+        path.Push("D");
+        w.Draw().Advance(Ms(50));
+        shown.Value = false;
+        w.Draw();
+        dropped.Order().Should().Equal("B", "C", "D");
+        UiStoreOf(w).LiveCounts.Nodes.Should().BeLessThan(nodes);
+        path.Pop().Should().BeTrue("the path outlives its stack");
+        shown.Value = true;
+        w.Draw();
+        stack!.Front.Value.Should().Be("C");
+        w.Draw();
+        UiStoreOf(w).LiveCounts.Nodes.Should().Be(nodes);
+    });
+
+    static UiStore UiStoreOf(TestWindow w) => w.Window.Root.Store;
+
+    [Fact]
+    public void Another_node_cannot_show_the_same_stack() => OnPhone(() =>
+        FluentActions.Invoking(() => new TestWindow(() =>
+        {
+            var stack = new ScreenStack<string>(new ScreenPath<string>("A"), static _ => Div());
+            return Div().Children(stack.Host(Div()), stack.Host(Div()));
+        })).Should().Throw<InvalidOperationException>().WithMessage("Iodine: *"));
+}

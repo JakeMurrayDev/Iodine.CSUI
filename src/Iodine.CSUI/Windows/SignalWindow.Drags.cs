@@ -22,7 +22,11 @@ public sealed partial class SignalWindow
         Held,
     }
 
-    readonly record struct Contender(Node Node, DragKind Kind, Orientation? Along = null, Func<PanEvent, bool>? Pan = null);
+    readonly record struct Contender(Node Node, DragKind Kind, Orientation? Along = null, Func<PanEvent, bool>? Pan = null)
+    {
+        /// <summary>Whether it is a stack's swipe back, which a drag has to be plainly sideways for.</summary>
+        public bool GoesBack { get; init; }
+    }
 
     /// <summary>
     /// Who a drag belongs to. A press notes every node it went through that could take a drag: one that pans, one that can be
@@ -43,6 +47,9 @@ public sealed partial class SignalWindow
 
         /// <summary>Whether one node alone wants the drag and nothing wants the press itself, so the first move begins it.</summary>
         public bool Alone;
+
+        /// <summary>Whether it set out up or down, so it can't become a swipe back any more, however it goes on.</summary>
+        public bool Upright;
         public TimerHandle Hold;
 
         /// <summary>Which press this is. A handler can end the press it hears about, by opening a dialog that takes the window's focus.</summary>
@@ -54,7 +61,7 @@ public sealed partial class SignalWindow
             Contenders.Clear();
             Owner = default;
             Waits = default;
-            Alone = false;
+            Alone = Upright = false;
             Hold.Cancel();
             Hold = default;
         }
@@ -108,7 +115,7 @@ public sealed partial class SignalWindow
         }
 
         c.Sample(EventTime, p.At);
-        bool touch = p.Touches, drags = true, clicks = false, holds = false;
+        bool touch = p.Touches, drags = true, clicks = false, holds = false, atEdge = false;
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
@@ -132,9 +139,16 @@ public sealed partial class SignalWindow
 
             if (enabled)
             {
-                for (var pan = pans ? _store.PanHandlerOf(n.Id) : null; pan != null; pan = pan.Earlier)
+                for (var pan = _store.PanHandlerOf(n.Id); pan != null; pan = pan.Earlier)
                 {
-                    c.Contenders.Add(new(n, DragKind.Pan, pan.Along, pan.Handler));
+                    if (pan.AtEdge != null)
+                    {
+                        atEdge |= ContendBack(p, n, pan, onScreen: pans);
+                    }
+                    else if (pans)
+                    {
+                        c.Contenders.Add(new(n, DragKind.Pan, pan.Along, pan.Handler));
+                    }
                 }
 
                 if ((flags & UiFlags.Draggable) != 0 && presses && !SystemDrags(n.Id))
@@ -169,7 +183,7 @@ public sealed partial class SignalWindow
         }
 
         holds &= presses;
-        c.Alone = c.Contenders.Count == 1 && (!pans || !clicks && !holds && c.Contenders[0].Kind == DragKind.Pan);
+        c.Alone = !atEdge && Only(c) is { } only && (!pans || !clicks && !holds && only.Kind == DragKind.Pan);
         if (holds)
         {
             c.Hold = _dispatcher.After(s_holdTime, p.Held);
@@ -385,6 +399,7 @@ public sealed partial class SignalWindow
             return -1;
         }
 
+        bool far = MathF.Abs(by.X) + MathF.Abs(by.Y) >= DragSlop;
         int still = -1, other = -1;
         for (int i = 0; i < Math.Min(c.Contenders.Count, 64); i++)
         {
@@ -402,6 +417,15 @@ public sealed partial class SignalWindow
             var own = Moved(w.Node.Id, c.Start, c.Start + by);
             float x = MathF.Abs(own.X), y = MathF.Abs(own.Y);
             var mostly = x >= y ? Orientation.Horizontal : Orientation.Vertical;
+            if (w.GoesBack)
+            {
+                c.Upright |= far && y > x;
+                if (!far || c.Upright)
+                {
+                    continue;
+                }
+            }
+
             if (w.Along is { } along && along != mostly)
             {
                 if (other < 0 && MathF.Min(x, y) >= DragSlop)

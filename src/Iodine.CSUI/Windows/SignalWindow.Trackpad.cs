@@ -4,8 +4,8 @@ public sealed partial class SignalWindow
 {
     /// <summary>
     /// A trackpad's fingers scroll where the platform says when they are laid down and lifted and adds no momentum, as iOS
-    /// does. They have a drag of their own that only scroll views want, so a view follows them, stretches, coasts and
-    /// springs back as it does under a finger on the screen, and is theirs until they lift. A node that takes the wheel is
+    /// does. They have a drag of their own that only scroll views want, and a stack of screens to go back, so a view follows
+    /// them, stretches, coasts and springs back as it does under a finger on the screen, and is theirs until they lift. A node that takes the wheel is
     /// asked before the view it is in, or is, and after a view inside it.
     /// </summary>
     bool TrackpadScrolled(in ScrollWheelEvent e)
@@ -72,6 +72,7 @@ public sealed partial class SignalWindow
             _hoverStale = true;
         }
 
+        TrackpadWentBack(p, e);
         LeaveTrackpad(e.Modifiers);
         return view.Kind != DragKind.None;
     }
