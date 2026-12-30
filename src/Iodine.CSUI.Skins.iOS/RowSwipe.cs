@@ -137,6 +137,22 @@ internal sealed class RowSwipe
         _reveals = Begin(1) && _reveals;
     }
 
+    /// <summary>The row is about to show another item: what is still to do for this one is done now, and the row is shut for the next.</summary>
+    public void Leave()
+    {
+        if (_side.Peek() == 0)
+        {
+            return;
+        }
+
+        Finish();
+        _reveals = false;
+        _open!.Set(0);
+        _row.MaxH(Length.Auto);
+        _phase.Value = Phase.Free;
+        _side.Value = 0;
+    }
+
     bool Begin(int side)
     {
         if (_side.Peek() != 0)

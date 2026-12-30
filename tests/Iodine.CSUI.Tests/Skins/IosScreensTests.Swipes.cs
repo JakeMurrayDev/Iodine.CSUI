@@ -3,6 +3,7 @@ using Iodine.CSUI.Skins.iOS;
 using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
+using HL = Iodine.Headless.CSUI;
 
 namespace Iodine.CSUI.Tests;
 
@@ -140,5 +141,93 @@ public partial class IosScreensTests
             Settle(w);
             Deletes().Should().HaveCount(1);
         }
+    });
+
+    /// <summary>A long list whose rows are used again. Its actions keep the item they were asked for, or ask the row again as they run.</summary>
+    static (TestWindow Window, Signal<IReadOnlyList<string>> Items, List<string> Done) Endless(bool keeps)
+    {
+        var items = Signal<IReadOnlyList<string>>([.. Enumerable.Range(0, 200).Select(static i => "Row " + i)]);
+        List<string> done = [];
+        var box = new HL.ListBox<string>(new ListCollection<string, string>(() => items.Value, static i => i, static i => i));
+        var w = Phone(() => Ios.List(IosListStyle.Plain, box, () => items.Value, static i => i, 60, row => Ios.SwipeActions(Ios.Row(Text(() => row.Item), IosAccessory.None), () =>
+        {
+            string item = row.Item;
+            return
+            [
+                new("Delete", () =>
+                {
+                    string gone = keeps ? item : Untrack(() => row.Item);
+                    done.Add("delete " + gone);
+                    items.Value = [.. items.Peek().Where(i => i != gone)];
+                }) { Destructive = true },
+            ];
+        })).H(874));
+        Settle(w);
+        return (w, items, done);
+    }
+
+    /// <summary>Where a row's first button is, or would be.</summary>
+    static Point Edge(TestWindow w, string row) => w.Get(Role.Option, row).Bounds is var b ? new(b.Right - 30, b.Y + b.Height / 2) : default;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void In_a_long_list_a_swiped_rows_buttons_never_stand_beside_another_item(bool keeps) => TestWindow.Run(() =>
+    {
+        var (w, items, done) = Endless(keeps);
+        using var _w = w;
+        Finger(w, Middle(w.Get(Role.Option, "Row 3")), -110, rests: true);
+        Settle(w);
+        w.Query(Role.Option, "Row 3 Delete").Should().NotBeNull();
+        items.Value = [.. items.Peek()];
+        Settle(w);
+        w.Query(Role.Option, "Row 3 Delete").Should().NotBeNull("it still is the same item's");
+        items.Value = ["New", .. items.Peek()];
+        w.Draw();
+        w.QueryAll(Role.Option).Should().OnlyContain(static o => !o.Name!.Contains("Delete"));
+        Tap(w, Edge(w, "Row 3"));
+        Tap(w, Edge(w, "Row 2"));
+        Settle(w);
+        done.Should().BeEmpty();
+
+        Finger(w, Middle(w.Get(Role.Option, "Row 3")), -110, rests: true);
+        for (int i = 0; i < 12; i++)
+        {
+            w.Wheel(new Point(200, 500), 150);
+            Settle(w, 100);
+            w.QueryAll(Role.Option).Select(static o => o.Name).Where(static n => n!.Contains("Delete") && n != "Row 3 Delete").Should().BeEmpty();
+        }
+    });
+
+    [Theory]
+    [InlineData(false, "arrives")]
+    [InlineData(true, "arrives")]
+    [InlineData(false, "scrolls")]
+    [InlineData(true, "scrolls")]
+    public void In_a_long_list_a_row_on_its_way_out_is_the_one_deleted(bool keeps, string meanwhile) => TestWindow.Run(() =>
+    {
+        var (w, items, done) = Endless(keeps);
+        using var _w = w;
+        Finger(w, Middle(w.Get(Role.Option, "Row 3")), -110, rests: true);
+        Settle(w);
+        Tap(w, Edge(w, "Row 3 Delete"));
+        w.Advance(TimeSpan.FromMilliseconds(48)).Draw();
+        done.Should().BeEmpty("it slides out first");
+        if (meanwhile == "arrives")
+        {
+            items.Value = ["New", .. items.Peek()];
+        }
+        else
+        {
+            w.Wheel(new Point(200, 500), 3000);
+        }
+
+        Settle(w);
+        done.Should().Equal("delete Row 3");
+        items.Peek().Should().NotContain("Row 3").And.HaveCount(meanwhile == "arrives" ? 200 : 199);
+        w.Wheel(new Point(200, 500), -5000);
+        Settle(w);
+        w.QueryAll(Role.Option).Select(static o => o.Bounds.Height).Should().OnlyContain(static h => h == 60);
+        w.Query(Role.Option, "Row 4").Should().NotBeNull();
     });
 }

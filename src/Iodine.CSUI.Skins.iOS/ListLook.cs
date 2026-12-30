@@ -58,7 +58,7 @@ internal sealed record ListLook(IosListStyle Style)
     /// <summary>What a wide page adds to the margin at each side of the list being built, read as a signal: UIKit's are 20 points there and 16 elsewhere.</summary>
     public static readonly Context<Func<float>?> More = new(null);
 
-    /// <summary>What a row being built says of itself, for a list that is edited; <see langword="null"/> in any other.</summary>
+    /// <summary>What a row being built says of itself, for a list that is edited or uses its rows again; <see langword="null"/> in any other.</summary>
     public static readonly Context<RowParts?> Parts = new(null);
 
     /// <summary>What a page of such a list is filled with.</summary>
@@ -91,7 +91,7 @@ internal sealed class ListBegun
     public bool HasSection { get; set; }
 }
 
-/// <summary>What a list that is edited asks of a row that was just built.</summary>
+/// <summary>What a list that is edited, or uses its rows again, asks of a row that was just built.</summary>
 internal sealed class RowParts
 {
     /// <summary>The swipe actions it was given.</summary>

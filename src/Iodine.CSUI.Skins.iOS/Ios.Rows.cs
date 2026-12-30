@@ -64,7 +64,17 @@ public static partial class Ios
             Func<float>? inRows = look.Side > 0 ? null : () => SideOf(root) - BarSide;
             root = Provide(ListLook.More, inRows, () =>
             {
-                var rows = VirtualList(items, rowHeight, r => list.Item(row(r).H(rowHeight), r, key));
+                var rows = VirtualList(items, rowHeight, r =>
+                {
+                    var parts = new RowParts();
+                    var node = Provide(ListLook.Parts, parts, () => row(r));
+                    if (parts.Swipe is { } swipe)
+                    {
+                        r.OnLeave(swipe.Leave);
+                    }
+
+                    return list.Item(node.H(rowHeight), r, key);
+                });
                 list.Layout = rows;
                 return rows;
             });

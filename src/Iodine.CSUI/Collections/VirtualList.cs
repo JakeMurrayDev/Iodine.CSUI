@@ -14,6 +14,8 @@ public sealed class VirtualRow<T>
     internal readonly Signal<T> ItemSignal = new(default!);
     RowTraveler<T>[] _travelers = [];
     int _travelerCount;
+    Action? _leaving;
+    Owner _owner;
 
     /// <summary>The list that made the row, or <see langword="null"/> for a row made by hand.</summary>
     internal object? List;
@@ -45,9 +47,29 @@ public sealed class VirtualRow<T>
         _travelers[_travelerCount++] = traveler;
     }
 
-    /// <summary>The row stops showing its item: state for it is saved under the item's key.</summary>
-    internal void Leave()
+    /// <summary>Has code run as the row is about to stop showing its item, while <see cref="Item"/> still is that one.</summary>
+    /// <remarks>
+    /// <para>The row shows another item after it, or none for now. End here what was begun for the item and shows on the row,
+    /// such as a row that slides out before its item is deleted. What the code writes to signals is heard once the list has
+    /// given its rows their items, so it may change the list's own items.</para>
+    /// <para>Call it while building the row. It isn't run for a row freed with its list, as <see cref="Reactive.OnCleanup(Action)"/> is.</para>
+    /// </remarks>
+    /// <param name="action">What to run.</param>
+    public void OnLeave(Action action)
     {
+        ArgumentNullException.ThrowIfNull(action);
+        _owner = Graph.Current.CurrentOwnerHandle;
+        _leaving += action;
+    }
+
+    /// <summary>The row stops showing its item, or is given it again: state for it is saved under the item's key.</summary>
+    internal void Leave(bool stays = false)
+    {
+        if (!stays && _leaving is { } leaving)
+        {
+            Graph.Current.RunAs(_owner, static run => run(), leaving);
+        }
+
         Parked = true;
         for (int k = 0; k < _travelerCount; k++)
         {
@@ -682,12 +704,13 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             {
                 var row = _active[k];
                 int i = _first + k;
-                if (i >= _count || !EqualityComparer<T>.Default.Equals(row.Row.ItemSignal.Peek(), items[i]))
+                bool stays = i < _count && EqualityComparer<T>.Default.Equals(row.Row.ItemSignal.Peek(), items[i]);
+                if (!stays)
                 {
                     LetGoOfFocus(row);
                 }
 
-                row.Row.Leave();
+                row.Row.Leave(stays);
             }
 
             for (int k = 0; k < _active.Count; k++)
@@ -1448,10 +1471,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         var store = _node.Store;
         int oldFirst = _first, oldEnd = _first + _active.Count;
         int holding = RowHoldingFocus();
+        _next.Clear();
         if (_kept is { } was && !Holds(was, holding))
         {
-            was.Row.Leave();
-            _spare.Push(was);
+            _next.Add(was);
             _kept = null;
         }
 
@@ -1471,13 +1494,19 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             }
 
             LetGoOfFocus(leaving);
-            leaving.Row.Leave();
-            _spare.Push(leaving);
+            _next.Add(leaving);
         }
-        _next.Clear();
+
         ExceptionDispatchInfo? failed = null;
         using (Reactive.BatchScope())
         {
+            foreach (var leaving in _next)
+            {
+                leaving.Row.Leave();
+                _spare.Push(leaving);
+            }
+
+            _next.Clear();
             for (int i = first; i < last; i++)
             {
                 Slot slot;
