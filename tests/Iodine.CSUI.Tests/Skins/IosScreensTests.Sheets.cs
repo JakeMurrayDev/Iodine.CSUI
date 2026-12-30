@@ -100,6 +100,61 @@ public partial class IosScreensTests
         s.Window.Query(Role.Dialog).Should().BeNull();
     });
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_sheet_moves_the_same_way_each_time_it_opens(int detents) => OnPhone(() =>
+    {
+        using var s = new Sheeted(detents == 1 ? [IosDetent.Large] : [IosDetent.Medium, IosDetent.Large]);
+        List<Bounds> Way()
+        {
+            var way = new List<Bounds>();
+            void Watch(int frames)
+            {
+                for (int i = 0; i < frames; i++)
+                {
+                    s.Window.Advance(TimeSpan.FromMilliseconds(16)).Draw();
+                    way.Add(s.Window.Query(Role.Dialog) is { } sheet ? sheet.Node.FirstChild.WindowBounds().Box : default);
+                }
+            }
+
+            s.Open.Value = true;
+            Watch(60);
+            s.Detent.Value = IosDetent.Large;
+            Watch(60);
+            s.Open.Value = false;
+            Watch(90);
+            s.Detent.Value = detents == 1 ? IosDetent.Large : IosDetent.Medium;
+            return way;
+        }
+
+        var first = Way();
+        first.Should().Contain(static b => b.Y == 62);
+        Way().Should().Equal(first);
+    });
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(1000)]
+    public void A_sheet_that_opens_again_is_at_the_detent_its_signal_holds(int after) => OnPhone(() =>
+    {
+        using var s = new Sheeted([IosDetent.Medium, IosDetent.Large]).Show();
+        Finger(s.Window, new(200, 600), 0, -300, rests: true);
+        Settle(s.Window);
+        (s.Detent.Value, s.Box.Y).Should().Be((IosDetent.Large, 62));
+        Finger(s.Window, new(200, 80), 0, 500, steps: 4);
+        s.Open.Value.Should().BeFalse("it was thrown out");
+        Settle(s.Window, after);
+        s.Show();
+        (s.Detent.Value, s.Box.Y).Should().Be((IosDetent.Large, 62));
+
+        s.Open.Value = false;
+        Settle(s.Window);
+        s.Detent.Value = IosDetent.Medium;
+        s.Show();
+        s.Box.Y.Should().BeGreaterThan(400, "it was told so while it was closed");
+    });
+
     [Fact]
     public void What_is_in_a_sheet_scrolls_once_it_is_whole_and_lets_go_at_its_top() => OnPhone(() =>
     {

@@ -102,6 +102,7 @@ public static partial class Ios
         /// <summary>From a floating sheet to the screen's sides and bottom, how wide an iPad's is, and how high a form.</summary>
         const float Gap = 8, FormWidth = 580, FormHeight = 660, FormGap = 20, Top = 38;
 
+        readonly Signal<bool> _open;
         readonly IosSheet _sheet;
         readonly IosDetent[] _detents;
         readonly HL.Drawer _drawer;
@@ -111,7 +112,7 @@ public static partial class Ios
 
         public SheetMoves(Signal<bool> open, IosSheet sheet)
         {
-            _sheet = sheet;
+            (_open, _sheet) = (open, sheet);
             _detents = sheet.Detents.IsDefaultOrEmpty ? [IosDetent.Large] : [.. sheet.Detents];
             _large = Array.Exists(_detents, static d => d.IsLarge);
             var points = new float[_detents.Length];
@@ -151,7 +152,7 @@ public static partial class Ios
                 Effect(() =>
                 {
                     int at = Array.IndexOf(_detents, detent.Value);
-                    if (at >= 0)
+                    if (at >= 0 && _open.Value)
                     {
                         Untrack(() => _drawer.SnapTo(at + 1));
                     }

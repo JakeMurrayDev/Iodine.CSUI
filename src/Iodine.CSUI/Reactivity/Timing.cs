@@ -274,7 +274,8 @@ public sealed class Animated<T> : IAnimation where T : struct
                 v += a * h;
                 x += v * h;
             }
-            done = MaxAbs(x - _to) < s.Precision && MaxAbs(v) < s.Precision;
+            bool moves = MaxAbs(x - _to) >= s.Precision || MaxAbs(v) >= s.Precision;
+            done = !moves;
             _current = done ? _to : x;
             _velocity = done ? default : v;
         }

@@ -59,6 +59,9 @@ public sealed class Drawer
     readonly Popup _store;
     readonly Signal<float?> _snap = Signal<float?>(null);
     readonly Signal<float> _move = Signal(0f), _strength = Signal(1f), _front = Signal(0f), _pulled = Signal(-1f);
+
+    /// <summary>How much of the drawer the pointer has showing, and with a spring how large the drawer was when last laid out.</summary>
+    readonly Signal<float> _held = Signal(0f), _laidOut = Signal(0f);
     readonly Signal<bool> _nestedSwiping = Signal(false);
     float[] _points = [];
     float? _defaultSnap;
@@ -71,8 +74,11 @@ public sealed class Drawer
     byte _finger;
     Point _start;
     long _startAt;
-    float _maxAlong, _baseOffset, _speed;
-    Animated<float>? _at;
+    float _maxAlong, _grabbed, _give, _speed;
+
+    /// <summary>How much of the drawer its spring shows, for the drawer's life, and how far past fully open the spring set out.</summary>
+    Animated<float>? _shown;
+    float _past;
 
     /// <summary>Initializes a new instance of the <see cref="Drawer"/> class.</summary>
     /// <param name="open">Whether the drawer starts open.</param>
@@ -145,6 +151,7 @@ public sealed class Drawer
     /// <value>
     /// A function given one of <see cref="SnapPoints"/> that returns pixels, read as a signal; <see langword="null"/>, the
     /// default, for what the point itself says. With it the points are only names: a height can go by the window's insets.
+    /// NaN shows all of the drawer.
     /// </value>
     public Func<float, float>? SnapHeight { get; init; }
 
@@ -167,20 +174,34 @@ public sealed class Drawer
 
     /// <summary>Gets or initializes the spring that moves the drawer when no pointer does: in and out, and between snap points.</summary>
     /// <value>The spring, or <see langword="null"/>, the default, for a drawer that a transition on its popup moves.</value>
-    /// <remarks>Give the popup no transition on <see cref="StyleProps.Transform"/> then. A drawer that closes stays until the spring is at rest.</remarks>
-    public SpringOptions? Spring { get; init; }
+    /// <remarks>
+    /// Give the popup no transition on <see cref="StyleProps.Transform"/> then. A drawer that closes stays until the spring
+    /// is at rest. The spring never takes the drawer past fully open, where nothing is under it, however fast it was thrown.
+    /// </remarks>
+    public SpringOptions? Spring
+    {
+        get;
+        init
+        {
+            field = value;
+            _shown = value is null ? null : Animated(0f);
+        }
+    }
 
     /// <summary>Gets or initializes the function that says where the drawer is for where a pointer pulls it.</summary>
     /// <value>
     /// A function given how far from fully open the pointer would have it, in pixels toward its edge and less than 0 past
     /// fully open, that returns how far it is; <see langword="null"/>, the default, to follow the pointer toward the edge and
-    /// give the other way by the square root of the distance.
+    /// give the other way by the square root of the distance. An answer that is no number leaves the drawer where it was.
     /// </value>
     public Func<float, float>? Resistance { get; init; }
 
     /// <summary>Gets how far from fully open the drawer is drawn, along its axis, read as a signal.</summary>
-    /// <value>The distance in pixels toward its edge. With a <see cref="Spring"/> it changes at each frame of a move.</value>
-    public float Position => _at is { } at ? at.Value : Offset();
+    /// <value>
+    /// The distance in pixels toward its edge: its size when it is off it. With a <see cref="Spring"/> it changes at each
+    /// frame of a move, and what reads it may be built before the drawer is, or outside it.
+    /// </value>
+    public float Position => _shown is { } shown ? MathF.Max(_past, _laidOut.Value - shown.Value) : Offset();
 
     bool Vertical => SwipeDirection is SwipeDirection.Down or SwipeDirection.Up;
     Orientation Axis => Vertical ? Orientation.Vertical : Orientation.Horizontal;
@@ -241,13 +262,16 @@ public sealed class Drawer
     public float SwipeStrength => _strength.Value;
 
     /// <summary>Gets how far open the drawer is, for a backdrop that fades as it is swiped, read as a signal.</summary>
-    /// <value>From 0 (off its edge) to 1 (fully open).</value>
+    /// <value>
+    /// From 0 (off its edge) to 1 (fully open). With a <see cref="Spring"/> it goes with <see cref="Position"/>, frame by
+    /// frame; without one it is where the drawer is going, for a transition to follow.
+    /// </value>
     public float Progress
     {
         get
         {
-            float size = Size();
-            return size <= 0 ? (Open ? 1 : 0) : Math.Clamp(1 - Offset() / size, 0, 1);
+            float size = _shown is null ? Size() : _laidOut.Value;
+            return size <= 0 ? (Open ? 1 : 0) : Math.Clamp(1 - Position / size, 0, 1);
         }
     }
 
@@ -334,9 +358,9 @@ public sealed class Drawer
         _store.InitialFocusTo ??= _ => _popup;
         var part = _store.Surface(node, Role.Dialog);
         node.OnPan(e => Swipe(e, fromArea: false), Axis);
-        if (Spring is { } spring)
+        if (Spring is { } spring && _shown is { } shown)
         {
-            Springs(spring);
+            Springs(spring, shown);
         }
 
         node.Bind(() => Position, (n, offset) =>
@@ -434,42 +458,64 @@ public sealed class Drawer
             return MathF.Max(0, size - pulled);
         }
 
-        if (!_store.Open || _store.Status is TransitionStatus.Starting or TransitionStatus.Ending)
+        if (IsOut())
         {
             return size;
         }
 
-        return SnapOffsetFor(size) + _move.Value;
+        return _store.Dragging ? size - _held.Value : SnapOffsetFor(size);
     }
 
-    /// <summary>Follows where the drawer belongs with a spring, or at once while a pointer has it and as its box or the window changes.</summary>
-    void Springs(SpringOptions spring)
+    /// <summary>Whether the drawer belongs off its edge.</summary>
+    bool IsOut() => !_store.Open || _store.Status is TransitionStatus.Starting or TransitionStatus.Ending;
+
+    /// <summary>
+    /// Follows where the drawer belongs with a spring, or at once while a pointer has it. At rest it goes at once with its box
+    /// and the window too; on its way it goes on from what shows of it, to the new end.
+    /// </summary>
+    void Springs(SpringOptions spring, Animated<float> shown)
     {
         const float atRest = 0.5f;
         spring = spring with { Precision = Math.Max(spring.Precision, atRest) };
-        var at = _at = Animated(0f);
-        _store.Moves = () => at.IsAnimating;
+        _store.Moves = () => shown.IsAnimating;
+        OnCleanup(() => shown.Set(0));
         float size = 0, window = 0;
+        (bool, bool, float?) place = default;
         Effect(() =>
         {
-            float to = Offset(), sizeNow = Size(), windowNow = Window().Height;
-            bool jumps = _store.Dragging || sizeNow != size || windowNow != window || Preferences.ReduceMotion;
-            (size, window) = (sizeNow, windowNow);
+            float sizeNow = Size(), windowNow = Window().Height, to = sizeNow - Offset();
+            bool held = _store.Dragging && _store.Open;
+            var placeNow = (held, IsOut(), SnapPoint);
+            bool first = size == 0, resized = sizeNow != size || windowNow != window, moved = placeNow != place;
             float speed = _speed;
-            _speed = 0;
-            if (jumps)
+            (size, window, place, _speed) = (sizeNow, windowNow, placeNow, 0);
+            if (size > 0)
             {
-                at.Set(to);
+                _laidOut.Value = size;
+            }
+
+            if (first || held || Preferences.ReduceMotion || resized && !moved && !shown.IsAnimating)
+            {
+                shown.Set(to);
+                _past = MathF.Min(0, size - to);
             }
             else if (speed != 0)
             {
-                at.SpringOn(to, speed, spring);
+                float left = MathF.Max(0, size - shown.Peek());
+                shown.SpringOn(to, MathF.Min(-speed, left * Reach(spring)), spring);
             }
-            else if (at.Target != to)
+            else
             {
-                at.SpringTo(to, spring);
+                shown.SpringTo(to, spring);
             }
         });
+    }
+
+    /// <summary>The fastest a spring that doesn't bounce may set out and not pass its end, in pixels a second for each pixel left.</summary>
+    static float Reach(SpringOptions spring)
+    {
+        float half = spring.Damping / (2 * spring.Mass);
+        return half + MathF.Sqrt(MathF.Max(0, half * half - spring.Stiffness / spring.Mass));
     }
 
     float SnapOffsetFor(float size)
@@ -486,7 +532,7 @@ public sealed class Drawer
     float OffsetAt(float point, float size, (float Height, float Keyboard) window)
     {
         float shown = (SnapHeight is { } height ? height(point) : point <= 1 ? point * window.Height : point) + window.Keyboard;
-        return MathF.Max(0, size - MathF.Min(shown, size));
+        return float.IsNaN(shown) ? 0 : size - Math.Clamp(shown, 0, size);
     }
 
     bool SetSnap(float point, ChangeDetails details)
@@ -517,6 +563,11 @@ public sealed class Drawer
         if (opened)
         {
             return;
+        }
+
+        if (!_fromArea)
+        {
+            Cancel();
         }
 
         using (BatchScope())
@@ -556,6 +607,12 @@ public sealed class Drawer
         if (!_tracking || fromArea != _fromArea || e.PointerId != _finger)
         {
             return false;
+        }
+
+        if (!_store.IsOpenNow && !fromArea)
+        {
+            Cancel();
+            return true;
         }
 
         switch (e.Phase)
@@ -630,13 +687,23 @@ public sealed class Drawer
         _finger = e.PointerId;
         _start = e.Position;
         _startAt = Dispatcher.Current.Now;
-        _maxAlong = 0;
+        _maxAlong = _speed = 0;
         _reversed = false;
+    }
+
+    /// <summary>Takes the drawer from where it is drawn, which on its way is not where it rests.</summary>
+    void Grab()
+    {
         using (UntrackScope())
         {
-            _baseOffset = SnapOffsetFor(Size()) + _move.Value;
+            float at = Position;
+            _grabbed = Size() - at;
+            _give = at - Resist(at);
+            _held.Value = _grabbed;
         }
     }
+
+    float Resist(float offset) => Resistance is { } resistance ? resistance(offset) : offset < 0 ? -MathF.Sqrt(-offset) : offset;
 
     float Along(Point p) => (Vertical ? p.Y - _start.Y : p.X - _start.X) * Sign;
 
@@ -650,9 +717,14 @@ public sealed class Drawer
             _pulled.Value = MathF.Max(0, -along);
             return;
         }
-        float offset = _baseOffset + along;
-        float shown = Resistance is { } resistance ? resistance(offset) : offset < 0 ? -MathF.Sqrt(-offset) : offset;
-        _move.Value = shown - SnapOffsetNow();
+
+        float size = SizeNow(), offset = Resist(size - _grabbed + along) + _give;
+        if (float.IsFinite(offset))
+        {
+            _held.Value = size - offset;
+            _move.Value = offset - SnapOffsetNow();
+        }
+
         _maxAlong = MathF.Max(_maxAlong, along);
         _reversed = _maxAlong - along >= ReverseCancel;
         if (_parent is { } parent)
@@ -687,6 +759,7 @@ public sealed class Drawer
             }
         }
 
+        Grab();
         _store.Dragging = true;
         Haptics.Expect(e.Pointer, Haptic.LightImpact);
         return true;
@@ -760,7 +833,7 @@ public sealed class Drawer
     {
         using var untracked = UntrackScope();
         var window = Window();
-        float at = _baseOffset + along;
+        float from = size - _grabbed, at = from + along;
         float projected = at + (MathF.Abs(speed) >= FlickSpeed ? Math.Clamp(speed, -MaxProjectedSpeed, MaxProjectedSpeed) * Projection : 0);
         Span<float> offsets = stackalloc float[_points.Length];
         Span<int> which = stackalloc int[_points.Length];
@@ -783,7 +856,7 @@ public sealed class Drawer
         int current = 0;
         for (int i = 1; i < count; i++)
         {
-            if (MathF.Abs(offsets[i] - _baseOffset) < MathF.Abs(offsets[current] - _baseOffset))
+            if (MathF.Abs(offsets[i] - from) < MathF.Abs(offsets[current] - from))
             {
                 current = i;
             }
@@ -965,7 +1038,7 @@ public sealed class DrawerProvider
     public bool Open => Frontmost() is not null;
 
     /// <summary>Gets how far open the drawer built under the provider is, for the app to step back as it opens, read as a signal.</summary>
-    /// <value>From 0 (closed) to 1 (fully open).</value>
+    /// <value>From 0 (closed) to 1 (fully open), as <see cref="Drawer.Progress"/>.</value>
     public float Progress => Frontmost()?.Progress ?? 0;
 
     /// <summary>Gets a value indicating whether a drawer built under the provider is being swiped, read as a signal.</summary>
