@@ -91,6 +91,31 @@ public class SceneBookTests
     }
 
     [Fact]
+    public void A_window_closes_once_its_session_was_discarded_and_its_scene_is_gone_whichever_comes_first()
+    {
+        var place = _book.Connect("A", 1, null, isExternal: false, ticket: 0);
+        _book.Put("inbox", place);
+
+        _book.Discard("A").Should().BeNull();
+        place.IsDiscarded.Should().BeTrue();
+        _book.Disconnect(1).Should().Be("inbox");
+        _book.Discard("A").Should().Be("inbox");
+        _book.HasWindows.Should().BeFalse();
+    }
+
+    [Fact]
+    public void What_was_said_of_a_session_before_its_window_opened_doesnt_close_the_window()
+    {
+        var launch = _book.Connect("A", 1, null, isExternal: false, ticket: 0);
+        _book.Discard("A");
+        _book.Put("inbox", launch);
+
+        launch.IsDiscarded.Should().BeFalse("the scene may go for a while and come back");
+        _book.Disconnect(1).Should().Be("inbox");
+        _book.Connect("A", 2, null, isExternal: false, ticket: 0).Should().BeSameAs(launch);
+    }
+
+    [Fact]
     public void A_scene_that_comes_after_the_word_that_its_session_was_discarded_has_a_place()
     {
         _book.Discard("A").Should().BeNull();

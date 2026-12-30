@@ -105,9 +105,10 @@ A scene belongs to a session, which has the identifier and the restore key and o
 | The same on an iPad with several windows | A window the person had used before connects and shows. Then the session of the one that was in front is discarded, which has no scene |
 | The app was away before it was killed, quit by itself, or was installed over an older one while it ran | The scene connects and shows. Nothing is discarded |
 
-- **So a session whose scene is there keeps its place,** whatever is said of it. A scene that is closed is gone before its session is. Before, the window of such a start had no title and no restore key, and didn't hear that it went away.
+- **So a session whose scene is there keeps its place.** A window closes once its session was discarded and its scene is gone, whichever is said first. What is said before the app has opened its window doesn't count: it is said of the last run. Before, the window of such a start had no title and no restore key, and didn't hear that it went away.
 - **A scene that is there is asked for its session.** Only for one the system took away does the framework look among `openSessions`.
-- **The system saves a restore key as its window goes away.** One set since then is lost when the app is killed in front, and the window comes back without it.
+- **The system saves a restore key as its window goes away.** One set since then is lost when the app is killed in front, and the window comes back without it. In a run whose own session was discarded it saves none at all: the start after that one has no key, and the one after that has it again if the app was away before.
+- **Not seen: a person swiping the app away,** which nothing but a finger does in a simulator. UIKit's header promises the word of it shortly after the next start, so it comes before or after the scene connects, and a place is kept in both.
 
 An app that wants one window sets `IodineMultipleWindows` to `false` in its project, or writes the scene manifest in its own `Info.plist`.
 

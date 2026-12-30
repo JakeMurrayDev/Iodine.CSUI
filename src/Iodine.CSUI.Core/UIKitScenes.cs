@@ -669,7 +669,13 @@ internal static unsafe partial class UIKitScenes
     {
         try
         {
+            var place = s_book.At(scene);
             s_book.Disconnect(scene)?.Lose();
+            if (place is { IsDiscarded: true })
+            {
+                s_book.Discard(place.Id)?.Close();
+            }
+
             AskForDisplay();
         }
         catch (Exception e) { Platform.Fail(e); }
