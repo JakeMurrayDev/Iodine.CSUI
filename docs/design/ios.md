@@ -68,14 +68,14 @@ Web links the app takes for its own (universal links) come the same way, at laun
 | The app opens a window | It is there at once, `Minimized` until its scene has come: about 0.1 s later in a simulator. One the system refuses closes, with a line in `Diagnostics` |
 | The person asks the system for one | `Platform.WindowRequested`. The first window opened there is the one they see |
 | The system brings back a window after the app has ended | The same, with the window's `RestoreKey`. The first window opened at the start has the key of whichever scene the system started the app in |
-| The person puts a window away, or another covers it | `State` is `Minimized`, and `StateChanged`. It draws nothing and its display link rests |
+| The person puts a window away, or another takes its place | `State` is `Minimized`, and `StateChanged`. It draws nothing and its display link rests |
 | The person closes a window | `Closed`. iOS asks nobody first, so there is no `CloseRequested` |
 | The app closes a window | Its scene goes. If the person sees no other of the app's, the one used before comes forward |
 | The last window closes | The app ends if it doesn't handle `WindowRequested`. If it does, it goes on, and pressing its icon asks for a window. On an iPhone it ends either way |
 
 - **Every window is SDL's own.** `UIKitScenes` answers the calls SDL's scene delegate gets, `SceneBook` keeps which window is in which scene, and `SceneDisplays` has SDL make a window in one. SDL allows one window for each display, so each further window gets a display that is a stand-in for the device's own. Touches, the keyboard, insets and the display link are each window's as they were.
 - **`PlatformWindow.Scenes.cs` is where a window finds its native parts:** the `UIWindow`, SDL's view controller, its view and its Metal view. A window can be given another scene while it lives, so nothing holds on to one.
-- **The window in front** is where dialogs, the share sheet and haptics go when no window is named, and where keys go. Every scene seen is active and has a key window, so neither says which is in use. The system draws one of them as active, and UIKit has that in a trait. Before iOS 17 there is no word of a change to it: a press or a scene coming forward tells.
+- **The window in front** is where dialogs, the share sheet and haptics go when no window is named, and where keys go. Every scene seen is active and has a key window, so neither says which is in use, and SDL gives each window the keyboard in turn as the app comes to the front. The system draws one of them as active, and UIKit has that in a trait. Before iOS 17 there is no word of a change to it: a press or a scene coming forward tells.
 - **A sheet belongs to its window.** Its task completes as cancelled when the window closes under it.
 - **`WindowOptions.ExternalDisplay`** opens a window for a connected display, on an iPhone too. It waits, minimized, until there is one.
 - **The sizes a window may have** (`MinimumSize`, `MaximumSize`) and its title are passed on to the scene.
@@ -144,7 +144,7 @@ The system's sheets come up over SDL's view controller while our loop runs on. T
 
 ### Decisions on windows
 
-- *Chosen: SDL makes each window, on a display of its own.* Tried first with two scenes in a simulator. SDL takes a scene when it makes a window, and one check stands in the way, in the SDL this ships with and in the newest. Rejected: a `UIWindow`, a view and a Metal layer of our own for every further scene. It drew, but touches, the pencil, the pointer, keys, text and sizes would have needed a second path beside SDL's, and so would every feature after them. Rejected: an SDL built here without the check. It runs the same code and adds a build to every update.
+- *Chosen: SDL makes each window, on a display of its own.* Tried first with two scenes in a simulator. SDL takes a scene when it makes a window, and one check stands in the way, in the SDL this ships with and in the newest. Rejected: a `UIWindow`, a view and a Metal layer of our own for every further scene. A bare one opened, but touches, the pencil, the pointer, keys, text and sizes would have needed a second path beside SDL's, and so would every feature after them. Rejected: an SDL built here without the check. It runs the same code and adds a build to every update.
 - *Kept safe as SDL changes:* the binary is pinned. If its scene delegate goes, one window works as before. If its way of adding a display goes, opening a second window fails and says so. Once SDL drops the check, `SceneDisplays` can go.
 - *Chosen: an app says what a window shows with one string.* Rejected: a dictionary the system would keep, as `NSUserActivity` has. An app has its own store for the rest, and the string finds it.
 - *Chosen: a window that isn't seen is `Minimized`.* Rejected: a state of its own, which every app would have to treat the same way.
