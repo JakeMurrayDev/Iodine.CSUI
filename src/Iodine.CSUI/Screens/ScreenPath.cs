@@ -16,7 +16,7 @@ namespace Iodine.CSUI;
 /// <para>What a screen is, is up to the app: a record for each kind, an enum, a string. Two screens may be equal: a person
 /// can come to the same place twice.</para>
 /// </remarks>
-/// <typeparam name="T">The type that says which screen, compared by its equality.</typeparam>
+/// <typeparam name="T">The type of the values that say which screen, compared by their equality.</typeparam>
 /// <example>
 /// <code>
 /// var path = new ScreenPath&lt;Page&gt;(new Page.Inbox());

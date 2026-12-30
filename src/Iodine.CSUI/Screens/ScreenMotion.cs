@@ -29,6 +29,12 @@ public delegate ScreenPose ScreenPoser(float cover, Size size);
 /// </remarks>
 public sealed record ScreenMotion
 {
+    /// <summary>Initializes a new instance of the <see cref="ScreenMotion"/> record.</summary>
+    /// <remarks>It moves nothing until it is told what to move, and its springs are those of <see cref="Slide"/>.</remarks>
+    public ScreenMotion()
+    {
+    }
+
     /// <summary>Gets the motion of UIKit's navigation controller: the front screen slides over the one behind, which gives way by three tenths of the width and is dimmed.</summary>
     /// <value>The motion, as measured on iOS 27.</value>
     public static ScreenMotion Slide { get; } = new()

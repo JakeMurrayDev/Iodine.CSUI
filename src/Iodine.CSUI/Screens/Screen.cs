@@ -109,7 +109,7 @@ public abstract class Screen
 public delegate void ScreenLeaving(Screen screen, ref ChangeDetails details);
 
 /// <summary>Represents one screen of a <see cref="ScreenStack{T}"/>, from the push that made it until it is left.</summary>
-/// <typeparam name="T">The type that says which screen.</typeparam>
+/// <typeparam name="T">The type of the values that say which screen.</typeparam>
 public sealed class Screen<T> : Screen where T : notnull
 {
     readonly ScreenStack<T> _stack;

@@ -112,7 +112,7 @@ public abstract partial class ScreenStack
 /// button, by the platform's keys (<see cref="PlatformConventions.BackKey"/>), and on a phone by VoiceOver's scrub, each of which
 /// goes to a dialog or a menu first. Each asks the path, and the screen that would be left (<see cref="Screen.OnLeaving"/>).</para>
 /// </remarks>
-/// <typeparam name="T">The type that says which screen.</typeparam>
+/// <typeparam name="T">The type of the values that say which screen.</typeparam>
 /// <example>
 /// <code>
 /// var path = new ScreenPath&lt;string&gt;("Inbox");
