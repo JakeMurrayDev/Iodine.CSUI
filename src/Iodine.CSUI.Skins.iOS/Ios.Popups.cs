@@ -152,7 +152,7 @@ public static partial class Ios
         };
         return alert.Portal(() =>
         {
-            var row = (stacked ? Div().FlexCol() : Div().FlexRow().FlexWrapReverse()).Gap(8).MinH(0).M(-AlertPadding).P(AlertPadding).OverflowYScroll();
+            var row = (stacked ? Div().FlexCol() : Div().FlexRow().FlexWrapReverse()).FlexNone().Gap(8);
             foreach (var answer in answers)
             {
                 var button = AlertButton(answer);
@@ -171,7 +171,7 @@ public static partial class Ios
                 alert.Backdrop(Div().Bg(static t => Rgba.Black.WithAlpha(t.IsDark ? 0.48f : 0.2f)))
                     .Opacity(() => alert.Status is TransitionStatus.None ? 1 : 0).Transition(StyleProps.Opacity, Motion.ArriveMs, Motion.Arrive),
                 alert.Viewport(Div().FlexRow().ItemsCenter().JustifyCenter().Px(16).Py(8).Child(
-                    alert.Popup(panel.Child(row))
+                    alert.Popup(panel.Child(Div().FlexCol().MinH(0).M(-AlertPadding).P(AlertPadding).OverflowYScroll().Child(row)))
                         .Opacity(() => alert.Status is TransitionStatus.None ? 1 : 0)
                         .Transform(() => alert.Status is TransitionStatus.Starting && !Preferences.ReduceMotion ? Transform.Scale(1.2f) : Transform.Identity)
                         .Transition(StyleProps.Opacity | StyleProps.Transform, Motion.ArriveMs, Motion.Arrive))));
@@ -187,8 +187,8 @@ public static partial class Ios
     static Node AlertButton(IosAlertButton answer)
     {
         bool main = answer.Role == IosButtonRole.Primary;
-        var node = Capsule(Font(Div().FlexRow().ItemsCenter().JustifyCenter().Px(14).Py(static () => Huge ? 12 : 4).MinH(48), IosTextStyle.Body).Weight(main ? FontWeight.SemiBold : FontWeight.Medium)
-            .Child(Text(answer.Title).MinW(0).TextCenter()));
+        var node = Corners(Font(Div().FlexRow().ItemsCenter().JustifyCenter().Px(14).Py(static () => Huge ? 12 : 4).MinH(48), IosTextStyle.Body).Weight(main ? FontWeight.SemiBold : FontWeight.Medium)
+            .Child(Text(answer.Title).MinW(0).TextCenter()), 32);
         if (main)
         {
             node.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent).DefaultButton()

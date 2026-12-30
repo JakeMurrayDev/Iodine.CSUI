@@ -319,6 +319,19 @@ public class IosSkinTests
             panel.Right.Should().BeLessThanOrEqualTo(402, "at {0} points", body);
             panel.Bottom.Should().BeLessThanOrEqualTo(840, "at {0} points", body);
         }
+
+        w.SetInsets(w.Insets with { Keyboard = 336 }).Advance(TimeSpan.FromSeconds(1));
+        foreach (string answer in popup is "alert" or "with a field" ? new[] { "Delete", "Cancel" } : [])
+        {
+            var button = w.Get(Role.Button, answer).Node;
+            var view = button.Parent;
+            while (view.Style.OverflowY != Overflow.Scroll)
+            {
+                view = view.Parent;
+            }
+
+            button.WindowBounds().Box.Y.Should().BeGreaterThanOrEqualTo(view.WindowBounds().Box.Y, "nothing scrolls up to {0}", answer);
+        }
     });
 
     [Theory]
