@@ -23,6 +23,7 @@ static class Program
         new("Menu", MenuPage.Build),
         new("Glass", GlassPage.Build),
         new("Skin", SkinPage.Build),
+        new("Post", PostPage.Build) { Fills = true },
         new("NativeViews", NativeViewsPage.Build),
         new("Services", ServicesPage.Build),
         new("Windows", WindowsPage.Build),
@@ -71,7 +72,7 @@ static class Program
         page ??= s_pages.FirstOrDefault(p => p.Title == window.RestoreKey) ?? s_pages[0];
         window.RestoreKey = page.Title;
         var shown = Signal<IReadOnlyList<PhonePage>>([page]);
-        var content = SignalWindow.Mount(window, () => Provide(WindowsPage.Window, window, () => s_fills ? ScreensPage.Fill() : Screen(window, shown)));
+        var content = SignalWindow.Mount(window, () => Provide(WindowsPage.Window, window, () => s_fills ? ScreensPage.Fill() : Provide(Shown, shown, () => Screen(window, shown))));
         DrawPage.Send = e => content.Dispatch(e);
         window.Input += e =>
         {
@@ -90,10 +91,16 @@ static class Program
     }
 
     static Node Screen(PlatformWindow window, Signal<IReadOnlyList<PhonePage>> shown) =>
-        Div().SizeFull().FlexCol().Bg(static t => t.Background).TextColor(static t => t.Text).Children(
-            Div().FlexRow().FlexNone().Gap(8).Px(20).Py(8).OverflowXScroll().Role(Role.Group).Label("Pages").Children(
+        Div().SizeFull().FlexCol().Bg(static t => t.Background).TextColor(static t => t.Text).Bind(() => shown.Value[0].Fills ? SafeAreaEdges.None : SafeAreaEdges.All, static (n, edges) => n.SafeArea(edges)).Children(
+            Div().FlexRow().FlexNone().Gap(8).Px(20).Py(8).OverflowXScroll().Role(Role.Group).Label("Pages").Hidden(() => shown.Value[0].Fills).Children(
                 [.. s_pages.Select(p => Tab(window, shown, p))]),
             Div().Flex1().MinH(0).FlexCol().For(shown, static p => p.Build()));
+
+    /// <summary>The page a window shows, for one that fills the window and so has to offer a way out itself.</summary>
+    public static readonly Context<Signal<IReadOnlyList<PhonePage>>?> Shown = new(null);
+
+    /// <summary>The page the sample starts on.</summary>
+    public static PhonePage First => s_pages[0];
 
     static Node Tab(PlatformWindow window, Signal<IReadOnlyList<PhonePage>> shown, PhonePage page) =>
         Div().Role(Role.Button).Focusable().FlexRow().ItemsCenter().FlexNone().H(36).Px(14).Rounded(18).Border(1).BorderColor(static t => t.Border)
@@ -107,4 +114,8 @@ static class Program
 }
 
 /// <summary>A page of the sample: the name on its button, and how it is built each time it is shown.</summary>
-sealed record PhonePage(string Title, Func<Node> Build);
+sealed record PhonePage(string Title, Func<Node> Build)
+{
+    /// <summary>Whether it has the window to itself, without the row of pages.</summary>
+    public bool Fills { get; init; }
+}

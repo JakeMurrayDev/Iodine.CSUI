@@ -12,6 +12,7 @@ static class IosPage
     public static Node Build(PlaygroundApp app)
     {
         var state = new IosControls.State();
+        var post = new Post();
         var tint = Signal<Func<Theme, Rgba>>(IosColors.SystemBlue);
         return Kit.Page("iPhone",
             "Iodine.CSUI.Skins.iOS: the headless controls drawn as UIKit draws its own on iOS 27, Liquid Glass included, " +
@@ -22,8 +23,19 @@ static class IosPage
                     (IosColors.SystemPink, "Pink"), (IosColors.SystemIndigo, "Indigo"))),
             Kit.Section("Controls",
                 "Press and hold a button to see its pressed look; one on glass swells under the finger. Tab reaches every control, as an iPad's keyboard does.",
-                Both(tint, () => IosControls.Build(state))));
+                Both(tint, () => IosControls.Build(state))),
+            Kit.Section("Post",
+                "An example app: tabs, lists to swipe and edit, sheets, a cover and a pull to refresh. Its sheets open over this whole window, as they do on an iPad.",
+                Phones(tint, () => IosScreens.Build(post))));
     }
+
+    static Node Phones(Signal<Func<Theme, Rgba>> tint, Func<Node> build) =>
+        Div().Flex().FlexWrap().ItemsStart().Gap(16).Children(
+            ProvideTheme(() => Ios.ThemeFor(tint.Value, dark: false), () => Phone(build)),
+            ProvideTheme(() => Ios.ThemeFor(tint.Value, dark: true), () => Phone(build)));
+
+    static Node Phone(Func<Node> build) =>
+        Ios.Root(Div().W(402).H(874).FlexNone().Rounded(40).OverflowHidden().Border(1).BorderColor(static t => t.Border).Child(build()));
 
     static Node Both(Signal<Func<Theme, Rgba>> tint, Func<Node> build) =>
         Div().Flex().FlexWrap().ItemsStart().Gap(16).Children(
