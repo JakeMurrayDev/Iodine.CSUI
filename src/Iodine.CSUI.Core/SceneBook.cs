@@ -50,6 +50,9 @@ internal sealed class SceneBook<T> where T : class
         /// <summary>Whether its window has closed, or closed before it came, so that it goes too unless another window takes it at once.</summary>
         public bool IsLeaving { get; set; }
 
+        /// <summary>Whether the system discarded its session while the scene was still there, so that its window closes once it goes.</summary>
+        public bool IsDiscarded { get; set; }
+
         /// <summary>The window in it, if there is one yet.</summary>
         public T? Window { get; set; }
 
@@ -191,13 +194,27 @@ internal sealed class SceneBook<T> where T : class
         return place.Window;
     }
 
-    /// <summary>The person closed a scene for good.</summary>
-    /// <returns>The window to close.</returns>
+    /// <summary>
+    /// The system discarded a session, as it does once the person has closed a scene for good. One whose scene is there keeps
+    /// its place until the scene goes: iOS also says so of the session it has just started the app in, before there is a window.
+    /// </summary>
+    /// <param name="id">The session's identifier.</param>
+    /// <returns>The window to close, or <see langword="null"/>. For one that is still there, ask again once its scene has gone.</returns>
     public T? Discard(string id)
     {
         var place = _places.Find(p => p.Id == id);
         if (place is null)
         {
+            return null;
+        }
+
+        if (place.Scene != 0)
+        {
+            if (place.Window is not null)
+            {
+                place.IsDiscarded = true;
+            }
+
             return null;
         }
 
