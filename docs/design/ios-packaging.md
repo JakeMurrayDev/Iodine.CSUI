@@ -8,7 +8,7 @@
 | AccessKit | This package: `runtimes/ios/native/libaccesskit.xcframework`, for the device and the simulator, out of AccessKit's own release by [`eng/ios/get-accesskit.sh`](../../eng/ios/get-accesskit.sh) and committed |
 | HarfBuzz | `HarfBuzzSharp.NativeAssets.iOS`, a dependency of this package |
 | SDL | `ppy.SDL3-CS`, which `Iodine.CSUI.Core` depends on, has it for iOS already |
-| Info.plist entries | [`Iodine.CSUI.iOS.plist`](../../src/Iodine.CSUI.iOS/buildTransitive/Iodine.CSUI.iOS.plist): SDL's scene delegate, a launch screen, pointers told from fingers, 120 Hz on an iPhone, the ways the app turns. [`Devices.plist`](../../src/Iodine.CSUI.iOS/buildTransitive/Devices.plist): iPhone and iPad |
+| Info.plist entries | [`Iodine.CSUI.iOS.plist`](../../src/Iodine.CSUI.iOS/buildTransitive/Iodine.CSUI.iOS.plist): SDL's scene delegate, a launch screen, pointers told from fingers, 120 Hz on an iPhone, the ways the app turns, several windows on an iPad, unless `IodineMultipleWindows` is `false` ([`OneWindow.plist`](../../src/Iodine.CSUI.iOS/buildTransitive/OneWindow.plist)). [`Devices.plist`](../../src/Iodine.CSUI.iOS/buildTransitive/Devices.plist): iPhone and iPad |
 | Privacy manifests | One for the app, for the listed functions .NET calls; one in wgpu's framework and one in AccessKit's; and one the build puts into SDL's, whose package has none. HarfBuzz calls no listed function |
 
 An entry in the app's own `Info.plist` replaces the package's, and an app that brings a `PrivacyInfo.xcprivacy` gets that alone, so it repeats the reasons in [`App.xcprivacy`](../../src/Iodine.CSUI.iOS/buildTransitive/App.xcprivacy). `IodineAppManifest=false` leaves all the Info.plist entries out.

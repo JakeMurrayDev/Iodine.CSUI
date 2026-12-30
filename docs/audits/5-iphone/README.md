@@ -23,7 +23,7 @@ Without these an app is wrong on every iPhone, or can't be shipped.
 | **Frames with the display** | Frames began when the last was done, and waited for a surface on the main thread. A second display link, SDL's, never stopped | A display link of the window's own scene, running only while frames follow one another | It decides how old the input in a frame is, and whether a 120 Hz screen may slow down |
 | **Active, inactive, background** | Drawing stopped as soon as Control Center came down, and nothing told the app | `Platform.AppState` and its event. Drawing goes on while inactive. The GPU is idle before the system is told the app is ready to sleep | iOS fails GPU work from the background, and the app has about 5 seconds to save |
 | **Memory warnings** | Not heard | `Platform.MemoryLow`; the framework gives back what it can make again | An app over its limit is ended without another word |
-| **Links and documents** | Lost | `Platform.Opened`, which keeps what the app was started with until someone listens. Web links that arrive while it runs, which that SDL dropped, are heard too: a newer one passes them on | At a cold start they are given once, before the app has built anything |
+| **Links and documents** | Lost | `Platform.Opened`, which has the window each is for and keeps what the app was started with until someone listens. Web links that arrive while it runs, which that SDL dropped, are heard too: a newer one passes them on | At a cold start they are given once, before the app has built anything |
 | **Safe area** | Content went under the camera and the home bar | `PlatformWindow.Insets` and `SafeArea()` on a node. The root keeps clear by itself; a screen that draws to the edges says so | Every popup, drawer and toast has to know it. On an iPhone Duo it is uneven: 84 points at the right and none at the top |
 | **On-screen keyboard** | SDL pushed the whole window up, top bar and all | The keyboard's height as an inset, frame by frame as it slides. What has focus scrolls into view | Its curve isn't documented, so it has to be read from UIKit on each frame |
 | **More than one finger** | The first finger was a mouse. A touch that iOS took back was a click | Each finger has a number and its own press, every view scrolls under one, and two pinch. A touch taken back is cancelled | Presses, scrolling and pinching have to agree on whose finger is whose |
@@ -52,6 +52,9 @@ What iOS refuses without, all in place: a scene manifest (an app built with the 
 | **Pencil** | SDL's one sample a frame, with position and hover | [Pressure, lean, roll, hover and the samples between frames](../../design/text-input.md#pens) on every pointer event, for tablets on a desktop too, and the double tap and squeeze with what the person chose for them | Framework |
 | **Drags between apps** | Inside the app only | [The system's own drags](../../design/ios.md#drags-between-apps) behind `DragOut` and `OnDrop`, with several items and files written only once they are wanted | Framework |
 | **Long-press menus** | Only those the app draws | [`NativeContextMenu`](../../design/ios.md#long-press-menus), from the menu bar's items, on macOS and Windows as well | Framework |
+| **Several windows on an iPad** | One, which resized | A window of SDL's in a scene each, opened by the app or by the person, and `Platform.WindowRequested`. SDL's rule of one window for each display is met with stand-in displays | Framework |
+| **Restoring windows** | Left to the app | The system reopens an iPad app's windows. `RestoreKey` says what each showed | Framework. What was on the screen inside a window stays with the app |
+| **A window on another display** | The system mirrored the device | `WindowOptions.ExternalDisplay`. Not tried with a display | Framework |
 | **[An iPhone's look](../../design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios)** | Components without one | A skin measured from UIKit: buttons, switches, fields, wheels, dates, menus and alerts, on the framework's glass. A wheel among the headless components, and a pen that presses as a finger | Its own package, as for the Mac and Windows |
 
 [How touch feedback, files, the fold and power work](../../design/ios.md#touch-feedback), and what was decided.
@@ -63,7 +66,6 @@ In the order to build them.
 | Capability | Today | What it needs | Where |
 | --- | --- | --- | --- |
 | **Moving between screens** | Controls have [an iPhone's look](../../design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios) | A stack of screens with the swipe back from the left edge, which UIKit gives only to its own navigation controller; bars, sheets and lists | The iPhone skin's package |
-| **Several windows on an iPad** | One, which resizes | A scene for each. SDL starts the app for the first scene and shows nothing in a second | Framework, after an SDL that opens a window in each scene |
 | **Iodine inside a UIKit or SwiftUI app** | Not possible: SDL starts the app | A view that draws without SDL. .NET has no supported way to start from a Swift app's `main` yet | Later, once .NET has |
 | **Wide colour and HDR** | sRGB, tagged as such | A P3 layer and colours to match; the whole pipeline is sRGB today | Framework, on every platform at once |
 
@@ -72,7 +74,7 @@ In the order to build them.
 | Capability | How an app does it |
 | --- | --- |
 | Notifications, local and pushed | `UNUserNotificationCenter`. SDL's local ones already work through `Notifications`; pushes need a certificate and a server |
-| Restoring where the user was | Save on `AppState.Background`, read at start. UIKit's own restoration goes through scenes, and adds little for an app with one window |
+| Restoring where the user was | Save on `AppState.Background`, read at start. On an iPad `PlatformWindow.RestoreKey` says which window is which |
 | Work in the background | `beginBackgroundTask` and `BGTaskScheduler`, begun before the app goes to the background |
 | Camera, location, contacts, purchases | Their own frameworks, each with a sentence in `Info.plist` saying why |
 | Universal links and shared groups | An entitlement and a file on the app's website. The link then arrives in `Platform.Opened` |

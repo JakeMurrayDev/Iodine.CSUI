@@ -220,6 +220,7 @@ Chandlery is a shop with 5,000 photos, from public API alone. Only the cards in 
 - **Glass** has the framework's glass above the system's, the same shapes over the same picture, with switches for dark, clear, tinted and flowing together.
 - **NativeViews** has a map, a web page, a switch and a field of UIKit's among what the framework draws, with a bar of glass over them and a field of the framework's beside.
 - **Services** has touch feedback, files, the share sheet, photos, power, and what the corners and the fold leave.
+- **Windows** opens, closes and brings forward windows on an iPad, and lists them with their size and whether each is seen.
 
 It needs a Mac with Xcode 27.3, the .NET workload (`dotnet workload install ios`) and, for wgpu, a Rust with the targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`, so it isn't in the solution. Build wgpu for iOS once:
 
@@ -261,6 +262,8 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
 | `"tap=Options"` | On **Skin**, taps the control of that name and leaves the app so, for a picture. Several are tapped one after another, and `"tap=hold Hold here"` holds a finger down |
 | `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
+| `"press=Open a window"` | On **Windows**, the same. Of several, the first is pressed after two seconds and the rest three seconds apart. Every two seconds the page writes which windows there are and how many frames each drew |
+| `--second` | On an iPad, opens a second window on the same page, where a check then looks |
 
 Four more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 
@@ -279,6 +282,8 @@ xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-nat
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Skin check-skin
 ```
+
+With `--second` on an iPad `check-native-views` looks at the second window, and at what happens in the first meanwhile and as it closes.
 
 `Text show selection` leaves a field as a person would see it, for a screenshot. Instead of `selection` it takes `caret`, `composing`, `line`, `middle`, `floating`, `reading`, `pasting` or `all`.
 

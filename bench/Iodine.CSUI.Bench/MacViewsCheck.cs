@@ -45,6 +45,7 @@ static unsafe class MacViewsCheck
         check("a press on a view closes a popup it lies outside of", pumpUntil(() => !popup.Open), "");
 
         Keyboard(window, page, list, field, pump, check, () => typed, up);
+        InFront(window, text, pump, check);
 
         page.Dispose();
         window.Dispose();
@@ -62,6 +63,18 @@ static unsafe class MacViewsCheck
         pump(1);
         check("what a pass of the loop autoreleases is let go at its end", Retains(held) == 1, $"{Retains(held)} hold it");
         ObjC.Release(held);
+    }
+
+    /// <summary>A press that one of the views takes is one in its window all the same, over which a dialog that names none opens next.</summary>
+    static void InFront(PlatformWindow window, TextSystem text, Action<int> pump, Action<string, bool, string> check)
+    {
+        using var other = new PlatformWindow(new WindowOptions { Title = "Another", Size = new Size(200, 200), Position = new Point(620, 120) }, text);
+        pump(2);
+        Platform.Used(other);
+        bool before = Platform.FrontWindow == other;
+        ((INativeStackHost)window).NativePressed(180, 50, MouseButton.Left, PointerKind.Mouse);
+        pump(1);
+        check("a press on a view makes its window the one in use", before && Platform.FrontWindow == window, Platform.FrontWindow?.Title ?? "none");
     }
 
     static void Click(PlatformWindow window, Point at)

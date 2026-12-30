@@ -128,13 +128,13 @@ This is an early preview.
   - **Keys that the framework takes from a hardware keyboard don't repeat** while a field has the focus, such as Page Down in a list around it.
   - **A paste button is hidden while anything overlaps it,** and a scroll that begins on it doesn't scroll.
   - **On iOS 15 and 16** the caret and the handles come from older parts of UIKit, and the paste button from iOS 16. Before iOS 17 the caret may not show until a finger has touched the text.
-  - **One window.** A second scene is refused. On an iPad the one window resizes.
+  - **Several windows on an iPad** were tried by the app opening and closing them, and two side by side, in a simulator. Tiling, moving and closing them by hand, a hardware keyboard with two windows, a window on another display, and a window the system refuses haven't been. The app isn't asked before the person closes a window, only told. iOS ends an app whose last window has closed if it keeps none of the app's to reopen. On an iPad with iOS 15 or 16, pressing only the title bar of another window doesn't make it the one dialogs and keys go to.
   - **A trackpad's scrolling and the pointer** have been tried in an iPad's simulator, on the ordinary runtime, and not with a real trackpad, a wheel that steps or iPhone Mirroring.
   - **The Pencil** hasn't been tried: only made-up samples have been drawn. UIKit's later corrections of a sample's pressure aren't followed. The headless Select, Menu, Combobox, Number Field and OTP Field open and choose under a Pencil as under a mouse, on the press.
   - **Drags between apps and long-press menus** haven't been made by a finger. What UIKit is told, and what is dropped, was checked by calling its delegate from inside the app, and the menu by having UIKit open it. A drag of a node with `DragOut` shows a picture of the node, not the app's `preview`, and the node stays visible where it was. Holding a drag at a list's edge doesn't scroll it, and holding it over a button doesn't open what the button opens.
   - **A public test can't open a native menu:** `TestWindow` shows none, so test the actions it dispatches.
   - **Touch feedback hasn't been felt,** as a simulator plays none. Which strength suits a switch or a slider is a guess from UIKit's names.
-  - **Picked files** were tried in a simulator, which doesn't enforce the leave a phone asks for. A document another app opens in this one (`Platform.Opened`) has no such leave taken for it yet. A sandboxed Mac app needs bookmarks of another kind for `PickedFiles`, which aren't made.
+  - **Picked files** were tried in a simulator, which doesn't enforce the leave a phone asks for. The same goes for a document another app opens in this one (`Platform.Opened`). A sandboxed Mac app needs bookmarks of another kind for `PickedFiles`, which aren't made.
   - **The fold has only been tried in tests.** The Duo simulator was looked at closed. A dialog in the middle of the window doesn't step aside for the fold.
 - **Window insets:**
   - A node placed by hand against the window's edge (fixed, absolute or an overlay) isn't moved: give it `.SafeArea(…)`, with `SafeAreaMode.Offset` if it is fixed.

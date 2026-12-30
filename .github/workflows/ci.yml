@@ -231,8 +231,10 @@ jobs:
             changed=$(git diff --name-only HEAD^1 HEAD -- eng/ios eng/consumer/ios src/Iodine.CSUI.iOS samples/Phone.props 'samples/*Phone/*' \
               'src/Iodine.CSUI.Core/*PlatformWindow*.cs' 'src/Iodine.CSUI.Core/*UIKit*.cs' 'src/Iodine.CSUI.Core/*AccessKit*.cs' 'src/Iodine.CSUI.Core/*DisplayLink.cs' \
               'src/Iodine.CSUI.Core/*ObjC*.cs' 'src/Iodine.CSUI.Core/*Haptics.cs' 'src/Iodine.CSUI.Core/*Sheet.cs' 'src/Iodine.CSUI.Core/*MediaPicker.cs' \
-              'src/Iodine.CSUI.Core/*MainRunLoop.cs' 'src/Iodine.CSUI.Core/*IosSettings.cs' 'src/Iodine.CSUI.Core/*AppFrameworks.cs' \
+              'src/Iodine.CSUI.Core/*MainRunLoop.cs' 'src/Iodine.CSUI.Core/*SceneBook.cs' 'src/Iodine.CSUI.Core/*SceneDisplays.cs' 'src/Iodine.CSUI.Core/*IosSettings.cs' 'src/Iodine.CSUI.Core/*AppFrameworks.cs' \
               'src/Iodine.CSUI.Core/*TextInputClient.cs' 'src/Iodine.CSUI.Core/*TextTraits.cs' 'src/Iodine.CSUI.Core/*PasteControl.cs' 'src/Iodine.CSUI/*TextClient.cs' \
+              'src/Iodine.CSUI.Core/*AppleView.cs' 'src/Iodine.CSUI.Core/*NativeItem.cs' 'src/Iodine.CSUI.Core/*NativePresses.cs' 'src/Iodine.CSUI.Core/*NativeStack.cs' \
+              'src/Iodine.CSUI.Core/*StepPresenter.cs' 'src/Iodine.CSUI.Core/*HeldKeys.cs' 'src/Iodine.CSUI/*NativeViews.cs' \
               Directory.Packages.props Directory.Build.targets global.json .github/workflows/ci.yml)
             [ -n "$changed" ] || run=false
           fi
