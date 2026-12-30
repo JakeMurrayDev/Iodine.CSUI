@@ -262,9 +262,10 @@ internal sealed partial class UiStore
     {
         const float Above = 16, Beside = 10;
         var place = PlaceOf(id);
-        ref var run = ref LinesOf(id, out var start, out float width, out _);
+        ref var run = ref LinesOf(id, out var start, out float width, out var align);
         TextLine single = default;
-        float height = Paragraph(ref run, ref single).Height(run.LineHeight);
+        var view = Paragraph(ref run, ref single);
+        float height = view.Height(run.LineHeight);
         var matrix = Matrix3x2.CreateTranslation(place.Box.X + start.X, place.Box.Y + start.Y);
         var field = new Bounds(-start.X, -start.Y, place.Box.Width, place.Box.Height);
         Bounds text;
@@ -296,7 +297,9 @@ internal sealed partial class UiStore
             return new TextClientPlace(default, default, default, matrix);
         }
 
-        float left = seen.X > field.X + 0.5f ? 0 : Beside, right = seen.Right < field.Right - 0.5f ? 0 : Beside;
+        bool one = (Ui[id].Flags & UiFlags.Editor) != 0 && !EditorRef(id).Multiline;
+        float lineStart = one ? TextLayout.AlignOffset(view.Lines[0], width, align, run.BaseLevel) : text.X, lineEnd = one ? lineStart + view.Lines[0].Width : text.Right;
+        float left = seen.X > field.X + 0.5f || lineStart < text.X - 0.5f ? 0 : Beside, right = seen.Right < field.Right - 0.5f || lineEnd > text.Right + 0.5f ? 0 : Beside;
         float top = seen.Y > field.Y + 0.5f || text.Y > 0.5f ? 0 : Above, bottom = seen.Bottom < field.Bottom - 0.5f || height > text.Bottom + 0.5f ? 0 : Above;
         var around = new Bounds(seen.X - left, seen.Y - top, seen.Width + left + right, seen.Height + top + bottom);
         return new TextClientPlace(shown, seen, around, matrix);

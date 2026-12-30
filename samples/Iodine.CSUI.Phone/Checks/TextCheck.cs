@@ -1,0 +1,267 @@
+using CoreGraphics;
+
+using Foundation;
+
+using ObjCRuntime;
+
+using UIKit;
+
+using static Iodine.CSUI.Phone.PhoneCheck;
+
+namespace Iodine.CSUI.Phone;
+
+/// <summary>Edits the page "Text" as UIKit's keyboard, input methods, selection handles and edit menu do, through the view that stands for the text.</summary>
+static class TextCheck
+{
+    static IUITextInput Input => Runtime.GetINativeObject<IUITextInput>(TextView!.Handle, false)!;
+    static UIView View => TextView!;
+    static string All => Input.TextInRange(Input.GetTextRange(Input.BeginningOfDocument, Input.EndOfDocument)) ?? "";
+    static UITextRange Between(int start, int end) => Input.GetTextRange(At(start), At(end))!;
+    static UITextPosition At(int index) => Input.GetPosition(Input.BeginningOfDocument, index)!;
+    static (int Start, int End) Of(UITextRange? range) => range is null ? (-1, -1)
+        : ((int)Input.GetOffsetFromPosition(Input.BeginningOfDocument, range.Start), (int)Input.GetOffsetFromPosition(Input.BeginningOfDocument, range.End));
+    static (int Start, int End) Selected => Of(Input.SelectedTextRange);
+    static nint Trait(string name) => (nint)((NSNumber)View.ValueForKey(new NSString(name))!).Int64Value;
+
+    /// <summary>Leaves a field as a person would see it, for a screenshot: the argument "show" and what to show.</summary>
+    public static async Task Show(string what)
+    {
+        switch (what)
+        {
+            case "caret":
+                await Focus("Name");
+                TypeInFramework("Ada Love");
+                break;
+            case "composing":
+                await Focus("Name");
+                TypeInFramework("Ada ");
+                await Frames();
+                Input.SetMarkedText("にほんご", new NSRange(2, 2));
+                break;
+            case "selection":
+                await Focus("Notes");
+                Focused.Select(4, 90);
+                break;
+            case "line":
+                await Focus("One long line");
+                Focused.Select(4, 60);
+                break;
+            case "middle":
+                await Focus("One long line");
+                Focused.Select(4, 60);
+                await Frames();
+                Focused.Select(20, 34);
+                break;
+            case "reading":
+                await Choose();
+                return;
+            case "all":
+                await Focus("Notes");
+                Do(View, "selectAll:");
+                break;
+        }
+
+        await Frames();
+    }
+
+    public static async Task Run()
+    {
+        That("no text has the focus at first", TextView is null or { Hidden: true });
+        await Focus("Name");
+        That("a double tap on a field gives it the keyboard", View.IsFirstResponder && !View.Hidden);
+        That("the view is over the others", Root.Subviews[^1].Handle == View.Handle);
+        Same("a name is offered from contacts", "name", Said(View, "textContentType"));
+        Same("the return key says Next", (nint)(long)UIReturnKeyType.Next, Trait("returnKeyType"));
+
+        foreach (char c in "Ada")
+        {
+            Input.InsertText(c.ToString());
+        }
+
+        Same("typing", "Ada", All);
+        await Frames();
+        Focused.Select(0, 3);
+        await Frames();
+        Same("what the app selects while a correction is due stays selected", (0, 3), Selected);
+        Focused.Select(3, 3);
+        await Frames();
+        Same("the caret goes along", (3, 3), Selected);
+        Input.DeleteBackward();
+        Same("deleting", "Ad", All);
+        Input.ReplaceText(Between(0, 2), "Grace");
+        Same("a correction replaces the word", "Grace", All);
+        Same("with the caret after it", (5, 5), Selected);
+
+        Input.SetMarkedText("にほ", new NSRange(2, 0));
+        Same("an input method's text shows", "Graceにほ", All);
+        Same("and is marked", (5, 7), Of(Input.MarkedTextRange));
+        await Frames();
+        Input.SetMarkedText("日本", new NSRange(0, 2));
+        Same("a candidate takes its place", "Grace日本", All);
+        Same("with a clause of it chosen", (5, 7), Selected);
+        await Frames();
+        Input.InsertText("日本");
+        Same("and is kept", "Grace日本", All);
+        That("with nothing marked", Input.MarkedTextRange == null);
+        Input.SetMarkedText("ご", new NSRange(1, 0));
+        Input.UnmarkText();
+        Same("unmarking keeps what is there", "Grace日本ご", All);
+        Input.SetMarkedText("x", new NSRange(1, 0));
+        Input.SetMarkedText("", new NSRange(0, 0));
+        Same("and giving up leaves nothing", "Grace日本ご", All);
+
+        var undo = View.UndoManager!;
+        That("there is something to undo", undo.CanUndo);
+        undo.Undo();
+        string undone = All;
+        That("undo takes back an edit", undone != "Grace日本ご", undone);
+        That("and there is something to redo", undo.CanRedo);
+        undo.Redo();
+        Same("redo brings it back", "Grace日本ご", All);
+
+        Geometry();
+        await Frames();
+        Input.InsertText("\n");
+        await Frames();
+        Same("Next goes to the next field", "", All);
+        Same("which holds an email address", "email", Said(View, "textContentType"));
+        Same("with the keyboard for one", (nint)(long)UIKeyboardType.EmailAddress, Trait("keyboardType"));
+
+        await Focus("Password");
+        That("a password is said to be secret", Trait("isSecureTextEntry") != 0);
+        Input.InsertText("tide");
+        That("a password isn't copied", !Offers(View, "copy:"));
+        await Focus("Amount");
+        Same("an amount has digits and a decimal separator", (nint)(long)UIKeyboardType.DecimalPad, Trait("keyboardType"));
+
+        await Lines();
+        await Menu();
+        await ReadOnly();
+        await PutAway();
+    }
+
+    static async Task Focus(string label)
+    {
+        if (Elements().LastOrDefault(e => Said(e, "accessibilityLabel") == label) is not { } field)
+        {
+            That($"there is a field named {label}", false, string.Join(", ", Elements().Select(static e => Said(e, "accessibilityLabel"))));
+            return;
+        }
+
+        That($"{label} takes a double tap", Is(field, "accessibilityActivate"));
+        await Task.Delay(500);
+    }
+
+    static void Geometry()
+    {
+        bool onward = true, there = true;
+        nfloat x = -1;
+        for (int i = 0; i <= All.Length; i++)
+        {
+            var caret = Input.GetCaretRectForPosition(At(i));
+            onward &= caret.X > x && caret.Height > 10;
+            x = caret.X;
+            there &= Of(Input.GetTextRange(Input.BeginningOfDocument, Input.GetClosestPositionToPoint(new CGPoint(caret.X + 0.5, caret.GetMidY()))!)).End == i;
+        }
+
+        That("the caret moves on with each character", onward);
+        That("a point over a caret is its place", there);
+        That("the caret is inside the view", View.Bounds.Contains(Input.GetCaretRectForPosition(At(1))), $"{Input.GetCaretRectForPosition(At(1))} in {View.Bounds}");
+        That("a range has rectangles", Input.GetSelectionRects(Between(1, 4)) is { Length: 1 } r && r[0].Rect.Width > 5);
+    }
+
+    static async Task Lines()
+    {
+        await Focus("Notes");
+        string text = All;
+        That("a text area's text is there", text.StartsWith("The harbour master's letter", StringComparison.Ordinal));
+        Same("Return starts a new line", (nint)0, Trait("returnKeyType"));
+        var tokenizer = Input.WeakTokenizer as UITextInputStringTokenizer ?? Runtime.GetNSObject<UITextInputStringTokenizer>(((NSObject)Input.WeakTokenizer).Handle)!;
+        var word = Of(tokenizer.GetRangeEnclosingPosition(At(5), UITextGranularity.Word, (UITextDirection)0));
+        Same("a word", "harbour", text[word.Start..word.End]);
+        var line = Of(tokenizer.GetRangeEnclosingPosition(At(5), UITextGranularity.Line, (UITextDirection)0));
+        That("a line is as it wraps", line.Start == 0 && line.End is > 20 and < 60, line);
+        var paragraph = Of(tokenizer.GetRangeEnclosingPosition(At(5), UITextGranularity.Paragraph, (UITextDirection)0));
+        That("a paragraph is all its lines", paragraph.Start == 0 && paragraph.End >= text.IndexOf('\n'), paragraph);
+        var down = Input.GetPosition(At(5), UITextLayoutDirection.Down, 1)!;
+        var under = Input.GetCaretRectForPosition(down);
+        var over = Input.GetCaretRectForPosition(At(5));
+        That("down is a line down", under.Y > over.Y && Math.Abs(under.X - over.X) < 12, $"{over} to {under}");
+
+        Input.SelectedTextRange = Between(5, 120);
+        await Frames();
+        Same("a selection over some lines", (5, 120), Selected);
+        var rects = Input.GetSelectionRects(Input.SelectedTextRange!);
+        That("has a rectangle for each", rects.Length >= 3 && rects.Count(static r => r.ContainsStart) == 1 && rects.Count(static r => r.ContainsEnd) == 1, rects.Length);
+        Input.SelectedTextRange = Between(0, 0);
+        await Task.Delay(400);
+        var was = View.Bounds.Y;
+        Input.SelectedTextRange = Between(text.Length, text.Length);
+        await Task.Delay(400);
+        That("moving to the end scrolls the text, and the view with it", View.Bounds.Y > was, $"{was} to {View.Bounds.Y}");
+        That("the caret there is in the view", View.Bounds.Contains(Input.GetCaretRectForPosition(At(text.Length))), $"{Input.GetCaretRectForPosition(At(text.Length))} in {View.Bounds}");
+        Input.InsertText("\n");
+        Input.InsertText("End");
+        Same("typing a new line", text + "\nEnd", All);
+        for (int i = 0; i < 4; i++)
+        {
+            Input.DeleteBackward();
+        }
+
+        Same("and deleting it", text, All);
+    }
+
+    static async Task Menu()
+    {
+        Input.SelectedTextRange = Between(4, 11);
+        await Frames();
+        That("a selection can be cut, copied and deleted", Offers(View, "cut:") && Offers(View, "copy:") && Offers(View, "delete:"));
+        Do(View, "copy:");
+        await Frames();
+        Same("copying", "harbour", UIPasteboard.General.String);
+        That("and pasted over", Offers(View, "paste:"));
+        That("a plain field has no bold", !Offers(View, "toggleBoldface:"));
+        string text = All;
+        Input.SelectedTextRange = Between(0, 0);
+        await Frames();
+        That("with nothing selected there is no Copy", !Offers(View, "copy:") && Offers(View, "selectAll:"));
+        Do(View, "paste:");
+        await Frames();
+        Same("pasting", "harbour" + text, All);
+        await Focus("Formatted");
+        Input.SelectedTextRange = Between(0, 4);
+        await Frames();
+        That("formatted text has bold", Offers(View, "toggleBoldface:"));
+        Do(View, "toggleBoldface:");
+        await Frames();
+    }
+
+    static async Task ReadOnly()
+    {
+        That("text to read is found by its name", Element("Letter") != null);
+        await Choose();
+        That("a finger held on text to read chooses a word", Input.TextInRange(Input.SelectedTextRange!) is { Length: > 0 } word && !word.Contains(' '), Input.TextInRange(Input.SelectedTextRange!));
+        That("which can be copied, not changed", Offers(View, "copy:") && Offers(View, "selectAll:") && !Offers(View, "cut:") && !Offers(View, "paste:"));
+        That("with no keyboard", View.InputView is { } none && none.Frame.Height == 0);
+        Do(View, "selectAll:");
+        await Frames();
+        Do(View, "copy:");
+        await Frames();
+        That("all of it is copied", UIPasteboard.General.String == All && All.EndsWith("has no rope.", StringComparison.Ordinal));
+    }
+
+    static async Task Choose()
+    {
+        await Visit(Element("Letter")!);
+        var at = Frame(Element("Letter"));
+        await Hold(new CGPoint(at.X + 60, at.Y + 9), 800);
+        await Task.Delay(500);
+    }
+
+    static async Task PutAway()
+    {
+        View.ResignFirstResponder();
+        await Task.Delay(400);
+        That("putting the keyboard away takes the focus", View is { Hidden: true, IsFirstResponder: false });
+    }
+}

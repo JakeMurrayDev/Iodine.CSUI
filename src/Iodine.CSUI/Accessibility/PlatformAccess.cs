@@ -292,6 +292,11 @@ public sealed partial class SignalWindow
             ref readonly var n = ref tree.Records[rec];
             var node = update.Node(n.Role == Role.ComboBox && (window._store.Ui[n.Node.Id].Flags & UiFlags.Editor) != 0
                 ? AccessKit.RoleEditableComboBox : RoleOf(n.Role));
+            if (!root && OperatingSystem.IsIOS())
+            {
+                node.Identifier(Id(n.Node));
+            }
+
             if (n.Role == Role.Label)
             {
                 if (n.Name.Length > 0)

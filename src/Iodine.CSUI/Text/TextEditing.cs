@@ -359,6 +359,24 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
+    /// Whether an editor's text is <paramref name="value"/> already, whatever an input method has in progress in it: a
+    /// binding writing back what was typed just before must not end that.
+    /// </summary>
+    bool Holds(in EditorState ed, ReadOnlySpan<char> value)
+    {
+        var shown = LineChars(ed.Line);
+        if (!ed.Composing)
+        {
+            return shown.SequenceEqual(value);
+        }
+
+        int start = ed.ComposeStart, held = ed.HeldLength;
+        var after = shown[(start + ed.ComposeLength)..];
+        return value.Length == start + held + after.Length && value[..start].SequenceEqual(shown[..start])
+            && value.Slice(start, held).SequenceEqual(ed.Held.AsSpan(0, held)) && value[(start + held)..].SequenceEqual(after);
+    }
+
+    /// <summary>
     /// Set an editor's text from outside (code or a binding): the caret goes to the end, and the history starts over. Edits
     /// are not reported back. The accessible value leaves out text being composed, so setting the field to just what is
     /// being composed changes that value though no character changes.
@@ -372,7 +390,7 @@ internal sealed partial class UiStore
             return;
         }
 
-        if (LineChars(ed.Line).SequenceEqual(value) && !ed.Composing)
+        if (Holds(ed, value))
         {
             return;
         }

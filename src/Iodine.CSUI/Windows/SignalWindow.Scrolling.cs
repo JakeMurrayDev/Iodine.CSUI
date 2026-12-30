@@ -919,9 +919,26 @@ public sealed partial class SignalWindow
         return 0;
     }
 
-    /// <summary>The user moved a field's caret, or wrote at it: scroll the views around the field so its line shows.</summary>
-    bool ShowCaret(Node field) =>
-        Contains(field.Id) && _store.Tree.IsLayoutValid(field.Id) && Show(field.Id, _store.CaretBox(field.Id), caret: null, ScrollAlign.Nearest, animate: false, byUser: true, out _);
+    /// <summary>
+    /// The user moved a field's caret, or wrote at it: scroll the views around the field so its line shows. A host that edits
+    /// the text itself hangs a handle to drag under the line, which is to show too.
+    /// </summary>
+    bool ShowCaret(Node field)
+    {
+        const float Handle = 20;
+        if (!Contains(field.Id) || !_store.Tree.IsLayoutValid(field.Id))
+        {
+            return false;
+        }
+
+        var caret = _store.CaretBox(field.Id);
+        if (_windowHost is { EditsText: true })
+        {
+            caret = caret with { Height = caret.Height + Handle };
+        }
+
+        return Show(field.Id, caret, caret: null, ScrollAlign.Nearest, animate: false, byUser: true, out _);
+    }
 
     bool Opening(int id) => _store.IsTransitioning(id) || (_store.StatesNow(id) & NodeStates.Starting) != 0;
 

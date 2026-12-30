@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -50,6 +51,7 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_value")] public static partial void NodeSetValue(IntPtr node, byte* value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_description")] public static partial void NodeSetDescription(IntPtr node, byte* value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_placeholder")] public static partial void NodeSetPlaceholder(IntPtr node, byte* value);
+    [LibraryImport(Lib, EntryPoint = "accesskit_node_set_author_id_with_length")] public static partial void NodeSetAuthorId(IntPtr node, byte* value, nuint length);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_bounds")] public static partial void NodeSetBounds(IntPtr node, Rect value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_transform")] public static partial void NodeSetTransform(IntPtr node, Affine value);
     [LibraryImport(Lib, EntryPoint = "accesskit_node_set_children")] public static partial void NodeSetChildren(IntPtr node, nuint length, ulong* values);
@@ -217,6 +219,17 @@ internal readonly unsafe struct AccessKitNode
     public void Value(ReadOnlySpan<char> s) => Text(s, 1);
     public void Description(ReadOnlySpan<char> s) => Text(s, 2);
     public void Placeholder(ReadOnlySpan<char> s) => Text(s, 3);
+
+    /// <summary>Gives the platform's object for the node a name of its own, by which the node is found again: its id.</summary>
+    public void Identifier(ulong id)
+    {
+        Span<byte> text = stackalloc byte[16];
+        id.TryFormat(text, out int length, "x", CultureInfo.InvariantCulture);
+        fixed (byte* p = text)
+        {
+            AccessKit.NodeSetAuthorId(Handle, p, (nuint)length);
+        }
+    }
 
     void Text(ReadOnlySpan<char> s, int which)
     {

@@ -55,6 +55,9 @@ internal interface ITextInputClient
     /// <summary>The colour of the caret and the handles.</summary>
     Rgba Tint { get; }
 
+    /// <summary>The colour of the caret.</summary>
+    Rgba Caret { get; }
+
     /// <summary>Moves when the text changes, whoever changed it.</summary>
     int Version { get; }
 

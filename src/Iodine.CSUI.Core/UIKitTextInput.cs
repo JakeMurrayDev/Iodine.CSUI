@@ -29,6 +29,12 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
 
     IntPtr _interaction;
 
+    /// <summary>What draws the caret, the highlight and the handles for <see cref="_interaction"/>, which holds it, or 0 before iOS 17.</summary>
+    IntPtr _display;
+
+    /// <summary>What was drawn last: UIKit is told of it whoever changed it.</summary>
+    (int Version, int Anchor, int Caret, int MarkStart, int MarkEnd, Bounds Shown) _drawn;
+
     /// <summary>Who UIKit wants told of changes. The view holds it weakly, and UIKit sets it to nil before it goes.</summary>
     IntPtr _listener;
 
@@ -42,11 +48,17 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     (int Version, int Anchor, int Caret, int MarkStart, int MarkEnd) _known;
 
     TextClientPlace _place;
-    Rgba _tint;
+    Rgba _tint, _caret;
     double _points = 1;
 
     /// <summary>Whether the view lets go of the keyboard because the framework said so.</summary>
     bool _leaving;
+
+    /// <summary>
+    /// Whether UIKit is being told that something will change. It has changed already, and UIKit takes the word for a chance to put a
+    /// correction it had in mind in place, at a selection that isn't the one it knew: what it asks for meanwhile isn't done.
+    /// </summary>
+    bool _telling;
 
     /// <summary>The last place UIKit was given for a point, which says which end of a wrapped line it meant.</summary>
     TextSpot _pointed;
@@ -102,6 +114,11 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             bool other = _client == null || client.Id != _id;
             bool rebuild = other || client.Kind != _kind || client.Secret != _secret || client.Multiline != _multiline || client.Traits != _traits;
             var kind = _kind;
+            if (other && _client != null)
+            {
+                Finish();
+            }
+
             (_client, _id, _kind, _traits, _secret, _multiline) = (client, client.Id, client.Kind, client.Traits, client.Secret, client.Multiline);
             if (_interaction == 0 || kind != _kind)
             {
@@ -109,13 +126,14 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             }
 
             Move(points);
-            Tint(client.Tint);
+            Tint(client.Tint, client.Caret);
             if (ObjC.GetBool(_view, s_isFirstResponder) == 0)
             {
                 Known();
                 _echo.Clear();
                 ObjC.GetBool(_view, ObjC.Selector("becomeFirstResponder"));
                 _window.Accessibility?.Editing(_view, _id);
+                Display(anew: true);
                 return;
             }
 
@@ -128,6 +146,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
                     _window.Accessibility?.Editing(_view, _id);
                 }
 
+                Display(anew: true);
                 return;
             }
 
@@ -136,6 +155,8 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             {
                 Tell(was.Version != client.Version, (was.Anchor, was.Caret) != client.Selection || was.Version != client.Version);
             }
+
+            Display(anew: false);
         }
         finally
         {
@@ -244,7 +265,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         {
             ObjC.Send(_view, ObjC.Selector("removeInteraction:"), _interaction);
             ObjC.Release(_interaction);
-            _interaction = 0;
+            _interaction = _display = 0;
         }
 
         if (_kind == TextClientKind.Keys)
@@ -255,6 +276,45 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         _interaction = UIKit.Retain(ObjC.SendInt(ObjC.Class("UITextInteraction"), ObjC.Selector("textInteractionForMode:"), _kind == TextClientKind.Editable ? 0 : 1));
         ObjC.Send(_interaction, ObjC.Selector("setTextInput:"), _view);
         ObjC.Send(_view, ObjC.Selector("addInteraction:"), _interaction);
+        if (ObjC.Class("UITextSelectionDisplayInteraction") is var displays and not 0)
+        {
+            var all = ObjC.Send(_view, "interactions");
+            for (nint i = 0, count = ObjC.GetInt(all, ObjC.Selector("count")); i < count && _display == 0; i++)
+            {
+                var one = ObjC.SendInt(all, ObjC.Selector("objectAtIndex:"), i);
+                _display = UIKit.Yes(ObjC.Send(one, ObjC.Selector("isKindOfClass:"), displays)) ? one : 0;
+            }
+        }
+
+        _caret = default;
+    }
+
+    /// <summary>
+    /// Has UIKit draw the caret, or the highlight and the handles, where they are now. From iOS 17 it starts to by itself only once a
+    /// finger has chosen something, and a field that took the focus by itself, or from another, would show no caret.
+    /// </summary>
+    void Display(bool anew)
+    {
+        if (_display == 0)
+        {
+            return;
+        }
+
+        var (version, anchor, caret, start, end) = State();
+        var now = (version, anchor, caret, start, end, _place.Shown);
+        if (!anew && now == _drawn)
+        {
+            return;
+        }
+
+        _drawn = now;
+        if (ObjC.GetBool(_display, s_isActivated) == 0)
+        {
+            ObjC.SendBool(_display, s_setActivated, 1);
+        }
+
+        ObjC.Send(_display, s_setNeedsSelectionUpdate);
+        ObjC.Send(_display, s_layoutManagedSubviews);
     }
 
     /// <summary>
@@ -284,12 +344,19 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         (_place, _points) = (place, points);
     }
 
-    void Tint(Rgba tint)
+    /// <summary>The handles and the highlight take the view's tint, which UIKit makes fainter for the highlight, and the caret, where it is a view to reach, its own.</summary>
+    void Tint(Rgba tint, Rgba caret)
     {
         if (tint != _tint)
         {
             _tint = tint;
             ObjC.Send(_view, ObjC.Selector("setTintColor:"), UIKit.Color(tint));
+        }
+
+        if (caret != _caret && _display != 0)
+        {
+            _caret = caret;
+            ObjC.Send(ObjC.Send(_display, "cursorView"), ObjC.Selector("setTintColor:"), UIKit.Color(caret));
         }
     }
 
@@ -312,20 +379,41 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             return;
         }
 
-        if (text)
+        _telling = true;
+        try
         {
-            ObjC.Send(_listener, s_textWillChange, _view);
+            if (text)
+            {
+                ObjC.Send(_listener, s_textWillChange, _view);
+            }
+
+            if (selection)
+            {
+                ObjC.Send(_listener, s_selectionWillChange, _view);
+            }
         }
+        finally { _telling = false; }
 
         if (selection)
         {
-            ObjC.Send(_listener, s_selectionWillChange, _view);
             ObjC.Send(_listener, s_selectionDidChange, _view);
         }
 
         if (text)
         {
             ObjC.Send(_listener, s_textDidChange, _view);
+        }
+    }
+
+    /// <summary>
+    /// The focus went from one text to another, which UIKit hears of while the view still stands for the first: a correction it
+    /// had in mind for a word there is made there.
+    /// </summary>
+    void Finish()
+    {
+        if (_listener != 0)
+        {
+            ObjC.Send(_listener, s_selectionWillChange, _view);
         }
     }
 
@@ -388,7 +476,9 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     static readonly IntPtr s_isFirstResponder = ObjC.Selector("isFirstResponder"), s_setTransform = ObjC.Selector("setTransform:"),
         s_setBounds = ObjC.Selector("setBounds:"), s_setCenter = ObjC.Selector("setCenter:"), s_textWillChange = ObjC.Selector("textWillChange:"),
         s_textDidChange = ObjC.Selector("textDidChange:"), s_selectionWillChange = ObjC.Selector("selectionWillChange:"),
-        s_selectionDidChange = ObjC.Selector("selectionDidChange:");
+        s_selectionDidChange = ObjC.Selector("selectionDidChange:"), s_isActivated = ObjC.Selector("isActivated"),
+        s_setActivated = ObjC.Selector("setActivated:"), s_setNeedsSelectionUpdate = ObjC.Selector("setNeedsSelectionUpdate"),
+        s_layoutManagedSubviews = ObjC.Selector("layoutManagedSubviews");
 }
 
 /// <summary>

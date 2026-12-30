@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -49,6 +50,8 @@ internal sealed unsafe partial class WindowAccessibility
     readonly List<(IntPtr View, bool First)> _native = [];
     IntPtr _uiView;
 
+    static IntPtr Center => ObjC.Send(ObjC.Class("NSNotificationCenter"), "defaultCenter");
+
     [LibraryImport("/System/Library/Frameworks/UIKit.framework/UIKit", EntryPoint = "UIAccessibilityPostNotification")]
     private static partial void PostNotification(uint notification, IntPtr argument);
 
@@ -62,6 +65,9 @@ internal sealed unsafe partial class WindowAccessibility
         ObjC.TryAddMethod(cls, "accessibilityElements", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)&Elements, "@@:");
         ObjC.TryAddMethod(cls, "accessibilityHitTest:withEvent:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, ObjC.CGPoint, IntPtr, IntPtr>)&HitTest, "@@:{CGPoint=dd}@");
         ObjC.TryAddMethod(cls, "accessibilityPerformEscape", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, byte>)&Escape, "B@:");
+        ObjC.TryAddMethod(cls, "iodineCursorMoved:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&CursorMoved, "v@:@");
+        ObjC.Send(Center, ObjC.Selector("addObserver:selector:name:object:"), uiView, ObjC.Selector("iodineCursorMoved:"),
+            UIKit.Constant("UIAccessibilityElementFocusedNotification"), 0);
     }
 
     /// <summary>The window is on the screen: VoiceOver, if it runs, moves to what has the focus in it.</summary>
@@ -151,6 +157,7 @@ internal sealed unsafe partial class WindowAccessibility
     void DisposePhone()
     {
         s_phones.Remove(this);
+        ObjC.Send(Center, ObjC.Selector("removeObserver:name:object:"), _uiView, UIKit.Constant("UIAccessibilityElementFocusedNotification"), 0);
         foreach (var (view, _) in _native)
         {
             ObjC.Release(view);
@@ -248,6 +255,26 @@ internal sealed unsafe partial class WindowAccessibility
             return AccessKit.IosHitTest(a._adapter, at.X, at.Y);
         }
         catch (Exception e) { Report(e); return 0; }
+    }
+
+    /// <summary>
+    /// VoiceOver's cursor, or Switch Control's, came to an element. It goes through a list to rows scrolled out of sight, which a
+    /// scroll view of UIKit's brings into view by itself and AccessKit's objects don't.
+    /// </summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void CursorMoved(IntPtr self, IntPtr cmd, IntPtr notification)
+    {
+        try
+        {
+            var element = ObjC.Send(ObjC.Send(notification, "userInfo"), ObjC.Selector("objectForKey:"), UIKit.Constant("UIAccessibilityFocusedElementKey"));
+            var identifier = ObjC.Selector("accessibilityIdentifier");
+            if (Of(self) is { } a && element != 0 && ObjC.Responds(element, identifier)
+                && ulong.TryParse(UIKit.Text(ObjC.Send(element, identifier)), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong node))
+            {
+                a._source?.Perform(AccessKit.ActionScrollIntoView, node, null, null);
+            }
+        }
+        catch (Exception e) { Report(e); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

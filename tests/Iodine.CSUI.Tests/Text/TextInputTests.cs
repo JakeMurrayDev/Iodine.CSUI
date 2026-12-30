@@ -270,6 +270,25 @@ public class TextInputTests
     }
 
     [Fact]
+    public void Composing_right_after_typing_goes_on_when_the_binding_writes_back_what_was_typed()
+    {
+        var value = Signal("");
+        var w = Mount(() => TextField(value), out var field);
+        Batch(() =>
+        {
+            Type(w, "日本");
+            w.Dispatch(new CompositionEvent("ご", 1, 0));
+        });
+        w.Draw();
+        LineText(field).Should().Be("日本ご", "the batch's end writes the signal's value, which the field has already");
+        value.Value.Should().Be("日本");
+        value.Value = "x";
+        w.Draw();
+        LineText(field).Should().Be("x", "another text ends it");
+        w.Dispose();
+    }
+
+    [Fact]
     public void Losing_focus_keeps_what_was_composed()
     {
         var w = Mount(() => TextField("a"), out var field);

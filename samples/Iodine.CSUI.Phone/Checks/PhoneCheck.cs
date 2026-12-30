@@ -1,0 +1,156 @@
+using System.Runtime.InteropServices;
+
+using CoreGraphics;
+
+using Foundation;
+
+using ObjCRuntime;
+
+using UIKit;
+
+namespace Iodine.CSUI.Phone;
+
+/// <summary>
+/// Checks run inside the app on a phone or a simulator, as what UIKit and VoiceOver ask of a window can only be asked there. The
+/// arguments "check-text" and "check-voiceover" run one: it says a line for each thing it looked at, then ends the app.
+/// </summary>
+static partial class PhoneCheck
+{
+    static int s_passed, s_failed;
+    static SignalWindow? s_window;
+
+    /// <summary>The check an argument names, or null.</summary>
+    public static Func<Task>? Named(IEnumerable<string> args) =>
+        args.Contains("check-text") ? TextCheck.Run
+        : args.Contains("check-voiceover") ? VoiceOverCheck.Run
+        : args.Contains("show") ? () => TextCheck.Show(args.Last()) : null;
+
+    /// <summary>Runs a check and ends the app: with 0 if everything was as it should be.</summary>
+    public static async void Run(Func<Task> check, SignalWindow window)
+    {
+        s_window = window;
+        try
+        {
+            await Task.Delay(1000);
+            await check();
+        }
+        catch (Exception e)
+        {
+            That("the check ran to its end", false, e.ToString());
+        }
+
+        Console.WriteLine($"Iodine check: {s_passed} passed, {s_failed} failed");
+        if (!NSProcessInfo.ProcessInfo.Arguments.Contains("show"))
+        {
+            Environment.Exit(s_failed == 0 ? 0 : 1);
+        }
+    }
+
+    /// <summary>Says whether something is as it should be.</summary>
+    public static void That(string what, bool so, object? found = null)
+    {
+        (s_passed, s_failed) = so ? (s_passed + 1, s_failed) : (s_passed, s_failed + 1);
+        Console.WriteLine($"Iodine check: {(so ? "ok  " : "FAIL")} {what}{(so && found is null ? "" : $" [{found}]")}");
+    }
+
+    /// <summary>Says whether two things are the same.</summary>
+    public static void Same<T>(string what, T should, T found) => That(what, EqualityComparer<T>.Default.Equals(should, found), $"{found}");
+
+    /// <summary>Lets a few frames pass.</summary>
+    public static Task Frames() => Task.Delay(150);
+
+    /// <summary>What has the focus in the framework.</summary>
+    public static Node Focused => s_window!.Focused;
+
+    /// <summary>Types as a hardware keyboard on a desktop does: a change UIKit has no part in.</summary>
+    public static void TypeInFramework(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            s_window!.Dispatch(new TextInputEvent(rune));
+        }
+    }
+
+    /// <summary>The view the framework draws in.</summary>
+    public static UIView Root =>
+        UIApplication.SharedApplication.ConnectedScenes.OfType<UIWindowScene>().SelectMany(static s => s.Windows).First(static w => w.RootViewController != null).RootViewController!.View!;
+
+    /// <summary>The view that edits text for UIKit, or null.</summary>
+    public static UIView? TextView => Root.Subviews.FirstOrDefault(static v => v.Class.Name == "IodineTextInputView");
+
+    /// <summary>Holds a finger on the window for a while, as the framework hears of one. UIKit's own gestures don't.</summary>
+    public static async Task Hold(CGPoint at, int milliseconds)
+    {
+        var point = new Point((float)at.X, (float)at.Y);
+        s_window!.Dispatch(new MouseDownEvent(point, MouseButton.Left, Modifiers.None, 1, PointerKind.Touch) { PointerId = 1 });
+        await Task.Delay(milliseconds);
+        s_window.Dispatch(new MouseUpEvent(point, MouseButton.Left, Modifiers.None, PointerKind.Touch) { PointerId = 1 });
+    }
+
+    /// <summary>Has VoiceOver's cursor come to an element, which brings it into view.</summary>
+    public static async Task Visit(NSObject element)
+    {
+        NSNotificationCenter.DefaultCenter.PostNotificationName("UIAccessibilityElementFocusedNotification", null,
+            NSDictionary.FromObjectAndKey(element, new NSString("UIAccessibilityFocusedElementKey")));
+        await Task.Delay(500);
+    }
+
+    /// <summary>Where an element is in the window.</summary>
+    public static CGRect Frame(NSObject? e) => e?.ValueForKey(new NSString("accessibilityFrame")) is NSValue v ? v.CGRectValue : CGRect.Empty;
+
+    /// <summary>Everything assistive technology finds in the window, in its order.</summary>
+    public static List<NSObject> Elements()
+    {
+        var found = new List<NSObject>();
+        void Under(NSObject at)
+        {
+            if (at.ValueForKey(new NSString("accessibilityElements")) is NSArray inside)
+            {
+                for (nuint i = 0; i < inside.Count; i++)
+                {
+                    var o = inside.GetItem<NSObject>(i)!;
+                    if (Is(o, "isAccessibilityElement"))
+                    {
+                        found.Add(o);
+                    }
+                    else
+                    {
+                        Under(o);
+                    }
+                }
+            }
+        }
+
+        Under(Root);
+        return found;
+    }
+
+    /// <summary>An element by what VoiceOver calls it.</summary>
+    public static NSObject? Element(string label) => Elements().FirstOrDefault(e => Said(e, "accessibilityLabel") == label);
+
+    /// <summary>A string an element answers with.</summary>
+    public static string? Said(NSObject o, string getter) => o.ValueForKey(new NSString(getter))?.ToString();
+
+    /// <summary>A method with no arguments that answers yes or no.</summary>
+    public static bool Is(NSObject o, string getter) => Yes(o.Handle, Selector.GetHandle(getter)) != 0;
+
+    /// <summary>A method with one whole number that answers yes or no.</summary>
+    public static bool Is(NSObject o, string method, nint argument) => Yes(o.Handle, Selector.GetHandle(method), argument) != 0;
+
+    /// <summary>Whether a responder offers one of the edit menu's actions now.</summary>
+    public static bool Offers(NSObject o, string action) => Yes(o.Handle, Selector.GetHandle("canPerformAction:withSender:"), Selector.GetHandle(action), 0) != 0;
+
+    /// <summary>Does something with no arguments and no answer, or one of the edit menu's actions.</summary>
+    public static void Do(NSObject o, string method) => Call(o.Handle, Selector.GetHandle(method), 0);
+
+    /// <summary>The traits VoiceOver goes by.</summary>
+    public static UIAccessibilityTrait Traits(NSObject o) => (UIAccessibilityTrait)Bits(o.Handle, Selector.GetHandle("accessibilityTraits"));
+
+    const string Library = "/usr/lib/libobjc.dylib";
+
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial byte Yes(IntPtr receiver, IntPtr selector);
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial byte Yes(IntPtr receiver, IntPtr selector, nint a);
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial byte Yes(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b);
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial void Call(IntPtr receiver, IntPtr selector, IntPtr a);
+    [LibraryImport(Library, EntryPoint = "objc_msgSend")] private static partial ulong Bits(IntPtr receiver, IntPtr selector);
+}

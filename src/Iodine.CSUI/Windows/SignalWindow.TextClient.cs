@@ -6,6 +6,12 @@ public sealed partial class SignalWindow
 {
     TextClient? _textClient;
 
+    /// <summary>
+    /// What the host followed before, still standing for that text: as the focus goes to another, the host may yet finish a word
+    /// there. The two take turns.
+    /// </summary>
+    TextClient? _textClientBefore;
+
     /// <summary>What has the focus changed since the host that edits text itself last heard.</summary>
     bool _textClientStale;
 
@@ -42,7 +48,13 @@ public sealed partial class SignalWindow
             return;
         }
 
-        (_textClient ??= new TextClient(this)).Node = target == 0 ? default : _store.NodeOf(target);
+        var node = target == 0 ? default : _store.NodeOf(target);
+        if (_textClient?.Node != node)
+        {
+            (_textClient, _textClientBefore) = (_textClientBefore ?? new TextClient(this), _textClient);
+            _textClient.Node = node;
+        }
+
         _textClientStale = true;
         _windowHost!.RequestFrame();
     }
@@ -130,7 +142,9 @@ public sealed partial class SignalWindow
             : new TextTraits(Capitalization: TextCapitalization.None, Correction: TextCorrection.Off);
 
         public Rgba Tint => !Node.IsAlive || !HasText ? default
-            : IsEditor ? Store.EditorRef(Node.Id).Colors.Caret : Store.SelectionColorOf(Node.Id) with { A = 1 };
+            : (IsEditor ? Store.EditorRef(Node.Id).Colors.Selection : Store.SelectionColorOf(Node.Id)) with { A = 1 };
+
+        public Rgba Caret => Node.IsAlive && IsEditor ? Store.EditorRef(Node.Id).Colors.Caret : Tint;
 
         public int Version => Node.IsAlive && HasText ? Store.ClientVersion(Node.Id) : 0;
 

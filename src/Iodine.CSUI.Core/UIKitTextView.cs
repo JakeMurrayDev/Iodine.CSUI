@@ -355,7 +355,7 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            if (Of(self) is not { _client: { Kind: not TextClientKind.Selectable } client } t)
+            if (Of(self) is not { _telling: false, _client: { Kind: not TextClientKind.Selectable } client } t)
             {
                 return;
             }
@@ -390,7 +390,7 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            if (Of(self) is not { _client: { Kind: not TextClientKind.Selectable } client } t)
+            if (Of(self) is not { _telling: false, _client: { Kind: not TextClientKind.Selectable } client } t)
             {
                 return;
             }
@@ -431,7 +431,7 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            if (Of(self) is { _client: { Kind: TextClientKind.Editable } client } t && Range(client, range, out int start, out int end))
+            if (Of(self) is { _telling: false, _client: { Kind: TextClientKind.Editable } client } t && Range(client, range, out int start, out int end))
             {
                 string by = UIKit.Text(text);
                 int length = client.Length;
@@ -467,7 +467,7 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            if (Of(self) is { _client: { } client } t && Range(client, range, out int start, out int end))
+            if (Of(self) is { _telling: false, _client: { } client } t && Range(client, range, out int start, out int end))
             {
                 var (anchor, caret) = client.Selection;
                 bool first = start != end && end == Math.Max(anchor, caret) && start != Math.Min(anchor, caret);
@@ -499,7 +499,7 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            if (Of(self) is { _client: { Kind: TextClientKind.Editable } client } t)
+            if (Of(self) is { _telling: false, _client: { Kind: TextClientKind.Editable } client } t)
             {
                 string marked = UIKit.Text(text);
                 int start = location == UIKit.NotFound || location < 0 ? marked.Length : (int)Math.Min(location, marked.Length);
@@ -516,7 +516,7 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            if (Of(self) is { _client: { Marked: var (start, end) } client } t)
+            if (Of(self) is { _telling: false, _client: { Marked: var (start, end) } client } t)
             {
                 string kept = client.Text(start, end);
                 int length = client.Length;
@@ -699,7 +699,8 @@ internal sealed unsafe partial class UIKitTextInput
     {
         try
         {
-            if (Of(self) is not { _client: { } client } t || !Range(client, range, out int start, out int end))
+            if (Of(self) is not { _client: { } client } t || !Range(client, range, out int start, out int end)
+                || (client.Marked is { } marked && start >= marked.Start && end <= marked.End))
             {
                 return UIKit.Array([]);
             }
