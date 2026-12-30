@@ -110,7 +110,7 @@ This is an early preview.
   - **Shortcuts** show in a menu but aren't told to assistive technology.
 - **The iPhone and iPad skin:**
   - **Compared at rest.** Each control was compared with UIKit's by pixels on iOS 27.3, in both modes and two text sizes. What shows only under a finger wasn't: the lens, a menu's highlight, an open submenu, a tooltip.
-  - **Corners** are round where UIKit's are continuous.
+  - **A menu that is already open** chooses the item a finger came down on, if it lifts there. UIKit's follows the finger to another and chooses that. A submenu opens as the finger lifts over its item, not as it rests there.
   - **A slider's outline for VoiceOver** stands at the start of its track, as the bounds sent to assistive technology leave out transforms, so a finger that explores the screen finds the slider there and not under its knob. Swiping to it and changing it work.
   - **Segments** are said as switches that are on or off, as AccessKit says a radio button on iOS.
   - **Not every control yet.** There is no colour well.
