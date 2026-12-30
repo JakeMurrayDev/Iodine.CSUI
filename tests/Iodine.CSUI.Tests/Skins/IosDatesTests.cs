@@ -207,6 +207,78 @@ public class IosDatesTests
         }
     });
 
+    /// <summary>The names of the days in the header, as boxes in the window.</summary>
+    static Bounds[] DayNames(TestWindow w) =>
+        [.. w.Get(Role.Grid).Node.Parent.ChildNodes.First().ChildNodes.Select(static column => column.ChildNodes.First().WindowBounds().Box).OrderBy(static b => b.X)];
+
+    static void NamesStandApart()
+    {
+        foreach (string font in new[] { "", "Verdana" })
+        {
+            foreach (bool popup in new[] { false, true })
+            {
+                Preferences.TextScale = 1;
+                using var w = Window(() => Ios.DatePicker(Signal(s_day), style: popup ? IosDatePickerStyle.Compact : IosDatePickerStyle.Inline));
+                if (font.Length > 0)
+                {
+                    w.Window.Root.Font(FontFamily.Named(font));
+                }
+
+                if (popup)
+                {
+                    w.Click(Button(w, "Date")).Advance(Ms(1000));
+                }
+
+                foreach (float body in new[] { 17f, 23f, 53f, 17f })
+                {
+                    Preferences.TextScale = body / 17;
+                    w.Draw();
+                    var names = DayNames(w);
+                    string what = $"{(popup ? "a popup" : "a page")} in {(font.Length > 0 ? font : "its own font")} at {body}: {string.Join(", ", names.Select(static n => $"{n.X:0.0}–{n.Right:0.0}"))}";
+                    names.Zip(names.Skip(1)).Should().OnlyContain(static pair => pair.Second.X - pair.First.Right >= 2, what);
+                    names.Select(static n => n.Height).Distinct().Should().ContainSingle("they are of one size, " + what);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void The_names_of_the_days_stand_apart_at_every_text_size_and_in_a_wide_font() => TestWindow.Run(NamesStandApart);
+
+    [Fact]
+    public void The_names_of_the_days_grow_with_the_text_while_they_have_room() => TestWindow.Run(static () =>
+    {
+        var format = (DateTimeFormatInfo)CultureInfo.InvariantCulture.DateTimeFormat.Clone();
+        format.AbbreviatedDayNames = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+        using var w = Window(() => Ios.DatePicker(Signal(s_day), style: IosDatePickerStyle.Inline, format: format));
+        float usual = DayNames(w)[1].Width;
+        Preferences.TextScale = 23 / 17f;
+        w.Draw();
+        DayNames(w)[1].Width.Should().BeApproximately(usual * 19 / 13, 1);
+    });
+
+    public static TheoryData<string> WordyCultures => ["pl-PL", "fa-IR", "vi-VN", "nds-DE"];
+
+    [Theory]
+    [MemberData(nameof(WordyCultures))]
+    public void Long_names_of_days_stand_apart_too(string culture) =>
+        ChildTest.Run(typeof(IosDatesTests).FullName + "." + nameof(In_a_wordy_culture), CultureVariable, culture, ("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "0"));
+
+    [Fact(Explicit = true)]
+    public void In_a_wordy_culture() => TestWindow.Run(static () =>
+    {
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(Environment.GetEnvironmentVariable(CultureVariable)!);
+            NamesStandApart();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    });
+
     public static TheoryData<string> Cultures => ["th-TH", "ar-SA", "fa-IR"];
 
     /// <summary>The tests run without cultures, as the samples do, so these run in a process that has them.</summary>

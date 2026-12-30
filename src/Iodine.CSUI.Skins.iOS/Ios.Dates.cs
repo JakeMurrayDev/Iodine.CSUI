@@ -181,12 +181,6 @@ public static partial class Ios
                 }
             }
 
-            var names = Div().FlexRow().H(() => TextSizes.Height(IosTextStyle.Footnote, CalendarScale) + 1);
-            for (int i = 0; i < 7; i++)
-            {
-                names.Child(Div().Flex1().FlexRow().JustifyCenter().Child(Text(format.AbbreviatedDayNames[(week + i) % 7].ToUpperInvariant()).NoWrap()));
-            }
-
             var grid = Div().FlexCol().Focusable().Role(Role.Grid).Label(() => month.Value.ToString(format.YearMonthPattern, format));
             for (int r = 0; r < 6; r++)
             {
@@ -252,7 +246,7 @@ public static partial class Ios
                     Div().Flex1(),
                     Div().W(static () => 86.667f + 9.333f * Growth).MinW(static () => 44 * CalendarScale).FlexShrink(100).HFull().FlexRow().Me(popup ? -8.667f : -6).Hidden(() => wheels.Value).Children(Chevron(mirrored ? Glyphs.RightBold : Glyphs.LeftBold, "Previous month", -1), Chevron(mirrored ? Glyphs.LeftBold : Glyphs.RightBold, "Next month", 1))),
                 Div().FlexCol().Pt(16).Px(() => popup ? 0 : 8.4f * Growth).Hidden(() => wheels.Value).Children(
-                    CalendarFont(names, IosTextStyle.Footnote, most: 17).SemiBold().TextColor(static t => t.TextMuted).AccessibilityHidden(),
+                    DayNames(week),
                     grid.H(cell * 6)));
             calendar.Show(() => wheels.Value, () => Div().H(cell * 6 + 32).FlexCol().JustifyCenter().Child(WheelFrame(
                 Div().FlexRow().JustifyCenter().Gap(5).Px(9).Children(Before(format.YearMonthPattern, 'y', 'M') ? [Years(), Months()] : [Months(), Years()]))));
@@ -267,12 +261,51 @@ public static partial class Ios
         /// <summary>How far the text is from the usual size to the largest of a calendar's, from 0 to 1.</summary>
         static float Growth => Math.Max(0, (CalendarScale - 1) * 17 / 6);
 
-        /// <summary>A text style in a calendar. The names of the days stop at a size where seven of them still stand apart, which UIKit's don't.</summary>
-        static Node CalendarFont(Node node, IosTextStyle style, float most = float.MaxValue) => node.FixedTextSize().Bind(static () => CalendarScale, (n, scale) =>
+        /// <summary>A text style in a calendar.</summary>
+        static Node CalendarFont(Node node, IosTextStyle style) =>
+            node.FixedTextSize().Bind(() => TextSizes.Of(style, CalendarScale), static (n, size) => Sized(n, size));
+
+        static void Sized(Node node, float size) => node.TextSize(size).Leading(1.2f).Tracking(TextSizes.Tracking(size));
+
+        /// <summary>
+        /// The names of the days, from the one a week starts with. They share one size: the text's, or the largest that keeps the
+        /// widest of them clear of its neighbours, as a language's names or a font's letters can be wider than a column.
+        /// </summary>
+        Node DayNames(int week)
         {
-            float size = Math.Min(most, TextSizes.Of(style, scale));
-            n.TextSize(size).Leading(1.2f).Tracking(TextSizes.Tracking(size));
-        });
+            const float Apart = 3;
+            var names = Div().FlexRow().H(static () => TextSizes.Height(IosTextStyle.Footnote, CalendarScale) + 1).FixedTextSize().SemiBold()
+                .TextColor(static t => t.TextMuted).AccessibilityHidden();
+            var words = new Node[7];
+            for (int i = 0; i < words.Length; i++)
+            {
+                words[i] = Text(format.AbbreviatedDayNames[(week + i) % 7].ToUpperInvariant()).NoWrap();
+                names.Child(Div().Flex1().FlexRow().JustifyCenter().Child(words[i]));
+            }
+
+            float size = 0;
+            var widest = Signal(0f);
+            names.Bind(() =>
+            {
+                float usual = TextSizes.Of(IosTextStyle.Footnote, CalendarScale), room = names.BoundsIn(names).Width / words.Length - Apart;
+                return widest.Value > 0 && room > 0 ? Math.Min(usual, room / widest.Value) : usual;
+            }, (n, to) => Sized(n, size = to));
+            Effect(() =>
+            {
+                float width = 0;
+                foreach (var word in words)
+                {
+                    width = Math.Max(width, word.BoundsIn(names).Width);
+                }
+
+                float each = width / size;
+                if (Math.Abs(each - widest.Peek()) > 0.02f * widest.Peek())
+                {
+                    widest.Value = each;
+                }
+            });
+            return names;
+        }
 
         static DateTime FirstOf(DateTime date) => new(date.Year, date.Month, 1);
 

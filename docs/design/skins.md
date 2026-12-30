@@ -275,7 +275,7 @@ The last column is the mean difference between UIKit's picture and ours over the
 | Text area | A placeholder, which UIKit's has none of | 6.7 |
 | Search field | None seen | 1 to 7.4 |
 | Wheels | It stops within 2 s, where UIKit's creeps along its last row | 0.8 to 3.4 |
-| Dates | The date is written by .NET's cultures, not Apple's. No empty space under an inline calendar with a time. At the largest text the names of the days stop at 17 points; UIKit's go on to 19 and touch | 1 to 6.1 |
+| Dates | The date is written by .NET's cultures, not Apple's. No empty space under an inline calendar with a time. The names of the days shrink together where the widest would come nearer than 3 points to the next; UIKit's touch at the largest text | 1 to 6.1 |
 | Menus | A submenu opens over its item with a row to go back, as a finger lifts and not as it rests there. In a menu that is open already, a finger that comes down on one item and slides to another chooses neither. No lift of the view under a context menu | 0.2 to 1.4 |
 | Alert | A destructive title is a red that can be read on glass | 3 to 7; 23 with a field, for the keyboard in UIKit's picture |
 | Action sheet by its button | It opens under the button, without an arrow, and the button isn't dimmed. UIKit's opens beside it | 4.1 |

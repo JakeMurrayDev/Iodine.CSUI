@@ -95,6 +95,8 @@ public sealed partial class SignalWindow
         {
             _windowHost?.RequestFrame();
         }
+
+        _store.ForgetInheritedText();
     }
 
     /// <summary>How often virtual lists may have a window laid out again in one frame. One is enough as a list scrolls.</summary>

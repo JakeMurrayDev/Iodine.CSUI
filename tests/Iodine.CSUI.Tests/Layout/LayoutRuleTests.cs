@@ -130,4 +130,22 @@ public class LayoutRuleTests
         w.Draw();
         w.Window.LayoutProblem.Should().BeNull();
     });
+
+    [Fact]
+    public void A_rule_that_changes_the_text_size_of_a_box_reaches_the_texts_that_were_laid_out_in_the_same_frame() => TestWindow.Run(static () =>
+    {
+        const string Words = "A name that is long";
+        Node inside = default, small = default, large = default;
+        var words = Signal("");
+        using var w = new TestWindow(() =>
+        {
+            var box = Div().FlexRow().Child(Div().Child(inside = Text(() => words.Value).NoWrap()));
+            large = Text(() => words.Value).NoWrap().TextSize(20);
+            box.Bind(() => large.BoundsIn(large).Width > 100, static (n, wide) => n.TextSize(wide ? 5 : 20));
+            return Div().SizeFull().FlexCol().ItemsStart().Children(box, large, small = Text(Words).NoWrap().TextSize(5));
+        });
+        words.Value = Words;
+        w.Draw();
+        inside.WindowBounds().Box.Width.Should().Be(small.WindowBounds().Box.Width);
+    });
 }
