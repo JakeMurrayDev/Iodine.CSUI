@@ -75,6 +75,9 @@ static class WindowsPage
     /// <summary>What a window shows.</summary>
     public static SignalWindow ContentOf(PlatformWindow window) => s_windows.Value.First(w => w.Window == window).Content;
 
+    /// <summary>The windows there are besides one.</summary>
+    public static IEnumerable<PlatformWindow> Besides(PlatformWindow window) => s_windows.Value.Select(static w => w.Window).Where(w => w != window);
+
     /// <summary>Shows what the system asked the app to open, and in which window.</summary>
     public static void Opened(OpenRequest request)
     {

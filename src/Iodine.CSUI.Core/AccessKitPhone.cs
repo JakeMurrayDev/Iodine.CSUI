@@ -47,7 +47,7 @@ internal sealed unsafe partial class WindowAccessibility
 
     static readonly List<WindowAccessibility> s_phones = [];
 
-    readonly List<(IntPtr View, bool First)> _native = [];
+    readonly List<(IntPtr View, bool First, NativeItem? Item)> _native = [];
     IntPtr _uiView;
 
     static IntPtr Center => ObjC.Send(ObjC.Class("NSNotificationCenter"), "defaultCenter");
@@ -92,11 +92,17 @@ internal sealed unsafe partial class WindowAccessibility
     /// Names a native view in the window among what assistive technology finds there, before everything the framework draws or
     /// after it. The view answers for itself and what is in it. It is held until <see cref="RemoveNativeView"/>.
     /// </summary>
-    public void AddNativeView(IntPtr view, bool first)
+    /// <param name="view">The view.</param>
+    /// <param name="first">Whether it comes before everything the framework draws.</param>
+    /// <param name="item">What of the window's it is, if the framework may draw over it: a finger finds it only where <see cref="Uppermost"/> says so.</param>
+    public void AddNativeView(IntPtr view, bool first, NativeItem? item = null)
     {
-        _native.Add((UIKit.Retain(view), first));
+        _native.Add((UIKit.Retain(view), first, item));
         LayoutChanged();
     }
+
+    /// <summary>What says which of the views the framework may draw over is uppermost at a place in the window's view, in UIKit's points.</summary>
+    public Func<ObjC.CGPoint, NativeItem?>? Uppermost { get; set; }
 
     /// <summary>Stops naming a native view.</summary>
     public void RemoveNativeView(IntPtr view)
@@ -167,7 +173,7 @@ internal sealed unsafe partial class WindowAccessibility
     {
         s_phones.Remove(this);
         ObjC.Send(Center, ObjC.Selector("removeObserver:name:object:"), _uiView, UIKit.Constant("UIAccessibilityElementFocusedNotification"), 0);
-        foreach (var (view, _) in _native)
+        foreach (var (view, _, _) in _native)
         {
             ObjC.Release(view);
         }
@@ -213,7 +219,7 @@ internal sealed unsafe partial class WindowAccessibility
             }
 
             var all = ObjC.Send(UIKitNames.MutableArray, UIKitNames.Array);
-            foreach (var (view, first) in a._native)
+            foreach (var (view, first, _) in a._native)
             {
                 if (first)
                 {
@@ -226,7 +232,7 @@ internal sealed unsafe partial class WindowAccessibility
                 ObjC.Send(all, UIKitNames.AddAll, drawn);
             }
 
-            foreach (var (view, first) in a._native)
+            foreach (var (view, first, _) in a._native)
             {
                 if (!first)
                 {
@@ -249,11 +255,11 @@ internal sealed unsafe partial class WindowAccessibility
                 return 0;
             }
 
+            var window = UIKit.GetRect(self, UIKitNames.Frame);
             for (int i = a._native.Count - 1; i >= 0; i--)
             {
-                var view = a._native[i].View;
-                var r = UIKit.GetRect(view, UIKitNames.Frame);
-                if (at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height && ObjC.GetBool(view, UIKitNames.IsHidden) == 0)
+                var (view, _, item) = a._native[i];
+                if (item != null ? a.Uppermost?.Invoke(new(at.X - window.X, at.Y - window.Y)) == item : Covers(view, at))
                 {
                     return ObjC.Responds(view, cmd) && UIKit.HitTest(view, cmd, at, uiEvent) is var inside and not 0 ? inside : view;
                 }
@@ -262,6 +268,13 @@ internal sealed unsafe partial class WindowAccessibility
             return AccessKit.IosHitTest(a._adapter, at.X, at.Y);
         }
         catch (Exception e) { Report(e); return 0; }
+    }
+
+    /// <summary>Whether a view shows at a place on the screen. It says where it is only once UIKit's code for assistive technology is loaded.</summary>
+    static bool Covers(IntPtr view, ObjC.CGPoint at)
+    {
+        var r = UIKit.GetRect(view, UIKitNames.Frame);
+        return at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height && ObjC.GetBool(view, UIKitNames.IsHidden) == 0;
     }
 
     /// <summary>

@@ -26,6 +26,18 @@ public class HostedTextTests
         public string? Copied;
         public bool HasPasteControl;
         public readonly List<PasteControl> Pastes = [];
+        public bool Theirs;
+        public readonly List<bool> Taken = [];
+
+        public bool TakeKeyboard(bool toEdit)
+        {
+            if (Theirs)
+            {
+                Taken.Add(toEdit);
+            }
+
+            return Theirs;
+        }
 
         public void EditText(ITextInputClient? client) => (Client, Followed) = (client, Followed + 1);
         public void ShowEditMenu() => Menus++;
@@ -75,6 +87,28 @@ public class HostedTextTests
         node = made;
         return window;
     }
+
+    /// <summary>The keyboard on the screen went down and came up again as a tap moved it from a map's search field to one of ours.</summary>
+    [Fact]
+    public void The_keyboard_of_a_view_of_the_systems_is_kept_for_a_field_that_gets_the_focus() => TestWindow.Run(() =>
+    {
+        Node field = default, button = default, off = default;
+        using var w = Mount(() => Div().Children(field = TextField().H(30), button = Div().Size(20).Focusable(),
+            off = TextField().H(30).Disabled()), out var host);
+        host.Theirs = true;
+        field.Focus();
+        host.Taken.Should().Equal(true);
+        w.Draw();
+        host.Client.Should().NotBeNull("the host hands it over with the field's text");
+
+        host.Taken.Clear();
+        button.Focus();
+        host.Taken.Should().Equal(false);
+
+        host.Taken.Clear();
+        off.Focus();
+        host.Taken.Should().NotContain(true, "a disabled field edits nothing");
+    });
 
     [Fact]
     public void A_host_that_edits_text_follows_the_field_that_has_the_focus_and_isnt_sent_typing()

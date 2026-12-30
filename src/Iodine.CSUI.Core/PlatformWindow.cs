@@ -516,7 +516,7 @@ public static unsafe class Platform
     /// </exception>
     public static void RunOnce(bool wait = true)
     {
-        if (!OperatingSystem.IsIOS())
+        if (!OperatingSystem.IsIOS() && !OperatingSystem.IsMacOS())
         {
             Pass(wait);
             return;
@@ -1648,6 +1648,14 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _frameRequested = true;
     }
 
+    void IRenderHost.LetGo(bool all)
+    {
+        if (!_closing)
+        {
+            _renderer.LetGo(all);
+        }
+    }
+
     /// <summary>Renders a scene on the GPU and shows it.</summary>
     /// <param name="scene">The scene to render.</param>
     /// <returns>The GPU's timings for the frame.</returns>
@@ -1671,12 +1679,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         var api = Gpu.Api;
-        if (scene.BackdropCount > 0 && !_copyable)
+        if (scene.ReadsTarget && !_copyable)
         {
             _copyable = true;
             Configure();
         }
 
+        bool inStep = HoldsNatives(scene);
         SurfaceTexture st;
         long asked = Clock.Now;
         api.SurfaceGetCurrentTexture(_surface, &st);
@@ -1693,6 +1702,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 Configure();
             }
 
+            if (inStep)
+            {
+                StepPresenter.Cancel();
+            }
+
             _unpresented = scene;
             _frameRequested = true;
             return default;
@@ -1703,9 +1717,20 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         var view = api.TextureCreateView(st.Texture, null);
         try
         {
-            var stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
+            GpuFrameStats stats;
+            if (!inStep)
+            {
+                stats = _renderer.Render(scene, _copyable ? st.Texture : null, view, wait: false);
+                api.SurfacePresent(_surface);
+            }
+            else if (!PresentNatives(scene, st.Texture, view, out stats))
+            {
+                _unpresented = scene;
+                _frameRequested = true;
+                return default;
+            }
+
             stats.SurfaceWaitMs = Clock.Between(asked, got);
-            api.SurfacePresent(_surface);
             _presented = true;
             _pacer.Presented(_frameStart, asked, got, _paceInterval);
             _link?.Presented(_frameStart);
@@ -1751,6 +1776,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         _configuredWidth = _configuredHeight = 0;
         Configure();
+        _natives?.Renew();
         _renderer.Dispose();
         _renderer = renderer;
         return true;
@@ -1769,13 +1795,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         switch ((SDL_EventType)e->type)
         {
-            case SDL_EventType.SDL_EVENT_KEY_DOWN when Hears(e->key):
+            case SDL_EventType.SDL_EVENT_KEY_DOWN when Hears(e->key) && !IsNativesKey((int)e->key.scancode, SdlInput.Mods(e->key.mod)):
                 Raise(new KeyDownEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod), e->key.repeat));
                 break;
-            case SDL_EventType.SDL_EVENT_KEY_UP when Hears(e->key):
+            case SDL_EventType.SDL_EVENT_KEY_UP when Hears(e->key) && !_nativeKeys.Up((int)e->key.scancode):
                 Raise(new KeyUpEvent(SdlInput.MapScancode(e->key.scancode), SdlInput.Mods(e->key.mod)));
                 break;
-            case SDL_EventType.SDL_EVENT_TEXT_INPUT:
+            case SDL_EventType.SDL_EVENT_TEXT_INPUT when !NativesType:
                 {
                     var utf8 = MemoryMarshal.CreateReadOnlySpanFromNullTerminated(e->text.text);
                     while (SdlInput.NextRune(ref utf8, out var rune))
@@ -1785,7 +1811,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
                     break;
                 }
-            case SDL_EventType.SDL_EVENT_TEXT_EDITING:
+            case SDL_EventType.SDL_EVENT_TEXT_EDITING when !NativesType:
                 Raise(Composition(e->edit.text, e->edit.start, e->edit.length));
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
@@ -1886,11 +1912,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED:
                 _visible = false;
+                _natives?.Rest();
                 StateChanged?.Invoke();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_HIDDEN:
             case SDL_EventType.SDL_EVENT_WINDOW_OCCLUDED:
                 _visible = false;
+                _natives?.Rest();
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_RESTORED:
             case SDL_EventType.SDL_EVENT_WINDOW_MAXIMIZED:
@@ -1919,6 +1947,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 AskToClose();
                 break;
         }
+
+        ResumeTextInput();
     }
 
     /// <summary>The flags of a window that doesn't show. On iOS SDL has every window minimized while the app is inactive, when they show.</summary>
@@ -2024,6 +2054,15 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             return;
         }
 
+        _textArea = new TextInputArea(area, cursor, kind) { Traits = traits };
+        _textWaits = null;
+        if ((!_textInput || _textKind != kind || _textTraits != traits) && NativesType)
+        {
+            StopTextInput();
+            _textWaits = _textArea;
+            return;
+        }
+
         float k = 1 / _toLogical;
         var rect = new SDL_Rect
         {
@@ -2088,6 +2127,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <inheritdoc cref="IWindowHost.StopTextInput"/>
     internal void StopTextInput()
     {
+        _textWaits = null;
         if (!_textInput)
         {
             return;
@@ -2246,6 +2286,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _uiText?.Dispose();
         LeaveUIKit();
         _uiKit?.Dispose();
+        _natives?.Dispose();
+        _natives = null;
         _renderer.Dispose();
         Accessibility?.Dispose();
         Accessibility = null;

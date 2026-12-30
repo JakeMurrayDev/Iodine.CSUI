@@ -57,7 +57,7 @@ SDL's wait on iOS looks for events a thousand times a second. An app that did no
 - **Handlers run before the system goes on,** inside SDL's event watch: SDL never puts these events in its queue. iOS gives an app about five seconds, then suspends it, and may end it later without a word. So an app saves in `AppStateChanged`, not at the end of `Main`.
 - **Inactive isn't background.** SDL calls it "will enter background" and marks the window minimized. Stopping there would freeze the app under Control Center.
 - **The state is the app's, whichever of its windows are seen.** SDL took each scene's coming and going for the app's: with two windows, putting one away stopped the other. What SDL's scene delegate said of it is left out, and UIKit's notifications, which come once for the app, remain. Each window stops by itself when nobody sees it.
-- **`Platform.MemoryLow`** comes when iOS is short of memory. The framework trims its arrays as [an idle app does](tools.md#tools-accessibility-testing-the-inspector-and-idle-memory), however full they are, and collects garbage after the handlers, as what they let go of isn't free until then.
+- **`Platform.MemoryLow`** comes when iOS is short of memory. The framework trims its arrays as [an idle app does](tools.md#tools-accessibility-testing-the-inspector-and-idle-memory), however full they are, lets go of every texture that blurs and glass are made in, and collects garbage after the handlers, as what they let go of isn't free until then.
 
 ## Links and documents
 
@@ -157,7 +157,7 @@ iOS asks the person each time an app reads what another app copied, unless they 
 
 They read the window through [AccessKit](tools.md)'s adapter for UIKit, as screen readers do on the desktop. What is different here:
 
-- **The methods are on SDL's view, put there by us.** AccessKit can subclass the view itself, but a view that names its accessibility elements hides its subviews, and a native view among the drawing (the paste button, a map) would be silent ([AccessKit 883](https://github.com/AccessKit/accesskit/issues/883)). `WindowAccessibility.AddNativeView(view, first)` names one beside the drawn elements, and `RemoveNativeView` ends that.
+- **The methods are on SDL's view, put there by us.** AccessKit can subclass the view itself, but a view that names its accessibility elements hides its subviews, and a native view among the drawing (the paste button, a map) would be silent ([AccessKit 883](https://github.com/AccessKit/accesskit/issues/883)). `WindowAccessibility.AddNativeView(view, first)` names one beside the drawn elements, and `RemoveNativeView` ends that. [Hosted views](glass.md#what-a-screen-reader-finds) are named so while they show.
 - **A field that has the focus is read and edited through the text's view.** AccessKit points VoiceOver at it.
 - **Scrolling by a page** with three fingers moves the innermost view that can go that way, and says so. A node offers it as `AccessAction.ScrollUp`, `ScrollDown`, `ScrollLeft` and `ScrollRight`.
 - **The cursor brings what it reaches into view.** AccessKit's adapter names rows that are scrolled out of sight, but doesn't scroll to them.

@@ -145,6 +145,22 @@
 
 <p>It blurs everything drawn before the node where it lies, overlays included, and nothing after it, so a frosted popover over a frosted toolbar blurs the toolbar too. The GPU ends its pass there, copies and blurs the region under the node, and goes on, which costs about 0.07 ms of GPU time a panel at 2× on an Apple M5 Pro: a few panels a window, not dozens. A panel that moves, or content that moves under one, is blurred again each frame without a repaint.</p>
 
+<h2>Glass</h2>
+
+<p><code>Glass()</code> makes a node of glass, as Apple's Liquid Glass is: its rim bends what is under it, its middle frosts it, light runs along its edge, and it casts a soft shadow. It takes the node's box and corners, and is light or dark as the theme is. <code>Glass.Clear</code> shows more of what lies under it than <code>Glass.Regular</code> does, <code>Tint</code> colours it, and with <code>Interactive</code> it swells and lights up under a press. Pieces in one <code>GlassGroup()</code> flow into each other as they come near.</p>
+
+<snippet name="glass"/>
+
+<p>Glass is for what floats over the content, such as bars, buttons and menus. The framework draws it, on every platform, and each piece or group costs about what frosted glass does. <code>Drawing = GlassDrawing.Native</code> asks for the system's own, on iOS and macOS 26, and is the framework's elsewhere. When the user wants less transparency it is a plain surface, and with more contrast it has a border.</p>
+
+<h2>The system's own views</h2>
+
+<p>On iOS and macOS, <code>NativeView(handle)</code> shows one of the system's views in a node: a map, a web page, a video. It moves, clips and fades with the node, in the same frame, and takes its own touches. What is drawn after it lies over it. On iOS VoiceOver finds the view itself: give the node a <code>Label</code> for a view that has no name.</p>
+
+<snippet name="native-view"/>
+
+<p>Frosted glass can't show what such a view shows. <code>Glass()</code> can: over one it becomes the system's by itself. <code>NativeViews.Supported</code> is false on Windows and Linux, where <code>NativeView</code> throws.</p>
+
 <h2>Overlays</h2>
 
 <p>A menu, a popover or a tooltip has to draw above everything, and outside the boxes that clip it. <code>Overlay()</code> does that: the node is laid out where it is in the tree, then drawn after everything else in the window, outside its ancestors' clips, transforms and opacity.</p>

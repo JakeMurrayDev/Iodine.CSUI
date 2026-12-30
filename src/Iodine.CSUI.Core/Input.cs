@@ -1308,6 +1308,29 @@ internal interface IWindowHost
     /// </remarks>
     /// <value>The insets as they are now, in logical pixels.</value>
     WindowInsets Insets => default;
+
+    /// <summary>Gets a value indicating whether the window can show the system's own glass.</summary>
+    /// <remarks>A host that draws everything itself keeps the default.</remarks>
+    /// <value><see langword="true"/> if it can; otherwise, <see langword="false"/>.</value>
+    bool HasNativeGlass => false;
+
+    /// <summary>Takes the keyboard back from one of the system's own views the window shows, because the focus moves to something of the window's.</summary>
+    /// <param name="toEdit">
+    /// <see langword="true"/> if <see cref="EditText"/> follows with the text that gets the focus. The view may keep the keyboard
+    /// until then, so that one on the screen doesn't go down and come up again.
+    /// </param>
+    /// <returns><see langword="true"/> if such a view had it; otherwise, <see langword="false"/>.</returns>
+    bool TakeKeyboard(bool toEdit) => false;
+
+    /// <summary>
+    /// Says whether assistive technology may find one of the system's own views the window shows, which answers for itself then
+    /// in place of the node that shows it.
+    /// </summary>
+    /// <param name="item">The view's item.</param>
+    /// <param name="heard"><see langword="false"/> if the app hides the node, or something modal lies over it.</param>
+    /// <param name="label">What the app calls the node, for a view that has no name, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> if it finds the view; <see langword="false"/> if not, or while the window doesn't show it.</returns>
+    bool HearNative(NativeItem item, bool heard, string? label) => false;
 }
 
 /// <summary>Specifies what a press at a point of a window does.</summary>

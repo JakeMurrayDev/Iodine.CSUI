@@ -42,6 +42,11 @@ public sealed partial class SignalWindow
             PlacePasteButtons();
         }
 
+        if (_store.NativeNodes.Count > 0 && (drew || _store.AccessVersion != _nativesHeard))
+        {
+            HearNatives();
+        }
+
         if (_platformAccess != null && (drew || _accessDirty || AccessTitleChanged))
         {
             UpdatePlatformAccess();

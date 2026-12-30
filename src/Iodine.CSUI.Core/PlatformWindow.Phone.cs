@@ -139,7 +139,17 @@ public sealed unsafe partial class PlatformWindow
 
     void IWindowHost.EditText(ITextInputClient? client)
     {
-        if (_closing || _uiKit is not { } ui || (client == null && _uiText == null))
+        if (_closing || _uiKit is not { } ui)
+        {
+            return;
+        }
+
+        if (TextWaits(client))
+        {
+            client = null;
+        }
+
+        if (client == null && _uiText == null)
         {
             return;
         }

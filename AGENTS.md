@@ -19,6 +19,7 @@ Each file holds how its area works, the decisions behind it and what it costs.
 | iPhone and iPad: starting, the loop, frames, app state, insets, fingers | [docs/design/ios.md](docs/design/ios.md), [its package](docs/design/ios-packaging.md), and [what comes next](docs/audits/5-iphone/README.md) |
 | Timers, animated values, resources | [docs/design/animation.md](docs/design/animation.md) |
 | Layers, clips, images, paths and SVG, scrolling, backdrop blur | [docs/design/drawing.md](docs/design/drawing.md) |
+| Glass, and the system's own views inside a window | [docs/design/glass.md](docs/design/glass.md) |
 | Flex, grids, wrapping, virtual lists, the layout cache | [docs/design/layout.md](docs/design/layout.md) |
 | Context, boundaries, state styles, transitions, focus rings, actions and keymaps, drag and drop, themes | [docs/design/services.md](docs/design/services.md) |
 | Accessibility, the testing package, the inspector, DevTools, hot reload, idle trim, CI | [docs/design/tools.md](docs/design/tools.md) |

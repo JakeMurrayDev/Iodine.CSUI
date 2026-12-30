@@ -1,7 +1,13 @@
 # Names newer than the iOS an app may run on, for check-availability.py: the file, the name, and how the file does without it.
 AccessKitPhone.cs NSObject.accessibilityHitTest:withEvent: the system calls it, and an older one finds the element by the frames of all of them
+AppleView.cs UICornerConfiguration rounds the system's glass alone, which is made only where NativeItem.HasGlass found UIGlassEffect
+AppleView.cs UICornerRadius rounds the system's glass alone, which is made only where NativeItem.HasGlass found UIGlassEffect
+AppleView.cs UIGlassContainerEffect holds the system's glass alone, which is made only where NativeItem.HasGlass found UIGlassEffect
+AppleView.cs UIGlassEffect is made only where NativeItem.HasGlass found it, and the framework draws the glass
+AppleView.cs UIView.setCornerConfiguration: rounds the system's glass alone, which is made only where NativeItem.HasGlass found UIGlassEffect
 Haptics.cs UIFeedbackGenerator.feedbackGeneratorForView: asks the class, and makes a generator without a view
 Haptics.cs UIImpactFeedbackGenerator.feedbackGeneratorWithStyle:forView: asks the class, and makes a generator without a view
+NativeItem.cs UIGlassEffect asks for the class, and the framework draws the glass
 UIKitFloatingCaret.cs UITextSelectionDisplayInteraction.cursorView is asked of that interaction, which only a system that has it gives
 UIKitMenu.cs UIContextMenuInteractionDelegate.contextMenuInteraction:configuration:dismissalPreviewForItemWithIdentifier: the system calls it, or the older one beside it
 UIKitMenu.cs UIContextMenuInteractionDelegate.contextMenuInteraction:configuration:highlightPreviewForItemWithIdentifier: the system calls it, or the older one beside it

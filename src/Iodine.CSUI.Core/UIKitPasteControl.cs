@@ -48,7 +48,14 @@ internal sealed unsafe partial class UIKitPasteControl : IPasteControl
             ObjC.Send(_frame, ObjC.Selector("addSubview:"), _back);
             ObjC.SendBool(_frame, ObjC.Selector("setClipsToBounds:"), 1);
             ObjC.SendBool(_frame, ObjC.Selector("setHidden:"), 1);
-            UIKit.InsertAt(root, ObjC.Selector("insertSubview:atIndex:"), _frame, 0);
+            if (window.Natives is { } natives)
+            {
+                ObjC.Send(root, ObjC.Selector("insertSubview:aboveSubview:"), _frame, natives.Root);
+            }
+            else
+            {
+                UIKit.InsertAt(root, ObjC.Selector("insertSubview:atIndex:"), _frame, 0);
+            }
         }
         finally { ObjC.PoolPop(pool); }
     }
