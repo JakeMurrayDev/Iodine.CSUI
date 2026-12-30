@@ -8,7 +8,8 @@ public sealed unsafe partial class PlatformWindow
 {
     SceneBook<PlatformWindow>.Place? _place;
     IntPtr _linkedScene;
-    bool _away, _toldAway, _toldFocus;
+    bool _away, _toldFocus;
+    WindowState _toldState;
     string? _restoreKey;
 
     /// <summary>
@@ -32,8 +33,11 @@ public sealed unsafe partial class PlatformWindow
     /// <summary>Whether the person can see the window: it is shown, and on iOS its scene is too.</summary>
     bool Showing => _visible && !_away;
 
-    /// <summary>Whether the window can be the one in front.</summary>
-    internal bool IsInFront => Showing && !_closing;
+    /// <summary>Whether the person can press things in the window: not on a display that only shows it (iOS).</summary>
+    internal bool TakesInput { get; private set; } = true;
+
+    /// <summary>Whether the person sees the window, and will go on seeing it.</summary>
+    internal bool IsSeen => Showing && !_closing;
 
     /// <summary>Gets or sets what the app calls what the window shows, by which the system brings the window back.</summary>
     /// <value>
@@ -45,6 +49,11 @@ public sealed unsafe partial class PlatformWindow
     /// An iPad reopens the windows an app had, long after the app has ended. The system keeps this text with each, so the app
     /// can tell what it showed: from the first window, once it is open, and from <see cref="WindowRequest.RestoreKey"/> for
     /// every other. Set it whenever the window comes to show something else.
+    /// </para>
+    /// <para>
+    /// Several windows may have the same: each shows that thing, and the system brings each back with it. A window opened with
+    /// one that another window has gets a scene of its own. To bring the window there forward instead, look for it among
+    /// the app's windows and call <see cref="Activate"/>. A window that closes takes its text with it.
     /// </para>
     /// <para>On a desktop nothing keeps it from one start to the next.</para>
     /// </remarks>
@@ -96,6 +105,15 @@ public sealed unsafe partial class PlatformWindow
         See(place.IsShown);
     }
 
+    /// <summary>
+    /// The system took the window's scene away. What was made for it is made again for the next, which may be at the same address.
+    /// </summary>
+    internal void Lose()
+    {
+        _linkedScene = 0;
+        See(false);
+    }
+
     /// <summary>The person sees the window's scene, or no longer does: a window nobody sees draws nothing, and its display link rests.</summary>
     internal void See(bool shown)
     {
@@ -137,12 +155,15 @@ public sealed unsafe partial class PlatformWindow
         }
     }
 
-    /// <summary>Says the state changed, unless it changed back before the app could be told.</summary>
+    /// <summary>
+    /// Says the state changed (iOS), unless it changed back before the app could be told, or SDL and the scene both say so of
+    /// one change.
+    /// </summary>
     void TellState()
     {
-        if (_toldAway != _away)
+        if (State is var state && _toldState != state)
         {
-            _toldAway = _away;
+            _toldState = state;
             StateChanged?.Invoke();
         }
     }

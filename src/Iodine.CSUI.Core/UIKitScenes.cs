@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -29,6 +30,10 @@ internal static unsafe partial class UIKitScenes
 
     [LibraryImport(Runtime, EntryPoint = "class_replaceMethod")] private static partial IntPtr ReplaceMethod(IntPtr cls, IntPtr selector, IntPtr imp, byte* types);
     [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial void SetSize(IntPtr receiver, IntPtr selector, CGSize size);
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial CGSize GetSize(IntPtr receiver, IntPtr selector);
+
+    /// <summary>What this run of the app's tickets begin with: the system may start the app with one of the last run's.</summary>
+    static readonly string s_run = Guid.NewGuid().ToString("N") + ":";
 
     /// <summary>What a window is asked for its parts with.</summary>
     internal static readonly IntPtr RootViewController = ObjC.Selector("rootViewController"), View = ObjC.Selector("view"), WindowScene = ObjC.Selector("windowScene");
@@ -101,17 +106,26 @@ internal static unsafe partial class UIKitScenes
     {
         if (place is not null)
         {
+            bool reused = place.IsLeaving;
             s_book.Put(window, place);
             window.Enter(place);
+            if (reused)
+            {
+                Write(place);
+            }
+
             Look(place.Scene);
             Deliver(place);
         }
         else if (waits)
         {
-            int ticket = s_book.Wait(window, options.ExternalDisplay);
-            if (!options.ExternalDisplay)
+            if (options.ExternalDisplay)
             {
-                Ask(window, ticket);
+                s_book.Wait(window, isExternal: true);
+            }
+            else
+            {
+                Ask(window);
             }
         }
 
@@ -141,16 +155,21 @@ internal static unsafe partial class UIKitScenes
     static IntPtr Dictionary(string key, string value) =>
         ObjC.Send(ObjC.Class("NSDictionary"), ObjC.Selector("dictionaryWithObject:forKey:"), ObjC.NSString(value), ObjC.NSString(key));
 
-    /// <summary>Asks the system for a scene: the one that had what the window shows, if the person hasn't closed it, or a new one.</summary>
-    static void Ask(PlatformWindow window, int ticket)
+    /// <summary>
+    /// Asks the system for a scene: the one that had what the window shows, if the person hasn't closed it and no other window
+    /// has it, or a new one.
+    /// </summary>
+    static void Ask(PlatformWindow window)
     {
         var pool = ObjC.PoolPush();
         try
         {
+            var session = window.RestoreKey is { } key ? Kept(key) : 0;
+            int ticket = s_book.Wait(window, isExternal: false, session == 0 ? null : IdOf(session));
             var activity = ObjC.Send(ObjC.Send(ObjC.Send(ObjC.Class("NSUserActivity"), "alloc"), ObjC.Selector("initWithActivityType:"), ObjC.NSString(Activity)), "autorelease");
-            ObjC.Send(activity, ObjC.Selector("setUserInfo:"), Dictionary(Ticket, ticket.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            ObjC.Send(activity, ObjC.Selector("setUserInfo:"), Dictionary(Ticket, s_run + ticket.ToString(CultureInfo.InvariantCulture)));
             using var refused = new NativeBlock((IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)&Refused, window);
-            Activate(window.RestoreKey is { } key ? Kept(key) : 0, activity, refused.Pointer);
+            Activate(session, activity, refused.Pointer);
         }
         finally { ObjC.PoolPop(pool); }
     }
@@ -187,12 +206,12 @@ internal static unsafe partial class UIKitScenes
         ObjC.Send(Application, ObjC.Selector("activateSceneSessionForRequest:errorHandler:"), request, refused);
     }
 
-    /// <summary>A scene that shows nothing now and had what a window is to show, or 0.</summary>
+    /// <summary>The session of a window the person had, which shows what a window is to show and is no other window's, or 0.</summary>
     static IntPtr Kept(string key)
     {
         foreach (var session in All(ObjC.Send(Application, "openSessions")))
         {
-            if (ObjC.Send(session, "scene") == 0 && KeyOf(session) == key)
+            if (ObjC.Send(session, "scene") == 0 && KeyOf(session) == key && !s_book.IsTaken(IdOf(session)))
             {
                 return session;
             }
@@ -231,8 +250,17 @@ internal static unsafe partial class UIKitScenes
         return all;
     }
 
-    /// <summary>A window closes: another opened before the loop goes on may have its scene.</summary>
-    public static void Release(PlatformWindow window) => s_book.Release(window);
+    /// <summary>
+    /// A window closes: another opened before the loop goes on may have its scene, and the system is told that it no longer
+    /// shows what the window did. An app that quits closes its windows, but nobody else did, so the system keeps them as they were.
+    /// </summary>
+    public static void Release(PlatformWindow window)
+    {
+        if (s_book.Release(window) is { } place && !Platform.Quitting)
+        {
+            Write(place);
+        }
+    }
 
     /// <summary>
     /// A window has closed, and the scene goes with it, unless another window took it. The last scene of an app that opens no
@@ -242,13 +270,13 @@ internal static unsafe partial class UIKitScenes
     /// <param name="place">The place the window had.</param>
     public static void End(SceneBook<PlatformWindow>.Place? place)
     {
-        if (place is { Window: null, IsExternal: false } && AreMany && (Platform.WindowCount > 0 || Platform.HearsWindowRequests))
+        if (place is { Window: null, IsExternal: false } && !Platform.Quitting && AreMany && (s_book.HasWindows || Platform.HearsWindowRequests))
         {
             s_book.Forget(place);
             var pool = ObjC.PoolPush();
             try
             {
-                if (place.IsShown && Platform.FrontWindow is { IsInFront: false } next)
+                if (place.IsShown && Platform.FrontWindow is { IsSeen: false } next)
                 {
                     Activate(next);
                 }
@@ -265,8 +293,8 @@ internal static unsafe partial class UIKitScenes
     }
 
     /// <summary>
-    /// Sets what the system lists a window by, and the sizes it lets the person give it. A system that doesn't resize the
-    /// app's windows has no sizes to set.
+    /// Sets what the system lists a window by, and the sizes it lets the person give it: the system's own where the window has
+    /// no limit. A system that doesn't resize the app's windows has no sizes to set.
     /// </summary>
     public static void Describe(PlatformWindow window)
     {
@@ -279,27 +307,40 @@ internal static unsafe partial class UIKitScenes
         try
         {
             ObjC.Send(place.Scene, ObjC.Selector("setTitle:"), ObjC.NSString(window.Title));
-            float k = window.PointsPerPixel;
             var sizes = ObjC.Send(place.Scene, "sizeRestrictions");
-            if (sizes != 0 && window.MinimumSize is { } least)
+            if (sizes == 0 || place.Own is null && window is { MinimumSize: null, MaximumSize: null })
             {
-                SetSize(sizes, ObjC.Selector("setMinimumSize:"), new CGSize(least.Width * k, least.Height * k));
+                return;
             }
 
-            if (sizes != 0 && window.MaximumSize is { } most)
+            IntPtr min = ObjC.Selector("setMinimumSize:"), max = ObjC.Selector("setMaximumSize:");
+            if (place.Own is null)
             {
-                SetSize(sizes, ObjC.Selector("setMaximumSize:"), new CGSize(most.Width * k, most.Height * k));
+                CGSize least = GetSize(sizes, ObjC.Selector("minimumSize")), most = GetSize(sizes, ObjC.Selector("maximumSize"));
+                place.Own = new SceneLimits(least.Width, least.Height, most.Width, most.Height);
             }
+
+            var limits = place.Own.Value.With(window.MinimumSize, window.MaximumSize, window.PointsPerPixel);
+            SetSize(sizes, min, default);
+            SetSize(sizes, max, new CGSize(limits.MaxWidth, limits.MaxHeight));
+            SetSize(sizes, min, new CGSize(limits.MinWidth, limits.MinHeight));
         }
         finally { ObjC.PoolPop(pool); }
     }
 
     /// <summary>
-    /// While a window waits for another display, says so to the system, which from iOS 27 mirrors the screen there otherwise.
-    /// A view controller says it, for as long as it shows, so another does once its window has closed.
+    /// While a window waits for another display, says so to the system, which from iOS 27 mirrors the screen there otherwise,
+    /// and does so again once no window is for one. A view controller says it, for as long as it shows, so another does once
+    /// its window has closed.
     /// </summary>
     static void AskForDisplay()
     {
+        if (!s_book.NeedsDisplay)
+        {
+            LeaveDisplay();
+            return;
+        }
+
         var front = s_book.WaitsForDisplay ? Platform.FrontWindow : null;
         var controller = front?.RootController ?? 0;
         if (controller == 0 || controller == s_display.Controller || !ObjC.Responds(controller, ObjC.Selector("registerSceneAccessory:")))
@@ -307,6 +348,7 @@ internal static unsafe partial class UIKitScenes
             return;
         }
 
+        LeaveDisplay();
         var pool = ObjC.PoolPush();
         try
         {
@@ -314,16 +356,32 @@ internal static unsafe partial class UIKitScenes
                 0, ObjC.NSString(ExternalRole + "NonInteractive")), "autorelease");
             ObjC.Send(configuration, ObjC.Selector("setDelegateClass:"), ObjC.Class(Delegate));
             var accessory = ObjC.Send(ObjC.Class("UISceneAccessory"), ObjC.Selector("externalNonInteractiveSceneAccessoryWithConfiguration:"), configuration);
-            ObjC.Release(s_display.Registration);
             s_display = (ObjC.Send(ObjC.Send(controller, ObjC.Selector("registerSceneAccessory:"), accessory), "retain"), controller);
         }
         finally { ObjC.PoolPop(pool); }
     }
 
-    /// <summary>
-    /// Offers the app each scene the person opened, to open a window in. One it opens none in goes again, and what was to be
-    /// opened in it goes to the window in front, which comes forward.
-    /// </summary>
+    /// <summary>Takes back what the app said of another display. The controller that said it is still there: a window that goes says so first.</summary>
+    static void LeaveDisplay()
+    {
+        if (s_display.Controller != 0)
+        {
+            ObjC.Send(s_display.Controller, ObjC.Selector("unregisterSceneAccessory:"), s_display.Registration);
+            ObjC.Release(s_display.Registration);
+            s_display = default;
+        }
+    }
+
+    /// <summary>A window's view controller is about to go, so nothing may be asked of it any more.</summary>
+    public static void Leave(PlatformWindow window)
+    {
+        if (s_display.Controller != 0 && s_display.Controller == window.RootController)
+        {
+            LeaveDisplay();
+        }
+    }
+
+    /// <summary>Offers the app each scene the person opened, to open a window in. One it opens none in goes again.</summary>
     static void Offer()
     {
         while (s_book.NextFree() is { } place)
@@ -333,19 +391,30 @@ internal static unsafe partial class UIKitScenes
             finally
             {
                 s_book.Offered = null;
-                if (place.Window is null)
-                {
-                    place.IsLeaving = true;
-                    End(place);
-                    if (Platform.FrontWindow is { } front)
-                    {
-                        front.Activate();
-                        while (place.Opens.TryDequeue(out var location))
-                        {
-                            Platform.Open(new OpenRequest(location, front));
-                        }
-                    }
-                }
+                Drop(place);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lets a scene go that no window is for, unless one took it meanwhile. What was to be opened in it goes to the window in
+    /// front, which comes forward.
+    /// </summary>
+    static void Drop(SceneBook<PlatformWindow>.Place place)
+    {
+        if (place.Window is not null)
+        {
+            return;
+        }
+
+        place.IsLeaving = true;
+        End(place);
+        if (Platform.FrontWindow is { } front)
+        {
+            front.Activate();
+            while (place.Opens.TryDequeue(out var location))
+            {
+                Platform.Open(new OpenRequest(location, front));
             }
         }
     }
@@ -361,9 +430,9 @@ internal static unsafe partial class UIKitScenes
 
     /// <summary>
     /// Notes what a URL opens in a scene: a link as it is, a document by its path, with the leave to read it, which only the
-    /// URL the system passed carries.
+    /// URL the system passed carries, and none made from it.
     /// </summary>
-    static void Open(SceneBook<PlatformWindow>.Place? place, IntPtr url)
+    internal static void Open(SceneBook<PlatformWindow>.Place? place, IntPtr url)
     {
         if (url == 0)
         {
@@ -371,7 +440,7 @@ internal static unsafe partial class UIKitScenes
         }
 
         string location = ObjC.GetBool(url, ObjC.Selector("isFileURL")) != 0
-            ? PickedFiles.Hold(ObjC.Send(url, "filePathURL") is var path and not 0 ? path : url)
+            ? PickedFiles.Hold(url)
             : ObjC.String(ObjC.Send(url, "absoluteString")) ?? "";
         if (place is null)
         {
@@ -393,7 +462,8 @@ internal static unsafe partial class UIKitScenes
 
     /// <summary>
     /// A scene comes. SDL starts the app in the first of the device's own. A further one is for the window that asked for it,
-    /// or that was in it before; or the person opened it, and the app is asked what to show.
+    /// or that was in it before; or the person opened it, and the app is asked what to show. One whose window closed before it
+    /// came goes again.
     /// </summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Connecting(IntPtr self, IntPtr cmd, IntPtr scene, IntPtr session, IntPtr options)
@@ -410,9 +480,11 @@ internal static unsafe partial class UIKitScenes
             int ticket = 0;
             foreach (var activity in activities)
             {
-                if (ObjC.String(ObjC.Send(activity, "activityType")) == Activity)
+                if (ObjC.String(ObjC.Send(activity, "activityType")) == Activity
+                    && ObjC.String(ObjC.Send(ObjC.Send(activity, "userInfo"), ObjC.Selector("objectForKey:"), ObjC.NSString(Ticket))) is { } text
+                    && text.StartsWith(s_run, StringComparison.Ordinal))
                 {
-                    _ = int.TryParse(ObjC.String(ObjC.Send(ObjC.Send(activity, "userInfo"), ObjC.Selector("objectForKey:"), ObjC.NSString(Ticket))), out ticket);
+                    _ = int.TryParse(text.AsSpan(s_run.Length), NumberStyles.None, CultureInfo.InvariantCulture, out ticket);
                 }
             }
 
@@ -436,6 +508,10 @@ internal static unsafe partial class UIKitScenes
             {
                 window.Enter(place);
                 Look(scene);
+            }
+            else if (place.IsLeaving)
+            {
+                Platform.Post(() => Drop(place));
             }
             else
             {
@@ -537,7 +613,8 @@ internal static unsafe partial class UIKitScenes
     /// <summary>
     /// Has SDL send the keys to the window the person turned to. SDL sends them to the last window it heard became key, which
     /// UIKit says once for each, as every scene has a key window of its own. And as the app comes to the front, SDL has each
-    /// window take the keyboard in turn, down to the oldest.
+    /// window take the keyboard in turn, down to the oldest. It is taken from no window but ours: one that another library puts
+    /// over a scene, to sign in or to show a message, keeps the keys UIKit gave it.
     /// </summary>
     public static void Focus(PlatformWindow window)
     {
@@ -549,7 +626,13 @@ internal static unsafe partial class UIKitScenes
         var pool = ObjC.PoolPush();
         try
         {
-            if (ObjC.GetBool(window.UIWindow, ObjC.Selector("isKeyWindow")) == 0)
+            var key = ObjC.Send(window.UIScene, "keyWindow");
+            if (key != 0 && key != window.UIWindow)
+            {
+                return;
+            }
+
+            if (key == 0)
             {
                 ObjC.Send(window.UIWindow, "makeKeyWindow");
             }
@@ -568,7 +651,7 @@ internal static unsafe partial class UIKitScenes
     {
         try
         {
-            s_book.Disconnect(scene)?.See(false);
+            s_book.Disconnect(scene)?.Lose();
             AskForDisplay();
         }
         catch (Exception e) { Platform.Fail(e); }

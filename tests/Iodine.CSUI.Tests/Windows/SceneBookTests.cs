@@ -1,3 +1,5 @@
+using SDL;
+
 namespace Iodine.CSUI.Tests;
 
 public class SceneBookTests
@@ -121,5 +123,106 @@ public class SceneBookTests
 
         _book.NextFree().Should().BeNull();
         _book.For(null, isExternal: false).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_window_opened_as_another_closes_does_not_take_over_what_that_showed()
+    {
+        var place = _book.Connect("A", 1, "note 5", isExternal: false, ticket: 0);
+        _book.Put("note", place);
+
+        _book.Release("note");
+
+        _book.For(null, isExternal: false).Should().BeSameAs(place);
+        place.Key.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_scene_that_comes_for_a_window_closed_meanwhile_is_not_taken_for_one_the_person_opened()
+    {
+        int ticket = _book.Wait("one", isExternal: false);
+        _book.Release("one");
+
+        var place = _book.Connect("A", 1, null, isExternal: false, ticket);
+
+        place.IsLeaving.Should().BeTrue();
+        _book.NextFree().Should().BeNull();
+    }
+
+    [Fact]
+    public void Two_windows_that_show_the_same_ask_for_a_scene_each()
+    {
+        _book.IsTaken("S").Should().BeFalse();
+        int first = _book.Wait("one", isExternal: false, id: "S");
+        _book.IsTaken("S").Should().BeTrue("the system keeps one session by that name, and a window asked for it");
+        int second = _book.Wait("two", isExternal: false);
+
+        _book.Connect("S", 1, "note 5", isExternal: false, first).Window.Should().Be("one");
+        _book.Connect("N", 2, null, isExternal: false, second).Window.Should().Be("two");
+
+        _book.Disconnect(1);
+        _book.IsTaken("S").Should().BeTrue("a window is still in it, though the system has its scene away");
+        _book.Discard("S");
+        _book.IsTaken("S").Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_window_gets_the_scene_it_asked_for_though_the_person_opens_it_first()
+    {
+        _book.Wait("another", isExternal: false);
+        _book.Wait("note", isExternal: false, id: "S");
+
+        _book.Connect("S", 1, "note 5", isExternal: false, ticket: 0).Window.Should().Be("note");
+        _book.NextFree().Should().BeNull();
+    }
+
+    [Fact]
+    public void Another_display_is_needed_until_the_last_window_for_one_closes()
+    {
+        _book.NeedsDisplay.Should().BeFalse();
+        _book.Wait("slides", isExternal: true);
+        _book.NeedsDisplay.Should().BeTrue();
+        _book.Connect("X", 5, null, isExternal: true, ticket: 0);
+        _book.NeedsDisplay.Should().BeTrue();
+
+        _book.Release("slides");
+
+        _book.NeedsDisplay.Should().BeFalse("the system mirrors the screen there again");
+    }
+
+    [Theory]
+    [InlineData("b", "ab", "b", "the one used last")]
+    [InlineData("b", "a", "a", "the one used last is out of sight")]
+    [InlineData(null, "b", "b", "the first in sight")]
+    [InlineData(null, "", "a", "the first there is, though none is in sight")]
+    [InlineData(null, "x", "a", "the one in sight takes no input")]
+    [InlineData("x", "xb", "b", "the one used last takes no input")]
+    public void The_window_in_front_is_one_the_person_can_press(string? last, string seen, string front, string why) =>
+        SceneBook<string>.Front(["x", "a", "b"], last, static w => w != "x", w => seen.Contains(w)).Should().Be(front, why);
+
+    [Fact]
+    public void No_window_is_in_front_if_the_only_one_takes_no_input() =>
+        SceneBook<string>.Front(["x"], "x", static _ => false, static _ => true).Should().BeNull();
+
+    [Fact]
+    public void A_limit_that_is_cleared_gives_the_scene_its_own_back()
+    {
+        var own = new SceneLimits(320, 400, 10_000, 9_000);
+
+        var limited = own.With(new Size(500, 600), new Size(800, 700), points: 2);
+        (limited.MinWidth, limited.MinHeight, limited.MaxWidth, limited.MaxHeight).Should().Be((1000, 1200, 1600, 1400));
+
+        var cleared = own.With(null, new Size(800, 700), points: 2);
+        (cleared.MinWidth, cleared.MinHeight, cleared.MaxWidth, cleared.MaxHeight).Should().Be((320, 400, 1600, 1400));
+    }
+
+    [Fact]
+    public void A_display_that_is_really_there_stands_in_for_no_scene()
+    {
+        const SDL_DisplayID Own = (SDL_DisplayID)1, Real = (SDL_DisplayID)2, StandIn = (SDL_DisplayID)3;
+
+        SceneDisplays.Find([Own, Real], [], Own, []).Should().Be(Own);
+        SceneDisplays.Find([Own, Real], [Own], Own, []).Should().BeNull("a television is no place for an iPad's second window");
+        SceneDisplays.Find([Own, Real, StandIn], [Own], Own, [StandIn]).Should().Be(StandIn);
     }
 }

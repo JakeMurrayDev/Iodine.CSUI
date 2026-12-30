@@ -135,6 +135,11 @@ public sealed unsafe partial class PlatformWindow
             }
 
             SDL_SetWindowResizable(_window, value);
+            if (value && OperatingSystem.IsIOS())
+            {
+                UIKitScenes.Describe(this);
+            }
+
             KeepTitleBarHidden();
             UpdateHitTest();
         }
@@ -158,7 +163,7 @@ public sealed unsafe partial class PlatformWindow
     /// <value>
     /// The state. Setting it asks the OS, which may finish the change after the call returns; <see cref="StateChanged"/> occurs once it has.
     /// On iPhone and iPad a window nobody sees is <see cref="WindowState.Minimized"/>: the person put it away, or it waits for
-    /// the system or for another display. Only the person can put one away there.
+    /// the system or for another display. Only the person can put one away there. What is set meanwhile shows once they see it.
     /// </value>
     public WindowState State
     {
@@ -182,6 +187,12 @@ public sealed unsafe partial class PlatformWindow
         }
         set
         {
+            if (OperatingSystem.IsIOS())
+            {
+                FillScreen(value);
+                return;
+            }
+
             var now = State;
             if (_window == null || _closing || value == now)
             {
@@ -208,6 +219,25 @@ public sealed unsafe partial class PlatformWindow
                     SDL_SetWindowFullscreen(_window, true);
                     break;
             }
+        }
+    }
+
+    /// <summary>
+    /// Has a window on iOS fill the screen, without the system's bars, or not. That is all an app decides of its state there,
+    /// and it may do so while nobody sees the window: SDL keeps it for a window it hasn't shown yet.
+    /// </summary>
+    void FillScreen(WindowState state)
+    {
+        if (_window == null || _closing || state == WindowState.Minimized)
+        {
+            return;
+        }
+
+        bool full = state == WindowState.FullScreen;
+        var flags = SDL_GetWindowFlags(_window);
+        if ((flags & SDL_WindowFlags.SDL_WINDOW_HIDDEN) != 0 || full != ((flags & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0))
+        {
+            SDL_SetWindowFullscreen(_window, full);
         }
     }
 

@@ -243,11 +243,11 @@ public static unsafe class Platform
     internal static bool OnUIThread => s_started && Environment.CurrentManagedThreadId == s_thread;
 
     /// <summary>
-    /// The window the system shows its own screens over when none is named: the one the person used last, while they see it, or
-    /// else the first they see.
+    /// The window the system shows its own screens over when none is named, or <see langword="null"/> if the person can use none
+    /// of them.
     /// </summary>
     internal static PlatformWindow? FrontWindow =>
-        s_front is { IsInFront: true } front ? front : s_windows.Find(static w => w.IsInFront) ?? (s_windows.Count > 0 ? s_windows[0] : null);
+        SceneBook<PlatformWindow>.Front(s_windows, s_front, static w => w.TakesInput, static w => w.IsSeen);
 
     static PlatformWindow? s_front;
 
@@ -1165,6 +1165,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         Text = text;
         _title = options.Title;
         _restoreKey = options.RestoreKey;
+        _away = waits;
+        TakesInput = !(options.ExternalDisplay && OperatingSystem.IsIOS());
         _titleBar = options.TitleBar;
         _background = options.Background;
         var flags = SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
@@ -1265,13 +1267,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             }
         }
         catch (Exception e) { Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: " + e.Message, e); }
-        _away = _toldAway = waits;
         if (!waits)
         {
             SDL_ShowWindow(_window);
-            State = options.State;
         }
 
+        State = options.State;
+        _toldState = State;
         RememberPlacement();
         UpdateAccessBounds();
         Platform.Add(this);
@@ -1836,6 +1838,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 _visible = (SDL_GetWindowFlags(_window) & (SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN)) == 0;
                 StateChanged?.Invoke();
                 break;
+            case SDL_EventType.SDL_EVENT_WINDOW_ENTER_FULLSCREEN or SDL_EventType.SDL_EVENT_WINDOW_LEAVE_FULLSCREEN when OperatingSystem.IsIOS():
+                TellState();
+                break;
             case SDL_EventType.SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
                 StateChanged?.Invoke();
                 break;
@@ -2176,6 +2181,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             if (OperatingSystem.IsIOS())
             {
                 UIKitSheet.Leave(this);
+                UIKitScenes.Leave(this);
+                UIKitHaptics.Leave(this);
             }
 
             SDL_DestroyWindow(_window);

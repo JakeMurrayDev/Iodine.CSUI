@@ -11,7 +11,8 @@ namespace Iodine.CSUI;
 /// Has SDL make a window in each of the app's scenes on iOS. Everything SDL does for a window there is made for one of many:
 /// its touches, its keyboard, its Metal view, its size. One check stands in the way, "Only one window allowed per display",
 /// so each further window gets a display of its own: SDL is told that a screen was connected, by the message it takes that
-/// from, and the screen it is given is a stand-in that passes every question on to the device's own.
+/// from, and the screen it is given is a stand-in that passes every question on to the device's own. A display that is really
+/// there is never taken for one: SDL would size and light a window on it by that, and it goes when it is unplugged.
 /// </summary>
 /// <remarks>
 /// The check is in <c>UIKit_CreateWindow</c>, in the SDL this ships with and in the newest. Once it is gone, a window can be made
@@ -72,36 +73,57 @@ internal static unsafe class SceneDisplays
         }
     }
 
-    /// <summary>A display that SDL sees none of its windows on.</summary>
+    /// <summary>The displays that stand in for the device's own, one for each window beside the first that was open at once.</summary>
+    static readonly HashSet<SDL_DisplayID> s_ours = [];
+
+    /// <summary>The device's own display or a stand-in, whichever SDL sees none of its windows on.</summary>
     static SDL_DisplayID FreeDisplay()
     {
         var taken = Taken();
-        if (Find(taken) is { } free)
+        var before = All();
+        if (Find(before, taken, SDL_GetPrimaryDisplay(), s_ours) is { } free)
         {
             return free;
         }
 
         Connect();
-        return Find(taken) ?? throw new InvalidOperationException("Iodine: SDL took no further display, so it can't make a window in another scene. "
+        foreach (var display in All())
+        {
+            if (!before.Contains(display))
+            {
+                s_ours.Add(display);
+                return display;
+            }
+        }
+
+        throw new InvalidOperationException("Iodine: SDL took no further display, so it can't make a window in another scene. "
             + "Does this version of the framework go with this version of SDL?");
     }
 
-    static SDL_DisplayID? Find(HashSet<SDL_DisplayID> taken)
+    /// <summary>A display for a further window.</summary>
+    /// <param name="all">Every display SDL knows.</param>
+    /// <param name="taken">Those with a window of SDL's on them.</param>
+    /// <param name="own">The device's own.</param>
+    /// <param name="standIns">Those made to stand in for it.</param>
+    /// <returns>The display, or <see langword="null"/> if another stand-in is needed.</returns>
+    internal static SDL_DisplayID? Find(IEnumerable<SDL_DisplayID> all, HashSet<SDL_DisplayID> taken, SDL_DisplayID own, HashSet<SDL_DisplayID> standIns)
+    {
+        foreach (var display in all)
+        {
+            if ((display == own || standIns.Contains(display)) && !taken.Contains(display))
+            {
+                return display;
+            }
+        }
+
+        return null;
+    }
+
+    static List<SDL_DisplayID> All()
     {
         int count;
         var all = SDL_GetDisplays(&count);
-        try
-        {
-            for (int i = 0; i < count; i++)
-            {
-                if (!taken.Contains(all[i]))
-                {
-                    return all[i];
-                }
-            }
-
-            return null;
-        }
+        try { return [.. new ReadOnlySpan<SDL_DisplayID>(all, count)]; }
         finally { SDL_free(all); }
     }
 

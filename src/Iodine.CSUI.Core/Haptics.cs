@@ -193,18 +193,32 @@ internal static partial class UIKitHaptics
         }
     }
 
+    /// <summary>A window goes, and its view with it: the next view may be at the same address, and these play for no other.</summary>
+    public static void Leave(PlatformWindow window)
+    {
+        if (s_view != 0 && s_view == window.RootView)
+        {
+            Clear(0);
+        }
+    }
+
+    static void Clear(IntPtr view)
+    {
+        s_view = view;
+        foreach (ref var old in s_generators.AsSpan())
+        {
+            ObjC.Release(old);
+            old = 0;
+        }
+    }
+
     static IntPtr Generator(Haptic haptic)
     {
         int i = haptic switch { Haptic.Selection => 5, >= Haptic.Success => 6, _ => haptic - Haptic.LightImpact };
         var view = Platform.FrontWindow?.RootView ?? 0;
         if (view != s_view)
         {
-            s_view = view;
-            foreach (ref var old in s_generators.AsSpan())
-            {
-                ObjC.Release(old);
-                old = 0;
-            }
+            Clear(view);
         }
 
         if (s_generators[i] != 0)

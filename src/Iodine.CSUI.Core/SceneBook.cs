@@ -1,5 +1,24 @@
 namespace Iodine.CSUI;
 
+/// <summary>The sizes a person can give a scene, in UIKit's points.</summary>
+/// <param name="minWidth">The smallest width.</param>
+/// <param name="minHeight">The smallest height.</param>
+/// <param name="maxWidth">The largest width.</param>
+/// <param name="maxHeight">The largest height.</param>
+internal readonly struct SceneLimits(double minWidth, double minHeight, double maxWidth, double maxHeight)
+{
+    public readonly double MinWidth = minWidth, MinHeight = minHeight, MaxWidth = maxWidth, MaxHeight = maxHeight;
+
+    /// <summary>These, with a window's own limits in place of them where it has any.</summary>
+    /// <param name="least">The window's smallest size, in logical pixels, or <see langword="null"/>.</param>
+    /// <param name="most">Its largest.</param>
+    /// <param name="points">How many points a logical pixel is.</param>
+    /// <returns>The sizes to give the scene.</returns>
+    public SceneLimits With(Size? least, Size? most, float points) => new(
+        least is { } a ? a.Width * points : MinWidth, least is { } b ? b.Height * points : MinHeight,
+        most is { } c ? c.Width * points : MaxWidth, most is { } d ? d.Height * points : MaxHeight);
+}
+
 /// <summary>
 /// Which of the app's windows shows in which of the scenes iOS made for it. A scene comes because a window asked for one or
 /// because the person opened it, goes and comes back as the system likes, and is at last discarded. It knows no UIKit, so the
@@ -28,21 +47,25 @@ internal sealed class SceneBook<T> where T : class
         /// <summary>Whether the person sees it.</summary>
         public bool IsShown { get; set; }
 
-        /// <summary>Whether its window has closed, so that it goes too unless another window takes it at once.</summary>
+        /// <summary>Whether its window has closed, or closed before it came, so that it goes too unless another window takes it at once.</summary>
         public bool IsLeaving { get; set; }
 
         /// <summary>The window in it, if there is one yet.</summary>
         public T? Window { get; set; }
 
+        /// <summary>The sizes the system itself lets the person give the scene, once a window has put others in their place.</summary>
+        public SceneLimits? Own { get; set; }
+
         /// <summary>What the system asked to open in it before it had a window.</summary>
         public Queue<string> Opens { get; } = new();
     }
 
-    readonly struct Waiting(T window, int ticket, bool isExternal)
+    readonly struct Waiting(T window, int ticket, bool isExternal, string? id)
     {
         public readonly T Window = window;
         public readonly int Ticket = ticket;
         public readonly bool IsExternal = isExternal;
+        public readonly string? Id = id;
     }
 
     readonly List<Place> _places = [];
@@ -83,12 +106,20 @@ internal sealed class SceneBook<T> where T : class
     }
 
     /// <summary>Has a window wait for a scene.</summary>
+    /// <param name="window">The window.</param>
+    /// <param name="isExternal"><see langword="true"/> for a window on another display.</param>
+    /// <param name="id">The identifier of the session it asks for, or <see langword="null"/> for a new one.</param>
     /// <returns>A number to ask for the scene with, by which it is known when it comes.</returns>
-    public int Wait(T window, bool isExternal)
+    public int Wait(T window, bool isExternal, string? id = null)
     {
-        _waiting.Add(new Waiting(window, ++_ticket, isExternal));
+        _waiting.Add(new Waiting(window, ++_ticket, isExternal, id));
         return _ticket;
     }
+
+    /// <summary>Whether a session has a window or is asked for by one, so that no other window may ask for it.</summary>
+    /// <param name="id">The session's identifier.</param>
+    /// <returns><see langword="true"/> if it is spoken for.</returns>
+    public bool IsTaken(string id) => _places.Exists(p => p.Id == id) || _waiting.Exists(w => w.Id == id);
 
     /// <summary>A scene came: a new one, or one that was there before.</summary>
     /// <param name="id">The identifier of its session.</param>
@@ -96,7 +127,10 @@ internal sealed class SceneBook<T> where T : class
     /// <param name="key">What was remembered with it.</param>
     /// <param name="isExternal"><see langword="true"/> if it is on another display.</param>
     /// <param name="ticket">The number it was asked for with, or 0.</param>
-    /// <returns>Its place, with the window it is for, or with none if the person opened it.</returns>
+    /// <returns>
+    /// Its place, with the window it is for: the one that asked, though the person may have been quicker to open it. It has none
+    /// if the person opened it, and is leaving if the window that asked has closed since.
+    /// </returns>
     public Place Connect(string id, IntPtr scene, string? key, bool isExternal, int ticket)
     {
         var place = _places.Find(p => p.Id == id);
@@ -109,11 +143,15 @@ internal sealed class SceneBook<T> where T : class
         place.Scene = scene;
         if (place.Window is null)
         {
-            int i = _waiting.FindIndex(w => w.IsExternal == isExternal && (isExternal || w.Ticket == ticket));
+            int i = _waiting.FindIndex(w => w.IsExternal == isExternal && (isExternal || w.Ticket == ticket || w.Id == id));
             if (i >= 0)
             {
                 Put(_waiting[i].Window, place);
                 _waiting.RemoveAt(i);
+            }
+            else if (ticket != 0)
+            {
+                place.IsLeaving = true;
             }
         }
 
@@ -161,7 +199,9 @@ internal sealed class SceneBook<T> where T : class
         return place.Window;
     }
 
-    /// <summary>A window closes: its place is free for a window opened at once, and otherwise goes with it.</summary>
+    /// <summary>
+    /// A window closes: its place is free for a window opened at once, which shows something else, and otherwise goes with it.
+    /// </summary>
     /// <returns>The place it had, or <see langword="null"/> if it waited for one.</returns>
     public Place? Release(T window)
     {
@@ -172,6 +212,7 @@ internal sealed class SceneBook<T> where T : class
         }
 
         place.Window = null;
+        place.Key = null;
         place.IsLeaving = true;
         return place;
     }
@@ -192,4 +233,40 @@ internal sealed class SceneBook<T> where T : class
 
     /// <summary>Whether a window waits for another display.</summary>
     public bool WaitsForDisplay => _waiting.Exists(static w => w.IsExternal);
+
+    /// <summary>Whether a window is for another display, waiting for one or on it.</summary>
+    public bool NeedsDisplay => WaitsForDisplay || _places.Exists(static p => p is { IsExternal: true, Window: not null });
+
+    /// <summary>
+    /// The window the system shows its own screens over when none is named: the one the person used last, while they see it, or
+    /// else the first they see, or else the first there is. A window that takes no input is none of them.
+    /// </summary>
+    /// <param name="windows">The windows, the oldest first.</param>
+    /// <param name="last">The window used last, or <see langword="null"/>.</param>
+    /// <param name="takesInput">Whether the person can press things in a window.</param>
+    /// <param name="isSeen">Whether they see it.</param>
+    /// <returns>The window, or <see langword="null"/> if none takes input.</returns>
+    public static T? Front(List<T> windows, T? last, Predicate<T> takesInput, Predicate<T> isSeen)
+    {
+        T? first = null;
+        if (last is not null && takesInput(last) && isSeen(last))
+        {
+            return last;
+        }
+
+        foreach (var window in windows)
+        {
+            if (takesInput(window))
+            {
+                if (isSeen(window))
+                {
+                    return window;
+                }
+
+                first ??= window;
+            }
+        }
+
+        return first;
+    }
 }
