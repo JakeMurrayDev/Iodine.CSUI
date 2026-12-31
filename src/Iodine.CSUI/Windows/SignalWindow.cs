@@ -508,6 +508,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
                 _windowHost?.EditText(null);
             }
 
+            KeepScreenOn(false);
             if (_host is PlatformWindow platform)
             {
                 platform.Content = null;

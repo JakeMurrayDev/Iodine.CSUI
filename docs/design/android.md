@@ -44,6 +44,7 @@ Android takes a window's surface whenever the app is put away, on its main threa
 `Platform.AppState`, as on [the iPhone](ios.md#active-inactive-background): `Active` between `onResume` and `onPause`, `Background` from `onStop`, `Inactive` between. A window beside another app's is `Inactive` while the person uses the other, and goes on drawing.
 
 - **`onStop` waits for the app's handlers**, four seconds at most, since Android may end the app any time after. An app saves there.
+- **The screen turns off as the phone is set to,** unless what the app shows [asks for it to stay on](shell.md#when-the-screen-sleeps).
 - **`Platform.MemoryLow`** comes for the levels that mean the app may be ended for what it holds. Android also calls each time the app is merely hidden, which is left out.
 
 ## What covers the window

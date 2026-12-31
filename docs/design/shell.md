@@ -62,6 +62,38 @@ A window that has just presented begins its next frame a refresh after the last 
 
 Measured against the loop before it in [A/B runs](../archive/ab-runs.md#framework).
 
+### When the screen sleeps
+
+The screen dims, turns off and locks as the system is set to, on every platform. SDL is made for games and keeps it on from `SDL_Init` until the app ends. Up to December 2026 nothing said otherwise: a Mac's display stayed on while any app of the framework's was open, and an iPhone 17 Pro Max with the Phone sample in front hadn't locked after 15 minutes. A hint set before `SDL_Init` turns that off (`Platform.SetHints`).
+
+What people look at for long without touching anything asks for the screen to stay on:
+
+```csharp
+Recipe().KeepScreenOn()                       // while it shows
+Film().KeepScreenOn(() => playing.Value)      // while it shows and plays
+```
+
+- **It holds while the person can see the node.** It ends by itself once the node is gone or hidden or on a screen under another, and while its window is closed, minimized or wholly covered or the app is in the background. On a window's root it holds for the window. Scrolled out of view still counts.
+- **SDL has one switch for the process,** so no window turns it. After each pass of the loop, and as a window goes or the app does, `Platform.SyncScreen` asks each window whether it is seen and shows such a node, and turns the switch if the answer changed. With no such node that is one test for each window.
+- **What SDL does with it:**
+
+| | Kept on by |
+|---|---|
+| macOS | a power assertion, `PreventUserIdleDisplaySleep`, which `pmset -g assertions` lists by app |
+| Windows | `SetThreadExecutionState` with `ES_DISPLAY_REQUIRED` |
+| Linux | the desktop's inhibitor over D-Bus, or Wayland's idle inhibitor, or `XScreenSaverSuspend` |
+| iOS | `UIApplication.idleTimerDisabled` |
+| Android | `FLAG_KEEP_SCREEN_ON` on the activity's window, through SDL's own activity |
+
+- **An app that shows frames itself** reads `HeadlessHost.KeepsScreenOn`, and a test `TestHost.KeepsScreenOn`.
+- **Checked** by `KeepScreenOnTests`, which fails if the hint goes, by `bench shell lifecycle` in real windows, which on macOS reads the system's own list, and by the apps CI makes from the packages, which ask a simulator's UIKit and an emulator's window manager. In an emulator of Android 17 whose screen turns off after 5 seconds, it was still on after 15 while a node asked, and off once none did.
+
+> **Decisions**
+> - *Chosen: a node says so.* What needs the screen is something shown, and the framework knows when that shows. Nothing has to be given back, so nothing can be forgotten.
+> - *Rejected: a switch on `Platform`,* as SDL and UIKit have. Two parts of an app that both use it undo each other, and one that forgets keeps the screen on for good.
+> - *Rejected: a lock to take and dispose,* as the web's. It needs an owner, and code for each way out of sight.
+> - *Rejected: a property of the window as well.* The window's root does the same.
+
 ### What the person asks for
 
 `SystemPreferences` holds less motion, more contrast, opaque surfaces and the text size. Each OS keeps them in its own places and has its own way to say one changed:

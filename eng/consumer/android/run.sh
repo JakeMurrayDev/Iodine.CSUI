@@ -4,8 +4,8 @@
 #
 # Like eng/consumer/run.sh: the app is copied out of the repository, restores from the feed (and its dependencies from
 # nuget.org, or the extra source) into a folder of its own, and is built with Native AOT for both processors. check-apk.py
-# looks inside it. Then it must start, say that it drew a frame, hear that it goes away and comes back, open a link, turn
-# without starting again, and stay alive behind the home screen when the person goes back.
+# looks inside it. Then it must start, say that it drew a frame, let the screen turn off by itself, hear that it goes away and
+# comes back, open a link, turn without starting again, and stay alive behind the home screen when the person goes back.
 # The device is what `adb devices` calls it: a phone, or an emulator that runs already. Without one it is the only one there
 # is. "none" stops after the build. It needs the .NET Android workload, a JDK and the Android SDK, whose adb is on the path
 # or in ANDROID_HOME.
@@ -85,6 +85,8 @@ grep -F "consumer drew a frame" <<< "$(log)" || { log | grep -E "$ours" | tail -
 check "it has no JIT" said 1 "dynamic code False"
 found_accesskit() { ! grep -F "No accessibility adapter" <<< "$(log)"; }
 check "a screen reader can read the window" found_accesskit
+lets_sleep() { local held; held="$(limited 30 shell dumpsys window | grep -F mHoldScreenWindow=)" && ! grep -F "$id" <<< "$held"; }
+check "the screen may turn off by itself" lets_sleep
 began="$(process)"
 limited 30 shell input keyevent HOME
 check "it hears that it goes away" said 60 "consumer is Background"

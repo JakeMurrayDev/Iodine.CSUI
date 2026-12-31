@@ -30,6 +30,18 @@
 
 <snippet name="quit-requested"/>
 
+<h3 id="the-screen">Keeping the screen on</h3>
+
+<p>The screen dims, turns off and locks as the system is set to, whatever your app shows. For something people look at without touching it, <code>KeepScreenOn()</code> on its node keeps the screen on:</p>
+
+<snippet name="keep-screen-on"/>
+
+<ul>
+  <li><strong>There is nothing to give back.</strong> It ends by itself once the node is gone or hidden, or another screen comes over it, and while its window is closed, minimized or wholly covered or the app is in the background.</li>
+  <li><strong>For a whole window,</strong> put it on the root.</li>
+  <li><strong>It costs battery,</strong> so give it a function that says when it is needed. The person can still lock the screen.</li>
+</ul>
+
 <h2>Menus</h2>
 
 <p>A <code>NativeMenu</code> is a title and a list of items, and a window's <code>NativeMenuBar</code> is a list of menus. On macOS the active window's bar is the one across the top of the screen; on Windows each window shows its own. These are the system's menus; menus drawn in the window are the headless <code>Menu</code>, <code>ContextMenu</code> and <code>Menubar</code> (<a href="components.html">Components</a>).</p>

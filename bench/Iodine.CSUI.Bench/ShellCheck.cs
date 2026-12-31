@@ -153,6 +153,7 @@ static unsafe partial class ShellCheck
         DesktopFingers(text);
         RealWindowFrames(text);
         ActivateChecks(text);
+        ScreenChecks(text);
         int renderers = SceneRenderer.Live;
         var closes = Small("Closes", 0, text);
         Pump(2);

@@ -85,6 +85,7 @@ static class ShellPage
 
         var placement = Signal(platform.Placement);
         var onTop = Signal(platform.AlwaysOnTop);
+        var awake = Signal(false);
         void Update() => placement.Value = platform.Placement;
         platform.Moved += Update;
         platform.Resized += Update;
@@ -114,6 +115,7 @@ static class ShellPage
                             platform.State = platform.State == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized))),
                 Kit.Column(
                     Kit.Switch("Keep this window on top", onTop),
+                    Kit.Switch("Keep the screen on while this page shows", awake).KeepScreenOn(() => awake.Value),
                     Kit.Row(
                         Kit.Button("Hidden title bar", () => OpenSample(platform, "Hidden title bar", new WindowOptions
                         {

@@ -5,8 +5,9 @@
 # Like eng/consumer/run.sh: the app is copied out of the repository, restores from the feed (and its dependencies from
 # nuget.org, or the extra source) into a folder of its own, and is built with Native AOT. Its bundle must hold the four
 # native libraries and nothing of the desktop's, a privacy manifest for each that needs one, and the Info.plist entries
-# the package adds beside the app's own. Then it must start, say that it drew a frame, know the scene its window is in, hear
-# that it goes away and comes back, leave the keyboard to a UIWindow of the app's own, and end when it quits.
+# the package adds beside the app's own. Then it must start, say that it drew a frame, know the scene its window is in, let
+# the phone lock by itself, hear that it goes away and comes back, leave the keyboard to a UIWindow of the app's own, and
+# end when it quits.
 # It is killed three times before that: from the fourth start after it was installed, iOS says of every other session it has
 # just started a killed app in that it was discarded, which once left the window without its scene.
 # The simulator is a name or an identifier; without one, the first iPhone of the newest iOS there is. One that isn't
@@ -142,6 +143,7 @@ done
 start app
 said 600 "consumer drew a frame" > /dev/null || true
 answers "start 4: the window knows its scene" 60 "window knows its scene"
+answers "the phone may lock by itself" 60 "lets the phone lock"
 step "another app came to the front" 120 launch "$udid" com.apple.Preferences
 check "the window hears that it goes away" said 60 "window is Minimized"
 step "it came back" 120 launch "$udid" "$id"

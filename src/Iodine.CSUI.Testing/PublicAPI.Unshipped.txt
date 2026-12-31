@@ -1,5 +1,6 @@
 #nullable enable
 Iodine.CSUI.Testing.TestHost.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.Testing.TestHost.KeepsScreenOn.get -> bool
 Iodine.CSUI.Testing.TestHost.ScreenColors.get -> Iodine.CSUI.ScreenColors
 Iodine.CSUI.Testing.TestWindow.Do(Iodine.CSUI.AccessNode! node, string! name) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Insets.get -> Iodine.CSUI.WindowInsets
