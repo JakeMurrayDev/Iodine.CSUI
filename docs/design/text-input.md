@@ -57,7 +57,7 @@ The owner hears every move until the button comes up, wherever the pointer is, t
 > - *Chosen: `OnMouseUp` with `IsCanceled`, over a new event.* A handler that forgets to look still stops what the press began. Forgetting a second event would leave a button stepping for good, which is the mistake above.
 > - *Rejected: handing a drag over midway,* as nested scrolling does in browsers. Each owner would have to give back a drag it has acted on.
 
-**Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string.
+**Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string. The span is good until the handler returns, whatever text the handler makes: memory outgrown meanwhile is freed after it (`NativeBuffer.Hold`).
 - The caret moves by grapheme cluster, so an accent and its letter, a surrogate pair or a joined emoji family is one step and one deletion (`TextBoundaries`, from the runtime's grapheme data).
 - Word moves and deletes: **⌥** on macOS and iOS, **Ctrl** elsewhere. Line moves: **⌘←/⌘→** on macOS and iOS, **Home/End** everywhere.
 - Selection by **Shift** with any move, by dragging, a double click (word) or a triple click (line). `node.Selection` reads it, `node.Select(anchor, caret)` sets it. A binding that reads it runs again in each frame in which it changed.

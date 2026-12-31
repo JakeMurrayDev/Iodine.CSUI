@@ -497,7 +497,7 @@ internal sealed partial class UiStore
             }
         }
 
-        if (field.Filter is { } filter && !filter(LineChars(field.Line), start, end, insert, source))
+        if (field.Filter is { } filter && !Takes(filter, field.Line, start, end, insert, source))
         {
             return false;
         }
@@ -536,7 +536,18 @@ internal sealed partial class UiStore
         ed.FollowCaret = ed.ShowCaret = true;
     }
 
-    /// <summary>After an edit: show or hide the placeholder, repaint, and tell the editor's listeners.</summary>
+    /// <summary>Whether a field's filter takes an edit. The text it is given stays, though it makes more text.</summary>
+    bool Takes(FieldEditFilter filter, int line, int start, int end, ReadOnlySpan<char> insert, EditSource source)
+    {
+        Arena.Chars.Hold();
+        try { return filter(LineChars(line), start, end, insert, source); }
+        finally { Arena.Chars.Release(); }
+    }
+
+    /// <summary>
+    /// After an edit: show or hide the placeholder, repaint, and tell the editor's listeners. The text they are given stays,
+    /// though they make more text.
+    /// </summary>
     void Edited(int box)
     {
         ref var ed = ref EditorRef(box);
@@ -546,7 +557,13 @@ internal sealed partial class UiStore
         HidePlaceholder(ed);
         var secret = ed.Secret;
         InvalidatePaint(box);
-        changed?.Invoke(secret != null ? secret.Text : LineChars(line));
+        if (changed != null)
+        {
+            Arena.Chars.Hold();
+            try { changed(secret != null ? secret.Text : LineChars(line)); }
+            finally { Arena.Chars.Release(); }
+        }
+
         if (signal != null && Tree.IsLive(line, lineGen))
         {
             var now = secret != null ? secret.Text : LineChars(line);
@@ -1132,7 +1149,7 @@ internal sealed partial class UiStore
         var removed = _scratch.AsSpan(at, e.Removed);
         history.CopyRemoved(e, removed);
         _scratchLength += e.Removed;
-        if (ed.Filter is { } filter && !filter(LineChars(ed.Line), e.Start, e.Start + e.Inserted, removed, EditSource.Undo))
+        if (ed.Filter is { } filter && !Takes(filter, ed.Line, e.Start, e.Start + e.Inserted, removed, EditSource.Undo))
         {
             _scratchLength = at;
             ed = ref EditorRef(box);
@@ -1161,7 +1178,7 @@ internal sealed partial class UiStore
             Reformat(box, e, history.InsertedSpansOf(e));
             return;
         }
-        if (ed.Filter is { } filter && !filter(LineChars(ed.Line), e.Start, e.Start + e.Removed, history.InsertedOf(e), EditSource.Redo))
+        if (ed.Filter is { } filter && !Takes(filter, ed.Line, e.Start, e.Start + e.Removed, history.InsertedOf(e), EditSource.Redo))
         {
             history.Undo();
             return;

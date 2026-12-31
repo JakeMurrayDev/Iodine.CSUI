@@ -10,6 +10,8 @@ internal sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
 {
     nint _ptr;
     int _length;
+    int _holds;
+    List<nint>? _outgrown;
 
     /// <summary>Initializes a new instance of the <see cref="NativeBuffer{T}"/> class.</summary>
     /// <param name="length">The initial number of elements.</param>
@@ -81,7 +83,27 @@ internal sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
         return new(((T*)_ptr) + start, length);
     }
 
+    /// <summary>
+    /// Keeps the memory that spans of the slab are over: until a matching <see cref="Release"/>, a resize moves to new
+    /// memory and leaves the old as it was. For the time an app is given a span and may do anything meanwhile.
+    /// </summary>
+    public void Hold() => _holds++;
+
+    /// <summary>Ends a <see cref="Hold"/>. The last one frees the memory that was outgrown meanwhile.</summary>
+    public void Release()
+    {
+        if (--_holds == 0)
+        {
+            FreeOutgrown();
+        }
+    }
+
+    /// <summary>Gets the number of outgrown blocks of memory that a <see cref="Hold"/> keeps.</summary>
+    /// <value>The count: 0 when nothing holds the slab.</value>
+    internal int Outgrown => _outgrown?.Count ?? 0;
+
     /// <summary>Changes the slab's element count, preserving existing elements and zeroing any newly added tail.</summary>
+    /// <remarks>Spans and references to the old memory are no longer valid, unless a <see cref="Hold"/> keeps it.</remarks>
     /// <param name="newLength">The new element count.</param>
     public void Resize(int newLength)
     {
@@ -98,6 +120,16 @@ internal sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
 
         nuint bytes = checked((nuint)newLength * (nuint)sizeof(T));
         T* current = (T*)_ptr;
+        if (_holds > 0 && current != null)
+        {
+            T* moved = (T*)NativeMemory.AllocZeroed((nuint)newLength, (nuint)sizeof(T));
+            new ReadOnlySpan<T>(current, Math.Min(_length, newLength)).CopyTo(new Span<T>(moved, newLength));
+            (_outgrown ??= []).Add(_ptr);
+            _ptr = (nint)moved;
+            _length = newLength;
+            return;
+        }
+
         T* next = current == null
             ? (T*)NativeMemory.AllocZeroed((nuint)newLength, (nuint)sizeof(T))
             : (T*)NativeMemory.Realloc(current, bytes);
@@ -141,9 +173,26 @@ internal sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
     {
         nint ptr = Interlocked.Exchange(ref _ptr, 0);
         _length = 0;
-        if (ptr != 0)
+        if (ptr != 0 && _holds > 0)
+        {
+            (_outgrown ??= []).Add(ptr);
+        }
+        else if (ptr != 0)
         {
             NativeMemory.Free((void*)ptr);
+        }
+    }
+
+    void FreeOutgrown()
+    {
+        if (_outgrown is { Count: > 0 } blocks)
+        {
+            foreach (nint block in blocks)
+            {
+                NativeMemory.Free((void*)block);
+            }
+
+            blocks.Clear();
         }
     }
 
@@ -155,7 +204,11 @@ internal sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
     }
 
     /// <summary>Releases native memory if the slab was not disposed.</summary>
-    ~NativeBuffer() => Free();
+    ~NativeBuffer()
+    {
+        Free();
+        FreeOutgrown();
+    }
 
     [DoesNotReturn]
     static void ThrowOutOfRange() => throw new IndexOutOfRangeException("Iodine: index was outside the bounds of the native buffer.");
