@@ -25,6 +25,7 @@ public class SegmentFuzzTests
         var items = Signal<IReadOnlyList<int>>(Array.Empty<int>());
         var loose = Signal<IReadOnlyList<int>>(Array.Empty<int>());
         var flag = Signal(false);
+        var value = Signal<int?>(null);
         var tick = Signal(0);
         var ran = new HashSet<int>();
         Action? reset = null;
@@ -48,7 +49,8 @@ public class SegmentFuzzTests
 
         var w = new TestWindow(() => Div()
             .Child(Div().ErrorBoundary(
-                () => Div().For(items, Row).Show(() => flag.Value, () => Branch(true), () => Branch(false)),
+                () => Div().For(items, Row).Show(() => flag.Value, () => Branch(true), () => Branch(false))
+                    .Show(() => value.Value, i => Row(900 + i), () => Branch(false)),
                 (e, r) => { reset = r; return Text("fallback"); }))
             .Child(Div().For(loose, Row)));
 
@@ -56,8 +58,11 @@ public class SegmentFuzzTests
         {
             try
             {
-                switch (rng.Next(7))
+                switch (rng.Next(8))
                 {
+                    case 7:
+                        value.Value = rng.Next(4) is var v && v == 3 ? null : v;
+                        break;
                     case 0:
                         items.Value = RandomList(rng);
                         break;
@@ -71,7 +76,7 @@ public class SegmentFuzzTests
                         bad.Clear();
                         for (int k = rng.Next(3); k > 0; k--)
                         {
-                            bad.Add(rng.Next(12) is int b && b >= 10 ? 40 + b - 10 : rng.Next(52));
+                            bad.Add(rng.Next(14) is int b && b >= 10 ? b >= 12 ? 900 + b - 12 : 40 + b - 10 : rng.Next(52));
                         }
 
                         break;

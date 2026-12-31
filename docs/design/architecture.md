@@ -89,7 +89,7 @@ A window builds its tree of nodes once. A binding reads one or more signals and 
   - It moves existing nodes instead of rebuilding them.
   - It disposes the owner of each removed row.
   - Its diff works in scratch buffers shared by every list of that item type on the thread, then copies the result into the list's own storage. A reorder or removal allocates nothing beyond the list the app hands it, even in a window that has never reordered before.
-- **`Show(when, then)`** renders content conditionally.
+- **`Show(when, then)`** renders content conditionally. **`Show(value, then)`** builds it from a value: again for one that differs, by its type's own equality, and not for an equal one. An overload of its own unwraps a nullable struct, so the builder gets the `int` of an `int?`; it has the higher priority (`OverloadResolutionPriority`), as C# finds the two alike when the builder would compile with either.
 - **Freed nodes are announced, not polled.**
   - What holds on to a node it doesn't own watches it (`UiStore.Watch`): a window's focus, each modal layer, and each popup's surface.
   - `FreeSubtree` frees the subtree, then drops the watches on nodes it freed and tells their watchers, so a watcher sees the whole subtree gone.

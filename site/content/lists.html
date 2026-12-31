@@ -52,6 +52,10 @@
 
 <snippet name="show"/>
 
+<p>Give it a value in place of a condition, and the content is built from the value: for one that differs, the old content is freed and new content built; for an equal one, nothing happens. <code>null</code> shows nothing, or what the third function builds. The function gets the value itself, never <code>null</code>, and an <code>int</code> from an <code>int?</code>.</p>
+
+<snippet name="show-value"/>
+
 <p>Each branch is built when it is shown and freed when it is hidden, with every node and binding made inside it. Like <code>For</code>, <code>Show</code> keeps its place among the node's other children.</p>
 
 <h3>Show or Hidden</h3>

@@ -1,4 +1,5 @@
 #nullable enable
+*REMOVED*static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise = null) -> Iodine.CSUI.Node
 Iodine.CSUI.AccessAction.ScrollDown = 9 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollLeft = 10 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollRight = 11 -> Iodine.CSUI.AccessAction
@@ -210,6 +211,10 @@ static Iodine.CSUI.NodeExtensions.OnAccessAction(this Iodine.CSUI.Node node, Sys
 static Iodine.CSUI.NodeExtensions.OnAccessAction(this Iodine.CSUI.Node node, string! name, System.Action! handler) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Range(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.AccessRange>! range) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.Show<T>(this Iodine.CSUI.Node node, System.Func<T?>! value, System.Func<T, Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.Show<T>(this Iodine.CSUI.Node node, System.Func<T?>! value, System.Func<T, Iodine.CSUI.Node>! then) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, Iodine.CSUI.Glass glass) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Glass?>! glass) -> Iodine.CSUI.Node

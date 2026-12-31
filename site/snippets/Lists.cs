@@ -101,6 +101,17 @@ static class Conditional
         #endregion
     }
 
+    sealed record Person(string Name, string Email);
+
+    static Node Contact(Signal<Person?> selected)
+    {
+        #region show-value
+        return Div().Show(() => selected.Value,
+            person => Div().Gap(4).Children(Text(person.Name), Text(person.Email).TextColor(Muted)),
+            () => Text("Pick someone from the list").TextColor(Muted));
+        #endregion
+    }
+
     static Node Hiding(Signal<bool> expanded)
     {
         #region hidden
