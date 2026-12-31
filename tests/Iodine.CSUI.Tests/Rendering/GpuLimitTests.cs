@@ -181,4 +181,32 @@ public unsafe class GpuLimitTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var reading = () => target.ReadPixels();
         reading.Should().Throw<InvalidOperationException>().WithMessage("Iodine: *lost*");
     }
+
+    [Fact]
+    public void A_GPU_let_go_of_while_it_works_is_left_to_finish()
+    {
+        _ = Gpu;
+        var text = TextSystem.CreateDefault();
+        using (var device = GpuContext.CreateHeadless())
+        {
+            using var target = new OffscreenTarget(device, Side, Side);
+            using var renderer = new SceneRenderer(device, OffscreenTarget.Format, text);
+            var scene = Quads(Many);
+            for (int i = 0; i < 4; i++)
+            {
+                renderer.Render(scene, target.Texture, target.View, wait: false);
+            }
+
+            device.Patience = 0;
+            device.WaitIdle();
+            device.IsLost.Should().BeTrue("millions of quads take longer than that");
+        }
+
+        using var next = GpuContext.CreateHeadless();
+        using var other = new OffscreenTarget(next, Side, Side);
+        using var draws = new SceneRenderer(next, OffscreenTarget.Format, text);
+        draws.Render(Quads(1), other.Texture, other.View, wait: true).Errors.Should().Be(0);
+        Middle(other.ReadPixels()).Should().Be(((byte)255, (byte)0, (byte)0));
+        Thread.Sleep(5_000);
+    }
 }
