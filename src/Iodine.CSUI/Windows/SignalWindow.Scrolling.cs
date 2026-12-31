@@ -1079,7 +1079,7 @@ public sealed partial class SignalWindow
         ScrollAlign.Start => start - view,
         ScrollAlign.Center => start + size / 2 - (view + viewSize / 2),
         ScrollAlign.End => start + size - (view + viewSize),
-        _ when size >= viewSize => start - s < view || start + size - s > view + viewSize ? start - view : s,
+        _ when size >= viewSize => start - s <= view && start + size - s >= view + viewSize ? s : start - view,
         _ when start - s < view => start - view,
         _ when start + size - s > view + viewSize => start + size - (view + viewSize),
         _ => s,

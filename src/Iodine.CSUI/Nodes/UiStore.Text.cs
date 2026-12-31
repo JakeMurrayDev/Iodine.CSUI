@@ -799,13 +799,14 @@ internal sealed partial class UiStore
     /// <summary>
     /// A text leaf draws its lines from its content box (see <see cref="PaintText"/>), wrapped for the box it was
     /// given. Glyphs can reach past their advance box (overhangs, accents), and a font size on every side is a
-    /// generous bound; a right-to-left paragraph too long for its box overflows to the left.
+    /// generous bound; a right-to-left paragraph too long for its box overflows to the left. Text that ends in "…" where
+    /// its box does has nothing past it, and the spaces a wrapped line ends in don't count, as in a browser.
     /// </summary>
-    public Bounds Ink(LayoutTree tree, int node, int payload, float width, float height)
+    public Bounds Ink(LayoutTree tree, int node, int payload, float width, float height, out Bounds content)
     {
         if ((Ui[node].Flags & UiFlags.Content) != 0)
         {
-            return new Bounds(0, 0, width, height);
+            return content = new Bounds(0, 0, width, height);
         }
 
         ref readonly var st = ref tree.StyleOf(node);
@@ -822,7 +823,15 @@ internal sealed partial class UiStore
         float fs = run.Rich != 0 ? MathF.Max(run.FontSize, _richTexts[run.Rich - 1]!.MaxSize) : run.FontSize;
         float w = MathF.Max(run.Width, run.Widest);
         float left = st.Padding.Left + st.BorderWidths.Left - fs, top = st.Padding.Top + st.BorderWidths.Top - fs;
+        float tall = TextHeight(ref run), room = width - st.Padding.Horizontal - st.BorderWidths.Horizontal;
+        content = new Bounds(left + fs, top + fs, run.Widest, tall);
+        if (run.Widest > room)
+        {
+            content = ResolveTextStyle(node).Overflow == TextOverflow.Ellipsis ? content with { Width = room }
+                : (run.BaseLevel & 1) != 0 ? content with { X = content.X + room - run.Widest } : content;
+        }
+
         if ((run.BaseLevel & 1) != 0) { left -= w; w *= 2; }
-        return new Bounds(left, top, w + 2 * fs, TextHeight(ref run) + 2 * fs);
+        return new Bounds(left, top, w + 2 * fs, tall + 2 * fs);
     }
 }

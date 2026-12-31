@@ -155,6 +155,15 @@ static class Virtual
         #endregion
     }
 
+    static VirtualList<string> Source(Signal<IReadOnlyList<string>> lines)
+    {
+        #region virtual-wide
+        return VirtualList(lines, 19, row =>
+            Div().H(19).Px(8).HoverBg(Line).Child(Text(() => row.Item).FontMono().NoWrap()))
+            .OverflowScroll().Flex1();            // both ways; by itself a list scrolls down only
+        #endregion
+    }
+
     static VirtualList<string> Album(string[] photos)
     {
         #region virtual-grid

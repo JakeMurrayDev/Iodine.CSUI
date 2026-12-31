@@ -51,12 +51,13 @@ internal interface ILeafMeasure
     /// <param name="payload">What the tree's owner stored with <see cref="LayoutTree.SetLeaf"/>.</param>
     /// <param name="width">The width of the leaf's border box.</param>
     /// <param name="height">The height of the leaf's border box.</param>
+    /// <param name="content">Where the content is, relative to the border box: without what overhangs it, and as far as it is shown.</param>
     /// <returns>Where the leaf draws, relative to its border box.</returns>
-    Bounds Ink(LayoutTree tree, int node, int payload, float width, float height)
+    Bounds Ink(LayoutTree tree, int node, int payload, float width, float height, out Bounds content)
     {
         ref readonly var st = ref tree.StyleOf(node);
         var m = Measure(tree, node, payload, width - st.Padding.Horizontal - st.BorderWidths.Horizontal);
-        return new Bounds(st.Padding.Left + st.BorderWidths.Left, st.Padding.Top + st.BorderWidths.Top, m.Width, m.Height);
+        return content = new Bounds(st.Padding.Left + st.BorderWidths.Left, st.Padding.Top + st.BorderWidths.Top, m.Width, m.Height);
     }
 }
 
@@ -142,7 +143,10 @@ internal sealed class LayoutTree
         Live = 1, Leaf = 2, SizeValid = 4, LayoutValid = 8,
         Changed = 16, ChangedBelow = 32, States = 64, StatesWithin = 128,
         RightToLeft = 256, OwnDirection = 512,
-        NaturalWidth = 1024, Pinned = 2048,
+        NaturalWidth = 1024, Pinned = 2048, RunsOut = 4096, OwnLength = 8192, HasExtent = 16384, HoldsReach = 32768,
+
+        /// <summary>Something runs out of the node, or out of a child of it: how far has to be looked at as it is laid out.</summary>
+        Reaching = RunsOut | HoldsReach,
     }
 
     /// <summary>
@@ -252,7 +256,8 @@ internal sealed class LayoutTree
     }
 
     readonly Dictionary<int, Size> _content = new();
-    Dictionary<int, float>? _origins;
+    readonly Dictionary<int, Reach> _reaches = new();
+    Dictionary<int, float>? _origins, _extents;
     int _top = 1, _live;
 
     readonly NativeBuffer<ulong> _freeBits = new(256 / 64);
@@ -393,6 +398,16 @@ internal sealed class LayoutTree
             _origins?.Remove(id);
         }
 
+        if ((n.Flags & RecordFlags.RunsOut) != 0)
+        {
+            _reaches.Remove(id);
+        }
+
+        if ((n.Flags & RecordFlags.HasExtent) != 0)
+        {
+            _extents!.Remove(id);
+        }
+
         Styles.Release(n.Style);
         if ((n.Flags & RecordFlags.Leaf) == 0 && n.Payload != 0)
         {
@@ -468,6 +483,7 @@ internal sealed class LayoutTree
         }
 
         _content.TrimExcess();
+        _reaches.TrimExcess();
         CompactEarlier();
         if (_fixed != null)
         {
@@ -558,6 +574,11 @@ internal sealed class LayoutTree
 
         p.LastChild = child;
         p.ChildCount++;
+        if ((c.Flags & RecordFlags.RunsOut) != 0)
+        {
+            p.Flags |= RecordFlags.HoldsReach;
+        }
+
         if (((p.Flags ^ c.Flags) & RecordFlags.RightToLeft) != 0 && (c.Flags & RecordFlags.OwnDirection) == 0)
         {
             Turn(child);
@@ -937,7 +958,7 @@ internal sealed class LayoutTree
     /// <summary>Gets the extent of a node's in-flow content, relative to its border box, for scroll clamping.</summary>
     /// <remarks>
     /// It is kept only for scroll containers and for nodes whose style has <see cref="Style.MeasureContent"/>; any other node
-    /// reports its own size.
+    /// reports its own size. Along the axes it scrolls, a scroll container's takes in what runs out of its children too.
     /// </remarks>
     /// <param name="id">The node's id.</param>
     /// <returns>The content's extent.</returns>
@@ -954,6 +975,153 @@ internal sealed class LayoutTree
             MarkMoved(id, MoveMarks.Scrolled);
         }
     }
+
+    /// <summary>How far what a node holds reaches, relative to its border box, where that is past the box.</summary>
+    internal record struct Reach(float Left, float Right, float Bottom);
+
+    /// <summary>
+    /// Notes how far what a node holds and doesn't clip reaches, for the scroll container around it. Less than half a pixel
+    /// past the node's box is nothing to scroll to.
+    /// </summary>
+    internal void SetReach(int id, float left, float right, float bottom, float width, float height)
+    {
+        const float Least = 0.5f;
+        ref var flags = ref Nodes[id].Flags;
+        if (left < -Least || right > width + Least || bottom > height + Least)
+        {
+            flags |= RecordFlags.RunsOut;
+            Nodes[Nodes[id].Parent].Flags |= RecordFlags.HoldsReach;
+            _reaches[id] = new Reach(MathF.Min(left, 0), MathF.Max(right, width), MathF.Max(bottom, height));
+        }
+        else
+        {
+            ClearReach(id);
+        }
+    }
+
+    /// <summary>Notes that nothing a node holds reaches past its box.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ClearReach(int id)
+    {
+        if ((Nodes[id].Flags & RecordFlags.RunsOut) != 0)
+        {
+            Nodes[id].Flags &= ~RecordFlags.RunsOut;
+            _reaches.Remove(id);
+        }
+    }
+
+    /// <summary>A child as a container places it, those out of the flow left out.</summary>
+    internal interface IPlaced
+    {
+        int Id { get; }
+    }
+
+    /// <summary>
+    /// How far the children a container has just placed reach, each with what runs out of it, relative to the container's
+    /// border box.
+    /// </summary>
+    Reach ReachOfChildren<T>(int id, ReadOnlySpan<T> items) where T : struct, IPlaced
+    {
+        bool holds = false;
+        float left = float.PositiveInfinity, right = float.NegativeInfinity, bottom = float.NegativeInfinity;
+        foreach (ref readonly var item in items)
+        {
+            ref readonly var n = ref Nodes[item.Id];
+            var own = new Reach(0, n.Box.Width, n.Box.Height);
+            if ((n.Flags & RecordFlags.RunsOut) != 0)
+            {
+                holds = true;
+                own = _reaches[item.Id];
+            }
+
+            left = MathF.Min(left, n.Box.X + own.Left);
+            right = MathF.Max(right, n.Box.X + own.Right);
+            bottom = MathF.Max(bottom, n.Box.Y + own.Bottom);
+        }
+
+        if (!holds)
+        {
+            Nodes[id].Flags &= ~RecordFlags.HoldsReach;
+        }
+
+        return new Reach(left, right, bottom);
+    }
+
+    /// <summary>
+    /// Notes how far a container's content reaches once its children are placed, if they run out of it or something runs
+    /// out of them: past its own box, or in the content it scrolls.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void CountReach<T>(int id, ReadOnlySpan<T> items, float right, float bottom, float width, float height) where T : struct, IPlaced
+    {
+        if ((Nodes[id].Flags & RecordFlags.Reaching) != 0 || right > width || bottom > height)
+        {
+            GatherReach(id, items, width, height);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void GatherReach<T>(int id, ReadOnlySpan<T> items, float width, float height) where T : struct, IPlaced
+    {
+        ref readonly var st = ref StyleOf(id);
+        if (!st.ClipsContent)
+        {
+            var (left, right, bottom) = ReachOfChildren(id, items);
+            SetReach(id, left, right, bottom, width, height);
+            return;
+        }
+
+        ClearReach(id);
+        if (st.Scrolls)
+        {
+            var (left, right, bottom) = ReachOfChildren(id, items);
+            var size = ContentSize(id);
+            bool own = (Nodes[id].Flags & RecordFlags.OwnLength) != 0, row = st.Direction == FlexDirection.Row;
+            bool across = st.OverflowX == Overflow.Scroll && !(own && row), down = st.OverflowY == Overflow.Scroll && !(own && !row);
+            SetContentSize(id, new Size(
+                !across ? size.Width : MathF.Max(size.Width, IsRightToLeft(id) ? width - left + st.BorderWidths.Left : right + st.BorderWidths.Right),
+                !down ? size.Height : MathF.Max(size.Height, bottom + st.BorderWidths.Bottom)));
+        }
+    }
+
+    /// <summary>Says that a scroll container's owner, a virtual list, counts itself how long its content is the way it runs.</summary>
+    /// <param name="id">The container's id.</param>
+    internal void CountOwnLength(int id) => Nodes[id].Flags |= RecordFlags.OwnLength;
+
+    /// <summary>How far what a node holds reaches, relative to its border box, or its own box if nothing is past that.</summary>
+    /// <param name="id">The node's id.</param>
+    /// <param name="runsOut">Whether something is.</param>
+    internal Reach ReachOf(int id, out bool runsOut)
+    {
+        runsOut = (Nodes[id].Flags & RecordFlags.RunsOut) != 0;
+        return runsOut ? _reaches[id] : new Reach(0, Nodes[id].Box.Width, Nodes[id].Box.Height);
+    }
+
+    /// <summary>
+    /// Makes the content of a virtual list at least so large across the way it runs, whatever its rows in view need. Rows that
+    /// stretch are stretched to it.
+    /// </summary>
+    /// <param name="id">The list's id.</param>
+    /// <param name="extent">The size of the content inside the list's padding, or 0 to go by the view alone.</param>
+    internal void SetExtentAcross(int id, float extent)
+    {
+        if (extent > 0)
+        {
+            Nodes[id].Flags |= RecordFlags.HasExtent;
+            (_extents ??= new())[id] = extent;
+        }
+        else if ((Nodes[id].Flags & RecordFlags.HasExtent) != 0)
+        {
+            Nodes[id].Flags &= ~RecordFlags.HasExtent;
+            _extents!.Remove(id);
+        }
+
+        MarkDirty(id);
+    }
+
+    /// <summary>The least extent of a node's content across the way it runs, or 0 for none.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal float ExtentAcross(int id) => (Nodes[id].Flags & RecordFlags.HasExtent) != 0 ? _extents![id] : 0;
 
     /// <summary>
     /// Counts a scroll container's content as longer, or shorter, before the layout that will find it so: the view can then be
@@ -1351,9 +1519,10 @@ internal static class FlexLayout
         return new Size(w, h);
     }
 
-    internal struct Item
+    internal struct Item : LayoutTree.IPlaced
     {
         public int Node;
+        readonly int LayoutTree.IPlaced.Id => Node;
         public float Basis, Min, Max, Main, Cross, KnownCross;
         public float Grow, Shrink;
         public float MarginMainStart, MarginMainEnd, MarginCrossStart, MarginCrossEnd;
@@ -1587,7 +1756,15 @@ internal static class FlexLayout
         h = Clamp(h, ResolveOr(st.MinHeight, ah, 0), ResolveOr(st.MaxHeight, ah, float.PositiveInfinity));
         if (perform && t.Ink is { } ink)
         {
-            ink[id] = OwnInk(st, w, h).Union(t.Measurer!.Ink(t, id, t.Nodes[id].Payload, w, h));
+            ink[id] = OwnInk(st, w, h).Union(t.Measurer!.Ink(t, id, t.Nodes[id].Payload, w, h, out var content));
+            if (st.ClipsContent)
+            {
+                t.ClearReach(id);
+            }
+            else
+            {
+                t.SetReach(id, content.X, content.Right, content.Bottom, w, h);
+            }
         }
 
         return (w, h);
@@ -1674,6 +1851,11 @@ internal static class FlexLayout
 
         float innerMain = row ? innerW : innerH;
         float innerCross = row ? innerH : innerW;
+        if (t.ExtentAcross(id) is > 0 and var extent && extent > innerCross)
+        {
+            innerCross = extent;
+        }
+
         float availMain = row ? availInnerW : availInnerH;
         float availCross = row ? availInnerH : availInnerW;
         float mainGap = row ? st.ColumnGap : st.RowGap, crossGap = row ? st.RowGap : st.ColumnGap;
@@ -2061,6 +2243,7 @@ internal static class FlexLayout
                     : new Size(contentCross + endCross, contentMain + endMain));
             }
 
+            t.CountReach<Item>(id, items[..ni], row ? contentMain : contentCross, row ? contentCross : contentMain, outW, outH);
             PlaceAbsolute(t, id, st, outW, outH, gather, ref ink);
             if (inks != null)
             {
@@ -2127,6 +2310,7 @@ internal static class FlexLayout
             inks[id] = OwnInk(st, outW, outH);
         }
 
+        t.ClearReach(id);
         return (outW, outH);
     }
 

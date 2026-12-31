@@ -396,6 +396,9 @@ internal interface IVirtualList
 /// those in view. Each item takes one cell, in reading order, and a line of cards is as tall as its tallest, which
 /// <c>itemSize</c> then estimates. When the number of columns changes, the first item in view stays at the top. Row tracks and
 /// dense placement change nothing, and a list that runs sideways can't have columns.</para>
+/// <para>A list that is to scroll across its rows too, as one of code that doesn't wrap, says so with
+/// <c>.OverflowScroll()</c>. Its content is then as wide as the widest row laid out so far, and every row that stretches is as
+/// wide as that. Rows that go make it narrower, and a list given other items starts over.</para>
 /// <para>A <see cref="Orientation.Horizontal"/> list runs its items the way the tree reads and scrolls sideways; all of the
 /// above holds with widths for heights.</para>
 /// <para>A row with focus on it or inside it is kept when it scrolls out of view, where its item lies, and drawn
@@ -414,6 +417,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
         /// <summary>The size along the list its item was laid out at, or 0 before it has been.</summary>
         public double Size;
+
+        /// <summary>Whether the list was made larger across for the row, and the row hasn't fitted since with the item it shows.</summary>
+        public bool Widened;
     }
 
     /// <summary>A place in the content that stays with an item: so many pixels past where it starts.</summary>
@@ -497,6 +503,18 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <summary>The size of the list across the way it runs, when its rows were last measured.</summary>
     float _across;
 
+    /// <summary>
+    /// How much room its rows have needed across the list so far, where it scrolls that way too, if that is more than the view
+    /// has; otherwise 0. The rows are given it, so that each is as wide as what the view scrolls over.
+    /// </summary>
+    float _extent;
+
+    /// <summary>
+    /// How many times what it is given a row needs that always needs more, as with a width of 110 %, or 1. The list grows for
+    /// such a row once, and then only for one that needs more than this.
+    /// </summary>
+    float _outgrows = 1;
+
     /// <summary>Whether the columns or the space between lines have changed since the rows were last measured.</summary>
     bool _rearranged;
 
@@ -539,6 +557,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         store.AddChild(_node, _top);
         store.AddSegment(_node, _rows);
         store.AddChild(_node, _bottom);
+        store.Tree.CountOwnLength(_node.Id);
         store.VirtualLists.Add(this);
         Reactive.OnCleanup(this, static s => ((VirtualList<T>)s).Dispose());
     }
@@ -692,7 +711,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         double extent = Extent;
         _pinned = null;
         _items = items;
-        KeepHeights(items.Count, seen >= 0 ? by : items.Count == _count ? 0 : MovedInPlace(items));
+        int? moved = seen >= 0 ? by : items.Count == _count && _extent == 0 ? 0 : MovedInPlace(items);
+        KeepHeights(items.Count, moved ?? (items.Count == _count ? 0 : null));
+        KeepExtent(items.Count, moved is not null);
         _count = items.Count;
         _stale = true;
         using (Reactive.BatchScope())
@@ -732,6 +753,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 bool stays = i < _count && EqualityComparer<T>.Default.Equals(row.Row.ItemSignal.Peek(), items[i]);
                 if (!stays)
                 {
+                    row.Widened = false;
                     LetGoOfFocus(row);
                 }
 
@@ -1242,6 +1264,112 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
     }
 
+    /// <summary>
+    /// The list is about to have <paramref name="count"/> items. The widest row may be among those that went, so the rows in
+    /// view say again how much room they need; if the others stay, there is no less of it than keeps the view where it is.
+    /// Items that only come take none away.
+    /// </summary>
+    void KeepExtent(int count, bool stay)
+    {
+        if (_extent == 0 || (stay && count >= _count))
+        {
+            return;
+        }
+
+        var scroll = _node.Store.ScrollOf(_node.Id);
+        float at = MathF.Abs(_horizontal ? scroll.Y : scroll.X);
+        SetExtent(stay && at > 0 ? MathF.Min(_extent, at + Breadth()) : 0);
+    }
+
+    void SetExtent(float extent)
+    {
+        _extent = extent;
+        _outgrows = extent == 0 ? 1 : _outgrows;
+        _node.Store.Tree.SetExtentAcross(_node.Id, extent);
+    }
+
+    /// <summary>
+    /// After a layout: if a row needs more room across the list than there is, and the list scrolls that way, the rows are given
+    /// it. Returns whether they were, so that the list has to be laid out again.
+    /// </summary>
+    bool Widen()
+    {
+        var tree = _node.Store.Tree;
+        ref readonly var st = ref tree.StyleOf(_node.Id);
+        if ((_horizontal ? st.OverflowY : st.OverflowX) != Overflow.Scroll || st.Display == Display.Grid)
+        {
+            if (_extent > 0)
+            {
+                SetExtent(0);
+                return true;
+            }
+
+            return false;
+        }
+
+        float given = MathF.Max(_extent, Breadth()), most = given;
+        foreach (var slot in _active)
+        {
+            float need = NeededAcross(tree, slot.Node.Id, in st);
+            if (need <= given + 0.5f)
+            {
+                slot.Widened = false;
+            }
+            else if (slot.Widened)
+            {
+                _outgrows = MathF.Max(_outgrows, need / given);
+            }
+            else if (need > given * _outgrows + 0.5f)
+            {
+                slot.Widened = true;
+                most = MathF.Max(most, need);
+            }
+        }
+
+        if (most == given)
+        {
+            return false;
+        }
+
+        SetExtent(most);
+        return true;
+    }
+
+    /// <summary>
+    /// How much room a row needs across the list to hold what is in it, its margins included: as far as anything reaches, and
+    /// the row's own padding after it.
+    /// </summary>
+    float NeededAcross(LayoutTree tree, int row, in Style list)
+    {
+        var reach = tree.ReachOf(row, out bool runsOut);
+        ref readonly var st = ref tree.StyleOf(row);
+        ref readonly var box = ref tree.Box(row);
+        if (_horizontal)
+        {
+            float bottom = !runsOut || reach.Bottom <= box.Height ? box.Height : reach.Bottom + st.Padding.Bottom + st.BorderWidths.Bottom;
+            return box.Y - list.Padding.Top - list.BorderWidths.Top + bottom + st.Margin.Bottom;
+        }
+
+        if (tree.IsRightToLeft(_node.Id))
+        {
+            float left = !runsOut || reach.Left >= 0 ? 0 : reach.Left - st.Padding.Left - st.BorderWidths.Left;
+            return tree.Box(_node.Id).Width - list.Padding.Right - list.BorderWidths.Right - (box.X + left) + st.Margin.Left;
+        }
+
+        float right = !runsOut || reach.Right <= box.Width ? box.Width : reach.Right + st.Padding.Right + st.BorderWidths.Right;
+        return box.X - list.Padding.Left - list.BorderWidths.Left + right + st.Margin.Right;
+    }
+
+    /// <summary>The room the view has across the list.</summary>
+    float Breadth()
+    {
+        var tree = _node.Store.Tree;
+        ref readonly var st = ref tree.StyleOf(_node.Id);
+        return _horizontal
+            ? tree.Box(_node.Id).Height - st.Padding.Vertical - st.BorderWidths.Vertical
+            : tree.Box(_node.Id).Width - st.Padding.Horizontal - st.BorderWidths.Horizontal;
+    }
+
     void SetHeight(int line, double height)
     {
         int lines = Lines;
@@ -1548,6 +1676,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 {
                     slot = _spare.Pop();
                     slot.Size = 0;
+                    slot.Widened = false;
                     slot.Row.IndexSignal.Set(i);
                     slot.Row.ItemSignal.Set(_items[i]);
                     slot.Row.Arrive();
@@ -1760,6 +1889,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         }
 
         _settled = !changed;
+        bool wider = Widen();
         if (!changed)
         {
             Hold();
@@ -1770,7 +1900,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
             float view = Viewport();
             var (from, to) = Needed(Along(store.ScrollOf(_node.Id)), view);
-            return view > 0 && !Covers(from, to);
+            return wider || (view > 0 && !Covers(from, to));
         }
 
         if (y > 0)

@@ -99,6 +99,14 @@
 
 <p>The list finds its items in the new list by equality: the same object, or a record with the same values. An item replaced by one with other values counts as a new item, so the list follows another item in view instead.</p>
 
+<h3>Rows wider than the list</h3>
+
+<p>Lines of code don't wrap, so the list has to scroll across them too:</p>
+
+<snippet name="virtual-wide"/>
+
+<p>The content is as wide as the widest row laid out so far, and every row is as wide as the content, so a hovered row's background covers its whole line. A wider line that scrolls into view makes the content wider, and scrolling never makes it narrower.</p>
+
 <h3>A grid of cards</h3>
 
 <p>Give the list columns and it becomes a grid, which still makes only the cards in view. <code>Gap</code> spaces both ways, and in a plain list it spaces the rows:</p>
