@@ -44,7 +44,8 @@ struct Shadow { bounds: vec4<f32>, mask: vec4<f32>, radii: vec4<f32>, color: vec
 struct Sprite { bounds: vec4<f32>, mask: vec4<f32>, color: vec4<f32>, uv_origin: u32, uv_size: u32, layer: u32, texture: u32 };
 struct Layer { m: vec4<f32>, t: vec2<f32>, opacity: f32, clip: u32 };
 struct Clip { bounds: vec4<f32>, radii: vec4<f32>, inv: vec4<f32>, inv_t: vec2<f32>, parent: u32, scale: f32 };
-struct Gradient { geom: vec4<f32>, focal: vec3<f32>, spread: u32, inv: vec4<f32>, inv_t: vec2<f32>, kind: u32, first: u32, count: u32, _p0: u32, _p1: u32, _p2: u32 };
+// The focal circle's radius is apart from its middle: an Adreno reads a record with a vec3 in it wrongly when it is loaded whole.
+struct Gradient { geom: vec4<f32>, focal: vec2<f32>, focal_r: f32, spread: u32, inv: vec4<f32>, inv_t: vec2<f32>, kind: u32, first: u32, count: u32, _p0: u32, _p1: u32, _p2: u32 };
 struct Stop { color: vec4<f32>, offset: f32, _p0: u32, _p1: u32, _p2: u32 };
 
 @group(0) @binding(1) var<storage, read> quads: array<Quad>;
@@ -268,12 +269,12 @@ fn gradient_t(g: Gradient, q: vec2<f32>) -> f32 {
     // Between two circles: the focal circle (f, fr) at 0 and the end circle (c, r) at 1. q lies on the circle
     // at t, centred f + t (c - f) with radius fr + t (r - fr): the root of a quadratic in t. The focal circle
     // lies inside the end one (set so when the gradient is made), so a < 0 and the root wanted is the larger.
-    let cd = g.geom.xy - g.focal.xy;
-    let pd = q - g.focal.xy;
-    let dr = g.geom.z - g.focal.z;
+    let cd = g.geom.xy - g.focal;
+    let pd = q - g.focal;
+    let dr = g.geom.z - g.focal_r;
     let a = dot(cd, cd) - dr * dr;
-    let b = dot(pd, cd) + g.focal.z * dr;
-    let c = dot(pd, pd) - g.focal.z * g.focal.z;
+    let b = dot(pd, cd) + g.focal_r * dr;
+    let c = dot(pd, pd) - g.focal_r * g.focal_r;
     if (abs(a) < 1e-6) { return c / max(2.0 * b, 1e-6); }
     return (b - sqrt(max(b * b - a * c, 0.0))) / a;
 }

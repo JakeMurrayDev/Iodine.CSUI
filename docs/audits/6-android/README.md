@@ -8,7 +8,7 @@
 | --- | --- |
 | Baseline | 31 December 2026, after the iPhone's features |
 | Tools | .NET SDK 11.0.100 with the Android workload 37.2.65, Android's SDK 37.0, NDK 27.2, SDL as ppy.SDL3-CS 2026.1217.0 ships it |
-| Tried on | The emulators of Android 11, 12, 13 and 17 on a Mac, drawing with its graphics card. On Android 10 the emulator's driver can't make a device, so only the bars and the cutout were tried there. No real phone: [what only one can settle](#what-only-a-real-phone-can-settle) |
+| Tried on | The emulators of Android 11, 12, 13 and 17 on a Mac, drawing with its graphics card. On Android 10 the emulator's driver can't make a device, so only the bars and the cutout were tried there. One real phone, a Galaxy A73 5G with Android 16 and an Adreno 642L, at 60 Hz: [what more only one can settle](#what-only-a-real-phone-can-settle) |
 | Oldest | Android 8 (API 26). Nothing older than Android 11 has drawn yet |
 
 ## 1. The foundation
@@ -56,7 +56,7 @@ Notifications, work in the background, camera, location, purchases, widgets and 
 
 ## What only a real phone can settle
 
-- **Drivers.** An emulator has the computer's graphics card. Adreno, Mali and PowerVR have drivers of their own, and the oldest are the worst. This comes first.
+- **Drivers.** An emulator has the computer's graphics card. Adreno, Mali and PowerVR have drivers of their own, and the oldest are the worst. This comes first. One Adreno, a 642L, draws the sample since the shaders [went around a fault of its](../../design/android.md#drawing-and-when-not-to).
 - **90 and 120 Hz**, and whether the display slows down when nothing moves.
 - **Battery, heat, memory and the time to start.**
 - **Makers' own Android**: their fonts, their bars, how soon they end an app in the background.

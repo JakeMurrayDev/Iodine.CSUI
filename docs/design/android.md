@@ -31,6 +31,7 @@ Android takes a window's surface whenever the app is put away, on its main threa
 - **Vulkan only.** The framework asks wgpu for Vulkan alone, so OpenGL ES is left out of the library. Android demands Vulkan of nearly every 64-bit phone that came with Android 10 or later. The library's manifest says that an app needs it, and Google Play then offers the app to no other phone.
 - **A driver that names no conformance test is taken.** wgpu hides such drivers, and an emulator's up to Android 11 is one. A phone has one driver, and an app that may draw wrong is better than one that can't start. It is a flag of wgpu's that wgpu-native doesn't pass on, so [the build script](../../eng/android/build-wgpu.sh) sets it.
 - **If no driver will do, the exception says why**, on every OS, in wgpu's own words.
+- **No record in a buffer has a `vec3`.** An Adreno 642L reads such a record as zeros or as rubbish when a shader loads it whole. A gradient had one: two colours were drawn as the first alone, and on another page the count of colours was so large that the loop over them hung the phone's screen for ten seconds, until the driver ended the app. A test looks through the shaders for one.
 
 ### Frames start with the display
 
