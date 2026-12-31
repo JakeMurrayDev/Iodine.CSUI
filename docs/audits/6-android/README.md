@@ -22,6 +22,7 @@
 | **Memory** | `Platform.MemoryLow`, for the levels that matter | The same event |
 | **Bars, cutouts, corners** | `PlatformWindow.Insets`, the window under both bars, icons that read on it | The same insets. No fold yet |
 | **Keyboard** | Its height frame by frame, from Android 11 | The same inset |
+| **Typing** | A copy of the text for the keyboard, since it asks on another thread | UIKit edits the field itself, on the same thread |
 | **Back** | Escape, and leaving the app as Android does | A swipe that belongs to the stack |
 | **Links and documents** | `Platform.Opened`, at the start and later | The same event |
 | **Settings** | Text size, reduced motion, contrast, dark mode and language, live | No setting for opaque surfaces |
@@ -35,6 +36,8 @@ In the order to build them. The iPhone has each already, so the app's side is th
 | Capability | Today | What it needs |
 | --- | --- | --- |
 | **Touch feedback** | None | `View.performHapticFeedback` behind the framework's own presses |
+| **Selected text** | A word by touch, with no handles and no menu | Android's floating toolbar over the framework's selection, and handles to drag, which the framework would draw |
+| **Autofill** | None | `ViewStructure` for the fields, from the `Traits` they have |
 | **Share sheet, photo picker, and files that can be read** | `Dialogs` opens Android's own picker, and gives the `content://` address of what was chosen, not a path | A stream or a copy behind that address, and the two other activities |
 | **Back that shows where it leads** | Back goes at once | Android 14 tells how far the finger has come: the stack of screens and popups can follow it, as they do the iPhone's swipe |
 | **Power** | Nothing asked | Battery saver and heat, from `PowerManager` |

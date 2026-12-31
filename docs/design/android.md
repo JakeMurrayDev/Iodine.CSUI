@@ -50,6 +50,26 @@ The window lies under both of the system's bars, which have no colour of their o
 - **The keyboard is followed frame by frame** from Android 11, which tells how far it has come. Before that it is there or not.
 - **Before Android 11 the keyboard and the bar under it are one number.** The bar's own is in the root's insets only. A view's come without it, and the bar was taken for a keyboard of its height.
 
+## Typing
+
+Android's keyboards read and edit a field's text on the process's main thread and want an answer at once, while the field belongs to the app's thread. So a keyboard edits a copy of the text, `TextMirror`, and its edits follow to the field in their order. Neither thread waits for the other to do work: the lock is held to read or change the copy, never while the app's code runs.
+
+- **The app's text counts.** Once the edits are made, the field and the copy are compared, and what a filter, a limit or the app itself made different goes back into the copy. The keyboard hears of a moved caret, or begins anew if the word it was working on was rewritten.
+- **An edit that comes too late keeps what it adds**, and leaves alone what the app has changed since.
+- **An edit in several parts** is held until its end, half a second at most, so a correction is one step to undo.
+- **The word being typed is real text with a line under it.** Android's keyboards work on every word that way, so filters, limits, undo and handlers see ordinary typing. On a desktop an input method's text [isn't the field's yet](text-input.md).
+- **A key pressed in a long text allocates nothing.** The copy has its gap where the caret is. The whole text is still compared once for each change, and a keyboard gets 100,000 characters at once at most, as what goes between two processes is limited.
+- **`Traits` choose the keyboard and its return key.** A password, a code or a card asks it to learn nothing.
+- **A hardware keyboard's keys go through the same queue**, so they keep their order among what the other types.
+- **Back closes the keyboard first**, and the field keeps the focus. A tap on it opens the keyboard again.
+- **SDL isn't told that a keyboard shows.** It takes any for its own, and brought it up again for a hidden field of its own when the phone was turned, on Android 11. A policy test keeps it so.
+
+What decides is in the core, without a type of Android's, and [its tests](../../tests/Iodine.CSUI.Tests/Text/AndroidTextTests.cs) run everywhere: a keyboard played by random edits, and one on a second thread. The Android library passes the calls on.
+
+> **How it was decided.**
+> - *Rejected: SDL's own text input.* It hands over finished text and has no copy of what is around the caret, so a keyboard can't correct, suggest or select.
+> - *Rejected: the main thread waiting for the app's.* A slow frame would hold up the keyboard, which other apps use too, and Android offers to close an app whose main thread stands still for some seconds.
+
 ## Back
 
 The person goes back with a button or from the screen's edge. It is Escape to the app: the top popup closes, or the top screen goes. If nothing takes it, the app is left as Android leaves its own: one the person started stays as it is behind the home screen, and one that another app opened gives way to that app.

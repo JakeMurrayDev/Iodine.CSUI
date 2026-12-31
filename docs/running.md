@@ -308,6 +308,8 @@ With `--second` on an iPad `check-native-views` and `check-colour` look at the s
 
 [What an app for iOS takes from its package](design/ios-packaging.md) says what the build adds to it.
 
+[Galley](#galley) has a project for the phone too, with the same sources: build `samples/Iodine.CSUI.Galley.Phone` the same way. What the two projects share is in [Phone.props](../samples/Phone.props).
+
 ### Android
 
 [Phone for Android](../samples/Iodine.CSUI.Phone.Android) is the same app where both systems have what a page shows: **Basics**, **Text**, **Reader** (the VoiceOver page), **Scroll**, **Pointer**, **Draw**, **Drag**, **Menu** and **Glass**. [What is different there](design/android.md).
@@ -343,8 +345,6 @@ adb logcat -s NativeAotFromAndroid Iodine
 ```
 
 An emulator draws with the computer's graphics card if it is started with `-gpu host -feature Vulkan,GLDirectMem`, and without one with `-gpu swiftshader`.
-
-[Galley](#galley) has a project for the phone too, with the same sources: build `samples/Iodine.CSUI.Galley.Phone` the same way. What the two projects share is in [Phone.props](../samples/Phone.props).
 
 ## Galley
 
