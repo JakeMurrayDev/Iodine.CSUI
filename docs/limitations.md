@@ -79,7 +79,7 @@ This is an early preview.
   - **Actions by name are for phones and tablets.** `OnAccessAction("Delete", …)` reaches VoiceOver, Voice Control and Switch Control on iPhone and iPad, and TalkBack's menu on Android. AccessKit 0.24 hands no such action to the screen readers of macOS, Windows or Linux, so give what it does a key or a menu too.
 - **DevTools:**
   - **Edits are the live node's.** A binding or state style that writes the same property later writes over an edit. On a node with state styles, an edit changes its base style, so a hover style still shows while hovered. A property not in the list (a grid's tracks, a shadow, an outline, a gradient) shows only in the inspector's panel, read-only. Colours don't step.
-  - **Copy as code** writes a margin or radius with four different sides as a comment, since no builder sets them in one call.
+  - **Copy as code** writes a radius with four different corners as a comment, since no builder sets them.
   - **The graph view** goes back at most six columns and shows at most 60 boxes; a computation reading something already shown points back to it. A selector key shows as one, with no value. Sites and run counts start when recording starts, so a signal made before shows only its name, if it has one.
   - **One thread.** DevTools looks at a window on its own thread. Run counts are per thread's graph.
   - **The tree** is read again in full on each catch-up, which is fine for thousands of rows open but not for a hundred thousand.

@@ -206,11 +206,12 @@ public class ReadingDirectionTests
     public void Edges_by_start_and_end_follow_the_direction_and_left_and_right_do_not() => TestWindow.Run(() =>
     {
         Node logical = default, physical = default, last = default, undone = default;
+        var side = Signal(3f);
         using var w = new TestWindow(() => Rtl(() => Div().SizeFull().Children(
             logical = Div().Ps(1).Pe(2).Ms(3).Me(4).Start(5).End(6).BorderS(7).BorderE(8),
-            physical = Div().Pl(1).Pr(2).Left(5).Right(6).BorderL(7).BorderR(8),
-            last = Div().Px(9).Ps(1),
-            undone = Div().Ps(9).Pr(1).Pl(2))), Window);
+            physical = Div().Pl(1).Pr(2).Ml(() => side.Value).Mr(4).Mt(5).Mb(6).Left(5).Right(6).BorderL(7).BorderR(8),
+            last = Div().Px(9).Ps(1).Mx(9).Ms(1),
+            undone = Div().Ps(9).Pr(1).Pl(2).Ms(9).Mr(1).Ml(2))), Window);
         w.Draw();
         ref readonly var s = ref logical.Style;
         s.Padding.Should().Be(new Edges(0, 1, 0, 2));
@@ -218,10 +219,15 @@ public class ReadingDirectionTests
         (s.Inset.Right, s.Inset.Left).Should().Be((5, 6));
         s.BorderWidths.Should().Be(new Edges(0, 7, 0, 8));
         physical.Style.Padding.Should().Be(new Edges(0, 2, 0, 1));
+        physical.Style.Margin.Should().Be(new Edges(5, 4, 6, 3));
+        side.Value = 7;
+        physical.Style.Margin.Should().Be(new Edges(5, 4, 6, 7));
         (physical.Style.Inset.Right, physical.Style.Inset.Left).Should().Be((6, 5));
         physical.Style.BorderWidths.Should().Be(new Edges(0, 8, 0, 7));
         last.Style.Padding.Should().Be(new Edges(0, 1, 0, 9));
+        last.Style.Margin.Should().Be(new Edges(0, 1, 0, 9));
         undone.Style.Padding.Should().Be(new Edges(0, 1, 0, 2));
+        undone.Style.Margin.Should().Be(new Edges(0, 1, 0, 2), "the left and right set last aren't turned round");
     });
 
     [Fact]

@@ -59,6 +59,7 @@ static class Elements
         Div().Px(12).Py(6);            // left and right, top and bottom
         Div().Pt(4).Pb(8).Pl(2).Pr(2);
         Div().M(8).Mx(4).My(2);        // margin, the same way
+        Div().Mt(4).Mb(8).Ml(2).Mr(2);
         #endregion
         return Div();
     }

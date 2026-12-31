@@ -421,7 +421,7 @@ internal static class StyleEdit
                         return $".Mx({Float(e.Left)}).My({Float(e.Top)})";
                     }
 
-                    return $"// margin: new Edges({Float(e.Top)}, {Float(e.Right)}, {Float(e.Bottom)}, {Float(e.Left)})";
+                    return $".Mt({Float(e.Top)}).Mr({Float(e.Right)}).Mb({Float(e.Bottom)}).Ml({Float(e.Left)})";
                 }
             case StyleField.BorderWidths:
                 {
