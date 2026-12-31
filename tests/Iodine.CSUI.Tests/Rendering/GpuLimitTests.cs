@@ -17,13 +17,14 @@ public unsafe class GpuLimitTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
     GpuContext Gpu => gpu.Gpu ?? throw gpu.Missing();
 
-    static Scene Quads(int count)
+    static Scene Quads(int count, int side = Side)
     {
+        var whole = new Bounds(0, 0, side, side);
         var scene = new Scene();
-        scene.Begin(new Size(Side, Side));
+        scene.Begin(new Size(side, side));
         for (int i = 0; i < count; i++)
         {
-            scene.InsertQuad(new QuadPrim { Bounds = Whole, ContentMask = Whole, Background = i == count - 1 ? Red : Green });
+            scene.InsertQuad(new QuadPrim { Bounds = whole, ContentMask = whole, Background = i == count - 1 ? Red : Green });
         }
 
         scene.Finish();
@@ -180,5 +181,33 @@ public unsafe class GpuLimitTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         losses.Should().ContainSingle().Which.Message.Should().Contain("not finished");
         var reading = () => target.ReadPixels();
         reading.Should().Throw<InvalidOperationException>().WithMessage("Iodine: *lost*");
+    }
+
+    /// <summary>
+    /// One frame here takes a software driver on a fast machine 9 seconds. wgpu gives up on a device it frees after 5, so
+    /// this ended the process on Linux. A frame of 8 by 8 pixels takes 2 seconds there, and only slow machines crashed.
+    /// </summary>
+    [Fact]
+    public void A_GPU_let_go_of_while_it_works_is_left_to_finish()
+    {
+        const int large = 32;
+        _ = Gpu;
+        var text = TextSystem.CreateDefault();
+        using (var device = GpuContext.CreateHeadless())
+        {
+            using var target = new OffscreenTarget(device, large, large);
+            using var renderer = new SceneRenderer(device, OffscreenTarget.Format, text);
+            renderer.Render(Quads(Many, large), target.Texture, target.View, wait: false);
+            device.Patience = 0;
+            device.WaitIdle();
+            device.IsLost.Should().BeTrue("a million quads take longer than that");
+        }
+
+        using var next = GpuContext.CreateHeadless();
+        using var other = new OffscreenTarget(next, Side, Side);
+        using var draws = new SceneRenderer(next, OffscreenTarget.Format, text);
+        draws.Render(Quads(1), other.Texture, other.View, wait: true).Errors.Should().Be(0);
+        Middle(other.ReadPixels()).Should().Be(((byte)255, (byte)0, (byte)0));
+        SpinWait.SpinUntil(() => GpuContext.ReleaseFinished() == 0, 60_000).Should().BeTrue("it is released once the GPU is done");
     }
 }

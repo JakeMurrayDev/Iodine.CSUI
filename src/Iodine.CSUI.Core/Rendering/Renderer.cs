@@ -346,25 +346,23 @@ public sealed unsafe partial class GpuContext : IDisposable
             DeviceLostCallback = new PfnDeviceLostCallback(&Lost),
             DeviceLostUserdata = (void*)_id,
         };
-        Api.AdapterRequestDevice(adapter, &dd, new PfnRequestDeviceCallback(&DeviceAnswered), &answer);
+        lock (s_handles)
+        {
+            Api.AdapterRequestDevice(adapter, &dd, new PfnRequestDeviceCallback(&DeviceAnswered), &answer);
+        }
+
         NativeCallback.Rethrow();
         var device = (Device*)answer.Result;
         if (!answer.Answered || answer.Status != (int)RequestDeviceStatus.Success || device == null)
         {
-            if (device != null)
-            {
-                Api.DeviceRelease(device);
-            }
-
-            Api.AdapterRelease(adapter);
+            Release((0, (nint)device, (nint)adapter), 0);
             throw new InvalidOperationException("Iodine: No WebGPU device from " + name + ": " + answer.Describe());
         }
 
         var queue = Api.DeviceGetQueue(device);
         if (queue == null)
         {
-            Api.DeviceRelease(device);
-            Api.AdapterRelease(adapter);
+            Release((0, (nint)device, (nint)adapter), 0);
             throw new InvalidOperationException("Iodine: The WebGPU device from " + name + " has no queue.");
         }
 
@@ -405,6 +403,7 @@ public sealed unsafe partial class GpuContext : IDisposable
     /// </remarks>
     internal bool TryRecover(Surface* compatibleSurface)
     {
+        ReleaseFinished();
         if (!_lost)
         {
             return true;
@@ -609,25 +608,7 @@ public sealed unsafe partial class GpuContext : IDisposable
             }
         }
 
-        Release(handles);
-    }
-
-    void Release((nint Queue, nint Device, nint Adapter) handles)
-    {
-        if (handles.Queue != 0)
-        {
-            Api.QueueRelease((Queue*)handles.Queue);
-        }
-
-        if (handles.Device != 0)
-        {
-            Api.DeviceRelease((Device*)handles.Device);
-        }
-
-        if (handles.Adapter != 0)
-        {
-            Api.AdapterRelease((Adapter*)handles.Adapter);
-        }
+        Release(handles, 0);
     }
 
     /// <summary>Gets how long to wait before asking for a device again: half a second, doubling, up to 30 seconds.</summary>
@@ -731,29 +712,16 @@ public sealed unsafe partial class GpuContext : IDisposable
         }
 
         ReleasePipelines(null);
+        ReleaseFinished();
         foreach (var handles in replaced)
         {
-            Release(handles);
+            Release(handles, 0);
         }
 
-        if (Queue != null)
-        {
-            Api.QueueRelease(Queue);
-            Queue = null;
-        }
-
-        if (Device != null)
-        {
-            Api.DeviceRelease(Device);
-            Device = null;
-        }
-
-        if (Adapter != null)
-        {
-            Api.AdapterRelease(Adapter);
-            Adapter = null;
-        }
-
+        spoiled |= !Release(((nint)Queue, (nint)Device, (nint)Adapter), _lost ? 0 : PartingMs);
+        Queue = null;
+        Device = null;
+        Adapter = null;
         if (Instance != null)
         {
             ReturnInstance(spoiled);
