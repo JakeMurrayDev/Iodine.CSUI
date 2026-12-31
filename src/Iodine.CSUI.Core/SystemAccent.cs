@@ -6,14 +6,16 @@ namespace Iodine.CSUI;
 /// <summary>
 /// The accent color the user picked, where the OS says: AppKit's <c>controlAccentColor</c> in sRGB on macOS, and the
 /// <c>NSSystemColorsDidChangeNotification</c> AppKit posts when it changes; on Windows the palette Explorer keeps in the
-/// registry, whose key <see cref="WinSettings"/> watches.
+/// registry, whose key <see cref="WinSettings"/> watches; on Linux what the desktop portal says, through
+/// <see cref="LinuxSettings"/>.
 /// </summary>
 internal static unsafe partial class SystemAccent
 {
     const string Changed = "NSSystemColorsDidChangeNotification";
     static bool s_observing;
     static Action? s_changed;
-    static AccentShades? s_told;
+    static AccentShades? s_toldShades;
+    static Rgba? s_told;
 
     public static AccentShades? Shades() => OperatingSystem.IsWindows() ? OfPalette(WinSettings.AccentPalette()) : null;
 
@@ -31,6 +33,11 @@ internal static unsafe partial class SystemAccent
         if (OperatingSystem.IsWindows())
         {
             return Shades()?.Accent;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            return LinuxSettings.Accent();
         }
 
         if (!OperatingSystem.IsMacOS() || !ObjC.LoadAppKit())
@@ -64,8 +71,16 @@ internal static unsafe partial class SystemAccent
         if (!s_observing && OperatingSystem.IsWindows())
         {
             s_observing = true;
-            s_told = Shades();
+            s_toldShades = Shades();
+            s_told = s_toldShades?.Accent;
             SystemDisplay.ListenOnWindows();
+            return;
+        }
+
+        if (!s_observing && OperatingSystem.IsLinux())
+        {
+            s_observing = true;
+            SystemDisplay.ListenOnLinux();
             return;
         }
 
@@ -80,13 +95,15 @@ internal static unsafe partial class SystemAccent
 
     public static void Remove(Action handler) => s_changed -= handler;
 
-    /// <summary>Something changed on Windows, which says so for settings of every kind: raise the event if the accent did.</summary>
+    /// <summary>Something changed on Windows or Linux, which say so for settings of every kind: raise the event if the accent did.</summary>
     internal static void Tell()
     {
-        if (s_changed is { } changed && Shades() is var now && now != s_told)
+        var shades = Shades();
+        var now = OperatingSystem.IsLinux() ? Read() : shades?.Accent;
+        if (now != s_told || shades != s_toldShades)
         {
-            s_told = now;
-            changed();
+            (s_told, s_toldShades) = (now, shades);
+            s_changed?.Invoke();
         }
     }
 

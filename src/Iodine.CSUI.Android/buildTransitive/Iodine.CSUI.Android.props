@@ -1,0 +1,6 @@
+<Project>
+  <!-- SDL's library comes with 10 MB for a debugger. -->
+  <PropertyGroup>
+    <AndroidStripNativeLibraries Condition="'$(AndroidStripNativeLibraries)' == '' and '$(Configuration)' != 'Debug'">true</AndroidStripNativeLibraries>
+  </PropertyGroup>
+</Project>

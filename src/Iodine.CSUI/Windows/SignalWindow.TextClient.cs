@@ -29,10 +29,10 @@ public sealed partial class SignalWindow
     /// Not while the node is on a screen that moves, as in a swipe back: the host's view lies over all the window draws, so the
     /// caret would show over the screen in front. It is out of sight until the stack is still, with the keyboard still up.
     /// </remarks>
-    internal bool HostDraws(int id) => HostEdits(id) && !_store.IsTraveling(id);
+    internal bool HostDraws(int id) => HostCovers(id) && !_store.IsTraveling(id);
 
-    /// <summary>Whether the host edits the text of a node.</summary>
-    bool HostEdits(int id) => _textClient is { } client && client.Node.Id == id && client.Node.IsAlive;
+    /// <summary>Whether the host edits the text of a node and lies over it, so that the touches there are its own.</summary>
+    bool HostCovers(int id) => _textClient is { } client && client.Node.Id == id && client.Node.IsAlive && _windowHost!.CoversText;
 
     /// <summary>
     /// What on such a host the keyboard is for while a node has the focus: a field, read-only too, selectable text, or a node
@@ -95,8 +95,8 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>
-    /// A finger was held on text the host doesn't follow yet: a word of it is selected, or in a field the caret goes there,
-    /// and the system's menu shows as the host takes over. Text it does follow has the host's own long press.
+    /// A finger was held on text the host doesn't lie over: a word of it is selected, or the caret goes there in a field the host
+    /// is about to take over, and the system's menu shows once the host follows it. Text it does lie over has the host's own long press.
     /// </summary>
     bool HoldText(PointerPress p, Node n)
     {
@@ -109,7 +109,7 @@ public sealed partial class SignalWindow
         SetFocus(n);
         if (n.IsAlive && Focused == n)
         {
-            TextPressed(n, n, p.At, (_store.Ui[n.Id].Flags & UiFlags.Editor) != 0 ? 1 : 2, Modifiers.None);
+            TextPressed(n, n, p.At, _windowHost!.CoversText && (_store.Ui[n.Id].Flags & UiFlags.Editor) != 0 ? 1 : 2, Modifiers.None);
             ReleaseTextDrag(n.Id);
             _editMenuDue = true;
         }
@@ -117,7 +117,7 @@ public sealed partial class SignalWindow
         return true;
     }
 
-    bool HoldsText(int id) => _windowHost is { EditsText: true } && (_store.Ui[id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0 && !HostEdits(id);
+    bool HoldsText(int id) => _windowHost is { EditsText: true } && (_store.Ui[id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0 && !HostCovers(id);
 
     /// <summary>Runs an edit of the host's as <see cref="Dispatch"/> runs input: in one batch, an error going to the boundary around what threw.</summary>
     void HostEdit<T>(Node node, T state, Action<UiStore, int, T> edit) where T : allows ref struct
@@ -130,6 +130,7 @@ public sealed partial class SignalWindow
         using var _ = Reactive.BatchScope();
         _handlerNode = node;
         IdleTrim.Touch();
+        ResetBlink();
         try { edit(_store, node.Id, state); }
         catch (Exception error)
         {
@@ -164,6 +165,8 @@ public sealed partial class SignalWindow
 
         public TextClientKind Kind => !Node.IsAlive || !HasText ? TextClientKind.Keys
             : IsEditor && !Off && !Store.EditorRef(Node.Id).ReadOnly ? TextClientKind.Editable : TextClientKind.Selectable;
+
+        public bool HasFocus => Node.IsAlive && window.TextTarget(window.Focused) == Node.Id;
 
         public bool Keyboard => Node.IsAlive && Kind switch
         {
@@ -222,9 +225,30 @@ public sealed partial class SignalWindow
                 return;
             }
 
+            Type(text);
+        }
+
+        public void Type(ReadOnlySpan<char> text)
+        {
             foreach (var rune in text.EnumerateRunes())
             {
                 window.Dispatch(new TextInputEvent(rune));
+            }
+        }
+
+        public void Erase(int start, int end)
+        {
+            if (Kind == TextClientKind.Editable)
+            {
+                window.HostEdit(Node, (start, end), static (store, id, s) => store.ClientErase(id, s.start, s.end));
+            }
+        }
+
+        public void Underline(int start, int end)
+        {
+            if (Node.IsAlive && IsEditor)
+            {
+                Store.ClientUnderline(Node.Id, start, end);
             }
         }
 
@@ -345,6 +369,7 @@ public sealed partial class SignalWindow
         {
             TextClientCommand.Cut => EditCommand.Cut,
             TextClientCommand.Copy => EditCommand.Copy,
+            TextClientCommand.Paste => EditCommand.Paste,
             TextClientCommand.Delete => EditCommand.Delete,
             TextClientCommand.Undo => EditCommand.Undo,
             TextClientCommand.Redo => EditCommand.Redo,

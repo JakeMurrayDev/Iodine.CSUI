@@ -37,8 +37,8 @@ public sealed record SystemPreferences
 
     /// <summary>Gets or initializes how large text should be, beside its usual size.</summary>
     /// <value>
-    /// The factor; 1, the default, for the usual size. Windows goes from 1 to 2.25, GNOME from 0.5 to 3, and iOS from 0.82
-    /// to 3.12, as its body text does. macOS and KDE have no such setting for every app, so it is 1 there.
+    /// The factor; 1, the default, for the usual size. Windows goes from 1 to 2.25, GNOME from 0.5 to 3, Android from 0.85 to 2,
+    /// and iOS from 0.82 to 3.12, as its body text does. macOS and KDE have no such setting for every app, so it is 1 there.
     /// </value>
     public float TextScale { get; init; } = 1;
 
@@ -49,8 +49,9 @@ public sealed record SystemPreferences
 
 /// <summary>
 /// The OS's accessibility display settings: on macOS from <c>NSWorkspace</c>, which posts a notification when one
-/// changes, on Windows from <see cref="WinSettings"/>, on Linux from <see cref="LinuxSettings"/> and on iOS from
-/// <see cref="IosSettings"/>. macOS has no text size for every app, so the text scale stays 1.
+/// changes, on Windows from <see cref="WinSettings"/>, on Linux from <see cref="LinuxSettings"/>, on iOS from
+/// <see cref="IosSettings"/> and on Android from <see cref="AndroidShell"/>. macOS has no text size for every app, so the text
+/// scale stays 1.
 /// </summary>
 internal static unsafe partial class SystemDisplay
 {
@@ -64,6 +65,7 @@ internal static unsafe partial class SystemDisplay
         OperatingSystem.IsWindows() ? WinSettings.Read()
         : OperatingSystem.IsLinux() ? LinuxSettings.Read()
         : OperatingSystem.IsIOS() ? IosSettings.Read()
+        : OperatingSystem.IsAndroid() ? AndroidShell.Current?.ReadPreferences() ?? SystemPreferences.None
         : ReadMac();
 
     /// <summary>Windows's text size as a factor: it keeps a percentage from 100 to 225, and nothing until it is first changed.</summary>
@@ -120,7 +122,7 @@ internal static unsafe partial class SystemDisplay
         if (OperatingSystem.IsLinux())
         {
             s_observing = true;
-            LinuxSettings.Listen(static () => Platform.Post(Tell));
+            ListenOnLinux();
             return;
         }
 
@@ -129,6 +131,14 @@ internal static unsafe partial class SystemDisplay
             s_observing = true;
             s_told = IosSettings.Read();
             IosSettings.Listen(static () => Platform.Post(Tell));
+            return;
+        }
+
+        if (OperatingSystem.IsAndroid())
+        {
+            s_observing = true;
+            s_told = Read();
+            AndroidShell.PreferencesChanged = static () => Platform.Post(Tell);
             return;
         }
 
@@ -163,6 +173,22 @@ internal static unsafe partial class SystemDisplay
                 }));
             }
         });
+    }
+
+    /// <summary>Hear of every setting the desktop portal says has changed, on one thread for these and for the accent color.</summary>
+    internal static void ListenOnLinux()
+    {
+        if (s_listening)
+        {
+            return;
+        }
+
+        s_listening = true;
+        LinuxSettings.Listen(static () => Platform.Post(static () =>
+        {
+            Tell();
+            SystemAccent.Tell();
+        }));
     }
 
     public static void Post()

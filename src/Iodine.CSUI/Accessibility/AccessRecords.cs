@@ -12,6 +12,12 @@ namespace Iodine.CSUI;
 /// </summary>
 internal sealed class AccessRecords(UiStore store, Node root)
 {
+    /// <summary>
+    /// Whether a view that can scroll is in the tree before it first has. TalkBack scrolls the views it finds, and asks
+    /// nothing of a node whose view it can't see.
+    /// </summary>
+    readonly bool _tellsOfViews = PlatformConventions.Current.Platform == PlatformKind.Android;
+
     /// <summary>Records whose positions were summed again after a move, all told. For tests.</summary>
     internal int PositionsSummed;
 
@@ -1055,7 +1061,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             return info.DefaultRole;
         }
 
-        if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id)))
+        if (((flags & UiFlags.Scroll) != 0 || _tellsOfViews) && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id)))
         {
             return Role.ScrollView;
         }

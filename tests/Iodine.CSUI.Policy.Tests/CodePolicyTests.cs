@@ -329,6 +329,35 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void SDL_never_hears_that_Androids_keyboard_shows()
+    {
+        var violations = new Violations();
+        int passed = 0;
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            if (!Repository.Relative(path).StartsWith("src/Iodine.CSUI.Android/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>().Where(static c => c.Expression.ToString() == "base.OnApplyWindowInsets"))
+            {
+                if (call.ArgumentList.Arguments.LastOrDefault()?.Expression is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "WithoutKeyboard" } })
+                {
+                    passed++;
+                }
+                else
+                {
+                    violations.Add(Location(path, call.GetLocation()), "pass WithoutKeyboard(insets). SDL takes a keyboard that shows for its own, and moves it to a hidden field when the phone is turned.");
+                }
+            }
+        }
+
+        violations.AssertNone("SDL leaves Android's keyboard to the framework");
+        passed.Should().BePositive("the surface tells SDL of the bars and the cutout");
+    }
+
+    [Fact]
     public void Nothing_has_wgpu_wait_for_the_GPU()
     {
         var violations = new Violations();
@@ -346,6 +375,29 @@ public sealed class CodePolicyTests
         }
 
         violations.AssertNone("Work counts as done when the GPU has done it");
+    }
+
+    [Fact]
+    public void Nothing_frees_a_GPU_device_without_asking_whether_it_is_done()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>().Where(static c => Calls(c, "DeviceRelease")))
+            {
+                if (call.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault() is not { } member
+                    || !member.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(static c => Calls(c, "DevicePoll")))
+                {
+                    violations.Add(Location(path, call.GetLocation()),
+                        "DeviceRelease in a method that doesn't poll the device first. After 5 seconds wgpu frees what the GPU still draws with, which can end the process: let go of a device with GpuContext.Release.");
+                }
+            }
+        }
+
+        violations.AssertNone("A GPU device is freed once the GPU is done with it");
+
+        static bool Calls(InvocationExpressionSyntax call, string name) =>
+            call.Expression is MemberAccessExpressionSyntax member && member.Name.Identifier.ValueText == name;
     }
 
     [Fact]

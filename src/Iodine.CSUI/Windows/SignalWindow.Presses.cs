@@ -340,9 +340,14 @@ public sealed partial class SignalWindow
             SetPointerFocus(focus);
         }
 
-        if (!still || focus.IsAlive && hosted == focus)
+        if (!still || focus.IsAlive && hosted == focus && _windowHost!.CoversText)
         {
             return;
+        }
+
+        if (focus.IsAlive && hosted == focus)
+        {
+            _windowHost!.TextTapped();
         }
 
         for (int i = _path.Count - 1; i >= 0; i--)

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Android.props" />
+  <PropertyGroup>
+    <RootNamespace>Iodine.CSUI.Phone</RootNamespace>
+    <ApplicationId>dev.iodine.csui.phone</ApplicationId>
+    <ApplicationTitle>Iodine Phone</ApplicationTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Iodine.Headless.CSUI/Iodine.Headless.CSUI.csproj" />
+    <Compile Include="../Iodine.CSUI.Phone/Pages/BasicsPage.cs;../Iodine.CSUI.Phone/Pages/TextPage.cs;../Iodine.CSUI.Phone/Pages/ScrollPage.cs;../Iodine.CSUI.Phone/Pages/VoiceOverPage.cs" LinkBase="Pages" />
+    <Compile Include="../Iodine.CSUI.Phone/Pages/DrawPage.cs;../Iodine.CSUI.Phone/Pages/DragPage.cs;../Iodine.CSUI.Phone/Pages/MenuPage.cs;../Iodine.CSUI.Phone/Pages/GlassPage.cs;../Iodine.CSUI.Phone/Pages/PointerPage.cs" LinkBase="Pages" />
+  </ItemGroup>
+</Project>

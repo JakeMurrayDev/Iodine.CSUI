@@ -603,8 +603,8 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     /// <remarks>
     /// VoiceOver on iPhone and iPad offers a node's named actions when the person flicks up or down on it, in the order they
-    /// were added, and Voice Control and Switch Control offer them too. Screen readers on a computer don't, so what a named
-    /// action does needs a key or a menu there as well.
+    /// were added, and Voice Control and Switch Control offer them too. TalkBack on Android has them under Actions in its menu.
+    /// Screen readers on a computer don't offer them, so what a named action does needs a key or a menu there as well.
     /// </remarks>
     public static Node OnAccessAction(this Node node, string name, Action handler)
     {

@@ -101,7 +101,7 @@ Div().FlexRow().Gap(6).Children(
 - **Limits.** The newest 200 steps and 64K characters are kept, oldest dropped first. Steady typing allocates nothing. A run of typing or erasing that reaches the limit drops older steps and keeps growing: it once wrote the next character into the step the limit had just moved, so undoing lost it.
 - Setting the text from outside (code or the bound signal) starts the history over.
 
-**Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly.
+**Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly. This is the desktop's way. [On Android](android.md#typing) every word is typed through one, so there it is the field's text at once.
 - **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.
 - **Committing.** The result arrives as typed text, which replaces the text in progress and is one undo step. Losing focus while composing keeps what was composed. An empty composition cancels.
 - **A value set from outside cancels it.** A screen reader, Voice Control or an autofill tool setting the value through accessibility ends the composition first, as typed text does, so the new value replaces the text without it. Before, the editor kept offsets into the longer text, and reading the text, the next accessibility update and blurring all threw. Code that sets the text or the rich text ends it too, even with the text the field already has. An effect or a binding that writes back what was typed is the one exception: it does so after every key, and nobody could compose in its field.
@@ -167,7 +167,7 @@ foreach (var run in doc.Formatting.Runs) Save(run.Start, run.Length, run.Format)
 
 ## On-screen keyboards
 
-`Traits` says what a field holds, for a system that helps with typing it. On an iPhone or iPad it chooses the keyboard, what the return key says, capitals and correction, and has the system offer a saved address, a password or the code from a message. A desktop has no use for most of it.
+`Traits` says what a field holds, for a system that helps with typing it. On an iPhone or iPad it chooses the keyboard, what the return key says, capitals and correction, and has the system offer a saved address, a password or the code from a message. On Android it does the first four. A desktop has no use for most of it.
 
 ```csharp
 TextField(email).Traits(TextContent.Email, returnKey: ReturnKey.Next)   // the keyboard with @, no capitals, no correction

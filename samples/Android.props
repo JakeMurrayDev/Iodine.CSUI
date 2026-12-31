@@ -1,0 +1,22 @@
+<Project>
+  <!-- What the samples for Android share. A project imports this and adds its name, its identifier and its sources. It takes
+       the library from its project and the package's own props and targets from beside it, so eng/android/build-wgpu.sh must
+       have made wgpu. It needs the .NET Android workload, a JDK and the Android SDK, so no such project is in
+       Iodine.CSUI.slnx. -->
+  <Import Project="../src/Iodine.CSUI.Android/buildTransitive/Iodine.CSUI.Android.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-android37.0</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <!-- One is quicker to build: -p:IodineAndroidRids=android-arm64, which is a phone's, and the emulator's on a Mac. -->
+    <IodineAndroidRids Condition="'$(IodineAndroidRids)' == ''">android-arm64;android-x64</IodineAndroidRids>
+    <RuntimeIdentifiers>$(IodineAndroidRids)</RuntimeIdentifiers>
+    <PublishAot>true</PublishAot>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
+  </PropertyGroup>
+  <Import Project="../src/Iodine.CSUI.Android/buildTransitive/Iodine.CSUI.Android.targets" />
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Iodine.CSUI.Android/Iodine.CSUI.Android.csproj" />
+  </ItemGroup>
+</Project>

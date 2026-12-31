@@ -3,9 +3,11 @@
 The folder must hold exactly the packages eng/packages.txt lists, all at one version (the one given, if any) and built
 from the commit. Each carries its readme, icon, licence and tags. Each library has a symbol package with a PDB for every
 assembly, whose Source Link points at that commit on GitHub. The iOS package holds wgpu and AccessKit for the device and
-the simulator, each with its privacy manifest, what the app's build takes from it, and their licences. CI runs this on what it packs,
-and a release on what it is about to publish.
+the simulator, each with its privacy manifest, what the app's build takes from it, and their licences. The Android package
+holds them for both processors inside its library. CI runs this on what it packs, and a release on what it is about to
+publish.
 """
+import io
 import pathlib
 import re
 import sys
@@ -22,6 +24,7 @@ problems = []
 
 expected = {f"{name}.{version}.nupkg" for name in names}
 ios = "Iodine.CSUI.iOS"
+android = "Iodine.CSUI.Android"
 libraries = [name for name in names if name not in (ios, "Iodine.CSUI.Templates")]
 expected |= {f"{name}.{version}.snupkg" for name in libraries}
 found = {p.name for p in feed.iterdir() if p.suffix in (".nupkg", ".snupkg")}
@@ -54,6 +57,29 @@ def ios_problems(package, files, nuspec):
     return found
 
 
+def android_problems(package, files, nuspec):
+    """What an app's build for Android would miss in the package."""
+    framework = "net11.0-android37.0"
+    library = f"lib/{framework}/{android}.aar"
+    wanted = {library, f"lib/{framework}/{android}.dll", f"lib/{framework}/{android}.xml", "licenses/wgpu/LICENSES.txt"}
+    source = pathlib.Path(__file__).resolve().parent.parent / "src" / android / "buildTransitive"
+    wanted |= {f"buildTransitive/{framework}/{file.name}" for file in source.iterdir()}
+    wanted |= {f"licenses/accesskit/LICENSE{of}" for of in ("-APACHE", "-MIT", ".chromium", ".llvm")}
+    found = [f"{android}: no {file} in it" for file in sorted(wanted - files)]
+    if library in files:
+        with zipfile.ZipFile(package) as archive, zipfile.ZipFile(io.BytesIO(archive.read(library))) as inner:
+            natives = set(inner.namelist())
+        for abi in ("arm64-v8a", "x86_64"):
+            for native in ("libaccesskit.so", "libwgpu_native.so"):
+                if f"jni/{abi}/{native}" not in natives:
+                    found.append(f"{android}: no {native} for {abi} in its library")
+    ours = f'<dependency id="Iodine.CSUI" version="[{version}]"'
+    for dependency in (ours, '<dependency id="ppy.SDL3-CS"', '<dependency id="HarfBuzzSharp.NativeAssets.Android"'):
+        if dependency not in nuspec:
+            found.append(f"{android}: doesn't say {dependency}")
+    return found
+
+
 for name in names:
     package = feed / f"{name}.{version}.nupkg"
     if not package.exists():
@@ -74,6 +100,8 @@ for name in names:
     problems += [f"{name}: no {file} in it" for file in ("icon.png", "README.md", "LICENSE") if file not in files]
     if name == ios:
         problems += ios_problems(package, files, nuspec)
+    if name == android:
+        problems += android_problems(package, files, nuspec)
     symbols = feed / f"{name}.{version}.snupkg"
     if name not in libraries or not symbols.exists():
         continue

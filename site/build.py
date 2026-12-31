@@ -69,6 +69,8 @@ PAGES = [
      "The headless controls drawn as AppKit draws its own, in light and dark: buttons, fields, lists, tables and popups."),
     ("windows-skin", "The Windows skin", "Interface",
      "The headless controls drawn as WinUI 3 draws its own, in light and dark: buttons, fields, lists, menus and dialogs."),
+    ("linux-skin", "The Linux skin", "Interface",
+     "The headless controls drawn as GNOME's libadwaita draws its own, in light and dark: buttons, rows, lists, menus and dialogs."),
     ("ios-skin", "The iPhone and iPad skin", "Interface",
      "The headless controls drawn as UIKit draws its own, with Liquid Glass: buttons, fields, wheels, dates, menus and alerts."),
     ("shell", "Menus, dialogs and the tray", "Interface",
@@ -93,6 +95,8 @@ SCREENSHOTS = {
     "mac-menus": 1600,
     "win-skin": 1600,
     "win-menus": 1600,
+    "adw-skin": 1600,
+    "adw-menus": 1600,
     "ios-skin": 1600,
     "ios-menus": 1600,
 }

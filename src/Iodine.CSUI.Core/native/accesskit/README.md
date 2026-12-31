@@ -25,4 +25,23 @@ into this folder: an iOS app takes frameworks, and the package `Iodine.CSUI.iOS`
 `src/Iodine.CSUI.iOS/native/libaccesskit.xcframework`, made by `eng/ios/get-accesskit.sh`, which checks the archive
 against the SHA-256 above, sets the minimum iOS to 15.0 and strips the local symbols.
 
+The libraries for Android come from the same archive too, and aren't in this folder either. They are in
+`src/Iodine.CSUI.Android/native`, made by `eng/android/get-accesskit.sh`:
+
+| file | linked from, in the release | SHA-256 |
+|---|---|---|
+| `arm64-v8a/libaccesskit.so` | `lib/android/arm64-v8a/static/libaccesskit.a` | `2bcb4018a38dc4bae6c7e90e38a08246fb861d46a8fa87252dfd2f9f3e68d10f` |
+| `x86_64/libaccesskit.so` | `lib/android/x86_64/static/libaccesskit.a` | `8b1f8c55776992e95643fbba978861b4df3392e33599a534702920f09b85df48` |
+
+The release's own shared libraries for Android have segments aligned to 4 KB, and
+[Google Play wants 16 KB](https://developer.android.com/guide/practices/page-sizes). The script checks the archive
+against the SHA-256 above and links the static libraries again with NDK 27.2.12479018, for Android 8 (API 26) and
+later, without their local symbols. It then checks that each one is aligned, needs only `libc.so` and `libdl.so`, and
+exports the 451 functions the release's own does. Exporting only the 58 that the framework needs would save 0.1 MB of
+0.6, or 38 KB compressed, and every new call would mean linking again.
+
+Linking adds LLVM's libunwind from the NDK, under Apache-2.0 with the LLVM exception. The Rust crates in these two
+libraries are offered under Apache-2.0, whose text is in `LICENSE-APACHE`, except foldhash: its Zlib licence asks for
+no notice in a binary.
+
 AccessKit is licensed under MIT or Apache-2.0, with parts derived from Chromium (`LICENSE.chromium`).
