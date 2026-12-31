@@ -553,6 +553,7 @@ public class AccessPlacesTests
     });
 
     [Theory]
+    [InlineData("Linux")]
     [InlineData("Mac")]
     [InlineData("Windows")]
     public void A_spinner_that_goes_on_is_told_no_new_place_and_draws_no_more_for_a_reader(string skin) => TestWindow.Run(() =>
@@ -560,7 +561,12 @@ public class AccessPlacesTests
         NeedsAccessKit();
         int Frames(bool read)
         {
-            using var w = new TestWindow(() => Div().SizeFull().P(50).Child(skin == "Mac" ? Skins.Mac.Mac.Spinner() : Skins.Windows.Win.ProgressRing()), Window);
+            using var w = new TestWindow(() => Div().SizeFull().P(50).Child(skin switch
+            {
+                "Linux" => Skins.Linux.Adw.Spinner(),
+                "Mac" => Skins.Mac.Mac.Spinner(),
+                _ => Skins.Windows.Win.ProgressRing(),
+            }), Window);
             w.Draw();
             if (read)
             {
