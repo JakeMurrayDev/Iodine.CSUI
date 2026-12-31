@@ -1218,6 +1218,11 @@ internal interface IWindowHost
     /// <summary>Has the system ask again how its pointer looks: a frame changed what is under it without the pointer having moved.</summary>
     void PointerStale() { }
 
+    /// <summary>Says whether something the window shows needs the screen to stay on.</summary>
+    /// <remarks>The host keeps it on only while the person can see the window. One with no say in it keeps the default, which does nothing.</remarks>
+    /// <param name="on"><see langword="true"/> if something does; otherwise, <see langword="false"/>, as until the window says so.</param>
+    void KeepScreenOn(bool on) { }
+
     /// <summary>Starts delivering typed text and input method composition, or moves the input method's candidate window.</summary>
     /// <param name="area">The line being edited, in logical pixels, which places the candidate window.</param>
     /// <param name="cursor">The caret's x, from the left edge of <paramref name="area"/>.</param>

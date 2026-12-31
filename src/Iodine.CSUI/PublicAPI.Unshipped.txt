@@ -200,6 +200,8 @@ static Iodine.CSUI.NodeDrawing.OverSiblings(this Iodine.CSUI.Node n, bool on = t
 static Iodine.CSUI.NodeDrawing.TransformGoal(this Iodine.CSUI.Node n, Iodine.CSUI.Transform? goal) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.DefaultRole(this Iodine.CSUI.Node node, Iodine.CSUI.Role role) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.KeepScreenOn(this Iodine.CSUI.Node node, System.Func<bool>! on) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.KeepScreenOn(this Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.MoreSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.Edges more) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.MoreSafeArea(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.Edges>! more) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node

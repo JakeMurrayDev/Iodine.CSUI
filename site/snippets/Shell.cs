@@ -218,6 +218,17 @@ static class Windows
         #endregion
     }
 
+    static Node Recipe() => Div();
+
+    static Node Film() => Div();
+
+    static Node Watched(Signal<bool> playing) =>
+        #region keep-screen-on
+        Div().Children(
+            Recipe().KeepScreenOn(),                       // while it shows
+            Film().KeepScreenOn(() => playing.Value));     // while it shows and plays
+        #endregion
+
     sealed record BoardCard(string Title, string Html, byte[] Bytes);
 
     static void Copy(SignalWindow window, BoardCard card, Action<BoardCard> paste)

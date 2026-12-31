@@ -52,6 +52,11 @@ public sealed partial class SignalWindow
             WaitForRest();
         }
 
+        if (_store.ScreenKeepers.Count > 0 || _keepsScreenOn)
+        {
+            KeepScreenOn(_store.KeepsScreenOn(_root.Id));
+        }
+
         if (_platformAccess != null)
         {
             UpdatePlatformAccess(drew);

@@ -173,6 +173,12 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <inheritdoc />
     public void SetCursor(CursorStyle cursor) => Cursor = cursor;
 
+    /// <summary>Gets a value indicating whether something the window shows needs the screen to stay on.</summary>
+    /// <value><see langword="true"/> if a node that shows was made with <c>KeepScreenOn</c>; otherwise, <see langword="false"/>.</value>
+    public bool KeepsScreenOn { get; private set; }
+
+    void IWindowHost.KeepScreenOn(bool on) => KeepsScreenOn = on;
+
     /// <summary>How many times the window said that the node under a pointer at rest is another.</summary>
     internal int PointerStales { get; private set; }
 

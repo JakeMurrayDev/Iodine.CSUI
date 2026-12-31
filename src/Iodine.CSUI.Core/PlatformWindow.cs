@@ -191,17 +191,7 @@ public static unsafe class Platform
             throw new InvalidOperationException("Iodine: On macOS and iOS, windows open on the main thread only: the thread that runs Main. "
                 + "Open them there, do other work on other threads, and send its results to the UI with Platform.Post.");
         }
-        SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1"u8);
-        SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
-        SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
-        SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0"u8);
-        if (IsPhone)
-        {
-            SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"u8);
-            SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0"u8);
-            SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0"u8);
-        }
-
+        SetHints();
         if (OperatingSystem.IsIOS())
         {
             MainRunLoop.Start();
@@ -209,7 +199,6 @@ public static unsafe class Platform
 
         if (OperatingSystem.IsAndroid())
         {
-            SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0"u8);
             if (AndroidShell.Current == null)
             {
                 throw new InvalidOperationException("Iodine: On Android an app starts from an activity: derive one from IodineActivity, "
@@ -246,6 +235,31 @@ public static unsafe class Platform
             ? "The UI thread is in a multithreaded apartment, where Windows' drag and drop between apps and its input methods "
                 + "don't work: declare Main with [STAThread], which statements at the top of a file can't do."
             : null;
+
+    /// <summary>
+    /// What SDL is told before it starts, where a window's needs aren't a game's: among it that the screen may sleep, and what a
+    /// Linux desktop says of an app that keeps it on, which would be "Playing a game".
+    /// </summary>
+    internal static void SetHints()
+    {
+        SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1"u8);
+        SetHint(SDL_HINT_SCREENSAVER_INHIBIT_ACTIVITY_NAME, "Keeping the screen on"u8);
+        SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1"u8);
+        SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
+        SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
+        SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0"u8);
+        if (IsPhone)
+        {
+            SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"u8);
+            SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0"u8);
+            SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0"u8);
+        }
+
+        if (OperatingSystem.IsAndroid())
+        {
+            SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0"u8);
+        }
+    }
 
     static void SetHint(ReadOnlySpan<byte> name, ReadOnlySpan<byte> value)
     {
@@ -308,6 +322,25 @@ public static unsafe class Platform
     {
         s_windows.Remove(w);
         s_byUse.Remove(w);
+        SyncScreen();
+    }
+
+    /// <summary>
+    /// Keeps the screen on while a window the person can see asks for it, and no longer. It is worked out from the windows as they
+    /// are, after each pass of the loop and as one goes, so there is nothing a window could forget to give back.
+    /// </summary>
+    static void SyncScreen()
+    {
+        bool on = false;
+        if (AppState != AppState.Background)
+        {
+            foreach (var w in s_windows)
+            {
+                on |= w.KeepsScreenOn;
+            }
+        }
+
+        ScreenSleep.Hold(on);
     }
 
     /// <summary>Gets a value indicating whether the app can have several windows open.</summary>
@@ -647,6 +680,7 @@ public static unsafe class Platform
             }
         }
         finally { GiveBack(pass, count); }
+        SyncScreen();
     }
 
     /// <summary>What the pens have said since the last frame goes to their windows, before the next is made.</summary>
@@ -907,6 +941,11 @@ public static unsafe class Platform
         foreach (var w in s_windows)
         {
             w.RequestFrame();
+        }
+
+        if (s_started)
+        {
+            SyncScreen();
         }
 
         if (state == AppState.Active && OperatingSystem.IsIOS())
@@ -2119,6 +2158,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         int to = SdlInput.Utf16Offset(s, start + (long)Math.Max(0, length));
         return new CompositionEvent(s, from, to - from);
     }
+
+    bool _keepsScreenOn;
+
+    void IWindowHost.KeepScreenOn(bool on) => _keepsScreenOn = on;
+
+    /// <summary>Whether what the window shows asks for the screen to stay on, and the person can see it.</summary>
+    internal bool KeepsScreenOn => _keepsScreenOn && IsSeen;
 
     void IWindowHost.SetCursor(CursorStyle cursor) => SetCursor(cursor);
 

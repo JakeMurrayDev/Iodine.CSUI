@@ -60,6 +60,7 @@ internal enum Declared : ulong
     Glass = 1UL << 49,
     CornerCurve = 1UL << 50,
     MoreSafeArea = 1UL << 51,
+    KeepScreenOn = 1UL << 52,
 
     Size = Width | Height,
     PaddingX = PaddingLeft | PaddingRight,

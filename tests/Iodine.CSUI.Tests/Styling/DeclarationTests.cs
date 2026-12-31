@@ -60,6 +60,7 @@ public class DeclarationTests
         new("Glass", static (n, on) => n.Glass(() => on() ? Glass.Clear : Glass.Regular), static (n, on) => n.Glass(on ? Glass.Clear : Glass.Regular), Effect(static e => e.Glass?.Paint)),
         new("PointerPassThrough", static (n, on) => n.PointerPassThrough(on), static (n, on) => n.PointerPassThrough(on), Effect(static e => e.PassThrough)),
         new("Inert", static (n, on) => n.Inert(on), static (n, on) => n.Inert(on), Effect(static e => e.Inert)),
+        new("KeepScreenOn", static (n, on) => n.KeepScreenOn(on), static (n, _) => n.KeepScreenOn(), static n => n.Store.ScreenKeepers.Contains(n)),
         new("Disabled", static (n, on) => n.Disabled(on), static (n, on) => n.Disabled(on), static n => n.Store.IsDisabled(n.Id)),
         new("ReadOnly", static (n, on) => n.ReadOnly(on), static (n, on) => n.ReadOnly(on), static n => n.Store.EditorRef(n.Id).ReadOnly, static () => TextField()),
         new("Revealed", static (n, on) => n.Revealed(on), static (n, on) => n.Revealed(on), static n => n.Store.EditorRef(n.Id).Secret!.Revealed, static () => SecureField()),

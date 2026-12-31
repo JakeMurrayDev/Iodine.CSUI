@@ -109,7 +109,8 @@ public interface IRenderHost
 /// <para>When its context loses its device, frames draw nothing until the context has one again; the first frame after
 /// that makes the texture and renderer again and draws the whole scene.</para>
 /// <para>An app that shows the frames itself, as a game engine does, learns from it what the window would ask of the OS:
-/// the pointer's shape (<see cref="Cursor"/>) and where text is being typed (<see cref="TextInput"/>).</para>
+/// the pointer's shape (<see cref="Cursor"/>), where text is being typed (<see cref="TextInput"/>) and whether the screen
+/// is to stay on (<see cref="KeepsScreenOn"/>).</para>
 /// </remarks>
 public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
 {
@@ -160,6 +161,10 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
     /// </summary>
     /// <remarks>It is raised as the window handles input or draws, on the window's thread.</remarks>
     public event Action<TextInputArea?>? TextInputChanged;
+
+    /// <summary>Gets a value indicating whether something the window shows needs the screen to stay on, as a video does.</summary>
+    /// <value><see langword="true"/> if something does; otherwise, <see langword="false"/>. It is settled as the window draws.</value>
+    public bool KeepsScreenOn { get; private set; }
 
     ColorRange _colorRange;
     ScreenColors _screen = new(true, 1, 1);
@@ -314,6 +319,8 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
             CursorChanged?.Invoke(cursor);
         }
     }
+
+    void IWindowHost.KeepScreenOn(bool on) => KeepsScreenOn = on;
 
     void IWindowHost.StartTextInput(Bounds area, float cursor) => SetTextInput(new TextInputArea(area, cursor, TextInputKind.Text));
 

@@ -1,8 +1,8 @@
 // An iPhone app that knows Iodine.CSUI only through its packages. It starts, draws, says so, and says whether its window
-// knows its scene. A frame it could not draw throws, and a library that isn't in the app stops it before that. Once it has
-// been away and is back, it opens a UIWindow of its own over the framework's, as a library that signs a person in does, says
-// whether that keeps the keyboard, and leaves. It stays a second after the last thing it says, which would otherwise have to
-// reach the log while the app is ending.
+// knows its scene and whether the phone may lock by itself. A frame it could not draw throws, and a library that isn't in the
+// app stops it before that. Once it has been away and is back, it opens a UIWindow of its own over the framework's, as a
+// library that signs a person in does, says whether that keeps the keyboard, and leaves. It stays a second after the last
+// thing it says, which would otherwise have to reach the log while the app is ending.
 using Iodine.CSUI;
 using UIKit;
 using static Iodine.CSUI.UI;
@@ -25,6 +25,7 @@ static class Program
                 Console.WriteLine($"consumer drew a frame: {window.LogicalSize} at {window.ScaleFactor}x on {window.Gpu.Backend}, dynamic code {System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported}");
                 Console.WriteLine($"consumer's open sessions: {UIApplication.SharedApplication.OpenSessions.Count}");
                 Console.WriteLine($"consumer's window knows its scene: {Scene.Title == window.Title}");
+                Console.WriteLine($"consumer lets the phone lock: {!UIApplication.SharedApplication.IdleTimerDisabled}");
             }
         };
         bool away = false;
