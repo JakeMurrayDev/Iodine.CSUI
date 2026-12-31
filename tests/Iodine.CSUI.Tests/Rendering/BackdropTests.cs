@@ -1,3 +1,5 @@
+using System.Numerics;
+
 using Iodine.CSUI.Rendering;
 
 using static Iodine.CSUI.UI;
@@ -135,5 +137,31 @@ public class BackdropTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         scene.InsertBackdrop(new BackdropPrim { Shape = new QuadPrim { Bounds = new Bounds(5, 5, 10, 10), ContentMask = new Bounds(0, 0, 20, 20) }, Radius = 4 });
         scene.Finish();
         scene.Batches.Select(b => b.Kind).Should().Equal([PrimitiveKind.Quad, PrimitiveKind.Backdrop]);
+    }
+
+    [Theory]
+    [InlineData(0.5f)]
+    [InlineData(1.2f)]
+    [InlineData(5.9f)]
+    [InlineData(18.6f)]
+    [InlineData(400f)]
+    public void A_blurs_samples_weigh_one_together_and_spread_it_as_far_as_was_asked(float sigma)
+    {
+        Span<Vector2> taps = stackalloc Vector2[SceneRenderer.MostTaps];
+        int count = SceneRenderer.Taps(sigma, taps, out float least);
+
+        count.Should().Be(Math.Min((int)MathF.Ceiling(MathF.Ceiling(3 * sigma) / 2), taps.Length), "a blur wider than any app asks for is cut off, not refused");
+        double weight = least, spread = 0;
+        foreach (var tap in taps[..count])
+        {
+            weight += 2 * tap.Y;
+            spread += 2 * tap.Y * tap.X * tap.X;
+        }
+
+        weight.Should().BeApproximately(1, 1e-4);
+        if (count < taps.Length)
+        {
+            Math.Sqrt(spread).Should().BeApproximately(sigma, 0.06 * sigma + 0.05);
+        }
     }
 }

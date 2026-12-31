@@ -230,9 +230,6 @@ fn shown(c: vec3<f32>) -> vec3<f32> {
 
 fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(shown(c.rgb) * c.a, c.a); }
 
-""";
-
-    public const string Source = Common + """
 const SHORTCUTS: bool = true;
 
 // Most pixels of a box or a glyph lie well inside its mask and its clips, where layer_alpha is the layer's opacity and
@@ -257,6 +254,16 @@ fn whole_area(l: Layer, mask: vec4<f32>) -> vec4<f32> {
     return area;
 }
 
+// A frame between two boxes is a strip of ten points, one of the outer box and one of the inner by turns: which corner of
+// its box each is.
+fn frame_vertex(vid: u32) -> vec2<f32> {
+    let k = (vid >> 1u) & 3u;
+    return vec2<f32>(select(0.0, 1.0, k == 1u || k == 2u), select(0.0, 1.0, k >= 2u));
+}
+
+""";
+
+    public const string Source = Common + """
 // Where along a gradient q (in its own space) lies: 0 at its start, 1 at its end.
 fn gradient_t(g: Gradient, q: vec2<f32>) -> f32 {
     if (g.kind == 0u) {
@@ -299,6 +306,10 @@ fn gradient_color(g: Gradient, p: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
             c = mix(premul(s0.color), premul(s1.color), saturate((t - s0.offset) / max(s1.offset - s0.offset, 1e-6)));
         }
     }
+    return dithered(c, pixel);
+}
+
+fn dithered(c: vec4<f32>, pixel: vec2<f32>) -> vec4<f32> {
     let noise = fract(52.9829189 * fract(dot(floor(pixel), vec2<f32>(0.06711056, 0.00583715)))) - 0.5;
     if (RANGED) { return vec4<f32>(clamp(c.rgb + noise / 255.0 * c.a, min(c.rgb, vec3<f32>(0.0)), max(c.rgb, vec3<f32>(c.a))), c.a); }
     return clamp(c + vec4<f32>(noise / 255.0, noise / 255.0, noise / 255.0, 0.0) * c.a, vec4<f32>(0.0), vec4<f32>(c.a, c.a, c.a, 1.0));
@@ -325,7 +336,13 @@ fn first_pixel(p: vec2<f32>) -> u32 {
 // gradient, a canvas's shapes and a turned box. Two numbers and not two rectangles: a graphics card spends time on every
 // value a box carries to its pixels.
 fn plain_quad(q: Quad, l: Layer, o: ptr<function, QuadOut>) {
-    if (q.shape != 0u || (q.gradient != 0u && q.gradient < 0x80000000u) || l.m.y != 0.0 || l.m.z != 0.0) { return; }
+    if (q.gradient != 0u && q.gradient < 0x80000000u) { return; }
+    (*o).plain = plain_area(q, l);
+    (*o).fill = premul(q.bg) * l.opacity;
+}
+
+fn plain_area(q: Quad, l: Layer) -> vec2<u32> {
+    if (q.shape != 0u || l.m.y != 0.0 || l.m.z != 0.0) { return vec2<u32>(0u, 0u); }
     let half_size = q.bounds.zw * 0.5;
     let border = max(max(max(q.border.x, q.border.y), max(q.border.z, q.border.w)), 0.0);
     let inset = max(border, corners_reach(q.radii, half_size)) + 1.0 / layer_scale(l);
@@ -333,8 +350,7 @@ fn plain_quad(q: Quad, l: Layer, o: ptr<function, QuadOut>) {
     let a = layer_point(l, min(q.bounds.xy + vec2<f32>(inset, inset), center));
     let b = layer_point(l, max(q.bounds.xy + q.bounds.zw - vec2<f32>(inset, inset), center));
     let area = whole_area(l, q.mask);
-    (*o).plain = vec2<u32>(first_pixel(max(area.xy, min(a, b))), first_pixel(min(area.zw, max(a, b))));
-    (*o).fill = premul(q.bg) * l.opacity;
+    return vec2<u32>(first_pixel(max(area.xy, min(a, b))), first_pixel(min(area.zw, max(a, b))));
 }
 
 @vertex fn vs_quad(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> QuadOut {
@@ -688,6 +704,108 @@ fn sprite_fragment(i: SpriteOut, coverage: f32) -> vec4<f32> {
     let half_size = s.bounds.zw * 0.5;
     let edge = saturate(0.5 - rrect_sdf(i.p - (s.bounds.xy + half_size), half_size, 0.0) * layer_scale(l));
     return texel * (s.color.a * edge * layer_alpha(l, i.w, s.mask));
+}
+""";
+
+    /// <summary>
+    /// What follows <see cref="For"/> for a large box, which is drawn in two parts: a frame with its edges and corners, by the
+    /// shader of every box, and what is inside it, by one that has nothing in it but the color or the gradient. That one works
+    /// a color out by the same sums, from what was read once for the box.
+    /// </summary>
+    public const string LargeBox = """
+// The inside of a box, from its least corner to its greatest, or a point where it has none.
+fn inside_of(q: Quad, l: Layer) -> vec4<f32> {
+    let plain = plain_area(q, l);
+    let inside = vec4<f32>(vec2<f32>(vec2<u32>(plain.x & 0xFFFFu, plain.x >> 16u)), vec2<f32>(vec2<u32>(plain.y & 0xFFFFu, plain.y >> 16u)));
+    if (inside.x >= inside.z || inside.y >= inside.w) { return layer_point(l, q.bounds.xy + q.bounds.zw * 0.5).xyxy; }
+    return inside;
+}
+
+@vertex fn vs_frame(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> QuadOut {
+    let q = quads[iid];
+    let l = layers[q.layer];
+    let u = frame_vertex(vid);
+    let pad = layer_pad(q.layer, l);
+    var o: QuadOut;
+    o.id = iid;
+    if ((vid & 1u) == 0u) {
+        o.p = q.bounds.xy - vec2<f32>(pad, pad) + u * (q.bounds.zw + vec2<f32>(2.0 * pad, 2.0 * pad));
+        o.w = layer_point(l, o.p);
+    } else {
+        let inside = inside_of(q, l);
+        // In a mirrored layer the box's least corner is the window's greatest.
+        o.w = mix(inside.xy, inside.zw, select(u, 1.0 - u, vec2<f32>(l.m.x, l.m.w) < vec2<f32>(0.0, 0.0)));
+        o.p = pixel_in_layer(l, o.w);
+    }
+    o.pos = to_clip(o.w);
+    return o;
+}
+
+struct SolidOut { @builtin(position) pos: vec4<f32>, @location(0) @interpolate(flat) fill: vec4<f32> };
+
+@vertex fn vs_solid(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> SolidOut {
+    let q = quads[iid];
+    let l = layers[q.layer];
+    let inside = inside_of(q, l);
+    return SolidOut(to_clip(mix(inside.xy, inside.zw, unit_vertex(vid))), premul(q.bg) * l.opacity);
+}
+
+@fragment fn fs_solid(i: SolidOut) -> @location(0) vec4<f32> { return i.fill; }
+
+struct GradientOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) p: vec2<f32>,
+    @location(1) @interpolate(flat) geom: vec4<f32>,
+    // Which kind it is, and the layer's opacity.
+    @location(2) @interpolate(flat) kind: vec2<f32>,
+    @location(3) @interpolate(flat) offsets: vec4<f32>,
+    @location(4) @interpolate(flat) c0: vec4<f32>,
+    @location(5) @interpolate(flat) c1: vec4<f32>,
+    @location(6) @interpolate(flat) c2: vec4<f32>,
+    @location(7) @interpolate(flat) c3: vec4<f32>,
+};
+
+@vertex fn vs_gradient(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> GradientOut {
+    let q = quads[iid];
+    let l = layers[q.layer];
+    let g = gradients[q.gradient];
+    let inside = inside_of(q, l);
+    let w = mix(inside.xy, inside.zw, unit_vertex(vid));
+    var o: GradientOut;
+    o.pos = to_clip(w);
+    o.p = pixel_in_layer(l, w);
+    o.geom = g.geom;
+    o.kind = vec2<f32>(f32(g.kind), l.opacity);
+    // A stop there isn't is the last one again, past the end, where no pixel is.
+    var at = vec4<f32>(2.0);
+    var colors = array<vec4<f32>, 4>();
+    for (var k = 0u; k < 4u; k = k + 1u) {
+        let s = stops[g.first + min(k, g.count - 1u)];
+        colors[k] = premul(s.color);
+        if (k < g.count) { at[k] = s.offset; }
+    }
+    o.offsets = at;
+    o.c0 = colors[0];
+    o.c1 = colors[1];
+    o.c2 = colors[2];
+    o.c3 = colors[3];
+    return o;
+}
+
+fn between(a: vec4<f32>, b: vec4<f32>, start: f32, end: f32, t: f32) -> vec4<f32> {
+    return mix(a, b, saturate((t - start) / max(end - start, 1e-6)));
+}
+
+@fragment fn fs_gradient(i: GradientOut) -> @location(0) vec4<f32> {
+    var g: Gradient;
+    g.geom = i.geom;
+    g.kind = u32(i.kind.x);
+    let t = saturate(gradient_t(g, i.p));
+    var c = i.c0;
+    if (t > i.offsets.x) { c = between(i.c0, i.c1, i.offsets.x, i.offsets.y, t); }
+    if (t > i.offsets.y) { c = between(i.c1, i.c2, i.offsets.y, i.offsets.z, t); }
+    if (t > i.offsets.z) { c = between(i.c2, i.c3, i.offsets.z, i.offsets.w, t); }
+    return dithered(c, i.pos.xy) * i.kind.y;
 }
 """;
 

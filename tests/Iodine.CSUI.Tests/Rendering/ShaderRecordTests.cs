@@ -19,7 +19,7 @@ public partial class ShaderRecordTests
     [Fact]
     public void No_record_in_a_buffer_has_a_vec3()
     {
-        string[] sources = [Shaders.For(true, true, true, true) + Shaders.WideImage, GlassShader.Source, SceneRenderer.BlurSource];
+        string[] sources = [Shaders.For(true, true, true, true) + Shaders.WideImage, Shaders.LargeBox, GlassShader.Source, SceneRenderer.BlurSource(SceneRenderer.WideFormat)];
         var held = new HashSet<string>();
         foreach (string source in sources)
         {

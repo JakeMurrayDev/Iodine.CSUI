@@ -32,6 +32,10 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
         }
     }
 
+    /// <summary>
+    /// A level may be lost to rounding: the inside of a large box is a rectangle of its own, and what a gradient's pixels
+    /// get by interpolating across it differs in the last bits from what they get across the whole box.
+    /// </summary>
     [Theory]
     [MemberData(nameof(SeedsAndCurves))]
     public void The_shaders_shortcuts_change_no_pixel(int seed, bool curves)
@@ -47,14 +51,37 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
         var expected = Draw(full, target, scene);
         var drawn = Draw(quick, target, scene);
 
-        int rounding = Gpu.AdapterType == "Cpu" ? 0 : 1;
         int at = 0;
-        while (at < expected.Length && Math.Abs(drawn[at] - expected[at]) <= rounding)
+        while (at < expected.Length && Math.Abs(drawn[at] - expected[at]) <= 1)
         {
             at++;
         }
 
         at.Should().Be(expected.Length, $"seed {seed} differs first at x = {at / 4 % target.Width}, y = {at / 4 / target.Width}");
+    }
+
+    /// <summary>What lies under the glass may be a level off, as above, and glass makes colors up to twice as strong.</summary>
+    [Theory]
+    [MemberData(nameof(SeedsAndCurves))]
+    public void Glass_drawn_in_parts_is_the_glass_drawn_whole(int seed, bool curves)
+    {
+        var text = TextSystem.CreateDefault();
+        using var target = new OffscreenTarget(Gpu, (uint)PrimitiveScenes.Viewport.Width, (uint)PrimitiveScenes.Viewport.Height);
+        using var parts = new SceneRenderer(Gpu, OffscreenTarget.Format, text);
+        using var whole = new SceneRenderer(Gpu, OffscreenTarget.Format, text, shortcuts: false);
+        var scene = new Scene();
+        PrimitiveScenes.FillGlass(scene, text, seed, curves);
+
+        var expected = Draw(whole, target, scene);
+        var drawn = Draw(parts, target, scene);
+
+        int at = 0;
+        while (at < expected.Length && Math.Abs(drawn[at] - expected[at]) <= 2)
+        {
+            at++;
+        }
+
+        at.Should().Be(expected.Length, $"seed {seed} has {(at < drawn.Length ? drawn[at] : 0)} for {(at < drawn.Length ? expected[at] : 0)} at x = {at / 4 % target.Width}, y = {at / 4 / target.Width}");
     }
 
     public static TheoryData<int, bool> SeedsAndRanges => SeedsAndCurves;
@@ -122,6 +149,45 @@ public unsafe class RenderPipelinesTests(GpuFixture gpu) : IClassFixture<GpuFixt
                 scene.InsertQuad(new QuadPrim { Bounds = all, ContentMask = all, Background = Rgba.White, CornerRadii = Corners.All(9) });
                 scene.Finish();
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Threads_make_all_that_glass_alone_is_drawn_with_once_a_scene_has_some(bool curves)
+    {
+        _ = Gpu;
+        PipelineKind[] parts = [PipelineKind.GlassShadow, PipelineKind.GlassEdge, PipelineKind.GlassMiddle];
+        using var context = GpuContext.CreateHeadless();
+        context.MakesAhead = true;
+        using var target = new OffscreenTarget(context, 64, 64);
+        using var renderer = new SceneRenderer(context, OffscreenTarget.Format, TextSystem.CreateDefault());
+        var made = context.Pipelines(OffscreenTarget.Format, subpixel: false, shortcuts: true);
+        var scene = new Scene();
+        Fill(glass: false);
+        Draw(renderer, target, scene);
+        parts.Where(k => made.Has(k, curves)).Should().BeEmpty("an app without glass makes none of them");
+
+        Fill(glass: true);
+        Draw(renderer, target, scene);
+        SpinWait.SpinUntil(() => parts.All(k => made.Has(k, curves)), TimeSpan.FromSeconds(20)).Should().BeTrue("clear glass has no shadow, but the next piece may");
+        parts.Where(k => made.Has(k, !curves)).Should().BeEmpty("nothing drawn needs them");
+        made.Has(PipelineKind.Glass, curves).Should().BeFalse("no pieces join");
+
+        void Fill(bool glass)
+        {
+            scene.Begin(new Size(64, 64));
+            scene.Curve = curves ? CornerCurve.Continuous : CornerCurve.Circular;
+            var all = new Bounds(0, 0, 64, 64);
+            scene.InsertQuad(new QuadPrim { Bounds = all, ContentMask = all, Background = Rgba.White, CornerRadii = Corners.All(9) });
+            if (glass)
+            {
+                var shape = new QuadPrim { Bounds = new Bounds(8, 8, 48, 48), ContentMask = all, CornerRadii = Corners.All(9) };
+                scene.InsertGlass(new GlassPrim { Shape = shape, Look = GlassLook.Clear, Scale = 1 }, 4);
+            }
+
+            scene.Finish();
         }
     }
 

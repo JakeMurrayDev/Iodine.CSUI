@@ -23,7 +23,7 @@ NativeView(map.Handle).Flex1().Rounded(20);                                     
 
 ## The framework's own
 
-A lens rather than a blur with a border. One rectangle is drawn for each piece, or each group, and the shader in `GlassShader` works everything out from how far a pixel is from the outline.
+A lens rather than a blur with a border. The shader in `GlassShader` works everything out from how far a pixel is from the outline. A group whose pieces may flow together is drawn as one rectangle. A piece no other reaches is drawn in three parts, [which costs a phone much less](#on-a-phone).
 
 - **The rim** shows what lies further in, as the side of a quarter circle does seen from above: up to 60 points further, over a rim of at most 20. Red bends a little less and blue a little more.
 - **The middle** of regular glass is half what is there and half a wide blur of it, kept within a narrow range of tones: near white in a light theme, held under the middle in a dark one. What is darker than its surroundings goes in a light theme and what is lighter in a dark one, so writing under glass doesn't mix with writing on it. Clear glass shows what is under it nearly as it is.
@@ -31,7 +31,7 @@ A lens rather than a blur with a border. One rectangle is drawn for each piece, 
 - **Light** runs along the top and the bottom of the edge, a line a point wide and a sheen a few points deep.
 - **A tint** covers by its alpha, deeper over the dark and lighter over the light, as coloured glass is.
 - **Groups.** The distances of a group's pieces are joined smoothly, by more the more squarely two outlines face each other, so two circles in a row grow a neck and a row's top edge stays straight. They reach for each other from the group's spacing on and touch at half of it. The whole group lies under everything it holds.
-- **What it reads.** Like a [backdrop blur](drawing.md), glass ends the render pass, copies the region under it and blurs that. Pieces drawn one after another with nothing between them share one copy where that takes no more pixels than one each.
+- **What it reads.** Like a [backdrop blur](drawing.md), glass ends the render pass, copies the region under it and blurs that, all the blurs of one such break in one compute pass. Pieces drawn one after another with nothing between them share one copy where that takes no more pixels than one each.
 - **Clips, layers, opacity and transforms** apply as to any drawing. A piece under a live layer is drawn again from where it is, without a repaint.
 - **Settings.** With less transparency it is a plain surface. With more contrast it is a stronger one with a border. Both follow a change at once.
 
@@ -111,20 +111,53 @@ On iOS its corners are continuous ones, whatever the node says, those of a pill 
 
 ## What it costs
 
-**Drawn off screen** on an M5 Pro, a page of 402 × 874 points at 3×, sent back to back and waited for once. The best of four runs of `bench drawing`, on a Mac busy with other work:
+### On a phone
 
-| Over the page | GPU time of a frame |
-| --- | ---: |
-| nothing | 0.125 ms |
-| one frosted bar (`BackdropBlur`) | 0.180 ms |
-| one bar of glass | 0.188 ms |
-| ten frosted pieces | 1.050 ms |
-| ten pieces of glass | 0.889 ms |
-| the same ten in one group, all over the screen | 1.336 ms |
+Scrolling the Phone sample's Glass page on a Galaxy A73 5G (Adreno 642L, 1080 × 2400 at 60 Hz, Native AOT). It has nine pieces or groups of glass on the screen, each over text or a gradient that moves. Six swipes a run, timed by Android's compositor, one run before and three after:
 
-A group is drawn over the box around all of it, so one spread over a screen costs more than its pieces apart.
+| | before | after |
+| --- | ---: | ---: |
+| average time between frames | 34.5 ms | 16.1 to 16.2 ms |
+| frames within 17 ms | 2 of 131 | 829 of 838, the other nine 33 ms |
+| the GPU's time for a frame | 27.7 ms at 550 MHz, its fastest | 11 to 12 ms at 450 MHz |
+| how busy the GPU is | 80% at 550 MHz | 71 to 73% at 450 MHz |
 
-**In the simulator,** content moving at 60 frames a second under the glass. The system draws its own glass in another process, so the GPU time of both is given: the median of six runs on a busy Mac, which lay up to 2.7 times apart, so only the large differences mean something. A GPU with little to do runs slowly, so these are longer than the times above.
+The Scroll page, which has no glass, takes 16.2 ms a frame as before, with the GPU 20% busy rather than 26%.
+
+**Where the time went.** Each part was left out in a build made for that, and the GPU's passes were timed. Of the 27.7 ms:
+
+- *About 11 ms were the boxes under the glass.* The page is covered in gradients, and a box with one took no [shortcut](architecture.md): each of its pixels read the box, its layer, its clips, the gradient and its stops.
+- *About 9 ms were the glass's own shader.* It is long, and an Adreno pays for a long shader in every pixel, whichever branch the pixel takes. Most pixels of a frame's glass are shadow or the plain middle, which need little of it.
+- *4 ms were the blurs and the copies,* and 1 ms ending the render pass and going on with it.
+
+With those shortened, frames still came 28 ms apart, as the thread that draws was busy for 27 ms of each. The blurs were 48 of a frame's 58 render passes, however small, and wgpu makes two command buffers of each. Recording them took 10 ms. Then it stood in the submit for 16, partly for so many buffers and partly for the GPU, which had 17 ms of work at 315 MHz. It misses every other refresh so, waits half the time, looks idle, and is never given a faster clock.
+
+**What each change is worth,** left out alone:
+
+| Left out | Average time between frames | The GPU |
+| --- | ---: | --- |
+| nothing | 16.3 ms | 70% busy at 450 MHz |
+| large boxes in two parts | 19.3 ms | 93% busy at 550 MHz |
+| glass in three parts | 16.3 ms | 82 to 85% busy at 550 MHz |
+| both | 23.7 ms | 94% busy at 550 MHz |
+| a break's blurs in one pass | 28.5 ms | 60% busy at 315 MHz |
+
+### On a Mac
+
+**Drawn off screen** on an M5 Pro, a page of 402 × 874 points at 3×, sent back to back and waited for once. The best of three runs of `bench drawing` a side, taken in turn:
+
+| Over the page | GPU time of a frame, before | after |
+| --- | ---: | ---: |
+| nothing | 0.117 ms | 0.084 ms |
+| one frosted bar (`BackdropBlur`) | 0.177 ms | 0.131 ms |
+| one bar of glass | 0.197 ms | 0.136 ms |
+| ten frosted pieces | 1.109 ms | 0.487 ms |
+| ten pieces of glass | 0.927 ms | 0.386 ms |
+| the same ten in one group, all over the screen | 1.453 ms | 1.384 ms |
+
+A group that is drawn as one is drawn over the box around all of it, so one spread over a screen costs more than its pieces apart.
+
+**In the simulator,** before the changes above, content moving at 60 frames a second under the glass. The system draws its own glass in another process, so the GPU time of both is given: the median of six runs on a busy Mac, which lay up to 2.7 times apart, so only the large differences mean something. A GPU with little to do runs slowly, so these are longer than the times above.
 
 | Over the page | the app | the system's compositor |
 | --- | ---: | ---: |
@@ -139,11 +172,16 @@ A group is drawn over the box around all of it, so one spread over a screen cost
 The system's row has the see-through layer with the pieces' labels in it. A frame with hosted views waits on the main thread for the GPU's work to be scheduled: 0.2 to 2.5 ms in the frames looked at, and 5 to 50 ms in the first one after a page with such views opens, where the wait gives up.
 
 - **Nothing is allocated** by a frame with glass or hosted views, a press included.
+- **The first glass takes longer to appear,** as three pipelines are made for it rather than one. On a Mac that is 1 ms, and 140 ms the first time ever, before macOS has the shaders. On Android and Linux pool threads make them side by side, and the phone above starts into its Glass page in 0.62 s, as before.
 - **A window with neither costs what it did.** Painting took 0.98 to 1.03 times as long as before at best and 0.93 to 1.06 at the median, in 10 runs a side taken in turn, and `bench run` allocates the same.
 
 > **Decisions**
 > - *Kept: the numbers of the shader measured from the system's glass.* The same shapes were put over flat colours, edges and photographs in the simulator, and read back pixel by pixel. Flat colours come out within 3 levels of 255. Over a picture the mean difference is 2.4 levels in light, 4.4 in dark and 2.7 for clear glass. Tints are mostly within 10 levels, and at worst 18 for red on clear glass.
-> - *Kept: one shader for a group, over one rectangle.* A piece drawn on its own can't join another's outline.
+> - *Kept: one shader for a group, over one rectangle,* where its pieces may join. A piece drawn on its own can't join another's outline.
+> - *Changed after measuring on a phone: three parts for a piece alone.* Its shadow, its edge with the rim, and its middle are each drawn by a shader with no more in it than that part shows. It holds for one piece, and for a row of like pieces further apart than the group's spacing. A piece that is turned, pressed or stretched unevenly has no plain middle and is drawn by the edge's shader. The test draws 160 random scenes of glass both ways; 9,600 were tried. No pixel may be more than two levels of 255 off, as what lies under the glass may be off by one.
+> - *Changed after measuring on a phone: the blurs are compute shaders.* A render pass costs the thread that draws the same however little is in it, and any number of blur steps fit in one compute pass. Five frosted panels on a Mac went from 0.57 to 0.35 ms with it. The Glass page, light, dark, clear, tinted and joined, at three scales, came out as before but for 12,162 of 380 million values that are off by one level, eight of them by two.
+> - *Changed after measuring: a Gaussian's weights come with the pass.* They are the same for every pixel, and each pixel used to work them out again.
+> - *Rejected: reading a piece's values from the buffer in fewer places, and branches around the costly functions.* Neither made the phone's frames shorter: what counted was how long the shader is.
 > - *Kept: the framework's glass as the default.* The other choice was the system's wherever it exists. It would give every such window a second full-size surface and a wait for the GPU each frame, and an app two looks to test, for a difference that is hard to see.
 > - *Kept: subclassing the drawable at run time.* wgpu knows `presentsWithTransaction` and has no way to it in its C API. *Rejected: patching wgpu,* as macOS uses the library Silk.NET ships. *Not built: an object that stands in for the drawable,* which would have to answer whatever Metal asks of one.
 > - *Kept: one see-through layer over all views of a level.* *Not built: a small layer for each piece of drawing over a view.* It would save memory with one small button over a map, and need a surface and a present for each.

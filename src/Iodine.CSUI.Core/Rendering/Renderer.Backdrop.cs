@@ -12,6 +12,9 @@ internal sealed unsafe partial class SceneRenderer
     /// <summary>The bytes between two blur passes' parameters: WebGPU's alignment for dynamic uniform offsets.</summary>
     const int ParamStride = 256;
 
+    /// <summary>The bytes of one pass's parameters.</summary>
+    internal const int ParamBytes = ParamStride;
+
     /// <summary>Scratch textures not used for this many frames are let go: a region that changes its size leaves one behind at each.</summary>
     const int ScratchFrames = 4;
 
@@ -21,8 +24,8 @@ internal sealed unsafe partial class SceneRenderer
     WgpuBuffer* _blurParams;
     byte* _paramData;
     int _paramSlots;
-    readonly Dictionary<(int W, int H, int N), Scratch> _scratch = new();
-    readonly List<(int W, int H, int N)> _scratchGone = new();
+    readonly Dictionary<(int W, int H, int N, bool Blurred), Scratch> _scratch = new();
+    readonly List<(int W, int H, int N, bool Blurred)> _scratchGone = new();
     readonly Stack<Scratch> _scratchSpare = new();
     QuadPrim[] _backdropQuads = [];
     Blur[] _blurs = [];
@@ -36,7 +39,7 @@ internal sealed unsafe partial class SceneRenderer
     {
         public Texture* Texture;
         public TextureView* View;
-        public BindGroup* BlurGroup, ImageGroup, GlassGroup;
+        public BindGroup* BlurGroup, IntoGroup, ImageGroup, GlassGroup;
         public int GlassFrost, GlassWide;
         public int Made, Used;
     }
@@ -48,54 +51,71 @@ internal sealed unsafe partial class SceneRenderer
         public float Sigma;
     }
 
-    internal const string BlurSource = """
-struct Params { texel: vec2<f32>, half_step: f32, sigma: f32, dir: vec2<f32>, _p: vec2<f32> };
+    /// <summary>
+    /// The shaders of the blurs. They are compute shaders since a render pass takes the thread that draws a sixth of a
+    /// millisecond to record on a phone, however little it draws, and any number of these run in one pass.
+    /// </summary>
+    /// <param name="format">The format of the pictures they write.</param>
+    /// <returns>The source.</returns>
+    internal static string BlurSource(TextureFormat format) => $"alias Picture = texture_storage_2d<{(format == WideFormat ? "rgba16float" : "rgba8unorm")}, write>;\n" + """
+// taps: where a Gaussian's samples lie and how much each weighs, two of them a vector, the first `count` of them. least is what
+// the pixel itself weighs.
+struct Params { texel: vec2<f32>, half_step: f32, least: f32, dir: vec2<f32>, count: u32, _p: u32, taps: array<vec4<f32>, 14> };
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var<uniform> params: Params;
-
-struct Out { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
-
-@vertex fn vs_full(@builtin(vertex_index) vid: u32) -> Out {
-    let uv = vec2<f32>(f32((vid << 1u) & 2u), f32(vid & 2u));
-    var o: Out;
-    o.pos = vec4<f32>(uv * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
-    o.uv = uv;
-    return o;
-}
+@group(1) @binding(0) var to: Picture;
 
 fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0); }
 
+fn middle_of(id: vec2<u32>) -> vec2<f32> { return (vec2<f32>(id) + 0.5) / vec2<f32>(textureDimensions(to)); }
+
 // Shrinking by 2 or 4: each sample lies where four source texels meet, so it averages them.
-@fragment fn fs_box(i: Out) -> @location(0) vec4<f32> {
+@compute @workgroup_size(8, 8) fn cs_box(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (any(id.xy >= textureDimensions(to))) { return; }
+    let uv = middle_of(id.xy);
     let n = i32(params.half_step);
     var s = vec4<f32>(0.0);
     for (var y = 0; y < n; y++) {
         for (var x = 0; x < n; x++) {
-            s += at(i.uv + vec2<f32>(f32(1 + 2 * x - n), f32(1 + 2 * y - n)) * params.texel);
+            s += at(uv + vec2<f32>(f32(1 + 2 * x - n), f32(1 + 2 * y - n)) * params.texel);
         }
     }
-    return s / f32(n * n);
+    textureStore(to, id.xy, s / f32(n * n));
 }
 
-// A Gaussian along dir, out to three widths, taking two texels a sample where their weights put it between them.
-@fragment fn fs_gauss(i: Out) -> @location(0) vec4<f32> {
-    let sigma = params.sigma;
-    let n = i32(ceil(3.0 * sigma));
+// A Gaussian along dir. Its weights are the same for every pixel, so they come with the pass.
+@compute @workgroup_size(8, 8) fn cs_gauss(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (any(id.xy >= textureDimensions(to))) { return; }
+    let uv = middle_of(id.xy);
     let d = params.dir * params.texel;
-    var s = at(i.uv);
-    var total = 1.0;
-    for (var k = 1; k <= n; k += 2) {
-        let a = exp(-f32(k * k) / (2.0 * sigma * sigma));
-        let b = select(0.0, exp(-f32((k + 1) * (k + 1)) / (2.0 * sigma * sigma)), k + 1 <= n);
-        let w = a + b;
-        let o = (f32(k) * a + f32(k + 1) * b) / w;
-        s += w * (at(i.uv + o * d) + at(i.uv - o * d));
-        total += 2.0 * w;
+    var s = params.least * at(uv);
+    for (var k = 0u; k < params.count; k += 1u) {
+        let two = params.taps[k >> 1u];
+        let tap = select(two.zw, two.xy, (k & 1u) == 0u);
+        s += tap.y * (at(uv + tap.x * d) + at(uv - tap.x * d));
     }
-    return s / total;
+    textureStore(to, id.xy, s);
 }
 """;
+
+    /// <summary>The shader that lays what one level of a scene drew over a picture of its size.</summary>
+    internal const string LaySource = """
+@group(0) @binding(0) var src: texture_2d<f32>;
+
+@vertex fn vs_full(@builtin(vertex_index) vid: u32) -> @builtin(position) vec4<f32> {
+    let uv = vec2<f32>(f32((vid << 1u) & 2u), f32(vid & 2u));
+    return vec4<f32>(uv * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
+}
+
+@fragment fn fs_lay(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> { return textureLoad(src, vec2<i32>(pos.xy), 0); }
+""";
+
+    /// <summary>The format of the pictures the blurs write, which holds all that the target's does and that any device can write.</summary>
+    /// <param name="target">The target's format.</param>
+    /// <returns>The format.</returns>
+    internal static TextureFormat BlurFormat(TextureFormat target) =>
+        target is TextureFormat.Bgra8Unorm or TextureFormat.Rgba8Unorm ? TextureFormat.Rgba8Unorm : WideFormat;
 
     void EnsureBlur(int slots)
     {
@@ -120,19 +140,22 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
         _paramData = (byte*)NativeMemory.AllocZeroed((nuint)(_paramSlots * ParamStride));
     }
 
-    /// <summary>Scratch texture <paramref name="n"/> of a size, made the first time it is asked for and kept while frames use it.</summary>
-    Scratch ScratchOf(int w, int h, int n = 0)
+    /// <summary>
+    /// Scratch texture <paramref name="n"/> of a size, made the first time it is asked for and kept while frames use it: one
+    /// the target is copied into, or, as <paramref name="blurred"/> says, one a blur writes.
+    /// </summary>
+    Scratch ScratchOf(int w, int h, int n, bool blurred)
     {
-        if (!_scratch.TryGetValue((w, h, n), out var s))
+        if (!_scratch.TryGetValue((w, h, n, blurred), out var s))
         {
             s = _scratchSpare.Count > 0 ? _scratchSpare.Pop() : new Scratch();
             s.Made = ++_scratchMade;
             var td = new TextureDescriptor
             {
-                Usage = TextureUsage.TextureBinding | TextureUsage.RenderAttachment | TextureUsage.CopyDst,
+                Usage = TextureUsage.TextureBinding | (blurred ? TextureUsage.StorageBinding : TextureUsage.RenderAttachment | TextureUsage.CopyDst),
                 Dimension = TextureDimension.Dimension2D,
                 Size = new Extent3D((uint)w, (uint)h, 1),
-                Format = Format,
+                Format = blurred ? BlurFormat(Format) : Format,
                 MipLevelCount = 1,
                 SampleCount = 1,
             };
@@ -141,15 +164,23 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             var e = stackalloc BindGroupEntry[3];
             e[0] = new BindGroupEntry { Binding = 0, TextureView = s.View };
             e[1] = new BindGroupEntry { Binding = 1, Sampler = _sampler };
-            e[2] = new BindGroupEntry { Binding = 2, Buffer = _blurParams, Size = 32 };
+            e[2] = new BindGroupEntry { Binding = 2, Buffer = _blurParams, Size = ParamBytes };
             var d = new BindGroupDescriptor { Layout = _pipelines.BlurBindings, EntryCount = 3, Entries = e };
             s.BlurGroup = _api.DeviceCreateBindGroup(_gpu.Device, &d);
             s.ImageGroup = ImageGroup(s.View);
-            _scratch[(w, h, n)] = s;
+            s.IntoGroup = blurred ? IntoGroup(s.View) : null;
+            _scratch[(w, h, n, blurred)] = s;
         }
 
         s.Used = _blurFrame;
         return s;
+    }
+
+    BindGroup* IntoGroup(TextureView* view)
+    {
+        var e = new BindGroupEntry { Binding = 0, TextureView = view };
+        var d = new BindGroupDescriptor { Layout = _pipelines.IntoBindings, EntryCount = 1, Entries = &e };
+        return _api.DeviceCreateBindGroup(_gpu.Device, &d);
     }
 
     /// <summary>Gets how many scratch textures there are, and the bytes they take, for checks and measuring.</summary>
@@ -159,9 +190,9 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
         get
         {
             long bytes = 0;
-            foreach (var (w, h, _) in _scratch.Keys)
+            foreach (var (w, h, _, blurred) in _scratch.Keys)
             {
-                bytes += GpuBytes.Bytes((uint)w, (uint)h, 1, Format, 1);
+                bytes += GpuBytes.Bytes((uint)w, (uint)h, 1, blurred ? BlurFormat(Format) : Format, 1);
             }
 
             return (_scratch.Count, bytes);
@@ -210,6 +241,12 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
     {
         _api.BindGroupRelease(s.BlurGroup);
         _api.BindGroupRelease(s.ImageGroup);
+        if (s.IntoGroup != null)
+        {
+            _api.BindGroupRelease(s.IntoGroup);
+            s.IntoGroup = null;
+        }
+
         if (s.GlassGroup != null)
         {
             _api.BindGroupRelease(s.GlassGroup);
@@ -344,17 +381,7 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
         /// <summary>Adds a shape: its bounds as its layer draws them, inside its content mask. False, adding nothing, if none of it is seen.</summary>
         public bool Add(Scene scene, in QuadPrim shape)
         {
-            var b = shape.Bounds;
-            ref readonly var l = ref scene.Layers[shape.Layer];
-            var whole = Box.None;
-            for (int c = 0; c < 4; c++)
-            {
-                float px = (c & 1) == 0 ? b.Origin.X : b.Origin.X + b.Size.Width;
-                float py = (c & 2) == 0 ? b.Origin.Y : b.Origin.Y + b.Size.Height;
-                float wx = px * l.M11 + py * l.M21 + l.M31, wy = px * l.M12 + py * l.M22 + l.M32;
-                whole.Add(new Box { X0 = wx, Y0 = wy, X1 = wx, Y1 = wy });
-            }
-
+            var whole = BoxOf(in shape, in scene.Layers[shape.Layer]);
             var m = shape.ContentMask;
             var clip = new Box { X0 = m.Origin.X, Y0 = m.Origin.Y, X1 = m.Origin.X + m.Size.Width, Y1 = m.Origin.Y + m.Size.Height };
             var seen = whole.Inside(in clip);
@@ -366,6 +393,22 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             Add(new Cover { Seen = seen, Whole = whole, Clip = clip });
             return true;
         }
+    }
+
+    /// <summary>The box in the window around a shape, as its layer draws it.</summary>
+    static Box BoxOf(in QuadPrim shape, in LayerPrim l)
+    {
+        var b = shape.Bounds;
+        var whole = Box.None;
+        for (int c = 0; c < 4; c++)
+        {
+            float px = (c & 1) == 0 ? b.Origin.X : b.Origin.X + b.Size.Width;
+            float py = (c & 2) == 0 ? b.Origin.Y : b.Origin.Y + b.Size.Height;
+            float wx = px * l.M11 + py * l.M21 + l.M31, wy = px * l.M12 + py * l.M22 + l.M32;
+            whole.Add(new Box { X0 = wx, Y0 = wy, X1 = wx, Y1 = wy });
+        }
+
+        return whole;
     }
 
     /// <summary>
@@ -432,8 +475,11 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
             return null;
         }
 
-        var from = Copied(enc, target, blur.X, blur.Y, blur.W, blur.H, 0, ref slot);
-        return Blurred(enc, from, blur.W, blur.H, blur.Factor, blur.Sigma, 0, ref slot).ImageGroup;
+        var from = Copied(enc, target, blur.X, blur.Y, blur.W, blur.H, 0);
+        var pass = BeginBlurs(enc);
+        var blurred = Blurred(pass, from, blur.W, blur.H, blur.Factor, blur.Sigma, 0, ref slot);
+        EndBlurs(pass);
+        return blurred.ImageGroup;
     }
 
     /// <summary>The scratch texture a level's part of a region is copied into before it is drawn over what lies under the level.</summary>
@@ -447,35 +493,43 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
     /// A region of what is drawn so far, in scratch texture <paramref name="n"/> of its size: of the target, over the same of
     /// the targets of the levels under it.
     /// </summary>
-    Scratch Copied(CommandEncoder* enc, Texture* target, int x, int y, int w, int h, int n, ref int slot)
+    Scratch Copied(CommandEncoder* enc, Texture* target, int x, int y, int w, int h, int n)
     {
         Scratch? to = null;
         for (int i = 0; i < _underCount; i++)
         {
             if (_under[i].Texture != null)
             {
-                to = Laid(enc, _under[i].Texture, x, y, w, h, n, to, ref slot);
+                to = Laid(enc, _under[i].Texture, x, y, w, h, n, to);
             }
         }
 
-        return Laid(enc, target, x, y, w, h, n, to, ref slot);
+        return Laid(enc, target, x, y, w, h, n, to);
     }
 
     /// <summary>Copies a region of a level into scratch texture <paramref name="n"/>, or draws it over what is there.</summary>
-    Scratch Laid(CommandEncoder* enc, Texture* level, int x, int y, int w, int h, int n, Scratch? over, ref int slot)
+    Scratch Laid(CommandEncoder* enc, Texture* level, int x, int y, int w, int h, int n, Scratch? over)
     {
         if (over == null)
         {
             return Copy(enc, level, x, y, w, h, n);
         }
 
-        Pass(enc, _pipelines.Get(PipelineKind.Lay, curves: false), Copy(enc, level, x, y, w, h, LevelScratch), over, w, h, slot++, halfStep: 1, load: LoadOp.Load);
+        var from = Copy(enc, level, x, y, w, h, LevelScratch);
+        var ca = new RenderPassColorAttachment { View = over.View, LoadOp = LoadOp.Load, StoreOp = StoreOp.Store };
+        var rp = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &ca };
+        var pass = _api.CommandEncoderBeginRenderPass(enc, &rp);
+        _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.Lay, curves: false));
+        _api.RenderPassEncoderSetBindGroup(pass, 0, from.ImageGroup, 0, null);
+        _api.RenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        _api.RenderPassEncoderEnd(pass);
+        _api.RenderPassEncoderRelease(pass);
         return over;
     }
 
     Scratch Copy(CommandEncoder* enc, Texture* target, int x, int y, int w, int h, int n)
     {
-        var to = ScratchOf(w, h, n);
+        var to = ScratchOf(w, h, n, blurred: false);
         var src = new ImageCopyTexture { Texture = target, Origin = new Origin3D((uint)x, (uint)y, 0), Aspect = TextureAspect.All };
         var dst = new ImageCopyTexture { Texture = to.Texture, Aspect = TextureAspect.All };
         var size = new Extent3D((uint)w, (uint)h, 1);
@@ -483,49 +537,88 @@ fn at(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(src, samp, uv, 0.0
         return to;
     }
 
+    /// <summary>Begins the one pass that makes all the blurs of a break between two of the frame's render passes.</summary>
+    ComputePassEncoder* BeginBlurs(CommandEncoder* enc) => _api.CommandEncoderBeginComputePass(enc, null);
+
+    void EndBlurs(ComputePassEncoder* pass)
+    {
+        _api.ComputePassEncoderEnd(pass);
+        _api.ComputePassEncoderRelease(pass);
+    }
+
     /// <summary>
     /// Shrink <paramref name="from"/> by <paramref name="factor"/> into scratch textures <paramref name="n"/>, and blur the
-    /// result across into texture <paramref name="n"/> + 1 of its size and back down. Unshrunk, the blur ends where it began,
-    /// unless <paramref name="keep"/> says that <paramref name="from"/> is still needed as it is.
+    /// result across into texture <paramref name="n"/> + 1 of its size and down into <paramref name="n"/>.
     /// </summary>
-    Scratch Blurred(CommandEncoder* enc, Scratch from, int w, int h, int factor, float sigma, int n, ref int slot, bool keep = false)
+    Scratch Blurred(ComputePassEncoder* pass, Scratch from, int w, int h, int factor, float sigma, int n, ref int slot)
     {
         for (int left = factor; left > 1;)
         {
             int step = left >= 4 ? 4 : 2;
             int nw = (w + step - 1) / step, nh = (h + step - 1) / step;
-            var to = ScratchOf(nw, nh, n);
-            Pass(enc, _pipelines.Get(PipelineKind.BlurBox, curves: false), from, to, w, h, slot++, halfStep: step / 2);
+            var to = ScratchOf(nw, nh, n, blurred: true);
+            BlurStep(pass, PipelineKind.BlurBox, from, to, w, h, nw, nh, slot++, halfStep: step / 2);
             (from, w, h) = (to, nw, nh);
             left /= step;
         }
 
-        var across = ScratchOf(w, h, n + 1);
-        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss, curves: false), from, across, w, h, slot++, sigma: sigma, dx: 1);
-        var down = keep && factor == 1 ? ScratchOf(w, h, n) : from;
-        Pass(enc, _pipelines.Get(PipelineKind.BlurGauss, curves: false), across, down, w, h, slot++, sigma: sigma, dy: 1);
+        var across = ScratchOf(w, h, n + 1, blurred: true);
+        BlurStep(pass, PipelineKind.BlurGauss, from, across, w, h, w, h, slot++, sigma: sigma, dx: 1);
+        var down = ScratchOf(w, h, n, blurred: true);
+        BlurStep(pass, PipelineKind.BlurGauss, across, down, w, h, w, h, slot++, sigma: sigma, dy: 1);
         return down;
     }
 
-    /// <summary>One blur step: <paramref name="from"/>, <paramref name="w"/> by <paramref name="h"/> texels, sampled into all of <paramref name="to"/>.</summary>
-    void Pass(CommandEncoder* enc, RenderPipeline* pipe, Scratch from, Scratch to, int w, int h, int slot, int halfStep = 0, float sigma = 0, float dx = 0, float dy = 0, LoadOp load = LoadOp.Clear)
+    /// <summary>The most samples a Gaussian takes to each side.</summary>
+    internal const int MostTaps = 28;
+
+    /// <summary>
+    /// Works out a Gaussian's samples to one side, out to three widths or as far as they reach: how far each lies, and what it
+    /// weighs. Each takes two texels, where their weights put it between them. Returns how many there are.
+    /// </summary>
+    internal static int Taps(float sigma, Span<Vector2> taps, out float least)
+    {
+        int n = Math.Min((int)MathF.Ceiling(3 * sigma), 2 * taps.Length), count = 0;
+        float total = 1;
+        for (int k = 1; k <= n; k += 2)
+        {
+            float a = MathF.Exp(-k * k / (2 * sigma * sigma));
+            float b = k + 1 <= n ? MathF.Exp(-(k + 1) * (k + 1) / (2 * sigma * sigma)) : 0;
+            taps[count++] = new Vector2(((k * a) + ((k + 1) * b)) / (a + b), a + b);
+            total += 2 * (a + b);
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            taps[i].Y /= total;
+        }
+
+        least = 1 / total;
+        return count;
+    }
+
+    /// <summary>
+    /// One step of a blur: <paramref name="from"/>, <paramref name="w"/> by <paramref name="h"/> texels, sampled into all of
+    /// <paramref name="to"/>, <paramref name="tw"/> by <paramref name="th"/>.
+    /// </summary>
+    void BlurStep(ComputePassEncoder* pass, PipelineKind kind, Scratch from, Scratch to, int w, int h, int tw, int th, int slot, int halfStep = 0, float sigma = 0, float dx = 0, float dy = 0)
     {
         var p = (float*)(_paramData + slot * ParamStride);
         p[0] = 1f / w;
         p[1] = 1f / h;
         p[2] = halfStep;
-        p[3] = sigma;
         p[4] = dx;
         p[5] = dy;
-        var ca = new RenderPassColorAttachment { View = to.View, LoadOp = load, StoreOp = StoreOp.Store };
-        var rp = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &ca };
-        var pass = _api.CommandEncoderBeginRenderPass(enc, &rp);
-        _api.RenderPassEncoderSetPipeline(pass, pipe);
+        if (halfStep == 0)
+        {
+            ((uint*)p)[6] = (uint)Taps(sigma, new Span<Vector2>(p + 8, MostTaps), out p[3]);
+        }
+
+        _api.ComputePassEncoderSetPipeline(pass, _pipelines.Blur(kind));
         uint dynamic = (uint)(slot * ParamStride);
-        _api.RenderPassEncoderSetBindGroup(pass, 0, from.BlurGroup, 1, &dynamic);
-        _api.RenderPassEncoderDraw(pass, 3, 1, 0, 0);
-        _api.RenderPassEncoderEnd(pass);
-        _api.RenderPassEncoderRelease(pass);
+        _api.ComputePassEncoderSetBindGroup(pass, 0, from.BlurGroup, 1, &dynamic);
+        _api.ComputePassEncoderSetBindGroup(pass, 1, to.IntoGroup, 0, null);
+        _api.ComputePassEncoderDispatchWorkgroups(pass, (uint)(tw + 7) / 8, (uint)(th + 7) / 8, 1);
     }
 
     /// <summary>Upload the blur passes' parameters, written as their passes were encoded: the queue writes them before the frame's commands run.</summary>
