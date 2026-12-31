@@ -1023,4 +1023,44 @@ public class VirtualListTests
         list.OffsetOf(100_000).Should().Be(2_000_000, "no row was measured while nothing was laid out");
         w.Window.CheckInvariants();
     });
+
+    [Fact]
+    public void A_row_says_when_it_leaves_its_item_and_may_change_the_list_then() => TestWindow.Run(() =>
+    {
+        var items = Signal<IReadOnlyList<string>>(Labels(200));
+        List<string> left = [];
+        string? takes = null;
+        Node list = default;
+        using var w = new TestWindow(() => list = VirtualList(() => items.Value, 20, row =>
+        {
+            row.OnLeave(() =>
+            {
+                string item = Untrack(() => row.Item);
+                left.Add(item);
+                if (item == takes)
+                {
+                    items.Value = [.. items.Peek().Where(i => i != item)];
+                }
+            });
+            return Div().H(20).Child(Text(() => row.Item));
+        }).W(400).H(400), new Size(400, 400));
+        w.Draw();
+        items.Value = [.. items.Peek()];
+        w.Draw();
+        left.Should().BeEmpty("they go on showing the same items");
+
+        items.Value = [.. items.Peek().Where(static i => i != "Item 3")];
+        w.Draw();
+        left.Should().StartWith("Item 3").And.OnlyHaveUniqueItems();
+
+        left.Clear();
+        takes = "Item 5";
+        list.ScrollOffset = new Point(0, 1000);
+        w.Draw().Draw();
+        left.Should().Contain("Item 0").And.Contain("Item 5").And.OnlyHaveUniqueItems();
+        items.Peek().Should().HaveCount(198).And.NotContain("Item 5");
+        list.ScrollOffset = default;
+        w.Draw();
+        list.ChildNodes.Where(static n => n.ChildNodes.Any()).Take(5).Select(TextOf).Should().Equal("Item 0", "Item 1", "Item 2", "Item 4", "Item 6");
+    });
 }

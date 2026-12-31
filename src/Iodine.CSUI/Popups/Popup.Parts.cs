@@ -99,8 +99,9 @@ public sealed partial class Popup
                 });
             }
             host.Overlay(Layer, snapToWindow: false);
+            host.Store.SetInFront(host);
             host.PartHidden(() => !_presence.Mounted);
-            host.Inert(_closing ??= Closing);
+            host.InertWithPopups(_closing ??= Closing);
             var content = build;
             build = () => Provide(ParentDialog, this, content);
         }
@@ -200,7 +201,8 @@ public sealed partial class Popup
         node.Fixed().Overlay(_posOptions.Layer);
         node.PartHidden(_notMounted ??= () => !_presence.Mounted);
         node.PointerPassThrough(_passThrough ??= () => !Open || !ReachesPopup);
-        node.Inert(_closing ??= Closing);
+        node.Store.SetInFront(node);
+        node.InertWithPopups(_closing ??= Closing);
         node.OnHover(_onPopupHover ??= on => _overPopup = on);
         node.State(NodeStates.Open | NodeStates.Instant, _partStates ??= PartStates);
         Reactive.Bind(node, this, static (n, p) => p.ApplyPlace(n));
@@ -215,6 +217,8 @@ public sealed partial class Popup
             return;
         }
 
+        placed.At = placed.At with { Available = SameRoom(_placement.Peek().Available, placed.At.Available) };
+
         ref var s = ref n.StyleRef;
         s.Inset.Left = placed.At.Position.X;
         s.Inset.Top = placed.At.Position.Y;
@@ -224,6 +228,14 @@ public sealed partial class Popup
             _anchor.Value = placed.Anchor;
         }
     }
+
+    /// <summary>
+    /// The room a popup was told, while what is counted now differs by no more than rounding. It is counted from the popup's own
+    /// box, so one as high as its room would else take turns between two heights and never settle.
+    /// </summary>
+    static Size SameRoom(Size told, Size now) => new(Same(told.Width, now.Width), Same(told.Height, now.Height));
+
+    static float Same(float told, float now) => MathF.Abs(told - now) < 0.01f ? told : now;
 
     (AnchorPlacement At, Bounds Anchor) Place(Node positioner, in PositionerOptions o, bool rtl)
     {

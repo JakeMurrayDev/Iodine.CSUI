@@ -72,7 +72,7 @@ public sealed partial class Popup : IFreeWatcher
     {
         _open = open;
         _followed = open.Peek();
-        _presence = new Presence(() => Open) { Completed = Done };
+        _presence = new Presence(() => Open) { Completed = Done, Moves = () => Moves is { } moves && moves() };
         _openTimer = Ticker(OpenTick);
         _closeTimer = Ticker(CloseTick);
         _intentTimer = Ticker(PolygonClose);
@@ -83,6 +83,10 @@ public sealed partial class Popup : IFreeWatcher
     /// <value>A function read as a signal, or <see langword="null"/> for a popup that is never disabled. The popup
     /// closes if it turns <see langword="true"/> while it is open.</value>
     public Func<bool>? Disabled { get; set; }
+
+    /// <summary>Gets or sets the function that says whether the popup still moves by other means than its transitions, such as a spring.</summary>
+    /// <value>The function, asked at each frame, or <see langword="null"/>. A closing popup stays until it is <see langword="false"/>.</value>
+    public Func<bool>? Moves { get; set; }
 
     /// <summary>
     /// Gets or sets the handler asked before the popup opens, moves to another trigger or closes, with why.

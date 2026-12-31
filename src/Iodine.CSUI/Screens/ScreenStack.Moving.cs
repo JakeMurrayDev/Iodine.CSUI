@@ -244,7 +244,7 @@ public abstract partial class ScreenStack
     void Turned(Screen leaving, Screen arriving)
     {
         (leaving.State, arriving.State) = (ScreenState.Leaving, ScreenState.Arriving);
-        leaving.Node.Inert();
+        _store.SetInert(leaving.Node, on: true, withPopups: true);
         arriving.Node.Inert(false);
         MoveFocus(leaving, arriving);
     }

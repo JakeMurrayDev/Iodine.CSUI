@@ -1316,6 +1316,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             {
                 Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: the AccessKit library isn't there or didn't start, so screen readers can't read this window.");
             }
+            else if (OperatingSystem.IsIOS())
+            {
+                Accessibility.ToLogical = ToLogical;
+            }
         }
         catch (Exception e) { Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: " + e.Message, e); }
         if (!waits)

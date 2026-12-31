@@ -92,6 +92,12 @@ public abstract partial class ScreenStack
     /// <returns><see langword="true"/> if the stack goes back; <see langword="false"/> if it is at its root or that was refused.</returns>
     public abstract bool GoBack(ref ChangeDetails details);
 
+    /// <summary>Goes back to the root, asking the screens that would be left first.</summary>
+    /// <param name="details">Why; canceled if that was refused.</param>
+    /// <returns><see langword="true"/> if the stack goes back; <see langword="false"/> if it is at its root or that was refused.</returns>
+    /// <remarks>It is what pressing the chosen tab of a tab bar does to the stack in it.</remarks>
+    public abstract bool GoToRoot(ref ChangeDetails details);
+
     /// <summary>Makes a node a back button: pressing it goes back, and it is disabled where there is nothing to go back to.</summary>
     /// <param name="node">The button's node. It gets the role of a button and can take focus.</param>
     /// <returns>The node.</returns>
@@ -168,6 +174,9 @@ public sealed class ScreenStack<T> : ScreenStack where T : notnull
 
     /// <inheritdoc/>
     public override bool GoBack(ref ChangeDetails details) => Path.Pop(ref details);
+
+    /// <inheritdoc/>
+    public override bool GoToRoot(ref ChangeDetails details) => Path.PopTo(0, ref details);
 
     internal Node BuildScreen(Screen<T> screen) => _build(screen);
 

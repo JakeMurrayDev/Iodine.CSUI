@@ -119,6 +119,7 @@ static void Describe(UIView *v, UIView *within, int depth) {
     end();
   });
 }
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return Num(@"landscape", 0) ? UIInterfaceOrientationMaskLandscapeRight : UIInterfaceOrientationMaskAll; }
 - (BOOL)prefersStatusBarHidden { return YES; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 @end

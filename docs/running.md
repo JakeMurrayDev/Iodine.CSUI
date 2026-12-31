@@ -262,6 +262,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | `--events` | Prints each input event as it comes, with its time in milliseconds |
 | `--pen` | On **Draw**, has a made-up pen write a wave as the app starts |
 | `"tap=Options"` | On **Skin**, taps the control of that name and leaves the app so, for a picture. Several are tapped one after another, and `"tap=hold Hold here"` holds a finger down |
+| `post=letter` | On **Post**, brings the app to a state and leaves it so, for a picture: `scrolled`, `letter`, `menu`, `back`, `swiped`, `pulled`, `fetching`, `boxes`, `editing`, `archive`, `settings`, `search`, `write`, `discard`, `filter`, `filter-large` or `tour` |
 | `"press=Share a text"` | On **Services**, presses that button by itself after a second and a half. The page writes what came of it to the console |
 | `"press=Open a window"` | On **Windows**, the same. Of several, the first is pressed after two seconds and the rest three seconds apart. Every two seconds the page writes which windows there are and how many frames each drew |
 | `readback` | On **Colour**, draws the patches off screen as well, writes their pixels to the console, and has the window ask for each range of colours in turn |
@@ -269,7 +270,7 @@ xcrun simctl launch --console booted dev.iodine.csui.phone Draw --pen
 | `high` | Has every window ask for all the colours its screen has, whichever page it shows |
 | `--second` | On an iPad, opens a second window on the same page, where a check then looks |
 
-Six more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
+Seven more words check the app from inside, as what UIKit and VoiceOver ask of a window can only be asked there. Each prints a line for every thing it looked at and ends the app, with 0 if all was right:
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Text check-text
@@ -280,21 +281,25 @@ xcrun simctl launch --console booted dev.iodine.csui.phone VoiceOver check-voice
 ```
 
 ```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views
+```
+
+```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Screens check-screens
 ```
 
 `Screens show 40` holds a swipe back at 40 %, for a screenshot; `Screens show field` holds one over a field that was being typed in, `Screens show map` one with a map of UIKit's on it, and `Screens show overmap` one over that map. With `fill` before `show` the screens reach the window's edges, as in an app.
 
 ```bash
-xcrun simctl launch --console booted dev.iodine.csui.phone NativeViews check-native-views
+xcrun simctl launch --console booted dev.iodine.csui.phone Skin check-skin
+```
+
+```bash
+xcrun simctl launch --console booted dev.iodine.csui.phone Post check-post
 ```
 
 ```bash
 xcrun simctl launch --console booted dev.iodine.csui.phone Colour check-colour
-```
-
-```bash
-xcrun simctl launch --console booted dev.iodine.csui.phone Skin check-skin
 ```
 
 With `--second` on an iPad `check-native-views` and `check-colour` look at the second window, and at what happens in the first meanwhile and as it closes.

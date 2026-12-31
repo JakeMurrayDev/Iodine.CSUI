@@ -463,6 +463,81 @@ public class IosSkinTests
         }
     });
 
+    /// <summary>A phone on its side with the keyboard up: its window, what the keyboard covers, and how many answers the alert has.</summary>
+    [Theory]
+    [InlineData(874, 402, 224, 2)]
+    [InlineData(874, 402, 224, 3)]
+    [InlineData(667, 375, 200, 2)]
+    [InlineData(667, 375, 200, 3)]
+    [InlineData(568, 320, 200, 2)]
+    [InlineData(568, 320, 200, 3)]
+    public void An_alerts_field_is_seen_and_its_answers_are_reached_on_a_phone_on_its_side_with_the_keyboard_up(int width, int height, int keyboard, int count) => OnPhone(_ =>
+    {
+        foreach (float body in new[] { 17f, 23f, 28f, 40f, 53f })
+        {
+            Preferences.TextScale = body / 17f;
+            foreach (string answer in new[] { "Save", "Cancel", "Later" }.Take(count))
+            {
+                string at = $"at {body} points";
+                var (open, name, said) = (Signal(true), Signal(""), "");
+                IosAlertButton[] answers = [new("Cancel", IosButtonRole.Cancel, () => said = "Cancel"), new("Save", IosButtonRole.Primary, () => said = "Save"), new("Later", IosButtonRole.Normal, () => said = "Later")];
+                var insets = new WindowInsets(new Edges(0, 62, 20, 62), 0);
+                using var w = new TestWindow(() => Ios.Root(Div().SizeFull().Child(Ios.Alert(open, "New Folder", static () => "Enter a name for this folder.",
+                    answers.AsSpan(0, count), () => Ios.AlertField(name, "Name")))), new Size(width, height)).SetInsets(insets);
+                w.Advance(Ms(1000));
+                w.SetInsets(insets with { Keyboard = keyboard }).Advance(Ms(1000));
+                float bottom = height - keyboard;
+                var field = w.Get(Role.TextField, "Name").Node;
+                field.IsFocused.Should().BeTrue(at);
+                var seen = Seen(field, bottom);
+                seen.Height.Should().BeGreaterThanOrEqualTo(Math.Min(44, field.WindowBounds().Box.Height), "the field is where one types, {0}", at);
+                w.Type("Ana");
+                name.Value.Should().Be("Ana");
+
+                var button = w.Get(Role.Button, answer).Node;
+                for (int i = 0; i < 12 && Seen(button, bottom).Height < 40; i++)
+                {
+                    var over = Seen(Scroller(button), bottom);
+                    float away = button.WindowBounds().Box.Y > over.Y ? -30 : 30;
+                    var from = new Point(over.X + 8, over.Y + over.Height / 2);
+                    w.TouchDown(1, from).Advance(Ms(16)).TouchMove(1, new Point(from.X, from.Y + away / 2)).Advance(Ms(16)).TouchMove(1, new Point(from.X, from.Y + away)).Advance(Ms(200)).TouchUp(1).Advance(Ms(1000));
+                }
+
+                var shown = Seen(button, bottom);
+                shown.Height.Should().BeGreaterThanOrEqualTo(40, "a finger scrolls to {0}, {1}", answer, at);
+                w.TouchDown(1, new Point(shown.X + shown.Width / 2, shown.Y + shown.Height / 2)).TouchUp(1).Advance(Ms(1000));
+                said.Should().Be(answer, at);
+                open.Value.Should().BeFalse();
+            }
+        }
+
+        static Node Scroller(Node node)
+        {
+            do
+            {
+                node = node.Parent;
+            }
+            while (node.Style.OverflowY != Overflow.Scroll);
+            return node;
+        }
+
+        static Bounds Seen(Node node, float bottom)
+        {
+            var box = node.WindowBounds().Box;
+            float top = Math.Max(0, box.Y), end = Math.Min(bottom, box.Bottom);
+            for (var n = node.Parent; n.IsAlive; n = n.Parent)
+            {
+                if (n.Style.ClipsContent)
+                {
+                    var clip = n.WindowBounds().Box;
+                    (top, end) = (Math.Max(top, clip.Y), Math.Min(end, clip.Bottom));
+                }
+            }
+
+            return new Bounds(box.X, top, box.Width, Math.Max(0, end - top));
+        }
+    });
+
     [Theory]
     [InlineData(17, true)]
     [InlineData(33, true)]
@@ -666,9 +741,21 @@ public class IosSkinTests
     [Collection(AllocationBudgets.Name)]
     public sealed class Budgets
     {
+        static readonly SvgDocument s_dot = SvgDocument.Parse("""<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="8" fill="currentColor"/></svg>""");
+
+        static float Pulled(Node n) => !n.IsAlive ? 0 : n.ScrollState().Past.Y + Pulled(n.Parent);
+
+        /// <summary>An iPhone's window with a whole screen in it.</summary>
+        static TestWindow Screen(Func<Node> build)
+        {
+            PlatformConventions.Current = PlatformConventions.IOS;
+            return new TestWindow(() => Ios.Root(Div().SizeFull().SafeArea(SafeAreaEdges.None).Child(build())), new Size(402, 874), 3).SetInsets(new(new Edges(62, 0, 34, 0), 0));
+        }
+
         /// <summary>Pressing, flipping, sliding, stepping, choosing and turning the skin's controls allocates nothing, frames included.</summary>
         [Theory]
         [InlineData("button"), InlineData("glass"), InlineData("switch"), InlineData("slider"), InlineData("segmented"), InlineData("pages"), InlineData("picker"), InlineData("dates"), InlineData("days"), InlineData("years"), InlineData("spinner"), InlineData("switch slid"), InlineData("menu")]
+        [InlineData("row"), InlineData("row swiped"), InlineData("row moved"), InlineData("row moved at the edge"), InlineData("tab"), InlineData("tabs slid"), InlineData("sheet"), InlineData("page"), InlineData("page pulled"), InlineData("back")]
         public void Using_a_control_allocates_nothing(string scenario) => TestWindow.Run(() =>
         {
             int presses = 0;
@@ -678,7 +765,23 @@ public class IosSkinTests
             var page = Signal(1);
             var when = Signal(new DateTime(2026, 12, 15, 9, 30, 0));
             var menu = new Menu<string>(Titles("Copy", "Paste", "Delete"));
-            using var w = Window(() => scenario switch
+            var open = Signal(true);
+            var path = new ScreenPath<string>("Mail", "Inbox");
+            Node Rows() => Ios.List(IosListStyle.Plain, () => Ios.Section(null, null, [.. Enumerable.Range(1, 40).Select(n =>
+                Ios.SwipeActions(Ios.Row($"Row {n}", accessory: IosAccessory.Chevron).OnClick(_ => presses++), static () => [new("Delete", static () => { }) { Destructive = true }]))]));
+            Node Page(string title) => Ios.Page(new() { Title = () => title, Large = true, Refresh = static () => Task.CompletedTask, Trailing = static () => [Ios.BarButton("Edit", static () => { })] }, Rows);
+            string[] songs = [.. Enumerable.Range(1, 40).Select(static n => $"Song {n}")];
+            using var w = scenario switch
+            {
+                "row" or "row swiped" or "page" or "page pulled" => Screen(() => Page("Mail")),
+                "row moved" or "row moved at the edge" => Screen(() => Ios.Page(new() { Title = static () => "Songs" }, () => Ios.List(IosListStyle.InsetGrouped,
+                    () => Ios.Section(() => songs, static s => Ios.Row(s), editing: static () => true, onMove: static (_, _) => { })))),
+                "tab" or "tabs slid" => Screen(() => Ios.Tabs(new(view, [.. Titles("One", "Two", "Three").Items.Select(t => new IosTab(() => t, s_dot, () => Page(t)))]))),
+                "sheet" => Screen(() => Div().SizeFull().Children(Page("Mail"), Ios.Sheet(open, () => Page("Letter"), new() { Detents = [IosDetent.Medium, IosDetent.Large] }))),
+                "back" => Screen(() => Ios.NavigationStack(new ScreenStack<string>(path, s => Page(s.Value)) { Title = static s => s })),
+                _ => Window(Control),
+            };
+            Node Control() => scenario switch
             {
                 "button" => Ios.Button("Save", IosButtonStyle.Filled).OnClick(_ => presses++),
                 "glass" => Ios.Button("Save", IosButtonStyle.Glass).OnClick(_ => presses++),
@@ -691,9 +794,10 @@ public class IosSkinTests
                 "days" => Ios.DatePicker(when, IosDatePickerMode.DateAndTime, IosDatePickerStyle.Wheels),
                 "menu" => Ios.PullDownButton("Edit", menu, () => [Ios.MenuItem(menu, "Copy"), Ios.MenuItem(menu, "Paste"), Ios.MenuItem(menu, "Delete")]),
                 _ => Ios.ActivityIndicator(),
-            });
+            };
             Action<int> arrows = i => w.Key(i % 4 < 2 ? Key.Down : Key.Up);
             Action<int> step;
+            Func<float>? changes = null;
             switch (scenario)
             {
                 case "button" or "glass":
@@ -740,6 +844,56 @@ public class IosSkinTests
                     w.Click(w.Get(Role.Button, "Edit")).Advance(Ms(1000));
                     step = arrows;
                     break;
+                case "row":
+                    var tapped = new Point(150, 300);
+                    step = i => { if (i % 2 == 0) { w.TouchDown(1, tapped); } else { w.TouchUp(1); } w.Advance(Ms(16)); };
+                    changes = () => presses;
+                    break;
+                case "row swiped":
+                    w.TouchDown(1, new Point(300, 300)).TouchMove(1, new Point(240, 300));
+                    step = i => w.TouchMove(1, new Point(240 - i % 100, 300)).Advance(Ms(16));
+                    changes = () => w.QueryAll(Role.Button, "Delete").Sum(static b => b.Bounds.X);
+                    break;
+                case "row moved" or "row moved at the edge":
+                    var lines = w.QueryAll(Role.Image, IosStrings.Reorder)[2].Bounds;
+                    float x = lines.X + lines.Width / 2, y = lines.Y + lines.Height / 2;
+                    w.TouchDown(1, new Point(x, y)).TouchMove(1, new Point(x, y + 20));
+                    bool edge = scenario != "row moved";
+                    step = i => w.TouchMove(1, new Point(x, edge ? (i % 200 < 100 ? 830 : 125) + i % 2 : y + 20 + i % 60 * 4)).Advance(Ms(16));
+                    changes = () => w.QueryAll(Role.ListItem).Sum(static r => r.Node.WindowBounds().Box.Y);
+                    break;
+                case "tabs slid":
+                    Point from = By(w.Get(Role.Tab, "One"), 0), over = By(w.Get(Role.Tab, "Three"), 0);
+                    w.TouchDown(1, from).TouchMove(1, new Point(from.X + 20, from.Y));
+                    step = i => w.TouchMove(1, new Point(float.Lerp(from.X + 20, over.X, i % 60 / 59f), from.Y)).Advance(Ms(16));
+                    var two = w.Get(Role.Tab, "Two").Node;
+                    changes = () => two.Store.TextColorOf(two.Id).GetHashCode();
+                    break;
+                case "tab":
+                    Point first = By(w.Get(Role.Tab, "One"), 0), second = By(w.Get(Role.Tab, "Two"), 0);
+                    step = i => { if (i % 20 < 2) { var at = i % 40 < 20 ? first : second; if (i % 20 == 0) { w.TouchDown(1, at); } else { w.TouchUp(1); } } w.Advance(Ms(16)); };
+                    changes = () => view.Value;
+                    break;
+                case "sheet":
+                    w.Advance(Ms(1000)).TouchDown(1, new Point(200, 445)).TouchMove(1, new Point(200, 415));
+                    step = i => w.TouchMove(1, new Point(200, 415 - i % 80 * 4)).Advance(Ms(16));
+                    changes = () => w.Get(Role.Dialog).Node.WindowBounds().Box.Y;
+                    break;
+                case "page":
+                    w.TouchDown(1, new Point(200, 700)).TouchMove(1, new Point(200, 680));
+                    step = i => w.TouchMove(1, new Point(200, 680 - i % 60 * 3)).Advance(Ms(16));
+                    changes = () => w.QueryAll(Role.ListItem)[0].Node.WindowBounds().Box.Y;
+                    break;
+                case "page pulled":
+                    w.TouchDown(1, new Point(200, 300)).TouchMove(1, new Point(200, 320));
+                    step = i => w.TouchMove(1, new Point(200, 320 + i % 30 * 2)).Advance(Ms(16));
+                    changes = () => Pulled(w.QueryAll(Role.ListItem)[0].Node);
+                    break;
+                case "back":
+                    w.TouchDown(1, new Point(2, 500)).TouchMove(1, new Point(40, 500));
+                    step = i => w.TouchMove(1, new Point(40 + i % 60 * 4, 500)).Advance(Ms(16));
+                    changes = () => w.QueryAll(Role.ListItem).Max(static r => r.Node.WindowBounds().Box.X);
+                    break;
                 default:
                     step = _ => w.Advance(TimeSpan.FromMilliseconds(16));
                     break;
@@ -747,6 +901,19 @@ public class IosSkinTests
 
             long bytes = Allocation.Steady(step, 240, 320);
             (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 320 steps");
+            if (changes is null)
+            {
+                return;
+            }
+
+            var seen = new HashSet<float>();
+            for (int i = 0; i < 40; i++)
+            {
+                step(i);
+                seen.Add(changes());
+            }
+
+            seen.Count.Should().BeGreaterThan(1, "a gesture that misses costs nothing either");
         });
     }
 }

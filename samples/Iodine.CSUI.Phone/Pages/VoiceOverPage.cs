@@ -27,7 +27,7 @@ static class VoiceOverPage
             Text("VoiceOver").TextSize(32).SemiBold().Heading(),
             Div().FlexRow().ItemsCenter().Gap(12).FlexNone().Children(Slider(), Text(static t => t.Append("Volume ").Append(s_volume.Value)).TabularNums()),
             Div().FlexRow().ItemsCenter().Gap(24).H(44).FlexNone().Children(Moved(), Turned()),
-            Div().FlexRow().ItemsCenter().Gap(10).H(44).FlexNone().Role(Role.Switch).Label("Quiet hours").Focusable().Checked(static () => s_quiet.Value)
+            Div().FlexRow().ItemsCenter().Gap(10).H(44).FlexNone().Role(Role.Switch).Label("Quiet hours").OnAccessAction("Silence everything", static () => { s_quiet.Value = true; s_volume.Value = 0; }).Focusable().Checked(static () => s_quiet.Value)
                 .OnClick(static _ => s_quiet.Value = !s_quiet.Peek()).Children(
                     Div().W(48).H(28).Rounded(14).P(2).FlexRow().Bg(static t => s_quiet.Value ? t.Success : t.Border)
                         .Children(Div().W(static () => s_quiet.Value ? 20 : 0), Div().Size(24).Rounded(12).Bg(Rgba.White)),

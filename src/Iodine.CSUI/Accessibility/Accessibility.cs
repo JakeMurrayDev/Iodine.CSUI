@@ -257,7 +257,7 @@ public enum AccessStates : ushort
 /// Specifies what an assistive technology, or a test, can ask a node to do.
 /// </summary>
 /// <remarks>
-/// <see cref="SignalWindow.DoAccessAction"/> carries the action out, and <see cref="NodeExtensions.OnAccessAction"/>
+/// <see cref="SignalWindow.DoAccessAction(Node, AccessAction, string)"/> carries the action out, and <see cref="NodeExtensions.OnAccessAction(Node, AccessAction, Action{string})"/>
 /// handles one on a node.
 /// </remarks>
 public enum AccessAction : byte

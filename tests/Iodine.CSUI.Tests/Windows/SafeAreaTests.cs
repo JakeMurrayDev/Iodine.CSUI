@@ -229,6 +229,7 @@ public class SafeAreaTests
         Padding(box).Should().Be(new Edges(70, 8, 8, 8));
 
         late.When(NodeStates.Hover, static s => s.Pt(1));
+        w.Draw();
         w.Hover(late);
         Padding(late).Should().Be(new Edges(63, 4, 4, 4), "a state style given after the insets came counts too");
     });
@@ -572,6 +573,190 @@ public class SafeAreaTests
         w.Draw();
         At(button).Bottom.Should().Be(874 - 16, "it has the insets as padding now");
         Padding(button).Bottom.Should().Be(34);
+    });
+
+    [Fact]
+    public void A_view_keeps_clear_of_the_apps_own_bars_too() => TestWindow.Run(() =>
+    {
+        var rows = new Node[60];
+        Node view = default, own = default;
+        var bar = Signal(54f);
+        using var w = PhoneWindow(() => Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(
+            view = Div().H(874).FlexNone().OverflowYScroll().FlexCol().SafeArea(SafeAreaEdges.Vertical | SafeAreaEdges.Keyboard)
+                .MoreSafeArea(() => new Edges(bar.Value, 0, 49, 0)),
+            own = Div().MoreSafeArea(Edges.All(5)).P(3)));
+        for (int i = 0; i < rows.Length; i++)
+        {
+            view.Child(rows[i] = Div().H(50).FlexNone());
+        }
+
+        w.Draw();
+        Padding(own).Should().Be(Edges.All(8), "it needs no SafeArea of its own");
+        At(rows[0]).Y.Should().Be(62 + 54);
+        rows[30].ScrollIntoView();
+        w.Draw();
+        At(rows[30]).Bottom.Should().Be(874 - 34 - 49);
+        rows[10].ScrollIntoView();
+        w.Draw();
+        At(rows[10]).Y.Should().Be(62 + 54);
+        Keyboard(w);
+        rows[40].ScrollIntoView();
+        w.Draw();
+        At(rows[40]).Bottom.Should().Be(Clear, "the keyboard lies over the bar at the bottom");
+        bar.Value = 100;
+        w.Draw();
+        rows[10].ScrollIntoView();
+        w.Draw();
+        At(rows[10]).Y.Should().Be(162);
+    });
+
+    [Fact]
+    public void An_apps_bars_are_kept_clear_of_in_a_window_nothing_else_covers() => TestWindow.Run(() =>
+    {
+        Node view = default, content = default;
+        using var w = new TestWindow(() => view = Div().SizeFull().MoreSafeArea(new Edges(54, 0, 0, 0)).DefaultSafeArea(SafeAreaEdges.Vertical).Child(content = Div().SizeFull()), Phone);
+        At(content).Should().Be(new Bounds(0, 54, 402, 874 - 54));
+        w.SetInsets(Bars);
+        At(content).Should().Be(new Bounds(0, 62 + 54, 402, 874 - 54 - 62 - 34));
+        view.MoreSafeArea(Edges.Zero);
+        w.SetInsets(default);
+        At(content).Should().Be(new Bounds(0, 0, 402, 874));
+    });
+
+    [Fact]
+    public void A_box_that_only_keeps_clear_leaves_presses_to_what_it_lies_over() => TestWindow.Run(() =>
+    {
+        int under = 0;
+        Node bar = default, button = default;
+        using var w = PhoneWindow(() => Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(
+            Div().SizeFull().OnClick(_ => under++),
+            bar = Div().Absolute().Top(0).Left(0).Right(0).SafeArea(SafeAreaEdges.Top).FlexRow().Child(button = Div().Size(44).OnClick(static _ => { }))));
+        w.Draw();
+        w.Click(new Point(200, 80));
+        under.Should().Be(1, "the bar has nothing to press there");
+        w.Click(new Point(20, 80));
+        under.Should().Be(1, "it has a button here");
+
+        bar.When(NodeStates.Hover, static s => s.Bg(Rgba.Black));
+        w.Draw();
+        w.Click(new Point(200, 80));
+        under.Should().Be(1, "a bar that shows the pointer over it takes the press");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_bar_that_is_drawn_as_something_keeps_the_presses_on_it(bool insets) => TestWindow.Run(() =>
+    {
+        int under = 0;
+        Node bar = default, plain = default;
+        var fill = Signal(Rgba.Transparent);
+        using var w = PhoneWindow(() => Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(
+            Div().SizeFull().OnClick(_ => under++),
+            bar = Div().Absolute().Bottom(0).Left(0).Right(0).MinH(50).SafeArea(SafeAreaEdges.Bottom).Bg(() => fill.Value),
+            plain = Div().Absolute().Top(100).Left(0).Size(50).Bg(Rgba.White)), insets ? null : default(WindowInsets));
+        int Press(Point at)
+        {
+            under = 0;
+            w.Draw().Click(at);
+            return under;
+        }
+
+        var on = new Point(200, 850);
+        Press(on).Should().Be(1, "a clear one is only there to place what it holds");
+        fill.Value = Rgba.White;
+        Press(on).Should().Be(0, "nobody expects to press what lies under a bar");
+        fill.Value = Rgba.Transparent;
+        Press(on).Should().Be(1);
+        bar.Glass();
+        Press(on).Should().Be(0, "glass is something too");
+        Press(new(20, 120)).Should().Be(1, "a box that isn't at an edge is decoration, as before");
+        plain.MoreSafeArea(new Edges(1, 0, 0, 0));
+        Press(new(20, 120)).Should().Be(0);
+    });
+
+    [Theory]
+    [InlineData(PlatformKind.Windows)]
+    [InlineData(PlatformKind.MacOS)]
+    [InlineData(PlatformKind.IOS)]
+    public void A_filled_bar_keeps_presses_and_nothing_else(PlatformKind platform) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.For(platform);
+        int under = 0, dropped = 0;
+        Node list = default, source = default;
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            list = Div().SizeFull().OverflowYScroll().FlexCol().OnClick(_ => under++).OnDrop<string>((_, _) => dropped++).Child(Div().H(3000).FlexNone()),
+            Div().Absolute().Left(0).Right(0).Top(0).H(40).WindowDrag().Child(Div().SizeFull().SafeArea(SafeAreaEdges.Horizontal).Bg(Rgba.Black)),
+            source = Div().Absolute().Left(0).Top(100).Size(50).Draggable(static () => "it"),
+            Div().Absolute().Left(0).Right(0).Bottom(0).H(80).SafeArea(SafeAreaEdges.Bottom).Bg(Rgba.White)), new Size(900, 700));
+        w.Draw();
+        var bar = new Point(300, 660);
+        w.Click(bar);
+        under.Should().Be(0);
+        w.Window.RegionAt(new Point(300, 20)).Should().Be(WindowRegion.Drag, "the window is dragged by what fills its title bar");
+        w.Window.Dispatch(new ScrollWheelEvent(bar, new Point(0, -100), Precise: true));
+        w.Draw();
+        list.ScrollOffset.Y.Should().BeGreaterThan(50, "the wheel scrolls what is under it");
+        if (platform == PlatformKind.IOS)
+        {
+            return;
+        }
+
+        w.Drag(source, bar);
+        dropped.Should().Be(1, "what is dropped on it goes to what is under it");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_filled_bar_that_cant_be_seen_lets_presses_through(bool around) => TestWindow.Run(() =>
+    {
+        int under = 0;
+        var opacity = Signal(1f);
+        using var w = PhoneWindow(() =>
+        {
+            var bar = Div().Absolute().Bottom(0).Left(0).Right(0).H(80).SafeArea(SafeAreaEdges.Bottom).Bg(Rgba.White);
+            var holds = around ? Div().Absolute().Left(0).Top(0).SizeFull().Child(bar) : bar;
+            holds.Opacity(() => opacity.Value);
+            return Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(Div().SizeFull().OnClick(_ => under++), holds);
+        });
+        foreach (var (at, presses) in ((float, int)[])[(1, 0), (0, 1), (0.5f, 1), (0, 2)])
+        {
+            opacity.Value = at;
+            w.Draw().Click(new Point(200, 850));
+            under.Should().Be(presses, $"its opacity is {at}");
+        }
+    });
+
+    [Fact]
+    public void A_state_given_after_the_insets_went_is_found_by_the_pointer() => TestWindow.Run(() =>
+    {
+        int under = 0;
+        Node bar = default;
+        using var w = PhoneWindow(() => Div().SizeFull().SafeArea(SafeAreaEdges.None).Children(
+            Div().SizeFull().OnClick(_ => under++),
+            bar = Div().Absolute().Bottom(0).Left(0).Right(0).H(100).SafeArea(SafeAreaEdges.Bottom)));
+        w.Draw().SetInsets(default).Draw();
+        bar.State(NodeStates.Open, static () => false);
+        w.Draw().Click(new Point(200, 800));
+        under.Should().Be(0, "as when it has one from the start");
+    });
+
+    [Fact]
+    public void Each_window_adds_its_own_insets_to_the_apps_bars() => TestWindow.Run(() =>
+    {
+        Node first = default, second = default;
+        var more = Signal(10f);
+        Node Build(out Node page) => page = Div().SizeFull().SafeArea(SafeAreaEdges.Top).MoreSafeArea(() => new Edges(more.Value, 0, 0, 0));
+        using var one = PhoneWindow(() => Build(out first));
+        using var two = PhoneWindow(() => Build(out second), new WindowInsets(new Edges(20, 0, 0, 0), 0));
+        one.Draw();
+        two.Draw();
+        (Padding(first).Top, Padding(second).Top).Should().Be((72, 30));
+        more.Value = 50;
+        one.SetInsets(default).Draw();
+        two.Draw();
+        (Padding(first).Top, Padding(second).Top).Should().Be((50, 70));
     });
 
     [Fact]

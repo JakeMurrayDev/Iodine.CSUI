@@ -411,7 +411,7 @@ public sealed unsafe class TextSystem : IDisposable
             float overhang = p.FontSize;
             var lineBounds = new Bounds((origin.X - overhang) * scaleFactor, (top - overhang) * scaleFactor,
                 (MathF.Max(p.BoxWidth, line.PenEnd - line.PenStart) + 2 * overhang) * scaleFactor, (height + 2 * overhang) * scaleFactor);
-            if (lineBounds.Intersect(contentMaskDevice).IsEmpty)
+            if (!scene.MayShow(lineBounds, contentMaskDevice))
             {
                 continue;
             }
@@ -475,7 +475,7 @@ public sealed unsafe class TextSystem : IDisposable
             float overhang = box.Height;
             var lineBounds = new Bounds((origin.X - overhang) * scaleFactor, (top - overhang) * scaleFactor,
                 (MathF.Max(p.BoxWidth, line.PenEnd - line.PenStart) + 2 * overhang) * scaleFactor, (box.Height + 2 * overhang) * scaleFactor);
-            if (lineBounds.Intersect(contentMaskDevice).IsEmpty)
+            if (!scene.MayShow(lineBounds, contentMaskDevice))
             {
                 continue;
             }

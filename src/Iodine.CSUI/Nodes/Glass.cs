@@ -209,7 +209,7 @@ internal sealed partial class UiStore
         glass.Paint = paint;
         if (paint is { Glass.Interactive: true })
         {
-            StatesOf(id);
+            AnsweringStatesOf(id);
         }
         else if (glass.Down)
         {

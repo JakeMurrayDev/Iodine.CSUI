@@ -38,6 +38,13 @@ static class VoiceOverCheck
         await Frames();
         That("and says it is on", Said(Element("Quiet hours")!, "accessibilityValue") != before, $"{before} to {Said(Element("Quiet hours")!, "accessibilityValue")}");
 
+        var offers = Offers(Element("Quiet hours")!);
+        That("it offers its action by name", offers.Length == 1 && offers[0].Name == "Silence everything", string.Join(", ", offers.Select(static o => o.Name)));
+        That("other things offer none", Offers(Element("Count")!).Length == 0);
+        That("the action is done", offers.Length > 0 && offers[0].Target is NSObject target && Is(target, offers[0].Selector!.Name, offers[0]));
+        await Frames();
+        That("and turns the volume off", Said(Element("Volume")!, "accessibilityValue") is "0" or "0%", Said(Element("Volume")!, "accessibilityValue"));
+
         That("a button takes a double tap", Is(Element("Count")!, "accessibilityActivate"));
         await Frames();
         That("and does its work", Element("Pressed 1 times") != null);
@@ -69,6 +76,10 @@ static class VoiceOverCheck
         That("announcing breaks nothing", Is(Element("Announce")!, "accessibilityActivate"));
         await Frames();
     }
+
+    /// <summary>What an element offers beside its usual actions.</summary>
+    static UIAccessibilityCustomAction[] Offers(NSObject e) =>
+        e.ValueForKey(new NSString("accessibilityCustomActions")) is NSArray all ? NSArray.FromArray<UIAccessibilityCustomAction>(all) ?? [] : [];
 
     /// <summary>Says whether VoiceOver's outline is where a slider's thumb and a turned vane are drawn, as they come to rest.</summary>
     static async Task Places()

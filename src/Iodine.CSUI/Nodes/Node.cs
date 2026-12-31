@@ -759,6 +759,48 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
         return this;
     }
 
+    /// <summary>Leaves what a scroll view shows where it is on the screen while room is made before it, or taken away.</summary>
+    /// <param name="by">How much more there is above what the view holds from this frame's layout on; below 0 for less.</param>
+    /// <remarks>
+    /// <para>Call it as the view's padding at the top or something before its content changes by as much. The view's offset takes
+    /// the difference, and a finger that drags the view goes on from there. What the offset can't take stretches the view past its
+    /// start, from where it springs back.</para>
+    /// <para>So a pull to refresh makes room for its spinner under the finger, with nothing moving, and takes it back at the
+    /// end in the view's own spring.</para>
+    /// </remarks>
+    public void KeepShown(float by)
+    {
+        var store = Store;
+        int id = store.Check(this);
+        if (store.FindWindow(id) is { } window)
+        {
+            window.KeepShown(this, by);
+        }
+        else
+        {
+            ScrollOffset = new Point(ScrollOffset.X, MathF.Max(0, ScrollOffset.Y + by));
+        }
+    }
+
+    /// <summary>Scrolls the node, a scroll view, to a place in its content.</summary>
+    /// <param name="offset">The place that comes to the view's start, no further than the content goes.</param>
+    /// <param name="animate"><see langword="true"/> to ease the scroll; <see langword="false"/> to jump.</param>
+    /// <remarks>
+    /// The last place asked for is where the view ends up: one it was easing or coasting to is given up, and so is a node or an item
+    /// that was to show in it. A finger that holds the view moves it on from there. Content added just before counts, though it isn't
+    /// laid out yet. To show a node wherever it is, use <see cref="ScrollIntoView"/> on that.
+    /// </remarks>
+    public void ScrollTo(Point offset, bool animate = false)
+    {
+        var store = Store;
+        if (store.FindWindow(store.Check(this)) is { } window && window.ScrollTo(this, offset, animate))
+        {
+            return;
+        }
+
+        ScrollOffset = offset;
+    }
+
     /// <summary>Scrolls every scroll view around the node so that it shows.</summary>
     /// <param name="align">Where the node lands in each view.</param>
     /// <param name="animate"><see langword="true"/> to ease the scroll; <see langword="false"/> to jump.</param>

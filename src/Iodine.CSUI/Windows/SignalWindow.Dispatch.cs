@@ -738,7 +738,7 @@ public sealed partial class SignalWindow
         return GoesBackByKey(k) || ScrollByKey(focused, k);
     }
 
-    int DialogScope() =>
+    internal int DialogScope() =>
         _store.HasModals && _store.ModalLayer(_root.Id, ModalMode.TrapFocus, out _) is var layer and not 0 ? layer : _root.Id;
 
     static char AccessKeyChar(Key key) => key switch

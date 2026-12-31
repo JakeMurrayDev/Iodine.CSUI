@@ -232,6 +232,12 @@ internal sealed class StateStyles
     /// <summary>The node keeps clear of its window's edges: something is added to the style worked out here.</summary>
     public bool AddsSafeArea;
 
+    /// <summary>
+    /// The node shows what the pointer does with it, so the pointer has to find it. One that only keeps clear of its
+    /// window's edges doesn't, and leaves presses to what is under it.
+    /// </summary>
+    public bool Answers;
+
     /// <summary>The owner the node was built in: its variants run as if inside, so they see its contexts and its theme.</summary>
     public Owner Owner;
 
@@ -297,7 +303,7 @@ internal sealed partial class UiStore
     {
         ArgumentNullException.ThrowIfNull(apply);
         int id = Check(n);
-        var ss = StatesOf(id);
+        var ss = AnsweringStatesOf(id);
         if (ss.Owner.Id == 0)
         {
             ss.Owner = Graph.NearestOwner();
@@ -379,6 +385,23 @@ internal sealed partial class UiStore
 
         _spareStates.Clear();
         _spareStates.TrimExcess();
+    }
+
+    /// <summary>The states of a node that shows them, which the pointer finds from now on.</summary>
+    StateStyles AnsweringStatesOf(int id)
+    {
+        bool had = (Ui[id].Flags & UiFlags.StateStyled) != 0;
+        var ss = StatesOf(id);
+        if (!ss.Answers)
+        {
+            ss.Answers = true;
+            if (had && Ui[id].PaintStamp != 0)
+            {
+                InvalidatePaint(id);
+            }
+        }
+
+        return ss;
     }
 
     StateStyles StatesOf(int id)
@@ -483,7 +506,7 @@ internal sealed partial class UiStore
     internal void SetComponentStates(Node n, NodeStates mask, NodeStates on)
     {
         int id = Check(n);
-        var ss = StatesOf(id);
+        var ss = AnsweringStatesOf(id);
         var next = ss.On & ~mask | on & mask;
         if (next == ss.On)
         {
@@ -547,7 +570,7 @@ internal sealed partial class UiStore
         return false;
     }
 
-    SignalWindow? FindWindow(int id) => _windows.TryGetValue(RootOf(id), out var w) ? w : null;
+    internal SignalWindow? FindWindow(int id) => _windows.TryGetValue(RootOf(id), out var w) ? w : null;
 
     /// <summary>Work out the style of every node whose states or base changed, before layout.</summary>
     internal void ResolveStates()
@@ -929,6 +952,7 @@ internal sealed partial class UiStore
                 ss.Probed = false;
                 ss.Effects = false;
                 ss.AddsSafeArea = false;
+                ss.Answers = false;
                 ss.Owner = default;
                 ss.Watch = 0;
                 ss.WatchGen = 0;

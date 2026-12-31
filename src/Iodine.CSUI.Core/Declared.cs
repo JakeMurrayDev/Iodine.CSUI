@@ -59,6 +59,7 @@ internal enum Declared : ulong
     Controls = 1UL << 48,
     Glass = 1UL << 49,
     CornerCurve = 1UL << 50,
+    MoreSafeArea = 1UL << 51,
 
     Size = Width | Height,
     PaddingX = PaddingLeft | PaddingRight,

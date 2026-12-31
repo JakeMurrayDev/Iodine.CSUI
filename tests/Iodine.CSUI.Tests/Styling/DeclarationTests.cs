@@ -53,6 +53,7 @@ public class DeclarationTests
         new("BorderTColor, then BorderColor", static (n, on) => n.BorderTColor(() => Color(on())), static (n, on) => n.BorderColor(Color(on)), SideColors),
         new("Hidden", static (n, on) => n.Hidden(on), static (n, on) => n.Hidden(on), static n => n.Style.Hidden),
         new("PartHidden", static (n, on) => n.PartHidden(on), null, static n => n.Style.Hidden),
+        new("MoreSafeArea", static (n, on) => n.MoreSafeArea(() => new Edges(on() ? 8 : 4, 0, 0, 0)), static (n, on) => n.MoreSafeArea(new Edges(on ? 8 : 4, 0, 0, 0)), static n => n.Style.Padding),
         new("Opacity", static (n, on) => n.Opacity(() => on() ? 0.5f : 0.25f), static (n, on) => n.Opacity(on ? 0.5f : 0.25f), Effect(static e => e.Opacity)),
         new("Transform", static (n, on) => n.Transform(() => CSUI.Transform.Scale(on() ? 2 : 3)), static (n, on) => n.Transform(CSUI.Transform.Scale(on ? 2 : 3)), Effect(static e => e.Transform)),
         new("BackdropBlur", static (n, on) => n.BackdropBlur(() => on() ? 4 : 8), static (n, on) => n.BackdropBlur(on ? 4 : 8), Effect(static e => e.Backdrop)),
@@ -296,7 +297,7 @@ public class DeclarationTests
     });
 
     /// <summary>Methods that take a function or a signal and bind no property: they build children, carry data or handle events.</summary>
-    static readonly string[] NotProperties = ["Bind", "DragOut", "Draggable", "ErrorBoundary", "For", "NativeContextMenu", "OnPenGesture", "OnWindowKeyDown", "Show", "Suspense"];
+    static readonly string[] NotProperties = ["Bind", "DragOut", "Draggable", "ErrorBoundary", "For", "NativeContextMenu", "OnAccessAction", "OnPenGesture", "OnWindowKeyDown", "Show", "Suspense"];
 
     [Fact]
     public void Every_property_that_can_be_bound_is_held_to_the_rule_here()

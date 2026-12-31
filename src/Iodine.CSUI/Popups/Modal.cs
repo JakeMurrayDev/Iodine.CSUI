@@ -99,7 +99,7 @@ internal sealed partial class UiStore
 
     internal void AddOverModal(Node node)
     {
-        Check(node);
+        SetInFront(node);
         (_overModals ??= new()).Add(node);
         OverModalVersion++;
         foreach (var window in _windows.Values)
@@ -165,6 +165,12 @@ internal sealed partial class UiStore
 
     /// <summary>Whether a node of this store was ever made sticky, so painting looks for sticky nodes.</summary>
     internal bool HasSticky;
+
+    /// <summary>Whether a node of this store was ever drawn over the nodes that follow it.</summary>
+    internal bool HasOver;
+
+    /// <summary>Whether a node of this store was ever either, so painting looks for nodes to draw after the rest.</summary>
+    internal bool HasLate;
 
     /// <summary>Whether a node of this store ever took the pointer beyond its box, so painting asks each node it leaves a hitbox for.</summary>
     internal bool HasHitOutset;
@@ -275,9 +281,10 @@ internal sealed partial class UiStore
     bool IsReachedFrom(int root, int id)
     {
         int top = 0;
+        bool front = false;
         for (int n = id; n != 0; n = Tree.Parent(n))
         {
-            if (IsInert(n, Ui[n].Flags))
+            if (CutsOff(n, ref front))
             {
                 return false;
             }
@@ -288,12 +295,95 @@ internal sealed partial class UiStore
         return top == root;
     }
 
-    /// <summary>Whether <paramref name="id"/>, or a node it is in, is out of reach.</summary>
-    internal bool IsInertWithin(int id)
+    List<Node>? _fronts;
+
+    /// <summary>Whether a node of this store was ever drawn over its window, as a popup is.</summary>
+    internal bool HasFronts => _fronts is { Count: > 0 };
+
+    /// <summary>A node is drawn over the window: an inert part it was built in doesn't take it along.</summary>
+    internal void SetInFront(Node node)
     {
-        for (int n = id; n != 0; n = Tree.Parent(n))
+        ref var e = ref EffectsRef(Check(node));
+        if (e.InFront)
         {
-            if (IsInert(n, Ui[n].Flags))
+            return;
+        }
+
+        e.InFront = true;
+        _fronts ??= [];
+        if (_fronts.Count == _fronts.Capacity)
+        {
+            _fronts.RemoveAll(static n => !n.IsAlive);
+        }
+
+        _fronts.Add(node);
+    }
+
+    /// <summary>Whether a node inside <paramref name="id"/> is drawn over the window, and shows.</summary>
+    internal bool HasFrontIn(int id)
+    {
+        if (_fronts is null)
+        {
+            return false;
+        }
+
+        foreach (var front in _fronts)
+        {
+            if (front.IsAlive && !Tree.StyleOf(front.Id).Hidden && front.Id != id && Within(front.Id, id))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal bool IsInertWithPopups(int id) => (Ui[id].Flags & UiFlags.Effects) != 0 && EffectsOf(id).InertWithPopups;
+
+    internal bool IsInFront(int id) => (Ui[id].Flags & UiFlags.Effects) != 0 && EffectsOf(id).InFront;
+
+    /// <summary>
+    /// Whether <paramref name="n"/> is inert for what a walk up the tree came from. The walk keeps in <paramref name="front"/>
+    /// whether it has passed something drawn over the window: an inert part around that keeps it from nobody.
+    /// </summary>
+    internal bool CutsOff(int n, ref bool front)
+    {
+        if ((Ui[n].Flags & UiFlags.Effects) == 0)
+        {
+            return false;
+        }
+
+        ref var e = ref EffectsOf(n);
+        if (e.Inert && (!front || e.InertWithPopups))
+        {
+            return true;
+        }
+
+        front |= e.InFront;
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="id"/>, or a node it is in up to <paramref name="top"/>, puts it out of reach.</summary>
+    internal bool IsInertWithin(int id, int top = 0)
+    {
+        bool front = false;
+        for (int n = id; n != 0; n = n == top ? 0 : Tree.Parent(n))
+        {
+            if (CutsOff(n, ref front))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether what a node drawn over the window was built in keeps the pointer from it all the same.</summary>
+    internal bool PointerPassesAround(int front)
+    {
+        for (int n = Tree.Parent(front); n != 0; n = Tree.Parent(n))
+        {
+            if ((Ui[n].Flags & UiFlags.Effects) != 0 && EffectsOf(n) is { PassThrough: true } or { InertWithPopups: true })
             {
                 return true;
             }
