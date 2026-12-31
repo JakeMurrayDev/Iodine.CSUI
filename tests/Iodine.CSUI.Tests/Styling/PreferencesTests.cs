@@ -1,3 +1,4 @@
+using Iodine.CSUI.Skins.Linux;
 using Iodine.CSUI.Skins.Mac;
 using Iodine.CSUI.Skins.Windows;
 using Iodine.CSUI.Testing;
@@ -81,6 +82,17 @@ public class PreferencesTests
                 return (Skinned(() => Win.Flyout(Win.Button("Sound"), static () => Text("Flyout content"), Side.Bottom)), static w => w.Click(w.Get(Role.Button, "Sound")));
             case "Windows progress bar":
                 return (Skinned(static () => Win.ProgressBar(static () => null)), static _ => { });
+            case "Adwaita switch":
+                return (Skinned(() => Adw.Switch(Signal(false), "Wi-Fi")), static w => w.Click(w.Get(Role.Switch, "Wi-Fi")));
+            case "Adwaita expander row":
+                return (Skinned(() => Adw.BoxedList(Adw.ExpanderRow("Details", static () => [Div().H(80).Child(Text("Hidden detail"))])).W(300)), static w => w.Click(w.Get(Role.Button, "Details")));
+            case "Adwaita alert dialog":
+                {
+                    var open = Signal(false);
+                    return (Skinned(() => Adw.AlertDialog(open, "Replace it?", "A file of that name exists.", [new AdwResponse("Cancel")])), _ => open.Value = true);
+                }
+            case "Adwaita progress bar":
+                return (Skinned(static () => Adw.ProgressBar(static () => null)), static _ => { });
             case "drawer":
                 {
                     var drawer = new Drawer();
@@ -184,6 +196,10 @@ public class PreferencesTests
     [InlineData("Windows expander")]
     [InlineData("Windows flyout")]
     [InlineData("Windows progress bar")]
+    [InlineData("Adwaita switch")]
+    [InlineData("Adwaita expander row")]
+    [InlineData("Adwaita alert dialog")]
+    [InlineData("Adwaita progress bar")]
     [InlineData("drawer")]
     [InlineData("wheel")]
     [InlineData("page key")]

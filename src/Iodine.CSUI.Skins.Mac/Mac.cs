@@ -70,7 +70,7 @@ public static partial class Mac
     };
 
     /// <summary>Gets the accent color the user picked in System Settings, as the nearest of the colors it offers.</summary>
-    /// <value>The accent the OS uses now; <see cref="MacAccent.Blue"/> where the OS doesn't say, as on Windows and Linux.</value>
+    /// <value>The accent the OS uses now; <see cref="MacAccent.Blue"/> where it doesn't say, as on a Linux desktop that has no accent.</value>
     public static MacAccent Accent => Platform.AccentColor is { } color ? Accents.Nearest(color) : MacAccent.Blue;
 
     /// <summary>Gets macOS's colors in light or dark mode, tinted with an accent as AppKit tints its controls.</summary>

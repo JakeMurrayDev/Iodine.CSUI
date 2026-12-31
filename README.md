@@ -6,7 +6,7 @@ A C# UI framework for desktop apps: drawn on the GPU, updated through fine-grain
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![.NET 10 and 11](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4)
 
-> **An early preview.** It runs on macOS, and has been gone through by hand once on a Windows PC. Its Linux code builds and passes its tests in CI but hasn't run on a real machine yet. Until 1.0, any version can change the API.
+> **An early preview.** It runs on macOS, has been gone through by hand once on a Windows PC, and has been tested on a real Linux machine, where it works. Until 1.0, any version can change the API.
 
 ![A board app in the dark theme, with a card being dragged between columns](docs/assets/services-signals.png)
 
@@ -91,13 +91,13 @@ To try what isn't released yet, reference `src/Iodine.CSUI/Iodine.CSUI.csproj` i
 - **Layout.** Flexbox with wrapping, grids with named areas and subgrids, sticky boxes, and virtual lists of 100,000 rows.
 - **Text.** HarfBuzz shaping, system font fallback, colour emoji, bidirectional text and Unicode 17 line breaking; text fields, text areas and rich text, with undo and input methods.
 - **Drawing.** Gradients, rounded clips, shadows, images with colour profiles and animated GIFs, SVG, a canvas and backdrop blur.
-- **Controls.** `Iodine.Headless.CSUI` has behaviour without a look, ported from Base UI: buttons, check boxes, tabs, sliders, menus, selects, combo boxes, dialogs, toasts, list boxes, trees and tables. `Iodine.CSUI.Skins.Mac` draws them as AppKit draws its own, `Iodine.CSUI.Skins.Windows` as WinUI 3 does, and `Iodine.CSUI.Skins.iOS` as UIKit does on iPhone and iPad.
+- **Controls.** `Iodine.Headless.CSUI` has behaviour without a look, ported from Base UI: buttons, check boxes, tabs, sliders, menus, selects, combo boxes, dialogs, toasts, list boxes, trees and tables. `Iodine.CSUI.Skins.Mac` draws them as AppKit draws its own, `Iodine.CSUI.Skins.Windows` as WinUI 3 does, `Iodine.CSUI.Skins.Linux` as GNOME's libadwaita does, and `Iodine.CSUI.Skins.iOS` as UIKit does on iPhone and iPad.
 - **The OS around the window.** Native menus, file dialogs, the tray, notifications, the clipboard in several formats, drags to and from other apps, and windows with hidden title bars and materials.
 - **Accessibility and tools.** Screen readers through AccessKit; a testing package that finds nodes by role and name; an inspector, DevTools and hot reload.
 
 Not yet:
 
-- Linux on a real machine, a real iPhone or Android phone, and most of what a screen reader does on Windows.
+- A real iPhone or Android phone, most of what a screen reader does on Windows, and any screen reader on Linux.
 - A stable API. The packages are 0.1.0 previews.
 - VoiceOver by hand: the macOS adapter is checked through AppKit's accessibility API.
 

@@ -1,6 +1,6 @@
 # Skins
 
-A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. There are three so far, for the Mac, for Windows, and for iPhone and iPad. Each runs on every platform, so all can be tried and tested on any machine.
+A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. There are four so far, for the Mac, for Windows, for Linux, and for iPhone and iPad. Each runs on every platform, so all can be tried and tested on any machine.
 
 ## The Mac skin: `Iodine.CSUI.Skins.Mac`
 
@@ -52,7 +52,7 @@ Div().FlexRow().Gap(8).Children(
 > - *Changed, in the framework: the focus ring's size is the theme's.* The skin first gave each control a focus-visible style with an outline of its own. A node with an outline of its own repaints when it gains it, where the default ring is restyled in place, so each arrow key in a segmented control repainted the window: 3.07 µs against 0.56 for the bare radio group. With the size in the theme the skin draws the default ring: 0.69 µs. A theme switch to a ring of another size repaints the rings showing.
 > - *Changed, in the framework: a state style that changes the text colour as well as box colours restyles in place.* It repainted, so each arrow key in a Mac list of 1,000 rows, whose selected row turns blue with white text, repainted the list: 17.2 µs against 0.56 for the bare list box. The window now restyles the row's quad and recolours the text under it where it lies, as it does for a bound text colour: 0.72 µs. A test checks the scene against a repaint.
 > - *Chosen: each accent's shades measured, not worked out.* The Swift program drew a selected row, a focus ring and selected text under each of AppKit's eight accents, in light and dark, each process given its accent with `-AppleAccentColor`, which changes only that process's. AppKit darkens each accent by its own amount for a selected row (purple's is 7D2A7E against 953D96, green's 4DA033 against 62BA46), and graphite's focus ring is opaque where the others' are at half, so the skin keeps a table. An accent the OS reports that isn't in it, a future one, is read as the nearest.
-> - *Chosen: the accent read from AppKit, through Core.* `NSColor.controlAccentColor`, converted to sRGB, and `NSSystemColorsDidChangeNotification`, heard by an observer class of our own with an `[UnmanagedCallersOnly]` method, as the menus' target is. On Windows `AccentColor` is the accent picked in Settings, which this skin reads as the nearest of AppKit's; on Linux it is null for now, and the skin keeps AppKit's blue.
+> - *Chosen: the accent read from AppKit, through Core.* `NSColor.controlAccentColor`, converted to sRGB, and `NSSystemColorsDidChangeNotification`, heard by an observer class of our own with an `[UnmanagedCallersOnly]` method, as the menus' target is. On Windows `AccentColor` is the accent picked in Settings, and on Linux the one the desktop portal gives; this skin reads either as the nearest of AppKit's. Where the portal gives none it is null, and the skin keeps AppKit's blue.
 > - *Chosen, in the framework: `NodeStates.Emphasized` for every selected row while its list holds focus.* AppKit draws all of a list's selected rows in the accent while the list is the window's focus, which needs both the selection and where focus is. The skin first styled `Selected` and `Focused` together, and only the row with focus turned blue. Now the list sets `Emphasized` on its selected rows while focus is in it, or in the field it serves, and the window is active, in the binding that already sets `Selected`, so a row that isn't selected reads nothing more. Bits 26 to 30 of `NodeStates` were free.
 > - *Chosen: menus drawn flat, in the colours AppKit uses where it draws no glass.* A menu on macOS 27 is glass over what is behind it, which the renderer doesn't draw. The menu takes the background AppKit falls back to (#FBFBFB light, #1C1C1C dark), a 13-point radius and a hairline border.
 > - *Chosen: the highlight 8 points round, 5 points in.* AppKit's highlight couldn't be photographed: drawing a menu's window off screen draws only its glass, and highlighting an item through AppKit's private call or a posted event didn't. Inset 5 points in a menu 13 points round, the highlight is concentric at 8.
@@ -121,9 +121,78 @@ Both pictures were drawn on a Mac, so their letters are its system font's and no
 > - *Chosen: a table, which WinUI doesn't have.* It is WinUI's list with columns and a header.
 > - *Left out for now:* the 83 ms fade of a button under the pointer, the white line inside WinUI's focus ring, the slide of a navigation pane that folds, a tooltip with a place's name while the pane shows icons alone, a password box, and Windows 11's snap layouts on resting over the maximise button.
 
+## The Linux skin: `Iodine.CSUI.Skins.Linux`
+
+```csharp
+using Iodine.CSUI.Skins.Linux;
+
+Adw.UseThemes();                                                   // GNOME's light and dark, and the person's accent
+SignalWindow.Mount(host, () => Adw.Root(Div().FlexCol().Gap(12).P(24).Children(
+    Adw.PreferencesGroup("Account", null,
+        Adw.EntryRow("Name", name),
+        Adw.SwitchRow("Remember me", remember)),
+    Adw.ToggleGroup(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month")]),
+    Div().FlexRow().Gap(8).Children(
+        Adw.Button("Cancel").OnClick(_ => Close()),
+        Adw.Button("Save", AdwButtonStyle.Suggested).OnClick(_ => Save())))));
+```
+
+![The Linux skin's buttons, check buttons, switches, radio buttons, scale, spinner, entries, spin button and boxed list, in light and dark](../assets/adw-skin.png)
+
+- **What it is made of.** The same as the other two: each method takes what the app holds, makes the headless control, styles its parts and returns the node. The methods are named for libadwaita's and GTK's controls and take their options.
+- **The controls.** `Button` (standard, suggested, destructive, flat), `ToggleButton`, `LinkButton`, `CheckButton`, `RadioButtons` and `Switch`; `Entry`, `TextView`, `SearchEntry`, `SpinButton`, `Scale`, `ProgressBar` and `Spinner`; `DropDown` and `SuggestionEntry`; `MenuButton`, `ContextMenu` and `MenuBar` with their items; `ToggleGroup`, `ViewSwitcher`, `ListView` and `ColumnView`; `Tooltip`, `Popover`, `AlertDialog` and `Banner`; `Label` in libadwaita's text styles. A page of settings is a `PreferencesGroup` or a `BoxedList` of `ActionRow`, `SwitchRow`, `EntryRow` and `ExpanderRow`. A window's parts are `HeaderBar`, `NavigationSplitView` with its `Sidebar`, and `Toolbar`.
+- **Sizes and colours from libadwaita's stylesheet,** as version 1.10.0 gives them: a button is 34 pixels high with corners of 9, a check button 20, a switch 46 × 26 with a 20-pixel knob, a scale's trough 4, a boxed list's corners 12, a menu's and a popover's 15. Text is GNOME's 11 points. Most of its shades are the text's own colour at a few per cent, so controls take on what is behind them.
+- **As libadwaita behaves.** Space and Enter both press the focused button. An entry has a ring in the accent colour inside its edge while it has focus, from a click too. A drop-down's list opens under its button with a check mark by the chosen item. The whole of a switch's row is the switch, and an entry's row takes a click anywhere; its title fills the row while it is empty and moves over the text as the row takes focus or once there is some, and a pencil at its end shows until the row is typed in. A selected row is tinted with the accent, whether or not the list has focus. An alert dialog's default response has focus as it opens, so Enter gives it; Escape gives the first response, and a click outside does nothing. Its buttons share a row where their titles have room, and otherwise stand one over the other with the last at the top.
+- **Titles belong to rows.** GNOME puts a control's title in the row that holds it, so a `label` here names the control to assistive technology and isn't drawn.
+- **Motion.** Buttons, switches and boxed lists' rows change colour over 200 ms, as in libadwaita; menu items and the rows of lists change at once, as they do there too. A dialog opens a little past its size and settles. Where the person asks for less motion the dialog only fades, and the progress bar and the spinner fade in and out in place.
+- **Text size.** Controls grow with the text size the person asks for, as GNOME's do: their heights are least heights, a column view's columns widen with the text, and a banner's button goes under its title where the two have no room beside each other.
+- **More contrast.** Controls get an edge where they had only a faint fill, as libadwaita gives them, the faint shades give way to stronger ones, and under a Windows contrast theme everything is in the person's own colours.
+- **The accent.** `Adw.UseThemes()` follows the accent picked in the desktop's settings, one of the nine GNOME offers. `Adw.UseThemes(AdwAccent.Green)` fixes one, and `Adw.ThemeFor(accent, dark)` gives the theme for a part of the window. Links and focus rings take a shade of it that reads on the page: the same hue, darker on a light page and lighter on a dark one. A colour that isn't one of the nine, from KDE, macOS or Windows, becomes the one of them its hue is nearest, by the hues libadwaita goes by.
+- **The header bar.** `Adw.HeaderBar` is for a window made with `TitleBarStyle.Hidden`: a title in the middle, what the app puts on either side of it, and buttons to minimise, maximise and close. Given no window it has no buttons, for the half over a sidebar. A window that can't be resized has no button to maximise it. On macOS, where the window keeps its own buttons, the bar leaves them room and draws none.
+
+```csharp
+string[] parts = ["Cut", "Copy", "Bold", "Share"];
+var edit = new Menu<string>(new ListCollection<string, string>(() => parts, s => s, s => s));
+var share = new Menu<string>(new ListCollection<string, string>(() => ["Mail", "Chat"], s => s, s => s)) { Parent = edit };
+Div().FlexRow().Gap(8).Children(
+    Adw.MenuButton("Edit", edit, () => [
+        Adw.MenuItem(edit, "Cut", "secondary-x"),                    // Ctrl+X
+        Adw.MenuItem(edit, "Copy", "secondary-c"),
+        Adw.MenuSeparator(edit),
+        Adw.MenuCheckItem(edit, "Bold", bold, "secondary-b"),
+        Adw.MenuSubmenu(edit, "Share", share, () => [Adw.MenuItem(share, "Mail"), Adw.MenuItem(share, "Chat")])]),
+    Adw.DropDown(sizes, chosenSize),                                 // a collection and a selection
+    Adw.SuggestionEntry(cities, city, "City", arrow: true));         // a collection and a Signal<string>
+```
+
+![A Linux menu with shortcuts, a check mark and an open submenu, beside a drop-down and an entry with suggestions, in light and dark](../assets/adw-menus.png)
+
+The skin was made on a Mac, from the stylesheet's values. In December 2026 its buttons, marks, switches, fields, scales, rows and menus were compared with libadwaita 1.9.1's own on Ubuntu, and what differed was put right: the trough of a scale, a radio button's dot, a mixed check button's dash, what is disabled, the focus ring at a boxed list's corners, and an entry row's pencil and title. `AdwPictureTests` holds the sizes and shades measured then. The first picture was drawn on that machine and the second on the Mac, so their letters are those machines' fonts', not GNOME's.
+
+> **Decisions for the Linux skin**
+> - *Chosen: GNOME's look for Linux.* Linux has no one look: KDE has its own. libadwaita writes GNOME's down in one stylesheet, and its apps look the same on every desktop, so an app with this skin does too.
+> - *Chosen: a class called `Adw`.* It is the prefix libadwaita gives its own controls. `Linux` would promise the look of every desktop, and `Gnome` is the desktop's name, not the library's.
+> - *Chosen: values, and nothing else, from libadwaita.* It is under the LGPL, so the skin holds measurements: colours, sizes, spacings, durations and the hues that tell its accents apart. No stylesheet, source or icon is copied. The code that mixes the shades is written for the skin, and its few glyphs are drawn for it as SVG.
+> - *Chosen: the accent from the desktop portal, through Core.* `org.freedesktop.appearance` holds `accent-color` beside the settings for motion and contrast, which `Platform.Preferences` already asks for, so one answer and one listening thread serve both (see [What the person asks for](shell.md#what-the-person-asks-for)). Every desktop that has an accent can answer it, where GNOME's own setting would serve GNOME alone. `Platform.AccentColor` had been null on Linux; the Mac skin follows it there now too.
+> - *Chosen: the written shades beside the theme, not on it,* for the reason the Windows skin's link shades are: a theme with tokens of its own keeps to light or dark under a contrast theme.
+> - *Chosen: three window buttons.* GNOME shows only the one that closes and maximises on a double click of the bar. A double click on a drag region does nothing on Linux here (see [Limitations](../limitations.md)), so a bar with a close button alone would leave no way to maximise the window.
+> - *Chosen: the first response is the one Escape gives.* libadwaita has an app name its close response. Its guidelines put the one that leaves things as they are first, so the order says it, and a dialog can't be made without one.
+> - *Chosen: a fixed curve for a dialog's spring.* libadwaita opens a dialog from 0.8 of its size on a spring. A curve that goes a little past its end over 300 ms is about its time and reach, and a transition can take it.
+> - *Chosen: a dialog's buttons side by side or stacked by the length of their titles.* The skin decides as the dialog is built, before anything is laid out, taking each letter as about as wide as a bold one.
+> - *Chosen: an entry's edge drawn as a line inside it.* A text field sets its border's colours itself as focus comes and goes, so an edge drawn as a border would have turned grey after the first blur. The skin gives fields no border and draws the edge as an inset shadow.
+> - *Chosen: focus rings 2 pixels wide, inside the control's edge,* through the theme's ring size, as for the Mac skin. What is filled with a colour of its own (a switch, a check mark, a suggested button) has it a pixel outside, where it shows.
+> - *Chosen: the pointer and the keyboard light a check button's box alone.* GTK lights and rings the box and its title together. A state style belongs to one node, so the skin's are on the box; a press on the title still flips it.
+> - *Chosen: one entry with suggestions.* libadwaita has no combo box to type in. `SuggestionEntry` is an entry with a list under it, and with `arrow: true` it has a button that opens the whole list.
+> - *Chosen: a menu bar, which GNOME's apps don't have.* They have one menu button in the header bar, which `MenuButton` around an icon draws. An app that also runs elsewhere may want its menus in a bar, and a native one doesn't show on Linux.
+> - *Chosen: a shortcut in the running platform's keys,* as in the Windows skin: `secondary-shift-v` shows as Shift+Ctrl+V on Linux and Shift+Cmd+V on a Mac.
+> - *Chosen: what is disabled fades in colours where its fill is strong.* libadwaita draws a disabled control and then fades it as one picture, so a button's title stays clear of its fill. `Opacity` here fades each part by itself ([Layers](drawing.md)), and the accent showed through half-faded titles, check marks and knobs. A suggested button's title had a contrast of 1.4:1 in light mode where libadwaita's has 1.85:1, and in dark mode it stood out more than libadwaita's, 3.3:1 against 2.5:1. So a fill as strong as the accent is given at half its strength, and what lies on it in the colour it would have over the page, solid. That comes within a level or two of libadwaita's in light and dark. It takes the window's background for the page, so on a card in dark mode a knob is a few levels darker than it would be there; and a picture in a suggested button, which has colours of its own, doesn't fade. Faint fills show through too little to see, so the rest still fades by opacity.
+> - *Chosen: a boxed list gives its first and last rows its corners.* The card clips its rows, which cut a square focus ring off at the corners. A row takes the corners its place gives it, an expander's header and the last row under it as they open and close, and a node an app rounded itself keeps its own.
+> - *From memory, not checked:* the 24 × 12 arrow of a popover.
+> - *Left out for now:* rows that are a button, a number or a choice; vertical toggle groups and toolbars; round and pill buttons and those drawn over a picture; split buttons; the spinner's arc growing and shrinking as it turns; a split view that shows one side at a time in a narrow window; and the rounded corners and shadow around the window itself.
+
 ## What they cost
 
-Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The iPhone rows were measured on a busier day, when the bare headless rows took from a tenth longer to twice as long as they do here. Those of its pages, tabs and sheets were added later, on a day as busy, and aren't in the output committed below. The quietest run's own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
+Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The Linux skin's rows were measured later, on a busier machine: in the same runs the rows above them, whose code had not changed, came out 8 % slower than they stand here under JIT and 4 % under Native AOT (the median). The iPhone rows were measured on a busier day, when the bare headless rows took from a tenth longer to twice as long as they do here. Those of its pages, tabs and sheets were added later, on a day as busy, and aren't in the output committed below. The quietest runs' own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
@@ -166,6 +235,22 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | a Windows menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 23.2 | 36.6 | 2,488 / 2,168 B |
 | arrow key moves a Windows menu's highlight | 0.86 | 1.39 | 0 B |
 | a letter typed into a Windows editable combo box of 8, or erased | 5.58 | 10.8 | 12 B |
+| build and remove 20 Linux buttons (two frames) | 35.0 | 36.2 | 4,160 / 3,520 B |
+| the pointer moved from one Linux button to another, and their fades drawn (14 frames) | 3.62 | 4.22 | 0 B |
+| a Linux button pressed and let go, and its fades drawn (28 frames) | 4.68 | 6.41 | 0 B |
+| Space flips a Linux check button | 0.62 | 0.66 | 0 B |
+| Space flips a Linux switch | 0.57 | 0.73 | 0 B |
+| a Linux switch flipped and its knob moved (11 frames) | 3.18 | 4.26 | 0 B |
+| arrow key through a Linux toggle group of 3 | 4.46 | 5.28 | 0 B |
+| arrow key steps a Linux scale | 3.88 | 4.47 | 0 B |
+| a frame of a Linux progress bar moving to and fro, with a spinner turning | 0.35 | 0.44 | 0 B |
+| arrow key moves a Linux list view of 1,000 | 0.85 | 1.22 | 0 B |
+| a Linux popover built on open, closed with Escape and removed (four frames) | 13.7 | 18.0 | 496 / 432 B |
+| a Linux alert dialog built on show, answered with Enter and removed (four frames) | 22.9 | 29.8 | 1,032 / 872 B |
+| a Linux drop-down of 5 pressed open and closed with Escape (four frames) | 13.8 | 17.8 | 0 B |
+| a Linux menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 25.8 | 33.9 | 1,800 / 1,624 B |
+| arrow key moves a Linux menu's highlight | 0.89 | 1.20 | 0 B |
+| a letter typed into a Linux suggestion entry of 8, or erased | 6.00 | 8.55 | 12 B |
 | build and remove 20 iPhone buttons (two frames) | 45.0 | 38.0 | 10,240 / 9,280 B |
 | an iPhone button pressed and let go (two frames) | 0.72 | 1.01 | 0 B |
 | an iPhone switch flipped and its knob moved (11 frames) | 5.15 | 6.01 | 0 B |
@@ -185,11 +270,12 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 
 - **The look costs little per interaction.** A key press on a skinned control costs a few tenths of a microsecond more than on the bare one: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. Moving a menu's highlight restyles two rows to and from the accent, their text recoloured in place.
 - **A Windows toggle switch costs more to flip than the Mac's,** by about 3 µs, as the word beside it changes from Off to On and is laid out. One made with neither word has none to lay out.
-- **Building costs what styling costs.** A colour bound to the theme allocates 88 B under JIT. A plainly styled headless button allocates 32 B, a Mac push button 88 and a Windows one 384: its fill and its border's sides, top and bottom are four such colours. Building happens as a part appears, not on each frame.
-- **What opens is built on each open.** A popover, a flyout, an alert and a dialog allocate what their headless parts do and the buttons in them. A menu of five with shortcuts allocates 2,000 B in the Mac skin and 2,488 in the Windows one, against 864 for a plainly styled headless menu. A select, a pop-up button and a combo box are built once and then only shown, so opening one allocates nothing.
+- **A Linux toggle group costs more to step through than the Mac's and Windows's controls like it,** by about 3 µs: the lines between its toggles fade out beside the chosen one and back in where it was. A pointer moving between two buttons costs 0.3 µs a frame while their backgrounds fade, which the Mac's and Windows's don't.
+- **Building costs what styling costs.** A colour bound to the theme allocates 88 B under JIT. A plainly styled headless button allocates 32 B, a Mac push button 88, a Linux one 208 and a Windows one 384: its fill and its border's sides, top and bottom are four such colours. Building happens as a part appears, not on each frame.
+- **What opens is built on each open.** A popover, a flyout, an alert and a dialog allocate what their headless parts do and the buttons in them. A menu of five with shortcuts allocates 1,800 B in the Linux skin, 2,000 in the Mac one and 2,488 in the Windows one, against 864 for a plainly styled headless menu. A select, a pop-up button, a combo box and a drop-down are built once and then only shown, so opening one allocates nothing.
 - **An iPhone's controls bind more.** Their colours, their text size and their paddings follow the theme and the person's text size, so an iPhone button allocates 512 B as it is built, and a calendar of 42 days 49 KB. The segments and the wheel cost what they do because each row of the table is 11 or 21 frames of motion: a wheel's frame, with nine rows moved, turned and faded, takes about 1.3 µs.
 - **An iPhone's page costs what its rows do.** Each of the 30 has an icon, a title, a value, a chevron and two swipe actions, and takes about 11 µs and 3 KB to build and remove, its share of the bar and the groups included. Moving it by a finger lays nothing out and allocates nothing. A sheet's frame costs the most, as two such pages are on the screen: 0.18 ms under Native AOT, of the 8.3 ms that a frame has at 120 Hz.
-- **Animation stays off the main path.** The switches' knobs and the progress bars' sweeps (a fade, where the person asks for less motion) move their layers in place. The Mac spinner turns on a timer every 125 ms rather than every frame.
+- **Animation stays off the main path.** The switches' knobs and the progress bars' sweeps (a fade, where the person asks for less motion) move their layers in place. The Mac spinner turns on a timer every 125 ms, the Linux one on every frame.
 
 A/B runs against earlier commits are in [docs/archive/ab-runs.md](../archive/ab-runs.md).
 

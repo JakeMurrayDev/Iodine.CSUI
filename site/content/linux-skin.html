@@ -1,0 +1,93 @@
+<h1>The Linux skin</h1>
+
+<p class="lead"><code>Iodine.CSUI.Skins.Linux</code> draws the <a href="components.html">headless primitives</a> as libadwaita, GNOME's own library, draws its controls, in light and dark. It is a library of its own beside <a href="skins.html">the Mac skin</a>, <a href="windows-skin.html">the Windows skin</a> and <a href="ios-skin.html">the iPhone and iPad skin</a>, with no API shared between them, and takes libadwaita's options and names. Linux has no one look: this is GNOME's, on whatever desktop the app runs.</p>
+
+<img src="assets/adw-skin.png" width="1600" height="548" alt="Two panels of GNOME controls, light and dark: Standard, Suggested, Delete, Open and Bold buttons; check buttons checked, mixed and off beside two switches; two radio buttons, a scale and a spinner; an entry, a search entry and a spin button; and a boxed list with a switch's row and a drop-down's">
+
+<p>Reference it beside the framework, and add <code>using Iodine.CSUI.Skins.Linux;</code>:</p>
+
+<codeblock lang="xml" title="Notes.csproj">
+<ProjectReference
+    Include="../Iodine.CSUI/src/Iodine.CSUI.Skins.Linux/Iodine.CSUI.Skins.Linux.csproj" />
+</codeblock>
+
+<h2>Controls</h2>
+
+<p>Each method of <code>Adw</code> takes what your app holds (a signal, a title, a collection), makes the headless control, styles its parts and returns its node. The node is yours as any other is: chain a handler on it, size it, label it. <code>Adw.UseThemes()</code> makes <code>Adw.Light</code> and <code>Adw.Dark</code> the app's themes, and <code>Adw.Root</code> gives a node the window's background, text colour and GNOME's 11-point text.</p>
+
+<snippet name="adw-app"/>
+
+<table>
+  <thead><tr><th>Kind</th><th>Methods</th></tr></thead>
+  <tbody>
+    <tr><td>Buttons and choices</td><td><code>Button</code> (standard, suggested, destructive and flat), <code>ToggleButton</code>, <code>LinkButton</code>, <code>CheckButton</code>, <code>RadioButtons</code>, <code>Switch</code></td></tr>
+    <tr><td>Fields and values</td><td><code>Entry</code>, <code>TextView</code>, <code>SearchEntry</code>, <code>SpinButton</code>, <code>Scale</code>, <code>ProgressBar</code>, <code>Spinner</code></td></tr>
+    <tr><td>Rows of settings</td><td><code>PreferencesGroup</code> and <code>BoxedList</code>, holding <code>ActionRow</code>, <code>SwitchRow</code>, <code>EntryRow</code> and <code>ExpanderRow</code></td></tr>
+    <tr><td>Groups and lists</td><td><code>ToggleGroup</code>, <code>ViewSwitcher</code>, <code>ListView</code>, <code>ColumnView</code></td></tr>
+    <tr><td>Menus and pickers</td><td><code>DropDown</code>, <code>SuggestionEntry</code>, <code>MenuButton</code>, <code>ContextMenu</code>, <code>MenuBar</code>; in a menu, <code>MenuItem</code>, <code>MenuCheckItem</code>, <code>MenuRadioItem</code>, <code>MenuSubmenu</code> and <code>MenuSeparator</code></td></tr>
+    <tr><td>Popups and messages</td><td><code>Tooltip</code>, <code>Popover</code>, <code>AlertDialog</code>, <code>Banner</code></td></tr>
+    <tr><td>A window's parts</td><td><code>HeaderBar</code>, <code>NavigationSplitView</code>, <code>Sidebar</code>, <code>Toolbar</code> with <code>ToolbarButton</code> and <code>ToolbarSeparator</code></td></tr>
+    <tr><td>Text</td><td><code>Label</code>, in libadwaita's text styles</td></tr>
+  </tbody>
+</table>
+
+<h2>As GNOME behaves</h2>
+
+<p>The behaviour is the headless family's, with what libadwaita does differently:</p>
+
+<ul>
+  <li><kbd>Space</kbd> and <kbd>Enter</kbd> both press the focused button.</li>
+  <li>An alert dialog opens with focus on its default response, so <kbd>Enter</kbd> gives it. <kbd>Escape</kbd> gives the first response, so put the one that leaves things as they are first. A click outside does nothing.</li>
+  <li>An entry has a ring in the accent colour inside its edge while it has focus, from a click as well as from the keyboard.</li>
+  <li>A drop-down's list opens under its button, with a check mark by the chosen item.</li>
+  <li>A selected row is tinted with the accent colour, whether or not the list has focus.</li>
+  <li>Controls grow with the text size the person asks for in the desktop's settings.</li>
+</ul>
+
+<h2>Rows of settings</h2>
+
+<p>GNOME's apps put a control in a row that holds its title, on a card with the rows it belongs with. So the controls here draw no titles of their own: the <code>label</code> many of them take names the control to assistive technology. A click anywhere on a switch's row turns it over, and one anywhere on an entry's row puts the caret in it.</p>
+
+<snippet name="adw-rows"/>
+
+<h2>Lists and column views</h2>
+
+<p>Lists and column views take a <a href="building-blocks.html#collections-and-selection">collection</a> and, if you want to read or set it, a selection. A column is a title, a cell for each row, a width that grows with the person's text size, and the sort id its header sorts by. One with <code>Fills: true</code> takes the room the others leave. The view holds the sort descriptor; your rows read it and come back sorted.</p>
+
+<snippet name="adw-columns"/>
+
+<h2>Menus and drop-downs</h2>
+
+<p>A drop-down chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection, and is as wide as its widest item. A menu button, a context menu and a menu bar's item take a headless <a href="components.html">menu</a> and a function that builds its items. A menu button can also hold an icon alone, as the main menu of GNOME's apps does. A suggestion entry is an entry bound to a signal with a list under it; its value is whatever is typed, and <code>arrow: true</code> adds a button that opens the whole list.</p>
+
+<snippet name="adw-menus"/>
+
+<img src="assets/adw-menus.png" width="1600" height="622" alt="Two panels, light and dark: an Edit menu open under its button, with Cut, Copy and Paste and their shortcuts, Bold checked, Italic, Share highlighted with its submenu of Mail, Chat and Nearby sharing open beside it, and Undo typing disabled; next to the button, a drop-down that says Medium and an entry for a city">
+
+<p>The pictures were drawn on a Mac, so their letters are its font's, not GNOME's.</p>
+
+<p>Shortcuts show the keys of the platform the app runs on.</p>
+
+<h2>Tooltips, popovers, dialogs and banners</h2>
+
+<p>A tooltip and a popover wrap their trigger. An alert dialog and a banner show while their signal holds. Pressing any of a dialog's buttons runs what it does and closes the dialog. The buttons sit side by side where their titles have room, and otherwise one over the other.</p>
+
+<snippet name="adw-popups"/>
+
+<h2>A window's parts</h2>
+
+<p>A split view puts a sidebar beside a page, each with a header bar of its own. The header bar is for a window that hides its title bar, and has buttons to minimise, maximise and close it; given no window it has none, for the bar over a sidebar. On macOS, where the window keeps its buttons, it leaves them room and draws none.</p>
+
+<snippet name="adw-window"/>
+
+<p>A <code>Toolbar</code> goes at the top or the bottom of a page. GNOME's own apps have one menu button in place of a menu bar; <code>MenuBar</code> is there for an app that needs one, as Linux shows none of the window's own.</p>
+
+<h2>Sizes and colours</h2>
+
+<p>The sizes, spacings, colours and durations are those of libadwaita 1.10.0's stylesheet. A button is 34 pixels high with corners of 9; a check button is 20 pixels; a switch is 46 by 26 with a 20-pixel knob. With more contrast asked for, controls get an edge and the faint shades give way to stronger ones. Its buttons, marks, fields, rows and menus have been compared with libadwaita's own.</p>
+
+<h2>The accent</h2>
+
+<p>GNOME offers nine accents. <code>Adw.UseThemes()</code> takes the one picked in the desktop's settings, which the framework asks the desktop portal for (<code>Platform.AccentColor</code>), and follows it as it changes. A colour from another desktop, or from macOS or Windows, gives the nearest of the nine by its hue, and where there is none to read the accent is GNOME's blue.</p>
+
+<snippet name="adw-accent"/>
