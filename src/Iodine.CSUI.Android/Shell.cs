@@ -28,12 +28,18 @@ internal sealed class Shell : AndroidShell
     {
         _activity = activity;
         _bars = new SystemBars(activity);
+        Reader = new ScreenReader(activity);
         _preferences = Read(activity.Resources!.Configuration!);
         AndroidFonts.Languages = Languages(activity.Resources.Configuration!);
         Current = this;
     }
 
     internal override bool IsAppRunning => IodineActivity.IsAppRunning;
+
+    /// <summary>Gets what TalkBack is told of the window.</summary>
+    internal ScreenReader Reader { get; }
+
+    internal override AndroidAccess Access => Reader;
 
     /// <summary>Makes the view the window draws on, for SDL.</summary>
     internal Surface MakeSurface(Context context) => _surface = new Surface(context, this);
@@ -46,6 +52,7 @@ internal sealed class Shell : AndroidShell
         {
             surface.FollowKeyboard();
             surface.FollowTyping();
+            Reader.Follow(surface);
             HoldStart(surface);
         }
 

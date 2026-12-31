@@ -368,6 +368,12 @@ internal interface IVirtualList
 
     /// <summary>How far above where layout has it a row belongs: one kept for focus whose place is above the list's origin.</summary>
     float AboveOrigin(int row);
+
+    /// <summary>How many items there are, with rows or without.</summary>
+    int ItemCount { get; }
+
+    /// <summary>Which item a row shows, by the row's node, or -1 if the list has no such row now.</summary>
+    int ItemOf(int row);
 }
 
 /// <summary>
@@ -577,6 +583,21 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <summary>Gets the first item that has a row now, and one past the last.</summary>
     /// <value>The range of items with rows.</value>
     public (int First, int End) Rendered => (_first, _first + _active.Count);
+
+    int IVirtualList.ItemCount => _count;
+
+    int IVirtualList.ItemOf(int row)
+    {
+        for (int k = 0; k < _active.Count; k++)
+        {
+            if (_active[k].Node.Id == row)
+            {
+                return _first + k;
+            }
+        }
+
+        return _kept is { } kept && kept.Node.Id == row ? _keptAt : -1;
+    }
 
     /// <summary>Gets the number of rows made so far, in view or kept for reuse.</summary>
     /// <value>The number of rows.</value>

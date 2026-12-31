@@ -186,9 +186,13 @@ internal static unsafe partial class AccessKit
 internal readonly unsafe struct AccessKitUpdate
 {
     public readonly IntPtr Handle;
-    public AccessKitUpdate(IntPtr handle) => Handle = handle;
 
-    public static AccessKitUpdate Create(int capacity, ulong focus) => new(AccessKit.TreeUpdateNew((nuint)capacity, focus));
+    /// <summary>What Android is told besides, or null on the other platforms.</summary>
+    public readonly AccessNews? News;
+
+    AccessKitUpdate(IntPtr handle, AccessNews? news) => (Handle, News) = (handle, news);
+
+    public static AccessKitUpdate Create(int capacity, ulong focus, AccessNews? news = null) => new(AccessKit.TreeUpdateNew((nuint)capacity, focus), news);
 
     /// <summary>Name the tree's root and the toolkit: the first update of a tree must.</summary>
     public void SetRoot(ulong root)
@@ -203,7 +207,12 @@ internal readonly unsafe struct AccessKitUpdate
         AccessKit.TreeUpdateSetTreeInfo(Handle, info);
     }
 
-    public void Focus(ulong id) => AccessKit.TreeUpdateSetFocus(Handle, id);
+    public void Focus(ulong id)
+    {
+        AccessKit.TreeUpdateSetFocus(Handle, id);
+        News?.Focus = id;
+    }
+
     public AccessKitNode Node(byte role) => new(AccessKit.NodeNew(role));
     public void Push(ulong id, AccessKitNode node) => AccessKit.TreeUpdatePushNode(Handle, id, node.Handle);
     public string Debug() => AccessKit.Debug(Handle);
@@ -306,6 +315,24 @@ internal readonly unsafe struct AccessKitNode
     public void ActiveDescendant(ulong id) => AccessKit.NodeSetActiveDescendant(Handle, id);
     public void Controls(ulong id) => AccessKit.NodePushControlled(Handle, id);
     public void Orientation(byte orientation) => AccessKit.NodeSetOrientation(Handle, orientation);
+
+    /// <summary>Where the node's content is scrolled to, in the screen's pixels.</summary>
+    public void Scroll(AccessScroll s, float scale)
+    {
+        if (s.MaxX > 0)
+        {
+            AccessKit.NodeSetScrollX(Handle, s.X * scale);
+            AccessKit.NodeSetScrollXMin(Handle, 0);
+            AccessKit.NodeSetScrollXMax(Handle, s.MaxX * scale);
+        }
+
+        if (s.MaxY > 0)
+        {
+            AccessKit.NodeSetScrollY(Handle, s.Y * scale);
+            AccessKit.NodeSetScrollYMin(Handle, 0);
+            AccessKit.NodeSetScrollYMax(Handle, s.MaxY * scale);
+        }
+    }
 }
 
 /// <summary>What a window's accessibility adapter needs from whatever draws in the window.</summary>
@@ -335,6 +362,9 @@ internal interface IAccessSource
 
     /// <summary>An assistive technology asks to leave what is open, as VoiceOver's scrub with two fingers does. Returns whether anything closed.</summary>
     bool Escape();
+
+    /// <summary>An assistive technology asks for a command of a text field's menu. Returns whether it did anything. Called on the UI thread.</summary>
+    bool Edit(ulong target, AccessEdit what);
 }
 
 /// <summary>
@@ -368,6 +398,11 @@ internal sealed unsafe partial class WindowAccessibility : IDisposable
         if (!AccessKit.Available)
         {
             return null;
+        }
+
+        if (OperatingSystem.IsAndroid())
+        {
+            return AndroidShell.Current?.Access is { } android ? ForAndroid(android, title, scale) : null;
         }
 
         var a = new WindowAccessibility(title, scale);
@@ -422,6 +457,12 @@ internal sealed unsafe partial class WindowAccessibility : IDisposable
             return;
         }
 
+        if (_android is { } android)
+        {
+            Send(android);
+            return;
+        }
+
         var data = GCHandle.ToIntPtr(_self);
         if (OperatingSystem.IsMacOS())
         {
@@ -441,10 +482,10 @@ internal sealed unsafe partial class WindowAccessibility : IDisposable
         }
     }
 
-    /// <summary>The window gained or lost keyboard focus (Windows and iOS track this themselves).</summary>
+    /// <summary>The window gained or lost keyboard focus (Windows, iOS and Android track this themselves).</summary>
     public void FocusChanged(bool focused)
     {
-        if (_disposed)
+        if (_disposed || _android is not null)
         {
             return;
         }
@@ -462,7 +503,7 @@ internal sealed unsafe partial class WindowAccessibility : IDisposable
     /// <summary>Where the window is on screen, with and without its frame: AT-SPI can't ask the window (X11 only).</summary>
     public void WindowBounds(Bounds outer, Bounds inner)
     {
-        if (_disposed || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || OperatingSystem.IsIOS())
+        if (_disposed || _android is not null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || OperatingSystem.IsIOS())
         {
             return;
         }
@@ -487,8 +528,9 @@ internal sealed unsafe partial class WindowAccessibility : IDisposable
     }
 
     /// <summary>The tree as it stands: the source's, or the bare window until something draws in it.</summary>
-    IntPtr Build(bool full)
+    IntPtr Build(bool full, AccessNews? news = null)
     {
+        news?.Scale = _scale();
         if (_source == null)
         {
             var u = AccessKitUpdate.Create(1, RootId);
@@ -501,9 +543,10 @@ internal sealed unsafe partial class WindowAccessibility : IDisposable
             root.Label(_title());
             root.Scale(_scale());
             u.Push(RootId, root);
+            news?.Nodes.Add(new AccessFacts(RootId, AccessKit.RoleWindow));
             return u.Handle;
         }
-        var update = AccessKitUpdate.Create(0, RootId);
+        var update = AccessKitUpdate.Create(0, RootId, news);
         if (full)
         {
             update.SetRoot(RootId);
@@ -594,7 +637,7 @@ internal sealed unsafe partial class WindowAccessibility : IDisposable
         catch (Exception e) { Report(e); }
     }
 
-    static void Report(Exception e) => Diagnostics.Report(DiagnosticOrigin.Accessibility, "The accessibility adapter failed: " + e.Message, e);
+    internal static void Report(Exception e) => Diagnostics.Report(DiagnosticOrigin.Accessibility, "The accessibility adapter failed: " + e.Message, e);
 
     static string? s_forwarded;
     static void AddFocusForwarder(IntPtr nsWindow)
@@ -623,6 +666,12 @@ internal sealed unsafe partial class WindowAccessibility : IDisposable
 
         _disposed = true;
         _active = false;
+        if (_android is { } android)
+        {
+            android.Detach(this);
+            return;
+        }
+
         if (OperatingSystem.IsMacOS())
         {
             AccessKit.MacAdapterFree(_adapter);

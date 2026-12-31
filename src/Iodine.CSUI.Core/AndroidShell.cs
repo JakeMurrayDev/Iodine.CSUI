@@ -29,6 +29,9 @@ internal abstract class AndroidShell
     /// <value><see langword="true"/> until the app's main returns; otherwise, <see langword="false"/>.</value>
     internal abstract bool IsAppRunning { get; }
 
+    /// <summary>Gets what hands Android the window's tree, for TalkBack.</summary>
+    internal abstract AndroidAccess Access { get; }
+
     /// <summary>Reads the person's accessibility settings, on any thread.</summary>
     internal abstract SystemPreferences ReadPreferences();
 

@@ -29,6 +29,11 @@ internal sealed partial class Surface(Context context, Shell shell) : SDLSurface
         base.SurfaceDestroyed(holder);
     }
 
+    /// <summary>What is in the window, for TalkBack.</summary>
+    public override Android.Views.Accessibility.AccessibilityNodeProvider? AccessibilityNodeProvider => shell.Reader.Provider ?? base.AccessibilityNodeProvider;
+
+    protected override bool DispatchHoverEvent(MotionEvent? e) => (e is not null && shell.Reader.Hover(e)) || base.DispatchHoverEvent(e);
+
     /// <summary>Back is the activity's to hear: SDL would take it for a key. What is typed into a text goes there in its turn.</summary>
     public override bool OnKey(View? v, Keycode keyCode, KeyEvent? e) => keyCode != Keycode.Back && (Types(e) || base.OnKey(v, keyCode, e));
 
