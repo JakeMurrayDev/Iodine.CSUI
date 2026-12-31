@@ -304,6 +304,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             changed=$(git diff --name-only HEAD^1 HEAD -- eng/android eng/consumer/android src/Iodine.CSUI.Android samples/Android.props 'samples/*Phone.Android/*' \
               'samples/Iodine.CSUI.Phone/Pages/*' 'src/Iodine.CSUI.Core/*Android*.cs' 'src/Iodine.CSUI.Core/*PlatformWindow*.cs' 'src/Iodine.CSUI.Core/*DisplayLink.cs' \
+              'src/Iodine.CSUI.Core/Text*.cs' 'src/Iodine.CSUI.Core/Access*.cs' 'src/Iodine.CSUI/Accessibility/PlatformAccess*.cs' \
               Directory.Packages.props Directory.Build.targets global.json .github/workflows/ci.yml)
             [ -n "$changed" ] || run=false
           fi
@@ -473,8 +474,10 @@ jobs:
           done
       - name: A sample for a debugger
         run: dotnet build samples/Iodine.CSUI.Phone.Android -c Debug
+      # The runner's user may not use the processor's virtualization, without which the emulator doesn't start.
       - name: An app from the packages, in an emulator
         run: |
+          sudo chmod 666 /dev/kvm
           dotnet build-server shutdown
           bash eng/android/with-emulator.sh bash eng/consumer/android/run.sh "$RUNNER_TEMP/feed"
 
