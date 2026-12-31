@@ -7,10 +7,11 @@
 # apps find on its clipboard, and a job of its own builds the guide into an empty output. All three Native AOT
 # consumers use the same packages. Pixel `verify` needs a real GPU and stays a local step.
 #
-# The packages include wgpu for iOS, which a Mac builds once per change to its script and keeps in the cache. The iPhone
-# job builds the sample every way it can be built and starts an app made from the packages in a simulator. It needs the
-# runner with Xcode 27 and a quarter of an hour, so a pull request runs it only when it touches what iOS alone uses;
-# main always does, and a release takes a commit that passed there.
+# The packages include wgpu for iOS, which a Mac builds once per change to its script and keeps in the cache; while it is
+# there, Linux takes it from the cache and no Mac is needed. The iPhone job builds the sample every way it can be built
+# and starts an app made from the packages in a simulator. It needs the runner with Xcode 27 and a quarter of an hour, so
+# a pull request runs it only when it touches what iOS alone uses; main always does, and a release takes a commit that
+# passed there.
 name: ci
 
 on:
@@ -22,6 +23,12 @@ on:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  # What a cache holds and its version come from these names, so the two jobs that use it must give the same.
+  WGPU_IOS: |
+    out/ios/libwgpu_native.xcframework
+    out/ios/wgpu-licenses.txt
 
 jobs:
   test:
@@ -167,9 +174,31 @@ jobs:
             test-net*.log
           if-no-files-found: ignore
 
+  # Only building wgpu needs a Mac, and packages, native AOT and iPhone all wait for it, so this looks in the cache first.
+  # The next job then runs on Linux or on a Mac, rather than being two of which one is skipped: a skipped job also skips
+  # whatever comes after the jobs that need it.
+  wgpu-cache:
+    name: wgpu cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      key: ${{ steps.cache.outputs.cache-primary-key }}
+      hit: ${{ steps.cache.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: ${{ env.WGPU_IOS }}
+          key: wgpu-ios-${{ hashFiles('eng/ios/build-wgpu.sh', 'eng/ios/crate-licenses.py', 'src/Iodine.CSUI.iOS/privacy/wgpu_native.xcprivacy') }}
+          lookup-only: true
+
   wgpu-ios:
+    needs: wgpu-cache
     name: wgpu for iOS
-    runs-on: macos-latest
+    runs-on: ${{ needs.wgpu-cache.outputs.hit == 'true' && 'ubuntu-latest' || 'macos-latest' }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -181,10 +210,10 @@ jobs:
       - uses: actions/cache@v4
         id: cache
         with:
-          path: |
-            out/ios/libwgpu_native.xcframework
-            out/ios/wgpu-licenses.txt
-          key: wgpu-ios-${{ hashFiles('eng/ios/build-wgpu.sh', 'eng/ios/crate-licenses.py', 'src/Iodine.CSUI.iOS/privacy/wgpu_native.xcprivacy') }}
+          path: ${{ env.WGPU_IOS }}
+          key: ${{ needs.wgpu-cache.outputs.key }}
+          # Linux can't build it. If it left the cache since the job above looked, rerun all jobs, not only the failed.
+          fail-on-cache-miss: ${{ runner.os == 'Linux' }}
       # The script ends by comparing what the library exports with the desktop's, which this fetches.
       - name: Restore the desktop's wgpu
         run: dotnet restore src/Iodine.CSUI.Core
@@ -204,9 +233,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: wgpu-ios
-          path: |
-            out/ios/libwgpu_native.xcframework
-            out/ios/wgpu-licenses.txt
+          path: ${{ env.WGPU_IOS }}
           if-no-files-found: error
 
   packages:
