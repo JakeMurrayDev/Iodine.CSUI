@@ -39,7 +39,8 @@ internal sealed partial class Surface(Context context, Shell shell) : SDLSurface
             Cover(insets);
         }
 
-        return base.OnApplyWindowInsets(v, insets);
+        base.OnApplyWindowInsets(v, WithoutKeyboard(insets));
+        return insets;
     }
 
     /// <summary>Follows the keyboard as it slides, which Android 11 and later tell of frame by frame.</summary>
