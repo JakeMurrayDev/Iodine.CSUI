@@ -2081,7 +2081,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     /// <summary>AT-SPI can't ask where the window is, so it is told (X11; the other platforms ask the window).</summary>
     void UpdateAccessBounds()
     {
-        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || OperatingSystem.IsIOS())
+        if (Accessibility == null || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || Platform.IsPhone)
         {
             return;
         }
