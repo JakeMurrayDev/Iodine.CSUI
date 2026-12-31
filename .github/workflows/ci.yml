@@ -12,6 +12,9 @@
 # and starts an app made from the packages in a simulator. It needs the runner with Xcode 27 and a quarter of an hour, so
 # a pull request runs it only when it touches what iOS alone uses; main always does, and a release takes a commit that
 # passed there.
+#
+# GitHub cancels a job that waits too long for a Mac, and the run fails though nothing in it did: rerun-dropped.yml then
+# starts the lost jobs again.
 name: ci
 
 on:
