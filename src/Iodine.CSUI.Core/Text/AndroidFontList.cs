@@ -577,7 +577,7 @@ internal sealed class AndroidFontList
         file = file.Trim();
         return file.Length == 0 ? null : new AndroidFont
         {
-            Path = folder + "/" + file,
+            Path = System.IO.Path.Join(folder, file),
             Index = index,
             Weight = weight,
             Italic = italic,
