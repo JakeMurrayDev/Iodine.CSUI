@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -31,7 +32,8 @@ public sealed partial class ProjectPolicyTests
         ]);
         foreach (string file in programs)
         {
-            if (!StaMain().IsMatch(File.ReadAllText(file)))
+            string text = File.ReadAllText(file);
+            if (!StaMain().IsMatch(text) && !text.Contains(" : IodineActivity", StringComparison.Ordinal))
             {
                 violations.Add(Repository.Relative(file), "must declare Main with [STAThread]: on Windows, OLE drag and drop and input methods need the UI thread in a single-threaded apartment, and statements at the top of a file run in a multithreaded one.");
             }
@@ -53,6 +55,7 @@ public sealed partial class ProjectPolicyTests
         ["Iodine.CSUI.Core"] = [],
         ["Iodine.CSUI"] = ["Iodine.CSUI.Core"],
         ["Iodine.CSUI.iOS"] = [],
+        ["Iodine.CSUI.Android"] = ["Iodine.CSUI"],
         ["Iodine.CSUI.Testing"] = ["Iodine.CSUI"],
         ["Iodine.Headless.CSUI"] = ["Iodine.CSUI"],
         ["Iodine.Validation.CSUI"] = ["Iodine.CSUI"],
@@ -278,7 +281,41 @@ public sealed partial class ProjectPolicyTests
             }
         }
 
+        string android = Path.Combine(Repository.Root, "src", "Iodine.CSUI.Android", "native");
+        foreach (string processor in new[] { "arm64-v8a", "x86_64" })
+        {
+            string path = Path.Combine(android, processor, "libaccesskit.so");
+            if (!File.Exists(path) || PageSize(File.ReadAllBytes(path)) < 16 * 1024)
+            {
+                violations.Add(Repository.Relative(path), "must ship AccessKit for Android, laid out for memory pages of 16 KB, which newer phones have and Google Play demands; eng/android/get-accesskit.sh makes it.");
+            }
+        }
+
         violations.AssertNone("Packages");
+    }
+
+    /// <summary>The smallest pages a library for a 64-bit processor can be loaded into: its loadable segments' alignment, or 0 if it has none.</summary>
+    static ulong PageSize(ReadOnlySpan<byte> elf)
+    {
+        const int Load = 1;
+        if (elf.Length < 64 || !elf.StartsWith("\u007fELF"u8))
+        {
+            return 0;
+        }
+
+        int table = (int)BinaryPrimitives.ReadUInt64LittleEndian(elf[32..]);
+        int size = BinaryPrimitives.ReadUInt16LittleEndian(elf[54..]), count = BinaryPrimitives.ReadUInt16LittleEndian(elf[56..]);
+        ulong smallest = ulong.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            var segment = elf.Slice(table + (i * size), size);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(segment) == Load)
+            {
+                smallest = Math.Min(smallest, BinaryPrimitives.ReadUInt64LittleEndian(segment[48..]));
+            }
+        }
+
+        return smallest == ulong.MaxValue ? 0 : smallest;
     }
 
     [Fact]
@@ -342,6 +379,23 @@ public sealed partial class ProjectPolicyTests
         }
 
         violations.AssertNone("The iPhone project in the package readme");
+    }
+
+    [Fact]
+    public void The_package_readme_shows_the_Android_project_CI_builds()
+    {
+        const string Readme = "src/README.md";
+        string built = File.ReadAllText(Path.Combine(Repository.Root, "eng", "consumer", "android", "Consumer.csproj.in")).ReplaceLineEndings("\n")
+            .Replace("dev.iodine.csui.consumer", "com.example.counter", StringComparison.Ordinal)
+            .Replace("Consumer", "Counter", StringComparison.Ordinal)
+            .Replace("@VERSION@", "VERSION", StringComparison.Ordinal);
+        var violations = new Violations();
+        if (!File.ReadAllText(Path.Combine(Repository.Root, Readme)).ReplaceLineEndings("\n").Contains("```xml\n" + built + "```\n", StringComparison.Ordinal))
+        {
+            violations.Add(Readme, "must show the project eng/consumer/android builds from the packages, with the app's name and version changed.");
+        }
+
+        violations.AssertNone("The Android project in the package readme");
     }
 
     [Fact]

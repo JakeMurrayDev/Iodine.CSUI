@@ -387,7 +387,7 @@ internal sealed unsafe class TextShaper : IDisposable
     static bool IsControl(int cp) => cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || cp is 0x2028 or 0x2029;
 
     /// <summary>Default-ignorable code points: drawn as nothing, so a font need not have them.</summary>
-    static bool IsIgnorable(int cp) =>
+    internal static bool IsIgnorable(int cp) =>
         cp is 0x200B or 0x200C or 0x200D or 0x2060 or 0xFEFF or 0x00AD
         || (cp >= 0xFE00 && cp <= 0xFE0F) || (cp >= 0xE0000 && cp <= 0xE0FFF) || (cp >= 0x2061 && cp <= 0x2064);
 
@@ -550,7 +550,7 @@ internal sealed unsafe class TextShaper : IDisposable
         return new ShapedParagraph(pen, primary, 0, false, false);
     }
 
-    static int ClusterScript(ReadOnlySpan<char> cluster)
+    internal static int ClusterScript(ReadOnlySpan<char> cluster)
     {
         for (int i = 0; i < cluster.Length;)
         {
@@ -626,7 +626,7 @@ internal sealed unsafe class TextShaper : IDisposable
     }
 
     /// <summary>Whether a cluster asks to be a colour emoji: VS16, or emoji presentation by default and no VS15.</summary>
-    static bool WantsEmoji(ReadOnlySpan<char> cluster, int cp)
+    internal static bool WantsEmoji(ReadOnlySpan<char> cluster, int cp)
     {
         bool text = false;
         foreach (char c in cluster)

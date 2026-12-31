@@ -184,7 +184,7 @@ public sealed unsafe partial class GpuContext : IDisposable
 
     /// <summary>
     /// The bindings to wgpu-native, loaded once: finding the library and its functions takes milliseconds. Silk.NET has
-    /// no name for the library on iOS, so there it is given the path.
+    /// no name for the library on iOS or Android, so there it is given the path, or the name Android finds in the app's package.
     /// </summary>
     static (WebGPU Api, Wgpu Ext) Native()
     {
@@ -195,8 +195,8 @@ public sealed unsafe partial class GpuContext : IDisposable
                 return native;
             }
 
-            var api = OperatingSystem.IsIOS()
-                ? new WebGPU(new Silk.NET.Core.Contexts.DefaultNativeContext(AppFrameworks.PathOf("libwgpu_native")))
+            var api = Platform.IsPhone
+                ? new WebGPU(new Silk.NET.Core.Contexts.DefaultNativeContext(OperatingSystem.IsAndroid() ? "libwgpu_native.so" : AppFrameworks.PathOf("libwgpu_native")))
                 : WebGPU.GetApi();
             native = (api, new Wgpu(api.Context));
             s_native = native;
@@ -318,7 +318,7 @@ public sealed unsafe partial class GpuContext : IDisposable
                 Api.AdapterRelease(adapter);
             }
 
-            throw new InvalidOperationException("Iodine: No WebGPU adapter: " + answer.Describe());
+            throw new InvalidOperationException("Iodine: No WebGPU adapter: " + answer.Describe() + Refusals(compatibleSurface));
         }
 
         AdapterProperties props = default;
@@ -457,8 +457,8 @@ public sealed unsafe partial class GpuContext : IDisposable
     }
 
     /// <summary>Gets or sets a value indicating whether pool threads make pipelines while the app builds its window, ahead of its first frame.</summary>
-    /// <value><see langword="true"/> on Linux; elsewhere, <see langword="false"/> unless a test sets it.</value>
-    internal bool MakesAhead { get; set; } = OperatingSystem.IsLinux();
+    /// <value><see langword="true"/> on Linux and Android, whose drivers take long; elsewhere, <see langword="false"/> unless a test sets it.</value>
+    internal bool MakesAhead { get; set; } = OperatingSystem.IsLinux() || OperatingSystem.IsAndroid();
 
     /// <summary>Gets what renderers of a format draw with on the device there is now, made for the first that asks.</summary>
     /// <param name="format">The texture format of the targets drawn into.</param>
@@ -726,6 +726,47 @@ public sealed unsafe partial class GpuContext : IDisposable
         {
             ReturnInstance(spoiled);
         }
+    }
+
+    /// <summary>
+    /// Asks for an adapter once more, to hear why there is none. wgpu passes over a driver it takes to be broken, and says so
+    /// in its log alone, which is off otherwise.
+    /// </summary>
+    /// <param name="compatibleSurface">The surface of the request that failed, or <see langword="null"/>.</param>
+    /// <returns>What it said, to go after the answer; or nothing.</returns>
+    string Refusals(Surface* compatibleSurface)
+    {
+        lock (s_lock)
+        {
+            s_refusals = new System.Text.StringBuilder();
+            Ext.SetLogCallback(new PfnLogCallback(&Logged), null);
+            Ext.SetLogLevel(LogLevel.Warn);
+            Answer answer = default;
+            var opts = new RequestAdapterOptions { CompatibleSurface = compatibleSurface };
+            Api.InstanceRequestAdapter(Instance, &opts, new PfnRequestAdapterCallback(&AdapterAnswered), &answer);
+            Ext.SetLogLevel(LogLevel.Off);
+            if (answer.Result != null)
+            {
+                Api.AdapterRelease((Adapter*)answer.Result);
+            }
+
+            NativeCallback.Rethrow();
+            string said = s_refusals.ToString();
+            s_refusals = null;
+            return said;
+        }
+    }
+
+    static System.Text.StringBuilder? s_refusals;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Logged(LogLevel level, byte* message, void* data)
+    {
+        try
+        {
+            s_refusals?.Append("\nwgpu: ").Append(Marshal.PtrToStringUTF8((nint)message));
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

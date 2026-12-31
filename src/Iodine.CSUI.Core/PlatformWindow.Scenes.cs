@@ -33,8 +33,8 @@ public sealed unsafe partial class PlatformWindow
     /// <summary>The scene the window is in (iOS), or 0. It changes while the window lives: hold on to none.</summary>
     internal IntPtr UIScene => UIWindow == 0 ? 0 : ObjC.Send(UIWindow, UIKitScenes.WindowScene);
 
-    /// <summary>Whether the person can see the window: it is shown, and on iOS its scene is too.</summary>
-    bool Showing => _visible && !_away;
+    /// <summary>Whether the person can see the window: it is shown, on iOS its scene is too, and on Android it has a surface.</summary>
+    bool Showing => _visible && !_away && _surface != null;
 
     /// <summary>Whether the person can press things in the window: not on a display that only shows it (iOS).</summary>
     internal bool TakesInput { get; private set; } = true;
@@ -91,7 +91,7 @@ public sealed unsafe partial class PlatformWindow
         if (_linkedScene != place.Scene)
         {
             _link?.Dispose();
-            _link = new DisplayLink(UIWindow);
+            _link = new UIKitDisplayLink(UIWindow);
             _linkedScene = place.Scene;
         }
 

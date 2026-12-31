@@ -153,7 +153,7 @@ internal sealed unsafe partial class UIKitWindow : IDisposable
         }
         finally { ObjC.PoolPop(pool); }
 
-        bool light = (0.299f * background.R) + (0.587f * background.G) + (0.114f * background.B) < 0.5f;
+        bool light = PlatformWindow.IsDark(background);
         if (light != _lightText)
         {
             _lightText = light;

@@ -43,6 +43,9 @@ internal interface ITextInputClient
     /// <summary>What can be done with it.</summary>
     TextClientKind Kind { get; }
 
+    /// <summary>Whether it still has the focus, which it may lose to what the host has it do.</summary>
+    bool HasFocus { get; }
+
     /// <summary>Whether a keyboard on the screen is of use: not to text that is only read, nor to a list that finds an item by its first letters.</summary>
     bool Keyboard { get; }
 
@@ -96,6 +99,18 @@ internal interface ITextInputClient
 
     /// <summary>Puts <paramref name="text"/> in place of what is between two indexes, as a correction does.</summary>
     void Replace(int start, int end, ReadOnlySpan<char> text);
+
+    /// <summary>Erases what is between two indexes, as Backspace does.</summary>
+    void Erase(int start, int end);
+
+    /// <summary>
+    /// Underlines what an on-screen keyboard works on, between two indexes, or nothing for -1. It is the field's text like the
+    /// rest, unlike what <see cref="Compose"/> shows.
+    /// </summary>
+    void Underline(int start, int end);
+
+    /// <summary>What a key types, which goes to what has the focus once the key went down (<see cref="KeyDown"/>).</summary>
+    void Type(ReadOnlySpan<char> text);
 
     /// <summary>Pastes text over the selection.</summary>
     void Paste(string text);
@@ -164,4 +179,5 @@ internal enum TextClientCommand : byte
     Bold,
     Italic,
     Underline,
+    Paste,
 }

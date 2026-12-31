@@ -6,7 +6,7 @@ public sealed partial class SignalWindow
 {
     WindowAccessibility? _platformAccess;
     AccessBridge? _accessBridge;
-    bool _accessDirty, _accessScrolled;
+    bool _accessDirty, _accessScrolled, _accessHeld;
 
     /// <summary>
     /// Gets a value indicating whether a screen reader or other assistive technology is reading this window.
@@ -42,9 +42,22 @@ public sealed partial class SignalWindow
         {
             _accessDirty = false;
         }
-        else if (AccessIsDue(drew))
+        else if (!_accessDirty && _platformAccess.Rests)
         {
+            _accessHeld |= drew;
+            if (_accessHeld)
+            {
+                _windowHost?.RequestFrame();
+            }
+        }
+        else if (AccessIsDue(drew || _accessHeld))
+        {
+            _accessHeld = false;
             _platformAccess.Update();
+        }
+        else
+        {
+            _accessHeld = false;
         }
 
         if (_accessScrolled)
@@ -79,6 +92,25 @@ public sealed partial class SignalWindow
 
             ((IAccessSource)_accessBridge).Write(update, full);
             return update.Debug();
+        }
+        finally { update.Free(); }
+    }
+
+    /// <summary>What Android would be sent, and the update with it as AccessKit prints it: for tests, which have no adapter.</summary>
+    internal (AccessNews News, string Update) AccessKitNews(bool full)
+    {
+        _accessBridge ??= new AccessBridge(this);
+        var news = new AccessNews { IsFull = full, Scale = _host.ScaleFactor };
+        var update = Iodine.CSUI.AccessKitUpdate.Create(0, WindowAccessibility.RootId, news);
+        try
+        {
+            if (full)
+            {
+                update.SetRoot(WindowAccessibility.RootId);
+            }
+
+            ((IAccessSource)_accessBridge).Write(update, full);
+            return (news, update.Debug());
         }
         finally { update.Free(); }
     }
@@ -122,7 +154,7 @@ public sealed partial class SignalWindow
     internal static ulong AccessKitId(Node node, Node root) =>
         node == root ? WindowAccessibility.RootId : 1UL << 63 | (ulong)(uint)node.Gen << 32 | (uint)node.Id;
 
-    sealed class AccessBridge(SignalWindow window) : IAccessSource
+    sealed partial class AccessBridge(SignalWindow window) : IAccessSource
     {
         const ulong AnnouncementId = 2;
 
@@ -161,7 +193,7 @@ public sealed partial class SignalWindow
                 }
 
                 int rec = tree.FocusRecord;
-                return rec >= 0 && IsEditor(tree.Records[rec].Node) && Unsent(tree, rec);
+                return rec >= 0 && IsEditor(tree.Records[rec].Node) && Unsent(tree, rec) || NamesChanged(null);
             }
         }
 
@@ -187,12 +219,14 @@ public sealed partial class SignalWindow
         void IAccessSource.Write(AccessKitUpdate update, bool full)
         {
             _writes++;
+            _news = update.News;
             var tree = window.UpdateAccess(full);
             float scale = window._host.ScaleFactor;
             var size = window._host.LogicalSize;
             if (full)
             {
                 _sent = -1;
+                Forget();
             }
 
             string title = Title;
@@ -202,7 +236,12 @@ public sealed partial class SignalWindow
                 Push(update, tree, tree.RootRecord, scale, size, rootChanged);
             }
 
-            if (_announcement != null && (full || _announcementChanged))
+            if (_news is { } news)
+            {
+                news.Announcement = _announcementChanged && !full ? _announcement : null;
+                Renew(update, tree, scale, size);
+            }
+            else if (_announcement != null && (full || _announcementChanged))
             {
                 var a = update.Node(AccessKit.RoleLabel);
                 a.Value(_announcement);
@@ -226,6 +265,7 @@ public sealed partial class SignalWindow
             _sentSize = size;
             _sentTitle = title;
             _announcementChanged = false;
+            _news = null;
         }
 
         /// <summary>Push an editor's record that did not change if its selection or runs did.</summary>
@@ -242,7 +282,7 @@ public sealed partial class SignalWindow
         {
             ref readonly var r = ref tree.Records[rec];
             bool root = rec == tree.RootRecord;
-            if (r.Changed > _sent || (root && rootChanged))
+            if (r.Changed > _sent || (root && rootChanged) || ScrollChanged(r.Node))
             {
                 update.Push(Id(r.Node), Describe(update, tree, rec, root, scale, size));
             }
@@ -290,6 +330,7 @@ public sealed partial class SignalWindow
             int anchor = store.TextRunOffset(node.Id, runs, (int)(anchorRun & 0xFFFFF), anchorIndex);
             int caret = store.TextRunOffset(node.Id, runs, (int)(focusRun & 0xFFFFF), focusIndex);
             node.Select(anchor, caret);
+            _selected = node;
             window._accessDirty = true;
             window._windowHost?.RequestFrame();
         }
@@ -374,6 +415,24 @@ public sealed partial class SignalWindow
 
         bool IAccessSource.Escape() => window.Dispatch(new KeyDownEvent(Key.Escape));
 
+        bool IAccessSource.Edit(ulong target, AccessEdit what)
+        {
+            var node = NodeOf(target);
+            if (!node.IsAlive || window._store.IsInertWithin(node.Id))
+            {
+                return false;
+            }
+
+            window._accessDirty = true;
+            window._windowHost?.RequestFrame();
+            return what switch
+            {
+                AccessEdit.Copy => window.DispatchAction(node, new Edit.Copy()),
+                AccessEdit.Cut => window.DispatchAction(node, new Edit.Cut()),
+                _ => window.DispatchAction(node, new Edit.Paste()),
+            };
+        }
+
         ulong Id(Node n) => AccessKitId(n, window._root);
 
         AccessKitNode Describe(AccessKitUpdate update, AccessRecords tree, int rec, bool root, float scale, Size size)
@@ -398,7 +457,7 @@ public sealed partial class SignalWindow
                 node.Label(n.Name);
             }
 
-            if (n.Value != null && n.Role != Role.Label && !(IsEditor(n.Node) && n.Role != Role.TextArea))
+            if (n.Value != null && _news is null && n.Role != Role.Label && !(IsEditor(n.Node) && n.Role != Role.TextArea))
             {
                 node.Value(n.Value);
             }
@@ -437,7 +496,8 @@ public sealed partial class SignalWindow
                 runs.Told = runs.Told with { Anchor = ed.Anchor, Caret = ed.Caret };
             }
 
-            int count = n.KidCount + (root && _announcement != null ? 1 : 0) + (runs?.Count ?? 0);
+            bool announces = root && _announcement != null && _news is null;
+            int count = n.KidCount + (announces ? 1 : 0) + (runs?.Count ?? 0);
             if (_ids.Length < count)
             {
                 _ids = new ulong[Math.Max(count, _ids.Length * 2)];
@@ -456,7 +516,7 @@ public sealed partial class SignalWindow
                 }
             }
 
-            if (root && _announcement != null)
+            if (announces)
             {
                 _ids[count - 1] = AnnouncementId;
             }
@@ -554,7 +614,7 @@ public sealed partial class SignalWindow
                 node.Range(r.Value, r.Min, r.Max);
             }
 
-            if (n.Live != LiveRegion.Off)
+            if (n.Live != LiveRegion.Off && _news is null)
             {
                 node.Live((byte)n.Live);
             }
@@ -573,14 +633,25 @@ public sealed partial class SignalWindow
                 node.Modal();
             }
 
+            _offered = 0;
+            var scroll = _news is null ? null : ScrollOf(n.Node.Id);
             if (!root && (s & AccessStates.Disabled) == 0)
             {
-                Actions(node, n.Node.Id, n.Role, s);
+                Actions(node, n.Node.Id, n.Role, s, scroll, n.KidCount > 0);
             }
 
             if (runs != null)
             {
                 Runs(update, node, n.Node, runs);
+            }
+
+            if (_news is { } news)
+            {
+                news.Nodes.Add(Facts(tree, rec, root, size, scroll));
+                if (scroll is { } at)
+                {
+                    node.Scroll(at, scale);
+                }
             }
 
             return node;
@@ -632,7 +703,7 @@ public sealed partial class SignalWindow
         }
 
         /// <summary>What a screen reader may ask of the node: what <see cref="DoAccessAction(Node, AccessAction, string)"/> would do something for.</summary>
-        void Actions(AccessKitNode node, int id, Role role, AccessStates states)
+        void Actions(AccessKitNode node, int id, Role role, AccessStates states, AccessScroll? scroll, bool hasKids)
         {
             var store = window._store;
             var handlers = store.AccessOf(id)?.Handlers;
@@ -651,42 +722,50 @@ public sealed partial class SignalWindow
 
                 return false;
             }
-            if ((states & AccessStates.Focusable) != 0)
+
+            void Offer(byte action)
             {
-                node.Action(AccessKit.ActionFocus);
+                _offered |= 1u << action;
+                node.Action(action);
             }
 
-            if (store.HasClick(id) || Has(AccessAction.Click)
+            bool clicks = store.HasClick(id) || Has(AccessAction.Click)
                 || role is Role.Button or Role.Link or Role.CheckBox or Role.Switch or Role.RadioButton or Role.MenuItem or Role.Tab
                     or Role.MenuItemCheckBox or Role.MenuItemRadio or Role.ComboBox or Role.Option
-                || OperatingSystem.IsIOS() && (store.Ui[id].Flags & UiFlags.Editor) != 0)
+                || (OperatingSystem.IsIOS() || _news is not null) && (store.Ui[id].Flags & UiFlags.Editor) != 0;
+            if ((states & AccessStates.Focusable) != 0 && (_news is null || clicks || !hasKids || !AccessWording.IsContainer(RoleOf(role))))
             {
-                node.Action(AccessKit.ActionClick);
+                Offer(AccessKit.ActionFocus);
+            }
+
+            if (clicks)
+            {
+                Offer(AccessKit.ActionClick);
             }
 
             if (((role is Role.TextField or Role.TextArea or Role.SearchBox or Role.PasswordField) && (states & AccessStates.ReadOnly) == 0) || Has(AccessAction.SetValue))
             {
-                node.Action(AccessKit.ActionSetValue);
+                Offer(AccessKit.ActionSetValue);
             }
 
             if (Has(AccessAction.Increment))
             {
-                node.Action(AccessKit.ActionIncrement);
+                Offer(AccessKit.ActionIncrement);
             }
 
             if (Has(AccessAction.Decrement))
             {
-                node.Action(AccessKit.ActionDecrement);
+                Offer(AccessKit.ActionDecrement);
             }
 
             if (Has(AccessAction.Expand))
             {
-                node.Action(AccessKit.ActionExpand);
+                Offer(AccessKit.ActionExpand);
             }
 
             if (Has(AccessAction.Collapse))
             {
-                node.Action(AccessKit.ActionCollapse);
+                Offer(AccessKit.ActionCollapse);
             }
 
             ref readonly var style = ref store.Tree.StyleOf(id);
@@ -694,18 +773,32 @@ public sealed partial class SignalWindow
             {
                 if (style.OverflowY == Overflow.Scroll)
                 {
-                    node.Action(AccessKit.ActionScrollUp);
-                    node.Action(AccessKit.ActionScrollDown);
+                    if (scroll is not { Up: false })
+                    {
+                        Offer(AccessKit.ActionScrollUp);
+                    }
+
+                    if (scroll is not { Down: false })
+                    {
+                        Offer(AccessKit.ActionScrollDown);
+                    }
                 }
 
                 if (style.OverflowX == Overflow.Scroll)
                 {
-                    node.Action(AccessKit.ActionScrollLeft);
-                    node.Action(AccessKit.ActionScrollRight);
+                    if (scroll is not { Left: false })
+                    {
+                        Offer(AccessKit.ActionScrollLeft);
+                    }
+
+                    if (scroll is not { Right: false })
+                    {
+                        Offer(AccessKit.ActionScrollRight);
+                    }
                 }
             }
 
-            node.Action(AccessKit.ActionScrollIntoView);
+            Offer(AccessKit.ActionScrollIntoView);
         }
 
         static byte RoleOf(Role role) => role switch

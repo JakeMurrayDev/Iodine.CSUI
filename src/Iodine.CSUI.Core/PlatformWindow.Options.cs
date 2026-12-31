@@ -371,6 +371,11 @@ public sealed unsafe partial class PlatformWindow
     /// <summary>Sizes and places the window as the options say, before it shows.</summary>
     void Place(WindowOptions options)
     {
+        if (OperatingSystem.IsAndroid())
+        {
+            return;
+        }
+
         if (WindowToLogical() != 1)
         {
             SDL_SetWindowSize(_window, ToWindow(options.Size.Width), ToWindow(options.Size.Height));
