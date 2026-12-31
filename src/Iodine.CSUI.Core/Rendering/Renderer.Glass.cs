@@ -16,6 +16,12 @@ internal sealed unsafe partial class SceneRenderer
     /// <summary>The scratch textures one group's pictures may take: a copy of the target, its frost, the wide one and the soft one, two of each.</summary>
     const int GlassScratch = 7;
 
+    /// <summary>The most pieces of a group that are looked at for whether each can be drawn alone.</summary>
+    const int MostAlone = 16;
+
+    /// <summary>How far from a piece's outline, in logical pixels, its edge draws anything but shadow.</summary>
+    const float EdgeReach = 1.5f;
+
     QuadPrim[] _glassQuads = [];
     Pictures[] _pictures = [];
 
@@ -30,6 +36,10 @@ internal sealed unsafe partial class SceneRenderer
         public float Soft, Frost, Wide;
         public int X, Y, W, H, Of;
         public nint Group;
+
+        /// <summary>The first of the shapes the group is drawn with, how many it has, and whether each is a piece drawn alone.</summary>
+        public int First, Count;
+        public bool Alone, Shadowed;
     }
 
     /// <summary>
@@ -42,12 +52,8 @@ internal sealed unsafe partial class SceneRenderer
         bool backdrops = slots > 0;
         if (scene.GlassGroupCount > 0)
         {
+            _pipelines.PrepareGlass(scene.HasCurves);
             slots += PrepareGlass(scene, readable);
-        }
-
-        if (readable && scene.LevelCount > 1)
-        {
-            slots += (scene.BackdropCount + scene.GlassGroupCount) * (scene.LevelCount - 1);
         }
 
         if (slots > 0)
@@ -61,9 +67,9 @@ internal sealed unsafe partial class SceneRenderer
     int PrepareGlass(Scene scene, bool readable)
     {
         int pieces = scene.GlassCount, groups = scene.GlassGroupCount;
-        if (_glassQuads.Length < pieces + groups)
+        if (_glassQuads.Length < 2 * pieces + groups)
         {
-            _glassQuads = new QuadPrim[Math.Max(16, 2 * (pieces + groups))];
+            _glassQuads = new QuadPrim[Math.Max(16, 2 * (2 * pieces + groups))];
         }
 
         if (_pictures.Length < groups)
@@ -78,9 +84,19 @@ internal sealed unsafe partial class SceneRenderer
         }
 
         var vp = scene.ViewportDevice;
+        int shapes = pieces;
         for (int i = 0; i < groups; i++)
         {
-            _glassQuads[pieces + i] = Measure(scene, i, first, readable, ref _pictures[i]);
+            ref var of = ref _pictures[i];
+            var whole = Measure(scene, i, first, readable, ref of);
+            int alone = _shortcuts ? Alone(scene, in scene.SortedGlassGroups[i], in whole, _glassQuads.AsSpan(shapes)) : 0;
+            (of.First, of.Count, of.Alone) = (shapes, Math.Max(alone, 1), alone > 0);
+            if (alone == 0)
+            {
+                _glassQuads[shapes] = whole;
+            }
+
+            shapes += of.Count;
         }
 
         int slots = 0;
@@ -94,13 +110,17 @@ internal sealed unsafe partial class SceneRenderer
 
         for (int i = 0; i < groups; i++)
         {
-            ref readonly var from = ref _pictures[_pictures[i].Of];
-            _glassQuads[pieces + i].Background = new Rgba(from.X, from.Y, from.W, from.H);
+            ref readonly var of = ref _pictures[i];
+            ref readonly var from = ref _pictures[of.Of];
+            foreach (ref var shape in _glassQuads.AsSpan(of.First, of.Count))
+            {
+                shape.Background = new Rgba(from.X, from.Y, from.W, from.H);
+            }
         }
 
         fixed (QuadPrim* p = _glassQuads)
         {
-            _api.QueueWriteBuffer(_gpu.Queue, _quads.Buffer, first * (ulong)sizeof(QuadPrim), p, (nuint)((pieces + groups) * sizeof(QuadPrim)));
+            _api.QueueWriteBuffer(_gpu.Queue, _quads.Buffer, first * (ulong)sizeof(QuadPrim), p, (nuint)(shapes * sizeof(QuadPrim)));
         }
 
         return slots;
@@ -151,6 +171,7 @@ internal sealed unsafe partial class SceneRenderer
             of.Soft = -1;
         }
 
+        of.Shadowed = !clear;
         float reach = clear ? 2 : ShadowReach(large) * scale;
         var bounds = new Bounds(seen.X0 - reach, seen.Y0 - reach, seen.Width + 2 * reach, seen.Height + 2 * reach);
         return new QuadPrim
@@ -160,6 +181,102 @@ internal sealed unsafe partial class SceneRenderer
             Gradient = firstPiece + (uint)group.First,
             SideColors = (uint)group.Count,
             Shape = (QuadShape)(uint)look,
+        };
+    }
+
+    /// <summary>
+    /// Gives each piece of a group a shape of its own where they don't reach each other: one alone, or a row of them alike and
+    /// further apart than the group's spacing. Each has the part of <paramref name="whole"/> that is nearer to it than to any
+    /// other, where the group looks as that piece alone does, and holds in its content mask the box around its edge. Returns how
+    /// many there are, or 0 if the group is drawn as one.
+    /// </summary>
+    static int Alone(Scene scene, in GlassGroup group, in QuadPrim whole, Span<QuadPrim> to)
+    {
+        if (group.Count is 0 or > MostAlone || whole.Bounds.Width <= 0 || whole.Bounds.Height <= 0)
+        {
+            return 0;
+        }
+
+        var pieces = scene.SortedGlass.AsSpan(group.First, group.Count);
+        ref readonly var one = ref pieces[0].Shape;
+        ref readonly var layer = ref scene.Layers[one.Layer];
+        float scale = pieces[0].Scale, margin = EdgeReach * scale;
+        float left = whole.Bounds.Origin.X, top = whole.Bounds.Origin.Y, right = left + whole.Bounds.Width, bottom = top + whole.Bounds.Height;
+        if (group.Count == 1)
+        {
+            var box = IsEven(in layer) ? BoxOf(in one, in layer) : new Box { X0 = left, Y0 = top, X1 = right, Y1 = bottom };
+            to[0] = Around(in whole, 0, in box, margin, left, right);
+            return 1;
+        }
+
+        if (!IsEven(in layer))
+        {
+            return 0;
+        }
+
+        Span<Box> boxes = stackalloc Box[MostAlone];
+        Span<int> order = stackalloc int[MostAlone];
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            ref readonly var q = ref pieces[i].Shape;
+            ref readonly var l = ref scene.Layers[q.Layer];
+            var box = BoxOf(in q, in l);
+            if (l.M12 != 0 || l.M21 != 0 || l.M11 != layer.M11 || l.M22 != layer.M22 || l.Opacity != layer.Opacity || l.Clip != layer.Clip
+                || q.ContentMask != one.ContentMask || q.CornerRadii != one.CornerRadii || q.CornerRadii != Corners.All(q.CornerRadii.TopLeft)
+                || q.Bounds.Height != one.Bounds.Height || q.Bounds.Width < q.Bounds.Height || box.Y0 != BoxOf(in one, in layer).Y0)
+            {
+                return 0;
+            }
+
+            int at = i;
+            for (; at > 0 && boxes[at - 1].X0 > box.X0; at--)
+            {
+                (boxes[at], order[at]) = (boxes[at - 1], order[at - 1]);
+            }
+
+            (boxes[at], order[at]) = (box, i);
+        }
+
+        for (int i = 1; i < pieces.Length; i++)
+        {
+            if (boxes[i].X0 - boxes[i - 1].X1 < group.Spacing + 2 * margin + 2)
+            {
+                return 0;
+            }
+        }
+
+        int count = 0;
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            float from = i == 0 ? left : MathF.Max(left, MathF.Ceiling((boxes[i - 1].X1 + boxes[i].X0) / 2 - 0.5f));
+            float until = i == pieces.Length - 1 ? right : MathF.Min(right, MathF.Ceiling((boxes[i].X1 + boxes[i + 1].X0) / 2 - 0.5f));
+            if (from < until)
+            {
+                to[count++] = Around(in whole, order[i], in boxes[i], margin, from, until);
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Determines whether a layer draws a piece upright and by one scale, which is what the shader measures distances with, so
+    /// that so many pixels from its box are as many from its outline.
+    /// </summary>
+    static bool IsEven(in LayerPrim l) => l.M12 == 0 && l.M21 == 0 && MathF.Abs(l.M11) == MathF.Abs(l.M22);
+
+    /// <summary>The shape a piece is drawn alone with: its part of the group's rectangle, and the box around its edge inside that.</summary>
+    static QuadPrim Around(in QuadPrim whole, int piece, in Box box, float margin, float from, float until)
+    {
+        float top = whole.Bounds.Origin.Y, bottom = top + whole.Bounds.Height;
+        float x0 = Math.Clamp(MathF.Floor(box.X0 - margin), from, until), y0 = Math.Clamp(MathF.Floor(box.Y0 - margin), top, bottom);
+        float x1 = Math.Clamp(MathF.Ceiling(box.X1 + margin), from, until), y1 = Math.Clamp(MathF.Ceiling(box.Y1 + margin), top, bottom);
+        return whole with
+        {
+            Bounds = new Bounds(from, top, until - from, bottom - top),
+            ContentMask = new Bounds(x0, y0, x1, y1),
+            Gradient = whole.Gradient + (uint)piece,
+            SideColors = 1,
         };
     }
 
@@ -272,26 +389,39 @@ internal sealed unsafe partial class SceneRenderer
                 ended = true;
             }
 
-            var under = Copied(enc, target, p.X, p.Y, p.W, p.H, n, ref slot);
+            Copied(enc, target, p.X, p.Y, p.W, p.H, n);
+            n += GlassScratch;
+        }
+
+        var blurs = ended ? BeginBlurs(enc) : null;
+        for (int i = batch.Start, n = 0; i < end; i++)
+        {
+            ref var p = ref _pictures[i];
+            if (p.Of != i || p.W <= 0)
+            {
+                continue;
+            }
+
+            var under = ScratchOf(p.W, p.H, n, blurred: false);
             var frost = under;
             var wide = under;
             if (p.Frost >= 0.5f)
             {
                 Shrink(p.Frost, out int factor, out float sigma);
-                frost = Blurred(enc, under, p.W, p.H, factor, sigma, n + 1, ref slot);
+                frost = Blurred(blurs, under, p.W, p.H, factor, sigma, n + 1, ref slot);
                 wide = frost;
             }
 
             if (p.Wide >= 0.5f)
             {
                 Further(p.Wide, p.Frost, out int shrunk, out int more, out float sigma);
-                wide = Blurred(enc, frost, (p.W + shrunk - 1) / shrunk, (p.H + shrunk - 1) / shrunk, more, sigma, n + 5, ref slot, keep: true);
+                wide = Blurred(blurs, frost, (p.W + shrunk - 1) / shrunk, (p.H + shrunk - 1) / shrunk, more, sigma, n + 5, ref slot);
             }
 
             if (p.Soft >= 0.5f)
             {
                 Shrink(p.Soft, out int factor, out float sigma);
-                under = Blurred(enc, under, p.W, p.H, factor, sigma, n + 3, ref slot);
+                under = Blurred(blurs, under, p.W, p.H, factor, sigma, n + 3, ref slot);
             }
 
             p.Group = (nint)GlassGroupOf(under, frost, wide);
@@ -300,12 +430,12 @@ internal sealed unsafe partial class SceneRenderer
 
         if (ended)
         {
+            EndBlurs(blurs);
             pass = Resume(enc, view);
         }
 
-        _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.Glass, scene.HasCurves));
         nint bound = 0;
-        uint first = (uint)(scene.QuadCount + scene.BackdropCount + scene.GlassCount);
+        uint first = (uint)(scene.QuadCount + scene.BackdropCount);
         for (int i = batch.Start; i < end; i++)
         {
             ref readonly var p = ref _pictures[i];
@@ -326,7 +456,28 @@ internal sealed unsafe partial class SceneRenderer
                 bound = group;
             }
 
-            _api.RenderPassEncoderDraw(pass, 4, 1, 0, first + (uint)i);
+            for (uint shape = first + (uint)p.First; shape < first + (uint)(p.First + p.Count); shape++)
+            {
+                if (!p.Alone)
+                {
+                    DrawPart(PipelineKind.Glass, 4, shape, ref stats);
+                    continue;
+                }
+
+                if (p.Shadowed)
+                {
+                    DrawPart(PipelineKind.GlassShadow, FramePoints, shape, ref stats);
+                }
+
+                DrawPart(PipelineKind.GlassEdge, FramePoints, shape, ref stats);
+                DrawPart(PipelineKind.GlassMiddle, 4, shape, ref stats);
+            }
+        }
+
+        void DrawPart(PipelineKind kind, uint points, uint shape, ref GpuFrameStats stats)
+        {
+            _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(kind, scene.HasCurves));
+            _api.RenderPassEncoderDraw(pass, points, 1, 0, shape);
             stats.DrawCalls++;
         }
 

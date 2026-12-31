@@ -3,7 +3,8 @@ namespace Iodine.CSUI.Rendering;
 /// <summary>
 /// WGSL for glass. One rectangle is drawn for a group. Each of its pixels works out how far it is from the group's outline,
 /// every piece's distance smoothly joined with the others', and from that alone the bend of the rim, the light along the edge
-/// and the shadow outside it. The numbers come from measuring the system's own glass; docs/design/glass.md says how.
+/// and the shadow outside it. A piece that no other reaches is drawn in three parts instead, each by a shader with no more in
+/// it than that part shows. The numbers come from measuring the system's own glass; docs/design/glass.md says how.
 /// </summary>
 static class GlassShader
 {
@@ -16,14 +17,110 @@ const DARK: u32 = 2u;
 const SOLID: u32 = 4u;
 const CONTRAST: u32 = 8u;
 
-struct GlassOut { @builtin(position) pos: vec4<f32>, @location(0) @interpolate(flat) id: u32 };
+// What a pixel needs of its group and of the group's first piece, read once for all of them. Any other piece is read where it
+// is drawn.
+struct GlassOut {
+    @builtin(position) pos: vec4<f32>,
+    // The part of the window the pictures show.
+    @location(0) @interpolate(flat) region: vec4<f32>,
+    // The group's spacing, and the window's pixels to a point.
+    @location(1) @interpolate(flat) scale: vec2<f32>,
+    // The group's first piece, how many it has, and its look.
+    @location(2) @interpolate(flat) pieces: vec3<u32>,
+    @location(3) @interpolate(flat) bounds: vec4<f32>,
+    @location(4) @interpolate(flat) mask: vec4<f32>,
+    @location(5) @interpolate(flat) tint: vec4<f32>,
+    @location(6) @interpolate(flat) press: vec3<f32>,
+    @location(7) @interpolate(flat) radii: vec4<f32>,
+    @location(8) @interpolate(flat) m: vec4<f32>,
+    // The rest of the piece's layer: where it is moved to, and its opacity.
+    @location(9) @interpolate(flat) t: vec3<f32>,
+    @location(10) @interpolate(flat) clip: u32,
+};
+
+fn glass_vertex(g: Quad, w: vec2<f32>) -> GlassOut {
+    let q = quads[g.gradient];
+    let l = layers[q.layer];
+    var o: GlassOut;
+    o.pos = to_clip(w);
+    o.region = g.bg;
+    o.scale = g.border.xy;
+    o.pieces = vec3<u32>(g.gradient, g.sides, g.shape);
+    o.bounds = q.bounds;
+    o.mask = q.mask;
+    o.tint = q.bg;
+    o.press = q.border_color.xyz;
+    o.radii = q.radii;
+    o.m = l.m;
+    o.t = vec3<f32>(l.t, l.opacity);
+    o.clip = l.clip;
+    return o;
+}
 
 @vertex fn vs_glass(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> GlassOut {
-    let q = quads[iid];
-    var o: GlassOut;
-    o.pos = to_clip(q.bounds.xy + unit_vertex(vid) * q.bounds.zw);
-    o.id = iid;
-    return o;
+    let g = quads[iid];
+    return glass_vertex(g, g.bounds.xy + unit_vertex(vid) * g.bounds.zw);
+}
+
+// The part of a piece of glass whose pixels are further in than its rim and beside no corner, from its least corner to its
+// greatest: they show the pictures as they lie. A point if there is none, as in a piece that is turned, pressed, or stretched more
+// one way than the other, whose rim isn't as wide across as down.
+fn middle_of(g: Quad) -> vec4<f32> {
+    let around = g.mask;
+    let q = quads[g.gradient];
+    let l = layers[q.layer];
+    let nowhere = 0.5 * (around.xyxy + around.zwzw);
+    if (l.m.y != 0.0 || l.m.z != 0.0 || abs(l.m.x) != abs(l.m.w) || q.border_color.z != 0.0) { return nowhere; }
+    let s = layer_scale(l);
+    let px = g.border.y;
+    let half_size = q.bounds.zw * 0.5;
+    let small = min(half_size.x, half_size.y) * s;
+    let rim = select(min(small * 0.5, 20.0 * px), 20.0 * px, (g.shape & CLEAR) != 0u);
+    let across = max(corners_reach(q.radii, half_size) * s, min(20.0 * px, small)) + 1.0;
+    let down = max(rim, 1.5 * px) + 1.0;
+    let a = layer_point(l, q.bounds.xy);
+    let b = layer_point(l, q.bounds.xy + q.bounds.zw);
+    let whole = whole_area(l, q.mask);
+    let inset = vec2<f32>(across, down);
+    let low = ceil(max(max(min(a, b) + inset, whole.xy), around.xy));
+    let high = floor(min(min(max(a, b) - inset, whole.zw), around.zw));
+    if (low.x >= high.x || low.y >= high.y) { return nowhere; }
+    return vec4<f32>(low, high);
+}
+
+// A corner of the frame between two boxes.
+fn framed(vid: u32, outer: vec4<f32>, inner: vec4<f32>) -> vec2<f32> {
+    let box = select(inner, outer, (vid & 1u) == 0u);
+    return mix(box.xy, box.zw, frame_vertex(vid));
+}
+
+// The three parts of a piece alone: from its shadow's reach to the box around its edge, which the quad's mask holds, from there
+// to its middle, and the middle.
+@vertex fn vs_glass_shadow(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> GlassOut {
+    let g = quads[iid];
+    return glass_vertex(g, framed(vid, vec4<f32>(g.bounds.xy, g.bounds.xy + g.bounds.zw), g.mask));
+}
+
+@vertex fn vs_glass_edge(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> GlassOut {
+    let g = quads[iid];
+    return glass_vertex(g, framed(vid, g.mask, middle_of(g)));
+}
+
+@vertex fn vs_glass_middle(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> GlassOut {
+    let g = quads[iid];
+    let middle = middle_of(g);
+    return glass_vertex(g, mix(middle.xy, middle.zw, unit_vertex(vid)));
+}
+
+struct Piece { bounds: vec4<f32>, mask: vec4<f32>, tint: vec4<f32>, press: vec3<f32>, radii: vec4<f32>, l: Layer };
+
+fn first_piece(g: GlassOut) -> Piece {
+    return Piece(g.bounds, g.mask, g.tint, g.press, g.radii, Layer(g.m, g.t.xy, g.t.z, g.clip));
+}
+
+fn other_piece(g: GlassOut, i: u32) -> Piece {
+    let q = quads[g.pieces.x + i];
+    return Piece(q.bounds, q.mask, q.bg, q.border_color.xyz, q.radii, layers[q.layer]);
 }
 
 // What the pieces near a pixel make of it together: how far it is from their outline in window pixels (less than 0 inside),
@@ -38,8 +135,8 @@ struct Body {
     press: vec3<f32>,
 };
 
-fn piece(q: Quad, w: vec2<f32>, px: f32) -> Body {
-    let l = layers[q.layer];
+fn piece(q: Piece, w: vec2<f32>, px: f32) -> Body {
+    let l = q.l;
     let s = layer_scale(l);
     let half_size = q.bounds.zw * 0.5;
     let p = pixel_in_layer(l, w);
@@ -59,10 +156,10 @@ fn piece(q: Quad, w: vec2<f32>, px: f32) -> Body {
     b.n = normalize(vec2<f32>(out.x * l.m.x + out.y * l.m.z, out.x * l.m.y + out.y * l.m.w));
     b.alpha = layer_alpha(l, w, q.mask);
     b.side = 2.0 * small * s / px;
-    b.tint = q.bg;
+    b.tint = q.tint;
     let area = q.bounds.z * q.bounds.w * s * s / (px * px);
-    let near = (p - q.border_color.xy) * s / px;
-    b.press = q.border_color.z * vec3<f32>(1.0, exp(-dot(near, near) / 1800.0), min(1.0, 1936.0 / area));
+    let near = (p - q.press.xy) * s / px;
+    b.press = q.press.z * vec3<f32>(1.0, exp(-dot(near, near) / 1800.0), min(1.0, 1936.0 / area));
     return b;
 }
 
@@ -82,23 +179,17 @@ fn join(a: Body, b: Body, spacing: f32) -> Body {
     return o;
 }
 
-fn body(g: Quad, w: vec2<f32>) -> Body {
-    var o = piece(quads[g.gradient], w, g.border.y);
-    for (var i = 1u; i < g.sides; i = i + 1u) { o = join(o, piece(quads[g.gradient + i], w, g.border.y), g.border.x); }
+fn body(g: GlassOut, w: vec2<f32>) -> Body {
+    var o = piece(first_piece(g), w, g.scale.y);
+    for (var i = 1u; i < g.pieces.y; i = i + 1u) { o = join(o, piece(other_piece(g, i), w, g.scale.y), g.scale.x); }
     return o;
 }
 
-// How far the outline is from a point the shadow is asked for, which needs none of the rest.
-fn outline(g: Quad, w: vec2<f32>) -> f32 {
-    var d = 1e9;
-    for (var i = 0u; i < g.sides; i = i + 1u) {
-        let q = quads[g.gradient + i];
-        let l = layers[q.layer];
-        let half_size = q.bounds.zw * 0.5;
-        let rel = pixel_in_layer(l, w) - (q.bounds.xy + half_size);
-        d = min(d, rrect_sdf(rel, half_size, corner_at(rel, q.radii, half_size)) * layer_scale(l));
-    }
-    return d;
+// How far a piece is from a point its shadow is asked for, which needs none of the rest.
+fn distance_to(q: Piece, w: vec2<f32>) -> f32 {
+    let half_size = q.bounds.zw * 0.5;
+    let rel = pixel_in_layer(q.l, w) - (q.bounds.xy + half_size);
+    return rrect_sdf(rel, half_size, corner_at(rel, q.radii, half_size)) * layer_scale(q.l);
 }
 
 fn luminance(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)); }
@@ -106,8 +197,8 @@ fn luminance(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.2126, 0.7152, 0.07
 // Where nothing opaque was drawn, a window shows what is behind it: glass there takes a middle tone of its own theme.
 fn seen(c: vec4<f32>, dark: bool) -> vec3<f32> { return c.rgb + (1.0 - c.a) * select(0.85, 0.15, dark); }
 
-fn bent(at: vec2<f32>, g: Quad, dark: bool) -> vec3<f32> {
-    return seen(textureSampleLevel(image_tex, atlas_sampler, (at - g.bg.xy) / g.bg.zw, 0.0), dark);
+fn bent(at: vec2<f32>, g: GlassOut, dark: bool) -> vec3<f32> {
+    return seen(textureSampleLevel(image_tex, atlas_sampler, (at - g.region.xy) / g.region.zw, 0.0), dark);
 }
 
 fn saturated(c: vec3<f32>, by: f32) -> vec3<f32> { return mix(vec3<f32>(luminance(c)), c, by); }
@@ -132,17 +223,60 @@ fn tinted(t: vec3<f32>, under: f32, look: u32) -> vec3<f32> {
     return t + 0.14 * under * (1.0 - color) * min(1.0, 0.45 + 1.1 * y) - (1.0 - under) * color * (0.1 * t + 0.07);
 }
 
-@fragment fn fs_glass(i: GlassOut) -> @location(0) vec4<f32> {
-    let g = quads[i.id];
-    let w = i.pos.xy;
-    let px = g.border.y;
-    let b = body(g, w);
-    if (b.alpha <= 0.0) { return vec4<f32>(0.0); }
-    let look = g.shape;
+fn large_by(side: f32) -> f32 { return saturate((side - 64.0) / 96.0); }
+
+// Where the shadow of regular glass lies: `below` is how far the outline is from eight points above.
+fn shadow(below: f32, large: f32, dark: bool) -> f32 {
+    let deep = select(0.095, 0.155, dark) * large + 0.015;
+    return deep * (1.0 - smoothstep(-2.2, 2.2, below / (3.0 + 12.0 * large)));
+}
+
+// What shows through glass, of what lies under the pixel or, in the rim, further in: its color, and how light that was before
+// the glass gave it a tone.
+fn through(sharp: vec3<f32>, g: GlassOut, side: f32) -> vec4<f32> {
+    let look = g.pieces.z;
+    let dark = (look & DARK) != 0u;
+    let clear = (look & CLEAR) != 0u;
+    let large = large_by(side);
+    let uv = (g.pos.xy - g.region.xy) / g.region.zw;
+    var c = sharp;
+    if (!clear) {
+        // Half of it frosted. Then what is darker than the frost around it is all but gone in a light theme, where text on
+        // glass is dark, and what is lighter in a dark one: writing under glass doesn't mix with writing on it.
+        let frost = seen(textureSampleLevel(frost_tex, atlas_sampler, uv, 0.0), dark);
+        c = mix(c, frost, 0.5);
+        c = mix(c, select(max(c, frost), min(c, frost), dark), 0.9);
+    }
+    let under = saturate(luminance(c));
+    c = toned(c, look, side, large);
+    if (large > 0.0 && !clear) {
+        // Large glass takes on what is far around in it. In a light theme that thins its colors out, and never lightens it;
+        // in a dark one it lifts what is darker than its surroundings.
+        let wide = seen(textureSampleLevel(wide_tex, atlas_sampler, uv, 0.0), dark);
+        let far = luminance(wide);
+        if (dark) { c = c + 0.2 * large * max(0.0, far - under); }
+        else { c = mix(c, min(luminance(c), 0.9 + 0.1 * far) + 1.05 * (wide - far), 0.41 * large); }
+    }
+    if ((look & CONTRAST) != 0u) { c = mix(c, vec3<f32>(select(1.0, 0.08, dark)), 0.8); }
+    return vec4<f32>(c, under);
+}
+
+// Light from above and below runs along the edge: a bright line a point wide, and a sheen that fades within a few. `up` is how
+// squarely the edge faces it.
+fn lit(c: vec3<f32>, deep: f32, up: f32, clear: bool) -> vec3<f32> {
+    let line = 0.171 * max(0.0, 1.0 - deep / 1.2) * pow(up, 1.7) + 0.09 * exp(-deep / 1.6) * pow(up, 2.5);
+    if (clear) { return c + 1.75 * line; }
+    return c + 1.086 * line * (1.0 - 0.635 * luminance(saturate(c)));
+}
+
+// All that glass is where a pixel is `b`, with its shadow there.
+fn glass(b: Body, g: GlassOut, below: f32) -> vec4<f32> {
+    let w = g.pos.xy;
+    let px = g.scale.y;
+    let look = g.pieces.z;
     let dark = (look & DARK) != 0u;
     let clear = (look & CLEAR) != 0u;
     let cover = saturate(0.5 - b.d);
-    let large = saturate((b.side - 64.0) / 96.0);
     let up = b.n.y * b.n.y;
 
     // Outside: a soft shadow below, a dark line where the edge faces sideways and, in a light theme, a thin one all round.
@@ -150,9 +284,7 @@ fn tinted(t: vec3<f32>, under: f32, look: u32) -> vec3<f32> {
     if (cover < 1.0) {
         let out = max(b.d, 0.0) / px;
         if (!clear) {
-            let below = outline(g, w - vec2<f32>(0.0, 8.0 * px)) / px;
-            let deep = select(0.095, 0.155, dark) * large + 0.015;
-            shade = deep * (1.0 - smoothstep(-2.2, 2.2, below / (3.0 + 12.0 * large)));
+            shade = shadow(below, large_by(b.side), dark);
             if (!dark) { shade = shade + 0.12 * saturate(1.0 - out / 0.83); }
         }
         shade = shade + select(0.375, 0.75, dark && !clear) * (1.0 - up) * saturate(1.0 - out / 0.83);
@@ -161,50 +293,74 @@ fn tinted(t: vec3<f32>, under: f32, look: u32) -> vec3<f32> {
     }
 
     let deep = max(-b.d / px, 0.0);
-    var c = vec3<f32>(select(0.96, 0.17, dark));
-    var under = select(1.0, 0.0, dark);
+    var c = vec4<f32>(vec3<f32>(select(0.96, 0.17, dark)), select(1.0, 0.0, dark));
     if ((look & SOLID) == 0u) {
         // The rim is a quarter circle seen from above: it shows what lies further in, up to the bend's whole length at the edge.
         let rim = select(min(b.side * 0.25, 20.0), 20.0, clear);
         let bend = min(b.side * select(0.5, 0.65, clear), 60.0);
         let u = saturate(deep / rim);
+        var sharp = vec3<f32>(0.0);
         if (u < 1.0) {
             let by = -b.n * (bend * (1.0 - sqrt(1.0 - (1.0 - u) * (1.0 - u))) * px);
-            c = bent(w + by, g, dark);
-            c.r = bent(w + by * 0.98, g, dark).r;
-            c.b = bent(w + by * 1.02, g, dark).b;
-            if (deep < 1.0) { c = mix(bent(w, g, dark), c, 0.6 + 0.4 * deep); }
+            sharp = bent(w + by, g, dark);
+            sharp.r = bent(w + by * 0.98, g, dark).r;
+            sharp.b = bent(w + by * 1.02, g, dark).b;
+            if (deep < 1.0) { sharp = mix(bent(w, g, dark), sharp, 0.6 + 0.4 * deep); }
         } else {
-            c = bent(w, g, dark);
+            sharp = bent(w, g, dark);
         }
-        if (!clear) {
-            // Half of it frosted. Then what is darker than the frost around it is all but gone in a light theme, where text on
-            // glass is dark, and what is lighter in a dark one: writing under glass doesn't mix with writing on it.
-            let frost = seen(textureSampleLevel(frost_tex, atlas_sampler, (w - g.bg.xy) / g.bg.zw, 0.0), dark);
-            c = mix(c, frost, 0.5);
-            c = mix(c, select(max(c, frost), min(c, frost), dark), 0.9);
-        }
-        under = saturate(luminance(c));
-        c = toned(c, look, b.side, large);
-        if (large > 0.0 && !clear) {
-            // Large glass takes on what is far around in it. In a light theme that thins its colors out, and never lightens it;
-            // in a dark one it lifts what is darker than its surroundings.
-            let wide = seen(textureSampleLevel(wide_tex, atlas_sampler, (w - g.bg.xy) / g.bg.zw, 0.0), dark);
-            let far = luminance(wide);
-            if (dark) { c = c + 0.2 * large * max(0.0, far - under); }
-            else { c = mix(c, min(luminance(c), 0.9 + 0.1 * far) + 1.05 * (wide - far), 0.41 * large); }
-        }
-        if ((look & CONTRAST) != 0u) { c = mix(c, vec3<f32>(select(1.0, 0.08, dark)), 0.8); }
+        c = through(sharp, g, b.side);
     }
-    if (b.tint.a > 0.0) { c = mix(c, tinted(saturate(b.tint.rgb), under, look), b.tint.a); }
-    c = saturate(c) + (0.047 * b.press.x + 0.016 * b.press.y + b.press.z * (0.16 + 0.17 * b.press.y / max(b.press.x, 1e-3))) * select(0.75, 1.0, dark);
+    if (b.tint.a > 0.0) { c = vec4<f32>(mix(c.rgb, tinted(saturate(b.tint.rgb), c.a, look), b.tint.a), c.a); }
+    var o = saturate(c.rgb) + (0.047 * b.press.x + 0.016 * b.press.y + b.press.z * (0.16 + 0.17 * b.press.y / max(b.press.x, 1e-3))) * select(0.75, 1.0, dark);
+    o = lit(o, deep, up, clear);
+    if ((look & CONTRAST) != 0u) { o = mix(o, vec3<f32>(select(0.25, 0.85, dark)), saturate(1.5 - deep)); }
+    return vec4<f32>(saturate(o) * cover, cover + (1.0 - cover) * shade) * b.alpha;
+}
 
-    // Light from above and below runs along the edge: a bright line a point wide, and a sheen that fades within a few.
-    let line = 0.171 * max(0.0, 1.0 - deep / 1.2) * pow(up, 1.7) + 0.09 * exp(-deep / 1.6) * pow(up, 2.5);
-    if (clear) { c = c + 1.75 * line; } else { c = c + 1.086 * line * (1.0 - 0.635 * luminance(saturate(c))); }
-    if ((look & CONTRAST) != 0u) { c = mix(c, vec3<f32>(select(0.25, 0.85, dark)), saturate(1.5 - deep)); }
-    let color = saturate(c) * cover;
-    return vec4<f32>(color, cover + (1.0 - cover) * shade) * b.alpha;
+@fragment fn fs_glass(g: GlassOut) -> @location(0) vec4<f32> {
+    let b = body(g, g.pos.xy);
+    if (b.alpha <= 0.0) { return vec4<f32>(0.0); }
+    var below = 0.0;
+    if (b.d > -0.5 && (g.pieces.z & CLEAR) == 0u) {
+        let above = g.pos.xy - vec2<f32>(0.0, 8.0 * g.scale.y);
+        below = distance_to(first_piece(g), above);
+        for (var i = 1u; i < g.pieces.y; i = i + 1u) { below = min(below, distance_to(other_piece(g, i), above)); }
+    }
+    return glass(b, g, below / g.scale.y);
+}
+
+@fragment fn fs_glass_edge(g: GlassOut) -> @location(0) vec4<f32> {
+    let q = first_piece(g);
+    let b = piece(q, g.pos.xy, g.scale.y);
+    if (b.alpha <= 0.0) { return vec4<f32>(0.0); }
+    var below = 0.0;
+    if (b.d > -0.5) { below = distance_to(q, g.pos.xy - vec2<f32>(0.0, 8.0 * g.scale.y)); }
+    return glass(b, g, below / g.scale.y);
+}
+
+@fragment fn fs_glass_shadow(g: GlassOut) -> @location(0) vec4<f32> {
+    let q = first_piece(g);
+    let px = g.scale.y;
+    let side = min(q.bounds.z, q.bounds.w) * layer_scale(q.l) / px;
+    let below = distance_to(q, g.pos.xy - vec2<f32>(0.0, 8.0 * px)) / px;
+    return vec4<f32>(0.0, 0.0, 0.0, shadow(below, large_by(side), (g.pieces.z & DARK) != 0u) * layer_alpha(q.l, g.pos.xy, q.mask));
+}
+
+@fragment fn fs_glass_middle(g: GlassOut) -> @location(0) vec4<f32> {
+    let px = g.scale.y;
+    let look = g.pieces.z;
+    let dark = (look & DARK) != 0u;
+    let l = Layer(g.m, g.t.xy, g.t.z, g.clip);
+    let s = layer_scale(l);
+    let half_size = g.bounds.zw * 0.5;
+    var c = vec4<f32>(vec3<f32>(select(0.96, 0.17, dark)), select(1.0, 0.0, dark));
+    if ((look & SOLID) == 0u) { c = through(bent(g.pos.xy, g, dark), g, 2.0 * min(half_size.x, half_size.y) * s / px); }
+    if (g.tint.a > 0.0) { c = vec4<f32>(mix(c.rgb, tinted(saturate(g.tint.rgb), c.a, look), g.tint.a), c.a); }
+    // Halfway between the top and the bottom edge no way out is up, and `piece` takes the one between up and sideways.
+    let off = abs(pixel_in_layer(l, g.pos.xy).y - g.bounds.y - half_size.y);
+    let up = select(1.0, 0.5, off <= 1e-4);
+    return vec4<f32>(saturate(lit(saturate(c.rgb), (half_size.y - off) * s / px, up, (look & CLEAR) != 0u)), 1.0) * l.opacity;
 }
 """;
 }

@@ -62,6 +62,67 @@ internal static class PrimitiveScenes
         scene.Finish();
     }
 
+    /// <summary>
+    /// Glass over a page: pieces alone, rows of like ones that touch or stand apart, and groups of any, in every look,
+    /// clipped, faded, moved, stretched, mirrored and turned.
+    /// </summary>
+    public static void FillGlass(Scene scene, TextSystem text, int seed, bool curves)
+    {
+        var random = new Dice(seed, wide: false);
+        scene.Begin(Viewport);
+        scene.Curve = curves ? CornerCurve.Continuous : CornerCurve.Circular;
+        var all = new Bounds(Point.Zero, Viewport);
+        scene.InsertQuad(new QuadPrim { Bounds = all, ContentMask = all, Background = Color(random), Gradient = Gradient(scene, random) });
+        for (int i = 0; i < 6; i++)
+        {
+            var mask = random.Next(4) == 0 ? Box(random, 80, 500) : all;
+            var look = (GlassLook)random.Next(16);
+            float scale = 1 + random.Next(3);
+            text.Paint(scene, text.ShapeUncached("Quick 123 waltz " + random.Next(100), random.Next(9, 40)), new Point(Along(random, Viewport.Width), Along(random, Viewport.Height)), Color(random), all, 1);
+            scene.InsertQuad(Quad(scene, random, all));
+            bool moved = random.Next(2) == 0, grouped = random.Next(3) != 0;
+            if (moved)
+            {
+                scene.PushLayer(Placed(random), random.Next(3) == 0 ? random.NextSingle() : 1);
+            }
+
+            if (grouped)
+            {
+                scene.BeginGlassGroup(random.Next(3) * 12);
+            }
+
+            var row = Box(random, 20, 200);
+            float left = row.Origin.X;
+            var radii = Corners.All(random.Next(60));
+            bool alike = random.Next(3) != 0;
+            for (int n = grouped ? 1 + random.Next(4) : 1; n > 0; n--)
+            {
+                var at = alike ? new Bounds(left, row.Origin.Y, row.Height + random.Next(60), row.Height) : Box(random, 8, 260);
+                scene.InsertGlass(new GlassPrim
+                {
+                    Shape = new QuadPrim { Bounds = at, ContentMask = mask, CornerRadii = alike ? radii : Radii(random) },
+                    Tint = random.Next(3) == 0 ? Color(random) : Rgba.Transparent,
+                    Look = look,
+                    Scale = scale,
+                    Glow = random.Next(5) == 0 ? (new Point(at.Origin.X + 20, at.Origin.Y + 9), random.NextSingle()) : default,
+                }, 42 * scale);
+                left = at.Origin.X + at.Width + random.Next(3) * 20 + random.NextSingle();
+            }
+
+            if (grouped)
+            {
+                scene.EndGlassGroup();
+            }
+
+            if (moved)
+            {
+                scene.PopLayer();
+            }
+        }
+
+        scene.Finish();
+    }
+
     static void Insert(Scene scene, TextSystem text, ImageData picture, Random random)
     {
         var mask = random.Next(3) == 0 ? Box(random, 80, 500) : new Bounds(Point.Zero, Viewport);

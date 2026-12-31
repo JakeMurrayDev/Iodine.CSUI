@@ -1370,7 +1370,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         UploadAtlas();
         UploadImages();
 
-        ulong quads = (ulong)(scene.QuadCount + scene.BackdropCount + scene.GlassCount + scene.GlassGroupCount) * (ulong)sizeof(QuadPrim);
+        ulong quads = (ulong)(scene.QuadCount + scene.BackdropCount + 2 * scene.GlassCount + scene.GlassGroupCount) * (ulong)sizeof(QuadPrim);
         ulong shadows = (ulong)scene.ShadowCount * (ulong)sizeof(ShadowPrim);
         ulong sprites = (ulong)(scene.SpriteCount + scene.ColorSpriteCount + scene.ImageCount) * (ulong)sizeof(SpritePrim);
         ulong layers = (ulong)scene.LayerCount * (ulong)sizeof(LayerPrim);
@@ -1622,6 +1622,12 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                 }, scene.HasCurves));
                 current = b.Kind;
             }
+            if (b.Kind == PrimitiveKind.Quad && _shortcuts && DrawQuads(scene, pass, b, ref stats))
+            {
+                current = null;
+                continue;
+            }
+
             if (b.Kind != PrimitiveKind.Image)
             {
                 uint first = b.Kind switch { PrimitiveKind.ColorSprite => colorBase, _ => 0 } + (uint)b.Start;
@@ -1685,6 +1691,67 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         stats.Errors = _gpu.ErrorCount - errors;
         return stats;
+    }
+
+    /// <summary>The points of a frame between two boxes, as the shaders draw it.</summary>
+    const uint FramePoints = 10;
+
+    /// <summary>How many device pixels a box covers from which on its inside is drawn apart from its edges.</summary>
+    const float LargeBox = 128 * 128;
+
+    /// <summary>The pipeline for the inside of a box that is worth drawing in two parts, or <see cref="PipelineKind.Quad"/> for any other.</summary>
+    static PipelineKind InsideOf(Scene scene, in QuadPrim q)
+    {
+        if (q.Bounds.Width * q.Bounds.Height < LargeBox || q.Shape != QuadShape.Box)
+        {
+            return PipelineKind.Quad;
+        }
+
+        if (q.Gradient is 0 or >= QuadPrim.GradientCovered)
+        {
+            return PipelineKind.LargeSolid;
+        }
+
+        ref readonly var g = ref scene.Gradients[q.Gradient];
+        return g.Kind != GradientPrim.TwoCircles && g.Spread == 0 && g.StopCount is > 0 and <= 4
+            && (g.I11, g.I12, g.I21, g.I22, g.I31, g.I32) == (1, 0, 0, 1, 0, 0) ? PipelineKind.LargeGradient : PipelineKind.Quad;
+    }
+
+    /// <summary>Draws a batch of boxes, the large ones in two parts each. False, having drawn nothing, where none is large.</summary>
+    bool DrawQuads(Scene scene, RenderPassEncoder* pass, PrimitiveBatch batch, ref GpuFrameStats stats)
+    {
+        int end = batch.Start + batch.Count, from = batch.Start;
+        for (int i = from; i < end; i++)
+        {
+            var inside = InsideOf(scene, in scene.SortedQuads[i]);
+            if (inside == PipelineKind.Quad)
+            {
+                continue;
+            }
+
+            Draw(PipelineKind.Quad, 4, from, i, ref stats);
+            Draw(PipelineKind.LargeFrame, FramePoints, i, i + 1, ref stats);
+            Draw(inside, 4, i, i + 1, ref stats);
+            from = i + 1;
+        }
+
+        if (from == batch.Start)
+        {
+            return false;
+        }
+
+        Draw(PipelineKind.Quad, 4, from, end, ref stats);
+        return true;
+
+        void Draw(PipelineKind kind, uint points, int first, int until, ref GpuFrameStats stats)
+        {
+            if (first < until)
+            {
+                _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(kind, scene.HasCurves));
+                _api.RenderPassEncoderDraw(pass, points, (uint)(until - first), 0, (uint)first);
+                stats.DrawCalls++;
+            }
+        }
     }
 
     /// <summary>Goes on drawing over what a pass before drew.</summary>
