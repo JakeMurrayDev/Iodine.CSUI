@@ -13,7 +13,7 @@ namespace Iodine.CSUI;
 /// go of before Android takes it, and what Android covers is told apart: its bars and the screen's cutouts, the keyboard as it
 /// slides, and how round the screen's corners are.
 /// </summary>
-internal sealed class Surface(Context context, Shell shell) : SDLSurface(context)
+internal sealed partial class Surface(Context context, Shell shell) : SDLSurface(context)
 {
     bool _slides;
 
@@ -29,8 +29,8 @@ internal sealed class Surface(Context context, Shell shell) : SDLSurface(context
         base.SurfaceDestroyed(holder);
     }
 
-    /// <summary>Back is the activity's to hear: SDL would take it for a key.</summary>
-    public override bool OnKey(View? v, Keycode keyCode, KeyEvent? e) => keyCode != Keycode.Back && base.OnKey(v, keyCode, e);
+    /// <summary>Back is the activity's to hear: SDL would take it for a key. What is typed into a text goes there in its turn.</summary>
+    public override bool OnKey(View? v, Keycode keyCode, KeyEvent? e) => keyCode != Keycode.Back && (Types(e) || base.OnKey(v, keyCode, e));
 
     public override Covered? OnApplyWindowInsets(View? v, Covered? insets)
     {

@@ -42,6 +42,12 @@ public sealed partial class SignalWindow
                 _store.PaintEditorRange(id, markStart, markEnd, colors.Caret, text, _scene, cmask, scale, underline: 2);
             }
         }
+        if (ed.Underlined is { End: > 0 } worked)
+        {
+            int length = _store.TextChars(line).Length;
+            _store.PaintEditorRange(id, Math.Min(worked.Start, length), Math.Min(worked.End, length), colors.Caret, text, _scene, cmask, scale, underline: 1);
+        }
+
         if (focused && IsWindowFocused && !selection && ours)
         {
             bool show = CaretShows(_dispatcher.Now);

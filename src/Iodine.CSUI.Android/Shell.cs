@@ -45,6 +45,7 @@ internal sealed class Shell : AndroidShell
         if (_surface is { } surface)
         {
             surface.FollowKeyboard();
+            surface.FollowTyping();
             HoldStart(surface);
         }
 

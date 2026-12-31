@@ -62,6 +62,7 @@ internal struct EditorState
     public int ComposeMarkStart, ComposeMarkLength;
     public char[]? Held;
     public int HeldStart, HeldLength;
+    public Underlined Underlined;
     public TextFieldColors Colors;
     public Signal<string>? Value;
     public Action<ReadOnlySpan<char>>? Changed;
@@ -77,6 +78,9 @@ internal struct EditorState
     public readonly bool HasSelection => Caret != Anchor;
     public readonly bool Composing => ComposeStart >= 0;
 }
+
+/// <summary>A part of an editor's text that an on-screen keyboard works on, drawn underlined, or an empty one.</summary>
+internal readonly record struct Underlined(int Start, int End);
 
 /// <summary>
 /// Represents a test of whether a text field leaves a key to its key handlers and the nodes around it.
@@ -412,6 +416,7 @@ internal sealed partial class UiStore
 
         ed.ComposeStart = -1;
         ed.HeldLength = 0;
+        ed.Underlined = default;
         ed.History?.Clear();
         SetTextOf(ed.Line, value);
         if (ed.Rich is { } rich)

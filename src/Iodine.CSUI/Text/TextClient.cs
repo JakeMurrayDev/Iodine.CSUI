@@ -129,6 +129,27 @@ internal sealed partial class UiStore
         InsertOver(id, ToShown(id, start), ToShown(id, end), by, EditKind.Other, EditSource.Typing);
     }
 
+    /// <summary>Erases a range, as Backspace does, and leaves the caret there.</summary>
+    internal void ClientErase(int id, int start, int end)
+    {
+        CommitComposition(id);
+        int length = ClientChars(id).Length;
+        (start, end) = (Math.Clamp(start, 0, length), Math.Clamp(end, start, length));
+        Replace(id, ToShown(id, start), ToShown(id, end), default, EditKind.Backspace, EditSource.Erasing);
+    }
+
+    /// <summary>Underlines a range an on-screen keyboard works on, or nothing for -1.</summary>
+    internal void ClientUnderline(int id, int start, int end)
+    {
+        ref var ed = ref EditorRef(id);
+        var now = start < 0 ? new Underlined(0, 0) : new Underlined(ToShown(id, start), ToShown(id, end));
+        if (ed.Underlined != now)
+        {
+            ed.Underlined = now;
+            InvalidatePaint(id);
+        }
+    }
+
     /// <summary>Types text at the caret or over the selection, or in place of what an input method has in progress.</summary>
     internal void ClientInsert(int id, ReadOnlySpan<char> text)
     {
