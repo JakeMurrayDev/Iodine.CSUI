@@ -65,7 +65,7 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 
 ## Working
 
-**Gate:** a check every commit passes: the tests on .NET 10 and 11, the zero-allocation gate, the boxing watchlist, Native AOT with six warnings, pixel `verify`, the smoke and access checks, the playground check, the policy tests.
+**Gate:** a check every commit passes: the tests on .NET 10 and 11, the zero-allocation gate, the boxing watchlist, Native AOT without warnings, pixel `verify`, the smoke and access checks, the playground check, the policy tests.
 **Zero-allocation gate:** tests that drive interactions for hundreds of frames and fail on a single allocated byte.
 **Boxing watchlist:** a test that lists every `box` instruction in the framework's IL against an allow-list.
 **A/B:** the benchmarks run on a commit and on the commit before it, under the JIT and Native AOT, to show what changed.

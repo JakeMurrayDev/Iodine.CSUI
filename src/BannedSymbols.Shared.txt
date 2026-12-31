@@ -8,6 +8,8 @@ T:System.Reflection.TypeInfo;Reflection is not AOT- or trim-safe; generate the c
 N:System.Reflection.Emit;Runtime code generation is not AOT-safe; generate the code instead
 N:System.Linq.Expressions;Expression trees are not AOT-safe; generate the code instead
 T:System.Activator;Activator is not AOT- or trim-safe; construct types directly
+T:Silk.NET.Core.Contexts.DefaultNativeContext;Its loader makes every app published with Native AOT warn (IL3000, IL3002): load wgpu with WgpuLibrary
+M:Silk.NET.WebGPU.WebGPU.GetApi;Its loader makes every app published with Native AOT warn (IL3000, IL3002): load wgpu with WgpuLibrary
 T:System.Console;A library has no console of its own: report through Diagnostics.Report or Diagnostics.UnhandledError
 P:Iodine.CSUI.Node.WindowPosition;Subtracting it from a pointer's position is wrong under a scale or a turn: read the event's LocalPosition, or call Node.ToLocal
 M:Iodine.CSUI.Reactive.CreateOwner;It sees no context or error boundary when called from a frame or an event: use Graph.CreateBranch for part of a tree, and Graph.CreateRoot for a window

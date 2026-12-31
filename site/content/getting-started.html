@@ -107,7 +107,7 @@ dotnet run -c Release -- --services     # drag and drop, themes, shortcuts
 
 <h3>Publishing</h3>
 
-<p>A Native AOT build makes one executable. Playground's is about 8.5 MB on macOS arm64, with SDL3, wgpu-native, HarfBuzz and AccessKit as libraries beside it.</p>
+<p>A Native AOT build makes one executable. Playground's is about 8.5 MB on macOS arm64, with SDL3, wgpu-native, HarfBuzz and AccessKit as libraries beside it. The framework gives no trim or AOT warnings, so an app that treats warnings as errors publishes without a setting of its own.</p>
 
 <codeblock lang="shell">
 dotnet publish src/Counter -c Release -r osx-arm64 -o out

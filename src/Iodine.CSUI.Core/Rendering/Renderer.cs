@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-using Silk.NET.Core.Loader;
 using Silk.NET.WebGPU;
 using Silk.NET.WebGPU.Extensions.WGPU;
 
@@ -154,21 +153,6 @@ public sealed unsafe partial class GpuContext : IDisposable
     /// <value>The count, across every context.</value>
     internal static int UncapturedErrors => Volatile.Read(ref s_uncaptured);
 
-    static GpuContext()
-    {
-        if (PathResolver.Default is DefaultPathResolver d)
-        {
-            d.Resolvers.Add(static name => RuntimesFolder(name));
-        }
-    }
-
-    static IEnumerable<string> RuntimesFolder(string name)
-    {
-        string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
-        string arch = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
-        yield return Path.Combine(AppContext.BaseDirectory, "runtimes", $"{os}-{arch}", "native", Path.GetFileName(name));
-    }
-
     /// <summary>Initializes a new instance of the <see cref="GpuContext"/> class.</summary>
     /// <remarks>This makes the WebGPU instance only. Call <see cref="Initialize"/> to get an adapter and a device.</remarks>
     /// <exception cref="InvalidOperationException">WebGPU could not make an instance.</exception>
@@ -183,8 +167,7 @@ public sealed unsafe partial class GpuContext : IDisposable
     }
 
     /// <summary>
-    /// The bindings to wgpu-native, loaded once: finding the library and its functions takes milliseconds. Silk.NET has
-    /// no name for the library on iOS or Android, so there it is given the path, or the name Android finds in the app's package.
+    /// The bindings to wgpu-native, loaded once: finding the library and its functions takes milliseconds.
     /// </summary>
     static (WebGPU Api, Wgpu Ext) Native()
     {
@@ -195,9 +178,7 @@ public sealed unsafe partial class GpuContext : IDisposable
                 return native;
             }
 
-            var api = Platform.IsPhone
-                ? new WebGPU(new Silk.NET.Core.Contexts.DefaultNativeContext(OperatingSystem.IsAndroid() ? "libwgpu_native.so" : AppFrameworks.PathOf("libwgpu_native")))
-                : WebGPU.GetApi();
+            var api = new WebGPU(new WgpuLibrary());
             native = (api, new Wgpu(api.Context));
             s_native = native;
             return native;
