@@ -647,6 +647,7 @@ public class AccessPlacesTests
     });
 
     [Theory]
+    [InlineData("Linux")]
     [InlineData("Mac")]
     [InlineData("Windows")]
     [InlineData("iOS")]
@@ -655,7 +656,13 @@ public class AccessPlacesTests
         NeedsAccessKit();
         int Frames(bool read)
         {
-            using var w = new TestWindow(() => Div().SizeFull().P(50).Child(skin switch { "Mac" => Skins.Mac.Mac.Spinner(), "iOS" => Skins.iOS.Ios.ActivityIndicator(), _ => Skins.Windows.Win.ProgressRing() }), Window);
+            using var w = new TestWindow(() => Div().SizeFull().P(50).Child(skin switch
+            {
+                "Linux" => Skins.Linux.Adw.Spinner(),
+                "iOS" => Skins.iOS.Ios.ActivityIndicator(),
+                "Mac" => Skins.Mac.Mac.Spinner(),
+                _ => Skins.Windows.Win.ProgressRing(),
+            }), Window);
             w.Draw();
             if (read)
             {

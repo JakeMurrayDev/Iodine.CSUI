@@ -1,5 +1,6 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Skins.iOS;
+using Iodine.CSUI.Skins.Linux;
 using Iodine.CSUI.Skins.Mac;
 using Iodine.CSUI.Skins.Windows;
 using Iodine.CSUI.Testing;
@@ -16,7 +17,7 @@ public class AnsweringTests
     public static TheoryData<string, string> Ways()
     {
         var data = new TheoryData<string, string>();
-        foreach (string skin in new[] { "iOS alert", "iOS sheet", "Mac", "Windows" })
+        foreach (string skin in new[] { "iOS alert", "iOS sheet", "Linux", "Mac", "Windows" })
         {
             foreach (string how in new[] { "Return", "Escape", "Space", "a click", "a screen reader" })
             {
@@ -31,6 +32,7 @@ public class AnsweringTests
     {
         "iOS alert" => Ios.Root(Ios.Alert(open, "Pay?", "It costs 5 dollars.", [new("Cancel", IosButtonRole.Cancel, cancel), new("Pay", IosButtonRole.Primary, pay)])),
         "iOS sheet" => Ios.Root(Ios.ActionSheet(open, "Pay?", "It costs 5 dollars.", [new("Pay", IosButtonRole.Primary, pay), new("Cancel", IosButtonRole.Cancel, cancel)])),
+        "Linux" => Adw.Root(Adw.AlertDialog(open, "Pay?", "It costs 5 dollars.", [new("Cancel", cancel), new("Pay", pay, IsDefault: true)])),
         "Mac" => Mac.Root(Mac.Alert(open, "Pay?", "It costs 5 dollars.", [new("Pay", MacButtonRole.Default, pay), new("Cancel", MacButtonRole.Cancel, cancel)])),
         _ => Win.Root(Win.ContentDialog(open, "Pay?", "It costs 5 dollars.", [new("Pay", pay, IsDefault: true), new("Cancel", cancel)])),
     };
@@ -72,6 +74,7 @@ public class AnsweringTests
     [Theory]
     [InlineData("iOS alert")]
     [InlineData("iOS sheet")]
+    [InlineData("Linux")]
     [InlineData("Mac")]
     [InlineData("Windows")]
     public void Return_presses_the_primary_button_as_an_alert_opens(string skin) => TestWindow.Run(() =>

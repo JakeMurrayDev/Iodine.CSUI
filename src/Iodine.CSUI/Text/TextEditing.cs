@@ -624,12 +624,13 @@ internal sealed partial class UiStore
             return true;
         }
 
-        var text = LineChars(ed.Line);
-        if (ed.Passes is { } passes && passes(k, ed.Anchor, ed.Caret, text.Length))
+        if (ed.Passes is { } passes && passes(k, ed.Anchor, ed.Caret, LineChars(ed.Line).Length))
         {
             return false;
         }
 
+        ed = ref EditorRef(box);
+        var text = LineChars(ed.Line);
         var m = k.Modifiers;
         bool shift = (m & Modifiers.Shift) != 0, multi = ed.Multiline;
         if (ed.PassesUpDown && k.Key is Key.Up or Key.Down && (m & ~(Modifiers.Shift | Modifiers.Alt)) == 0)

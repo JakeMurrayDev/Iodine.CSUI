@@ -27,7 +27,7 @@ Each file holds how its area works, the decisions behind it and what it costs.
 | A stack of screens, going back, swipes from the edge | [docs/design/screens.md](docs/design/screens.md) |
 | Platform conventions, collections, selection, forms | [docs/design/building-blocks.md](docs/design/building-blocks.md) |
 | A headless family | [docs/design/components.md](docs/design/components.md), then its [decisions](docs/decisions/components.md) and [costs](docs/design/components-costs.md) |
-| The Mac, Windows and iPhone skins | [docs/design/skins.md](docs/design/skins.md) |
+| The Mac, Windows, Linux and iPhone skins | [docs/design/skins.md](docs/design/skins.md) |
 | Tests and the allocation gate | [docs/design/tests.md](docs/design/tests.md) |
 | The benchmark's method and tables | [docs/design/performance.md](docs/design/performance.md) |
 | What an optimization tried, kept and rejected | [docs/archive/optimizations.md](docs/archive/optimizations.md) |

@@ -36,6 +36,20 @@ public class FieldOptionsTests
     }
 
     [Fact]
+    public void A_key_acts_on_the_text_as_it_is_once_the_field_was_asked_whether_to_pass_it() => TestWindow.Run(() =>
+    {
+        Node made = default;
+        var window = Mount(() => made = TextField("short").PassKeys((in KeyDownEvent _, int _, int _, int _) =>
+        {
+            made.Text = "a much longer text";
+            return false;
+        }), out var field);
+        Press(window, Key.Left, ModifierKeys.Word);
+        field.Selection.Should().Be((14, 14));
+        window.Dispose();
+    });
+
+    [Fact]
     public void A_read_only_field_selects_and_copies_but_changes_nothing()
     {
         var text = Signal("fixed text");

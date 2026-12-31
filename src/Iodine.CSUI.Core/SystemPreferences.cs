@@ -120,7 +120,7 @@ internal static unsafe partial class SystemDisplay
         if (OperatingSystem.IsLinux())
         {
             s_observing = true;
-            LinuxSettings.Listen(static () => Platform.Post(Tell));
+            ListenOnLinux();
             return;
         }
 
@@ -163,6 +163,22 @@ internal static unsafe partial class SystemDisplay
                 }));
             }
         });
+    }
+
+    /// <summary>Hear of every setting the desktop portal says has changed, on one thread for these and for the accent color.</summary>
+    internal static void ListenOnLinux()
+    {
+        if (s_listening)
+        {
+            return;
+        }
+
+        s_listening = true;
+        LinuxSettings.Listen(static () => Platform.Post(static () =>
+        {
+            Tell();
+            SystemAccent.Tell();
+        }));
     }
 
     public static void Post()
