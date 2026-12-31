@@ -24,16 +24,20 @@ case "$(uname -s)" in Darwin) host=darwin-x86_64 ;; *) host=linux-x86_64 ;; esac
 tools="$ndk/toolchains/llvm/prebuilt/$host"
 [ -x "$tools/bin/llvm-nm" ] || { echo "Set ANDROID_NDK_HOME to an NDK, or ANDROID_HOME to an SDK that has one: no $tools." >&2; exit 1; }
 
-exports() { "$tools/bin/llvm-nm" -D --defined-only "$1" | grep -oE 'wgpu[A-Z][A-Za-z0-9]*' | sort -u; }
+exports() { # none at all means the library couldn't be read, and two of those would compare as equal
+  "$tools/bin/llvm-nm" -D --defined-only "$1" | grep -oE 'wgpu[A-Z][A-Za-z0-9]*' | sort -u || { echo "llvm-nm found no wgpu functions in $1" >&2; return 1; }
+}
 check() {
-  local silk desktop abi library elf
+  local silk desktop abi library elf theirs ours
   silk="$(sed -n 's/.*"Silk.NET.WebGPU.Native.WGPU" Version="\([^"]*\)".*/\1/p' "$root/Directory.Packages.props")"
   desktop="${NUGET_PACKAGES:-$HOME/.nuget/packages}/silk.net.webgpu.native.wgpu/$silk/runtimes/linux-x64/native/libwgpu_native.so"
   [ -f "$desktop" ] || { echo "Restore the solution first: $desktop isn't there to compare with." >&2; exit 1; }
   for abi in arm64-v8a x86_64; do
     library="$out/$abi/libwgpu_native.so"
     [ -f "$library" ] || { echo "Build it first: $library isn't there." >&2; exit 1; }
-    diff <(exports "$desktop") <(exports "$library") \
+    theirs="$(exports "$desktop")"
+    ours="$(exports "$library")"
+    diff <(echo "$theirs") <(echo "$ours") \
       || { echo "The $abi library exports other functions than the desktop one: find the commit Silk.NET $silk was built from." >&2; exit 1; }
     elf="$("$tools/bin/llvm-readelf" --program-headers --dynamic --wide "$library")"
     awk '$1 == "LOAD" { n++; if ($NF != "0x4000") bad = 1 } END { exit bad || !n }' <<< "$elf" \
