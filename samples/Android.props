@@ -1,8 +1,9 @@
 <Project>
   <!-- What the samples for Android share. A project imports this and adds its name, its identifier and its sources. It takes
-       the package Iodine.CSUI.Android apart: the library and the package's own targets and AccessKit from its folder, and
-       wgpu from where eng/android/build-wgpu.sh leaves it. It needs the .NET Android workload, a JDK and the Android SDK,
-       so no such project is in Iodine.CSUI.slnx. -->
+       the library from its project and the package's own props and targets from beside it, so eng/android/build-wgpu.sh must
+       have made wgpu. It needs the .NET Android workload, a JDK and the Android SDK, so no such project is in
+       Iodine.CSUI.slnx. -->
+  <Import Project="../src/Iodine.CSUI.Android/buildTransitive/Iodine.CSUI.Android.props" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0-android37.0</TargetFramework>
@@ -13,17 +14,9 @@
     <PublishAot>true</PublishAot>
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
-    <IodineAndroidNatives>$(MSBuildThisFileDirectory)../out/android/</IodineAndroidNatives>
   </PropertyGroup>
   <Import Project="../src/Iodine.CSUI.Android/buildTransitive/Iodine.CSUI.Android.targets" />
   <ItemGroup>
     <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Iodine.CSUI.Android/Iodine.CSUI.Android.csproj" />
-    <AndroidNativeLibrary Include="$(IodineAndroidNatives)arm64-v8a/libwgpu_native.so" Abi="arm64-v8a" />
-    <AndroidNativeLibrary Include="$(IodineAndroidNatives)x86_64/libwgpu_native.so" Abi="x86_64" />
-    <AndroidNativeLibrary Include="$(MSBuildThisFileDirectory)../src/Iodine.CSUI.Android/native/arm64-v8a/libaccesskit.so" Abi="arm64-v8a" />
-    <AndroidNativeLibrary Include="$(MSBuildThisFileDirectory)../src/Iodine.CSUI.Android/native/x86_64/libaccesskit.so" Abi="x86_64" />
   </ItemGroup>
-  <Target Name="CheckWgpu" BeforeTargets="BeforeBuild">
-    <Error Condition="!Exists('$(IodineAndroidNatives)arm64-v8a/libwgpu_native.so')" Text="Iodine: run eng/android/build-wgpu.sh first; it makes wgpu for Android." />
-  </Target>
 </Project>

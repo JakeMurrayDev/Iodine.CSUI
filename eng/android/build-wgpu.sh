@@ -58,8 +58,11 @@ git -C "$source" checkout -q "$commit"
 git -C "$source" submodule update -q --init ffi/webgpu-headers
 # wgpu-native has no feature that leaves OpenGL ES out: its manifest turns it on for every Unix but Apple's, beside
 # Vulkan, and its build script says so to the code. The framework asks for Vulkan alone, so both are changed for the
-# build and put back after it. wgpu itself is as it was.
-restore() { git -C "$source" checkout -q "$commit" -- Cargo.toml build.rs; }
+# build and put back after it. So is what an instance is made with by default: wgpu hides a driver that names no
+# conformance test it passed, as the emulator's do up to Android 11, and has a flag against it that wgpu-native
+# doesn't offer. A phone has one driver, and an app that may draw wrong is better than one that can't start.
+# wgpu itself is as it was.
+restore() { git -C "$source" checkout -q "$commit" -- Cargo.toml build.rs src/conv.rs; }
 restore
 trap restore EXIT
 git -C "$source" apply - <<'PATCH'
@@ -77,6 +80,16 @@ git -C "$source" apply - <<'PATCH'
          vulkan: { any(windows, unix_wo_apple, feature = "vulkan-portability") },
 -        gles: { any(windows, unix_wo_apple, feature = "angle") },
 +        gles: { any(windows, all(unix_wo_apple, not(target_os = "android")), feature = "angle") },
+     }
+--- a/src/conv.rs
++++ b/src/conv.rs
+@@ -299,3 +299,6 @@
+     } else {
+-        wgt::InstanceDescriptor::default()
++        wgt::InstanceDescriptor {
++            flags: wgt::InstanceFlags::default() | wgt::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER,
++            ..Default::default()
++        }
      }
 PATCH
 

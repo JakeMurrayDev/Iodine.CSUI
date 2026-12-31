@@ -158,10 +158,17 @@ public abstract class IodineActivity : SDLActivity
     }
 
     /// <inheritdoc/>
-    /// <remarks>Android 13 and later say it to the window's callback instead.</remarks>
-#pragma warning disable CS0672, CA1422
-    public override void OnBackPressed() => _shell?.GoBack();
-#pragma warning restore CS0672, CA1422
+    /// <remarks>Back is a key on Android 12 and earlier. Later ones may tell the window's callback instead.</remarks>
+    public override bool OnKeyUp(Keycode keyCode, KeyEvent? e)
+    {
+        if (keyCode != Keycode.Back || e is not { IsTracking: true, IsCanceled: false })
+        {
+            return base.OnKeyUp(keyCode, e);
+        }
+
+        _shell!.GoBack();
+        return true;
+    }
 
     /// <summary>SDL asks for an orientation by the size its window was asked for. The app's manifest says which ones it takes.</summary>
     public override void SetOrientationBis(int w, int h, bool resizable, string? hint)

@@ -318,7 +318,7 @@ public sealed unsafe partial class GpuContext : IDisposable
                 Api.AdapterRelease(adapter);
             }
 
-            throw new InvalidOperationException("Iodine: No WebGPU adapter: " + answer.Describe());
+            throw new InvalidOperationException("Iodine: No WebGPU adapter: " + answer.Describe() + Refusals(compatibleSurface));
         }
 
         AdapterProperties props = default;
@@ -758,6 +758,47 @@ public sealed unsafe partial class GpuContext : IDisposable
         {
             ReturnInstance(spoiled);
         }
+    }
+
+    /// <summary>
+    /// Asks for an adapter once more, to hear why there is none. wgpu passes over a driver it takes to be broken, and says so
+    /// in its log alone, which is off otherwise.
+    /// </summary>
+    /// <param name="compatibleSurface">The surface of the request that failed, or <see langword="null"/>.</param>
+    /// <returns>What it said, to go after the answer; or nothing.</returns>
+    string Refusals(Surface* compatibleSurface)
+    {
+        lock (s_lock)
+        {
+            s_refusals = new System.Text.StringBuilder();
+            Ext.SetLogCallback(new PfnLogCallback(&Logged), null);
+            Ext.SetLogLevel(LogLevel.Warn);
+            Answer answer = default;
+            var opts = new RequestAdapterOptions { CompatibleSurface = compatibleSurface };
+            Api.InstanceRequestAdapter(Instance, &opts, new PfnRequestAdapterCallback(&AdapterAnswered), &answer);
+            Ext.SetLogLevel(LogLevel.Off);
+            if (answer.Result != null)
+            {
+                Api.AdapterRelease((Adapter*)answer.Result);
+            }
+
+            NativeCallback.Rethrow();
+            string said = s_refusals.ToString();
+            s_refusals = null;
+            return said;
+        }
+    }
+
+    static System.Text.StringBuilder? s_refusals;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Logged(LogLevel level, byte* message, void* data)
+    {
+        try
+        {
+            s_refusals?.Append("\nwgpu: ").Append(Marshal.PtrToStringUTF8((nint)message));
+        }
+        catch (Exception e) { NativeCallback.Keep(e); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

@@ -4,6 +4,7 @@
 // adb shell am start -n dev.iodine.csui.phone/.MainActivity --es page Text --ez events true
 
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
 
 using static Iodine.CSUI.UI;
@@ -13,6 +14,7 @@ namespace Iodine.CSUI.Phone;
 /// <summary>The app's activity: Android starts it, and it runs the app.</summary>
 [Activity(Name = "dev.iodine.csui.phone.MainActivity", Label = "Iodine Phone", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask,
     ConfigurationChanges = IodineActivity.Changes)]
+[IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault, Intent.CategoryBrowsable], DataScheme = "iodine")]
 public sealed class MainActivity : IodineActivity
 {
     /// <inheritdoc/>

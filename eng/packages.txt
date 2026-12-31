@@ -1,6 +1,7 @@
 Iodine.CSUI.Core
 Iodine.CSUI
 Iodine.CSUI.iOS
+Iodine.CSUI.Android
 Iodine.CSUI.Testing
 Iodine.Headless.CSUI
 Iodine.Validation.CSUI
