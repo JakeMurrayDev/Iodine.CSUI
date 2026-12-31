@@ -40,11 +40,11 @@ public static partial class Mac
         var popover = open is null ? new HL.Popover() : new HL.Popover(open);
         return Div().FlexRow().Children(
             popover.Trigger(trigger),
-            popover.Portal(() => popover.Positioner(Div(), new PositionerOptions { Side = side, SideOffset = 10 }).Child(
+            popover.Portal(() => popover.Positioner(Div(), new PositionerOptions { Side = side, SideOffset = 10, ArrowPadding = 15 }).Child(
                 Appear(popover.Popup(Div().FlexCol().P(14).Rounded(12).Bg(MacColors.Popover).Border(1).BorderColor(static t => t.Border)
                     .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.22f), new Point(0, 6), 18, 0))
                     .Children(
-                        popover.Arrow(Div().Size(12).Bg(MacColors.Popover).Transform(Transform.Rotate(45))),
+                        Outside(popover.Arrow(Div().Size(ArrowSize).Bg(MacColors.Popover).BorderT(1).BorderL(1).BorderColor(static t => t.Border)), () => popover.Placement),
                         content())), () => popover.Status, 0.95f))));
     }
 
@@ -129,6 +129,29 @@ public static partial class Mac
                             row.WFull())), () => alert.Status, 0.96f))));
         });
     }
+
+    const float ArrowSize = 12;
+
+    /// <summary>
+    /// Puts a popover's arrow, a square whose top and left sides have the panel's border, half out of the edge facing the
+    /// trigger, turned so that the corner between them points at it; the popover places it along the edge.
+    /// </summary>
+    static Node Outside(Node arrow, Func<AnchorPlacement> placement) => arrow.Bind(placement, static (n, at) =>
+    {
+        const float across = -ArrowSize / 2 - 1;
+        var side = at.PhysicalSide;
+        n.Bottom(side == Side.Top ? across : float.NaN).Right(side == Side.Left ? across : float.NaN);
+        if (side == Side.Bottom)
+        {
+            n.Top(across);
+        }
+        else if (side == Side.Right)
+        {
+            n.Left(across);
+        }
+
+        n.Transform(Transform.Rotate(side switch { Side.Top => 225, Side.Left => 135, Side.Right => -45, _ => 45 }));
+    });
 
     static Node Appear(Node node, Func<TransitionStatus> status, float scale) =>
         node.Opacity(() => status() is TransitionStatus.None ? 1 : 0)
