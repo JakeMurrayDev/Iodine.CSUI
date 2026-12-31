@@ -349,6 +349,29 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void Nothing_frees_a_GPU_device_without_asking_whether_it_is_done()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>().Where(static c => Calls(c, "DeviceRelease")))
+            {
+                if (call.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault() is not { } member
+                    || !member.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(static c => Calls(c, "DevicePoll")))
+                {
+                    violations.Add(Location(path, call.GetLocation()),
+                        "DeviceRelease in a method that doesn't poll the device first. After 5 seconds wgpu frees what the GPU still draws with, which can end the process: let go of a device with GpuContext.Release.");
+                }
+            }
+        }
+
+        violations.AssertNone("A GPU device is freed once the GPU is done with it");
+
+        static bool Calls(InvocationExpressionSyntax call, string name) =>
+            call.Expression is MemberAccessExpressionSyntax member && member.Name.Identifier.ValueText == name;
+    }
+
+    [Fact]
     public void Native_callbacks_are_static_functions_that_throw_nothing_back_into_native_code()
     {
         var violations = new Violations();

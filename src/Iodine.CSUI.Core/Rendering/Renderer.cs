@@ -355,20 +355,14 @@ public sealed unsafe partial class GpuContext : IDisposable
         var device = (Device*)answer.Result;
         if (!answer.Answered || answer.Status != (int)RequestDeviceStatus.Success || device == null)
         {
-            if (device != null)
-            {
-                Api.DeviceRelease(device);
-            }
-
-            Api.AdapterRelease(adapter);
+            Release((0, (nint)device, (nint)adapter), 0);
             throw new InvalidOperationException("Iodine: No WebGPU device from " + name + ": " + answer.Describe());
         }
 
         var queue = Api.DeviceGetQueue(device);
         if (queue == null)
         {
-            Api.DeviceRelease(device);
-            Api.AdapterRelease(adapter);
+            Release((0, (nint)device, (nint)adapter), 0);
             throw new InvalidOperationException("Iodine: The WebGPU device from " + name + " has no queue.");
         }
 
