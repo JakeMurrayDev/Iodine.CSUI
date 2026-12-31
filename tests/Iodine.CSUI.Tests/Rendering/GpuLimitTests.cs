@@ -202,11 +202,12 @@ public unsafe class GpuLimitTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             device.IsLost.Should().BeTrue("millions of quads take longer than that");
         }
 
+        GpuContext.ReleaseFinished().Should().BePositive("the GPU still draws with what the device holds");
         using var next = GpuContext.CreateHeadless();
         using var other = new OffscreenTarget(next, Side, Side);
         using var draws = new SceneRenderer(next, OffscreenTarget.Format, text);
         draws.Render(Quads(1), other.Texture, other.View, wait: true).Errors.Should().Be(0);
         Middle(other.ReadPixels()).Should().Be(((byte)255, (byte)0, (byte)0));
-        Thread.Sleep(5_000);
+        SpinWait.SpinUntil(() => GpuContext.ReleaseFinished() == 0, 60_000).Should().BeTrue("it is released once the GPU is done");
     }
 }
