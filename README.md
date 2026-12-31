@@ -97,7 +97,7 @@ To try what isn't released yet, reference `src/Iodine.CSUI/Iodine.CSUI.csproj` i
 
 Not yet:
 
-- Linux on a real machine, and most of what a screen reader does on Windows. Mobile is further off.
+- Linux on a real machine, a real iPhone or Android phone, and most of what a screen reader does on Windows.
 - A stable API. The packages are 0.1.0 previews.
 - VoiceOver by hand: the macOS adapter is checked through AppKit's accessibility API.
 

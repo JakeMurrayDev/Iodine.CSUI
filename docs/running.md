@@ -308,6 +308,42 @@ With `--second` on an iPad `check-native-views` and `check-colour` look at the s
 
 [What an app for iOS takes from its package](design/ios-packaging.md) says what the build adds to it.
 
+### Android
+
+[Phone for Android](../samples/Iodine.CSUI.Phone.Android) is the same app where both systems have what a page shows: **Basics**, **Text**, **Reader** (the VoiceOver page), **Scroll**, **Pointer**, **Draw**, **Drag**, **Menu** and **Glass**. [What is different there](design/android.md).
+
+It needs a JDK 21, Google's Android SDK in `ANDROID_HOME`, a Rust with the targets `aarch64-linux-android` and `x86_64-linux-android`, and the .NET workload, so it isn't in the solution. Get the rest and build wgpu for Android once:
+
+```bash
+bash eng/android/get-tools.sh
+```
+
+```bash
+bash eng/android/build-wgpu.sh
+```
+
+Then the app, with Native AOT for both processors, and onto the phone or emulator that `adb devices` lists:
+
+```bash
+dotnet build samples/Iodine.CSUI.Phone.Android -c Release
+```
+
+```bash
+adb install -r out/bin/Iodine.CSUI.Phone.Android/Release/net11.0-android37.0/dev.iodine.csui.phone-Signed.apk
+```
+
+```bash
+adb shell am start -n dev.iodine.csui.phone/.MainActivity --es page Text --ez events true
+```
+
+`--es page` starts it on a page, and `--ez events true` prints each input event as it comes. `-p:IodineAndroidRids=android-arm64` builds for one processor, in a third of the time. What the app prints is in the phone's log, and what ended it under the tag `Iodine`:
+
+```bash
+adb logcat -s NativeAotFromAndroid Iodine
+```
+
+An emulator draws with the computer's graphics card if it is started with `-gpu host -feature Vulkan,GLDirectMem`, and without one with `-gpu swiftshader`.
+
 [Galley](#galley) has a project for the phone too, with the same sources: build `samples/Iodine.CSUI.Galley.Phone` the same way. What the two projects share is in [Phone.props](../samples/Phone.props).
 
 ## Galley

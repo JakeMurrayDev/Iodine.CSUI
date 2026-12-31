@@ -33,6 +33,12 @@
     <None Include="../Iodine.CSUI.Core/native/accesskit/LICENSE*" Pack="true" PackagePath="licenses/accesskit/" Visible="false" />
     <None Include="native/LICENSE*" Pack="true" PackagePath="licenses/accesskit/" Visible="false" />
   </ItemGroup>
+  <!-- It calls what Iodine.CSUI.Core keeps to itself, so it works with the very version it was built with and no other. -->
+  <Target Name="IodineExactVersion" BeforeTargets="GenerateNuspec" DependsOnTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" ProjectVersion="[$(PackageVersion)]" />
+    </ItemGroup>
+  </Target>
   <Target Name="IodineCheckAndroidNatives" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('%(_IodineNative.FullPath)')" Text="Iodine: Android needs %(_IodineNative.Identity). eng/android/build-wgpu.sh makes wgpu, and eng/android/get-accesskit.sh AccessKit, which is in the repository." />
   </Target>

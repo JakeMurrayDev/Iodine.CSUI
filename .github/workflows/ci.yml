@@ -11,6 +11,10 @@
 # job builds the sample every way it can be built and starts an app made from the packages in a simulator. It needs the
 # runner with Xcode 27 and a quarter of an hour, so a pull request runs it only when it touches what iOS alone uses;
 # main always does, and a release takes a commit that passed there.
+#
+# The package for Android is a library that only .NET's Android workload can build, with a wgpu that is kept the same way.
+# A job of its own packs it on Linux, and the Android job builds the samples and starts an app made from the packages in an
+# emulator, when a pull request touches what Android alone uses, and on main.
 name: ci
 
 on:
@@ -209,12 +213,65 @@ jobs:
             out/ios/wgpu-licenses.txt
           if-no-files-found: error
 
+  android-library:
+    name: Android library
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+      - name: The .NET workload and the SDK for Android
+        run: bash eng/android/get-tools.sh
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: |
+            out/android/arm64-v8a
+            out/android/x86_64
+            out/android/wgpu-licenses.txt
+          key: wgpu-android-${{ hashFiles('eng/android/build-wgpu.sh', 'eng/ios/crate-licenses.py') }}
+      # The script ends by comparing what the library exports with the desktop's, which this fetches.
+      - name: Restore the desktop's wgpu
+        run: dotnet restore src/Iodine.CSUI.Core
+      # The Rust is pinned, as for iOS.
+      - name: Build wgpu
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          RUSTUP_TOOLCHAIN: '1.101.0'
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          bash eng/android/build-wgpu.sh "$RUNNER_TEMP/wgpu-native"
+      # A new Silk.NET brings another desktop library and leaves the cached one behind.
+      - name: Compare with the desktop's
+        if: steps.cache.outputs.cache-hit == 'true'
+        run: bash eng/android/build-wgpu.sh --check
+      - name: Pack
+        run: dotnet pack src/Iodine.CSUI.Android -c Release -o out/android/package -p:IodineAllNatives=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-library
+          path: |
+            out/android/arm64-v8a
+            out/android/x86_64
+            out/android/wgpu-licenses.txt
+            out/android/package
+          if-no-files-found: error
+
   packages:
-    needs: wgpu-ios
+    needs: [wgpu-ios, android-library]
     name: packages
     runs-on: ubuntu-latest
     outputs:
       iphone: ${{ steps.iphone.outputs.run }}
+      android: ${{ steps.android.outputs.run }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -240,10 +297,25 @@ jobs:
             [ -n "$changed" ] || run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Does the Android job run?
+        id: android
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD -- eng/android eng/consumer/android src/Iodine.CSUI.Android samples/Android.props 'samples/*Phone.Android/*' \
+              'samples/Iodine.CSUI.Phone/Pages/*' 'src/Iodine.CSUI.Core/*Android*.cs' 'src/Iodine.CSUI.Core/*PlatformWindow*.cs' 'src/Iodine.CSUI.Core/*DisplayLink.cs' \
+              Directory.Packages.props Directory.Build.targets global.json .github/workflows/ci.yml)
+            [ -n "$changed" ] || run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: wgpu-ios
           path: out/ios
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-library
+          path: out/android
       - name: Pack all platforms
         run: bash eng/pack.sh "$RUNNER_TEMP/feed"
       # What a release asks of them: these are the very files release.yml publishes.
@@ -366,6 +438,45 @@ jobs:
         run: |
           dotnet build-server shutdown
           bash eng/consumer/ios/run.sh "$RUNNER_TEMP/feed"
+
+  android:
+    needs: packages
+    if: needs.packages.outputs.android == 'true'
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+      - name: The .NET workload, the SDK and an emulator for Android
+        run: bash eng/android/get-tools.sh --emulator
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-library
+          path: out/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: csui-packages
+          path: ${{ runner.temp }}/feed
+      - name: The samples, with Native AOT for both processors
+        run: |
+          for sample in samples/*Phone.Android/; do
+            dotnet build "$sample" -c Release
+          done
+      - name: A sample for a debugger
+        run: dotnet build samples/Iodine.CSUI.Phone.Android -c Debug
+      - name: An app from the packages, in an emulator
+        run: |
+          dotnet build-server shutdown
+          bash eng/android/with-emulator.sh bash eng/consumer/android/run.sh "$RUNNER_TEMP/feed"
 
   site:
     name: guide

@@ -150,6 +150,16 @@
   <li><strong>The rest of iOS</strong> is a call away: an iOS project can use UIKit through .NET's own bindings beside Iodine, for a share sheet or the camera.</li>
 </ul>
 
+<h2 id="android">Android</h2>
+
+<p>An Android app is a project of its own too. It targets <code>net11.0-android37.0</code> and adds the package <code>Iodine.CSUI.Android</code>. Android starts it from an activity, not from <code>Main</code>: derive one from <code>IodineActivity</code>, and open the window in its <code>Run</code>. What is said above of being put away, links, memory, what covers the window and fingers holds there as well.</p>
+
+<ul>
+  <li><strong><code>Run</code> has a thread of its own,</strong> which is the UI thread. The activity's own methods are called on another. From there, reach the app with <code>Platform.Post</code>.</li>
+  <li><strong>Back</strong> is <kbd>Esc</kbd>: it closes the top popup or leaves the top screen. If nothing takes it, the app goes behind the home screen and stays as it is.</li>
+  <li><strong>The rest of Android</strong> is a call away, through .NET's own bindings.</li>
+</ul>
+
 <h3 id="several-windows-on-an-ipad">Several windows on an iPad</h3>
 
 <p>An iPad shows several windows of an app, opened with <code>new PlatformWindow</code> as on a desktop. The person can open them from the system too, and the system brings back the ones an app had after it has ended. Then it asks the app what to show, through <code>Platform.WindowRequested</code>:</p>

@@ -381,6 +381,23 @@ public sealed partial class ProjectPolicyTests
     }
 
     [Fact]
+    public void The_package_readme_shows_the_Android_project_CI_builds()
+    {
+        const string Readme = "src/README.md";
+        string built = File.ReadAllText(Path.Combine(Repository.Root, "eng", "consumer", "android", "Consumer.csproj.in")).ReplaceLineEndings("\n")
+            .Replace("dev.iodine.csui.consumer", "com.example.counter", StringComparison.Ordinal)
+            .Replace("Consumer", "Counter", StringComparison.Ordinal)
+            .Replace("@VERSION@", "VERSION", StringComparison.Ordinal);
+        var violations = new Violations();
+        if (!File.ReadAllText(Path.Combine(Repository.Root, Readme)).ReplaceLineEndings("\n").Contains("```xml\n" + built + "```\n", StringComparison.Ordinal))
+        {
+            violations.Add(Readme, "must show the project eng/consumer/android builds from the packages, with the app's name and version changed.");
+        }
+
+        violations.AssertNone("The Android project in the package readme");
+    }
+
+    [Fact]
     public void The_package_readme_installs_from_nuget_org()
     {
         const string Readme = "src/README.md";

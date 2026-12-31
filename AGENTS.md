@@ -17,6 +17,7 @@ Each file holds how its area works, the decisions behind it and what it costs.
 | Shaping, fonts, paragraphs, drawing text | [docs/design/text.md](docs/design/text.md) |
 | Windows, the event loop, native menus, dialogs, the tray, the clipboard, drags between apps | [docs/design/shell.md](docs/design/shell.md) |
 | iPhone and iPad: starting, the loop, frames, app state, insets, fingers | [docs/design/ios.md](docs/design/ios.md), [its package](docs/design/ios-packaging.md), and [what comes next](docs/audits/5-iphone/README.md) |
+| Android: the activity, the surface, frames, app state, insets, back, the package | [docs/design/android.md](docs/design/android.md) and [what comes next](docs/audits/6-android/README.md) |
 | Timers, animated values, resources | [docs/design/animation.md](docs/design/animation.md) |
 | Layers, clips, images, paths and SVG, scrolling, backdrop blur | [docs/design/drawing.md](docs/design/drawing.md) |
 | Glass, and the system's own views inside a window | [docs/design/glass.md](docs/design/glass.md) |
