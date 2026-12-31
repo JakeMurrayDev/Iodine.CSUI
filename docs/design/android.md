@@ -74,6 +74,19 @@ What decides is in the core, without a type of Android's, and [its tests](../../
 
 The person goes back with a button or from the screen's edge. It is Escape to the app: the top popup closes, or the top screen goes. If nothing takes it, the app is left as Android leaves its own: one the person started stays as it is behind the home screen, and one that another app opened gives way to that app.
 
+## TalkBack
+
+[AccessKit](tools.md)'s low-level adapter for Android makes each node, the caret, the selection and TalkBack's cursor. `ScreenReader` stands between it and Android, which asks the view the window draws on for its nodes. As with typing, the adapter belongs to Android's main thread and the tree to the app's, and neither waits: updates go one way in their order, and what TalkBack wants done comes back as a request posted to the app.
+
+- **Nothing is made or sent until something listens.** Then the app sends the whole tree first: AccessKit ends the process if a new adapter gets a part of one. Updates that nothing waits for are at least 100 ms apart.
+- **What AccessKit leaves out goes beside each update as plain facts**, `AccessFacts`: collections and places in them, errors, hints, panes, live regions, [actions by name](tools.md) and what of a node shows. `AccessMirror` keeps them on the main thread, and answers there what is under a finger.
+- **`AccessWording` says it as Android's own views do**, since that is what TalkBack reads well. A field's name is its hint while it is empty and its tooltip once it has text: as a description, TalkBack would spell it out as the person moves through the text. A container's name is said on the way in, and isn't a place to stop.
+- **What an older Android has no member for** goes into the node's extras under the names Google's own library uses, which TalkBack reads.
+- **A view that can scroll is one before it first has**, on Android only, since TalkBack scrolls the views it finds.
+- **AccessKit numbers its nodes for Android itself**, and doesn't tell which is which. So each new number is asked to take the focus, the handler notes whose it was, and nothing else is done.
+
+The facts and the wording are in the core, and [their tests](../../tests/Iodine.CSUI.Tests/Accessibility/AndroidAccessTests.cs) run everywhere. TalkBack itself hasn't read a window yet: [what was tried](../limitations.md).
+
 ## The package
 
 `Iodine.CSUI.Android` carries wgpu and AccessKit for `arm64-v8a` and `x86_64` inside its library, and brings HarfBuzz and SDL as packages. An app needs a reference to it and an activity, nothing else.

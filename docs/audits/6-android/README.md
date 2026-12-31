@@ -1,6 +1,6 @@
 # Audit 6 · What an Android app needs
 
-**The iPhone settled what a phone asks of the framework. Android asks the same, in other words and on another thread.** The window, the loop, frames, insets, app states, text and TalkBack are built. What the system shows in its own sheets comes next.
+**The iPhone settled what a phone asks of the framework. Android asks the same, in other words and on another thread.** The window, the loop, frames, insets, app states, typing and what TalkBack is told are built. What the system shows in its own sheets comes next.
 
 [How it works](../../design/android.md) · [The sample](../../../samples/Iodine.CSUI.Phone.Android) · [Running it](../../running.md#android) · [Limitations](../../limitations.md) · [The iPhone's](../5-iphone/README.md)
 
@@ -24,6 +24,7 @@
 | **Keyboard** | Its height frame by frame, from Android 11 | The same inset |
 | **Typing** | A copy of the text for the keyboard, since it asks on another thread | UIKit edits the field itself, on the same thread |
 | **Back** | Escape, and leaving the app as Android does | A swipe that belongs to the stack |
+| **TalkBack** | AccessKit's adapter, with what it leaves out told beside it: lists, errors, panes, actions by name | AccessKit's adapter with less to add. TalkBack itself is still to be run |
 | **Links and documents** | `Platform.Opened`, at the start and later | The same event |
 | **Settings** | Text size, reduced motion, contrast, dark mode and language, live | No setting for opaque surfaces |
 | **Fonts** | The phone's own list, with a fallback for each script and emoji | CoreText finds them |
@@ -60,6 +61,7 @@ Notifications, work in the background, camera, location, purchases, widgets and 
 - **Battery, heat, memory and the time to start.**
 - **Makers' own Android**: their fonts, their bars, how soon they end an app in the background.
 - **Keyboards.** Gboard, Samsung's and the Chinese and Japanese ones each talk to a text field in their own way. The emulator has Android's plain one.
+- **TalkBack.** It isn't in the plain emulators. What it says, and whether it is pleasant to use, takes a phone.
 - **Touch as it feels**, palms, and the back gesture beside a list that scrolls sideways.
 - **Android 8 to 10**, on which nothing has been drawn.
 - **Google Play's own checks**, which run on an upload.
