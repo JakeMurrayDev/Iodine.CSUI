@@ -1242,15 +1242,26 @@ internal interface IWindowHost
     void StartTextInput(in TextInputArea area) => StartTextInput(area.Line, area.CaretX, area.Kind);
 
     /// <summary>
-    /// Gets a value indicating whether the host edits text itself, as UIKit does: it reads the text that has the focus, draws the
-    /// caret and the selection, and says what to replace, instead of being sent where the caret is and sending what was typed.
+    /// Gets a value indicating whether the host edits text itself, as the keyboards of phones do: it reads the text that has the
+    /// focus and says what to replace, instead of being sent where the caret is and sending what was typed.
     /// </summary>
     /// <value><see langword="true"/> if it does; the default is <see langword="false"/>.</value>
     bool EditsText => false;
 
+    /// <summary>
+    /// Gets a value indicating whether a host that edits text itself also lies over it, as UIKit does: it draws the caret and the
+    /// selection, and has the touches there.
+    /// </summary>
+    /// <value>The default is <see cref="EditsText"/>.</value>
+    bool CoversText => EditsText;
+
     /// <summary>Follows the text that has the focus, on a host that edits text itself. The window calls it after each frame while there is one.</summary>
     /// <param name="client">The text, or <see langword="null"/> once nothing that takes any has the focus.</param>
     void EditText(ITextInputClient? client) { }
+
+    /// <summary>The person tapped what has the focus, on a host that edits text itself and doesn't lie over it.</summary>
+    /// <remarks>The keyboard comes back then if they put it away. It is of no use to every such node, which the host knows.</remarks>
+    void TextTapped() { }
 
     /// <summary>Shows the system's menu for the selection, with Copy and what else applies, on a host that edits text itself.</summary>
     void ShowEditMenu() { }

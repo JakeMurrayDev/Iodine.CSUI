@@ -11,6 +11,7 @@ public sealed unsafe partial class PlatformWindow
     DisplayLink? _link;
     UIKitWindow? _uiKit;
     UIKitTextInput? _uiText;
+    AndroidTextInput? _androidText;
     internal WindowInsets _insets;
     FingerSlots? _fingers;
     TapCounter _taps;
@@ -35,11 +36,15 @@ public sealed unsafe partial class PlatformWindow
         HearUIKit(uiWindow);
     }
 
-    /// <summary>Has a window on Android follow the display and the color behind it.</summary>
+    /// <summary>Has a window on Android follow the display, the keyboard and the color behind it.</summary>
     void FollowAndroid()
     {
         _link = new AndroidDisplayLink();
         AndroidShell.Current?.SetBackground(_renderer.ClearColor, IsDark(_renderer.ClearColor));
+        if (AndroidKeyboard.Current is { } keyboard)
+        {
+            _androidText = new AndroidTextInput(keyboard, RequestFrame, Platform.Post);
+        }
     }
 
     /// <summary>
@@ -222,10 +227,20 @@ public sealed unsafe partial class PlatformWindow
         return heard;
     }
 
-    bool IWindowHost.EditsText => _uiKit != null;
+    bool IWindowHost.EditsText => _uiKit != null || _androidText != null;
+
+    bool IWindowHost.CoversText => _uiKit != null;
+
+    void IWindowHost.TextTapped() => _androidText?.Tapped();
 
     void IWindowHost.EditText(ITextInputClient? client)
     {
+        if (_androidText is { } android && !_closing)
+        {
+            android.Follow(client, _scale);
+            return;
+        }
+
         if (_closing || _uiKit is not { } ui)
         {
             return;

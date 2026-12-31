@@ -1042,7 +1042,7 @@ public sealed partial class SignalWindow
         }
 
         var caret = _store.CaretBox(field.Id);
-        if (_windowHost is { EditsText: true })
+        if (_windowHost is { CoversText: true })
         {
             caret = caret with { Height = caret.Height + Handle };
         }

@@ -2398,6 +2398,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         SecureKeyboard(false);
         _link?.Dispose();
         _uiText?.Dispose();
+        _androidText?.Close();
         LeaveUIKit();
         _uiKit?.Dispose();
         _natives?.Dispose();
