@@ -21,7 +21,7 @@ internal struct NativePrim
     /// <summary>Represents the part of the window the view may show in, in device pixels.</summary>
     public Bounds ContentMask;
 
-    /// <summary>Represents the radius of each corner of the view.</summary>
+    /// <summary>Represents the radius of each corner of the view; below 0 for a continuous corner.</summary>
     public Corners CornerRadii;
 
     /// <summary>Represents the index of the layer the view is drawn through, whose transform, opacity and clip are the view's.</summary>
@@ -130,7 +130,7 @@ internal sealed partial class Scene
         }
 
         _nativeOrders[_nativeCount] = order;
-        _natives[_nativeCount++] = new NativePrim { Item = item, Group = group, Bounds = bounds, ContentMask = mask, CornerRadii = radii, Layer = _layer };
+        _natives[_nativeCount++] = new NativePrim { Item = item, Group = group, Bounds = bounds, ContentMask = mask, CornerRadii = Curved(radii), Layer = _layer };
         _hosts |= item.View != 0;
         return true;
     }

@@ -85,8 +85,93 @@ public class HeadlessDialogTests
         dlg.Reason.Should().Be(ChangeReason.EscapeKey);
         FocusedName(w).Should().Be("Edit");
         w.Query(Role.Button, "Behind").Should().NotBeNull();
-        w.Get(Role.Dialog, "Edit profile").Has(AccessStates.Modal).Should().BeFalse();
+        w.Query(Role.Dialog, "Edit profile").Should().BeNull("it isn't heard as it goes");
         w.Window.AccessMissed().Should().BeEmpty();
+    });
+
+    public static TheoryData<string, string> Answers()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (string popup in new[] { "dialog", "alert", "popover", "menu" })
+        {
+            foreach (string how in new[] { "Return", "Escape", "Space", "a click", "a screen reader" })
+            {
+                data.Add(popup, how);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>While a popup fades, its buttons are still drawn. Whatever a person does then, it was answered already.</summary>
+    [Theory]
+    [MemberData(nameof(Answers))]
+    public void A_popup_that_closes_is_answered_once(string popup, string how) => TestWindow.Run(() =>
+    {
+        int pays = 0, cancels = 0;
+        var open = Signal(false);
+        Node Buttons(Func<Node, Node> close) => Div().FlexCol().Children(
+            close(Div().W(60).H(20).Label("Pay").DefaultButton().OnClick(_ => pays++)),
+            close(Div().W(60).H(20).Label("Cancel").CancelButton().OnClick(_ => cancels++)));
+        static Node Fades(Node surface, Func<TransitionStatus> status) =>
+            surface.Opacity(() => status() is TransitionStatus.None ? 1 : 0).Transition(StyleProps.Opacity, 300);
+        Node Build()
+        {
+            switch (popup)
+            {
+                case "dialog":
+                    var dialog = new Dialog(open);
+                    return dialog.Portal(() => Fades(dialog.Popup(Buttons(n => dialog.Close(n))), () => dialog.Status));
+                case "alert":
+                    var alert = new AlertDialog(open);
+                    return alert.Portal(() => Fades(alert.Popup(Buttons(n => alert.Close(n))), () => alert.Status));
+                case "popover":
+                    var popover = new Popover(open);
+                    return Div().Children(popover.Trigger(Div().Size(20)),
+                        popover.Portal(() => popover.Positioner(Div()).Child(Fades(popover.Popup(Buttons(n => popover.Close(n))), () => popover.Status))));
+                default:
+                    string[] titles = ["Pay", "Cancel"];
+                    var menu = new Menu<string>(new ListCollection<string, string>(() => titles, static t => t, static t => t), open)
+                    {
+                        OnAction = (key, _) => { if (key == "Pay") { pays++; } else { cancels++; } },
+                    };
+                    return Div().Children(menu.Trigger(Div().Size(20)), menu.Popover(() => Fades(Div().FlexCol().Children(
+                        menu.Item(Div().W(60).H(20).Label("Pay"), "Pay"), menu.Item(Div().W(60).H(20).Label("Cancel"), "Cancel")), () => menu.Status)));
+            }
+        }
+
+        using var w = new TestWindow(() => Div().SizeFull().Child(Build()));
+        open.Value = true;
+        w.Advance(Ms(1000));
+        var pay = w.Get(popup == "menu" ? Role.MenuItem : Role.Button, "Pay");
+        pay.Node.Focus();
+        for (int i = 0; i < 3; i++)
+        {
+            switch (how)
+            {
+                case "Return": w.Key(Key.Enter); break;
+                case "Escape": w.Key(Key.Escape); break;
+                case "Space": w.Key(Key.Space); break;
+                case "a click": w.Click(pay); break;
+                default: w.Window.DoAccessAction(pay.Node, AccessAction.Click); break;
+            }
+
+            if (i == 0)
+            {
+                open.Value.Should().BeFalse();
+                (pays + cancels).Should().Be(how == "Escape" ? 0 : 1);
+            }
+            else if (i == 1)
+            {
+                w.Advance(Ms(100));
+                (pay.Node.IsAlive || popup is "popover" or "menu").Should().BeTrue("it still fades, but for one that a key closes at once");
+            }
+
+            open.Value = false;
+        }
+
+        w.Advance(Ms(1000));
+        (pays + cancels).Should().Be(how == "Escape" ? 0 : 1);
     });
 
     [Fact]

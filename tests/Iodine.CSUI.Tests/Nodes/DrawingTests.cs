@@ -237,6 +237,25 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         box.States().Should().Be(NodeStates.Hover);
     });
 
+    [Theory]
+    [InlineData(30f)]
+    [InlineData(9999f)]
+    public void What_a_round_box_clips_is_pressed_inside_its_corners_alone_while_it_moves(float radius) => Run(d =>
+    {
+        var t = Signal(Transform.Identity);
+        int pressed = 0;
+        var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().Child(
+            Div().W(100).H(60).Rounded(radius).OverflowHidden().Transform(() => t.Value)
+                .Child(Div().SizeFull().OnClick(_ => pressed++))));
+        w.Draw();
+        t.Value = Transform.Translate(50, 0);
+        w.Draw();
+        Click(w, new Point(100, 30));
+        pressed.Should().Be(1);
+        Click(w, new Point(53, 3));
+        pressed.Should().Be(1);
+    });
+
     [Fact]
     public void What_is_drawn_after_a_live_layer_stays_above_it_when_it_moves_over() => Run(d =>
     {
@@ -576,6 +595,34 @@ public class DrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             w.Draw();
             ((img.Layout.Width, img.Layout.Height)).Should().Be((4f, 2f));
             w.Scene.ImageCount.Should().Be(1);
+        }
+        finally { dir.Delete(recursive: true); }
+    });
+
+    [Theory]
+    [InlineData(ColorRange.Standard)]
+    [InlineData(ColorRange.Wide)]
+    public void An_image_from_a_file_keeps_its_colors_when_asked_to(ColorRange range) => Run(d =>
+    {
+        var dir = Directory.CreateTempSubdirectory("iodine-image-");
+        try
+        {
+            var file = Path.Combine(dir.FullName, "red.png");
+            File.WriteAllBytes(file, ColorTests.Png(1, 1, 6, [255, 0, 0, 255], ("iCCP", ColorTests.Iccp(ColorTests.DisplayP3))));
+            Node img = default;
+            var w = SignalWindow.Mount(NewHost(), () => Div().SizeFull().ItemsStart().Child(img = Image(file, range).Fit(ImageFit.Cover)));
+            w.Draw();
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (!d.HasPosted && DateTime.UtcNow < until)
+            {
+                Thread.Sleep(1);
+            }
+
+            d.RunDue();
+            w.Draw();
+            w.Scene.ImageCount.Should().Be(1);
+            var content = img.Store.ContentOf(img.Id)!;
+            (content.Image!.Range, content.Fit).Should().Be((range, ImageFit.Cover));
         }
         finally { dir.Delete(recursive: true); }
     });

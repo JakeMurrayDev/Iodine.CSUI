@@ -346,6 +346,7 @@ internal sealed partial class UiStore
         ed.History?.Close();
         Placed(ref ed, TextBoundaries.Floor(text, Math.Clamp(caret, 0, text.Length)), TextBoundaries.Floor(text, Math.Clamp(anchor, 0, text.Length)));
         ed.ShowCaret = false;
+        Tree.MarkMoved(box.Id, MoveMarks.Scrolled);
         InvalidatePaint(box.Id);
     }
 
@@ -1443,6 +1444,7 @@ internal sealed partial class UiStore
 
         ed.ScrollY = y;
         ed.FollowCaret = false;
+        Tree.MarkMoved(box, MoveMarks.Scrolled);
         InvalidatePaint(box);
         return true;
     }
@@ -1583,6 +1585,7 @@ internal sealed partial class UiStore
     {
         ref var ed = ref EditorRef(box);
         ref var run = ref EditorRun(ed.Line);
+        var scrolled = (ed.ScrollX, ed.ScrollY);
         TextLine single = default;
         var view = Paragraph(ref run, ref single);
         int li = CaretLine(view.Lines, ed.Caret, ed.Upstream);
@@ -1624,6 +1627,11 @@ internal sealed partial class UiStore
 
             ed.ScrollX = Math.Clamp(scroll, 0, MathF.Max(0, run.Width + caretWidth - visibleWidth));
         }
+        if (scrolled != (ed.ScrollX, ed.ScrollY))
+        {
+            Tree.MarkMoved(box, MoveMarks.Scrolled);
+        }
+
         ed.FollowCaret = false;
         return new EditorGeometry(caretX, caretY, lineHeight, ed.ScrollX, ed.ScrollY);
     }

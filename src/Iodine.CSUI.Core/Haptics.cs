@@ -61,7 +61,7 @@ public static class Haptics
 
     /// <summary>Plays a feedback now.</summary>
     /// <param name="haptic">The feedback.</param>
-    /// <param name="strength">How strong an impact is, from 0 to 1; the other kinds have one strength.</param>
+    /// <param name="strength">How strong an impact is, from 0 to 1; the other kinds have one strength, and none at 0.</param>
     /// <remarks>
     /// It may be called from any thread: from another than the UI thread it is handed over. Before the first window opens it does
     /// nothing. Call <see cref="Prepare"/> a moment
@@ -76,6 +76,11 @@ public static class Haptics
         }
 
         t_played++;
+        if (strength == 0)
+        {
+            return;
+        }
+
         if (t_heard is { } heard)
         {
             heard(haptic, strength);

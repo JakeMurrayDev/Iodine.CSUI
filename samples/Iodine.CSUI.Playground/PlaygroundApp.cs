@@ -54,6 +54,7 @@ public sealed class PlaygroundApp : IDisposable
         new("Skins", "Mac", "macOS's look: AppKit's controls, light and dark", Playground.MacPage.Build),
         new("Skins", "Windows", "Windows 11's look: WinUI's controls, light and dark", Playground.WindowsPage.Build),
         new("Skins", "Linux", "GNOME's look: libadwaita's controls, light and dark", Playground.LinuxPage.Build),
+        new("Skins", "iPhone", "iOS 27's look: UIKit's controls, light and dark", Playground.IosPage.Build),
     ];
 
     readonly PlatformWindow? _platform;

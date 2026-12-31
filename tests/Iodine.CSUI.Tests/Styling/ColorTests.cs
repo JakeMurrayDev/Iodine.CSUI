@@ -14,7 +14,7 @@ public class ColorTests
     static readonly (float, float, float) P3Red = (0.515121f, 0.241196f, -0.001053f), P3Green = (0.291977f, 0.692245f, 0.041885f), P3Blue = (0.157104f, 0.066574f, 0.784073f);
     static readonly (float, float, float) SrgbRed = (0.436066f, 0.222488f, 0.013916f), SrgbGreen = (0.385147f, 0.716873f, 0.097076f), SrgbBlue = (0.143066f, 0.060608f, 0.714096f);
 
-    static byte[] DisplayP3 => RgbProfile(P3Red, P3Green, P3Blue, SrgbCurve());
+    internal static byte[] DisplayP3 => RgbProfile(P3Red, P3Green, P3Blue, SrgbCurve());
 
     [Fact]
     public void A_png_in_display_p3_is_converted_to_srgb()
@@ -173,10 +173,10 @@ public class ColorTests
         return ms.ToArray();
     }
 
-    static byte[] Iccp(byte[] icc) => [.. "profile\0"u8, 0, .. Zlib(icc)];
+    internal static byte[] Iccp(byte[] icc) => [.. "profile\0"u8, 0, .. Zlib(icc)];
 
     /// <summary>A PNG of 8-bit pixels (colour type 0 grey, 2 RGB or 6 RGBA) with extra chunks before its data.</summary>
-    static byte[] Png(int w, int h, byte colorType, byte[] pixels, params (string Type, byte[] Data)[] chunks)
+    internal static byte[] Png(int w, int h, byte colorType, byte[] pixels, params (string Type, byte[] Data)[] chunks)
     {
         int bpp = colorType switch { 0 => 1, 2 => 3, _ => 4 };
         var png = new List<byte> { 137, 80, 78, 71, 13, 10, 26, 10 };

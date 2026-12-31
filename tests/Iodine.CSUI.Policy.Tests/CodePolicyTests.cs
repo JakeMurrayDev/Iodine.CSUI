@@ -50,6 +50,28 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void A_headless_control_asks_how_a_pointer_presses_and_not_whether_it_is_a_finger()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            string relative = Repository.Relative(path);
+            if (!relative.StartsWith("src/Iodine.Headless.CSUI/", StringComparison.Ordinal) || relative.EndsWith("/Pointers.cs", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var comparison in root.DescendantNodes().OfType<BinaryExpressionSyntax>()
+                .Where(static b => b.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression && b.Right.ToString() is "PointerKind.Touch" or "PointerKind.Pen"))
+            {
+                violations.Add(Location(path, comparison.GetLocation()), $"{comparison}. A pen on a tablet presses as a finger does: ask Pointers.Taps, Clicks or Hovers.");
+            }
+        }
+
+        violations.AssertNone("Headless controls take a pen on a tablet for a finger");
+    }
+
+    [Fact]
     public void A_control_hides_and_describes_the_nodes_an_app_gives_it_beside_what_the_app_says()
     {
         string[] controls = ["src/Iodine.Headless.CSUI/", "src/Iodine.CSUI/Popups/", "src/Iodine.CSUI/Forms/"];
@@ -304,6 +326,26 @@ public sealed class CodePolicyTests
         }
 
         violations.AssertNone("Tests that register fonts run alone");
+    }
+
+    [Fact]
+    public void Nothing_has_wgpu_wait_for_the_GPU()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "DevicePoll" }
+                    && !(call.ArgumentList.Arguments.Count > 1 && call.ArgumentList.Arguments[1].Expression.IsKind(SyntaxKind.FalseLiteralExpression)))
+                {
+                    violations.Add(Location(path, call.GetLocation()),
+                        "DevicePoll that waits. After 5 seconds it takes work the GPU still does for done, and says nothing: wait with GpuContext.WaitIdle.");
+                }
+            }
+        }
+
+        violations.AssertNone("Work counts as done when the GPU has done it");
     }
 
     [Fact]

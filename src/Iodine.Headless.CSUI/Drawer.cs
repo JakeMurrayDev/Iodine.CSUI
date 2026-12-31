@@ -534,7 +534,7 @@ public sealed class Drawer
             }
         }
 
-        if (e.Pointer != PointerKind.Touch && MouseStaysOff(e.Target))
+        if (!Pointers.Taps(e.Pointer) && MouseStaysOff(e.Target))
         {
             return;
         }

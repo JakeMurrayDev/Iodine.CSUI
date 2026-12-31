@@ -207,7 +207,7 @@ public sealed class Menubar
     internal void PointerMoved(Menu menu, in WindowPointerEvent e)
     {
         var trigger = menu.TriggerNode;
-        if (e.Pointer == PointerKind.Touch || menu.IsOpenNow || !trigger.IsAlive || !e.Target.IsAlive || !trigger.Contains(e.Target))
+        if (!Pointers.Hovers(e.Pointer) || menu.IsOpenNow || !trigger.IsAlive || !e.Target.IsAlive || !trigger.Contains(e.Target))
         {
             return;
         }

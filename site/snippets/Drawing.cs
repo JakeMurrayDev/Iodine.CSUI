@@ -41,6 +41,18 @@ static class Edges
         return Div();
     }
 
+    static Node CornerCurves()
+    {
+        #region corner-curve
+        // One card, and what is in it.
+        Div().Rounded(20).CornerCurve(CornerCurve.Continuous).Bg(Rgba.White);
+
+        // The whole app.
+        Themes.LightTheme = Theme.Light with { CornerCurve = CornerCurve.Continuous };
+        #endregion
+        return Div();
+    }
+
     static Node Shadows()
     {
         #region shadows
@@ -89,6 +101,20 @@ static class Pictures
     {
         #region pixel-scale
         return Image(logo, pixelScale: 2);    // made for 2× displays: a 256 px image takes 128 logical px
+        #endregion
+    }
+
+    static Node Wide(PlatformWindow window)
+    {
+        #region wide-colour
+        window.ColorRange = ColorRange.High;              // or Wide, for Display P3 without the light
+
+        var node = Div().Flex().Gap(10);
+        return node.Children(
+            Div().Size(64).Bg(Rgba.P3(1, 0.2f, 0.1f)),        // a red sRGB doesn't have
+            Div().Size(64).Bg(Rgba.White.Brighten(3)),        // three times the light of white
+            Image("photos/beach.heic", ColorRange.High).H(64),   // with all its colours and its light
+            Text(() => $"The screen can go {node.ScreenColors().Headroom:0.0} times as bright as white"));
         #endregion
     }
 }

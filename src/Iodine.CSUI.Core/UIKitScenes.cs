@@ -147,7 +147,7 @@ internal static unsafe partial class UIKitScenes
         var pool = ObjC.PoolPush();
         try
         {
-            ObjC.Send(Session(place.Id), ObjC.Selector("setUserInfo:"), place.Key is { } key ? Dictionary(Key, key) : 0);
+            ObjC.Send(Session(place), ObjC.Selector("setUserInfo:"), place.Key is { } key ? Dictionary(Key, key) : 0);
         }
         finally { ObjC.PoolPop(pool); }
     }
@@ -179,8 +179,9 @@ internal static unsafe partial class UIKitScenes
     {
         if (s_book.Of(window) is { IsExternal: false } place)
         {
+            s_book.Coming = window;
             var pool = ObjC.PoolPush();
-            try { Activate(Session(place.Id), 0, 0); }
+            try { Activate(Session(place), 0, 0); }
             finally { ObjC.PoolPop(pool); }
         }
     }
@@ -220,11 +221,20 @@ internal static unsafe partial class UIKitScenes
         return 0;
     }
 
-    static IntPtr Session(string id)
+    /// <summary>
+    /// The session of a place, or 0. A scene that is there is asked for its own: after a launch on which the system discarded
+    /// the session it started the app in, that one isn't among those it calls open.
+    /// </summary>
+    static IntPtr Session(SceneBook<PlatformWindow>.Place place)
     {
+        if (place.Scene != 0)
+        {
+            return ObjC.Send(place.Scene, "session");
+        }
+
         foreach (var session in All(ObjC.Send(Application, "openSessions")))
         {
-            if (IdOf(session) == id)
+            if (IdOf(session) == place.Id)
             {
                 return session;
             }
@@ -264,8 +274,9 @@ internal static unsafe partial class UIKitScenes
 
     /// <summary>
     /// A window has closed, and the scene goes with it, unless another window took it. The last scene of an app that opens no
-    /// window when asked stays, as the app ends or is about to open its next window there. If the person sees no other window of
-    /// the app's, the one used before comes forward, as on a desktop: the system would show its Home Screen.
+    /// window when asked stays, as the app ends or is about to open its next window there. The window used before comes forward,
+    /// as on a desktop (<see cref="SceneBook{T}.Next"/>), and is asked for second: a scene that lies over it, asked to go
+    /// after it was to come forward, stays with the system, which says nothing.
     /// </summary>
     /// <param name="place">The place the window had.</param>
     public static void End(SceneBook<PlatformWindow>.Place? place)
@@ -276,14 +287,14 @@ internal static unsafe partial class UIKitScenes
             var pool = ObjC.PoolPush();
             try
             {
-                if (place.IsShown && Platform.FrontWindow is { IsSeen: false } next)
-                {
-                    Activate(next);
-                }
-
-                if (Session(place.Id) is var session and not 0)
+                if (Session(place) is var session and not 0)
                 {
                     ObjC.Send(Application, ObjC.Selector("requestSceneSessionDestruction:options:errorHandler:"), session, 0, 0);
+                }
+
+                if (Platform.AppState != AppState.Background && s_book.Next(Platform.FrontWindow) is { } next)
+                {
+                    Activate(next);
                 }
             }
             finally { ObjC.PoolPop(pool); }
@@ -610,6 +621,13 @@ internal static unsafe partial class UIKitScenes
         }
     }
 
+    /// <summary>The person turned to a window: none is on its way to the front any more, and this one has the keyboard.</summary>
+    public static void Used(PlatformWindow window)
+    {
+        s_book.Coming = null;
+        Focus(window);
+    }
+
     /// <summary>
     /// Has SDL send the keys to the window the person turned to. SDL sends them to the last window it heard became key, which
     /// UIKit says once for each, as every scene has a key window of its own. As the app comes to the front, SDL gives the
@@ -651,13 +669,22 @@ internal static unsafe partial class UIKitScenes
     {
         try
         {
+            var place = s_book.At(scene);
             s_book.Disconnect(scene)?.Lose();
+            if (place is { IsDiscarded: true })
+            {
+                s_book.Discard(place.Id)?.Close();
+            }
+
             AskForDisplay();
         }
         catch (Exception e) { Platform.Fail(e); }
     }
 
-    /// <summary>The person closed windows. The system asks nobody, so neither does this: they close.</summary>
+    /// <summary>
+    /// The person closed windows. The system asks nobody, so neither does this: they close. It isn't always true of a session
+    /// (<see cref="SceneBook{T}.Discard"/>).
+    /// </summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Discarded(IntPtr self, IntPtr cmd, IntPtr application, IntPtr sessions)
     {

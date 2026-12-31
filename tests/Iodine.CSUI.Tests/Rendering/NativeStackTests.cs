@@ -8,7 +8,7 @@ namespace Iodine.CSUI.Tests;
 
 /// <summary>The system's views as a scene places them, on a Mac, in a view no window has.</summary>
 [Collection(StepPresenterTests.Frames)]
-public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
+public sealed partial class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 {
     static readonly Bounds Whole = new(0, 0, 400, 400);
 
@@ -74,6 +74,7 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         readonly GpuContext _gpu;
         readonly nint _view, _layer;
         readonly Surface* _surface;
+        TextureFormat _format;
 
         public Shows(GpuContext gpu)
         {
@@ -83,21 +84,28 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             var metal = new SurfaceDescriptorFromMetalLayer { Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromMetalLayer }, Layer = (void*)_layer };
             var from = new SurfaceDescriptor { NextInChain = &metal.Chain };
             _surface = gpu.Api.InstanceCreateSurface(gpu.Instance, &from);
+            Configure(TextureFormat.Bgra8Unorm);
+            Renderer = new SceneRenderer(gpu, _format, TextSystem.CreateDefault());
+        }
+
+        public SceneRenderer Renderer { get; }
+
+        /// <summary>Has the window drawn in another format, as when it comes to show more colors, or no longer does.</summary>
+        public void Configure(TextureFormat format)
+        {
+            _format = format;
             var cfg = new SurfaceConfiguration
             {
-                Device = gpu.Device,
-                Format = TextureFormat.Bgra8Unorm,
+                Device = _gpu.Device,
+                Format = format,
                 Usage = TextureUsage.RenderAttachment,
                 Width = 64,
                 Height = 64,
                 PresentMode = PresentMode.Fifo,
                 AlphaMode = CompositeAlphaMode.Auto,
             };
-            gpu.Api.SurfaceConfigure(_surface, &cfg);
-            Renderer = new SceneRenderer(gpu, TextureFormat.Bgra8Unorm, TextSystem.CreateDefault());
+            _gpu.Api.SurfaceConfigure(_surface, &cfg);
         }
-
-        public SceneRenderer Renderer { get; }
 
         public bool Frame(NativeStack stack, Scene scene, int size)
         {
@@ -114,7 +122,7 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             var target = new SceneTarget { View = _gpu.Api.TextureCreateView(got.Texture, null) };
             try
             {
-                return stack.Show(scene, Renderer, _surface, in target, TextureFormat.Bgra8Unorm, size, size, 2, out _);
+                return stack.Show(scene, Renderer, _surface, in target, _format, size, size, 2, out _);
             }
             finally
             {
@@ -330,5 +338,143 @@ public sealed class NativeStackTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
 
         static bool IsDark(nint view) => Marshal.PtrToStringUTF8(ObjC.Send(ObjC.Send(ObjC.Send(view, "appearance"), "name"), "UTF8String"))!.Contains("Dark", StringComparison.Ordinal);
+    });
+
+    const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
+
+    [LibraryImport(CoreGraphics)] private static unsafe partial nint CGBitmapContextCreate(void* data, nuint width, nuint height, nuint bits, nuint row, nint space, uint info);
+
+    [LibraryImport(CoreGraphics)] private static partial void CGContextScaleCTM(nint context, double x, double y);
+
+    [LibraryImport(CoreGraphics)] private static partial void CGContextRelease(nint context);
+
+    [LibraryImport(CoreGraphics)] private static partial nint CGColorGetConstantColor(nint name);
+
+    [LibraryImport(CoreGraphics)] private static partial nint CGColorSpaceCreateDeviceRGB();
+
+    [LibraryImport(CoreGraphics)] private static partial void CGColorSpaceRelease(nint space);
+
+    /// <summary>What Core Animation draws of a layer at twice its size, in the pixels of the scene's whole view.</summary>
+    static unsafe byte[] Drawn(nint layer)
+    {
+        const uint PremultipliedLast = 1;
+        int side = (int)Whole.Width;
+        var px = new byte[side * side * 4];
+        fixed (byte* p = px)
+        {
+            nint space = CGColorSpaceCreateDeviceRGB(), context = CGBitmapContextCreate(p, (nuint)side, (nuint)side, 8, (nuint)side * 4, space, PremultipliedLast);
+            CGContextScaleCTM(context, 2, 2);
+            ObjC.Send(layer, ObjC.Selector("renderInContext:"), context);
+            CGContextRelease(context);
+            CGColorSpaceRelease(space);
+        }
+
+        return px;
+    }
+
+    /// <summary>
+    /// How far in from the left a white box begins, on each row from the one its corner begins on, wherever it lies down the
+    /// picture: Core Graphics counts rows from the bottom.
+    /// </summary>
+    static float[] Edge(byte[] px, int width, int height)
+    {
+        int side = (int)Whole.Width, top = 0;
+        while (px[(top * side + width / 2) * 4] == 0)
+        {
+            top++;
+        }
+
+        var edge = new float[height / 2];
+        for (int y = 0; y < edge.Length; y++)
+        {
+            int row = (top + y) * side;
+            edge[y] = Enumerable.Range(0, width / 2).Sum(x => 1 - px[(row + x) * 4] / 255f);
+        }
+
+        edge[^1].Should().BeLessThan(0.05f, "the box is there, and its side is straight halfway down");
+        return edge;
+    }
+
+    /// <summary>
+    /// The scene's corners beside those Core Animation gives a view, which are the system's own: they are what a view the app
+    /// hosts has, and what a person sees next to the rest of the window.
+    /// </summary>
+    [Theory]
+    [InlineData(300, 300, 60, false, 0.002f)]
+    [InlineData(300, 300, 60, true, 0.0045f)]
+    [InlineData(300, 300, 110, true, 0.0045f)]
+    [InlineData(300, 160, 60, true, 0.0045f)]
+    [InlineData(300, 160, 80, true, 0.002f)]
+    public void A_view_and_a_box_have_the_same_corners(int width, int height, float radius, bool continuous, float off) => Run((scene, stack, _) =>
+    {
+        var item = Hosted();
+        var box = new Bounds(0, 0, width, height);
+        Frame(scene, stack, () =>
+        {
+            scene.Curve = continuous ? CornerCurve.Continuous : CornerCurve.Circular;
+            scene.InsertNative(item, box, Whole, Corners.All(radius));
+        });
+        nint layer = ObjC.Send(item.Shown!.Box, "layer");
+        unsafe
+        {
+            nint white = *(nint*)NativeLibrary.GetExport(NativeLibrary.Load(CoreGraphics), "kCGColorWhite");
+            ObjC.Send(layer, ObjC.Selector("setBackgroundColor:"), CGColorGetConstantColor(white));
+        }
+
+        var apples = Edge(Drawn(layer), width, height);
+
+        Frame(scene, stack, () =>
+        {
+            scene.Curve = continuous ? CornerCurve.Continuous : CornerCurve.Circular;
+            scene.InsertQuad(new QuadPrim { Bounds = box, ContentMask = Whole, Background = Rgba.White, CornerRadii = Corners.All(radius) });
+        });
+        using var target = new OffscreenTarget(gpu.Gpu!, (uint)Whole.Width, (uint)Whole.Height);
+        using var renderer = new SceneRenderer(gpu.Gpu!, OffscreenTarget.Format, TextSystem.CreateDefault()) { ClearColor = Rgba.Black };
+        Paint(renderer, target, scene);
+        var ours = Edge(target.ReadPixels(), width, height);
+
+        apples[(int)(radius / 4)].Should().BeGreaterThan(1, "Core Animation rounds the view");
+        float worst = 0;
+        for (int y = 1; y < ours.Length - 1; y++)
+        {
+            if (apples[y] <= y)
+            {
+                float slope = (apples[y - 1] - apples[y + 1]) / 2;
+                worst = MathF.Max(worst, MathF.Abs(ours[y] - apples[y]) / MathF.Sqrt(1 + slope * slope));
+            }
+        }
+
+        worst.Should().BeLessThan(off * radius);
+        item.Dispose();
+    });
+
+    static unsafe void Paint(SceneRenderer renderer, OffscreenTarget target, Scene scene) =>
+        renderer.Render(scene, target.Texture, target.View, wait: true).Errors.Should().Be(0);
+
+    [Fact]
+    public void What_is_drawn_over_a_view_has_the_colors_of_the_window() => Run((scene, stack, _) =>
+    {
+        var item = Hosted();
+        scene.Begin(new Size(400, 400));
+        scene.InsertNative(item, new Bounds(10, 10, 100, 100), Whole, default, null);
+        scene.InsertQuad(new QuadPrim { Bounds = new Bounds(20, 20, 40, 40), ContentMask = Whole, Background = Rgba.P3(1, 0, 0) });
+        scene.Finish();
+        scene.LevelCount.Should().Be(2);
+        using var shows = new Shows(gpu.Gpu!);
+        foreach (var format in new[] { TextureFormat.Bgra8Unorm, SceneRenderer.WideFormat, TextureFormat.Bgra8Unorm })
+        {
+            bool wide = format == SceneRenderer.WideFormat;
+            shows.Configure(format);
+            shows.Renderer.Retarget(format, wide);
+            stack.Brighten(wide);
+            shows.Frame(stack, scene, 64).Should().BeTrue();
+            DisplayColor.IsSrgb(stack.FirstLayer, extended: wide).Should().BeTrue();
+            AppleScreen.IsExtended(stack.FirstLayer).Should().Be(wide);
+            if (wide)
+            {
+                stack.Brighten(false);
+                AppleScreen.IsExtended(stack.FirstLayer).Should().BeFalse("nothing brighter than white is left in the window");
+            }
+        }
     });
 }

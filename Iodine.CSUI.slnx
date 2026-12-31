@@ -8,6 +8,7 @@
     <Project Path="src/Iodine.CSUI.Skins.Mac/Iodine.CSUI.Skins.Mac.csproj" />
     <Project Path="src/Iodine.CSUI.Skins.Windows/Iodine.CSUI.Skins.Windows.csproj" />
     <Project Path="src/Iodine.CSUI.Skins.Linux/Iodine.CSUI.Skins.Linux.csproj" />
+    <Project Path="src/Iodine.CSUI.Skins.iOS/Iodine.CSUI.Skins.iOS.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Iodine.CSUI.Bridge/Iodine.CSUI.Bridge.csproj" />

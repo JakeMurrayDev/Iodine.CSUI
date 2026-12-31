@@ -612,26 +612,76 @@ public class HostedTextTests
         var window = Focused(() => Div().FlexCol().Children(TextField("Ada"), Text(t => t.Append(other.Value))), out var host, out var both);
         both.FirstChild.Focus();
         window.Draw();
-        for (int i = 0; i < 200; i++)
+        int followed = host.Followed, frames = 0;
+        Allocation.Steady(_ =>
         {
+            frames++;
             other.Value++;
             window.Draw();
             Look(host.Client!);
-        }
-
-        int followed = host.Followed;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++)
-        {
-            other.Value++;
-            window.Draw();
-            Look(host.Client!);
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
-        (host.Followed - followed).Should().Be(200);
+        }, warmUp: 200, steps: 200).Should().Be(0);
+        (host.Followed - followed).Should().Be(frames);
         window.Dispose();
     }
+
+    [Fact]
+    public void While_a_stack_of_screens_moves_the_host_shows_nothing_over_it_and_keeps_the_keyboard() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        var path = new ScreenPath<string>("A");
+        ScreenStack<string> stack = null!;
+        Node field = default;
+        var window = Mount(() => (stack = new ScreenStack<string>(path, s => s.Value == "A"
+            ? Div().SizeFull().Child(field = TextField("Ada", colors: TextFieldColors.FromTheme(Theme.Light) with { Caret = Rgba.Hex(0xFF0000) }))
+            : Div().SizeFull().Bg(Rgba.White))).Host(Div().SizeFull()), out var host);
+        field.Focus();
+        window.Draw();
+        host.Client!.Place.Around.IsEmpty.Should().BeFalse();
+        Carets().Should().Be(0, "the host draws it");
+        path.Push("B");
+        Step(1000);
+        host.Client.Should().BeNull();
+
+        window.Dispatch(new MouseDownEvent(new(25, 400), MouseButton.Left, Pointer: PointerKind.Touch));
+        for (int i = 1; i <= 10; i++)
+        {
+            Step(10);
+            window.Dispatch(new MouseMoveEvent(new(25 + (i * 20), 400), Pointer: PointerKind.Touch));
+        }
+
+        Step(10);
+        stack.IsSwiping.Should().BeTrue();
+        host.Client!.Keyboard.Should().BeTrue("the keyboard comes back with the screen it is for");
+        host.Client.Kind.Should().Be(TextClientKind.Editable);
+        host.Client.Place.Should().Be(default(TextClientPlace), "its view lies over all the window draws, the screen in front too");
+        Carets().Should().Be(1, "the framework draws it under that screen meanwhile");
+
+        window.Dispatch(new MouseUpEvent(new(225, 400), MouseButton.Left, Pointer: PointerKind.Touch));
+        Step(1000);
+        stack.IsMoving.Should().BeFalse();
+        path.Current.Should().Be("A");
+        host.Client.Place.Around.IsEmpty.Should().BeFalse();
+        Carets().Should().Be(0);
+        window.Dispose();
+
+        void Step(double ms)
+        {
+            Dispatcher.Current.AdvanceTime(TimeSpan.FromMilliseconds(ms));
+            window.Draw();
+            window.Draw();
+        }
+
+        int Carets()
+        {
+            int n = 0;
+            for (int i = 0; i < window.Scene.QuadCount; i++)
+            {
+                n += window.Scene.Quad(i).Background == Rgba.Hex(0xFF0000) ? 1 : 0;
+            }
+
+            return n;
+        }
+    });
 
     /// <summary>What the view on an iPhone reads after each frame.</summary>
     static void Look(ITextInputClient client) =>

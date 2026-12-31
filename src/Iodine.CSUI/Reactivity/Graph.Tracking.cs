@@ -14,6 +14,21 @@ internal sealed partial class Graph
         Track(node);
     }
 
+    /// <summary>Whether a computation last read a signal, itself or through memos, that an animation moves now.</summary>
+    internal bool ReadsAnimated(int computation, Animator animator)
+    {
+        for (int l = Nodes[computation].DepsHead; l != 0; l = Links[l].NextDep)
+        {
+            int dep = Links[l].Dep;
+            if (Nodes[dep].Kind == NodeKind.Memo ? ReadsAnimated(dep, animator) : FnOf(dep) is { } signal && animator.Moves(signal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Record that <see cref="Listener"/> read <paramref name="dep"/>. While a computation runs its
     /// DepsTail is a cursor over last run's dependency list: a read that matches the next link just

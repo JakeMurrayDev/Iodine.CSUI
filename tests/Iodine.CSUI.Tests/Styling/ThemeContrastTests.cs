@@ -1,6 +1,7 @@
 using Iodine.CSUI.Skins.Linux;
 using Iodine.CSUI.Skins.Mac;
 using Iodine.CSUI.Skins.Windows;
+using Iodine.CSUI.Skins.iOS;
 using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
@@ -50,6 +51,8 @@ public class ThemeContrastTests
         ["Adwaita Dark"] = Adw.Dark,
         ["Adwaita Yellow"] = Adw.ThemeFor(AdwAccent.Yellow, dark: false),
         ["Adwaita Dark Purple"] = Adw.ThemeFor(AdwAccent.Purple, dark: true),
+        ["iOS Light"] = Ios.Light,
+        ["iOS Dark"] = Ios.Dark,
         ["Purple"] = Theme.Light with { Accent = Rgba.Hex(0xB48CFF), AccentHover = Rgba.Hex(0xC3A4FF), AccentPressed = Rgba.Hex(0xA070FF) },
     };
 

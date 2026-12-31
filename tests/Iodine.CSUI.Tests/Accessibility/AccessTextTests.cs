@@ -64,6 +64,7 @@ public sealed class AccessTextTests
             full.Should().Contain($"(#{first}, Node {{ role: TextRun, value: \"Hello world\\n\", character_lengths: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], word_starts: [0, 6], character_positions: [0.0, ");
             full.Should().Contain($"(#{second}, Node {{ role: TextRun, value: \"Second\", character_lengths: [1, 1, 1, 1, 1, 1], word_starts: [0]");
             full.Should().Contain($"actions: [Focus, ScrollIntoView, SetTextSelection, SetValue], children: [#{first}, #{second}]");
+            System.Text.RegularExpressions.Regex.Count(full, "text_direction: LeftToRight").Should().Be(2, "AccessKit finds no character of a run that doesn't say which way it runs");
             full.Should().Contain($"text_selection: TextSelection {{ anchor: TextPosition {{ node: #{second}, character_index: 6 }}, focus: TextPosition {{ node: #{second}, character_index: 6 }} }}");
 
             w.Key("left");
@@ -197,7 +198,10 @@ public sealed class AccessTextTests
                 (r0.Positions[c] + r0.Widths[c]).Should().BeLessThanOrEqualTo(r0.Bounds.Width + 0.01f);
             }
 
-            r0.Positions[0].Should().BeGreaterThan(r0.Positions[3]);
+            r0.Positions[0].Should().Be(0, "right to left, a character's place is counted from the run's right edge");
+            r0.Positions[3].Should().BeGreaterThan(r0.Positions[0]);
+            (r0.Positions[8] + r0.Widths[8]).Should().BeApproximately(r0.Bounds.Width, 0.01f);
+            r0.Widths[8].Should().BeApproximately(r0.Widths[3], 0.1f, "the last character is the fourth again, and as wide");
 
             runs = RunsOf(secret);
             runs.Count.Should().Be(1);
@@ -207,6 +211,26 @@ public sealed class AccessTextTests
             RunsOf(secret).Count.Should().Be(0);
         });
     }
+
+    [Theory]
+    [InlineData("abc שלום def")]
+    [InlineData("שלום abc")]
+    [InlineData("abc שלום")]
+    [InlineData("שלום 12 עולם")]
+    public void Where_the_direction_changes_a_character_covers_none_of_its_neighbors(string text) => TestWindow.Run(() =>
+    {
+        Node field = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(10).Child(field = TextField(text).W(300)));
+        var run = RunsOf(field).Runs[0];
+        run.Chars.Should().Be(text.Length);
+        var edges = Enumerable.Range(0, run.Chars).Select(i => (Left: run.Positions[i], Right: run.Positions[i] + run.Widths[i])).Order().ToList();
+        edges[0].Left.Should().BeApproximately(0, 0.01f);
+        edges[^1].Right.Should().BeApproximately(run.Bounds.Width, 0.01f);
+        for (int i = 1; i < edges.Count; i++)
+        {
+            edges[i].Left.Should().BeApproximately(edges[i - 1].Right, 0.01f);
+        }
+    });
 
     [Theory]
     [InlineData(14f)]

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Iodine.CSUI.Skins.iOS</RootNamespace>
+    <PackageId>Iodine.CSUI.Skins.iOS</PackageId>
+    <Description>The iPhone's and iPad's look for Iodine.CSUI: the headless controls drawn as UIKit draws its own on iOS 27, in light and dark.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Iodine.CSUI.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Iodine.Headless.CSUI\Iodine.Headless.CSUI.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -11,20 +11,32 @@ namespace Iodine.CSUI.Rendering;
 /// </summary>
 static class Shaders
 {
-    /// <summary>Gets the source for a glyph atlas, with the shortcuts for pixels well inside a primitive or without them.</summary>
+    /// <summary>Gets the source for a glyph atlas, with the shortcuts for pixels well inside a primitive or without them, and with continuous corners or without.</summary>
     /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
     /// <param name="shortcuts"><see langword="false"/> to work every pixel out in full, which draws the same more slowly:
     /// tests compare the two.</param>
+    /// <param name="ranged">Whether a color may lie outside 0 to 1, as in a window that shows more than sRGB's. Without
+    /// it, the shader has nothing more to do than one that never knew of such colors.</param>
+    /// <param name="curves">Whether a radius below 0 is a continuous corner. Without them the source is what it is for an app that has none.</param>
     /// <returns>The WGSL.</returns>
-    public static string For(bool subpixel, bool shortcuts)
+    public static string For(bool subpixel, bool shortcuts, bool ranged, bool curves)
     {
         var source = subpixel ? Source.Replace("const SUBPIXEL_ATLAS: bool = false;", "const SUBPIXEL_ATLAS: bool = true;") : Source;
-        return shortcuts ? source : source.Replace("const SHORTCUTS: bool = true;", "const SHORTCUTS: bool = false;");
+        source = shortcuts ? source : source.Replace("const SHORTCUTS: bool = true;", "const SHORTCUTS: bool = false;");
+        source = ranged ? source.Replace("const RANGED: bool = false;", "const RANGED: bool = true;") : source;
+        return curves ? WithCurves(source) : source;
     }
+
+    /// <summary>Gets a source that starts with <see cref="Common"/>, with its continuous corners.</summary>
+    /// <param name="source">The source.</param>
+    /// <returns>The WGSL.</returns>
+    public static string WithCurves(string source) => source.Replace("const CURVES: bool = false;", "const CURVES: bool = true;");
 
     /// <summary>What every primitive's shader reads and uses: the bindings, layers and clips. The glass's own module starts with it too.</summary>
     internal const string Common = """
-struct Globals { viewport: vec2<f32>, _pad: vec2<f32> };
+// headroom: how many times as bright as white a color may be drawn now; 1 where nothing is brighter. wide: whether the
+// screen has Display P3's colors, or only sRGB's.
+struct Globals { viewport: vec2<f32>, headroom: f32, wide: f32 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 
 struct Quad { bounds: vec4<f32>, mask: vec4<f32>, bg: vec4<f32>, border_color: vec4<f32>, border: vec4<f32>, radii: vec4<f32>, layer: u32, gradient: u32, sides: u32, shape: u32 };
@@ -94,9 +106,68 @@ fn pick_radius(rel: vec2<f32>, r: vec4<f32>) -> f32 {
     return r.z;
 }
 
-fn rrect_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
+// The radius of the corner that rel, a point from the box's middle, is nearest to: no more than half the box's shorter side,
+// and less than 0 for a continuous corner.
+fn corner_at(rel: vec2<f32>, radii: vec4<f32>, half_size: vec2<f32>) -> f32 {
+    let room = min(half_size.x, half_size.y);
+    if (!CURVES) { return min(pick_radius(rel, radii), room); }
+    return clamp(pick_radius(rel, radii), -room, room);
+}
+
+// The same corner on a box that much smaller all round.
+fn corner_inside(r: f32, by: f32) -> f32 {
+    if (CURVES && r < 0.0) { return min(r + by, 0.0); }
+    return max(r - by, 0.0);
+}
+
+// A continuous corner is part of the curve x^n + y^n = 1, where 1 is this many radii from the corner, and n CURVE_POWER. Both
+// come down to a circle's as the box leaves less room, so a capsule and a circle stay what they are. CornerCurves holds the
+// same numbers for the pointer. Without CURVES no radius is below 0, and none of this is compiled.
+const CURVES: bool = false;
+const CURVE_REACH: f32 = 1.23;
+const CURVE_POWER: f32 = 2.58;
+
+fn curve_power(reach: f32, r: f32) -> f32 {
+    return 2.0 + (CURVE_POWER - 2.0) * (reach / r - 1.0) / (CURVE_REACH - 1.0);
+}
+
+// How far along a box's sides its corners reach, at the most.
+fn corners_reach(radii: vec4<f32>, half_size: vec2<f32>) -> f32 {
+    var far = radii;
+    if (CURVES) { far = max(radii, radii * -CURVE_REACH); }
+    return max(min(max(max(far.x, far.y), max(far.z, far.w)), min(half_size.x, half_size.y)), 0.0);
+}
+
+fn round_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
     let q = abs(p) - half_size + vec2<f32>(r, r);
     return length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// most is how many radii the corner may reach.
+fn curved_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32, most: f32) -> f32 {
+    let reach = min(r * most, min(half_size.x, half_size.y));
+    if (reach <= r) { return round_sdf(p, half_size, r); }
+    let q = abs(p) - half_size + vec2<f32>(reach, reach);
+    if (q.x <= 0.0 || q.y <= 0.0) { return max(q.x, q.y) - reach; }
+    let n = curve_power(reach, r);
+    let u = q / reach;
+    let c = pow(u, vec2<f32>(n, n));
+    let v = pow(c.x + c.y, 1.0 / n);
+    // How fast v grows across the edge makes a distance of it.
+    return (v - 1.0) * reach / length(pow(u / v, vec2<f32>(n - 1.0, n - 1.0)));
+}
+
+// How far p, a point from the box's middle, is from the box's edge: less than 0 inside.
+fn rrect_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32) -> f32 {
+    if (CURVES && r < 0.0) { return curved_sdf(p, half_size, -r, CURVE_REACH); }
+    return round_sdf(p, half_size, r);
+}
+
+// The same for the inside of a border, whose corner bends as the box's own does there, however much more room a side without
+// a border leaves it: r is the corner within, and outer that of the box, with outer_half.
+fn inside_sdf(p: vec2<f32>, half_size: vec2<f32>, r: f32, outer_half: vec2<f32>, outer: f32) -> f32 {
+    if (CURVES && r < 0.0) { return curved_sdf(p, half_size, -r, clamp(min(outer_half.x, outer_half.y) / -outer, 1.0, CURVE_REACH)); }
+    return round_sdf(p, half_size, r);
 }
 
 // How much of a window position the exact clips leave: each maps it back to its own space and keeps
@@ -110,7 +181,7 @@ fn clip_coverage(w: vec2<f32>, first: u32) -> f32 {
         let p = vec2<f32>(w.x * k.inv.x + w.y * k.inv.z + k.inv_t.x, w.x * k.inv.y + w.y * k.inv.w + k.inv_t.y);
         let half_size = k.bounds.zw * 0.5;
         let rel = p - (k.bounds.xy + half_size);
-        let r = min(pick_radius(rel, k.radii), min(half_size.x, half_size.y));
+        let r = corner_at(rel, k.radii, half_size);
         a = a * saturate(0.5 - rrect_sdf(rel, half_size, r) * k.scale);
         c = k.parent;
     }
@@ -122,7 +193,41 @@ fn layer_alpha(l: Layer, w: vec2<f32>, mask: vec4<f32>) -> f32 {
     return in_mask(w, mask) * clip_coverage(w, l.clip) * l.opacity;
 }
 
-fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(c.rgb * c.a, c.a); }
+// Whether a color may lie outside 0 to 1: a stronger one than sRGB has, or one brighter than white.
+const RANGED: bool = false;
+
+// The light of an encoded color and back, on sRGB's curve, which goes on past 1 and is mirrored below 0.
+fn light(c: vec3<f32>) -> vec3<f32> {
+    let a = abs(c);
+    return sign(c) * select(pow((a + 0.055) / 1.055, vec3<f32>(2.4)), a / 12.92, a <= vec3<f32>(0.04045));
+}
+
+fn encoded(c: vec3<f32>) -> vec3<f32> {
+    let a = abs(c);
+    return sign(c) * select(1.055 * pow(a, vec3<f32>(1.0 / 2.4)) - 0.055, a * 12.92, a <= vec3<f32>(0.0031308));
+}
+
+// How bright a light's brightest channel is, in the primaries of the screen: its strongest colors are as bright there as
+// white's channels are, 1.
+fn brightest(l: vec3<f32>) -> f32 {
+    if (globals.wide == 0.0) { return max(l.r, max(l.g, l.b)); }
+    return max(dot(l, vec3<f32>(0.82246197, 0.17753803, 0.0)),
+        max(dot(l, vec3<f32>(0.0331942, 0.9668058, 0.0)), dot(l, vec3<f32>(0.01708263, 0.07239744, 0.91051993))));
+}
+
+// A color as the screen has room for it now. One too bright is dimmed, all its channels alike, so it keeps its hue: with
+// each channel cut off by itself, a bright orange would turn yellow. A window of sRGB's colors has the nearest of them,
+// before alpha: half of something four times as bright as white would else show brighter than half of white.
+fn shown(c: vec3<f32>) -> vec3<f32> {
+    if (!RANGED) { return saturate(c); }
+    if (max(c.r, max(c.g, c.b)) <= 1.0) { return c; }
+    let l = light(c);
+    let most = brightest(l);
+    if (most <= globals.headroom) { return c; }
+    return encoded(l * (globals.headroom / most));
+}
+
+fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(shown(c.rgb) * c.a, c.a); }
 
 """;
 
@@ -141,8 +246,7 @@ fn whole_area(l: Layer, mask: vec4<f32>) -> vec4<f32> {
         if (c == 0u) { break; }
         let k = clips[c];
         let half_size = k.bounds.zw * 0.5;
-        let r = min(max(max(k.radii.x, k.radii.y), max(k.radii.z, k.radii.w)), min(half_size.x, half_size.y));
-        let inset = max(r, 0.0) + 1.0 / max(k.scale, 1e-4);
+        let inset = corners_reach(k.radii, half_size) + 1.0 / max(k.scale, 1e-4);
         if (k.inv.x == 0.0 || k.inv.w == 0.0 || k.inv.y != 0.0 || k.inv.z != 0.0 || min(half_size.x, half_size.y) <= inset) { return vec4<f32>(0.0); }
         let a = (k.bounds.xy + vec2<f32>(inset, inset) - k.inv_t) / vec2<f32>(k.inv.x, k.inv.w);
         let b = (k.bounds.xy + k.bounds.zw - vec2<f32>(inset, inset) - k.inv_t) / vec2<f32>(k.inv.x, k.inv.w);
@@ -195,6 +299,7 @@ fn gradient_color(g: Gradient, p: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
         }
     }
     let noise = fract(52.9829189 * fract(dot(floor(pixel), vec2<f32>(0.06711056, 0.00583715)))) - 0.5;
+    if (RANGED) { return vec4<f32>(clamp(c.rgb + noise / 255.0 * c.a, min(c.rgb, vec3<f32>(0.0)), max(c.rgb, vec3<f32>(c.a))), c.a); }
     return clamp(c + vec4<f32>(noise / 255.0, noise / 255.0, noise / 255.0, 0.0) * c.a, vec4<f32>(0.0), vec4<f32>(c.a, c.a, c.a, 1.0));
 }
 
@@ -222,8 +327,7 @@ fn plain_quad(q: Quad, l: Layer, o: ptr<function, QuadOut>) {
     if (q.shape != 0u || (q.gradient != 0u && q.gradient < 0x80000000u) || l.m.y != 0.0 || l.m.z != 0.0) { return; }
     let half_size = q.bounds.zw * 0.5;
     let border = max(max(max(q.border.x, q.border.y), max(q.border.z, q.border.w)), 0.0);
-    let r = min(max(max(q.radii.x, q.radii.y), max(q.radii.z, q.radii.w)), min(half_size.x, half_size.y));
-    let inset = max(border, r) + 1.0 / layer_scale(l);
+    let inset = max(border, corners_reach(q.radii, half_size)) + 1.0 / layer_scale(l);
     let center = q.bounds.xy + half_size;
     let a = layer_point(l, min(q.bounds.xy + vec2<f32>(inset, inset), center));
     let b = layer_point(l, max(q.bounds.xy + q.bounds.zw - vec2<f32>(inset, inset), center));
@@ -317,7 +421,7 @@ fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
     let half_size = q.bounds.zw * 0.5;
     let center = q.bounds.xy + half_size;
     let rel = i.p - center;
-    let r = min(pick_radius(rel, q.radii), min(half_size.x, half_size.y));
+    let r = corner_at(rel, q.radii, half_size);
     let outer_a = saturate(0.5 - rrect_sdf(rel, half_size, r) * s);
     let shown = layer_alpha(l, i.w, q.mask);
     var color = premul(q.bg);
@@ -328,8 +432,8 @@ fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
         let inner_max = q.bounds.xy + q.bounds.zw - vec2<f32>(b.y, b.z);
         let inner_half = max((inner_max - inner_min) * 0.5, vec2<f32>(0.0, 0.0));
         let inner_center = (inner_min + inner_max) * 0.5;
-        let ir = max(0.0, r - max(max(b.x, b.y), max(b.z, b.w)));
-        let inner_a = saturate(0.5 - rrect_sdf(i.p - inner_center, inner_half, ir) * s);
+        let ir = corner_inside(r, max(max(b.x, b.y), max(b.z, b.w)));
+        let inner_a = saturate(0.5 - inside_sdf(i.p - inner_center, inner_half, ir, half_size, r) * s);
         var edge = premul(q.border_color);
         if (q.sides != 0u) { edge = side_color(q, i.p, s); }
         // The border has what the box covers of the pixel and its inside doesn't. A side with none has nothing, even where
@@ -349,7 +453,7 @@ fn shape_coverage(q: Quad, p: vec2<f32>, s: f32) -> f32 {
     let l = layers[q.layer];
     let half_size = q.bounds.zw * 0.5;
     let rel = i.p - (q.bounds.xy + half_size);
-    let r = min(pick_radius(rel, q.radii), min(half_size.x, half_size.y));
+    let r = corner_at(rel, q.radii, half_size);
     let a = saturate(0.5 - rrect_sdf(rel, half_size, r) * layer_scale(l));
     let uv = (i.pos.xy - q.bg.xy) / q.bg.zw;
     return textureSampleLevel(image_tex, atlas_sampler, uv, 0.0) * (a * layer_alpha(l, i.w, q.mask));
@@ -393,8 +497,17 @@ fn erf2(v: vec2<f32>) -> vec2<f32> {
 }
 
 fn blur_along_x(x: f32, y: f32, sigma: f32, corner: f32, half_size: vec2<f32>) -> f32 {
-    let delta = min(half_size.y - corner - abs(y), 0.0);
-    let curved = half_size.x - corner + sqrt(max(0.0, corner * corner - delta * delta));
+    var curved = 0.0;
+    let reach = min(-corner * CURVE_REACH, min(half_size.x, half_size.y));
+    if (CURVES && corner < 0.0 && reach > -corner) {
+        let delta = min(half_size.y - reach - abs(y), 0.0);
+        let n = curve_power(reach, -corner);
+        curved = half_size.x - reach + reach * pow(max(0.0, 1.0 - pow(-delta / reach, n)), 1.0 / n);
+    } else {
+        let r = abs(corner);
+        let delta = min(half_size.y - r - abs(y), 0.0);
+        curved = half_size.x - r + sqrt(max(0.0, r * r - delta * delta));
+    }
     let integral = 0.5 + 0.5 * erf2((x + vec2<f32>(-curved, curved)) * (sqrt(0.5) / sigma));
     return integral.y - integral.x;
 }
@@ -424,18 +537,18 @@ fn box_shadow(pt: vec2<f32>, half_size: vec2<f32>, corner: f32, blur: f32, scale
     let scale = layer_scale(l);
     let half_size = s.bounds.zw * 0.5;
     let pt = i.p - (s.bounds.xy + half_size);
-    let edge = min(half_size.x, half_size.y);
+    let edge = corner_at(pt, s.radii, half_size);
     var alpha = 0.0;
     if (s.inset_spread >= 0x10000u) {
         let spread = unpack2x16float(s.inset_spread).x;
         let hole = half_size - vec2<f32>(spread, spread);
         let at = pt - unpack2x16float(s.inset);
         var corner = pick_radius(at, s.radii);
-        if (corner > 0.0) { corner = max(corner - spread, 0.0); }
-        alpha = saturate(0.5 - rrect_sdf(pt, half_size, min(pick_radius(pt, s.radii), edge)) * scale)
-            * (1.0 - box_shadow(at, hole, min(corner, min(hole.x, hole.y)), s.blur, scale));
+        if (corner != 0.0) { corner = corner_inside(corner, spread); }
+        let room = max(min(hole.x, hole.y), 0.0);
+        alpha = saturate(0.5 - rrect_sdf(pt, half_size, edge) * scale) * (1.0 - box_shadow(at, hole, clamp(corner, -room, room), s.blur, scale));
     } else {
-        alpha = box_shadow(pt, half_size, min(pick_radius(pt, s.radii), edge), s.blur, scale);
+        alpha = box_shadow(pt, half_size, edge, s.blur, scale);
     }
     return premul(s.color) * (alpha * layer_alpha(l, i.w, s.mask));
 }
@@ -476,7 +589,7 @@ fn sprite_vertex(s: Sprite, vid: u32, iid: u32, dims: vec2<f32>, reach: f32) -> 
     o.uv = (texels(s.uv_origin) + k * texels(s.uv_size)) / dims;
     o.tile = vec4<f32>(texels(s.uv_origin) - vec2<f32>(reach, reach), texels(s.uv_origin) + texels(s.uv_size) + vec2<f32>(reach, reach)) / vec4<f32>(dims, dims);
     o.color = premul(s.color);
-    o.luminance = select(dot(s.color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0, s.texture != 0u);
+    o.luminance = select(dot(saturate(s.color.rgb), vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0, s.texture != 0u);
     // A path's texture says so in its top bit, and which gradient fills it in the rest.
     o.gradient = s.texture & 0x7FFFFFFFu;
     o.whole = -1.0;
@@ -574,6 +687,33 @@ fn sprite_fragment(i: SpriteOut, coverage: f32) -> vec4<f32> {
     let half_size = s.bounds.zw * 0.5;
     let edge = saturate(0.5 - rrect_sdf(i.p - (s.bounds.xy + half_size), half_size, 0.0) * layer_scale(l));
     return texel * (s.color.a * edge * layer_alpha(l, i.w, s.mask));
+}
+""";
+
+    /// <summary>
+    /// What draws an image of colors beyond sRGB's, after <see cref="Source"/>. The sprite's color says how: its red is
+    /// the light of the image's brightest pixel, and a texel times its green, less its blue, is the encoded color.
+    /// </summary>
+    public const string WideImage = """
+// The light of a photo's highlights where the screen has less room above white than they need. Up to half of what it has,
+// nothing changes; from there on they are drawn closer together, the brightest pixel to all the room there is.
+fn rolled(l: vec3<f32>, peak: f32) -> vec3<f32> {
+    let m = brightest(l);
+    let knee = globals.headroom * 0.5;
+    if (m <= knee) { return l; }
+    let by = 1.0 / (globals.headroom - knee) - 1.0 / (peak - knee);
+    return l * ((knee + (m - knee) / (1.0 + by * (m - knee))) / m);
+}
+
+@fragment fn fs_wide_image(i: SpriteOut) -> @location(0) vec4<f32> {
+    let texel = textureSample(image_tex, atlas_sampler, tile_uv(i));   // premultiplied
+    let s = sprites[i.id];
+    let l = layers[s.layer];
+    let half_size = s.bounds.zw * 0.5;
+    let edge = saturate(0.5 - rrect_sdf(i.p - (s.bounds.xy + half_size), half_size, 0.0) * layer_scale(l));
+    var c = texel.rgb * s.color.g - s.color.b;
+    if (s.color.r > globals.headroom && texel.a > 0.0) { c = encoded(rolled(light(c / texel.a), s.color.r)) * texel.a; }
+    return vec4<f32>(c, texel.a) * (s.color.a * edge * layer_alpha(l, i.w, s.mask));
 }
 """;
 }

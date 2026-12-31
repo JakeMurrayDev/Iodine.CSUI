@@ -55,6 +55,7 @@ internal sealed unsafe class NativeStack : IDisposable
     double _width, _height, _density;
     bool _resized, _disposed;
     int _stamp;
+    bool _bright;
 
     /// <summary>A Metal layer over some of the views, and what is drawn into it this frame.</summary>
     sealed class Overlay
@@ -64,6 +65,7 @@ internal sealed unsafe class NativeStack : IDisposable
         public SurfaceTexture Got;
         public TextureView* Target;
         public int Width, Height;
+        public TextureFormat Format;
         public bool Copyable, Used;
     }
 
@@ -260,9 +262,9 @@ internal sealed unsafe class NativeStack : IDisposable
             var o = _overlays[used++];
             o.Used = true;
             bool reads = o.Copyable || scene.LevelReads(level);
-            if (o.Width != width || o.Height != height || o.Copyable != reads)
+            if (o.Width != width || o.Height != height || o.Copyable != reads || o.Format != format)
             {
-                (o.Width, o.Height, o.Copyable) = (width, height, reads);
+                (o.Width, o.Height, o.Copyable, o.Format) = (width, height, reads, format);
                 Configure(o, format);
             }
 
@@ -383,7 +385,6 @@ internal sealed unsafe class NativeStack : IDisposable
     {
         var o = new Overlay { View = AppleView.New(AppleView.Plain, new AppleView.Rect(0, 0, _width, _height)) };
         o.Layer = AppleView.NewMetalLayer(o.View, _width, _height, _density);
-        DisplayColor.TagSrgb(o.Layer);
         var metal = new SurfaceDescriptorFromMetalLayer
         {
             Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromMetalLayer },
@@ -407,6 +408,21 @@ internal sealed unsafe class NativeStack : IDisposable
             AlphaMode = CompositeAlphaMode.Unpremultiplied,
         };
         _gpu.Api.SurfaceConfigure(o.Surface, &cfg);
+        DisplayColor.TagSrgb(o.Layer, extended: format == SceneRenderer.WideFormat);
+        AppleScreen.SetExtended(o.Layer, _bright);
+    }
+
+    /// <summary>The lowest layer over the views, for checks.</summary>
+    internal IntPtr FirstLayer => _overlays[0].Layer;
+
+    /// <summary>Has the layers over the views show what is brighter than white, as the window's own does, or stop at it.</summary>
+    internal void Brighten(bool on)
+    {
+        _bright = on;
+        foreach (var o in _overlays)
+        {
+            AppleScreen.SetExtended(o.Layer, on);
+        }
     }
 
     void Drop(Overlay o)
@@ -508,9 +524,7 @@ internal sealed unsafe class NativeStack : IDisposable
         }
 
         ref readonly var layer = ref scene.Layers[n.Layer];
-        float round = MathF.Min(n.Bounds.Width, n.Bounds.Height) / 2;
-        var radii = new Corners(MathF.Min(round, n.CornerRadii.TopLeft), MathF.Min(round, n.CornerRadii.TopRight), MathF.Min(round, n.CornerRadii.BottomRight), MathF.Min(round, n.CornerRadii.BottomLeft));
-        var given = new Given(n.Bounds, layer.Transform, layer.Opacity, radii, default, default, default, (float)_density);
+        var given = new Given(n.Bounds, layer.Transform, layer.Opacity, Within(n.CornerRadii, n.Bounds), default, default, default, (float)_density);
         if (group == null)
         {
             Clips(scene, in n, ref given);
@@ -563,6 +577,15 @@ internal sealed unsafe class NativeStack : IDisposable
         }
 
         last = given;
+    }
+
+    /// <summary>Radii no larger than half of a box's shorter side, as the scene draws them. One that large makes a circle's corner, whatever the curve.</summary>
+    static Corners Within(in Corners radii, in Bounds box)
+    {
+        float room = MathF.Min(box.Width, box.Height) / 2;
+        return new(One(radii.TopLeft, room), One(radii.TopRight, room), One(radii.BottomRight, room), One(radii.BottomLeft, room));
+
+        static float One(float radius, float room) => MathF.Abs(radius) >= room ? room : radius;
     }
 
     static void Clip(Shown shown, in Given given)
@@ -618,7 +641,7 @@ internal sealed unsafe class NativeStack : IDisposable
             if (given.ClipRadii.IsZero && !clip.Radii.IsZero)
             {
                 given.Clip = box;
-                given.ClipRadii = clip.Radii.Scale(MathF.Sqrt(MathF.Abs(m.GetDeterminant())));
+                given.ClipRadii = Within(clip.Radii.Scale(MathF.Sqrt(MathF.Abs(m.GetDeterminant()))), box);
             }
         }
 

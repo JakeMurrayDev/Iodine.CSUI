@@ -160,9 +160,10 @@ public sealed class AccessNode
     public LiveRegion Live { get; internal set; }
 
     /// <summary>
-    /// Gets where the node is in the window.
+    /// Gets where the node is drawn in the window: scrolled, and moved, scaled and turned by the transforms on it and around it.
+    /// What a transition, a first state or a stack of screens moves is where that takes it, from the start.
     /// </summary>
-    /// <value>The node's bounds, in logical px.</value>
+    /// <value>The node's bounds, in logical px; for a node that is turned or skewed, the box around it.</value>
     public Bounds Bounds { get; internal set; }
 
     /// <summary>

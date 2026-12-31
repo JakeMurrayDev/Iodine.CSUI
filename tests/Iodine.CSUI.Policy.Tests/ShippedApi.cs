@@ -7,7 +7,7 @@ internal static class ShippedApi
 {
     public static readonly string[] Assemblies =
         ["Iodine.CSUI.Core", "Iodine.CSUI", "Iodine.CSUI.Testing", "Iodine.Headless.CSUI", "Iodine.Validation.CSUI", "Iodine.CSUI.Skins.Mac",
-         "Iodine.CSUI.Skins.Windows", "Iodine.CSUI.Skins.Linux"];
+         "Iodine.CSUI.Skins.Windows", "Iodine.CSUI.Skins.Linux", "Iodine.CSUI.Skins.iOS"];
 
     static readonly Lazy<IReadOnlyList<INamedTypeSymbol>> s_types = new(LoadTypes);
 

@@ -78,6 +78,60 @@ public class SceneBookTests
     }
 
     [Fact]
+    public void A_scene_that_is_there_keeps_its_place_though_the_system_says_its_session_was_discarded()
+    {
+        var launch = _book.Connect("A", 1, "inbox", isExternal: false, ticket: 0);
+
+        _book.Discard("A").Should().BeNull("iOS says so of the session it has just started the app in, by the same identifier");
+        _book.For("inbox", isExternal: false).Should().BeSameAs(launch);
+        _book.Put("inbox", launch);
+        _book.Discard("A").Should().BeNull();
+        _book.At(1).Should().BeSameAs(launch, "the window hears by it of coming to the front and going away");
+        _book.Of("inbox").Should().BeSameAs(launch);
+    }
+
+    [Fact]
+    public void A_window_closes_once_its_session_was_discarded_and_its_scene_is_gone_whichever_comes_first()
+    {
+        var place = _book.Connect("A", 1, null, isExternal: false, ticket: 0);
+        _book.Put("inbox", place);
+
+        _book.Discard("A").Should().BeNull();
+        place.IsDiscarded.Should().BeTrue();
+        _book.Disconnect(1).Should().Be("inbox");
+        _book.Discard("A").Should().Be("inbox");
+        _book.HasWindows.Should().BeFalse();
+    }
+
+    [Fact]
+    public void What_was_said_of_a_session_before_its_window_opened_doesnt_close_the_window()
+    {
+        var launch = _book.Connect("A", 1, null, isExternal: false, ticket: 0);
+        _book.Discard("A");
+        _book.Put("inbox", launch);
+
+        launch.IsDiscarded.Should().BeFalse("the scene may go for a while and come back");
+        _book.Disconnect(1).Should().Be("inbox");
+        _book.Connect("A", 2, null, isExternal: false, ticket: 0).Should().BeSameAs(launch);
+    }
+
+    [Fact]
+    public void A_scene_that_comes_after_the_word_that_its_session_was_discarded_has_a_place()
+    {
+        _book.Discard("A").Should().BeNull();
+
+        var launch = _book.Connect("A", 1, null, isExternal: false, ticket: 0);
+        _book.NextFree().Should().BeSameAs(launch);
+
+        _book.Put("inbox", launch);
+        _book.Disconnect(1);
+        _book.Discard("A").Should().Be("inbox");
+        _book.Put("another", _book.Connect("A", 2, null, isExternal: false, ticket: 0));
+        _book.Of("inbox").Should().BeNull();
+        _book.At(2)!.Window.Should().Be("another");
+    }
+
+    [Fact]
     public void A_window_opened_as_another_closes_takes_its_scene()
     {
         var place = _book.Connect("A", 1, "splash", isExternal: false, ticket: 0);
@@ -197,12 +251,54 @@ public class SceneBookTests
     [InlineData(null, "", "a", "the first there is, though none is in sight")]
     [InlineData(null, "x", "a", "the one in sight takes no input")]
     [InlineData("x", "xb", "b", "the one used last takes no input")]
-    public void The_window_in_front_is_one_the_person_can_press(string? last, string seen, string front, string why) =>
-        SceneBook<string>.Front(["x", "a", "b"], last, static w => w != "x", w => seen.Contains(w)).Should().Be(front, why);
+    public void The_window_in_front_is_one_the_person_can_press(string? last, string seen, string front, string why)
+    {
+        var byUse = new List<string> { "x", "a", "b" };
+        if (last is not null)
+        {
+            SceneBook<string>.Use(byUse, last);
+        }
+
+        SceneBook<string>.Front(byUse, static w => w != "x", w => seen.Contains(w)).Should().Be(front, why);
+    }
+
+    [Fact]
+    public void The_window_used_before_is_next_when_the_one_in_front_closes()
+    {
+        var byUse = new List<string> { "1", "b", "c" };
+        SceneBook<string>.Use(byUse, "b");
+        SceneBook<string>.Use(byUse, "c");
+        SceneBook<string>.Use(byUse, "1");
+        byUse.Remove("1");
+
+        SceneBook<string>.Front(byUse, static _ => true, static _ => false).Should().Be("c", "nobody sees either, and c was used after b");
+    }
+
+    [Fact]
+    public void As_a_window_closes_the_next_is_asked_for_unless_one_is_on_its_way()
+    {
+        _book.Put("a", _book.Connect("A", 1, null, isExternal: false, ticket: 0));
+        _book.Put("b", _book.Connect("B", 2, null, isExternal: false, ticket: 0));
+        _book.Next("a").Should().Be("a", "the system says late that nobody sees it");
+
+        _book.Coming = "b";
+        _book.Next("a").Should().Be("b", "the app asked for that one");
+        _book.Release("b");
+        _book.Next("a").Should().Be("a", "the one asked for closed");
+
+        int ticket = _book.Wait("c", isExternal: false);
+        _book.Next("a").Should().BeNull("a new one comes to the front with its scene");
+        _book.Connect("C", 3, null, isExternal: false, ticket);
+        _book.Next("a").Should().Be("c", "its scene has come, and isn't in front yet");
+
+        _book.Wait("slides", isExternal: true);
+        _book.Connect("X", 4, null, isExternal: true, ticket: 0);
+        _book.Next("a").Should().Be("c", "a window on another display takes nothing away here");
+    }
 
     [Fact]
     public void No_window_is_in_front_if_the_only_one_takes_no_input() =>
-        SceneBook<string>.Front(["x"], "x", static _ => false, static _ => true).Should().BeNull();
+        SceneBook<string>.Front(["x"], static _ => false, static _ => true).Should().BeNull();
 
     [Fact]
     public void A_limit_that_is_cleared_gives_the_scene_its_own_back()

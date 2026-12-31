@@ -222,6 +222,18 @@ public sealed class PictureTests(GpuFixture gpu) : IClassFixture<GpuFixture>, ID
         });
     }
 
+    [Theory]
+    [InlineData(""), InlineData("Arial"), InlineData("Verdana")]
+    public void What_is_behind_thin_letters_is_the_color_drawn_there(string font)
+    {
+        foreach (int fill in new[] { 0xFBD5D9, 0xFBD1CC, 0xD5E4FC, 0x402020 })
+        {
+            Show(() => (font.Length > 0 ? Page().Font(FontFamily.Named(font)) : Page()).Children(
+                [.. new[] { 11, 13, 17, 20 }.Select(size => Div().Bg(Rgba.Hex((uint)fill)).Child(Text($"Delete {size}").TextSize(size).TextColor(Rgba.Hex(0xBA1124))))]), w =>
+                w.TextContrasts().Select(static t => t.Background).Should().OnlyContain(b => b == Rgba.Hex((uint)fill), $"it is drawn on {fill:X6}"));
+        }
+    }
+
     [Fact]
     public void A_shadow_or_a_dimming_over_text_is_not_held_against_it()
     {

@@ -60,6 +60,7 @@ public sealed class Slider
     readonly Signal<bool> _dragging = Signal(false);
     readonly Signal<int> _active = Signal(-1);
     readonly TextDirection _direction;
+    readonly double? _largeStep;
     Node _track, _control, _label;
     int _thumbCount;
 
@@ -162,12 +163,13 @@ public sealed class Slider
     public double Step { get; init; } = 1;
 
     /// <summary>Gets or initializes what Shift with an arrow, and Page Up and Down, move by.</summary>
-    /// <value>The step. The default is 10.</value>
+    /// <value>The step. The default is a tenth of the range, rounded to steps of <see cref="Step"/>, and one of them at the least.</value>
     /// <remarks>
     /// A key steps from the value on the grid of <see cref="Step"/>, by an amount that need not be on it: Page Up from 20
-    /// by 5, with a step of 2, goes to 25.
+    /// by 5, with a step of 2, goes to 25. A screen reader moves a thumb by it too, as a hundred swipes would be too many to
+    /// cross a slider.
     /// </remarks>
-    public double LargeStep { get; init; } = 10;
+    public double LargeStep { get => _largeStep ?? TenthOf(Min, Max, Step); init => _largeStep = value; }
 
     /// <summary>Gets or initializes the fewest steps a range's thumbs keep between them.</summary>
     /// <value>The number of steps. The default is 0.</value>
@@ -297,7 +299,7 @@ public sealed class Slider
             }
 
             _hand = e.PointerId;
-            if (e.Pointer == PointerKind.Touch)
+            if (Pointers.Taps(e.Pointer))
             {
                 _touched = e;
             }
@@ -415,7 +417,8 @@ public sealed class Slider
             st.Inset.Left = 0;
         }
 
-        node.Role(Role.Slider).Range(() => this[i], Min, Max).Focusable();
+        node.Role(Role.Slider).Range(() => this[i], Min, Max).Focusable()
+            .OnAccessAction(AccessAction.Increment, _ => Adjust(i, 1)).OnAccessAction(AccessAction.Decrement, _ => Adjust(i, -1));
         if (ThumbValueText is not null || _values.Length == 2 || !Format.Equals(NumberFormat.Decimal))
         {
             node.AccessValue(t => WriteThumbText(t, i));
@@ -684,6 +687,13 @@ public sealed class Slider
         return Math.Round(steps * Step + Min, Math.Max(Decimals(Step), Decimals(Min)));
     }
 
+    /// <summary>A tenth of a range, rounded to steps, and one step at the least.</summary>
+    internal static double TenthOf(double min, double max, double step)
+    {
+        double tenth = (max - min) / 10;
+        return step <= 0 ? tenth : Math.Max(1, Math.Round(tenth / step, MidpointRounding.AwayFromZero)) * step;
+    }
+
     static int Decimals(double value)
     {
         if (value == 0 || !double.IsFinite(value) || Math.Abs(value) > 7.9e27 || Math.Abs(value) < 1e-28)
@@ -721,16 +731,29 @@ public sealed class Slider
             return false;
         }
 
+        Move(i, value, ChangeReason.Keyboard, PointerKind.Keyboard, k.Modifiers);
+        return true;
+    }
+
+    /// <summary>A step as a screen reader asks for one: the large one.</summary>
+    void Adjust(int i, int direction)
+    {
+        if (!ThumbDisabled(i))
+        {
+            Move(i, Stepped(i, direction * Math.Max(Step, LargeStep)), ChangeReason.None, null, Modifiers.None);
+        }
+    }
+
+    void Move(int i, double value, ChangeReason reason, PointerKind? pointer, Modifiers modifiers)
+    {
         var shown = Shown();
         shown.CopyTo(_candidate);
         double low = i > 0 ? shown[i - 1] : double.NegativeInfinity, high = i < shown.Length - 1 ? shown[i + 1] : double.PositiveInfinity;
         _candidate[i] = Math.Clamp(value, low, Math.Max(low, high));
-        if (Propose(ChangeReason.Keyboard, i, PointerKind.Keyboard, k.Modifiers))
+        if (Propose(reason, i, pointer, modifiers))
         {
-            Commit(ChangeReason.Keyboard, PointerKind.Keyboard);
+            Commit(reason, pointer);
         }
-
-        return true;
     }
 
     double Stepped(int i, double amount)

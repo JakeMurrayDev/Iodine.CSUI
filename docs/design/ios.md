@@ -2,7 +2,7 @@
 
 What is different on iOS, and why. What an iPhone app needs altogether, and what comes next, is in [audit 5](../audits/5-iphone/README.md). How the libraries and `Info.plist` get into an app is in [packaging](ios-packaging.md).
 
-Drawing, text, layout, signals and components are the same code as on the desktop: a Metal layer tagged sRGB, and CoreText for finding fonts. This page is about the parts that meet the system.
+Drawing, text, layout, signals and components are the same code as on the desktop: a Metal layer tagged sRGB, or [extended sRGB](colour.md) for wide colour and HDR, and CoreText for finding fonts. This page is about the parts that meet the system.
 
 ![Galley on an iPhone 18 Pro, clear of the camera, its stove leaning, with a bar at the foot that pulls up](../assets/iphone-galley.png)
 
@@ -79,7 +79,7 @@ Web links the app takes for its own (universal links) come the same way, at laun
 | The system brings back a window after the app has ended | The same, with the window's `RestoreKey`. The first window opened at the start has the key of whichever scene the system started the app in |
 | The person puts a window away, or another takes its place | `State` is `Minimized`, and `StateChanged`. It draws nothing and its display link rests |
 | The person closes a window | `Closed`. iOS asks nobody first, so there is no `CloseRequested` |
-| The app closes a window | Its scene goes. If the person sees no other of the app's, the one used before comes forward. If the scene hadn't come yet, it goes as it comes |
+| The app closes a window | Its scene goes. The one used before comes forward, or the one the app has just asked for. If the scene hadn't come yet, it goes as it comes |
 | The app quits with `Platform.Quit` | The system keeps its windows, and brings them all back at the next start |
 | The last window closes | The app ends if it doesn't handle `WindowRequested`. If it does, `Run` goes on, and pressing its icon asks for a window. iOS itself ends an app once it keeps no window of its to reopen, as if the person had swiped it away; the icon then starts it afresh. `Background` comes first, so what is saved there is safe. On an iPhone the app ends either way |
 
@@ -88,10 +88,27 @@ Web links the app takes for its own (universal links) come the same way, at laun
 - **The window in front** is where dialogs, the share sheet and haptics go when no window is named, and where keys go. Every scene seen is active and has a key window, so neither says which is in use. The system draws one of them as active, and UIKit has that in a trait. Before iOS 17 there is no word of a change to it: a press or a scene coming forward tells. A window on another display takes no input and is never the one in front.
 - **The keyboard is taken back from the app's own windows only.** Another `UIWindow` in the scene, such as a library's to sign in, keeps the keys UIKit gave it. As the app comes back, SDL gives the focus only to the window that had it before, which may have closed, so the framework gives it to the window in front.
 - **VoiceOver's cursor is told to every window,** and the windows share one node store. Only the window that has the node acts.
+- **A window counts as seen for about a second after another covers it,** as the system says it left the screen only once its animation is over. So when a window closes, the next is asked for whether or not it counts as seen. Before, a window opened and closed at once left the Home Screen. The scene is asked to go first and the next to come second: the other way round, the system kept a scene that lay over the next, and said nothing.
 - **A sheet belongs to its window.** Its task completes as cancelled when the window closes under it.
 - **`WindowOptions.ExternalDisplay`** opens a window for a connected display, on an iPhone too. It waits, minimized, until there is one. Once the last of them closes, the system shows the device's own screen there again.
 - **The sizes a window may have** (`MinimumSize`, `MaximumSize`) and its title are passed on to the scene. A size that is cleared gives the scene back the one it came with.
 - **`State` can be set to `FullScreen` or back while nobody sees the window,** and in its options. It shows once the window does.
+
+### When a scene comes and goes
+
+A scene belongs to a session, which has the identifier and the restore key and outlives it. iOS says that a session was discarded with `application:didDiscardSceneSessions:`, and that isn't always the end of a window. Seen on an iPhone and an iPad with iOS 27.3, in simulators:
+
+| What happened | What UIKit says, in this order |
+| --- | --- |
+| The person closes a window they see | The scene leaves the screen, it disconnects, its session is discarded |
+| An app is killed in front, having never been away, and is started again on an iPhone | The scene connects and shows. Then, on the fourth start after the app was installed and every second one after that, *its own* session is discarded: the same identifier and the same object, with the scene in it. It isn't among `openSessions` for the rest of that run |
+| The same on an iPad with several windows | A window the person had used before connects and shows. Then the session of the one that was in front is discarded, which has no scene |
+| The app was away before it was killed, quit by itself, or was installed over an older one while it ran | The scene connects and shows. Nothing is discarded |
+
+- **So a session whose scene is there keeps its place.** A window closes once its session was discarded and its scene is gone, whichever is said first. What is said before the app has opened its window doesn't count: it is said of the last run. Before, the window of such a start had no title and no restore key, and didn't hear that it went away.
+- **A scene that is there is asked for its session.** Only for one the system took away does the framework look among `openSessions`.
+- **The system saves a restore key as its window goes away.** One set since then is lost when the app is killed in front, and the window comes back without it. In a run whose own session was discarded it saves none at all: the start after that one has no key, and the one after that has it again if the app was away before.
+- **Not seen: a person swiping the app away,** which nothing but a finger does in a simulator. UIKit's header promises the word of it shortly after the next start, so it comes before or after the scene connects, and a place is kept in both.
 
 An app that wants one window sets `IodineMultipleWindows` to `false` in its project, or writes the scene manifest in its own `Info.plist`.
 
@@ -134,6 +151,7 @@ UIKit edits our text itself. A view with nothing in it (`UIKitTextInput`) lies o
 - **Return** goes to the field and what is around it as Enter. If nobody wants it, a field whose key says Next passes the focus on, and another field of one line puts the keyboard away. Held down, it does that once.
 - **What a field holds** is said with [`Traits`](text-input.md#on-screen-keyboards).
 - **Text to read** gets handles and Copy too: a finger held on `Selectable()` text chooses the word under it. No keyboard comes.
+- **Where no keyboard comes,** for text to read or a menu that letters jump in, an iPad would still show its microphone in a corner of the screen, over the app. The view gives it an empty `inputAssistantItem` there, and a field keeps what UIKit puts beside its keyboard.
 - **A touch is the text's** if it is on the field that has the focus, or by a handle. Any other goes to the framework, as before, also when it begins a scroll of what is around the field.
 
 ![The Text page: a word chosen in text to read, with the system's handles and menu](../assets/iphone-text.png)
@@ -242,7 +260,7 @@ The system's sheets come up over SDL's view controller while our loop runs on. T
   - **Saving makes an empty file at once,** and the app writes over it. UIKit moves only a file that is there already.
 - **Sharing.** `node.Share(ShareItem.Link(uri))` opens the system's sheet, on an iPad with its arrow at the node; `ShareSheet.Show` takes a rectangle. The result says whether it was completed and with which service. macOS has a menu of its own for this, and its result says that a service was chosen. `ShareSheet.IsSupported` is false on Windows and Linux, where `Show` throws.
   - **Saving a picture to Photos** needs a sentence in `Info.plist` (`NSPhotoLibraryAddUsageDescription`), and iOS ends an app that has none. The sheet leaves that service out of such an app.
-- **Photos.** `MediaPicker.Pick(MediaKinds.All, limit: 5)` shows the system's picker, which needs no permission: the app sees only what is picked. It returns items with nothing loaded yet. `LoadImage(maxSide)` decodes one off the UI thread straight to that size, upright and in sRGB, at most two at once; for a video it is the first frame. `Save(folder)` copies the original. On a desktop the same call opens a file dialog.
+- **Photos.** `MediaPicker.Pick(MediaKinds.All, limit: 5)` shows the system's picker, which needs no permission: the app sees only what is picked. It returns items with nothing loaded yet. `LoadImage(maxSide)` decodes one off the UI thread straight to that size, upright, at most two at once, in sRGB or with [its own colours and light](colour.md#photos) if asked for; for a video it is the first frame. `Save(folder)` copies the original. On a desktop the same call opens a file dialog.
 
 ## Heat and Low Power Mode
 

@@ -27,8 +27,9 @@ public enum GradientKind : byte
 /// <para>A gradient is a plain value of 48 bytes, its stops held inline, so making one allocates nothing. A style
 /// holds it as it holds a color, and styles with equal gradients are shared. The <see langword="default"/> value is
 /// no gradient.</para>
-/// <para>Stop colors are kept at 8 bits a channel, as the screen shows them: a color made with
-/// <see cref="Rgba.Hex(uint, float)"/> comes back exactly, any other to the nearest 1/255.</para>
+/// <para>Stop colors are kept at 8 bits a channel: a color made with <see cref="Rgba.Hex(uint, float)"/> comes back
+/// exactly, any other to the nearest 1/255. One that sRGB doesn't have is kept at 8 bits a channel in Display P3, or
+/// to 2.5/255 if it is brighter than white, up to 8 times.</para>
 /// </remarks>
 public readonly struct Gradient : IEquatable<Gradient>
 {
@@ -52,6 +53,11 @@ public readonly struct Gradient : IEquatable<Gradient>
 
     readonly byte _count;
 
+    /// <summary>A bit for each stop whose color sRGB doesn't have.</summary>
+    readonly byte _wide;
+
+    Rgba Color(uint packed, int i) => Rgba.Unpack(packed, (_wide >> i & 1) != 0);
+
     /// <summary>Gets the number of stops the gradient has.</summary>
     /// <value>From 2 to <see cref="MaxStops"/>, or 0 for no gradient.</value>
     public int Count => _count;
@@ -66,10 +72,10 @@ public readonly struct Gradient : IEquatable<Gradient>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="i"/> is negative, or not less than <see cref="Count"/>.</exception>
     public ColorStop this[int i] => (uint)i >= (uint)Count ? throw new ArgumentOutOfRangeException(nameof(i)) : i switch
     {
-        0 => new(Rgba.Unpack(_c0), _p0),
-        1 => new(Rgba.Unpack(_c1), _p1),
-        2 => new(Rgba.Unpack(_c2), _p2),
-        _ => new(Rgba.Unpack(_c3), _p3),
+        0 => new(Color(_c0, 0), _p0),
+        1 => new(Color(_c1, 1), _p1),
+        2 => new(Color(_c2, 2), _p2),
+        _ => new(Color(_c3, 3), _p3),
     };
 
     Gradient(GradientKind kind, float angle, Point center, ReadOnlySpan<ColorStop> stops)
@@ -94,10 +100,11 @@ public readonly struct Gradient : IEquatable<Gradient>
         var last = stops[^1];
         var s2 = stops.Length > 2 ? stops[2] : last;
         var s3 = stops.Length > 3 ? stops[3] : last;
-        (_c0, _p0) = (stops[0].Color.Pack(), stops[0].Position);
-        (_c1, _p1) = (stops[1].Color.Pack(), stops[1].Position);
-        (_c2, _p2) = (s2.Color.Pack(), s2.Position);
-        (_c3, _p3) = (s3.Color.Pack(), s3.Position);
+        (_c0, _p0) = (stops[0].Color.Pack(out bool wide0), stops[0].Position);
+        (_c1, _p1) = (stops[1].Color.Pack(out bool wide1), stops[1].Position);
+        (_c2, _p2) = (s2.Color.Pack(out bool wide2), s2.Position);
+        (_c3, _p3) = (s3.Color.Pack(out bool wide3), s3.Position);
+        _wide = (byte)((wide0 ? 1 : 0) | (wide1 ? 2 : 0) | (wide2 ? 4 : 0) | (wide3 ? 8 : 0));
     }
 
     /// <summary>Creates a linear gradient at an angle through the given stops.</summary>
@@ -167,10 +174,10 @@ public readonly struct Gradient : IEquatable<Gradient>
 
     void WriteStops(Span<GradientStop> stops)
     {
-        stops[0] = new GradientStop(Rgba.Unpack(_c0), _p0);
-        stops[1] = new GradientStop(Rgba.Unpack(_c1), _p1);
-        stops[2] = new GradientStop(Rgba.Unpack(_c2), _p2);
-        stops[3] = new GradientStop(Rgba.Unpack(_c3), _p3);
+        stops[0] = new GradientStop(Color(_c0, 0), _p0);
+        stops[1] = new GradientStop(Color(_c1, 1), _p1);
+        stops[2] = new GradientStop(Color(_c2, 2), _p2);
+        stops[3] = new GradientStop(Color(_c3, 3), _p3);
     }
 
     GradientPrim ToPrim(in Bounds box)
@@ -197,7 +204,7 @@ public readonly struct Gradient : IEquatable<Gradient>
 
     /// <inheritdoc />
     public bool Equals(Gradient o) =>
-        _count == o._count && Kind == o.Kind && Angle.Equals(o.Angle) && Center == o.Center
+        _count == o._count && _wide == o._wide && Kind == o.Kind && Angle.Equals(o.Angle) && Center == o.Center
         && _c0 == o._c0 && _c1 == o._c1 && _c2 == o._c2 && _c3 == o._c3
         && _p0.Equals(o._p0) && _p1.Equals(o._p1) && _p2.Equals(o._p2) && _p3.Equals(o._p3);
 
