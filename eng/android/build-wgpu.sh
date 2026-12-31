@@ -8,7 +8,7 @@
 # Google Play demands, a name of its own, and nothing linked that a phone doesn't have.
 # It runs on macOS and Linux and needs the NDK, Python, a Rust with the targets aarch64-linux-android and
 # x86_64-linux-android, a restored solution, and libclang, which the Mac's NDK leaves out: Xcode's or its command line
-# tools' is found on a Mac, the clang package's on Linux.
+# tools' is found on a Mac, and the package libclang1-18 to -21 has it on Linux.
 set -euo pipefail
 commit=a1ede115d0d669b88b34447e58752335cb882e61
 api=26
@@ -51,6 +51,17 @@ check() {
 if [ "${1:-}" = "--check" ]; then
   check
   exit
+fi
+
+# wgpu-native's old bindgen gets empty structs from the newest libclang, so of those installed one it knows is taken.
+if [ "$(uname -s)" != Darwin ] && [ -z "${LIBCLANG_PATH:-}" ]; then
+  for version in 21 20 19 18; do
+    if compgen -G "/usr/lib/llvm-$version/lib/libclang*.so*" > /dev/null; then
+      export LIBCLANG_PATH="/usr/lib/llvm-$version/lib"
+      break
+    fi
+  done
+  [ -n "${LIBCLANG_PATH:-}" ] || { echo "Install libclang1-21, or an older one down to 18." >&2; exit 1; }
 fi
 
 source="${1:-$out/wgpu-native}"

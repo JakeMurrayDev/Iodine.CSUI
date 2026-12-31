@@ -4,6 +4,8 @@ What is different on Android, and why. What an Android app needs altogether, and
 
 Drawing, text, layout, signals and components are the same code as on the desktop: Vulkan through wgpu, and the phone's own fonts found by its list of them. This page is about the parts that meet the system.
 
+<img src="../assets/android-keyboard.png" width="270" alt="The Phone sample on Android 17 with the keyboard up: the field says Ahoy ther, with ther underlined and three words suggested"> <img src="../assets/android-glass.png" width="270" alt="The Glass page in dark mode: cards and buttons of glass over stripes and text">
+
 ## Two libraries, and a line between them
 
 What only Java reaches is in a package of its own, `Iodine.CSUI.Android`, written in C# over .NET's own bindings. The framework's core knows it as `AndroidShell`, an internal class of a few methods, so an app for a desktop or an iPhone carries nothing of it. What C reaches, such as the display's refreshes, stays in the core.
