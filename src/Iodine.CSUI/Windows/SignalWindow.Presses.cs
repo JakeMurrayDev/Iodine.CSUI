@@ -356,7 +356,10 @@ public sealed partial class SignalWindow
         }
     }
 
-    /// <summary>What a press at the hit path moves focus to: the innermost node that takes it, unless one inside it keeps focus where it is.</summary>
+    /// <summary>
+    /// What a press at the hit path moves focus to: the innermost node that takes it, unless one inside it keeps focus where it
+    /// is, as a screen that leaves does.
+    /// </summary>
     Node FocusableAt(out bool keep)
     {
         keep = false;
@@ -369,7 +372,7 @@ public sealed partial class SignalWindow
             }
 
             var flags = _store.Ui[n.Id].Flags;
-            if ((flags & UiFlags.KeepsFocus) != 0)
+            if ((flags & UiFlags.KeepsFocus) != 0 || _store.IsInert(n.Id, flags))
             {
                 keep = true;
                 return default;

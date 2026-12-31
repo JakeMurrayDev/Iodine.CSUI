@@ -705,6 +705,9 @@ internal sealed partial class UiStore
     internal void BeginTextPass() { _textPass++; _inTextPass = true; }
     internal void EndTextPass() => _inTextPass = false;
 
+    /// <summary>Styles changed during a pass, by a rule that reads the layout: what was remembered of them no longer holds.</summary>
+    internal void ForgetInheritedText() => _textPass++;
+
     /// <summary>The text style a window's tree starts from: the usual one, at the size the person asks for.</summary>
     internal static TextStyle RootTextStyle => TextStyle.Default with { Larger = Preferences.Larger };
 

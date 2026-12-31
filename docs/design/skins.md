@@ -1,6 +1,6 @@
 # Skins
 
-A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. There are three so far, for the Mac, for Windows and for Linux. Each runs on every platform, so either can be tried and tested on any machine.
+A skin draws the headless controls as one platform draws its own. Each platform's skin is a library of its own, with no skin API shared between them: a Mac push button and a Windows one differ in more than colour (sizes, which keys press them, where a dialog puts its default button), and a shared API would have to be the least they have in common. There are four so far, for the Mac, for Windows, for Linux, and for iPhone and iPad. Each runs on every platform, so all can be tried and tested on any machine.
 
 ## The Mac skin: `Iodine.CSUI.Skins.Mac`
 
@@ -195,7 +195,7 @@ The skin was made on a Mac, from the stylesheet's values. In December 2026 its b
 
 ## What they cost
 
-Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The Linux skin's rows were measured later, on a busier machine: in the same runs the rows above them, whose code had not changed, came out 8 % slower than they stand here under JIT and 4 % under Native AOT (the median). The quietest of those runs' own output, with every row, is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
+Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The Linux skin's rows were measured later, on a busier machine: in the same runs the rows above them, whose code had not changed, came out 8 % slower than they stand here under JIT and 4 % under Native AOT (the median). The iPhone rows were measured on a busier day, when the bare headless rows took from a tenth longer to twice as long as they do here. Those of its pages, tabs and sheets were added later, on a day as busy, and aren't in the output committed below. The quietest runs' own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
@@ -248,18 +248,222 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | arrow key steps a Linux scale | 3.88 | 4.47 | 0 B |
 | a frame of a Linux progress bar moving to and fro, with a spinner turning | 0.35 | 0.44 | 0 B |
 | arrow key moves a Linux list view of 1,000 | 0.85 | 1.22 | 0 B |
-| a Linux popover built on open, closed with Escape and removed (four frames) | 13.7 | 18.0 | 480 / 416 B |
+| a Linux popover built on open, closed with Escape and removed (four frames) | 13.7 | 18.0 | 496 / 432 B |
 | a Linux alert dialog built on show, answered with Enter and removed (four frames) | 22.9 | 29.8 | 1,032 / 872 B |
 | a Linux drop-down of 5 pressed open and closed with Escape (four frames) | 13.8 | 17.8 | 0 B |
-| a Linux menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 25.8 | 33.9 | 1,784 / 1,608 B |
+| a Linux menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 25.8 | 33.9 | 1,800 / 1,624 B |
 | arrow key moves a Linux menu's highlight | 0.89 | 1.20 | 0 B |
 | a letter typed into a Linux suggestion entry of 8, or erased | 6.00 | 8.55 | 12 B |
+| build and remove 20 iPhone buttons (two frames) | 45.0 | 38.0 | 10,240 / 9,280 B |
+| an iPhone button pressed and let go (two frames) | 0.72 | 1.01 | 0 B |
+| an iPhone switch flipped and its knob moved (11 frames) | 5.15 | 6.01 | 0 B |
+| arrow key through an iPhone segmented control of 3, its thumb moved (11 frames) | 15.2 | 19.0 | 0 B |
+| arrow key steps an iPhone slider | 6.78 | 11.0 | 0 B |
+| an iPhone wheel turned by a row (21 frames) | 26.4 | 31.9 | 0 B |
+| build and remove an iPhone calendar (two frames) | 139.6 | 156.6 | 49,200 / 39,952 B |
+| an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 23.6 | 35.1 | 2,968 / 2,616 B |
+| an iPhone alert built on show, answered with Return and removed (four frames) | 34.2 | 44.4 | 1,720 / 1,512 B |
+| arrow key moves an iPhone menu's highlight | 0.86 | 1.67 | 0 B |
+| build and remove an iPhone page with a list of 30 rows (two frames) | 342 | 343 | 101,232 / 86,776 B |
+| an iPhone page scrolled by a finger, its large title going under the bar | 28.0 | 32.2 | 0 B |
+| an iPhone row swiped aside by a finger | 34.8 | 39.9 | 0 B |
+| another tab of an iPhone app chosen (21 frames) | 116 | 129 | 0 B |
+| an iPhone sheet with a list of 30 rows built on open, closed and removed, without motion | 957 | 986 | 104,840 / 89,832 B |
+| an iPhone sheet dragged by a finger | 113 | 178 | 0 B |
 
 - **The look costs little per interaction.** A key press on a skinned control costs a few tenths of a microsecond more than on the bare one: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. Moving a menu's highlight restyles two rows to and from the accent, their text recoloured in place.
 - **A Windows toggle switch costs more to flip than the Mac's,** by about 3 µs, as the word beside it changes from Off to On and is laid out. One made with neither word has none to lay out.
-- **A Linux toggle group costs more to step through than the other two skins' controls like it,** by about 3 µs: the lines between its toggles fade out beside the chosen one and back in where it was. A pointer moving between two buttons costs 0.3 µs a frame while their backgrounds fade, which the other skins' don't.
+- **A Linux toggle group costs more to step through than the Mac's and Windows's controls like it,** by about 3 µs: the lines between its toggles fade out beside the chosen one and back in where it was. A pointer moving between two buttons costs 0.3 µs a frame while their backgrounds fade, which the Mac's and Windows's don't.
 - **Building costs what styling costs.** A colour bound to the theme allocates 88 B under JIT. A plainly styled headless button allocates 32 B, a Mac push button 88, a Linux one 208 and a Windows one 384: its fill and its border's sides, top and bottom are four such colours. Building happens as a part appears, not on each frame.
-- **What opens is built on each open.** A popover, a flyout, an alert and a dialog allocate what their headless parts do and the buttons in them. A menu of five with shortcuts allocates 1,784 B in the Linux skin, 2,000 in the Mac one and 2,488 in the Windows one, against 864 for a plainly styled headless menu. A select, a pop-up button, a combo box and a drop-down are built once and then only shown, so opening one allocates nothing.
+- **What opens is built on each open.** A popover, a flyout, an alert and a dialog allocate what their headless parts do and the buttons in them. A menu of five with shortcuts allocates 1,800 B in the Linux skin, 2,000 in the Mac one and 2,488 in the Windows one, against 864 for a plainly styled headless menu. A select, a pop-up button, a combo box and a drop-down are built once and then only shown, so opening one allocates nothing.
+- **An iPhone's controls bind more.** Their colours, their text size and their paddings follow the theme and the person's text size, so an iPhone button allocates 512 B as it is built, and a calendar of 42 days 49 KB. The segments and the wheel cost what they do because each row of the table is 11 or 21 frames of motion: a wheel's frame, with nine rows moved, turned and faded, takes about 1.3 µs.
+- **An iPhone's page costs what its rows do.** Each of the 30 has an icon, a title, a value, a chevron and two swipe actions, and takes about 11 µs and 3 KB to build and remove, its share of the bar and the groups included. Moving it by a finger lays nothing out and allocates nothing. A sheet's frame costs the most, as two such pages are on the screen: 0.18 ms under Native AOT, of the 8.3 ms that a frame has at 120 Hz.
 - **Animation stays off the main path.** The switches' knobs and the progress bars' sweeps (a fade, where the person asks for less motion) move their layers in place. The Mac spinner turns on a timer every 125 ms, the Linux one on every frame.
 
 A/B runs against earlier commits are in [docs/archive/ab-runs.md](../archive/ab-runs.md).
+
+## The iPhone and iPad skin: `Iodine.CSUI.Skins.iOS`
+
+```csharp
+using Iodine.CSUI.Skins.iOS;
+
+Ios.UseThemes();                                                   // the app's light and dark themes are UIKit's
+SignalWindow.Mount(host, () => Ios.Root(Div().FlexCol().Gap(12).P(20).Children(
+    Ios.Label("Trip", IosTextStyle.LargeTitle),
+    Ios.TextField(name, "Name"),
+    Ios.Segmented(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month")]),
+    Ios.DatePicker(starts, IosDatePickerMode.DateAndTime),
+    Ios.Button("Continue", IosButtonStyle.Filled, IosButtonRole.Primary, IosControlSize.Large).OnClick(_ => Next()))));
+```
+
+![The iPhone skin in the simulator, in light and in dark: buttons, switches, a slider, a stepper and segments, then progress, fields and a wheel](../assets/ios-skin.png)
+
+- **What it is made of.** As in the other skins, each method takes what the app holds, makes the headless control, styles its parts and returns the node. Behaviour, keys, roles and states are the headless family's. The skin adds UIKit's look and what a finger needs: every control answers within 44 points whatever its height, shows a press as it happens, and plays UIKit's haptics, for a finger only.
+- **The controls.** Buttons (plain, gray, tinted, filled, glass and prominent glass, at UIKit's three heights, with an icon, a busy state, and primary, cancel and destructive roles), switches, sliders, steppers, segmented controls, page controls, text fields, password fields, text areas, search fields, progress bars, activity indicators, badges, wheel pickers, dates and times (compact, on wheels, and as a calendar), pull-down and pop-up buttons, context menus, submenus, alerts, action sheets, popovers and tooltips.
+- **Measured from UIKit.** Sizes, radii, fonts and colours come from UIKit's own controls on iOS 27.3, read by a small app that shows them in a simulator (`eng/ios/uikit`), and the skin's are drawn at the same places and compared with them pixel by pixel ([how to run it](../running.md#playground)). [What was measured](#what-was-measured) and [what differs](#what-differs-from-uikit) are below.
+- **Text sizes.** `IosTextStyle` has UIKit's eleven text styles. Each grows in its own steps with the text size the person picks, from a table of UIKit's: a large title goes from 31 points to 60 while a caption goes from 11 to 40. What UIKit keeps small stays small: a segment's 13 points, a calendar past the sixth step. A button's title takes a second line, and a compact time goes under its date, where one line has no room. At the five accessibility sizes a menu is 370 points wide and shows no pictures, and an alert whose words need more than the screen scrolls them and its answers apart, as UIKit's do.
+- **Colours.** `IosColors` has UIKit's system colours under their own names, each a function of the theme. `Ios.UseThemes(IosColors.SystemGreen)` gives the app another tint. On what lies over the screen, `Ios.Elevated(theme)` gives dark mode's lighter backgrounds.
+- **Corners.** The skin's themes have UIKit's [continuous corners](drawing.md), and so have its controls in a theme of the app's own. Buttons, segments and search fields are capsules, whose ends are half circles; the corners of panels and text fields turn little by little, as UIKit's do.
+- **Glass.** Glass buttons, the search field, menus, popovers and alerts are [the framework's glass](glass.md), which draws the same on iOS 15 as on 27, and in an app on a desktop. A panel of glass holds no glass: the buttons in an alert are filled. Under a finger a glass button swells a little and its highlight follows the finger, and the knobs of switches, sliders and segments turn to a lens.
+- **Dates.** `DatePicker` binds a `Signal<DateTime>` in three styles. Compact shows a date and a time in capsules, which open a calendar and wheels. The picker writes dates by the `DateTimeFormatInfo` it is given, or the current culture's: the order of day, month and year, the first day of the week, 12 or 24 hours. The calendar is the Gregorian one, in the culture's words, whatever the culture's own is. A date keeps its `Kind`, and the pickers stop at the first and the last day there is. In a window too narrow for UIKit's 320 points the calendar gives up its margins, then width. An app published with `InvariantGlobalization` has English ones only, and gives its own.
+- **Wheels.** `Ios.Picker` is a wheel of titles, and `Ios.Wheels` puts several over one band. They are the headless [`Wheel`](components.md#behaviour), with its rows laid on a drum. The value changes as the wheel comes to rest, and VoiceOver moves it a row at a time. A wheel keeps turning whatever else changes, unless the app sets it.
+- **Menus under one finger.** A finger can tap a menu's button, then an item, or do it in one touch, as in UIKit: rest on the button until the menu opens, slide to an item and lift. Each item it reaches ticks. A context menu's finger can slide on too.
+- **What the person asks for.** With Reduce Motion, popups and alerts fade in at their size and nothing swells under a finger. With Reduce Transparency, glass is a solid surface. With Increase Contrast, the skin takes UIKit's stronger colours and goes further where theirs can't be read. The framework doesn't read Button Shapes or Bold Text.
+- **Right to left.** Every control is the mirror image of itself, as UIKit's are, and a test lays each out both ways.
+- **For VoiceOver.** A field is named by its placeholder, as a phone's fields seldom have a label beside them, and `.Label(…)` on a slider, a switch or a pop-up button's `label` names those. A badge isn't read by itself: say it in the label of what it is on.
+
+```csharp
+var menu = new Menu<string>(new ListCollection<string, string>(() => ["Copy", "Move", "Delete"], s => s, s => s)) { OnAction = (key, _) => Do(key) };
+Div().FlexCol().Gap(12).Children(
+    Ios.PullDownButton("Options", menu, () => [
+        Ios.MenuItem(menu, "Copy", copyIcon),
+        Ios.MenuItem(menu, "Move"),
+        Ios.MenuSeparator(menu),
+        Ios.MenuItem(menu, "Delete", role: IosButtonRole.Destructive)]),
+    Ios.PopUpButton(repeats, chosenRepeat, label: "Repeat"),         // a collection and a selection
+    Ios.Alert(asking, "Delete “Holiday”?", "This can’t be undone.", [
+        new("Cancel", IosButtonRole.Cancel),
+        new("Delete", IosButtonRole.Destructive, Delete)]));
+```
+
+![The iPhone skin's pull-down menu and calendar over a page in light, and an alert and the menu in dark](../assets/ios-menus.png)
+
+### What was measured
+
+At the usual text size, in points. Colours are light / dark.
+
+| Control | UIKit on iOS 27.3 |
+|---|---|
+| Button | 28, 34⅓ and 50⅓ high; with an icon alone 40⅓ × 28, 47 × 34⅓, 63 × 50⅓, and a circle in glass |
+| Switch | 63 × 28, knob 37 × 24, 2 in from the edge; the knob crosses on a spring in about 350 ms |
+| Slider | 34 high, track 6, knob 37 × 24 |
+| Stepper | 93 × 32, a line 1 × 24 between the halves |
+| Segmented control | 32 high, text of 13 at every text size |
+| Page control | 25⅔ high, dots 7⅔ wide every 17⅔ |
+| Progress bar, activity indicator | 4 high; 20 and 37 wide, 16 pictures in 0.8 s |
+| Text field, search field | 34 high with a radius of 5; 44 high, a capsule of glass |
+| Badge | 18⅓ high, text of 12 |
+| Wheel | 216 high, rows of 32, the band 34 high and 9 in from the sides; the chosen row 23.5, the others 21 at 45 % |
+| Compact date and time | capsules 34⅓ and 36 high, 4 apart |
+| Calendar | 330 × 393, a day's circle 44; a month of five weeks spreads over the height of six |
+| Opened calendar | 320 × 332, radius 28, over its capsule by 11 |
+| Menu | 250 wide, rows of 42, radius 34, a separator every 21, titles 28 in, or 43 beside check marks and 64 beside icons |
+| Alert | 320 wide, radius 34, buttons 48 high and 8 apart; it shrinks from 1.2 to 1 as it fades in, in about 350 ms; black at 20 % / 48 % behind it. Where it doesn't fit, what it asks scrolls and its answers scroll by themselves. The answers keep about what they take at the usual text size, and no more than half of it. On a phone on its side with the keyboard up it is 170 high, 4 from the edge and from the keyboard, with less space around its text, and the field with the focus is scrolled into view |
+
+### What differs from UIKit
+
+The last column is the mean difference between UIKit's picture and ours over the control, out of 255, in light at the usual text size. Text alone, drawn by another rasterizer, makes 1 to 3 of it.
+
+| Control | How it differs, and why | Difference |
+|---|---|---:|
+| Buttons | A destructive button is red outside a menu too. Glass has a slightly darker outline in light mode | 0.4 to 6.7; 10.8 for a small glass one |
+| Switch, slider, stepper | None seen at rest | 0.2 to 1.9 |
+| Segmented control, page control | Segments aren't rounded to whole points | 0 to 2.4; 7 with five segments |
+| Progress bar, activity indicator | None seen; the ring is caught at another turn | 0.2 to 0.6; 6.7 to 8.6 for the ring |
+| Text fields | The placeholder is darker, so that it can be read. A password shows the framework's dots | 1 to 4.6 |
+| Text area | A placeholder, which UIKit's has none of | 6.7 |
+| Search field | None seen | 1 to 7.4 |
+| Wheels | It stops within 2 s, where UIKit's creeps along its last row | 0.8 to 3.4 |
+| Dates | The date is written by .NET's cultures, not Apple's. No empty space under an inline calendar with a time. The names of the days shrink together where the widest would come nearer than 3 points to the next; UIKit's touch at the largest text | 1 to 6.1 |
+| Menus | A submenu opens over its item with a row to go back, as a finger lifts and not as it rests there. In a menu that is open already, a finger that comes down on one item and slides to another chooses neither. No lift of the view under a context menu | 0.2 to 1.4 |
+| Alert | A destructive title is a red that can be read on glass | 3 to 7; 23 with a field, for the keyboard in UIKit's picture |
+| Action sheet by its button | It opens under the button, without an arrow, and the button isn't dimmed. UIKit's opens beside it | 4.1 |
+
+**Corners.** With the text around them, corners hardly move these numbers, so the corners alone were compared too, in squares as wide as their radius. A text field's went from 0.96, when they were parts of circles, to 0.57; an opened calendar's from 3.9 to 3.2, and from 2.5 to 2.3 in dark; an alert's, moved to where UIKit's stands, from 3.0 to 2.1, and from 1.8 to 1.6. A menu's and a popover's stay at 2 to 8, which is the glass, its shadow and the words near by. Capsules draw the same pixels either way.
+
+The numbers are for the ordinary text sizes. At the accessibility sizes menus were 4 to 9 and an alert 8 to 27, by where each line falls: UIKit hyphenates a word too long for its line and gives a button wider sides, and the skin does neither.
+
+An alert's number is mostly its place: the comparison runs on a desktop, which has no safe area, so ours stands a little lower than on a phone. A calendar's is its many numbers, each a fraction of a point off. A lens under a finger, an open submenu, a menu's highlight, a context menu's preview and a tooltip can't be shown by public API without a touch, so the skin's were drawn from what the system looks like in use, and not compared.
+
+> **Decisions for the iPhone and iPad skin**
+> - *Chosen: letters spaced as San Francisco's own table says.* The framework doesn't read a font's tracking table (`trak`), so "Button" at 17 points was 2.6 points wider than UIKit's. The skin sets the spacing with the size, from what Core Text adds at each size, on Apple's systems only.
+> - *Chosen: more contrast than UIKit's where its own can't be read.* With Increase Contrast, UIKit leaves white on a light blue in dark mode (2.2:1) and a tinted button's title at 3.5:1. The skin takes UIKit's stronger colours, then makes the title black, or moves it on towards the text's colour, until it reads at 4.5:1. A badge's number and an alert's red title do the same.
+> - *Chosen: a destructive button is red.* `UIButton`'s destructive role changes nothing one can see outside a menu or an alert. An app that says a button destroys something means it to look so.
+> - *Chosen: no SF Symbols.* Apple's licence allows them in apps for Apple's systems only, and the skin runs everywhere the framework does. It draws the few signs its controls need, a chevron, a check mark, a magnifying glass, as strokes of its own, and an app gives its icons as an `SvgDocument`. An app for the iPhone alone can still show a symbol: it is a picture that UIKit makes.
+> - *Chosen: disabled controls mix their colours.* `Opacity` fades each box by itself, so a half-faded knob showed the track through it. A disabled control's colours are worked out against what is under them.
+> - *Chosen: a wheel that comes to rest sooner than UIKit's.* A scroll view of UIKit's slows exponentially. A wheel that did so crept along its last row for two seconds before its value changed, which UIKit hides by reporting early. Ours slows by the fourth power of the time left, goes as far, and is still at 2 seconds.
+> - *Chosen: the value of a wheel changes at rest.* A signal that changed with each row passed would run an app's work dozens of times in a flick, and a month's length would change the days while they turn.
+> - *Chosen: a slider takes a press on its track.* UIKit's moves only by its knob. The headless slider moves to where the finger lifts, unless the page scrolled, and the skin keeps it.
+> - *Chosen: a context menu opens by the finger.* UIKit lifts a picture of the view and lays the menu beside it. The skin has the menu alone, with the same impact under the finger. An app on an iPhone can have UIKit's own with [`NativeContextMenu`](ios.md#long-press-menus).
+> - *Chosen: no arrow on a popover.* UIKit's glass flows into its arrow in one shape, which a panel and a triangle don't make.
+> - *Chosen: a pop-up button is a button to VoiceOver.* The headless select's trigger is a combo box, for which AccessKit gives iOS no trait, so nothing said it could be pressed.
+> - *Fixed, in the framework: a window with a select in it had no accessibility tree.* The adapter asked a node's role whether it edits text. A select's trigger has a combo box's role and no text, so building the tree threw, on every platform. It asks the node now, and the mirror tests give each control of this skin to the adapter.
+> - *Left out:* a colour well, whose sheet of colours is a screen of its own.
+
+### Screens: lists, bars, tabs, sheets
+
+What an iPhone app is made of around its controls. [Post](../running.md#phone), a mail app with nothing real in it, has all of it in one place, on a phone and in the Playground.
+
+```csharp
+Ios.Tabs(new(chosen, [
+    new(() => "Inbox", inbox, () => Ios.NavigationStack(new ScreenStack<Place>(path, screen => screen.Value is Reading r ? Read(r.Letter) : Inbox()))) { Badge = () => $"{unread.Value}" },
+    new(() => "Settings", gears, Settings),
+]) { Search = new(query, Results), Sidebar = true });
+
+Node Inbox() => Div().SizeFull().Children(
+    Ios.Page(new() { Title = () => "Inbox", Large = true, Refresh = Fetch, Trailing = () => [Ios.BarButton("New", () => writing.Value = true, pencil)] },
+        () => Ios.List(IosListStyle.Plain, () => Ios.Section(() => letters.Value, letter => Ios.SwipeActions(
+            Ios.Row(letter.From, letter.Subject, accessory: IosAccessory.Chevron).OnClick(_ => path.Push(new Reading(letter))),
+            () => [new("Delete", () => Delete(letter)) { Destructive = true }])))),
+    Ios.Sheet(writing, Write, new() { Detents = [IosDetent.Medium, IosDetent.Large] }));
+```
+
+- **Lists.** `Ios.List` takes sections in UIKit's four styles: inset grouped, grouped, plain and sidebar. `Ios.Section` has a header, a footer and rows, fixed or from a list the app holds. `Ios.Row` has a title, a second line, a value, an icon or a picture, a control, a chevron or a check mark, and an information button. At the accessibility sizes a value goes under its title. For any length, `Ios.List` takes a headless `ListBox` and one height for all its rows, and makes those in view.
+- **Swipes.** `Ios.SwipeActions` puts actions at a row's end, at its start, or both. A finger opens them with UIKit's resistance, and all the way does the first, with a tap under the finger as it gets there. A press anywhere else closes them. VoiceOver has them as the row's actions, and a right click or a long press as a menu. A mouse doesn't drag rows.
+- **Editing.** A section with `editing` shows a minus and lines to drag by. The minus opens the row's own actions, as UIKit's does. A dragged row stays under the finger while the list around it changes, and held near the edge of its page it scrolls it. With VoiceOver a row moves up and down by two actions.
+- **A page and its bar.** `Ios.Page` is content that scrolls under the bars. `IosBar` says what the bar has: a title, small or large, a second line, buttons at both ends, a search field under the title or at the bottom, a toolbar, and what fetches. In `Ios.NavigationStack` one bar stays while the screens move, and what is in it goes from the one page's to the other's with the finger. Buttons stand on glass, each on its own or several in a `BarGroup`. `BarDone` is the main one, in the app's tint, and `BarClose` leaves the page.
+- **Keys.** ⌘Return presses `BarDone`; Return alone ends a field and sends nothing. ⌘R fetches. Escape is for what lies in front. In a search it clears the words, and in an empty one it ends the search and nothing else. Otherwise it closes a menu or a sidebar, goes back a page, and in a sheet's or a cover's first page presses `BarClose`. Without one it closes the sheet, and never a cover. Tab and a screen reader meet a page's bar before the page, though the bar is drawn over it. From a search Tab passes by its Cancel button where that goes with the focus.
+- **Buttons that come and go.** A bar's button can be pressed, and is read, once more than half of it is seen. Until then its place keeps the press, so nothing under the bar takes it. One that takes another's place, as Done does Edit's, takes its focus too.
+- **Tabs.** `Ios.Tabs` floats at the bottom of a phone. A finger slides over it and chooses where it lets go. Search stands apart and turns the bar into a field. As a page scrolls on, the bar shrinks to the chosen tab. In a window of 600 × 500 points or more it is at the top, in the navigation bar's row, and may open as a sidebar: over the page, or beside it from 1,000 points. A sidebar over the page takes the focus along, and nothing under it can be reached. What the page opens all the same, an alert or a sheet, lies over both and works, and the sidebar is still there after it. One beside the page closes as an iPad is turned upright, so that it doesn't come to lie over what a person is at, and is back when the iPad is turned back. UIKit does both. An iPad's search field stands in the same row, beside the first page's buttons, and leaves the row to a page that is pushed. A tab is built when it is first chosen and keeps its place and its path. Pressing it again goes to its first page, and then to the top.
+- **Sheets.** `Ios.Sheet` is a [`Drawer`](components.md#behaviour) with UIKit's detents, sizes and springs. `Locked` keeps one with unsaved work open: it gives way under the finger, comes back and calls `OnLocked`, where the app asks. On an iPad it is a form in the middle. `Ios.FullScreenCover` leaves only by its own buttons. When Tab, a screen reader or the app comes to something under the edge of a sheet that isn't whole, the sheet rises to the detent that shows it. A sheet's spring is the skin's own, so it [says where it goes](tools.md): its buttons are outlined for a screen reader where they will be from its first frame. A tap beside a sheet closes it only once it has come up, as before that it may be meant for a button on its way.
+- **Pull to refresh.** `IosBar.Refresh` is a function that ends when the new content is there. ⌘R and an action of VoiceOver's on the title call it too.
+- **Nothing is laid out while things move.** A page's scrolling, a large title that gives way to the small one, a swipe back, a row's swipe, a sheet between its detents and a bar that shrinks are transforms, opacities and clips. A sheet's content is laid out once, at the largest size it has. The tests hold each to no layout and no allocation.
+
+![Post on the iPhone skin: the inbox, a row swiped aside, a letter's menu, a sheet at half its height, and the tabs shrunk in dark](../assets/ios-screens.png)
+
+#### What was measured of screens
+
+On an iPhone of 402 × 874 points at the usual text size. Colours and an iPad's sizes are in the source.
+
+| Piece | UIKit on iOS 27.3 |
+|---|---|
+| Row | 52 high, 68⅓ with a second line. Text 20 in from its group, 44 after an icon. A separator from the text to 20 before the end |
+| Group | 16 from the sides, 20 in a page of 600 points or more; continuous corners of about 26 |
+| Swipe actions | 10 apart. In a row of 60 or more a circle of 50 with the word under it, 60 × the room left where that is less; in a lower one a capsule with the word beside the picture, 4 in from the row and at most 50 high. The words are 13 at every text size up to the first accessibility one, then 15. They open on a spring that never overshoots, ω ≈ 14 |
+| Editing | The minus sign and the lines grow with the text up to XXXL, then by about 0.6 of it: 1.92 times at AX5 |
+| Navigation bar | 54 high, glass 44 high and 16 from the sides, 12 between groups. It grows with the text up to 21 points, no further. A press between its buttons does nothing; one beside the glass of a toolbar or a tab bar goes to the page |
+| Large title | 34 bold in a zone of 52, or 71⅓ with a second line. It goes with the page; at the zone's end the small one rises 15 and fades in |
+| Edge under the bar | The page blurred under a veil of its own colour, and a line of ⅓ |
+| Toolbar, search at the bottom | 48 high, 28 from the bottom and the sides |
+| Tab bar | 62 high, 21 from the bottom and sides, a tab 94 × 54. Search is a circle of 62 beside it. Text doesn't grow |
+| Sheet | Below the largest detent it stands 8 from the sides and the bottom, its content scaled by 0.96. Medium is 451 high. Corners 38 above and 54 below, continuous |
+| Form on an iPad | 580 × 660 in the middle; 20 from the bottom with smaller detents |
+| Refresh | A zone of 60, the spinner 30 wide in eight spokes. It fades in from 10 points of pull to 100 |
+
+#### Where screens differ from UIKit
+
+Mean differences as [above](#what-differs-from-uikit), light and dark at the usual size.
+
+| Piece | How it differs, and why | Difference |
+|---|---|---:|
+| Rows | Icons are ours, not SF Symbols. A sidebar's row with a value is 44 high, not 52 | 1.1 to 5 |
+| Rows swiped aside | UIKit's picture was taken while its spring still moved. From the second accessibility size on UIKit has capsules up to 92 wide; ours stay circles | 3.1 to 3.3; 9.3 at AX3 |
+| Navigation bar | Large titles don't shrink or stretch in either. A disabled word in the bar can still be read; UIKit's nearly can't | 0.2 to 2.6 |
+| Toolbar, search | None seen | 0.4 to 0.6; 1.6 at AX3 |
+| Tab bar | Icons | 0.5 to 1.1 |
+| Sheets | At partial detents UIKit's is glass; ours is a blur under a veil, as the controls in it may be glass. UIKit's also has a faint shadow and a rim of a hair's breadth | 0.1 to 0.9; 1.8 to 3.2 in dark |
+| Refresh | None seen | 0.4 to 0.5 |
+
+What only a finger shows wasn't compared: how far a pull has to go before it fetches (100 points here) and the haptic with it, a tab bar's shrinking (after 20 points on, back after 8), and a finger that slides over tabs.
+
+> **Decisions for screens**
+> - *Chosen: what UIKit was seen to do over what was asked for.* On iOS 27.3 a large title neither shrinks nor stretches with the page, and the page behind a sheet is neither scaled nor moved, only dimmed. So neither happens here.
+> - *Chosen: one bar over the stack.* Each page registers what it has, and the bar shows the front's and the one's behind, weighed by `Cover`. *Rejected: a bar in each page*, which would slide with it.
+> - *Chosen: a sheet is laid out once, at its largest.* Laying it out at each height would run the page's layout on every frame of a drag. So a page in a sheet scrolls only at the largest detent, and what is at its bottom is out of sight below that.
+> - *Chosen: a destructive action runs once its row is out.* The list would otherwise close the gap under a row still moving. An action that keeps its row runs at once.
+> - *Chosen: a list that changes under a dragged row leaves the row where the finger has it.* Rows that come or go move the place it would land, not the row. *Rejected: moving it with its neighbours*, which takes it from under the finger.
+> - *Chosen: a row that stands open takes the first tap*, wherever it lands, to close. One pushed shut by a finger is shut, and takes none.
+> - *Chosen: with Increase Contrast the chosen tab's word stands out from its pill by 4.5 to 1.* The pill is as UIKit's: 0.6 of black on dark glass, 0.09 on light. In light mode UIKit's blue has 4 to 1 there, so ours is a little darker.
+> - *Chosen: a tab that is chosen for the first time is built then.* UIKit does so too. The others keep their nodes, hidden.
+> - *Chosen: words of its own.* VoiceOver's names for what the skin adds (“Back”, “Move Up”) are in `IosStrings`, for an app to translate.
+> - *Left out:* a split view, whose three columns collapse into one stack. `ScreenStack` shows one path in one place, so columns need a path cut in three and screens that move between stacks alive. Also the menu of screens that holding the back button opens, a tap on the status bar that scrolls to the top, sections in a list of any length, and swiping a row with a trackpad's two fingers.

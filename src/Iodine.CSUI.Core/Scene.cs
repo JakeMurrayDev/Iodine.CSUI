@@ -27,7 +27,8 @@ internal record struct QuadPrim
     /// <summary>Represents the width of the border on each side, in device pixels.</summary>
     public Edges BorderWidths;
 
-    /// <summary>Represents the radius of each corner, in device pixels.</summary>
+    /// <summary>Represents the radius of each corner, in device pixels; below 0 for a continuous corner.</summary>
+    /// <remarks>The scene sets the sign, to its <see cref="Scene.Curve"/>, as the quad is inserted.</remarks>
     public Corners CornerRadii;
 
     /// <summary>Represents the layer the quad was inserted in, which gives its transform, opacity and exact clip.</summary>
@@ -104,7 +105,8 @@ internal record struct ShadowPrim
     /// <summary>Represents the area of the window the shadow is clipped to, in device pixels.</summary>
     public Bounds ContentMask;
 
-    /// <summary>Represents the radius of each corner, in device pixels.</summary>
+    /// <summary>Represents the radius of each corner, in device pixels; below 0 for a continuous corner.</summary>
+    /// <remarks>The scene sets the sign, to its <see cref="Scene.Curve"/>, as the shadow is inserted.</remarks>
     public Corners CornerRadii;
 
     /// <summary>Represents the shadow's color.</summary>
@@ -218,7 +220,7 @@ internal record struct ClipPrim
     /// <summary>Represents the clip's rectangle, in its layer's space.</summary>
     public Bounds Bounds;
 
-    /// <summary>Represents the radius of each corner of the clip.</summary>
+    /// <summary>Represents the radius of each corner of the clip; below 0 for a continuous corner.</summary>
     public Corners Radii;
 
     /// <summary>Represents an element of the inverse transform, from the window's device pixels to the clip's space.</summary>
@@ -526,12 +528,39 @@ internal sealed partial class Scene
         _liveDepth = 0;
         _transformed = false;
         _axisAligned = true;
+        Curve = CornerCurve.Circular;
+        HasCurves = false;
         Clips[0] = default;
         _clipCount = 1;
         Gradients[0] = default;
         _gradientCount = 1;
         _stopCount = 0;
     }
+
+    /// <summary>Gets or sets how the corners of what is inserted now turn: of boxes, shadows, blurs, glass, clips and the system's views.</summary>
+    /// <value>The curve. <see cref="Begin"/> sets it to <see cref="CornerCurve.Circular"/>.</value>
+    public CornerCurve Curve
+    {
+        get => _curve;
+        set
+        {
+            _curve = value;
+            HasCurves |= value != CornerCurve.Circular;
+        }
+    }
+
+    CornerCurve _curve;
+
+    /// <summary>Gets or sets whether corners were continuous for any of the scene, which takes the pipelines that can draw them.</summary>
+    /// <value>
+    /// <see langword="true"/> from the first time <see cref="Curve"/> says so until <see cref="Begin"/>, whether or not
+    /// what is inserted then has corners: an app's first scene may be all text, and its next have boxes.
+    /// </value>
+    public bool HasCurves { get; set; }
+
+    /// <summary>Radii as the current curve has the shaders read them.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    Corners Curved(in Corners radii) => _curve == CornerCurve.Circular ? radii : CornerCurves.Marked(radii);
 
     /// <summary>Gets the layer primitives inserted now are drawn through.</summary>
     /// <value>The index of the current layer in <see cref="Layers"/>; 0 outside every layer.</value>
@@ -553,6 +582,18 @@ internal sealed partial class Scene
     /// <value><see langword="true"/> if a layer pushed with <c>live</c> set to <see langword="true"/> is open; otherwise, <see langword="false"/>.</value>
     /// <remarks>See <see cref="PushLayer"/> for what a live layer is.</remarks>
     public bool InLiveLayer => _liveDepth > 0;
+
+    /// <summary>What the boxes that clip inside the innermost live layer leave to be seen of it, in its own space.</summary>
+    internal Bounds LiveCull { get; set; } = Bounds.Infinite;
+
+    /// <summary>Whether anything of a box of the current layer shows, or may once a live layer has moved, so that what is in it is worth drawing.</summary>
+    /// <param name="local">A box in the current layer's space.</param>
+    /// <param name="mask">The rectangle it is clipped to, in the window's.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool MayShow(in Bounds local, in Bounds mask) => _transformed || _liveDepth > 0 ? MayShowMoved(local, mask) : local.Intersects(mask);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool MayShowMoved(in Bounds local, in Bounds mask) => _liveDepth > 0 ? ToLiveSpace(local).Intersects(LiveCull) : ToWindow(local).Intersects(mask);
 
     /// <summary>Computes, inside a live layer, the box around a box of the current layer in the innermost live layer's own space.</summary>
     /// <param name="local">A box in the current layer's space.</param>
@@ -622,7 +663,7 @@ internal sealed partial class Scene
         Clips[clip] = new ClipPrim
         {
             Bounds = bounds,
-            Radii = radii,
+            Radii = Curved(radii),
             I11 = inv.M11,
             I12 = inv.M12,
             I21 = inv.M21,
@@ -813,18 +854,9 @@ internal sealed partial class Scene
                 return false;
             }
 
-            float r = p.X < b.X + b.Width / 2
-                ? (p.Y < b.Y + b.Height / 2 ? k.Radii.TopLeft : k.Radii.BottomLeft)
-                : (p.Y < b.Y + b.Height / 2 ? k.Radii.TopRight : k.Radii.BottomRight);
-            if (r <= 0)
-            {
-                continue;
-            }
-
-            float cx = p.X < b.X + r ? b.X + r : p.X > b.Right - r ? b.Right - r : p.X;
-            float cy = p.Y < b.Y + r ? b.Y + r : p.Y > b.Bottom - r ? b.Bottom - r : p.Y;
-            float dx = p.X - cx, dy = p.Y - cy;
-            if (dx * dx + dy * dy > r * r)
+            bool left = p.X < b.X + b.Width / 2, top = p.Y < b.Y + b.Height / 2;
+            float r = left ? (top ? k.Radii.TopLeft : k.Radii.BottomLeft) : (top ? k.Radii.TopRight : k.Radii.BottomRight);
+            if (CornerCurves.LeavesOut(left ? p.X - b.X : b.Right - p.X, top ? p.Y - b.Y : b.Bottom - p.Y, r, MathF.Min(b.Width, b.Height) / 2))
             {
                 return false;
             }
@@ -972,7 +1004,7 @@ internal sealed partial class Scene
     }
 
     /// <summary>Adds a quad to the current layer.</summary>
-    /// <param name="q">The quad. The scene sets its <see cref="QuadPrim.Layer"/>.</param>
+    /// <param name="q">The quad. The scene sets its <see cref="QuadPrim.Layer"/>, and rounds its corners as <see cref="Curve"/> says.</param>
     /// <returns>The quad's index, for <see cref="RestyleQuad"/>, or -1 if it is clipped away.</returns>
     public int InsertQuad(in QuadPrim q)
     {
@@ -984,7 +1016,9 @@ internal sealed partial class Scene
         uint order = _grid.Insert(c);
         int index = _quads.Count;
         _quads.Add(q, order);
-        _quads.Items[index].Layer = (uint)_layer;
+        ref var added = ref _quads.Items[index];
+        added.Layer = (uint)_layer;
+        added.CornerRadii = Curved(added.CornerRadii);
         return index;
     }
 
@@ -1177,7 +1211,10 @@ internal sealed partial class Scene
     /// <summary>Changes the paint of a finished scene's quad: its colors, border widths and corner radii.</summary>
     /// <param name="index">The quad's index, as <see cref="InsertQuad"/> returned it.</param>
     /// <param name="q">The quad with its new paint; its bounds, content mask and layer must be as they were.</param>
-    /// <remarks>Its bounds and content mask decided its draw order and batch, so they can't change; repaint the scene to move it.</remarks>
+    /// <remarks>
+    /// Its bounds and content mask decided its draw order and batch, so they can't change; repaint the scene to move it. Its
+    /// corners keep the curve they were inserted with.
+    /// </remarks>
     /// <exception cref="InvalidOperationException"><paramref name="q"/> has other bounds, another content mask or another layer.</exception>
     public void RestyleQuad(int index, in QuadPrim q)
     {
@@ -1187,9 +1224,15 @@ internal sealed partial class Scene
             ThrowMoved();
         }
 
+        bool curved = CornerCurves.IsMarked(item.CornerRadii);
         item = q;
+        if (curved)
+        {
+            item.CornerRadii = CornerCurves.Marked(q.CornerRadii);
+        }
+
         int at = _quads.SortedIndex(index);
-        SortedQuads[at] = q;
+        SortedQuads[at] = item;
         if (at < _dirtyLo)
         {
             _dirtyLo = at;
@@ -1275,7 +1318,7 @@ internal sealed partial class Scene
     public void ClearEdits() { _dirtyLo = int.MaxValue; _dirtyHi = -1; _spriteDirtyLo = int.MaxValue; _spriteDirtyHi = -1; _layersEdited = false; _clipsEdited = false; _fillsEdited = false; }
 
     /// <summary>Adds a shadow to the current layer.</summary>
-    /// <param name="s">The shadow. The scene sets its <see cref="ShadowPrim.Layer"/>.</param>
+    /// <param name="s">The shadow. The scene sets its <see cref="ShadowPrim.Layer"/>, and rounds its corners as <see cref="Curve"/> says.</param>
     /// <remarks>A shadow clipped away is dropped.</remarks>
     public void InsertShadow(in ShadowPrim s)
     {
@@ -1288,7 +1331,9 @@ internal sealed partial class Scene
         uint order = _grid.Insert(c);
         int index = _shadows.Count;
         _shadows.Add(s, order);
-        _shadows.Items[index].Layer = (uint)_layer;
+        ref var added = ref _shadows.Items[index];
+        added.Layer = (uint)_layer;
+        added.CornerRadii = Curved(added.CornerRadii);
     }
 
     /// <summary>Adds a backdrop blur to the current layer: what was drawn under its shape is blurred inside it.</summary>
@@ -1308,7 +1353,9 @@ internal sealed partial class Scene
         uint order = _grid.Insert(c.Dilate(3 * b.Radius));
         int index = _backdrops.Count;
         _backdrops.Add(b, order);
-        _backdrops.Items[index].Shape.Layer = (uint)_layer;
+        ref var shape = ref _backdrops.Items[index].Shape;
+        shape.Layer = (uint)_layer;
+        shape.CornerRadii = Curved(shape.CornerRadii);
     }
 
     /// <summary>Adds a monochrome sprite to the current layer: a glyph or a path's coverage.</summary>

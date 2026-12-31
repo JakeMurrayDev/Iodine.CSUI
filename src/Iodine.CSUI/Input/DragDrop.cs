@@ -302,7 +302,7 @@ public sealed partial class SignalWindow
     bool SystemDrop(Point at, int type, object payload)
     {
         _mouse = at;
-        HitTest(at, _path);
+        HitTestPastBars(at, _path);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
@@ -335,7 +335,7 @@ public sealed partial class SignalWindow
             return false;
         }
         _mouse = h.Position;
-        HitTest(h.Position, _path);
+        HitTestPastBars(h.Position, _path);
         Node target = default;
         for (int i = _path.Count - 1; i >= 0 && !target.IsAlive; i--)
         {
@@ -394,6 +394,7 @@ public sealed partial class SignalWindow
             {
                 var preview = s.source.Preview!(s.Item2);
                 preview.Store.StartTextColor(preview);
+                preview.Store.StartCurve(preview);
                 return preview;
             });
             _store.Share(_dndPreview);
@@ -421,7 +422,7 @@ public sealed partial class SignalWindow
 
     Node DropTargetAt(Point p)
     {
-        HitTest(p, _path);
+        HitTestPastBars(p, _path);
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);

@@ -43,6 +43,28 @@ public class SafeAreaPopupTests
         At(popup).Y.Should().Be(430);
     });
 
+    /// <summary>The room is counted from the popup's own box, so it can be a rounding error off the height that came of it.</summary>
+    [Theory]
+    [InlineData(Side.Top)]
+    [InlineData(Side.Bottom)]
+    public void A_popup_as_high_as_its_room_settles_wherever_its_trigger_is(Side side) => TestWindow.Run(() =>
+    {
+        var pop = new Popover();
+        var top = Signal(0f);
+        using var w = PhoneWindow(() => Div().SizeFull().Children(
+            pop.Trigger(Trigger(0).H(36.98f).Bind(top, static (n, y) => n.Top(y))),
+            pop.Portal(() => pop.Positioner(Div().Child(pop.Popup(Div().W(120).H(2000).MaxH(() => pop.Placement.Available.Height))), new PositionerOptions { Side = side, SideOffsetBy = static info => -info.Anchor.Height, CollisionPadding = Edges.All(28) }))));
+        Keyboard(w, 300);
+        pop.Show();
+        Later(w);
+        for (int i = 0; i < 200; i++)
+        {
+            top.Value = 70.53f + i;
+            w.Draw();
+            w.Window.LayoutProblem.Should().BeNull();
+        }
+    });
+
     [Fact]
     public void A_popup_stays_on_its_triggers_side_of_the_fold() => TestWindow.Run(() =>
     {

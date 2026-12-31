@@ -1,6 +1,6 @@
 <h1>Behaviour</h1>
 
-<p class="lead">The framework holds the behaviour controls are made of, beside text fields and scroll views: popups that open beside a trigger or over the window, groups the arrow keys move through, a highlight moved through a list while focus stays in a field, parts that animate in and out, typeahead, matching typed text, and placing one box against another. Use them to make controls of your own; the <a href="components.html">headless primitives</a> are made of them, and need nothing more.</p>
+<p class="lead">The framework holds the behaviour controls are made of, beside text fields and scroll views: popups that open beside a trigger or over the window, groups the arrow keys move through, a highlight moved through a list while focus stays in a field, parts that animate in and out, a stack of screens to go back through, typeahead, matching typed text, and placing one box against another. Use them to make controls of your own; the <a href="components.html">headless primitives</a> are made of them, and need nothing more.</p>
 
 <h2>Popups</h2>
 
@@ -67,13 +67,29 @@
 
 <h2>Opening and closing</h2>
 
-<p><code>Presence</code> keeps a part that opens and closes in the tree while it animates out. Build the part while <code>Mounted</code> is true and hand its node to <code>Part</code>. Opening gives it the <code>Starting</code> state for its first drawn frame; closing gives it <code>Ending</code> until its <a href="animation.html#transitions">transitions</a> finish, then unmounts it.</p>
+<p><code>Presence</code> keeps a part that opens and closes in the tree while it animates out. Build the part while <code>Mounted</code> is true and hand its node to <code>Part</code>. Opening gives it the <code>Starting</code> state for its first drawn frame; closing gives it <code>Ending</code> until its <a href="animation.html#transitions">transitions</a> finish, then unmounts it. A popup that is closing can be seen and takes nothing: no press, no key, no focus.</p>
 
 <snippet name="presence"/>
 
 <p>Opacity is drawn rather than laid out, so a state style can't set it. The fade binds it to <code>Status</code> instead, and the transition runs all the same; <code>Presence</code> waits for it before unmounting.</p>
 
 <p>Reopening while it animates out keeps the same node and turns the animation back. A part that is open when it is made shows open, with no enter animation, unless <code>AnimateInitialOpen</code> is set. <code>Completed</code> is called once each open or close has finished animating.</p>
+
+<h2>Screens</h2>
+
+<p>A phone shows one screen at a time. A <code>ScreenPath</code> is where the person is, as a list of the app's own values with the root first: <code>Push</code>, <code>Pop</code>, <code>PopToRoot</code> or <code>Set</code> it. A <code>ScreenStack</code> shows the last of them, builds each screen once, and moves between them:</p>
+
+<snippet name="screens"/>
+
+<p>A finger swipes back from the edge, or from anywhere that nothing else takes a sideways drag. So do two fingers on an iPad's trackpad. The platform's keys (<kbd>⌘</kbd><kbd>[</kbd>, or <kbd>Alt</kbd><kbd>Left</kbd>), a mouse's back button and VoiceOver's scrub go back too. A screen that is covered keeps its state, its scroll position and its text, and costs no layout, drawing or frame.</p>
+
+<p><code>Cover</code> goes from 0 to 1 as the screen in <code>Front</code> covers the one <code>Behind</code> it, in a push, on the way back and under a finger. Bind a title's opacity or transform to it, and the bar moves with the screens.</p>
+
+<p>A screen can refuse to be left. A swipe then springs back:</p>
+
+<snippet name="screens-refuse"/>
+
+<p>The motion is UIKit's on a phone and a short fade on a desktop. Set <code>Motion</code> for another: <code>ScreenMotion.Slide with { Corner = 0 }</code>, or one of your own.</p>
 
 <h2>Typeahead</h2>
 

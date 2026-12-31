@@ -107,7 +107,6 @@ public static partial class Adw
             Min = min,
             Max = max,
             Step = step,
-            LargeStep = Math.Max(step, (max - min) / 10),
             Disabled = disabled,
         };
         var over = Signal(false);

@@ -32,8 +32,9 @@ internal sealed partial class UiStore
         public Node Node = node;
         public readonly Signal<WindowBounds> Bounds = UI.Signal(now);
         public readonly Signal<bool> Showing = UI.Signal(false);
+        public Signal<ScreenColors>? Colors;
 
-        public bool HasReaders => Bounds.HasReaders || Showing.HasReaders;
+        public bool HasReaders => Bounds.HasReaders || Showing.HasReaders || Colors is { HasReaders: true };
     }
 
     Dictionary<int, WindowWatch>? _windowWatches;
@@ -119,6 +120,37 @@ internal sealed partial class UiStore
         return w.Showing.Value;
     }
 
+    internal ScreenColors WatchColors(Node node)
+    {
+        int id = Check(node);
+        if (_windowWatches is not null && _windowWatches.TryGetValue(id, out var w) && w.Node == node && w.Colors is { HasReaders: true } told)
+        {
+            return told.Value;
+        }
+
+        var now = ColorsOf(id);
+        if (Graph.Listener == 0)
+        {
+            return now;
+        }
+
+        var colors = WindowWatchOf(node, WindowBoundsOf(id)).Colors ??= UI.Signal(now);
+        colors.Renew(now);
+        return colors.Value;
+    }
+
+    /// <summary>What the screen of a node's window can show; sRGB's colors while the node isn't in one.</summary>
+    ScreenColors ColorsOf(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.ColorsNow : ScreenColors.Standard;
+
+    /// <summary>A window's screen can show other colors than it could: tell the bindings that read it.</summary>
+    internal void ColorsChanged()
+    {
+        if (_windowWatchList.Count != 0)
+        {
+            UpdateWindowWatches();
+        }
+    }
+
     /// <summary>Whether any of a node drawn at <paramref name="at"/> shows: it is in a window, nothing hides it, and it isn't clipped away.</summary>
     bool Showing(int id, in WindowBounds at) => ShownRoot(id) is var root and not 0 && _windows.ContainsKey(root) && !at.IsHidden;
 
@@ -173,6 +205,12 @@ internal sealed partial class UiStore
             changed = true;
         }
 
+        if (w.Colors is { HasReaders: true } told && ColorsOf(w.Node.Id) is var colors && colors != told.Peek())
+        {
+            told.Value = colors;
+            changed = true;
+        }
+
         return changed;
     }
 
@@ -180,7 +218,7 @@ internal sealed partial class UiStore
     internal WindowBounds WindowBoundsOf(int id)
     {
         var place = PlaceOf(id);
-        return new WindowBounds(place.Drawn, place.Clip, place.Window) { Insets = place.Insets };
+        return new WindowBounds(place.Drawn, place.Clip, place.Window) { Insets = InsetsAround(id) };
     }
 
     /// <summary>
@@ -344,13 +382,26 @@ internal sealed partial class UiStore
     {
         ref readonly var box = ref Tree.Box(id);
         var content = WholeContent(id);
-        return new ScrollState(WholeOffset(id, Tree.ClampScroll(id, ScrollOf(id))), content, new Size(box.Width, box.Height), byUser, Tree.IsRightToLeft(id));
+        return new ScrollState(WholeOffset(id, Tree.ClampScroll(id, ScrollOf(id))), content, new Size(box.Width, box.Height), byUser, Tree.IsRightToLeft(id))
+        {
+            Past = FindWindow(id)?.StretchShown(id) ?? default,
+            PulledBy = FindWindow(id)?.StretchPulledBy(id),
+        };
+    }
+
+    /// <summary>A view shows further past its end than before, or less far: tell a binding watching it.</summary>
+    internal void ScrollStretched(int id)
+    {
+        if (_scrollWatches is not null && _scrollWatches.TryGetValue(id, out var w) && w.Node.IsAlive && w.Node.Id == id && w.State.HasReaders)
+        {
+            w.State.Value = ScrollStateOf(id, byUser: true);
+        }
     }
 
     /// <summary>
     /// A view's offset was set, or a list counted its content anew: tell a binding watching it, now, with who moved it. An
     /// offset the app set on a view waiting to be laid out goes with the size it will have, so it is told after the layout
-    /// (<see cref="UpdateLayoutWatches"/>).
+    /// (<see cref="UpdateLayoutWatches"/>). A hidden one waits for none.
     /// </summary>
     internal void ScrollMoved(int id, bool byUser)
     {
@@ -360,14 +411,14 @@ internal sealed partial class UiStore
         }
 
         if (_scrollWatches is null || !_scrollWatches.TryGetValue(id, out var w) || !w.Node.IsAlive || w.Node.Id != id || !w.State.HasReaders
-            || !byUser && !Tree.IsLayoutValid(id))
+            || !byUser && !Tree.IsLayoutValid(id) && !Tree.IsLayoutValid(RootOf(id)))
         {
             return;
         }
 
         var now = ScrollStateOf(id, byUser);
         var was = w.State.Peek();
-        if (now.Offset == was.Offset && now.Content == was.Content)
+        if (now.Offset == was.Offset && now.Content == was.Content && now.Past == was.Past && now.PulledBy == was.PulledBy)
         {
             return;
         }
@@ -514,7 +565,7 @@ internal sealed partial class UiStore
 
             var now = ScrollStateOf(w.Node.Id, byUser: false);
             var was = w.State.Peek();
-            if (now.Offset == was.Offset && now.Content == was.Content && now.View == was.View)
+            if (now.Offset == was.Offset && now.Content == was.Content && now.View == was.View && now.Past == was.Past && now.PulledBy == was.PulledBy)
             {
                 continue;
             }
@@ -538,7 +589,7 @@ public static class NodeLayout
     /// </para>
     /// <para>
     /// Decide from a box that what the binding writes doesn't change. One that narrows a box for being wide and widens it
-    /// for being narrow never settles: the window stops after three more layouts, <see cref="SignalWindow.LayoutProblem"/>
+    /// for being narrow never settles: the window stops after five more layouts, <see cref="SignalWindow.LayoutProblem"/>
     /// says which box, and a test using <c>TestWindow</c> fails.
     /// </para>
     /// <para>Scrolling doesn't move it: the box is where the node sits in the ancestor's content.</para>
@@ -607,6 +658,21 @@ public static class NodeLayout
     /// <param name="node">The node.</param>
     /// <returns><see langword="true"/> if some of the node's box shows; otherwise, <see langword="false"/>.</returns>
     public static bool IsShowing(this Node node) => node.Store.WatchShowing(node);
+
+    /// <summary>Returns what of a node's window's colors its screen can show now, read as a signal.</summary>
+    /// <remarks>
+    /// <para>It says whether colors beyond sRGB show, and how much brighter than white the screen can go at this moment, which
+    /// changes with the screen's brightness, the device's heat and power, and the screen the window is on. A binding that
+    /// reads it runs again when that changes, in the same frame.</para>
+    /// <para>A color the screen can't show needs no care: it shows as the nearest one it can. Read this to choose another
+    /// picture, or to say that a photo is shown brighter than white.</para>
+    /// </remarks>
+    /// <param name="node">The node.</param>
+    /// <returns>
+    /// The colors; <see cref="Iodine.CSUI.ScreenColors.Standard"/> in a window that didn't ask for more with
+    /// <see cref="PlatformWindow.ColorRange"/>, and while the node isn't in a window.
+    /// </returns>
+    public static ScreenColors ScreenColors(this Node node) => node.Store.WatchColors(node);
 }
 
 /// <summary>
@@ -655,4 +721,13 @@ public readonly record struct ScrollState(Point Offset, Size Content, Size View,
     /// <summary>Gets how far the view scrolls each way.</summary>
     /// <value>The content beyond the view on each axis; 0 on an axis where the content fits.</value>
     public Size Range => new(MathF.Max(0, Content.Width - View.Width), MathF.Max(0, Content.Height - View.Height));
+
+    /// <summary>Gets or initializes how far past its ends the view shows, pulled there by a finger or springing back.</summary>
+    /// <value>Below 0 before its start and above 0 past its end; 0 while it isn't stretched, and always where views have firm ends.</value>
+    public Point Past { get; init; }
+
+    /// <summary>Gets or initializes what pulls the view past its end now, so that a pull is told from a fling that went too far.</summary>
+    /// <value><see cref="PointerKind.Touch"/> for a finger that is still down and <see cref="PointerKind.Mouse"/> for a trackpad's scroll;
+    /// <see langword="null"/> while the view springs back, and while it isn't stretched.</value>
+    public PointerKind? PulledBy { get; init; }
 }

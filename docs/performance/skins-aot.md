@@ -51,9 +51,24 @@ Skins · .NET 10.0.15
 | arrow key steps a Linux scale | 5.636 | 0 B | value set, knob moved by a translation, indicator laid out, frame |
 | a frame of a Linux progress bar moving to and fro, with a spinner turning | 0.542 | 0 B | the block's and the spinner's layers moved in place |
 | arrow key moves a Linux list view of 1,000 | 1.216 | 0 B | selection and focus moved, two rows restyled, frame |
-| a Linux popover built on open, closed with Escape and removed (four frames) | 18.000 | 416 B | positioner, popup, arrow and content built, focus in and back |
+| a Linux popover built on open, closed with Escape and removed (four frames) | 18.000 | 432 B | positioner, popup, arrow and content built, focus in and back |
 | a Linux alert dialog built on show, answered with Enter and removed (four frames) | 29.768 | 872 B | backdrop, viewport, popup and two buttons built, focus in and back |
 | a Linux drop-down of 5 pressed open and closed with Escape (four frames) | 18.279 | 0 B | the list placed under the button, focus in and back |
-| a Linux menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 36.168 | 1608 B | menu surface, arrow, rows and shortcuts built, focus in and back |
+| a Linux menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 36.168 | 1624 B | menu surface, arrow, rows and shortcuts built, focus in and back |
 | arrow key moves a Linux menu's highlight | 1.246 | 0 B | focus moved, two rows restyled, frame |
 | a letter typed into a Linux suggestion entry of 8, or erased | 8.555 | 12 B | one string for the text, the list opened, frame |
+
+The iPhone skin, from the quietest of five runs of them on 30 December 2026, a busier day than the rows above:
+
+| operation | median µs | allocated per op | note |
+|---|---:|---:|---|
+| build and remove 20 iPhone buttons (two frames) | 54.056 | 9280 B | each: a node, its title, its theme and text size bindings, state styles |
+| an iPhone button pressed and let go (two frames) | 1.355 | 0 B | fill and title restyled, twice |
+| an iPhone switch flipped and its knob moved (11 frames) | 9.158 | 0 B | the knob moved and the track's color mixed each frame |
+| arrow key through an iPhone segmented control of 3, its thumb moved (11 frames) | 21.668 | 0 B | the thumb moved each frame |
+| arrow key steps an iPhone slider | 15.927 | 0 B | track, knob and value, frame |
+| an iPhone wheel turned by a row (21 frames) | 58.279 | 0 B | nine rows moved, turned and faded each frame |
+| build and remove an iPhone calendar (two frames) | 156.578 | 39640 B | 42 days, each a button that says its date |
+| an iPhone pull-down of 5 built on open, closed with Escape and removed (four frames) | 39.032 | 2616 B | glass surface and rows built, focus in and back |
+| an iPhone alert built on show, answered with Return and removed (four frames) | 52.379 | 1144 B | backdrop, glass panel and two buttons built, focus in and back |
+| arrow key moves an iPhone menu's highlight | 1.816 | 0 B | focus moved, two rows restyled, frame |

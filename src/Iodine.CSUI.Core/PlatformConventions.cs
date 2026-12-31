@@ -128,6 +128,19 @@ public sealed record PlatformConventions
     /// <value>The delay before a submenu opens.</value>
     public TimeSpan SubmenuDelay { get; init; }
 
+    /// <summary>
+    /// Gets or initializes how long a finger rests on a button that opens a menu before the menu opens under it, so that the
+    /// finger can slide to an item and choose it by lifting there.
+    /// </summary>
+    /// <value>
+    /// The delay: 150 ms on iOS, as UIKit has it; zero where a menu opens only as the finger lifts. The default is zero.
+    /// </value>
+    /// <remarks>
+    /// Inside a view that scrolls the finger rests twice as long, since it may be about to scroll. Where the delay isn't zero, a
+    /// finger that opened a context menu by holding can slide to an item too.
+    /// </remarks>
+    public TimeSpan MenuHoldDelay { get; init; }
+
     /// <summary>Gets or initializes how long typing to jump to an item waits for the next character before it starts again.</summary>
     /// <value>The time typing waits for the next character.</value>
     public TimeSpan TypeaheadTimeout { get; init; }
@@ -159,6 +172,18 @@ public sealed record PlatformConventions
     /// itself with <see cref="Haptics.Play"/> stays. A mouse, a key or a pen never causes any.
     /// </remarks>
     public bool TouchFeedback { get; init; }
+
+    /// <summary>Gets or initializes the key that goes back to the screen before, with <see cref="BackModifier"/>.</summary>
+    /// <value>The key: <c>[</c> on Apple's platforms, the left arrow elsewhere. Where the tree reads from right to left, an arrow is the other one.</value>
+    public Key BackKey { get; init; } = Key.Left;
+
+    /// <summary>Gets or initializes the modifier held with <see cref="BackKey"/>.</summary>
+    /// <value>The modifier: ⌘ on Apple's platforms, Alt elsewhere.</value>
+    public Modifiers BackModifier { get; init; } = Modifiers.Alt;
+
+    /// <summary>Gets or initializes a value indicating whether Escape goes back to the screen before, once no dialog, menu or control wants it.</summary>
+    /// <value><see langword="true"/> on iOS, where VoiceOver's two-finger scrub is one, and on Android, where the system's back is; <see langword="false"/> on a desktop.</value>
+    public bool EscapeGoesBack { get; init; }
 
     /// <summary>
     /// Gets how long a view flung by a finger takes to slow by e: UIKit's lists lose 0.2% of their speed each
@@ -194,6 +219,8 @@ public sealed record PlatformConventions
         TypeaheadTimeout = TimeSpan.FromMilliseconds(1000),
         MaskCharacter = '\u2022',
         ElasticScroll = true,
+        BackKey = Key.LeftBracket,
+        BackModifier = Modifiers.Super,
     };
 
     /// <summary>Gets the conventions of Windows.</summary>
@@ -240,6 +267,8 @@ public sealed record PlatformConventions
         ListSelection = SelectionBehavior.Toggle,
         ActivateOnDoubleClick = false,
         TouchFeedback = true,
+        EscapeGoesBack = true,
+        MenuHoldDelay = TimeSpan.FromMilliseconds(150),
     };
 
     /// <summary>Gets the conventions of Android, for touch.</summary>
@@ -254,6 +283,7 @@ public sealed record PlatformConventions
         ActivateOnDoubleClick = false,
         MaskCharacter = '\u2022',
         ElasticScroll = false,
+        EscapeGoesBack = true,
     };
 
     /// <summary>Gets or sets the conventions of the platform the app runs on, read once from the platform's settings where they say more than its preset.</summary>

@@ -57,7 +57,7 @@ internal static class Painter
         {
             scene.InsertBackdrop(new BackdropPrim
             {
-                Shape = new QuadPrim { Bounds = db, ContentMask = maskDevice, CornerRadii = s.CornerRadii.Scale(scale) },
+                Shape = new QuadPrim { Bounds = db, ContentMask = maskDevice, CornerRadii = CornerCurves.Scaled(s.CornerRadii, scale) },
                 Radius = backdrop * scale,
             });
         }
@@ -108,13 +108,15 @@ internal static class Painter
                 p.Bounds = Inner(s, logical).Scale(scale);
                 p.CornerRadii = InnerRadii(s).Scale(scale);
                 p.SetInset(sh.Offset * scale, sh.Spread * scale);
-            }
-            else
-            {
-                p.Bounds = logical.Scale(scale).Offset(sh.Offset * scale).Dilate(sh.Spread * scale);
-                p.CornerRadii = Grown(s.CornerRadii, sh.Spread).Scale(scale);
+                var around = scene.Curve;
+                scene.Curve = InnerCurve(around, in s, in logical);
+                scene.InsertShadow(p);
+                scene.Curve = around;
+                continue;
             }
 
+            p.Bounds = logical.Scale(scale).Offset(sh.Offset * scale).Dilate(sh.Spread * scale);
+            p.CornerRadii = Grown(s.CornerRadii, sh.Spread).Scale(scale);
             scene.InsertShadow(p);
         }
     }
@@ -236,7 +238,7 @@ internal static class Painter
 
         q.BorderWidths = s.BorderPaint(out var border) != BorderPaint.None ? s.BorderWidths.Scale(scale) : default;
         q.BorderColor = border;
-        q.CornerRadii = s.CornerRadii.Scale(scale);
+        q.CornerRadii = CornerCurves.Scaled(s.CornerRadii, scale);
     }
 
     /// <summary>Computes the box inside a box's border, which a clipping box's content is clipped to.</summary>
@@ -259,6 +261,46 @@ internal static class Painter
         return new Corners(
             MathF.Max(0, r.TopLeft - MathF.Max(b.Top, b.Left)), MathF.Max(0, r.TopRight - MathF.Max(b.Top, b.Right)),
             MathF.Max(0, r.BottomRight - MathF.Max(b.Bottom, b.Right)), MathF.Max(0, r.BottomLeft - MathF.Max(b.Bottom, b.Left)));
+    }
+
+    /// <summary>
+    /// How the corners inside a box's border turn. A side without a border leaves a pill's more room than the pill's own
+    /// have, and a continuous corner takes what it has: they are circular then, or whenever that is nearer to the box's own.
+    /// </summary>
+    /// <param name="curve">How the box's corners turn.</param>
+    /// <param name="s">The box's style.</param>
+    /// <param name="logical">The box, in logical pixels.</param>
+    internal static CornerCurve InnerCurve(CornerCurve curve, in Style s, in Bounds logical)
+    {
+        if (curve == CornerCurve.Circular || s.CornerRadii.IsZero || s.BorderWidths == default)
+        {
+            return curve;
+        }
+
+        var (outer, inner, within) = (s.CornerRadii, InnerRadii(s), Inner(s, logical));
+        float room = MathF.Min(logical.Width, logical.Height) / 2, inside = MathF.Min(within.Width, within.Height) / 2;
+        float off = Off(outer.TopLeft, inner.TopLeft) + Off(outer.TopRight, inner.TopRight) + Off(outer.BottomRight, inner.BottomRight) + Off(outer.BottomLeft, inner.BottomLeft);
+        return off > 0 ? CornerCurve.Circular : curve;
+
+        float Off(float r, float ir)
+        {
+            float reach = CornerCurves.ReachOf(r, room);
+            return MathF.Min(ir, inside) * (MathF.Abs(CornerCurves.ReachOf(ir, inside) - reach) - (reach - 1));
+        }
+    }
+
+    /// <summary>Clips what follows to the inside of a box's border, until <see cref="Scene.PopLayer"/>.</summary>
+    /// <param name="scene">The scene to clip in.</param>
+    /// <param name="s">The box's style.</param>
+    /// <param name="logical">The box, in logical pixels.</param>
+    /// <param name="inner">What of it to clip to: the inside of its border, or less.</param>
+    /// <param name="scale">The number of device pixels per logical pixel.</param>
+    internal static void PushClip(Scene scene, in Style s, in Bounds logical, in Bounds inner, float scale)
+    {
+        var around = scene.Curve;
+        scene.Curve = InnerCurve(around, in s, in logical);
+        scene.PushClip(inner.Scale(scale), InnerRadii(s).Scale(scale));
+        scene.Curve = around;
     }
 
     /// <summary>Computes the content mask a box's children are clipped to.</summary>

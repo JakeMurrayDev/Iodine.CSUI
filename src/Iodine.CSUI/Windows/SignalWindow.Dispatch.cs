@@ -447,7 +447,7 @@ public sealed partial class SignalWindow
             PinchLanded(p);
         }
 
-        return over;
+        return GoesBackByButton(d) || over;
     }
 
     bool OnMouseUp(in MouseUpEvent u)
@@ -735,10 +735,10 @@ public sealed partial class SignalWindow
             return true;
         }
 
-        return ScrollByKey(focused, k);
+        return GoesBackByKey(k) || ScrollByKey(focused, k);
     }
 
-    int DialogScope() =>
+    internal int DialogScope() =>
         _store.HasModals && _store.ModalLayer(_root.Id, ModalMode.TrapFocus, out _) is var layer and not 0 ? layer : _root.Id;
 
     static char AccessKeyChar(Key key) => key switch

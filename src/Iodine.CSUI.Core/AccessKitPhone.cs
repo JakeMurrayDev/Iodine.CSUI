@@ -61,7 +61,10 @@ internal sealed unsafe partial class WindowAccessibility
         public static readonly IntPtr MutableArray = ObjC.Class("NSMutableArray"), Array = ObjC.Selector("array"), AddObject = ObjC.Selector("addObject:"),
             AddAll = ObjC.Selector("addObjectsFromArray:"), Frame = ObjC.Selector("accessibilityFrame"), IsHidden = ObjC.Selector("isHidden"),
             UserInfo = ObjC.Selector("userInfo"), ObjectForKey = ObjC.Selector("objectForKey:"), Identifier = ObjC.Selector("accessibilityIdentifier"),
-            FocusedElement = UIKit.Constant("UIAccessibilityFocusedElementKey");
+            FocusedElement = UIKit.Constant("UIAccessibilityFocusedElementKey"), Alloc = ObjC.Selector("alloc"),
+            CustomAction = ObjC.Class("UIAccessibilityCustomAction"), InitAction = ObjC.Selector("initWithName:target:selector:"), DoNamed = ObjC.Selector("iodineDoNamed:"),
+            Name = ObjC.Selector("name"), Container = ObjC.Selector("accessibilityContainer"), Elements = ObjC.Selector("accessibilityElements"),
+            Count = ObjC.Selector("count"), ObjectAt = ObjC.Selector("objectAtIndex:");
     }
 
     /// <summary>Has the window's view answer for the adapter.</summary>
@@ -103,6 +106,9 @@ internal sealed unsafe partial class WindowAccessibility
 
     /// <summary>What says which of the views the framework may draw over is uppermost at a place in the window's view, in UIKit's points.</summary>
     public Func<ObjC.CGPoint, NativeItem?>? Uppermost { get; set; }
+
+    /// <summary>What gives a place in the window's view, in UIKit's points, in the window's own pixels.</summary>
+    public Func<ObjC.CGPoint, Point>? ToLogical { get; set; }
 
     /// <summary>Stops naming a native view.</summary>
     public void RemoveNativeView(IntPtr view)
@@ -182,6 +188,90 @@ internal sealed unsafe partial class WindowAccessibility
         AccessKit.IosAdapterFree(_adapter);
     }
 
+    /// <summary>
+    /// Has the adapter's elements offer the actions their nodes have names for, which AccessKit 0.24 leaves out. Their class
+    /// is there once the adapter has made one.
+    /// </summary>
+    static void OfferNamedActions(IntPtr element)
+    {
+        if (s_offers || element == 0 || ObjC.Class("AccessKitNode") is not (var cls and not 0))
+        {
+            return;
+        }
+
+        s_offers = true;
+        ObjC.TryAddMethod(cls, "accessibilityCustomActions", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)&NamedActions, "@@:");
+        ObjC.TryAddMethod(cls, "iodineDoNamed:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, byte>)&DoNamed, "B@:@");
+    }
+
+    static bool s_offers;
+
+    /// <summary>The node an element stands for, and the window it is in, by the views around it.</summary>
+    static (WindowAccessibility? Window, ulong Node) NodeOf(IntPtr element)
+    {
+        if (element == 0 || !ObjC.Responds(element, UIKitNames.Identifier))
+        {
+            return default;
+        }
+
+        var name = ObjC.Send(element, UIKitNames.Identifier);
+        Span<char> digits = stackalloc char[16];
+        int length = UIKit.Length(name);
+        digits = digits[..Math.Min(length, digits.Length)];
+        UIKit.Read(name, digits);
+        if (length != digits.Length || !ulong.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong node))
+        {
+            return default;
+        }
+
+        var around = element;
+        while (around != 0 && ObjC.Responds(around, UIKitNames.Container))
+        {
+            around = ObjC.Send(around, UIKitNames.Container);
+            if (Of(around) is { } window)
+            {
+                return (window, node);
+            }
+        }
+
+        return default;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static IntPtr NamedActions(IntPtr self, IntPtr cmd)
+    {
+        try
+        {
+            var (window, node) = NodeOf(self);
+            if (window?._source?.NamedActions(node) is not { Count: > 0 } names)
+            {
+                return 0;
+            }
+
+            var actions = ObjC.Send(UIKitNames.MutableArray, UIKitNames.Array);
+            foreach (string name in names)
+            {
+                var action = ObjC.Send(ObjC.Send(UIKitNames.CustomAction, UIKitNames.Alloc), UIKitNames.InitAction, UIKit.String(name), self, UIKitNames.DoNamed);
+                ObjC.Send(actions, UIKitNames.AddObject, action);
+                ObjC.Release(action);
+            }
+
+            return actions;
+        }
+        catch (Exception e) { Report(e); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte DoNamed(IntPtr self, IntPtr cmd, IntPtr action)
+    {
+        try
+        {
+            var (window, node) = NodeOf(self);
+            return window?._source?.Perform(node, UIKit.Text(ObjC.Send(action, UIKitNames.Name))) == true ? (byte)1 : (byte)0;
+        }
+        catch (Exception e) { Report(e); return 0; }
+    }
+
     static WindowAccessibility? Of(IntPtr view)
     {
         foreach (var a in s_phones)
@@ -213,6 +303,7 @@ internal sealed unsafe partial class WindowAccessibility
             }
 
             var drawn = AccessKit.IosElements(a._adapter);
+            OfferNamedActions(drawn);
             if (a._native.Count == 0)
             {
                 return drawn;
@@ -265,9 +356,38 @@ internal sealed unsafe partial class WindowAccessibility
                 }
             }
 
-            return AccessKit.IosHitTest(a._adapter, at.X, at.Y);
+            var found = AccessKit.IosHitTest(a._adapter, at.X, at.Y);
+            OfferNamedActions(found);
+            if (a is not { _source: { } source, ToLogical: { } place } || !source.FindsOver(place(new(at.X - window.X, at.Y - window.Y)), out ulong over)
+                || NodeOf(found).Node == over)
+            {
+                return found;
+            }
+
+            return over == 0 ? 0 : ElementOf(AccessKit.IosElements(a._adapter), over);
         }
         catch (Exception e) { Report(e); return 0; }
+    }
+
+    /// <summary>The element that stands for a node, among some and what is in them, or 0.</summary>
+    static IntPtr ElementOf(IntPtr among, ulong node)
+    {
+        nint count = among == 0 ? 0 : ObjC.Send(among, UIKitNames.Count);
+        for (nint i = 0; i < count; i++)
+        {
+            var element = ObjC.Send(among, UIKitNames.ObjectAt, i);
+            if (NodeOf(element).Node == node)
+            {
+                return element;
+            }
+
+            if (ObjC.Responds(element, UIKitNames.Elements) && ElementOf(ObjC.Send(element, UIKitNames.Elements), node) is var inside and not 0)
+            {
+                return inside;
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>Whether a view shows at a place on the screen. It says where it is only once UIKit's code for assistive technology is loaded.</summary>
@@ -287,17 +407,7 @@ internal sealed unsafe partial class WindowAccessibility
         try
         {
             var element = ObjC.Send(ObjC.Send(notification, UIKitNames.UserInfo), UIKitNames.ObjectForKey, UIKitNames.FocusedElement);
-            if (Of(self) is not { } a || element == 0 || !ObjC.Responds(element, UIKitNames.Identifier))
-            {
-                return;
-            }
-
-            var name = ObjC.Send(element, UIKitNames.Identifier);
-            Span<char> digits = stackalloc char[16];
-            int length = UIKit.Length(name);
-            digits = digits[..Math.Min(length, digits.Length)];
-            UIKit.Read(name, digits);
-            if (length == digits.Length && ulong.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong node))
+            if (Of(self) is { } a && NodeOf(element) is { Window: { } window, Node: var node } && window == a)
             {
                 a._source?.Perform(AccessKit.ActionScrollIntoView, node, null, null);
             }

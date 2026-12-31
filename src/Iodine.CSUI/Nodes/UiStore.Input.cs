@@ -422,7 +422,11 @@ internal sealed partial class UiStore
         _pinch is { Count: > 0 } table && (Ui[id].Flags & UiFlags.Input) != 0 && table.TryGetValue(id, out var h) ? h : null;
 
     /// <summary>A node's pan handlers, the one added last first. Each has its own direction, so each is asked on its own.</summary>
-    internal sealed record PanHandler(Func<PanEvent, bool> Handler, Orientation? Along, PanHandler? Earlier);
+    internal sealed record PanHandler(Func<PanEvent, bool> Handler, Orientation? Along, PanHandler? Earlier)
+    {
+        /// <summary>The stack whose swipe back it is; null for any other pan.</summary>
+        public ScreenStack? Stack { get; init; }
+    }
 
     internal void SetPan(Node n, Func<PanEvent, bool> handler, Orientation? along)
     {
@@ -484,9 +488,10 @@ internal sealed partial class UiStore
 
     bool ShownWithin(int id, int scope)
     {
+        bool front = false;
         for (int n = id; n != 0; n = Tree.Parent(n))
         {
-            if (Tree.StyleOf(n).Hidden || IsInert(n, Ui[n].Flags))
+            if (Tree.StyleOf(n).Hidden || CutsOff(n, ref front))
             {
                 return false;
             }
@@ -611,10 +616,18 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>
+    /// Gives a node focus, or notes that it is to have it: once it is in a window, or, on a screen that is on its way out, when
+    /// the person comes back to that screen.
+    /// </summary>
     internal void RequestFocus(Node n)
     {
         int id = Check(n);
-        if (_windows.TryGetValue(RootOf(id), out var window))
+        if (LeavingAround(id) is { } leaving)
+        {
+            leaving.Focused = n;
+        }
+        else if (_windows.TryGetValue(RootOf(id), out var window))
         {
             window.SetFocus(n);
         }
@@ -663,7 +676,7 @@ internal sealed partial class UiStore
     internal bool IsInteractive(int id, in Style st) =>
         (Ui[id].Flags & (UiFlags.Handlers | UiFlags.Focusable | UiFlags.KeepsFocus)) != 0
         || ((Ui[id].Flags & UiFlags.Effects) != 0 && _effects[id].DragScroll)
-        || (Ui[id].Flags & UiFlags.StateStyled) != 0
+        || ((Ui[id].Flags & UiFlags.StateStyled) != 0 && _states[id].Answers)
         || st.HoverBackground.HasValue || st.OverflowY == Overflow.Scroll || st.OverflowX == Overflow.Scroll
         || st.Cursor != CursorStyle.Auto
         || ((Ui[id].Flags & UiFlags.Content) != 0 && _contents[id].Native != null);

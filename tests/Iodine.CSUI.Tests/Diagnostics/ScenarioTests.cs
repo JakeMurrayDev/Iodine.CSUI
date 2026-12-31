@@ -80,7 +80,7 @@ public sealed class ScenarioTests
     }
 
     [Fact]
-    public void Bridge_reports_focus_restoration_and_then_removal_on_the_manual_clock()
+    public void Bridge_reports_focus_restoration_with_removal_and_the_manual_clock()
     {
         new TestScenario("bridge") { IncludeAccessibility = true }
             .Step("open", w => w.Key(Key.K, ModifierKeys.Primary))
@@ -98,7 +98,7 @@ public sealed class ScenarioTests
                 var steps = doc.RootElement.GetProperty("steps");
                 steps[0].GetProperty("access").GetProperty("focusRole").GetString().Should().Be("SearchBox");
                 steps[1].GetProperty("access").GetProperty("focusRole").GetString().Should().Be("Button");
-                steps[2].GetProperty("access").GetProperty("removed").GetInt32().Should().BeGreaterThan(0);
+                steps[1].GetProperty("access").GetProperty("removed").GetInt32().Should().BeGreaterThan(0, "what fades isn't heard");
                 steps[2].GetProperty("timeMs").GetDouble().Should().BeApproximately(16.67, 0.1);
             });
     }

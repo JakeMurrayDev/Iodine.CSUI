@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -256,6 +257,8 @@ internal readonly unsafe struct AccessKitNode
 
     public void Bounds(Bounds b) => AccessKit.NodeSetBounds(Handle, new AccessKit.Rect(b.X, b.Y, b.X + b.Width, b.Y + b.Height));
     public void Scale(double s) => AccessKit.NodeSetTransform(Handle, AccessKit.AffineScale(s));
+    public void Transform(in Matrix3x2 m) =>
+        AccessKit.NodeSetTransform(Handle, new AccessKit.Affine { A = m.M11, B = m.M12, C = m.M21, D = m.M22, E = m.M31, F = m.M32 });
     public void Children(ReadOnlySpan<ulong> ids)
     {
         fixed (ulong* p = ids)
@@ -314,8 +317,21 @@ internal interface IAccessSource
     /// <summary>An assistive technology asks for <paramref name="action"/> on a node. Called on the UI thread.</summary>
     void Perform(byte action, ulong target, string? text, double? number);
 
+    /// <summary>The names of what a node offers besides the usual actions. Called on the UI thread.</summary>
+    IReadOnlyList<string> NamedActions(ulong target);
+
+    /// <summary>An assistive technology asks for an action a node offers by name. Returns whether it does. Called on the UI thread.</summary>
+    bool Perform(ulong target, string name);
+
     /// <summary>An assistive technology asks to select text in a field, from a character of one text run to one of another. Called on the UI thread.</summary>
     void SelectText(ulong target, ulong anchorRun, int anchorIndex, ulong focusRun, int focusIndex);
+
+    /// <summary>
+    /// What a finger finds at a place in the window, in its own pixels, if a node lies there that is drawn over ones that follow
+    /// it (AccessKit takes the last in the tree for the uppermost): its id, or 0 for nothing that is read. Returns whether one does.
+    /// Called on the UI thread.
+    /// </summary>
+    bool FindsOver(Point at, out ulong found);
 
     /// <summary>An assistive technology asks to leave what is open, as VoiceOver's scrub with two fingers does. Returns whether anything closed.</summary>
     bool Escape();
@@ -640,6 +656,9 @@ internal static unsafe partial class ObjC
     [LibraryImport(Lib, EntryPoint = "objc_msgSend")] public static partial IntPtr Send(IntPtr receiver, IntPtr selector, NSRange arg);
     [LibraryImport(Lib, EntryPoint = "objc_msgSend")] public static partial NSRange SendRange(IntPtr receiver, IntPtr selector);
 
+    /// <summary>A method that answers with a rectangle. An Intel Mac returns one through another function, so this is for Apple silicon.</summary>
+    [LibraryImport(Lib, EntryPoint = "objc_msgSend")] public static partial AppleView.Rect SendRect(IntPtr receiver, IntPtr selector, NSRange arg);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct NSRange { public nuint Location, Length; }
 
@@ -723,7 +742,7 @@ internal static class NativeAccessibility
         }
     }
 
-    /// <summary>The first text field, or text area: its value, the selected range, and the text in that range, as VoiceOver reads them. Null if there is none.</summary>
+    /// <summary>The first text field, or text area: its value, the selected range, the text in that range and the size of its outline, as VoiceOver reads them. Null if there is none.</summary>
     public static string? FieldText(IntPtr nsWindow, bool multiline)
     {
         var pool = ObjC.PoolPush();
@@ -739,7 +758,10 @@ internal static class NativeAccessibility
             var range = ObjC.SendRange(field, ObjC.Selector("accessibilitySelectedTextRange"));
             var selected = ObjC.String(ObjC.Send(field, ObjC.Selector("accessibilityStringForRange:"), range)) ?? "";
             nuint count = (nuint)ObjC.Send(field, "accessibilityNumberOfCharacters");
-            return $"value=\"{value}\" characters={count} selected=({range.Location},{range.Length}) \"{selected}\"";
+            var outline = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+                ? ObjC.SendRect(field, ObjC.Selector("accessibilityFrameForRange:"), range) : default;
+            return string.Create(CultureInfo.InvariantCulture,
+                $"value=\"{value}\" characters={count} selected=({range.Location},{range.Length}) \"{selected}\" outline=({outline.Width:0},{outline.Height:0})");
         }
         finally { ObjC.PoolPop(pool); }
     }

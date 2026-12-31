@@ -46,7 +46,7 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
             return false;
         }
 
-        access.Uppermost ??= at => Content?.NativeAt(ToLogical(at));
+        access.Uppermost ??= at => Content?.NativeAt(ToLogical(at), touch: false);
         shown.Hear(heard ? access : null, label);
         return heard;
     }
@@ -138,7 +138,7 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
 
     bool INativeStackHost.DrawsFrames => IsSeen && Platform.AppState != AppState.Background;
 
-    NativeItem? INativeStackHost.NativeUnder(double x, double y) => Content?.NativeAt(ToLogical((float)x, (float)y));
+    NativeItem? INativeStackHost.NativeUnder(double x, double y) => Content?.NativeAt(ToLogical((float)x, (float)y), touch: OperatingSystem.IsIOS());
 
     /// <summary>
     /// Whether a frame has some of the system's views in it, or the last one had, and is shown in step with them. Readies
@@ -156,6 +156,7 @@ public sealed unsafe partial class PlatformWindow : INativeStackHost
             _natives = OperatingSystem.IsIOS()
                 ? new NativeStack(this, Gpu, _metalView, 0)
                 : new NativeStack(this, Gpu, ObjC.Send(_metalView, "superview"), _metalView);
+            _natives.Brighten(_bright);
         }
 
         StepPresenter.Follow(SDL_Metal_GetLayer(_metalView), StepPresenter.Works);

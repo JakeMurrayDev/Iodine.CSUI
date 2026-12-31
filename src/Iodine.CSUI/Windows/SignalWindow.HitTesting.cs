@@ -12,6 +12,12 @@ public sealed partial class SignalWindow
     /// </summary>
     void HitTest(Point p, List<(int Id, int Gen)> path) => HitTest(p, path, _lastScale);
 
+    /// <summary>
+    /// The same for what isn't a press, such as the wheel or something dropped: it goes through a bar that only keeps presses, to
+    /// what lies under it.
+    /// </summary>
+    void HitTestPastBars(Point p, List<(int Id, int Gen)> path) => HitTest(p, path, _lastScale, pastBars: true);
+
     /// <summary>Gets what a press at a point does: drag the window, where the topmost node there was made with <see cref="Node.WindowDrag(bool)"/>, or go to the content.</summary>
     /// <param name="point">The point, in logical pixels from the window's top-left corner.</param>
     /// <returns><see cref="WindowRegion.Drag"/> if a press there drags the window; otherwise, <see cref="WindowRegion.Client"/>.</returns>
@@ -30,7 +36,7 @@ public sealed partial class SignalWindow
         var hits = _hits;
         for (int i = _hitCount - 1; i >= 0; i--)
         {
-            if (Hit(hits[i], point, _lastScale))
+            if (!hits[i].Bar && Hit(hits[i], point, _lastScale))
             {
                 int id = hits[i].Id;
                 return _store.Tree.IsLive(id, hits[i].Gen) && _store.IsWindowDrag(id) && !_store.IsDisabled(id)
@@ -47,7 +53,7 @@ public sealed partial class SignalWindow
     /// The path is the topmost hitbox under the point (the last painted) and those of its ancestors under it: a
     /// sibling or an overlay drawn over a node keeps the pointer from it.
     /// </summary>
-    void HitTest(Point p, List<(int Id, int Gen)> path, float scale)
+    void HitTest(Point p, List<(int Id, int Gen)> path, float scale, bool pastBars = false)
     {
         path.Clear();
         var hits = _hits;
@@ -61,11 +67,17 @@ public sealed partial class SignalWindow
         int top = -1;
         for (int i = _hitCount - 1; i >= 0; i--)
         {
-            if (Hit(hits[i], p, scale) && (layer == 0 || Reaches(in hits[i], layer, reach) != 0)) { top = i; break; }
+            if (Hit(hits[i], p, scale) && !(hits[i].Bar && (pastBars || !IsSeen(in hits[i]))) && (layer == 0 || hits[i].Blocks || Reaches(in hits[i], layer, reach) != 0)) { top = i; break; }
         }
 
         if (top < 0)
         {
+            return;
+        }
+
+        if (layer != 0 && hits[top].Blocks)
+        {
+            path.Add((hits[top].Id, hits[top].Gen));
             return;
         }
 
@@ -102,6 +114,20 @@ public sealed partial class SignalWindow
     /// </summary>
     Node Blocked() => _path.Count == 0 && _store.HasModals
         && _store.ModalLayer(_root.Id, ModalMode.BlockPointer, out _) is var layer and not 0 ? _store.NodeOf(layer) : default;
+
+    /// <summary>Whether what left a hitbox shows at all: its opacity, or that of something around it, can have changed without a repaint.</summary>
+    bool IsSeen(in Hitbox h)
+    {
+        for (int n = _store.Tree.IsLive(h.Id, h.Gen) ? h.Id : 0; n != 0; n = _store.Tree.Parent(n))
+        {
+            if ((_store.Ui[n].Flags & UiFlags.Effects) != 0 && _store.EffectsOf(n).Opacity < 0.01f)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     int Reaches(in Hitbox h, int layer, Node reach)
     {

@@ -103,7 +103,7 @@ public sealed class Canvas
     public void FillArea(ReadOnlySpan<Point> points, float level, Rgba color) => Scene.InsertArea(points, level, Origin, Scale, color, Mask);
 
     /// <summary>Fills a rectangle, with rounded corners and a border if given.</summary>
-    /// <remarks>It draws the same quad a box draws.</remarks>
+    /// <remarks>It draws the same quad a box draws, whose rounded corners turn as the canvas's do (see <see cref="Style.CornerCurve"/>).</remarks>
     /// <param name="rect">The rectangle, in logical px from the canvas's top-left.</param>
     /// <param name="color">The fill color.</param>
     /// <param name="corners">The corner radii, in logical px.</param>
@@ -119,7 +119,7 @@ public sealed class Canvas
             Background = color,
             BorderColor = borderColor,
             BorderWidths = border > 0 ? Edges.All(border * Scale) : default,
-            CornerRadii = corners.Scale(Scale),
+            CornerRadii = CornerCurves.Scaled(corners, Scale),
         });
     }
 
@@ -180,16 +180,52 @@ internal struct NodeEffects
     public bool Overlay, Snap;
     public int OverlayPriority;
     public bool DragScroll;
+
+    /// <summary>Whether a finger pulls a scroll view past its ends though all it holds fits.</summary>
+    public bool Stretches;
     public bool PassThrough;
     public bool Inert;
+
+    /// <summary>Whether being inert takes in the popups built in it, as in a popup that closes or a screen that leaves.</summary>
+    public bool InertWithPopups;
+
+    /// <summary>Whether it is drawn over the window and not in what it was built in, so that this being inert doesn't reach it.</summary>
+    public bool InFront;
+
+    /// <summary>Whether it is a screen of a stack that moves: what pops up over it is drawn right after it, and while it is inert it keeps presses from what is under it.</summary>
+    public bool Travels;
     public int Layer;
     public int LayerStamp;
     public bool Live;
+
+    /// <summary>The app says where the transform comes to rest, which the store keeps.</summary>
+    public bool HasGoal;
+
+    /// <summary>The store lists the node among those with a transform.</summary>
+    public bool Listed;
     public Bounds PaintBox;
     public float Backdrop;
     public bool Sticky;
+
+    /// <summary>Whether it is drawn over the nodes beside it that follow it.</summary>
+    public bool Over;
     public Edges StickTo;
     public GlassEffect? Glass;
+
+    /// <summary>Whether it is among <see cref="UiStore.InMotion"/>, and whether its transform changed since a frame last looked.</summary>
+    public bool InMotion, JustMoved;
+
+    /// <summary>Whether whoever last changed its transform said that it moves it no further.</summary>
+    public bool Arrived;
+
+    /// <summary>Whether a transition of its transform began since a frame last looked.</summary>
+    public bool Sets;
+
+    /// <summary>When its transform last stopped where it was known to, and when a transition last set it on its way, or 0.</summary>
+    public long Stopped, SetOut;
+
+    /// <summary>The tick of the animations its transform last changed in, or 0 if something else changed it.</summary>
+    public int MovedIn;
 
     /// <summary>How the node's layer moves what is drawn in <paramref name="b"/>: a press on its glass, then its transform.</summary>
     public readonly Matrix3x2 ToDevice(in Bounds b, float scale)
@@ -237,6 +273,10 @@ internal sealed partial class UiStore
         {
             _effects.Remove(id, out var fx);
             fx.Glass?.Dispose();
+            if (fx.HasGoal)
+            {
+                _transformGoals!.Remove(id);
+            }
         }
 
         if ((f & UiFlags.Content) != 0 && _contents.Remove(id, out var c))
@@ -313,8 +353,13 @@ internal sealed partial class UiStore
         }
 
         e.Transform = t;
-        HasTransforms |= t is not null;
-        TransformsMoved = true;
+        if (t is not null)
+        {
+            HasTransforms = true;
+            NoteTransformed(id, ref e);
+        }
+
+        TransformMoved(id, ref e);
         if (e.Live && e.Layer > 0)
         {
             InvalidateBox(id);
@@ -349,14 +394,42 @@ internal sealed partial class UiStore
         fx.Sticky = on;
         fx.StickTo = edges;
         HasSticky |= on;
+        HasLate |= on;
+        Tree.MarkMoved(id);
         InvalidatePaint(id);
     }
 
-    /// <summary>Whether a node with effects sticks to its scroll view's edges.</summary>
-    internal bool IsSticky(int id)
+    internal void SetOver(Node n, bool on)
+    {
+        int id = Check(n);
+        ref var e = ref EffectsOf(id);
+        if (Unsafe.IsNullRef(ref e) ? !on : e.Over == on)
+        {
+            return;
+        }
+
+        EffectsRef(id).Over = on;
+        HasOver |= on;
+        HasLate |= on;
+        InvalidatePaint(id);
+    }
+
+    /// <summary>Whether a node with effects is drawn after the nodes beside it: it sticks to its scroll view's edges, or lies over them.</summary>
+    internal bool IsLate(int id)
     {
         ref var e = ref EffectsOf(id);
-        return !Unsafe.IsNullRef(ref e) && e.Sticky;
+        return !Unsafe.IsNullRef(ref e) && (e.Sticky || e.Over);
+    }
+
+    /// <summary>The nearest node from <paramref name="id"/> up that is drawn over the nodes beside it, or 0.</summary>
+    internal int OverAround(int id)
+    {
+        while (id != 0 && !((Ui[id].Flags & UiFlags.Effects) != 0 && EffectsOf(id).Over))
+        {
+            id = Tree.Parent(id);
+        }
+
+        return id;
     }
 
     internal void SetBackdrop(Node n, float radius)
@@ -387,6 +460,7 @@ internal sealed partial class UiStore
         e.Overlay = overlay;
         e.OverlayPriority = priority;
         e.Snap = snap;
+        Tree.MarkMoved(id);
         InvalidatePaint(id);
     }
 
@@ -408,7 +482,7 @@ internal sealed partial class UiStore
         InvalidatePaint(id);
     }
 
-    internal void SetInert(Node n, bool on)
+    internal void SetInert(Node n, bool on, bool withPopups = false)
     {
         int id = Check(n);
         if (!on && !_effects.ContainsKey(id))
@@ -417,12 +491,12 @@ internal sealed partial class UiStore
         }
 
         ref var e = ref EffectsRef(id);
-        if (e.Inert == on)
+        if (e.Inert == on && e.InertWithPopups == (on && withPopups))
         {
             return;
         }
 
-        e.Inert = on;
+        (e.Inert, e.InertWithPopups) = (on, on && withPopups);
         InvalidatePaint(id);
         AccessRef(n).Inert = on;
     }
@@ -435,6 +509,8 @@ internal sealed partial class UiStore
         EffectsRef(id).DragScroll = on;
         GainHandler(id, UiFlags.None);
     }
+
+    internal void SetStretches(Node n, bool on) => EffectsRef(Check(n)).Stretches = on;
 
     internal Node NewContent(NodeContent content)
     {
@@ -467,14 +543,14 @@ internal sealed partial class UiStore
     }
 
     /// <summary>Load an image file on the thread pool, then show it (on this thread). A newer load wins.</summary>
-    internal void LoadImage(Node n, string path)
+    internal void LoadImage(Node n, string path, ColorRange range)
     {
         int id = Check(n);
         var c = ContentOf(id)!;
         c.Loading?.Cancel();
         var cts = c.Loading = new CancellationTokenSource();
         var dispatcher = Dispatcher.Current;
-        var task = ImageData.LoadAsync(path, cts.Token);
+        var task = ImageData.LoadAsync(path, range, cts.Token);
         task.ContinueWith(t =>
         {
             if (t.IsCompletedSuccessfully)
@@ -529,7 +605,7 @@ internal sealed partial class UiStore
     {
         if (device.Width > 0 && device.Height > 0)
         {
-            PaintSlot(scene, text.Images.Place(image), device, mask, opacity);
+            PaintSlot(scene, text.Images.Place(image), device, mask, image.SpriteColor(opacity));
         }
     }
 
@@ -538,17 +614,17 @@ internal sealed partial class UiStore
     {
         if (device.Width > 0 && device.Height > 0)
         {
-            PaintSlot(scene, text.Images.Place(stream), device, mask, 1);
+            PaintSlot(scene, text.Images.Place(stream), device, mask, Rgba.White);
         }
     }
 
-    static void PaintSlot(Scene scene, ImageSlot slot, in Bounds device, in Bounds mask, float opacity)
+    static void PaintSlot(Scene scene, ImageSlot slot, in Bounds device, in Bounds mask, Rgba color)
     {
         var s = new SpritePrim
         {
             Bounds = device,
             ContentMask = mask,
-            Color = new Rgba(1, 1, 1, opacity),
+            Color = color,
             Texture = (uint)slot.Page,
         };
         s.SetUv(slot.X, slot.Y, slot.Width, slot.Height);
@@ -653,6 +729,21 @@ public static class NodeDrawing
         return n;
     }
 
+    /// <summary>Draws the node over the nodes beside it, those that follow it too, where otherwise the last lies on top.</summary>
+    /// <remarks>
+    /// It is for what is read first and lies on top, such as a bar whose page scrolls under it: Tab, a screen reader and
+    /// layout go by the order of the tree, and so the bar comes before the page. The pointer goes by what is drawn. Several
+    /// of these beside each other are drawn in their own order, a <see cref="Sticky"/> one among them.
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="on"><see langword="true"/> to draw it over the others; <see langword="false"/> to draw it in its turn.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node OverSiblings(this Node n, bool on = true)
+    {
+        n.Store.SetOver(n, on);
+        return n;
+    }
+
     /// <summary>
     /// Blurs what is drawn under the node, inside its rounded box, as frosted glass does: the node's own background then
     /// tints the blur, so a translucent one shows it.
@@ -687,6 +778,22 @@ public static class NodeDrawing
     public static Node BackdropBlur(this Node n, Func<float> radius)
     {
         n.Store.Declare(n, Declared.BackdropBlur, radius, static (node, v) => node.Store.SetBackdrop(node, v));
+        return n;
+    }
+
+    /// <summary>Says where the node's transform comes to rest while something the framework doesn't know the end of moves it, such as a spring.</summary>
+    /// <remarks>
+    /// Assistive technology is told that place as soon as it is said, and not each one on the way, so what opens can be found where it
+    /// will be from its first frame. Nothing is drawn or pressed by it. The framework knows the end of a transition, of
+    /// <see cref="NodeStates.Starting"/> and of a screen's way in a stack by itself. Without a goal, what moves is told once it rests.
+    /// It is the goal of the node's own transform: while a state style sets another, that one is told.
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="goal">The transform it comes to rest at, or <see langword="null"/> while nobody knows, as when a finger has it.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node TransformGoal(this Node n, Transform? goal)
+    {
+        n.Store.SetTransformGoal(n, goal);
         return n;
     }
 
@@ -763,6 +870,22 @@ public static class NodeDrawing
         return n;
     }
 
+    /// <summary>Lets a finger pull a scroll container past its ends, from where it springs back, even when all it holds fits.</summary>
+    /// <remarks>
+    /// Without it a view with nothing to scroll leaves the drag to what is around it. It is for a page or a list that people
+    /// expect to give way whatever its length, one pulled down to load it again above all, as <c>alwaysBounceVertical</c> is
+    /// on an iPhone. A node that wants the drag itself has it first. It does nothing where the platform's views don't stretch
+    /// (<see cref="PlatformConventions.ElasticScroll"/>).
+    /// </remarks>
+    /// <param name="n">The scroll container.</param>
+    /// <param name="on"><see langword="true"/> to always give way; <see langword="false"/> to do so only with something to scroll.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node AlwaysStretches(this Node n, bool on = true)
+    {
+        n.Store.SetStretches(n, on);
+        return n;
+    }
+
     /// <summary>Sets how an image or SVG node fills its box.</summary>
     /// <remarks>A node's fit is <see cref="ImageFit.Contain"/> unless set.</remarks>
     /// <param name="n">The image or SVG node.</param>
@@ -805,11 +928,23 @@ public static partial class UI
     /// <param name="fit">How the image fills its box.</param>
     /// <param name="pixelScale">The image pixels to a logical pixel: 2 for an image made for 2× displays.</param>
     /// <returns>The new node.</returns>
-    public static Node Image(string path, ImageFit fit = ImageFit.Contain, float pixelScale = 1)
+    public static Node Image(string path, ImageFit fit = ImageFit.Contain, float pixelScale = 1) => LoadedImage(path, ColorRange.Standard, fit, pixelScale);
+
+    /// <summary>Makes a node that shows an image read and decoded from a file on the thread pool, which keeps its colors beyond sRGB.</summary>
+    /// <remarks>
+    /// Until the image arrives, and when it cannot be read, it is as the overload without a range. Fit it with
+    /// <see cref="NodeDrawing.Fit(Node, ImageFit)"/>.
+    /// </remarks>
+    /// <param name="path">The image file's path.</param>
+    /// <param name="range">The colors to keep: more than sRGB's for a photo in a window that shows them, by its <see cref="PlatformWindow.ColorRange"/>.</param>
+    /// <returns>The new node.</returns>
+    public static Node Image(string path, ColorRange range) => LoadedImage(path, range, ImageFit.Contain, 1);
+
+    static Node LoadedImage(string path, ColorRange range, ImageFit fit, float pixelScale)
     {
         var store = UiStore.Current;
         var n = store.NewContent(new NodeContent { Kind = ContentKind.Image, Fit = fit, PixelScale = pixelScale });
-        store.LoadImage(n, path);
+        store.LoadImage(n, path, range);
         return n;
     }
 

@@ -12,6 +12,9 @@ internal interface IAnimation
 
     /// <summary>Advance to <paramref name="now"/>. Returns false once it has finished.</summary>
     bool Tick(long now);
+
+    /// <summary>The signal it writes, or <see langword="null"/> if it does something else.</summary>
+    object? Signal => null;
 }
 
 /// <summary>
@@ -26,9 +29,30 @@ internal sealed class Animator
     IAnimation?[] _active = new IAnimation?[16];
     int _count;
     long _lastTick = long.MinValue;
+    int _ticks;
 
     public bool HasActive => _count > 0;
     public int Count => _count;
+
+    /// <summary>The number of the tick that is running, with what its writes run, or 0 between ticks.</summary>
+    public int Running { get; private set; }
+
+    /// <summary>Whether something moves still, and <paramref name="tick"/>, the <see cref="Running"/> of some change, is that of the last tick.</summary>
+    public bool WasLast(int tick) => _count > 0 && tick != 0 && tick == _ticks;
+
+    /// <summary>Whether an animation that runs writes <paramref name="signal"/>.</summary>
+    public bool Moves(object signal)
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            if (_active[i]!.Signal == signal)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public void Start(IAnimation a)
     {
@@ -70,22 +94,27 @@ internal sealed class Animator
         }
 
         _lastTick = now;
-        using (Reactive.BatchScope())
+        Running = ++_ticks;
+        try
         {
-            for (int i = _count - 1; i >= 0; i--)
+            using (Reactive.BatchScope())
             {
-                if (i >= _count)
+                for (int i = _count - 1; i >= 0; i--)
                 {
-                    continue;
-                }
+                    if (i >= _count)
+                    {
+                        continue;
+                    }
 
-                var a = _active[i]!;
-                if (!a.Tick(now) && a.Slot >= 0)
-                {
-                    Stop(a);
+                    var a = _active[i]!;
+                    if (!a.Tick(now) && a.Slot >= 0)
+                    {
+                        Stop(a);
+                    }
                 }
             }
         }
+        finally { Running = 0; }
     }
 }
 
@@ -134,6 +163,9 @@ public sealed class Animated<T> : IAnimation where T : struct
     Easing _easing;
     SpringOptions _spring;
     Mode _mode;
+
+    /// <summary>Whether the motion starts from or goes to a color sRGB doesn't have. If not, a bounce past an end stays in sRGB.</summary>
+    bool _wide;
     int _slot = -1;
 
     /// <summary>Initializes a new instance of the <see cref="Animated{T}"/> class.</summary>
@@ -149,6 +181,7 @@ public sealed class Animated<T> : IAnimation where T : struct
 
         _value = new Signal<T>(initial);
         _current = _to = Vec.To(initial);
+        _wide = Vec.IsWide(initial);
     }
 
     /// <summary>Gets the value now.</summary>
@@ -161,7 +194,7 @@ public sealed class Animated<T> : IAnimation where T : struct
 
     /// <summary>Gets where the value is going, or where it is when still.</summary>
     /// <value>The target.</value>
-    public T Target => Vec.From(_to);
+    public T Target => Vec.From(_to, _wide);
 
     /// <summary>Gets a value indicating whether the value is moving.</summary>
     /// <value><see langword="true"/> if it is moving toward its target; otherwise, <see langword="false"/>.</value>
@@ -173,6 +206,7 @@ public sealed class Animated<T> : IAnimation where T : struct
     {
         Stop();
         _current = _to = Vec.To(value);
+        _wide = Vec.IsWide(value);
         _velocity = default;
         _value.Set(value);
     }
@@ -195,6 +229,7 @@ public sealed class Animated<T> : IAnimation where T : struct
 
         _from = _current;
         _to = to;
+        _wide = Vec.IsWide(target) || Vec.IsWide(_value.Peek());
         _velocity = default;
         _start = _dispatcher.Now;
         _durationTicks = Dispatcher.Ticks(duration);
@@ -211,6 +246,7 @@ public sealed class Animated<T> : IAnimation where T : struct
     public void SpringTo(T target, SpringOptions? spring = null)
     {
         _to = Vec.To(target);
+        _wide = Vec.IsWide(target) || Vec.IsWide(_value.Peek());
         _spring = spring ?? SpringOptions.Default;
         if (_mode != Mode.Spring)
         {
@@ -222,6 +258,17 @@ public sealed class Animated<T> : IAnimation where T : struct
         Animator.Current.Start(this);
     }
 
+    /// <summary>Moves to <paramref name="target"/> as a spring would, setting out at a speed: what a finger was dragging goes on as it lets go.</summary>
+    /// <param name="target">The value to move to.</param>
+    /// <param name="speed">How fast it goes at first, in the value's own units a second, as <see cref="PanEvent.Velocity"/> gives a finger's.</param>
+    /// <param name="spring">How the spring moves, or <see langword="null"/> for
+    /// <see cref="SpringOptions.Default"/>.</param>
+    public void SpringOn(T target, T speed, SpringOptions? spring = null)
+    {
+        _velocity = Vec.To(speed);
+        SpringTo(target, spring);
+    }
+
     /// <summary>Stops where the value is.</summary>
     public void Stop()
     {
@@ -231,6 +278,7 @@ public sealed class Animated<T> : IAnimation where T : struct
     }
 
     int IAnimation.Slot { get => _slot; set => _slot = value; }
+    object IAnimation.Signal => _value;
 
     bool IAnimation.Tick(long now)
     {
@@ -256,7 +304,8 @@ public sealed class Animated<T> : IAnimation where T : struct
                 v += a * h;
                 x += v * h;
             }
-            done = MaxAbs(x - _to) < s.Precision && MaxAbs(v) < s.Precision;
+            bool moves = MaxAbs(x - _to) >= s.Precision || MaxAbs(v) >= s.Precision;
+            done = !moves;
             _current = done ? _to : x;
             _velocity = done ? default : v;
         }
@@ -270,7 +319,7 @@ public sealed class Animated<T> : IAnimation where T : struct
             _mode = Mode.Still;
         }
 
-        _value.Set(Vec.From(_current));
+        _value.Set(Vec.From(_current, _wide));
         return !done;
     }
 
@@ -306,7 +355,9 @@ public sealed class Animated<T> : IAnimation where T : struct
             throw new NotSupportedException();
         }
 
-        public static T From(Vector4 v)
+        public static bool IsWide(T value) => typeof(T) == typeof(Rgba) && Unsafe.As<T, Rgba>(ref value).IsWide;
+
+        public static T From(Vector4 v, bool wide)
         {
             if (typeof(T) == typeof(float)) { float f = v.X; return Unsafe.As<float, T>(ref f); }
             if (typeof(T) == typeof(double)) { double d = v.X; return Unsafe.As<double, T>(ref d); }
@@ -316,9 +367,9 @@ public sealed class Animated<T> : IAnimation where T : struct
             if (typeof(T) == typeof(Rgba))
             {
                 float a = Math.Clamp(v.W, 0, 1);
-                var c = a > 0
-                    ? new Rgba(Math.Clamp(v.X / a, 0, 1), Math.Clamp(v.Y / a, 0, 1), Math.Clamp(v.Z / a, 0, 1), a)
-                    : default;
+                var c = a <= 0 ? default
+                    : wide ? new Rgba(v.X / a, v.Y / a, v.Z / a, a)
+                    : new Rgba(Math.Clamp(v.X / a, 0, 1), Math.Clamp(v.Y / a, 0, 1), Math.Clamp(v.Z / a, 0, 1), a);
                 return Unsafe.As<Rgba, T>(ref c);
             }
             throw new NotSupportedException();

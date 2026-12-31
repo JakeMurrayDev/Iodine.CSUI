@@ -12,7 +12,10 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Phone;
 
-/// <summary>Views of UIKit's own in the screen: a map, a web view, a switch and a field that scroll with the rest, with things of ours over them and beside them.</summary>
+/// <summary>
+/// Views of UIKit's own in the screen: a map, a web view, a switch and a field that scroll with the rest, with things of ours
+/// over them and beside them. The page has continuous corners, so UIKit rounds its views as the framework rounds its boxes.
+/// </summary>
 static class NativeViewsPage
 {
     static readonly Signal<bool> s_faded = Signal(false), s_turned = Signal(false), s_there = Signal(true), s_covered = Signal(true);
@@ -20,7 +23,7 @@ static class NativeViewsPage
     static readonly Signal<string> s_ours = Signal("");
 
     public static Node Build() =>
-        Div().SizeFull().Relative().Children(
+        Div().SizeFull().Relative().CornerCurve(CornerCurve.Continuous).Children(
             Div().SizeFull().OverflowYScroll().FlexCol().Gap(16).Px(20).Pt(72).Pb(40).Children(
                 Text("Native views").TextSize(32).SemiBold().Heading(),
                 Div().FlexRow().FlexWrap().FlexNone().Gap(8).Children(
@@ -36,6 +39,10 @@ static class NativeViewsPage
                     Text("A switch, in the size it asks for"), NativeView(new UISwitch { On = true }.Handle).Label("Switch")),
                 Text("A web view, which scrolls by itself").SemiBold(),
                 NativeView(Web()).H(220).Rounded(20).FlexNone().Label("Web view"),
+                Text("The same corners, drawn by us and by UIKit").SemiBold(),
+                Div().FlexRow().FlexNone().Gap(12).Children(
+                    Div().Flex1().H(100).Rounded(36).Bg(Rgba.Hex(0x2563EB)),
+                    NativeView(new UIView { BackgroundColor = UIColor.FromRGB(0x25, 0x63, 0xEB) }.Handle).Flex1().H(100).Rounded(36).Label("Plain view")),
                 Div().FlexCol().FlexNone().Children(
                     [.. Enumerable.Range(1, 40).Select(static i => Div().Py(12).FlexNone().BorderT(1).BorderColor(static t => t.Border).Child(Text("Row " + i)))])),
             Div().Absolute().Top(12).Left(20).Right(20).H(48).Px(20).Rounded(24).FlexRow().ItemsCenter().JustifyBetween().Glass().Children(

@@ -31,6 +31,8 @@ public abstract class Menu
     private protected readonly bool _context;
     readonly List<Menu> _submenus = new();
     readonly Ticker _armTimer, _lateTimer, _graceTimer;
+    readonly HeldFinger _finger;
+    PopupTrigger? _fingerOn;
     Menu? _parent;
     Menubar? _bar;
     Node _trigger, _region;
@@ -71,6 +73,7 @@ public abstract class Menu
         _armTimer = Ticker(() => _armed = true);
         _lateTimer = Ticker(() => _late = true);
         _graceTimer = Ticker(() => _store.IgnoreOutsidePress = false);
+        _finger = new HeldFinger(OpenHeld);
     }
 
     /// <summary>Gets or initializes the handler asked before the menu opens or closes, with why.</summary>
@@ -259,7 +262,9 @@ public abstract class Menu
     /// </param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// <para>Once the trigger is pressed, the pointer can be held and let go over an item to choose it. Down opens the
+    /// <para>Once the trigger is pressed, the pointer can be held and let go over an item to choose it. A finger opens the menu
+    /// as it lifts, or by resting on the trigger where <see cref="PlatformConventions.MenuHoldDelay"/> says so, and can then
+    /// slide to an item as the mouse does. Down opens the
     /// menu on its first item and Up on its last; Enter and Space on its first. Opened by hover, the menu doesn't take
     /// focus, and a press within 500 ms keeps it open.</para>
     /// <para>For a submenu the trigger is an item of the parent menu, made with the parent's <c>Item</c> first, that opens
@@ -291,8 +296,9 @@ public abstract class Menu
 
         node.Role(_bar is null ? Role.Button : Role.MenuItem).HasPopup(AccessPopup.Menu).Expanded(() => _store.OpenOn(t))
             .Controls(() => _store.OpenOn(t) ? _menuNode.Value : default);
-        node.OnMouseDown(d => TriggerDown(t, in d)).OnPan(_ => _dragging);
+        node.OnMouseDown(d => TriggerDown(t, in d)).OnPan(_ => _dragging || _finger.Holds);
         node.OnClick(e => TriggerClick(t, in e));
+        _finger.Keep(node);
         node.OnKeyDown(k => TriggerKey(t, k));
         node.OnTextInput(text => _store.OpenOnNow(t) && TypeFromTrigger(in text), keyboard: false);
         _bar?.Add(this, node, off);
@@ -407,7 +413,7 @@ public abstract class Menu
 
     private protected abstract void FocusMoved(Node to);
 
-    private protected abstract void Hover(in WindowPointerEvent e);
+    private protected abstract void Hover(in WindowPointerEvent e, bool slides);
 
     private protected abstract Node InitialFocusOf(PointerKind? method, bool last);
 
@@ -525,6 +531,7 @@ public abstract class Menu
 
         _armTimer.Stop();
         _armed = _dragging = _openLast = false;
+        _finger.LetGo();
         Cleared();
     }
 
@@ -552,7 +559,7 @@ public abstract class Menu
             return bar.Modal ? ModalMode.BlockPointer : ModalMode.None;
         }
 
-        if (!Modal || _store.Reason == ChangeReason.TriggerHover || _store.OpenMethod == PointerKind.Touch && !_store.SpansWindow)
+        if (!Modal || _store.Reason == ChangeReason.TriggerHover || Pointers.Taps(_store.OpenMethod) && !_store.SpansWindow)
         {
             return ModalMode.None;
         }
@@ -580,7 +587,14 @@ public abstract class Menu
 
     void TriggerDown(PopupTrigger t, in MouseDownEvent d)
     {
-        if (d.Button != MouseButton.Left || d.Pointer == PointerKind.Touch)
+        _finger.Lands(d.PointerId);
+        if (d.Button == MouseButton.Left && Pointers.Taps(d.Pointer) && _bar is null && !_store.IsOpenNow && !t.IsDisabled)
+        {
+            _fingerOn = t;
+            _finger.Press(t.Node, in d);
+        }
+
+        if (d.Button != MouseButton.Left || Pointers.Taps(d.Pointer))
         {
             return;
         }
@@ -601,9 +615,23 @@ public abstract class Menu
         _armTimer.Start(ArmAfter);
     }
 
+    void OpenHeld(PointerKind pointer)
+    {
+        if (_fingerOn is { } t && !_store.IsOpenNow)
+        {
+            _openLast = false;
+            Press(t, new ChangeDetails(ChangeReason.TriggerPress, pointer, trigger: t.Node));
+        }
+    }
+
     void TriggerClick(PopupTrigger t, in ClickEvent e)
     {
-        if (e.Pointer is PointerKind.Mouse or PointerKind.Pen)
+        if (_finger.Takes(in e))
+        {
+            return;
+        }
+
+        if (Pointers.Clicks(e.Pointer))
         {
             if (!_clickCloses)
             {
@@ -720,7 +748,7 @@ public abstract class Menu
         {
             node.OnMouseDown(d =>
             {
-                if (d.Button == MouseButton.Left && d.Pointer != PointerKind.Touch)
+                if (d.Button == MouseButton.Left && !Pointers.Taps(d.Pointer))
                 {
                     Toggle(new ChangeDetails(ChangeReason.TriggerPress, d.Pointer, d.Modifiers, node));
                 }
@@ -756,7 +784,7 @@ public abstract class Menu
 
     internal void SubmenuPress(in ChangeDetails pressed)
     {
-        if (pressed.Pointer is PointerKind.Mouse or PointerKind.Pen)
+        if (Pointers.Clicks(pressed.Pointer))
         {
             return;
         }
@@ -882,7 +910,7 @@ public abstract class Menu
                     _store.HoldOpen();
                 }
 
-                Hover(in e);
+                Hover(in e, slides: Root._finger.Slides(in e));
                 if (_bar is { } bar && _parent is null)
                 {
                     bar.PointerMoved(this, in e);
@@ -896,9 +924,20 @@ public abstract class Menu
                     _store.IgnoreOutsidePress = false;
                 }
 
-                if (_parent is null && e.PointerId == 0)
+                if (_parent is null && _finger.Holds)
                 {
-                    Release(in e);
+                    if (_finger.Lifts(in e))
+                    {
+                        Root.ReleaseOn(e.Target, new ClickEvent(e.Position, MouseButton.Left, e.Modifiers, 1, e.Pointer), choose: true);
+                    }
+                }
+                else if (_parent is null)
+                {
+                    _finger.Lifts(in e);
+                    if (e.PointerId == 0)
+                    {
+                        Release(in e);
+                    }
                 }
 
                 break;
@@ -1041,15 +1080,17 @@ public abstract class Menu
 
     bool LongPressed(LongPressEvent e)
     {
-        if (!PlatformConventions.Current.Touches(e.Pointer) || AreaDisabled)
+        if (!Pointers.Taps(e.Pointer) || AreaDisabled)
         {
             return false;
         }
 
-        if (ContextOpen(e.Position, PointerKind.Touch, Modifiers.None, press: false, box: new Bounds(e.Position.X, e.Position.Y, 10, 10)))
+        if (ContextOpen(e.Position, e.Pointer, Modifiers.None, press: false, box: new Bounds(e.Position.X, e.Position.Y, 10, 10)))
         {
+            Haptics.Answer(e.Pointer, Haptic.MediumImpact);
             _store.IgnoreOutsidePress = true;
             _graceTimer.Start(ReleaseWindow);
+            _finger.Opened(e.PointerId, e.Position);
         }
 
         return true;
@@ -1585,9 +1626,9 @@ public abstract partial class MenuBase<TKey> : Menu
         list.ClearFocus();
     }
 
-    private protected override void Hover(in WindowPointerEvent e)
+    private protected override void Hover(in WindowPointerEvent e, bool slides)
     {
-        if (!HighlightOnHover || e.Pointer == PointerKind.Touch || !IsOpenNow || !_surface.IsAlive || _list is not { } list)
+        if (!HighlightOnHover || !slides && !Pointers.Hovers(e.Pointer) || !IsOpenNow || !_surface.IsAlive || _list is not { } list)
         {
             return;
         }
@@ -1611,6 +1652,11 @@ public abstract partial class MenuBase<TKey> : Menu
             if (!already || (!list.UsesVirtualFocus && !row.IsFocused))
             {
                 Moving(key);
+                if (slides)
+                {
+                    Haptics.Answer(e.Pointer, Haptic.Selection);
+                }
+
                 if (list.UsesVirtualFocus)
                 {
                     list.FocusKey(key, reveal: false);
@@ -1652,9 +1698,18 @@ public abstract partial class MenuBase<TKey> : Menu
             return false;
         }
 
-        if (choose && !_opens.ContainsKey(key) && !IsDisabledAt(list.Collection, key))
+        if (!choose || IsDisabledAt(list.Collection, key))
+        {
+            return true;
+        }
+
+        if (!_opens.TryGetValue(key, out var submenu))
         {
             Choose(key, ChangeDetails.From(click, ChangeReason.ItemPress, list.RowOf(key)));
+        }
+        else if (Pointers.Taps(click.Pointer))
+        {
+            submenu.SubmenuPress(ChangeDetails.From(click, ChangeReason.ItemPress, list.RowOf(key)));
         }
 
         return true;

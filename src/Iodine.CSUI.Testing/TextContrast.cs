@@ -18,12 +18,18 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
     /// <inheritdoc />
     public override string ToString() => FormattableString.Invariant($"{Ratio:0.00}:1, {Hex(Color)} on {Hex(Background)}: {Node}");
 
-    static string Hex(Rgba c) => $"#{(int)MathF.Round(c.R * 255):X2}{(int)MathF.Round(c.G * 255):X2}{(int)MathF.Round(c.B * 255):X2}";
+    static string Hex(Rgba c)
+    {
+        return $"#{Byte(c.R):X2}{Byte(c.G):X2}{Byte(c.B):X2}";
+
+        static int Byte(float v) => (int)MathF.Round(Math.Clamp(v, 0, 1) * 255);
+    }
 
     /// <summary>
     /// Measures the text of a scene drawn several times: with its letters left out, which shows what is behind each, then in
-    /// black and in white, which differ only where a letter shows, and then with each letter in colors that spell its number,
-    /// which tell whose a pixel is where letters lie over each other. So a letter under another box, or outside its clip,
+    /// black and in blue, which differ only where a letter shows, and then with each letter in colors that spell its number,
+    /// which tell whose a pixel is where letters lie over each other. Blue, and not white, as the renderer draws a bright letter
+    /// thicker than a black one, and blue is nearly as dark as black. So a letter under another box, or outside its clip,
     /// counts for nothing, and one the color of what is behind it counts as the 1:1 it is. Under a shadow or a dimming, the
     /// letter and what is behind it are compared as they are beneath it, worked out where the letter covers most.
     /// </summary>
@@ -44,13 +50,13 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
             return [];
         }
 
-        Picture behind, black, white;
+        Picture behind, black, blue;
         var numbers = new List<Picture>();
         try
         {
             behind = Draw(static _ => default);
             black = Draw(static _ => new Rgba(0, 0, 0, 1));
-            white = Draw(static _ => new Rgba(1, 1, 1, 1));
+            blue = Draw(static _ => new Rgba(0, 0, 1, 1));
             for (int bit = 0; letters.Count >> bit != 0; bit += 3)
             {
                 int from = bit;
@@ -77,18 +83,17 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
 
         int NumberAt(int pixel)
         {
-            Rgba none = black.Color(pixel), all = white.Color(pixel);
+            var none = black.Color(pixel);
+            float lit = (blue.Color(pixel).B - none.B) / 2;
             int number = 0;
             for (int i = 0; i < numbers.Count; i++)
             {
                 var here = numbers[i].Color(pixel);
-                int bits = (Lit(here.R, none.R, all.R) ? 1 : 0) | (Lit(here.G, none.G, all.G) ? 2 : 0) | (Lit(here.B, none.B, all.B) ? 4 : 0);
+                int bits = (here.R - none.R > lit ? 1 : 0) | (here.G - none.G > lit ? 2 : 0) | (here.B - none.B > lit ? 4 : 0);
                 number |= bits << (3 * i);
             }
 
             return number;
-
-            static bool Lit(float here, float none, float all) => here - none > (all - none) / 2;
         }
 
         var nodes = new List<(AccessNode Node, Bounds Box)>();
@@ -97,7 +102,7 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
         for (int i = 0; i < letters.Count; i++)
         {
             int number = i + 1;
-            if (Letter(in scene.SpriteAt(letters[i].Sprite), scene, letters[i].Color, behind, black, white, pixel => NumberAt(pixel) == number) is not { } found)
+            if (Letter(in scene.SpriteAt(letters[i].Sprite), scene, letters[i].Color, behind, black, blue, pixel => NumberAt(pixel) == number) is not { } found)
             {
                 continue;
             }
@@ -113,8 +118,8 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
         return [.. nodes.Where(n => worst.ContainsKey(n.Node)).Select(n => worst[n.Node])];
     }
 
-    /// <summary>The least contrast among the pixels a letter covers at least half of, or null if it doesn't show.</summary>
-    static (int Pixel, Rgba Color, Rgba Behind, double Ratio)? Letter(in SpritePrim sprite, Scene scene, Rgba color, Picture behind, Picture black, Picture white, Func<int, bool> isOnTop)
+    /// <summary>The least contrast among the pixels a letter covers at least a third of, or null if it doesn't show.</summary>
+    static (int Pixel, Rgba Color, Rgba Behind, double Ratio)? Letter(in SpritePrim sprite, Scene scene, Rgba color, Picture behind, Picture black, Picture blue, Func<int, bool> isOnTop)
     {
         ref readonly var layer = ref scene.Layers[sprite.Layer];
         if (layer.Opacity < 0.05f)
@@ -132,7 +137,7 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
         int left = Math.Max(0, (int)min.X), top = Math.Max(0, (int)min.Y);
         int right = Math.Min(behind.Width, (int)MathF.Ceiling(max.X)), bottom = Math.Min(behind.Height, (int)MathF.Ceiling(max.Y));
 
-        float alpha = color.A * layer.Opacity, half = layer.Opacity / 2;
+        float alpha = color.A * layer.Opacity, third = layer.Opacity / 3;
         (int Pixel, Rgba Color, Rgba Behind, double Ratio)? least = null, veiled = null;
         float clearest = 0;
         for (int y = top; y < bottom; y++)
@@ -140,15 +145,15 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
             for (int x = left; x < right; x++)
             {
                 int pixel = y * behind.Width + x;
-                Rgba none = black.Color(pixel), all = white.Color(pixel), seen = behind.Color(pixel);
-                float cover = all.G - none.G;
-                if (cover < half || !isOnTop(pixel))
+                Rgba none = black.Color(pixel), seen = behind.Color(pixel);
+                float cover = blue.Color(pixel).B - none.B;
+                if (cover < third || !isOnTop(pixel))
                 {
                     continue;
                 }
 
-                var beneath = new Rgba(Share(seen.R, none.R, all.R), Share(seen.G, none.G, all.G), Share(seen.B, none.B, all.B), 1);
-                if (Near(beneath, seen))
+                var beneath = new Rgba(Share(seen.R - none.R), Share(seen.G - none.G), Share(seen.B - none.B), 1);
+                if (Near(beneath, seen, Rounding * layer.Opacity / cover))
                 {
                     var here = Over(pixel, seen);
                     least = least is { } before && before.Ratio <= here.Ratio ? before : here;
@@ -157,6 +162,8 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
                 {
                     (clearest, veiled) = (cover, Over(pixel, beneath));
                 }
+
+                float Share(float taken) => Math.Clamp(taken / cover, 0, 1);
             }
         }
 
@@ -170,12 +177,13 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
 
         float Mix(float ink, float ground) => ground + (ink - ground) * alpha;
 
-        static bool Near(Rgba a, Rgba b) => MathF.Abs(a.R - b.R) <= Rounding && MathF.Abs(a.G - b.G) <= Rounding && MathF.Abs(a.B - b.B) <= Rounding;
-
-        static float Share(float seen, float none, float all) => all > none ? Math.Clamp((seen - none) / (all - none), 0, 1) : seen;
+        static bool Near(Rgba a, Rgba b, float off) => MathF.Abs(a.R - b.R) <= off && MathF.Abs(a.G - b.G) <= off && MathF.Abs(a.B - b.B) <= off;
     }
 
-    /// <summary>How far a color worked out from three pictures, each rounded to 256 steps, can be from the one drawn.</summary>
+    /// <summary>
+    /// How far a color worked out from three pictures, each rounded to 256 steps, can be from the one drawn where a letter covers
+    /// a pixel whole. Where it covers half of one it can be twice as far, which takes in how much thicker a blue letter is.
+    /// </summary>
     const float Rounding = 5 / 255f;
 
     /// <summary>Lists the nodes and where each is drawn, in the order they are: the last one at a point is the one on top there.</summary>

@@ -257,6 +257,16 @@ public class AdwSkinTests
     });
 
     [Fact]
+    public void Page_Up_moves_a_scale_by_whole_steps() => TestWindow.Run(() =>
+    {
+        var volume = Signal(0.0);
+        using var w = Window(() => Adw.Scale(volume, 0, 25, 2, label: "Volume").W(200));
+        w.Get(Role.Slider, "Volume").Node.Focus();
+        w.Key(Key.PageUp);
+        volume.Value.Should().Be(2, "a tenth of the range is 2.5, and a step is 2");
+    });
+
+    [Fact]
     public void Progress_bars_say_their_value_and_move_while_they_have_none_and_a_spinner_is_named() => TestWindow.Run(() =>
     {
         var done = Signal<double?>(25);

@@ -26,6 +26,9 @@ public sealed class TestHost(TextSystem text, Size size, float scale) : IRenderH
     /// <inheritdoc />
     public WindowInsets Insets { get; internal set; }
 
+    /// <inheritdoc />
+    public ScreenColors ScreenColors { get; internal set; } = ScreenColors.Standard;
+
     internal bool NativeGlass { get; set; }
 
     bool IWindowHost.HasNativeGlass => NativeGlass;
@@ -515,6 +518,19 @@ public sealed class TestWindow : IDisposable
         return Draw();
     }
 
+    /// <summary>Puts the window on a screen that shows more colors, or has another headroom, and draws a frame.</summary>
+    /// <param name="colors">What the screen can show from now on, as a window that asked for it all is told.</param>
+    /// <returns>This test window.</returns>
+    /// <remarks>
+    /// A phone that shows a photo brighter than white: <c>w.SetScreenColors(new(IsWide: true, Headroom: 4, MostHeadroom: 8))</c>.
+    /// Pictures are still in sRGB.
+    /// </remarks>
+    public TestWindow SetScreenColors(ScreenColors colors)
+    {
+        Host.ScreenColors = colors;
+        return Draw();
+    }
+
     /// <summary>
     /// Gets or sets a value indicating whether each step ends by checking the framework's own bookkeeping, as
     /// <see cref="SignalWindow.CheckInvariants"/> does, and that the app's layout rules settled
@@ -973,6 +989,21 @@ public sealed class TestWindow : IDisposable
         if (!Window.DoAccessAction(node.Node, action, value))
         {
             throw new InvalidOperationException($"Iodine: {node} did nothing for {action}.");
+        }
+
+        return Draw();
+    }
+
+    /// <summary>Asks an accessibility node for an action it offers by name, as VoiceOver's actions rotor does.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="name">The action's name.</param>
+    /// <returns>This test window.</returns>
+    /// <exception cref="InvalidOperationException">The node doesn't offer the action.</exception>
+    public TestWindow Do(AccessNode node, string name)
+    {
+        if (!Window.DoAccessAction(node.Node, name))
+        {
+            throw new InvalidOperationException($"Iodine: {node} offers no action \"{name}\", only {string.Join(", ", node.Actions)}.");
         }
 
         return Draw();

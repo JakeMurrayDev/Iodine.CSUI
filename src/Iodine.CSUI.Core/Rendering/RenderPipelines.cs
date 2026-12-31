@@ -45,6 +45,9 @@ internal enum PipelineKind
 
     /// <summary>Specifies the pass that lays what one level of a scene drew over what the levels under it did, for a blur or glass to read.</summary>
     Lay,
+
+    /// <summary>Specifies images of colors beyond sRGB's.</summary>
+    WideImage,
 }
 
 /// <summary>
@@ -52,28 +55,45 @@ internal enum PipelineKind
 /// them for the first renderer and keeps them as long as the device, so a second window doesn't compile them again.
 /// </summary>
 /// <remarks>
-/// On Linux, pool threads make the pipelines while the app builds its first window. A renderer that needs one sooner
-/// makes it itself, or waits for the thread already making it: it never waits for a pool that has no thread to spare.
+/// There are two sets, for scenes with continuous corners and for the others, and an app makes the one it needs. On Linux,
+/// pool threads make it while the app builds its first window, whose theme says which it is. A renderer that needs a
+/// pipeline sooner makes it itself, or waits for the thread already making it: it never waits for a pool that has no thread
+/// to spare. Elsewhere the first scene drawn has them made. The other set follows with the first scene that needs it.
 /// </remarks>
 internal sealed unsafe class RenderPipelines
 {
-    const int Kinds = (int)PipelineKind.Lay + 1;
+    const int Kinds = (int)PipelineKind.WideImage + 1;
 
     readonly WebGPU _api;
     readonly Device* _device;
     readonly TextureFormat _format;
-    readonly ShaderModule* _module;
+    readonly bool _subpixel, _shortcuts, _ranged;
     readonly PipelineLayout* _layout;
-    readonly nint[] _made = new nint[Kinds];
-    readonly Lock[] _making = new Lock[Kinds];
-    readonly Lock _blurLock = new();
+    readonly nint[] _made = new nint[2 * Kinds];
+    readonly Lock[] _making = new Lock[2 * Kinds];
+    readonly nint[] _modules = new nint[2 * ((int)Part.WideImage + 1)];
+    readonly Lock _sharedLock = new();
     ShaderModule* _blurModule;
     BindGroupLayout* _blurBindings;
     PipelineLayout* _blurLayout;
-    ShaderModule* _glassModule;
     BindGroupLayout* _glassBindings;
     PipelineLayout* _glassLayout;
-    volatile bool _released;
+    readonly bool _ahead;
+    readonly bool[] _begun = new bool[2];
+    volatile bool _released, _started;
+
+    /// <summary>Specifies the shaders that are compiled together, once with continuous corners and once without.</summary>
+    enum Part
+    {
+        /// <summary>Specifies those of every primitive.</summary>
+        Primitives,
+
+        /// <summary>Specifies the glass's: an app without glass compiles none of them.</summary>
+        Glass,
+
+        /// <summary>Specifies those of images of colors beyond sRGB's: an app without one compiles none of them.</summary>
+        WideImage,
+    }
 
     /// <summary>Gets the layout of what every primitive reads: the globals, the primitives' buffers and the atlases.</summary>
     /// <value>The layout of bind group 0.</value>
@@ -89,18 +109,19 @@ internal sealed unsafe class RenderPipelines
     /// <param name="format">The texture format of the targets they draw into.</param>
     /// <param name="subpixel">Whether the glyph atlas has a coverage for each subpixel.</param>
     /// <param name="shortcuts">Whether pixels well inside a primitive skip what can't change them; see <see cref="Shaders"/>.</param>
-    /// <param name="ahead">Whether pool threads make the pipelines from now on, rather than this thread before it returns.</param>
-    public RenderPipelines(WebGPU api, Device* device, TextureFormat format, bool subpixel, bool shortcuts, bool ahead)
+    /// <param name="ranged">Whether a color drawn may lie outside 0 to 1.</param>
+    /// <param name="ahead">Whether pool threads make a set once <see cref="Prepare"/> says which, rather than <see cref="Start"/>.</param>
+    public RenderPipelines(WebGPU api, Device* device, TextureFormat format, bool subpixel, bool shortcuts, bool ranged, bool ahead)
     {
         _api = api;
         _device = device;
         _format = format;
-        for (int i = 0; i < Kinds; i++)
+        (_subpixel, _shortcuts, _ranged, _ahead) = (subpixel, shortcuts, ranged, ahead);
+        for (int i = 0; i < _making.Length; i++)
         {
             _making[i] = new Lock();
         }
 
-        _module = Module(Shaders.For(subpixel, shortcuts));
         var both = ShaderStage.Vertex | ShaderStage.Fragment;
         var entries = stackalloc BindGroupLayoutEntry[11];
         for (uint i = 0; i < 11; i++)
@@ -133,72 +154,129 @@ internal sealed unsafe class RenderPipelines
         var groups = stackalloc BindGroupLayout*[2] { Bindings, ImageBindings };
         var layout = new PipelineLayoutDescriptor { BindGroupLayoutCount = 2, BindGroupLayouts = groups };
         _layout = api.DeviceCreatePipelineLayout(device, &layout);
+    }
 
+    bool Needs(PipelineKind kind) => _subpixel || kind is not (PipelineKind.SpriteRed or PipelineKind.SpriteGreen or PipelineKind.SpriteBlue);
+
+    /// <summary>Has pool threads make the pipelines any scene may need, where they do that, unless they have begun.</summary>
+    /// <param name="curves">Whether the scenes to come look like having continuous corners.</param>
+    public void Prepare(bool curves)
+    {
+        ref bool begun = ref _begun[curves ? 1 : 0];
+        if (!_ahead || Volatile.Read(ref begun))
+        {
+            return;
+        }
+
+        Volatile.Write(ref begun, true);
         for (var kind = PipelineKind.Quad; kind <= PipelineKind.Backdrop; kind++)
         {
-            if (!subpixel && kind is PipelineKind.SpriteRed or PipelineKind.SpriteGreen or PipelineKind.SpriteBlue)
+            if (Needs(kind))
             {
-                continue;
+                ThreadPool.UnsafeQueueUserWorkItem(static job => job.All.Get(job.Kind, job.Curves), (All: this, Kind: kind, Curves: curves), preferLocal: false);
             }
+        }
+    }
 
-            if (ahead)
+    /// <summary>Makes, before the first scene is drawn, the pipelines any scene may need. Where pool threads do that, it sees that they have begun.</summary>
+    /// <param name="curves">Whether the scene about to be drawn has continuous corners.</param>
+    public void Start(bool curves)
+    {
+        Prepare(curves);
+        if (_ahead || _started)
+        {
+            return;
+        }
+
+        _started = true;
+        for (var kind = PipelineKind.Quad; kind <= PipelineKind.Backdrop; kind++)
+        {
+            if (Needs(kind))
             {
-                ThreadPool.UnsafeQueueUserWorkItem(static job => job.All.Get(job.Kind), (All: this, Kind: kind), preferLocal: false);
-            }
-            else
-            {
-                Get(kind);
+                Get(kind, curves);
             }
         }
     }
 
     /// <summary>Gets a pipeline, making it now if no thread has.</summary>
     /// <param name="kind">Which one.</param>
+    /// <param name="curves">Whether what it draws, or is clipped to, has continuous corners. It draws the rest as the other does,
+    /// more slowly, and is made for the first scene with such a corner.</param>
     /// <returns>The pipeline, or <see langword="null"/> once they are released.</returns>
-    public RenderPipeline* Get(PipelineKind kind)
+    public RenderPipeline* Get(PipelineKind kind, bool curves)
     {
-        nint made = Volatile.Read(ref _made[(int)kind]);
-        return made != 0 ? (RenderPipeline*)made : Make(kind);
+        nint made = Volatile.Read(ref _made[At(kind, curves)]);
+        return made != 0 ? (RenderPipeline*)made : Make(kind, curves);
     }
 
-    RenderPipeline* Make(PipelineKind kind)
+    /// <summary>Gets whether a pipeline has been made, for tests.</summary>
+    /// <param name="kind">Which one.</param>
+    /// <param name="curves">Whether the one with continuous corners.</param>
+    /// <returns><see langword="true"/> once it has.</returns>
+    internal bool Has(PipelineKind kind, bool curves) => Volatile.Read(ref _made[At(kind, curves)]) != 0;
+
+    static int At(PipelineKind kind, bool curves) => curves ? Kinds + (int)kind : (int)kind;
+
+    RenderPipeline* Make(PipelineKind kind, bool curves)
     {
-        lock (_making[(int)kind])
+        int at = At(kind, curves);
+        lock (_making[at])
         {
-            if (_made[(int)kind] == 0 && !_released)
+            if (_made[at] == 0 && !_released)
             {
-                Volatile.Write(ref _made[(int)kind], (nint)Create(kind));
+                Volatile.Write(ref _made[at], (nint)Create(kind, curves));
             }
 
-            return (RenderPipeline*)_made[(int)kind];
+            return (RenderPipeline*)_made[at];
         }
     }
 
-    RenderPipeline* Create(PipelineKind kind) => kind switch
+    RenderPipeline* Create(PipelineKind kind, bool curves) => kind switch
     {
-        PipelineKind.Quad => Primitive("vs_quad", "fs_quad"),
-        PipelineKind.Sprite => Primitive("vs_sprite", "fs_sprite"),
-        PipelineKind.SpriteRed => Primitive("vs_sprite", "fs_sprite_r", ColorWriteMask.Red),
-        PipelineKind.SpriteGreen => Primitive("vs_sprite", "fs_sprite_g", ColorWriteMask.Green),
-        PipelineKind.SpriteBlue => Primitive("vs_sprite", "fs_sprite_b", ColorWriteMask.Blue | ColorWriteMask.Alpha),
-        PipelineKind.Shadow => Primitive("vs_shadow", "fs_shadow"),
-        PipelineKind.Image => Primitive("vs_image", "fs_image"),
-        PipelineKind.ColorSprite => Primitive("vs_color_sprite", "fs_color_sprite"),
-        PipelineKind.Backdrop => Primitive("vs_quad", "fs_backdrop"),
+        PipelineKind.Quad => Primitive("vs_quad", "fs_quad", curves),
+        PipelineKind.Sprite => Primitive("vs_sprite", "fs_sprite", curves),
+        PipelineKind.SpriteRed => Primitive("vs_sprite", "fs_sprite_r", curves, ColorWriteMask.Red),
+        PipelineKind.SpriteGreen => Primitive("vs_sprite", "fs_sprite_g", curves, ColorWriteMask.Green),
+        PipelineKind.SpriteBlue => Primitive("vs_sprite", "fs_sprite_b", curves, ColorWriteMask.Blue | ColorWriteMask.Alpha),
+        PipelineKind.Shadow => Primitive("vs_shadow", "fs_shadow", curves),
+        PipelineKind.Image => Primitive("vs_image", "fs_image", curves),
+        PipelineKind.ColorSprite => Primitive("vs_color_sprite", "fs_color_sprite", curves),
+        PipelineKind.Backdrop => Primitive("vs_quad", "fs_backdrop", curves),
         PipelineKind.BlurBox => Blur("fs_box"),
-        PipelineKind.Glass => Glass(),
+        PipelineKind.Glass => Glass(curves),
         PipelineKind.Lay => Blur("fs_box", over: true),
+        PipelineKind.WideImage => Primitive("vs_image", "fs_wide_image", Compiled(Part.WideImage, curves), _layout),
         _ => Blur("fs_gauss"),
     };
 
-    RenderPipeline* Glass()
+    RenderPipeline* Glass(bool curves)
     {
         _ = GlassBindings;
-        return Primitive("vs_glass", "fs_glass", _glassModule, _glassLayout);
+        return Primitive("vs_glass", "fs_glass", Compiled(Part.Glass, curves), _glassLayout);
     }
 
-    RenderPipeline* Primitive(string vertex, string fragment, ColorWriteMask writes = ColorWriteMask.All) =>
-        Primitive(vertex, fragment, _module, _layout, writes);
+    RenderPipeline* Primitive(string vertex, string fragment, bool curves, ColorWriteMask writes = ColorWriteMask.All) =>
+        Primitive(vertex, fragment, Compiled(Part.Primitives, curves), _layout, writes);
+
+    /// <summary>The shaders of a part, compiled for the first pipeline that needs them.</summary>
+    ShaderModule* Compiled(Part part, bool curves)
+    {
+        lock (_sharedLock)
+        {
+            ref nint module = ref _modules[2 * (int)part + (curves ? 1 : 0)];
+            if (module == 0)
+            {
+                module = (nint)Module(part switch
+                {
+                    Part.Glass => curves ? Shaders.WithCurves(GlassShader.Source) : GlassShader.Source,
+                    Part.WideImage => Shaders.For(_subpixel, _shortcuts, _ranged, curves) + Shaders.WideImage,
+                    _ => Shaders.For(_subpixel, _shortcuts, _ranged, curves),
+                });
+            }
+
+            return (ShaderModule*)module;
+        }
+    }
 
     RenderPipeline* Primitive(string vertex, string fragment, ShaderModule* module, PipelineLayout* layout, ColorWriteMask writes = ColorWriteMask.All)
     {
@@ -223,7 +301,7 @@ internal sealed unsafe class RenderPipelines
     {
         get
         {
-            lock (_blurLock)
+            lock (_sharedLock)
             {
                 if (_blurBindings != null || _released)
                 {
@@ -244,21 +322,19 @@ internal sealed unsafe class RenderPipelines
         }
     }
 
-    /// <summary>Gets the layout of the three pictures a group of glass bends and blurs, made with the glass's shader the first time it is asked for.</summary>
+    /// <summary>Gets the layout of the three pictures a group of glass bends and blurs, made the first time it is asked for.</summary>
     /// <value>The layout of bind group 1 while glass is drawn.</value>
-    /// <remarks>A module of its own: an app without glass compiles none of it.</remarks>
     public BindGroupLayout* GlassBindings
     {
         get
         {
-            lock (_blurLock)
+            lock (_sharedLock)
             {
                 if (_glassBindings != null || _released)
                 {
                     return _glassBindings;
                 }
 
-                _glassModule = Module(GlassShader.Source);
                 var entries = stackalloc BindGroupLayoutEntry[3];
                 for (uint i = 0; i < 3; i++)
                 {
@@ -308,7 +384,7 @@ internal sealed unsafe class RenderPipelines
     public void Release()
     {
         _released = true;
-        for (int i = 0; i < Kinds; i++)
+        for (int i = 0; i < _made.Length; i++)
         {
             lock (_making[i])
             {
@@ -320,8 +396,17 @@ internal sealed unsafe class RenderPipelines
             }
         }
 
-        lock (_blurLock)
+        lock (_sharedLock)
         {
+            for (int i = 0; i < _modules.Length; i++)
+            {
+                if (_modules[i] != 0)
+                {
+                    _api.ShaderModuleRelease((ShaderModule*)_modules[i]);
+                    _modules[i] = 0;
+                }
+            }
+
             if (_blurBindings != null)
             {
                 _api.PipelineLayoutRelease(_blurLayout);
@@ -334,7 +419,6 @@ internal sealed unsafe class RenderPipelines
             {
                 _api.PipelineLayoutRelease(_glassLayout);
                 _api.BindGroupLayoutRelease(_glassBindings);
-                _api.ShaderModuleRelease(_glassModule);
                 _glassBindings = null;
             }
         }
@@ -342,6 +426,5 @@ internal sealed unsafe class RenderPipelines
         _api.PipelineLayoutRelease(_layout);
         _api.BindGroupLayoutRelease(ImageBindings);
         _api.BindGroupLayoutRelease(Bindings);
-        _api.ShaderModuleRelease(_module);
     }
 }

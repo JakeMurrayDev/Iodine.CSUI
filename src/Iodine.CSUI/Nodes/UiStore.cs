@@ -364,6 +364,7 @@ internal sealed partial class UiStore : ILeafMeasure
         TrimDeclarations();
         TrimVariants();
         TrimLayoutWatches();
+        TrimStrays();
         _safeAreas?.TrimExcess();
         if (_scratchLength == 0 && _scratch.Length > 256)
         {

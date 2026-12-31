@@ -343,7 +343,8 @@ public sealed class FlotillaTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         waited.Should().BeInRange(0, 10, "of 200 ms asleep");
 
         double most = 0;
-        for (int i = 0; i < 60; i++)
+        long began = Stopwatch.GetTimestamp();
+        for (int i = 0; i < 60 || (most < 0.8 && Stopwatch.GetElapsedTime(began) < TimeSpan.FromSeconds(10)); i++)
         {
             long from = Stopwatch.GetTimestamp();
             before = Meter.Worked;

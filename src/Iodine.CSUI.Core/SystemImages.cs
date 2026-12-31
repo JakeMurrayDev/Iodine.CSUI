@@ -1,10 +1,11 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
 
 /// <summary>
 /// Reads pictures with Apple's own decoders, for photos: every format a camera there writes, HEIC among them, turned upright,
-/// in sRGB, and never larger in memory than asked for. The first frame of a video comes the same way.
+/// in sRGB unless more was asked for, and never larger in memory than asked for. The first frame of a video comes the same way.
 /// </summary>
 internal static unsafe partial class SystemImages
 {
@@ -14,8 +15,10 @@ internal static unsafe partial class SystemImages
     const string AV = "/System/Library/Frameworks/AVFoundation.framework/AVFoundation";
     const uint PremultipliedLast = 1, ByteOrder32Big = 4 << 12;
 
+    const uint HostFloats = 1 << 8 | 2 << 12;
+
     [StructLayout(LayoutKind.Sequential)]
-    struct CGRect(double w, double h) { public double X, Y, W = w, H = h; }
+    struct CGRect(double w, double h, double y = 0) { public double X, Y = y, W = w, H = h; }
 
     [StructLayout(LayoutKind.Sequential)]
     struct CGSize(double w, double h) { public double W = w, H = h; }
@@ -24,6 +27,7 @@ internal static unsafe partial class SystemImages
     struct CMTime { public long Value; public int Scale; public uint Flags; public long Epoch; }
 
     [LibraryImport(IO)] private static partial IntPtr CGImageSourceCreateWithURL(IntPtr url, IntPtr options);
+    [LibraryImport(IO)] private static partial IntPtr CGImageSourceCreateWithData(IntPtr data, IntPtr options);
     [LibraryImport(IO)] private static partial IntPtr CGImageSourceCreateThumbnailAtIndex(IntPtr source, nuint index, IntPtr options);
     [LibraryImport(CG)] private static partial nuint CGImageGetWidth(IntPtr image);
     [LibraryImport(CG)] private static partial nuint CGImageGetHeight(IntPtr image);
@@ -38,15 +42,16 @@ internal static unsafe partial class SystemImages
     /// <param name="url">The file's NSURL.</param>
     /// <param name="maxSide">The longest side to keep, in pixels.</param>
     /// <param name="video">Whether it is a video.</param>
+    /// <param name="range">The colors to keep.</param>
     /// <exception cref="InvalidDataException">It can't be read.</exception>
-    public static ImageData Decode(IntPtr url, int maxSide, bool video)
+    public static ImageData Decode(IntPtr url, int maxSide, bool video, ColorRange range = ColorRange.Standard)
     {
         var pool = ObjC.PoolPush();
         IntPtr image = 0;
         try
         {
-            image = video ? FirstFrame(url, maxSide) : Thumbnail(url, maxSide);
-            return image != 0 ? Pixels(image) : throw new InvalidDataException("Iodine: The picture can't be read: it is damaged, or in a format the system doesn't know.");
+            image = video ? FirstFrame(url, maxSide) : Thumbnail(CGImageSourceCreateWithURL(url, 0), maxSide, range);
+            return Kept(image, range) ?? throw new InvalidDataException("Iodine: The picture can't be read: it is damaged, or in a format the system doesn't know.");
         }
         finally
         {
@@ -59,9 +64,40 @@ internal static unsafe partial class SystemImages
         }
     }
 
-    static IntPtr Thumbnail(IntPtr url, int maxSide)
+    /// <summary>
+    /// Decodes a picture's bytes, no side longer than an image's can be, or returns <see langword="null"/> if the system can't
+    /// read them.
+    /// </summary>
+    public static ImageData? TryDecode(ReadOnlySpan<byte> encoded, ColorRange range)
     {
-        var source = CGImageSourceCreateWithURL(url, 0);
+        var pool = ObjC.PoolPush();
+        IntPtr image = 0;
+        try
+        {
+            fixed (byte* p = encoded)
+            {
+                var data = ObjC.Send(ObjC.Class("NSData"), ObjC.Selector("dataWithBytesNoCopy:length:freeWhenDone:"), (IntPtr)p, encoded.Length, 0);
+                image = Thumbnail(CGImageSourceCreateWithData(data, 0), ImageData.MaxSide, range);
+                return Kept(image, range);
+            }
+        }
+        finally
+        {
+            if (image != 0)
+            {
+                CFRelease(image);
+            }
+
+            ObjC.PoolPop(pool);
+        }
+    }
+
+    /// <summary>An image of the system's in the colors asked for: 8 bits a channel if sRGB has all of its own, or <see langword="null"/> if there is no image.</summary>
+    static ImageData? Kept(IntPtr image, ColorRange range) =>
+        image == 0 ? null : (range != ColorRange.Standard ? WidePixels(image) : null) ?? Pixels(image);
+
+    static IntPtr Thumbnail(IntPtr source, int maxSide, ColorRange range)
+    {
         if (source == 0)
         {
             return 0;
@@ -73,6 +109,11 @@ internal static unsafe partial class SystemImages
             var yes = ObjC.SendBool(ObjC.Class("NSNumber"), ObjC.Selector("numberWithBool:"), 1);
             Set(options, "kCGImageSourceCreateThumbnailFromImageAlways", yes);
             Set(options, "kCGImageSourceCreateThumbnailWithTransform", yes);
+            if (range == ColorRange.High && DecodeToHdr is var (request, hdr) && request != 0)
+            {
+                ObjC.Send(options, ObjC.Selector("setObject:forKey:"), hdr, request);
+            }
+
             Set(options, "kCGImageSourceShouldCacheImmediately", yes);
             Set(options, "kCGImageSourceThumbnailMaxPixelSize", ObjC.SendInt(ObjC.Class("NSNumber"), ObjC.Selector("numberWithInteger:"), maxSide));
             return CGImageSourceCreateThumbnailAtIndex(source, 0, options);
@@ -114,6 +155,45 @@ internal static unsafe partial class SystemImages
 
         CFRelease(space);
         return ImageData.FromRgba(width, height, rgba, premultiplied: true);
+    }
+
+    /// <summary>
+    /// The option that has a decoder give the light above white, of a photo with a gain map too, and its value: from macOS 14
+    /// and iOS 17. Without it a photo in PQ or HLG still has its light, and one with a gain map is as it looks without the map.
+    /// </summary>
+    static (IntPtr Request, IntPtr Hdr) DecodeToHdr
+    {
+        get
+        {
+            var io = NativeLibrary.Load(IO);
+            return NativeLibrary.TryGetExport(io, "kCGImageSourceDecodeRequest", out var request) && NativeLibrary.TryGetExport(io, "kCGImageSourceDecodeToHDR", out var hdr)
+                ? (*(IntPtr*)request, *(IntPtr*)hdr) : default;
+        }
+    }
+
+    /// <summary>
+    /// The picture in extended sRGB, or <see langword="null"/> if sRGB has all of its colors. It is drawn a strip at a time,
+    /// in 32-bit floats: a whole photo of them would take 200 MB.
+    /// </summary>
+    static ImageData? WidePixels(IntPtr image)
+    {
+        int width = (int)CGImageGetWidth(image), height = (int)CGImageGetHeight(image);
+        var space = CGColorSpaceCreateWithName(Constant(CG, "kCGColorSpaceExtendedSRGB"));
+        try
+        {
+            return ImageData.FromWide(width, height, (y, rows) =>
+            {
+                int count = rows.Length / width;
+                rows.Clear();
+                fixed (Vector4* p = rows)
+                {
+                    var context = CGBitmapContextCreate(p, (nuint)width, (nuint)count, 32, (nuint)(width * sizeof(Vector4)), space, PremultipliedLast | HostFloats);
+                    CGContextDrawImage(context, new CGRect(width, height, y + count - height), image);
+                    CFRelease(context);
+                }
+            });
+        }
+        finally { CFRelease(space); }
     }
 
     /// <summary>A string constant a framework exports.</summary>

@@ -45,6 +45,35 @@ public class TextTests
     }
 
     [Fact]
+    public void Memory_that_was_outgrown_is_kept_until_the_last_hold_ends()
+    {
+        var chars = new NativeBuffer<char>(4);
+        "abcd".CopyTo(chars.AsSpan());
+        var given = chars.AsSpan();
+        chars.Hold();
+        chars.Resize(8);
+        chars.Hold();
+        chars.Resize(4_096);
+        chars.Resize(6);
+        chars.Release();
+        chars.Outgrown.Should().Be(3);
+        chars[0] = 'z';
+        new string(given).Should().Be("abcd");
+        new string(chars.AsSpan()).Should().Be("zbcd\0\0");
+        chars.Release();
+        chars.Outgrown.Should().Be(0);
+
+        chars.Resize(4_096);
+        chars.Outgrown.Should().Be(0, "nothing holds it");
+        chars.Hold();
+        given = chars.AsSpan(0, 4);
+        chars.Dispose();
+        (chars.Outgrown, new string(given)).Should().Be((1, "zbcd"));
+        chars.Release();
+        chars.Outgrown.Should().Be(0);
+    }
+
+    [Fact]
     public void Arena_keeps_runs_in_place_when_it_grows_and_starts_over_once_empty()
     {
         var arena = new TextArena(8);

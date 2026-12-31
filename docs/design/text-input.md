@@ -57,7 +57,7 @@ The owner hears every move until the button comes up, wherever the pointer is, t
 > - *Chosen: `OnMouseUp` with `IsCanceled`, over a new event.* A handler that forgets to look still stops what the press began. Forgetting a second event would leave a button stepping for good, which is the mistake above.
 > - *Rejected: handing a drag over midway,* as nested scrolling does in browsers. Each owner would have to give back a drag it has acted on.
 
-**Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string.
+**Text fields.** `TextField(signal, placeholder)` is a single-line field bound both ways to a `Signal<string>`. `TextField(text, placeholder, changed: span => …)` reports each edit as a span of the field's own characters, so typing makes no string. The span is good until the handler returns, whatever text the handler makes: memory outgrown meanwhile is freed after it (`NativeBuffer.Hold`).
 - The caret moves by grapheme cluster, so an accent and its letter, a surrogate pair or a joined emoji family is one step and one deletion (`TextBoundaries`, from the runtime's grapheme data).
 - Word moves and deletes: **⌥** on macOS and iOS, **Ctrl** elsewhere. Line moves: **⌘←/⌘→** on macOS and iOS, **Home/End** everywhere.
 - Selection by **Shift** with any move, by dragging, a double click (word) or a triple click (line). `node.Selection` reads it, `node.Select(anchor, caret)` sets it. A binding that reads it runs again in each frame in which it changed.
@@ -65,7 +65,7 @@ The owner hears every move until the button comes up, wherever the pointer is, t
 - Undo with **⌘Z**, redo with **⌘⇧Z** (**Ctrl+Z**, **Ctrl+Shift+Z** and **Ctrl+Y** elsewhere).
 - **Its width** is its column's or its grid cell's, as a box's is. Where nothing gives it one, as in a row, it is 240 px wide (an area 320), or narrower where there is less room. What it holds never changes that, so a field doesn't grow as it is typed in.
 - The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from its theme (`TextFieldColors.FromTheme`) and follow it when the theme changes, a theme provided to its subtree included; a background or border the app sets on the field stays. Pass `colors:` to fix them instead.
-- Its characters live in the text arena like any text node's. An edit composes the new line in the store's scratch buffer and copies it into the node's run. What a filter or a `changed` handler is given is a copy in the scratch, not the run: the arena moves as it grows, and it grows when the handler makes another text longer. The caret and selection are drawn as two quads during the field's paint, under and over its glyphs. A line wider than the field scrolls to keep the caret in view.
+- Its characters live in the text arena like any text node's. An edit composes the new line in the store's scratch buffer and copies it into the node's run. The caret and selection are drawn as two quads during the field's paint, under and over its glyphs. A line wider than the field scrolls to keep the caret in view.
 
 Typing, moving the caret and drag-selecting allocate nothing, enforced by the zero-allocation gate. A field bound to a `Signal<string>` makes one string per edit for its signal, by design.
 

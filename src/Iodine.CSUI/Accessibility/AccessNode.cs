@@ -22,6 +22,7 @@ public sealed class AccessNode
         public bool Current, Multiselectable;
         public AccessRange? Range;
         public AccessNode? ActiveDescendant, Controls;
+        public IReadOnlyList<string>? Actions;
 
         /// <summary>Whether two nodes' rarer fields say the same; nodes with none of them have none, and agree.</summary>
         public static bool Same(More? a, More? b)
@@ -154,15 +155,22 @@ public sealed class AccessNode
     public AccessRange? Range { get => _more?.Range; internal set { if (value is not null || _more is not null) { (_more ??= new()).Range = value; } } }
 
     /// <summary>
+    /// Gets the names of the actions the node offers besides the usual ones.
+    /// </summary>
+    /// <value>The names <see cref="NodeExtensions.OnAccessAction(Iodine.CSUI.Node, string, Action)"/> gave, in order; empty for none.</value>
+    public IReadOnlyList<string> Actions { get => _more?.Actions ?? []; internal set { if (value.Count > 0 || _more is not null) { (_more ??= new()).Actions = value; } } }
+
+    /// <summary>
     /// Gets how changes to the node are announced.
     /// </summary>
     /// <value>How changes are announced; <see cref="LiveRegion.Off"/> for not at all.</value>
     public LiveRegion Live { get; internal set; }
 
     /// <summary>
-    /// Gets where the node is in the window.
+    /// Gets where the node is drawn in the window: scrolled, and moved, scaled and turned by the transforms on it and around it.
+    /// What a transition, a first state or a stack of screens moves is where that takes it, from the start.
     /// </summary>
-    /// <value>The node's bounds, in logical px.</value>
+    /// <value>The node's bounds, in logical px; for a node that is turned or skewed, the box around it.</value>
     public Bounds Bounds { get; internal set; }
 
     /// <summary>

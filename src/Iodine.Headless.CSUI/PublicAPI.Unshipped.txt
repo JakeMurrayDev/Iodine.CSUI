@@ -1,1 +1,35 @@
 #nullable enable
+*REMOVED*static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double largeStep = 10, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Components.Wheel
+Iodine.Headless.CSUI.Drawer.Position.get -> float
+Iodine.Headless.CSUI.Drawer.Resistance.get -> System.Func<float, float>?
+Iodine.Headless.CSUI.Drawer.Resistance.init -> void
+Iodine.Headless.CSUI.Drawer.SnapHeight.get -> System.Func<float, float>?
+Iodine.Headless.CSUI.Drawer.SnapHeight.init -> void
+Iodine.Headless.CSUI.Drawer.Spring.get -> Iodine.CSUI.SpringOptions?
+Iodine.Headless.CSUI.Drawer.Spring.init -> void
+Iodine.Headless.CSUI.Wheel
+Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Wheel.Disabled.init -> void
+Iodine.Headless.CSUI.Wheel.Loops.get -> bool
+Iodine.Headless.CSUI.Wheel.Loops.init -> void
+Iodine.Headless.CSUI.Wheel.OnChange.get -> Iodine.CSUI.ChangeHandler<int>?
+Iodine.Headless.CSUI.Wheel.OnChange.init -> void
+Iodine.Headless.CSUI.Wheel.Position.get -> float
+Iodine.Headless.CSUI.Wheel.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Wheel.RowHeight.get -> float
+Iodine.Headless.CSUI.Wheel.RowHeight.init -> void
+Iodine.Headless.CSUI.Wheel.RowText.get -> System.Func<int, string!>?
+Iodine.Headless.CSUI.Wheel.RowText.init -> void
+Iodine.Headless.CSUI.Wheel.Rows(Iodine.CSUI.Node into, int shown, System.Func<Iodine.Headless.CSUI.WheelRow!, Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Wheel.Turning.get -> bool
+Iodine.Headless.CSUI.Wheel.Wheel(Iodine.CSUI.Signal<int>! row, System.Func<int>! count) -> void
+Iodine.Headless.CSUI.WheelRow
+Iodine.Headless.CSUI.WheelRow.Index.get -> int
+Iodine.Headless.CSUI.WheelRow.Place.get -> float
+Iodine.Headless.CSUI.WheelRow.Text.get -> string!
+static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double? largeStep = null, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Wheel.Current.get -> Iodine.Headless.CSUI.Wheel?
+static Iodine.Headless.CSUI.Components.Wheel.Root(Iodine.CSUI.Signal<int>! row, System.Func<int>! count, System.Func<Iodine.CSUI.Node>! build, System.Func<int, string!>? rowText = null, float rowHeight = 32, bool loops = false, Iodine.CSUI.ChangeHandler<int>? onChange = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Wheel.Root(Iodine.Headless.CSUI.Wheel! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Wheel.Rows(Iodine.CSUI.Node into, int shown, System.Func<Iodine.Headless.CSUI.WheelRow!, Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node

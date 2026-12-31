@@ -125,15 +125,8 @@ public class SystemPointerTests
             throw Xunit.Sdk.SkipException.ForSkip("the Objective-C runtime is Apple's");
         }
 
-        Shapes();
         ObjC.Selector(new string('a', 300) + ":").Should().NotBe(ObjC.Selector(new string('a', 299) + ":"), "a long name isn't cut");
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            Shapes();
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        Allocation.Steady(static _ => Shapes(), warmUp: 100, steps: 100).Should().Be(0);
 
         static void Shapes()
         {

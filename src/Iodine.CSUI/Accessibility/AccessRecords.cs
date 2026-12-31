@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Iodine.CSUI;
 
 /// <summary>
@@ -132,8 +134,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         int r = Take(root, -1);
         RootRecord = r;
-        ref readonly var box = ref tree.Box(root.Id);
-        Fill(r, root.Id, Role.Window, store.AccessOf(root.Id), new Point(box.X, box.Y));
+        Fill(r, root.Id, Role.Window, store.AccessOf(root.Id), store.RestingPlaceOf(root.Id));
         Build(r);
         Sweep();
         _full = false;
@@ -145,11 +146,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
     /// <summary>The children of a record new to the tree (or in a full update, any): gathered, compared with last time, then each built.</summary>
     void Build(int rec)
     {
-        int start = _kidCount;
-        if (!SignalWindow.Leaf(Records[rec].Role))
+        int start = _kidCount, id = Records[rec].Node.Id;
+        if (!SignalWindow.Leaf(Records[rec].Role) && store.Tree.FirstChild(id) != 0)
         {
-            ref readonly var at = ref Records[rec].Bounds;
-            Gather(rec, Records[rec].Node.Id, new Point(at.X, at.Y), fill: true);
+            Gather(rec, id, store.RestingPlaceOf(id), fill: true);
         }
         Relist(rec, start);
         ref readonly var r = ref Records[rec];
@@ -240,29 +240,28 @@ internal sealed class AccessRecords(UiStore store, Node root)
 
         if (tree.HasMoves(root.Id))
         {
-            ref readonly var box = ref tree.Box(root.Id);
             if ((tree.Moves(root.Id) & (MoveMarks.Moved | MoveMarks.Scrolled)) != 0)
             {
-                Move(RootRecord, box.X, box.Y);
+                Move(RootRecord, store.RestingPlaceOf(root.Id));
                 tree.ClearMoves(root.Id);
             }
             else
             {
                 tree.TakeMoves(root.Id);
-                FollowMoves(root.Id, box.X, box.Y);
+                FollowMoves(root.Id, store.RestingPlaceOf(root.Id));
             }
         }
         Finish(focused);
     }
 
     /// <summary>
-    /// Follow the move marks down from <paramref name="id"/>, at (<paramref name="x"/>, <paramref name="y"/>) in the
-    /// window, taking them: a node that moved has the positions in it summed again; one not marked is skipped.
+    /// Follow the move marks down from <paramref name="id"/>, drawn at <paramref name="at"/>, taking them: a node that
+    /// moved, or an editor whose line did, has the positions in it summed again; one not marked is skipped.
     /// </summary>
-    void FollowMoves(int id, float x, float y)
+    void FollowMoves(int id, DrawnPlace at)
     {
         var tree = store.Tree;
-        var shift = store.ScrollShift(id);
+        var from = store.Enter(id, ref at);
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
         {
             var marks = tree.Moves(c);
@@ -271,29 +270,28 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 continue;
             }
 
-            ref readonly var b = ref tree.Box(c);
-            bool fixd = tree.StyleOf(c).Position == Position.Fixed;
-            float cx = fixd ? b.X : x + b.X - shift.X, cy = fixd ? b.Y : y + b.Y - shift.Y;
-            if ((marks & (MoveMarks.Moved | MoveMarks.Scrolled)) != 0)
+            var place = at;
+            store.PlaceIn(c, from, ref place);
+            if ((marks & (MoveMarks.Moved | MoveMarks.Scrolled)) != 0 || (store.Ui[c].Flags & UiFlags.Editor) != 0)
             {
-                Moved(c, cx, cy);
+                Moved(c, place);
                 tree.ClearMoves(c);
             }
             else
             {
                 tree.TakeMoves(c);
-                FollowMoves(c, cx, cy);
+                FollowMoves(c, place);
             }
         }
     }
 
-    /// <summary>Everything in <paramref name="id"/>, at (<paramref name="x"/>, <paramref name="y"/>), may have moved: bring its records' positions up to date.</summary>
-    void Moved(int id, float x, float y)
+    /// <summary>Everything in <paramref name="id"/>, drawn at <paramref name="at"/>, may have moved: bring its records' positions up to date.</summary>
+    void Moved(int id, DrawnPlace at)
     {
         int rec = RecordIn(id);
         if (rec >= 0)
         {
-            Move(rec, x, y);
+            Move(rec, at);
             return;
         }
         var tree = store.Tree;
@@ -302,18 +300,12 @@ internal sealed class AccessRecords(UiStore store, Node root)
             return;
         }
 
-        var shift = store.ScrollShift(id);
+        var from = store.Enter(id, ref at);
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
         {
-            ref readonly var b = ref tree.Box(c);
-            if (tree.StyleOf(c).Position == Position.Fixed)
-            {
-                Moved(c, b.X, b.Y);
-            }
-            else
-            {
-                Moved(c, x + b.X - shift.X, y + b.Y - shift.Y);
-            }
+            var place = at;
+            store.PlaceIn(c, from, ref place);
+            Moved(c, place);
         }
     }
 
@@ -445,7 +437,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
         }
         bool leaf = SignalWindow.Leaf(r.Role), named = SignalWindow.NamedByContent(r.Role);
-        Fill(rec, id, role, info, new Point(r.Bounds.X, r.Bounds.Y));
+        Fill(rec, id, role, info, store.RestingPlaceOf(id));
         if (SignalWindow.Leaf(role) != leaf || SignalWindow.NamedByContent(role) != named)
         {
             Queue(_regroup, ref Records[rec].Regroup, rec);
@@ -460,11 +452,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
             return;
         }
 
-        int start = _kidCount;
+        int start = _kidCount, id = Records[rec].Node.Id;
         if (!SignalWindow.Leaf(Records[rec].Role))
         {
-            ref readonly var at = ref Records[rec].Bounds;
-            Gather(rec, Records[rec].Node.Id, new Point(at.X, at.Y), fill: false);
+            Gather(rec, id, store.RestingPlaceOf(id), fill: false);
         }
         int wasAt = Records[rec].Kids, wasCount = Records[rec].KidCount;
         for (int k = wasAt, end = wasAt + wasCount; k < end; k++)
@@ -493,16 +484,17 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
     }
 
-    /// <summary>Bring the record's and its descendants' positions up to date, the record at (<paramref name="x"/>, <paramref name="y"/>).</summary>
-    void Move(int rec, float x, float y)
+    /// <summary>
+    /// Bring the record's and its descendants' positions up to date, the record's node drawn at <paramref name="at"/>.
+    /// </summary>
+    void Move(int rec, DrawnPlace at)
     {
         PositionsSummed++;
         var tree = store.Tree;
         ref var r = ref Records[rec];
         int id = r.Node.Id;
-        ref readonly var box = ref tree.Box(id);
-        var bounds = new Bounds(x, y, box.Width, box.Height);
-        if (r.Bounds != bounds)
+        var bounds = at.Drawn;
+        if ((store.Ui[id].Flags & UiFlags.Editor) != 0 && TextMoved(rec, id, at) || r.Bounds != bounds)
         {
             r.Bounds = bounds;
             Change(ref r);
@@ -512,17 +504,16 @@ internal sealed class AccessRecords(UiStore store, Node root)
             return;
         }
 
-        var shift = store.ScrollShift(id);
+        var inside = store.Enter(id, ref at);
         for (int k = r.Kids, end = r.Kids + r.KidCount; k < end; k++)
         {
             int c = Kids[k].Id, depth = 0;
-            float cx = x, cy = y;
+            var (place, from) = (at, inside);
             for (int n = c; n != id; n = tree.Parent(n))
             {
                 if (n == 0)
                 {
-                    var o = store.PlaceOf(c).Box;
-                    (cx, cy, depth) = (o.X, o.Y, 0);
+                    (place, depth) = (store.RestingPlaceOf(c), 0);
                     break;
                 }
                 if (depth == _chain.Length)
@@ -534,14 +525,13 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
             for (int i = depth - 1; i >= 0; i--)
             {
-                int n = _chain[i], p = tree.Parent(n);
-                var s = p == id ? shift : store.ScrollShift(p);
-                ref readonly var b = ref tree.Box(n);
-                if (tree.StyleOf(n).Position == Position.Fixed) { cx = b.X; cy = b.Y; continue; }
-                cx = cx + b.X - s.X;
-                cy = cy + b.Y - s.Y;
+                store.PlaceIn(_chain[i], from, ref place);
+                if (i > 0)
+                {
+                    from = store.Enter(_chain[i], ref place);
+                }
             }
-            Move(KidRecord(k), cx, cy);
+            Move(KidRecord(k), place);
         }
     }
 
@@ -572,14 +562,15 @@ internal sealed class AccessRecords(UiStore store, Node root)
     }
 
     /// <summary>
-    /// The accessible nodes below <paramref name="id"/>, plain boxes passed through, at <paramref name="at"/> in the
-    /// window, added to the children being listed for <paramref name="rec"/>. With <paramref name="fill"/> each is
-    /// worked out; else only those new to the tree, or whose role changed.
+    /// The accessible nodes below <paramref name="id"/>, drawn at <paramref name="at"/>, plain boxes passed through,
+    /// added to the children being listed for <paramref name="rec"/>. With <paramref name="fill"/> each is
+    /// worked out; else only those new to the tree, or whose role changed. Of what is <paramref name="inert"/> only the popups
+    /// that show over the window are.
     /// </summary>
-    void Gather(int rec, int id, Point at, bool fill)
+    void Gather(int rec, int id, DrawnPlace at, bool fill, bool inert = false)
     {
         var tree = store.Tree;
-        var shift = store.ScrollShift(id);
+        var from = store.Enter(id, ref at);
         bool textIsName = SignalWindow.NamedByContent(Records[rec].Role);
         bool narrow = Hide != 0 && id != Hide && OnHidePath(id) && store.OverModalAround(id) == 0;
         for (int c = tree.FirstChild(id); c != 0; c = tree.NextSibling(c))
@@ -595,22 +586,33 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
 
             var info = store.AccessOf(c);
-            if (info is { Unheard: true })
+            if (info is { Hidden: true } or { AnswersItself: true })
             {
                 continue;
             }
 
-            ref readonly var box = ref tree.Box(c);
-            var origin = tree.StyleOf(c).Position == Position.Fixed ? new Point(box.X, box.Y)
-                : new Point(at.X + box.X - shift.X, at.Y + box.Y - shift.Y);
-            var role = RoleOf(c, info);
-            if (role == Role.Generic)
+            var place = at;
+            if (info is { Inert: true } || inert && !store.IsInFront(c))
             {
-                Gather(rec, c, origin, fill);
+                if (store.HasFrontIn(c) && !store.IsInertWithPopups(c))
+                {
+                    store.PlaceIn(c, from, ref place);
+                    Gather(rec, c, place, fill, inert: true);
+                }
+
                 continue;
             }
+
+            var role = RoleOf(c, info);
             if (textIsName && IsPlainText(c, role, info))
             {
+                continue;
+            }
+
+            store.PlaceIn(c, from, ref place);
+            if (role == Role.Generic)
+            {
+                Gather(rec, c, place, fill);
                 continue;
             }
 
@@ -618,11 +620,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
             int kid = Take(node, rec);
             if (fill || Records[kid].Seen == Pass)
             {
-                Fill(kid, c, role, info, origin);
+                Fill(kid, c, role, info, place);
             }
             else if (Records[kid].Role != role)
             {
-                Fill(kid, c, role, info, origin);
+                Fill(kid, c, role, info, place);
                 Queue(_regroup, ref Records[kid].Regroup, kid);
             }
             if (_kidCount == Kids.Length)
@@ -764,7 +766,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     }
 
     /// <summary>Work out what the node says now, and stamp its record if that differs from what it said.</summary>
-    void Fill(int rec, int id, Role role, AccessInfo? info, Point at)
+    void Fill(int rec, int id, Role role, AccessInfo? info, in DrawnPlace at)
     {
         var flags = store.Ui[id].Flags;
         var states = AccessStates.None;
@@ -916,9 +918,9 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 name = Name(r.Name, TextWithin(id, everything: SignalWindow.Leaf(role)));
             }
         }
-        ref readonly var box = ref store.Tree.Box(id);
-        var bounds = new Bounds(at.X, at.Y, box.Width, box.Height);
-        if (r.Changed != Pass && (r.Role != role || !string.Equals(r.Name, name) || !string.Equals(r.Value, value)
+        var bounds = at.Drawn;
+        bool textMoved = (flags & UiFlags.Editor) != 0 && TextMoved(rec, id, at);
+        if (r.Changed != Pass && (textMoved || r.Role != role || !string.Equals(r.Name, name) || !string.Equals(r.Value, value)
             || !string.Equals(r.Placeholder, placeholder) || !string.Equals(r.Description, description)
             || ((r.States ^ states) & ~AccessStates.Focused) != 0 || r.Level != level || r.Range != range || r.Live != live
             || r.Popup != popup || r.Current != current || r.Multiselectable != multi || r.Bounds != bounds
@@ -975,6 +977,28 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
     }
 
+    /// <summary>
+    /// Whether an editor's text is somewhere else than its record last had it, which it has now. What the one with the focus has
+    /// selected is left out: the adapter looks at that one in every frame.
+    /// </summary>
+    bool TextMoved(int rec, int id, in DrawnPlace at)
+    {
+        ref var ed = ref store.EditorRef(id);
+        ref readonly var line = ref store.Tree.Box(ed.Line);
+        var runs = FieldRuns(rec);
+        bool focused = (store.Ui[id].Flags & UiFlags.Focused) != 0;
+        var now = new FieldPlace(at.Transformed ? at.Transform : Matrix3x2.Identity,
+            new Bounds(at.Box.X + line.X - ed.ScrollX, at.Box.Y + line.Y - ed.ScrollY, line.Width, line.Height),
+            focused ? runs.Told.Anchor : ed.Anchor, focused ? runs.Told.Caret : ed.Caret);
+        if (now == runs.Told)
+        {
+            return false;
+        }
+
+        runs.Told = now;
+        return true;
+    }
+
     Role RoleOf(int id, AccessInfo? info) => info is { Role: not Role.Unknown } ? info.Role : Derive(id, info);
 
     bool IsPlainText(int id, Role role, AccessInfo? info) =>
@@ -1024,6 +1048,11 @@ internal sealed class AccessRecords(UiStore store, Node root)
         if (store.HasClick(id))
         {
             return Role.Button;
+        }
+
+        if (info is { DefaultRole: not Role.Unknown })
+        {
+            return info.DefaultRole;
         }
 
         if ((flags & UiFlags.Scroll) != 0 && LayoutTree.IsScrollContainer(store.Tree.StyleOf(id)))
@@ -1384,6 +1413,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 Bounds = r.Bounds,
             };
             n.SetRare(r.Description, r.Placeholder, r.Level, r.Current, r.Multiselectable, r.Range);
+            n.Actions = r.Node.Store.NamedActions(r.Node);
             if (rec == FocusRecord)
             {
                 focus = n;

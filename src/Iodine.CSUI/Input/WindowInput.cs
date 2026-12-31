@@ -116,10 +116,32 @@ public static class WindowInput
     /// <param name="handler">Called after focus moves, with the node that now holds it, or <see langword="default"/>
     /// when nothing does.</param>
     /// <returns>The node.</returns>
-    /// <remarks>The newest of these handlers runs first. A popup closes when focus leaves it this way.</remarks>
+    /// <remarks>
+    /// The newest of these handlers runs first. A popup closes when focus leaves it this way. When the node that holds focus
+    /// is freed, they hear first that nothing does, and may focus what came in its place; if none does, focus goes to the
+    /// nearest node around it that can have it.
+    /// </remarks>
     public static Node OnWindowFocus(this Node node, Action<Node> handler)
     {
         node.Store.AddWindowFocus(node, handler);
+        return node;
+    }
+
+    /// <summary>
+    /// Hears that something in the node is to be scrolled into view, by Tab, an arrow key, a screen reader or
+    /// <see cref="Node.ScrollIntoView"/>, for as long as the node is alive.
+    /// </summary>
+    /// <param name="node">The node that hears.</param>
+    /// <param name="handler">Called with the node that is to show, before any view scrolls to it.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The newest of these handlers runs first. It is for what hides a part of its content in another way than by
+    /// scrolling: a sheet that stands half open opens further when Tab reaches what is under its edge. The handler can ask for
+    /// something else to show, such as the header of a section: that isn't told to it again, only to the others.
+    /// </remarks>
+    public static Node OnScrollIntoView(this Node node, Action<Node> handler)
+    {
+        node.Store.AddShows(node, handler);
         return node;
     }
 
@@ -238,8 +260,10 @@ public static class WindowInput
     /// <param name="on"><see langword="true"/> to make it inert; <see langword="false"/> to undo it.</param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// It is for something on its way out that lies over what is coming in, such as a panel fading as the next one
-    /// shows.
+    /// <para>It is for something on its way out that lies over what is coming in, such as a panel fading as the next one
+    /// shows.</para>
+    /// <para>A popup built in it that is open stays in reach, since it shows over the window and not in the node. One in a popup
+    /// that closes, or on a screen of a stack that leaves, goes with that.</para>
     /// </remarks>
     public static Node Inert(this Node node, bool on = true)
     {
@@ -260,6 +284,13 @@ public static class WindowInput
         return node;
     }
 
+    /// <summary>The same, with the popups built in the node.</summary>
+    internal static Node InertWithPopups(this Node node, Func<bool> on)
+    {
+        node.Store.Declare(node, Declared.Inert, on, static (n, v) => n.Store.SetInert(n, v, withPopups: true));
+        return node;
+    }
+
     /// <summary>
     /// Returns whether the node is in a window's tree now: built and attached, so that it can take focus and be laid
     /// out.
@@ -268,6 +299,18 @@ public static class WindowInput
     /// <returns><see langword="true"/> if the node is alive and in a window; otherwise,
     /// <see langword="false"/>.</returns>
     public static bool IsInWindow(this Node node) => node.IsAlive && node.Store.InWindow(node.Id);
+
+    /// <summary>
+    /// Returns whether a person can get to the node now: it is in a window, and neither hidden, disabled nor inert, nor in
+    /// something that is, nor shut out by a dialog.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> if the person can get to the node; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Ask it in a handler from <see cref="OnWindowKeyDown"/>, which hears keys whatever covers the node: a page's shortcut
+    /// isn't meant for it while a sheet lies over it, or another tab shows.
+    /// </remarks>
+    public static bool IsInReach(this Node node) => node.IsAlive && node.Store.InReachOfPerson(node.Id);
 
     /// <summary>Returns the node that holds focus in <paramref name="node"/>'s window.</summary>
     /// <param name="node">A node in the window.</param>
@@ -304,7 +347,7 @@ internal sealed partial class UiStore
     readonly List<(Node Node, Action<WindowPointerEvent> Handler)> _windowPointers = new();
     readonly List<(Node Node, Func<KeyDownEvent, bool> Handler)> _windowKeys = new();
     readonly List<(Node Node, Func<PenGestureEvent, bool> Handler)> _penGestures = new();
-    int _pointersSweepAt = SweepFloor, _pensSweepAt = SweepFloor, _keysSweepAt = SweepFloor, _focusSweepAt = SweepFloor, _activeSweepAt = SweepFloor;
+    int _pointersSweepAt = SweepFloor, _pensSweepAt = SweepFloor, _keysSweepAt = SweepFloor, _focusSweepAt = SweepFloor, _showsSweepAt = SweepFloor, _activeSweepAt = SweepFloor;
 
     /// <summary>
     /// The window-wide handlers of nodes that have gone are dropped as events go past them, but a kind of event that
@@ -340,7 +383,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>How many window-wide handlers are held, of every kind, gone nodes' included.</summary>
-    internal int WindowHandlerCount => _windowPointers.Count + _windowKeys.Count + _penGestures.Count + _windowFocus.Count + _windowActive.Count;
+    internal int WindowHandlerCount => _windowPointers.Count + _windowKeys.Count + _penGestures.Count + _windowFocus.Count + _shows.Count + _windowActive.Count;
 
     /// <summary>Drop the window-wide handlers of every node that has gone.</summary>
     internal void SweepWindowHandlers()
@@ -349,6 +392,7 @@ internal sealed partial class UiStore
         Sweep(_windowKeys, ref _keysSweepAt);
         Sweep(_penGestures, ref _pensSweepAt);
         Sweep(_windowFocus, ref _focusSweepAt);
+        Sweep(_shows, ref _showsSweepAt);
         Sweep(_windowActive, ref _activeSweepAt);
     }
 
@@ -395,6 +439,47 @@ internal sealed partial class UiStore
             if (window.Holds(node.Id))
             {
                 window.RunWindowFocus(node, handler, now);
+            }
+        }
+    }
+
+    readonly List<(Node Node, Action<Node> Handler)> _shows = new();
+
+    /// <summary>The handlers of <see cref="_shows"/> that run now, one called from the other.</summary>
+    readonly List<(Node Node, Action<Node> Handler)> _showing = new();
+
+    internal void AddShows(Node node, Action<Node> handler)
+    {
+        Check(node);
+        Add(_shows, ref _showsSweepAt, node, handler);
+    }
+
+    /// <summary><paramref name="shown"/> is to be scrolled into view: tell the nodes around it that listen, newest first.</summary>
+    /// <remarks>What a handler asks to show itself isn't told to it again, only to the others.</remarks>
+    internal void WillShow(SignalWindow window, Node shown)
+    {
+        for (int i = _shows.Count - 1; i >= 0; i--)
+        {
+            if (i >= _shows.Count)
+            {
+                continue;
+            }
+
+            var (node, handler) = _shows[i];
+            if (!node.IsAlive) { _shows.RemoveAt(i); continue; }
+            if (!node.Contains(shown) || _showing.Contains((node, handler)))
+            {
+                continue;
+            }
+
+            _showing.Add((node, handler));
+            try
+            {
+                window.RunWindowFocus(node, handler, shown);
+            }
+            finally
+            {
+                _showing.RemoveAt(_showing.Count - 1);
             }
         }
     }
@@ -637,9 +722,10 @@ internal sealed partial class UiStore
 
     internal bool TabOpenAbove(int id, int root)
     {
+        bool front = IsInFront(id);
         for (int n = Tree.Parent(id); n != 0 && n != root; n = Tree.Parent(n))
         {
-            if (Tree.StyleOf(n).Hidden || (Ui[n].Flags & UiFlags.Disabled) != 0 || IsInert(n, Ui[n].Flags))
+            if (Tree.StyleOf(n).Hidden || (Ui[n].Flags & UiFlags.Disabled) != 0 || CutsOff(n, ref front))
             {
                 return false;
             }
@@ -675,6 +761,9 @@ internal sealed partial class UiStore
         return false;
     }
 
+    /// <summary>Whether a walk down the tree has nothing to look for in an inert node: no popup built in it shows.</summary>
+    internal bool PassesBy(int id, UiFlags flags) => IsInert(id, flags) && !HasFrontIn(id);
+
     /// <summary>The first Tab stop in <paramref name="top"/>'s subtree, in tree order, skipping hidden and disabled subtrees; 0 when none.</summary>
     internal int FirstTabStop(int top)
     {
@@ -682,10 +771,10 @@ internal sealed partial class UiStore
         for (int id = top; id != 0;)
         {
             var flags = Ui[id].Flags;
-            bool hidden = tree.StyleOf(id).Hidden || IsInert(id, flags);
+            bool hidden = tree.StyleOf(id).Hidden || PassesBy(id, flags);
             bool disabled = (flags & UiFlags.Disabled) != 0;
             if (!hidden && (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
-                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0))
+                && (!disabled || (flags & UiFlags.FocusableDisabled) != 0) && (!HasFronts || !IsInertWithin(id, top)))
             {
                 return id;
             }
@@ -706,6 +795,8 @@ internal sealed partial class UiStore
         return 0;
     }
 
+    internal bool InReachOfPerson(int id) => _windows.TryGetValue(RootOf(id), out var window) && InReach(id, window.DialogScope());
+
     internal bool InWindow(int id) => _windows.ContainsKey(RootOf(id));
 
     /// <summary><paramref name="id"/> is about to leave its window or show something else: focus inside it moves out first.</summary>
@@ -718,6 +809,15 @@ internal sealed partial class UiStore
     }
 
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;
+
+    /// <summary>Takes focus away in <paramref name="id"/>'s window.</summary>
+    internal void ClearFocusIn(int id)
+    {
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            window.ClearFocus();
+        }
+    }
 
     /// <summary>The node that most recently had focus in <paramref name="id"/>'s window and still can, outside <paramref name="outside"/>.</summary>
     internal Node RecentFocusIn(int id, Node outside) =>

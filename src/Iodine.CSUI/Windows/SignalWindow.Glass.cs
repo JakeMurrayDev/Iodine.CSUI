@@ -35,14 +35,14 @@ public sealed partial class SignalWindow
         {
             var item = glass.Native ??= NativeItem.Glass();
             item.Look = LookOf(in paint);
-            _scene.InsertNative(item, b.Scale(scale), mask, st.CornerRadii.Scale(scale), _nativeGroup);
+            _scene.InsertNative(item, b.Scale(scale), mask, CornerCurves.Scaled(st.CornerRadii, scale), _nativeGroup);
             glass.Index = paint.Glass.Interactive
-                ? _scene.InsertQuad(new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = st.CornerRadii.Scale(scale), Background = glass.Light(in b) })
+                ? _scene.InsertQuad(new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = CornerCurves.Scaled(st.CornerRadii, scale), Background = glass.Light(in b) })
                 : -1;
             return true;
         }
 
-        var prim = new GlassPrim { Shape = new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = st.CornerRadii.Scale(scale) }, Scale = scale };
+        var prim = new GlassPrim { Shape = new QuadPrim { Bounds = b.Scale(scale), ContentMask = mask, CornerRadii = CornerCurves.Scaled(st.CornerRadii, scale) }, Scale = scale };
         Fill(ref prim, glass, in paint, _scene.LayerTransform, scale);
         glass.Index = _scene.InsertGlass(prim, SceneGlassReach * scale);
         return true;
@@ -85,7 +85,7 @@ public sealed partial class SignalWindow
     static NativeGlassLook LookOf(in GlassPaint paint) =>
         new(paint.Glass.Variant == GlassVariant.Clear, (paint.Look & GlassLook.Dark) != 0, paint.Glass.Tint ?? default);
 
-    NativeItem? IWindowContent.NativeAt(Point at) => NativeAt(at);
+    NativeItem? IWindowContent.NativeAt(Point at, bool touch) => NativeAt(at, touch);
 
     void IWindowContent.NativePressed(MouseDownEvent press) => NativePressed(press);
 
@@ -134,9 +134,10 @@ public sealed partial class SignalWindow
     /// <summary>Whether nothing keeps a node from assistive technology: neither the app nor something modal over it.</summary>
     bool IsHeard(int id)
     {
+        bool front = false;
         for (; id != 0; id = _store.Tree.Parent(id))
         {
-            if (_store.AccessOf(id) is { } info && (info.Hidden || info.Inert))
+            if (_store.AccessOf(id) is { Hidden: true } || _store.CutsOff(id, ref front))
             {
                 return false;
             }
@@ -145,8 +146,11 @@ public sealed partial class SignalWindow
         return true;
     }
 
-    /// <summary>Which view of the app's own a pointer meets at a point: one that is uppermost there.</summary>
-    internal NativeItem? NativeAt(Point at)
+    /// <summary>
+    /// Which view of the app's own a pointer meets at a point: one that is uppermost there. A finger that lands at the edge of a
+    /// stack of screens with one to go back to is the stack's, as it is before any slider.
+    /// </summary>
+    internal NativeItem? NativeAt(Point at, bool touch = false)
     {
         if (_disposed)
         {
@@ -155,7 +159,8 @@ public sealed partial class SignalWindow
 
         var path = _nativePath ??= new(8);
         HitTest(at, path);
-        return path.Count > 0 && path[^1] is var (id, gen) && _store.Tree.IsLive(id, gen) && !_store.IsDisabled(id) ? _store.ContentOf(id)?.Native : null;
+        return path.Count > 0 && path[^1] is var (id, gen) && _store.Tree.IsLive(id, gen) && !_store.IsDisabled(id)
+            && _store.ContentOf(id)?.Native is { } native && !(touch && IsBackEdge(id, at)) ? native : null;
     }
 
     /// <summary>

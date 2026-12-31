@@ -81,6 +81,12 @@ public interface IRenderHost
     /// <value><see langword="true"/> until a frame is presented on a working device; otherwise, <see langword="false"/>.</value>
     internal bool NeedsPresent => false;
 
+    /// <summary>Has threads get ready to draw the scenes to come before the first of them is presented, on a platform where they do.</summary>
+    /// <param name="curve">How most corners in those scenes look like turning.</param>
+    internal void Prepare(CornerCurve curve)
+    {
+    }
+
     /// <summary>
     /// Sets the opaque color behind the scene. The host shows it from its next frame, which it asks for with
     /// <see cref="NeedsPresent"/>; a window that lets what is behind it through ignores it.
@@ -109,7 +115,7 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
 {
     OffscreenTarget _target;
     SceneRenderer _renderer;
-    bool _disposed, _backgroundChanged;
+    bool _disposed, _backgroundChanged, _colorsChanged;
 
     /// <summary>Gets what draws the texture, for checks.</summary>
     /// <value>The renderer, another one after the device was lost.</value>
@@ -132,6 +138,10 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
     /// <value><see langword="true"/> to wait, so timings are real; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool WaitForGpu { get; set; } = true;
 
+    /// <summary>Gets or sets what a system would cover of the window, to draw a phone's screen where there is no phone.</summary>
+    /// <value>The insets; none at first. The window follows them at its next frame.</value>
+    public WindowInsets Insets { get; set; }
+
     /// <summary>Gets the shape the window wants the pointer to have while it is over the window.</summary>
     /// <value>The shape; <see cref="CursorStyle.Arrow"/> until the window asks for another.</value>
     public CursorStyle Cursor { get; private set; } = CursorStyle.Arrow;
@@ -150,6 +160,40 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
     /// </summary>
     /// <remarks>It is raised as the window handles input or draws, on the window's thread.</remarks>
     public event Action<TextInputArea?>? TextInputChanged;
+
+    ColorRange _colorRange;
+    ScreenColors _screen = new(true, 1, 1);
+
+    /// <summary>Gets or sets which colors the texture holds, beyond sRGB's.</summary>
+    /// <value>
+    /// The range; <see cref="ColorRange.Standard"/> by default. With more, the texture takes 8 bytes a pixel in place of 4,
+    /// and <see cref="ReadColors"/> reads what it holds.
+    /// </value>
+    public ColorRange ColorRange
+    {
+        get => _colorRange;
+        set
+        {
+            _colorRange = value;
+            _colorsChanged = true;
+        }
+    }
+
+    /// <summary>Gets or sets what of the window's colors its screen can show.</summary>
+    /// <value>
+    /// Set it to what the screen the frames end up on can show. It reads as that within the window's
+    /// <see cref="ColorRange"/>, so a window that asked for no more has <see cref="ScreenColors.Standard"/>. Until it is set,
+    /// a screen with every color and no light above white is taken.
+    /// </value>
+    public ScreenColors ScreenColors
+    {
+        get => _screen.Within(_colorRange, held: false);
+        set
+        {
+            _screen = value;
+            _colorsChanged = true;
+        }
+    }
 
     /// <summary>Initializes a new instance of the <see cref="HeadlessHost"/> class.</summary>
     /// <param name="gpu">The GPU to render with.</param>
@@ -182,8 +226,30 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
             return default;
         }
 
+        if (_colorsChanged)
+        {
+            SyncColors();
+        }
+
         _backgroundChanged = false;
         return _renderer.Render(scene, _target.Texture, _target.View, WaitForGpu);
+    }
+
+    TextureFormat Format => ScreenColors.NeedsWideTarget ? SceneRenderer.WideFormat : OffscreenTarget.Format;
+
+    /// <summary>Draws for the colors asked for from now on, into another texture if this one can't hold them.</summary>
+    void SyncColors()
+    {
+        _colorsChanged = false;
+        if (Format != _target.Holds)
+        {
+            var target = new OffscreenTarget(Gpu, _target.Width, _target.Height, Format);
+            _target.Dispose();
+            _target = target;
+        }
+
+        _renderer.Retarget(Format, _colorRange != ColorRange.Standard);
+        (_renderer.IsWide, _renderer.Headroom) = (ScreenColors.IsWide, ScreenColors.Headroom);
     }
 
     /// <summary>Makes the texture and renderer again on the context's new device, once it has one.</summary>
@@ -195,11 +261,11 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
             return false;
         }
 
-        var target = new OffscreenTarget(Gpu, _target.Width, _target.Height);
+        var target = new OffscreenTarget(Gpu, _target.Width, _target.Height, Format);
         SceneRenderer renderer;
         try
         {
-            renderer = new SceneRenderer(Gpu, OffscreenTarget.Format, Text) { ClearColor = _renderer.ClearColor };
+            renderer = new SceneRenderer(Gpu, Format, Text, ranged: _colorRange != ColorRange.Standard) { ClearColor = _renderer.ClearColor, IsWide = ScreenColors.IsWide, Headroom = ScreenColors.Headroom };
         }
         catch
         {
@@ -215,7 +281,22 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
 
     GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
 
-    bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged;
+    bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged || _colorsChanged;
+
+    void IRenderHost.Prepare(CornerCurve curve)
+    {
+        if (_renderer.Stale)
+        {
+            return;
+        }
+
+        if (_colorsChanged)
+        {
+            SyncColors();
+        }
+
+        _renderer.Prepare(curve != CornerCurve.Circular);
+    }
 
     void IRenderHost.SetBackground(Rgba color)
     {
@@ -256,8 +337,15 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
     }
 
     /// <summary>Reads the texture's pixels back from the GPU.</summary>
-    /// <returns>The pixels, 4 bytes each in RGBA order, row by row from the top.</returns>
+    /// <returns>The pixels, 4 bytes each in RGBA order, row by row from the top. A color sRGB doesn't have is the nearest it has.</returns>
     public byte[] ReadPixels() => _target.ReadPixels();
+
+    /// <summary>Reads the texture's pixels back from the GPU, with the colors sRGB doesn't have.</summary>
+    /// <returns>
+    /// The pixels, 4 numbers each in RGBA order, row by row from the top, in extended sRGB: a channel is below 0 or above 1
+    /// for a color sRGB doesn't have, or one brighter than white.
+    /// </returns>
+    public Half[] ReadColors() => _target.ReadColors();
 
     /// <inheritdoc cref="OffscreenTarget.ReadPixels(uint, uint, uint, uint, Span{byte})"/>
     internal void ReadPixels(uint x, uint y, uint width, uint height, Span<byte> pixels) => _target.ReadPixels(x, y, width, height, pixels);

@@ -38,6 +38,16 @@ public sealed class AccessTextTests
     });
 
     [Fact]
+    public void What_a_library_says_a_node_is_gives_way_to_a_click_and_to_the_app() => TestWindow.Run(() =>
+    {
+        using var w = new TestWindow(static () => Div().Children(
+            Div().DefaultRole(Role.ListItem).Child(Text("Row")),
+            Div().DefaultRole(Role.ListItem).OnClick(static _ => { }).Child(Text("Opens")),
+            Div().Role(Role.Option).DefaultRole(Role.ListItem).Child(Text("Chosen"))));
+        w.Tree.Root.Children.Select(static n => (n.Role, n.Name)).Should().Equal((Role.ListItem, "Row"), (Role.Button, "Opens"), (Role.Option, "Chosen"));
+    });
+
+    [Fact]
     public void A_box_named_or_described_by_another_node_is_a_group_as_one_with_a_name_of_its_own_is() => TestWindow.Run(() =>
     {
         Node label = default, hint = default;
@@ -64,6 +74,7 @@ public sealed class AccessTextTests
             full.Should().Contain($"(#{first}, Node {{ role: TextRun, value: \"Hello world\\n\", character_lengths: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], word_starts: [0, 6], character_positions: [0.0, ");
             full.Should().Contain($"(#{second}, Node {{ role: TextRun, value: \"Second\", character_lengths: [1, 1, 1, 1, 1, 1], word_starts: [0]");
             full.Should().Contain($"actions: [Focus, ScrollIntoView, SetTextSelection, SetValue], children: [#{first}, #{second}]");
+            System.Text.RegularExpressions.Regex.Count(full, "text_direction: LeftToRight").Should().Be(2, "AccessKit finds no character of a run that doesn't say which way it runs");
             full.Should().Contain($"text_selection: TextSelection {{ anchor: TextPosition {{ node: #{second}, character_index: 6 }}, focus: TextPosition {{ node: #{second}, character_index: 6 }} }}");
 
             w.Key("left");
@@ -197,7 +208,10 @@ public sealed class AccessTextTests
                 (r0.Positions[c] + r0.Widths[c]).Should().BeLessThanOrEqualTo(r0.Bounds.Width + 0.01f);
             }
 
-            r0.Positions[0].Should().BeGreaterThan(r0.Positions[3]);
+            r0.Positions[0].Should().Be(0, "right to left, a character's place is counted from the run's right edge");
+            r0.Positions[3].Should().BeGreaterThan(r0.Positions[0]);
+            (r0.Positions[8] + r0.Widths[8]).Should().BeApproximately(r0.Bounds.Width, 0.01f);
+            r0.Widths[8].Should().BeApproximately(r0.Widths[3], 0.1f, "the last character is the fourth again, and as wide");
 
             runs = RunsOf(secret);
             runs.Count.Should().Be(1);
@@ -207,6 +221,26 @@ public sealed class AccessTextTests
             RunsOf(secret).Count.Should().Be(0);
         });
     }
+
+    [Theory]
+    [InlineData("abc שלום def")]
+    [InlineData("שלום abc")]
+    [InlineData("abc שלום")]
+    [InlineData("שלום 12 עולם")]
+    public void Where_the_direction_changes_a_character_covers_none_of_its_neighbors(string text) => TestWindow.Run(() =>
+    {
+        Node field = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(10).Child(field = TextField(text).W(300)));
+        var run = RunsOf(field).Runs[0];
+        run.Chars.Should().Be(text.Length);
+        var edges = Enumerable.Range(0, run.Chars).Select(i => (Left: run.Positions[i], Right: run.Positions[i] + run.Widths[i])).Order().ToList();
+        edges[0].Left.Should().BeApproximately(0, 0.01f);
+        edges[^1].Right.Should().BeApproximately(run.Bounds.Width, 0.01f);
+        for (int i = 1; i < edges.Count; i++)
+        {
+            edges[i].Left.Should().BeApproximately(edges[i - 1].Right, 0.01f);
+        }
+    });
 
     [Theory]
     [InlineData(14f)]

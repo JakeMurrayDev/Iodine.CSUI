@@ -303,7 +303,7 @@ internal sealed unsafe partial class SceneRenderer
             pass = Resume(enc, view);
         }
 
-        _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.Glass));
+        _api.RenderPassEncoderSetPipeline(pass, _pipelines.Get(PipelineKind.Glass, scene.HasCurves));
         nint bound = 0;
         uint first = (uint)(scene.QuadCount + scene.BackdropCount + scene.GlassCount);
         for (int i = batch.Start; i < end; i++)

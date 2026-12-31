@@ -59,6 +59,7 @@ public sealed partial class ProjectPolicyTests
         ["Iodine.CSUI.Skins.Mac"] = ["Iodine.Headless.CSUI"],
         ["Iodine.CSUI.Skins.Windows"] = ["Iodine.Headless.CSUI"],
         ["Iodine.CSUI.Skins.Linux"] = ["Iodine.Headless.CSUI"],
+        ["Iodine.CSUI.Skins.iOS"] = ["Iodine.Headless.CSUI"],
     };
 
     [Fact]

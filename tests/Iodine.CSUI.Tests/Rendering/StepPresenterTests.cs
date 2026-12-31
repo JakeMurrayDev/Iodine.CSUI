@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 
 using Iodine.CSUI.Rendering;
+using Iodine.CSUI.Testing;
 
 using Silk.NET.WebGPU;
 
@@ -139,14 +140,11 @@ public class StepPresenterTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         var scene = new Scene();
         int placed = 0;
         Action<Scene> place = _ => placed++;
-        long presented = StepPresenter.Presented, before = 0;
-        for (int i = 0; i < 40; i++)
+        int frames = 0;
+        long presented = StepPresenter.Presented;
+        long allocated = Allocation.Steady(_ =>
         {
-            if (i == 20)
-            {
-                before = GC.GetAllocatedBytesForCurrentThread();
-            }
-
+            frames++;
             var pool = ObjC.PoolPush();
             StepPresenter.Follow(layer, StepPresenter.Works);
             StepPresenter.Begin(1);
@@ -168,13 +166,11 @@ public class StepPresenterTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             g.Api.TextureViewRelease(target);
             g.Api.TextureRelease(got.Texture);
             ObjC.PoolPop(pool);
-        }
-
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }, warmUp: 20, steps: 20);
         g.Api.SurfaceRelease(surface);
         ObjC.Release(layer);
         ObjC.Release(view);
-        (placed, StepPresenter.Works).Should().Be((40, true));
+        (placed, StepPresenter.Works).Should().Be((frames, true));
         (StepPresenter.Presented - presented).Should().BeGreaterThan(0);
         allocated.Should().Be(0);
     }

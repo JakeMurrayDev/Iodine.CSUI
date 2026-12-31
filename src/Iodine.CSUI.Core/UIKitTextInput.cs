@@ -20,7 +20,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     /// <summary>The view the framework draws in, whose subview the text's view is.</summary>
     readonly IntPtr _root;
 
-    readonly IntPtr _view, _tokenizer, _undo, _noKeyboard;
+    readonly IntPtr _view, _tokenizer, _undo, _noKeyboard, _noShortcuts;
     readonly List<Bounds> _covered = [];
     readonly KeyEcho _echo = new();
 
@@ -54,6 +54,9 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     Rgba _tint;
     double _points = 1;
 
+    /// <summary>Whether the view was put anywhere since it took the keyboard. A text can begin with no place, on a screen that moves.</summary>
+    bool _placed;
+
     /// <summary>Whether the view lets go of the keyboard because the framework said so.</summary>
     bool _leaving;
 
@@ -86,6 +89,10 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             _tokenizer = ObjC.Send(ObjC.Send(s_tokenizerClass, "alloc"), ObjC.Selector("initWithTextInput:"), _view);
             _undo = UIKit.New(UndoClass());
             _noKeyboard = UIKit.New(ObjC.Class("UIView"));
+            _noShortcuts = UIKit.New(ObjC.Class("UITextInputAssistantItem"));
+            var none = ObjC.Send(ObjC.Class("NSArray"), "array");
+            ObjC.Send(_noShortcuts, ObjC.Selector("setLeadingBarButtonGroups:"), none);
+            ObjC.Send(_noShortcuts, ObjC.Selector("setTrailingBarButtonGroups:"), none);
             ObjC.SendBool(_view, ObjC.Selector("setClipsToBounds:"), 1);
             ObjC.SendBool(_view, ObjC.Selector("setMultipleTouchEnabled:"), 1);
             ObjC.SendBool(_view, ObjC.Selector("setHidden:"), 1);
@@ -246,6 +253,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
             ObjC.SendBool(_view, ObjC.Selector("setHidden:"), 1);
             _client = null;
             _place = default;
+            _placed = false;
             _enter = default;
         }
         finally
@@ -336,7 +344,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
     void Move(double points)
     {
         var place = _client!.Place;
-        if (place == _place && points == _points)
+        if (_placed && place == _place && points == _points)
         {
             return;
         }
@@ -353,7 +361,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
 
         ObjC.SendBool(_view, s_setHidden, 0);
         UIKit.SetDouble(_view, s_setAlpha, shows ? 1 : 0);
-        (_place, _points) = (place, points);
+        (_place, _points, _placed) = (place, points, true);
     }
 
     /// <summary>
@@ -479,6 +487,7 @@ internal sealed unsafe partial class UIKitTextInput : IDisposable
         ObjC.Release(_tokenizer);
         ObjC.Release(_undo);
         ObjC.Release(_noKeyboard);
+        ObjC.Release(_noShortcuts);
         ObjC.Release(_floating);
         ObjC.Release(_view);
     }

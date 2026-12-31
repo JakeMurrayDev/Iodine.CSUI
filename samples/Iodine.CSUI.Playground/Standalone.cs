@@ -403,6 +403,8 @@ internal static class Standalone
                 var read = window.NativeAccessibilityFieldText(area);
                 Console.WriteLine($"the OS reads the {kind}: {read}");
                 if (read == null || !read.Contains("selected=(4,4) \"Love\"")) { Fail($"the {kind}'s selection never came back"); return; }
+                if (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64
+                    && (read.Contains("outline=(0,") || read.Contains(",0)"))) { Fail($"the {kind}'s selection has no outline"); return; }
                 if (accessStep == 2)
                 {
                     accessStep = 3;

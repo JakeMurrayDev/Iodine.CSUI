@@ -47,7 +47,21 @@ public sealed partial class SignalWindow
     /// makes these objects from them. A live node whose name changed since the tree was last brought up to date is announced
     /// through <see cref="Announced"/>.
     /// </remarks>
-    public AccessTree Accessibility() => UpdateAccess(full: false).Snapshot();
+    public AccessTree Accessibility()
+    {
+        _store.SettleTransforms(this, long.MaxValue);
+        return UpdateAccess(full: false).Snapshot();
+    }
+
+    /// <summary>The modal layer that hides the rest of the window from assistive technology now, or 0.</summary>
+    int AccessHide => _store.HasModals ? _store.ModalLayer(_root.Id, ModalMode.HideOthers, out _) : 0;
+
+    /// <summary>Whether the kept tree has to be made again from every node: there is none yet, or another layer hides the rest.</summary>
+    bool AccessIsNew(int hide) => _access is not { Pass: > 0 } access || hide != access.Hide
+        || hide != 0 && (_store.Tree.Generation(hide) != access.HideGen || access.OverVersion != _store.OverModalVersion);
+
+    /// <summary>Whether bringing the kept tree up to date now would look at any node.</summary>
+    bool AccessIsStale => AccessIsNew(AccessHide) || _store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id);
 
     /// <summary>
     /// Bring the kept tree up to date where the layout tree's change and move marks lead. With nothing marked it costs
@@ -62,12 +76,10 @@ public sealed partial class SignalWindow
             _access = new AccessRecords(_store, _root);
         }
         var access = _access;
-        int hide = _store.HasModals ? _store.ModalLayer(_root.Id, ModalMode.HideOthers, out _) : 0;
-        int hideGen = hide == 0 ? 0 : _store.Tree.Generation(hide);
-        if (full || access.Pass == 0 || hide != access.Hide || hideGen != access.HideGen
-            || hide != 0 && access.OverVersion != _store.OverModalVersion)
+        int hide = AccessHide;
+        if (full || AccessIsNew(hide))
         {
-            access.Update(Focused, hide, hideGen);
+            access.Update(Focused, hide, hide == 0 ? 0 : _store.Tree.Generation(hide));
         }
         else if (_store.Tree.HasChanges(_root.Id) || _store.Tree.HasMoves(_root.Id))
         {
@@ -98,7 +110,7 @@ public sealed partial class SignalWindow
     /// </summary>
     internal IReadOnlyList<AccessNode> AccessMissed()
     {
-        var kept = UpdateAccess(full: false).Snapshot();
+        var kept = Accessibility();
         int last = _access!.LastChange, records = _access.Count;
         var walked = UpdateAccess(full: true).Snapshot();
         var missed = walked.ChangedSince(kept);
@@ -136,6 +148,40 @@ public sealed partial class SignalWindow
         or CSUI.Role.Heading or CSUI.Role.Cell
         or CSUI.Role.ColumnHeader or CSUI.Role.RowHeader or CSUI.Role.Tooltip or CSUI.Role.ListItem or CSUI.Role.Option or CSUI.Role.TreeItem;
 
+    /// <summary>Does what a node offers by name, as an assistive technology, or a test, asks for it.</summary>
+    /// <param name="node">The node to act on.</param>
+    /// <param name="name">The action's name, as <see cref="NodeExtensions.OnAccessAction(Node, string, Action)"/> gave it.</param>
+    /// <returns>
+    /// <see langword="true"/> if the node offers the action now; otherwise, <see langword="false"/>, as for a node that is disabled, freed or
+    /// inside one that is <see cref="WindowInput.Inert(Node, bool)"/>.
+    /// </returns>
+    /// <remarks>An exception from the handler goes to the error boundary around the node.</remarks>
+    public bool DoAccessAction(Node node, string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (!node.IsAlive || _store.AccessOf(node.Id)?.Named is not { } named || _store.IsDisabled(node.Id) || _store.IsInertWithin(node.Id))
+        {
+            return false;
+        }
+
+        _handlerNode = node;
+        try
+        {
+            foreach (var (offered, run) in named)
+            {
+                if (UI.Untrack(offered) == name)
+                {
+                    run();
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (Exception error) when (_store.RouteHandlerError(node, error)) { return true; }
+        finally { _handlerNode = default; }
+    }
+
     /// <summary>
     /// Does what an assistive technology, or a test, asks of a node: clicks it, focuses it, scrolls it into view, sets a
     /// text field's text, or scrolls the view it is in.
@@ -144,10 +190,11 @@ public sealed partial class SignalWindow
     /// <param name="action">The action to do.</param>
     /// <param name="value">The new text, for <see cref="AccessAction.SetValue"/>; otherwise ignored.</param>
     /// <returns>
-    /// <see langword="true"/> if anything was done; otherwise, <see langword="false"/>, as for a disabled or freed node.
+    /// <see langword="true"/> if anything was done; otherwise, <see langword="false"/>, as for a node that is disabled, freed or
+    /// inside one that is <see cref="WindowInput.Inert(Node, bool)"/>.
     /// </returns>
     /// <remarks>
-    /// <para>A handler from <see cref="NodeExtensions.OnAccessAction"/> goes first. Otherwise a click runs the node's click
+    /// <para>A handler from <see cref="NodeExtensions.OnAccessAction(Node, AccessAction, Action{string})"/> goes first. Otherwise a click runs the node's click
     /// handler, or focuses it if it is focusable; focus focuses a focusable node; and a new value replaces a text field's
     /// text as one undo step. The scrolls move the innermost scroll view at or around the node that can go that way by most of
     /// what it shows, at once.</para>
@@ -155,7 +202,7 @@ public sealed partial class SignalWindow
     /// </remarks>
     public bool DoAccessAction(Node node, AccessAction action, string? value = null)
     {
-        if (!node.IsAlive || _store.IsDisabled(node.Id))
+        if (!node.IsAlive || _store.IsDisabled(node.Id) || _store.IsInertWithin(node.Id))
         {
             return false;
         }

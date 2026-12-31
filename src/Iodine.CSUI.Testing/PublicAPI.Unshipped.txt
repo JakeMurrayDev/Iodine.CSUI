@@ -1,7 +1,10 @@
 #nullable enable
 Iodine.CSUI.Testing.TestHost.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.Testing.TestHost.ScreenColors.get -> Iodine.CSUI.ScreenColors
+Iodine.CSUI.Testing.TestWindow.Do(Iodine.CSUI.AccessNode! node, string! name) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.Testing.TestWindow.SetInsets(Iodine.CSUI.WindowInsets insets) -> Iodine.CSUI.Testing.TestWindow!
+Iodine.CSUI.Testing.TestWindow.SetScreenColors(Iodine.CSUI.ScreenColors colors) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.TouchDown(byte finger, Iodine.CSUI.Testing.Target target, int count = 1) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.TouchMove(byte finger, Iodine.CSUI.Testing.Target target) -> Iodine.CSUI.Testing.TestWindow!
 Iodine.CSUI.Testing.TestWindow.TouchPinch(Iodine.CSUI.Testing.Target target, params System.ReadOnlySpan<float> scales) -> Iodine.CSUI.Testing.TestWindow!

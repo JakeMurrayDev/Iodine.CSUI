@@ -138,6 +138,14 @@ public sealed partial record Theme
     /// <value>The radius, in logical pixels; 10 by default.</value>
     public float RadiusLg { get; init; } = 10;
 
+    /// <summary>Gets or initializes how rounded corners turn, wherever nothing sets another curve.</summary>
+    /// <value>The curve; <see cref="CornerCurve.Circular"/> by default.</value>
+    /// <remarks>
+    /// It starts at the window's root and where <see cref="UI.ProvideTheme"/> provides the theme, as
+    /// <see cref="StyledExtensions.CornerCurve{T}"/> there would, and changes with the theme.
+    /// </remarks>
+    public CornerCurve CornerCurve { get; init; }
+
     /// <summary>Gets or initializes how wide a focus ring is drawn, in points.</summary>
     /// <value><see cref="FocusRing.Width"/> unless the theme says otherwise.</value>
     public float FocusRingWidth { get; init; } = FocusRing.Width;
@@ -343,7 +351,13 @@ public static class Themes
 
 
     [ThreadStatic] static State? t_state;
-    static State S => t_state ??= new State();
+    static State S => t_state ?? Begin();
+
+    static State Begin()
+    {
+        CornerCurves.OfApp = static () => AppNow.CornerCurve;
+        return t_state = new State();
+    }
 
     /// <summary>A theme as it shows to this person: with more contrast if they ask for it.</summary>
     internal static Theme Shown(Theme theme) => Preferences.IncreaseContrast ? S.MoreContrast.Value(theme) : theme;

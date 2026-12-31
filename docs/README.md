@@ -15,6 +15,7 @@ For an application, follow the [guide](../site/content) or [run Playground and T
 | [Iodine.CSUI.Skins.Mac](../src/Iodine.CSUI.Skins.Mac) | [Mac appearance](design/skins.md#the-mac-skin-iodinecsuiskinsmac) over the headless components |
 | [Iodine.CSUI.Skins.Windows](../src/Iodine.CSUI.Skins.Windows) | [Windows 11 appearance](design/skins.md#the-windows-skin-iodinecsuiskinswindows) over the headless components |
 | [Iodine.CSUI.Skins.Linux](../src/Iodine.CSUI.Skins.Linux) | [GNOME's appearance](design/skins.md#the-linux-skin-iodinecsuiskinslinux) over the headless components |
+| [Iodine.CSUI.Skins.iOS](../src/Iodine.CSUI.Skins.iOS) | [iPhone and iPad appearance](design/skins.md#the-iphone-and-ipad-skin-iodinecsuiskinsios) over the headless components |
 | [Iodine.Validation.CSUI](../src/Iodine.Validation.CSUI) | Forms adapter. Once CSUI has a public preview, move the adapter and its tests to Iodine.Validation and reference CSUI as a package. |
 | [Iodine.CSUI.Testing](../src/Iodine.CSUI.Testing) | [TestWindow](design/tools.md) and simulated input for application tests |
 
@@ -30,6 +31,7 @@ The public namespace stays `Iodine.CSUI` across those folders.
 | --- | --- | --- |
 | State and updates | [Reactivity/Graph.cs](../src/Iodine.CSUI/Reactivity/Graph.cs) | [Signals](design/architecture.md#signals), [timers and resources](design/animation.md) |
 | Tree and painting | [Nodes/UiStore.cs](../src/Iodine.CSUI/Nodes/UiStore.cs), [Windows/SignalWindow.Frame.cs](../src/Iodine.CSUI/Windows/SignalWindow.Frame.cs) | [Drawing and scrolling](design/drawing.md) |
+| Wide colour and HDR | [ScreenColors.cs](../src/Iodine.CSUI.Core/ScreenColors.cs), [PlatformWindow.Colors.cs](../src/Iodine.CSUI.Core/PlatformWindow.Colors.cs) | [Wide colour and light above white](design/colour.md) |
 | Glass, and the system's own views | [Nodes/Glass.cs](../src/Iodine.CSUI/Nodes/Glass.cs), [Nodes/NativeViews.cs](../src/Iodine.CSUI/Nodes/NativeViews.cs) | [Glass and native views](design/glass.md) |
 | Input and editing | [Input/FocusManager.cs](../src/Iodine.CSUI/Input/FocusManager.cs), [Text/TextEditing.cs](../src/Iodine.CSUI/Text/TextEditing.cs) | [Keyboard and text input](design/text-input.md) |
 | Appearance | [Styling/StateStyles.cs](../src/Iodine.CSUI/Styling/StateStyles.cs) | [State styles, themes and transitions](design/services.md) |

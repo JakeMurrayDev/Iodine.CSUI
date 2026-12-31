@@ -78,10 +78,17 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         public bool Transformed;
         public int Layer;
         public uint Clip;
+
+        /// <summary>Whether it only keeps presses from what is under it, as a screen that leaves does.</summary>
+        public bool Blocks;
+
+        /// <summary>Whether it is there for the presses alone, as that of a filled bar is: the wheel, a drop and a drag of the window go through it.</summary>
+        public bool Bar;
     }
 
-    readonly List<(int Id, Point Origin, TextStyle Style, int Priority, bool NoHits)> _deferred = new();
+    readonly List<(int Id, Point Origin, TextStyle Style, int Priority, bool NoHits, CornerCurve Curve)> _deferred = new();
     int _overlayNow;
+    Bounds _paintedWindow;
     readonly Canvas _canvas = new();
     List<(int Id, int Gen)> _hovered = new(), _hoveredSpare = new(), _paintHovered = new();
     readonly List<(int Id, int Gen)> _hoverTold = new();
@@ -210,7 +217,10 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
             _covering = new(insets);
         }
 
+        ColorsNow = HostColors;
+        host.Prepare(Themes.AppNow.CornerCurve);
         Build();
+        host.Prepare(_store.CurveOf(_root.Id) ?? CornerCurve.Circular);
         if (host is PlatformWindow { Accessibility: { } access })
         {
             AttachAccessibility(access);
@@ -229,6 +239,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
             var root = a.App();
             var store = root.Store;
             store.StartTextColor(root);
+            store.StartCurve(root);
             Reactive.Bind(root, static () => Preferences.TextScale, static (n, _) => n.Store.ReshapeBelow(n.Id));
             var theme = store.ThemeStartedAt(root);
             Reactive.Bind(a.Window, () => (theme.IsDisposed ? Themes.App : theme.Value).WindowBackground, static (w, c) => w.SetBackground(c));
@@ -482,6 +493,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
             (_imagesShown, _imagesShownBefore) = (_imagesShownBefore, _imagesShown);
             LeaveImages(_host.Text.Images);
             _barTimer.Cancel();
+            _restTimer.Cancel();
             _motion.StopAll();
             _store.ClearRestyles(_root.Id);
             DetachAccessibility();

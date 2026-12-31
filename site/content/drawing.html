@@ -27,6 +27,18 @@
 
 <p>Side colours and shadows take part in state styles and transitions as any other style does: each side moves to its new colour, and each shadow to the one in its place.</p>
 
+<h2>Corners</h2>
+
+<p><code>Rounded</code> gives a corner's radius. <code>CornerCurve</code> says how it turns: <code>Circular</code>, part of a circle, or <code>Continuous</code>, as Apple rounds its icons, cards and sheets, where the curve starts further along the side and grows into the corner.</p>
+
+<snippet name="corner-curve"/>
+
+<ul>
+  <li>It is inherited, as a text colour is. A theme's <code>CornerCurve</code> starts it for the whole app.</li>
+  <li>The border, the shadow, the focus ring, a blur, glass and what the box clips all have the same corner.</li>
+  <li>A pill and a circle look the same with either.</li>
+</ul>
+
 <h2>Images</h2>
 
 <snippet name="images"/>
@@ -46,14 +58,29 @@
 
 <h3>Colour</h3>
 
-<p>Everything is drawn in sRGB. An image in another colour space, such as a photo from a phone in Display P3 or one saved in Adobe RGB, is converted to sRGB as it is decoded, so it shows the colours it was made with rather than washed-out or oversaturated ones.</p>
+<p>A window shows sRGB's colours unless it <a href="#wide-colour">asks for more</a>. An image in another colour space, such as a photo from a phone in Display P3 or one saved in Adobe RGB, is converted to sRGB as it is decoded, so it shows the colours it was made with rather than washed-out or oversaturated ones.</p>
 <ul>
   <li>A PNG says its colour space with an ICC profile, an <code>sRGB</code> chunk, or a gamma and primaries. A JPEG says it with an ICC profile.</li>
   <li>Profiles of the matrix-and-curve kind are applied. That is nearly all of those in use: Display P3, Adobe RGB, ProPhoto, grey, and most cameras'.</li>
   <li>A profile built from lookup tables is not read, and its pixels are taken as sRGB.</li>
-  <li>Colours outside sRGB are clipped to it.</li>
+  <li>Colours outside sRGB are clipped to it, unless the image is asked to keep them.</li>
 </ul>
+<p>A photo shows the way it was taken: one a phone wrote on its side is turned upright as it is decoded. PNG, JPEG, GIF, BMP, TGA and PSD files are read on every platform, and on macOS and iOS whatever else the system reads, such as HEIC and WebP.</p>
 <p>On macOS the window tells the system its pixels are sRGB, so they are shown correctly on a wide-gamut display.</p>
+
+<h3 id="wide-colour">Wide colour and HDR</h3>
+
+<p>Macs, iPhones and iPads show stronger colours than sRGB's, those of Display P3, and light brighter than the white of a page. A window shows them once its <code>ColorRange</code> asks:</p>
+
+<snippet name="wide-colour"/>
+
+<ul>
+  <li>Asking takes twice the memory for what the window draws into, on a screen that can show more. Set it for as long as there is something to show with it.</li>
+  <li><code>Rgba.P3</code> writes a colour with Display P3's channels, and <code>Brighten</code> multiplies a colour's light. White stays white, and the interface stays as bright as it was.</li>
+  <li>How far the screen can go changes with its brightness. <code>ScreenColors()</code> on a node says it, as a signal. What is too bright is dimmed and keeps its hue, and a photo's highlights keep their detail.</li>
+  <li>In Low Power Mode, and while the device is hot, nothing is brighter than white.</li>
+  <li>On Windows and Linux a window shows sRGB's colours whatever it asks for. Stronger ones are drawn as the nearest it has.</li>
+</ul>
 
 <h3>Animated GIFs and PNGs</h3>
 
@@ -62,7 +89,7 @@
   <li>A new frame does not repaint the window. A timer wakes it when the frame is due, and it shows the scene it already has with the new frame in it.</li>
   <li>One scrolled out of view, or in a window not drawing, is not played, and costs nothing. Its clock keeps time, so it comes back where it would be.</li>
   <li>Frames that fit in 32 MB together stay on the GPU, so a new frame costs almost nothing. A larger animation keeps one frame there and uploads the next as it comes. <code>ImagePages.ResidentAnimationBytes</code> sets the limit.</li>
-  <li>All frames of an animated GIF or PNG are decoded when it loads, so a long, large one takes memory for each. WebP is not read.</li>
+  <li>All frames of an animated GIF or PNG are decoded when it loads, so a long, large one takes memory for each. An animated WebP shows its first frame on macOS and iOS, and is not read on Windows and Linux.</li>
 </ul>
 
 <h3>Pictures that keep changing</h3>

@@ -249,31 +249,34 @@ public static unsafe class Platform
     /// of them.
     /// </summary>
     internal static PlatformWindow? FrontWindow =>
-        SceneBook<PlatformWindow>.Front(s_windows, s_front, static w => w.TakesInput, static w => w.IsSeen);
+        SceneBook<PlatformWindow>.Front(s_byUse, static w => w.TakesInput, static w => w.IsSeen);
 
-    static PlatformWindow? s_front;
+    /// <summary>The open windows, the one the person used last first.</summary>
+    static readonly List<PlatformWindow> s_byUse = [];
 
     /// <summary>The person turned to a window: it took the keyboard, or was pressed, or came to the front.</summary>
     internal static void Used(PlatformWindow window)
     {
-        s_front = window;
+        SceneBook<PlatformWindow>.Use(s_byUse, window);
         if (OperatingSystem.IsIOS())
         {
-            UIKitScenes.Focus(window);
+            UIKitScenes.Used(window);
         }
     }
 
     /// <summary>How many windows are open, for checks that pump the loop themselves.</summary>
     internal static int WindowCount => s_windows.Count;
 
-    internal static void Add(PlatformWindow w) => s_windows.Add(w);
+    internal static void Add(PlatformWindow w)
+    {
+        s_windows.Add(w);
+        s_byUse.Add(w);
+    }
+
     internal static void Remove(PlatformWindow w)
     {
         s_windows.Remove(w);
-        if (s_front == w)
-        {
-            s_front = null;
-        }
+        s_byUse.Remove(w);
     }
 
     /// <summary>Gets a value indicating whether the app can have several windows open.</summary>
@@ -988,10 +991,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     /// <summary>Gets a value indicating whether the system is told the window's pixels are sRGB, and converts them for the display.</summary>
     /// <value>
-    /// On macOS and iOS, <see langword="true"/> if the window's layer is tagged sRGB; otherwise, <see langword="false"/>.
+    /// On macOS and iOS, <see langword="true"/> if the window's layer is tagged sRGB, or extended sRGB; otherwise, <see langword="false"/>.
     /// <see langword="null"/> elsewhere, where every window's pixels are taken as sRGB.
     /// </value>
-    public bool? ColorMatched => OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() ? DisplayColor.IsSrgb(SDL_Metal_GetLayer(_metalView)) : null;
+    public bool? ColorMatched => OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() ? DisplayColor.IsSrgb(SDL_Metal_GetLayer(_metalView), _taggedWide) : null;
 
     /// <summary>The window's AccessKit adapter: null where its native library isn't shipped.</summary>
     internal WindowAccessibility? Accessibility { get; private set; }
@@ -1101,8 +1104,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     public string? NativeAccessibilityTree(int maxElements = 200) =>
         OperatingSystem.IsMacOS() && Accessibility != null && _nsWindow != 0 ? NativeAccessibility.Describe(_nsWindow, maxElements) : null;
 
-    /// <summary>Reads the window's first text field, or text area, through the OS's accessibility API, as VoiceOver does: its value, the selected range, and the text in that range.</summary>
-    /// <remarks>It works on macOS only, and makes the window's accessibility adapter active.</remarks>
+    /// <summary>Reads the window's first text field, or text area, through the OS's accessibility API, as VoiceOver does: its value, the selected range, the text in that range, and how large the outline around it is.</summary>
+    /// <remarks>It works on macOS only, and makes the window's accessibility adapter active. On an Intel Mac the outline reads as 0 by 0.</remarks>
     /// <param name="multiline"><see langword="true"/> to read the first text area; <see langword="false"/> to read the first single-line field.</param>
     /// <returns>A line describing the field, or <see langword="null"/> if there is none or the platform isn't macOS.</returns>
     public string? NativeAccessibilityFieldText(bool multiline = false) =>
@@ -1272,8 +1275,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 Gpu.Initialize(_surface);
             }
 
-            _format = NegotiateFormat();
-            _renderer = new SceneRenderer(Gpu, _format, Text);
+            StartColors(options.ColorRange);
+            _renderer = new SceneRenderer(Gpu, _format, Text, ranged: _colorRange != ColorRange.Standard);
+            _renderer.Prepare(CornerCurves.OfApp?.Invoke() == CornerCurve.Continuous);
         }
         catch
         {
@@ -1313,6 +1317,10 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             {
                 Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: the AccessKit library isn't there or didn't start, so screen readers can't read this window.");
             }
+            else if (OperatingSystem.IsIOS())
+            {
+                Accessibility.ToLogical = ToLogical;
+            }
         }
         catch (Exception e) { Diagnostics.Report(DiagnosticOrigin.Accessibility, "No accessibility adapter: " + e.Message, e); }
         if (!waits)
@@ -1325,6 +1333,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _toldState = State;
         RememberPlacement();
         UpdateAccessBounds();
+        FollowScreen();
         Platform.Add(this);
         if (OperatingSystem.IsIOS())
         {
@@ -1484,7 +1493,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         return hasRgba ? TextureFormat.Rgba8Unorm : firstUsable != TextureFormat.Undefined ? firstUsable : TextureFormat.Bgra8Unorm;
     }
 
-    TextureFormat NegotiateFormat()
+    void NegotiateFormat()
     {
         SurfaceCapabilities caps = default;
         Gpu.Api.SurfaceGetCapabilities(_surface, Gpu.Adapter, &caps);
@@ -1493,7 +1502,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             var span = caps.Formats != null && caps.FormatCount > 0
                 ? new ReadOnlySpan<TextureFormat>(caps.Formats, (int)Math.Min(caps.FormatCount, (nuint)int.MaxValue))
                 : default;
-            return SelectSurfaceFormat(span);
+            _plainFormat = SelectSurfaceFormat(span);
+            _hasWideFormat = _metalView != 0 && span.Contains(SceneRenderer.WideFormat);
         }
         finally
         {
@@ -1585,6 +1595,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             AlphaMode = _alpha,
         };
         Gpu.Api.SurfaceConfigure(_surface, &cfg);
+        TagLayer();
         _configuredWidth = _pixelWidth;
         _configuredHeight = _pixelHeight;
     }
@@ -1604,6 +1615,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         _frameRequested = false;
         SyncInsets();
+        SyncColors();
         _presented = false;
         _frameStart = Clock.Now;
         Frame?.Invoke();
@@ -1611,6 +1623,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         {
             Present(scene);
         }
+
+        SyncBrightness();
 
         if (_pointer is { } pointer)
         {
@@ -1634,7 +1648,15 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     GpuFrameStats IRenderHost.Present(Scene scene) => Present(scene);
 
-    bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged;
+    bool IRenderHost.NeedsPresent => _renderer.Stale || _backgroundChanged || _colorsChanged;
+
+    void IRenderHost.Prepare(CornerCurve curve)
+    {
+        if (!_renderer.Stale)
+        {
+            _renderer.Prepare(curve != CornerCurve.Circular);
+        }
+    }
 
     void IRenderHost.SetBackground(Rgba color)
     {
@@ -1714,6 +1736,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         }
 
         _unpresented = null;
+        (_renderer.IsWide, _renderer.Headroom) = (_screenColors.IsWide, _screenColors.Headroom);
         _shown = scene;
         var view = api.TextureCreateView(st.Texture, null);
         try
@@ -1735,7 +1758,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             _presented = true;
             _pacer.Presented(_frameStart, asked, got, _paceInterval);
             _link?.Presented(_frameStart);
-            _backgroundChanged = false;
+            _backgroundChanged = _colorsChanged = false;
             return stats;
         }
         finally
@@ -1767,8 +1790,9 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             SurfacesMade++;
         }
 
-        _format = NegotiateFormat();
-        var renderer = new SceneRenderer(Gpu, _format, Text) { ClearColor = _renderer.ClearColor };
+        NegotiateFormat();
+        _format = ChooseFormat();
+        var renderer = new SceneRenderer(Gpu, _format, Text, ranged: _colorRange != ColorRange.Standard) { ClearColor = _renderer.ClearColor };
 
         if (_background != WindowBackground.Opaque)
         {
@@ -2275,6 +2299,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     internal void Destroy()
     {
         _closing = true;
+        FollowScreen();
         Platform.Remove(this);
         if (_window != null && Closed is { } closed)
         {
@@ -2467,6 +2492,8 @@ internal static class SdlInput
     {
         2 => MouseButton.Middle,
         3 => MouseButton.Right,
+        4 => MouseButton.Back,
+        5 => MouseButton.Forward,
         _ => MouseButton.Left,
     };
 

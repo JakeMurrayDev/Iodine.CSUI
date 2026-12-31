@@ -50,6 +50,9 @@ internal sealed class SceneBook<T> where T : class
         /// <summary>Whether its window has closed, or closed before it came, so that it goes too unless another window takes it at once.</summary>
         public bool IsLeaving { get; set; }
 
+        /// <summary>Whether the system discarded its session while the scene was still there, so that its window closes once it goes.</summary>
+        public bool IsDiscarded { get; set; }
+
         /// <summary>The window in it, if there is one yet.</summary>
         public T? Window { get; set; }
 
@@ -75,8 +78,13 @@ internal sealed class SceneBook<T> where T : class
     /// <summary>The scene the app is being asked to open a window in, which the next window takes.</summary>
     public Place? Offered { get; set; }
 
+    /// <summary>
+    /// The window on its way to the front, until the person is seen to use one: the app asked for it, or its scene has just come.
+    /// </summary>
+    public T? Coming { get; set; }
+
     /// <summary>Whether the app has a window on the device's own display, in a scene or waiting for one.</summary>
-    public bool HasWindows => _places.Exists(static p => p is { Window: not null, IsExternal: false }) || _waiting.Exists(static w => !w.IsExternal);
+    public bool HasWindows => _places.Exists(static p => p is { Window: not null, IsExternal: false }) || WaitsForScene;
 
     /// <summary>
     /// Finds a scene there already for a new window: the one on offer, the one that had what the window shows, or one that had
@@ -148,6 +156,7 @@ internal sealed class SceneBook<T> where T : class
             {
                 Put(_waiting[i].Window, place);
                 _waiting.RemoveAt(i);
+                Coming = isExternal ? Coming : place.Window;
             }
             else if (ticket != 0)
             {
@@ -185,13 +194,27 @@ internal sealed class SceneBook<T> where T : class
         return place.Window;
     }
 
-    /// <summary>The person closed a scene for good.</summary>
-    /// <returns>The window to close.</returns>
+    /// <summary>
+    /// The system discarded a session, as it does once the person has closed a scene for good. One whose scene is there keeps
+    /// its place until the scene goes: iOS also says so of the session it has just started the app in, before there is a window.
+    /// </summary>
+    /// <param name="id">The session's identifier.</param>
+    /// <returns>The window to close, or <see langword="null"/>. For one that is still there, ask again once its scene has gone.</returns>
     public T? Discard(string id)
     {
         var place = _places.Find(p => p.Id == id);
         if (place is null)
         {
+            return null;
+        }
+
+        if (place.Scene != 0)
+        {
+            if (place.Window is not null)
+            {
+                place.IsDiscarded = true;
+            }
+
             return null;
         }
 
@@ -206,6 +229,7 @@ internal sealed class SceneBook<T> where T : class
     public Place? Release(T window)
     {
         _waiting.RemoveAll(w => Same(w.Window, window));
+        Coming = Same(Coming, window) ? null : Coming;
         if (Of(window) is not { } place)
         {
             return null;
@@ -216,6 +240,14 @@ internal sealed class SceneBook<T> where T : class
         place.IsLeaving = true;
         return place;
     }
+
+    /// <summary>
+    /// The window to ask for as another closes, though the person may seem to see it: the system says only about a second after
+    /// it covered a window that they don't, and with none asked for it would show its Home Screen.
+    /// </summary>
+    /// <param name="front">The one in front of those that are left (<see cref="Front"/>).</param>
+    /// <returns>The window, or <see langword="null"/> if one waits for a scene, which comes to the front with it.</returns>
+    public T? Next(T? front) => WaitsForScene ? null : Coming ?? front;
 
     /// <summary>Forgets a place nobody is to have.</summary>
     public void Forget(Place place) => _places.Remove(place);
@@ -231,6 +263,9 @@ internal sealed class SceneBook<T> where T : class
     /// <summary>The place that is a scene.</summary>
     public Place? At(IntPtr scene) => scene == 0 ? null : _places.Find(p => p.Scene == scene);
 
+    /// <summary>Whether a window waits for a scene on the device's own display, which comes forward with it.</summary>
+    public bool WaitsForScene => _waiting.Exists(static w => !w.IsExternal);
+
     /// <summary>Whether a window waits for another display.</summary>
     public bool WaitsForDisplay => _waiting.Exists(static w => w.IsExternal);
 
@@ -238,23 +273,17 @@ internal sealed class SceneBook<T> where T : class
     public bool NeedsDisplay => WaitsForDisplay || _places.Exists(static p => p is { Window: not null, IsExternal: true });
 
     /// <summary>
-    /// The window the system shows its own screens over when none is named: the one the person used last, while they see it, or
-    /// else the first they see, or else the first there is. A window that takes no input is none of them.
+    /// The window the system shows its own screens over when none is named: of those the person sees the one they used last, or
+    /// of all if they see none. A window that takes no input is none of them.
     /// </summary>
-    /// <param name="windows">The windows, the oldest first.</param>
-    /// <param name="last">The window used last, or <see langword="null"/>.</param>
+    /// <param name="byUse">The windows, the one used last first (<see cref="Use"/>), and those not used yet at the end.</param>
     /// <param name="takesInput">Whether the person can press things in a window.</param>
     /// <param name="isSeen">Whether they see it.</param>
     /// <returns>The window, or <see langword="null"/> if none takes input.</returns>
-    public static T? Front(List<T> windows, T? last, Predicate<T> takesInput, Predicate<T> isSeen)
+    public static T? Front(List<T> byUse, Predicate<T> takesInput, Predicate<T> isSeen)
     {
         T? first = null;
-        if (last is not null && takesInput(last) && isSeen(last))
-        {
-            return last;
-        }
-
-        foreach (var window in windows)
+        foreach (var window in byUse)
         {
             if (takesInput(window))
             {
@@ -268,5 +297,21 @@ internal sealed class SceneBook<T> where T : class
         }
 
         return first;
+    }
+
+    /// <summary>The person turned to a window: it goes before the others.</summary>
+    /// <param name="byUse">The windows, the one used last first.</param>
+    /// <param name="window">The window.</param>
+    public static void Use(List<T> byUse, T window)
+    {
+        for (int i = 1; i < byUse.Count; i++)
+        {
+            if (Same(byUse[i], window))
+            {
+                byUse.RemoveAt(i);
+                byUse.Insert(0, window);
+                return;
+            }
+        }
     }
 }

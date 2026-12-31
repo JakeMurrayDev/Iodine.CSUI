@@ -27,6 +27,9 @@ internal struct InlinePart
     /// <summary>Whether the pointer goes through it.</summary>
     public bool NoHits;
 
+    /// <summary>How its corners turn, as it or a part it is in says; <see langword="null"/> for as the paragraph's do.</summary>
+    public CornerCurve? Curve;
+
     /// <summary>Whether it is a drawing, which one character stands for, and the room it takes with its margins.</summary>
     public bool Drawn;
     public Size Room;
@@ -162,6 +165,7 @@ internal sealed class InlineText(UiStore store) : MixedText
             part.NoHits = inside && Parts[part.Parent].NoHits;
             part.Opacity = inside ? Parts[part.Parent].Opacity : 1;
             part.Style = store.PartStyle(part.Id, inside ? Parts[part.Parent].Style : style, ref part.Opacity, ref part.NoHits);
+            part.Curve = store.Tree.StyleOf(part.Id).CornerCurve ?? (inside ? Parts[part.Parent].Curve : null);
             if (part.Drawn)
             {
                 var room = store.RoomOfDrawing(part.Id);

@@ -589,6 +589,226 @@ public class TouchTests
     });
 
     [Fact]
+    public void Room_made_above_what_a_view_shows_moves_nothing_and_a_stretch_takes_what_the_offset_cant() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        Node page = default;
+        var room = Signal(0f);
+        var past = new List<float>();
+        using var w = new TestWindow(() => Page(out page, Div().H(20).FlexNone().Bg(Mark)).Pt(() => room.Value));
+        var by = new List<PointerKind?>();
+        Effect(() => past.Add(page.ScrollState().Past.Y));
+        Effect(() => by.Add(page.ScrollState().PulledBy));
+        void Room(float now)
+        {
+            page.KeepShown(now - room.Peek());
+            room.Value = now;
+        }
+
+        w.TouchDown(1, new Point(300, 100)).TouchMove(1, new Point(300, 260));
+        float pulled = MarkTop(w);
+        past[^1].Should().BeApproximately(-pulled, 0.51f, "it is told as it is pulled");
+        by[^1].Should().Be(PointerKind.Touch);
+        Room(60);
+        w.Draw();
+        MarkTop(w).Should().BeApproximately(pulled, 0.51f, "nothing moves under the finger");
+        w.TouchMove(1, new Point(300, 270));
+        MarkTop(w).Should().BeInRange(pulled + 3, pulled + 10, "and the finger pulls it on from there");
+        w.TouchUp(1).Advance(TimeSpan.FromMilliseconds(16)).Draw();
+        (by[^1], past[^1] < 0).Should().Be((null, true), "it is on its way back by itself");
+        w.Advance(TimeSpan.FromSeconds(1));
+        MarkTop(w).Should().Be(60, "it springs back to its start, which is the room now");
+        past[^1].Should().Be(0);
+
+        Room(0);
+        w.Draw();
+        MarkTop(w).Should().BeGreaterThan(50, "taken away, the room is what the view is stretched by");
+        page.ScrollOffset.Y.Should().Be(0);
+        w.Advance(TimeSpan.FromSeconds(1));
+        MarkTop(w).Should().Be(0);
+
+        page.ScrollOffset = new Point(0, 15);
+        w.Draw();
+        Room(60);
+        w.Draw();
+        (MarkTop(w), page.ScrollOffset.Y).Should().Be((-15, 75));
+        Room(0);
+        w.Draw();
+        (MarkTop(w), page.ScrollOffset.Y).Should().Be((-15, 15), "scrolled on, the offset takes all of it");
+        past[^1].Should().Be(0);
+
+        w.TouchDown(1, new Point(300, 200)).TouchMove(1, new Point(300, 160));
+        page.ScrollOffset.Y.Should().Be(55);
+        Room(60);
+        w.TouchMove(1, new Point(300, 150));
+        page.ScrollOffset.Y.Should().Be(125, "a drag goes on from the new place");
+        w.TouchUp(1);
+    });
+
+    [Fact]
+    public void Room_taken_from_a_short_page_pulled_up_past_its_end_moves_nothing() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        Node page = default;
+        var room = Signal(60f);
+        using var w = new TestWindow(() => page = Div().SizeFull().FlexCol().OverflowYScroll().AlwaysStretches().Pt(() => room.Value).Child(Div().H(20).FlexNone().Bg(Mark)));
+        w.TouchDown(1, new Point(300, 500)).TouchMove(1, new Point(300, 480)).TouchMove(1, new Point(300, 450)).Draw();
+        float at = MarkTop(w);
+        at.Should().BeInRange(20, 40);
+        page.KeepShown(-60);
+        room.Value = 0;
+        w.Draw();
+        MarkTop(w).Should().BeApproximately(at, 0.51f);
+        w.TouchMove(1, new Point(300, 449));
+        MarkTop(w).Should().BeInRange(at - 1.5f, at, "the finger drags it on from there");
+        w.TouchUp(1).Advance(TimeSpan.FromSeconds(1));
+        MarkTop(w).Should().Be(0);
+    });
+
+    [Theory]
+    [InlineData(PlatformKind.Windows)]
+    [InlineData(PlatformKind.Linux)]
+    public void Room_taken_from_a_view_with_firm_ends_stretches_nothing(PlatformKind platform) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.For(platform);
+        Node page = default;
+        var room = Signal(60f);
+        using var w = new TestWindow(() => Page(out page, Div().H(20).FlexNone().Bg(Mark)).Pt(() => room.Value));
+        w.Draw();
+        MarkTop(w).Should().Be(60);
+        page.KeepShown(-60);
+        room.Value = 0;
+        w.Draw();
+        (page.ScrollState().Past, MarkTop(w)).Should().Be((default(Point), 0f));
+    });
+
+    [Fact]
+    public void Room_made_under_a_trackpads_pull_waits_with_it_for_the_fingers_to_lift() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.MacOS;
+        Node page = default;
+        var room = Signal(0f);
+        using var w = new TestWindow(() => Page(out page, Div().H(20).FlexNone().Bg(Mark)).Pt(() => room.Value));
+        w.Draw();
+        for (int i = 0; i < 10; i++)
+        {
+            w.Window.Dispatch(new ScrollWheelEvent(new Point(300, 300), new Point(0, 20), Precise: true));
+            w.Advance(TimeSpan.FromMilliseconds(8)).Draw();
+        }
+
+        float at = MarkTop(w);
+        at.Should().BeGreaterThan(60);
+        page.KeepShown(60);
+        room.Value = 60;
+        w.Draw().Advance(TimeSpan.FromMilliseconds(32)).Draw();
+        MarkTop(w).Should().BeApproximately(at, 0.6f, "a trackpad says nothing while its fingers rest");
+        w.Advance(TimeSpan.FromMilliseconds(100)).Advance(TimeSpan.FromSeconds(1)).Draw();
+        MarkTop(w).Should().Be(60);
+    });
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Room_that_comes_and_goes_at_any_moment_of_a_scroll_moves_nothing(int seed) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        var random = new Random(seed);
+        for (int round = 0; round < 40; round++)
+        {
+            Node page = default;
+            var room = Signal(0f);
+            float rest = random.Next(3) switch { 0 => 100, 1 => 900, _ => 3000 };
+            using var w = new TestWindow(() => page = Div().SizeFull().FlexCol().OverflowYScroll().AlwaysStretches().Pt(() => room.Value)
+                .Children(Div().H(20).FlexNone().Bg(Mark), Div().H(rest).FlexNone()));
+            float? finger = null;
+            for (int step = 0; step < 25; step++)
+            {
+                w.Draw();
+                switch (random.Next(5))
+                {
+                    case 0 when finger is null:
+                        finger = 400;
+                        w.TouchDown(1, new Point(300, 400));
+                        break;
+                    case 0:
+                        finger = null;
+                        w.TouchUp(1);
+                        break;
+                    case 1 or 2 when finger is { } y:
+                        finger = Math.Clamp(y + random.Next(-160, 200), 20, 780);
+                        w.TouchMove(1, new Point(300, finger.Value));
+                        break;
+                    case 3:
+                        w.Advance(TimeSpan.FromMilliseconds(random.Next(8, 120)));
+                        break;
+                    case 4:
+                        float was = MarkTop(w), past = page.ScrollState().Past.Y, now = random.Next(4) * 40, by = now - room.Peek();
+                        bool fits = past <= 0 && page.ScrollOffset.Y + past + by <= Math.Max(0, 20 + rest + now - 800);
+                        page.KeepShown(by);
+                        room.Value = now;
+                        w.Draw();
+                        if (fits && !float.IsNaN(was))
+                        {
+                            MarkTop(w).Should().BeApproximately(was, 1, "round {0}, step {1}: {2} of room, {3} past", round, step, by, past);
+                        }
+
+                        break;
+                }
+            }
+        }
+    });
+
+    [Fact]
+    public void A_finger_that_catches_a_view_on_its_way_back_pulls_it() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        Node page = default;
+        using var w = new TestWindow(() => Page(out page));
+        var by = new List<PointerKind?>();
+        Effect(() => by.Add(page.ScrollState().PulledBy));
+        w.TouchDown(1, new Point(300, 100)).TouchMove(1, new Point(300, 300)).TouchUp(1).Advance(TimeSpan.FromMilliseconds(16)).Draw();
+        by[^1].Should().BeNull();
+        w.TouchDown(1, new Point(300, 100)).Draw();
+        by[^1].Should().Be(PointerKind.Touch);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_view_that_always_stretches_gives_way_though_all_it_holds_fits(bool elastic) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = TestWindow.Conventions with { ElasticScroll = elastic };
+        Node view = default;
+        int panned = 0;
+        using var w = new TestWindow(() => Div().SizeFull().Child(view = Div().SizeFull().OverflowYScroll().Child(Div().H(20).Bg(Mark))));
+        void Pull(float to, float x = 0) => w.TouchDown(1, new Point(300, 200)).TouchMove(1, new Point(300 + x / 2, 200 + to / 2)).TouchMove(1, new Point(300 + x, 200 + to)).Draw();
+        Pull(100);
+        MarkTop(w).Should().Be(0, "it has nothing to scroll");
+        w.TouchUp(1);
+
+        view.AlwaysStretches();
+        Pull(100);
+        MarkTop(w).Should().BeInRange(elastic ? 30 : 0, elastic ? 70 : 0);
+        w.TouchUp(1).Advance(TimeSpan.FromSeconds(1)).Draw();
+        MarkTop(w).Should().Be(0);
+        Pull(0, 100);
+        MarkTop(w).Should().Be(0, "it only goes the way it scrolls");
+        w.TouchUp(1);
+
+        view.Parent.OnPan(e =>
+        {
+            panned += e.Phase == PanPhase.Changed ? 1 : 0;
+            return true;
+        });
+        w.Draw();
+        Pull(100);
+        (MarkTop(w), panned > 0).Should().Be((0, true), "a node that wants the drag has it first");
+        w.TouchUp(1);
+    });
+
+    [Fact]
     public void A_mouse_that_drags_a_view_past_its_end_doesnt_stretch_it() => TestWindow.Run(() =>
     {
         PlatformConventions.Current = TestWindow.Conventions with { ElasticScroll = true };
