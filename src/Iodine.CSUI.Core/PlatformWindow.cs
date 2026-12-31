@@ -1347,6 +1347,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         var props = SDL_GetWindowProperties(_window);
         _nsWindow = Pointer(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER);
         _hwnd = Pointer(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER);
+        SetAppearance(AppearanceOfApp?.Invoke() ?? SystemTheme.Unknown);
         Place(options);
 
         bool made = gpu == null && Platform.SharedGpu == null;

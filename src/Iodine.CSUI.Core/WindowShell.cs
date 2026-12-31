@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
@@ -115,6 +116,14 @@ internal static unsafe partial class MacWindow
         return effect;
     }
 
+    /// <summary>Whether AppKit draws the window dark, and whether it has an appearance of its own rather than the app's.</summary>
+    public static (bool Dark, bool Own) Appearance(IntPtr window)
+    {
+        var name = ObjC.Send(ObjC.Send(window, Sel("effectiveAppearance")), Sel("name"));
+        bool dark = Marshal.PtrToStringUTF8(ObjC.Send(name, Sel("UTF8String")))?.Contains("Dark", StringComparison.Ordinal) == true;
+        return (dark, ObjC.Send(window, Sel("appearance")) != 0);
+    }
+
     /// <summary>Whether the window is not opaque, so what is behind it shows where it draws nothing.</summary>
     public static bool IsTransparent(IntPtr window) => ObjC.GetBool(window, Sel("isOpaque")) == 0;
 
@@ -192,7 +201,7 @@ internal static unsafe partial class MacWindow
     }
 }
 
-/// <summary>The Desktop Window Manager calls behind a window's material on Windows.</summary>
+/// <summary>The Desktop Window Manager calls behind a window's material, and its light or dark title bar, on Windows.</summary>
 internal static unsafe partial class WinWindow
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -214,5 +223,82 @@ internal static unsafe partial class WinWindow
         SetAttribute(hwnd, 38, &backdrop, sizeof(int));
         var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
         ExtendFrame(hwnd, &margins);
+    }
+
+    const int WindowProcedure = -4, DarkMode = 20, DarkModeBefore20H1 = 19;
+    const uint SettingChange = 0x001A, Destroyed = 0x0082;
+
+    [LibraryImport("user32", EntryPoint = "SetWindowLongPtrW")] private static partial IntPtr SetWindowLong(IntPtr hwnd, int index, IntPtr value);
+    [LibraryImport("user32", EntryPoint = "CallWindowProcW")] private static partial nint CallProcedure(IntPtr procedure, IntPtr hwnd, uint message, nuint wParam, nint lParam);
+    [LibraryImport("user32", EntryPoint = "DefWindowProcW")] private static partial nint DefaultProcedure(IntPtr hwnd, uint message, nuint wParam, nint lParam);
+
+    /// <summary>The windows whose app has chosen light or dark, what it chose last, and the window procedure under ours.</summary>
+    static readonly Dictionary<IntPtr, (SystemTheme Appearance, IntPtr Under)> s_chosen = [];
+
+    /// <summary>
+    /// Makes a window's title bar light or dark, or has it go by the system again. SDL sets it by the system's mode on every
+    /// window each time Windows says that a colour changed, the accent colour too, so ours is set again right after that: a
+    /// window whose app chose has a procedure of ours over SDL's from then on.
+    /// </summary>
+    public static void SetAppearance(IntPtr hwnd, SystemTheme appearance)
+    {
+        if (s_chosen.TryGetValue(hwnd, out var chosen))
+        {
+            s_chosen[hwnd] = chosen with { Appearance = appearance };
+        }
+        else if (appearance == SystemTheme.Unknown)
+        {
+            return;
+        }
+        else
+        {
+            s_chosen[hwnd] = (appearance, SetWindowLong(hwnd, WindowProcedure, (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint, nuint, nint, nint>)&Hear));
+        }
+
+        Show(hwnd, appearance);
+    }
+
+    static void Show(IntPtr hwnd, SystemTheme appearance)
+    {
+        int dark = (appearance == SystemTheme.Unknown ? Platform.Theme : appearance) == SystemTheme.Dark ? 1 : 0;
+        if (SetAttribute(hwnd, DarkMode, &dark, sizeof(int)) != 0)
+        {
+            SetAttribute(hwnd, DarkModeBefore20H1, &dark, sizeof(int));
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    static nint Hear(IntPtr hwnd, uint message, nuint wParam, nint lParam)
+    {
+        IntPtr under = 0;
+        try
+        {
+            if (s_chosen.TryGetValue(hwnd, out var chosen))
+            {
+                under = chosen.Under;
+            }
+
+            if (message == Destroyed && under != 0)
+            {
+                SetWindowLong(hwnd, WindowProcedure, under);
+                s_chosen.Remove(hwnd);
+            }
+        }
+        catch (Exception e) { Platform.Fail(e); }
+
+        nint result = under == 0 ? DefaultProcedure(hwnd, message, wParam, lParam) : CallProcedure(under, hwnd, message, wParam, lParam);
+        if (message == SettingChange)
+        {
+            try
+            {
+                if (s_chosen.TryGetValue(hwnd, out var now))
+                {
+                    Show(hwnd, now.Appearance);
+                }
+            }
+            catch (Exception e) { Platform.Fail(e); }
+        }
+
+        return result;
     }
 }

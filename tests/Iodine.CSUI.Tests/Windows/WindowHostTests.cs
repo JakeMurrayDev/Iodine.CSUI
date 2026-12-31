@@ -35,6 +35,8 @@ public class WindowHostTests
         public bool TakesSystemDrags = true;
         public bool StartSystemDrag(DragData data) { SystemDrags.Add(data); return TakesSystemDrags; }
         public string Title { get; set; } = "";
+        public readonly List<SystemTheme> Appearances = new();
+        public void SetAppearance(SystemTheme appearance) => Appearances.Add(appearance);
     }
 
     static readonly TextSystem Text = TextSystem.CreateDefault();
