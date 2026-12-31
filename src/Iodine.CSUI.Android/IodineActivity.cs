@@ -4,13 +4,14 @@ using Android.Content.PM;
 using Android.Content.Res;
 using Android.OS;
 using Android.Runtime;
+using Android.Util;
 using Android.Views;
 
 using Org.Libsdl.App;
 
 namespace Iodine.CSUI;
 
-/// <summary>Represents the activity an app starts from on Android: derive the app's own from it, and open the first window in its <see cref="Main"/>.</summary>
+/// <summary>Represents the activity an app starts from on Android: derive the app's own from it, and open the first window in its <see cref="Run"/>.</summary>
 /// <remarks>
 /// <para>
 /// The app needs one, with an <see cref="ActivityAttribute"/> that has <see cref="Changes"/>, as every other change ends the
@@ -21,15 +22,18 @@ namespace Iodine.CSUI;
 ///     ConfigurationChanges = IodineActivity.Changes)]
 /// public sealed class MainActivity : IodineActivity
 /// {
-///     protected override void Main() => Harbor.Run();
+///     protected override void Run() => Harbor.Run();
 /// }
 /// </code>
 /// <para>
-/// <see cref="Main"/> runs on a thread of its own, which is the UI thread to the framework: signals, windows and handlers
+/// <see cref="Run"/> runs on a thread of its own, which is the UI thread to the framework: signals, windows and handlers
 /// belong to it. Android calls the activity's own methods, such as <see cref="Activity.OnCreate(Bundle?)"/>, on the process's
 /// main thread instead. From there, reach the app with <see cref="Platform.Post"/>.
 /// </para>
-/// <para>When <see cref="Main"/> returns, the activity ends. When the activity ends, so does the process.</para>
+/// <para>
+/// When <see cref="Run"/> returns, the activity ends. When the activity ends, so does the process. An exception that leaves
+/// <see cref="Run"/> is written to the phone's log under the tag "Iodine", and ends the app as a crash.
+/// </para>
 /// </remarks>
 public abstract class IodineActivity : SDLActivity
 {
@@ -46,7 +50,7 @@ public abstract class IodineActivity : SDLActivity
     Shell? _shell;
     bool _fullScreen;
 
-    /// <summary>Gets a value indicating whether <see cref="Main"/> has begun and not returned.</summary>
+    /// <summary>Gets a value indicating whether <see cref="Run"/> has begun and not returned.</summary>
     /// <value><see langword="true"/> while the app's thread runs; otherwise, <see langword="false"/>.</value>
     internal static bool IsAppRunning => MSDLThread is { IsAlive: true };
 
@@ -57,7 +61,25 @@ public abstract class IodineActivity : SDLActivity
 
     /// <summary>Runs the app: opens its first window, and then <see cref="Platform.Run"/>.</summary>
     /// <remarks>It runs once, on the app's own thread, as soon as Android has given the activity a surface to draw on.</remarks>
-    protected abstract override void Main();
+    protected abstract void Run();
+
+    /// <summary>Runs <see cref="Run"/> on the thread SDL made for the app.</summary>
+    /// <remarks>
+    /// An exception doesn't get from here to Java on every Android: the app would close as if it had ended well, and say
+    /// nothing. So it is written to the log here, and the app crashes here.
+    /// </remarks>
+    protected sealed override void Main()
+    {
+        try
+        {
+            Run();
+        }
+        catch (Exception e)
+        {
+            Log.Error("Iodine", e.ToString());
+            System.Environment.FailFast("Iodine: the app ended with an exception that nothing caught.", e);
+        }
+    }
 
     /// <inheritdoc/>
     protected override string[] GetLibraries() => ["SDL3"];

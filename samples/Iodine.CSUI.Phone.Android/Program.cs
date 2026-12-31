@@ -16,7 +16,7 @@ namespace Iodine.CSUI.Phone;
 public sealed class MainActivity : IodineActivity
 {
     /// <inheritdoc/>
-    protected override void Main() => Program.Run(Intent?.GetStringExtra("page"), Intent?.GetBooleanExtra("events", false) ?? false);
+    protected override void Run() => Program.Run(Intent?.GetStringExtra("page"), Intent?.GetBooleanExtra("events", false) ?? false);
 }
 
 static class Program
