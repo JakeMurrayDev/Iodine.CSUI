@@ -51,6 +51,10 @@ internal sealed class Surface(Context context, Shell shell) : SDLSurface(context
         }
     }
 
+    /// <summary>
+    /// Tells the window what is covered. Before Android 11 the keyboard and the bar under it are one number, and the bar's own
+    /// is the stable one: a view is given insets without it, so it is read from the root's.
+    /// </summary>
     void Cover(Covered insets)
     {
         Edges safe;
@@ -62,9 +66,10 @@ internal sealed class Surface(Context context, Shell shell) : SDLSurface(context
         }
         else
         {
-            safe = new Edges(insets.SystemWindowInsetTop, insets.SystemWindowInsetRight, insets.StableInsetBottom, insets.SystemWindowInsetLeft);
-            keyboard = insets.SystemWindowInsetBottom > insets.StableInsetBottom ? insets.SystemWindowInsetBottom : 0;
-            if (OperatingSystem.IsAndroidVersionAtLeast(28) && insets.DisplayCutout is { } cutout)
+            var all = RootWindowInsets ?? insets;
+            safe = new Edges(all.SystemWindowInsetTop, all.SystemWindowInsetRight, all.StableInsetBottom, all.SystemWindowInsetLeft);
+            keyboard = all.SystemWindowInsetBottom > all.StableInsetBottom ? all.SystemWindowInsetBottom : 0;
+            if (OperatingSystem.IsAndroidVersionAtLeast(28) && all.DisplayCutout is { } cutout)
             {
                 safe = new Edges(Math.Max(safe.Top, cutout.SafeInsetTop), Math.Max(safe.Right, cutout.SafeInsetRight),
                     Math.Max(safe.Bottom, cutout.SafeInsetBottom), Math.Max(safe.Left, cutout.SafeInsetLeft));
