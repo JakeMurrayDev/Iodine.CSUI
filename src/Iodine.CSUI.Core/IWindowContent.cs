@@ -2,7 +2,7 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// What the system asks a window's content about a place in it, before it does something of its own there: iOS shapes its
-/// pointer, lifts what a finger holds and shows its menus for views, and the window is one view to it.
+/// pointer, lifts what a finger holds and shows its menus for views, and the window is one view to it. Android asks it to go back.
 /// </summary>
 internal interface IWindowContent
 {
@@ -67,6 +67,10 @@ internal interface IWindowContent
 
     /// <summary>One of the system's own views took the keyboard from the field that had the focus.</summary>
     void KeyboardTaken();
+
+    /// <summary>The person went back, by Android's button or its swipe from the screen's edge.</summary>
+    /// <returns><see langword="true"/> if something was closed or left; <see langword="false"/> to leave the app.</returns>
+    bool GoBack();
 }
 
 /// <summary>What the system's drag carries of one node.</summary>

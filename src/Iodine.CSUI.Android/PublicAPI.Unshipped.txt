@@ -1,0 +1,19 @@
+#nullable enable
+Iodine.CSUI.IodineActivity
+Iodine.CSUI.IodineActivity.IodineActivity() -> void
+const Iodine.CSUI.IodineActivity.Changes = Android.Content.PM.ConfigChanges.Locale | Android.Content.PM.ConfigChanges.Touchscreen | Android.Content.PM.ConfigChanges.Keyboard | Android.Content.PM.ConfigChanges.KeyboardHidden | Android.Content.PM.ConfigChanges.Navigation | Android.Content.PM.ConfigChanges.Orientation | Android.Content.PM.ConfigChanges.ScreenLayout | Android.Content.PM.ConfigChanges.UiMode | Android.Content.PM.ConfigChanges.ScreenSize | Android.Content.PM.ConfigChanges.SmallestScreenSize | Android.Content.PM.ConfigChanges.Density | Android.Content.PM.ConfigChanges.LayoutDirection | Android.Content.PM.ConfigChanges.ColorMode | Android.Content.PM.ConfigChanges.FontScale -> Android.Content.PM.ConfigChanges
+override Iodine.CSUI.IodineActivity.CreateSDLSurface(Android.Content.Context? context) -> Org.Libsdl.App.SDLSurface?
+override Iodine.CSUI.IodineActivity.GetLibraries() -> string![]!
+override Iodine.CSUI.IodineActivity.OnBackPressed() -> void
+override Iodine.CSUI.IodineActivity.OnConfigurationChanged(Android.Content.Res.Configuration! newConfig) -> void
+override Iodine.CSUI.IodineActivity.OnCreate(Android.OS.Bundle? savedInstanceState) -> void
+override Iodine.CSUI.IodineActivity.OnDestroy() -> void
+override Iodine.CSUI.IodineActivity.OnNewIntent(Android.Content.Intent? intent) -> void
+override Iodine.CSUI.IodineActivity.OnPause() -> void
+override Iodine.CSUI.IodineActivity.OnResume() -> void
+override Iodine.CSUI.IodineActivity.OnStart() -> void
+override Iodine.CSUI.IodineActivity.OnStop() -> void
+override Iodine.CSUI.IodineActivity.OnTrimMemory(Android.Content.TrimMemory level) -> void
+override Iodine.CSUI.IodineActivity.SendCommand(int command, Java.Lang.Object? data) -> bool
+override Iodine.CSUI.IodineActivity.SetOrientationBis(int w, int h, bool resizable, string? hint) -> void
+override abstract Iodine.CSUI.IodineActivity.Main() -> void

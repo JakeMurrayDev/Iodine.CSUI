@@ -15,7 +15,7 @@ static class BasicsPage
         var clock = Dispatcher.Current.Every(TimeSpan.FromSeconds(1), () => seconds.Value++);
         OnCleanup(() => clock.Cancel());
         return Div().SizeFull().FlexCol().Gap(16).Px(20).Children(
-            Text("Iodine on iPhone").TextSize(32).SemiBold().Heading(),
+            Text(OperatingSystem.IsAndroid() ? "Iodine on Android" : "Iodine on iPhone").TextSize(32).SemiBold().Heading(),
             Text("English, العربية, 中文, हिन्दी, 😀").TextSize(18),
             Div().H(static () => s_height.Value).OnPinch(Stretch).Rounded(24).FlexNone().Bg(Gradient.Linear(135, Rgba.Hex(0x7C3AED), Rgba.Hex(0x06B6D4))).ShadowLg(),
             TextField(s_typed).H(44).Px(12).Rounded(10).FlexNone().Border(1).BorderColor(static t => t.Border),

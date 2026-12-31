@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What an app needs to run on Android beside Iodine.CSUI: the activity it starts from, written over .NET's bindings of
+       Android, and wgpu, AccessKit and HarfBuzz for its two 64-bit processors. It needs the .NET Android workload and the
+       Android SDK, so it isn't in Iodine.CSUI.slnx. -->
+  <PropertyGroup>
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>net11.0-android37.0</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <AndroidGenerateResourceDesigner>false</AndroidGenerateResourceDesigner>
+    <RootNamespace>Iodine.CSUI</RootNamespace>
+    <Description>Runs Iodine.CSUI apps on Android: the activity an app starts from, and wgpu, AccessKit and HarfBuzz for Android.</Description>
+    <PackageTags>ui;gui;mobile;gpu;signals;aot;iodine;android</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Iodine.CSUI/Iodine.CSUI.csproj" />
+    <PackageReference Include="ppy.SDL3-CS" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Android" />
+  </ItemGroup>
+</Project>

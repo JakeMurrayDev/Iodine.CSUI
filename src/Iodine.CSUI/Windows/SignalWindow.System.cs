@@ -12,6 +12,9 @@ public sealed partial class SignalWindow
 
     PointerLook IWindowContent.PointerAt(Point at) => PointerAt(at);
 
+    /// <summary>Back is Escape on a phone: it closes the menu or the dialog in front, and then leaves the page (<see cref="PlatformConventions.EscapeGoesBack"/>).</summary>
+    bool IWindowContent.GoBack() => Dispatch(new KeyDownEvent(Key.Escape));
+
     PointerLook PointerAt(Point at) => _look = LookAt(at);
 
     PointerLook LookAt(Point at)

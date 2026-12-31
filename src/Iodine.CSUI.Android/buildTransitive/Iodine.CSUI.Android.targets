@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup Condition="'$(AndroidApplication)' == 'true'">
+    <ProguardConfiguration Include="$(MSBuildThisFileDirectory)iodine.pro" />
+  </ItemGroup>
+</Project>

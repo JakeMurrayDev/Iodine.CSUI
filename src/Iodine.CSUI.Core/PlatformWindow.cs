@@ -194,12 +194,26 @@ public static unsafe class Platform
         SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1"u8);
         SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0"u8);
         SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0"u8);
-        if (OperatingSystem.IsIOS())
+        if (IsPhone)
         {
             SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"u8);
             SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0"u8);
             SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0"u8);
+        }
+
+        if (OperatingSystem.IsIOS())
+        {
             MainRunLoop.Start();
+        }
+
+        if (OperatingSystem.IsAndroid())
+        {
+            SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0"u8);
+            if (AndroidShell.Current == null)
+            {
+                throw new InvalidOperationException("Iodine: On Android an app starts from an activity: derive one from IodineActivity, "
+                    + "of the package Iodine.CSUI.Android, and open the first window in its Main.");
+            }
         }
 
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO))
@@ -239,6 +253,23 @@ public static unsafe class Platform
             SDL_SetHint(n, v);
         }
     }
+
+    /// <summary>Whether the app runs on a phone or a tablet, where the system puts it away, fingers press, and a window fills its place.</summary>
+    internal static bool IsPhone => OperatingSystem.IsIOS() || OperatingSystem.IsAndroid();
+
+    /// <summary>Whether the platform has started, on any thread.</summary>
+    internal static bool IsStarted => Volatile.Read(ref s_started);
+
+    /// <summary>Has every window draw again, from any thread.</summary>
+    internal static void Redraw() => Post(s_redraw);
+
+    static readonly Action s_redraw = static () =>
+    {
+        foreach (var w in s_windows)
+        {
+            w.RequestFrame();
+        }
+    };
 
     /// <summary>Whether this is the thread the windows run on.</summary>
     internal static bool OnUIThread => s_started && Environment.CurrentManagedThreadId == s_thread;
@@ -281,13 +312,13 @@ public static unsafe class Platform
     /// <summary>Gets a value indicating whether the app can have several windows open.</summary>
     /// <value>
     /// <see langword="true"/> on a desktop, and on an iPad unless the app's <c>Info.plist</c> turns it off; <see langword="false"/>
-    /// on an iPhone, where opening a second window throws.
+    /// on an iPhone and on Android, where opening a second window throws.
     /// </value>
     /// <remarks>
     /// An app asks before it offers to open something in a window of its own. A window on another display
     /// (<see cref="WindowOptions.ExternalDisplay"/>) opens on an iPhone too.
     /// </remarks>
-    public static bool SupportsMultipleWindows => !OperatingSystem.IsIOS() || UIKitScenes.AreMany;
+    public static bool SupportsMultipleWindows => OperatingSystem.IsIOS() ? UIKitScenes.AreMany : !OperatingSystem.IsAndroid();
 
     /// <summary>Occurs when the person opens a window of the app from the system, on the UI thread: open one here, showing what is asked for.</summary>
     /// <remarks>
@@ -311,7 +342,8 @@ public static unsafe class Platform
     /// <summary>Starts the app the way its platform wants, and runs <paramref name="main"/> on the UI thread.</summary>
     /// <remarks>
     /// iOS starts an app itself and only then lets it open a window, so an iPhone app's whole <c>Main</c> is one call to
-    /// this. When <paramref name="main"/> returns, the app ends. On the desktop this calls <paramref name="main"/> directly.
+    /// this. When <paramref name="main"/> returns, the app ends. On the desktop, and in an Android activity's <c>Main</c>, this
+    /// calls <paramref name="main"/> directly.
     /// </remarks>
     /// <param name="main">Opens the app's first window and runs it.</param>
     /// <exception cref="ArgumentNullException"><paramref name="main"/> is <see langword="null"/>.</exception>
@@ -589,6 +621,11 @@ public static unsafe class Platform
             {
                 for (int i = 0; i < count; i++)
                 {
+                    if (OperatingSystem.IsAndroid())
+                    {
+                        pass[i]!.SyncSurface();
+                    }
+
                     if (pass[i]!.HoldsFrame(now))
                     {
                         pass[i]!.RequestFrame();
@@ -682,8 +719,9 @@ public static unsafe class Platform
     }
 
     /// <summary>
-    /// Give an event to whom it is for. A finger is heard as itself on iOS alone: elsewhere SDL makes the mouse of the first
-    /// one down as well, and it would press twice.
+    /// Give an event to whom it is for. A finger is heard as itself on a phone alone: elsewhere SDL makes the mouse of the first
+    /// one down as well, and it would press twice. Android's activity ends for good, whatever the app answers, and says itself
+    /// what it is to open: SDL has only the path of a link.
     /// </summary>
     static void Handle(SDL_Event* e)
     {
@@ -699,6 +737,9 @@ public static unsafe class Platform
 
         switch ((SDL_EventType)e->type)
         {
+            case SDL_EventType.SDL_EVENT_QUIT when OperatingSystem.IsAndroid():
+                Quit();
+                return;
             case SDL_EventType.SDL_EVENT_QUIT:
                 AskToQuit();
                 return;
@@ -715,13 +756,17 @@ public static unsafe class Platform
         }
         if (e->type is (uint)SDL_EventType.SDL_EVENT_DROP_FILE && e->drop.windowID == 0)
         {
-            Open(new OpenRequest(Marshal.PtrToStringUTF8((IntPtr)e->drop.data) ?? "", null));
+            if (!OperatingSystem.IsAndroid())
+            {
+                Open(new OpenRequest(Marshal.PtrToStringUTF8((IntPtr)e->drop.data) ?? "", null));
+            }
+
             return;
         }
 
         if (e->type is >= (uint)SDL_EventType.SDL_EVENT_FINGER_FIRST and <= (uint)SDL_EventType.SDL_EVENT_FINGER_LAST)
         {
-            if (OperatingSystem.IsIOS())
+            if (IsPhone)
             {
                 Find(e->tfinger.windowID)?.Handle(e);
             }
@@ -842,7 +887,7 @@ public static unsafe class Platform
         }
     }
 
-    static void Become(AppState state)
+    internal static void Become(AppState state)
     {
         if (state == AppState)
         {
@@ -1268,7 +1313,15 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         try
         {
             Gpu = gpu ?? Platform.SharedGpu ?? new GpuContext();
-            _surface = CreateSurface();
+            if (OperatingSystem.IsAndroid())
+            {
+                AwaitSurface();
+            }
+            else
+            {
+                _surface = CreateSurface();
+            }
+
             if (Gpu.Device == null)
             {
                 Gpu.Initialize(_surface);
@@ -1302,8 +1355,13 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             FollowUIKit(Pointer(props, SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER));
         }
 
+        if (OperatingSystem.IsAndroid())
+        {
+            FollowAndroid();
+        }
+
         SyncSize(notify: false);
-        if (!OperatingSystem.IsIOS())
+        if (!Platform.IsPhone)
         {
             SDL_StartTextInput(_window);
             _textInput = true;
@@ -1342,11 +1400,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     void Unwind(bool madeGpu)
     {
-        if (_surface != null)
-        {
-            Gpu.Api.SurfaceRelease(_surface);
-            _surface = null;
-        }
+        ReleaseSurface();
 
         if (_metalView != 0)
         {
@@ -1367,7 +1421,23 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
     {
         var api = Gpu.Api;
         Surface* surface;
-        if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS())
+        if (OperatingSystem.IsAndroid())
+        {
+            var window = Pointer(SDL_GetWindowProperties(_window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER);
+            if (window == 0)
+            {
+                throw new InvalidOperationException("Iodine: Could not create a WebGPU surface: SDL did not provide an ANativeWindow.");
+            }
+
+            var native = new SurfaceDescriptorFromAndroidNativeWindow
+            {
+                Chain = new ChainedStruct { SType = SType.SurfaceDescriptorFromAndroidNativeWindow },
+                Window = (void*)window,
+            };
+            var desc = new SurfaceDescriptor { NextInChain = &native.Chain };
+            surface = api.InstanceCreateSurface(Gpu.Instance, &desc);
+        }
+        else if (OperatingSystem.IsMacOS() || OperatingSystem.IsIOS())
         {
             _metalView = SDL_Metal_CreateView(_window);
             var layer = SDL_Metal_GetLayer(_metalView);
@@ -1578,7 +1648,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     void Configure()
     {
-        if (_surface == null || _pixelWidth <= 0 || _pixelHeight <= 0 || Gpu.IsLost)
+        if (_surface == null || _pixelWidth <= 0 || _pixelHeight <= 0 || Gpu.IsLost || (OperatingSystem.IsAndroid() && !AndroidSurface.IsHere))
         {
             return;
         }
@@ -1666,6 +1736,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
         _renderer.ClearColor = color;
         _uiKit?.SetBackground(color, _metalView);
+        if (OperatingSystem.IsAndroid())
+        {
+            AndroidShell.Current?.SetBackground(color, IsDark(color));
+        }
+
         _backgroundChanged = true;
         _frameRequested = true;
     }
@@ -1695,7 +1770,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             return default;
         }
 
-        if (_configuredWidth <= 0)
+        if (_configuredWidth <= 0 || (OperatingSystem.IsAndroid() && !AndroidSurface.IsHere))
         {
             return default;
         }
@@ -1757,6 +1832,11 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             _presented = true;
             _pacer.Presented(_frameStart, asked, got, _paceInterval);
             _link?.Presented(_frameStart);
+            if (OperatingSystem.IsAndroid())
+            {
+                AndroidShell.Current?.Drawn();
+            }
+
             _backgroundChanged = _colorsChanged = false;
             return stats;
         }
@@ -1769,7 +1849,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
 
     /// <summary>
     /// Makes the renderer again on the context's new device after a loss, and configures the surface for it: the
-    /// scene is then drawn whole, glyphs and images uploaded again. Where the surface is Vulkan's (Windows, Linux) it
+    /// scene is then drawn whole, glyphs and images uploaded again. Where the surface is Vulkan's (Windows, Linux, Android) it
     /// is made again rather than configured for the new device, as a swapchain can't pass from one device to another.
     /// The old renderer goes last: it may hold the old device's last reference, which must outlive the old surface.
     /// </summary>
@@ -1781,10 +1861,19 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
             return false;
         }
 
-        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsIOS() && _surface != null)
+        if (OperatingSystem.IsAndroid())
         {
-            Gpu.Api.SurfaceRelease(_surface);
-            _surface = null;
+            ReleaseSurface();
+            if (!TakeSurface())
+            {
+                return false;
+            }
+
+            SurfacesMade++;
+        }
+        else if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsIOS() && _surface != null)
+        {
+            ReleaseSurface();
             _surface = CreateSurface();
             SurfacesMade++;
         }
@@ -1806,7 +1895,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         return true;
     }
 
-    /// <summary>Gets how many times the window has made its surface again for a new device, for checks.</summary>
+    /// <summary>Gets how many times the window has made its surface again, for a new device or as Android gave it another, for checks.</summary>
     /// <value>The count since the window opened.</value>
     internal int SurfacesMade { get; private set; }
 
@@ -1932,7 +2021,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
                 RememberPlacement();
                 Moved?.Invoke();
                 break;
-            case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED or SDL_EventType.SDL_EVENT_WINDOW_RESTORED when OperatingSystem.IsIOS():
+            case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED or SDL_EventType.SDL_EVENT_WINDOW_RESTORED when Platform.IsPhone:
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED:
                 _visible = false;
@@ -1975,8 +2064,8 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         ResumeTextInput();
     }
 
-    /// <summary>The flags of a window that doesn't show. On iOS SDL has every window minimized while the app is inactive, when they show.</summary>
-    static readonly SDL_WindowFlags Unseen = OperatingSystem.IsIOS() ? SDL_WindowFlags.SDL_WINDOW_HIDDEN
+    /// <summary>The flags of a window that doesn't show. On a phone SDL has every window minimized while the app is inactive, when they show.</summary>
+    static readonly SDL_WindowFlags Unseen = Platform.IsPhone ? SDL_WindowFlags.SDL_WINDOW_HIDDEN
         : SDL_WindowFlags.SDL_WINDOW_MINIMIZED | SDL_WindowFlags.SDL_WINDOW_HIDDEN;
 
     void Raise(InputEvent e)
@@ -2316,11 +2405,7 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         _renderer.Dispose();
         Accessibility?.Dispose();
         Accessibility = null;
-        if (_surface != null)
-        {
-            Gpu.Api.SurfaceRelease(_surface);
-            _surface = null;
-        }
+        ReleaseSurface();
         if (_metalView != 0)
         {
             SDL_Metal_DestroyView(_metalView);
