@@ -49,6 +49,10 @@ public static class StyledExtensions
     public static T FlexCol<T>(this T e) where T : IStyled { e.StyleRef.Direction = FlexDirection.Column; return e; }
 
     /// <summary>Sets how much of its container's spare main-axis space the element takes.</summary>
+    /// <remarks>
+    /// The space is shared again among the others when an element reaches its smallest or largest size. Factors that add up
+    /// to less than 1 share out only that part of it: one element with a factor of 0.5 takes half.
+    /// </remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="grow">The element's share, in proportion to its siblings' shares.</param>

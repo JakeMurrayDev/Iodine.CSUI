@@ -399,6 +399,55 @@ public class LayoutTests
             .Select(static b => FormattableString.Invariant($"{b.X:0.##},{b.Y:0.##},{b.Width:0.##},{b.Height:0.##}")).Should().Equal(expected, because: what);
     }
 
+    /// <summary>What Chrome gives the same items in 1,000 px: each is its grow factor, shrink factor and basis, then its smallest and largest size.</summary>
+    [Theory]
+    [InlineData("1 1 0 >300, 1 1 0", "500, 500")]
+    [InlineData("1 1 0 >600, 1 1 0, 1 1 0", "600, 200, 200")]
+    [InlineData("1 1 0 <100, 1 1 0", "100, 900")]
+    [InlineData("1 1 0 >300, 1 1 0 <200, 1 1 0", "400, 200, 400")]
+    [InlineData("0 1 600 >550, 0 1 600", "550, 450")]
+    [InlineData("1 1 100 >300, 1 1 100", "500, 500")]
+    [InlineData("0.5 1 0", "500")]
+    [InlineData("0.25 1 0, 0.25 1 0", "250, 250")]
+    [InlineData("1 1 0 <100, 2 1 0 <250, 1 1 0, 1 1 0 >400", "100, 250, 250, 400")]
+    [InlineData("0 0.25 800, 0 0.25 800", "650, 650")]
+    [InlineData("0 1 800 <500, 0 1 700", "500, 500")]
+    [InlineData("0.5 1 0 <100, 0.25 1 0", "100, 250")]
+    [InlineData("1 1 800 <200, 1 1 100", "200, 800")]
+    [InlineData("0 1 400 >600, 0 1 600", "600, 400")]
+    public void Items_share_the_room_again_when_one_reaches_a_limit_as_in_a_browser(string line, string expected)
+    {
+        foreach (bool row in new[] { true, false })
+        {
+            var items = line.Split(", ").Select(item => Box(Sized(item.Split(' '), row))).ToArray();
+            var around = row ? new Style { Direction = FlexDirection.Row, Width = 1000 } : new Style { Direction = FlexDirection.Column, Height = 1000 };
+            Layout(Box(new Style { AlignItems = Align.Start }, Box(around, items)), 2000, 2000);
+            string.Join(", ", items.Select(At).Select(b => FormattableString.Invariant($"{(row ? b.Width : b.Height):0.##}"))).Should().Be(expected, because: row ? "in a row" : "in a column");
+        }
+
+        static Style Sized(string[] parts, bool row)
+        {
+            float Number(int i, int from = 0) => float.Parse(parts[i].AsSpan(from), System.Globalization.CultureInfo.InvariantCulture);
+            var style = new Style { FlexGrow = Number(0), FlexShrink = Number(1), FlexBasis = Number(2) };
+            for (int i = 3; i < parts.Length; i++)
+            {
+                ref var limit = ref parts[i][0] == '>' ? ref (row ? ref style.MinWidth : ref style.MinHeight) : ref (row ? ref style.MaxWidth : ref style.MaxHeight);
+                limit = Number(i, from: 1);
+            }
+
+            return style;
+        }
+    }
+
+    [Fact]
+    public void Each_line_of_a_wrapping_row_shares_its_own_room_again()
+    {
+        var item = new Style { FlexGrow = 1, FlexBasis = 400, Height = 10 };
+        int[] items = [Box(item with { MaxWidth = 420 }), Box(item), Box(item with { MinWidth = 500 }), Box(item)];
+        Layout(Box(new Style { AlignItems = Align.Start }, Box(new Style { Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap, Width = 1000 }, items)), 2000, 400);
+        items.Select(id => At(id).Width).Should().Equal(420, 580, 500, 500);
+    }
+
     /// <summary>Where Chrome puts the same boxes with <c>flex: 1 1 0%</c>, but for the last two: it gives each as much as it holds.</summary>
     [Fact]
     public void A_box_as_long_as_its_content_counts_that_of_an_item_that_takes_a_share()

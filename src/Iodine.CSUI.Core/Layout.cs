@@ -1276,10 +1276,14 @@ internal sealed class LayoutTree
 /// positions. Each node keeps its latest results, keyed by its constraints.
 /// </para>
 /// <para>
-/// Its simplifications are deliberate: the automatic minimum size is the content size for auto-sized items (0 otherwise,
-/// and 0 for an item with an aspect ratio), and growing and shrinking are resolved in a single pass without freezing
-/// items again. A growing item with a basis of 0 takes a share of the room there is. A container as long as its content
-/// counts that item's content too, as a browser does, and then divides what that comes to.
+/// Growing and shrinking follow CSS: an item that comes out past a limit is held at it, and the others share the rest
+/// again until none does. A growing item with a basis of 0 takes a share of the room there is. A container as long as its
+/// content counts that item's content too, as a browser does, and then divides what that comes to.
+/// </para>
+/// <para>
+/// Two simplifications are deliberate: the automatic minimum size is the content size for auto-sized items (0 otherwise,
+/// and 0 for an item with an aspect ratio), and an item's padding is part of its basis and of what shrinks, where CSS
+/// adds it to a smaller basis and shrinks only what is inside it.
 /// </para>
 /// </remarks>
 internal static class FlexLayout
@@ -1361,6 +1365,12 @@ internal static class FlexLayout
 
         /// <summary>Whether a limit on its main size is a share of the container's, so that it has to be laid out against that.</summary>
         public bool LimitedInShares;
+
+        /// <summary>Whether its main size is settled, so that it takes no more part while its line's room is shared out.</summary>
+        public bool Held;
+
+        /// <summary>How much of its line's room it takes, or gives up, in proportion to the others.</summary>
+        public readonly float Weight(bool grow) => grow ? Grow : Shrink * Basis;
 
         /// <summary>
         /// The room it is laid out in along the main axis, where its size is known by then. One without such a limit is laid
@@ -2163,7 +2173,14 @@ internal static class FlexLayout
         return sum;
     }
 
-    /// <summary>Share a line's free main space (or its overflow) among its items by their grow (or shrink) factors.</summary>
+    /// <summary>
+    /// Shares a line's room (or what it is over by) among its items by their grow (or shrink) factors. A line whose items all
+    /// start and end within their limits is done in one pass; any other goes to <see cref="FlexWithinLimits"/>.
+    /// </summary>
+    /// <param name="items">The items of the container, at their bases held to their limits.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="free">The room that leaves, less than 0 if the items are longer than the line.</param>
+    /// <param name="scrollMain">Whether the container scrolls along the line, so that its items never shrink.</param>
     static void Flex(Span<Item> items, in Line line, float free, bool scrollMain)
     {
         if (free == 0 || (free < 0 && scrollMain))
@@ -2171,35 +2188,122 @@ internal static class FlexLayout
             return;
         }
 
-        float sumGrow = 0, sumShrinkScaled = 0;
+        bool grow = free > 0, limited = false;
+        float factors = 0, weights = 0;
         for (int i = line.Start; i < line.End; i++)
         {
-            sumGrow += items[i].Grow;
-            sumShrinkScaled += items[i].Shrink * items[i].Basis;
+            ref var it = ref items[i];
+            factors += grow ? it.Grow : it.Shrink;
+            weights += it.Weight(grow);
+            limited |= it.Main != it.Basis;
         }
-        if (free > 0 && sumGrow > 0)
+
+        if (weights <= 0)
+        {
+            return;
+        }
+
+        if (!limited && factors >= 1)
         {
             for (int i = line.Start; i < line.End; i++)
             {
                 ref var it = ref items[i];
-                if (it.Grow > 0)
-                {
-                    it.Main = Clamp(it.Main + free * it.Grow / sumGrow, it.Min, it.Max);
-                }
+                float share = it.Basis + free * it.Weight(grow) / weights;
+                it.Main = Clamp(share, it.Min, it.Max);
+                limited |= it.Main != share;
+            }
+
+            if (!limited)
+            {
+                return;
+            }
+
+            for (int i = line.Start; i < line.End; i++)
+            {
+                items[i].Main = items[i].Basis;
             }
         }
-        else if (free < 0 && sumShrinkScaled > 0)
+
+        FlexWithinLimits(items, line, free, grow);
+    }
+
+    /// <summary>
+    /// Resolves the main sizes of a line's items as CSS does (Flexbox, section 9.7): every item that may grow, or shrink,
+    /// starts from its basis and takes its part of the room. Those that come out past a limit are held at it, and the
+    /// others share the rest again until none does. Factors that add up to less than 1 share out only that part of the room.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void FlexWithinLimits(Span<Item> items, in Line line, float free, bool grow)
+    {
+        float room = free, factors = 0, weights = 0;
+        for (int i = line.Start; i < line.End; i++)
         {
+            ref var it = ref items[i];
+            float factor = grow ? it.Grow : it.Shrink;
+            it.Held = factor <= 0 || (grow ? it.Basis > it.Main : it.Basis < it.Main);
+            if (!it.Held)
+            {
+                room += it.Main - it.Basis;
+                factors += factor;
+                weights += it.Weight(grow);
+            }
+        }
+
+        float initial = room;
+        while (weights > 0)
+        {
+            float shared = factors < 1 && MathF.Abs(initial * factors) < MathF.Abs(room) ? initial * factors : room;
+            float past = 0;
             for (int i = line.Start; i < line.End; i++)
             {
                 ref var it = ref items[i];
-                float s = it.Shrink * it.Basis;
-                if (s > 0)
+                if (!it.Held)
                 {
-                    it.Main = Clamp(it.Main + free * s / sumShrinkScaled, it.Min, it.Max);
+                    float share = it.Basis + shared * it.Weight(grow) / weights;
+                    it.Main = Clamp(share, it.Min, it.Max);
+                    past += it.Main - share;
                 }
             }
+
+            if (past == 0 || !HoldAtLimits(items, line, grow, past > 0, shared, ref room, ref factors, ref weights))
+            {
+                return;
+            }
         }
+    }
+
+    /// <summary>
+    /// Takes the items of a line that came out past a limit out of the sharing: those under their smallest size if the line's
+    /// items came out longer than their shares by it, else those over their largest.
+    /// </summary>
+    /// <returns><see langword="true"/> if any was, so that the others have to share the rest again; otherwise, <see langword="false"/>.</returns>
+    static bool HoldAtLimits(Span<Item> items, in Line line, bool grow, bool atLeast, float shared, ref float room, ref float factors, ref float weights)
+    {
+        float total = weights;
+        bool held = false;
+        (factors, weights) = (0, 0);
+        for (int i = line.Start; i < line.End; i++)
+        {
+            ref var it = ref items[i];
+            if (it.Held)
+            {
+                continue;
+            }
+
+            float share = it.Basis + shared * it.Weight(grow) / total;
+            if (atLeast ? it.Main > share : it.Main < share)
+            {
+                room -= it.Main - it.Basis;
+                it.Held = held = true;
+            }
+            else
+            {
+                factors += grow ? it.Grow : it.Shrink;
+                weights += it.Weight(grow);
+            }
+        }
+
+        return held;
     }
 
     /// <summary>
