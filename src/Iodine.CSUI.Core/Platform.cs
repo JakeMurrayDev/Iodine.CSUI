@@ -138,6 +138,10 @@ public sealed unsafe class HeadlessHost : IRenderHost, IWindowHost, IDisposable
     /// <value><see langword="true"/> to wait, so timings are real; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     public bool WaitForGpu { get; set; } = true;
 
+    /// <summary>Gets or sets what a system would cover of the window, to draw a phone's screen where there is no phone.</summary>
+    /// <value>The insets; none at first. The window follows them at its next frame.</value>
+    public WindowInsets Insets { get; set; }
+
     /// <summary>Gets the shape the window wants the pointer to have while it is over the window.</summary>
     /// <value>The shape; <see cref="CursorStyle.Arrow"/> until the window asks for another.</value>
     public CursorStyle Cursor { get; private set; } = CursorStyle.Arrow;

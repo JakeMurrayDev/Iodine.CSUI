@@ -196,6 +196,119 @@ public class WindowHooksTests
         Div().IsInWindow().Should().BeFalse();
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_window_focus_handler_can_give_the_focus_of_a_node_that_went_to_another(bool gives) => TestWindow.Run(() =>
+    {
+        var editing = Signal(false);
+        Node place = default, page = default;
+        using var w = new TestWindow(() => page = Div().Focusable().Children(
+            Div().W(10).H(10).Focusable(),
+            place = Div().Show(() => editing.Value, static () => Div().W(10).H(10).Focusable().Label("Done"), static () => Div().W(10).H(10).Focusable().Label("Edit"))
+                .OnWindowFocus(n =>
+                {
+                    if (gives && !n.IsAlive)
+                    {
+                        place.FocusFirst().Should().BeTrue("what came is there already");
+                    }
+                })), Window);
+        place.FocusFirst();
+        w.Draw();
+        editing.Value = true;
+        w.Draw();
+        w.Draw();
+        (w.Focused == page, place.Contains(w.Focused)).Should().Be((!gives, gives));
+    });
+
+    [Fact]
+    public void What_holds_a_node_that_is_to_be_shown_hears_of_it_before_a_view_scrolls() => TestWindow.Run(() =>
+    {
+        var heard = new List<string>();
+        Node view = default, first = default, last = default, other = default;
+        string Name(Node n) => n == first ? "first" : n == last ? "last" : "?";
+        var here = Signal(true);
+        using var w = new TestWindow(() => Div().Children(
+            Div().OnScrollIntoView(n => heard.Add($"outer {Name(n)}")).Show(() => here.Value, () =>
+                view = Div().W(80).H(60).OverflowYScroll().OnScrollIntoView(n => heard.Add($"view {Name(n)} at {view.ScrollOffset.Y}")).Children(
+                    first = Div().H(40).FlexNone().Focusable().Label("First"),
+                    Div().H(300).FlexNone(),
+                    last = Div().H(40).FlexNone().Focusable().Label("Last"))),
+            other = Div().W(10).H(10).OnScrollIntoView(_ => heard.Add("other"))), Window);
+        w.Key(Key.Tab);
+        w.Key(Key.Tab);
+        heard.Should().Equal("view first at 0", "outer first", "view last at 0", "outer last");
+        view.ScrollOffset.Y.Should().Be(320);
+
+        heard.Clear();
+        first.ScrollIntoView();
+        other.ScrollIntoView();
+        last.ScrollIntoView();
+        heard.Should().Equal("view first at 320", "outer first", "other", "view last at 320", "outer last");
+
+        here.Value = false;
+        w.Draw();
+        other.ScrollIntoView();
+        heard.Should().HaveCount(6);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_a_handler_asks_to_show_itself_isnt_told_to_it_again(bool throws) => TestWindow.Run(() =>
+    {
+        var heard = new List<string>();
+        Node view = default, header = default, row = default;
+        bool gives = throws;
+        using var w = new TestWindow(() => Div().Children(
+            Div().OnScrollIntoView(n => heard.Add(n == header ? "outer header" : "outer row")).Child(
+                view = Div().W(80).H(60).OverflowYScroll().FlexCol().OnScrollIntoView(n =>
+                {
+                    heard.Add(n == header ? "view header" : "view row");
+                    header.ScrollIntoView(ScrollAlign.Start);
+                    if (gives)
+                    {
+                        gives = false;
+                        throw new InvalidOperationException("the app's");
+                    }
+                }).Children(Div().H(300).FlexNone(), header = Div().H(20).FlexNone(), row = Div().H(20).FlexNone(), Div().H(300).FlexNone()))), Window);
+        w.Draw();
+        if (throws)
+        {
+            Action shows = () => { row.ScrollIntoView(); w.Draw(); };
+            shows.Should().Throw<Exception>();
+            heard.Clear();
+        }
+
+        row.ScrollIntoView();
+        heard.Should().Equal("view row", "outer header", "outer row");
+        w.Draw();
+        view.ScrollOffset.Y.Should().Be(300);
+    });
+
+    [Fact]
+    public void A_person_can_get_to_what_nothing_hides_shuts_out_or_makes_inert() => TestWindow.Run(() =>
+    {
+        var (hidden, inert, disabled, dialog) = (Signal(false), Signal(false), Signal(false), Signal(false));
+        Node box = default, inside = default;
+        using var w = new TestWindow(() => Div().Children(
+            Div().Hidden(() => hidden.Value).Child(Div().Inert(() => inert.Value).Child(Div().Disabled(() => disabled.Value).Child(box = Div().Size(20)))),
+            Div().Modal(() => dialog.Value ? ModalMode.TrapFocus | ModalMode.BlockPointer : ModalMode.None).Child(inside = Div().Size(20))), Window);
+        (box.IsInReach(), inside.IsInReach()).Should().Be((true, true));
+        foreach (var way in new[] { hidden, inert, disabled, dialog })
+        {
+            way.Value = true;
+            w.Draw();
+            (box.IsInReach(), inside.IsInReach()).Should().Be((false, true));
+            way.Value = false;
+            w.Draw();
+            box.IsInReach().Should().BeTrue();
+        }
+
+        Div().IsInReach().Should().BeFalse("it is in no window");
+        default(Node).IsInReach().Should().BeFalse();
+    });
+
     [Fact]
     public void A_node_described_by_other_text_reads_it_and_follows_it() => TestWindow.Run(() =>
     {

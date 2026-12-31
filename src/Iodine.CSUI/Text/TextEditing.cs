@@ -497,7 +497,7 @@ internal sealed partial class UiStore
             }
         }
 
-        if (field.Filter is { } filter && !Accepts(filter, field.Line, start, end, insert, source))
+        if (field.Filter is { } filter && !Takes(filter, field.Line, start, end, insert, source))
         {
             return false;
         }
@@ -536,26 +536,18 @@ internal sealed partial class UiStore
         ed.FollowCaret = ed.ShowCaret = true;
     }
 
+    /// <summary>Whether a field's filter takes an edit. The text it is given stays, though it makes more text.</summary>
+    bool Takes(FieldEditFilter filter, int line, int start, int end, ReadOnlySpan<char> insert, EditSource source)
+    {
+        Arena.Chars.Hold();
+        try { return filter(LineChars(line), start, end, insert, source); }
+        finally { Arena.Chars.Release(); }
+    }
+
     /// <summary>
-    /// A line's characters for the app's code to read, copied to the scratch, whose length the caller sets back: that code may
-    /// lengthen a text, and the store's own characters move as it grows.
+    /// After an edit: show or hide the placeholder, repaint, and tell the editor's listeners. The text they are given stays,
+    /// though they make more text.
     /// </summary>
-    ReadOnlySpan<char> Kept(int line)
-    {
-        int at = _scratchLength;
-        ScratchAppend(LineChars(line));
-        return _scratch.AsSpan(at, _scratchLength - at);
-    }
-
-    /// <summary>Whether an edit's filter takes it.</summary>
-    bool Accepts(FieldEditFilter filter, int line, int start, int end, ReadOnlySpan<char> insert, EditSource source)
-    {
-        int at = _scratchLength;
-        try { return filter(Kept(line), start, end, insert, source); }
-        finally { _scratchLength = at; }
-    }
-
-    /// <summary>After an edit: show or hide the placeholder, repaint, and tell the editor's listeners.</summary>
     void Edited(int box)
     {
         ref var ed = ref EditorRef(box);
@@ -567,9 +559,9 @@ internal sealed partial class UiStore
         InvalidatePaint(box);
         if (changed != null)
         {
-            int at = _scratchLength;
-            try { changed(secret != null ? secret.Text : Kept(line)); }
-            finally { _scratchLength = at; }
+            Arena.Chars.Hold();
+            try { changed(secret != null ? secret.Text : LineChars(line)); }
+            finally { Arena.Chars.Release(); }
         }
 
         if (signal != null && Tree.IsLive(line, lineGen))
@@ -1158,7 +1150,7 @@ internal sealed partial class UiStore
         var removed = _scratch.AsSpan(at, e.Removed);
         history.CopyRemoved(e, removed);
         _scratchLength += e.Removed;
-        if (ed.Filter is { } filter && !Accepts(filter, ed.Line, e.Start, e.Start + e.Inserted, removed, EditSource.Undo))
+        if (ed.Filter is { } filter && !Takes(filter, ed.Line, e.Start, e.Start + e.Inserted, removed, EditSource.Undo))
         {
             _scratchLength = at;
             ed = ref EditorRef(box);
@@ -1187,7 +1179,7 @@ internal sealed partial class UiStore
             Reformat(box, e, history.InsertedSpansOf(e));
             return;
         }
-        if (ed.Filter is { } filter && !Accepts(filter, ed.Line, e.Start, e.Start + e.Removed, history.InsertedOf(e), EditSource.Redo))
+        if (ed.Filter is { } filter && !Takes(filter, ed.Line, e.Start, e.Start + e.Removed, history.InsertedOf(e), EditSource.Redo))
         {
             history.Undo();
             return;

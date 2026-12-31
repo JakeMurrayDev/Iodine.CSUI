@@ -74,7 +74,7 @@ public static partial class Ios
     /// <param name="secure">Whether the field hides what is typed, for a password.</param>
     /// <returns>The field's node, to give the alert as its fields.</returns>
     public static Node AlertField(Signal<string> value, string placeholder, bool secure = false) =>
-        Capsule(Font(Bare(secure ? UI.SecureField(value, placeholder) : UI.TextField(value, placeholder)), IosTextStyle.Body).Px(14).MinH(48).Mx(-1))
+        Capsule(Font(Bare(secure ? UI.SecureField(value, placeholder) : UI.TextField(value, placeholder)), IosTextStyle.Body).Px(14).Py(6.667f).MinH(48).Mx(-1))
             .Label(placeholder).Bg(static t => GlassFill(t, 1));
 
     /// <summary>Builds an action sheet: buttons to choose from about something the person has just done, as a <c>UIAlertController</c> of that style shows them.</summary>
@@ -128,6 +128,9 @@ public static partial class Ios
 
     const float AlertWidth = 320, AlertPadding = 16;
 
+    /// <summary>A window with less height than this for an alert, such as a phone's on its side with the keyboard up, has it closer together.</summary>
+    const float LowRoom = 250;
+
     static Node Asking(Signal<bool> open, string title, Func<string>? message, IosAlertButton[] answers, bool stacked, Func<Node>? fields)
     {
         var cancel = Array.Find(answers, static b => b.Role == IosButtonRole.Cancel);
@@ -165,24 +168,61 @@ public static partial class Ios
                 row.Child(alert.Close(stacked ? button.FlexNone() : button.MinW((AlertWidth - 2 * AlertPadding - 8) / 2).FlexGrow()));
             }
 
-            var texts = Div().FlexCol().MinH(0).Px(14).OverflowYScroll().Children(AskingText(alert.Title(Div()), message is null ? Div() : alert.Description(Div()), title, message));
-            var panel = Panel(Div().FlexCol().W(AlertWidth).MaxH(Length.Percent(1)).P(AlertPadding).Pt(static () => 21.167f + 45.8f * (Grown - 1)).Gap(19.333f).TextColor(static t => t.Text), 34)
-                .Child(fields is null ? texts : Div().FlexCol().MinH(0).Gap(16.333f).Children(texts, fields().FlexNone()));
-            return Div().Children(
+            var over = Div();
+            bool Low() => AlertRoom(over) < LowRoom;
+            var asked = Div().FlexCol().FlexNone().MaxH(() => MostAsked(AlertRoom(over), stacked ? answers.Length : 1)).Px(AlertPadding).Pt(() => Low() ? 4.667f : 21.167f + 45.8f * (Grown - 1)).Pb(3.333f).Gap(() => Low() ? 4.333f : 16.333f).OverflowYScroll()
+                .Child(Div().FlexCol().FlexNone().Px(14).Children(AskingText(alert.Title(Div()), message is null ? Div() : alert.Description(Div()), title, message, Low)));
+            if (fields is not null)
+            {
+                asked.Child(fields().FlexNone());
+                Effect(() =>
+                {
+                    AlertRoom(over);
+                    using var _ = UntrackScope();
+                    if (over.FocusedInWindow() is { IsAlive: true } field && asked.Contains(field))
+                    {
+                        field.ScrollIntoView();
+                    }
+                });
+            }
+
+            var panel = Panel(Div().FlexCol().W(AlertWidth).MaxH(Length.Percent(1)).TextColor(static t => t.Text), 34).Children(
+                asked, Div().FlexCol().MinH(0).P(AlertPadding).OverflowYScroll().Child(row));
+            return over.Children(
                 alert.Backdrop(Div().Bg(static t => Rgba.Black.WithAlpha(t.IsDark ? 0.48f : 0.2f)))
                     .Opacity(() => alert.Status is TransitionStatus.None ? 1 : 0).Transition(StyleProps.Opacity, Motion.ArriveMs, Motion.Arrive),
-                alert.Viewport(Div().FlexRow().ItemsCenter().JustifyCenter().Px(16).Py(8).Child(
-                    alert.Popup(panel.Child(Div().FlexCol().MinH(0).M(-AlertPadding).P(AlertPadding).OverflowYScroll().Child(row)))
+                alert.Viewport(Div().FlexRow().ItemsCenter().JustifyCenter().Px(16).Py(() => AlertMargin(AlertRoom(over))).Child(
+                    alert.Popup(panel)
                         .Opacity(() => alert.Status is TransitionStatus.None ? 1 : 0)
                         .Transform(() => alert.Status is TransitionStatus.Starting && !Preferences.ReduceMotion ? Transform.Scale(1.2f) : Transform.Identity)
                         .Transition(StyleProps.Opacity | StyleProps.Transform, Motion.ArriveMs, Motion.Arrive))));
         });
     }
 
-    static Node[] AskingText(Node title, Node description, string text, Func<string>? message)
+    /// <summary>The height a window has for an alert: what its insets leave, the keyboard's among them.</summary>
+    static float AlertRoom(Node node)
+    {
+        var at = node.WindowBounds();
+        return at.Window.Height - at.Insets.SafeArea.Top - Math.Max(at.Insets.SafeArea.Bottom, at.Insets.Keyboard);
+    }
+
+    /// <summary>What stays free above and below an alert, at the least.</summary>
+    static float AlertMargin(float room) => room < LowRoom ? 4 : 8;
+
+    /// <summary>
+    /// How high what an alert asks may be before it scrolls. As in UIKit, its answers keep about what they take at the usual
+    /// text size, but no more than half of the alert.
+    /// </summary>
+    static float MostAsked(float room, int rows)
+    {
+        float most = room - 2 * AlertMargin(room);
+        return most - Math.Min(rows > 1 ? 24 + 56 * rows : Huge ? 80 : 64, most / 2);
+    }
+
+    static Node[] AskingText(Node title, Node description, string text, Func<string>? message, Func<bool>? low = null)
     {
         Font(title, message is null ? IosTextStyle.Body : IosTextStyle.Headline).Child(Text(text));
-        return message is null ? [title.TextCenter()] : [title, Font(description.Pt(static () => 5.5f + 28.6f * (Grown - 1)), IosTextStyle.Subheadline).TextColor(static t => t.TextMuted).Child(Text(message))];
+        return message is null ? [title.TextCenter()] : [title, Font(description.Pt(() => low?.Invoke() == true ? 0 : 5.5f + 28.6f * (Grown - 1)), IosTextStyle.Subheadline).TextColor(static t => t.TextMuted).Child(Text(message))];
     }
 
     static Node AlertButton(IosAlertButton answer)

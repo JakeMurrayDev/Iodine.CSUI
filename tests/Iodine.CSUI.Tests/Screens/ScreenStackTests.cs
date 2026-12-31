@@ -103,6 +103,23 @@ public class ScreenStackTests
     });
 
     [Fact]
+    public void It_goes_back_to_its_root_unless_a_screen_it_would_leave_says_no() => OnPhone(() =>
+    {
+        bool stays = true;
+        using var a = new App(new ScreenPath<string>("A", "B", "C") { OnChange = (_, ref details) => { if (stays) { details.Cancel(); } } }).Show();
+        var details = new ChangeDetails(ChangeReason.TriggerPress);
+        a.Stack.GoToRoot(ref details).Should().BeFalse();
+        details.IsCanceled.Should().BeTrue();
+        stays = false;
+        details = new ChangeDetails(ChangeReason.TriggerPress);
+        a.Stack.GoToRoot(ref details).Should().BeTrue();
+        a.Settle();
+        a.Path.Screens.Should().Equal("A");
+        details = new ChangeDetails(ChangeReason.TriggerPress);
+        a.Stack.GoToRoot(ref details).Should().BeFalse("it is there");
+    });
+
+    [Fact]
     public void A_push_slides_in_from_the_end_as_UIKit_does_and_is_a_transform_alone() => OnPhone(() =>
     {
         using var a = new App("A").Show();

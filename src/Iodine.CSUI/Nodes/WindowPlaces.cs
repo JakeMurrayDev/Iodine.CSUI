@@ -98,6 +98,9 @@ internal sealed partial class UiStore
     /// </summary>
     internal readonly List<(Node Node, long Rests)> InMotion = [];
 
+    /// <summary>Where the app says a node's transform comes to rest. A node that has one is marked in its effects.</summary>
+    Dictionary<int, Transform>? _transformGoals;
+
     readonly Animator _animator = Animator.Current;
 
     /// <summary>A node's transform changed: what it holds is drawn somewhere else.</summary>
@@ -116,6 +119,32 @@ internal sealed partial class UiStore
         }
 
         e.InMotion = e.JustMoved = true;
+    }
+
+    /// <summary>The app says where the transform of a node that it moves comes to rest, or that it doesn't know any more.</summary>
+    internal void SetTransformGoal(Node n, Transform? goal)
+    {
+        int id = Check(n);
+        ref var had = ref EffectsOf(id);
+        bool has = !Unsafe.IsNullRef(ref had) && had.HasGoal;
+        if (goal is not { } to ? !has : has && _transformGoals![id] == to)
+        {
+            return;
+        }
+
+        ref var e = ref EffectsRef(id);
+        e.HasGoal = goal is not null;
+        TransformMoved(id, ref e);
+        if (goal is { } now)
+        {
+            HasTransforms = true;
+            (_transformGoals ??= [])[id] = now;
+            e.Sets = Tree.TracksMoves;
+        }
+        else
+        {
+            _transformGoals!.Remove(id);
+        }
     }
 
     /// <summary>
@@ -143,7 +172,8 @@ internal sealed partial class UiStore
 
     /// <summary>
     /// Whether something the framework knows the end of moves a node's transform, and what the transform is then: a transition,
-    /// the node's first state, or a stack its screen is in. Without any it is what it is now.
+    /// the node's first state, a stack its screen is in, or what the app says of the node's own transform, which one that a state
+    /// holds is drawn instead of. Without any it is what it is now.
     /// </summary>
     bool GoesTo(int id, ref NodeEffects e, out Transform? to)
     {
@@ -153,14 +183,26 @@ internal sealed partial class UiStore
             return true;
         }
 
+        bool held = StateHoldsTransform(id, out var own);
+        if (e.HasGoal)
+        {
+            own = _transformGoals![id] is { IsIdentity: false } said ? said : null;
+            if (!held)
+            {
+                to = own;
+                return true;
+            }
+        }
+
         if (TransformGoal(id) is { } goal)
         {
             to = goal;
             return true;
         }
 
-        if ((StatesNow(id) & NodeStates.Starting) != 0 && StateHoldsTransform(id, out to))
+        if (held && (StatesNow(id) & NodeStates.Starting) != 0)
         {
+            to = own;
             return true;
         }
 

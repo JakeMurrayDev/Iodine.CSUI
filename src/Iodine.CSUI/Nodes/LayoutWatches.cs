@@ -382,13 +382,26 @@ internal sealed partial class UiStore
     {
         ref readonly var box = ref Tree.Box(id);
         var content = WholeContent(id);
-        return new ScrollState(WholeOffset(id, Tree.ClampScroll(id, ScrollOf(id))), content, new Size(box.Width, box.Height), byUser, Tree.IsRightToLeft(id));
+        return new ScrollState(WholeOffset(id, Tree.ClampScroll(id, ScrollOf(id))), content, new Size(box.Width, box.Height), byUser, Tree.IsRightToLeft(id))
+        {
+            Past = FindWindow(id)?.StretchShown(id) ?? default,
+            PulledBy = FindWindow(id)?.StretchPulledBy(id),
+        };
+    }
+
+    /// <summary>A view shows further past its end than before, or less far: tell a binding watching it.</summary>
+    internal void ScrollStretched(int id)
+    {
+        if (_scrollWatches is not null && _scrollWatches.TryGetValue(id, out var w) && w.Node.IsAlive && w.Node.Id == id && w.State.HasReaders)
+        {
+            w.State.Value = ScrollStateOf(id, byUser: true);
+        }
     }
 
     /// <summary>
     /// A view's offset was set, or a list counted its content anew: tell a binding watching it, now, with who moved it. An
     /// offset the app set on a view waiting to be laid out goes with the size it will have, so it is told after the layout
-    /// (<see cref="UpdateLayoutWatches"/>).
+    /// (<see cref="UpdateLayoutWatches"/>). A hidden one waits for none.
     /// </summary>
     internal void ScrollMoved(int id, bool byUser)
     {
@@ -398,14 +411,14 @@ internal sealed partial class UiStore
         }
 
         if (_scrollWatches is null || !_scrollWatches.TryGetValue(id, out var w) || !w.Node.IsAlive || w.Node.Id != id || !w.State.HasReaders
-            || !byUser && !Tree.IsLayoutValid(id))
+            || !byUser && !Tree.IsLayoutValid(id) && !Tree.IsLayoutValid(RootOf(id)))
         {
             return;
         }
 
         var now = ScrollStateOf(id, byUser);
         var was = w.State.Peek();
-        if (now.Offset == was.Offset && now.Content == was.Content)
+        if (now.Offset == was.Offset && now.Content == was.Content && now.Past == was.Past && now.PulledBy == was.PulledBy)
         {
             return;
         }
@@ -552,7 +565,7 @@ internal sealed partial class UiStore
 
             var now = ScrollStateOf(w.Node.Id, byUser: false);
             var was = w.State.Peek();
-            if (now.Offset == was.Offset && now.Content == was.Content && now.View == was.View)
+            if (now.Offset == was.Offset && now.Content == was.Content && now.View == was.View && now.Past == was.Past && now.PulledBy == was.PulledBy)
             {
                 continue;
             }
@@ -708,4 +721,13 @@ public readonly record struct ScrollState(Point Offset, Size Content, Size View,
     /// <summary>Gets how far the view scrolls each way.</summary>
     /// <value>The content beyond the view on each axis; 0 on an axis where the content fits.</value>
     public Size Range => new(MathF.Max(0, Content.Width - View.Width), MathF.Max(0, Content.Height - View.Height));
+
+    /// <summary>Gets or initializes how far past its ends the view shows, pulled there by a finger or springing back.</summary>
+    /// <value>Below 0 before its start and above 0 past its end; 0 while it isn't stretched, and always where views have firm ends.</value>
+    public Point Past { get; init; }
+
+    /// <summary>Gets or initializes what pulls the view past its end now, so that a pull is told from a fling that went too far.</summary>
+    /// <value><see cref="PointerKind.Touch"/> for a finger that is still down and <see cref="PointerKind.Mouse"/> for a trackpad's scroll;
+    /// <see langword="null"/> while the view springs back, and while it isn't stretched.</value>
+    public PointerKind? PulledBy { get; init; }
 }

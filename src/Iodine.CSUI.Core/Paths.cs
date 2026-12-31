@@ -678,7 +678,7 @@ internal sealed class PathCache
         {
             var tile = _pieces[i];
             var b = new Bounds(ix + tile.OffsetX, iy + tile.OffsetY, tile.Width, tile.Height);
-            if (!b.Intersects(mask))
+            if (!scene.MayShow(b, mask))
             {
                 continue;
             }

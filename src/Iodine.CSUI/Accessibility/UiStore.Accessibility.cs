@@ -19,9 +19,18 @@ internal sealed class AccessInfo
         public string? DefaultLabel, PartDescription;
         public char[]? Written;
         public int WrittenLength;
+        public List<(Func<string?> Name, Action Run)>? Named;
+        public Role DefaultRole;
     }
 
     public Role Role;
+
+    /// <summary>What a library says the node is, for when the app says nothing else and doesn't have it clicked.</summary>
+    public Role DefaultRole
+    {
+        get => _more?.DefaultRole ?? Role.Unknown;
+        set => (_more ??= new()).DefaultRole = value;
+    }
 
     /// <summary>The name a library gave the node, for when the app gives none.</summary>
     public string? DefaultLabel
@@ -109,6 +118,13 @@ internal sealed class AccessInfo
     public bool NamedByDefault;
     public List<(AccessAction Action, Action<string?> Run)>? Handlers;
 
+    /// <summary>What an assistive technology offers by name, in order. An action without a name isn't offered now.</summary>
+    public List<(Func<string?> Name, Action Run)>? Named
+    {
+        get => _more?.Named;
+        set => (_more ??= new()).Named = value;
+    }
+
     internal void Reset()
     {
         _label = null;
@@ -120,6 +136,8 @@ internal sealed class AccessInfo
             _more.PartDescription = null;
             _more.Written = null;
             _more.WrittenLength = 0;
+            _more.Named?.Clear();
+            _more.DefaultRole = Role.Unknown;
         }
 
         Role = Role.Unknown;
@@ -148,6 +166,27 @@ internal sealed partial class UiStore
     readonly Dictionary<int, AccessInfo> _access = new();
     readonly Stack<AccessInfo> _spareAccess = new();
     readonly Stack<Node[]> _spareSingleDesc = new();
+
+    /// <summary>The names of the actions a node offers now, in the order they were added.</summary>
+    internal IReadOnlyList<string> NamedActions(Node node)
+    {
+        if (!node.IsAlive || AccessOf(node.Id)?.Named is not { Count: > 0 } named || IsDisabled(node.Id) || IsInertWithin(node.Id))
+        {
+            return [];
+        }
+
+        using var _ = UI.UntrackScope();
+        List<string> names = new(named.Count);
+        foreach (var (name, _) in named)
+        {
+            if (name() is { Length: > 0 } now)
+            {
+                names.Add(now);
+            }
+        }
+
+        return names;
+    }
 
     /// <summary>A text node's characters, without making a string.</summary>
     internal ReadOnlySpan<char> TextChars(int id)

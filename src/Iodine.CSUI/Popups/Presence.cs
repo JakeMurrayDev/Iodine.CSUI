@@ -95,6 +95,10 @@ public sealed class Presence
     /// <value><see langword="true"/> to animate it in; otherwise, <see langword="false"/>, the default.</value>
     public bool AnimateInitialOpen { get; init; }
 
+    /// <summary>Gets or initializes the function that says whether the part still moves by other means than its transitions, such as a spring.</summary>
+    /// <value>The function, asked at each frame, or <see langword="null"/>, the default. While it is <see langword="true"/> the part's opening or closing goes on.</value>
+    public Func<bool>? Moves { get; init; }
+
     /// <summary>Gets or initializes the handler called once an open or a close has finished animating.</summary>
     /// <value>The handler, given whether the part opened, or <see langword="null"/>.</value>
     public Action<bool>? Completed { get; init; }
@@ -253,7 +257,7 @@ public sealed class Presence
             _armedAt = FramesRun;
             return;
         }
-        if (_node.IsAlive && _node.IsTransitioning())
+        if (_node.IsAlive && _node.IsTransitioning() || Moves is { } moves && moves())
         {
             return;
         }

@@ -229,7 +229,8 @@ internal sealed class FocusManager : IFreeWatcher
     /// <summary>
     /// Gives focus to a node that asked for it before it was in the window, or lets go of focus on a node that was freed, or
     /// inside a row a list put aside (see <see cref="Leaving"/>), giving it to the nearest node it was within that can hold
-    /// it, or to none: keys and text would otherwise go to a node no one sees. Returns whether focus moved.
+    /// it, or to none: keys and text would otherwise go to a node no one sees. A window focus handler, which hears first that
+    /// nothing has it, may give it to another. Returns whether focus moved.
     /// </summary>
     internal bool Settle()
     {
@@ -322,7 +323,7 @@ internal sealed class FocusManager : IFreeWatcher
         }
 
         _window.FocusMoved();
-        if (next.IsAlive)
+        if (next.IsAlive && _focused == default)
         {
             Set(next);
         }
@@ -425,11 +426,11 @@ internal sealed class FocusManager : IFreeWatcher
         for (int id = root; id != 0;)
         {
             var flags = _store.Ui[id].Flags;
-            bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
+            bool hidden = tree.StyleOf(id).Hidden || _store.PassesBy(id, flags);
             bool disabled = (flags & UiFlags.Disabled) != 0;
             bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
                 && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
-                && TReach.Reaches(this, id, flags);
+                && TReach.Reaches(this, id, flags) && (!_store.HasFronts || !_store.IsInertWithin(id, root));
             if (!hidden && id == s.Current)
             {
                 s.Seen = true;
@@ -496,11 +497,11 @@ internal sealed class FocusManager : IFreeWatcher
     {
         var tree = _store.Tree;
         var flags = _store.Ui[id].Flags;
-        bool hidden = tree.StyleOf(id).Hidden || _store.IsInert(id, flags);
+        bool hidden = tree.StyleOf(id).Hidden || _store.PassesBy(id, flags);
         bool disabled = (flags & UiFlags.Disabled) != 0;
         bool stop = (flags & (UiFlags.Focusable | UiFlags.NotTabStop)) == UiFlags.Focusable
             && (!disabled || (flags & UiFlags.FocusableDisabled) != 0)
-            && (s.AllControls || ReachedInTextAndLists(id, flags));
+            && (s.AllControls || ReachedInTextAndLists(id, flags)) && (!_store.HasFronts || !_store.IsInertWithin(id, root));
         if (!hidden && id == s.Current)
         {
             s.Seen = true;

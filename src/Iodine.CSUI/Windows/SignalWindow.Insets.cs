@@ -104,14 +104,14 @@ public sealed partial class SignalWindow
     }
 
     /// <summary>
-    /// What shows of a scroll view's content: inside its border, and clear of the window's insets where the view runs under
-    /// them. Along each axis only the outermost view counts them, since it can bring what is in the others clear.
+    /// What shows of a scroll view's content: inside its border, clear of the app's bars it was told of, and of the window's
+    /// insets where the view runs under them. Along each axis only the outermost view counts them, since it can bring what is in the others clear.
     /// </summary>
     Bounds ViewOf(int id, in Style st)
     {
         var tree = _store.Tree;
         ref readonly var box = ref tree.Box(id);
-        var view = Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height));
+        var view = _store.ClearOfBars(id, Painter.Inner(st, new Bounds(0, 0, box.Width, box.Height)));
         var insets = InsetsNow;
         if (insets == default)
         {

@@ -187,7 +187,7 @@ public sealed partial class SignalWindow
 
     bool DragOver(Point at, IReadOnlyList<SystemDragItem> own, bool files, bool texts)
     {
-        HitTest(at, _asked);
+        HitTestPastBars(at, _asked);
         Node target = default;
         for (int i = _asked.Count - 1; i >= 0 && !target.IsAlive; i--)
         {
@@ -232,7 +232,7 @@ public sealed partial class SignalWindow
 
     bool DropOwn(Point at, SystemDragItem item)
     {
-        HitTest(at, _asked);
+        HitTestPastBars(at, _asked);
         for (int i = _asked.Count - 1; i >= 0; i--)
         {
             var n = At(_asked, i);
@@ -255,7 +255,7 @@ public sealed partial class SignalWindow
         }
 
         int type = file ? TypeKey<DroppedFile>.Id : TypeKey<DroppedText>.Id;
-        HitTest(at, _asked);
+        HitTestPastBars(at, _asked);
         List<Node>? takers = null;
         for (int i = _asked.Count - 1; i >= 0; i--)
         {

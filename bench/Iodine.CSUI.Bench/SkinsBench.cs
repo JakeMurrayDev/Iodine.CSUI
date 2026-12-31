@@ -307,6 +307,7 @@ static partial class SkinsBench
         Windows(Add);
         Linux(Add);
         Phone(Add);
+        Screens(Add);
 
         var md = new System.Text.StringBuilder();
         md.AppendLine($"Skins · .NET {Environment.Version}");

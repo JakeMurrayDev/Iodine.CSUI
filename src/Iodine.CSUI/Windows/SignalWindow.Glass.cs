@@ -134,9 +134,10 @@ public sealed partial class SignalWindow
     /// <summary>Whether nothing keeps a node from assistive technology: neither the app nor something modal over it.</summary>
     bool IsHeard(int id)
     {
+        bool front = false;
         for (; id != 0; id = _store.Tree.Parent(id))
         {
-            if (_store.AccessOf(id) is { } info && (info.Hidden || info.Inert))
+            if (_store.AccessOf(id) is { Hidden: true } || _store.CutsOff(id, ref front))
             {
                 return false;
             }

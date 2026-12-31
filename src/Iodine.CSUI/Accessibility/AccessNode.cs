@@ -22,6 +22,7 @@ public sealed class AccessNode
         public bool Current, Multiselectable;
         public AccessRange? Range;
         public AccessNode? ActiveDescendant, Controls;
+        public IReadOnlyList<string>? Actions;
 
         /// <summary>Whether two nodes' rarer fields say the same; nodes with none of them have none, and agree.</summary>
         public static bool Same(More? a, More? b)
@@ -152,6 +153,12 @@ public sealed class AccessNode
     /// </summary>
     /// <value>The value and its range, or <see langword="null"/> for none.</value>
     public AccessRange? Range { get => _more?.Range; internal set { if (value is not null || _more is not null) { (_more ??= new()).Range = value; } } }
+
+    /// <summary>
+    /// Gets the names of the actions the node offers besides the usual ones.
+    /// </summary>
+    /// <value>The names <see cref="NodeExtensions.OnAccessAction(Iodine.CSUI.Node, string, Action)"/> gave, in order; empty for none.</value>
+    public IReadOnlyList<string> Actions { get => _more?.Actions ?? []; internal set { if (value.Count > 0 || _more is not null) { (_more ??= new()).Actions = value; } } }
 
     /// <summary>
     /// Gets how changes to the node are announced.

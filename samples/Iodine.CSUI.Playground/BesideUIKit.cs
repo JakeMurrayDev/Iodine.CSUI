@@ -19,6 +19,9 @@ static class BesideUIKit
     const float Scale = 3;
     const int Margin = 10;
 
+    /// <summary>What an iPhone 18 Pro covers of a screen, for the specimens that are one.</summary>
+    static readonly WindowInsets s_iPhone = new(new Edges(62, 0, 34, 0), 0) { CornerRadius = 62 };
+
     /// <summary>How long what a press opened is given to fade in before its picture is taken.</summary>
     static readonly TimeSpan Opened = TimeSpan.FromSeconds(1);
 
@@ -73,11 +76,11 @@ static class BesideUIKit
         Themes.Mode = Has("dark") ? ThemeMode.Dark : ThemeMode.Light;
         var size = new Size(theirs.Width / Scale, theirs.Height / Scale);
         var nodes = new Dictionary<string, Node>(StringComparer.Ordinal);
-        using var host = new HeadlessHost(gpu, text, size, Scale);
+        using var host = new HeadlessHost(gpu, text, size, Scale) { Insets = Specimens.IsScreen(words[0]) ? s_iPhone : default };
         using var window = SignalWindow.Mount(host, () => ProvideTheme(() => Has("elevated") ? Ios.Elevated(Themes.App) : Themes.App, () =>
             Provide(ReadingDirection, Has("rtl") ? TextDirection.RightToLeft : TextDirection.LeftToRight, () =>
             {
-                var screen = Ios.Root(Div().SizeFull().Relative());
+                var screen = Ios.Root(Div().SizeFull().Relative().SafeArea(SafeAreaEdges.None));
                 if (Has("grouped"))
                 {
                     screen.Bg(IosColors.SystemGroupedBackground);
@@ -112,6 +115,11 @@ static class BesideUIKit
             {
                 window.Dispatch(new MouseDownEvent(Specimens.Opener, MouseButton.Left));
                 window.Dispatch(new MouseUpEvent(Specimens.Opener, MouseButton.Left));
+            }
+
+            if (i == 2 && found.Any(static f => f.Name == "refresh"))
+            {
+                window.Dispatch(new KeyDownEvent(Key.R, ModifierKeys.Primary));
             }
 
             Dispatcher.Current.RunDue();

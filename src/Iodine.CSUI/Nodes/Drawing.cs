@@ -180,17 +180,35 @@ internal struct NodeEffects
     public bool Overlay, Snap;
     public int OverlayPriority;
     public bool DragScroll;
+
+    /// <summary>Whether a finger pulls a scroll view past its ends though all it holds fits.</summary>
+    public bool Stretches;
     public bool PassThrough;
     public bool Inert;
+
+    /// <summary>Whether being inert takes in the popups built in it, as in a popup that closes or a screen that leaves.</summary>
+    public bool InertWithPopups;
+
+    /// <summary>Whether it is drawn over the window and not in what it was built in, so that this being inert doesn't reach it.</summary>
+    public bool InFront;
 
     /// <summary>Whether it is a screen of a stack that moves: what pops up over it is drawn right after it, and while it is inert it keeps presses from what is under it.</summary>
     public bool Travels;
     public int Layer;
     public int LayerStamp;
     public bool Live;
+
+    /// <summary>The app says where the transform comes to rest, which the store keeps.</summary>
+    public bool HasGoal;
+
+    /// <summary>The store lists the node among those with a transform.</summary>
+    public bool Listed;
     public Bounds PaintBox;
     public float Backdrop;
     public bool Sticky;
+
+    /// <summary>Whether it is drawn over the nodes beside it that follow it.</summary>
+    public bool Over;
     public Edges StickTo;
     public GlassEffect? Glass;
 
@@ -255,6 +273,10 @@ internal sealed partial class UiStore
         {
             _effects.Remove(id, out var fx);
             fx.Glass?.Dispose();
+            if (fx.HasGoal)
+            {
+                _transformGoals!.Remove(id);
+            }
         }
 
         if ((f & UiFlags.Content) != 0 && _contents.Remove(id, out var c))
@@ -331,7 +353,12 @@ internal sealed partial class UiStore
         }
 
         e.Transform = t;
-        HasTransforms |= t is not null;
+        if (t is not null)
+        {
+            HasTransforms = true;
+            NoteTransformed(id, ref e);
+        }
+
         TransformMoved(id, ref e);
         if (e.Live && e.Layer > 0)
         {
@@ -367,15 +394,42 @@ internal sealed partial class UiStore
         fx.Sticky = on;
         fx.StickTo = edges;
         HasSticky |= on;
+        HasLate |= on;
         Tree.MarkMoved(id);
         InvalidatePaint(id);
     }
 
-    /// <summary>Whether a node with effects sticks to its scroll view's edges.</summary>
-    internal bool IsSticky(int id)
+    internal void SetOver(Node n, bool on)
+    {
+        int id = Check(n);
+        ref var e = ref EffectsOf(id);
+        if (Unsafe.IsNullRef(ref e) ? !on : e.Over == on)
+        {
+            return;
+        }
+
+        EffectsRef(id).Over = on;
+        HasOver |= on;
+        HasLate |= on;
+        InvalidatePaint(id);
+    }
+
+    /// <summary>Whether a node with effects is drawn after the nodes beside it: it sticks to its scroll view's edges, or lies over them.</summary>
+    internal bool IsLate(int id)
     {
         ref var e = ref EffectsOf(id);
-        return !Unsafe.IsNullRef(ref e) && e.Sticky;
+        return !Unsafe.IsNullRef(ref e) && (e.Sticky || e.Over);
+    }
+
+    /// <summary>The nearest node from <paramref name="id"/> up that is drawn over the nodes beside it, or 0.</summary>
+    internal int OverAround(int id)
+    {
+        while (id != 0 && !((Ui[id].Flags & UiFlags.Effects) != 0 && EffectsOf(id).Over))
+        {
+            id = Tree.Parent(id);
+        }
+
+        return id;
     }
 
     internal void SetBackdrop(Node n, float radius)
@@ -428,7 +482,7 @@ internal sealed partial class UiStore
         InvalidatePaint(id);
     }
 
-    internal void SetInert(Node n, bool on)
+    internal void SetInert(Node n, bool on, bool withPopups = false)
     {
         int id = Check(n);
         if (!on && !_effects.ContainsKey(id))
@@ -437,12 +491,12 @@ internal sealed partial class UiStore
         }
 
         ref var e = ref EffectsRef(id);
-        if (e.Inert == on)
+        if (e.Inert == on && e.InertWithPopups == (on && withPopups))
         {
             return;
         }
 
-        e.Inert = on;
+        (e.Inert, e.InertWithPopups) = (on, on && withPopups);
         InvalidatePaint(id);
         AccessRef(n).Inert = on;
     }
@@ -455,6 +509,8 @@ internal sealed partial class UiStore
         EffectsRef(id).DragScroll = on;
         GainHandler(id, UiFlags.None);
     }
+
+    internal void SetStretches(Node n, bool on) => EffectsRef(Check(n)).Stretches = on;
 
     internal Node NewContent(NodeContent content)
     {
@@ -673,6 +729,21 @@ public static class NodeDrawing
         return n;
     }
 
+    /// <summary>Draws the node over the nodes beside it, those that follow it too, where otherwise the last lies on top.</summary>
+    /// <remarks>
+    /// It is for what is read first and lies on top, such as a bar whose page scrolls under it: Tab, a screen reader and
+    /// layout go by the order of the tree, and so the bar comes before the page. The pointer goes by what is drawn. Several
+    /// of these beside each other are drawn in their own order, a <see cref="Sticky"/> one among them.
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="on"><see langword="true"/> to draw it over the others; <see langword="false"/> to draw it in its turn.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node OverSiblings(this Node n, bool on = true)
+    {
+        n.Store.SetOver(n, on);
+        return n;
+    }
+
     /// <summary>
     /// Blurs what is drawn under the node, inside its rounded box, as frosted glass does: the node's own background then
     /// tints the blur, so a translucent one shows it.
@@ -707,6 +778,22 @@ public static class NodeDrawing
     public static Node BackdropBlur(this Node n, Func<float> radius)
     {
         n.Store.Declare(n, Declared.BackdropBlur, radius, static (node, v) => node.Store.SetBackdrop(node, v));
+        return n;
+    }
+
+    /// <summary>Says where the node's transform comes to rest while something the framework doesn't know the end of moves it, such as a spring.</summary>
+    /// <remarks>
+    /// Assistive technology is told that place as soon as it is said, and not each one on the way, so what opens can be found where it
+    /// will be from its first frame. Nothing is drawn or pressed by it. The framework knows the end of a transition, of
+    /// <see cref="NodeStates.Starting"/> and of a screen's way in a stack by itself. Without a goal, what moves is told once it rests.
+    /// It is the goal of the node's own transform: while a state style sets another, that one is told.
+    /// </remarks>
+    /// <param name="n">The node.</param>
+    /// <param name="goal">The transform it comes to rest at, or <see langword="null"/> while nobody knows, as when a finger has it.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node TransformGoal(this Node n, Transform? goal)
+    {
+        n.Store.SetTransformGoal(n, goal);
         return n;
     }
 
@@ -780,6 +867,22 @@ public static class NodeDrawing
     public static Node DragScroll(this Node n, bool on = true)
     {
         n.Store.SetDragScroll(n, on);
+        return n;
+    }
+
+    /// <summary>Lets a finger pull a scroll container past its ends, from where it springs back, even when all it holds fits.</summary>
+    /// <remarks>
+    /// Without it a view with nothing to scroll leaves the drag to what is around it. It is for a page or a list that people
+    /// expect to give way whatever its length, one pulled down to load it again above all, as <c>alwaysBounceVertical</c> is
+    /// on an iPhone. A node that wants the drag itself has it first. It does nothing where the platform's views don't stretch
+    /// (<see cref="PlatformConventions.ElasticScroll"/>).
+    /// </remarks>
+    /// <param name="n">The scroll container.</param>
+    /// <param name="on"><see langword="true"/> to always give way; <see langword="false"/> to do so only with something to scroll.</param>
+    /// <returns><paramref name="n"/>, for chaining.</returns>
+    public static Node AlwaysStretches(this Node n, bool on = true)
+    {
+        n.Store.SetStretches(n, on);
         return n;
     }
 

@@ -27,6 +27,8 @@ Iodine.CSUI.Haptic.Warning = 7 -> Iodine.CSUI.Haptic
 Iodine.CSUI.Haptics
 Iodine.CSUI.HeadlessHost.ColorRange.get -> Iodine.CSUI.ColorRange
 Iodine.CSUI.HeadlessHost.ColorRange.set -> void
+Iodine.CSUI.HeadlessHost.Insets.get -> Iodine.CSUI.WindowInsets
+Iodine.CSUI.HeadlessHost.Insets.set -> void
 Iodine.CSUI.HeadlessHost.ReadColors() -> System.Half[]!
 Iodine.CSUI.HeadlessHost.ScreenColors.get -> Iodine.CSUI.ScreenColors
 Iodine.CSUI.HeadlessHost.ScreenColors.set -> void

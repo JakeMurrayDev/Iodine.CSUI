@@ -56,7 +56,8 @@ public sealed partial class SignalWindow
     bool _barDragVertical;
     float _barGrab;
 
-    readonly List<(Node Node, ScrollAlign Align, bool Animate, bool ByUser)> _scrollRequests = new();
+    /// <summary>What to show after the next layout: a node, in the views around it, or a place of a view.</summary>
+    readonly List<(Node Node, ScrollAlign Align, bool Animate, bool ByUser, Point? Place)> _scrollRequests = new();
 
     /// <summary>How many of the requests, the first ones, wait for what holds their node to finish opening.</summary>
     int _waitingScrolls;
@@ -514,7 +515,7 @@ public sealed partial class SignalWindow
             }
         }
 
-        HitTest(e.Position, _path);
+        HitTestPastBars(e.Position, _path);
         Node atEnd = default;
         Point beyond = default;
         for (int i = _path.Count - 1; i >= 0; i--)
@@ -724,6 +725,7 @@ public sealed partial class SignalWindow
             var s = _motion.TargetOf(node.Id) ?? _store.ScrollOf(node.Id);
             if (list.TakeRequest(s) is { } r && r.To != s)
             {
+                TakeFromFinger(node.Id);
                 if (r.Animate)
                 {
                     _motion.JumpTo(node, r.To, byUser: false);
@@ -787,6 +789,73 @@ public sealed partial class SignalWindow
 
     internal Point? GlideTarget(int id) => _motion.TargetOf(id);
 
+    /// <summary>
+    /// The app takes a view somewhere, which ends what moved it. Easing starts after the next layout, which knows how far the
+    /// content goes. Returns whether it does; else the view is to be put there.
+    /// </summary>
+    internal bool ScrollTo(Node view, Point to, bool animate)
+    {
+        foreach (var list in _store.VirtualLists)
+        {
+            if (list.Node == view)
+            {
+                list.DropRequest();
+            }
+        }
+
+        _motionField?.Stop(view.Id);
+        TakeFromFinger(view.Id);
+        PlaceAsked(view, to, animate);
+        return animate;
+    }
+
+    /// <summary>
+    /// A place was asked for in a view: what was asked of it before is given up. If a node in it was to be shown, that still
+    /// scrolls the other views around the node, and leaves this one alone.
+    /// </summary>
+    internal void PlaceAsked(Node view, Point to, bool animate)
+    {
+        bool shows = animate;
+        for (int i = _scrollRequests.Count - 1; i >= 0; i--)
+        {
+            var (node, _, _, _, place) = _scrollRequests[i];
+            bool within = node.IsAlive && _store.Within(node.Id, view.Id);
+            if (within && i < _waitingScrolls)
+            {
+                _scrollRequests.RemoveAt(i);
+                _waitingScrolls--;
+            }
+            else if (place is not null && node == view)
+            {
+                _scrollRequests.RemoveAt(i);
+            }
+            else
+            {
+                shows |= within;
+            }
+        }
+
+        if (shows)
+        {
+            _scrollRequests.Add((view, ScrollAlign.Nearest, animate, false, to));
+            _windowHost?.RequestFrame();
+        }
+    }
+
+    /// <summary>Where a view goes that was told so after the request at <paramref name="asked"/>, or null if none told it.</summary>
+    Point? PlacedSince(int asked, int view)
+    {
+        for (int i = asked + 1; i < _scrollRequests.Count; i++)
+        {
+            if (_scrollRequests[i] is { Place: { } to } later && later.Node.Id == view)
+            {
+                return later.Animate ? Clamp(view, new Point(to.X, to.Y - _store.Tree.OriginOf(view))) : _motion.TargetOf(view) ?? _store.ScrollOf(view);
+            }
+        }
+
+        return null;
+    }
+
     internal void MoveGlide(int id, Point to) => _motion.Move(id, to);
 
     /// <summary>Layout starts a view's content further down: what is kept of places in it counts from there.</summary>
@@ -799,7 +868,8 @@ public sealed partial class SignalWindow
     internal void RequestScrollIntoView(Node n, ScrollAlign align, bool animate, bool byUser = false)
     {
         DropWaitingScrolls();
-        _scrollRequests.Add((n, align, animate, byUser));
+        _scrollRequests.Add((n, align, animate, byUser, null));
+        _store.WillShow(this, n);
         _windowHost?.RequestFrame();
     }
 
@@ -823,15 +893,35 @@ public sealed partial class SignalWindow
         var tree = _store.Tree;
         for (int i = 0; i < _scrollRequests.Count; i++)
         {
-            var (n, align, animate, byUser) = _scrollRequests[i];
+            var (n, align, animate, byUser, place) = _scrollRequests[i];
             if (!n.IsAlive || !Contains(n.Id))
             {
                 continue;
             }
 
+            if (place is { } to)
+            {
+                int kept = 0;
+                for (int k = 0; k < waiting; k++)
+                {
+                    if (!_store.Within(_scrollRequests[k].Node.Id, n.Id))
+                    {
+                        _scrollRequests[kept++] = _scrollRequests[k];
+                    }
+                }
+
+                waiting = kept;
+                if (animate)
+                {
+                    _motion.JumpTo(n, Clamp(n.Id, new Point(to.X, to.Y - tree.OriginOf(n.Id))), byUser);
+                }
+
+                continue;
+            }
+
             ref readonly var nb = ref tree.Box(n.Id);
             bool editor = align == ScrollAlign.Nearest && (_store.Ui[n.Id].Flags & UiFlags.Editor) != 0;
-            moved |= Show(n.Id, new Bounds(0, 0, nb.Width, nb.Height), editor ? _store.CaretBox(n.Id) : null, align, animate, byUser, out bool early);
+            moved |= Show(n.Id, new Bounds(0, 0, nb.Width, nb.Height), editor ? _store.CaretBox(n.Id) : null, align, animate, byUser, out bool early, asked: i);
             if (early)
             {
                 _scrollRequests[waiting++] = _scrollRequests[i];
@@ -846,9 +936,10 @@ public sealed partial class SignalWindow
     /// <summary>
     /// Scroll each view around a node so the box <paramref name="r"/> in it shows. A view the box doesn't fit in shows
     /// <paramref name="caret"/> of it instead, when there is one: a long text whose reader is somewhere in it stays there.
-    /// Returns whether anything moved; <paramref name="early"/> when a view can't show it yet.
+    /// Returns whether anything moved; <paramref name="early"/> when a view can't show it yet. A view that was told where to go
+    /// after the request at <paramref name="asked"/> goes there.
     /// </summary>
-    bool Show(int id, Bounds r, Bounds? caret, ScrollAlign align, bool animate, bool byUser, out bool early)
+    bool Show(int id, Bounds r, Bounds? caret, ScrollAlign align, bool animate, bool byUser, out bool early, int asked)
     {
         var tree = _store.Tree;
         bool moved = false, opening = false;
@@ -883,6 +974,14 @@ public sealed partial class SignalWindow
                 (r, caret) = (at, null);
             }
 
+            if (PlacedSince(asked, p) is { } placed)
+            {
+                by = new Point(-placed.X, -placed.Y);
+                r = r.Offset(by);
+                caret = caret?.Offset(by);
+                continue;
+            }
+
             var s = _motion.TargetOf(p) ?? _store.ScrollOf(p);
             float x = st.OverflowX == Overflow.Scroll ? Along(r.X, r.Width, view.X, view.Width, s.X, Sideways(p, align)) : s.X;
             float y = st.OverflowY == Overflow.Scroll ? Along(r.Y, r.Height, view.Y, view.Height, s.Y, align) : s.Y;
@@ -891,6 +990,7 @@ public sealed partial class SignalWindow
             var node = _store.NodeOf(p);
             if (to != s)
             {
+                TakeFromFinger(p);
                 if (animate)
                 {
                     _motion.JumpTo(node, to, byUser);
@@ -947,7 +1047,7 @@ public sealed partial class SignalWindow
             caret = caret with { Height = caret.Height + Handle };
         }
 
-        return Show(field.Id, caret, caret: null, ScrollAlign.Nearest, animate: false, byUser: true, out _);
+        return Show(field.Id, caret, caret: null, ScrollAlign.Nearest, animate: false, byUser: true, out _, _scrollRequests.Count);
     }
 
     bool Opening(int id) => _store.IsTransitioning(id) || (_store.StatesNow(id) & NodeStates.Starting) != 0;
