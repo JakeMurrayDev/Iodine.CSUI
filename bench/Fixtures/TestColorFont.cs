@@ -70,9 +70,10 @@ internal static class TestColorFont
 
     /// <summary>
     /// The font's bytes: by default the family "Iodine Test Color" from A, else another family from another code point;
-    /// without <paramref name="color"/>, its outlines alone.
+    /// without <paramref name="color"/>, its outlines alone. It can have <paramref name="axes"/>, which move no point.
     /// </summary>
-    public static byte[] Bytes(string family = "Iodine Test Color", char first = 'A', short ascender = 800, bool color = true)
+    public static byte[] Bytes(string family = "Iodine Test Color", char first = 'A', short ascender = 800, bool color = true,
+        params ReadOnlySpan<(string Tag, short Least, short Usual, short Most)> axes)
     {
         var tables = new SortedDictionary<string, byte[]>(StringComparer.Ordinal)
         {
@@ -89,6 +90,11 @@ internal static class TestColorFont
         {
             tables["COLR"] = Colr();
             tables["CPAL"] = Cpal();
+        }
+
+        if (axes.Length > 0)
+        {
+            tables["fvar"] = Fvar(axes);
         }
 
         var (glyf, loca) = GlyfLoca();
@@ -392,6 +398,31 @@ internal static class TestColorFont
         w.I16(800); w.I16(-200); w.I16(0); w.U16(800); w.U16(200);
         w.U32(1); w.U32(0);
         w.I16(500); w.I16(800); w.U16(0); w.U16(32); w.U16(1);
+        return w.ToArray();
+    }
+
+    static byte[] Fvar(ReadOnlySpan<(string Tag, short Least, short Usual, short Most)> axes)
+    {
+        var w = new Writer();
+        w.U16(1); w.U16(0);
+        w.U16(16); w.U16(2);
+        w.U16(axes.Length); w.U16(20);
+        w.U16(0); w.U16(4 + 4 * axes.Length);
+        foreach (var (tag, least, usual, most) in axes)
+        {
+            foreach (char c in tag)
+            {
+                w.U8((byte)c);
+            }
+
+            foreach (short value in (ReadOnlySpan<short>)[least, usual, most])
+            {
+                w.I16(value); w.U16(0);
+            }
+
+            w.U16(0); w.U16(256);
+        }
+
         return w.ToArray();
     }
 

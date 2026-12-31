@@ -27,10 +27,12 @@ internal sealed unsafe class FontFace : IDisposable
     public readonly HB.AxisInfo? Weight, OpticalSize;
     /// <summary>Whether the face's letters lean already: an italic or an oblique.</summary>
     public readonly bool IsItalic;
+    /// <summary>Where on its axes it is drawn whatever the text's weight and size: the axes of its <see cref="SystemFontRef"/>.</summary>
+    public readonly HB.Variation[] Settled;
     readonly byte[] _coverage = new byte[0x10000 / 4];
     readonly Dictionary<int, bool> _astral = new();
 
-    FontFace(string path, int index, IntPtr blob, IntPtr face)
+    FontFace(string path, int index, IntPtr blob, IntPtr face, string? axes)
     {
         Path = path;
         Index = index;
@@ -43,18 +45,32 @@ internal sealed unsafe class FontFace : IDisposable
         HasLayers = HB.OtColorHasLayers(face) != 0;
         HasPaint = HB.OtColorHasPaint(face) != 0;
         HasOutlines = HasTable(face, "glyf") || HasTable(face, "CFF ") || HasTable(face, "CFF2");
-        IsItalic = HB.StyleGetValue(_probe, HB.Tag("ital")) >= 0.5f;
+        Settled = HB.Variations(axes);
+        if (Settled.Length > 0)
+        {
+            fixed (HB.Variation* p = Settled)
+            {
+                HB.FontSetVariations(_probe, p, (uint)Settled.Length);
+            }
+        }
+
+        IsItalic = HB.StyleGetValue(_probe, HB.Tag("ital")) >= 0.5f || Array.Exists(Settled, static v => v.Tag == HB.Tag("slnt") && v.Value != 0);
         uint count = HB.OtVarGetAxisCount(face);
         if (count > 0)
         {
-            var axes = new HB.AxisInfo[count];
-            fixed (HB.AxisInfo* p = axes)
+            var found = new HB.AxisInfo[count];
+            fixed (HB.AxisInfo* p = found)
             {
                 HB.OtVarGetAxisInfos(face, 0, ref count, p);
             }
 
-            foreach (var a in axes)
+            foreach (var a in found)
             {
+                if (Array.Exists(Settled, v => v.Tag == a.Tag))
+                {
+                    continue;
+                }
+
                 if (a.Tag == HB.Tag("wght"))
                 {
                     Weight = a;
@@ -104,11 +120,14 @@ internal sealed unsafe class FontFace : IDisposable
         return has;
     }
 
-    /// <summary>Open face <paramref name="index"/> of a font file, or the face whose PostScript name is <paramref name="postScriptName"/>.</summary>
-    public static FontFace? Open(string path, int index = 0, string? postScriptName = null)
+    /// <summary>
+    /// Open face <paramref name="index"/> of a font file, or the face whose PostScript name is <paramref name="postScriptName"/>,
+    /// to be drawn at <paramref name="axes"/> (<c>wdth=75,ital=1</c>).
+    /// </summary>
+    public static FontFace? Open(string path, int index = 0, string? postScriptName = null, string? axes = null)
     {
         var blob = FontFile.Map(path);
-        return blob == IntPtr.Zero ? null : Open(blob, path, index, postScriptName);
+        return blob == IntPtr.Zero ? null : Open(blob, path, index, postScriptName, axes);
     }
 
     /// <summary>Open face <paramref name="index"/> of a font held in memory, which HarfBuzz copies; <paramref name="name"/> stands for its path.</summary>
@@ -120,7 +139,7 @@ internal sealed unsafe class FontFace : IDisposable
             blob = HB.BlobCreate(p, (uint)data.Length, 0, null, IntPtr.Zero);
         }
 
-        return blob == IntPtr.Zero ? null : Open(blob, name, index, null);
+        return blob == IntPtr.Zero ? null : Open(blob, name, index, null, null);
     }
 
     /// <summary>How many faces a font file or font in memory holds: 0 if it is not a font.</summary>
@@ -149,7 +168,7 @@ internal sealed unsafe class FontFace : IDisposable
         return count;
     }
 
-    static FontFace? Open(IntPtr blob, string path, int index, string? postScriptName)
+    static FontFace? Open(IntPtr blob, string path, int index, string? postScriptName, string? axes)
     {
         uint faces = HB.FaceCount(blob);
         if (faces == 0) { HB.BlobDestroy(blob); return null; }
@@ -168,7 +187,7 @@ internal sealed unsafe class FontFace : IDisposable
             index = 0;
         }
 
-        return new FontFace(path, index, blob, HB.FaceCreate(blob, (uint)index));
+        return new FontFace(path, index, blob, HB.FaceCreate(blob, (uint)index), axes);
     }
 
     byte _asciiCovered;
@@ -251,8 +270,9 @@ internal sealed class FontInstance
         OpticalSize = opticalSize;
         Font = HB.FontCreate(face.Face);
         HB.FontSetScale(Font, face.UnitsPerEm, face.UnitsPerEm);
-        Span<HB.Variation> vars = stackalloc HB.Variation[2];
-        int n = 0;
+        int n = face.Settled.Length;
+        Span<HB.Variation> vars = stackalloc HB.Variation[n + 2];
+        face.Settled.CopyTo(vars);
         if (face.Weight is { } w)
         {
             vars[n++] = new HB.Variation { Tag = w.Tag, Value = Math.Clamp(weight, w.Min, w.Max) };
@@ -302,18 +322,20 @@ public sealed class FontCollection : IDisposable
 
     internal readonly FontInstance[] Slots = new FontInstance[MaxSlots];
     internal int SlotCount;
-    readonly Dictionary<(string, int, string?), FontFace?> _faces = new();
+    readonly Dictionary<SystemFontRef, FontFace?> _faces = new();
     readonly Dictionary<(FontFace, int, int, bool), byte> _slots = new();
     readonly Dictionary<(int Family, int Weight, bool Italic), FontFace> _families = new();
     readonly Dictionary<(FontFace Primary, int Cp, bool Emoji, int Weight), FontFace?> _fallbacks = new();
     readonly Dictionary<(FontFace Primary, bool Emoji, int Weight), Dictionary<string, FontFace?>> _clusterFallbacks = new();
-    readonly SystemFonts _system = SystemFonts.Create();
+    readonly SystemFonts _system;
 
     /// <summary>Initializes a new instance of the <see cref="FontCollection"/> class.</summary>
     /// <remarks>The collection starts with no fonts loaded; it finds and loads them from the system as text asks for them.</remarks>
-    public FontCollection()
+    public FontCollection() : this(SystemFonts.Create())
     {
     }
+
+    internal FontCollection(SystemFonts system) => _system = system;
 
     /// <summary>The platform's font services.</summary>
     internal SystemFonts System => _system;
@@ -347,13 +369,13 @@ public sealed class FontCollection : IDisposable
         }
 
         var found = _system.Find(family.Name, (int)weight, italic);
-        face = found is { } f ? OpenFace(f.Path, f.Index, f.PostScriptName) : null;
+        face = found is { } f ? OpenFace(f) : null;
         if (face == null && family.Id != 0)
         {
             face = FaceFor(FontFamily.SystemUI, weight, italic);
         }
 
-        face ??= OpenFace(SystemFonts.LastResort, 0, null) ?? throw new FileNotFoundException("Iodine: No usable system font found.");
+        face ??= OpenFace(new(SystemFonts.LastResort, 0, null)) ?? throw new FileNotFoundException("Iodine: No usable system font found.");
         _families[key] = face;
         return face;
     }
@@ -417,7 +439,7 @@ public sealed class FontCollection : IDisposable
     /// </summary>
     internal FontFamily AddFile(string path, string name)
     {
-        var face = OpenFace(path, 0, null) ?? throw new FileNotFoundException("Iodine: Not a font file.", path);
+        var face = OpenFace(new(path, 0, null)) ?? throw new FileNotFoundException("Iodine: Not a font file.", path);
         var family = FontFamily.Named(name);
         _files[family.Id] = face;
         foreach (var key in _families.Keys.ToArray())
@@ -456,16 +478,15 @@ public sealed class FontCollection : IDisposable
         return slot;
     }
 
-    FontFace? OpenFace(string path, int index, string? postScriptName)
+    FontFace? OpenFace(SystemFontRef font)
     {
-        var key = (path, index, postScriptName);
-        if (_faces.TryGetValue(key, out var face))
+        if (_faces.TryGetValue(font, out var face))
         {
             return face;
         }
 
-        face = FontFace.Open(path, index, postScriptName);
-        _faces[key] = face;
+        face = FontFace.Open(font.Path, font.Index, font.PostScriptName, font.Axes);
+        _faces[font] = face;
         return face;
     }
 
@@ -482,7 +503,7 @@ public sealed class FontCollection : IDisposable
             _emojiLooked = true;
             if (_system.EmojiFont() is { } f)
             {
-                _emoji = OpenFace(f.Path, f.Index, f.PostScriptName);
+                _emoji = OpenFace(f);
             }
 
             return _emoji;
@@ -545,7 +566,7 @@ public sealed class FontCollection : IDisposable
             }
             else if (_system.Fallback(primary, cluster, weight) is { } f)
             {
-                face = OpenFace(f.Path, f.Index, f.PostScriptName);
+                face = OpenFace(f);
             }
         }
 
@@ -560,7 +581,7 @@ public sealed class FontCollection : IDisposable
             _system.Cascade(primary, _cascade);
             foreach (var c in _cascade)
             {
-                if (OpenFace(c.Path, c.Index, c.PostScriptName) is { } next && next.Drawable && next.Covers(cp))
+                if (OpenFace(c) is { } next && next.Drawable && next.Covers(cp))
                 {
                     face = next;
                     break;
@@ -608,8 +629,11 @@ public sealed class FontCollection : IDisposable
     }
 }
 
-/// <summary>A font file and face that the platform's font manager returned.</summary>
-internal readonly record struct SystemFontRef(string Path, int Index, string? PostScriptName);
+/// <summary>
+/// A font file and face that the platform's font manager returned, and where on the face's axes to draw it
+/// (<c>wdth=75,ital=1</c>). The text's weight and size set the axes for those that are not named.
+/// </summary>
+internal readonly record struct SystemFontRef(string Path, int Index, string? PostScriptName, string? Axes = null);
 
 /// <summary>The platform's font manager: named families, the interface font, emoji, and fallback.</summary>
 internal abstract class SystemFonts : IDisposable
@@ -618,9 +642,11 @@ internal abstract class SystemFonts : IDisposable
         OperatingSystem.IsMacOS() ? "/System/Library/Fonts/Supplemental/Arial.ttf"
         : OperatingSystem.IsIOS() ? "/System/Library/Fonts/Core/Helvetica.ttc"
         : OperatingSystem.IsWindows() ? "C:/Windows/Fonts/arial.ttf"
+        : OperatingSystem.IsAndroid() ? AndroidFonts.LastFile(FontListing.OfThisSystem())
         : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
 
-    public static SystemFonts Create() => OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() ? new CoreTextFonts() : new ListedFonts();
+    public static SystemFonts Create() => OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() ? new CoreTextFonts()
+        : OperatingSystem.IsAndroid() ? new AndroidFonts() : new ListedFonts();
 
     public abstract SystemFontRef? Find(string family, int weight, bool italic);
     public abstract SystemFontRef? EmojiFont();
@@ -1176,7 +1202,7 @@ internal sealed class FontListing
         return [.. dirs];
     }
 
-    static readonly FontListing s_system = OperatingSystem.IsWindows() ? Windows() : Linux();
+    static readonly FontListing s_system = OperatingSystem.IsWindows() ? Windows() : OperatingSystem.IsAndroid() ? AndroidFonts.Files() : Linux();
 
     public static FontListing OfThisSystem() => s_system;
 }
@@ -1426,7 +1452,7 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
     }
 
     /// <summary>Whether a code point means what its font says: another font's glyph for it would be a wrong one.</summary>
-    static bool IsPrivateUse(int cp) => cp is >= 0xE000 and <= 0xF8FF or >= 0xF0000;
+    internal static bool IsPrivateUse(int cp) => cp is >= 0xE000 and <= 0xF8FF or >= 0xF0000;
 
     /// <summary>
     /// The first installed font, an upright one if there is one, that draws a character no listed font has. Each file is
@@ -1476,7 +1502,7 @@ internal sealed class ListedFonts(FontListing listing) : SystemFonts
         }
     }
 
-    static bool Holds((uint First, uint Last)[] ranges, uint cp)
+    internal static bool Holds((uint First, uint Last)[] ranges, uint cp)
     {
         int low = 0, high = ranges.Length - 1;
         while (low <= high)
