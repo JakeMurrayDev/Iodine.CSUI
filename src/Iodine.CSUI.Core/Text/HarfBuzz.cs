@@ -167,6 +167,27 @@ internal static unsafe partial class HB
         return new string(chars, 0, (int)size);
     }
 
+    /// <summary>The axes and values of a list such as <c>wdth=75,ital=1</c>; what isn't an axis and a number is left out.</summary>
+    public static Variation[] Variations(string? axes)
+    {
+        if (string.IsNullOrEmpty(axes))
+        {
+            return [];
+        }
+
+        var found = new List<Variation>(4);
+        foreach (var axis in axes.Split(','))
+        {
+            if (axis.Length > 5 && axis[4] == '='
+                && float.TryParse(axis.AsSpan(5), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float value))
+            {
+                found.Add(new Variation { Tag = Tag(axis), Value = value });
+            }
+        }
+
+        return found.ToArray();
+    }
+
     public static IntPtr Language(string tag)
     {
         Span<byte> bytes = stackalloc byte[tag.Length];

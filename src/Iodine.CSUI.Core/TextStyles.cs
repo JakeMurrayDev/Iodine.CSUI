@@ -12,7 +12,7 @@ public readonly record struct FontFamily(int Id)
     static readonly List<string> s_names = ["system-ui", "monospace", "serif"];
     static readonly Dictionary<string, int> s_ids = new(StringComparer.OrdinalIgnoreCase) { ["system-ui"] = 0, ["monospace"] = 1, ["serif"] = 2 };
 
-    /// <summary>Gets the platform's interface font: San Francisco on macOS, Segoe UI on Windows, or a sans-serif on Linux.</summary>
+    /// <summary>Gets the platform's interface font: San Francisco on macOS, Segoe UI on Windows, Roboto on Android, or a sans-serif on Linux.</summary>
     /// <value>The generic <c>system-ui</c> family.</value>
     public static FontFamily SystemUI => new(0);
 
