@@ -55,7 +55,14 @@ internal sealed partial class UiStore
         }
 
         int r = Tree.Payload(id), length = Runs[r].Length;
-        var own = length > 0 ? NewText(Arena.Chars.AsSpan(Runs[r].Offset, length)) : default;
+        Node own = default;
+        if (length > 0)
+        {
+            Arena.Chars.Hold();
+            try { own = NewText(Arena.Chars.AsSpan(Runs[r].Offset, length)); }
+            finally { Arena.Chars.Release(); }
+        }
+
         inline = new InlineText(this);
         Runs[r].Rich = KeepRich(inline);
         Runs[r].GlyphCount = -1;

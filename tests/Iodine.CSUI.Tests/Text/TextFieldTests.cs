@@ -10,6 +10,7 @@ namespace Iodine.CSUI.Tests;
 public class TextFieldTests
 {
     static readonly CpuHost Host = new(TextSystem.CreateDefault());
+    static readonly Modifiers Primary = ModifierKeys.Primary;
     const string Family = "\U0001F468‍\U0001F469‍\U0001F467";
 
     static void Type(SignalWindow w, string s)
@@ -33,6 +34,131 @@ public class TextFieldTests
         window.Draw();
         node = made;
         return window;
+    }
+
+    /// <summary>Make text until the memory that holds all of a window's text has moved, twice.</summary>
+    static void Outgrow(UiStore store)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            for (int had = store.Arena.Capacity; store.Arena.Capacity == had;)
+            {
+                Text(new string('.', store.Arena.Capacity / 2));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("changed")]
+    [InlineData("filtered")]
+    [InlineData("undone")]
+    [InlineData("redone")]
+    public void What_a_handler_is_given_stays_readable_while_it_makes_more_text(string when)
+    {
+        string words = string.Concat(Enumerable.Range(0, 400).Select(static i => $"word {i} "));
+        string? seen = null, copied = null;
+        bool on = false;
+        Node other = default, field = default;
+        void Heard(ReadOnlySpan<char> text)
+        {
+            if (on)
+            {
+                on = false;
+                Outgrow(field.Store);
+                field.Store.Arena.Chars.Outgrown.Should().Be(2);
+                other.SetText(text);
+                (seen, copied) = (text.ToString(), other.Text);
+            }
+        }
+
+        var window = SignalWindow.Mount(Host, () => Div().SizeFull().FlexCol().P(20)
+            .Child(field = TextArea(words, changed: when == "changed" ? Heard : null))
+            .Child(other = Text("")));
+        if (when != "changed")
+        {
+            field.FilterEdits((text, _, _, _, _) =>
+            {
+                Heard(text);
+                return true;
+            });
+        }
+
+        field.Focus();
+        window.Draw();
+        field.Select(words.Length, words.Length);
+        if (when is "undone" or "redone")
+        {
+            Type(window, "!");
+        }
+
+        if (when == "redone")
+        {
+            Press(window, Key.Z, Primary);
+        }
+
+        on = true;
+        switch (when)
+        {
+            case "undone":
+                Press(window, Key.Z, Primary);
+                break;
+            case "redone":
+                Press(window, Key.Z, Primary | Modifiers.Shift);
+                break;
+            default:
+                Type(window, "!");
+                break;
+        }
+
+        string expected = when is "changed" or "undone" ? words + "!" : words;
+        seen.Should().Be(expected);
+        copied.Should().Be(expected);
+        field.Store.Arena.Chars.Outgrown.Should().Be(0);
+        window.Dispose();
+    }
+
+    [Fact]
+    public void A_handler_that_throws_or_closes_its_window_leaves_no_text_memory_behind()
+    {
+        SignalWindow? window = null;
+        Node field = default;
+        bool closes = false;
+        window = SignalWindow.Mount(Host, () => Div().Child(field = TextField("words", changed: text =>
+        {
+            Outgrow(field.Store);
+            if (!closes)
+            {
+                throw new InvalidOperationException("no");
+            }
+
+            window!.Dispose();
+            text.ToString().Should().Be("!!words");
+        })));
+        field.Focus();
+        window.Draw();
+        field.Select(0, 0);
+        var chars = field.Store.Arena.Chars;
+        FluentActions.Invoking(() => Type(window, "!")).Should().Throw<InvalidOperationException>().WithMessage("no");
+        chars.Outgrown.Should().Be(0);
+        closes = true;
+        Type(window, "!");
+        chars.Outgrown.Should().Be(0);
+    }
+
+    [Fact]
+    public void Text_that_gets_parts_keeps_what_it_said_when_that_makes_the_memory_grow()
+    {
+        string words = string.Concat(Enumerable.Range(0, 400).Select(static i => $"word {i} "));
+        Node text = default;
+        using var window = SignalWindow.Mount(Host, () => Div().Child(text = Text(words)));
+        var arena = text.Store.Arena;
+        while (arena.Used + TextArena.CapacityOf(TextArena.ClassFor(words.Length)) <= arena.Capacity)
+        {
+            Text(new string('.', 64));
+        }
+
+        text.Child(Text("more"));
+        text.ChildNodes.First().Text.Should().Be(words);
     }
 
     [Fact]
