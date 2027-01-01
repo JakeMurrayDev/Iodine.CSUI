@@ -250,6 +250,10 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | a Windows flyout built on open, closed with Escape and removed (four frames) | 11.4 | 19.0 | 424 / 344 B |
 | a Windows content dialog built on show, answered with Enter and removed (four frames) | 22.2 | 35.2 | 1,544 / 1,288 B |
 | a Windows combo box of 5 pressed open and closed with Escape (four frames) | 13.9 | 24.5 | 0 B |
+| the pointer moves over a Windows calendar with a range half picked | 26.9 | 31.4 | 0 B |
+| arrow key to the next day of a Windows calendar | 1.01 | 0.97 | 0 B |
+| Page Down turns a Windows calendar to the next month | 59.2 | 72.7 | 0 B |
+| a Windows date picker's calendar built on open, a day picked with Enter and removed (five frames) | 296 | 295 | 31,920 / 26,096 B |
 | a Windows menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 23.2 | 36.6 | 2,488 / 2,168 B |
 | arrow key moves a Windows menu's highlight | 0.86 | 1.39 | 0 B |
 | a letter typed into a Windows editable combo box of 8, or erased | 5.58 | 10.8 | 12 B |
@@ -288,6 +292,7 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 
 - **The look costs little per interaction.** A key press on a skinned control costs a few tenths of a microsecond more than on the bare one: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. Moving a menu's highlight restyles two rows to and from the accent, their text recoloured in place.
 - **A Windows toggle switch costs more to flip than the Mac's,** by about 3 µs, as the word beside it changes from Off to On and is laid out. One made with neither word has none to lay out.
+- **A Windows calendar's range costs a layout.** The band behind a week's days is one node whose width follows the pointer, so a move with a range half picked lays the window out, 24 µs more than the headless calendar's restyled days.
 - **A Linux toggle group costs more to step through than the Mac's and Windows's controls like it,** by about 3 µs: the lines between its toggles fade out beside the chosen one and back in where it was. A pointer moving between two buttons costs 0.3 µs a frame while their backgrounds fade, which the Mac's and Windows's don't.
 - **Building costs what styling costs.** A colour bound to the theme allocates 88 B under JIT. A plainly styled headless button allocates 32 B, a Mac push button 88, a Linux one 208 and a Windows one 384: its fill and its border's sides, top and bottom are four such colours. Building happens as a part appears, not on each frame.
 - **What opens is built on each open.** A popover, a flyout, an alert and a dialog allocate what their headless parts do and the buttons in them. A menu of five with shortcuts allocates 1,800 B in the Linux skin, 2,000 in the Mac one and 2,488 in the Windows one, against 864 for a plainly styled headless menu. A select, a pop-up button, a combo box and a drop-down are built once and then only shown, so opening one allocates nothing.

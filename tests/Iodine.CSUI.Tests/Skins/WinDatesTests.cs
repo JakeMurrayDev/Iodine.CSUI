@@ -251,6 +251,23 @@ public sealed class WinDatesTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     });
 
     [Fact]
+    public void What_is_invalid_has_its_edge_in_the_color_for_errors() => TestWindow.Run(() =>
+    {
+        Light();
+        var invalid = Signal(false);
+        Node view = default;
+        using var w = Window(() => Div().FlexCol().ItemsStart().Gap(8).Children(
+            Win.CalendarDatePicker(One(Signal<DateOnly?>(null)), header: "Arrival"),
+            view = Win.CalendarView(One(Signal<DateOnly?>(null))).State(NodeStates.Invalid, () => invalid.Value)));
+        var button = w.Get(Role.Button, "Arrival").Node.State(NodeStates.Invalid, () => invalid.Value);
+        view.Style.BorderColor.Should().NotBe(Themes.App.Danger);
+        invalid.Value = true;
+        w.Draw();
+        view.Style.BorderColor.Should().Be(Themes.App.Danger);
+        button.Style.BorderColor.Should().Be(Themes.App.Danger);
+    });
+
+    [Fact]
     public void Larger_text_makes_the_days_larger() => TestWindow.Run(() =>
     {
         Preferences.TextScale = 2.25f;
@@ -276,6 +293,15 @@ public sealed class WinDatesTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         }
 
         w.Get(Role.Button, "This month").Bounds.Bottom.Should().BeLessThan(w.Get(Role.Button, "Next month").Bounds.Y);
+    });
+
+    [Fact]
+    public void A_calendar_in_a_narrow_place_gets_narrower_days_of_the_same_height() => TestWindow.Run(() =>
+    {
+        using var w = Window(static () => Win.CalendarView(One(Signal<DateOnly?>(null)), weekNumbers: true), width: 240);
+        w.Draw();
+        w.QueryAll(Role.Cell).Max(static c => c.Bounds.Right).Should().BeLessThan(240 - 8);
+        Cell(w, Jan(13)).Bounds.Height.Should().Be(40);
     });
 
     [Fact]

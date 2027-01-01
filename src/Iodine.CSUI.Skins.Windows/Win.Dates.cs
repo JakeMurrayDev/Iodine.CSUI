@@ -38,8 +38,7 @@ public static partial class Win
     /// <see cref="HL.Calendar.Unavailable"/> leaves out is struck through. A range has a band behind its days, paler until its second end is
     /// picked. The days grow with the text, and get narrower where there is less room than they need.
     /// </remarks>
-    public static Node CalendarView(HL.Calendar calendar, bool weekNumbers = false) => calendar.Root(Div().FlexRow().MinW(0))
-        .Child(Month(calendar, weekNumbers, framed: true));
+    public static Node CalendarView(HL.Calendar calendar, bool weekNumbers = false) => Month(calendar, weekNumbers, framed: true);
 
     /// <summary>
     /// Makes a date picker: a button that says the day, or the range of days, and opens a calendar under it.
@@ -67,12 +66,18 @@ public static partial class Win
         Func<HL.Popover, Node>? beside = null, bool weekNumbers = false, Signal<bool>? open = null)
     {
         var picker = new HL.DatePicker(calendar, open) { Text = text };
-        var button = picker.Trigger(Filled(Div().FlexRow().ItemsCenter().MinH(32).MinW(64).Rounded(4), WinButtonStyle.Standard)).DefaultLabel(calendar.Words.Calendar).Children(
+        var button = picker.Trigger(Filled(Div().FlexRow().ItemsCenter().MinH(32).MinW(64).Rounded(4), WinButtonStyle.Standard)
+            .When(NodeStates.Invalid, static s => s.BorderColor(static t => t.Danger))).Children(
             picker.ValueText(Div().Flex1().MinW(0).Ps(11).Pe(4).Pt(5).Pb(6).Truncate(), placeholder),
             Div().W(31).FlexNone().FlexRow().JustifyCenter().Child(Glyph(s_calendar).TextColor(static t => t.TextMuted)));
+        if (header is null)
+        {
+            button.DefaultLabel(calendar.Words.Calendar);
+        }
+
         return Opening(button, picker.Portal(() =>
         {
-            var month = calendar.Root(Div().FlexRow().MinW(0)).Child(Month(calendar, weekNumbers, framed: false));
+            var month = Month(calendar, weekNumbers, framed: false);
             var room = Memo(() => picker.Popover.Placement.Available);
             var surface = PopupSurface().BorderColor(WinColors.Edge).MaxW(() => room.Value.Width).MaxH(() => room.Value.Height).OverflowYScroll().Child(beside is null ? month : Div().FlexRow().FlexWrap().Children(
                 Div().FlexCol().FlexGrow().Gap(2).P(8).Child(beside(picker.Popover)), month));
@@ -104,7 +109,7 @@ public static partial class Win
         var frame = Div().Bg(WinColors.InputActive);
         if (framed)
         {
-            frame.Border(1).BorderColor(WinColors.Edge).Rounded(4);
+            frame.Border(1).BorderColor(WinColors.Edge).Rounded(4).When(NodeStates.Invalid, static s => s.BorderColor(static t => t.Danger));
         }
 
         var zoomed = Animated(0f);
@@ -131,7 +136,7 @@ public static partial class Win
                 zoomed.AnimateTo(0, TimeSpan.FromMilliseconds(250), s_settle);
             }
         });
-        return frame.FlexCol().FlexShrink(1).MinW(0).W(() => DaySlot() * columns + around).TextSize(14).Leading(20 / 14f).TextColor(static t => t.Text).Children(
+        return calendar.Root(frame).FlexCol().MinW(0).MaxW(Length.Full).W(() => DaySlot() * columns + around).TextSize(14).Leading(20 / 14f).TextColor(static t => t.Text).When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled)).Children(
             Div().FlexRow().ItemsCenter().Ps(7).Pe(7).Gap(6).Children(
                 Div().Flex1().MinW(0).FlexRow().Py(6).Child(
                     calendar.Title(Filled(Div().MinW(0).MinH(31).Px(8).Py(5).Rounded(4), WinButtonStyle.Subtle), zooms: true).SemiBold().Child(Text(calendar.WriteTitle).Truncate())),

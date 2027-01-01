@@ -67,6 +67,10 @@
 | a select pressed open and an option clicked (two frames) | 22.3–22.5 | 27.7–27.8 | 0 B |
 | a letter typed on a closed select's trigger, choosing | 1.49–1.51 | 2.44–2.49 | 0 B |
 | the wheel over a select's list over its trigger (60 options) | 14.1–14.2 | 17.2–17.3 | 0 B |
+| the pointer moves over a calendar with a range half picked | 3.18 | 4.17 | 0 B |
+| arrow key to the next day of a calendar | 0.57 | 1.03 | 0 B |
+| Page Down turns a calendar to the next month | 29.8 | 37.1 | 0 B |
+| a date picker built on open, a day picked with Enter and removed (five frames) | 127 | 152 | 28,544 / 23,056 B |
 | a digit typed into a combo box of 60 options, or erased | 17.0–17.2 | 19.7–19.8 | 12 B |
 | the arrow keys move a combo box's highlight | 0.29 | 0.42–0.45 | 0 B |
 | the pointer moves between a combo box's options | 0.32 | 0.42–0.51 | 0 B |
@@ -99,6 +103,7 @@
 - **Selecting a tab** is two frames, the arrow and then Enter. The kept panels swap by hiding, which lays out, and the indicator's box is read after layout and moved by a transform. With tabs of different widths the indicator is resized too, and the window lays out a second time in the frame: no more than 0.2 µs, as only the indicator and its parents are laid out again.
 - **Typing into an input** makes one string per edit: the text the edit would leave, which `OnChange` is asked with and the signal then holds. Here every other step erases back to empty, which is the shared empty string, so a keystroke averages 12 B. A field that needs no string uses `OnTextChange` instead, and typing allocates nothing.
 - **A number field** reads typed text as a number from the field's own characters and writes its value back into them through a span, so neither typing nor stepping makes a string. A held stepper is one `Ticker`, started again on each press.
+- **A calendar** allocates nothing once it is built. Turning the month tells each of the 42 days its date and writes its number into the text it has; its name for assistive technology is written as characters and made into a string only when it is read. Moving the pointer with a range half picked restyles the days that came in or went out. Building 42 days on each open of a date picker allocates about 680 B a day under JIT. The calendar's rows are one run each, made while other work ran on the machine.
 - **Dragging a slider** moves its thumb by a translation, with no layout. Most of a frame's cost is the indicator, whose width changes and lays the window out. While one thumb of a range pushes the other, the indicator between them keeps its width (none), so those frames lay nothing out, and the range row is the cheaper one.
 - **An OTP field** makes one string per change, the code (36 B on average here, a five- and a six-character code in turn). A change rewrites the one slot's text in place, moves focus or keeps it, and selects the slot's character; each slot's bindings read the code, so all six run. An arrow key moves focus and the field's one Tab stop between two slots.
 - **Scrolling a scroll area** costs what scrolling any view does, plus its parts following: the wheel over a plain view of 200 rows and over a scroll area of 200 rows differ by 0.1–0.9 µs (run against run, JIT and AOT). Most of the 10–12 µs is the repaint a precise scroll makes of a view with 200 rows of text. The view's state reaches the thumb in the same frame and moves it by a translation, so scrolling lays nothing out, and `Scrolling` is held by one timer per axis started again, so a trackpad's stream of events allocates nothing.
