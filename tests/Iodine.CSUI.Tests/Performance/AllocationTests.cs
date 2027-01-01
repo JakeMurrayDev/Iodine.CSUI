@@ -708,9 +708,11 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                         d.UseRealTime();
                     });
                     window.Draw();
+                    ScreenPose placed = default, last = default;
                     if (pushes)
                     {
-                        stack.Motion = ScreenMotion.Slide with { Duration = TimeSpan.FromHours(1) };
+                        var slide = ScreenMotion.Slide;
+                        stack.Motion = slide with { Front = (cover, size) => placed = slide.Front!(cover, size), Duration = TimeSpan.FromDays(1), Easing = Easing.Linear };
                         path.Push(2);
                         window.Draw();
                     }
@@ -726,6 +728,13 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                             {
                                 throw new InvalidOperationException($"frame {i}: the push is over");
                             }
+
+                            if (placed == last)
+                            {
+                                throw new InvalidOperationException($"frame {i}: the one before moved nothing");
+                            }
+
+                            last = placed;
                         }
                         else if (step == 0)
                         {
