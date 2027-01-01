@@ -123,7 +123,7 @@ public static class NumberField
     public static H.NumberFieldBase? Current => Scope.Value;
 
     static H.NumberFieldBase Required => Current
-        ?? throw new InvalidOperationException("Iodine: Build NumberField parts inside a matching NumberField.Root.");
+        ?? throw new InvalidOperationException("Iodine: Build NumberField and DecimalField parts inside a matching NumberField.Root or DecimalField.Root.");
 
     /// <summary>Builds a root and provides it to the parts built inside.</summary>
     /// <param name="build">Builds the root node and its parts.</param>
