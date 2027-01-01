@@ -767,6 +767,9 @@ public abstract class ComboboxBase<TKey>
     /// <summary>The option's own string, when the edit completed what was typed with it, or <see langword="null"/>.</summary>
     private protected virtual string? Completed(ReadOnlySpan<char> text) => null;
 
+    /// <summary>Whether typing has put an option's text in the field already, so that there is nothing left to choose.</summary>
+    private protected virtual bool Holds(TKey key) => false;
+
     /// <summary>Which option typing highlights, or -1 for none.</summary>
     private protected virtual int HighlightOnTyping(bool blank) => AutoHighlightNow && !blank ? Edge(last: false) : -1;
 
@@ -917,7 +920,7 @@ public abstract class ComboboxBase<TKey>
                     return false;
                 }
 
-                if (_list.FocusedIndex < 0 || !_list.TryGetFocused(out var key))
+                if (_list.FocusedIndex < 0 || !_list.TryGetFocused(out var key) || Holds(key))
                 {
                     CloseList(ChangeReason.None, PointerKind.Keyboard);
                     return false;

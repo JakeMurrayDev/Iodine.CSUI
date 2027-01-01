@@ -38,7 +38,8 @@ public enum AutocompleteMode : byte
 /// <para>In <see cref="AutocompleteMode.Both"/> and <see cref="AutocompleteMode.Inline"/> the field completes. What is typed
 /// at the end of the text becomes the first enabled option that starts with it, whatever its case and accents, in the option's
 /// own spelling; an option typed in full comes before a longer one. The part that was added is selected, so typing on replaces it
-/// and Backspace takes it off, and the option is highlighted in the list. Nothing is completed as text is erased, pasted,
+/// and Backspace takes it off, and the option is highlighted in the list. Enter closes the list and goes on to the nodes around the
+/// field, as the text is the value already. Nothing is completed as text is erased, pasted,
 /// composed by an input method or typed before the end.</para>
 /// <para>In those modes the field also shows the option the arrows highlight, until the user types on (editing that text) or
 /// moves back off the list. Leaving the field keeps what it shows, and Escape goes back to the text from before the arrows.</para>
@@ -49,7 +50,7 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
 {
     readonly Signal<string?> _completion = Signal<string?>(null);
     readonly Signal<string?> _typedPart = Signal<string?>(null);
-    string? _whole;
+    string? _whole, _completed;
     int _wholeAt = -1, _typedLength;
 
     /// <summary>Initializes a new instance of the <see cref="Autocomplete{TKey}"/> class.</summary>
@@ -183,15 +184,41 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
         if (whole is not null && text.SequenceEqual(whole))
         {
             _typedPart.Value = FiltersNow ? text[.._typedLength].ToString() : null;
-            return whole;
+            return _completed = whole;
         }
 
         _wholeAt = -1;
+        _completed = null;
         _typedPart.Value = null;
         return null;
     }
 
-    private protected override string Narrows() => _typedPart.Value ?? base.Narrows();
+    private protected override bool Holds(TKey key)
+    {
+        if (_completed is null || _completion.Peek() is not null || !string.Equals(_completed, _text.Peek(), StringComparison.Ordinal)
+            || !string.Equals(_completed, TextOf(key), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        CaretToEnd();
+        return true;
+    }
+
+    /// <summary>Nothing is selected any more, so typing adds to the text.</summary>
+    void CaretToEnd()
+    {
+        if (_input.IsAlive && _input.Selection is var (anchor, caret) && anchor != caret)
+        {
+            _input.Select(int.MaxValue, int.MaxValue);
+        }
+    }
+
+    private protected override string Narrows()
+    {
+        string text = base.Narrows();
+        return _typedPart.Value is { } typed && string.Equals(text, _completed, StringComparison.Ordinal) ? typed : text;
+    }
 
     private protected override int HighlightOnTyping(bool blank) =>
         _wholeAt >= 0 && _wholeAt < Items.Count ? _filtered.IndexOf(Items.KeyAt(_wholeAt)) : base.HighlightOnTyping(blank);
@@ -212,7 +239,7 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
 
         using (UntrackScope())
         {
-            _completion.Value = _list.FocusedIndex >= 0 && _list.TryGetFocused(out var key) ? TextOf(key) : null;
+            _completion.Value = by == PointerKind.Keyboard && _list.FocusedIndex >= 0 && _list.TryGetFocused(out var key) ? TextOf(key) : null;
         }
     }
 
@@ -229,11 +256,7 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
             return;
         }
 
-        if (_input.IsAlive && _input.Selection is var (anchor, caret) && anchor != caret)
-        {
-            _input.Select(int.MaxValue, int.MaxValue);
-        }
-
+        CaretToEnd();
         CloseList(ChangeReason.ItemPress, d.Pointer, d.Trigger);
     }
 
@@ -249,6 +272,7 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
     {
         _completion.Value = null;
         _typedPart.Value = null;
+        _completed = null;
     }
 
     void HighlightAlways()

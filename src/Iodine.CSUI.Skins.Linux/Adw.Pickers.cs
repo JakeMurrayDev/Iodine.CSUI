@@ -33,8 +33,7 @@ public static partial class Adw
         where TKey : notnull
     {
         var select = new HL.Select<TKey>(items, selection) { Disabled = disabled, AlignItemWithTrigger = false, MaxHeight = ListHeight };
-        var titles = select.ValueWidth(Div());
-        var value = Div().FlexCol().FlexGrow().Children(select.ValueText(Div(), placeholder), titles);
+        var value = Div().FlexCol().FlexGrow().Children(select.ValueText(Div(), placeholder), select.ValueWidth(Div()));
         var trigger = Named(Filled(Box().Gap(6).Px(9).Children(value, Glyph(Glyphs.Down)), AdwButtonStyle.Standard)
             .When(NodeStates.Open, static s => s.Bg(AdwColors.Share30)), label);
         return Div().FlexCol().ItemsStart().Children(
@@ -46,7 +45,7 @@ public static partial class Adw
                     Option(select.ItemText(TitleOf(items, row))).Child(
                         select.ItemIndicator(Div().Size(16).FlexNone(), () => row.Item, static () => Glyph(Glyphs.Check))), row, static key => key));
                 select.Layout = rows;
-                return PopupSurface(rows.Node).Py(6).MinW(() => MathF.Max(trigger.BoundsIn().Width, titles.ScrollState().Content.Width + AroundTitle));
+                return PopupSurface(rows.Node).Py(6).MinW(() => MathF.Max(trigger.BoundsIn().Width, select.WidestText + AroundTitle));
             }, new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 }));
     }
 

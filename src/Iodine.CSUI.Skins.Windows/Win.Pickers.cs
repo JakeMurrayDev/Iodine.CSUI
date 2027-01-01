@@ -34,8 +34,7 @@ public static partial class Win
         where TKey : notnull
     {
         var select = new HL.Select<TKey>(items, selection) { Disabled = disabled, MaxHeight = ListHeight };
-        var titles = select.ValueWidth(Div());
-        var value = Div().FlexCol().FlexGrow().Children(select.ValueText(Div(), placeholder), titles);
+        var value = Div().FlexCol().FlexGrow().Children(select.ValueText(Div(), placeholder), select.ValueWidth(Div()));
         var trigger = Filled(Div().FlexRow().ItemsCenter().Gap(8).MinH(32).MinW(64).Ps(11).Pe(12).Pt(5).Pb(6).Rounded(4), WinButtonStyle.Standard)
             .Children(value, Glyph(Glyphs.Down).TextColor(static t => t.TextMuted));
         var box = Div().FlexCol().Children(
@@ -46,7 +45,7 @@ public static partial class Win
                 var rows = VirtualList(() => keys.Value, OptionHeight, row => select.Item(
                     Option(select.ItemText(TitleOf(items, row)), select.ItemIndicator(Div(), () => row.Item, Pill)), row, static key => key));
                 select.Layout = rows;
-                return PopupSurface(rows.Node).Py(2).MinW(() => MathF.Max(trigger.BoundsIn().Width + 10, titles.ScrollState().Content.Width + AroundTitle));
+                return PopupSurface(rows.Node).Py(2).MinW(() => MathF.Max(trigger.BoundsIn().Width + 10, select.WidestText + AroundTitle));
             }, new PositionerOptions { SideOffset = 4 }));
         return header is null ? box : Div().FlexCol().Gap(8).Children(select.Label(Text(header)), box);
     }

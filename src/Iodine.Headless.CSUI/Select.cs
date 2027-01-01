@@ -73,7 +73,7 @@ public sealed class Select<TKey>
     readonly List<Node> _texts = new();
     readonly Ticker _chooseTimer, _arrowTimer;
     readonly bool _rtl;
-    Node _trigger, _value, _label, _popup;
+    Node _trigger, _value, _widest, _label, _popup;
     string? _placeholder;
     bool _openLast;
     bool _pressing, _pressStart;
@@ -344,8 +344,8 @@ public sealed class Select<TKey>
     }
 
     /// <summary>
-    /// Makes a node that is as wide as the widest option's text and has no height: put under the value's text, it keeps the
-    /// trigger's width as the choice changes.
+    /// Makes a node that is as wide as the widest option's text, where there is room for it, and has no height: put under the
+    /// value's text, it keeps the trigger's width as the choice changes.
     /// </summary>
     /// <param name="into">The node to hold the options' texts, in the same text style as the value's.</param>
     /// <returns>The node, hidden from assistive technology.</returns>
@@ -353,8 +353,14 @@ public sealed class Select<TKey>
     public Node ValueWidth(Node into)
     {
         var widest = Memo(Widest);
-        return into.FlexCol().ItemsStart().H(0).OverflowHidden().AccessibilityHidden().For(() => widest.Value, key => Text(() => TextOf(key)).NoWrap());
+        _widest = Div().Absolute().FlexCol().ItemsStart().For(() => widest.Value, key => Text(() => TextOf(key)).NoWrap());
+        return into.FlexCol().ItemsStart().H(0).OverflowHidden().AccessibilityHidden()
+            .For(() => widest.Value, key => Text(() => TextOf(key))).Child(_widest);
     }
+
+    /// <summary>Gets the width of the widest option's text on one line, however narrow the trigger is, once <see cref="ValueWidth"/> has been laid out.</summary>
+    /// <value>The width, in pixels, read as a signal, or 0 without a <see cref="ValueWidth"/>. A list of rows made as they come into view can start as wide as its widest with it.</value>
+    public float WidestText => _widest.IsAlive ? _widest.BoundsIn().Width : 0;
 
     /// <summary>The keys of the options whose texts are the widest, as far as their letters tell, or all of a few.</summary>
     TKey[] Widest()

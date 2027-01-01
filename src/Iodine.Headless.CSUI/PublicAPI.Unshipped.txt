@@ -101,6 +101,7 @@ Iodine.Headless.CSUI.NumberFormat.TryParse(System.ReadOnlySpan<char> text, out d
 Iodine.Headless.CSUI.Select<TKey>.MaxHeight.get -> float
 Iodine.Headless.CSUI.Select<TKey>.MaxHeight.init -> void
 Iodine.Headless.CSUI.Select<TKey>.ValueWidth(Iodine.CSUI.Node into) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.WidestText.get -> float
 Iodine.Headless.CSUI.Wheel
 Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
 Iodine.Headless.CSUI.Wheel.Disabled.init -> void

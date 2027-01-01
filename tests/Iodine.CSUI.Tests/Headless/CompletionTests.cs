@@ -171,6 +171,25 @@ public class CompletionTests
         field.Text.Should().Be("Groceries");
     });
 
+    /// <summary>A text that was completed is the value already, as one typed in full is, so Enter submits the form around it.</summary>
+    [Theory]
+    [MemberData(nameof(Completing))]
+    public void Enter_goes_on_past_a_completed_text_and_stays_with_an_option_the_arrows_chose(string kind) => TestWindow.Run(() =>
+    {
+        var text = Signal("");
+        int heard = 0;
+        using var w = new TestWindow(() => Div().SizeFull().P(20).Child(Build(kind, Titles(s_categories), text)).OnKeyDown(k => { heard += k.Key == Key.Enter ? 1 : 0; return false; }),
+            new Size(600, 500), 1);
+        var field = Field(w);
+        w.Type("tra").Draw().Key(Key.Enter).Draw().Advance(TimeSpan.FromMilliseconds(600)).Draw();
+        heard.Should().Be(1);
+        w.Query(Role.ListBox).Should().BeNull();
+        Shown(field).Should().Be(("Transport", ""));
+        w.Key("secondary-a").Type("tra").Key(Key.Down).Draw().Key(Key.Enter).Draw();
+        heard.Should().Be(1);
+        text.Value.Should().Be("Travel");
+    });
+
     /// <summary>What was typed in one go, with everything that was completed on the way, goes and comes back in one step.</summary>
     [Theory]
     [MemberData(nameof(Completing))]
@@ -227,6 +246,36 @@ public class CompletionTests
         text.Value = "";
         w.Draw();
         Names(w).Should().HaveCount(s_categories.Length);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_match_highlighted_as_the_user_types_never_takes_the_place_of_what_is_typed(bool always) => TestWindow.Run(() =>
+    {
+        var ac = new Autocomplete<string>(Titles(s_categories)) { Mode = AutocompleteMode.Both, AutoHighlight = !always, AlwaysHighlight = always };
+        using var w = new TestWindow(() => Div().SizeFull().P(20).Child(Bare(ac)), new Size(600, 500), 1);
+        var field = Field(w);
+        w.Type("po").Draw();
+        Shown(field).Should().Be(("po", ""));
+        w.Type("rt").Draw();
+        Shown(field).Should().Be(("port", ""));
+        ac.TryGetHighlighted(out string? lit).Should().BeTrue();
+        lit.Should().Be("Transport");
+        w.Key(Key.Enter).Draw();
+        field.Text.Should().Be("Transport");
+    });
+
+    [Fact]
+    public void A_text_set_by_the_app_narrows_the_list_in_place_of_what_was_typed() => TestWindow.Run(() =>
+    {
+        var text = Signal("");
+        using var w = Window("Both", text);
+        Field(w);
+        w.Type("tra").Draw();
+        text.Value = "sav";
+        w.Draw();
+        Names(w).Should().Equal(["Savings"]);
     });
 
     static string?[] Names(TestWindow w) => [.. w.QueryAll(Role.Option).Select(static o => o.Name)];

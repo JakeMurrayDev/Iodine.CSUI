@@ -288,6 +288,48 @@ public class PickerListTests
         widths[1].Should().BeInRange(200, widths[0] + 0.5f);
     });
 
+    [Theory]
+    [InlineData("Win")]
+    [InlineData("Adw")]
+    public void In_a_place_narrower_than_its_widest_option_the_button_keeps_to_its_place(string skin) => TestWindow.Run(() =>
+    {
+        int[] ids = [0, 1];
+        var items = new ListCollection<int, int>(() => ids, static id => id, static id => id == 0 ? "A rather longer title" : "Short");
+        foreach (bool row in (bool[])[false, true])
+        {
+            var chosen = Nothing();
+            var start = new ChangeDetails(ChangeReason.None);
+            chosen.Set([0], ref start);
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().ItemsStart().Child((row ? Div().FlexRow() : Div().FlexCol()).W(120).Child(skin switch
+            {
+                "Win" => Win.ComboBox(items, chosen),
+                _ => Adw.DropDown(items, chosen),
+            })), new Size(Width, Height), 1);
+            var button = w.Get(Role.ComboBox).Node;
+            button.WindowBounds().Box.Width.Should().BeLessThanOrEqualTo(120.5f, $"in a {(row ? "row" : "column")}");
+            TextWidth(button, "A rather longer title").Should().BeLessThan(120);
+        }
+    });
+
+    /// <summary>How wide the first text that says this is inside a node.</summary>
+    static float TextWidth(Node node, string text)
+    {
+        for (var child = node.FirstChild; child.IsAlive; child = child.NextSibling)
+        {
+            if ((child.Store.Ui[child.Id].Flags & UiFlags.Text) != 0 && child.Text == text)
+            {
+                return child.BoundsIn().Width;
+            }
+
+            if (TextWidth(child, text) is > 0 and var found)
+            {
+                return found;
+            }
+        }
+
+        return 0;
+    }
+
     public static TheoryData<string, float> Filtering()
     {
         var all = new TheoryData<string, float>();

@@ -674,7 +674,7 @@ public abstract class NumberFieldBase
 }
 
 /// <summary>Provides what fields for a number share: a value of one kind, its range and steps, and who is asked before it changes.</summary>
-/// <typeparam name="T">The kind of number.</typeparam>
+/// <typeparam name="T">The type of the numbers.</typeparam>
 /// <remarks>See <see cref="NumberField"/> and <see cref="DecimalField"/>.</remarks>
 public abstract class NumberFieldBase<T> : NumberFieldBase where T : struct, INumber<T>
 {

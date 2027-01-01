@@ -32,8 +32,7 @@ public static partial class Mac
         where TKey : notnull
     {
         var select = new HL.Select<TKey>(items, selection) { Disabled = disabled };
-        var titles = select.ValueWidth(Div());
-        var value = Div().FlexCol().Children(select.ValueText(Div(), placeholder), titles);
+        var value = Div().FlexCol().Children(select.ValueText(Div(), placeholder), select.ValueWidth(Div()));
         var trigger = Bezel(value, Glyphs.UpDown, size, bordered);
         return Div().FlexRow().Children(
             select.Trigger(trigger),
@@ -43,7 +42,7 @@ public static partial class Mac
                 var rows = VirtualList(() => keys.Value, OptionHeight, row => select.Item(
                     MenuRow(select.ItemText(TitleOf(items, row)), select.ItemIndicator(Div(), () => row.Item, CheckMark), default), row, static key => key));
                 select.Layout = rows;
-                return MenuSurface(rows.Node, trigger).MinW(() => MathF.Max(120, MathF.Max(trigger.BoundsIn().Width, titles.ScrollState().Content.Width + AroundTitle)));
+                return MenuSurface(rows.Node, trigger).MinW(() => MathF.Max(120, MathF.Max(trigger.BoundsIn().Width, select.WidestText + AroundTitle)));
             }, new PositionerOptions { SideOffset = 4 }));
     }
 
