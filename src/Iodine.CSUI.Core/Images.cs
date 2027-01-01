@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 
+using Iodine.CSUI.Rendering;
+
 using StbImageSharp;
 
 namespace Iodine.CSUI;
@@ -539,13 +541,14 @@ internal sealed class ImagePages
         return Put(p, image, px, py);
     }
 
+    /// <summary>Finds room for an image on a page, in <see cref="TextureBlocks"/> no other image has texels in: each is written by itself.</summary>
     static bool TryShelf(Page p, int w, int h, out int x, out int y)
     {
-        if (p.ShelfX + w + Pad > p.Width) { p.ShelfX = Pad; p.ShelfY += p.ShelfH + Pad; p.ShelfH = 0; }
+        if (p.ShelfX + w + Pad > p.Width) { p.ShelfX = Pad; p.ShelfY = TextureBlocks.From(p.ShelfY + p.ShelfH) + Pad; p.ShelfH = 0; }
         if (p.ShelfY + h + Pad > p.Height) { x = y = 0; return false; }
         x = p.ShelfX;
         y = p.ShelfY;
-        p.ShelfX += w + Pad;
+        p.ShelfX = TextureBlocks.From(x + w) + Pad;
         p.ShelfH = Math.Max(p.ShelfH, h);
         return true;
     }

@@ -1155,13 +1155,21 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         _api.TextureRelease(t.Texture);
     }
 
-    void WriteTexels(PageTexture to, int level, int x, int y, int w, int h, byte* px, int length, int layer = 0)
+    void WriteTexels(PageTexture to, int level, int x, int y, int w, int h, byte* px, int length, int layer = 0) =>
+        WriteTexels(new TextureWrite((nint)to.Texture, level, layer, x, y, w, h), to.Texels.Bytes(), px, length);
+
+    void WriteTexels(in TextureWrite to, int texel, byte* px, int length)
     {
-        var dst = new ImageCopyTexture { Texture = to.Texture, MipLevel = (uint)level, Origin = new Origin3D((uint)x, (uint)y, (uint)layer), Aspect = TextureAspect.All };
-        var layout = new TextureDataLayout { BytesPerRow = (uint)(w * to.Texels.Bytes()), RowsPerImage = (uint)h };
-        var size = new Extent3D((uint)w, (uint)h, 1);
+        Written?.Add(to);
+        var dst = new ImageCopyTexture { Texture = (Texture*)to.Texture, MipLevel = (uint)to.Level, Origin = new Origin3D((uint)to.X, (uint)to.Y, (uint)to.Layer), Aspect = TextureAspect.All };
+        var layout = new TextureDataLayout { BytesPerRow = (uint)(to.W * texel), RowsPerImage = (uint)to.H };
+        var size = new Extent3D((uint)to.W, (uint)to.H, 1);
         _api.QueueWriteTexture(_gpu.Queue, &dst, px, (nuint)length, &layout, &size);
     }
+
+    /// <summary>Gets or sets where every write to a texture is noted, for tests that no frame writes to a <see cref="TextureBlocks">block</see> twice.</summary>
+    /// <value>The list written to, or <see langword="null"/> to note none.</value>
+    internal List<TextureWrite>? Written { get; set; }
 
     /// <summary>Bring this renderer's page textures in step with the image pages: new pages, emptied ones, new texels.</summary>
     void UploadImages()
@@ -1278,31 +1286,36 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         Upload(_colorAtlas, _colorAtlasTex, ref _uploadedColorTiles, ref _colorAtlasGeneration);
     }
 
+    /// <summary>The most bytes of an atlas put together for one write, unless a row of blocks takes more.</summary>
+    const int BandBytes = 256 * 1024;
+
+    /// <summary>
+    /// Writes the tiles added since the last frame as one area, with what lies between them, or all of an atlas that was
+    /// emptied. A large area goes in bands of whole rows of <see cref="TextureBlocks"/>, so no two writes share a block, as
+    /// a write for each tile did.
+    /// </summary>
     void Upload(GlyphAtlas atlas, Texture* texture, ref int uploaded, ref int generation)
     {
-        if (generation != atlas.Generation)
+        bool emptied = generation != atlas.Generation;
+        if (!emptied && uploaded == atlas.RasterizedCount)
         {
-            generation = atlas.Generation;
-            uploaded = 0;
-            var zeros = new byte[atlas.Size * atlas.Size * atlas.BytesPerPixel];
-            var whole = new ImageCopyTexture { Texture = texture, Aspect = TextureAspect.All };
-            var wholeLayout = new TextureDataLayout { BytesPerRow = (uint)(atlas.Size * atlas.BytesPerPixel), RowsPerImage = (uint)atlas.Size };
-            var wholeSize = new Extent3D((uint)atlas.Size, (uint)atlas.Size, 1);
-            fixed (byte* p = zeros)
-            {
-                _api.QueueWriteTexture(_gpu.Queue, &whole, p, (nuint)zeros.Length, &wholeLayout, &wholeSize);
-            }
+            return;
         }
-        for (int count = atlas.RasterizedCount; uploaded < count; uploaded++)
+
+        var (x, y, w, h) = emptied ? (0, 0, atlas.Size, atlas.Size) : atlas.AreaFrom(uploaded);
+        generation = atlas.Generation;
+        uploaded = atlas.RasterizedCount;
+        int band = Math.Max(1, BandBytes / (w * atlas.BytesPerPixel * TextureBlocks.Side)) * TextureBlocks.Side;
+        for (int end = y + h; y < end;)
         {
-            var (x, y, w, h) = atlas.RasterizedTile(uploaded, out var px);
-            var dst = new ImageCopyTexture { Texture = texture, Origin = new Origin3D((uint)x, (uint)y, 0), Aspect = TextureAspect.All };
-            var layout = new TextureDataLayout { BytesPerRow = (uint)(w * atlas.BytesPerPixel), RowsPerImage = (uint)h };
-            var size = new Extent3D((uint)w, (uint)h, 1);
+            int rows = Math.Min(end, y / TextureBlocks.Side * TextureBlocks.Side + band) - y;
+            var px = atlas.Texels(x, y, w, rows);
             fixed (byte* p = px)
             {
-                _api.QueueWriteTexture(_gpu.Queue, &dst, p, (nuint)px.Length, &layout, &size);
+                WriteTexels(new TextureWrite((nint)texture, 0, 0, x, y, w, rows), atlas.BytesPerPixel, p, px.Length);
             }
+
+            y += rows;
         }
     }
 

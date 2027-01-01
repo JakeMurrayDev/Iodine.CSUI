@@ -1121,8 +1121,8 @@ internal readonly record struct AtlasTile(float OffsetX, float OffsetY, float Wi
 /// <summary>An atlas of glyph and path tiles, packed in shelves.</summary>
 /// <remarks>
 /// Each texel takes one byte (coverage) or four (premultiplied color). Tiles are rasterized on the CPU, and
-/// renderers upload the tiles added since they last looked before drawing. The texels of every tile share one
-/// buffer, so adding a tile allocates nothing once the buffer has grown.
+/// renderers upload the area of the tiles added since they last looked before drawing. The texels of every tile share
+/// one buffer, so adding a tile allocates nothing once the buffer has grown.
 /// </remarks>
 internal sealed class GlyphAtlas
 {
@@ -1135,7 +1135,7 @@ internal sealed class GlyphAtlas
     public int BytesPerPixel { get; }
 
     readonly List<(int x, int y, int w, int h, int offset)> _rasterized = new();
-    byte[] _pixels = [];
+    byte[] _pixels = [], _area = [];
     int _pixelCount;
     int _shelfX, _shelfY, _shelfH;
     const int Pad = 1;
@@ -1248,5 +1248,65 @@ internal sealed class GlyphAtlas
         var (x, y, w, h, offset) = _rasterized[index];
         pixels = _pixels.AsSpan(offset, w * h * BytesPerPixel);
         return (x, y, w, h);
+    }
+
+    /// <summary>Returns the part of the atlas that holds a tile, every tile added after it, and the empty texels around them.</summary>
+    /// <param name="first">The tile's place in the order tiles were added, from 0.</param>
+    /// <returns>The area's left, top, width and height, in texels. Tiles added before may lie in it too.</returns>
+    public (int X, int Y, int W, int H) AreaFrom(int first)
+    {
+        var (left, top, _, _, _) = _rasterized[first];
+        int right = 0, bottom = 0;
+        for (int i = first; i < _rasterized.Count; i++)
+        {
+            var (x, y, w, h, _) = _rasterized[i];
+            left = Math.Min(left, x);
+            right = Math.Max(right, x + w);
+            bottom = Math.Max(bottom, y + h);
+        }
+
+        return (left - Pad, top - Pad, right - left + 2 * Pad, bottom - top + 2 * Pad);
+    }
+
+    /// <summary>Puts together the texels of a part of the atlas: its tiles, and zeros between them.</summary>
+    /// <param name="x">The part's left, in texels.</param>
+    /// <param name="y">Its top.</param>
+    /// <param name="w">Its width.</param>
+    /// <param name="h">Its height.</param>
+    /// <returns>The texels, row by row, valid until the next call.</returns>
+    public ReadOnlySpan<byte> Texels(int x, int y, int w, int h)
+    {
+        int row = w * BytesPerPixel;
+        if (_area.Length < row * h)
+        {
+            _area = new byte[System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(4096, row * h))];
+        }
+
+        var area = _area.AsSpan(0, row * h);
+        area.Clear();
+        int shelf = int.MaxValue;
+        for (int i = _rasterized.Count - 1; i >= 0; i--)
+        {
+            var (tx, ty, tw, th, offset) = _rasterized[i];
+            if (ty < shelf && shelf <= y)
+            {
+                break;
+            }
+
+            shelf = ty;
+            int left = Math.Max(x, tx), right = Math.Min(x + w, tx + tw);
+            if (left >= right)
+            {
+                continue;
+            }
+
+            for (int at = Math.Max(y, ty), end = Math.Min(y + h, ty + th); at < end; at++)
+            {
+                _pixels.AsSpan(offset + ((at - ty) * tw + left - tx) * BytesPerPixel, (right - left) * BytesPerPixel)
+                    .CopyTo(area[((at - y) * row + (left - x) * BytesPerPixel)..]);
+            }
+        }
+
+        return area;
     }
 }
