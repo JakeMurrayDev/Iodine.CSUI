@@ -125,6 +125,11 @@ public sealed class ListCollection<T, TKey> : IKeyedCollection<TKey>
     /// <inheritdoc />
     public bool IsDisabled(int index) => _disabled is not null && _disabled(Items[index]);
 
+    /// <summary>Returns the items a selection holds, in order, leaving out the keys it keeps of items that were filtered out or removed.</summary>
+    /// <param name="selection">The selection.</param>
+    /// <returns>The selected items, which follow the selection and the items. Keep it rather than asking again.</returns>
+    public SelectedItems<T, TKey> Selected(SelectionModel<TKey> selection) => new(this, selection);
+
     int Index()
     {
         var items = _items() ?? [];

@@ -128,7 +128,7 @@ public sealed class Tree<T, TKey>
 
     bool Keys(KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None || k.Key is not (Key.Left or Key.Right))
+        if (k.Modifiers != Modifiers.None || k.Key is not (Key.Left or Key.Right) || List.LeavesToControl(k))
         {
             return false;
         }

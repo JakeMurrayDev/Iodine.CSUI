@@ -155,6 +155,10 @@ Iodine.CSUI.PlatformConventions.MenuHoldDelay.get -> System.TimeSpan
 Iodine.CSUI.PlatformConventions.MenuHoldDelay.init -> void
 Iodine.CSUI.PlatformConventions.PenTouches.get -> bool
 Iodine.CSUI.PlatformConventions.PenTouches.init -> void
+Iodine.CSUI.PlatformConventions.ShiftSelection.get -> Iodine.CSUI.RangeSelection
+Iodine.CSUI.PlatformConventions.ShiftSelection.init -> void
+Iodine.CSUI.PlatformConventions.ToggleShiftSelection.get -> Iodine.CSUI.RangeSelection?
+Iodine.CSUI.PlatformConventions.ToggleShiftSelection.init -> void
 Iodine.CSUI.PlatformConventions.TouchFeedback.get -> bool
 Iodine.CSUI.PlatformConventions.TouchFeedback.init -> void
 Iodine.CSUI.PlatformConventions.Touches(Iodine.CSUI.PointerKind pointer) -> bool
@@ -181,6 +185,11 @@ Iodine.CSUI.PowerState.LowPower.get -> bool
 Iodine.CSUI.PowerState.LowPower.init -> void
 Iodine.CSUI.PowerState.PowerState() -> void
 Iodine.CSUI.PowerState.PowerState(bool LowPower, Iodine.CSUI.HeatLevel Heat) -> void
+Iodine.CSUI.RangeSelection
+Iodine.CSUI.RangeSelection.Add = 2 -> Iodine.CSUI.RangeSelection
+Iodine.CSUI.RangeSelection.Match = 3 -> Iodine.CSUI.RangeSelection
+Iodine.CSUI.RangeSelection.Move = 1 -> Iodine.CSUI.RangeSelection
+Iodine.CSUI.RangeSelection.Replace = 0 -> Iodine.CSUI.RangeSelection
 Iodine.CSUI.ReturnKey
 Iodine.CSUI.ReturnKey.Continue = 6 -> Iodine.CSUI.ReturnKey
 Iodine.CSUI.ReturnKey.Default = 0 -> Iodine.CSUI.ReturnKey

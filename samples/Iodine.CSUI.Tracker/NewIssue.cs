@@ -100,7 +100,7 @@ public sealed partial class TrackerApp
         {
             if (View.Peek() == TrackerView.Inbox && _list is not null)
             {
-                _list.FocusKey(issue.Id);
+                _list.SetCurrent(issue.Id);
             }
         });
     }

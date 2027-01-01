@@ -76,6 +76,8 @@ public enum ChangeReason : byte
     Initial,
     /// <summary>Specifies that what was chosen is gone, so another was (tabs).</summary>
     Missing,
+    /// <summary>Specifies that what the popup is placed against went out of sight, scrolled away, hidden or removed.</summary>
+    AnchorHidden,
 }
 
 /// <summary>

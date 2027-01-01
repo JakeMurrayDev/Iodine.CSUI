@@ -181,7 +181,7 @@ public sealed partial class TrackerApp
         }
 
         Renaming.Value = 0;
-        List.FocusKey(id);
+        List.SetCurrent(id);
     }
 
     Node Several() =>

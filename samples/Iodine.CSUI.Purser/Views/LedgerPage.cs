@@ -176,7 +176,7 @@ sealed class LedgerPage
             // the first makes it the list's current row, which the second gives the keyboard to. A row scrolled out of sight isn't
             // made until the next frame, and the table passes focus on to it then
             int key = Rows.KeyAt(Math.Min(at, Rows.Count - 1));
-            Table.List.FocusKey(key);
+            Table.List.SetCurrent(key);
             var row = Table.List.RowOf(key);
             (row.IsAlive ? row : _table).Focus();
         }

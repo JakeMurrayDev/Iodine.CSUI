@@ -153,39 +153,68 @@ public sealed class SelectionModel<TKey>
     }
 
     /// <summary>
-    /// Selects the items from the anchor to an item, in place of the range last extended to, as Shift with a press or an
-    /// arrow key does. With no anchor, or in single selection, it selects the item alone.
+    /// Selects the items from the anchor to an item, as Shift with a press or an arrow key does on the platform
+    /// (<see cref="PlatformConventions.ShiftSelection"/>). With no anchor, or in single selection, it selects the item alone.
     /// </summary>
     /// <param name="key">The item's key.</param>
     /// <param name="collection">The items, in order.</param>
     /// <param name="details">What caused the change.</param>
     /// <returns><see langword="true"/> when the selection changed.</returns>
-    public bool ExtendTo(TKey key, IKeyedCollection<TKey> collection, ref ChangeDetails details)
+    /// <remarks>Where a press turns one item on or off, the range takes the anchor's state (<see cref="RangeSelection.Match"/>).</remarks>
+    public bool ExtendTo(TKey key, IKeyedCollection<TKey> collection, ref ChangeDetails details) => ExtendTo(key, collection,
+        EffectiveBehavior == SelectionBehavior.Toggle ? RangeSelection.Match : PlatformConventions.Current.ShiftSelection, ref details);
+
+    /// <summary>Selects or deselects the items from the anchor to an item.</summary>
+    /// <param name="key">The item's key.</param>
+    /// <param name="collection">The items, in order.</param>
+    /// <param name="range">What becomes of the range and of the rest of the selection.</param>
+    /// <param name="details">What caused the change.</param>
+    /// <returns><see langword="true"/> when the selection changed.</returns>
+    /// <remarks>
+    /// The anchor is the item selected, or turned off, last other than by extending, and stays where it is. With none in the
+    /// collection, or in single selection, the item is selected alone, or turned on or off where the rest of the selection is to
+    /// stay. Disabled items in the range are left out.
+    /// </remarks>
+    public bool ExtendTo(TKey key, IKeyedCollection<TKey> collection, RangeSelection range, ref ChangeDetails details)
     {
-        if (Mode != SelectionMode.Multiple || !_hasAnchor || collection.IndexOf(_anchor) < 0)
+        int to = collection.IndexOf(key);
+        if (Mode == SelectionMode.Multiple && _hasAnchor && range == RangeSelection.Move && !_keys.HoldsUntracked(_anchor)
+            && to >= 0 && TryGetNearest(to, collection, out var nearest))
         {
-            return Replace(key, ref details);
+            SetAnchor(nearest);
         }
 
-        int anchor = collection.IndexOf(_anchor), old = collection.IndexOf(_rangeEnd), to = collection.IndexOf(key);
+        int anchor = _hasAnchor ? collection.IndexOf(_anchor) : -1;
+        if (Mode != SelectionMode.Multiple || anchor < 0)
+        {
+            return range is RangeSelection.Add or RangeSelection.Match ? Toggle(key, ref details) : Replace(key, ref details);
+        }
+
         if (to < 0)
         {
             return false;
         }
 
+        int first = Math.Min(anchor, to), last = Math.Max(anchor, to);
+        bool deselects = range == RangeSelection.Match && !_keys.HoldsUntracked(_anchor);
         _proposal.Clear();
         _seen.Clear();
-        foreach (var k in _keys.Keys)
+        if (range != RangeSelection.Replace)
         {
-            int i = collection.IndexOf(k);
-            if (old < 0 || i < 0 || i < Math.Min(anchor, old) || i > Math.Max(anchor, old))
+            int old = range == RangeSelection.Move ? collection.IndexOf(_rangeEnd) : -1;
+            (int goneFirst, int goneLast) = deselects ? (first, last) : old < 0 ? (0, -1) : (Math.Min(anchor, old), Math.Max(anchor, old));
+            foreach (var k in _keys.Keys)
             {
-                _proposal.Add(k);
-                _seen.Add(k);
+                int i = goneLast < 0 ? -1 : collection.IndexOf(k);
+                if (i < goneFirst || i > goneLast)
+                {
+                    _proposal.Add(k);
+                    _seen.Add(k);
+                }
             }
         }
 
-        for (int i = Math.Min(anchor, to); i <= Math.Max(anchor, to); i++)
+        for (int i = first; i <= last && !deselects; i++)
         {
             var k = collection.KeyAt(i);
             if (!collection.IsDisabled(i) && _seen.Add(k))
@@ -201,6 +230,24 @@ public sealed class SelectionModel<TKey>
         }
 
         return changed;
+    }
+
+    /// <summary>The selected item nearest to <paramref name="index"/>, the first of two as near.</summary>
+    bool TryGetNearest(int index, IKeyedCollection<TKey> collection, out TKey key)
+    {
+        int best = -1;
+        foreach (var k in _keys.Keys)
+        {
+            int i = collection.IndexOf(k);
+            if (i >= 0 && (best < 0 || Math.Abs(i - index) < Math.Abs(best - index)
+                || Math.Abs(i - index) == Math.Abs(best - index) && i < best))
+            {
+                best = i;
+            }
+        }
+
+        key = best >= 0 ? collection.KeyAt(best) : default!;
+        return best >= 0;
     }
 
     /// <summary>Selects every item that isn't disabled.</summary>

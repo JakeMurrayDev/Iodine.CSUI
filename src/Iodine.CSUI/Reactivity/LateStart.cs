@@ -10,6 +10,7 @@ namespace Iodine.CSUI;
 internal sealed class LateMemo<T>
 {
     readonly Func<T> _fn;
+    readonly Owner _under;
     Memo<T> _memo;
     bool _late;
 
@@ -24,6 +25,14 @@ internal sealed class LateMemo<T>
         {
             _late = true;
         }
+    }
+
+    /// <summary>A memo made at its first read under <paramref name="under"/>, the owner of the model it belongs to, whatever reads it first; or, with none, under the outermost owner around that read.</summary>
+    internal LateMemo(Func<T> fn, Owner under)
+    {
+        _fn = fn;
+        _under = under;
+        _late = true;
     }
 
     internal T Value
@@ -52,8 +61,8 @@ internal sealed class LateMemo<T>
     void Make()
     {
         var g = Graph.Current;
-        var owner = g.LastingOwner();
-        if (owner.Id == 0)
+        var owner = _under.Id != 0 ? _under : g.LastingOwner();
+        if (owner.Id == 0 || _under.Id != 0)
         {
             _late = false;
         }
