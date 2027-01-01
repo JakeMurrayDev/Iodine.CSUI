@@ -157,7 +157,10 @@ internal static unsafe partial class StepPresenter
         finally
         {
             ObjC.Send(s_transaction, s_commit);
-            Forget();
+            if (Forget() && !all)
+            {
+                s_misses = 0;
+            }
         }
     }
 
@@ -182,16 +185,23 @@ internal static unsafe partial class StepPresenter
         return false;
     }
 
-    static void Forget()
+    /// <summary>
+    /// Lets go of this frame's drawables. One asked for before this is told here, and one asked for after it is told as late
+    /// (<see cref="Asked"/>), so none that was only slow goes unnoticed and is taken for one presented another way.
+    /// </summary>
+    /// <returns>Whether all of them had been asked for.</returns>
+    static bool Forget()
     {
+        bool all = true;
         for (int i = 0; i < s_count; i++)
         {
-            Volatile.Write(ref s_waiting[i], 0);
+            all &= Interlocked.Exchange(ref s_waiting[i], 0) == 0;
             ObjC.Send(s_caught[i], s_release);
             s_caught[i] = 0;
         }
 
         s_count = 0;
+        return all;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

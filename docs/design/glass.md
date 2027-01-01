@@ -62,7 +62,7 @@ Our drawing and the views have to move together, or a map slides against the pag
 
 wgpu 0.19 hands the drawable to a command buffer instead, which presents it from another thread. So `StepPresenter` gives the layer a subclass that notes each drawable, and the drawable one whose `present` only says that it was asked for. Then it presents the drawables itself, in the transaction that moves the views.
 
-- **It falls back.** If the system ever presents another way, waiting for it ends after 50 ms, and after three such frames in a row everything goes on without it: a hosted view may then be a frame off while it moves. Each drawable is waited for by itself, as one of a frame that was given up on may still come during the next.
+- **It falls back.** If the system ever presents another way, waiting for it ends after 50 ms, and after three such frames in a row everything goes on without it: a hosted view may then be a frame off while it moves. Each drawable is waited for by itself, as one of a frame that was given up on may still come during the next. One that does come, however late, was slow and not presented another way, so the three are counted anew.
 - **A new size waits for its frame.** The layers over the views have no view of their own, so Core Animation slides them to a size they are given outside of the transaction. They are given it with the frame drawn for it.
 - **A frame that can't be shown gives everything back.** wgpu ends the process when it is asked for a second drawable of a surface, or to present one it doesn't have.
 - **Only windows with hosted views do this.** The others present as before. Frames come one at a time, whatever number of windows there is, so one window's step is over before another's begins.
