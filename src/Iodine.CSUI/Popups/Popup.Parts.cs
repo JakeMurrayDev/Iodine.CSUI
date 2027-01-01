@@ -82,13 +82,6 @@ public sealed partial class Popup
             Effect(FollowSignal);
         }
 
-        if (ClosesWhenAnchorHidden)
-        {
-            _anchorLost = Signal(false);
-            Effect(FollowAnchor);
-            OnCleanup(LeaveAnchor);
-        }
-
         if (!Anchored)
         {
             _parent = ParentDialog.Value;
@@ -125,6 +118,18 @@ public sealed partial class Popup
         if (Modality != PopupModal.None || ModalLayer is not null)
         {
             host.Modal(LayerMode, Reach);
+        }
+
+        if (ClosesWhenAnchorHidden)
+        {
+            var followed = build;
+            build = () =>
+            {
+                _anchorLost = Signal(false);
+                Effect(FollowAnchor);
+                OnCleanup(ForgetAnchor);
+                return followed();
+            };
         }
 
         if (keepMounted)

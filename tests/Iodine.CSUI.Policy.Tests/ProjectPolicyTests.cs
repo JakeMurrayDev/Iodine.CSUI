@@ -138,6 +138,26 @@ public sealed partial class ProjectPolicyTests
         }
     }
 
+    [Fact]
+    public void The_public_api_files_are_in_byte_order()
+    {
+        var violations = new Violations();
+        foreach (string project in Repository.Projects("src").Where(HasAssembly))
+        {
+            string file = Path.Combine(Path.GetDirectoryName(project)!, "PublicAPI.Unshipped.txt");
+            string[] lines = [.. File.ReadLines(file).Where(line => line != "#nullable enable")];
+            for (int i = 1; i < lines.Length; i++)
+            {
+                if (string.CompareOrdinal(lines[i - 1], lines[i]) >= 0)
+                {
+                    violations.Add(Repository.Relative(file), $"has \"{lines[i]}\" out of order. Run eng/update-public-api.sh, or sort it with LC_ALL=C sort -u.");
+                }
+            }
+        }
+
+        violations.AssertNone("Public API files out of order, which make changes to them hard to read and to merge");
+    }
+
     static bool HasAssembly(string project) =>
         XDocument.Load(project).Descendants("IncludeBuildOutput").All(e => e.Value != "false");
 

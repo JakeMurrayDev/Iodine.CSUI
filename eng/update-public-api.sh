@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The files are in byte order, whatever the shell's locale says.
+export LC_ALL=C
 project="${1:?usage: eng/update-public-api.sh <project-dir>}"
 file="$project/PublicAPI.Unshipped.txt"
 added=""

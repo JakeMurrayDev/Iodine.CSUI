@@ -282,6 +282,25 @@ public class HeadlessPopupTests
     });
 
     [Fact]
+    public void A_tooltip_closes_once_its_trigger_is_hidden_and_opens_on_it_again_later() => TestWindow.Run(() =>
+    {
+        var heard = new List<(bool, ChangeReason)>();
+        var tip = new Tooltip { OnChange = (open, ref d) => heard.Add((open, d.Reason)) };
+        using var w = TooltipWindow(tip, out var a);
+        for (int i = 0; i < 2; i++)
+        {
+            a.Trigger.Hidden(false);
+            w.Draw().Hover(a.Far).Hover(a.Trigger).Advance(Ms(1200));
+            tip.Open.Should().BeTrue();
+            a.Trigger.Hidden(true);
+            w.Draw().Draw();
+            tip.Open.Should().BeFalse();
+        }
+
+        heard.Should().Equal((true, ChangeReason.TriggerHover), (false, ChangeReason.AnchorHidden), (true, ChangeReason.TriggerHover), (false, ChangeReason.AnchorHidden));
+    });
+
+    [Fact]
     public void Leaving_before_it_shows_cancels_it_without_a_close() => TestWindow.Run(() =>
     {
         var heard = new List<(bool, ChangeReason)>();

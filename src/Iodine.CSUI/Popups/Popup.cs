@@ -873,6 +873,12 @@ public sealed partial class Popup : IFreeWatcher
         _watched = default;
     }
 
+    void ForgetAnchor()
+    {
+        LeaveAnchor();
+        _anchorLost = null;
+    }
+
     PopupInstant NextInstant(bool open, in ChangeDetails d)
     {
         PopupInstant now;

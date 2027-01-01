@@ -42,6 +42,7 @@ public sealed class Tooltip
         DefaultSide = Side.Top,
         OpensOnFocus = true,
         Instants = PopupInstants.Hint,
+        ClosesWhenAnchorHidden = true,
         HoverDelay = PlatformConventions.Current.TooltipDelay,
     };
 

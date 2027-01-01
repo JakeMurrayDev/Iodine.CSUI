@@ -41,6 +41,7 @@ public sealed class PreviewCard
         OpensOnFocus = true,
         FocusOpenWaits = true,
         Instants = PopupInstants.Hint,
+        ClosesWhenAnchorHidden = true,
         AnchorToLine = true,
     };
 
