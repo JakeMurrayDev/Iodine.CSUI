@@ -117,9 +117,11 @@ public static partial class Mac
         return menu.Group(Div().FlexCol().Child(heading).Children(items), heading);
     }
 
-    static Node MenuSurface(Node trigger)
+    static Node MenuSurface(Node trigger) => MenuSurface(Div(), trigger);
+
+    static Node MenuSurface(Node on, Node trigger)
     {
-        var surface = Div().FlexCol().Py(5).MinW(120).Rounded(13).Bg(MacColors.Menu).Border(1).BorderColor(MacColors.MenuBorder)
+        var surface = on.FlexCol().Py(5).MinW(120).Rounded(13).Bg(MacColors.Menu).Border(1).BorderColor(MacColors.MenuBorder)
             .FixedTextSize().TextSize(13).TextColor(static t => t.Text).Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 8), 24, 0));
         if (trigger.IsAlive)
         {

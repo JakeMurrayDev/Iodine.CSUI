@@ -136,8 +136,10 @@ public static partial class Win
         }
     }
 
-    static Node PopupSurface() =>
-        Div().FlexCol().Rounded(8).Bg(WinColors.Popup).Border(1).BorderColor(WinColors.PopupEdge).TextSize(14).TextColor(static t => t.Text)
+    static Node PopupSurface() => PopupSurface(Div());
+
+    static Node PopupSurface(Node on) =>
+        on.FlexCol().Rounded(8).Bg(WinColors.Popup).Border(1).BorderColor(WinColors.PopupEdge).TextSize(14).TextColor(static t => t.Text)
             .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.14f), new Point(0, 8), 16, 0));
 
     static Node MenuRow(Node title, Node mark, SvgDocument? icon, Node trailing)

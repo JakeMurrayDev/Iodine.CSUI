@@ -40,6 +40,8 @@
 *REMOVED*static Iodine.Headless.CSUI.Components.NumberField.Current.get -> Iodine.Headless.CSUI.NumberField?
 *REMOVED*static Iodine.Headless.CSUI.Components.NumberField.Root(Iodine.Headless.CSUI.NumberField! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
 *REMOVED*static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double largeStep = 10, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ComboboxBase<TKey>.MaxHeight.get -> float
+Iodine.Headless.CSUI.ComboboxBase<TKey>.MaxHeight.init -> void
 Iodine.Headless.CSUI.Components.DecimalField
 Iodine.Headless.CSUI.Components.Wheel
 Iodine.Headless.CSUI.DecimalField
@@ -96,6 +98,9 @@ Iodine.Headless.CSUI.NumberFieldBase<T>.Step.init -> void
 Iodine.Headless.CSUI.NumberFieldBase<T>.Value.get -> T?
 Iodine.Headless.CSUI.NumberFormat.TryFormat(decimal value, System.Span<char> destination, out int written) -> bool
 Iodine.Headless.CSUI.NumberFormat.TryParse(System.ReadOnlySpan<char> text, out decimal value) -> bool
+Iodine.Headless.CSUI.Select<TKey>.MaxHeight.get -> float
+Iodine.Headless.CSUI.Select<TKey>.MaxHeight.init -> void
+Iodine.Headless.CSUI.Select<TKey>.ValueWidth(Iodine.CSUI.Node into) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Wheel
 Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
 Iodine.Headless.CSUI.Wheel.Disabled.init -> void

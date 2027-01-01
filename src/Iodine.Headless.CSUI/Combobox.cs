@@ -47,6 +47,7 @@ public abstract class ComboboxBase<TKey>
     bool _building, _hovering, _tapped;
     Point _lastMove;
     string? _accepted;
+    Func<Length>? _tallest;
 
     private protected ComboboxBase(IKeyedCollection<TKey> items, SelectionModel<TKey> selection, Signal<string> text)
     {
@@ -204,6 +205,15 @@ public abstract class ComboboxBase<TKey>
     /// </summary>
     /// <value><see langword="true"/> if the open list holds the pointer; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
     public bool Modal { get; init; }
+
+    /// <summary>Gets or initializes the greatest height of the list's box.</summary>
+    /// <value>The height, in pixels. By default there is none but the room the box has.</value>
+    /// <remarks>
+    /// The box is as tall as what it holds, up to this height and to the room beside the field, and then its list scrolls. In
+    /// a box that holds more than the list, lay them out in a column, so that the list is what gives way. A box or a list
+    /// given a greatest height by its own style keeps to that one alone.
+    /// </remarks>
+    public float MaxHeight { get; init; } = float.PositiveInfinity;
 
     /// <summary>
     /// Gets or sets where the options lie, for bringing a highlighted option into view before its row is made: the
@@ -473,6 +483,11 @@ public abstract class ComboboxBase<TKey>
             ListBox(node);
         }
 
+        else
+        {
+            KeepInRoom(node);
+        }
+
         if (!_inside)
         {
             node.KeepsFocus();
@@ -493,6 +508,14 @@ public abstract class ComboboxBase<TKey>
 
     Node ListShown() => _store.Open ? _listShown.Value : default;
 
+    void KeepInRoom(Node node)
+    {
+        if (node.Style.MaxHeight == Length.Auto)
+        {
+            node.MaxH(_tallest ??= () => Parts.Tallest(_store, Anchor, MaxHeight));
+        }
+    }
+
     Node ListBox(Node node)
     {
         EnsureStarted();
@@ -504,6 +527,7 @@ public abstract class ComboboxBase<TKey>
             node.OverflowYScroll();
         }
 
+        KeepInRoom(node);
         node.Focusable(false).KeepsFocus();
         if (_label.IsAlive)
         {
