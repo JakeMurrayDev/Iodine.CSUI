@@ -878,7 +878,59 @@ internal sealed partial class UiStore
         }
     }
 
-    internal Keymap KeymapOf(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Keymap : Keymap.Default;
+    HashSet<(int Id, int Gen)>? _outside;
+    Signal<int>? _joined;
+
+    /// <summary>
+    /// The keymap of the window a node is in, or the thread's default. What follows it before the node is in a window, as a
+    /// binding does that is made while its part is built, reads it again once the node is in one.
+    /// </summary>
+    internal Keymap KeymapOf(int id)
+    {
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            return window.Keymap;
+        }
+
+        if (Graph.Listener != 0)
+        {
+            _ = (_joined ??= new Signal<int>(0)).Value;
+            (_outside ??= []).Add((id, Tree.Generation(id)));
+        }
+
+        return Keymap.Default;
+    }
+
+    /// <summary>Has what read a keymap for a node outside every window read it again, once one of those nodes is in a window. Returns whether one is.</summary>
+    internal bool TellJoined()
+    {
+        if (_outside is not { Count: > 0 } outside)
+        {
+            return false;
+        }
+
+        bool joined = false;
+        foreach (var (id, gen) in outside)
+        {
+            if (!Tree.IsLive(id, gen))
+            {
+                outside.Remove((id, gen));
+            }
+            else if (_windows.ContainsKey(RootOf(id)))
+            {
+                joined = true;
+                break;
+            }
+        }
+
+        if (joined)
+        {
+            outside.Clear();
+            _joined!.Value = _joined.Peek() + 1;
+        }
+
+        return joined;
+    }
 
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;
 

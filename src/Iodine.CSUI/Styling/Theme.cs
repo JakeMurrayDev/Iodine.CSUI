@@ -532,8 +532,25 @@ public static partial class UI
     /// Muted text, a status colour or a link that the app wrote for the usual background reads on the fill too, and the app says
     /// nothing. What draws the fill reads the theme outside, so give it its background before, or around, this.
     /// </remarks>
-    public static Node OnAccent(Func<bool> filled, Func<Node> content) =>
-        Themed(Reactive.Memo<Theme>(() => filled() ? Themes.Current.OnAccent() : Themes.Current, ReferenceEqualityComparer.Instance), content);
+    public static Node OnAccent(Func<bool> filled, Func<Node> content)
+    {
+        Theme? of = null, made = null;
+        return Themed(Reactive.Memo<Theme>(() =>
+        {
+            var around = Themes.Current;
+            if (!filled())
+            {
+                return around;
+            }
+
+            if (made is null || !ReferenceEquals(of, around))
+            {
+                (of, made) = (around, around.OnAccent());
+            }
+
+            return made;
+        }, ReferenceEqualityComparer.Instance), content);
+    }
 
     static Node Themed(Memo<Theme> provided, Func<Node> content)
     {

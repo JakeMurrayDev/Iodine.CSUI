@@ -282,6 +282,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
             _store.InsetsChanged(root);
         }
 
+        _store.TellJoined();
         TakePendingFocus();
     }
 

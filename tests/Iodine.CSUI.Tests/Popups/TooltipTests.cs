@@ -228,6 +228,47 @@ public class TooltipTests
         seen.Should().Be("F6");
     });
 
+    /// <summary>What is built while the window shows reads its keymap before it is in the window.</summary>
+    [Fact]
+    public void A_keymaps_binding_shows_in_what_is_built_later() => TestWindow.Run(() =>
+    {
+        var shown = Signal(false);
+        int reads = 0;
+        Node Hint(string name)
+        {
+            var hint = Div();
+            return hint.Child(Text(() =>
+            {
+                reads++;
+                return $"{name} {hint.BindingFor(new Open("x"))?.ToString() ?? "none"}";
+            }));
+        }
+
+        Node root = default;
+        using var w = new TestWindow(() => root = Div().SizeFull().Child(Hint("first")).Show(() => shown.Value, () => Div().Child(Hint("later"))));
+        w.Window.Keymap = new Keymap().Bind("f2", new Open("x"));
+        w.Draw();
+        w.GetByText("first F2").Should().NotBeNull();
+        shown.Value = true;
+        w.Draw();
+        w.GetByText("later F2").Should().NotBeNull();
+        int settled = reads;
+        w.Draw();
+        reads.Should().Be(settled);
+        w.Window.Keymap = new Keymap().Bind("f6", new Open("x"));
+        w.Draw();
+        w.GetByText("first F6").Should().NotBeNull();
+        w.GetByText("later F6").Should().NotBeNull();
+
+        var apart = Hint("apart");
+        settled = reads;
+        w.Draw().Draw();
+        reads.Should().Be(settled, "a node in no window asks for nothing");
+        root.Child(apart);
+        w.Draw();
+        w.GetByText("apart F6").Should().NotBeNull();
+    });
+
     sealed record Open(string Name);
 
     [Collection(AllocationBudgets.Name)]

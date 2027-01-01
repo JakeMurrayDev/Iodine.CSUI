@@ -647,11 +647,12 @@ public static partial class NodeExtensions
     }
 
     /// <summary>Returns the binding to show for an action, from the keymap of the window a node is in.</summary>
-    /// <param name="node">The node, such as the button whose tooltip names the keys. Before it is in a window, the keymap is
-    /// <see cref="Keymap.Default"/>.</param>
+    /// <param name="node">The node, such as the button whose tooltip names the keys. Before it is in a window, as while its part
+    /// is built, the keymap is <see cref="Keymap.Default"/>.</param>
     /// <param name="action">The action.</param>
     /// <returns>The binding, or <see langword="null"/> if no keys dispatch the action.</returns>
-    /// <remarks>It is read as a signal, as <see cref="Keymap.BindingFor"/> is, and follows the window taking another keymap too.</remarks>
+    /// <remarks>It is read as a signal, as <see cref="Keymap.BindingFor"/> is. It follows the window taking another keymap too, and
+    /// the node coming into a window.</remarks>
     public static KeyBinding? BindingFor(this Node node, object action) => node.Store.KeymapOf(node.Store.Check(node)).BindingFor(action);
 }
 

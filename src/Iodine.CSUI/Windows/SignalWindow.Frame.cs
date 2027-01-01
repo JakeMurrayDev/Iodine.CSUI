@@ -285,6 +285,11 @@ public sealed partial class SignalWindow
             }
         }
 
+        if (_store.TellJoined())
+        {
+            ResolveQueued();
+        }
+
         if (PendingPopupFocus is { } popup)
         {
             PendingPopupFocus = null;
