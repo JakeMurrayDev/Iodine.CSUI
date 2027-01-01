@@ -50,6 +50,8 @@
   <li><code>UsesVirtualFocus</code> leaves focus in a field and moves a highlight, which the field names to assistive technology as its active descendant. The highlighted row holds <code>Highlighted</code>.</li>
   <li><code>HighlightFocused</code> gives the focused row <code>Highlighted</code> under real focus too, and keeps it there while focus is elsewhere, as a menu's item keeps it while its submenu has focus.</li>
   <li>For a picker's options or a menu's items, <code>OnChoose</code> hears an item chosen (a press as the pointer comes up, <kbd>Enter</kbd>, <kbd>Space</kbd>, or assistive technology's press) in place of selecting it; a trigger that keeps focus passes its typing in with <code>HandleText</code>.</li>
+  <li><code>SelectionBox</code> makes a node a row's check box, and <code>SelectAllBox</code> the one over them all. That one turns over the items there are now: one that a filter has hidden stays selected, or not, as it was.</li>
+  <li>When the focused item is deleted or filtered out, focus goes to the item now in its place. When all that is selected goes with it, focus goes to the first after them.</li>
 </ul>
 
 <h2>List boxes, trees and tables</h2>

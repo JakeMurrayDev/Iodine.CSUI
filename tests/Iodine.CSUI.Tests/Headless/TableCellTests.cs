@@ -237,10 +237,46 @@ public sealed class TableCellTests
         t.Window.Draw();
         All().Should().BeTrue();
         t.Window.Click(t.AllBox);
-        t.Table.Selection.IsEmpty.Should().BeTrue();
+        t.Table.List.Selected.Should().BeEmpty();
         t.AllBox.Focus();
         t.Window.Key(Key.Space);
         t.Table.List.Selected.Should().Equal(1, 2);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_box_over_the_rows_leaves_those_filtered_out_as_they_were(bool virtualRows) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        using var t = new PeopleTable(virtualRows);
+        var all = t.People.Value;
+        void Show(Func<PeopleTable.Person, bool> which)
+        {
+            t.People.Value = [.. all.Where(which)];
+            t.Window.Draw();
+        }
+
+        bool? All() => Checked(t.Window.Get(Role.CheckBox, "Select all"));
+        t.Window.Click(t.Cell(6, 0).FirstChild).Click(t.Cell(7, 0).FirstChild);
+        Show(static p => p.Id <= 5);
+        All().Should().BeFalse();
+        t.Window.Click(t.AllBox);
+        All().Should().BeTrue();
+        Show(static _ => true);
+        t.Table.List.Selected.Should().Equal(1, 2, 3, 4, 5, 6, 7);
+        All().Should().BeNull();
+        t.Window.Click(t.AllBox);
+        All().Should().BeTrue();
+        Show(static p => p.Id is 2 or 3 or 90);
+        t.Window.Click(t.AllBox);
+        t.Table.List.Selected.Should().BeEmpty();
+        All().Should().BeFalse();
+        t.Window.Click(t.Cell(3, 0).FirstChild, modifiers: Modifiers.Shift);
+        t.Table.List.Selected.Should().Equal([3], "no row is left to extend from");
+        Show(static _ => true);
+        t.Table.List.Selected.Should().HaveCount(98).And.NotContain(2).And.NotContain(90);
+        All().Should().BeNull();
     });
 
     [Fact]
