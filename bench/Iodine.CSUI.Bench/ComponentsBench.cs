@@ -327,6 +327,25 @@ static class ComponentsBench
 
         TestWindow.Run(() =>
         {
+            var splitter = new Splitter(200) { Min = 100, Max = 400, MinRest = 150 };
+            Node handle = default;
+            using var w = new TestWindow(() => splitter.Root(Div().SizeFull()).Children(
+                splitter.Pane(Div().Child(Text("Folders"))), handle = splitter.Handle(Div().W(1)), splitter.Rest(Div().Child(Text("Messages")))));
+            var at = handle.MiddleInWindow;
+            w.Press(at);
+            int k = 0;
+            Action drag = () => w.Hover(new Point(at.X + 20 + (k++ % 16) * 5, at.Y));
+            WarmFor(drag, TimeSpan.FromSeconds(1));
+            Add("a splitter's divider dragged", Micro.Time(drag, 4000), "size asked and set, both panes laid out, frame");
+            w.Release();
+            handle.Focus();
+            Action key = () => w.Key(k++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(key, TimeSpan.FromSeconds(1));
+            Add("arrow key moves a splitter's divider", Micro.Time(key, 4000), "");
+        });
+
+        TestWindow.Run(() =>
+        {
             var otp = new OtpField(6, "12345");
             var slots = new Node[6];
             using var w = new TestWindow(() =>

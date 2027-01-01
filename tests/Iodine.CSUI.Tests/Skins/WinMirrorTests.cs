@@ -69,6 +69,8 @@ public class WinMirrorTests
             return Div().W(400).Child(Win.CommandBar(bar, Win.AppBarButton(bar, Icon(), "Add", static () => { }, showsName: true),
                 Win.AppBarSeparator(bar), Win.AppBarButton(bar, Icon(), "Delete", static () => { }, disabled: static () => true)));
         }),
+        new(nameof(Win.Splitter), static () => Div().W(400).H(200).Child(Win.Splitter(Text("Folders"), Text("Files"), Signal(120f), 80, 200, "Folders' width")),
+            static w => w.Hover(w.Get(Role.Separator))),
         new($"{nameof(Win.NavigationView)} {nameof(Win.NavigationPane)}", static () => Navigation(true)),
         new($"{nameof(Win.NavigationView)} {nameof(Win.NavigationPane)}", static () => Navigation(false)),
         new(nameof(Win.ComboBox), static () => Win.ComboBox(Titles("Small", "Extra large"), Chosen("Small"), header: "Size"),

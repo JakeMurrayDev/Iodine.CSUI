@@ -27,7 +27,7 @@ public class MacMirrorTests
         return model;
     }
 
-    static bool ReadsRight(TestWindow w) => !w.Get(Role.Slider).Node.Store.Tree.IsRightToLeft(w.Get(Role.Slider).Node.Id);
+    static bool ReadsRight(TestWindow w) => !w.Get(Role.Separator).Node.Store.Tree.IsRightToLeft(w.Get(Role.Separator).Node.Id);
 
     static readonly Case[] All =
     [
@@ -56,7 +56,7 @@ public class MacMirrorTests
             Mac.SplitView(Text("Folders"), Text("Files"), Signal(120f), 80, 200, "Folders' width")),
             static w =>
             {
-                w.Get(Role.Slider).Node.Focus();
+                w.Get(Role.Separator).Node.Focus();
                 w.Key(ReadsRight(w) ? Key.Right : Key.Left);
             }),
         new($"{nameof(Mac.Toolbar)} {nameof(Mac.ToolbarButton)}", static () =>

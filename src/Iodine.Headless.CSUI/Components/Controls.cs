@@ -232,6 +232,51 @@ public static class Slider
     public static Node Thumb(Node node, int index = -1, Func<bool>? disabled = null) => Required.Thumb(node, index, disabled);
 }
 
+/// <summary>Declares a splitter and connects its panes and divider to the nearest root.</summary>
+public static class Splitter
+{
+    static readonly Context<H.Splitter?> Scope = new();
+
+    /// <summary>Gets the nearest splitter being built.</summary>
+    /// <value>The component, or <see langword="null"/> outside a matching root.</value>
+    public static H.Splitter? Current => Scope.Value;
+
+    static H.Splitter Required => Current
+        ?? throw new InvalidOperationException("Iodine: Build Splitter parts inside a matching Splitter.Root.");
+
+    /// <summary>Builds a root and provides it to the parts built inside.</summary>
+    /// <param name="build">Builds the root node and its parts.</param>
+    /// <param name="size">The signal holding the sized pane's width, or its height, in pixels.</param>
+    /// <param name="min">The least size of that pane.</param>
+    /// <param name="max">The greatest size of that pane.</param>
+    /// <param name="minRest">The least size of the other pane.</param>
+    /// <param name="usual">The size a double click goes back to, or null for the one the signal holds now.</param>
+    /// <param name="orientation">Which way the panes follow each other.</param>
+    /// <param name="sizesSecond">Whether the pane sized comes after the divider.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(Func<Node> build, Signal<float> size, float min = 0, float max = float.PositiveInfinity, float minRest = 0,
+        float? usual = null, Orientation orientation = Orientation.Horizontal, bool sizesSecond = false) =>
+        Root(new H.Splitter(size)
+        {
+            Min = min, Max = max, MinRest = minRest, Usual = usual ?? size.Peek(), Orientation = orientation, SizesSecond = sizesSecond,
+        }, build);
+
+    /// <summary>Builds parts with the options of an existing component.</summary>
+    /// <param name="component">The component with its options.</param>
+    /// <param name="build">Builds the root node and its parts.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(H.Splitter component, Func<Node> build) => component.Root(UI.Provide(Scope, component, build));
+
+    /// <inheritdoc cref="H.Splitter.Pane"/>
+    public static Node Pane(Node node) => Required.Pane(node);
+
+    /// <inheritdoc cref="H.Splitter.Rest"/>
+    public static Node Rest(Node node) => Required.Rest(node);
+
+    /// <inheritdoc cref="H.Splitter.Handle"/>
+    public static Node Handle(Node node) => Required.Handle(node);
+}
+
 /// <summary>Declares a wheel and connects its rows to the nearest root.</summary>
 public static class Wheel
 {

@@ -213,6 +213,16 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <p>Several values make a range: one thumb each, in order, each value its own signal. <code>OnChange</code> and <code>OnCommit</code> get the values as a <code>ReadOnlySpan&lt;double&gt;</code>, so a drag allocates nothing. The values stay <code>MinStepsBetweenValues</code> steps apart. A thumb dragged into another pushes it along (<code>Push</code>), passes it and takes over its value (<code>Swap</code>, focus following), or stops at it (<code>None</code>); with the keys a thumb stops at its neighbours.</p>
 
+<h2>Splitters</h2>
+
+<p>A splitter is two panes with a divider between them that sizes one. Its parts are the root, the <code>Pane</code> it sizes, the <code>Rest</code>, which takes the room left, and the <code>Handle</code> between them.</p>
+
+<snippet name="splitter"/>
+
+<p>The size is a signal, so you can keep it between runs. Drag the divider, or give it focus: the arrows along its way move it by <code>Step</code>, and <kbd>Home</kbd> and <kbd>End</kbd> go to <code>Min</code> and <code>Max</code>. A double click goes back to <code>Usual</code>, the size it started with unless you say. It takes the pointer 3 pixels past its sides (<code>Grip</code>), so it can be as thin as a line. <code>SizesSecond</code> sizes the pane after the divider, and <code>Orientation.Vertical</code> puts one pane over the other. A screen reader hears a splitter with the pane's size, and can move it.</p>
+
+<p>As the window shrinks, the rest gives way down to <code>MinRest</code>, then the pane down to <code>Min</code>. The signal keeps the size asked for, which comes back with the room. <code>OnCommit</code> gets the size a drag ends on, and a drag allocates nothing.</p>
+
 <h2>Wheels</h2>
 
 <p>A wheel is a column of rows that turns and stops with one of them in the middle: a choice from a run of values, such as an hour. Its value is a signal that holds the row's number, and changes as the wheel comes to rest. <code>Rows</code> makes as many nodes as show, whatever the number of rows, and each reads its text and its place from the middle as signals. You decide whether they lie flat or on a drum.</p>

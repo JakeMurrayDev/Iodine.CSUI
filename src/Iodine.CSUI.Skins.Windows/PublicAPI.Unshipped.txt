@@ -1,3 +1,4 @@
 #nullable enable
 *REMOVED*static Iodine.CSUI.Skins.Windows.Win.SelectorBar<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title, System.Func<Iodine.CSUI.Node>! Content)> pages) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.SelectorBar<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title, System.Func<Iodine.CSUI.Node>! Content)> pages, string? label = null, System.Func<Iodine.CSUI.Node, Iodine.CSUI.Node>? bar = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Splitter(Iodine.CSUI.Node first, Iodine.CSUI.Node second, Iodine.CSUI.Signal<float>! size, float least, float most, string! label, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, bool sizesSecond = false, float? usual = null, float leastOther = 0) -> Iodine.CSUI.Node

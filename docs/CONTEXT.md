@@ -60,6 +60,7 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 
 **Family:** one headless control (`Tabs`, `Menu`, `ListBox`…): a class made where it is built, whose methods take the app's nodes.
 **Part:** one of a family's nodes (`Root`, `Trigger`, `Item`…). The node stays the app's to style.
+**Splitter:** two panes with a divider between them that sizes one, while the other takes the room left.
 **Wheel:** a column of rows that turns and stops with the chosen one in the middle.
 **Skin:** a look for the headless families, one library for each platform: `Iodine.CSUI.Skins.Mac`, `Iodine.CSUI.Skins.Windows`, `Iodine.CSUI.Skins.Linux`, whose look is GNOME's, and `Iodine.CSUI.Skins.iOS`.
 
