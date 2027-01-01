@@ -33,6 +33,10 @@ public class DecimalFieldTests
         return format.TryFormat(value, text, out int n) ? text[..n].ToString() : "?";
     }
 
+    /// <summary>A double as it is written. A cast gives the binary number's every digit from .NET 11 on.</summary>
+    static decimal AsWritten(double number) =>
+        decimal.Parse(number.ToString(CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+
     static decimal? Read(NumberFormat format, string text) => format.TryParse(text, out decimal value) ? value : null;
 
     sealed class Money
@@ -121,10 +125,10 @@ public class DecimalFieldTests
     [InlineData(0.3, 0.1, 0.2, 1, 0.4)]
     public void A_snapping_step_lands_on_a_multiple_from_the_least_value(double step, double? min, double from, int direction, double to) => TestWindow.Run(() =>
     {
-        var f = new Money((decimal)from, min: (decimal?)min, step: (decimal)step, snap: true);
+        var f = new Money(AsWritten(from), min: min is { } least ? AsWritten(least) : null, step: AsWritten(step), snap: true);
         using var w = new TestWindow(f.Build);
         w.Click(f.Input).Key(direction > 0 ? Key.Up : Key.Down);
-        f.Number.Value.Should().Be((decimal)to);
+        f.Number.Value.Should().Be(AsWritten(to));
     });
 
     [Fact]
@@ -146,6 +150,22 @@ public class DecimalFieldTests
         f.Down.IsDisabled.Should().BeTrue();
     });
 
+    /// <summary>It cast to a decimal, which from .NET 11 on is 1.00499999999999989… for 1.005.</summary>
+    [Theory]
+    [InlineData(1.005, 2, "1.01")]
+    [InlineData(-1.005, 2, "-1.01")]
+    [InlineData(2.675, 2, "2.68")]
+    [InlineData(0.1, 20, "0.1")]
+    [InlineData(1e-9, 20, "0.000000001")]
+    [InlineData(123456789012345678, 2, "123,456,789,012,346,000")]
+    public void A_double_rounds_and_shows_as_it_is_written(double value, int decimals, string shown)
+    {
+        Span<char> text = stackalloc char[64];
+        var format = new NumberFormat { MaximumFractionDigits = decimals, Culture = CultureInfo.InvariantCulture };
+        format.TryFormat(value, text, out int length).Should().BeTrue();
+        text[..length].ToString().Should().Be(shown);
+    }
+
     [Theory]
     [InlineData("1250", 1250)]
     [InlineData("1,250", 1250)]
@@ -165,7 +185,7 @@ public class DecimalFieldTests
     [InlineData("($42.10)", -42.1)]
     public void Money_reads_with_or_without_its_symbol_and_separators_and_with_either_minus(string text, double expected)
     {
-        Read(s_dollars, text).Should().Be((decimal)expected);
+        Read(s_dollars, text).Should().Be(AsWritten(expected));
         s_dollars.TryParse(text, out double value).Should().BeTrue();
         value.Should().Be(expected);
     }

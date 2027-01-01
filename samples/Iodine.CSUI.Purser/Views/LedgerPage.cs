@@ -133,7 +133,7 @@ sealed class LedgerPage
         var tools = new Toolbar();
         return Div().FlexRow().FlexWrap().ItemsCenter().Flex1().Gap(12).Py(8).Children(
             Text(text => text.Append($"{Chosen.Count:N0} selected")).SemiBold().Live(),
-            Look.Muted(Text(text => text.Signed(Total()))).NoWrap().Truncate().Flex1().MinW(0),
+            Look.Muted(Text(text => text.Signed(Total()))).Truncate().Flex1(),
             tools.Root(Div().FlexRow().FlexWrap().ItemsCenter().Gap(8).Label("Selected transactions")).Children(
                 Win.DropDownButton("Categorize", _categorize, () => [.. Categories.All.Select(c => Win.MenuFlyoutItem(_categorize, c))]),
                 tools.Button(Win.Button("Export", icon: Look.Save)).OnClick(_ => _app.Export(Chosen.ToImmutableArray())),
@@ -170,12 +170,12 @@ sealed class LedgerPage
     Node TableView() => Win.Table(Table, () => _visible.Value, static t => t.Id,
     [
         new("Date", static row => Text(text => text.Day(row.Item.Date)).NoWrap(), 104, "date"),
-        new("Payee", static row => Text(() => row.Item.Payee).NoWrap().Truncate(), 60, "payee", Fills: true),
-        new("Category", static row => Look.Muted(Text(text => _ = row.Item.IsSplit ? text.Append($"Split in {row.Item.Splits.Count}") : text.Append(row.Item.Category))).NoWrap().Truncate(), 132, "category")
+        new("Payee", static row => Text(() => row.Item.Payee).Truncate(), 60, "payee", Fills: true),
+        new("Category", static row => Look.Muted(Text(text => _ = row.Item.IsSplit ? text.Append($"Split in {row.Item.Splits.Count}") : text.Append(row.Item.Category))).Truncate(), 132, "category")
         {
             ShowsFrom = 470, Editor = EditCategory, CanEdit = static t => !t.IsSplit,
         },
-        new("Memo", static row => Look.Muted(Text(() => row.Item.Memo)).NoWrap().Truncate(), 60, "memo", Fills: true) { ShowsFrom = 600, Editor = EditMemo },
+        new("Memo", static row => Look.Muted(Text(() => row.Item.Memo)).Truncate(), 60, "memo", Fills: true) { ShowsFrom = 600, Editor = EditMemo },
         new("Amount", static row => Look.Tinted(Text(text => text.Signed(row.Item.Amount)), () => row.Item.Amount), 108, "amount")
         {
             Align = Alignment.End, Editor = EditAmount, CanEdit = static t => !t.IsSplit,

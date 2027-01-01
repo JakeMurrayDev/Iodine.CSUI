@@ -1202,6 +1202,7 @@ public static class StyledExtensions
     public static T NoWrap<T>(this T e) where T : IStyled { e.StyleRef.TextWrap = TextWrap.NoWrap; return e; }
 
     /// <summary>Shows at most a number of lines of text, the last ending in "…" if the text goes on.</summary>
+    /// <remarks>In a row that is short of room it gives way first, down to nothing unless it has a <c>MinW</c>, where other text keeps its longest line.</remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="lines">The most lines to show.</param>
@@ -1214,6 +1215,7 @@ public static class StyledExtensions
     }
 
     /// <summary>Keeps text on one line, ending in "…" where it doesn't fit its box.</summary>
+    /// <remarks>In a row that is short of room it gives way first, down to nothing unless it has a <c>MinW</c>, where other text keeps its longest line.</remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>

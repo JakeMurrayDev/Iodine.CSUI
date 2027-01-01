@@ -28,7 +28,7 @@ sealed class FilterPane(Filter filter)
     {
         var tags = new ListCollection<string, string>(static () => Categories.Tags, static t => t, static t => t);
         var button = Win.Button(Div().FlexRow().ItemsCenter().Gap(8).Flex1().Children(
-            Text(Says).NoWrap().Truncate().Flex1(), Look.Icon(Look.Down, 10)), WinButtonStyle.Standard, null).WFull();
+            Text(Says).Truncate().Flex1(), Look.Icon(Look.Down, 10)), WinButtonStyle.Standard, null).WFull();
         return Win.Flyout(button, () => Div().W(220).FlexCol().Gap(8).Children(
             Win.TextBlock("With any of these tags", WinTextStyle.BodyStrong),
             Win.ListView(tags, static tag => Text(tag), filter.Tags, label: "Tags", rowHeight: 34, selectionBoxes: true).WFull().H(Length.Auto),

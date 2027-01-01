@@ -161,7 +161,7 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     {
         if (double.IsFinite(value) && Math.Abs(value) < 7.9e26)
         {
-            return TryFormat((decimal)value, destination, out written);
+            return TryFormat(AsWritten(value), destination, out written);
         }
 
         Span<char> format = stackalloc char[3];
@@ -186,6 +186,17 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
 
         Span<char> format = stackalloc char[3];
         return rounded.TryFormat(destination, out written, Digits(format, digits), Info);
+    }
+
+    /// <summary>
+    /// The decimal number a <see cref="double"/> is written as: 1.005 for 1.005. A cast gives the same on .NET 10, which rounds
+    /// to 15 digits. From .NET 11 it gives the binary number exactly, 1.00499999999999989…, which rounds the other way.
+    /// </summary>
+    internal static decimal AsWritten(double value)
+    {
+        Span<char> text = stackalloc char[32];
+        value.TryFormat(text, out int length, "G15", CultureInfo.InvariantCulture);
+        return decimal.Parse(text[..length], NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
     /// <summary>The number shown for a value: the value to the most decimals shown.</summary>

@@ -2010,7 +2010,7 @@ internal static class FlexLayout
                 }
 
                 var minL = row ? cs.MinWidth : cs.MinHeight;
-                bool visibleMain = (row ? cs.OverflowX : cs.OverflowY) == Overflow.Visible;
+                bool visibleMain = (row ? cs.OverflowX : cs.OverflowY) == Overflow.Visible && !(row && cs.TextOverflow == TextOverflow.Ellipsis);
                 it.Min = minL.IsAuto ? (contentBased && visibleMain && cs.AspectRatio <= 0 ? basis : 0) : ResolveOr(t, minL, innerMain, 0);
                 var maxL = row ? cs.MaxWidth : cs.MaxHeight;
                 it.Max = ResolveOr(t, maxL, innerMain, float.PositiveInfinity);

@@ -113,7 +113,7 @@ sealed class OverviewPage(PurserApp app)
         return Panel("Latest", Div().FlexCol().Gap(12).Children(
             Div().FlexCol().Gap(10).Role(Role.List).Label("Latest transactions").For(() => latest.Value, static t => Div().FlexRow().Gap(12).Role(Role.ListItem).Children(
                 Look.Muted(Text(DateRange.Day(t.Date)).NoWrap()).W(Length.Text(96)).FlexNone(),
-                Text(t.Payee).NoWrap().Truncate().Flex1().MinW(0),
+                Text(t.Payee).Truncate().Flex1(),
                 Look.Muted(Text(t.IsSplit ? "Split" : t.Category).NoWrap()).W(Length.Text(120)).FlexNone(),
                 Div().W(Length.Text(104)).FlexNone().FlexRow().JustifyEnd().Child(Look.Tinted(Text(Money.Signed(t.Amount)), () => t.Amount)))),
             Win.HyperlinkButton("See every transaction").Ms(-11).SelfStart().OnClick(_ => app.Page.Value = Page.Transactions)));

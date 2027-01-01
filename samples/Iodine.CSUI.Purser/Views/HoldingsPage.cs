@@ -25,7 +25,7 @@ sealed class HoldingsPage(Book book)
             Win.Table(new Table<string>(rows, sort: sort), rows,
             [
                 new("Symbol", static h => Text(h.Symbol).SemiBold(), 90, "symbol"),
-                new("Name", static h => Text(h.Name).NoWrap().Truncate(), 180, "name", Fills: true),
+                new("Name", static h => Text(h.Name).Truncate(), 180, "name", Fills: true),
                 new("Kind", static h => Look.Muted(Text(h.Kind)), 110, "kind"),
                 new("Quantity", static h => Text(h.Quantity.ToString("N2", CultureInfo.InvariantCulture)).NoWrap(), 100, "quantity") { Align = Alignment.End },
                 new("Price", static h => Text(Money.Plain(h.Price)).NoWrap(), 100, "price") { Align = Alignment.End },

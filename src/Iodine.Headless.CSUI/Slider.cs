@@ -701,7 +701,7 @@ public sealed class Slider
             return 0;
         }
 
-        decimal d = (decimal)value / 1.000000000000000000000000000000000m;
+        decimal d = NumberFormat.AsWritten(value) / 1.000000000000000000000000000000000m;
         return Math.Min((int)d.Scale, 15);
     }
 

@@ -86,6 +86,19 @@ public class LayoutTests
         }
     }
 
+    /// <summary>It kept the length of its words unless it had a smallest width of 0 too, so the row ran out of its box and cut it with no "…".</summary>
+    [Fact]
+    public void Text_that_ends_in_an_ellipsis_gives_way_in_a_row_and_other_text_does_not()
+    {
+        int cut = Text(4, S(s => s with { TextOverflow = TextOverflow.Ellipsis })), held = Text(4, S(s => s with { TextOverflow = TextOverflow.Ellipsis, MinWidth = 20 })), whole = Text(4);
+        foreach (int text in (int[])[cut, held, whole])
+        {
+            Layout(Box(new Style { Direction = FlexDirection.Row, AlignItems = Align.Start }, text), 10, 100);
+        }
+
+        (At(cut).Width, At(held).Width, At(whole).Width).Should().Be((10f, 20f, 30f));
+    }
+
     [Theory]
     [InlineData("row")]
     [InlineData("column")]
