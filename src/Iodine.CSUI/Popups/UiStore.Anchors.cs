@@ -52,4 +52,42 @@ internal sealed partial class UiStore
             }
         }
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether focus moves because a popup that closes gives it back. That doesn't close one
+    /// that has just opened and is still to take focus, as a menu's item shows; focus the app or the person moves does.
+    /// </summary>
+    internal bool FocusGoesBack { get; set; }
+
+    /// <summary>The innermost popup whose parts hold a node, or null.</summary>
+    internal Popup? PopupAround(int id)
+    {
+        for (; id != 0 && _popups is { Count: > 0 } popups; id = Tree.Parent(id))
+        {
+            if (popups.TryGetValue(id, out var held) && held.Host.IsAlive)
+            {
+                return held.Popup;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The popups open beside a node in <paramref name="popup"/> whose own parts are elsewhere, or null for none. Of two each
+    /// beside a node in the other, neither is in the other.
+    /// </summary>
+    internal List<Popup>? OpenedIn(Popup popup)
+    {
+        List<Popup>? found = null;
+        foreach (var (_, held) in _popups ?? [])
+        {
+            if (held.Host.IsAlive && held.Popup.IsOpenedIn(popup) && !popup.IsOpenedIn(held.Popup))
+            {
+                (found ??= []).Add(held.Popup);
+            }
+        }
+
+        return found;
+    }
 }

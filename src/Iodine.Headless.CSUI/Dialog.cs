@@ -220,6 +220,10 @@ public sealed class Dialog
     /// <remarks>Nothing happens while it runs already.</remarks>
     public void CloseWith(Func<CancellationToken, ValueTask<bool>>? closing) => _store.CloseWith(closing);
 
+    /// <summary>Gets a value indicating whether a form is built in the dialog, the one <see cref="Submit"/> submits, read as a signal.</summary>
+    /// <value><see langword="true"/> if there is one; otherwise, <see langword="false"/>.</value>
+    public bool HasForm => _store.HasForm;
+
     /// <summary>Gets a value indicating whether the dialog waits to close, read as a signal.</summary>
     /// <value><see langword="true"/> while what a button does first runs, or the submit of its form; otherwise, <see langword="false"/>.</value>
     public bool Waiting => _store.Waiting;
@@ -227,6 +231,7 @@ public sealed class Dialog
     /// <summary>Opens the dialog from code: it takes focus as when pressed.</summary>
     /// <param name="trigger">The node it opens from, which gets focus back as it closes: one of its triggers, or any other;
     /// <c>default</c> for what has focus now.</param>
+    /// <remarks>It stays open if that node goes, as a row does that a list takes away: focus then goes back to what had it before.</remarks>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the dialog from code.</summary>
@@ -384,6 +389,7 @@ public sealed class AlertDialog
     /// <summary>Opens the alert dialog from code.</summary>
     /// <param name="trigger">The node it opens from, which gets focus back as it closes: one of its triggers, or any other;
     /// <c>default</c> for what has focus now.</param>
+    /// <remarks>It stays open if that node goes, as a row does that a list takes away: focus then goes back to what had it before.</remarks>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the alert dialog from code.</summary>

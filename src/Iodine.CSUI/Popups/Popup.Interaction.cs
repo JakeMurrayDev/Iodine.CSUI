@@ -52,6 +52,18 @@ public sealed partial class Popup
         Request(true, new ChangeDetails(_pendingReason, _pendingReason == ChangeReason.TriggerHover ? _pointer : PointerKind.Keyboard, trigger: t.Node));
     }
 
+    /// <summary>Whether the person went on from this popup into one that takes focus: the pointer going there isn't leaving.</summary>
+    bool IsHeldFromInside => Tips is null && _host.IsAlive && _host.Store.OpenedIn(this) is { } inside && inside.Exists(static p => p.TakesFocus);
+
+    /// <summary>The pointer is back: the popup stays, unless it is to close because the node it is beside is gone.</summary>
+    void StopClosing()
+    {
+        if (!_anchorGone)
+        {
+            _closeTimer.Stop();
+        }
+    }
+
     void ScheduleClose(TimeSpan delay)
     {
         if (delay <= TimeSpan.Zero)
@@ -73,7 +85,7 @@ public sealed partial class Popup
             return;
         }
 
-        if (OpenNow && HoverOpened)
+        if (OpenNow && HoverOpened && !IsHeldFromInside)
         {
             Request(false, new ChangeDetails(ChangeReason.TriggerHover, _pointer));
         }
@@ -134,7 +146,7 @@ public sealed partial class Popup
             _popupSeen = inPopup;
             if (inPopup)
             {
-                _closeTimer.Stop();
+                StopClosing();
             }
             else if (!_polygon)
             {
@@ -183,7 +195,7 @@ public sealed partial class Popup
 
         _polygon = false;
         _intentTimer.Stop();
-        _closeTimer.Stop();
+        StopClosing();
         if (OpenNow)
         {
             if (ActiveNow != t)
@@ -299,7 +311,7 @@ public sealed partial class Popup
             return;
         }
 
-        if (_positioner.IsAlive && _positioner.Contains(e.Target))
+        if (Holds(_positioner, e.Target))
         {
             return;
         }
@@ -325,7 +337,7 @@ public sealed partial class Popup
             return;
         }
 
-        if (!Anchored ? !DismissedBy(in e) : _positioner.IsAlive && _positioner.Contains(e.Target))
+        if (!Anchored ? !DismissedBy(in e) : Holds(_positioner, e.Target))
         {
             return;
         }
@@ -370,7 +382,7 @@ public sealed partial class Popup
         }
 
         var popup = _popupNode.Peek();
-        if (popup.IsAlive && popup.Contains(e.Target))
+        if (Holds(popup, e.Target))
         {
             return false;
         }
@@ -421,7 +433,7 @@ public sealed partial class Popup
             return false;
         }
 
-        if (k.Key != Iodine.CSUI.Key.Escape || !OpenNow)
+        if (k.Key != Iodine.CSUI.Key.Escape || !OpenNow || _host.IsAlive && _host.Store.OpenedIn(this) is not null)
         {
             return false;
         }
@@ -525,7 +537,7 @@ public sealed partial class Popup
 
     void FocusOut(Node to)
     {
-        if (!to.IsAlive || !OpenNow || HoverOpened && !FocusOutAlwaysCloses)
+        if (!to.IsAlive || !OpenNow || HoverOpened && !FocusOutAlwaysCloses || _focusWanted && to.Store.FocusGoesBack)
         {
             return;
         }
@@ -540,7 +552,7 @@ public sealed partial class Popup
             return;
         }
 
-        if (Holder.IsAlive && Holder.Contains(to))
+        if (Holds(Holder, to))
         {
             return;
         }
@@ -554,6 +566,60 @@ public sealed partial class Popup
     }
 
     Node Holder => Anchored ? _positioner : _host;
+
+    /// <summary>
+    /// Whether a node is in <paramref name="part"/> of this popup, or in a popup open beside a node in it, and so on inward:
+    /// a menu opened from a popover belongs to the popover, wherever its portal is.
+    /// </summary>
+    bool Holds(Node part, Node node)
+    {
+        for (int hops = 0; part.IsAlive && node.IsAlive && hops < MostHops; hops++)
+        {
+            if (part.Contains(node))
+            {
+                return true;
+            }
+
+            if (node.Store.PopupAround(node.Id) is not { Anchored: true } around || around == this)
+            {
+                return false;
+            }
+
+            node = around.ActiveTriggerNow;
+        }
+
+        return false;
+    }
+
+    const int MostHops = 64;
+
+    bool _closesInside;
+
+    /// <summary>Whether the popup is open beside a node in <paramref name="other"/>, with its own parts elsewhere.</summary>
+    internal bool IsOpenedIn(Popup other) => other != this && Anchored && Tips is null && OpenNow && other.Holder is { IsAlive: true } holder
+        && ActiveTriggerNow is { IsAlive: true } beside && holder.Contains(beside) && !holder.Contains(_host);
+
+    /// <summary>Closes the popups open beside a node in this one, for the same reason, before it closes. Those built in it go with it.</summary>
+    void CloseOpenedInside(ChangeReason reason)
+    {
+        if (_closesInside || !_host.IsAlive || _host.Store.OpenedIn(this) is not { } inside)
+        {
+            return;
+        }
+
+        _closesInside = true;
+        try
+        {
+            foreach (var popup in inside)
+            {
+                popup.Request(false, new ChangeDetails(reason == ChangeReason.None ? ChangeReason.ImperativeAction : reason));
+            }
+        }
+        finally
+        {
+            _closesInside = false;
+        }
+    }
 
     internal void RetryFocus()
     {
@@ -659,7 +725,17 @@ public sealed partial class Popup
             return;
         }
 
-        to.Focus();
+        var store = to.Store;
+        bool before = store.FocusGoesBack;
+        store.FocusGoesBack = true;
+        try
+        {
+            to.Focus();
+        }
+        finally
+        {
+            store.FocusGoesBack = before;
+        }
     }
 
     static bool CanTakeFocus(Node n) => n.IsAlive && n.Store.InWindow(n.Id) && n.Store.CanFocus(n.Id);

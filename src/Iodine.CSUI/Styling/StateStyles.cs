@@ -558,6 +558,7 @@ internal sealed partial class UiStore
         if (disabled)
         {
             window.Disabled(id);
+            window.Tips?.Disabled(id);
         }
 
         window.TextInputMayChange(id);

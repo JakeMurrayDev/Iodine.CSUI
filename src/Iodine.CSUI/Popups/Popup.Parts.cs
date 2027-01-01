@@ -119,6 +119,9 @@ public sealed partial class Popup
             var content = build;
             build = () => Provide(ParentDialog, this, content);
         }
+
+        var parts = build;
+        build = () => Provide(Innermost, this, parts);
         if (Modality != PopupModal.None || ModalLayer is not null)
         {
             host.Modal(LayerMode, Reach);

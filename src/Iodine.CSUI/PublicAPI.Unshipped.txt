@@ -75,6 +75,7 @@ Iodine.CSUI.Popup.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.Can
 Iodine.CSUI.Popup.CloseWith(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing, Iodine.CSUI.PointerKind pointer = Iodine.CSUI.PointerKind.Keyboard) -> void
 Iodine.CSUI.Popup.ClosesWhenAnchorHidden.get -> bool
 Iodine.CSUI.Popup.ClosesWhenAnchorHidden.set -> void
+Iodine.CSUI.Popup.HasForm.get -> bool
 Iodine.CSUI.Popup.Moves.get -> System.Func<bool>?
 Iodine.CSUI.Popup.Moves.set -> void
 Iodine.CSUI.Popup.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node

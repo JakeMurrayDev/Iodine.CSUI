@@ -104,4 +104,23 @@ public sealed class AnchorHiddenTests
         s.Open.Value.Should().BeTrue();
         s.Closings.Should().BeEmpty();
     });
+
+    [Fact]
+    public void Moved_to_a_trigger_still_to_be_scrolled_to_it_waits_for_that_one() => TestWindow.Run(() =>
+    {
+        using var s = new Screen(closes: true);
+        s.Popup.Show(s.Triggers[1]);
+        s.Window.Draw();
+        s.Popup.Show(s.Triggers[20]);
+        s.Window.Draw().Draw();
+        s.Open.Value.Should().BeTrue();
+        s.Rows.Value = [.. Enumerable.Range(2, 28)];
+        s.Window.Draw().Draw();
+        s.Open.Value.Should().BeTrue("the one it left is gone, which is nothing to it");
+        s.Window.Wheel(new Point(5, 5), 330).Draw();
+        s.Open.Value.Should().BeTrue();
+        s.Window.Wheel(new Point(5, 5), -330).Draw();
+        s.Open.Value.Should().BeFalse();
+        s.Closings.Should().Equal(ChangeReason.AnchorHidden);
+    });
 }
