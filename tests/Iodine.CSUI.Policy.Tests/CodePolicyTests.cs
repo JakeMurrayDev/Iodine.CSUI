@@ -318,16 +318,31 @@ public sealed class CodePolicyTests
                     ObjectCreationExpressionSyntax made => made.Type.ToString() == "HeadlessHost",
                     _ => false,
                 };
-                if (draws && node.Ancestors().OfType<TypeDeclarationSyntax>().LastOrDefault() is { } type
-                    && !type.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(static n => n.Identifier.ValueText == "GpuFixture"))
+                if (!draws || node.Ancestors().OfType<TypeDeclarationSyntax>().LastOrDefault() is not { } type)
+                {
+                    continue;
+                }
+
+                if (!type.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(static n => n.Identifier.ValueText == "GpuFixture"))
                 {
                     violations.Add(Location(path, node.GetLocation()),
                         "draws on the GPU with no GpuFixture. Take one and throw its Missing() where Gpu is null: the Windows runners' adapter crashes the process.");
+                }
+                else if (node.Ancestors().OfType<MethodDeclarationSyntax>().LastOrDefault() is { AttributeLists.Count: > 0 } test
+                    && !test.DescendantNodes().OfType<IdentifierNameSyntax>().Any(n => n.SpanStart < node.Span.End && Asks(type, n.Identifier.ValueText)))
+                {
+                    violations.Add(Location(path, node.GetLocation()),
+                        "draws on the GPU before the test asks whether there is one. Throw GpuFixture.Missing() where Gpu is null first: the Windows runners' adapter crashes the process.");
                 }
             }
         }
 
         violations.AssertNone("Tests that draw on the GPU ask GpuFixture for it");
+
+        static bool Asks(TypeDeclarationSyntax type, string name) =>
+            name == "Missing" || type.Members.Any(m => (m is MethodDeclarationSyntax { Identifier.ValueText: var method } && method == name
+                    || m is PropertyDeclarationSyntax { Identifier.ValueText: var property } && property == name)
+                && m.DescendantNodes().OfType<IdentifierNameSyntax>().Any(static n => n.Identifier.ValueText == "Missing"));
     }
 
     [Fact]

@@ -351,7 +351,6 @@ public sealed class WinDatesTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             Win.CalendarView(Several(Signal<DayRange?>(new DayRange(Jan(7), Jan(27)))), weekNumbers: true),
             Win.CalendarView(One(Signal<DateOnly?>(Today)))), 500, 900);
         w.Draw();
-        w.CheckContrast();
-        w.ShouldStandOutWhenAsked(gpu);
+        w.ShouldStandOut(gpu);
     });
 }
