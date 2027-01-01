@@ -1,13 +1,24 @@
+using System.Globalization;
+
 using Iodine.CSUI;
 using Iodine.CSUI.Skins.Windows;
 using Iodine.Headless.CSUI;
 
 using static Iodine.CSUI.UI;
 
+using Calendar = Iodine.Headless.CSUI.Calendar;
+
 namespace Iodine.CSUI.Playground;
 
 static partial class WindowsPage
 {
+    // The playground is built without cultures, so it says how dates are written.
+    static readonly DateTimeFormatInfo s_dates = new()
+    {
+        FirstDayOfWeek = DayOfWeek.Monday, CalendarWeekRule = CalendarWeekRule.FirstFourDayWeek,
+        YearMonthPattern = "MMMM yyyy", LongDatePattern = "dddd d MMMM yyyy", ShortDatePattern = "d MMM yyyy",
+    };
+
     static Node DatesSection()
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -21,10 +32,11 @@ static partial class WindowsPage
             "the calendar below, Sundays can't be picked, nor can days that have passed.",
             Both(() => Div().FlexCol().Gap(18).Children(
                 Row(
-                    Div().W(180).Child(Win.CalendarDatePicker(new Calendar(arrival), header: "Arrival")),
-                    Div().W(260).Child(Win.CalendarDatePicker(new Calendar(stay), "Any dates", "Stay", beside: popover => Named(popover, stay, today)))),
+                    Div().W(180).Child(Win.CalendarDatePicker(new Calendar(arrival) { Format = s_dates }, header: "Arrival")),
+                    Div().W(260).Child(Win.CalendarDatePicker(new Calendar(stay) { Format = s_dates }, "Any dates", "Stay", beside: popover => Named(popover, stay, today)))),
                 Div().FlexRow().Child(Win.CalendarView(new Calendar(view)
                 {
+                    Format = s_dates,
                     Min = () => today,
                     Unavailable = static day => day.DayOfWeek == DayOfWeek.Sunday ? "Closed on Sundays" : null,
                 }, weekNumbers: true)))));
