@@ -1460,8 +1460,18 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return Math.Min(lines - 1, pos);
     }
 
-    /// <summary>Whether the style has a greatest size along the list, up to which one given no size is as long as its rows need.</summary>
-    bool IsCapped => (_horizontal ? _node.Style.MaxWidth : _node.Style.MaxHeight) != Length.Auto;
+    /// <summary>
+    /// Whether the style has a greatest size along the list, up to which one given no size is as long as its rows need, or a size. One
+    /// that leaves no room may have been worked out from what the list holds, as a select's over its trigger is, and is again once it holds more.
+    /// </summary>
+    bool IsCapped
+    {
+        get
+        {
+            ref readonly var style = ref _node.Store.Tree.StyleOf(_node.Id);
+            return _horizontal ? style.MaxWidth != Length.Auto || style.Width != Length.Auto : style.MaxHeight != Length.Auto || style.Height != Length.Auto;
+        }
+    }
 
     float Viewport()
     {

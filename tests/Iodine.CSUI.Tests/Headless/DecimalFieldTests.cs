@@ -230,6 +230,93 @@ public class DecimalFieldTests
         Read(new NumberFormat { Grouping = false }, "1,234.5").Should().Be(1234.5m, "separators are read though none are shown");
     }
 
+    /// <summary>The point of <c>Rs.</c> was taken for the number's, so none could be typed: 1250 and then .75 became 125075.</summary>
+    [Theory]
+    [InlineData("Rs.", ".", ",", 0, "1,250.75", 1250.75)]
+    [InlineData("B/.", ".", ",", 2, "-1,250.75", -1250.75)]
+    [InlineData("د.إ.\u200f", ".", ",", 3, "1,250.75", 1250.75)]
+    [InlineData("kr.", ",", ".", 3, "1.250,75", 1250.75)]
+    [InlineData("a,b", ".", ",", 0, "1,250.75", 1250.75)]
+    [InlineData("a,b", ",", ".", 0, "1.250,75-", -1250.75)]
+    [InlineData("F CFA", ",", " ", 3, "1 250,75", 1250.75)]
+    [InlineData("F CFA", ",", "\u202f", 3, "-1 250,75", -1250.75)]
+    [InlineData("U-$", ".", ",", 0, "-1,250.75", -1250.75)]
+    public void A_currency_symbol_keeps_its_points_signs_and_spaces_to_itself(string symbol, string point, string group, int pattern, string typed, double expected) => TestWindow.Run(() =>
+    {
+        var symbols = new NumberFormatInfo
+        {
+            CurrencySymbol = symbol,
+            CurrencyDecimalSeparator = point,
+            CurrencyGroupSeparator = group,
+            NumberDecimalSeparator = point,
+            NumberGroupSeparator = group,
+            CurrencyPositivePattern = pattern,
+            CurrencyNegativePattern = pattern == 3 ? 8 : 1,
+        };
+        var format = new NumberFormat { Style = NumberStyle.Currency, Symbols = symbols, MinimumFractionDigits = 0, MaximumFractionDigits = 2 };
+        var f = new Money(5, format: format);
+        using var w = new TestWindow(f.Build);
+        w.Click(f.Input);
+        int digit = f.Input.Text.IndexOf('5', StringComparison.Ordinal);
+        f.Input.Select(digit, digit + 1);
+        w.Type(typed);
+        f.Number.Value.Should().Be(AsWritten(expected));
+        string before = f.Input.Text;
+        w.Type(point).Type(symbol[..1]);
+        if (expected < 0)
+        {
+            w.Type("-");
+        }
+
+        f.Input.Text.Should().Be(before, "a second point, sign or symbol is refused");
+        w.Tab();
+        f.Number.Value.Should().Be(AsWritten(expected));
+        string shown = f.Input.Text;
+        shown.Should().Be(Show(format, AsWritten(expected)));
+
+        Read(format, shown).Should().Be(AsWritten(expected));
+        Read(format, shown.Replace("\u200f", "", StringComparison.Ordinal)).Should().Be(AsWritten(expected), "another app may leave the mark out");
+        w.Host.ClipboardText = shown;
+        w.Click(f.Input).Key("secondary-a").Key(Key.Backspace);
+        f.Number.Value.Should().BeNull();
+        w.Key("secondary-v");
+        f.Number.Value.Should().Be(AsWritten(expected), "what the field shows can be pasted into it");
+    });
+
+    /// <summary>It was held in the range as the field was left, which no one had asked for.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void A_typed_value_outside_the_range_stays_as_the_field_is_left_where_that_is_allowed(bool allowed, bool rounds) => TestWindow.Run(() =>
+    {
+        var format = rounds ? s_dollars : NumberFormat.Decimal;
+        var exact = Signal<decimal?>(5);
+        var number = Signal<double?>(5);
+        List<decimal?> commits = [];
+        var money = new DecimalField(exact) { Min = 0, Max = 10, AllowOutOfRange = allowed, Format = format, OnCommit = (v, in _) => commits.Add(v) };
+        var plain = new NumberField(number) { Min = 0, Max = 10, AllowOutOfRange = allowed, Format = format };
+        Node one = default, other = default, down = default;
+        using var w = new TestWindow(() => Div().FlexRow().Children(
+            one = money.Input(TextField().W(90)), other = plain.Input(TextField().W(90)), down = money.Decrement(Div().Size(20)), Div().Size(20).Focusable()));
+        w.Click(one).Key("secondary-a").Type("50").Tab().Key("secondary-a").Type("-50").Tab();
+        exact.Value.Should().Be(allowed ? 50 : 10);
+        number.Value.Should().Be(allowed ? -50 : 10, "a minus can be typed only where the value may be negative");
+        commits.Should().Equal(exact.Value);
+
+        (exact.Value, number.Value) = (70, 70);
+        w.Click(one).Tab().Tab();
+        exact.Value.Should().Be(70, "nobody edited it");
+        number.Value.Should().Be(70);
+
+        w.Click(one).Key("secondary-a").Type("50");
+        w.Click(down);
+        exact.Value.Should().Be(allowed ? 10 : 9, "a step stops at the greatest value");
+        w.Key("secondary-a").Type("50").Key(Key.Down);
+        exact.Value.Should().Be(10);
+    });
+
     [Fact]
     public void A_currency_is_shown_as_it_is_written_and_a_code_is_not_looked_up()
     {

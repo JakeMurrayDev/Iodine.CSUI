@@ -1174,7 +1174,8 @@ public sealed class Select<TKey>
         }
 
         var g = _grow.Value;
-        float top = MathF.Max(top0 - g.Up, lim1), bottom = MathF.Min(bottom0 + g.Down, lim2);
+        float spare = MathF.Max(0, content - (bottom0 - top0)), up = MathF.Min(g.Up, spare), down = MathF.Min(g.Down, spare - up);
+        float top = MathF.Max(top0 - up, lim1), bottom = MathF.Min(bottom0 + down, lim2);
         float at = MathF.Min(MathF.Max(listTop - g.Shift, bottom - content), top);
         x = MathF.Max(room.X + Padding, MathF.Min(x, room.Right - Padding - size.Width));
         var origin = new Point(originX, v.Y + v.Height / 2 - (top - chromeTop));

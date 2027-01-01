@@ -266,6 +266,59 @@ public class CompletionTests
         field.Text.Should().Be("Transport");
     });
 
+    /// <summary>The option was kept by its index, which is another's once the items have changed: Enter then filled the field with that one.</summary>
+    [Theory]
+    [InlineData(AutocompleteMode.Inline, false)]
+    [InlineData(AutocompleteMode.Both, false)]
+    [InlineData(AutocompleteMode.Inline, true)]
+    [InlineData(AutocompleteMode.Both, true)]
+    public void The_option_completed_stays_the_one_marked_when_the_app_narrows_the_items_to_the_text(AutocompleteMode mode, bool asked) => TestWindow.Run(() =>
+    {
+        string[] all = ["Banana", "Apple", "Apple pie", "Avocado"];
+        var text = Signal("");
+        var found = Signal(all);
+        string[] Find(string typed) => [.. all.Where(t => t.StartsWith(typed[..Math.Min(1, typed.Length)], StringComparison.OrdinalIgnoreCase))];
+        var ac = new Autocomplete<string>(new ListCollection<string, string>(() => asked ? found.Value : Find(text.Value), static t => t, static t => t), text)
+        {
+            Mode = mode,
+            Filters = false,
+            OnInputChange = (typed, ref _) => found.Value = Find(typed),
+        };
+        using var w = new TestWindow(() => Div().SizeFull().P(20).Child(Div().FlexCol().Children(
+            ac.Input(TextField().W(200).H(30)),
+            ac.Popover(() => Div().W(200).FlexCol().For(() => ac.Filtered.Keys, key => ac.Item(Div().H(24).FlexNone().Child(Text(key)), key))))), new Size(600, 500), 1);
+        var field = Field(w);
+        w.Type("a").Draw();
+        Shown(field).Should().Be(("Apple", "pple"));
+        Names(w).Should().Equal("Apple", "Apple pie", "Avocado");
+        w.QueryAll(Role.Option).Single(static o => o.Node.States.HasFlag(NodeStates.Highlighted)).Name.Should().Be("Apple");
+        w.Key(Key.Enter).Draw();
+        (field.Text, text.Value).Should().Be(("Apple", "Apple"));
+    });
+
+    /// <summary>The option the arrows had shown stayed in the field, and became the value as the field was left.</summary>
+    [Theory]
+    [InlineData(AutocompleteMode.Inline)]
+    [InlineData(AutocompleteMode.Both)]
+    [InlineData(AutocompleteMode.List)]
+    public void Clearing_takes_the_option_the_arrows_show_off_too(AutocompleteMode mode) => TestWindow.Run(() =>
+    {
+        var text = Signal("");
+        var ac = new Autocomplete<string>(Titles("Apple", "Apricot", "Banana"), text) { Mode = mode };
+        Node clear = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().Gap(10).ItemsStart().Children(
+            Div().FlexRow().Children(ac.Input(TextField().W(200).H(30)), clear = ac.Clear(Div().Size(30))),
+            ac.Popover(() => Div().W(200).FlexCol().For(() => ac.Filtered.Keys, key => ac.Item(Div().H(24).FlexNone().Child(Text(key)), key))),
+            Div().W(80).H(24).Focusable()), new Size(600, 500), 1);
+        var field = Field(w);
+        w.Type("a").Key(Key.Down).Key(Key.Down).Draw();
+        field.Text.Should().NotBeEmpty();
+        w.Click(clear).Draw();
+        (field.Text, text.Value).Should().Be(("", ""));
+        w.Tab().Advance(TimeSpan.FromMilliseconds(400));
+        (field.Text, text.Value).Should().Be(("", ""));
+    });
+
     [Fact]
     public void A_text_set_by_the_app_narrows_the_list_in_place_of_what_was_typed() => TestWindow.Run(() =>
     {

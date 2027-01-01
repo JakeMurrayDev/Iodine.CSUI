@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 
 using Iodine.CSUI;
@@ -627,8 +628,142 @@ public class HeadlessCalendarTests
         r.Calendar.Zoom.Should().Be(CalendarZoom.Month);
     });
 
+    /// <summary>The computer's clock, which goes on with the window's timers and also while they stand still, as in a computer asleep.</summary>
+    sealed class ComputerClock(DateTime local, TimeZoneInfo? zone = null) : TimeProvider
+    {
+        readonly DateTimeOffset _start = new(local, TimeSpan.Zero);
+        long? _from;
+
+        public TimeSpan Asleep { get; set; }
+
+        /// <summary>How many times it was read.</summary>
+        public int Reads { get; private set; }
+
+        public override TimeZoneInfo LocalTimeZone => zone ?? TimeZoneInfo.Utc;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            Reads++;
+            long now = Dispatcher.Current.Now;
+            return _start + Stopwatch.GetElapsedTime(_from ??= now, now) + Asleep;
+        }
+    }
+
+    /// <summary>Lets time go by in steps of a second, or longer ones, with a frame after each.</summary>
+    static void Pass(TestWindow w, TimeSpan time, TimeSpan? step = null)
+    {
+        var d = Dispatcher.Current;
+        for (long end = d.Now + Dispatcher.Ticks(time); d.Now < end;)
+        {
+            d.UseManualTime(Math.Min(end, d.Now + Dispatcher.Ticks(step ?? TimeSpan.FromSeconds(1))) - 1);
+            w.Advance(TimeSpan.FromTicks(1));
+        }
+    }
+
+    static Rig OnTheClock(ComputerClock clock) => new(() => new Calendar(Signal<DateOnly?>(null)) { Clock = clock, Format = Monday });
+
     [Fact]
-    public void Today_moves_on_at_midnight_without_being_asked() => TestWindow.Run(() =>
+    public void The_computers_date_moves_on_at_midnight() => TestWindow.Run(() =>
+    {
+        using var r = OnTheClock(new ComputerClock(new DateTime(2027, 1, 15, 23, 40, 0)));
+        r.Where(static d => d.IsToday).Should().Equal(Jan(15));
+        Pass(r.W, TimeSpan.FromMinutes(20) - TimeSpan.FromSeconds(1));
+        r.Where(static d => d.IsToday).Should().Equal(Jan(15));
+        Pass(r.W, TimeSpan.FromSeconds(1.1));
+        r.Where(static d => d.IsToday).Should().Equal(Jan(16));
+        Pass(r.W, TimeSpan.FromDays(1), TimeSpan.FromMinutes(1));
+        r.Where(static d => d.IsToday).Should().Equal(Jan(17));
+    });
+
+    /// <summary>A timer's clock stands still in a computer asleep, so the wait for midnight went on for hours after it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_midnight_slept_through_is_made_up_for(bool comesBack) => TestWindow.Run(() =>
+    {
+        var clock = new ComputerClock(new DateTime(2027, 1, 15, 20, 0, 0));
+        using var r = OnTheClock(clock);
+        Pass(r.W, TimeSpan.FromMinutes(5));
+        r.W.Window.Dispatch(new WindowFocusEvent(false));
+        clock.Asleep = TimeSpan.FromHours(11);
+        r.W.Draw();
+        r.Where(static d => d.IsToday).Should().Equal(Jan(15));
+        if (comesBack)
+        {
+            r.W.Window.Dispatch(new WindowFocusEvent(true));
+            r.W.Draw();
+        }
+        else
+        {
+            Pass(r.W, TimeSpan.FromMinutes(10));
+        }
+
+        r.Where(static d => d.IsToday).Should().Equal(Jan(16));
+    });
+
+    /// <summary>The day is an hour shorter then, and the wait for its end was not.</summary>
+    [Fact]
+    public void Midnight_comes_when_it_does_on_the_day_the_clocks_go_forward() => TestWindow.Run(() =>
+    {
+        static TimeZoneInfo.TransitionTime At(int hour, int month) => TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, hour, 0, 0), month, 15);
+        var zone = TimeZoneInfo.CreateCustomTimeZone("Here", TimeSpan.Zero, "Here", "Here", "Here in summer",
+            [TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1), At(2, 1), At(3, 10))]);
+        var clock = new ComputerClock(new DateTime(2027, 1, 15, 0, 30, 0), zone);
+        using var r = OnTheClock(clock);
+        Pass(r.W, TimeSpan.FromHours(22.5) - TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
+        clock.GetLocalNow().TimeOfDay.Hours.Should().Be(23);
+        r.Where(static d => d.IsToday).Should().Equal(Jan(15));
+        Pass(r.W, TimeSpan.FromSeconds(1.1));
+        r.Where(static d => d.IsToday).Should().Equal(Jan(16));
+    });
+
+    [Fact]
+    public void The_month_that_is_now_moves_on_at_midnight_too() => TestWindow.Run(() =>
+    {
+        var clock = new ComputerClock(new DateTime(2027, 1, 31, 23, 55, 0));
+        List<CalendarPeriod> periods = [];
+        using var w = new TestWindow(() =>
+        {
+            var calendar = new Calendar(Signal<DateOnly?>(null)) { Clock = clock, Format = Monday };
+            calendar.ZoomOut();
+            return calendar.Periods(Div().FlexCol(), period =>
+            {
+                periods.Add(period);
+                return Div().W(70).H(40).Child(Text(period.WriteName));
+            });
+        });
+        periods.Single(static p => p.IsNow).Place.Should().Be(0);
+        Pass(w, TimeSpan.FromMinutes(5.1));
+        periods.Single(static p => p.IsNow).Place.Should().Be(1);
+    });
+
+    [Fact]
+    public void Only_a_calendar_that_shows_wakes_the_app_and_then_six_times_an_hour() => TestWindow.Run(() =>
+    {
+        var clock = new ComputerClock(new DateTime(2027, 1, 15, 8, 0, 0));
+        using (var r = OnTheClock(clock))
+        {
+            int reads = clock.Reads;
+            Pass(r.W, TimeSpan.FromHours(8), TimeSpan.FromMinutes(1));
+            (clock.Reads - reads).Should().BeInRange(1, 48);
+        }
+
+        List<Node> days = [];
+        using var w = new TestWindow(() => Picker(new DatePicker(new Calendar(Signal<DateOnly?>(null)) { Clock = clock, Format = Monday }), days));
+        w.Draw();
+        int waiting = Dispatcher.Current.TimerCount;
+        w.Tab().Key(Key.Enter).Advance(Settle);
+        w.Get(Role.Dialog);
+        w.Key(Key.Escape).Advance(Settle);
+        w.Query(Role.Dialog).Should().BeNull();
+        int before = clock.Reads;
+        Pass(w, TimeSpan.FromHours(20), TimeSpan.FromMinutes(1));
+        clock.Reads.Should().Be(before, "nobody sees the day of a picker that is closed");
+        Dispatcher.Current.TimerCount.Should().BeLessThanOrEqualTo(waiting);
+    });
+
+    [Fact]
+    public void The_day_an_app_gives_for_today_is_followed() => TestWindow.Run(() =>
     {
         var today = Signal(Today);
         using var r = new Rig(() => new Calendar(Signal<DateOnly?>(null)) { Today = () => today.Value, Format = Monday });

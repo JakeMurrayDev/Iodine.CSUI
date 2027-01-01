@@ -79,7 +79,7 @@ public abstract class NumberFieldBase
 
     /// <summary>Gets or initializes a value indicating whether a typed value may lie outside the least and the greatest value.</summary>
     /// <value><see langword="true"/> if a typed value may lie outside the range; otherwise, <see langword="false"/>.</value>
-    /// <remarks>Steps still stop at them.</remarks>
+    /// <remarks>It stays as the field is left. Steps still stop at them.</remarks>
     public bool AllowOutOfRange { get; init; }
 
     /// <summary>
@@ -317,6 +317,9 @@ public abstract class NumberFieldBase
         return TryTake(next, source);
     }
 
+    /// <summary>The <see cref="Kind"/> of the currency symbol's characters.</summary>
+    const int Money = 4;
+
     bool Typable(ReadOnlySpan<char> text, int start, int end, ReadOnlySpan<char> insert)
     {
         foreach (char c in insert)
@@ -337,25 +340,39 @@ public abstract class NumberFieldBase
                 continue;
             }
 
-            foreach (char k in text[..start])
+            if (Holds(text[..start], kind) || Holds(text[end..], kind))
             {
-                if (Kind(k) == kind)
-                {
-                    return false;
-                }
-            }
-
-            foreach (char k in text[end..])
-            {
-                if (Kind(k) == kind)
-                {
-                    return false;
-                }
+                return false;
             }
         }
         return true;
     }
 
+    /// <summary>Whether a text has a character of a kind already. A point or a sign in the currency's symbol, as in <c>Rs.</c>, is the symbol's.</summary>
+    bool Holds(ReadOnlySpan<char> text, int kind)
+    {
+        var symbol = Format.Symbol;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (!symbol.IsEmpty && text[i..].StartsWith(symbol, StringComparison.Ordinal))
+            {
+                if (kind == Money)
+                {
+                    return true;
+                }
+
+                i += symbol.Length - 1;
+            }
+            else if (Kind(text[i]) == kind)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Which characters a number has only one of, by what they are, or 0 for one it may have several of, such as a group separator.</summary>
     int Kind(char c)
     {
         if (c is '-' or '+' or '−' or '－' or '‒' or '–' or '—' or '﹣' or '＋' or '﹢')
@@ -373,9 +390,9 @@ public abstract class NumberFieldBase
             return 3;
         }
 
-        if (Format.Style == NumberStyle.Currency && Format.Info.CurrencySymbol.Contains(c))
+        if (Format.Symbol.Contains(c) && !Format.Groups(c))
         {
-            return 4;
+            return Money;
         }
 
         return c switch { '(' => 5, ')' => 6, _ => 0 };
@@ -767,11 +784,16 @@ public abstract class NumberFieldBase<T> : NumberFieldBase where T : struct, INu
         }
     });
 
+    /// <summary>Sets the value, in the range and rounded, unless the handler refuses it.</summary>
+    /// <remarks>
+    /// <paramref name="typed"/> is for an edit, and <paramref name="taken"/> for what was typed before, as the field is left or stepped
+    /// from: both may lie outside the range where the field allows that.
+    /// </remarks>
     Outcome Request(T? requested, ChangeReason reason, PointerKind? pointer, Modifiers modifiers = Modifiers.None,
-        int direction = 0, bool typed = false, bool wasDirty = false)
+        int direction = 0, bool typed = false, bool wasDirty = false, bool taken = false)
     {
         T? current = _value.Peek();
-        T? next = requested is { } r ? Validate(r, clamp: !(typed && AllowOutOfRange)) : null;
+        T? next = requested is { } r ? Validate(r, clamp: !((typed || taken) && AllowOutOfRange)) : null;
         if (Nullable.Equals(next, current) && !(typed && (!Nullable.Equals(requested, current) || wasDirty)))
         {
             return Outcome.Unchanged;
@@ -928,7 +950,7 @@ public abstract class NumberFieldBase<T> : NumberFieldBase where T : struct, INu
         }
         else if (edited || Format.Rounds)
         {
-            outcome = Request(edited ? _typed : current, ChangeReason.InputBlur, null);
+            outcome = Request(edited ? _typed : current, ChangeReason.InputBlur, null, taken: true);
         }
         else
         {
@@ -957,7 +979,7 @@ public abstract class NumberFieldBase<T> : NumberFieldBase where T : struct, INu
         }
 
         _textDirty = false;
-        if ((_typed is not null ? Request(_typed, reason, pointer) : Outcome.Unchanged) != Outcome.Applied)
+        if ((_typed is not null ? Request(_typed, reason, pointer, taken: true) : Outcome.Unchanged) != Outcome.Applied)
         {
             WriteText(_value.Peek());
         }

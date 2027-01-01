@@ -51,7 +51,10 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
     readonly Signal<string?> _completion = Signal<string?>(null);
     readonly Signal<string?> _typedPart = Signal<string?>(null);
     string? _whole, _completed;
-    int _wholeAt = -1, _typedLength;
+    /// <summary>The option the field was completed with. Its key, as its index may be another's once the items follow the text.</summary>
+    TKey _wholeKey = default!;
+    bool _hasWhole;
+    int _typedLength;
 
     /// <summary>Initializes a new instance of the <see cref="Autocomplete{TKey}"/> class.</summary>
     /// <param name="items">The options: their keys, their text (what typing matches and fills the field) and which are
@@ -128,7 +131,7 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
     /// <summary>The first option that starts with what is typed, or the one that is just that.</summary>
     string? Complete(ReadOnlySpan<char> typed)
     {
-        (_whole, _wholeAt) = (null, -1);
+        (_whole, _hasWhole) = (null, false);
         if (IsReadOnly || typed.Trim().IsEmpty)
         {
             return null;
@@ -142,7 +145,7 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
                 continue;
             }
 
-            (_whole, _wholeAt) = (text, i);
+            (_whole, _wholeKey, _hasWhole) = (text, Items.KeyAt(i), true);
             if (text.Length == typed.Length)
             {
                 break;
@@ -187,7 +190,7 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
             return _completed = whole;
         }
 
-        _wholeAt = -1;
+        _hasWhole = false;
         _completed = null;
         _typedPart.Value = null;
         return null;
@@ -221,13 +224,13 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
     }
 
     private protected override int HighlightOnTyping(bool blank) =>
-        _wholeAt >= 0 && _wholeAt < Items.Count ? _filtered.IndexOf(Items.KeyAt(_wholeAt)) : base.HighlightOnTyping(blank);
+        _hasWhole ? _filtered.IndexOf(_wholeKey) : base.HighlightOnTyping(blank);
 
     private protected override void Typed(string text)
     {
         _completion.Value = null;
         base.Typed(text);
-        _wholeAt = -1;
+        _hasWhole = false;
     }
 
     private protected override void HighlightChanged(PointerKind? by)
@@ -259,6 +262,8 @@ public sealed class Autocomplete<TKey> : ComboboxBase<TKey>
         CaretToEnd();
         CloseList(ChangeReason.ItemPress, d.Pointer, d.Trigger);
     }
+
+    private protected override void ClearChoice(ChangeReason reason, PointerKind? by) => _completion.Value = null;
 
     private protected override void Closing(ChangeReason reason)
     {
