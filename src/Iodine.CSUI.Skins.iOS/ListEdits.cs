@@ -33,6 +33,10 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
 
     readonly Dictionary<T, int> _places = [];
 
+    /// <summary>The items in the order they were last placed in, and the row of each. What else is beside a row, such as the popup that follows it, isn't one.</summary>
+    IReadOnlyList<T> _placed = [];
+    readonly Dictionary<T, Node> _rows = [];
+
     /// <summary>Where each row begins, and where the last one ends.</summary>
     readonly List<float> _tops = [];
 
@@ -155,6 +159,14 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
 
     void Movable(Node row, T item)
     {
+        _rows[item] = row;
+        OnCleanup(() =>
+        {
+            if (_rows.TryGetValue(item, out var now) && now == row)
+            {
+                _rows.Remove(item);
+            }
+        });
         row.OnAccessAction(() => IndexOf(item) > 0 ? IosStrings.MoveUp : null, () => Move(item, -1));
         row.OnAccessAction(() => IndexOf(item) is >= 0 and var at && at < items().Count - 1 ? IosStrings.MoveDown : null, () => Move(item, 1));
         row.OnKeyDown(e =>
@@ -270,6 +282,7 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
 
     void Place(IReadOnlyList<T> all)
     {
+        _placed = all;
         _places.Clear();
         for (int i = 0; i < all.Count; i++)
         {
@@ -281,11 +294,10 @@ internal sealed class ListEdits<T>(Node group, Func<IReadOnlyList<T>> items, Fun
     {
         _tops.Clear();
         float top = 0;
-        var row = group.FirstChild;
-        for (int i = 0; i < _places.Count && row.IsAlive; i++, row = row.NextSibling)
+        for (int i = 0; i < _placed.Count; i++)
         {
             _tops.Add(top);
-            top += row.Layout.Height;
+            top += _rows.TryGetValue(_placed[i], out var row) && row.IsAlive ? row.Layout.Height : 0;
         }
 
         _tops.Add(top);

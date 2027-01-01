@@ -1051,7 +1051,7 @@ public sealed class Toasts
         }
 
         var focused = _viewport.FocusedInWindow();
-        if (focused == _viewport)
+        if (focused == _viewport && _focused.Peek())
         {
             return false;
         }

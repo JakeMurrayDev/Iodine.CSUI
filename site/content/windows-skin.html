@@ -24,7 +24,7 @@
     <tr><td>Fields and values</td><td><code>TextBox</code>, <code>SearchBox</code>, <code>NumberBox</code>, <code>Slider</code>, <code>ProgressBar</code>, <code>ProgressRing</code></td></tr>
     <tr><td>Groups and lists</td><td><code>SelectorBar</code>, <code>Expander</code>, <code>ListView</code>, <code>Table</code></td></tr>
     <tr><td>Menus and pickers</td><td><code>ComboBox</code>, <code>EditableComboBox</code>, <code>AutoSuggestBox</code>, <code>DropDownButton</code>, <code>ContextMenu</code>, <code>MenuBar</code>; in a menu, <code>MenuFlyoutItem</code>, <code>ToggleMenuFlyoutItem</code>, <code>RadioMenuFlyoutItem</code>, <code>MenuFlyoutSubItem</code> and <code>MenuFlyoutSeparator</code></td></tr>
-    <tr><td>Popups and messages</td><td><code>ToolTip</code>, <code>Flyout</code>, <code>ContentDialog</code>, <code>InfoBar</code></td></tr>
+    <tr><td>Popups and messages</td><td><code>ToolTip</code>, <code>Flyout</code>, <code>ContentDialog</code>, <code>InfoBar</code>, <code>Toasts</code></td></tr>
     <tr><td>A window's parts</td><td><code>TitleBar</code>, <code>NavigationView</code>, <code>NavigationPane</code>, <code>CommandBar</code> with <code>AppBarButton</code> and <code>AppBarSeparator</code></td></tr>
     <tr><td>Text</td><td><code>TextBlock</code>, in the sizes of Windows 11's type ramp</td></tr>
   </tbody>
@@ -59,11 +59,23 @@
 
 <p>Menus and flyouts are flat, in the colours WinUI falls back to where it draws no acrylic. Shortcuts show the keys of the platform the app runs on. Both pictures on this page were drawn on a Mac, so their letters are not Segoe UI's.</p>
 
-<h2>Tooltips, flyouts, dialogs and info bars</h2>
+<h2>Tooltips, flyouts, dialogs, info bars and toasts</h2>
 
-<p>A tooltip and a flyout wrap their trigger. A content dialog and an info bar show while their signal holds. Pressing any of a dialog's buttons runs what it does and closes the dialog.</p>
+<p>A tooltip and a flyout return the node they are given, so size it and place it as you would without them. A flyout opens above its trigger and centred, as WinUI's do, unless you say otherwise. A content dialog and an info bar show while their signal holds. Pressing any of a dialog's buttons runs what it does and closes the dialog.</p>
 
 <snippet name="win-popups"/>
+
+<p>A dialog may hold a form. Its default button and <kbd>Enter</kbd> submit the form: the dialog stays while a field is wrong, or while the submit runs, and closes once it is done. Give a button a <code>Closing</code> to ask something first, or to wait; it returns false to keep the dialog open. Focus goes back to where it was as the dialog closes.</p>
+
+<snippet name="win-dialog-form"/>
+
+<p>Toasts show in the window's bottom corner. Put <code>Win.Toasts</code> in the window once and add messages from anywhere on the UI thread. The type picks the mark: success, warning, error, or a ring while something loads.</p>
+
+<snippet name="win-toasts"/>
+
+<p>A popup of your own can be drawn on the same surface, with the same motion.</p>
+
+<snippet name="win-surface"/>
 
 <h2>A window's parts</h2>
 

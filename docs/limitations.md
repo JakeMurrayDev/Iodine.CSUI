@@ -111,6 +111,7 @@ This is an early preview.
   - **Not seen beside WinUI.** Its colours and sizes come from WinUI's source, and it has been looked at on a Mac only. Nobody has compared it with WinUI's controls on a Windows PC, or changed the accent there while an app ran.
   - **Not every control yet.** There is no password box, tree view, tab view, calendar or colour picker, nor WinUI's teaching tips and split buttons.
   - **Acrylic and Mica.** Menus, flyouts and tooltips are flat, in the colours WinUI falls back to. For Mica, give the window the OS's material (`WindowBackground.Material`) and the skin's root no background.
+  - **Toasts** are 364 pixels wide however narrow the window is, and one with an `Anchor` shows in the corner with the rest.
   - **Icons** are the skin's own drawings, not Segoe Fluent Icons.
   - **The title bar.** Resting the pointer on the maximise button doesn't show Windows 11's snap layouts.
   - **The navigation pane** folds at once, without WinUI's slide, and shows no tooltip with a place's name while it is folded.

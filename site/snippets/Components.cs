@@ -7,6 +7,8 @@ using static Iodine.CSUI.UI;
 
 namespace Docs.Components;
 
+sealed record Day(string Name, int Sold);
+
 static class Primitives_
 {
     static void Save() { }
@@ -366,6 +368,15 @@ static class Primitives_
 
     static void OpenProfile() { }
 
+    #region tooltip-text
+    static readonly TooltipStyle s_tip = new(tip => Div().Px(8).Py(4).Rounded(4).Bg(t => t.Text).TextColor(t => t.Background)
+        .Transition(StyleProps.Opacity, 120).Opacity(() => tip.Status is TransitionStatus.None ? 1 : 0)
+        .Child(Text(() => tip.Text)));
+
+    static Node Chart(IReadOnlyList<Day> days) => Div().H(120).FlexRow().ItemsEnd().Gap(2).For(() => days, day =>
+        Div().Flex1().H(day.Sold).Bg(t => t.Accent).Tooltip(s_tip, () => $"{day.Name}: {day.Sold} sold"));
+    #endregion
+
     static Node UseTooltip(TooltipGroup toolbarTips)
     {
         #region tooltip
@@ -393,6 +404,19 @@ static class Primitives_
                         share.Description(Text("Anyone with the link can view it.")),
                         Div().P(6).Rounded(4).Label("Copy link").OnClick(_ => Save()),
                         share.Close(Div().P(6).Rounded(4).Child(Text("Done"))))))));
+        #endregion
+    }
+
+    static Node EditOnDoubleClick(Popover edit, Node cell)
+    {
+        #region popover-show
+        return cell.OnClick(e =>
+        {
+            if (e.ClickCount == 2)
+            {
+                edit.Show(cell);
+            }
+        });
         #endregion
     }
 

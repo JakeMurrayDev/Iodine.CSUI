@@ -1,5 +1,6 @@
 using Iodine.CSUI.Skins.Windows;
 using Iodine.CSUI.Testing;
+using Iodine.Headless.CSUI;
 
 using static Iodine.CSUI.UI;
 
@@ -43,6 +44,23 @@ public sealed class WinContrastTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         using var w = new TestWindow(Controls, new Size(500, 980));
         w.ShouldStandOutWhenAsked(gpu);
         w.Click(w.Get(Role.Row, "Naima"));
+        w.Advance(TimeSpan.FromSeconds(1)).ShouldStandOutWhenAsked(gpu);
+    });
+
+    [Theory]
+    [InlineData(ThemeMode.Light)]
+    [InlineData(ThemeMode.Dark)]
+    public void A_toasts_text_stands_out_for_a_person_who_asks_for_more_contrast(ThemeMode mode) => TestWindow.Run(() =>
+    {
+        Win.UseThemes(Rgba.Hex(0x0078D4));
+        Themes.Mode = mode;
+        var toasts = new Toasts { Limit = 5, Timeout = TimeSpan.Zero };
+        using var w = new TestWindow(() => Win.Root(Div().SizeFull()).Child(Win.Toasts(toasts)), new Size(500, 980));
+        foreach (string type in (string[])["success", "warning", "error", "loading", ""])
+        {
+            toasts.Add(new ToastOptions { Title = "Saved", Description = "Everything is up to date", Type = type, Action = new ToastAction("Undo", static () => { }) });
+        }
+
         w.Advance(TimeSpan.FromSeconds(1)).ShouldStandOutWhenAsked(gpu);
     });
 
