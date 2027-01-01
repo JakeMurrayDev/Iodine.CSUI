@@ -65,7 +65,7 @@ public static partial class Mac
         return Div().FlexRow().ItemsCenter().Gap(4).W(200).H(m.Height).Px(m.Height / 4 + 2).Rounded(m.Height / 2).FixedTextSize().TextSize(m.FontSize)
             .Bg(MacColors.FieldBackground).Border(1).BorderColor(MacColors.FieldBorder)
             .When(NodeStates.FocusWithin, static s => s.Outline(3, 0, static t => t.Focus))
-            .Children(Svg(Glyphs.Search).Size(glyph).TextColor(MacColors.SecondaryLabel), field, clear);
+            .Children(Svg(Glyphs.Search).Size(glyph).TextColor(MacColors.SecondaryLabel), field, clear).StandsFor(field);
     }
 
     /// <summary>Builds a field for a number with a stepper beside it, as a Mac app pairs a text field with an AppKit stepper.</summary>
@@ -96,11 +96,12 @@ public static partial class Mac
         };
         float half = (m.Height - 2) / 2;
         float stepperWidth = m.Height * 0.55f + 2;
+        var field = Field(UI.TextField(), size, null).W(64).TextEnd();
         return number.Root(Div().FlexRow().ItemsCenter().Gap(4).Children(
-            number.Input(Field(UI.TextField(), size, null).W(64).TextEnd()),
+            number.Input(field),
             number.Group(Div().FlexCol().W(stepperWidth).H(m.Height).Rounded(m.Radius).Bg(MacColors.SecondaryFill).OverflowHidden().Children(
                 number.Increment(Half(Glyphs.Up, half, m.Radius)),
-                number.Decrement(Half(Glyphs.Down, half, m.Radius))))));
+                number.Decrement(Half(Glyphs.Down, half, m.Radius)))))).StandsFor(field);
     }
 
     /// <summary>Builds a slider over a range, with an optional row of tick marks under it, as AppKit draws one.</summary>
@@ -133,14 +134,15 @@ public static partial class Mac
             MacControlSize.Small => (4f, 16f, 12f),
             _ => (6f, 20f, 16f),
         };
+        var thumb = slider.Thumb(Div().Top((track - knobHeight) / 2).W(knobWidth).H(knobHeight).Rounded(knobHeight / 2).Bg(MacColors.SliderKnob)
+            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 0.5f), 2, 0))
+            .When(NodeStates.Disabled, static s => s.Bg(MacColors.DisabledKnob)));
         var root = Div().W(160).FlexCol().Gap(3).Child(
             slider.Control(Div().H(knobHeight + 2).FlexCol().JustifyCenter().Child(
                 slider.Track(Div().H(track).Rounded(track / 2).Bg(MacColors.Off).Children(
                     slider.Indicator(Div().H(track).Rounded(track / 2).Bg(static t => t.Accent)
                         .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryLabel))),
-                    slider.Thumb(Div().Top((track - knobHeight) / 2).W(knobWidth).H(knobHeight).Rounded(knobHeight / 2).Bg(MacColors.SliderKnob)
-                        .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 0.5f), 2, 0))
-                        .When(NodeStates.Disabled, static s => s.Bg(MacColors.DisabledKnob))))))));
+                    thumb)))));
         if (tickMarks > 1)
         {
             var ticks = Div().FlexRow().JustifyBetween().Px(knobWidth / 2);
@@ -152,7 +154,7 @@ public static partial class Mac
             root.Child(ticks);
         }
 
-        return slider.Root(root);
+        return slider.Root(root).StandsFor(thumb);
     }
 
     /// <summary>Builds a progress bar, as AppKit draws one: a share of a track filled with the accent color, or a sweep while there is no value (a bar that fades in and out, where the person asks for less motion).</summary>

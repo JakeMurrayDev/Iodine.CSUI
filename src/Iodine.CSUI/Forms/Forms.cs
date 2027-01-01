@@ -988,6 +988,7 @@ public sealed class FormField
     public Node Control<T>(Node node, Func<T> value)
     {
         ControlNode = node;
+        node.Store.SetFormField(node, this);
         Connect();
         _within = false;
         var first = Reactive.Untrack(value);
@@ -1203,6 +1204,53 @@ public sealed class FormField
     }
 
     internal void Touch() => _touched.Value = true;
+
+    /// <summary>
+    /// A draft in the control is finished: validate it as focus leaving the field does, which then doesn't do so again, and say
+    /// whether it may be handed over.
+    /// </summary>
+    internal bool Finish(bool leaving)
+    {
+        if (!leaving || _within)
+        {
+            _within &= !leaving;
+            Touch();
+            Changed(FormValidationTrigger.Blur);
+        }
+
+        if (!IsRefused)
+        {
+            return true;
+        }
+
+        Check();
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the value is wrong, by the field's own check run now or by what was last reported for it. It is for a field whose
+    /// owner is being disposed too, whose <see cref="IsInvalid"/> follows nothing any more.
+    /// </summary>
+    internal bool IsRefused
+    {
+        get
+        {
+            if (Validate?.Invoke() is not null)
+            {
+                return true;
+            }
+
+            foreach (var m in _messages.Peek())
+            {
+                if (m.Severity == MessageSeverity.Error)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     internal void Clean()
     {

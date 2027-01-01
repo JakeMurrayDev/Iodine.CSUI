@@ -17,14 +17,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node PassKeys(this Node field, FieldKeyFilter passes)
     {
-        var store = field.Store;
-        int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
-        {
-            throw new ArgumentException("Iodine: Only a text field or text area passes keys.", nameof(field));
-        }
-
-        ref var ed = ref store.EditorRef(id);
+        ref var ed = ref field.Store.EditorRef(EditorOf(field, "passes keys").Id);
         ed.Passes = ed.Passes is { } earlier
             ? (in KeyDownEvent key, int anchor, int caret, int length) => passes(key, anchor, caret, length) || earlier(key, anchor, caret, length)
             : passes;
@@ -50,14 +43,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node FilterEdits(this Node field, FieldEditFilter accepts)
     {
-        var store = field.Store;
-        int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
-        {
-            throw new ArgumentException("Iodine: Only a text field or text area filters edits.", nameof(field));
-        }
-
-        ref var ed = ref store.EditorRef(id);
+        ref var ed = ref field.Store.EditorRef(EditorOf(field, "filters edits").Id);
         ed.Filter = ed.Filter is { } earlier
             ? (text, start, end, insert, source) => accepts(text, start, end, insert, source) && earlier(text, start, end, insert, source)
             : accepts;
@@ -75,14 +61,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node OnTextChange(this Node field, Action<ReadOnlySpan<char>> changed)
     {
-        var store = field.Store;
-        int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
-        {
-            throw new ArgumentException("Iodine: Only a text field or text area changes its text.", nameof(field));
-        }
-
-        ref var ed = ref store.EditorRef(id);
+        ref var ed = ref field.Store.EditorRef(EditorOf(field, "changes its text").Id);
         ed.Changed = ed.Changed is { } earlier ? earlier + changed : changed;
         return field;
     }
@@ -99,10 +78,9 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node ReadOnly(this Node field, bool readOnly = true)
     {
-        var store = field.Store;
-        int id = EditorId(field, "is read-only");
-        store.Declare(field, Declared.ReadOnly);
-        store.SetReadOnly(id, readOnly);
+        var editor = EditorOf(field, "is read-only");
+        field.Store.Declare(editor, Declared.ReadOnly);
+        field.Store.SetReadOnly(editor.Id, readOnly);
         return field;
     }
 
@@ -114,8 +92,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node ReadOnly(this Node field, Func<bool> readOnly)
     {
-        EditorId(field, "is read-only");
-        field.Store.Declare(field, Declared.ReadOnly, readOnly, static (n, v) => n.Store.SetReadOnly(n.Id, v));
+        field.Store.Declare(EditorOf(field, "is read-only"), Declared.ReadOnly, readOnly, static (n, v) => n.Store.SetReadOnly(n.Id, v));
         return field;
     }
 
@@ -145,7 +122,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node Traits(this Node field, TextTraits traits)
     {
-        ref var ed = ref field.Store.EditorRef(EditorId(field, "holds typed text"));
+        ref var ed = ref field.Store.EditorRef(EditorOf(field, "holds typed text").Id);
         if (ed.Traits != traits)
         {
             ed.Traits = traits;
@@ -167,7 +144,7 @@ public static partial class UI
     public static Node MaxLength(this Node field, int graphemes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(graphemes);
-        field.Store.EditorRef(EditorId(field, "has a length limit")).MaxLength = graphemes;
+        field.Store.EditorRef(EditorOf(field, "has a length limit").Id).MaxLength = graphemes;
         return field;
     }
 
@@ -179,9 +156,9 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a password field.</exception>
     public static Node Revealed(this Node field, bool revealed)
     {
-        int id = SecretId(field);
-        field.Store.Declare(field, Declared.Revealed);
-        field.Store.RevealSecret(id, revealed);
+        var secret = SecretOf(field);
+        field.Store.Declare(secret, Declared.Revealed);
+        field.Store.RevealSecret(secret.Id, revealed);
         return field;
     }
 
@@ -193,8 +170,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a password field.</exception>
     public static Node Revealed(this Node field, Func<bool> revealed)
     {
-        SecretId(field);
-        field.Store.Declare(field, Declared.Revealed, revealed, static (n, v) => n.Store.RevealSecret(n.Id, v));
+        field.Store.Declare(SecretOf(field), Declared.Revealed, revealed, static (n, v) => n.Store.RevealSecret(n.Id, v));
         return field;
     }
 
@@ -250,28 +226,66 @@ public static partial class UI
         return field;
     }
 
-    static int EditorId(Node field, string what)
+    /// <summary>Makes a text field edit a value the app keeps elsewhere, such as a property of a record: it holds the draft, and hands it over once it is finished.</summary>
+    /// <param name="field">The text field or text area, or a box that stands for one (<see cref="NodeExtensions.StandsFor"/>).</param>
+    /// <param name="value">The value the field shows, read as a signal.</param>
+    /// <param name="commit">Takes the finished text. It is called only for a text other than the value.</param>
+    /// <returns><paramref name="field"/>, for chaining.</returns>
+    /// <remarks>
+    /// <para>The draft is committed as focus leaves the field, on Enter in a field of one line, and when the field is removed or
+    /// its window closes. Enter then goes on to the nodes around the field, so a form can submit. Escape takes an edited field back to the
+    /// value, and goes on to the nodes around it when there is nothing to take back. The window ceasing to be the active one
+    /// commits nothing, as the field keeps its focus.</para>
+    /// <para>After a commit the field shows <paramref name="value"/>, so an app that trims the text, or refuses it, shows
+    /// what it kept. One that saves over a network should change its value at once. If <paramref name="commit"/> throws, the draft
+    /// stays as it was.</para>
+    /// <para>When the value changes elsewhere, the field shows it, unless it holds a draft: then what the person types stays, and is
+    /// committed over the new value, which Escape shows instead. A field that is to show another record should be built anew for it, so that
+    /// its draft goes to the record it was typed for. Called again for the same field, the last call counts.</para>
+    /// <para>In a <see cref="FormField"/>, a draft with an error isn't committed: it stays in the field, with its error, until it
+    /// is put right, and Enter goes no further. To check the draft, bind the field to a signal, which then holds it:</para>
+    /// <code>
+    /// var draft = Signal("");
+    /// var name = new FormField("name") { Validate = () => draft.Value.Length == 0 ? "Enter a name" : null };
+    /// name.Control(TextField(draft).Commits(() => person.Value.Name, Rename), () => draft.Value);
+    /// </code>
+    /// <para>In a dialog that can be canceled, bind the field to a signal and read it when the dialog is accepted: this field
+    /// would commit as the dialog goes.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="commit"/> is <see langword="null"/>.</exception>
+    public static Node Commits(this Node field, Func<string> value, Action<string> commit)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(commit);
+        _ = new FieldDraft(EditorOf(field, "commits its text"), value, commit);
+        return field;
+    }
+
+    /// <summary>The text field or area a node is, or stands for.</summary>
+    static Node EditorOf(Node field, string what)
     {
         var store = field.Store;
-        int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
+        var editor = store.ControlOf(field);
+        if ((store.Ui[store.Check(editor)].Flags & UiFlags.Editor) == 0)
         {
             throw new ArgumentException($"Iodine: Only a text field or text area {what}.", nameof(field));
         }
 
-        return id;
+        return editor;
     }
 
-    static int SecretId(Node field)
+    static Node SecretOf(Node field)
     {
         var store = field.Store;
-        int id = store.Check(field);
+        var editor = store.ControlOf(field);
+        int id = store.Check(editor);
         if ((store.Ui[id].Flags & UiFlags.Editor) == 0 || store.EditorRef(id).Secret == null)
         {
             throw new ArgumentException("Iodine: Only a password field shows or masks its text.", nameof(field));
         }
 
-        return id;
+        return editor;
     }
 
     /// <summary>

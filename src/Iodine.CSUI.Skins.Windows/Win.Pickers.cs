@@ -28,14 +28,14 @@ public static partial class Win
         var keys = Memo(() => KeysOf(items));
         var value = Div().FlexCol().FlexGrow().Child(select.ValueText(Div(), placeholder))
             .For(() => keys.Value, key => Div().H(0).OverflowHidden().AccessibilityHidden().Child(TitleOf(items, key)));
-        var trigger = Filled(Div().FlexRow().ItemsCenter().Gap(8).MinH(32).MinW(64).Ps(11).Pe(12).Pt(5).Pb(6).Rounded(4), WinButtonStyle.Standard)
+        var trigger = Erring(Filled(Div().FlexRow().ItemsCenter().Gap(8).MinH(32).MinW(64).Ps(11).Pe(12).Pt(5).Pb(6).Rounded(4), WinButtonStyle.Standard))
             .Children(value, Glyph(Glyphs.Down).TextColor(static t => t.TextMuted));
         var box = Div().FlexCol().Children(
             select.Trigger(trigger),
             select.Popover(() => PopupSurface().Py(2).MinW(() => trigger.BoundsIn().Width + 10).For(() => keys.Value, key => select.Item(
                 Option(select.ItemText(TitleOf(items, key)), select.ItemIndicator(Div(), key, Pill)), key)),
-                new PositionerOptions { SideOffset = 4 }));
-        return header is null ? box : Div().FlexCol().Gap(8).Children(select.Label(Text(header)), box);
+                new PositionerOptions { SideOffset = 4 })).StandsFor(trigger);
+        return header is null ? box : Under(select.Label(Text(header)), box);
     }
 
     /// <summary>Builds a combo box whose text can be typed: a box bound to a signal, with a button that opens a list of suggestions under it, as WinUI draws an editable one.</summary>
@@ -88,13 +88,13 @@ public static partial class Win
     {
         var keys = Memo(() => KeysOf(combo.Filtered));
         var field = Look(Bare(UI.TextField(placeholder: placeholder)), placeholder, header);
-        frame.Children(combo.Input(field), end);
+        frame.Children(combo.Input(field), end).StandsFor(field);
         var box = Div().FlexCol().Children(
             combo.InputGroup(frame),
             combo.Popover(() => PopupSurface().Py(2).PartHidden(() => combo.Matches == 0).W(() => frame.BoundsIn().Width)
                 .For(() => keys.Value, key => combo.Item(Option(TitleOf(items, key), default), key)),
-                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 }));
-        return header is null ? box : Div().FlexCol().Gap(8).Children(combo.Label(Text(header)), box);
+                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 })).StandsFor(frame);
+        return header is null ? box : Under(combo.Label(Text(header)), box);
     }
 
     static Node Option(Node title, Node mark)

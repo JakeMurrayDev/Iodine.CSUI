@@ -72,7 +72,7 @@ public static partial class Ios
 
         return Capsule(Font(Div().FlexRow().ItemsCenter().Ps(12).Pe(large ? 15.6f : 8).Glass(), IosTextStyle.Body))
             .MinH(() => Math.Max(least, TextSizes.Height(IosTextStyle.Body, Preferences.TextScale) + 10))
-            .Children(Glyph(Glyphs.Search, IosTextStyle.Body, 1.18f).Me(7.5f), field, ClearButton(value, field, static t => t.Text));
+            .Children(Glyph(Glyphs.Search, IosTextStyle.Body, 1.18f).Me(7.5f), field, ClearButton(value, field, static t => t.Text)).StandsFor(field);
     }
 
     /// <summary>The border and fill of UIKit's rounded field. The width and colors were read from its layer.</summary>

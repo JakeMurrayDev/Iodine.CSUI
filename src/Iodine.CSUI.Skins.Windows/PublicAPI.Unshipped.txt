@@ -1,3 +1,8 @@
 #nullable enable
 *REMOVED*static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 40) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 40, bool escapeClears = true) -> Iodine.CSUI.Node
+*REMOVED*static Iodine.CSUI.Skins.Windows.Win.CheckBox(string! title, Iodine.CSUI.Signal<bool>! value, System.Func<bool>? indeterminate = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.CheckBox(string? title, Iodine.CSUI.Signal<bool>! value, System.Func<bool>? indeterminate = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.CheckBox(string? title, System.Func<bool?>! isChecked, System.Action<bool>! change) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.TextBox(System.Func<string!>! value, System.Action<string!>! commit) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.TextBox(System.Func<string!>! value, System.Action<string!>! commit, string? placeholder, int rows) -> Iodine.CSUI.Node

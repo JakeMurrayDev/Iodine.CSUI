@@ -45,7 +45,7 @@ public static partial class Adw
             value.Value = "";
             return true;
         });
-        return Frame().Gap(6).Px(9).W(240).Children(SearchMark(), field, ClearButton(value, field));
+        return Frame().Gap(6).Px(9).W(240).Children(SearchMark(), field, ClearButton(value, field)).StandsFor(field);
     }
 
     /// <summary>Builds an entry for a number with buttons that step it down and up, as libadwaita draws a spin button.</summary>
@@ -73,10 +73,11 @@ public static partial class Adw
             Format = format ?? HL.NumberFormat.Decimal,
             Disabled = disabled,
         };
+        var field = Named(Bare(UI.TextField()).W(0).Px(9).TabularNums(), label);
         return number.Root(number.Group(Dims(Frame().W(140).OverflowHidden().Children(
-            number.Input(Named(Bare(UI.TextField()).W(0).Px(9).TabularNums(), label)),
+            number.Input(field),
             number.Decrement(Step(Glyphs.Minus)),
-            number.Increment(Step(Glyphs.Plus))))));
+            number.Increment(Step(Glyphs.Plus)))))).StandsFor(field);
     }
 
     static Node Step(SvgDocument glyph) =>
@@ -136,13 +137,14 @@ public static partial class Adw
         }
 
         KnobOff(knob, disabled, AdwColors.Knob, new BoxShadows(new BoxShadow(AdwColors.Ink.WithAlpha(0.05f), default, 0, 1)));
+        var thumb = slider.Thumb(Div().Top((Trough - Knob) / 2).Size(Knob).RoundedFull()
+            .FocusVisible(static s => s.Outline(2, 0, static t => t.Focus)).Child(knob));
         var root = slider.Root(Div().W(200).FlexCol().Child(slider.Control(area.Child(
             slider.Track(Eased(Div().H(Trough).Rounded(Trough / 2)
                 .Bg(t => Off() ? AdwColors.Faded(AdwColors.Trough(t)) : over.Value ? AdwColors.TroughHover(t) : AdwColors.Trough(t)).Children(
                 slider.Indicator(Eased(Div().H(Trough).Rounded(Trough / 2).Bg(t => Off() ? AdwColors.OnFaded(t, t.Accent) : over.Value ? t.AccentHover : t.Accent))),
-                Named(slider.Thumb(Div().Top((Trough - Knob) / 2).Size(Knob).RoundedFull()
-                    .FocusVisible(static s => s.Outline(2, 0, static t => t.Focus)).Child(knob)), label))))))));
-        return Named(root, label);
+                thumb)))))));
+        return Named(Named(root, label).StandsFor(thumb), label);
     }
 
     /// <summary>Builds a progress bar, as libadwaita draws one: a share of a trough filled with the accent color, or a block that goes to and fro while there is no value (a bar that fades in and out, where the person asks for less motion).</summary>

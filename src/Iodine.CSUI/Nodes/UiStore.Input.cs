@@ -640,6 +640,7 @@ internal sealed partial class UiStore
     /// </summary>
     internal void RequestFocus(Node n)
     {
+        n = ControlOf(n);
         int id = Check(n);
         if (LeavingAround(id) is { } leaving)
         {

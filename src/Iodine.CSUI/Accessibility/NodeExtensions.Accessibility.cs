@@ -48,13 +48,16 @@ public static partial class NodeExtensions
     /// <param name="label">The name.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     /// <remarks>
-    /// Buttons, links, tabs, headings, list items and cells are otherwise named by their text. A label replaces that name,
-    /// and their text still shows as no node of its own.
+    /// <para>Buttons, links, tabs, headings, list items and cells are otherwise named by their text. A label replaces that name,
+    /// and their text still shows as no node of its own.</para>
+    /// <para>A node that stands for a control (<see cref="StandsFor"/>), as the box around a skin's field does, names the
+    /// control, and so it is with a description.</para>
     /// </remarks>
     public static Node Label(this Node node, string label)
     {
-        node.Store.Declare(node, Declared.Label);
-        node.Store.AccessRef(node).Label = label;
+        var control = node.Store.ControlOf(node);
+        node.Store.Declare(control, Declared.Label);
+        node.Store.AccessRef(control).Label = label;
         return node;
     }
 
@@ -64,8 +67,11 @@ public static partial class NodeExtensions
     /// <param name="node">The node to name.</param>
     /// <param name="label">The function that gives the name.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
-    public static Node Label(this Node node, Func<string> label) =>
-        node.Declare(Declared.Label, label, static (n, v) => n.Store.AccessRef(n).Label = v);
+    public static Node Label(this Node node, Func<string> label)
+    {
+        node.Store.ControlOf(node).Declare(Declared.Label, label, static (n, v) => n.Store.AccessRef(n).Label = v);
+        return node;
+    }
 
     /// <summary>
     /// Gives the node a name for when the app gives it none, as a library does for a part that has no words of its own.
@@ -79,7 +85,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static Node DefaultLabel(this Node node, string label)
     {
-        node.Store.AccessRef(node).DefaultLabel = label;
+        node.Store.AccessRef(node.Store.ControlOf(node)).DefaultLabel = label;
         return node;
     }
 
@@ -89,8 +95,11 @@ public static partial class NodeExtensions
     /// <param name="node">The node to describe.</param>
     /// <param name="description">The function that gives the description; an empty string for none.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
-    public static Node Description(this Node node, Func<string> description) =>
-        node.Declare(Declared.Description, description, static (n, v) => n.Store.AccessRef(n).Description = v.Length == 0 ? null : v);
+    public static Node Description(this Node node, Func<string> description)
+    {
+        node.Store.ControlOf(node).Declare(Declared.Description, description, static (n, v) => n.Store.AccessRef(n).Description = v.Length == 0 ? null : v);
+        return node;
+    }
 
     /// <summary>
     /// Sets a description of the node, which a screen reader says after its name.
@@ -100,8 +109,9 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node Description(this Node node, string description)
     {
-        node.Store.Declare(node, Declared.Description);
-        node.Store.AccessRef(node).Description = description;
+        var control = node.Store.ControlOf(node);
+        node.Store.Declare(control, Declared.Description);
+        node.Store.AccessRef(control).Description = description;
         return node;
     }
 
@@ -148,7 +158,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static Node LabelledBy(this Node node, Node label)
     {
-        node.Store.Link(node, label);
+        node.Store.Link(node.Store.ControlOf(node), label);
         return node;
     }
 
@@ -177,7 +187,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static Node DescribedBy(this Node node, params ReadOnlySpan<Node> descriptions)
     {
-        node.Store.LinkDescriptions(node, descriptions);
+        node.Store.LinkDescriptions(node.Store.ControlOf(node), descriptions);
         return node;
     }
 

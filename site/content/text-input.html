@@ -127,6 +127,14 @@
 
 <snippet name="field-readonly"/>
 
+<h3>Editing a value kept elsewhere</h3>
+
+<p>A field bound to a signal changes it with every key. To edit a property of a record, or anything that should change once and not letter by letter, let the field keep the draft and commit it:</p>
+
+<snippet name="field-commits"/>
+
+<p>It commits as focus leaves, on <kbd>Enter</kbd> in a field of one line, and when the field is removed, and only if the text is another. <kbd>Escape</kbd> goes back to the value. After a commit the field shows the value again, so what the app made of the text is what the person sees. A value that changes elsewhere shows too, unless the person is typing. In a <code>FormField</code>, a draft with an error isn't committed. In a dialog that can be cancelled, bind the field to a signal instead, and read it when the dialog is accepted.</p>
+
 <h3>Password fields</h3>
 
 <p><code>SecureField</code> is a field whose text is never drawn. It shows a mask character a grapheme, the platform's (• on macOS, ● elsewhere), and while hidden its own characters are never shaped; they are never cached or kept for undo. Copy and cut are refused. While it has focus it asks the OS for password input: no input method or suggestions, and on macOS secure keyboard entry, so other apps can't read the keys. A screen reader hears a password field and the mask. <code>Revealed</code> shows the text while it holds, for a show-password button:</p>

@@ -34,7 +34,7 @@ public static partial class Adw
             select.Popover(() => PopupSurface().Py(6).MinW(() => trigger.BoundsIn().Width).For(() => keys.Value, key => select.Item(
                 Option(select.ItemText(TitleOf(items, key))).Child(
                     select.ItemIndicator(Div().Size(16).FlexNone(), key, static () => Glyph(Glyphs.Check))), key)),
-                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 }));
+                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 })).StandsFor(trigger);
     }
 
     /// <summary>Builds an entry that suggests what to put in it as the person types, in a list under it, drawn as libadwaita draws its entries and lists.</summary>
@@ -60,7 +60,8 @@ public static partial class Adw
             Disabled = disabled,
         };
         var keys = Memo(() => KeysOf(combo.Filtered));
-        var frame = Dims(Frame().Ps(9).Child(combo.Input(Named(Bare(UI.TextField(placeholder: placeholder)), label ?? placeholder))));
+        var field = combo.Input(Named(Bare(UI.TextField(placeholder: placeholder)), label ?? placeholder));
+        var frame = Dims(Frame().Ps(9).Child(field)).StandsFor(field);
         if (arrow)
         {
             frame.Child(combo.Trigger(Div().W(33).SelfStretch().FlexNone().Rounded(9).FlexRow().ItemsCenter().JustifyCenter()
@@ -73,7 +74,7 @@ public static partial class Adw
             combo.InputGroup(frame),
             combo.Popover(() => PopupSurface().Py(6).PartHidden(() => combo.Matches == 0).W(() => frame.BoundsIn().Width)
                 .For(() => keys.Value, key => combo.Item(Option(TitleOf(items, key)), key)),
-                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 }));
+                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 })).StandsFor(frame);
     }
 
     static Node Option(Node title) =>
