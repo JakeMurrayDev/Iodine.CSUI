@@ -16,6 +16,7 @@ internal sealed class FieldDraft
     {
         (_field, _value, _commit) = (field, value, commit);
         _shown = field.Store.FieldText(field.Id);
+        field.Store.EditorRef(field.Id).Draft = this;
         field.OnFocus(FocusMoved).OnKeyDown(Pressed);
         Reactive.Effect(Follow);
         Reactive.Effect(() => UI.OnCleanup(Gone));
@@ -24,9 +25,17 @@ internal sealed class FieldDraft
     /// <summary>Whether the field holds something else than was last shown in it.</summary>
     bool IsEdited => !_field.Store.FieldHolds(_field.Id, _shown);
 
+    /// <summary>Whether the field is there and this is its last declaration, the one that counts.</summary>
+    bool IsCurrent => _field.IsAlive && ReferenceEquals(_field.Store.EditorRef(_field.Id).Draft, this);
+
     /// <summary>The value changed: show it, unless that would take what the person types from under them.</summary>
     void Follow()
     {
+        if (!IsCurrent)
+        {
+            return;
+        }
+
         string now = _value();
         using (UI.UntrackScope())
         {
@@ -54,7 +63,7 @@ internal sealed class FieldDraft
 
     void FocusMoved(bool focused)
     {
-        if (!focused)
+        if (!focused && IsCurrent)
         {
             Finish(leaving: true);
         }
@@ -63,7 +72,7 @@ internal sealed class FieldDraft
     bool Pressed(KeyDownEvent e)
     {
         ref var editor = ref _field.Store.EditorRef(_field.Id);
-        if (e.Modifiers != Modifiers.None || editor.Composing)
+        if (e.Modifiers != Modifiers.None || editor.Composing || !IsCurrent)
         {
             return false;
         }
@@ -140,7 +149,7 @@ internal sealed class FieldDraft
     /// </summary>
     void Gone()
     {
-        if (_committing || !_field.IsAlive)
+        if (_committing || !IsCurrent)
         {
             return;
         }

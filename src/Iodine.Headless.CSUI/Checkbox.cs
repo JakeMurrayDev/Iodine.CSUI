@@ -28,8 +28,8 @@ public sealed class Checkbox
     readonly ICheckboxOwner? _group;
     Node _root, _label;
 
-    /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class that starts unchecked.</summary>
-    /// <remarks>The check box keeps its own value.</remarks>
+    /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class.</summary>
+    /// <remarks>The check box keeps its own value, and starts unchecked.</remarks>
     public Checkbox() : this(false) { }
 
     /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class.</summary>
@@ -41,11 +41,11 @@ public sealed class Checkbox
     /// <param name="checked">The signal that holds whether the box is checked; the check box reads and sets it.</param>
     public Checkbox(Signal<bool> @checked) => _checked = @checked;
 
-    /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class that shows what the app works out.</summary>
+    /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class.</summary>
     /// <param name="checked">A function, read as a signal, that says whether the box is checked, or <see langword="null"/> while it is mixed.</param>
     /// <param name="change">What a press does, given whether the box is to be checked: <see langword="true"/> for a mixed one.</param>
     /// <remarks>
-    /// The check box keeps no value: it shows what the function says and nothing else, so a press whose <paramref name="change"/>
+    /// The check box keeps no value: it shows what the app works out and nothing else, so a press whose <paramref name="change"/>
     /// does nothing leaves it as it was. It is for a box that stands for other state, such as whether a row is selected, or
     /// whether all of them are, some, or none. The function runs once for each change of what it reads, however many parts show it.
     /// </remarks>

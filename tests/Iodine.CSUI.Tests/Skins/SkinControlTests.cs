@@ -21,8 +21,6 @@ public sealed class SkinControlTests
 
     public static TheoryData<string> Singles => SkinControl.Names(static c => c.Kind == ControlKind.Single);
 
-    public static TheoryData<string> Fields => SkinControl.Names(static c => c.IsField);
-
     public static TheoryData<string> Windows => SkinControl.Names(static c => c.Skin == nameof(Win));
 
     /// <summary>All but the slider, whose dot and fill follow the method's own argument: a disabled box fades its control, not each part of it.</summary>

@@ -64,6 +64,36 @@ public sealed class CommittingFieldTests
         });
     }
 
+    /// <summary>As for a property said twice: a skin's field may commit already, and the app says otherwise.</summary>
+    [Fact]
+    public void Only_the_last_declaration_counts()
+    {
+        var (first, last) = (new Kept(), new Kept("Food"));
+        var shown = Signal(true);
+        Node field = default;
+        Show(() => Div().Show(() => shown.Value, () => field = last.On(first.On(TextField()))), w =>
+        {
+            field.Text.Should().Be("Food");
+            first.Value.Value = "Water";
+            field.Text.Should().Be("Food");
+            last.Value.Value = "Gas";
+            field.Text.Should().Be("Gas");
+
+            TypeOver(w, field, "Power");
+            w.Key(Key.Escape);
+            field.Text.Should().Be("Gas");
+            TypeOver(w, field, "Power");
+            w.Key(Key.Enter);
+            TypeOver(w, field, "Heat");
+            w.Window.ClearFocus();
+            TypeOver(w, field, "Light");
+            shown.Value = false;
+            w.Draw();
+            last.Told.Should().Equal("Power", "Heat", "Light");
+            first.Told.Should().BeEmpty();
+        });
+    }
+
     [Fact]
     public void Nothing_is_committed_for_a_text_that_is_back_to_what_it_was()
     {

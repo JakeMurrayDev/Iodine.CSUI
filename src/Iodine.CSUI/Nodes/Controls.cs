@@ -241,7 +241,7 @@ public static partial class UI
     /// stays as it was.</para>
     /// <para>When the value changes elsewhere, the field shows it, unless it holds a draft: then what the person types stays, and is
     /// committed over the new value, which Escape shows instead. A field that is to show another record should be built anew for it, so that
-    /// its draft goes to the record it was typed for.</para>
+    /// its draft goes to the record it was typed for. Called again for the same field, the last call counts.</para>
     /// <para>In a <see cref="FormField"/>, a draft with an error isn't committed: it stays in the field, with its error, until it
     /// is put right, and Enter goes no further. To check the draft, bind the field to a signal, which then holds it:</para>
     /// <code>

@@ -68,6 +68,7 @@ internal struct EditorState
     /// <summary>Whether the border shows that the field has focus, and the color it had before, to go back to.</summary>
     public bool BorderLit;
     public Rgba Unlit;
+    public FieldDraft? Draft;
     public Signal<string>? Value;
     public Action<ReadOnlySpan<char>>? Changed;
     public UndoHistory? History;
