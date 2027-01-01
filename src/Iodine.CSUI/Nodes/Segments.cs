@@ -240,6 +240,14 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                 return;
             }
 
+            if (store.FocusMinds(_parent))
+            {
+                for (int i = 0; i < oldLen; i++)
+                {
+                    store.Removing(_rowNodes[i].Id, _rowNodes[0].Id);
+                }
+            }
+
             var g = store.Graph;
             for (int i = 0; i < oldLen; i++)
             {
@@ -357,6 +365,21 @@ internal sealed class ForSegment<T> : Segment where T : notnull
             Undo(CollectionsMarshal.AsSpan(made), CollectionsMarshal.AsSpan(madeNodes));
             throw;
         }
+        if (midOld > 0 && store.FocusMinds(_parent))
+        {
+            for (int i = 0, first = 0; i < midOld; i++)
+            {
+                if (s.Used[i])
+                {
+                    first = i + 1;
+                }
+                else
+                {
+                    store.Removing(_rowNodes[start + i].Id, _rowNodes[start + first].Id);
+                }
+            }
+        }
+
         for (int i = 0; i < midOld; i++)
         {
             if (s.Used[i])
@@ -404,8 +427,13 @@ internal abstract class BranchSegment(Node parent) : Segment
     protected void Replace<TState>(TState state, Func<TState, Node>? build)
     {
         var store = _store;
-        store.Graph.Dispose(_branch.Id, _branch.Gen);
         var old = Nodes.Count > 0 ? Nodes[0] : default;
+        if (store.Tree.IsLive(old.Id, old.Gen))
+        {
+            store.Removing(old.Id);
+        }
+
+        store.Graph.Dispose(_branch.Id, _branch.Gen);
         Nodes.Clear();
         try
         {

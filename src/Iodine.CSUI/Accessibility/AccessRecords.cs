@@ -18,6 +18,9 @@ internal sealed class AccessRecords(UiStore store, Node root)
     /// </summary>
     readonly bool _tellsOfViews = PlatformConventions.Current.Platform == PlatformKind.Android;
 
+    /// <summary>Whether what an inert part holds is in the tree too, for a tool that looks at what shows rather than at what can be reached.</summary>
+    internal bool WithInert;
+
     /// <summary>Records whose positions were summed again after a move, all told. For tests.</summary>
     internal int PositionsSummed;
 
@@ -146,7 +149,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         _full = false;
         Unmark(root.Id);
         tree.ClearMoves(root.Id);
-        Finish(focused);
+        Finish(focused, all: true);
     }
 
     /// <summary>The children of a record new to the tree (or in a full update, any): gathered, compared with last time, then each built.</summary>
@@ -257,7 +260,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
                 FollowMoves(root.Id, store.RestingPlaceOf(root.Id));
             }
         }
-        Finish(focused);
+        Finish(focused, all: false);
     }
 
     /// <summary>
@@ -598,7 +601,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
 
             var place = at;
-            if (info is { Inert: true } || inert && !store.IsInFront(c))
+            if (!WithInert && (info is { Inert: true } || inert && !store.IsInFront(c)))
             {
                 if (store.HasFrontIn(c) && !store.IsInertWithPopups(c))
                 {
@@ -1282,7 +1285,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
     static string Keep(string? was, ReadOnlySpan<char> now) => was != null && now.SequenceEqual(was) ? was : new string(now);
 
     /// <summary>The focus, and what live nodes say now.</summary>
-    void Finish(Node focused)
+    void Finish(Node focused, bool all)
     {
         FocusRecord = -1;
         if (focused.IsAlive && focused.Id < _of.Length && _of[focused.Id] - 1 is var f and >= 0 && Records[f].Node == focused)
@@ -1307,13 +1310,16 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
             r.HeardAt = Pass;
             _live[kept++] = rec;
-            Hear(rec);
+            Hear(rec, all);
         }
         _liveCount = kept;
     }
 
-    /// <summary>A live node's text: its name, or the names inside it. A change since the last update is to be announced.</summary>
-    void Hear(int rec)
+    /// <summary>
+    /// A live node's text: its name, or the names inside it. A change since the last update is to be announced, and so is a node
+    /// that appeared with text, as AccessKit's adapters do, unless the whole tree is new or was under a dialog until now.
+    /// </summary>
+    void Hear(int rec, bool all)
     {
         int length = 0;
         ref var r = ref Records[rec];
@@ -1328,7 +1334,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             return;
         }
 
-        bool said = r.LiveText != null;
+        bool said = r.LiveText != null || !all && !text.IsEmpty;
         r.LiveText = text.ToString();
         if (said)
         {

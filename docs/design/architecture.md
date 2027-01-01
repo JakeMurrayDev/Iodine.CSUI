@@ -94,7 +94,7 @@ A window builds its tree of nodes once. A binding reads one or more signals and 
 - **Freed nodes are announced, not polled.**
   - What holds on to a node it doesn't own watches it (`UiStore.Watch`): a window's focus, each modal layer, and each popup's surface.
   - `FreeSubtree` frees the subtree, then drops the watches on nodes it freed and tells their watchers, so a watcher sees the whole subtree gone.
-    - The focus manager lets go of the node at the next frame or input.
+    - The focus manager lets go of the node at the next frame or input. What removes a part of a tree tells it before, so that [the node hears that it lost focus](text-input.md#keyboard-focus-text-fields-and-text-areas) while it is whole.
     - A modal layer is taken off.
     - A popup group whose open popup's surface went cools down, as if that popup had closed.
   - Checking is per freed subtree and costs the number of watches, a handful, not the number of nodes.

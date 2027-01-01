@@ -8,6 +8,12 @@ Iodine.Headless.CSUI.Drawer.SnapHeight.get -> System.Func<float, float>?
 Iodine.Headless.CSUI.Drawer.SnapHeight.init -> void
 Iodine.Headless.CSUI.Drawer.Spring.get -> Iodine.CSUI.SpringOptions?
 Iodine.Headless.CSUI.Drawer.Spring.init -> void
+Iodine.Headless.CSUI.ListBox<TKey>.EscapeClears.get -> bool
+Iodine.Headless.CSUI.ListBox<TKey>.EscapeClears.init -> void
+Iodine.Headless.CSUI.Table<TKey>.EscapeClears.get -> bool
+Iodine.Headless.CSUI.Table<TKey>.EscapeClears.init -> void
+Iodine.Headless.CSUI.Tree<T, TKey>.EscapeClears.get -> bool
+Iodine.Headless.CSUI.Tree<T, TKey>.EscapeClears.init -> void
 Iodine.Headless.CSUI.Wheel
 Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
 Iodine.Headless.CSUI.Wheel.Disabled.init -> void

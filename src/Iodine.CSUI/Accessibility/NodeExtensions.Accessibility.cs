@@ -513,7 +513,8 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     /// <remarks>
     /// The window raises <see cref="SignalWindow.Announced"/> with the node's new name when its accessibility tree, brought up
-    /// to date, finds that it changed.
+    /// to date, finds that it changed, or that the node has appeared with text in it. What shows when the tree is first made, or
+    /// again as a dialog opens or closes, isn't announced.
     /// </remarks>
     public static Node Live(this Node node, LiveRegion live = LiveRegion.Polite)
     {

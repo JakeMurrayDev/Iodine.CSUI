@@ -121,8 +121,13 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     void Switch()
     {
         var store = _store;
-        _branch.Dispose();
         var old = Nodes.Count > 0 ? Nodes[0] : default;
+        if (store.Tree.IsLive(old.Id, old.Gen))
+        {
+            store.Removing(old.Id);
+        }
+
+        _branch.Dispose();
         Nodes.Clear();
         if (store.Tree.IsLive(old.Id, old.Gen))
         {

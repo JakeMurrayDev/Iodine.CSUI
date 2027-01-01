@@ -61,6 +61,11 @@ public sealed class ListBox<TKey>
     /// <value>The action, given the option's key, or <see langword="null"/> for none.</value>
     public Action<TKey>? OnAction { get; init; }
 
+    /// <summary>Gets or initializes a value indicating whether Escape clears the selection, where several can be chosen.</summary>
+    /// <value><see langword="true"/>, the default, if Escape clears it; otherwise, <see langword="false"/>.</value>
+    /// <remarks>In a popup or dialog that Escape closes, the list box leaves Escape to it either way.</remarks>
+    public bool EscapeClears { get; init; } = true;
+
     /// <summary>Gets the behavior the list box is made of.</summary>
     /// <value>The selectable list, made the first time it is read with the options set by then.</value>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
@@ -71,6 +76,7 @@ public sealed class ListBox<TKey>
         UsesVirtualFocus = UsesVirtualFocus,
         SelectOnFocus = SelectOnFocus,
         OnAction = OnAction,
+        EscapeClears = EscapeClears,
     };
 
     /// <summary>Gets or sets where the options lie, for paging: the virtual list they are rows of.</summary>

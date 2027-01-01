@@ -645,6 +645,28 @@ internal sealed partial class UiStore
         return true;
     }
 
+    /// <summary>
+    /// The text nodes that show in <paramref name="id"/>, each with the sprites it drew when it was last painted, for a tool that
+    /// asks whose a letter is. One that wasn't painted last, being out of view, still has those it drew before.
+    /// </summary>
+    internal void TextIn(int id, List<(int First, int Count, Node Node)> into)
+    {
+        if (Tree.StyleOf(id).Hidden)
+        {
+            return;
+        }
+
+        if ((Ui[id].Flags & UiFlags.Text) != 0 && Runs[Tree.Payload(id)] is { SpriteCount: > 0 } run)
+        {
+            into.Add((run.SpriteFirst, run.SpriteCount, NodeOf(id)));
+        }
+
+        for (int c = Tree.FirstChild(id); c != 0; c = Tree.NextSibling(c))
+        {
+            TextIn(c, into);
+        }
+    }
+
     /// <summary>Run <paramref name="write"/> into the scratch buffer, then set the node's text from it.</summary>
     internal void WriteText(Node n, Action<TextBuilder> write)
     {

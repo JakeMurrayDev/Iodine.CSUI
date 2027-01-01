@@ -51,7 +51,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <remarks>
     /// A style shared with other nodes is copied for this node first, and the node's layout is invalidated.
     /// </remarks>
-    public ref Style StyleRef => ref Store.MutableStyle(this);
+    public ref Style StyleRef => ref Store.WrittenStyle(this);
 
     /// <summary>Gets the node's current style.</summary>
     /// <value>The style, shared with identical nodes; read-only.</value>
@@ -315,7 +315,10 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <param name="handler">The handler, given <see langword="true"/> as the node gains focus and
     /// <see langword="false"/> as it loses it.</param>
     /// <returns>The node.</returns>
-    /// <remarks>Handlers add up, the one added last running first.</remarks>
+    /// <remarks>
+    /// Handlers add up, the one added last running first. A node that is hidden or removed while it has focus loses it, and
+    /// hears so once: as it is removed, with all it reads still there, or by the next frame or input after it is hidden.
+    /// </remarks>
     public Node OnFocus(Action<bool> handler)
     {
         ref var h = ref Store.InputRef(this);

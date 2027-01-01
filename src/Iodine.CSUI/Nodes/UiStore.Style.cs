@@ -7,6 +7,18 @@ internal sealed partial class UiStore
 {
     internal ref Style MutableStyle(Node n) => ref MutableStyle(Check(n));
 
+    /// <summary>A node's style for the app to write anything in, which may hide the node, and with it what has focus.</summary>
+    internal ref Style WrittenStyle(Node n)
+    {
+        int id = Check(n);
+        if (Ui[id].PaintStamp != 0)
+        {
+            Hides(id);
+        }
+
+        return ref MutableStyle(id);
+    }
+
     ref Style MutableStyle(int id)
     {
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
@@ -365,7 +377,13 @@ internal sealed partial class UiStore
     internal void SetHidden(Node n, bool hidden)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).Hidden = hidden; return; }
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
+        {
+            BaseStyle(id).Hidden = hidden;
+            Hides(id);
+            return;
+        }
+
         if (Tree.StyleOf(id).OwnHidden == hidden)
         {
             return;
@@ -379,7 +397,13 @@ internal sealed partial class UiStore
     internal void SetPartHidden(Node n, bool hidden)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).PartHidden = hidden; return; }
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
+        {
+            BaseStyle(id).PartHidden = hidden;
+            Hides(id);
+            return;
+        }
+
         if (Tree.StyleOf(id).PartHidden == hidden)
         {
             return;
@@ -394,6 +418,7 @@ internal sealed partial class UiStore
         Tree.ReshareStyle(id);
         Tree.MarkDirty(id);
         PartMayHaveChanged(id);
+        Hides(id);
     }
 
     /// <summary>

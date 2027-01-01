@@ -53,6 +53,25 @@ public sealed partial class SignalWindow
         return UpdateAccess(full: false).Snapshot();
     }
 
+    /// <summary>
+    /// The tree of everything that shows, what a modal layer covers and what is inert included, which assistive technology
+    /// can't reach. It is made apart from the kept tree, which must be up to date.
+    /// </summary>
+    internal AccessTree AccessibilityOfAll()
+    {
+        var all = new AccessRecords(_store, _root) { WithInert = true };
+        all.Update(Focused);
+        return all.Snapshot();
+    }
+
+    /// <summary>The text nodes that show, with the sprites each drew in the last frame that painted it.</summary>
+    internal List<(int First, int Count, Node Node)> TextDrawn()
+    {
+        var texts = new List<(int, int, Node)>();
+        _store.TextIn(_root.Id, texts);
+        return texts;
+    }
+
     /// <summary>The modal layer that hides the rest of the window from assistive technology now, or 0.</summary>
     int AccessHide => _store.HasModals ? _store.ModalLayer(_root.Id, ModalMode.HideOthers, out _) : 0;
 

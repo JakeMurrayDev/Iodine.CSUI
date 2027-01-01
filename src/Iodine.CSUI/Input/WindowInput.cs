@@ -312,6 +312,20 @@ public static class WindowInput
     /// </remarks>
     public static bool IsInReach(this Node node) => node.IsAlive && node.Store.InReachOfPerson(node.Id);
 
+    /// <summary>
+    /// Returns whether Escape closes something the node is in: a popup or dialog that is open, or a dialog or window with a
+    /// button marked by <see cref="Node.CancelButton"/>.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> if Escape closes something around the node; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Keys reach the node that has focus before what it is in. A control with a use of its own for Escape, such as clearing
+    /// what was typed, asks this as it hears the key and leaves it alone when the answer is yes, so that one Escape closes the
+    /// popup and the person's choices stay. Combo boxes and lists do. What closes on its own inside the control, such as an open
+    /// list of suggestions, still goes first.
+    /// </remarks>
+    public static bool EscapeClosesAround(this Node node) => node.IsAlive && node.Store.EscapeClosesAround(node.Id);
+
     /// <summary>Returns the node that holds focus in <paramref name="node"/>'s window.</summary>
     /// <param name="node">A node in the window.</param>
     /// <returns>The focused node; <see langword="default"/> when none is or the node is in no window.</returns>
@@ -651,6 +665,23 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>Whether a node is in a popup that is open, or in a dialog or window with a button Escape presses.</summary>
+    internal bool EscapeClosesAround(int id)
+    {
+        int top = id;
+        for (int n = id; n != 0; n = Tree.Parent(n))
+        {
+            if (_popups is not null && _popups.TryGetValue(n, out var held) && held.Host.IsAlive && held.Popup.IsOpenNow)
+            {
+                return true;
+            }
+
+            top = n;
+        }
+
+        return _windows.TryGetValue(top, out var window) && DialogButtonIn(window.DialogScope(), DialogButtonRole.Cancel) != 0;
+    }
+
     /// <summary>
     /// Whether <paramref name="id"/> is <paramref name="top"/>, inside it, or in a popup opened from inside it: a select's list
     /// belongs to the select, though it sits beside it in the tree.
@@ -805,6 +836,43 @@ internal sealed partial class UiStore
         if (_windows.Count > 0 && _windows.TryGetValue(RootOf(id), out var window))
         {
             window.Leaving(id);
+        }
+    }
+
+    /// <summary><paramref name="id"/> is hidden, or may be: focus inside it moves out, if it doesn't show by the next frame or input.</summary>
+    internal void Hides(int id)
+    {
+        foreach (var (_, window) in _windows)
+        {
+            window.Focus.Hides(id);
+        }
+    }
+
+    /// <summary>Whether focus is inside <paramref name="id"/>, or Tab goes on from inside it: what removes many nodes asks first.</summary>
+    internal bool FocusMinds(int id)
+    {
+        foreach (var (_, window) in _windows)
+        {
+            if (window.Focus.Minds(id))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary><paramref name="id"/> is about to be removed for good, before anything it holds is disposed: what has focus inside it hears that it lost it.</summary>
+    /// <param name="id">The node.</param>
+    /// <param name="first">The first of the run of siblings removed up to it, or 0 for the node alone.</param>
+    internal void Removing(int id, int first = 0)
+    {
+        foreach (var (_, window) in _windows)
+        {
+            if (window.Focus.Removing(id, first != 0 ? first : id))
+            {
+                return;
+            }
         }
     }
 

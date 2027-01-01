@@ -185,6 +185,8 @@
 
 <snippet name="on-focus"/>
 
+<p>A node that is hidden or removed while it has focus is told too, once, so a field that saves as it loses focus saves then as well. Focus goes to the nearest focusable node around it, or to none, unless your code moves it. <kbd>Tab</kbd> goes on from where the node was.</p>
+
 <h3>Input from anywhere in the window</h3>
 
 <p>A popup has to hear presses outside itself, and <kbd>Esc</kbd> wherever focus is. <code>OnWindowPointer</code> hears every press, move and release in the window, and the pointer leaving it, after the nodes under the pointer have had them, with the innermost node hit as <code>Target</code>. <code>OnWindowKeyDown</code> hears the keys nothing on the way up from focus took, until one of these handlers returns <code>true</code>. <code>OnWindowFocus</code> hears each move of focus. Each runs while its node is alive, the newest first, so the innermost of nested popups hears <kbd>Esc</kbd> first.</p>

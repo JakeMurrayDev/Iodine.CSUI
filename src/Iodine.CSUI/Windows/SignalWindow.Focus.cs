@@ -2,6 +2,9 @@ namespace Iodine.CSUI;
 
 public sealed partial class SignalWindow
 {
+    /// <summary>Gets the window's focus, for the store to tell it what is hidden or removed.</summary>
+    internal FocusManager Focus => _focus;
+
     /// <summary>An opening popup whose holder was still hidden until the frame resolved its styles.</summary>
     internal Popup? PendingPopupFocus { get; set; }
 
@@ -118,7 +121,9 @@ public sealed partial class SignalWindow
         bool Inside(Node n) => IsIn(n, id);
         if (Inside(Focused) && !_store.CanHoldFocus(Focused.Id))
         {
+            var was = Focused;
             ClearFocus();
+            _focus.GoOnFrom(was);
         }
 
         if (Inside(_spaceHeld))

@@ -245,6 +245,79 @@ public sealed class PictureTests(GpuFixture gpu) : IClassFixture<GpuFixture>, ID
             w.TextContrasts().Select(t => Math.Round(t.Ratio, 1)).Should().Equal(4.5, 4.5));
     }
 
+    static Node Save(bool disabled) =>
+        Div().Role(Role.Button).Focusable().Disabled(disabled).SelfStart().Child(Text("Save").TextColor(Rgba.Hex(0xCCCCCC)));
+
+    static Node Over(Node dialog) => Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexCol().ItemsEnd().JustifyEnd().Bg(Black.WithAlpha(0.2f))
+        .Modal(static () => ModalMode.BlockPointer | ModalMode.TrapFocus | ModalMode.HideOthers)
+        .Child(dialog.Role(Role.Dialog).Label("Sure?").W(120).H(50).Bg(White).TextColor(Black).Child(Text("Really?")));
+
+    public static TheoryData<string> Covers => ["a modal layer", "a modal layer built first", "a dialog", "a page made inert"];
+
+    static Node Covered(string cover, Node page)
+    {
+        switch (cover)
+        {
+            case "a modal layer": return Div().SizeFull().Relative().Children(page, Over(Div()));
+            case "a modal layer built first": return Div().SizeFull().Relative().Children(Over(Div()).Overlay(), page);
+            case "a page made inert": return Div().SizeFull().Child(page.Inert());
+            default:
+                var dialog = new Headless.CSUI.Dialog(open: true);
+                return Div().SizeFull().Children(dialog.Portal(() => dialog.Viewport(Div().FlexCol().ItemsEnd().JustifyEnd()).Child(
+                    dialog.Popup(Div().W(120).H(50).Bg(White).TextColor(Black).Label("Sure?")).Child(Text("Really?")))), page);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Covers))]
+    public void A_disabled_control_behind_a_dialog_is_let_off_too(string cover)
+    {
+        Show(() => Covered(cover, Page().Children(Save(disabled: true), Text("Plain"))), w =>
+        {
+            w.Advance(TimeSpan.FromSeconds(1)).CheckContrast();
+            w.TextContrasts().Should().Contain(static t => t.Node.Name == "Save" && t.Ratio < 2).And.Contain(static t => t.Node.Name == "Plain");
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(Covers))]
+    public void Faint_text_behind_a_dialog_is_named_by_its_own_control(string cover)
+    {
+        Show(() => Covered(cover, Page().Child(Save(disabled: false))), w =>
+        {
+            w.Advance(TimeSpan.FromSeconds(1));
+            FluentActions.Invoking(() => w.CheckContrast()).Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("1 nodes").And.Contain("button \"Save\"");
+        });
+    }
+
+    [Fact]
+    public void Faint_text_over_a_disabled_control_isnt_let_off_for_it()
+    {
+        Show(() => Div().SizeFull().Relative().Children(
+            Over(Div().TextColor(Rgba.Hex(0xCCCCCC))).Overlay(),
+            Page().P(0).Child(Div().Role(Role.Button).Label("Under").Disabled(true).SizeFull())), w =>
+        {
+            w.TextContrasts().Select(static t => t.Node.Name).Should().Equal("Really?");
+            FluentActions.Invoking(() => w.CheckContrast()).Should().NotThrow("the text is black");
+        });
+        Show(() => Div().SizeFull().Relative().Children(
+            Div().Absolute().Left(0).Top(0).Overlay().Child(Text("Faint").TextColor(Rgba.Hex(0xCCCCCC))),
+            Page().P(0).Child(Div().Role(Role.Button).Label("Under").Disabled(true).SizeFull())), w =>
+            FluentActions.Invoking(() => w.CheckContrast()).Should().Throw<InvalidOperationException>().WithMessage("*Faint*"));
+    }
+
+    [Fact]
+    public void Text_that_reaches_out_of_its_control_is_still_the_controls()
+    {
+        Show(() => Page().P(0).Children(
+            Div().Role(Role.Button).Label("Narrow").Disabled(true).W(20).H(20).Child(Text("A long title").NoWrap().FlexNone().TextColor(Rgba.Hex(0xCCCCCC))),
+            Text("Beside")), w =>
+        {
+            w.TextContrasts().Select(static t => t.Node.Name).Should().Equal("Narrow", "Beside");
+            w.CheckContrast();
+        });
+    }
+
     [Fact]
     public void A_disabled_control_is_let_off_and_measuring_changes_nothing()
     {

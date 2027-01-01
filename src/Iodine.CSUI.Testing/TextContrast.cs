@@ -33,7 +33,12 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
     /// counts for nothing, and one the color of what is behind it counts as the 1:1 it is. Under a shadow or a dimming, the
     /// letter and what is behind it are compared as they are beneath it, worked out where the letter covers most.
     /// </summary>
-    internal static List<TextContrast> Measure(AccessTree tree, Scene scene, Func<Picture> draw)
+    /// <param name="all">Every node that shows, those a dialog covers included.</param>
+    /// <param name="reached">The nodes assistive technology reaches: with a dialog open, the dialog's, which are drawn over the rest.</param>
+    /// <param name="texts">The text nodes, with the sprites each drew.</param>
+    /// <param name="scene">The frame.</param>
+    /// <param name="draw">Draws the scene.</param>
+    internal static List<TextContrast> Measure(AccessTree all, AccessTree reached, List<(int First, int Count, Node Node)> texts, Scene scene, Func<Picture> draw)
     {
         var letters = new List<(int Sprite, Rgba Color)>();
         for (int i = 0; i < scene.SpriteCount; i++)
@@ -97,7 +102,11 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
         }
 
         var nodes = new List<(AccessNode Node, Bounds Box)>();
-        Place(tree.Root, nodes);
+        foreach (var node in all.All.OrderBy(n => n.Parent is not null && reached.Find(n.Node) is not null))
+        {
+            nodes.Add((node, BoxOf(node.Node)));
+        }
+
         var worst = new Dictionary<AccessNode, TextContrast>();
         for (int i = 0; i < letters.Count; i++)
         {
@@ -108,14 +117,57 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
             }
 
             var at = new Point((found.Pixel % behind.Width + 0.5f) / behind.Scale, (found.Pixel / behind.Width + 0.5f) / behind.Scale);
-            var node = nodes.FindLast(n => n.Box.Contains(at)).Node ?? tree.Root;
+            var node = Around(TextAt(texts, letters[i].Sprite, at), all) ?? nodes.FindLast(n => n.Box.Contains(at)).Node ?? all.Root;
             if (!worst.TryGetValue(node, out var before) || found.Ratio < before.Ratio)
             {
                 worst[node] = new TextContrast(node, found.Color, found.Behind, found.Ratio);
             }
         }
 
-        return [.. nodes.Where(n => worst.ContainsKey(n.Node)).Select(n => worst[n.Node])];
+        return [.. all.All.Where(worst.ContainsKey).Select(n => worst[n])];
+    }
+
+    /// <summary>
+    /// The text node that drew a sprite, or <see langword="default"/> for a letter painted without one. Of several that say
+    /// so, one out of view and so not painted again among them, it is the one nearest to where the letter is.
+    /// </summary>
+    static Node TextAt(List<(int First, int Count, Node Node)> texts, int sprite, Point at)
+    {
+        Node nearest = default;
+        float least = float.MaxValue;
+        foreach (var (first, count, node) in texts)
+        {
+            if (sprite < first || sprite >= first + count)
+            {
+                continue;
+            }
+
+            var box = BoxOf(node);
+            float x = MathF.Max(0, MathF.Max(box.X - at.X, at.X - box.Right)), y = MathF.Max(0, MathF.Max(box.Y - at.Y, at.Y - box.Bottom));
+            if (x + y < least)
+            {
+                (least, nearest) = (x + y, node);
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>
+    /// The control or label a text node is in: the nearest node around it that the tree has, itself included, or null when only
+    /// the window is.
+    /// </summary>
+    static AccessNode? Around(Node text, AccessTree all)
+    {
+        for (var n = text; n.IsAlive; n = n.Parent)
+        {
+            if (all.Find(n) is { } found)
+            {
+                return found == all.Root ? null : found;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The least contrast among the pixels a letter covers at least a third of, or null if it doesn't show.</summary>
@@ -186,22 +238,14 @@ public readonly record struct TextContrast(AccessNode Node, Rgba Color, Rgba Bac
     /// </summary>
     const float Rounding = 5 / 255f;
 
-    /// <summary>Lists the nodes and where each is drawn, in the order they are: the last one at a point is the one on top there.</summary>
-    static void Place(AccessNode node, List<(AccessNode, Bounds)> into)
+    /// <summary>Where a node is drawn in the window.</summary>
+    static Bounds BoxOf(Node node)
     {
-        if (node.Node.IsAlive)
-        {
-            var size = node.Node.Layout;
-            Point a = node.Node.ToWindow(Point.Zero), b = node.Node.ToWindow(new Point(size.Width, 0));
-            Point c = node.Node.ToWindow(new Point(0, size.Height)), d = node.Node.ToWindow(new Point(size.Width, size.Height));
-            float x = MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X)), y = MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y));
-            float right = MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X)), bottom = MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y));
-            into.Add((node, new Bounds(x, y, right - x, bottom - y)));
-        }
-
-        foreach (var child in node.Children)
-        {
-            Place(child, into);
-        }
+        var size = node.Layout;
+        Point a = node.ToWindow(Point.Zero), b = node.ToWindow(new Point(size.Width, 0));
+        Point c = node.ToWindow(new Point(0, size.Height)), d = node.ToWindow(new Point(size.Width, size.Height));
+        float x = MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X)), y = MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y));
+        float right = MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X)), bottom = MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y));
+        return new Bounds(x, y, right - x, bottom - y);
     }
 }

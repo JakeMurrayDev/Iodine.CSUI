@@ -33,8 +33,8 @@ public enum AutocompleteMode : byte
 /// </summary>
 /// <remarks>
 /// <para>Typing narrows the list and opens it; Up and Down move the highlight, and Enter or a press writes the option's
-/// text into the field and closes the list. Escape on the closed field clears it. Pressing the field doesn't open the
-/// list (<see cref="ComboboxBase{TKey}.OpenOnInputClick"/>).</para>
+/// text into the field and closes the list. Escape on the closed field clears it, outside a popup or dialog that Escape
+/// closes. Pressing the field doesn't open the list (<see cref="ComboboxBase{TKey}.OpenOnInputClick"/>).</para>
 /// <para>In <see cref="AutocompleteMode.Both"/> and <see cref="AutocompleteMode.Inline"/> the field shows the text of the
 /// option the keyboard highlights, until the user types on (editing that text) or moves back off the list.</para>
 /// </remarks>
