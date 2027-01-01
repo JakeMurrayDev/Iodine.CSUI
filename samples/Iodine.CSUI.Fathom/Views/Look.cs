@@ -128,6 +128,6 @@ static class Look
     public static Node File(VirtualRow<FileChange> row) => Div().Flex1().MinW(0).FlexRow().ItemsCenter().Gap(8).Children(
         Text(() => Letter(row.Item.Kind)).FontMono().TextSize(11).SemiBold().W(12).FlexNone().TextCenter()
             .TextColor(t => Kind(t, row.Item.Kind)).Label(() => Words(row.Item.Kind)),
-        Line(() => row.Item.Name).FlexShrink(0).MaxW(Length.Percent(75)),
+        Line(() => row.Item.Name).FlexShrink(0).MaxW(Length.Fraction(0.75f)),
         Line(() => row.Item.Folder).Flex1().TextSize(11).Opacity(0.6f));
 }

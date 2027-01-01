@@ -68,7 +68,7 @@ public static partial class Ios
     public static Node PageControl(Signal<int> page, Func<int> pages, bool background = false)
     {
         const float height = 25.667f, dot = 7.667f, pitch = 17.667f, padding = 19 - dot / 2;
-        var control = Capsule(Div().H(height).W(() => pitch * (Pages() - 1) + 2 * padding + dot).MaxW(Length.Percent(1)).PartHidden(() => pages() <= 0).OverflowHidden()
+        var control = Capsule(Div().H(height).W(() => pitch * (Pages() - 1) + 2 * padding + dot).MaxW(Length.Fraction(1)).PartHidden(() => pages() <= 0).OverflowHidden()
             .HitOutset(0, (Metrics.Touch - height) / 2));
         if (background)
         {

@@ -53,8 +53,8 @@ static class ListsPage
                 .Children(
                     Div().Flex().FlexWrap().ItemsCenter().GapX(8).Children(
                         Text(t => t.Append($"#{row.Index + 1:N0}")).TextXs().FontMono().TextColor(static t => t.TextMuted).TextW(64),
-                        Text(() => row.Item.From).TextSm().SemiBold().W(static () => 80 * Preferences.TextScale),
-                        Text(() => row.Item.Subject).TextSm().Flex1().MinW(static () => 120 * Preferences.TextScale),
+                        Text(() => row.Item.From).TextSm().SemiBold().W(Length.Text(80)),
+                        Text(() => row.Item.Subject).TextSm().Flex1().MinW(Length.Text(120)),
                         Div().Px(6).Rounded(4).Cursor(CursorStyle.Pointer).Label("Star")
                             .Hover(static s => s.Bg(static t => t.Border))
                             .OnClick(_ => star.Value = !star.Peek())

@@ -237,7 +237,7 @@ public static partial class Adw
     }
 
     static Node Width(Node node, float width, bool fills) =>
-        fills ? node.Flex1().MinW(width) : node.W(() => width * Preferences.TextSizeOf(TextSize) / TextSize).FlexNone();
+        fills ? node.Flex1().MinW(width) : node.W(Length.Text(width)).FlexNone();
 
     /// <summary>A view's row, tinted with the accent color while it is selected.</summary>
     static Node Row(float height) =>

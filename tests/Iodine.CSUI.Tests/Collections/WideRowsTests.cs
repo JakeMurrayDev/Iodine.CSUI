@@ -184,7 +184,7 @@ public class WideRowsTests
     {
         Node list = default;
         using var w = new TestWindow(() => Div().SizeFull().ItemsStart().Child(list = VirtualList(() => new int[100], 20,
-            _ => Div().H(20).Child(Div().W(Length.Percent(1.1f)).H(10).FlexNone())).Node.W(300).H(100).OverflowScroll()), Window);
+            _ => Div().H(20).Child(Div().W(Length.Fraction(1.1f)).H(10).FlexNone())).Node.W(300).H(100).OverflowScroll()), Window);
         w.Draw();
         float first = list.ScrollState().Content.Width;
         for (int i = 0; i < 20; i++)

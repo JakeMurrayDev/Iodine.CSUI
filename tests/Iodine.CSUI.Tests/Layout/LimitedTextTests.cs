@@ -18,7 +18,7 @@ public class LimitedTextTests
         "start" => Div().W(600).FlexCol().ItemsStart().Child(text.MaxW(150)),
         "absolute" => Div().Relative().W(600).H(300).Child(text.Absolute().Top(6).End(6).MaxW(150)),
         "grid" => Div().W(600).GridCols(GridTrack.Fr()).ItemsStart().Child(text.MaxW(150)),
-        "part" => Div().W(600).FlexCol().ItemsStart().Child(text.MaxW(Length.Percent(0.25f))),
+        "part" => Div().W(600).FlexCol().ItemsStart().Child(text.MaxW(Length.Fraction(0.25f))),
         "wide" => Div().W(600).FlexCol().ItemsStart().Child(text.W(400).MaxW(150)),
         "box" => Div().W(600).FlexCol().ItemsStart().Child(Div().MaxW(150).FlexCol().Child(text)),
         "box row" => Div().W(600).FlexRow().ItemsStart().Child(Div().MaxW(150).FlexRow().Child(text)),

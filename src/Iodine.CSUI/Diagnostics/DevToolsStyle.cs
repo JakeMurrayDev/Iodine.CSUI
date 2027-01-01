@@ -322,7 +322,8 @@ internal static class StyleEdit
                     return l.Kind switch
                     {
                         LengthKind.Px => Num(Math.Max(0, l.Value + delta)),
-                        LengthKind.Percent => Num(Math.Max(0, MathF.Round(l.Value * 100 + delta, 2))) + "%",
+                        LengthKind.Fraction => Num(Math.Max(0, MathF.Round(l.Value * 100 + delta, 2))) + "%",
+                        LengthKind.Text => Num(Math.Max(0, l.Value + delta)) + InText,
                         _ => Num(Math.Max(0, MathF.Round(auto) + delta)),
                     };
                 }
@@ -495,8 +496,9 @@ internal static class StyleEdit
         return l.Kind switch
         {
             LengthKind.Px => $".{method}({Float(l.Value)})",
-            LengthKind.Percent when full != null && l.Value == 1 => full,
-            LengthKind.Percent => $".{method}(Length.Percent({Float(l.Value)}))",
+            LengthKind.Fraction when full != null && l.Value == 1 => full,
+            LengthKind.Fraction => $".{method}(Length.Fraction({Float(l.Value)}))",
+            LengthKind.Text => $".{method}(Length.Text({Float(l.Value)}))",
             _ => $".{method}(Length.Auto)",
         };
     }
@@ -528,7 +530,8 @@ internal static class StyleEdit
     static string Length(Length l) => l.Kind switch
     {
         LengthKind.Px => Num(l.Value),
-        LengthKind.Percent => Num(l.Value * 100) + "%",
+        LengthKind.Fraction => Num(l.Value * 100) + "%",
+        LengthKind.Text => Num(l.Value) + InText,
         _ => "auto",
     };
 
@@ -635,6 +638,9 @@ internal static class StyleEdit
         return float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && float.IsFinite(v);
     }
 
+    /// <summary>What follows a length that grows with the person's text, as <c>104 text</c>.</summary>
+    const string InText = " text";
+
     static bool TryLength(string text, out Length l)
     {
         l = Iodine.CSUI.Length.Auto;
@@ -651,15 +657,22 @@ internal static class StyleEdit
                 return false;
             }
 
-            l = Iodine.CSUI.Length.Percent(pc / 100);
+            l = Iodine.CSUI.Length.Fraction(pc / 100);
             return true;
         }
+
+        bool inText = s.EndsWith(InText, StringComparison.OrdinalIgnoreCase);
+        if (inText)
+        {
+            s = s[..^InText.Length];
+        }
+
         if (!TryNumber(s, out float px) || px < 0)
         {
             return false;
         }
 
-        l = Iodine.CSUI.Length.Px(px);
+        l = inText ? Iodine.CSUI.Length.Text(px) : Iodine.CSUI.Length.Px(px);
         return true;
     }
 

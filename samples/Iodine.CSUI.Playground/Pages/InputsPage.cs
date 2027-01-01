@@ -40,7 +40,7 @@ static class InputsPage
         NumberField.Group(Div().Flex().Rounded(6).Border(1).BorderColor(static t => t.Border).OverflowHidden().Children(
             NumberField.Decrement(Div().W(32).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised)).Child(Text("−"))),
-            NumberField.Input(TextField().W(() => Preferences.TextSizeOf(14) / 14 * 110).MinH(32).Px(8).TextCenter().FontMono().BorderL(1).BorderR(1).BorderColor(static t => t.Border).Label(label)),
+            NumberField.Input(TextField().W(Length.Text(110)).MinH(32).Px(8).TextCenter().FontMono().BorderL(1).BorderR(1).BorderColor(static t => t.Border).Label(label)),
             NumberField.Increment(Div().W(32).Flex().ItemsCenter().JustifyCenter().Cursor(CursorStyle.Pointer)
                 .Hover(static s => s.Bg(static t => t.SurfaceRaised)).Child(Text("+"))))));
 

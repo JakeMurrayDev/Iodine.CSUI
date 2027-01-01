@@ -45,7 +45,8 @@ static class Elements
         #region sizes
         Div().W(240).H(48);            // logical pixels (a float converts to Length.Px)
         Div().WFull().HFull();         // 100% of the parent's inner size; SizeFull() does both
-        Div().W(Length.Percent(0.5f)); // half of it
+        Div().W(Length.Fraction(0.5f)); // half of it
+        Div().W(Length.Text(104));     // 104 pixels, or 156 where text is drawn 1.5 times as large
         Div().MinW(120).MaxW(480);
         Div().Size(24);                // 24 × 24
         #endregion

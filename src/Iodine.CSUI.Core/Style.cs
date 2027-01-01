@@ -134,7 +134,7 @@ public enum AlignContent : byte
     SpaceAround,
 }
 
-/// <summary>Represents a dimension: auto, logical pixels, or a fraction of the parent's inner size.</summary>
+/// <summary>Represents a dimension: auto, logical pixels, logical pixels that grow with the person's text, or a fraction of the parent's inner size.</summary>
 /// <param name="Kind">The kind of length.</param>
 /// <param name="Value">The number of logical pixels, or the fraction of the parent's inner size; unused for auto.</param>
 public readonly record struct Length(LengthKind Kind, float Value)
@@ -150,10 +150,20 @@ public readonly record struct Length(LengthKind Kind, float Value)
     /// <summary>Creates a length that is a fraction of the parent's inner size.</summary>
     /// <param name="fraction">The fraction: 1 is the whole size.</param>
     /// <returns>The length.</returns>
-    public static Length Percent(float fraction) => new(LengthKind.Percent, fraction);
+    public static Length Fraction(float fraction) => new(LengthKind.Fraction, fraction);
+
+    /// <summary>Creates a length in logical pixels that grows with the text size the person asks for, as text does.</summary>
+    /// <remarks>
+    /// It is for a box that holds text of a known length: a column of dates, a label beside a field. Where the person asks for
+    /// text 1.5 times its usual size, <c>Text(104)</c> is 156 pixels, as long as the same words need then. Layout works it
+    /// out, so nothing has to follow the setting.
+    /// </remarks>
+    /// <param name="px">The number of logical pixels where text has its usual size.</param>
+    /// <returns>The length.</returns>
+    public static Length Text(float px) => new(LengthKind.Text, px);
 
     /// <summary>Represents the whole of the parent's inner size.</summary>
-    public static readonly Length Full = Percent(1f);
+    public static readonly Length Full = Fraction(1f);
 
     /// <summary>Converts a number of logical pixels to a length.</summary>
     /// <param name="px">The number of logical pixels.</param>
@@ -166,12 +176,24 @@ public readonly record struct Length(LengthKind Kind, float Value)
 
     /// <summary>Resolves the length against a parent's size.</summary>
     /// <param name="parent">The parent's inner size, in logical pixels.</param>
+    /// <param name="textScale">How large text is beside its usual size, which a length made with <see cref="Text"/> grows by.</param>
     /// <returns>The length in logical pixels, or NaN when it isn't definite: auto, or a fraction of a size that isn't finite.</returns>
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    public float Resolve(float parent) => Kind switch
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public float Resolve(float parent, float textScale = 1) => Kind switch
     {
         LengthKind.Px => Value,
-        LengthKind.Percent => float.IsFinite(parent) ? parent * Value : float.NaN,
+        LengthKind.Fraction => float.IsFinite(parent) ? parent * Value : float.NaN,
+        LengthKind.Text => Value * textScale,
+        _ => float.NaN,
+    };
+
+    /// <summary>Resolves the length as a tree lays out. The tree's text scale is read only by a length that grows with text.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal float Resolve(LayoutTree tree, float parent) => Kind switch
+    {
+        LengthKind.Px => Value,
+        LengthKind.Fraction => float.IsFinite(parent) ? parent * Value : float.NaN,
+        LengthKind.Text => Value * tree.TextScale,
         _ => float.NaN,
     };
 }
@@ -186,7 +208,10 @@ public enum LengthKind : byte
     Px,
 
     /// <summary>Specifies a fraction of the parent's inner size.</summary>
-    Percent,
+    Fraction,
+
+    /// <summary>Specifies a length in logical pixels at the usual text size, which grows with the text size the person asks for.</summary>
+    Text,
 }
 
 /// <summary>Represents a shadow drawn under a box, or inside it.</summary>

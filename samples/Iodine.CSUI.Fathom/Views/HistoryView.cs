@@ -152,7 +152,7 @@ static class HistoryView
         static Node Fact(string name, Node value) => Div().FlexRow().Gap(8).Children(
             Text(name).W(52).FlexNone().TextEnd().TextColor(static t => t.TextMuted),
             value.Flex1().MinW(0).Selectable());
-        var message = Div().FlexCol().Gap(8).P(12).MaxH(Length.Percent(55)).FlexNone().OverflowYScroll().BorderB(1).BorderColor(static t => t.Border)
+        var message = Div().FlexCol().Gap(8).P(12).MaxH(Length.Fraction(0.55f)).FlexNone().OverflowYScroll().BorderB(1).BorderColor(static t => t.Border)
             .Hidden(() => history.Details.Value is null)
             .Children(
                 Text(() => Split(history.Details.Value).Subject).SemiBold().Selectable(),
