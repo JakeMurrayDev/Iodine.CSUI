@@ -1,0 +1,35 @@
+# Starts a CI run's lost jobs again. GitHub cancels a job that waited a quarter of an hour or more for a Mac, the run
+# fails though nothing in it did, and nobody is told. eng/rerun-dropped.py says which runs it starts again and how often.
+# It runs from main whatever run it is about, so a change here or to the script counts only once merged. It may start
+# runs, so it never checks out or runs what a pull request brings, and passes the event's values as environment variables.
+name: rerun dropped
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+jobs:
+  rerun:
+    name: rerun
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # reads the runs and their jobs, and starts one again
+      contents: read # the script
+      pull-requests: read # whether the pull request is still open
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: eng
+          persist-credentials: false
+      - name: Start what got no runner again
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 -I eng/rerun-dropped.py "$RUN" "$ATTEMPT" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds wgpu-native for iOS into out/ios, as libwgpu_native.xcframework and wgpu-licenses.txt, which src/Iodine.CSUI.iOS
 # packs and the iPhone samples link: eng/ios/build-wgpu.sh [wgpu-native checkout], or eng/ios/build-wgpu.sh --check to
-# compare the one already there with the desktop's.
+# compare the one already there with the desktop's, which Linux can do too.
 #
 # Silk.NET's package carries wgpu for the desktop only, and wgpu-native has published iOS builds only since a version
 # whose API Silk.NET's bindings don't match. This builds the commit the desktop package was built from: between
@@ -15,13 +15,21 @@ version=0.19.4.1
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="$root/out/ios"
 
-exports() { nm -gU "$1" | grep -oE 'wgpu[A-Z][A-Za-z0-9]*' | sort -u; }
+exports() { # nm, library: none at all means it couldn't be read, and two of those would compare as equal
+  "$1" -gU "$2" | grep -oE 'wgpu[A-Z][A-Za-z0-9]*' | sort -u || { echo "$1 found no wgpu functions in $2" >&2; return 1; }
+}
 check() {
-  local silk desktop
+  local silk desktop nm=nm theirs ours
+  if [ "$(uname)" != Darwin ]; then # where nm can't read a Mac's libraries and LLVM's can, as llvm-nm or llvm-nm-21
+    nm="$(compgen -c llvm-nm | sort -V | tail -1 || true)"
+    [ -n "$nm" ] || { echo "Comparing needs LLVM's nm, and there is no llvm-nm here." >&2; exit 1; }
+  fi
   silk="$(sed -n 's/.*"Silk.NET.WebGPU.Native.WGPU" Version="\([^"]*\)".*/\1/p' "$root/Directory.Packages.props")"
   desktop="${NUGET_PACKAGES:-$HOME/.nuget/packages}/silk.net.webgpu.native.wgpu/$silk/runtimes/osx-arm64/native/libwgpu_native.dylib"
   [ -f "$desktop" ] || { echo "Restore the solution first: $desktop isn't there to compare with." >&2; exit 1; }
-  diff <(exports "$desktop") <(exports "$out/libwgpu_native.xcframework/ios-arm64/libwgpu_native.framework/libwgpu_native") \
+  theirs="$(exports "$nm" "$desktop")"
+  ours="$(exports "$nm" "$out/libwgpu_native.xcframework/ios-arm64/libwgpu_native.framework/libwgpu_native")"
+  diff <(echo "$theirs") <(echo "$ours") \
     || { echo "The iOS library exports other functions than the desktop one: find the commit Silk.NET $silk was built from." >&2; exit 1; }
   echo "wgpu for iOS exports what Silk.NET $silk's desktop library does."
 }
