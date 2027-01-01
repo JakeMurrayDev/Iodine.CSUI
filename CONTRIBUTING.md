@@ -18,7 +18,7 @@ git clone https://github.com/JakeMurrayDev/Iodine.CSUI.git
 | Test (Release: the allocation gate needs it) | `dotnet test --project tests/Iodine.CSUI.Tests -c Release` |
 | Policy checks (comments, suppressions, docs, boundaries, packages, README examples) | `dotnet test --project tests/Iodine.CSUI.Policy.Tests -c Release` |
 | Record public API added or removed in a project's `PublicAPI.Unshipped.txt` | `bash eng/update-public-api.sh src/Iodine.CSUI` (the project's folder) |
-| Native AOT check (exactly six Silk.NET warnings) | `dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/aot` |
+| Native AOT check (no warnings) | `dotnet publish samples/Iodine.CSUI.Playground -c Release -r osx-arm64 -p:PublishAot=true -o out/aot` |
 | Build wgpu for iOS, which the full pack and the iPhone samples need (a Mac with Xcode and Rust; once) | `bash eng/ios/build-wgpu.sh` |
 | Check that nothing asks an older iOS for a class or method it doesn't have (a Mac with Xcode) | `python3 -I eng/ios/check-availability.py` |
 | Get what building for Android needs, into the SDK in `ANDROID_HOME` | `bash eng/android/get-tools.sh` (`--emulator` adds an emulator) |

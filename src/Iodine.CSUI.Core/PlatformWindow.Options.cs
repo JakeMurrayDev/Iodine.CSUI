@@ -318,6 +318,39 @@ public sealed unsafe partial class PlatformWindow
         UpdateHitTest();
     }
 
+    /// <summary>
+    /// What the app chose for its windows, asked before a new one shows: its title bar then never shows the system's look
+    /// first. <c>Themes</c> sets it.
+    /// </summary>
+    internal static Func<SystemTheme>? AppearanceOfApp;
+
+    void IWindowHost.SetAppearance(SystemTheme appearance)
+    {
+        if (!_closing)
+        {
+            SetAppearance(appearance);
+        }
+    }
+
+    /// <summary>
+    /// The window alone is told, and not the app: SDL reads the system's mode from the app's appearance on macOS, and
+    /// <see cref="Platform.Theme"/> would then give the app's own choice back.
+    /// </summary>
+    void SetAppearance(SystemTheme appearance)
+    {
+        if (OperatingSystem.IsMacOS() && _nsWindow != 0)
+        {
+            AppleView.SetAppearance(_nsWindow, appearance);
+        }
+        else if (OperatingSystem.IsWindows() && _hwnd != 0)
+        {
+            WinWindow.SetAppearance(_hwnd, appearance);
+        }
+    }
+
+    /// <summary>Whether AppKit draws the window dark (macOS), and whether that is the app's choice for it, for checks.</summary>
+    internal (bool Dark, bool Chosen) NativeAppearance => OperatingSystem.IsMacOS() && _nsWindow != 0 ? MacWindow.Appearance(_nsWindow) : default;
+
     /// <summary>Whether AppKit draws the window as not opaque (macOS), for checks.</summary>
     internal bool NativeTransparent => OperatingSystem.IsMacOS() && _nsWindow != 0 && MacWindow.IsTransparent(_nsWindow);
 

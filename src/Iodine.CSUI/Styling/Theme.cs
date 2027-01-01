@@ -301,7 +301,15 @@ public static class Themes
 
         public readonly Signal<Func<Theme, Theme>> MoreContrast = new(Theme.Stronger);
 
-        bool Dark_ => Preferences.IncreaseContrast && Preferences.ContrastColors is { } colors ? Theme.IsDarkOn(colors) : Mode.Value == ThemeMode.Dark || (Mode.Value == ThemeMode.System && System.Value == SystemTheme.Dark);
+        /// <summary>
+        /// What is chosen, by the person's contrast theme or else by the app, or <see cref="SystemTheme.Unknown"/> to go by
+        /// the OS. The app's theme and what the OS draws of its windows both follow it.
+        /// </summary>
+        public SystemTheme Chosen =>
+            Preferences.IncreaseContrast && Preferences.ContrastColors is { } colors ? Theme.IsDarkOn(colors) ? SystemTheme.Dark : SystemTheme.Light
+            : Mode.Value switch { ThemeMode.Dark => SystemTheme.Dark, ThemeMode.Light => SystemTheme.Light, _ => SystemTheme.Unknown };
+
+        bool Dark_ => (Chosen is var chosen and not SystemTheme.Unknown ? chosen : System.Value) == SystemTheme.Dark;
 
         /// <summary>
         /// The app's theme as one memo, owned by nothing: a token binding depends on it alone, not on the mode, the
@@ -356,6 +364,7 @@ public static class Themes
     static State Begin()
     {
         CornerCurves.OfApp = static () => AppNow.CornerCurve;
+        PlatformWindow.AppearanceOfApp = static () => Reactive.Untrack(static () => WindowAppearance);
         return t_state = new State();
     }
 
@@ -387,8 +396,8 @@ public static class Themes
 
     /// <summary>Gets or sets whether the app follows the OS or shows one theme.</summary>
     /// <value>The mode; <see cref="ThemeMode.System"/> by default.</value>
-    /// <remarks>Changing it restyles every window on this thread. While the person has a contrast theme on, that is what
-    /// decides between light and dark.</remarks>
+    /// <remarks>Changing it restyles every window on this thread, on macOS and Windows with its title bar and what else the
+    /// OS draws of it. While the person has a contrast theme on, that is what decides between light and dark.</remarks>
     public static ThemeMode Mode
     {
         get => S.Mode.Value;
@@ -428,6 +437,9 @@ public static class Themes
     /// <value>The app's theme.</value>
     /// <remarks>Reading it in a computation subscribes the computation.</remarks>
     public static Theme App => S.App.Value;
+
+    /// <summary>Whether what the OS draws of the app's windows is light or dark, or <see cref="SystemTheme.Unknown"/> to go by the OS.</summary>
+    internal static SystemTheme WindowAppearance => S.Chosen;
 
     /// <summary>The app's theme now, without subscribing.</summary>
     internal static Theme AppNow => S.App.Peek();

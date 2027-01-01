@@ -14,7 +14,7 @@ iOS starts an app itself, and only then may it open a window. So an iPhone app's
 - **`Run` is called once,** for the first scene. A further one is [a window](#several-windows) the app opened or is asked for. A second display is left to the system, which mirrors the device on it until the app has a window for it.
 - **What is behind the drawing has the window's background.** An empty Metal layer is black, so half a second of black stood between the launch screen and the first frame. `SetBackground` paints the window, the controller's view and the Metal view, which also show at the edges while the phone turns.
 - **The app ends when `Run` returns.** UIKit's loop never does, so an app that called `Platform.Quit` stayed on the screen, black, with no window. `Launch` ends the process, as returning from `Main` does on a desktop. Apple asks apps not to quit by themselves, so an iPhone app has no Quit.
-- **Native libraries are frameworks.** .NET doesn't look inside an app's `Frameworks` folder, so `AppFrameworks` finds SDL and HarfBuzz there, and `GpuContext` gives Silk.NET the path of wgpu.
+- **Native libraries are frameworks.** .NET doesn't look inside an app's `Frameworks` folder, so `AppFrameworks` finds SDL and HarfBuzz there, and `WgpuLibrary` asks it for the path of wgpu.
 - **wgpu is built here,** by [eng/ios/build-wgpu.sh](../../eng/ios/build-wgpu.sh). Silk.NET's package has none for iOS, and the first iOS builds wgpu-native published have another API than its bindings. The script pins the commit the desktop library matches, which lies between releases: the tag `v0.19.4.1` has the same wgpu but older structs, and aborts at the first render pass.
 
 ### Older versions

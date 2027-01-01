@@ -386,55 +386,36 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     }
 }
 
-/// <summary>Conditional rendering (Solid's <c>&lt;Show&gt;</c>). The segment owns the branch's nodes.</summary>
-internal sealed class ShowSegment : Segment
+/// <summary>One child at a time, built under an owner of its own and freed when another takes its place.</summary>
+internal abstract class BranchSegment(Node parent) : Segment
 {
     Owner _branch;
-    readonly UiStore _store;
-    readonly int _parent;
-    readonly Func<Node> _then;
-    readonly Func<Node>? _otherwise;
-    bool? _last;
+    readonly UiStore _store = parent.Store;
+    readonly int _parent = parent.Id;
 
-    public ShowSegment(Node parent, Func<Node> then, Func<Node>? otherwise)
-    {
-        (_store, _parent, _then, _otherwise) = (parent.Store, parent.Id, then, otherwise);
-    }
-
-    public void Start(Func<bool> when)
-    {
-        Reactive.OnCleanup(this, static s => { var seg = (ShowSegment)s; seg._store.Graph.Dispose(seg._branch.Id, seg._branch.Gen); });
-        Reactive.Bind(this, when, static (seg, cond) => seg.Switch(cond));
-    }
+    /// <summary>Has the child shown go with the node that holds it.</summary>
+    protected void Own() =>
+        Reactive.OnCleanup(this, static s => { var seg = (BranchSegment)s; seg._store.Graph.Dispose(seg._branch.Id, seg._branch.Gen); });
 
     /// <summary>
-    /// Show the branch for <paramref name="cond"/>: the old branch goes, then the new one is built. A builder that throws
-    /// leaves nothing shown, and the next run builds again, even for the same condition.
+    /// The old branch goes, then the new one is built, or none if <paramref name="build"/> is null. A builder that throws
+    /// leaves nothing shown.
     /// </summary>
-    void Switch(bool cond)
+    protected void Replace<TState>(TState state, Func<TState, Node>? build)
     {
-        if (cond == _last)
-        {
-            return;
-        }
-
-        _last = null;
         var store = _store;
         store.Graph.Dispose(_branch.Id, _branch.Gen);
         var old = Nodes.Count > 0 ? Nodes[0] : default;
         Nodes.Clear();
         try
         {
-            var build = cond ? _then : _otherwise;
             if (build != null)
             {
                 _branch = store.Graph.CreateBranch();
-                var node = store.Build(_branch, build, static b => b());
+                var node = store.Build(_branch, state, build);
                 store.Share(node);
                 Nodes.Add((node.Id, node.Gen));
             }
-
-            _last = cond;
         }
         finally
         {
@@ -444,5 +425,65 @@ internal sealed class ShowSegment : Segment
                 store.FreeSubtree(old.Id);
             }
         }
+    }
+}
+
+/// <summary>The branch of a condition: one child while it holds, and another or none while it doesn't.</summary>
+internal sealed class ShowSegment(Node parent, Func<Node> then, Func<Node>? otherwise) : BranchSegment(parent)
+{
+    bool? _last;
+
+    public void Start(Func<bool> when)
+    {
+        Own();
+        Reactive.Bind(this, when, static (seg, cond) => seg.Switch(cond));
+    }
+
+    /// <summary>Show the branch for <paramref name="cond"/>. After a builder that threw, the next run builds again, even for the same condition.</summary>
+    void Switch(bool cond)
+    {
+        if (cond == _last)
+        {
+            return;
+        }
+
+        _last = null;
+        var build = cond ? then : otherwise;
+        Replace(build, build == null ? null : static b => b!());
+        _last = cond;
+    }
+}
+
+/// <summary>The child of a value: one made for each value that differs from the last, and another or none while there is no value.</summary>
+internal sealed class ShowSegment<T>(Node parent, Func<T, Node> then, Func<Node>? otherwise) : BranchSegment(parent)
+{
+    bool _built;
+    T? _last;
+
+    public void Start(Func<T?> value)
+    {
+        Own();
+        Reactive.Bind(this, value, static (seg, now) => seg.Switch(now));
+    }
+
+    /// <summary>Show the child for <paramref name="value"/>. After a builder that threw, the next run builds again, even for an equal value.</summary>
+    void Switch(T? value)
+    {
+        if (_built && EqualityComparer<T?>.Default.Equals(value, _last))
+        {
+            return;
+        }
+
+        (_built, _last) = (false, default);
+        if (value is not null)
+        {
+            Replace(value, then);
+        }
+        else
+        {
+            Replace(otherwise, otherwise == null ? null : static b => b!());
+        }
+
+        (_built, _last) = (true, value);
     }
 }

@@ -708,6 +708,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </summary>
     /// <value>The size a scroll container scrolls over, or what a node whose style has
     /// <see cref="Style.MeasureContent"/> holds. Any other node gives its own size.</value>
+    /// <remarks>Along the axes it scrolls, a scroll container's content takes in what runs out of its children, such as a line
+    /// that doesn't wrap, unless they hide it or scroll it themselves.</remarks>
     public Size ContentSize
     {
         get

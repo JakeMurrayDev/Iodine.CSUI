@@ -16,7 +16,7 @@
 
 <h2>Sharing space</h2>
 
-<p>When a line has room to spare, its children grow by their grow factors, which start at 0. When it has too little, they shrink by their shrink factors, which start at 1. So by default children keep the size their content gives them, and give some of it back when space runs short.</p>
+<p>When a line has room to spare, its children grow by their grow factors, which start at 0. When it has too little, they shrink by their shrink factors, which start at 1. So by default children keep the size their content gives them, and give some of it back when space runs short. A child that reaches its <code>MinW</code> or <code>MaxW</code> stays there, and the others share the rest.</p>
 
 <snippet name="flex-grow"/>
 
@@ -157,7 +157,7 @@
 
 <h2>Scrolling</h2>
 
-<p>A box that scrolls needs a size smaller than its content: a fixed height, or a share of a flex line. Its content then moves inside it, by wheel, trackpad or scrollbar.</p>
+<p>A box that scrolls needs a size smaller than its content: a fixed height, or a share of a flex line. Its content then moves inside it, by wheel, trackpad or scrollbar. What runs out of a child, such as a long line with <code>NoWrap()</code>, is part of that content, unless the child hides it or scrolls it itself.</p>
 
 <snippet name="scroll"/>
 

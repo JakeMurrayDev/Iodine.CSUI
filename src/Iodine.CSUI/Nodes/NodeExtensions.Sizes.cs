@@ -214,6 +214,50 @@ public static partial class NodeExtensions
         return node;
     }
 
+    /// <summary>Binds the top margin to <paramref name="margin"/>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="margin">Computes the size in logical pixels; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Mt<T>(this T node, Func<float> margin) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.MarginTop, margin, static (n, v) => n.Store.SetSpacing(n, Declared.MarginTop, v));
+        return node;
+    }
+
+    /// <summary>Binds the right margin to <paramref name="margin"/>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="margin">Computes the size in logical pixels; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Mr<T>(this T node, Func<float> margin) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.MarginRight, margin, static (n, v) => n.Store.SetSpacing(n, Declared.MarginRight, v));
+        return node;
+    }
+
+    /// <summary>Binds the bottom margin to <paramref name="margin"/>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="margin">Computes the size in logical pixels; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Mb<T>(this T node, Func<float> margin) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.MarginBottom, margin, static (n, v) => n.Store.SetSpacing(n, Declared.MarginBottom, v));
+        return node;
+    }
+
+    /// <summary>Binds the left margin to <paramref name="margin"/>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="margin">Computes the size in logical pixels; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Ml<T>(this T node, Func<float> margin) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.MarginLeft, margin, static (n, v) => n.Store.SetSpacing(n, Declared.MarginLeft, v));
+        return node;
+    }
+
     /// <summary>Binds the margin where reading starts to <paramref name="margin"/>: the left, or the right where the tree reads from right to left.</summary>
     /// <typeparam name="T">The type of the styled node.</typeparam>
     /// <param name="node">The node to style.</param>

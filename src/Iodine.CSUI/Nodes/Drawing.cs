@@ -27,7 +27,7 @@ public enum ImageFit : byte
 public enum ScrollAlign : byte
 {
     /// <summary>Specifies scrolling the least that shows the node, and not at all if it already shows.</summary>
-    /// <remarks>A node larger than the view aligns its start.</remarks>
+    /// <remarks>A node larger than the view aligns its start, unless it fills the view already.</remarks>
     Nearest,
 
     /// <summary>Specifies the node's start at the view's start.</summary>

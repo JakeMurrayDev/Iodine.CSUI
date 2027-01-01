@@ -1323,6 +1323,11 @@ internal interface IWindowHost
     /// <value>The title as it is now.</value>
     string Title => "";
 
+    /// <summary>Has what the system draws of the window, such as its title bar, be light or dark.</summary>
+    /// <remarks>A host with nothing of the system's keeps the default, which does nothing.</remarks>
+    /// <param name="appearance">Which, or <see cref="SystemTheme.Unknown"/> to go by the system's mode, as until the window says so.</param>
+    void SetAppearance(SystemTheme appearance) { }
+
     /// <summary>Gets what the system covers of the window.</summary>
     /// <remarks>
     /// The window looks at it at each frame, so a host that changes it asks for one, as at each step of a keyboard sliding

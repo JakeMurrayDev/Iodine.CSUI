@@ -377,6 +377,10 @@ static Iodine.CSUI.ShareResult.operator ==(Iodine.CSUI.ShareResult left, Iodine.
 static Iodine.CSUI.ShareSheet.IsSupported.get -> bool
 static Iodine.CSUI.ShareSheet.Show(System.Collections.Generic.IReadOnlyList<Iodine.CSUI.ShareItem>! items, Iodine.CSUI.PlatformWindow? owner = null, Iodine.CSUI.Bounds? anchor = null) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
 static Iodine.CSUI.StyledExtensions.CornerCurve<T>(this T e, Iodine.CSUI.CornerCurve curve) -> T
+static Iodine.CSUI.StyledExtensions.Mb<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Ml<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Mr<T>(this T e, float v) -> T
+static Iodine.CSUI.StyledExtensions.Mt<T>(this T e, float v) -> T
 static Iodine.CSUI.TextTraits.operator !=(Iodine.CSUI.TextTraits left, Iodine.CSUI.TextTraits right) -> bool
 static Iodine.CSUI.TextTraits.operator ==(Iodine.CSUI.TextTraits left, Iodine.CSUI.TextTraits right) -> bool
 static Iodine.CSUI.WindowInsets.operator !=(Iodine.CSUI.WindowInsets left, Iodine.CSUI.WindowInsets right) -> bool

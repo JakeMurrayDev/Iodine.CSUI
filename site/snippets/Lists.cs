@@ -101,6 +101,17 @@ static class Conditional
         #endregion
     }
 
+    sealed record Person(string Name, string Email);
+
+    static Node Contact(Signal<Person?> selected)
+    {
+        #region show-value
+        return Div().Show(() => selected.Value,
+            person => Div().Gap(4).Children(Text(person.Name), Text(person.Email).TextColor(Muted)),
+            () => Text("Pick someone from the list").TextColor(Muted));
+        #endregion
+    }
+
     static Node Hiding(Signal<bool> expanded)
     {
         #region hidden
@@ -152,6 +163,15 @@ static class Virtual
         var (first, end) = list.Rendered;            // the items that have rows now
         float top = list.OffsetOf(500);              // where item 500 starts in the content
         Console.WriteLine($"{list.Count} items, rows for {first}–{end}, item 500 at {top} px");
+        #endregion
+    }
+
+    static VirtualList<string> Source(Signal<IReadOnlyList<string>> lines)
+    {
+        #region virtual-wide
+        return VirtualList(lines, 19, row =>
+            Div().H(19).Px(8).HoverBg(Line).Child(Text(() => row.Item).FontMono().NoWrap()))
+            .OverflowScroll().Flex1();            // both ways; by itself a list scrolls down only
         #endregion
     }
 

@@ -339,6 +339,7 @@ public class DevToolsTests
         StyleEdit.Step(StyleField.LineHeight, "1.4", 1).Should().Be("1.5");
         StyleEdit.Step(StyleField.Background, "#fff", 1).Should().BeNull();
 
+        StyleEdit.Code(StyleField.Margin, "1 2 3 4").Should().Be(".Mt(1).Mr(2).Mb(3).Ml(4)");
         StyleEdit.Code(StyleField.Width, "100%").Should().Be(".WFull()");
         StyleEdit.Code(StyleField.Width, "50%").Should().Be(".W(Length.Percent(0.5f))");
         StyleEdit.Code(StyleField.Height, "auto").Should().Be(".H(Length.Auto)");

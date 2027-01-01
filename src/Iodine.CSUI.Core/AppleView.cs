@@ -384,13 +384,26 @@ internal static unsafe partial class AppleView
             return;
         }
 
+        SetAppearance(glass, dark ? SystemTheme.Dark : SystemTheme.Light);
+    }
+
+    /// <summary>Makes a view or a window of AppKit's light or dark, or, for <see cref="SystemTheme.Unknown"/>, whatever is around it or the system is.</summary>
+    public static void SetAppearance(IntPtr of, SystemTheme theme)
+    {
+        if (theme == SystemTheme.Unknown)
+        {
+            ObjC.Send(of, s_setAppearance, 0);
+            return;
+        }
+
+        bool dark = theme == SystemTheme.Dark;
         ref var appearance = ref dark ? ref s_darkAppearance : ref s_lightAppearance;
         if (appearance == 0)
         {
             appearance = ObjC.Send(ObjC.Send(ObjC.Class("NSAppearance"), ObjC.Selector("appearanceNamed:"), ObjC.NSString(dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua")), "retain");
         }
 
-        ObjC.Send(glass, s_setAppearance, appearance);
+        ObjC.Send(of, s_setAppearance, appearance);
     }
 
     /// <summary>Rounds a view of the system's glass. AppKit's has one radius for every corner. The system's glass has continuous corners alone.</summary>

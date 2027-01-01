@@ -151,9 +151,9 @@ jobs:
         run: dotnet out/bin/Iodine.CSUI.Bench/Release/net10.0/Iodine.CSUI.Bench.dll shell clipboard
 
       # What Windows itself does with the app: its menu bar takes the keyboard for Alt and F10, a changed setting is
-      # heard, and notifications with awkward texts are taken. On a small window that draws nothing. The text size's key
-      # goes first, as on a PC whose text size was never changed.
-      - name: Menu bar, settings and notifications (Windows)
+      # heard, a title bar stays as light or dark as the app chose, and notifications with awkward texts are taken. On
+      # small windows that draw nothing. The text size's key goes first, as on a PC whose text size was never changed.
+      - name: Menu bar, settings, title bar and notifications (Windows)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.os == 'Windows' }}
         timeout-minutes: 5
         run: |
@@ -377,18 +377,13 @@ jobs:
           global-json-file: global.json
           dotnet-version: 10.0.x
       - run: dotnet --version
-      # Only Silk.NET's native library loader may warn: six trim/AOT warnings, one of them in the
-      # DependencyModel package it calls. The same count is the local gate; anything else fails.
+      # Warnings are errors, those of the Native AOT compiler too, so one from any library in it fails the publish.
       - name: Publish Playground
         shell: bash
         run: |
           dotnet publish samples/Iodine.CSUI.Playground -c Release -p:PublishAot=true -o out/aot 2>&1 | tee publish.log
           test -f out/aot/Iodine.CSUI.Playground || test -f out/aot/Iodine.CSUI.Playground.exe
-          warnings=$(grep -E 'warning IL[0-9]+' publish.log | tr -d '\r' | sed -E 's/ \[[^]]*\]$//' | sort -u || true)
-          outside=$(printf '%s\n' "$warnings" | grep -v -e 'Silk\.NET\.Core\.Loader' -e 'Microsoft\.Extensions\.DependencyModel\.DependencyContext' | grep . || true)
-          count=$(printf '%s\n' "$warnings" | grep -c . || true)
-          printf '%s\n' "$warnings"
-          if [ -n "$outside" ] || [ "$count" -ne 6 ]; then echo "expected the 6 Silk.NET loader warnings, got $count"; exit 1; fi
+          if grep -E 'warning IL[0-9]+' publish.log; then echo "a Native AOT publish has no warnings"; exit 1; fi
       # Running the binary (--smoke) needs a window and a GPU, which hosted runners lack: that stays local.
 
       - name: A font for the app (Linux)

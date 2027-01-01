@@ -52,6 +52,10 @@
 
 <snippet name="show"/>
 
+<p>Give it a value in place of a condition, and the content is built from the value: for one that differs, the old content is freed and new content built; for an equal one, nothing happens. <code>null</code> shows nothing, or what the third function builds. The function gets the value itself, never <code>null</code>, and an <code>int</code> from an <code>int?</code>.</p>
+
+<snippet name="show-value"/>
+
 <p>Each branch is built when it is shown and freed when it is hidden, with every node and binding made inside it. Like <code>For</code>, <code>Show</code> keeps its place among the node's other children.</p>
 
 <h3>Show or Hidden</h3>
@@ -98,6 +102,14 @@
 <p>When items arrive or leave above what is on screen, what is on screen stays where it is: messages can load at the top of a conversation while someone reads further down. The rows go on showing their items and keep their focus. A list at its very start stays there instead, so a new item at the top shows.</p>
 
 <p>The list finds its items in the new list by equality: the same object, or a record with the same values. An item replaced by one with other values counts as a new item, so the list follows another item in view instead.</p>
+
+<h3>Rows wider than the list</h3>
+
+<p>Lines of code don't wrap, so the list has to scroll across them too:</p>
+
+<snippet name="virtual-wide"/>
+
+<p>The content is as wide as the widest row laid out so far, and every row is as wide as the content, so a hovered row's background covers its whole line. A wider line that scrolls into view makes the content wider, and scrolling never makes it narrower.</p>
 
 <h3>A grid of cards</h3>
 

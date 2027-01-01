@@ -49,6 +49,10 @@ public static class StyledExtensions
     public static T FlexCol<T>(this T e) where T : IStyled { e.StyleRef.Direction = FlexDirection.Column; return e; }
 
     /// <summary>Sets how much of its container's spare main-axis space the element takes.</summary>
+    /// <remarks>
+    /// The space is shared again among the others when an element reaches its smallest or largest size. Factors that add up
+    /// to less than 1 share out only that part of it: one element with a factor of 0.5 takes half.
+    /// </remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="grow">The element's share, in proportion to its siblings' shares.</param>
@@ -584,6 +588,34 @@ public static class StyledExtensions
     /// <param name="v">The margin, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
     public static T My<T>(this T e, float v) where T : IStyled { ref var m = ref e.Declare(Declared.MarginY).Margin; m.Top = v; m.Bottom = v; return e; }
+
+    /// <summary>Sets the margin on the top.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The margin, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Mt<T>(this T e, float v) where T : IStyled { e.Declare(Declared.MarginTop).Margin.Top = v; return e; }
+
+    /// <summary>Sets the margin on the bottom.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The margin, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Mb<T>(this T e, float v) where T : IStyled { e.Declare(Declared.MarginBottom).Margin.Bottom = v; return e; }
+
+    /// <summary>Sets the margin on the left.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The margin, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Ml<T>(this T e, float v) where T : IStyled { ref var s = ref e.Declare(Declared.MarginLeft); s.Margin.Left = v; s.Reading &= ~ReadingEdges.Margin; return e; }
+
+    /// <summary>Sets the margin on the right.</summary>
+    /// <typeparam name="T">The type of the element to style.</typeparam>
+    /// <param name="e">The element to style.</param>
+    /// <param name="v">The margin, in logical pixels.</param>
+    /// <returns>The same element, for chaining.</returns>
+    public static T Mr<T>(this T e, float v) where T : IStyled { ref var s = ref e.Declare(Declared.MarginRight); s.Margin.Right = v; s.Reading &= ~ReadingEdges.Margin; return e; }
 
     /// <summary>Sets the margin where reading starts.</summary>
     /// <remarks>The left, or the right where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>

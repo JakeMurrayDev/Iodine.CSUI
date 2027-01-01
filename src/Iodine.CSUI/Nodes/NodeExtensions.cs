@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Iodine.CSUI;
 
 public static partial class NodeExtensions
@@ -211,6 +213,17 @@ public static partial class NodeExtensions
         return node;
     }
 
+    /// <summary>Gives the node a child built by <paramref name="then"/> while <paramref name="when"/> is <see langword="true"/>.</summary>
+    /// <param name="node">The node holding the child.</param>
+    /// <param name="when">Computes whether the child shows.</param>
+    /// <param name="then">Builds the child.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// Each time the condition comes to hold, the child is built again under an owner of its own. When it stops holding, the
+    /// child is disposed and freed.
+    /// </remarks>
+    public static Node Show(this Node node, Func<bool> when, Func<Node> then) => node.Show(when, then, null);
+
     /// <summary>
     /// Gives the node a child built by <paramref name="then"/> while <paramref name="when"/> is <see langword="true"/>,
     /// and one built by <paramref name="otherwise"/> while it is <see langword="false"/>.
@@ -225,11 +238,52 @@ public static partial class NodeExtensions
     /// Each time the condition changes, the branch shown is built again under an owner of its own, and the one it
     /// replaces is disposed and freed.
     /// </remarks>
-    public static Node Show(this Node node, Func<bool> when, Func<Node> then, Func<Node>? otherwise = null)
+    public static Node Show(this Node node, Func<bool> when, Func<Node> then, Func<Node>? otherwise)
     {
         var seg = new ShowSegment(node, then, otherwise);
         node.Store.AddSegment(node, seg);
         seg.Start(when);
+        return node;
+    }
+
+    /// <summary>Gives the node a child built from a value, and built again for another value, while there is one.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="node">The node holding the child.</param>
+    /// <param name="value">Computes the value, or <see langword="null"/> for no child.</param>
+    /// <param name="then">Builds the child shown for the value it is given.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// A value equal to the last, by its type's own equality, leaves the child as it is,
+    /// with its state and focus. For one that differs, <paramref name="then"/> builds another under an owner of its own, and
+    /// the child it replaces is disposed and freed. What <paramref name="then"/> reads of other signals doesn't build the
+    /// child again; its bindings follow them.
+    /// </remarks>
+    public static Node Show<T>(this Node node, Func<T?> value, Func<T, Node> then) => ShowValue(node, value, then, null);
+
+    /// <summary>Gives the node a child built from a value, and built again for another value, or one for when there is none.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="node">The node holding the child.</param>
+    /// <param name="value">Computes the value, or <see langword="null"/> for none.</param>
+    /// <param name="then">Builds the child shown for the value it is given.</param>
+    /// <param name="otherwise">Builds the child shown while there is no value, or <see langword="null"/> for none.</param>
+    /// <returns>The node.</returns>
+    /// <remarks><inheritdoc cref="Show{T}(Node, Func{T}, Func{T, Node})" path="/remarks/node()"/></remarks>
+    public static Node Show<T>(this Node node, Func<T?> value, Func<T, Node> then, Func<Node>? otherwise) => ShowValue(node, value, then, otherwise);
+
+    /// <inheritdoc cref="Show{T}(Node, Func{T}, Func{T, Node})"/>
+    [OverloadResolutionPriority(1)]
+    public static Node Show<T>(this Node node, Func<T?> value, Func<T, Node> then) where T : struct => ShowValue<T?>(node, value, v => then(v!.Value), null);
+
+    /// <inheritdoc cref="Show{T}(Node, Func{T}, Func{T, Node}, Func{Node})"/>
+    [OverloadResolutionPriority(1)]
+    public static Node Show<T>(this Node node, Func<T?> value, Func<T, Node> then, Func<Node>? otherwise) where T : struct =>
+        ShowValue<T?>(node, value, v => then(v!.Value), otherwise);
+
+    static Node ShowValue<T>(Node node, Func<T?> value, Func<T, Node> then, Func<Node>? otherwise)
+    {
+        var seg = new ShowSegment<T>(node, then, otherwise);
+        node.Store.AddSegment(node, seg);
+        seg.Start(value);
         return node;
     }
 }

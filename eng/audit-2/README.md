@@ -29,6 +29,6 @@ dotnet run --project eng/audit-2/Probes -c Release -f net10.0 -- measure
 dotnet run --project eng/audit-2/Allocations -c Release
 ```
 
-For Native AOT, publish the probes with `-p:PublishAot=true -p:TreatWarningsAsErrors=false`. Silk.NET's loader warns, as it does for Playground. `measure avatars` reads page counts by reflection, so it runs only under the JIT.
+For Native AOT, publish the probes with `-p:PublishAot=true -p:TreatWarningsAsErrors=false`: some use reflection, which the compiler warns of. `measure avatars` reads page counts by reflection, so it runs only under the JIT.
 
 Once a defect has its permanent test, its probe can go. Once all have, this folder can.

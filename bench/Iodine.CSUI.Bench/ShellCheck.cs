@@ -725,6 +725,7 @@ static unsafe partial class ShellCheck
         hidden.Dispose();
         Pump(2);
 
+        AppearanceChecks(text);
         var clear = new PlatformWindow(new WindowOptions { Title = "Transparent", Size = new Size(300, 200), Background = WindowBackground.Transparent }, text);
         var glass = new PlatformWindow(new WindowOptions { Title = "Material", Size = new Size(300, 200), Background = WindowBackground.Material }, text);
         Pump(3);
@@ -813,6 +814,46 @@ static unsafe partial class ShellCheck
         two.Dispose();
         Pump(2);
         Check("both windows close after the recovery", Platform.WindowCount == 0, $"{Platform.WindowCount} open");
+    }
+
+    /// <summary>What AppKit draws of a window is light or dark as the app chose, from its first frame, and the app's choice isn't taken for the system's.</summary>
+    static void AppearanceChecks(TextSystem text)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        var mode = Themes.Mode;
+        var system = Platform.Theme;
+        bool dark = system == SystemTheme.Dark;
+        foreach (var style in new[] { TitleBarStyle.Standard, TitleBarStyle.Hidden })
+        {
+            foreach (var chosen in new[] { ThemeMode.Dark, ThemeMode.Light })
+            {
+                Themes.Mode = chosen;
+                var window = new PlatformWindow(new WindowOptions { Title = $"{chosen}, {style}", Size = new Size(420, 160), TitleBar = style }, text);
+                var opened = window.NativeAppearance;
+                var page = SignalWindow.Mount(window, static () => Div().SizeFull());
+                window.Frame += () => page.Draw();
+                Pump(3);
+                Check($"a window with a {style} title bar opened in {chosen} mode is {chosen} before its first frame, and after it",
+                    opened == (chosen == ThemeMode.Dark, true) && window.NativeAppearance == opened, $"{opened}, {window.NativeAppearance}");
+                Themes.Mode = chosen == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark;
+                Pump(3);
+                Check("open already, it changes with the mode, and the system's own mode stays what it was",
+                    window.NativeAppearance == (chosen != ThemeMode.Dark, true) && Platform.Theme == system && Themes.System == system,
+                    $"{window.NativeAppearance}, system {Platform.Theme}, {Themes.System}");
+                Themes.Mode = ThemeMode.System;
+                Pump(3);
+                Check("left to the system, it is as the system is and has no say of its own", window.NativeAppearance == (dark, false), window.NativeAppearance.ToString());
+                page.Dispose();
+                window.Dispose();
+                Pump(2);
+            }
+        }
+
+        Themes.Mode = mode;
     }
 
     static void Check(string what, bool ok, string detail = "")

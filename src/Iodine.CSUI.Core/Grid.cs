@@ -503,9 +503,10 @@ public static class GridLayout
 {
     const byte ColAxis = 1, RowAxis = 2, BothAxes = 3;
 
-    internal struct Item
+    internal struct Item : LayoutTree.IPlaced
     {
         public int Node;
+        readonly int LayoutTree.IPlaced.Id => Node;
         public int Col, ColSpan, Row, RowSpan;
         public int Owner;
         public int OwnCols;
@@ -781,6 +782,7 @@ public static class GridLayout
                 t.SetContentSize(id, new Size(contentR + trail, contentB + pad.Bottom + bor.Bottom));
             }
 
+            t.CountReach<Item>(id, items[..real], contentR, contentB, outW, outH);
             FlexLayout.PlaceAbsolute(t, id, st, outW, outH, gather, ref ink);
             if (inks != null)
             {
