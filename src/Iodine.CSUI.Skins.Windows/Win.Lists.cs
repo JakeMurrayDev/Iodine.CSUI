@@ -120,9 +120,13 @@ public static partial class Win
     /// <param name="onAction">What Enter or a double click does to a row; <see langword="null"/> for nothing.</param>
     /// <param name="rowHeight">The least height of a row in pixels, which larger text or content exceeds.</param>
     /// <param name="escapeClears">Whether Escape clears a selection of several. In a popup or dialog that Escape closes, the list leaves Escape to it either way.</param>
+    /// <param name="selectionBoxes">
+    /// Whether each row has a check box at its start in place of the line in the accent color, as WinUI draws a list several
+    /// items are chosen in. A press on a box turns its row over and leaves the others as they are.
+    /// </param>
     /// <returns>The list's node, a scroll view 300 pixels wide and 200 high unless the app sizes it.</returns>
     public static Node ListView<T, TKey>(ListCollection<T, TKey> items, Func<T, Node> content, SelectionModel<TKey>? selection = null,
-        string? label = null, Action<TKey>? onAction = null, float rowHeight = 40, bool escapeClears = true)
+        string? label = null, Action<TKey>? onAction = null, float rowHeight = 40, bool escapeClears = true, bool selectionBoxes = false)
         where T : notnull
         where TKey : notnull
     {
@@ -132,7 +136,7 @@ public static partial class Win
             .For(() => items.Items, item =>
             {
                 var key = items.KeyOf(item);
-                return list.Item(Row(rowHeight, () => chosen.IsSelected(key)).Child(content(item)), key);
+                return list.Item(Row(rowHeight, () => chosen.IsSelected(key), () => content(item), selectionBoxes ? list.SelectionBox(Div(), key) : default), key);
             });
         if (label is not null)
         {
@@ -145,7 +149,7 @@ public static partial class Win
     /// <summary>Builds a list of any length as WinUI draws one, with rows only for the items in view.</summary>
     /// <remarks>
     /// It behaves and looks as the list
-    /// <see cref="ListView{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float, bool)"/>
+    /// <see cref="ListView{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float, bool, bool)"/>
     /// builds. Rows are reused as the list scrolls, so <paramref name="content"/> reads its item in bindings. The list box's
     /// <see cref="HL.ListBox{TKey}.Layout"/> scrolls it to an item.
     /// </remarks>
@@ -160,18 +164,54 @@ public static partial class Win
     public static Node ListView<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight,
         Func<VirtualRow<T>, Node> content)
         where T : notnull
+        where TKey : notnull =>
+        ListView(list, items, key, rowHeight, selectionBoxes: false, content);
+
+    /// <summary>Builds a list of any length as WinUI draws one, with rows only for the items in view, and with a check box in each row or without.</summary>
+    /// <remarks>
+    /// With boxes, it is the list WinUI draws when several items are chosen: a press on a box turns its row over and leaves
+    /// the others as they are, and a selected row has no line in the accent color.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="list">The list box, which holds the items' keys, the selection and what an action does.</param>
+    /// <param name="items">The items, in the order of the list box's keys.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <param name="rowHeight">The least height of a row in pixels: 40 for WinUI's own.</param>
+    /// <param name="selectionBoxes">Whether each row has a check box at its start in place of the line in the accent color.</param>
+    /// <param name="content">Builds a row's content.</param>
+    /// <returns>The list's node, a scroll view 300 pixels wide and 200 high unless the app sizes it.</returns>
+    public static Node ListView<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight, bool selectionBoxes,
+        Func<VirtualRow<T>, Node> content)
+        where T : notnull
         where TKey : notnull
     {
         var chosen = list.Selection;
-        var rows = VirtualList(items, rowHeight, row => list.Item(Row(rowHeight, () => chosen.IsSelected(key(row.Item))).Child(content(row)), row, key));
+        var rows = VirtualList(items, rowHeight, row => list.Item(
+            Row(rowHeight, () => chosen.IsSelected(key(row.Item)), () => content(row), selectionBoxes ? list.SelectionBox(Div(), row, key) : default), row, key));
         list.Layout = rows;
         Node root = rows;
         return list.Root(root.W(300).H(200));
     }
 
-    /// <summary>A list's row, drawn 4 pixels in from the list's sides and 2 from its neighbours, with the accent's line at its start while it is selected.</summary>
-    static Node Row(float height, Func<bool> selected) =>
-        RowLook(RowBox(height), selected);
+    /// <summary>A list's row, drawn 4 pixels in from the list's sides and 2 from its neighbours, with the accent's line at its start while it is selected, or <paramref name="box"/> checked.</summary>
+    /// <remarks>A screen reader hears that the row is selected, so the box would only say it again.</remarks>
+    static Node Row(float height, Func<bool> selected, Func<Node> content, Node box)
+    {
+        var row = RowBox(height);
+        return box == default
+            ? RowLook(row, selected).Child(OnRow(selected, content))
+            : RowStates(row).Gap(12).Child(SelectionMark(box, selected).AccessibilityHidden()).Child(OnRow(selected, content));
+    }
+
+    /// <summary>Draws the check box that selects a row.</summary>
+    static Node SelectionMark(Node box, Func<bool> selected) =>
+        SelectionWell(box).Child(Glyph(Glyphs.Check).Opacity(() => selected() ? 1 : 0));
+
+    static Node SelectionWell(Node box) => Mark(box.Size(20).Rounded(4).HitOutset(6, 6), NodeStates.Checked);
+
+    /// <summary>Builds what the app puts in a row, in colours that read there too while the row is filled with the highlight colour of the person's contrast theme.</summary>
+    static Node OnRow(Func<bool> selected, Func<Node> content) => OnAccent(() => WinColors.Theirs && selected(), content);
 
     /// <remarks>The line fades rather than hides: hiding it would lay the whole list out on each arrow key, and a line
     /// colored only while its row is selected would repaint it the first time.</remarks>

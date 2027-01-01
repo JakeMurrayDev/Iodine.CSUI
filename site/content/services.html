@@ -77,6 +77,8 @@
 
 <p>Text that nothing gives a colour takes its theme's <code>Text</code>, and a window that draws no background of its own shows its theme's <code>Background</code>, so an app that sets no colours is readable in light and dark. Content given a theme by <code>ProvideTheme</code> starts with that theme's text colour. Give it a background too, such as <code>.Bg(t => t.Surface)</code>: a theme paints nothing by itself.</p>
 
+<p><code>OnAccent(() =&gt; selected.Value, () =&gt; Row())</code> is for content on a fill of the accent colour: while its first function says so, muted text, status colours and links inside all take the theme's <code>TextOnAccent</code>, so they read there too.</p>
+
 <p>Inside any other binding, <code>Themes.Current</code> reads the theme for that place in the tree, the provided one or the app's, and subscribes to it:</p>
 
 <snippet name="theme-current"/>

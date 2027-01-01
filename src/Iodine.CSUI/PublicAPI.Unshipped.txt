@@ -1,4 +1,5 @@
 #nullable enable
+*REMOVED*Iodine.CSUI.TextBuilder.Append(System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
 *REMOVED*Iodine.CSUI.SelectableList<TKey>.FocusKey(TKey key, bool reveal = true) -> void
 *REMOVED*static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise = null) -> Iodine.CSUI.Node
 Iodine.CSUI.AccessAction.ScrollDown = 9 -> Iodine.CSUI.AccessAction
@@ -358,3 +359,10 @@ virtual Iodine.CSUI.ScreenPoser.Invoke(float cover, Iodine.CSUI.Size size) -> Io
 ~override Iodine.CSUI.Glass.ToString() -> string
 ~override Iodine.CSUI.ScreenPose.Equals(object obj) -> bool
 ~override Iodine.CSUI.ScreenPose.ToString() -> string
+Iodine.CSUI.TextBuilder.Append(scoped System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
+Iodine.CSUI.Theme.OnAccent() -> Iodine.CSUI.Theme!
+static Iodine.CSUI.UI.OnAccent(System.Func<bool>! filled, System.Func<Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
+*REMOVED*Iodine.CSUI.TextInterpolationHandler.AppendFormatted(System.ReadOnlySpan<char> value) -> void
+Iodine.CSUI.TextInterpolationHandler.AppendFormatted(scoped System.ReadOnlySpan<char> value) -> void
+*REMOVED*Iodine.CSUI.TextBuilder.Append(ref Iodine.CSUI.TextInterpolationHandler text) -> Iodine.CSUI.TextBuilder
+Iodine.CSUI.TextBuilder.Append(scoped ref Iodine.CSUI.TextInterpolationHandler text) -> Iodine.CSUI.TextBuilder

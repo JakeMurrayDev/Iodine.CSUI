@@ -26,7 +26,7 @@ public sealed partial record Theme
             Text = far,
             TextMuted = muted,
             TextDisabled = Away(TextDisabled, far, surfaces, Contrast.Reads),
-            TextOnAccent = OnAccent(TextOnAccent, [accent, hover, pressed]),
+            TextOnAccent = ReadsOn(TextOnAccent, [accent, hover, pressed]),
             Border = Away(Border, far, surfaces, Contrast.Shows),
             BorderStrong = Away(BorderStrong, far, surfaces, Contrast.Reads),
             Accent = accent,
@@ -98,6 +98,39 @@ public sealed partial record Theme
             var shade = Contrast.Mix(accent, colors.Text, part);
             return Contrast.Between(shade, onAccent) >= Contrast.Reads && Contrast.Least(shade, surfaces) >= Contrast.Reads ? shade : accent;
         }
+    }
+
+    /// <summary>Returns the theme for what lies on a fill of this one's accent: on <see cref="Accent"/>, everything is in <see cref="TextOnAccent"/>.</summary>
+    /// <remarks>
+    /// Text, muted or not, the status colours and the borders take <see cref="TextOnAccent"/>, and so does the accent itself,
+    /// with text on it in the accent. The surfaces are the accent, so a button there has an edge and a title that read. Disabled
+    /// text is fainter. Tokens added using <see cref="With{T}"/> stay. <see cref="UI.OnAccent"/> gives it to part of a window.
+    /// </remarks>
+    /// <returns>The theme on the accent.</returns>
+    public Theme OnAccent()
+    {
+        var on = TextOnAccent;
+        return this with
+        {
+            IsDark = Contrast.Luminance(on) > Contrast.Luminance(Accent),
+            Background = Accent,
+            Surface = Accent,
+            SurfaceRaised = Accent,
+            Text = on,
+            TextMuted = on,
+            TextDisabled = Contrast.Mix(Accent, on, 0.6f),
+            TextOnAccent = Accent,
+            Border = on,
+            BorderStrong = on,
+            Accent = on,
+            AccentHover = on,
+            AccentPressed = on,
+            Focus = on,
+            Selection = on.WithAlpha(0.3f),
+            Danger = on,
+            Warning = on,
+            Success = on,
+        };
     }
 
     internal static bool IsDarkOn(ContrastColors colors) => Contrast.Luminance(colors.Background) < Contrast.Luminance(colors.Text);
@@ -174,7 +207,7 @@ public sealed partial record Theme
         }));
     }
 
-    static Rgba OnAccent(Rgba text, ReadOnlySpan<Rgba> shades) =>
+    static Rgba ReadsOn(Rgba text, ReadOnlySpan<Rgba> shades) =>
         Contrast.Least(text with { A = 1 }, shades) >= Contrast.ReadsWell ? text
             : Contrast.Least(Rgba.White, shades) >= Contrast.Least(Rgba.Black, shades) ? Rgba.White : Rgba.Black;
 }

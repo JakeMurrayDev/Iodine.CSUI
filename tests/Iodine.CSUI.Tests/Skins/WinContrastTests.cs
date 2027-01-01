@@ -48,6 +48,32 @@ public sealed class WinContrastTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     });
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_colors_an_app_gives_text_in_a_row_read_on_a_selected_one_too(bool virtualRows) => TestWindow.Run(() =>
+    {
+        Win.UseThemes(Rgba.Hex(0x0078D4));
+        var songs = new ListCollection<Song, int>(static () => [new Song(1, "Naima"), new Song(2, "Blue in Green")], static s => s.Id, static s => s.Title);
+        static Node Words(Func<string> title) => Div().FlexRow().Gap(8).Children(Text(title), Text("Ballad").TextColor(static t => t.TextMuted),
+            Text("New").TextColor(static t => t.Success), Text("Late").TextColor(static t => t.Danger), Win.HyperlinkButton("More"), Win.Button("Play"));
+        var table = new Table<int>(songs, new SelectionModel<int>(SelectionMode.Multiple));
+        var list = new ListBox<int>(songs, new SelectionModel<int>(SelectionMode.Multiple));
+        using var w = new TestWindow(() => Win.Root(Div().SizeFull().FlexCol().Gap(8).P(8)).Children(virtualRows
+            ? [
+                Win.Table(table, () => songs.Items, static s => s.Id, [new WinRowColumn<Song>("Title", static r => Words(() => r.Item.Title), 400)], new WinTableOptions<Song> { SelectionBoxes = true }),
+                Win.ListView(list, () => songs.Items, static s => s.Id, 40, selectionBoxes: true, static r => Words(() => r.Item.Title)).W(480),
+            ]
+            : [
+                Win.Table(table, songs, [new WinColumn<Song>("Title", static s => Words(() => s.Title), 400)], new WinTableOptions<Song> { SelectionBoxes = true }),
+                Win.ListView(songs, static s => Words(() => s.Title), list.Selection, selectionBoxes: true).W(480),
+            ]), new Size(600, 500));
+        var byCode = new ChangeDetails(ChangeReason.ImperativeAction);
+        table.Selection.Replace(1, ref byCode);
+        list.Selection.Replace(2, ref byCode);
+        w.Advance(TimeSpan.FromSeconds(1)).ShouldStandOut(gpu);
+    });
+
+    [Theory]
     [InlineData(ThemeMode.Light)]
     [InlineData(ThemeMode.Dark)]
     public void A_toasts_text_stands_out_for_a_person_who_asks_for_more_contrast(ThemeMode mode) => TestWindow.Run(() =>

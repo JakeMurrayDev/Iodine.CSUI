@@ -52,20 +52,25 @@ public static partial class Win
         return parts.Build(Div().FlexCol().For(() => rows.Items, item =>
         {
             var key = rows.KeyOf(item);
-            var row = parts.Row(() => chosen.IsSelected(key));
+            Func<bool> selected = () => chosen.IsSelected(key);
+            var row = parts.Row(selected);
             if (options.SelectionBoxes)
             {
-                row.Child(parts.BoxCell(table.SelectionBox(Div(), key), row, () => chosen.IsSelected(key)));
+                row.Child(parts.BoxCell(table.SelectionBox(Div(), key), row, selected));
             }
 
-            for (int i = 0; i < cols.Length; i++)
+            row = OnRow(selected, () =>
             {
-                row.Child(parts.Cell(row, i, cols[i].Cell(item)));
-            }
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    row.Child(parts.Cell(row, i, cols[i].Cell(item)));
+                }
 
+                return row;
+            });
             if (options.RowName is { } name)
             {
-                row.Label(name(item));
+                row.DefaultLabel(text => name(text, item));
             }
 
             return table.Row(row, key);
@@ -125,14 +130,18 @@ public static partial class Win
                 row.Child(parts.BoxCell(table.SelectionBox(Div(), item, key), row, selected));
             }
 
-            for (int i = 0; i < cols.Length; i++)
+            row = OnRow(selected, () =>
             {
-                row.Child(parts.Cell(row, i, cols[i].Cell(item)));
-            }
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    row.Child(parts.Cell(row, i, cols[i].Cell(item)));
+                }
 
+                return row;
+            });
             if (options.RowName is { } name)
             {
-                row.Label(() => name(item.Item));
+                row.DefaultLabel(text => name(text, item.Item));
             }
 
             return table.Row(row, item, key);
@@ -279,7 +288,7 @@ public static partial class Win
                 if (_table.Selection.Mode == SelectionMode.Multiple)
                 {
                     var list = _table.List;
-                    all.Child(On(RowMark(_table.SelectAllBox(Div())), NodeStates.Indeterminate).Child(
+                    all.Child(On(SelectionWell(_table.SelectAllBox(Div())), NodeStates.Indeterminate).Child(
                         Div().Size(12).Opacity(() => list.Selected.All == false ? 0 : 1).Children(
                             Glyph(Glyphs.Check).Hidden(() => list.Selected.All is null),
                             Glyph(Glyphs.Dash).Hidden(() => list.Selected.All is not null))));
@@ -324,9 +333,7 @@ public static partial class Win
 
         public Node BoxCell(Node box, Node row, Func<bool> selected) =>
             _table.Cell(Div().W(BoxWidth).FlexNone().SelfStretch().FlexRow().ItemsCenter(), SelectionId)
-                .Child(RowMark(box).LabelledBy(row).Child(Glyph(Glyphs.Check).Opacity(() => selected() ? 1 : 0)));
-
-        static Node RowMark(Node box) => Mark(box.Size(20).Ms(-BoxOut).Rounded(4).HitOutset(6, 6), NodeStates.Checked);
+                .Child(SelectionMark(box, selected).Ms(-BoxOut).LabelledBy(row));
 
         /// <summary>A cell, as high as its row, so that a press beside its text is one on it. The first heads the row.</summary>
         public Node Cell(Node row, int i, Node content)

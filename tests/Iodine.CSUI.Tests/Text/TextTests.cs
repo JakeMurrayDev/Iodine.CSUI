@@ -1,4 +1,5 @@
 using Iodine.CSUI;
+using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
 
@@ -27,6 +28,21 @@ public class TextTests
             (Cap(n) >= n && 3 * (Cap(n) - n) < Cap(n)).Should().BeTrue($"length {n}: {Cap(n)}");
         }
     }
+
+    /// <summary>A helper formats on the stack and hands the builder back, as the builder's own methods do. That it compiles is most of the test.</summary>
+    static TextBuilder Dashed(TextBuilder text, int value)
+    {
+        Span<char> digits = stackalloc char[16];
+        value.TryFormat(digits, out int length, default, System.Globalization.CultureInfo.InvariantCulture);
+        return text.Append(digits[..length]).Append($"-{digits[..length]}");
+    }
+
+    [Fact]
+    public void A_helper_can_write_what_it_formatted_on_the_stack_and_return_the_builder() => TestWindow.Run(() =>
+    {
+        using var w = new TestWindow(static () => Div().Child(Div().Role(Role.Button).Child(Text(static t => Dashed(t, 42).Append("!")))));
+        w.Get(Role.Button).Name.Should().Be("42-42!");
+    });
 
     [Fact]
     public void Arena_hands_a_freed_run_to_the_next_text_of_its_size()

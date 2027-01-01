@@ -335,6 +335,26 @@ public class WinSkinTests
         (choice.IsSelected(1), choice.IsSelected(2), choice.IsSelected(3)).Should().Be((false, false, true));
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_list_views_boxes_turn_their_rows_over_and_say_nothing_twice(bool virtualRows) => TestWindow.Run(() =>
+    {
+        var songs = new ListCollection<Song, int>(static () => Songs, static s => s.Id, static s => s.Title);
+        var list = new ListBox<int>(songs, new SelectionModel<int>(SelectionMode.Multiple));
+        var choice = list.Selection;
+        using var w = Window(() => virtualRows
+            ? Win.ListView(list, () => songs.Items, static s => s.Id, 40, selectionBoxes: true, static r => Text(() => r.Item.Title)).Label("Songs")
+            : Win.ListView(songs, static s => Text(s.Title), choice, "Songs", selectionBoxes: true));
+        w.Click(w.Get(Role.Option, "Naima"));
+        var at = w.Get(Role.Option, "Footprints").Bounds;
+        w.Click(new Point(at.X + 20, at.Y + 18));
+        (choice.IsSelected(1), choice.IsSelected(2), choice.IsSelected(3)).Should().Be((true, false, true));
+        w.Click(new Point(at.X + 20, at.Y + 18));
+        (choice.IsSelected(1), choice.IsSelected(3)).Should().Be((true, false));
+        w.QueryAll(Role.CheckBox).Should().BeEmpty("the row says it is selected");
+    });
+
     [Fact]
     public void A_table_sorts_by_a_sortable_columns_header_and_names_rows_by_their_first_cell() => TestWindow.Run(() =>
     {

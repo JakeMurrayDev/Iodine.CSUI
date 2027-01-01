@@ -20,7 +20,7 @@ public readonly ref struct TextBuilder
     /// <summary>Appends the characters of <paramref name="text"/>.</summary>
     /// <param name="text">The characters to append.</param>
     /// <returns>The builder, to append more.</returns>
-    public TextBuilder Append(ReadOnlySpan<char> text) { Store.ScratchAppend(text); return this; }
+    public TextBuilder Append(scoped ReadOnlySpan<char> text) { Store.ScratchAppend(text); return this; }
 
     /// <summary>Appends <paramref name="text"/>.</summary>
     /// <param name="text">The text to append; <see langword="null"/> appends nothing.</param>
@@ -48,7 +48,7 @@ public readonly ref struct TextBuilder
     /// </summary>
     /// <param name="text">The interpolated string, which writes into the builder's buffer as it is built.</param>
     /// <returns>The builder, to append more.</returns>
-    public TextBuilder Append([InterpolatedStringHandlerArgument("")] ref TextInterpolationHandler text) => this;
+    public TextBuilder Append([InterpolatedStringHandlerArgument("")] scoped ref TextInterpolationHandler text) => this;
 }
 
 /// <summary>
@@ -82,7 +82,7 @@ public ref struct TextInterpolationHandler
 
     /// <summary>Appends a hole holding a span of characters.</summary>
     /// <param name="value">The characters.</param>
-    public void AppendFormatted(ReadOnlySpan<char> value) => _store.ScratchAppend(value);
+    public void AppendFormatted(scoped ReadOnlySpan<char> value) => _store.ScratchAppend(value);
 
     /// <summary>Appends a hole holding a character.</summary>
     /// <param name="value">The character.</param>

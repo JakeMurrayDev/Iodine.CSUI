@@ -11,7 +11,8 @@ internal static class WinColors
 {
     static bool Strong => Preferences.IncreaseContrast;
 
-    static bool Theirs => Strong && Preferences.ContrastColors is not null;
+    /// <summary>Whether everything is in the colours of the person's contrast theme, where a selected row is filled with the accent.</summary>
+    public static bool Theirs => Strong && Preferences.ContrastColors is not null;
 
     public static Rgba Shade(uint argb) => Rgba.Hex(argb & 0xFFFFFF, (argb >> 24) / 255f);
 

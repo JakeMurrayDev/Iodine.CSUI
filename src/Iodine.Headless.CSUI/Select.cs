@@ -352,18 +352,16 @@ public sealed class Select<TKey>
     /// <remarks>Of more than 32 options, it holds only the 32 whose texts look widest from their letters.</remarks>
     public Node ValueWidth(Node into)
     {
-        var widest = Memo(Widest);
-        _widest = Div().Absolute().FlexCol().ItemsStart().For(() => widest.Value, key => Text(() => TextOf(key)).NoWrap());
-        return into.FlexCol().ItemsStart().H(0).OverflowHidden().AccessibilityHidden()
-            .For(() => widest.Value, key => Text(() => TextOf(key))).Child(_widest);
+        _widest = Text(WriteWidest).NoWrap();
+        return into.FlexCol().ItemsStart().H(0).OverflowHidden().AccessibilityHidden().Children(Text(WriteWidest), _widest.Absolute());
     }
 
     /// <summary>Gets the width of the widest option's text on one line, however narrow the trigger is, once <see cref="ValueWidth"/> has been laid out.</summary>
     /// <value>The width, in pixels, read as a signal, or 0 without a <see cref="ValueWidth"/>. A list of rows made as they come into view can start as wide as its widest with it.</value>
     public float WidestText => _widest.IsAlive ? _widest.BoundsIn().Width : 0;
 
-    /// <summary>The keys of the options whose texts are the widest, as far as their letters tell, or all of a few.</summary>
-    TKey[] Widest()
+    /// <summary>Writes the texts of the options that are the widest, as far as their letters tell, or of all of a few, each on a line of its own.</summary>
+    void WriteWidest(TextBuilder text)
     {
         const int Most = 32;
         int count = Items.Count, held = 0;
@@ -393,13 +391,10 @@ public sealed class Select<TKey>
             }
         }
 
-        var keys = new TKey[held];
         for (int k = 0; k < held; k++)
         {
-            keys[k] = Items.KeyAt(at[k]);
+            text.Append(k == 0 ? "" : "\n").Append(Items.TextAt(at[k]) ?? Items.KeyAt(at[k]).ToString() ?? "");
         }
-
-        return keys;
     }
 
     /// <summary>About how wide a text is, in the widths of a capital M: near enough to tell which of many are the widest.</summary>

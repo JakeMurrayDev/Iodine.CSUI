@@ -33,7 +33,7 @@ public sealed class WinTableTests
             var options = new WinTableOptions<Payment>
             {
                 Label = "Payments",
-                RowName = static p => p.Name,
+                RowName = static (text, p) => text.Append(p.Name),
                 SelectionBoxes = true,
                 Empty = static () => Text("No payments"),
             };

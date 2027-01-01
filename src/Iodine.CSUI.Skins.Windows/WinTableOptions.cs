@@ -20,8 +20,9 @@ public sealed record WinTableOptions<T>
     public float RowHeight { get; init; } = 36;
 
     /// <summary>Gets or initializes what names a row to assistive technology.</summary>
-    /// <value>A function that gives an item's name, or <see langword="null"/> for the text of the row's first cell.</value>
-    public Func<T, string>? RowName { get; init; }
+    /// <value>Writes an item's name into the text it is given, or <see langword="null"/> for the text of the row's first cell.</value>
+    /// <remarks>No string is made until a screen reader asks for the name, so a virtual table's rows are named anew for nothing as it scrolls.</remarks>
+    public Action<TextBuilder, T>? RowName { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether the table has a check box for each row, before its columns, and one over them for all.</summary>
     /// <value><see langword="true"/> for the boxes, as WinUI draws those of a list several items are chosen in. The default is

@@ -40,7 +40,6 @@ public sealed class Calendar
     readonly Signal<DateOnly?>? _maybe;
     readonly Signal<DayRange?>? _range;
     readonly SelectionModel<DateOnly>? _several;
-    readonly CalendarDay[] _days = new CalendarDay[Places];
     readonly Signal<CalendarZoom> _zoom = Signal(CalendarZoom.Month);
 
     /// <summary>The day the focus was last on, the first day of a range half picked, and the place under the pointer, or -1.</summary>
@@ -50,6 +49,8 @@ public sealed class Calendar
     readonly Signal<DateOnly> _clock = Signal(DateOnly.FromDateTime(DateTime.Now));
     readonly LateStart _start, _startPeriods;
     readonly DateTimeFormatInfo _format = Gregorian(DateTimeFormatInfo.CurrentInfo);
+    /// <summary>The places, once a part shows the month: the calendar of a picker that nobody opens has none.</summary>
+    CalendarDay[] _days = [];
     CalendarWeek[]? _weeks;
     CalendarPeriod[]? _periods;
     Signal<DateOnly>? _month;
@@ -66,13 +67,17 @@ public sealed class Calendar
 
     Calendar()
     {
-        for (int i = 0; i < Places; i++)
-        {
-            _days[i] = new CalendarDay(this, i);
-        }
-
         _start = new LateStart(() =>
         {
+            if (_days.Length == 0)
+            {
+                _days = new CalendarDay[Places];
+                for (int i = 0; i < Places; i++)
+                {
+                    _days[i] = new CalendarDay(this, i);
+                }
+            }
+
             _midnight = Ticker(Tell);
             Tell();
             Effect(Arrange);
