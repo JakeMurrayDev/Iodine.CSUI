@@ -132,6 +132,41 @@ public sealed class ComponentScopeTests
     });
 
     [Fact]
+    public void A_date_picker_opens_its_calendar_and_both_find_their_own_parts() => TestWindow.Run(() =>
+    {
+        var day = Signal<DateOnly?>(new DateOnly(2027, 1, 13));
+        H.DatePicker? picker = null;
+        H.Calendar? calendar = null;
+        static Node Month() => Div().FlexCol().Children(
+            Calendar.Title(Text("Month")),
+            Div().FlexRow().Children(Calendar.Previous(Box("Back")), Calendar.Next(Box("On"))),
+            Calendar.WeekDays(Div().FlexRow(), static name => Text(name.ToString())),
+            Calendar.Days(Div().FlexCol(), static d => Div().Size(20).Child(Text(d.WriteNumber))));
+        Node Popup()
+        {
+            picker = DatePicker.Current;
+            return DatePicker.Popup(Div()).Child(Calendar.Root(picker!.Calendar, () =>
+            {
+                calendar = Calendar.Current;
+                return Month();
+            }));
+        }
+
+        using var w = new TestWindow(() => DatePicker.Root(new H.Calendar(day), () => Div().SizeFull().Children(
+            DatePicker.Trigger(Box("Arrival")).Child(DatePicker.ValueText(Div())),
+            DatePicker.Portal(() => DatePicker.Current!.Popover.Positioner(Div()).Child(Popup())))));
+        w.Click(w.Get(Role.Button, "Arrival"));
+        calendar.Should().BeSameAs(picker!.Calendar);
+        w.Click(w.Get(Role.Button, "On"));
+        calendar!.Month.Value.Should().Be(new DateOnly(2027, 2, 1));
+        w.QueryAll(Role.ColumnHeader).Should().HaveCount(7);
+        w.Key(Key.Escape);
+        (Calendar.Current, DatePicker.Current).Should().Be((null, null));
+        Action outside = static () => Calendar.Title(Div());
+        outside.Should().Throw<InvalidOperationException>().WithMessage("Iodine: Build Calendar parts inside a matching Calendar.Root.");
+    });
+
+    [Fact]
     public void Two_toasts_keep_their_own_names_and_close_buttons() => TestWindow.Run(() =>
     {
         H.Toasts? manager = null;

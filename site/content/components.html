@@ -219,6 +219,18 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <p>A finger, a pen and a mouse drag it, and the mouse's wheel turns it. Let go in motion, it coasts to a row. A press on a row brings it to the middle. <kbd>Up</kbd> and <kbd>Down</kbd> move a row, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> five, <kbd>Home</kbd> and <kbd>End</kbd> to the ends. <code>Loops</code> puts the first row after the last. To a screen reader it is a spin button whose value is the row's text.</p>
 
+<h2>Calendars and date pickers</h2>
+
+<p>A calendar shows the days of a month, of which a person picks one, a range or several: make it with a <code>Signal&lt;DateOnly?&gt;</code>, a <code>Signal&lt;DayRange?&gt;</code> or a <code>SelectionModel&lt;DateOnly&gt;</code>. <code>Days</code> makes 42 days once. Each reads its date, and whether it is today, chosen, in a range or not to be picked, as signals, so turning the month builds nothing.</p>
+
+<snippet name="calendar"/>
+
+<p>It is one <kbd>Tab</kbd> stop. The arrows move by a day and a week, <kbd>Home</kbd> and <kbd>End</kbd> to the ends of the week, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by a month, with <kbd>Shift</kbd> by a year, and <kbd>Enter</kbd> and <kbd>Space</kbd> pick. A range takes two presses, in either order, and its signal changes at the second; <kbd>Escape</kbd> forgets the first, and a press with <kbd>Shift</kbd> moves the end of the range there is. Names and the first day of the week come from the culture, or from the <code>DateTimeFormatInfo</code> in <code>Format</code>.</p>
+
+<p><code>DatePicker</code> puts a calendar in a popover under a button. It opens with the focus on the chosen day, or today, and closes as one is picked.</p>
+
+<snippet name="date-picker"/>
+
 <h2>Popups beside a trigger</h2>
 
 <p>Tooltips, popovers and preview cards are the framework's <a href="behaviour.html#popups"><code>Popup</code></a> with their own options, and share its parts. The <b>trigger</b> is the node that opens it. The <b>portal</b> is a node that takes no space, placed just after the trigger, holding what it builds while the popup is open or closing (or always, with <code>keepMounted</code>). The <b>positioner</b> is the box placed beside the trigger. The <b>popup</b> is the surface, which holds <code>Starting</code> and <code>Ending</code> as it opens and closes and leaves the tree once its transitions end. An optional <b>arrow</b> points at the trigger.</p>

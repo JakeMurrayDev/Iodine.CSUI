@@ -79,7 +79,25 @@ public static partial class NodeExtensions
     /// </remarks>
     public static Node DefaultLabel(this Node node, string label)
     {
+        node.Store.Declare(node, Declared.DefaultLabel);
         node.Store.AccessRef(node).DefaultLabel = label;
+        return node;
+    }
+
+    /// <summary>
+    /// Gives the node a name for when the app gives it none, written by <paramref name="write"/>, now and whenever anything
+    /// it reads changes: <c>.DefaultLabel(t => t.Append(day.Value, "D"))</c>.
+    /// </summary>
+    /// <param name="node">The node to name.</param>
+    /// <param name="write">Writes the name into the builder it is given.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// For a part that is given another meaning often, such as a day of a calendar whose month turns. A change makes no
+    /// string until a screen reader asks for it, and a name that comes out the same changes nothing.
+    /// </remarks>
+    public static Node DefaultLabel(this Node node, Action<TextBuilder> write)
+    {
+        node.Store.Declare(node, Declared.DefaultLabel, write, static (n, w) => n.Store.WriteDefaultLabel(n, w));
         return node;
     }
 

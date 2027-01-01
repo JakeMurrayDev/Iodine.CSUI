@@ -61,6 +61,7 @@ internal enum Declared : ulong
     CornerCurve = 1UL << 50,
     MoreSafeArea = 1UL << 51,
     KeepScreenOn = 1UL << 52,
+    DefaultLabel = 1UL << 53,
 
     Size = Width | Height,
     PaddingX = PaddingLeft | PaddingRight,

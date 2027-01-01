@@ -109,7 +109,7 @@ This is an early preview.
   - **Compared by eye.** The skin was matched against AppKit's renders side by side, at the same scale, in both modes; no test compares their pixels.
 - **The Windows skin:**
   - **Not seen beside WinUI.** Its colours and sizes come from WinUI's source, and it has been looked at on a Mac only. Nobody has compared it with WinUI's controls on a Windows PC, or changed the accent there while an app ran.
-  - **Not every control yet.** There is no password box, tree view, tab view, calendar or colour picker, nor WinUI's teaching tips and split buttons.
+  - **Not every control yet.** There is no password box, tree view, tab view or colour picker, nor WinUI's teaching tips and split buttons.
   - **Acrylic and Mica.** Menus, flyouts and tooltips are flat, in the colours WinUI falls back to. For Mica, give the window the OS's material (`WindowBackground.Material`) and the skin's root no background.
   - **Icons** are the skin's own drawings, not Segoe Fluent Icons.
   - **The title bar.** Resting the pointer on the maximise button doesn't show Windows 11's snap layouts.

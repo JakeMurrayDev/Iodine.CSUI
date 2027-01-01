@@ -936,6 +936,49 @@ static class ComponentsBench
         TestWindow.Run(() =>
         {
             var frame = TimeSpan.FromSeconds(1.0 / 60);
+            var start = new DateOnly(2027, 1, 13);
+            Signal<DateOnly?> day = Signal<DateOnly?>(start);
+            var days = Signal<DayRange?>(null);
+            var nodes = new Node[42];
+            static Node View(Calendar calendar, Node[]? nodes) => calendar.Root(Div()).Child(calendar.Days(Div().FlexCol(), d =>
+            {
+                var node = Div().Size(40).When(NodeStates.Checked, static s => s.Bg(Rgba.Hex(0xEEEEEE))).State(NodeStates.Checked, () => d.IsChosen || d.IsPreview).Child(Text(d.WriteNumber));
+                return nodes is null ? node : nodes[d.Place] = node;
+            }));
+            var picker = new DatePicker(new Calendar(day) { Today = () => start });
+            Node trigger = default;
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexRow().Gap(40).ItemsStart().Children(
+                View(new Calendar(days) { Today = () => start }, nodes),
+                trigger = picker.Trigger(Div().H(32).W(200)).Child(picker.ValueText(Div())),
+                picker.Portal(() => picker.Popover.Positioner(Div()).Child(picker.Popup(Div()).Child(View(picker.Calendar, null))))), new Size(900, 700));
+            int k = 0;
+            w.Click(nodes[16]);
+            Action hover = () => w.Hover(nodes[k++ % 2 == 0 ? 25 : 32]);
+            WarmFor(hover, TimeSpan.FromSeconds(1));
+            Add("the pointer moves over a calendar with a range half picked", Micro.Time(hover, 4000), "a week of days previewed or not, restyled, frame");
+            w.Key(Key.Escape);
+            Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add("arrow key to the next day of a calendar", Micro.Time(arrow, 4000), "focus and the one Tab stop moved, frame");
+            Action turn = () => w.Key(k++ % 2 == 0 ? Key.PageDown : Key.PageUp);
+            WarmFor(turn, TimeSpan.FromSeconds(1));
+            Add("Page Down turns a calendar to the next month", Micro.Time(turn, 4000), "42 days told their dates and written again, focus moved, frame");
+            Action pick = () =>
+            {
+                w.Click(trigger);
+                w.Advance(frame);
+                w.Key(k++ % 2 == 0 ? Key.Right : Key.Left).Key(Key.Enter);
+                w.Advance(frame);
+                w.Advance(frame);
+            };
+            WarmFor(pick, TimeSpan.FromSeconds(1));
+            Add("a date picker built on open, a day picked with Enter and removed (five frames)", Micro.Time(pick, 1000),
+                "the popover, a calendar of 42 days and their removal, the day written", budget: 40_000);
+        });
+
+        TestWindow.Run(() =>
+        {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
             var names = Enumerable.Range(1, 60).Select(i => $"Option {i}").ToArray();
             var items = new ListCollection<string, string>(() => names, static n => n, static n => n);
             var combo = new Combobox<string>(items);

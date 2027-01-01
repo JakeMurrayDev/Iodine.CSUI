@@ -1,1 +1,3 @@
 #nullable enable
+static Iodine.CSUI.Skins.Windows.Win.CalendarDatePicker(Iodine.Headless.CSUI.Calendar! calendar, string! placeholder = "Select a date", string? header = null, System.Func<Iodine.Headless.CSUI.DayRange, string!>? text = null, System.Func<Iodine.Headless.CSUI.Popover!, Iodine.CSUI.Node>? beside = null, bool weekNumbers = false, Iodine.CSUI.Signal<bool>? open = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.CalendarView(Iodine.Headless.CSUI.Calendar! calendar, bool weekNumbers = false) -> Iodine.CSUI.Node

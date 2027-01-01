@@ -13,12 +13,33 @@ internal sealed class AccessInfo
     string? _label, _value;
     More? _more;
 
+    /// <summary>Words kept as the characters that were written, until somebody asks for the string.</summary>
+    struct Written
+    {
+        char[]? _chars;
+        int _length;
+
+        public readonly string? Text => _chars is null ? null : new string(_chars, 0, _length);
+
+        public readonly bool Is(ReadOnlySpan<char> words) => _chars is not null && words.SequenceEqual(_chars.AsSpan(0, _length));
+
+        public void Keep(ReadOnlySpan<char> words)
+        {
+            if (_chars is null || _chars.Length < words.Length)
+            {
+                _chars = new char[Math.Max(16, System.Numerics.BitOperations.RoundUpToPowerOf2((uint)words.Length))];
+            }
+
+            words.CopyTo(_chars);
+            _length = words.Length;
+        }
+    }
+
     sealed class More
     {
         public AccessRange? Range;
         public string? DefaultLabel, PartDescription;
-        public char[]? Written;
-        public int WrittenLength;
+        public Written Value, Label;
         public List<(Func<string?> Name, Action Run)>? Named;
         public Role DefaultRole;
     }
@@ -32,11 +53,29 @@ internal sealed class AccessInfo
         set => (_more ??= new()).DefaultRole = value;
     }
 
-    /// <summary>The name a library gave the node, for when the app gives none.</summary>
+    /// <summary>The name a library gave the node, for when the app gives none. One that was written makes its string when it is first asked for.</summary>
     public string? DefaultLabel
     {
-        get => _more?.DefaultLabel;
-        set { if (value is not null || _more is not null) { (_more ??= new()).DefaultLabel = value; } }
+        get => _more is null ? null : _more.DefaultLabel ??= _more.Label.Text;
+        set
+        {
+            if (value is not null || _more is not null)
+            {
+                _more ??= new();
+                (_more.DefaultLabel, _more.Label) = (value, default);
+            }
+        }
+    }
+
+    /// <summary>Whether the library's name was written, and as these characters.</summary>
+    public bool WroteDefaultLabel(ReadOnlySpan<char> label) => _more?.Label.Is(label) == true;
+
+    /// <summary>Keeps a library's name that was written, without making a string of it.</summary>
+    public void WriteDefaultLabel(ReadOnlySpan<char> label)
+    {
+        var more = _more ??= new();
+        more.Label.Keep(label);
+        more.DefaultLabel = null;
     }
 
     public string? Description;
@@ -54,37 +93,31 @@ internal sealed class AccessInfo
     /// <summary>The node's value in words. One that was written makes its string when it is first asked for.</summary>
     public string? Value
     {
-        get => _value ??= _more?.Written is { } chars ? new string(chars, 0, _more.WrittenLength) : null;
+        get => _value ??= _more?.Value.Text;
         set
         {
             _value = value;
             if (_more is not null)
             {
-                _more.Written = null;
+                _more.Value = default;
             }
         }
     }
 
     /// <summary>Whether the value was written, and as these characters.</summary>
-    public bool Wrote(ReadOnlySpan<char> value) => _more?.Written is { } chars && value.SequenceEqual(chars.AsSpan(0, _more.WrittenLength));
+    public bool Wrote(ReadOnlySpan<char> value) => _more?.Value.Is(value) == true;
 
     /// <summary>Keeps a value that was written, without making a string of it.</summary>
     public void Write(ReadOnlySpan<char> value)
     {
-        var more = _more ??= new();
-        if (more.Written is null || more.Written.Length < value.Length)
-        {
-            more.Written = new char[Math.Max(16, System.Numerics.BitOperations.RoundUpToPowerOf2((uint)value.Length))];
-        }
-
-        value.CopyTo(more.Written);
-        (_value, more.WrittenLength) = (null, value.Length);
+        (_more ??= new()).Value.Keep(value);
+        _value = null;
     }
 
     /// <summary>The name the node was given: the app's, or else its library's.</summary>
     public string? Label
     {
-        get => _label ?? _more?.DefaultLabel;
+        get => _label ?? DefaultLabel;
         set => _label = value;
     }
 
@@ -134,8 +167,7 @@ internal sealed class AccessInfo
             _more.Range = null;
             _more.DefaultLabel = null;
             _more.PartDescription = null;
-            _more.Written = null;
-            _more.WrittenLength = 0;
+            (_more.Value, _more.Label) = (default, default);
             _more.Named?.Clear();
             _more.DefaultRole = Role.Unknown;
         }
@@ -269,6 +301,21 @@ internal sealed partial class UiStore
             if (Tree.IsLive(n.Id, n.Gen) && _scratch.AsSpan(start, _scratchLength - start) is var value && AccessOf(n.Id)?.Wrote(value) != true)
             {
                 AccessRef(n).Write(value);
+            }
+        }
+        finally { _scratchLength = start; }
+    }
+
+    /// <summary>Run <paramref name="write"/> into the scratch buffer, then keep what it wrote as the name a library gives the node.</summary>
+    internal void WriteDefaultLabel(Node n, Action<TextBuilder> write)
+    {
+        int start = _scratchLength;
+        try
+        {
+            write(new TextBuilder(this));
+            if (Tree.IsLive(n.Id, n.Gen) && _scratch.AsSpan(start, _scratchLength - start) is var label && AccessOf(n.Id)?.WroteDefaultLabel(label) != true)
+            {
+                AccessRef(n).WriteDefaultLabel(label);
             }
         }
         finally { _scratchLength = start; }
