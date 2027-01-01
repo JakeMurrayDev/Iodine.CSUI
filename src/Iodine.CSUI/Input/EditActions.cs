@@ -10,7 +10,7 @@ namespace Iodine.CSUI;
 /// while the clipboard holds text and the field takes edits, Undo while there is something to undo. A password field
 /// copies and cuts nothing, and a read-only field changes nothing. Elsewhere they go, like any action, to the nearest
 /// handler (<see cref="NodeExtensions.OnAction{T}(Node, Action{T})"/>); a list that selects several items handles
-/// <see cref="SelectAll"/>.
+/// <see cref="SelectAll"/>, and a node with a <see cref="ChangeHistory"/> handles <see cref="Undo"/> and <see cref="Redo"/>.
 /// </para>
 /// <para>
 /// The keys a field knows (Primary+X, C, V, A, Z) keep working without them. Keymap files name them

@@ -79,6 +79,17 @@ public static partial class NodeExtensions
         return node;
     }
 
+    /// <summary>Binds the size the node has along its flex container before growing and shrinking to <paramref name="basis"/>.</summary>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="basis">Computes the size; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T FlexBasis<T>(this T node, Func<Length> basis) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.FlexBasis, basis, static (n, v) => n.Store.SetLengths(n, Declared.FlexBasis, v));
+        return node;
+    }
+
     /// <summary>Binds the padding on every side to <paramref name="padding"/>.</summary>
     /// <typeparam name="T">The type of the styled node.</typeparam>
     /// <param name="node">The node to style.</param>
@@ -277,6 +288,96 @@ public static partial class NodeExtensions
     public static T Me<T>(this T node, Func<float> margin) where T : IStyledNode
     {
         node.Node.Store.DeclareReading(node.Node, Declared.MarginLeft, start: false, margin, static (n, v) => n.Store.SetReading(n, Declared.MarginLeft, start: false, v));
+        return node;
+    }
+
+    /// <summary>Binds the node's distance from the top edge of what it is placed against to <paramref name="inset"/>.</summary>
+    /// <remarks>
+    /// It is for a node that is <c>Absolute</c> or <c>Fixed</c>. Each change repaints the window: what moves every frame, as
+    /// under a drag, costs far less moved by a <c>Transform</c>.
+    /// </remarks>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="inset">Computes the distance in logical pixels, NaN for none; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Top<T>(this T node, Func<float> inset) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.InsetTop, inset, static (n, v) => n.Store.SetSpacing(n, Declared.InsetTop, v));
+        return node;
+    }
+
+    /// <summary>Binds the node's distance from the right edge of what it is placed against to <paramref name="inset"/>.</summary>
+    /// <remarks>
+    /// It is for a node that is <c>Absolute</c> or <c>Fixed</c>. Each change repaints the window: what moves every frame, as
+    /// under a drag, costs far less moved by a <c>Transform</c>.
+    /// </remarks>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="inset">Computes the distance in logical pixels, NaN for none; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Right<T>(this T node, Func<float> inset) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.InsetRight, inset, static (n, v) => n.Store.SetSpacing(n, Declared.InsetRight, v));
+        return node;
+    }
+
+    /// <summary>Binds the node's distance from the bottom edge of what it is placed against to <paramref name="inset"/>.</summary>
+    /// <remarks>
+    /// It is for a node that is <c>Absolute</c> or <c>Fixed</c>. Each change repaints the window: what moves every frame, as
+    /// under a drag, costs far less moved by a <c>Transform</c>.
+    /// </remarks>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="inset">Computes the distance in logical pixels, NaN for none; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Bottom<T>(this T node, Func<float> inset) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.InsetBottom, inset, static (n, v) => n.Store.SetSpacing(n, Declared.InsetBottom, v));
+        return node;
+    }
+
+    /// <summary>Binds the node's distance from the left edge of what it is placed against to <paramref name="inset"/>.</summary>
+    /// <remarks>
+    /// It is for a node that is <c>Absolute</c> or <c>Fixed</c>. Each change repaints the window: what moves every frame, as
+    /// under a drag, costs far less moved by a <c>Transform</c>.
+    /// </remarks>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="inset">Computes the distance in logical pixels, NaN for none; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Left<T>(this T node, Func<float> inset) where T : IStyledNode
+    {
+        node.Node.Declare(Declared.InsetLeft, inset, static (n, v) => n.Store.SetSpacing(n, Declared.InsetLeft, v));
+        return node;
+    }
+
+    /// <summary>Binds the node's distance from the edge where reading starts, of what it is placed against, to <paramref name="inset"/>: the left, or the right where the tree reads from right to left.</summary>
+    /// <remarks>
+    /// It is for a node that is <c>Absolute</c> or <c>Fixed</c>. Each change repaints the window: what moves every frame, as
+    /// under a drag, costs far less moved by a <c>Transform</c>.
+    /// </remarks>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="inset">Computes the distance in logical pixels, NaN for none; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T Start<T>(this T node, Func<float> inset) where T : IStyledNode
+    {
+        node.Node.Store.DeclareReading(node.Node, Declared.InsetLeft, start: true, inset, static (n, v) => n.Store.SetReading(n, Declared.InsetLeft, start: true, v));
+        return node;
+    }
+
+    /// <summary>Binds the node's distance from the edge where reading ends, of what it is placed against, to <paramref name="inset"/>: the right, or the left where the tree reads from right to left.</summary>
+    /// <remarks>
+    /// It is for a node that is <c>Absolute</c> or <c>Fixed</c>. Each change repaints the window: what moves every frame, as
+    /// under a drag, costs far less moved by a <c>Transform</c>.
+    /// </remarks>
+    /// <typeparam name="T">The type of the styled node.</typeparam>
+    /// <param name="node">The node to style.</param>
+    /// <param name="inset">Computes the distance in logical pixels, NaN for none; what it reads is tracked.</param>
+    /// <returns>The node.</returns>
+    public static T End<T>(this T node, Func<float> inset) where T : IStyledNode
+    {
+        node.Node.Store.DeclareReading(node.Node, Declared.InsetLeft, start: false, inset, static (n, v) => n.Store.SetReading(n, Declared.InsetLeft, start: false, v));
         return node;
     }
 

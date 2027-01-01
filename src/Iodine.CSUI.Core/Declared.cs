@@ -62,6 +62,11 @@ internal enum Declared : ulong
     MoreSafeArea = 1UL << 51,
     KeepScreenOn = 1UL << 52,
     DefaultLabel = 1UL << 58,
+    InsetTop = 1UL << 53,
+    InsetRight = 1UL << 54,
+    InsetBottom = 1UL << 55,
+    InsetLeft = 1UL << 56,
+    FlexBasis = 1UL << 57,
 
     Size = Width | Height,
     PaddingX = PaddingLeft | PaddingRight,
@@ -71,6 +76,7 @@ internal enum Declared : ulong
     MarginY = MarginTop | MarginBottom,
     Margin = MarginX | MarginY,
     Gap = RowGap | ColumnGap,
+    InsetX = InsetLeft | InsetRight,
     BorderSideColors = BorderTopColor | BorderRightColor | BorderBottomColor | BorderLeftColor,
     BorderColors = BorderColor | BorderSideColors,
 }

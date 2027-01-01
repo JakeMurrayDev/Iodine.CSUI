@@ -15,9 +15,9 @@ public static class LayoutProbes
             new(Foot(w, s_a) == Foot(w, s_b), $"a 12 px H stands at y={Foot(w, s_a):0.#} and a 40 px H beside it at y={Foot(w, s_b):0.#}")));
 
         Runner.Add("layout.lengths", Outcome.Fails, "Lengths cover content-based and font-relative sizes, and percent padding and gaps", () =>
-            new(Enum.GetNames<LengthKind>().Length > 3, "LengthKind has " + string.Join(", ", Enum.GetNames<LengthKind>()) + "; padding, margin, gap and inset are floats in pixels"));
+            new(Enum.GetNames<LengthKind>().Length > 4, "LengthKind has " + string.Join(", ", Enum.GetNames<LengthKind>()) + "; padding, margin, gap and inset are floats in pixels"));
 
-        Runner.Add("layout.clamp", Outcome.Holds, "Width, MinW and MaxW in percent and pixels together clamp a box", () => Kit.Bare(() => Div().SizeFull().Child(s_a = Div().H(10).W(Length.Percent(0.5f)).MinW(120).MaxW(160)), static w =>
+        Runner.Add("layout.clamp", Outcome.Holds, "Width, MinW and MaxW in percent and pixels together clamp a box", () => Kit.Bare(() => Div().SizeFull().Child(s_a = Div().H(10).W(Length.Fraction(0.5f)).MinW(120).MaxW(160)), static w =>
             new(s_a.Layout.Width == 160, $"50% of 400 clamped to 120–160 is {s_a.Layout.Width}")));
 
         Runner.Add("layout.field.width", Outcome.Holds, "A text area in a column narrower than itself fits the column, as a plain box does", () => Kit.Bare(() => Div().Flex().Child(Div().W(200).FlexCol().Children(s_a = TextArea(""), s_b = Div().H(10))), static w =>

@@ -250,7 +250,7 @@ internal sealed partial class UiStore
         return properties;
     }
 
-    /// <summary>A bound width, height or limit has a new value.</summary>
+    /// <summary>A bound width, height, limit or flex basis has a new value.</summary>
     internal void SetLengths(Node n, Declared properties, Length v)
     {
         int id = Check(n);
@@ -267,6 +267,7 @@ internal sealed partial class UiStore
         Put(ref st.MinHeight, Declared.MinHeight);
         Put(ref st.MaxWidth, Declared.MaxWidth);
         Put(ref st.MaxHeight, Declared.MaxHeight);
+        Put(ref st.FlexBasis, Declared.FlexBasis);
         Reshare(id);
 
         void Put(ref Length to, Declared property)
@@ -278,7 +279,7 @@ internal sealed partial class UiStore
         }
     }
 
-    /// <summary>A bound padding, margin, gap or text size has a new value.</summary>
+    /// <summary>A bound padding, margin, inset, gap or text size has a new value.</summary>
     internal void SetSpacing(Node n, Declared properties, float v, ReadingEdges reading = ReadingEdges.None)
     {
         int id = Check(n);
@@ -293,6 +294,7 @@ internal sealed partial class UiStore
         st.Reading = (st.Reading & ~pairs) | reading;
         st.Padding = Sides(st.Padding, Declared.PaddingTop);
         st.Margin = Sides(st.Margin, Declared.MarginTop);
+        st.Inset = Sides(st.Inset, Declared.InsetTop);
         st.RowGap = Put(st.RowGap, Declared.RowGap);
         st.ColumnGap = Put(st.ColumnGap, Declared.ColumnGap);
         if ((properties & Declared.FontSize) != 0)
@@ -310,7 +312,8 @@ internal sealed partial class UiStore
 
     /// <summary>The pairs of edges a write of these properties sets a side of.</summary>
     static ReadingEdges PairsOf(Declared p) =>
-        ((p & Declared.PaddingX) != 0 ? ReadingEdges.Padding : 0) | ((p & Declared.MarginX) != 0 ? ReadingEdges.Margin : 0);
+        ((p & Declared.PaddingX) != 0 ? ReadingEdges.Padding : 0) | ((p & Declared.MarginX) != 0 ? ReadingEdges.Margin : 0)
+        | ((p & Declared.InsetX) != 0 ? ReadingEdges.Inset : 0);
 
     /// <summary>Whether a write must go through even if it changes nothing: a base under state styles isn't the style shown, and to a transition any write is a target.</summary>
     bool Writes(int id) => (Ui[id].Flags & (UiFlags.StateStyled | UiFlags.Transitions)) != 0;
@@ -326,13 +329,16 @@ internal sealed partial class UiStore
     static bool Holds(in Style s, Declared p, Length v) =>
         ((p & Declared.Width) == 0 || s.Width == v) && ((p & Declared.Height) == 0 || s.Height == v)
         && ((p & Declared.MinWidth) == 0 || s.MinWidth == v) && ((p & Declared.MinHeight) == 0 || s.MinHeight == v)
-        && ((p & Declared.MaxWidth) == 0 || s.MaxWidth == v) && ((p & Declared.MaxHeight) == 0 || s.MaxHeight == v);
+        && ((p & Declared.MaxWidth) == 0 || s.MaxWidth == v) && ((p & Declared.MaxHeight) == 0 || s.MaxHeight == v)
+        && ((p & Declared.FlexBasis) == 0 || s.FlexBasis == v);
 
     static bool Holds(in Style s, Declared p, float v) =>
         ((p & Declared.PaddingTop) == 0 || s.Padding.Top == v) && ((p & Declared.PaddingRight) == 0 || s.Padding.Right == v)
         && ((p & Declared.PaddingBottom) == 0 || s.Padding.Bottom == v) && ((p & Declared.PaddingLeft) == 0 || s.Padding.Left == v)
         && ((p & Declared.MarginTop) == 0 || s.Margin.Top == v) && ((p & Declared.MarginRight) == 0 || s.Margin.Right == v)
         && ((p & Declared.MarginBottom) == 0 || s.Margin.Bottom == v) && ((p & Declared.MarginLeft) == 0 || s.Margin.Left == v)
+        && ((p & Declared.InsetTop) == 0 || s.Inset.Top.Equals(v)) && ((p & Declared.InsetRight) == 0 || s.Inset.Right.Equals(v))
+        && ((p & Declared.InsetBottom) == 0 || s.Inset.Bottom.Equals(v)) && ((p & Declared.InsetLeft) == 0 || s.Inset.Left.Equals(v))
         && ((p & Declared.RowGap) == 0 || s.RowGap == v) && ((p & Declared.ColumnGap) == 0 || s.ColumnGap == v)
         && ((p & Declared.FontSize) == 0 || s.FontSize == v);
 

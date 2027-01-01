@@ -209,7 +209,7 @@ public static partial class Adw
         var phase = Signal(0f);
         int onward = Mirrored ? -1 : 1;
         Running(track, dt => phase.Value = (phase.Peek() + (float)dt.TotalSeconds / 2f) % 1f);
-        return Div().Absolute().Start(0).Top(0).W(static () => Length.Percent(Preferences.ReduceMotion ? 1 : Block)).H(height).Rounded(height / 2)
+        return Div().Absolute().Start(0).Top(0).W(static () => Length.Fraction(Preferences.ReduceMotion ? 1 : Block)).H(height).Rounded(height / 2)
             .Bg(static t => t.Accent)
             .Opacity(() => Preferences.ReduceMotion ? Pulse(phase.Value) : 1)
             .Transform(() => Preferences.ReduceMotion

@@ -171,7 +171,7 @@ internal sealed record SkinControl(string Name, ControlKind Kind, Func<Node> Bui
     public static readonly string[] NotControls =
     [
         "Win.SelectorBar", "Win.Expander", "Win.ListView", "Win.Table", "Win.ToggleMenuFlyoutItem", "Win.Flyout", "Win.ContentDialog", "Win.InfoBar",
-        "Win.NavigationPane",
+        "Win.NavigationPane", "Win.Splitter",
         "Mac.TabView", "Mac.Disclosure", "Mac.List", "Mac.Table", "Mac.MenuCheckboxItem", "Mac.Popover", "Mac.Alert", "Mac.SplitView", "Mac.Sheet", "Mac.SourceList",
         "Adw.ViewSwitcher", "Adw.ListView", "Adw.ColumnView", "Adw.MenuCheckItem", "Adw.Popover", "Adw.AlertDialog", "Adw.Banner", "Adw.ExpanderRow", "Adw.Sidebar",
         "Ios.MenuCheckboxItem", "Ios.Popover", "Ios.Alert", "Ios.ActionSheet", "Ios.PageControl", "Ios.Sheet", "Ios.FullScreenCover",

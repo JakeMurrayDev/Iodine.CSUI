@@ -811,14 +811,15 @@ internal sealed partial class UiStore
                 ToggleFormat(box, FormatFlags.Underline);
                 return true;
             case Key.Z:
-                EditorCommand(box, shift ? EditCommand.Redo : EditCommand.Undo, clipboard, run: true);
-                return true;
+                return EditorCommand(box, shift ? EditCommand.Redo : EditCommand.Undo, clipboard, run: true) || HasUndoSteps(box);
             case Key.Y when !ApplePlatforms.Running:
-                EditorCommand(box, EditCommand.Redo, clipboard, run: true);
-                return true;
+                return EditorCommand(box, EditCommand.Redo, clipboard, run: true) || HasUndoSteps(box);
         }
         return false;
     }
+
+    /// <summary>Whether an editor has steps to undo or make again: until it does, those keys are for what is around it.</summary>
+    internal bool HasUndoSteps(int box) => EditorRef(box).History is { Steps: > 0 };
 
     /// <summary>
     /// Whether an edit command applies to an editor now, and with <paramref name="run"/>, does it: what a menu's Cut,

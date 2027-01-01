@@ -92,6 +92,27 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
+    /// The person asks for larger or smaller text, or a window's tree was just made: shape the text below
+    /// <paramref name="root"/> again, and let what has a length that grows with text be laid out at the new size. Text with
+    /// drawings in it looks at theirs again.
+    /// </summary>
+    internal void TakeTextScale(int root, float scale)
+    {
+        if (Tree.SetTextScale(scale))
+        {
+            foreach (var text in _richTexts)
+            {
+                if (text is InlineText inline)
+                {
+                    inline.Stale = true;
+                }
+            }
+        }
+
+        ReshapeBelow(root);
+    }
+
+    /// <summary>
     /// Drop the glyphs and lines of every shaped text node in <paramref name="top"/>'s subtree, and mark it for layout. The
     /// rows its virtual lists keep for reuse are out of the tree, but inherit from it again when they next show.
     /// </summary>

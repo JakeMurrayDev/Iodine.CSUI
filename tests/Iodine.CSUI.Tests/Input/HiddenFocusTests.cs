@@ -329,8 +329,8 @@ public sealed class HiddenFocusTests
             var tabs = new Tabs<string>(chosen);
             var root = tabs.Root(Div().SizeFull().FlexCol()).Child(tabs.List(Div().FlexRow()).Children(
                 tabs.Tab(Div().W(60).H(20).Label("One"), "one"), tabs.Tab(Div().W(60).H(20).Label("Two"), "two")));
-            tabs.Panel(root, "one", () => Div().Child(field = TextField(text).Label("Name").OnFocus(heard.Add)), keepMounted: true);
-            return tabs.Panel(root, "two", () => Div().Child(TextField("").Label("Town")), keepMounted: true);
+            tabs.Panel(root, "one", () => Div().Child(field = TextField(text).Label("Name").OnFocus(heard.Add)), PanelMount.Always);
+            return tabs.Panel(root, "two", () => Div().Child(TextField("").Label("Town")), PanelMount.Always);
         });
         w.Click(field).Type("a");
         chosen.Value = "two";

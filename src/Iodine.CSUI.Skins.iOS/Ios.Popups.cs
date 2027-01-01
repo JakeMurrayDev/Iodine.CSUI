@@ -186,7 +186,7 @@ public static partial class Ios
                 });
             }
 
-            var panel = Panel(Div().FlexCol().W(AlertWidth).MaxH(Length.Percent(1)).TextColor(static t => t.Text), 34).Children(
+            var panel = Panel(Div().FlexCol().W(AlertWidth).MaxH(Length.Fraction(1)).TextColor(static t => t.Text), 34).Children(
                 asked, Div().FlexCol().MinH(0).P(AlertPadding).OverflowYScroll().Child(row));
             return over.Children(
                 alert.Backdrop(Div().Bg(static t => Rgba.Black.WithAlpha(t.IsDark ? 0.48f : 0.2f)))

@@ -253,13 +253,13 @@ public static partial class Ios
         lines.Flex1().MinW(0);
         if (value.IsAlive)
         {
-            value.TextColor(IosColors.SecondaryLabel).FlexNone().MaxW(Length.Percent(0.6f));
+            value.TextColor(IosColors.SecondaryLabel).FlexNone().MaxW(Length.Fraction(0.6f));
             content.Child(Div().Flex1().MinW(0).ItemsCenter().GapX(8).Children(lines, value)
                 .Bind(static () => Preferences.TextScale >= LargestText, (n, large) =>
                 {
                     _ = large ? n.FlexCol().ItemsStretch() : n.FlexRow().ItemsCenter();
                     lines.Pb(large ? 4 : look.RowPad);
-                    value.MaxW(large ? Length.Full : Length.Percent(0.6f)).Pb(large ? look.RowPad : 0);
+                    value.MaxW(large ? Length.Full : Length.Fraction(0.6f)).Pb(large ? look.RowPad : 0);
                 }));
         }
         else

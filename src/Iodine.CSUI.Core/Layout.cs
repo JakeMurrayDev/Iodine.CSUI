@@ -269,6 +269,32 @@ internal sealed class LayoutTree
     /// <summary>Represents what measures the tree's leaves, or <see langword="null"/> for none.</summary>
     public ILeafMeasure? Measurer;
 
+    /// <summary>Gets how large text is beside its usual size, which lengths made with <see cref="Length.Text"/> grow by.</summary>
+    /// <value>The factor; 1 for the usual size.</value>
+    internal float TextScale { get; private set; } = 1;
+
+    /// <summary>
+    /// Changes how large text is. Any node may have a length that grows with it, those kept out of the tree for reuse too, so
+    /// nothing laid out before is kept.
+    /// </summary>
+    /// <param name="scale">How large text is beside its usual size.</param>
+    /// <returns><see langword="true"/> if it changed; otherwise, <see langword="false"/>.</returns>
+    internal bool SetTextScale(float scale)
+    {
+        if (TextScale == scale)
+        {
+            return false;
+        }
+
+        TextScale = scale;
+        for (int id = 1; id < _top; id++)
+        {
+            Nodes[id].Flags &= ~(RecordFlags.SizeValid | RecordFlags.LayoutValid);
+        }
+
+        return true;
+    }
+
     /// <summary>Told of each node that reads the other way than it did, once its style has followed.</summary>
     internal Action<int>? Turned;
     internal Action<int>? Dirtied;
@@ -1572,9 +1598,9 @@ internal static class FlexLayout
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static float ResolveOr(Length l, float parent, float fallback)
+    internal static float ResolveOr(LayoutTree t, Length l, float parent, float fallback)
     {
-        var r = l.Resolve(parent);
+        var r = l.Resolve(t, parent);
         return float.IsNaN(r) ? fallback : r;
     }
 
@@ -1606,8 +1632,8 @@ internal static class FlexLayout
             if (!float.IsNaN(kw) && !float.IsNaN(kh))
             {
                 ref readonly var st = ref t.StyleOf(id);
-                return (Clamp(kw, ResolveOr(st.MinWidth, aw, 0), ResolveOr(st.MaxWidth, aw, float.PositiveInfinity)),
-                    Clamp(kh, ResolveOr(st.MinHeight, ah, 0), ResolveOr(st.MaxHeight, ah, float.PositiveInfinity)));
+                return (Clamp(kw, ResolveOr(t, st.MinWidth, aw, 0), ResolveOr(t, st.MaxWidth, aw, float.PositiveInfinity)),
+                    Clamp(kh, ResolveOr(t, st.MinHeight, ah, 0), ResolveOr(t, st.MaxHeight, ah, float.PositiveInfinity)));
             }
             if (n.Earlier != 0 && (n.Flags & LayoutTree.RecordFlags.SizeValid) != 0)
             {
@@ -1706,20 +1732,20 @@ internal static class FlexLayout
     /// A box's own border-box size from its constraints and style, NaN where it depends on content: a known
     /// size wins, then the style's, then one worked out from the other, within its limits, through the aspect ratio.
     /// </summary>
-    internal static void OwnSize(in Style st, float kw, float kh, float aw, float ah, bool useRatio, out float w, out float h)
+    internal static void OwnSize(LayoutTree t, in Style st, float kw, float kh, float aw, float ah, bool useRatio, out float w, out float h)
     {
-        w = float.IsNaN(kw) ? st.Width.Resolve(aw) : kw;
-        h = float.IsNaN(kh) ? st.Height.Resolve(ah) : kh;
+        w = float.IsNaN(kw) ? st.Width.Resolve(t, aw) : kw;
+        h = float.IsNaN(kh) ? st.Height.Resolve(t, ah) : kh;
         if (useRatio && st.AspectRatio > 0)
         {
             if (float.IsNaN(h) && !float.IsNaN(w))
             {
-                w = Clamp(w, ResolveOr(st.MinWidth, aw, 0), ResolveOr(st.MaxWidth, aw, float.PositiveInfinity));
+                w = Clamp(w, ResolveOr(t, st.MinWidth, aw, 0), ResolveOr(t, st.MaxWidth, aw, float.PositiveInfinity));
                 h = w / st.AspectRatio;
             }
             else if (float.IsNaN(w) && !float.IsNaN(h))
             {
-                h = Clamp(h, ResolveOr(st.MinHeight, ah, 0), ResolveOr(st.MaxHeight, ah, float.PositiveInfinity));
+                h = Clamp(h, ResolveOr(t, st.MinHeight, ah, 0), ResolveOr(t, st.MaxHeight, ah, float.PositiveInfinity));
                 w = h * st.AspectRatio;
             }
         }
@@ -1728,10 +1754,10 @@ internal static class FlexLayout
     static (float, float) LayoutLeaf(LayoutTree t, int id, float kw, float kh, float aw, float ah, bool perform)
     {
         ref readonly var st = ref t.StyleOf(id);
-        OwnSize(st, kw, kh, aw, ah, useRatio: true, out float w, out float h);
+        OwnSize(t, st, kw, kh, aw, ah, useRatio: true, out float w, out float h);
         float padW = st.Padding.Horizontal + st.BorderWidths.Horizontal;
         float padH = st.Padding.Vertical + st.BorderWidths.Vertical;
-        float minW = ResolveOr(st.MinWidth, aw, 0), maxW = ResolveOr(st.MaxWidth, aw, float.PositiveInfinity);
+        float minW = ResolveOr(t, st.MinWidth, aw, 0), maxW = ResolveOr(t, st.MaxWidth, aw, float.PositiveInfinity);
         bool given = !float.IsNaN(w);
         w = Clamp(w, minW, maxW);
         if (!given || float.IsNaN(h))
@@ -1753,7 +1779,7 @@ internal static class FlexLayout
                 h = st.AspectRatio > 0 ? w / st.AspectRatio : m.Height + padH;
             }
         }
-        h = Clamp(h, ResolveOr(st.MinHeight, ah, 0), ResolveOr(st.MaxHeight, ah, float.PositiveInfinity));
+        h = Clamp(h, ResolveOr(t, st.MinHeight, ah, 0), ResolveOr(t, st.MaxHeight, ah, float.PositiveInfinity));
         if (perform && t.Ink is { } ink)
         {
             ink[id] = OwnInk(st, w, h).Union(t.Measurer!.Ink(t, id, t.Nodes[id].Payload, w, h, out var content));
@@ -1801,7 +1827,7 @@ internal static class FlexLayout
         bool wrap = st.Wrap != FlexWrap.NoWrap;
         bool rtl = (nodes[id].Flags & LayoutTree.RecordFlags.RightToLeft) != 0;
 
-        OwnSize(st, kw, kh, aw, ah, useRatio, out float w, out float h);
+        OwnSize(t, st, kw, kh, aw, ah, useRatio, out float w, out float h);
         if (useRatio && st.AspectRatio > 0 && float.IsNaN(w) && float.IsNaN(h))
         {
             (w, _) = LayoutFlex(t, id, kw, kh, aw, ah, perform: false, useRatio: false);
@@ -1813,8 +1839,8 @@ internal static class FlexLayout
             w = MathF.Min(t.Measurer!.NaturalWidth(id), MathF.Max(0, aw));
         }
 
-        float minW = ResolveOr(st.MinWidth, aw, 0), maxW = ResolveOr(st.MaxWidth, aw, float.PositiveInfinity);
-        float minH = ResolveOr(st.MinHeight, ah, 0), maxH = ResolveOr(st.MaxHeight, ah, float.PositiveInfinity);
+        float minW = ResolveOr(t, st.MinWidth, aw, 0), maxW = ResolveOr(t, st.MaxWidth, aw, float.PositiveInfinity);
+        float minH = ResolveOr(t, st.MinHeight, ah, 0), maxH = ResolveOr(t, st.MaxHeight, ah, float.PositiveInfinity);
         if (!float.IsNaN(w))
         {
             w = Clamp(w, minW, maxW);
@@ -1904,14 +1930,14 @@ internal static class FlexLayout
                 float marginCross = it.MarginCrossStart + it.MarginCrossEnd;
                 it.Align = cs.AlignSelf ?? st.AlignItems;
 
-                float crossDef = (row ? cs.Height : cs.Width).Resolve(innerCross);
+                float crossDef = (row ? cs.Height : cs.Width).Resolve(t, innerCross);
                 bool autoStretch = float.IsNaN(crossDef) && it.Align == Align.Stretch;
                 float stretch = autoStretch && !wrap && !float.IsNaN(innerCross) ? MathF.Max(0, innerCross - marginCross) : float.NaN;
                 it.KnownCross = !float.IsNaN(crossDef) ? crossDef : stretch;
                 it.DeferredStretch = autoStretch && (wrap || float.IsNaN(innerCross));
 
-                float mainDef = (row ? cs.Width : cs.Height).Resolve(innerMain);
-                float basisDef = cs.FlexBasis.Resolve(innerMain);
+                float mainDef = (row ? cs.Width : cs.Height).Resolve(t, innerMain);
+                float basisDef = cs.FlexBasis.Resolve(t, innerMain);
                 bool contentBased = false;
                 float basis;
                 bool part = hugs && !wrap && basisDef == 0 && cs.FlexGrow > 0;
@@ -1936,11 +1962,11 @@ internal static class FlexLayout
 
                 var minL = row ? cs.MinWidth : cs.MinHeight;
                 bool visibleMain = (row ? cs.OverflowX : cs.OverflowY) == Overflow.Visible;
-                it.Min = minL.IsAuto ? (contentBased && visibleMain && cs.AspectRatio <= 0 ? basis : 0) : ResolveOr(minL, innerMain, 0);
+                it.Min = minL.IsAuto ? (contentBased && visibleMain && cs.AspectRatio <= 0 ? basis : 0) : ResolveOr(t, minL, innerMain, 0);
                 var maxL = row ? cs.MaxWidth : cs.MaxHeight;
-                it.Max = ResolveOr(maxL, innerMain, float.PositiveInfinity);
-                shares |= maxL.Kind == LengthKind.Percent;
-                it.LimitedInShares = maxL.Kind == LengthKind.Percent || minL.Kind == LengthKind.Percent;
+                it.Max = ResolveOr(t, maxL, innerMain, float.PositiveInfinity);
+                shares |= maxL.Kind == LengthKind.Fraction;
+                it.LimitedInShares = maxL.Kind == LengthKind.Fraction || minL.Kind == LengthKind.Fraction;
                 parts |= part;
                 it.Basis = basis;
                 it.Main = Clamp(basis, it.Min, it.Max);
@@ -2323,7 +2349,7 @@ internal static class FlexLayout
         float sum = 0;
         foreach (ref var it in items)
         {
-            it.Max = ResolveOr(t.StyleOf(it.Node).MaxWidth, width, float.PositiveInfinity);
+            it.Max = ResolveOr(t, t.StyleOf(it.Node).MaxWidth, width, float.PositiveInfinity);
             it.Main = Clamp(MathF.Min(it.Main, it.Max), it.Min <= it.Max ? it.Min : 0, it.Max);
             sum += it.Main + it.MarginMainStart + it.MarginMainEnd;
         }
@@ -2337,7 +2363,7 @@ internal static class FlexLayout
         foreach (ref var it in items)
         {
             ref readonly var s = ref t.StyleOf(it.Node);
-            if (s.FlexGrow > 0 && s.FlexBasis.Resolve(float.NaN) == 0)
+            if (s.FlexGrow > 0 && s.FlexBasis.Resolve(t, float.NaN) == 0)
             {
                 it.Basis = 0;
                 it.Main = Clamp(0, it.Min, it.Max);
@@ -2527,7 +2553,7 @@ internal static class FlexLayout
             }
             float pbBoxW = outW - bor.Horizontal, pbBoxH = outH - bor.Vertical;
             var ins = cs.Inset;
-            float cw = cs.Width.Resolve(pbBoxW), ch = cs.Height.Resolve(pbBoxH);
+            float cw = cs.Width.Resolve(t, pbBoxW), ch = cs.Height.Resolve(t, pbBoxH);
             if (float.IsNaN(cw) && !float.IsNaN(ins.Left) && !float.IsNaN(ins.Right))
             {
                 cw = MathF.Max(0, pbBoxW - ins.Left - ins.Right);
@@ -2558,7 +2584,7 @@ internal static class FlexLayout
         t.NoteFixed(c);
         float vw = t.Viewport.Width, vh = t.Viewport.Height;
         var ins = cs.Inset;
-        float cw = cs.Width.Resolve(vw), ch = cs.Height.Resolve(vh);
+        float cw = cs.Width.Resolve(t, vw), ch = cs.Height.Resolve(t, vh);
         if (float.IsNaN(cw) && !float.IsNaN(ins.Left) && !float.IsNaN(ins.Right))
         {
             cw = MathF.Max(0, vw - ins.Left - ins.Right);

@@ -215,6 +215,8 @@
 <snippet name="keymap"/>
 <snippet name="on-action"/>
 
+<p>Give <code>OnAction</code> a second function to handle an action only some of the time. While it returns <code>false</code> the action goes on to the next handler outward, and a menu's item for it is off.</p>
+
 <ul>
   <li><strong>Keystrokes</strong> name modifiers <code>cmd</code>, <code>ctrl</code>, <code>alt</code> and <code>shift</code>, and <code>secondary</code> for the platform's main modifier: <kbd>⌘</kbd> on macOS and iOS, <kbd>Ctrl</kbd> elsewhere. Keys are letters, digits, punctuation, <code>f1</code> to <code>f12</code> and names such as <code>enter</code> and <code>escape</code>.</li>
   <li><strong>Sequences</strong> are keystrokes separated by spaces. After the first, the keymap waits up to a second for the next.</li>
@@ -231,6 +233,21 @@
 <p>Cut, copy, paste, select all, undo, redo and delete are actions too, under <code>Edit</code>: the focused field, area or selectable text handles them itself, and a list handles select all and copy. So whether undo applies where focus is can be asked, and an Edit menu enables its items by it, as <code>NativeMenuBar.Edit()</code> does. The keys do what they did.</p>
 
 <snippet name="edit-actions"/>
+
+<h3>Undo for your app's own changes</h3>
+
+<p>A text field undoes its typing. Keep what a person does to your app's data in a <code>ChangeHistory</code>: each change has a name, what makes it, and what takes it back.</p>
+
+<snippet name="change-history"/>
+
+<p><code>Undoes</code> gives a node the same keys a text field has, and the <code>Edit.Undo</code> and <code>Edit.Redo</code> actions, so the Edit menu works too. With nothing to undo it takes no keys, and the menu's item is off. A focused field keeps the keys while it has typing of its own to undo or redo.</p>
+
+<ul>
+  <li><code>Add</code> keeps a change already made, such as where a drag ended.</li>
+  <li><code>Group</code> makes one step of several changes: <code>using (history.Group("Import")) { … }</code>.</li>
+  <li><code>CanUndo</code>, <code>CanRedo</code>, <code>NextUndo</code> and <code>NextRedo</code> are signals. <code>OnUndo</code> and <code>OnRedo</code> hear the name of each change, to say what happened.</li>
+  <li>The newest 200 steps are kept, unless you set <code>Limit</code>. <code>Clear</code> forgets them.</li>
+</ul>
 
 <h3>Context expressions</h3>
 

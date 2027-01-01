@@ -1,4 +1,25 @@
-# Layout: wrapping, grids, aspect ratios and virtual lists
+# Layout: lengths, wrapping, grids, aspect ratios and virtual lists
+
+**Lengths.** A width, a height, a limit or a flex basis is a `Length`:
+
+| | Is |
+|---|---|
+| `240` or `Length.Px(240)` | logical pixels |
+| `Length.Fraction(0.5f)` | a part of the parent's inner size, 1 for all of it; `Length.Full` |
+| `Length.Text(104)` | logical pixels at the usual text size, longer by as much as the person asks for larger text |
+| `Length.Auto` | as large as the content or the container makes it |
+
+- **Text lengths** are for boxes that hold text of a known length: a column of dates, a label beside a field. At 150 % `Length.Text(104)` is 156 px, which is what the same words of up to 20 px then take. `GridTrack.Text(104)` is a track of that size. `FixedTextSize()` doesn't stop one growing: give a box whose text stays the same size a length in pixels.
+- **Padding, gaps, margins and insets** are numbers of pixels, not lengths.
+- **What a text length costs.** Nothing where there is none: layout reads the text size only when it meets one. When the person changes the setting, everything is laid out again in the next frame, rows kept aside by a list too. All text changes size then anyway.
+
+- **Bound lengths.** Every size, limit, flex basis, padding, margin, gap and inset takes a function as well as a value, and follows what the function reads: `.W(() => width.Value)`, `.Top(() => line.Value * 20)`. A later call takes only what it sets from an earlier one.
+- **What a bound inset costs.** A box out of the flow that moves has its container placed again, 0.2 µs beside 1,000 rows, and neither what it holds nor what is beside it is laid out. The window repaints, though: 80 µs for 420 texts. A bound `Transform` moves the same box in 0.15 µs, as it is drawn already, so it is for what moves every frame.
+
+> **Decisions for lengths**
+> - *Chosen: layout works out text lengths.* A binding to the setting for each cell of a table is a subscription and a closure a cell, and it runs before each layout that follows a change. The tree knows the text size once.
+> - *Chosen: `Fraction` rather than `Percent`.* It takes 0.5 for a half, and a name that says percent had people write 50.
+> - *Rejected: a way of its own to place a moved box.* One that kept the sizes of the boxes around it, which it is no part of, took 0.05 µs off the 0.2, in a frame that repaints.
 
 **Wrapping.** `.FlexWrap()` lets a flex container break its items onto several lines; `.FlexWrapReverse()` stacks the lines the other way.
 - **Breaking.** Items go on a line until the next would pass the container's inner size (its own if set, else the most it may be). Each line then grows and shrinks its own items, and aligns them with `JustifyContent`.
@@ -42,7 +63,7 @@ Div().GridCols(GridTrack.Auto, GridTrack.Fr()).GapX(12).Children(               
     Div().GridCols(GridTracks.Subgrid).ColSpan(2).Children(Text("Email address"), email))
 ```
 
-- **Tracks.** `Px`, `Percent`, `Fr`, `Auto`, and `MinMax(min, max)` of those. `Fr(n)` is `minmax(0, n fr)`, as Tailwind's `grid-cols-*` uses: columns stay equal however wide their content, which wraps or overflows instead. `MinMax(Auto, Fr())` is CSS's plain `1fr`, which content can widen.
+- **Tracks.** `Px`, `Text`, `Fraction`, `Fr`, `Auto`, and `MinMax(min, max)` of those. `Fr(n)` is `minmax(0, n fr)`, as Tailwind's `grid-cols-*` uses: columns stay equal however wide their content, which wraps or overflows instead. `MinMax(Auto, Fr())` is CSS's plain `1fr`, which content can widen.
 - **Sizing.** Auto tracks take what their items need: at least their narrowest (laid out with no room, so text wraps at every chance), at most their natural width. Items that span several tracks widen the auto tracks they cross. Fixed tracks grow towards their maximum while there is room, and fr tracks share what is left. When the grid's own size is unknown, an fr track takes its items' natural size per share. A list of tracks is stored once per process and the style holds a number naming it, so styles stay free of references and are still shared by content.
 - **Placement.** `ColStart`, `ColSpan`, `RowStart` and `RowSpan` fix an item's lines. The rest are placed in reading order into the first free cells that fit them after the last one placed (CSS's sparse `grid-auto-flow: row`), after the items whose row is fixed. `.GridDense()` places each from the top instead, filling holes that wider items left (`row dense`). Rows past those listed take `.AutoRows(track)` (auto by default).
 - **Track lists** (`GridTrackLists`). A style holds a number naming its list, so styles stay free of references and grids with equal tracks share a style. The list is found by hashing the tracks, so nothing is built to look one up.

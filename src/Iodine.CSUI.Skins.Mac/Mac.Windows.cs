@@ -6,12 +6,11 @@ namespace Iodine.CSUI.Skins.Mac;
 
 public static partial class Mac
 {
-    const float GripWidth = 7;
-
     /// <summary>Builds two panes side by side, or one over the other, with a thin divider between them that sizes one by a drag, as AppKit's split view does.</summary>
     /// <remarks>
-    /// The other pane takes the room left. Where there is too little for both, the sized pane gives way down to
-    /// <paramref name="least"/>. The divider takes focus, and the arrow keys move it by 10 points.
+    /// Each pane fills its side, and the one not sized takes the room left. Where there is too little for both, it gives way
+    /// down to <paramref name="leastOther"/>, then the sized one down to <paramref name="least"/>. The divider takes focus: the
+    /// arrow keys move it by 10 points, Home and End go to the limits, and a double click goes back to <paramref name="usual"/>.
     /// </remarks>
     /// <param name="first">The pane at the start, or at the top.</param>
     /// <param name="second">The pane at the end, or at the bottom.</param>
@@ -21,61 +20,24 @@ public static partial class Mac
     /// <param name="label">What the divider sizes, for assistive technology.</param>
     /// <param name="orientation">Which way the panes follow each other.</param>
     /// <param name="sizesSecond">Whether <paramref name="size"/> is the second pane's, not the first's.</param>
+    /// <param name="usual">The size a double click goes back to; <see langword="null"/> for the one <paramref name="size"/> holds as this is built.</param>
+    /// <param name="leastOther">The least size the other pane may have.</param>
     /// <returns>A node holding both panes, which fills the node it is in unless the app sizes it.</returns>
     public static Node SplitView(Node first, Node second, Signal<float> size, float least, float most, string label,
-        Orientation orientation = Orientation.Horizontal, bool sizesSecond = false)
+        Orientation orientation = Orientation.Horizontal, bool sizesSecond = false, float? usual = null, float leastOther = 0)
     {
-        bool across = orientation == Orientation.Horizontal;
-        float start = 0;
-        int toward = (sizesSecond ? -1 : 1) * (across && Mirrored ? -1 : 1);
-        Node before = Pane(first), after = Pane(second), sized = sizesSecond ? after : before, other = sizesSecond ? before : after;
-        other.Flex1();
-        _ = across
-            ? sized.Bind(() => size.Value, static (n, v) => n.W(v)).FlexShrink(1).MinW(least)
-            : sized.Bind(() => size.Value, static (n, v) => n.H(v)).FlexShrink(1).MinH(least);
+        var splitter = new HL.Splitter(size)
+        {
+            Min = least, Max = most, MinRest = leastOther, Usual = usual ?? size.Peek(), Orientation = orientation, SizesSecond = sizesSecond,
+        };
+        var line = splitter.Handle(Div().Bg(MacColors.Separator).Label(label));
+        _ = orientation == Orientation.Horizontal ? line.W(1) : line.H(1);
+        Node before = Side(first), after = Side(second);
+        _ = sizesSecond ? (splitter.Rest(before), splitter.Pane(after)) : (splitter.Pane(before), splitter.Rest(after));
+        return splitter.Root(Div().SizeFull().MinW(0).MinH(0)).Children(before, line, after);
 
-        void To(float points) => size.Value = Math.Clamp(points, least, most);
-        var grip = Div().Absolute().Focusable().FocusRing(false).Role(Role.Slider).Label(label).AccessOrientation(orientation).Range(() => size.Value, least, most)
-            .When(NodeStates.FocusVisible, static s => s.Bg(static t => t.Accent.WithAlpha(0.5f)))
-            .OnPan(
-                e =>
-                {
-                    if (e.Phase == PanPhase.Began)
-                    {
-                        var box = sized.WindowBounds().Box;
-                        start = across ? box.Width : box.Height;
-                    }
-
-                    To(start + (toward * (across ? e.Moved.X : e.Moved.Y)));
-                    return true;
-                },
-                orientation)
-            .OnKeyDown(k =>
-            {
-                int step = (k.Key, across) switch
-                {
-                    (Key.Right, true) or (Key.Down, false) => 10,
-                    (Key.Left, true) or (Key.Up, false) => -10,
-                    _ => 0,
-                };
-                if (step == 0 || k.Modifiers != Modifiers.None)
-                {
-                    return false;
-                }
-
-                To(size.Peek() + (toward * step));
-                return true;
-            });
-        _ = across
-            ? grip.Top(0).Bottom(0).Start(-(GripWidth + 1) / 2).W(GripWidth).Cursor(CursorStyle.ResizeEW)
-            : grip.Start(0).End(0).Top(-(GripWidth + 1) / 2).H(GripWidth).Cursor(CursorStyle.ResizeNS);
-        var line = Div().FlexNone().Bg(MacColors.Separator);
-        _ = across ? line.W(1) : line.H(1);
-        var root = Div().SizeFull().MinW(0).MinH(0);
-        return (across ? root.FlexRow() : root.FlexCol()).Children(before, line, after.Child(grip));
+        static Node Side(Node content) => Div().FlexCol().MinW(0).MinH(0).OverflowHidden().Child(content.Flex1().MinH(0));
     }
-
-    static Node Pane(Node content) => Div().FlexCol().MinW(0).MinH(0).Child(Div().FlexCol().Flex1().MinW(0).MinH(0).OverflowHidden().Child(content));
 
     /// <summary>Builds a window's sidebar over a tree: headings over the items they hold, any of which may hold others, in AppKit's source list style.</summary>
     /// <remarks>

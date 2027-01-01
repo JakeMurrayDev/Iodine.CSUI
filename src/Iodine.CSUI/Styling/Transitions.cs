@@ -216,6 +216,8 @@ internal sealed partial class UiStore
     internal bool IsTransitioning(int id) =>
         (Ui[id].Flags & UiFlags.Transitions) != 0 && _transitions[id] is { } t && (t.Active >= 0 || t.Queued);
 
+    internal bool HasTransitions(int id) => (Ui[id].Flags & UiFlags.Transitions) != 0;
+
     /// <summary>Where a transition that runs on the node's transform takes it, or null if none does. One about to start has the node hold where it goes.</summary>
     internal Transform? TransformGoal(int id)
     {

@@ -34,7 +34,8 @@ public enum TransitionStatus : byte
 /// </code>
 /// <para>Opening mounts the part with <see cref="NodeStates.Starting"/> for one drawn frame, then takes it off, so its
 /// style transitions run from the starting values. Closing gives it <see cref="NodeStates.Ending"/> at once and
-/// unmounts it when its transitions have finished, a frame later when it has none. Reopening while it animates out
+/// unmounts it when its transitions have finished, a frame later when it has none (or at once, with
+/// <see cref="LeavesAtOnce"/>). Reopening while it animates out
 /// keeps it and turns the animation back. A part that is open when made shows open, with no enter animation, unless
 /// <see cref="AnimateInitialOpen"/>. Nothing here knows about time: styles say how long things take.</para>
 /// <para>Made where an owner runs, it follows from then on and goes with that owner. Made outside every owner, as a
@@ -94,6 +95,14 @@ public sealed class Presence
     /// </summary>
     /// <value><see langword="true"/> to animate it in; otherwise, <see langword="false"/>, the default.</value>
     public bool AnimateInitialOpen { get; init; }
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether a part with no transition of its own is unmounted as it closes, in the
+    /// frame that shows what takes its place, rather than in the one after.
+    /// </summary>
+    /// <value><see langword="true"/> to unmount it at once; otherwise, <see langword="false"/>, the default. A part with
+    /// transitions always waits for them, and so does one that <see cref="Moves"/> or that defers its ending.</value>
+    public bool LeavesAtOnce { get; init; }
 
     /// <summary>Gets or initializes the function that says whether the part still moves by other means than its transitions, such as a spring.</summary>
     /// <value>The function, asked at each frame, or <see langword="null"/>, the default. While it is <see langword="true"/> the part's opening or closing goes on.</value>
@@ -211,6 +220,12 @@ public sealed class Presence
                 return;
             }
 
+            if (LeavesAtOnce && !DeferEnding && Moves is null && !(_node.IsAlive && _node.HasTransitions))
+            {
+                Leave();
+                return;
+            }
+
             if (status != TransitionStatus.Ending)
             {
                 if (DeferEnding)
@@ -225,6 +240,15 @@ public sealed class Presence
             _closing = true;
         }
         Arm();
+    }
+
+    void Leave()
+    {
+        _closing = _ending = false;
+        _mounted.Set(false);
+        _status.Set(TransitionStatus.None);
+        _frame.Pause();
+        Completed?.Invoke(false);
     }
 
     void Arm()
@@ -264,11 +288,7 @@ public sealed class Presence
 
         if (_closing)
         {
-            _closing = false;
-            _mounted.Set(false);
-            _status.Set(TransitionStatus.None);
-            _frame.Pause();
-            Completed?.Invoke(false);
+            Leave();
             return;
         }
         _frame.Pause();

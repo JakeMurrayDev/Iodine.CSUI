@@ -81,7 +81,7 @@ sealed class OverviewPage(PurserApp app)
     {
         string says = $"{month.ToString("MMMM yyyy", CultureInfo.InvariantCulture)}: {Money.Plain(spent)}";
         var bar = Div().Flex1().H(ChartHeight).FlexCol().JustifyEnd().ItemsCenter().Role(Role.Image).Label(says).Child(
-            Div().W(Length.Percent(0.7f)).MaxW(28).Rounded(new Corners(4, 4, 0, 0)).Bg(static t => t.Accent).H(() => height()));
+            Div().W(Length.Fraction(0.7f)).MaxW(28).Rounded(new Corners(4, 4, 0, 0)).Bg(static t => t.Accent).H(() => height()));
         return Win.ToolTip(bar, says).Flex1();
     }
 

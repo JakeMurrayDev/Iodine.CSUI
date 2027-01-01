@@ -33,7 +33,7 @@ static class LayoutPage
             .Bind(() => justify.Value, static (n, j) => n.StyleRef.JustifyContent = j)
             .Bind(() => align.Value, static (n, a) => n.StyleRef.AlignItems = a)
             .Gap(() => (float)gap.Value)
-            .W(() => Length.Percent((float)width.Value / 100))
+            .W(() => Length.Fraction((float)width.Value / 100))
             .For(() => Enumerable.Range(0, (int)count.Value).ToArray(), i =>
                 Div().Px(14).Py(8 + i % 3 * 6).Rounded(6).Bg(Hue(i)).Flex().ItemsCenter().JustifyCenter()
                     .Bind(() => grow.Value && i % 3 == 0, static (n, g) => n.StyleRef.FlexGrow = g ? 1 : 0)

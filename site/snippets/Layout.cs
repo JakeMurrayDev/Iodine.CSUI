@@ -121,7 +121,7 @@ static class Grids
     static Node Tracks()
     {
         #region grid-track-kinds
-        Div().GridCols(GridTrack.Px(80), GridTrack.Percent(0.25f), GridTrack.Fr(2), GridTrack.Auto);
+        Div().GridCols(GridTrack.Px(80), GridTrack.Fraction(0.25f), GridTrack.Fr(2), GridTrack.Auto);
         // A share of the width, never under 120 px.
         Div().GridCols(GridTrack.MinMax(GridTrack.Px(120), GridTrack.Fr()));
         Div().GridRows(GridTrack.Px(48), GridTrack.Fr()).AutoRows(GridTrack.Px(32));

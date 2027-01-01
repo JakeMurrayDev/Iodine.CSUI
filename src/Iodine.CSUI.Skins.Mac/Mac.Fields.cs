@@ -236,7 +236,7 @@ public static partial class Mac
                 frames.Pause();
             }
         });
-        return Div().Absolute().Start(0).Top(0).W(() => Length.Percent(Preferences.ReduceMotion ? 1 : 0.3f)).H(height).Rounded(height / 2).Bg(static t => t.Accent)
+        return Div().Absolute().Start(0).Top(0).W(() => Length.Fraction(Preferences.ReduceMotion ? 1 : 0.3f)).H(height).Rounded(height / 2).Bg(static t => t.Accent)
             .Opacity(() => Preferences.ReduceMotion ? 0.65f + 0.35f * MathF.Cos(phase.Value * MathF.Tau) : 1)
             .Transform(() =>
             {

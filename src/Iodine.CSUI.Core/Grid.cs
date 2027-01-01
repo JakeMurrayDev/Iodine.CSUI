@@ -12,10 +12,13 @@ public enum TrackSizing : byte
     Px,
 
     /// <summary>Specifies a fraction of the grid's content box, which is auto while that is unknown.</summary>
-    Percent,
+    Fraction,
 
     /// <summary>Specifies a share of the space the other tracks leave; it can only be a maximum.</summary>
     Fr,
+
+    /// <summary>Specifies a size in logical pixels at the usual text size, which grows with the text size the person asks for.</summary>
+    Text,
 }
 
 /// <summary>Specifies how a grid places the items that don't say where they go.</summary>
@@ -34,9 +37,9 @@ public enum GridAutoFlow : byte
 /// <c>grid-cols-3</c>. Use <see cref="MinMax"/> with <see cref="Auto"/> for CSS's plain <c>1fr</c>.
 /// </remarks>
 /// <param name="MinKind">How the minimum is given.</param>
-/// <param name="Min">The minimum: pixels, a fraction for <see cref="TrackSizing.Percent"/>, or unused for <see cref="TrackSizing.Auto"/>.</param>
+/// <param name="Min">The minimum: pixels, a fraction for <see cref="TrackSizing.Fraction"/>, or unused for <see cref="TrackSizing.Auto"/>.</param>
 /// <param name="MaxKind">How the maximum is given.</param>
-/// <param name="Max">The maximum: pixels, a fraction for <see cref="TrackSizing.Percent"/>, shares for <see cref="TrackSizing.Fr"/>, or unused for <see cref="TrackSizing.Auto"/>.</param>
+/// <param name="Max">The maximum: pixels, a fraction for <see cref="TrackSizing.Fraction"/>, shares for <see cref="TrackSizing.Fr"/>, or unused for <see cref="TrackSizing.Auto"/>.</param>
 public readonly record struct GridTrack(TrackSizing MinKind, float Min, TrackSizing MaxKind, float Max)
 {
     /// <summary>Gets a track sized to its items: at least their narrowest, at most their natural size.</summary>
@@ -51,7 +54,12 @@ public readonly record struct GridTrack(TrackSizing MinKind, float Min, TrackSiz
     /// <summary>Creates a track sized as a fraction of the grid's content box.</summary>
     /// <param name="fraction">The fraction, from 0 to 1.</param>
     /// <returns>The track.</returns>
-    public static GridTrack Percent(float fraction) => new(TrackSizing.Percent, fraction, TrackSizing.Percent, fraction);
+    public static GridTrack Fraction(float fraction) => new(TrackSizing.Fraction, fraction, TrackSizing.Fraction, fraction);
+
+    /// <summary>Creates a track of a fixed size that grows with the text size the person asks for, as <see cref="Length.Text"/> does.</summary>
+    /// <param name="px">The size, in logical pixels, where text has its usual size.</param>
+    /// <returns>The track.</returns>
+    public static GridTrack Text(float px) => new(TrackSizing.Text, px, TrackSizing.Text, px);
 
     /// <summary>Creates a track that takes a share of the space left: <c>minmax(0, n fr)</c>.</summary>
     /// <param name="fr">The number of shares.</param>
@@ -557,7 +565,7 @@ public static class GridLayout
         ref readonly var st = ref t.StyleOf(id);
         int frame = t.SubgridDepth > 0 && t.SubgridFrames[t.SubgridDepth - 1].Node == id && (st.Columns.IsSubgrid || st.Rows.IsSubgrid)
             ? t.SubgridDepth - 1 : -1;
-        FlexLayout.OwnSize(st, kw, kh, aw, ah, useRatio: true, out float w, out float h);
+        FlexLayout.OwnSize(t, st, kw, kh, aw, ah, useRatio: true, out float w, out float h);
         if (st.AspectRatio > 0 && float.IsNaN(w) && float.IsNaN(h))
         {
             (w, _) = Body(t, id, float.NaN, float.NaN, aw, ah, perform: false, frame);
@@ -587,8 +595,8 @@ public static class GridLayout
         ref readonly var st = ref t.StyleOf(id);
         var from = frame >= 0 ? t.SubgridFrames[frame] : null;
         bool subCols = from is { Cols: > 0 } && st.Columns.IsSubgrid, subRows = from is { Rows: > 0 } && st.Rows.IsSubgrid;
-        float minW = FlexLayout.ResolveOr(st.MinWidth, aw, 0), maxW = FlexLayout.ResolveOr(st.MaxWidth, aw, float.PositiveInfinity);
-        float minH = FlexLayout.ResolveOr(st.MinHeight, ah, 0), maxH = FlexLayout.ResolveOr(st.MaxHeight, ah, float.PositiveInfinity);
+        float minW = FlexLayout.ResolveOr(t, st.MinWidth, aw, 0), maxW = FlexLayout.ResolveOr(t, st.MaxWidth, aw, float.PositiveInfinity);
+        float minH = FlexLayout.ResolveOr(t, st.MinHeight, ah, 0), maxH = FlexLayout.ResolveOr(t, st.MaxHeight, ah, float.PositiveInfinity);
         if (!float.IsNaN(w))
         {
             w = FlexLayout.Clamp(w, minW, maxW);
@@ -612,7 +620,7 @@ public static class GridLayout
         if (st.OverflowY == Overflow.Scroll) { availH = float.PositiveInfinity; innerH = float.NaN; }
         float colGap = subCols ? from!.ColGap : st.ColumnGap, rowGap = subRows ? from!.RowGap : st.RowGap;
 
-        int listedCols = subCols ? from!.Cols : ExplicitColumns(st, !float.IsNaN(innerW) ? innerW : MathF.Min(maxW - pbW, availW), innerW, colGap);
+        int listedCols = subCols ? from!.Cols : ExplicitColumns(t, st, !float.IsNaN(innerW) ? innerW : MathF.Min(maxW - pbW, availW), innerW, colGap);
         int explicitRows = subRows ? from!.Rows : ExplicitRows(st);
         int itemTop = t.GridItemTop, trackTop = t.GridTrackTop;
         int count = nodes[id].ChildCount;
@@ -676,12 +684,12 @@ public static class GridLayout
             var rowList = st.Rows.Tracks;
             for (int c = 0; c < colCount; c++)
             {
-                cols[c] = subCols ? Given(from!.ColSize[c]) : Init(c < listedCols && colList.Length > 0 ? (st.Columns.IsFill ? colList[0] : c < colList.Length ? colList[c] : GridTrack.Auto) : GridTrack.Auto, innerW);
+                cols[c] = subCols ? Given(t, from!.ColSize[c]) : Init(t, c < listedCols && colList.Length > 0 ? (st.Columns.IsFill ? colList[0] : c < colList.Length ? colList[c] : GridTrack.Auto) : GridTrack.Auto, innerW);
             }
 
             for (int r = 0; r < rowCount; r++)
             {
-                rows[r] = subRows ? Given(from!.RowSize[r]) : Init(r < rowList.Length ? rowList[r] : st.AutoRows, innerH);
+                rows[r] = subRows ? Given(t, from!.RowSize[r]) : Init(t, r < rowList.Length ? rowList[r] : st.AutoRows, innerH);
             }
 
             SizeTracks(t, items, ni, -1, cols, colCount, colGap, innerW, availH, columns: true, default, new Axis(rows, rowGap, false, false), stretch: false);
@@ -809,7 +817,7 @@ public static class GridLayout
     }
 
     /// <summary>The columns a grid lists: its tracks, as many of its fill track as fit, or its areas' width.</summary>
-    static int ExplicitColumns(in Style st, float space, float innerW, float colGap)
+    static int ExplicitColumns(LayoutTree t, in Style st, float space, float innerW, float colGap)
     {
         if (st.Columns.IsSubgrid)
         {
@@ -821,10 +829,10 @@ public static class GridLayout
         if (st.Columns.IsFill)
         {
             var track = list[0];
-            float size = Fixed(track.MinKind, track.Min, innerW);
+            float size = Fixed(t, track.MinKind, track.Min, innerW);
             if (float.IsNaN(size) || size <= 0)
             {
-                size = Fixed(track.MaxKind, track.Max, innerW);
+                size = Fixed(t, track.MaxKind, track.Max, innerW);
             }
 
             listed = float.IsFinite(space) && size > 0 ? Math.Max(1, (int)((space + colGap) / (size + colGap) + 1e-4f)) : 1;
@@ -845,7 +853,7 @@ public static class GridLayout
         }
 
         float inner = MathF.Max(0, t.Box(id).Width - st.Padding.Horizontal - st.BorderWidths.Horizontal);
-        return Math.Max(1, ExplicitColumns(st, inner, inner, st.ColumnGap));
+        return Math.Max(1, ExplicitColumns(t, st, inner, inner, st.ColumnGap));
     }
 
     static int ExplicitRows(in Style st) => Math.Max(st.Rows.IsSubgrid ? 0 : st.Rows.Tracks.Length, st.Areas.Rows);
@@ -1141,7 +1149,7 @@ public static class GridLayout
         ref readonly var ss = ref t.StyleOf(items[oi].Node);
         byte via = (byte)(items[oi].Through & items[oi].Subgrid);
         bool shareCols = (via & ColAxis) != 0, shareRows = (via & RowAxis) != 0;
-        int lCols = shareCols ? items[oi].ColSpan : Math.Max(1, ExplicitColumns(ss, float.NaN, float.NaN, ss.ColumnGap));
+        int lCols = shareCols ? items[oi].ColSpan : Math.Max(1, ExplicitColumns(t, ss, float.NaN, float.NaN, ss.ColumnGap));
         int lRows = shareRows ? items[oi].RowSpan : ExplicitRows(ss);
         int first = ni;
         ni = Collect(t, items[oi].Node, ss, items, ni, oi, ref lCols, shareCols ? lCols : 0, shareRows ? lRows : 0, out _);
@@ -1201,7 +1209,7 @@ public static class GridLayout
             var list = ss.Columns.Tracks;
             for (int c = 0; c < n; c++)
             {
-                own[c] = Init(list.Length == 0 ? GridTrack.Auto : ss.Columns.IsFill ? list[0] : c < list.Length ? list[c] : GridTrack.Auto, inner);
+                own[c] = Init(t, list.Length == 0 ? GridTrack.Auto : ss.Columns.IsFill ? list[0] : c < list.Length ? list[c] : GridTrack.Auto, inner);
             }
 
             SizeTracks(t, items, ni, oi, own, n, ss.ColumnGap, inner, availH, columns: true, default, default, stretch: false);
@@ -1237,18 +1245,19 @@ public static class GridLayout
         return true;
     }
 
-    /// <summary>A px or percent size, NaN for anything else or a percent of an unknown size.</summary>
-    static float Fixed(TrackSizing kind, float value, float basis) => kind switch
+    /// <summary>A size in pixels, one that grows with text or a fraction, NaN for anything else or a fraction of an unknown size.</summary>
+    static float Fixed(LayoutTree t, TrackSizing kind, float value, float basis) => kind switch
     {
         TrackSizing.Px => value,
-        TrackSizing.Percent => float.IsNaN(basis) ? float.NaN : value * basis,
+        TrackSizing.Text => value * t.TextScale,
+        TrackSizing.Fraction => float.IsNaN(basis) ? float.NaN : value * basis,
         _ => float.NaN,
     };
 
-    static Track Init(GridTrack g, float basis)
+    static Track Init(LayoutTree t, GridTrack g, float basis)
     {
         var tr = new Track();
-        float min = Fixed(g.MinKind, g.Min, basis);
+        float min = Fixed(t, g.MinKind, g.Min, basis);
         if (float.IsNaN(min)) { tr.Base = 0; tr.MinAuto = true; }
         else
         {
@@ -1258,7 +1267,7 @@ public static class GridLayout
         if (g.MaxKind == TrackSizing.Fr) { tr.Fr = MathF.Max(0, g.Max); tr.Limit = float.PositiveInfinity; }
         else
         {
-            float max = Fixed(g.MaxKind, g.Max, basis);
+            float max = Fixed(t, g.MaxKind, g.Max, basis);
             if (float.IsNaN(max)) { tr.Limit = float.PositiveInfinity; tr.MaxAuto = true; }
             else
             {
@@ -1269,7 +1278,7 @@ public static class GridLayout
     }
 
     /// <summary>A track a parent grid has sized for a subgrid; one it has not yet sized is auto.</summary>
-    static Track Given(float size) => float.IsNaN(size) ? Init(GridTrack.Auto, float.NaN) : new Track { Base = size, Limit = size };
+    static Track Given(LayoutTree t, float size) => float.IsNaN(size) ? Init(t, GridTrack.Auto, float.NaN) : new Track { Base = size, Limit = size };
 
     /// <summary>Whether an item counts in sizing one axis's tracks: the grid's own pass, or a subgrid's own columns.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1532,7 +1541,7 @@ public static class GridLayout
         if (columns)
         {
             float mx = it.MarginL + it.MarginR;
-            float fixedW = cs.Width.Kind == LengthKind.Px ? cs.Width.Value : float.NaN;
+            float fixedW = cs.Width.Resolve(t, float.NaN);
             if (!float.IsNaN(fixedW)) { min = max = fixedW + mx; return; }
             min = LayoutItem(t, ref it, float.NaN, float.NaN, 0, availH, false, colAxis, rowAxis, 0, 0).Item1 + mx;
             max = LayoutItem(t, ref it, float.NaN, float.NaN, float.PositiveInfinity, availH, false, colAxis, rowAxis, 0, 0).Item1 + mx;

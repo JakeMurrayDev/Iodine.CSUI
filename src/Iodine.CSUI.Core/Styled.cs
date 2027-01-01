@@ -77,14 +77,14 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="basis">The size it starts from.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T FlexBasis<T>(this T e, Length basis) where T : IStyled { e.StyleRef.FlexBasis = basis; return e; }
+    public static T FlexBasis<T>(this T e, Length basis) where T : IStyled { e.Declare(Declared.FlexBasis).FlexBasis = basis; return e; }
 
     /// <summary>Makes the element grow and shrink from a basis of zero, so it shares its container's main-axis space equally with siblings that do the same.</summary>
     /// <remarks>A container as long as its content makes room for the element's content too, and then shares it out equally.</remarks>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Flex1<T>(this T e) where T : IStyled { e.StyleRef.FlexGrow = 1; e.StyleRef.FlexShrink = 1; e.StyleRef.FlexBasis = 0; return e; }
+    public static T Flex1<T>(this T e) where T : IStyled { e.StyleRef.FlexGrow = 1; e.StyleRef.FlexShrink = 1; e.Declare(Declared.FlexBasis).FlexBasis = 0; return e; }
 
     /// <summary>Sets the space between items, and between lines or grid tracks, on both axes.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
@@ -657,21 +657,21 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="v">The distance, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Top<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Top = v; return e; }
+    public static T Top<T>(this T e, float v) where T : IStyled { e.Declare(Declared.InsetTop).Inset.Top = v; return e; }
 
     /// <summary>Sets the element's distance from the left edge of what it is placed against.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The distance, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Left<T>(this T e, float v) where T : IStyled { ref var s = ref e.StyleRef; s.Inset.Left = v; s.Reading &= ~ReadingEdges.Inset; return e; }
+    public static T Left<T>(this T e, float v) where T : IStyled { ref var s = ref e.Declare(Declared.InsetLeft); s.Inset.Left = v; s.Reading &= ~ReadingEdges.Inset; return e; }
 
     /// <summary>Sets the element's distance from the right edge of what it is placed against.</summary>
     /// <typeparam name="T">The type of the element to style.</typeparam>
     /// <param name="e">The element to style.</param>
     /// <param name="v">The distance, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Right<T>(this T e, float v) where T : IStyled { ref var s = ref e.StyleRef; s.Inset.Right = v; s.Reading &= ~ReadingEdges.Inset; return e; }
+    public static T Right<T>(this T e, float v) where T : IStyled { ref var s = ref e.Declare(Declared.InsetRight); s.Inset.Right = v; s.Reading &= ~ReadingEdges.Inset; return e; }
 
     /// <summary>Sets the element's distance from the edge where reading starts, of what it is placed against.</summary>
     /// <remarks>The left, or the right where the tree reads from right to left (<c>ReadingDirection</c>).</remarks>
@@ -694,7 +694,7 @@ public static class StyledExtensions
     /// <param name="e">The element to style.</param>
     /// <param name="v">The distance, in logical pixels.</param>
     /// <returns>The same element, for chaining.</returns>
-    public static T Bottom<T>(this T e, float v) where T : IStyled { e.StyleRef.Inset.Bottom = v; return e; }
+    public static T Bottom<T>(this T e, float v) where T : IStyled { e.Declare(Declared.InsetBottom).Inset.Bottom = v; return e; }
 
     /// <summary>Lays the element's content out unshrunk, as a scroll container's is, and keeps its extent.</summary>
     /// <remarks>See <see cref="Style.MeasureContent"/>.</remarks>
@@ -845,8 +845,9 @@ public static class StyledExtensions
 
     static void SetInset<T>(T e, bool start, float v) where T : IStyled
     {
-        ref var s = ref e.StyleRef;
-        SetSide(ref s.Inset, start != e.IsRightToLeft, v);
+        bool left = start != e.IsRightToLeft;
+        ref var s = ref e.Declare(left ? Declared.InsetLeft : Declared.InsetRight);
+        SetSide(ref s.Inset, left, v);
         s.Reading |= ReadingEdges.Inset;
     }
 

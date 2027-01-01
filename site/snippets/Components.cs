@@ -298,6 +298,22 @@ static class Primitives_
         #endregion
     }
 
+    static Node Folders() => Div();
+
+    static Node Messages() => Div();
+
+    static Node UseSplitter(Signal<float> width)
+    {
+        #region splitter
+        var folders = new Splitter(width) { Min = 140, Max = 400, MinRest = 300 };
+        return folders.Root(Div().SizeFull()).Children(
+            folders.Pane(Folders()),
+            folders.Handle(Div().W(1).Bg(t => t.Border).Label("Folders' width")
+                .When(NodeStates.Dragging, s => s.Bg(t => t.Accent))),
+            folders.Rest(Messages()));
+        #endregion
+    }
+
     static readonly string[] s_hours = [.. Enumerable.Range(0, 24).Select(static h => $"{h}:00")];
 
     static Node UseWheel()

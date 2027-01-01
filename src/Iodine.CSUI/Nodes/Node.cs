@@ -567,6 +567,9 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <value><see langword="true"/> if the node is focused; otherwise, <see langword="false"/>.</value>
     public bool IsFocused => (Store.Ui[Store.Check(Store.ControlOf(this))].Flags & UiFlags.Focused) != 0;
 
+    /// <summary>Gets a value indicating whether any of the node's properties move to new values by a transition.</summary>
+    internal bool HasTransitions => Store.HasTransitions(Store.Check(this));
+
     /// <summary>Gets the states the node is in now, as its styles see them.</summary>
     /// <value>The states, such as hovered, focused, checked or open.</value>
     public NodeStates States => Store.StatesNow(Store.Check(this));

@@ -79,15 +79,15 @@ public static class Tabs
     /// <inheritdoc cref="H.Tabs{T}.Indicator"/>
     public static Node Indicator(Node node) => Parts.Indicator(node);
 
-    /// <summary>Builds a panel for a tab in the nearest set of tabs.</summary>
+    /// <summary>Builds a panel for a tab in the nearest set of tabs, when <paramref name="mount"/> says.</summary>
     /// <typeparam name="T">The type of the tab values.</typeparam>
     /// <param name="into">The container.</param>
     /// <param name="value">The value that shows this panel.</param>
     /// <param name="build">Builds the panel.</param>
-    /// <param name="keepMounted">Whether to keep the panel while hidden.</param>
+    /// <param name="mount">When the panel is built, and whether it stays while another tab is selected.</param>
     /// <returns>The container.</returns>
-    public static Node Panel<T>(Node into, T value, Func<Node> build, bool keepMounted = false) =>
-        Require<T>().Panel(into, value, build, keepMounted);
+    public static Node Panel<T>(Node into, T value, Func<Node> build, H.PanelMount mount = H.PanelMount.WhileSelected) =>
+        Require<T>().Panel(into, value, build, mount);
 
     static H.Tabs<T> Require<T>() => Parts as H.Tabs<T>
         ?? throw new InvalidOperationException("Iodine: The tab value must have the same type as the nearest Tabs.Root.");

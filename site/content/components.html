@@ -132,6 +132,8 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <p>Tabs are a list of tabs, one selected, and a panel for each that shows while its tab is selected. The list is one stop for <kbd>Tab</kbd>; the arrow keys of its orientation move between tabs, Home and End go to the ends, and moving selects nothing: <kbd>Enter</kbd>, <kbd>Space</kbd> or a click selects. With <code>ActivateOnFocus</code> a tab is selected as it takes focus. The open panel is the next stop.</p>
 
+<p>A panel is built each time its tab is selected and removed when another is. <code>PanelMount.OnceSelected</code> builds it the first time and keeps it, with what was typed in it and how far it was scrolled, and <code>PanelMount.Always</code> builds it with the tabs. Focus inside a panel whose tab stops being selected goes to the tab selected instead.</p>
+
 <snippet name="tabs"/>
 
 <p>The indicator sits at the list's start and is moved over the selected tab by a translation, and sized to it along the list's axis. It reads the tab's laid-out box through <code>node.BoundsIn(list)</code>, a signal written after each layout that moves the tab; the window lays out again in the same frame for what that changes, so the indicator is never a frame behind. A transition on <code>Transform</code> and <code>Width</code> slides it, the first without layout. <code>SelectedTabBounds</code> gives the box for anything else, and <code>ActivationDirection</code> which way the selection moved.</p>
@@ -210,6 +212,16 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 <snippet name="range"/>
 
 <p>Several values make a range: one thumb each, in order, each value its own signal. <code>OnChange</code> and <code>OnCommit</code> get the values as a <code>ReadOnlySpan&lt;double&gt;</code>, so a drag allocates nothing. The values stay <code>MinStepsBetweenValues</code> steps apart. A thumb dragged into another pushes it along (<code>Push</code>), passes it and takes over its value (<code>Swap</code>, focus following), or stops at it (<code>None</code>); with the keys a thumb stops at its neighbours.</p>
+
+<h2>Splitters</h2>
+
+<p>A splitter is two panes with a divider between them that sizes one. Its parts are the root, the <code>Pane</code> it sizes, the <code>Rest</code>, which takes the room left, and the <code>Handle</code> between them.</p>
+
+<snippet name="splitter"/>
+
+<p>The size is a signal, so you can keep it between runs. Drag the divider, or give it focus: the arrows along its way move it by <code>Step</code>, and <kbd>Home</kbd> and <kbd>End</kbd> go to <code>Min</code> and <code>Max</code>. A double click goes back to <code>Usual</code>, the size it started with unless you say. It takes the pointer 3 pixels past its sides (<code>Grip</code>), so it can be as thin as a line. <code>SizesSecond</code> sizes the pane after the divider, and <code>Orientation.Vertical</code> puts one pane over the other. A screen reader hears a splitter with the pane's size, and can move it.</p>
+
+<p>As the window shrinks, the rest gives way down to <code>MinRest</code>, then the pane down to <code>Min</code>. The signal keeps the size asked for, which comes back with the room. <code>OnCommit</code> gets the size a drag ends on, and a drag allocates nothing.</p>
 
 <h2>Wheels</h2>
 

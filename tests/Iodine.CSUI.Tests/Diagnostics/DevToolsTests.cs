@@ -332,6 +332,7 @@ public class DevToolsTests
     {
         StyleEdit.Step(StyleField.Width, "50", 1).Should().Be("51");
         StyleEdit.Step(StyleField.Width, "50%", 10).Should().Be("60%");
+        StyleEdit.Step(StyleField.Width, "104 text", 1).Should().Be("105 text");
         StyleEdit.Step(StyleField.Width, "auto", 1, auto: 120).Should().Be("121");
         StyleEdit.Step(StyleField.Padding, "4 8", 1).Should().Be("5 9");
         StyleEdit.Step(StyleField.Direction, "column", 1).Should().Be("row");
@@ -341,7 +342,8 @@ public class DevToolsTests
 
         StyleEdit.Code(StyleField.Margin, "1 2 3 4").Should().Be(".Mt(1).Mr(2).Mb(3).Ml(4)");
         StyleEdit.Code(StyleField.Width, "100%").Should().Be(".WFull()");
-        StyleEdit.Code(StyleField.Width, "50%").Should().Be(".W(Length.Percent(0.5f))");
+        StyleEdit.Code(StyleField.Width, "50%").Should().Be(".W(Length.Fraction(0.5f))");
+        StyleEdit.Code(StyleField.MinWidth, "104 text").Should().Be(".MinW(Length.Text(104))");
         StyleEdit.Code(StyleField.Height, "auto").Should().Be(".H(Length.Auto)");
         StyleEdit.Code(StyleField.Padding, "1 2 3 4").Should().Be(".Pt(1).Pr(2).Pb(3).Pl(4)");
         StyleEdit.Code(StyleField.Justify, "space-between").Should().Be(".JustifyBetween()");

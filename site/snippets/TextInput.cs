@@ -336,6 +336,26 @@ static class Actions
         #endregion
     }
 
+    sealed record Note(string Title);
+
+    static Node Undoing(List<Note> notes, Node page)
+    {
+        #region change-history
+        var history = new ChangeHistory();
+        void Delete(Note note)
+        {
+            int at = notes.IndexOf(note);
+            history.Do($"Delete {note.Title}", () => notes.RemoveAt(at), () => notes.Insert(at, note));
+        }
+
+        return Div().SizeFull().Undoes(history).Children(      // ⌘Z and ⇧⌘Z, Ctrl+Z and Ctrl+Y
+            page,
+            Div().Child(Text(() => history.NextUndo is { } name ? $"Undo: {name}" : "Nothing to undo"))
+                .Disabled(() => !history.CanUndo).OnClick(_ => history.Undo()),
+            Div().Child(Text("Delete")).OnClick(_ => Delete(notes[0])));
+        #endregion
+    }
+
     static Node Modes(Signal<string> mode, Node field)
     {
         #region key-context-values

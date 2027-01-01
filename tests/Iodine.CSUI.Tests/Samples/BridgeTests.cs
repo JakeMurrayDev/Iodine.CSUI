@@ -181,7 +181,7 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         foreach (var (name, width, by) in new[] { ("Filters' width", s.App.Side, 80f), ("Details' width", s.App.Details, -240f) })
         {
             float start = width.Peek(), wider = start + MathF.Abs(by);
-            var at = s.W.Get(Role.Slider, name).Bounds;
+            var at = s.W.Get(Role.Separator, name).Bounds;
             var from = new Point(at.X + at.Width / 2, 300);
             s.W.Press(from);
             for (int i = 1; i <= 20; i++)
@@ -190,7 +190,7 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             }
 
             width.Peek().Should().BeApproximately(wider, 0.01f, name);
-            s.W.Get(Role.Slider, name).Bounds.X.Should().BeApproximately(at.X + by, 0.01f, name);
+            s.W.Get(Role.Separator, name).Bounds.X.Should().BeApproximately(at.X + by, 0.01f, name);
             for (int i = 20; i >= 0; i--)
             {
                 s.W.Hover(new Point(from.X + by * i / 20, 300));
@@ -199,7 +199,7 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             s.W.Release();
             width.Peek().Should().Be(start, name);
 
-            s.W.Get(Role.Slider, name).Node.Focus();
+            s.W.Get(Role.Separator, name).Node.Focus();
             s.W.Key(by > 0 ? Key.Right : Key.Left);
             width.Peek().Should().Be(start + 16, name);
             s.W.Key(by > 0 ? Key.Left : Key.Right);
@@ -238,12 +238,12 @@ public sealed class BridgeTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     public void Right_to_left_a_handle_still_follows_the_pointer_and_the_arrows() => TestWindow.Run(() =>
     {
         using var s = new Session(direction: TextDirection.RightToLeft);
-        var at = s.W.Get(Role.Slider, "Filters' width").Bounds;
+        var at = s.W.Get(Role.Separator, "Filters' width").Bounds;
         var from = new Point(at.X + 4, 300);
         s.W.Drag(from, new Point(from.X - 60, 300));
         s.App.Side.Peek().Should().Be(260);
-        s.W.Get(Role.Slider, "Filters' width").Bounds.X.Should().BeApproximately(at.X - 60, 0.01f);
-        s.W.Get(Role.Slider, "Filters' width").Node.Focus();
+        s.W.Get(Role.Separator, "Filters' width").Bounds.X.Should().BeApproximately(at.X - 60, 0.01f);
+        s.W.Get(Role.Separator, "Filters' width").Node.Focus();
         s.W.Key(Key.Right);
         s.App.Side.Peek().Should().Be(244);
     });
