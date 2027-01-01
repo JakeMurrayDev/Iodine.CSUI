@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -293,6 +294,48 @@ public sealed partial class ProjectPolicyTests
 
         violations.AssertNone("Packages");
     }
+
+    [Fact]
+    public void The_notices_name_every_crate_in_accesskits_libraries()
+    {
+        const string Made = "eng/accesskit-licenses.sh makes it again.";
+        var violations = new Violations();
+        string core = Path.Combine(Repository.Root, "src", "Iodine.CSUI.Core", "native", "accesskit");
+        string notices = Path.Combine(core, "LICENSES.txt");
+        var named = NamedCrate().Matches(File.ReadAllText(notices)).Select(m => m.Groups[1].Value + " " + m.Groups[2].Value)
+            .ToHashSet(StringComparer.Ordinal);
+        string[] folders =
+        [
+            core,
+            Path.Combine(Repository.Root, "src", "Iodine.CSUI.iOS", "native"),
+            Path.Combine(Repository.Root, "src", "Iodine.CSUI.Android", "native"),
+        ];
+        foreach (string library in folders.SelectMany(f => Directory.EnumerateFiles(f, "*", SearchOption.AllDirectories))
+            .Where(f => Path.GetFileName(f) is "libaccesskit" or "libaccesskit.so" or "libaccesskit.dylib" or "accesskit.dll"))
+        {
+            var crates = LinkedCrate().Matches(Encoding.Latin1.GetString(File.ReadAllBytes(library)))
+                .Select(m => m.Groups[1].Value + " " + m.Groups[2].Value).Distinct(StringComparer.Ordinal).ToList();
+            if (crates.Count == 0)
+            {
+                violations.Add(Repository.Relative(library), "no longer says which crates it was made from, so this test can't check the notices.");
+            }
+
+            foreach (string crate in crates.Where(c => !named.Contains(c)))
+            {
+                violations.Add(Repository.Relative(notices), "must carry the licence of " + crate + ", which is in " + Repository.Relative(library) + "; " + Made);
+            }
+        }
+
+        violations.AssertNone("AccessKit's notices");
+    }
+
+    /// <summary>A crate's source file, as a library names it in the messages of its panics.</summary>
+    [GeneratedRegex(@"index\.crates\.io-[0-9a-f]+[/\\]([A-Za-z0-9_-]+?)-([0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+-]*)[/\\]")]
+    private static partial Regex LinkedCrate();
+
+    /// <summary>The line of the notices that begins a crate's licence.</summary>
+    [GeneratedRegex(@"^([A-Za-z0-9_-]+) ([0-9]+\.[0-9]+\.[0-9]+\S*) \(", RegexOptions.Multiline)]
+    private static partial Regex NamedCrate();
 
     /// <summary>The smallest pages a library for a 64-bit processor can be loaded into: its loadable segments' alignment, or 0 if it has none.</summary>
     static ulong PageSize(ReadOnlySpan<byte> elf)

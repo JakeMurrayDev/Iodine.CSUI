@@ -40,8 +40,13 @@ later, without their local symbols. It then checks that each one is aligned, nee
 exports the 451 functions the release's own does. Exporting only the 58 that the framework needs would save 0.1 MB of
 0.6, or 38 KB compressed, and every new call would mean linking again.
 
-Linking adds LLVM's libunwind from the NDK, under Apache-2.0 with the LLVM exception. The Rust crates in these two
-libraries are offered under Apache-2.0, whose text is in `LICENSE-APACHE`, except foldhash: its Zlib licence asks for
-no notice in a binary.
+Linking adds LLVM's libunwind from the NDK, under Apache-2.0 with the LLVM exception.
 
-AccessKit is licensed under MIT or Apache-2.0, with parts derived from Chromium (`LICENSE.chromium`).
+AccessKit is licensed under MIT or Apache-2.0, with parts derived from Chromium (`LICENSE.chromium`). Each library also
+holds other Rust crates, and some are under MIT alone, which wants its notice passed on: zbus on Linux, objc2 on macOS and
+iOS, combine on Android. `LICENSES.txt` has the licences of every crate in any of these libraries. `eng/accesskit-licenses.sh`
+makes it from the release's own source, and a policy test fails when a library names a crate the file doesn't. So run the
+script, with the new version and SHA-256 in it, whenever the libraries change.
+
+The release's source also has the LGPL's text, `COPYING.LIB`. It covers the Meson files that can build AccessKit, not the
+library, so it isn't here.

@@ -2,10 +2,10 @@
 
 The folder must hold exactly the packages eng/packages.txt lists, all at one version (the one given, if any) and built
 from the commit. Each carries its readme, icon, licence and tags. Each library has a symbol package with a PDB for every
-assembly, whose Source Link points at that commit on GitHub. The iOS package holds wgpu and AccessKit for the device and
-the simulator, each with its privacy manifest, what the app's build takes from it, and their licences. The Android package
-holds them for both processors inside its library. CI runs this on what it packs, and a release on what it is about to
-publish.
+assembly, whose Source Link points at that commit on GitHub. The core package has AccessKit's licences. The iOS package
+holds wgpu and AccessKit for the device and the simulator, each with its privacy manifest, what the app's build takes
+from it, and their licences. The Android package holds them for both processors inside its library. CI runs this on what
+it packs, and a release on what it is about to publish.
 """
 import io
 import pathlib
@@ -23,6 +23,7 @@ source = f"https://raw.githubusercontent.com/JakeMurrayDev/Iodine.CSUI/{commit}/
 problems = []
 
 expected = {f"{name}.{version}.nupkg" for name in names}
+core = "Iodine.CSUI.Core"
 ios = "Iodine.CSUI.iOS"
 android = "Iodine.CSUI.Android"
 libraries = [name for name in names if name not in (ios, "Iodine.CSUI.Templates")]
@@ -30,6 +31,9 @@ expected |= {f"{name}.{version}.snupkg" for name in libraries}
 found = {p.name for p in feed.iterdir() if p.suffix in (".nupkg", ".snupkg")}
 problems += [f"{name}: missing" for name in sorted(expected - found)]
 problems += [f"{name}: not in eng/packages.txt at {version}" for name in sorted(found - expected)]
+
+# AccessKit's licences. LICENSES.txt has those of the crates it is made of.
+adapter = {f"licenses/accesskit/LICENSE{of}" for of in ("-APACHE", "-MIT", ".chromium", "S.txt")}
 
 
 def ios_problems(package, files, nuspec):
@@ -39,7 +43,7 @@ def ios_problems(package, files, nuspec):
     wanted = {f"lib/{framework}/_._", f"{build}{ios}.props", f"{build}{ios}.targets", "licenses/wgpu/LICENSES.txt"}
     source = pathlib.Path(__file__).resolve().parent.parent / "src" / ios / "buildTransitive"
     wanted |= {build + file.name for file in source.iterdir()}
-    wanted |= {f"licenses/accesskit/LICENSE{of}" for of in ("-APACHE", "-MIT", ".chromium")}
+    wanted |= adapter
     binaries = []
     for library in ("libaccesskit", "libwgpu_native"):
         both = f"runtimes/ios/native/{library}.xcframework/"
@@ -64,7 +68,7 @@ def android_problems(package, files, nuspec):
     wanted = {library, f"lib/{framework}/{android}.dll", f"lib/{framework}/{android}.xml", "licenses/wgpu/LICENSES.txt"}
     source = pathlib.Path(__file__).resolve().parent.parent / "src" / android / "buildTransitive"
     wanted |= {f"buildTransitive/{framework}/{file.name}" for file in source.iterdir()}
-    wanted |= {f"licenses/accesskit/LICENSE{of}" for of in ("-APACHE", "-MIT", ".chromium", ".llvm")}
+    wanted |= adapter | {"licenses/accesskit/LICENSE.llvm"}
     found = [f"{android}: no {file} in it" for file in sorted(wanted - files)]
     if library in files:
         with zipfile.ZipFile(package) as archive, zipfile.ZipFile(io.BytesIO(archive.read(library))) as inner:
@@ -98,6 +102,8 @@ for name in names:
         if wanted not in nuspec:
             problems.append(f"{name}: its {what} isn't {wanted}")
     problems += [f"{name}: no {file} in it" for file in ("icon.png", "README.md", "LICENSE") if file not in files]
+    if name == core:
+        problems += [f"{name}: no {file} in it" for file in sorted(adapter - files)]
     if name == ios:
         problems += ios_problems(package, files, nuspec)
     if name == android:
