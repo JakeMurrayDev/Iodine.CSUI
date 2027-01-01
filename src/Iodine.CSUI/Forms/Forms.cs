@@ -573,16 +573,16 @@ public sealed class Form : IFormValidationHost
     {
         int sequence = ++_sequence;
         FormField? field = null;
-        CancellationTokenSource source;
+        var source = _validators.Count > 0 ? new CancellationTokenSource() : null;
         if (fieldName is null)
         {
             var stale = Supersede(sequence);
-            _whole = source = new CancellationTokenSource();
+            _whole = source;
             Cancel(stale);
         }
         else if (_fields.TryGetValue(fieldName, out field))
         {
-            source = field.Begin(sequence, out var before);
+            field.Begin(sequence, source, out var before);
             before?.Cancel();
         }
         else
@@ -596,6 +596,12 @@ public sealed class Form : IFormValidationHost
             if (!IsCurrent(sequence, field))
             {
                 return (false, false);
+            }
+
+            if (source is null)
+            {
+                Apply(sequence, field, null);
+                return (true, false);
             }
 
             var request = new FormValidationRequest(trigger, fieldName);
@@ -805,6 +811,11 @@ public sealed class Form : IFormValidationHost
         {
             _summary.Focus();
             _summary.ScrollIntoView();
+            foreach (var field in _fields.Values)
+            {
+                field.LeaveUnsaid();
+            }
+
             return;
         }
 
@@ -839,7 +850,8 @@ public sealed class FormField
     readonly Memo<string?> _own;
     readonly Owner _owner;
     readonly FormGroup? _group;
-    Node _label, _description, _error;
+    Node _label, _description, _error, _said;
+    string? _readElsewhere;
     Action? _rebase;
     bool _within;
     CancellationTokenSource? _pending;
@@ -1024,14 +1036,22 @@ public sealed class FormField
             return false;
         }
 
-        bool asked = _group?.ShowContent() ?? false;
+        bool held = _within, asked = _group?.ShowContent() ?? false;
         if (asked && !ControlNode.Store.IsShown(ControlNode.Id))
         {
             Dispatcher.Current.Post(() => FocusNow());
-            return true;
+        }
+        else if (!FocusNow())
+        {
+            return false;
         }
 
-        return FocusNow();
+        if (!held)
+        {
+            LeaveUnsaid();
+        }
+
+        return true;
     }
 
     bool FocusNow()
@@ -1121,14 +1141,65 @@ public sealed class FormField
     }
 
     /// <summary>Makes a node show the field's first error, hidden while there is none.</summary>
-    /// <remarks>The node also describes the field's control, after its description.</remarks>
+    /// <remarks>
+    /// The node also describes the field's control, after its description. A screen reader reads the error out as it appears or
+    /// changes, once it is idle. When focus moves to the field, or to the form's <see cref="Form.ErrorSummary"/>, as a submit
+    /// fails, the error is read there instead.
+    /// </remarks>
     /// <param name="node">The node, which holds the text.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node ErrorText(Node node)
     {
         _error = node;
         Connect();
-        return node.PartHidden(() => Error is null).Child(UI.Text(() => Error ?? ""));
+        _said = UI.Text("");
+        Reactive.Bind(_said, this, static (text, field) => field.Say(text));
+        return node.PartHidden(() => Error is null).Child(_said);
+    }
+
+    /// <summary>Shows the error there is now, which is read out as it is new unless focus went where it is read.</summary>
+    void Say(Node text)
+    {
+        var error = Error;
+        if (error != _readElsewhere)
+        {
+            _readElsewhere = null;
+        }
+
+        text.Text = error ?? "";
+        if (error is not null)
+        {
+            ReadOut(text, _readElsewhere is null ? LiveRegion.Polite : LiveRegion.Off);
+        }
+    }
+
+    static void ReadOut(Node text, LiveRegion live)
+    {
+        if ((text.Store.AccessOf(text.Id)?.Live ?? LiveRegion.Off) != live)
+        {
+            text.Live(live);
+        }
+    }
+
+    /// <summary>
+    /// Leaves the error there is now unsaid, as focus goes where it is read, whether or not it shows yet: it is shown as the
+    /// batch ends. The next one is read out again.
+    /// </summary>
+    internal void LeaveUnsaid()
+    {
+        if (!_said.IsAlive)
+        {
+            return;
+        }
+
+        using (UI.UntrackScope())
+        {
+            _readElsewhere = Error;
+            if (_readElsewhere is not null)
+            {
+                ReadOut(_said, LiveRegion.Off);
+            }
+        }
     }
 
     internal void Touch() => _touched.Value = true;
@@ -1172,15 +1243,18 @@ public sealed class FormField
     void Check() => _checks.Value = _checks.Peek() + 1;
 
     /// <summary>A validation of the field alone starts: it overtakes the one before, whose source is handed back to cancel.</summary>
-    internal CancellationTokenSource Begin(int sequence, out CancellationTokenSource? before)
+    /// <param name="sequence">The validation's place among those asked for.</param>
+    /// <param name="source">What cancels it, or <see langword="null"/> when there is no validator to ask.</param>
+    /// <param name="before">The source of the one before, if it still runs.</param>
+    internal void Begin(int sequence, CancellationTokenSource? source, out CancellationTokenSource? before)
     {
         Latest = sequence;
         before = _pending;
-        return _pending = new CancellationTokenSource();
+        _pending = source;
     }
 
     /// <summary>A validation that covers the field ended.</summary>
-    internal void End(CancellationTokenSource source)
+    internal void End(CancellationTokenSource? source)
     {
         if (ReferenceEquals(_pending, source))
         {

@@ -400,7 +400,7 @@ public class TestingTests
         w.Query(Role.Button, "Retry").Should().BeNull();
         w.Query(Role.Button, "Break it").Should().NotBeNull();
         w.Tab();
-        (w.Tree.Focus?.Name).Should().Be("System");
+        (w.Tree.Focus?.Name).Should().Be("Break it", "Tab goes on from where the button that was clicked was");
     });
 
     [Fact]
