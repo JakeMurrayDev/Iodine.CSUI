@@ -442,6 +442,7 @@ internal sealed partial class UiStore : ILeafMeasure
             }
 
             _standsFor?.Remove(id);
+            _formFields?.Remove(id);
 
             if ((f & UiFlags.Plan) != 0)
             {

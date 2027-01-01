@@ -8,27 +8,45 @@ public static partial class Win
 {
     /// <summary>Builds a check box with its title, as WinUI draws one.</summary>
     /// <remarks>Pressing the box or its title flips the value; Space flips it while the box has focus.</remarks>
-    /// <param name="title">The title beside the box, which also names it to assistive technology.</param>
+    /// <param name="title">The title beside the box, which also names it to assistive technology; <see langword="null"/> for the box alone,
+    /// which the app names with <see cref="NodeExtensions.Label(Node, string)"/>.</param>
     /// <param name="value">The signal that holds whether the box is checked.</param>
     /// <param name="indeterminate">A function that says whether the box shows a mixed state, read as a signal; <see langword="null"/> for never.</param>
     /// <param name="disabled">A function that says whether the check box is disabled, read as a signal; <see langword="null"/> for never.</param>
-    /// <returns>A node holding the box and its title.</returns>
-    public static Node CheckBox(string title, Signal<bool> value, Func<bool>? indeterminate = null, Func<bool>? disabled = null)
+    /// <returns>A node holding the box and its title, or the box.</returns>
+    public static Node CheckBox(string? title, Signal<bool> value, Func<bool>? indeterminate = null, Func<bool>? disabled = null) =>
+        CheckBox(title, new HL.Checkbox(value) { Indeterminate = indeterminate, Disabled = disabled }, mixes: indeterminate is not null, disabled);
+
+    /// <summary>Builds a check box that shows what the app works out, as WinUI draws one: whether a row is selected, or whether all of them are.</summary>
+    /// <remarks>The box keeps no value of its own. A press asks <paramref name="change"/>, and the box shows whatever <paramref name="isChecked"/> says after it.</remarks>
+    /// <param name="title">The title beside the box, which also names it to assistive technology; <see langword="null"/> for the box alone,
+    /// which the app names with <see cref="NodeExtensions.Label(Node, string)"/>.</param>
+    /// <param name="isChecked">A function that says whether the box is checked, or <see langword="null"/> while it is mixed, read as a signal.</param>
+    /// <param name="change">What a press does, given whether the box is to be checked: <see langword="true"/> for a mixed one.</param>
+    /// <returns>A node holding the box and its title, or the box.</returns>
+    public static Node CheckBox(string? title, Func<bool?> isChecked, Action<bool> change) =>
+        CheckBox(title, new HL.Checkbox(isChecked, change), mixes: true, disabled: null);
+
+    static Node CheckBox(string? title, HL.Checkbox checkbox, bool mixes, Func<bool>? disabled)
     {
-        var checkbox = new HL.Checkbox(value) { Indeterminate = indeterminate, Disabled = disabled };
         var box = Mark(Div().Size(20).Rounded(4), NodeStates.Checked);
-        if (indeterminate is not null)
+        if (mixes)
         {
             On(box, NodeStates.Indeterminate);
         }
 
-        checkbox.Indicator(box, indeterminate is null
-            ? () => Glyph(Glyphs.Check).Opacity(() => value.Value ? 1 : 0)
-            : () => Div().Size(12).Opacity(() => value.Value || indeterminate() ? 1 : 0).Children(
-                Glyph(Glyphs.Check).Hidden(indeterminate),
-                Glyph(Glyphs.Dash).Hidden(() => !indeterminate())),
+        checkbox.Indicator(box, mixes
+            ? () => Div().Size(12).Opacity(() => checkbox.Checked || checkbox.IsIndeterminate ? 1 : 0).Children(
+                Glyph(Glyphs.Check).Hidden(() => checkbox.IsIndeterminate),
+                Glyph(Glyphs.Dash).Hidden(() => !checkbox.IsIndeterminate))
+            : () => Glyph(Glyphs.Check).Opacity(() => checkbox.Checked ? 1 : 0),
             keepMounted: true);
         var root = checkbox.Root(box);
+        if (title is null)
+        {
+            return root.HitOutset(6, 6);
+        }
+
         return Fading(Div().FlexRow().ItemsCenter().Gap(8).MinH(32)).Children(root, checkbox.Label(Faded(Text(title), disabled).MinW(0))).StandsFor(root);
     }
 

@@ -226,6 +226,42 @@ public static partial class UI
         return field;
     }
 
+    /// <summary>Makes a text field edit a value the app keeps elsewhere, such as a property of a record: it holds the draft, and hands it over once it is finished.</summary>
+    /// <param name="field">The text field or text area, or a box that stands for one (<see cref="NodeExtensions.StandsFor"/>).</param>
+    /// <param name="value">The value the field shows, read as a signal.</param>
+    /// <param name="commit">Takes the finished text. It is called only for a text other than the value.</param>
+    /// <returns><paramref name="field"/>, for chaining.</returns>
+    /// <remarks>
+    /// <para>The draft is committed as focus leaves the field, on Enter in a field of one line, and when the field is removed or
+    /// its window closes. Enter then goes on to the nodes around the field, so a form can submit. Escape takes an edited field back to the
+    /// value, and goes on to the nodes around it when there is nothing to take back. The window ceasing to be the active one
+    /// commits nothing, as the field keeps its focus.</para>
+    /// <para>After a commit the field shows <paramref name="value"/>, so an app that trims the text, or refuses it, shows
+    /// what it kept. One that saves over a network should change its value at once. If <paramref name="commit"/> throws, the draft
+    /// stays as it was.</para>
+    /// <para>When the value changes elsewhere, the field shows it, unless it holds a draft: then what the person types stays, and is
+    /// committed over the new value, which Escape shows instead. A field that is to show another record should be built anew for it, so that
+    /// its draft goes to the record it was typed for.</para>
+    /// <para>In a <see cref="FormField"/>, a draft with an error isn't committed: it stays in the field, with its error, until it
+    /// is put right, and Enter goes no further. To check the draft, bind the field to a signal, which then holds it:</para>
+    /// <code>
+    /// var draft = Signal("");
+    /// var name = new FormField("name") { Validate = () => draft.Value.Length == 0 ? "Enter a name" : null };
+    /// name.Control(TextField(draft).Commits(() => person.Value.Name, Rename), () => draft.Value);
+    /// </code>
+    /// <para>In a dialog that can be canceled, bind the field to a signal and read it when the dialog is accepted: this field
+    /// would commit as the dialog goes.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="commit"/> is <see langword="null"/>.</exception>
+    public static Node Commits(this Node field, Func<string> value, Action<string> commit)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(commit);
+        _ = new FieldDraft(EditorOf(field, "commits its text"), value, commit);
+        return field;
+    }
+
     /// <summary>The text field or area a node is, or stands for.</summary>
     static Node EditorOf(Node field, string what)
     {

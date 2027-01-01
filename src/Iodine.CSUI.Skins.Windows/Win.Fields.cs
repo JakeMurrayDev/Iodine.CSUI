@@ -16,8 +16,7 @@ public static partial class Win
     /// <returns>The box's node, or a node holding the header and the box. It fills a column as any box does.</returns>
     public static Node TextBox(Signal<string> value, string? placeholder = null, string? header = null, int rows = 1, Func<bool>? disabled = null)
     {
-        var field = Well(rows > 1 ? UI.TextArea(value, placeholder, rows) : UI.TextField(value, placeholder), NodeStates.Focused)
-            .MinH(32).Px(10).Pt(5).Pb(6);
+        var field = Typed(rows > 1 ? UI.TextArea(value, placeholder, rows) : UI.TextField(value, placeholder));
         if (disabled is not null)
         {
             field.Disabled(disabled);
@@ -25,6 +24,28 @@ public static partial class Win
 
         return Headed(header, Look(field, placeholder, header));
     }
+
+    /// <summary>Builds a text box that edits a value the app keeps elsewhere, as WinUI draws one. It holds the draft itself, and hands it over as focus leaves it or on Enter.</summary>
+    /// <remarks><see cref="UI.Commits"/> says when it commits, what Escape does, and how it works in a form.</remarks>
+    /// <param name="value">The value the box shows, read as a signal.</param>
+    /// <param name="commit">Takes the finished text. It is called only for a text other than the value.</param>
+    /// <returns>The box's node. It fills a column as any box does.</returns>
+    public static Node TextBox(Func<string> value, Action<string> commit) => TextBox(value, commit, null, 1);
+
+    /// <summary>Builds a text box of one line or several that edits a value the app keeps elsewhere, as WinUI draws one. It holds the draft itself, and hands it over as focus leaves it or, in one line, on Enter.</summary>
+    /// <remarks>
+    /// <see cref="UI.Commits"/> says when it commits, what Escape does, and how it works in a form. A box with a header is one bound
+    /// to a signal, which then holds the draft: <c>TextBox(draft, header: "Notes").Commits(value, commit)</c>.
+    /// </remarks>
+    /// <param name="value">The value the box shows, read as a signal.</param>
+    /// <param name="commit">Takes the finished text. It is called only for a text other than the value.</param>
+    /// <param name="placeholder">The text shown while the box is empty, which also names it to assistive technology; <see langword="null"/> for none.</param>
+    /// <param name="rows">How many lines high the box is: 1 for a single line, more for text that wraps and takes Enter.</param>
+    /// <returns>The box's node. It fills a column as any box does.</returns>
+    public static Node TextBox(Func<string> value, Action<string> commit, string? placeholder, int rows) =>
+        Look(Typed(rows > 1 ? UI.TextArea(placeholder: placeholder, rows: rows) : UI.TextField(placeholder: placeholder)), placeholder, null).Commits(value, commit);
+
+    static Node Typed(Node field) => Well(field, NodeStates.Focused).MinH(32).Px(10).Pt(5).Pb(6);
 
     /// <summary>Builds a text box that searches, with its magnifying glass and a button that clears it, as WinUI draws one.</summary>
     /// <remarks>Escape clears the text; the clear button shows while there is text. With suggestions to show under it, use <see cref="AutoSuggestBox{TKey}"/>.</remarks>

@@ -245,6 +245,7 @@ static Iodine.CSUI.ScreenPose.Shift(float x) -> Iodine.CSUI.ScreenPose
 static Iodine.CSUI.ScreenPose.operator !=(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.ScreenPose.operator ==(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.Sharing.Share(this Iodine.CSUI.Node node, params Iodine.CSUI.ShareItem[]! items) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.UI.Commits(this Iodine.CSUI.Node field, System.Func<string!>! value, System.Action<string!>! commit) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Image(string! path, Iodine.CSUI.ColorRange range) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.NativeView(nint view) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.PasteButton(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.ClipboardItem>! pasted, Iodine.CSUI.PasteButtonOptions? options = null) -> Iodine.CSUI.Node

@@ -1,5 +1,10 @@
 #nullable enable
+*REMOVED*Iodine.Headless.CSUI.Checkbox.Checkbox(bool checked = false) -> void
 *REMOVED*static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double largeStep = 10, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Checkbox.Checkbox() -> void
+Iodine.Headless.CSUI.Checkbox.Checkbox(bool checked) -> void
+Iodine.Headless.CSUI.Checkbox.Checkbox(System.Func<bool?>! checked, System.Action<bool>! change) -> void
+Iodine.Headless.CSUI.Checkbox.IsIndeterminate.get -> bool
 Iodine.Headless.CSUI.Components.Wheel
 Iodine.Headless.CSUI.Drawer.Position.get -> float
 Iodine.Headless.CSUI.Drawer.Resistance.get -> System.Func<float, float>?
