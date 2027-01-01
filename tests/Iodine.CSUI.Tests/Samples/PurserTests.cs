@@ -16,12 +16,12 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
     sealed class Session : IDisposable
     {
-        public Session(Page page = Page.Transactions, Size? size = null, string? exportTo = null)
+        public Session(Page page = Page.Transactions, Size? size = null, string? exportTo = null, Func<string, Task<string?>>? choosePath = null)
         {
             PlatformConventions.Current = PlatformConventions.Windows;
             Win.UseThemes();
             PurserApp? app = null;
-            W = new TestWindow(() => (app = new PurserApp(Seed.Make(Today), Today, _ => Task.FromResult(exportTo))).Build(), size ?? new Size(1280, 800));
+            W = new TestWindow(() => (app = new PurserApp(Seed.Make(Today), Today, choosePath ?? (_ => Task.FromResult(exportTo)))).Build(), size ?? new Size(1280, 800));
             App = app!;
             W.Window.Keymap = PurserApp.Keys;
             W.Draw().Key("secondary-" + ((int)page + 1));
@@ -217,6 +217,47 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         {
             Directory.Delete(folder, recursive: true);
         }
+    });
+
+    [Fact]
+    public void A_file_dialog_that_fails_is_said_and_ends_nothing() => TestWindow.Run(() =>
+    {
+        using var s = new Session(choosePath: static _ => Task.FromException<string?>(new InvalidOperationException("No dialog here")));
+        s.W.Click(s.Row(0));
+        s.Press("Export");
+        (s.Shows("The export failed"), s.Shows("No dialog here")).Should().Be((true, true));
+    });
+
+    [Fact]
+    public void A_split_transaction_is_found_by_the_categories_of_its_parts() => TestWindow.Run(() =>
+    {
+        using var s = new Session();
+        var t = s.App.Ledger.Visible.First(static t => t.Category == Categories.None);
+        s.App.Ledger.Filter.OnlyUncategorised.Value = true;
+        s.Settle();
+        int before = s.Count;
+        s.App.Book.Edit("split", t with { Splits = [new("Travel", t.Amount, "a cabin"), new("Health", 0, "")] });
+        s.Settle().Count.Should().Be(before - 1, "its parts have a category each");
+        s.App.Ledger.Filter.Clear();
+        s.App.Ledger.Filter.Search.Value = "cabin";
+        s.Settle();
+        s.App.Ledger.Visible.Should().Contain(shown => shown.Id == t.Id);
+        s.App.Ledger.Filter.Search.Value = Categories.None;
+        s.Settle();
+        s.App.Ledger.Visible.Should().NotContain(shown => shown.Id == t.Id);
+    });
+
+    /// <summary>The bars kept the largest amount there was when each was made.</summary>
+    [Fact]
+    public void The_overviews_bars_are_shares_of_the_largest_one_there_is_now() => TestWindow.Run(() =>
+    {
+        using var s = new Session(Page.Overview);
+        double Share(string category) => s.W.Get(Role.ProgressBar, category).Range!.Value.Value;
+        Share("Rent").Should().Be(100);
+        s.App.Book.Add(s.App.Book.All[0] with { Id = s.App.Book.NextId, Date = Today, Category = "Travel", Amount = -5_000, Splits = [] });
+        s.Settle();
+        Share("Travel").Should().Be(100);
+        Share("Rent").Should().BeInRange(20, 30);
     });
 
     [Fact]

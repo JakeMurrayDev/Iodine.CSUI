@@ -120,12 +120,23 @@ sealed class PurserApp
     /// <summary>Saves transactions as a table other programs read, where the person chooses.</summary>
     public async void Export(IReadOnlyList<Transaction> chosen)
     {
-        if (await _choosePath("Transactions.csv") is not { } path)
+        string many = chosen.Count == 1 ? "1 transaction" : $"{chosen.Count:N0} transactions";
+        string? path;
+        try
+        {
+            path = await _choosePath("Transactions.csv");
+        }
+        catch (Exception e)
+        {
+            Say("The export failed", e.Message, "error");
+            return;
+        }
+
+        if (path is null)
         {
             return;
         }
 
-        string many = chosen.Count == 1 ? "1 transaction" : $"{chosen.Count:N0} transactions";
         try
         {
             await Toasts.Promise(Background(() => File.WriteAllText(path, Csv(chosen))), new ToastPromiseOptions
@@ -135,7 +146,7 @@ sealed class PurserApp
                 Error = static e => new ToastOptions { Title = "The export failed", Description = e.Message, Type = "error" },
             });
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception)
         {
             // the message says so
         }

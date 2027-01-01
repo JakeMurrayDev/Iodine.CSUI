@@ -37,7 +37,7 @@ sealed class OverviewPage(PurserApp app)
 
     Node Uncategorised() => Look.Card(Div().FlexCol().Gap(4).P(20).Flex1().MinW(200)).Role(Role.Group).Label("Without a category").Children(
         Look.Muted(Text("Without a category")),
-        Win.TextBlock(() => app.Book.All.Count(static t => t.Category == Categories.None).ToString("N0", CultureInfo.InvariantCulture), WinTextStyle.Subtitle),
+        Win.TextBlock(() => app.Book.All.Count(static t => t.IsUncategorised).ToString("N0", CultureInfo.InvariantCulture), WinTextStyle.Subtitle),
         Win.HyperlinkButton("Show them").Ms(-11).SelfStart().OnClick(_ =>
         {
             app.Ledger.Filter.Clear();
@@ -103,7 +103,7 @@ sealed class OverviewPage(PurserApp app)
         });
         return Panel("Where it went this month", Div().FlexCol().Gap(12).For(() => by.Value, item => Div().FlexCol().Gap(6).Children(
                 Div().FlexRow().Children(Text(item.Category).Flex1(), Text(Money.Plain(item.Spent)).NoWrap()),
-                Win.ProgressBar(() => (double)item.Spent, 0, (double)by.Peek()[0].Spent).WFull().Label(item.Category)))
+                Win.ProgressBar(() => by.Value is [var most, ..] ? (double)(100 * item.Spent / most.Spent) : 0).WFull().Label(item.Category)))
             .Show(() => by.Value.Count == 0, static () => Look.Muted(Text("Nothing yet this month.")))).FlexGrow(2).FlexBasis(300).MinW(Length.Text(200));
     }
 

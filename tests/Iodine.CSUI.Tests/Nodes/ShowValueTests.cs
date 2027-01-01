@@ -18,6 +18,51 @@ public class ShowValueTests
     }
 
     [Fact]
+    public void A_child_that_follows_the_value_is_built_once_and_keeps_the_last_while_it_leaves() => TestWindow.Run(() =>
+    {
+        var counts = (Reactive.LiveCounts, UI.LiveCounts);
+        var person = Signal<Person?>(null);
+        var age = Signal<int?>(null);
+        var written = new List<string>();
+        int built = 0;
+        Node root = default, card = default;
+        var w = new TestWindow(() => root = Div().ShowFollowing(() => person.Value, p =>
+        {
+            built++;
+            OnCleanup(() => written.Add("left"));
+            return card = Div().Focusable().Child(Text(() =>
+            {
+                written.Add(p.Value.Name);
+                return p.Value.Name;
+            }));
+        }, () => Text("nobody")).ShowFollowing(() => age.Value, a => Text(() => $"{a.Value}")));
+        w.Draw();
+        Texts(root).Should().Equal("nobody");
+
+        person.Value = new Person("Ada");
+        age.Value = 36;
+        w.Draw();
+        Texts(root).Should().Equal("Ada", "36");
+        card.Focus();
+        person.Value = new Person("Grace");
+        age.Value = 85;
+        w.Draw();
+        Texts(root).Should().Equal("Grace", "85");
+        (built, card.IsFocused).Should().Be((1, true), "the same child says something else");
+
+        (person.Value, age.Value) = (null, null);
+        w.Draw();
+        Texts(root).Should().Equal("nobody");
+        written.Should().Equal("Ada", "Grace", "left");
+        person.Value = new Person("Edith");
+        w.Draw();
+        (built, Texts(root).Single()).Should().Be((2, "Edith"));
+
+        w.Dispose();
+        (Reactive.LiveCounts, UI.LiveCounts).Should().Be(counts);
+    });
+
+    [Fact]
     public void Another_value_builds_another_child_and_an_equal_one_leaves_it_with_its_state() => TestWindow.Run(() =>
     {
         var counts = (Reactive.LiveCounts, UI.LiveCounts);

@@ -26,6 +26,23 @@ sealed record Transaction(int Id, DateOnly Date, string Payee, string Category, 
     public string Reference { get; init; } = "";
 
     public bool IsSplit => Splits.Count > 0;
+
+    /// <summary>Whether it, or a part of it once it is split, has no category yet.</summary>
+    public bool IsUncategorised
+    {
+        get
+        {
+            for (int i = 0; i < Splits.Count; i++)
+            {
+                if (Splits[i].Category == Categories.None)
+                {
+                    return true;
+                }
+            }
+
+            return !IsSplit && Category == Categories.None;
+        }
+    }
 }
 
 /// <summary>What a part of a fund or a company is worth, and what was paid for it.</summary>

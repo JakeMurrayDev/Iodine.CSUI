@@ -10,12 +10,10 @@ namespace Iodine.CSUI.Purser.Views;
 sealed class Inspector(PurserApp app, LedgerPage ledger)
 {
     public Node Build() => Div().FlexCol().MinH(0).OverflowYScroll().BorderS(1).BorderColor(static t => t.Border).Role(Role.Region).Label("Details").Child(
-        Div().FlexCol().P(20).Gap(20).Show<int>(() => Math.Min(ledger.Chosen.Count, 2), many => many switch
-        {
-            0 => Look.Muted(Text("Select a transaction to see its details.")),
-            1 => One(),
-            _ => Many(),
-        }));
+        Div().FlexCol().P(20).Gap(20)
+            .ShowFollowing(() => ledger.Chosen.Count == 1 ? ledger.Chosen[0] : null, One)
+            .Show(() => ledger.Chosen.Count == 0, static () => Look.Muted(Text("Select a transaction to see its details.")))
+            .Show(() => ledger.Chosen.Count > 1, Many));
 
     Node Many()
     {
@@ -39,25 +37,19 @@ sealed class Inspector(PurserApp app, LedgerPage ledger)
             Look.Muted(Text("Select a single one to split it or to write notes.")));
     }
 
-    Node One()
-    {
-        // the last one stays while the pane goes, when none is chosen any more
-        var last = ledger.Chosen[0];
-        var now = Memo(() => last = ledger.Chosen.Count == 1 ? ledger.Chosen[0] : last);
-        return Div().FlexCol().Gap(20).Children(
-            Div().FlexCol().Gap(4).Children(
-                Win.TextBlock(() => now.Value.Payee, WinTextStyle.Subtitle),
-                Look.Tinted(Text(text => text.Signed(now.Value.Amount)).TextSize(18), () => now.Value.Amount)),
-            Div().FlexCol().Gap(8).Children(
-                Fact("Date", text => text.Day(now.Value.Date)),
-                Fact("Account", text => text.Append(now.Value.Account)),
-                Fact("Category", text => text.Append(now.Value.IsSplit ? "Split" : now.Value.Category)),
-                Fact("Status", text => text.Append(now.Value.Clearing switch { Clearing.Pending => "Pending", Clearing.Cleared => "Cleared", _ => "Reconciled" })),
-                Fact("Reference", text => text.Append(now.Value.Reference)),
-                Div().FlexRow().FlexWrap().Gap(6).Hidden(() => now.Value.Tags.Count == 0).For(() => now.Value.Tags, Look.Chip)),
-            new SplitEditor(app, now).Build(),
-            Notes(now));
-    }
+    Node One(Memo<Transaction> now) => Div().FlexCol().Gap(20).Children(
+        Div().FlexCol().Gap(4).Children(
+            Win.TextBlock(() => now.Value.Payee, WinTextStyle.Subtitle),
+            Look.Tinted(Text(text => text.Signed(now.Value.Amount)).TextSize(18), () => now.Value.Amount)),
+        Div().FlexCol().Gap(8).Children(
+            Fact("Date", text => text.Day(now.Value.Date)),
+            Fact("Account", text => text.Append(now.Value.Account)),
+            Fact("Category", text => text.Append(now.Value.IsSplit ? "Split" : now.Value.Category)),
+            Fact("Status", text => text.Append(now.Value.Clearing switch { Clearing.Pending => "Pending", Clearing.Cleared => "Cleared", _ => "Reconciled" })),
+            Fact("Reference", text => text.Append(now.Value.Reference)),
+            Div().FlexRow().FlexWrap().Gap(6).Hidden(() => now.Value.Tags.Count == 0).For(() => now.Value.Tags, Look.Chip)),
+        new SplitEditor(app, now).Build(),
+        Notes(now));
 
     static Node Fact(string name, Action<TextBuilder> value) => Div().FlexRow().FlexWrap().GapX(12).Children(
         Look.Muted(Text(name)).W(Length.Text(84)).FlexNone(), Text(value).Flex1().MinW(Length.Text(80)));

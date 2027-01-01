@@ -64,7 +64,7 @@ sealed class Filter
             var t = all[i];
             if ((dates is not { } days || days.Contains(t.Date))
                 && (flow == Model.Flow.Both || flow == Model.Flow.In == t.Amount > 0)
-                && (!uncategorised || t.Category == Categories.None)
+                && (!uncategorised || t.IsUncategorised)
                 && (least is not { } l || Math.Abs(t.Amount) >= l)
                 && (most is not { } m || Math.Abs(t.Amount) <= m)
                 && (!tagged || HasTag(t))
@@ -90,9 +90,17 @@ sealed class Filter
 
     static bool Found(Transaction t, ReadOnlySpan<char> search)
     {
-        if (search.IsEmpty || s_text.Contains(t.Payee, search) || s_text.Contains(t.Memo, search) || s_text.Contains(t.Category, search))
+        if (search.IsEmpty || s_text.Contains(t.Payee, search) || s_text.Contains(t.Memo, search) || !t.IsSplit && s_text.Contains(t.Category, search))
         {
             return true;
+        }
+
+        for (int i = 0; i < t.Splits.Count; i++)
+        {
+            if (s_text.Contains(t.Splits[i].Category, search) || s_text.Contains(t.Splits[i].Memo, search))
+            {
+                return true;
+            }
         }
 
         Span<char> amount = stackalloc char[32];
