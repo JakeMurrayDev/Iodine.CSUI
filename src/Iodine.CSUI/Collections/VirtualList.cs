@@ -2071,7 +2071,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         foreach (var s in _spare)
         {
             s.Owner.Dispose();
-            if (s.Node.IsAlive)
+            if (s.Node.IsAlive && store.Tree.Parent(s.Node.Id) == 0)
             {
                 store.FreeSubtree(s.Node.Id);
             }
