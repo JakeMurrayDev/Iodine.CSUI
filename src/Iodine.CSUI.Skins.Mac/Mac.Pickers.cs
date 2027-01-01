@@ -59,7 +59,7 @@ public static partial class Mac
     /// <param name="items">The suggestions, with their titles.</param>
     /// <param name="text">The signal that holds the field's text.</param>
     /// <param name="placeholder">The text shown while the field is empty, which also names it to assistive technology; <see langword="null"/> for none.</param>
-    /// <param name="completes">Whether typing completes the text with the first suggestion that starts with it, as AppKit's <c>completes</c> does.</param>
+    /// <param name="completes">Whether typing completes the text with the first suggestion that starts with it, the part that was added selected, as AppKit's <c>completes</c> does.</param>
     /// <param name="size">The combo box's size.</param>
     /// <param name="disabled">A function that says whether the combo box is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The node holding the combo box and its list, 200 points wide unless the app sizes it.</returns>

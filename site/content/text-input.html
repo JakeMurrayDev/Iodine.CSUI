@@ -101,6 +101,12 @@
 
 <snippet name="field-filter"/>
 
+<h3>Completing what is typed</h3>
+
+<p><code>field.Completes(…)</code> is asked for the whole text each time something is typed at the end of a field of one line. The field shows that text with what was added selected, so typing on replaces it and <kbd>Backspace</kbd> takes it off, and undo takes back the typing and its completions together. It isn't asked as text is erased, pasted or composed, or typed before the end. For suggestions in a list, an <a href="components.html">autocomplete</a> completes by itself.</p>
+
+<snippet name="field-completes"/>
+
 <p>The number field and <code>Input</code> of <a href="components.html">the headless primitives</a> are built on these: a change their <code>OnChange</code> cancels is an edit refused.</p>
 
 <h3>What a field holds</h3>

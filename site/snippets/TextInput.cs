@@ -146,6 +146,25 @@ static class Fields
         #endregion
     }
 
+    static Node Unit(Signal<string> unit)
+    {
+        #region field-completes
+        string[] units = ["hours", "days", "weeks"];
+        return TextField(unit).W(120).Completes(typed =>
+        {
+            foreach (string name in units)
+            {
+                if (name.AsSpan().StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+                {
+                    return name;   // "d" shows "days", with "ays" selected
+                }
+            }
+
+            return null;           // nothing to add
+        });
+        #endregion
+    }
+
     static void Submit() { }
 
     static Node Colours(Signal<string> query)

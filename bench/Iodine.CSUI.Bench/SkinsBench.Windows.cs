@@ -127,6 +127,20 @@ static partial class SkinsBench
 
         TestWindow.Run(() =>
         {
+            string[] titles = [.. Enumerable.Range(1, 10_000).Select(static i => $"Item {i}")];
+            var items = new ListCollection<string, string>(() => titles, static t => t, static t => t);
+            var chosen = new SelectionModel<string>();
+            var start = new ChangeDetails(ChangeReason.None);
+            chosen.Set([titles[5000]], ref start);
+            using var w = new TestWindow(() => Root(() => Div().P(80).Child(Win.ComboBox(items, chosen))));
+            var box = w.Get(Role.ComboBox);
+            Action open = () => { w.Click(box).Key(Key.Escape); w.Advance(frame); w.Advance(frame); };
+            add("a Windows combo box of 10,000 pressed open and closed with Escape (four frames)", Micro.Time(open, 400, warmup: 40),
+                "rows for the items in view alone, the chosen one over the box");
+        });
+
+        TestWindow.Run(() =>
+        {
             (string Key, string Title)[] entries = [("cut", "Cut"), ("copy", "Copy"), ("paste", "Paste"), ("all", "Select all"), ("find", "Find")];
             var menu = new Menu<string>(new ListCollection<(string Key, string Title), string>(() => entries, static e => e.Key, static e => e.Title));
             using var w = new TestWindow(() => Root(() => Win.DropDownButton("Edit", menu, () =>
@@ -152,6 +166,17 @@ static partial class SkinsBench
             w.Click(w.Get(Role.ComboBox, "City"));
             Action type = () => { if (i++ % 2 == 0) { w.Type("a"); } else { w.Key(Key.Backspace); } };
             add("a letter typed into a Windows editable combo box of 8, or erased", Micro.Time(type, 4000), "one string for the text, the list opened, frame", budget: 64);
+        });
+
+        TestWindow.Run(() =>
+        {
+            string[] cities = ["Amsterdam", "Berlin", "Lisbon", "London", "Osaka", "Paris", "Seoul", "Zürich"];
+            using var w = new TestWindow(() => Root(() => Win.EditableComboBox(new ListCollection<string, string>(() => cities, static c => c, static c => c), Signal(""), "City")));
+            int i = 0;
+            w.Click(w.Get(Role.ComboBox, "City"));
+            Action type = () => w.Key(Key.A, ModifierKeys.Primary).Type(i++ % 2 == 0 ? "a" : "b");
+            add("a letter typed over a Windows editable combo box's text, and completed (two frames)", Micro.Time(type, 4000),
+                "the item found and its own title shown, the rest of it selected, its row highlighted");
         });
     }
 }

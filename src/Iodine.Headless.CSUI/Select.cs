@@ -344,7 +344,7 @@ public sealed class Select<TKey>
     }
 
     /// <summary>
-    /// Makes a node as wide as the widest option's text, and no taller than nothing: put under the value's text, it keeps the
+    /// Makes a node that is as wide as the widest option's text and has no height: put under the value's text, it keeps the
     /// trigger's width as the choice changes.
     /// </summary>
     /// <param name="into">The node to hold the options' texts, in the same text style as the value's.</param>

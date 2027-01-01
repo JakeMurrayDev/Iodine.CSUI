@@ -53,15 +53,17 @@ public static partial class Win
 
     /// <summary>Builds a combo box whose text can be typed: a box bound to a signal, with a button that opens a list of suggestions under it, as WinUI draws an editable one.</summary>
     /// <remarks>
-    /// Its value is the text, whatever is typed; choosing an item with the pointer, or the arrows and Enter, writes its
-    /// title into the box. The button, Up and Down open the list, and typing opens it too.
+    /// <para>Its value is the text, whatever is typed; choosing an item with the pointer, or the arrows and Enter, writes its
+    /// title into the box. The button, Up and Down open the list, and typing opens it too.</para>
+    /// <para>As it <paramref name="completes"/>, what is typed at the end of the text becomes the title of the first item that starts
+    /// with it, in the title's own spelling, with the part that was added selected: typing on replaces it, and Backspace takes it off.</para>
     /// </remarks>
     /// <typeparam name="TKey">The type of the items' keys.</typeparam>
     /// <param name="items">The items, with their titles.</param>
     /// <param name="text">The signal that holds the box's text.</param>
     /// <param name="placeholder">The text shown while the box is empty, which also names it to assistive technology where it has no header; <see langword="null"/> for none.</param>
     /// <param name="header">The title over the box, which also names it; <see langword="null"/> for none.</param>
-    /// <param name="completes">Whether typing completes the text with the first item that starts with it, as WinUI's does.</param>
+    /// <param name="completes">Whether typing completes the text, as WinUI's does.</param>
     /// <param name="disabled">A function that says whether the box is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The node holding the box and its list, 200 pixels wide unless the app sizes it.</returns>
     public static Node EditableComboBox<TKey>(IKeyedCollection<TKey> items, Signal<string> text, string? placeholder = null, string? header = null, bool completes = true,
