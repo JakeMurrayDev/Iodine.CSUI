@@ -289,6 +289,143 @@ public class ChangeHistoryTests
     });
 
     [Fact]
+    public void A_change_is_taken_back_by_itself_only_while_it_is_the_last() => TestWindow.Run(() =>
+    {
+        var w = new Words();
+        List<string?> heard = [];
+        Effect(() => heard.Add(w.History.LastChange?.Name));
+        w.Add("a");
+        var first = w.History.LastChange!.Value;
+        w.Add("a");
+        var second = w.History.LastChange!.Value;
+        (first.Name, second.Name).Should().Be(("Add a", "Add a"));
+        second.Should().NotBe(first, "they are two changes, whatever their names");
+        heard.Should().Equal([null, "Add a", "Add a"], "it is read as a signal");
+
+        w.History.Undo(first).Should().BeFalse();
+        w.Text.Value.Should().Be("aa");
+        w.History.Undo(second).Should().BeTrue();
+        w.Text.Value.Should().Be("a");
+        w.History.Undo(second).Should().BeFalse("it was taken back already");
+        w.Text.Value.Should().Be("a");
+        w.History.Redo();
+        w.History.Undo(first).Should().BeFalse();
+        w.History.Undo(second).Should().BeTrue("made again, it is the same change");
+        w.History.Undo(first).Should().BeTrue();
+        w.Text.Value.Should().BeEmpty();
+        w.History.LastChange.Should().BeNull();
+        w.History.Undo(default).Should().BeFalse();
+        default(ChangeHistory.Change).Name.Should().BeEmpty();
+
+        var other = new Words();
+        other.Add("a");
+        other.History.Undo(first).Should().BeFalse("it is another history's");
+        other.Text.Value.Should().Be("a");
+    });
+
+    [Fact]
+    public void A_group_is_one_change_to_take_back() => TestWindow.Run(() =>
+    {
+        var w = new Words();
+        w.Add("a");
+        var before = w.History.LastChange!.Value;
+        using (w.History.Group("Add two"))
+        {
+            w.Add("b");
+            w.History.LastChange.Should().Be(before, "the group isn't done");
+            w.Add("c");
+        }
+
+        var group = w.History.LastChange!.Value;
+        group.Name.Should().Be("Add two");
+        w.History.Undo(before).Should().BeFalse();
+        w.History.Undo(group).Should().BeTrue();
+        w.Text.Value.Should().Be("a");
+        w.History.LastChange.Should().Be(before);
+    });
+
+    /// <summary>A message's button takes focus from a field, whose draft is then a newer change.</summary>
+    [Fact]
+    public void A_messages_button_leaves_the_draft_its_press_committed() => TestWindow.Run(() =>
+    {
+        var history = new ChangeHistory();
+        var (name, count) = (Signal("Rent"), Signal(1));
+        ChangeHistory.Change made = default;
+        Node field = default;
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().Children(
+            field = TextField().Commits(() => name.Value, t =>
+            {
+                string was = name.Peek();
+                history.Do("Rename", () => name.Value = t, () => name.Value = was);
+            }),
+            Div().H(20).Role(Role.Button).Label("Undo").Focusable().OnClick(_ => history.Undo(made))));
+        history.Do("Count", () => count.Value = 2, () => count.Value = 1);
+        made = history.LastChange!.Value;
+        field.Focus();
+        w.Type("!");
+        w.Click(w.Get(Role.Button, "Undo"));
+        (name.Value, count.Value, history.NextUndo).Should().Be(("Rent!", 2, "Rename"));
+        history.Undo();
+        w.Click(w.Get(Role.Button, "Undo"));
+        (name.Value, count.Value, history.NextUndo).Should().Be(("Rent", 1, null), "it is the last again");
+    });
+
+    /// <summary>What undoing sets off is part of it, though it comes after: here a row goes, and the field in it keeps its draft.</summary>
+    [Theory]
+    [InlineData("by itself"), InlineData("in a batch"), InlineData("by its key")]
+    public void A_draft_committed_as_undoing_takes_its_field_away_leaves_what_can_be_redone(string how) => TestWindow.Run(() =>
+    {
+        var history = new ChangeHistory();
+        var names = Signal<IReadOnlyList<string>>(["One"]);
+        Node field = default;
+        List<string> told = [];
+        using var w = new TestWindow(() => Div().SizeFull().Undoes(history).For(() => Enumerable.Range(0, names.Value.Count).ToArray(), i => Div().Child(
+            field = TextField().Commits(() => i < names.Value.Count ? names.Value[i] : "", t => history.Do("Rename", () => told.Add(t), () => told.Add("undo " + t))))));
+        history.Do("Add", () => names.Value = ["One", "Two"], () => names.Value = ["One"]);
+        field.Focus();
+        w.Type("!");
+        if (how == "by itself")
+        {
+            history.Undo();
+        }
+        else if (how == "in a batch")
+        {
+            Batch(() => history.Undo());
+        }
+        else
+        {
+            w.Key("secondary-z");
+            field.Text.Should().Be("Two", "the field's own steps go first");
+            w.Window.ClearFocus();
+            field.Focus();
+            field.Store.SetText(field, "Two?");
+            w.Window.DispatchAction(new Edit.Undo());
+        }
+
+        w.Draw();
+        told.Should().Equal(how == "by its key" ? "Two?" : "Two!");
+        (history.NextUndo, history.NextRedo).Should().Be((null, "Add"));
+        history.Redo().Should().BeTrue();
+        names.Value.Should().Equal("One", "Two");
+        history.Do("Rename", () => { }, () => { });
+        history.NextUndo.Should().Be("Rename", "a change made after is a step again");
+    });
+
+    [Fact]
+    public void Keeping_a_change_and_taking_it_back_allocates_nothing_itself() => TestWindow.Run(() =>
+    {
+        var on = Signal(false);
+        var history = new ChangeHistory();
+        Action make = () => on.Value = true, undo = () => on.Value = false;
+        using var w = new TestWindow(() => Div().Child(Div().Size(20).Hidden(() => on.Value)));
+        w.CheckAllocations(_ =>
+        {
+            history.Do("Turn on", make, undo);
+            history.Undo(history.LastChange!.Value);
+        });
+    });
+
+    [Fact]
     public void An_action_goes_past_a_handler_that_is_off() => TestWindow.Run(() =>
     {
         var on = Signal(false);

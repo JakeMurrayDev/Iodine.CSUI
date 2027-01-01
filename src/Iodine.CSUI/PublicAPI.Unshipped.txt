@@ -1,6 +1,8 @@
 #nullable enable
-*REMOVED*Iodine.CSUI.TextBuilder.Append(System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
 *REMOVED*Iodine.CSUI.SelectableList<TKey>.FocusKey(TKey key, bool reveal = true) -> void
+*REMOVED*Iodine.CSUI.TextBuilder.Append(System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
+*REMOVED*Iodine.CSUI.TextBuilder.Append(ref Iodine.CSUI.TextInterpolationHandler text) -> Iodine.CSUI.TextBuilder
+*REMOVED*Iodine.CSUI.TextInterpolationHandler.AppendFormatted(System.ReadOnlySpan<char> value) -> void
 *REMOVED*static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise = null) -> Iodine.CSUI.Node
 Iodine.CSUI.AccessAction.ScrollDown = 9 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollLeft = 10 -> Iodine.CSUI.AccessAction
@@ -16,6 +18,10 @@ Iodine.CSUI.ChangeHistory
 Iodine.CSUI.ChangeHistory.Add(string! name, System.Action! make, System.Action! undo) -> void
 Iodine.CSUI.ChangeHistory.CanRedo.get -> bool
 Iodine.CSUI.ChangeHistory.CanUndo.get -> bool
+Iodine.CSUI.ChangeHistory.Change
+Iodine.CSUI.ChangeHistory.Change.Change() -> void
+Iodine.CSUI.ChangeHistory.Change.Equals(Iodine.CSUI.ChangeHistory.Change other) -> bool
+Iodine.CSUI.ChangeHistory.Change.Name.get -> string!
 Iodine.CSUI.ChangeHistory.ChangeHistory() -> void
 Iodine.CSUI.ChangeHistory.Clear() -> void
 Iodine.CSUI.ChangeHistory.Do(string! name, System.Action! make, System.Action! undo) -> void
@@ -23,6 +29,7 @@ Iodine.CSUI.ChangeHistory.Group(string! name) -> Iodine.CSUI.ChangeHistory.Group
 Iodine.CSUI.ChangeHistory.GroupHandle
 Iodine.CSUI.ChangeHistory.GroupHandle.Dispose() -> void
 Iodine.CSUI.ChangeHistory.GroupHandle.GroupHandle() -> void
+Iodine.CSUI.ChangeHistory.LastChange.get -> Iodine.CSUI.ChangeHistory.Change?
 Iodine.CSUI.ChangeHistory.Limit.get -> int
 Iodine.CSUI.ChangeHistory.Limit.init -> void
 Iodine.CSUI.ChangeHistory.NextRedo.get -> string?
@@ -33,8 +40,9 @@ Iodine.CSUI.ChangeHistory.OnUndo.get -> System.Action<string!>?
 Iodine.CSUI.ChangeHistory.OnUndo.init -> void
 Iodine.CSUI.ChangeHistory.Redo() -> bool
 Iodine.CSUI.ChangeHistory.Undo() -> bool
-Iodine.CSUI.FieldCompletion
+Iodine.CSUI.ChangeHistory.Undo(Iodine.CSUI.ChangeHistory.Change change) -> bool
 Iodine.CSUI.ChangeReason.AnchorHidden = 36 -> Iodine.CSUI.ChangeReason
+Iodine.CSUI.FieldCompletion
 Iodine.CSUI.Glass
 Iodine.CSUI.Glass.Drawing.get -> Iodine.CSUI.GlassDrawing
 Iodine.CSUI.Glass.Drawing.init -> void
@@ -58,6 +66,7 @@ Iodine.CSUI.ListCollection<T, TKey>.Selected(Iodine.CSUI.SelectionModel<TKey>! s
 Iodine.CSUI.NativeMenuItem.Destructive() -> Iodine.CSUI.NativeMenuItem!
 Iodine.CSUI.NativeMenuItem.Symbol(string! name) -> Iodine.CSUI.NativeMenuItem!
 Iodine.CSUI.NativeViews
+Iodine.CSUI.Node.Control.get -> Iodine.CSUI.Node
 Iodine.CSUI.Node.KeepShown(float by) -> void
 Iodine.CSUI.Node.OnTextInput(System.Func<Iodine.CSUI.TextInputEvent, bool>! handler, bool keyboard) -> Iodine.CSUI.Node
 Iodine.CSUI.Node.PointerEffect(Iodine.CSUI.PointerEffect effect = Iodine.CSUI.PointerEffect.Automatic) -> Iodine.CSUI.Node
@@ -234,9 +243,13 @@ Iodine.CSUI.SignalWindow.Fold.get -> Iodine.CSUI.Bounds?
 Iodine.CSUI.SignalWindow.KeyboardInset.get -> float
 Iodine.CSUI.SignalWindow.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.SignalWindow.ScreenColors.get -> Iodine.CSUI.ScreenColors
+Iodine.CSUI.TextBuilder.Append(scoped System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
+Iodine.CSUI.TextBuilder.Append(scoped ref Iodine.CSUI.TextInterpolationHandler text) -> Iodine.CSUI.TextBuilder
 Iodine.CSUI.TextEditors
+Iodine.CSUI.TextInterpolationHandler.AppendFormatted(scoped System.ReadOnlySpan<char> value) -> void
 Iodine.CSUI.Theme.CornerCurve.get -> Iodine.CSUI.CornerCurve
 Iodine.CSUI.Theme.CornerCurve.init -> void
+Iodine.CSUI.Theme.OnAccent() -> Iodine.CSUI.Theme!
 Iodine.CSUI.TooltipStyle
 Iodine.CSUI.TooltipStyle.Delay.get -> System.TimeSpan?
 Iodine.CSUI.TooltipStyle.Delay.init -> void
@@ -255,7 +268,7 @@ abstract Iodine.CSUI.Screen.Title.get -> string?
 abstract Iodine.CSUI.ScreenStack.CanGoBack.get -> bool
 abstract Iodine.CSUI.ScreenStack.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
 abstract Iodine.CSUI.ScreenStack.GoToRoot(ref Iodine.CSUI.ChangeDetails details) -> bool
-Iodine.CSUI.Node.Control.get -> Iodine.CSUI.Node
+override Iodine.CSUI.ChangeHistory.Change.GetHashCode() -> int
 override Iodine.CSUI.Glass.GetHashCode() -> int
 override Iodine.CSUI.PasteButtonOptions.Equals(object? obj) -> bool
 override Iodine.CSUI.PasteButtonOptions.GetHashCode() -> int
@@ -268,6 +281,8 @@ override Iodine.CSUI.ScreenPose.GetHashCode() -> int
 override Iodine.CSUI.ScreenStack<T>.CanGoBack.get -> bool
 override Iodine.CSUI.ScreenStack<T>.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
 override Iodine.CSUI.ScreenStack<T>.GoToRoot(ref Iodine.CSUI.ChangeDetails details) -> bool
+static Iodine.CSUI.ChangeHistory.Change.operator !=(Iodine.CSUI.ChangeHistory.Change left, Iodine.CSUI.ChangeHistory.Change right) -> bool
+static Iodine.CSUI.ChangeHistory.Change.operator ==(Iodine.CSUI.ChangeHistory.Change left, Iodine.CSUI.ChangeHistory.Change right) -> bool
 static Iodine.CSUI.Components.Popup.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Components.Popup.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Glass.Clear.get -> Iodine.CSUI.Glass
@@ -279,17 +294,17 @@ static Iodine.CSUI.NativeViews.Supported.get -> bool
 static Iodine.CSUI.NodeDrawing.AlwaysStretches(this Iodine.CSUI.Node n, bool on = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.OverSiblings(this Iodine.CSUI.Node n, bool on = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.TransformGoal(this Iodine.CSUI.Node n, Iodine.CSUI.Transform? goal) -> Iodine.CSUI.Node
-static Iodine.CSUI.NodeExtensions.DefaultLabel(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.TextBuilder>! write) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.BindingFor(this Iodine.CSUI.Node node, object! action) -> Iodine.CSUI.KeyBinding?
 static Iodine.CSUI.NodeExtensions.Bottom<T>(this T node, System.Func<float>! inset) -> T
+static Iodine.CSUI.NodeExtensions.DefaultLabel(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.TextBuilder>! write) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.DefaultRole(this Iodine.CSUI.Node node, Iodine.CSUI.Role role) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.End<T>(this T node, System.Func<float>! inset) -> T
 static Iodine.CSUI.NodeExtensions.FlexBasis<T>(this T node, System.Func<Iodine.CSUI.Length>! basis) -> T
+static Iodine.CSUI.NodeExtensions.FollowedBy(this Iodine.CSUI.Node node, Iodine.CSUI.Node follower) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.KeepScreenOn(this Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.KeepScreenOn(this Iodine.CSUI.Node node, System.Func<bool>! on) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Left<T>(this T node, System.Func<float>! inset) -> T
-static Iodine.CSUI.NodeExtensions.BindingFor(this Iodine.CSUI.Node node, object! action) -> Iodine.CSUI.KeyBinding?
-static Iodine.CSUI.NodeExtensions.FollowedBy(this Iodine.CSUI.Node node, Iodine.CSUI.Node follower) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Mb<T>(this T node, System.Func<float>! margin) -> T
 static Iodine.CSUI.NodeExtensions.Ml<T>(this T node, System.Func<float>! margin) -> T
 static Iodine.CSUI.NodeExtensions.MoreSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.Edges more) -> Iodine.CSUI.Node
@@ -307,13 +322,13 @@ static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CS
 static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Show<T>(this Iodine.CSUI.Node node, System.Func<T?>! value, System.Func<T, Iodine.CSUI.Node>! then) -> Iodine.CSUI.Node
-static Iodine.CSUI.NodeExtensions.StandsFor(this Iodine.CSUI.Node node, Iodine.CSUI.Node control) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Show<T>(this Iodine.CSUI.Node node, System.Func<T?>! value, System.Func<T, Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.StandsFor(this Iodine.CSUI.Node node, Iodine.CSUI.Node control) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Start<T>(this T node, System.Func<float>! inset) -> T
-static Iodine.CSUI.NodeExtensions.Top<T>(this T node, System.Func<float>! inset) -> T
-static Iodine.CSUI.NodeExtensions.Undoes(this Iodine.CSUI.Node node, Iodine.CSUI.ChangeHistory! history) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Tooltip(this Iodine.CSUI.Node node, Iodine.CSUI.TooltipStyle! style, System.Func<string!>! text) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Tooltip(this Iodine.CSUI.Node node, Iodine.CSUI.TooltipStyle! style, string! text) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.Top<T>(this T node, System.Func<float>! inset) -> T
+static Iodine.CSUI.NodeExtensions.Undoes(this Iodine.CSUI.Node node, Iodine.CSUI.ChangeHistory! history) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, Iodine.CSUI.Glass glass) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Glass?>! glass) -> Iodine.CSUI.Node
@@ -339,11 +354,12 @@ static Iodine.CSUI.ScreenPose.Shift(float x) -> Iodine.CSUI.ScreenPose
 static Iodine.CSUI.ScreenPose.operator !=(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.ScreenPose.operator ==(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.Sharing.Share(this Iodine.CSUI.Node node, params Iodine.CSUI.ShareItem[]! items) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.TextEditors.IsTextEditor(this Iodine.CSUI.Node node) -> bool
 static Iodine.CSUI.UI.Commits(this Iodine.CSUI.Node field, System.Func<string!>! value, System.Action<string!>! commit) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Completes(this Iodine.CSUI.Node field, Iodine.CSUI.FieldCompletion! complete) -> Iodine.CSUI.Node
-static Iodine.CSUI.TextEditors.IsTextEditor(this Iodine.CSUI.Node node) -> bool
 static Iodine.CSUI.UI.Image(string! path, Iodine.CSUI.ColorRange range) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.NativeView(nint view) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.OnAccent(System.Func<bool>! filled, System.Func<Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.PasteButton(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.ClipboardItem>! pasted, Iodine.CSUI.PasteButtonOptions? options = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextContent content = Iodine.CSUI.TextContent.Unspecified, Iodine.CSUI.TextKeyboard keyboard = Iodine.CSUI.TextKeyboard.Default, Iodine.CSUI.ReturnKey returnKey = Iodine.CSUI.ReturnKey.Default, Iodine.CSUI.TextCapitalization capitalization = Iodine.CSUI.TextCapitalization.Default, Iodine.CSUI.TextCorrection correction = Iodine.CSUI.TextCorrection.Default) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextTraits traits) -> Iodine.CSUI.Node
@@ -355,14 +371,9 @@ static readonly Iodine.CSUI.ScreenPose.Rest -> Iodine.CSUI.ScreenPose
 virtual Iodine.CSUI.FieldCompletion.Invoke(System.ReadOnlySpan<char> typed) -> string?
 virtual Iodine.CSUI.ScreenLeaving.Invoke(Iodine.CSUI.Screen! screen, ref Iodine.CSUI.ChangeDetails details) -> void
 virtual Iodine.CSUI.ScreenPoser.Invoke(float cover, Iodine.CSUI.Size size) -> Iodine.CSUI.ScreenPose
+~override Iodine.CSUI.ChangeHistory.Change.Equals(object obj) -> bool
+~override Iodine.CSUI.ChangeHistory.Change.ToString() -> string
 ~override Iodine.CSUI.Glass.Equals(object obj) -> bool
 ~override Iodine.CSUI.Glass.ToString() -> string
 ~override Iodine.CSUI.ScreenPose.Equals(object obj) -> bool
 ~override Iodine.CSUI.ScreenPose.ToString() -> string
-Iodine.CSUI.TextBuilder.Append(scoped System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
-Iodine.CSUI.Theme.OnAccent() -> Iodine.CSUI.Theme!
-static Iodine.CSUI.UI.OnAccent(System.Func<bool>! filled, System.Func<Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
-*REMOVED*Iodine.CSUI.TextInterpolationHandler.AppendFormatted(System.ReadOnlySpan<char> value) -> void
-Iodine.CSUI.TextInterpolationHandler.AppendFormatted(scoped System.ReadOnlySpan<char> value) -> void
-*REMOVED*Iodine.CSUI.TextBuilder.Append(ref Iodine.CSUI.TextInterpolationHandler text) -> Iodine.CSUI.TextBuilder
-Iodine.CSUI.TextBuilder.Append(scoped ref Iodine.CSUI.TextInterpolationHandler text) -> Iodine.CSUI.TextBuilder

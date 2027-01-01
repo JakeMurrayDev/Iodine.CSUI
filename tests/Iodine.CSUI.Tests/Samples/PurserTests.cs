@@ -176,6 +176,23 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         ids.Select(id => s.Of(id).Category).Should().AllBe("Travel");
     });
 
+    /// <summary>The press takes focus from the note, which is kept as it does: a newer change than the one the button was about.</summary>
+    [Fact]
+    public void A_messages_Undo_doesnt_take_back_the_note_its_press_kept() => TestWindow.Run(() =>
+    {
+        using var s = new Session();
+        var was = s.At(0);
+        s.Edit(0, 4, "Changed");
+        s.W.Click(s.Row(0));
+        s.Settle();
+        s.W.Get(Role.TextArea, "Notes").Node.Focus();
+        s.W.Type("Ask Sam");
+        s.Press("Undo");
+        s.Of(was.Id).Should().Be(was with { Memo = "Changed", Notes = was.Notes + "Ask Sam" });
+        s.Press("Undo");
+        s.Of(was.Id).Should().Be(was with { Memo = "Changed" }, "the message is about the note by now");
+    });
+
     [Fact]
     public void A_change_is_undone_and_redone_by_the_keys_from_any_page_but_a_field_has_its_own() => TestWindow.Run(() =>
     {

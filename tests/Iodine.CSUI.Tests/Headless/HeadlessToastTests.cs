@@ -292,6 +292,45 @@ public class HeadlessToastTests
         ((toasts.List[0].Title, toasts.List[0].Description, toasts.List[0].Type)).Should().Be(("Failed", "disk full", "error"));
     });
 
+    /// <summary>A press takes focus from a field, which may then save and have the same toast say so: the press was for what it said before.</summary>
+    [Theory]
+    [InlineData(PointerKind.Mouse), InlineData(PointerKind.Touch)]
+    public void A_press_runs_the_action_the_toast_showed_as_it_began(PointerKind pointer) => TestWindow.Run(() =>
+    {
+        var toasts = new Toasts();
+        List<string> ran = [];
+        void Tell(string what) => toasts.Add(new ToastOptions { Id = "last", Title = what, Action = new ToastAction("Undo", () => ran.Add(what)) });
+        using var w = ToastWindow(toasts, out var app);
+        bool saves = true;
+        app.Before.OnFocus(on =>
+        {
+            if (!on && saves)
+            {
+                Tell("Saved");
+            }
+        });
+        Tell("Deleted");
+        w.Draw();
+        app.Before.Focus();
+        Press();
+        ran.Should().Equal("Deleted");
+        toasts.List.Should().ContainSingle().Which.Title.Should().Be("Saved");
+        w.Draw();
+        saves = false;
+        Press();
+        ran.Should().Equal("Deleted", "Saved");
+        w.GetByText("Undo").Node.Focus();
+        Tell("Renamed");
+        w.Key(Key.Enter);
+        ran.Should().Equal("Deleted", "Saved", "Renamed");
+
+        void Press()
+        {
+            var undo = w.GetByText("Undo");
+            _ = pointer == PointerKind.Touch ? w.TouchDown(1, undo).TouchUp(1) : w.Click(undo);
+        }
+    });
+
     [Fact]
     public void An_action_button_of_the_apps_own_is_there_while_the_toast_has_an_action() => TestWindow.Run(() =>
     {

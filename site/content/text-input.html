@@ -139,7 +139,7 @@
 
 <snippet name="field-commits"/>
 
-<p>It commits as focus leaves, on <kbd>Enter</kbd> in a field of one line, and when the field is removed, and only if the text is another. <kbd>Escape</kbd> goes back to the value. After a commit the field shows the value again, so what the app made of the text is what the person sees. A value that changes elsewhere shows too, unless the person is typing. In a <code>FormField</code>, a draft with an error isn't committed. In a dialog that can be cancelled, bind the field to a signal instead, and read it when the dialog is accepted.</p>
+<p>It commits as focus leaves, on <kbd>Enter</kbd> in a field of one line, when its form is submitted, and when the field is removed, and only if the text is another. <kbd>Escape</kbd> goes back to the value. After a commit the field shows the value again, so what the app made of the text is what the person sees. A value that changes elsewhere shows too, unless the person is typing. In a <code>FormField</code>, a draft with an error isn't committed: to check it, bind the field to a signal and read that in <code>Validate</code>. In a dialog that can be cancelled, bind the field to a signal instead, and read it when the dialog is accepted.</p>
 
 <h3>Password fields</h3>
 
@@ -251,6 +251,7 @@
 <ul>
   <li><code>Add</code> keeps a change already made, such as where a drag ended.</li>
   <li><code>Group</code> makes one step of several changes: <code>using (history.Group("Import")) { … }</code>.</li>
+  <li><code>LastChange</code> is the change <code>Undo</code> would take back. Keep it in a message about that change, and call <code>Undo(change)</code> from the message's button: it does nothing once there is a newer one.</li>
   <li><code>CanUndo</code>, <code>CanRedo</code>, <code>NextUndo</code> and <code>NextRedo</code> are signals. <code>OnUndo</code> and <code>OnRedo</code> hear the name of each change, to say what happened.</li>
   <li>The newest 200 steps are kept, unless you set <code>Limit</code>. <code>Clear</code> forgets them.</li>
 </ul>
