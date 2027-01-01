@@ -140,6 +140,16 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         _ => Info.NumberDecimalSeparator,
     };
 
+    /// <summary>The currency's symbol, without the marks for the reading direction some cultures end theirs with; empty but for money.</summary>
+    internal ReadOnlySpan<char> Symbol => Style == NumberStyle.Currency ? Info.CurrencySymbol.AsSpan().Trim("\u200e\u200f") : default;
+
+    /// <summary>Whether a character parts the thousands of the numbers shown. Any space does where the culture's separator is one.</summary>
+    internal bool Groups(char c)
+    {
+        _ = Info;
+        return _group is [var g] && (c == g || char.GetUnicodeCategory(g) == UnicodeCategory.SpaceSeparator && char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator);
+    }
+
     /// <summary>Whether a negative number is shown in parentheses, which then read as a minus.</summary>
     bool Parentheses => Style switch
     {
@@ -314,7 +324,7 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
 
         string point = Point, group = _group;
         string plain = info.NumberDecimalSeparator == group ? point : info.NumberDecimalSeparator;
-        string currency = Style == NumberStyle.Currency ? info.CurrencySymbol : "";
+        var currency = Symbol;
         bool spaceGroup = group.Length == 1 && char.GetUnicodeCategory(group[0]) == UnicodeCategory.SpaceSeparator;
         bool quoteGroup = group is "'" or "’";
         bool percent = Style == NumberStyle.Percent, permille = false, digits = false;
@@ -389,7 +399,7 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         return !before.IsEmpty && !after.IsEmpty && DigitOf(before[^1]) >= 0 && DigitOf(after[0]) >= 0;
     }
 
-    static bool EndsHere(ReadOnlySpan<char> text, int i, string currency)
+    static bool EndsHere(ReadOnlySpan<char> text, int i, ReadOnlySpan<char> currency)
     {
         for (; i < text.Length; i++)
         {
