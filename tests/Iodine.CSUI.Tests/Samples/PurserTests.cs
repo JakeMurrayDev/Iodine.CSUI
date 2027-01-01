@@ -79,6 +79,31 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     }
 
     [Fact]
+    public void A_window_closed_before_its_other_pages_open_leaves_nothing_behind() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        Win.UseThemes();
+        int live = Reactive.LiveCounts.Nodes;
+        for (int pages = 0; pages <= 3; pages++)
+        {
+            Open(pages);
+            UI.LiveCounts.Nodes.Should().Be(0, $"{pages} pages were opened");
+            Reactive.LiveCounts.Nodes.Should().BeLessThanOrEqualTo(live, $"{pages} pages were opened");
+        }
+
+        static void Open(int pages)
+        {
+            using var w = new TestWindow(() => new PurserApp(Seed.Make(Today), Today, static _ => Task.FromResult<string?>(null)).Build(), new Size(1280, 800));
+            w.Window.Keymap = PurserApp.Keys;
+            w.Draw();
+            for (int page = 1; page <= pages; page++)
+            {
+                w.Key("secondary-" + page).Draw();
+            }
+        }
+    });
+
+    [Fact]
     public void A_page_keeps_its_filter_its_place_and_what_was_half_typed_while_others_show() => TestWindow.Run(() =>
     {
         using var s = new Session();

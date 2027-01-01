@@ -88,6 +88,23 @@ internal sealed partial class UiStore
         return 0;
     }
 
+    /// <summary>Whether a node goes after another once that one is put somewhere.</summary>
+    bool Follows(int id, int follower)
+    {
+        if (!HasFollowers)
+        {
+            return false;
+        }
+
+        int next = Follower(id);
+        while (next != 0 && next != follower)
+        {
+            next = Follower(next);
+        }
+
+        return next != 0;
+    }
+
     /// <summary>The text a node is a part of, however deep, or the node itself: text holds only what it lays out as text.</summary>
     int Outermost(int id)
     {

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 using Iodine.CSUI.Typography;
 
@@ -125,7 +126,8 @@ internal sealed partial class UiStore : ILeafMeasure
     /// Build part of a tree as one step: <paramref name="build"/> runs under <paramref name="owner"/>, and if it throws,
     /// the owner is disposed with everything made under it, the nodes made that ended up in no tree are freed, and the
     /// error goes on. A list's rows, a branch, a boundary's content, a suspense's content and a window's tree are all
-    /// built this way, so a builder that fails part way leaves nothing behind.
+    /// built this way, so a builder that fails part way leaves nothing behind. What one that succeeds leaves in no tree goes
+    /// with the owner.
     /// </summary>
     internal Node Build<TState>(Owner owner, TState state, Func<TState, Node> build)
     {
@@ -147,9 +149,46 @@ internal sealed partial class UiStore : ILeafMeasure
         }
 
         EndCreationLog(outer);
+        KeepUnplaced(owner, node, log);
         outer?.AddRange(log);
         ReturnCreationLog(log);
         return node;
+    }
+
+    /// <summary>The nodes a build made that were in no tree as it ended, for its owner to free.</summary>
+    sealed record Unplaced(UiStore Store, List<(int Id, int Gen)> Nodes);
+
+    static readonly Action<object> s_freeUnplaced = static state =>
+    {
+        var (store, nodes) = (Unplaced)state;
+        foreach (var (id, gen) in nodes)
+        {
+            if (store.Tree.IsLive(id, gen) && store.Tree.Parent(id) == 0 && !store._windows.ContainsKey(id))
+            {
+                store.FreeSubtree(id);
+            }
+        }
+    };
+
+    /// <summary>
+    /// A node made ahead of the place it is for, such as a search box a shortcut can focus before its page is built, goes with
+    /// what made it if it was never put there. Most builds leave no such node, and this costs them a look at each one made.
+    /// </summary>
+    void KeepUnplaced(Owner owner, Node built, List<(int Id, int Gen)> log)
+    {
+        List<(int Id, int Gen)>? unplaced = null;
+        foreach (var made in CollectionsMarshal.AsSpan(log))
+        {
+            if (Tree.IsLive(made.Id, made.Gen) && Tree.Parent(made.Id) == 0 && made.Id != built.Id && !Follows(built.Id, made.Id))
+            {
+                (unplaced ??= []).Add(made);
+            }
+        }
+
+        if (unplaced is not null && !owner.IsDisposed)
+        {
+            Graph.AddCleanup(owner.Id, s_freeUnplaced, new Unplaced(this, unplaced));
+        }
     }
 
     /// <summary>
