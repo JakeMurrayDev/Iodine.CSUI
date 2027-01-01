@@ -100,6 +100,7 @@ Div().FlexRow().Gap(6).Children(
 - **Undoing** puts back the text and the selection as they were before the step. Redo is lost at the next edit.
 - **Limits.** The newest 200 steps and 64K characters are kept, oldest dropped first. Steady typing allocates nothing. A run of typing or erasing that reaches the limit drops older steps and keeps growing: it once wrote the next character into the step the limit had just moved, so undoing lost it.
 - Setting the text from outside (code or the bound signal) starts the history over.
+- **Around a field.** While it has steps, undone ones too, the field keeps the undo and redo keys and actions. With none it lets them go on, to [the app's own history](services.md) if there is one.
 
 **Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly. This is the desktop's way. [On Android](android.md#typing) every word is typed through one, so there it is the field's text at once.
 - **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.

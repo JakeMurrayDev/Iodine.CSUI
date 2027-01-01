@@ -133,6 +133,28 @@ Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
 - **Sequences.** A keystroke that begins a longer binding waits for the next (`PendingKeystrokes` shows what is waiting). After a second (`SequenceTimeout`) the sequence lapses, and a key that breaks one is tried on its own.
 - **Order.** A focused text field or selectable text takes keys first, so typing never fires a one-letter binding. Then come bindings, then `OnKeyDown` handlers bubbling up, then the window's defaults: Enter and Space click a focused node with a click handler, and Tab moves focus.
 - **From code.** `window.DispatchAction(new Save())` runs an action from a menu or a button by the same path, and `CanDispatch<Save>()` says whether anything would handle it now.
+- **Handlers that are off.** `OnAction<Save>(_ => Save(), () => edited.Value)` handles the action only while the function says so. While it is off the action goes on outward, and `CanDispatch` answers without it, so a menu's item is off too.
+
+**An app's own undo.** A text field undoes its typing. What a person does to the app's data goes in a `ChangeHistory`, each change with what makes it and what takes it back:
+
+```csharp
+var history = new ChangeHistory();
+history.Do("Delete note", () => notes.RemoveAt(at), () => notes.Insert(at, note));   // makes it and keeps it
+
+root.Undoes(history);                                                                // ⌘Z and ⇧⌘Z, Ctrl+Z and Ctrl+Y
+Win.Button("Undo", disabled: () => !history.CanUndo).OnClick(_ => history.Undo());
+Text(() => history.NextUndo is { } name ? "Undo: " + name : "Nothing to undo");
+```
+
+- **Keeping changes.** `Do` makes a change and keeps it. `Add` keeps one that is already made, such as where a drag ended. `using (history.Group("Import")) { … }` makes one step of all those kept inside it. A change that another one makes is part of it, so undoing can call the same methods the app calls. The newest 200 steps are kept (`Limit`), and `Clear` forgets them all.
+- **What the app shows.** `CanUndo`, `CanRedo`, `NextUndo` and `NextRedo` are read as signals. `OnUndo` and `OnRedo` hear the name of each change undone or made again, by a key, a menu or a button, to say so in a toast. A step is one batch, so bindings hear of it once.
+- **The keys and the menu.** `.Undoes(history)` on a node answers `Edit.Undo`, `Edit.Redo` and a text field's keys for them, with no keymap. With nothing to undo it takes no key and `NativeMenuBar.Edit()` shows Undo as off. An app may have several histories, one for each document: the nearest to the focus that has something to undo answers.
+- **Beside a text field.** The field keeps the keys and the actions while it has steps of its own, undone ones included. One with none lets them go on to the app.
+- **If a change throws** as it is made, it isn't kept. If it throws as it is undone or made again, it stays where it was in the history.
+
+> **Decision: a change is two functions and a name.** The other shape was a type of the app's for its changes and one function that applies it either way. Then a group had no name of its own, and each app with changes of more than one kind needed a union for them. Functions let a change call what the app already has.
+>
+> **Decision: a field with steps keeps undo to itself, even at their end.** macOS goes on from a field's typing to what was done before it. A person who holds the key to clear a field would then undo work somewhere else, perhaps out of sight. Before, a field took the keys whether or not it had anything to undo, so Undo in an empty search field did nothing while the menu said it would.
 
 **Keymap files.** Users can rebind keys in a JSON file, which layers over the bindings made in code:
 

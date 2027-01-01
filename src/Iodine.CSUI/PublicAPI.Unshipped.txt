@@ -10,6 +10,27 @@ Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.Anywhere = 0 -> Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.Edge = 1 -> Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.None = 2 -> Iodine.CSUI.BackSwipe
+Iodine.CSUI.ChangeHistory
+Iodine.CSUI.ChangeHistory.Add(string! name, System.Action! make, System.Action! undo) -> void
+Iodine.CSUI.ChangeHistory.CanRedo.get -> bool
+Iodine.CSUI.ChangeHistory.CanUndo.get -> bool
+Iodine.CSUI.ChangeHistory.ChangeHistory() -> void
+Iodine.CSUI.ChangeHistory.Clear() -> void
+Iodine.CSUI.ChangeHistory.Do(string! name, System.Action! make, System.Action! undo) -> void
+Iodine.CSUI.ChangeHistory.Group(string! name) -> Iodine.CSUI.ChangeHistory.GroupHandle
+Iodine.CSUI.ChangeHistory.GroupHandle
+Iodine.CSUI.ChangeHistory.GroupHandle.Dispose() -> void
+Iodine.CSUI.ChangeHistory.GroupHandle.GroupHandle() -> void
+Iodine.CSUI.ChangeHistory.Limit.get -> int
+Iodine.CSUI.ChangeHistory.Limit.init -> void
+Iodine.CSUI.ChangeHistory.NextRedo.get -> string?
+Iodine.CSUI.ChangeHistory.NextUndo.get -> string?
+Iodine.CSUI.ChangeHistory.OnRedo.get -> System.Action<string!>?
+Iodine.CSUI.ChangeHistory.OnRedo.init -> void
+Iodine.CSUI.ChangeHistory.OnUndo.get -> System.Action<string!>?
+Iodine.CSUI.ChangeHistory.OnUndo.init -> void
+Iodine.CSUI.ChangeHistory.Redo() -> bool
+Iodine.CSUI.ChangeHistory.Undo() -> bool
 Iodine.CSUI.Glass
 Iodine.CSUI.Glass.Drawing.get -> Iodine.CSUI.GlassDrawing
 Iodine.CSUI.Glass.Drawing.init -> void
@@ -219,6 +240,7 @@ static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, 
 static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.OnAccessAction(this Iodine.CSUI.Node node, System.Func<string?>! name, System.Action! handler) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.OnAccessAction(this Iodine.CSUI.Node node, string! name, System.Action! handler) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.OnAction<T>(this Iodine.CSUI.Node node, System.Action<T!>! handler, System.Func<bool>! when) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Range(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.AccessRange>! range) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Right<T>(this T node, System.Func<float>! inset) -> T
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
@@ -228,6 +250,7 @@ static Iodine.CSUI.NodeExtensions.Show<T>(this Iodine.CSUI.Node node, System.Fun
 static Iodine.CSUI.NodeExtensions.Show<T>(this Iodine.CSUI.Node node, System.Func<T?>! value, System.Func<T, Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Start<T>(this T node, System.Func<float>! inset) -> T
 static Iodine.CSUI.NodeExtensions.Top<T>(this T node, System.Func<float>! inset) -> T
+static Iodine.CSUI.NodeExtensions.Undoes(this Iodine.CSUI.Node node, Iodine.CSUI.ChangeHistory! history) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, Iodine.CSUI.Glass glass) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Glass?>! glass) -> Iodine.CSUI.Node

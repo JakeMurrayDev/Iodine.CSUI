@@ -42,6 +42,7 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 **Path:** the screens the person went through, the root first, as values of the app's (`ScreenPath`).
 **Stack of screens:** what shows a path's last screen, keeps those under it, and moves between them (`ScreenStack`).
 **Cover:** how far the screen in front covers the one behind while a stack moves, from 0 to 1.
+**Change history:** the changes a person made to an app's data, each with what makes it and what takes it back (`ChangeHistory`). A text field's undo is its own.
 **Composite:** a group the arrow keys move through, one Tab stop.
 **Virtual focus:** a highlight moved through a list while real focus stays elsewhere, named as the focused node's active descendant.
 
