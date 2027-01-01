@@ -132,7 +132,8 @@ internal sealed partial class Graph
     /// <summary>
     /// The outermost owner around what runs now, following list rows and branches up through the computations that
     /// made them: a window's root, or a root the app made. What a model object starts late joins it, so it lasts as
-    /// long as the window using the model, not one row or branch of it.
+    /// long as the window using the model, not one row or branch of it. With no owner around, as in an event's handler, it
+    /// is <see cref="Serving"/>.
     /// </summary>
     internal Owner LastingOwner()
     {
@@ -145,8 +146,13 @@ internal sealed partial class Graph
             }
         }
 
-        return found == 0 ? default : new Owner(found, Nodes[found].Gen);
+        return found != 0 ? new Owner(found, Nodes[found].Gen)
+            : !IsDisposing && Serving.Id != 0 && IsLive(Serving.Id, Serving.Gen) ? Serving
+            : default;
     }
+
+    /// <summary>The root of the window that last took input, or of one still open once that is closed.</summary>
+    internal Owner Serving { get; set; }
 
     /// <summary>
     /// Run code that <paramref name="owner"/> made but the frame loop calls (a timer, a frame callback) as if

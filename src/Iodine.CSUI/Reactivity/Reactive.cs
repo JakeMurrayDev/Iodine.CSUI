@@ -219,6 +219,13 @@ public static class Reactive
     /// <returns>The new owner.</returns>
     public static Owner CreateOwner() => Graph.Current.CreateOwner(parent: 0);
 
+    /// <summary>Gets the owner of what is made now.</summary>
+    /// <value>The owner, or the default, which is disposed, outside every owner, as in an event's handler.</value>
+    /// <remarks>A part that makes some of itself late keeps the owner its constructor ran under, and gives it to
+    /// <see cref="RunWithOwner{T}(Owner, Func{T})"/> then. What it makes goes with the part, not with the row or branch that happened to
+    /// use it first.</remarks>
+    public static Owner CurrentOwner => Graph.Current.RunningOwner();
+
     /// <summary>Runs <paramref name="fn"/> under <paramref name="owner"/>, untracked.</summary>
     /// <typeparam name="T">The type of the result.</typeparam>
     /// <param name="owner">The owner of what <paramref name="fn"/> makes.</param>
@@ -353,7 +360,7 @@ public static class Reactive
     /// </summary>
     /// <param name="fn">The cleanup. An owner goes when, for example, its row is removed, its branch switched or its
     /// window closed.</param>
-    /// <remarks>An owner's cleanups run newest first.</remarks>
+    /// <remarks>An owner's cleanups run newest first, and can still read the memos it made.</remarks>
     /// <exception cref="InvalidOperationException">No owner is running: there is no root, memo or effect around the
     /// call.</exception>
     public static void OnCleanup(Action fn)

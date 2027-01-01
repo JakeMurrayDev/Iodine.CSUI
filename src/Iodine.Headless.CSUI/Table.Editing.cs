@@ -398,8 +398,8 @@ public sealed partial class Table<TKey>
         /// kept if it can be, as when focus goes elsewhere.
         /// </summary>
         /// <remarks>
-        /// The editor says so as it goes, before the signals the app made for it do: what is disposed last made goes first. The
-        /// part says so for an edit whose editor wasn't built yet.
+        /// The editor or the part says so, whichever goes first. What the app computes for it is still there to read, as an
+        /// owner's memos go after its cleanups. Where the editor wasn't built yet, nothing was entered.
         /// </remarks>
         void Gone(Node part)
         {
@@ -420,7 +420,7 @@ public sealed partial class Table<TKey>
                 _edit = null;
                 Cell.Value = null;
                 _popup.Request(false, new ChangeDetails(ChangeReason.FocusOut));
-                bool drops = _table.Rows.IndexOf(edit.Key) < 0;
+                bool drops = _editor.Value is null || _table.Rows.IndexOf(edit.Key) < 0;
                 string? problem = drops ? null : Keep();
                 _table.OnEditEnd?.Invoke(new TableCellEdit<TKey>(edit.Key, edit.Column, !drops && problem is null, problem));
             }

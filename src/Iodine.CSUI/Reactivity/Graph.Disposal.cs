@@ -7,26 +7,98 @@ internal sealed partial class Graph
 {
     internal void Dispose(int id, int gen)
     {
-        if (IsLive(id, gen))
+        if (!IsLive(id, gen))
         {
-            DisposeNode(id, detach: true);
+            return;
+        }
+
+        _disposals++;
+        try { DisposeNode(id, detach: true); }
+        finally
+        {
+            try
+            {
+                if (_disposals == 1 && _passing is { Count: > 0 })
+                {
+                    DropPassing();
+                }
+            }
+            finally
+            {
+                if (--_disposals == 0 && _readers is { Count: > 0 })
+                {
+                    TellReaders();
+                }
+            }
         }
     }
 
+    int _disposals;
+
+    /// <summary>Whether something is being disposed, so that its cleanups may run now.</summary>
+    internal bool IsDisposing => _disposals != 0;
+
+    /// <summary>The memos made while something was disposed, for a cleanup that read them.</summary>
+    List<(int Id, int Gen)>? _passing;
+
+    /// <summary>Has a memo made while something is disposed go with it: nothing else would ever free it.</summary>
+    internal void DropWithDisposed(int id, int gen) => (_passing ??= []).Add((id, gen));
+
+    void DropPassing()
+    {
+        ExceptionDispatchInfo? first = null;
+        List<Exception>? errors = null;
+        for (int i = 0; i < _passing!.Count; i++)
+        {
+            var (id, gen) = _passing[i];
+            if (IsLive(id, gen))
+            {
+                try { DisposeNode(id, detach: true); }
+                catch (Exception error) { Collect(error, ref first, ref errors); }
+            }
+        }
+
+        _passing.Clear();
+        ThrowCollected(first, errors);
+    }
+
+    /// <summary>What read a <see cref="NodeMarks.Late"/> memo that was disposed.</summary>
+    List<(int Id, int Gen)>? _readers;
+
     /// <summary>
-    /// Dispose everything an owner owns (newest first), then run its cleanups (newest first). One that throws doesn't
-    /// stop the rest: the whole teardown runs, then the error is thrown, or an <see cref="AggregateException"/> when
+    /// Has what read a <see cref="LateMemo{T}"/> that went with its window run again, so that it reads the memo anew and
+    /// makes it in a window still open. It waits until everything being disposed is gone, as most of the readers were in
+    /// the window that closed.
+    /// </summary>
+    void TellReaders()
+    {
+        foreach (var (id, gen) in _readers!)
+        {
+            if (IsLive(id, gen))
+            {
+                Stale(id, State.Dirty);
+            }
+        }
+
+        _readers.Clear();
+        FlushQueued();
+    }
+
+    /// <summary>
+    /// Dispose everything an owner owns but its memos (newest first), then run its cleanups (newest first), then dispose the
+    /// memos: a cleanup that saves what was typed as its window closes may read what the window computed. One that throws
+    /// doesn't stop the rest: the whole teardown runs, then the error is thrown, or an <see cref="AggregateException"/> when
     /// more than one threw.
     /// </summary>
     void CleanupOwned(int o)
     {
         ExceptionDispatchInfo? first = null;
         List<Exception>? errors = null;
-        int child = Nodes[o].FirstChild;
+        int child = Nodes[o].FirstChild, start = _disposeCount;
+        bool memos = false;
         if (child != 0)
         {
             Nodes[o].FirstChild = 0;
-            int baseCount = _disposeCount;
             while (child != 0)
             {
                 ref var cn = ref Nodes[child];
@@ -40,50 +112,70 @@ internal sealed partial class Graph
                 _dispose[_disposeCount++] = (child, cn.Gen);
                 child = next;
             }
-            for (int i = baseCount; i < _disposeCount; i++)
+
+            int end = _disposeCount;
+            for (int i = start; i < end; i++)
             {
                 var (id, gen) = _dispose[i];
-                if (IsLive(id, gen))
+                if (!IsLive(id, gen))
                 {
-                    try { DisposeNode(id, detach: false); }
-                    catch (Exception error) { Collect(error, ref first, ref errors); }
+                    continue;
                 }
+
+                if (Nodes[id].Kind == NodeKind.Memo)
+                {
+                    memos = true;
+                    continue;
+                }
+
+                try { DisposeNode(id, detach: false); }
+                catch (Exception error) { Collect(error, ref first, ref errors); }
             }
-            _disposeCount = baseCount;
-        }
-        if ((Nodes[o].Marks & NodeMarks.Cleanups) == 0)
-        {
-            ThrowCollected(first, errors);
-            return;
         }
 
-        Nodes[o].Marks &= ~NodeMarks.Cleanups;
-        _cleanupHeads.Remove(o, out int c);
-        while (c != 0)
+        int owned = _disposeCount;
+        if ((Nodes[o].Marks & NodeMarks.Cleanups) != 0)
         {
-            var fn = _cleanupFn[c]!;
-            var state = _cleanupState[c];
-            int next = _cleanupNext[c];
-            _cleanupFn[c] = null;
-            _cleanupState[c] = null;
-            _cleanupNext[c] = _freeCleanup;
-            _freeCleanup = c;
-            LiveCleanups--;
-            try
+            Nodes[o].Marks &= ~NodeMarks.Cleanups;
+            _cleanupHeads.Remove(o, out int c);
+            while (c != 0)
             {
-                if (state is null)
+                var fn = _cleanupFn[c]!;
+                var state = _cleanupState[c];
+                int next = _cleanupNext[c];
+                _cleanupFn[c] = null;
+                _cleanupState[c] = null;
+                _cleanupNext[c] = _freeCleanup;
+                _freeCleanup = c;
+                LiveCleanups--;
+                try
                 {
-                    ((Action)fn)();
+                    if (state is null)
+                    {
+                        ((Action)fn)();
+                    }
+                    else
+                    {
+                        ((Action<object>)fn)(state);
+                    }
                 }
-                else
-                {
-                    ((Action<object>)fn)(state);
-                }
-            }
-            catch (Exception error) { Collect(error, ref first, ref errors); }
+                catch (Exception error) { Collect(error, ref first, ref errors); }
 
-            c = next;
+                c = next;
+            }
         }
+
+        for (int i = start; memos && i < owned; i++)
+        {
+            var (id, gen) = _dispose[i];
+            if (IsLive(id, gen))
+            {
+                try { DisposeNode(id, detach: false); }
+                catch (Exception error) { Collect(error, ref first, ref errors); }
+            }
+        }
+
+        _disposeCount = start;
         ThrowCollected(first, errors);
     }
 
@@ -196,9 +288,15 @@ internal sealed partial class Graph
             FreeLink(l);
             l = next;
         }
+        bool late = (Nodes[id].Marks & NodeMarks.Late) != 0;
         for (int l = Nodes[id].SubsHead; l != 0;)
         {
             int next = Links[l].NextSub;
+            if (late)
+            {
+                (_readers ??= []).Add((Links[l].Sub, Nodes[Links[l].Sub].Gen));
+            }
+
             DetachFromSub(l);
             FreeLink(l);
             l = next;

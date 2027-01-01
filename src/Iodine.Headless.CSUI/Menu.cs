@@ -1154,6 +1154,7 @@ public abstract partial class MenuBase<TKey> : Menu
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
     readonly Dictionary<TKey, ItemInfo> _infos = new();
     readonly Dictionary<TKey, Menu> _opens = new();
+    readonly Owner _under = Reactive.CurrentOwner;
     SelectableList<TKey>? _list;
     Func<KeyDownEvent, bool>? _popupKey;
     Func<KeyUpEvent, bool>? _spaceUp;
@@ -1198,7 +1199,7 @@ public abstract partial class MenuBase<TKey> : Menu
     /// <remarks>Make a <see cref="Iodine.CSUI.VirtualList{T}"/> of a filterable menu over these.</remarks>
     public IKeyedCollection<TKey> Shown => Nav.Collection;
 
-    private protected SelectableList<TKey> Nav => _list ??= Reactive.Root(_ => MakeList());
+    private protected SelectableList<TKey> Nav => _list ??= Reactive.RunWithOwner(_under.IsDisposed ? default : _under, MakeList);
 
     /// <summary>Returns a value indicating whether an item is highlighted: the one the arrow keys or the pointer came to last.</summary>
     /// <param name="key">The item's key.</param>

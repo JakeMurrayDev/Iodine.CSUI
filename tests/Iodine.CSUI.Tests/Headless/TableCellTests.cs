@@ -519,4 +519,77 @@ public sealed class TableCellTests
             t.Table.List.IsFocused(8).Should().BeTrue();
         }
     });
+
+    [Fact]
+    public void A_window_that_closes_as_an_edit_begins_ends_it() => TestWindow.Run(() =>
+    {
+        List<TableCellEdit<int>> ended = [];
+        IReadOnlyList<PeopleTable.Person> people = [new(1, "Ann", "", 1)];
+        Table<int>? table = null;
+        var w = new TestWindow(() =>
+        {
+            table = new Table<int>(new ListCollection<PeopleTable.Person, int>(() => people, static p => p.Id)) { OnEditEnd = ended.Add };
+            table.Editable("name", static _ => new TableCellEditor(TextField(Signal("")).Label("Editor"), static () => null));
+            return table.Root(Div().FlexCol().Children(
+                Div().FlexCol().For(() => people, p => table.Row(Div().H(20).FlexRow().Child(table.Cell(Div().W(100), "name").Child(Text(p.Name))), p.Id)),
+                table.Editor(static () => Div(), static () => Text(""))));
+        });
+        using (BatchScope())
+        {
+            table!.BeginEdit(1, "name").Should().BeTrue();
+            w.Dispose();
+        }
+
+        ended.Should().Equal(new TableCellEdit<int>(1, "name", false, null));
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_window_that_closes_saves_the_cell_being_edited_and_leaves_nothing_behind(bool virtualRows) => TestWindow.Run(() =>
+    {
+        List<(int, int, int)> left = [];
+        for (int round = 0; round < 3; round++)
+        {
+            var t = new PeopleTable(virtualRows, editable: true);
+            t.Table.BeginEdit(2, "name").Should().BeTrue();
+            t.Window.Draw();
+            t.Window.Key("secondary-a").Type("Bea");
+            t.Dispose();
+            t.Ended.Should().Equal(new TableCellEdit<int>(2, "name", true, null));
+            t.People.Peek()[1].Name.Should().Be("Bea");
+            left.Add(Reactive.LiveCounts);
+        }
+
+        left.Should().AllBeEquivalentTo(left[0], "the index read as the window closed would keep the people in memory");
+    });
+
+    [Fact]
+    public void A_window_that_closes_saves_the_cell_being_edited_though_its_rows_are_the_windows_own() => TestWindow.Run(() =>
+    {
+        var people = Signal<IReadOnlyList<PeopleTable.Person>>([new(1, "Ann", "", 1)]);
+        Table<int>? table = null;
+        var w = new TestWindow(() =>
+        {
+            var rows = new ListCollection<PeopleTable.Person, int>(() => people.Value, static p => p.Id);
+            table = new Table<int>(rows);
+            table.Editable("name", id =>
+            {
+                var draft = Signal("");
+                return new TableCellEditor(TextField(draft).Label("Editor"), () =>
+                {
+                    rows.TryGet(id, out var person).Should().BeTrue();
+                    people.Value = [person! with { Name = draft.Value }];
+                    return null;
+                });
+            });
+            return Div().Show(static () => true, () => table.Root(Div().FlexCol().Children(
+                Div().FlexCol().For(() => people.Value, p => table.Row(Div().H(20).FlexRow().Child(table.Cell(Div().W(100), "name").Child(Text(p.Name))), p.Id)),
+                table.Editor(static () => Div(), static () => Text("")))));
+        });
+        table!.BeginEdit(1, "name").Should().BeTrue();
+        w.Draw().Type("Bea");
+        w.Dispose();
+        people.Value[0].Name.Should().Be("Bea");
+    });
 }

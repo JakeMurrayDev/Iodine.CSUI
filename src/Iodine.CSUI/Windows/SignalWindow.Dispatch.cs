@@ -22,6 +22,7 @@ public sealed partial class SignalWindow
 
         using var _ = Reactive.BatchScope();
         _handlerNode = default;
+        _store.Graph.Serving = _owner;
         IdleTrim.Touch();
         _focus.Settle();
 

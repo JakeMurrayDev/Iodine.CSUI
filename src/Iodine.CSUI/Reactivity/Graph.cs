@@ -62,11 +62,11 @@ internal sealed partial class Graph
 
     /// <summary>
     /// What a node has in the side tables (<see cref="Cleanups"/>, <see cref="Apply"/>, <see cref="Error"/>),
-    /// its chunked reference slots (<see cref="HasFn"/>, <see cref="HasTarget"/>), and whether its function is running
-    /// now (<see cref="Running"/>).
+    /// its chunked reference slots (<see cref="HasFn"/>, <see cref="HasTarget"/>), whether its function is running
+    /// now (<see cref="Running"/>), and whether it is made again at its next read once disposed (<see cref="Late"/>).
     /// </summary>
     [Flags]
-    internal enum NodeMarks : byte { None = 0, Cleanups = 1, Apply = 2, Error = 4, Running = 8, HasFn = 16, HasTarget = 32 }
+    internal enum NodeMarks : byte { None = 0, Cleanups = 1, Apply = 2, Error = 4, Running = 8, HasFn = 16, HasTarget = 32, Late = 64 }
 
     const int RefShift = 10;
     const int RefChunkSize = 1 << RefShift;

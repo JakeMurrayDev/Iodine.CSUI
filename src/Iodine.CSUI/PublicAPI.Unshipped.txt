@@ -347,6 +347,7 @@ static Iodine.CSUI.Power.Heat.get -> Iodine.CSUI.HeatLevel
 static Iodine.CSUI.Power.IsScarce.get -> bool
 static Iodine.CSUI.Power.LowPower.get -> bool
 static Iodine.CSUI.Power.Set(Iodine.CSUI.PowerState state) -> void
+static Iodine.CSUI.Reactive.CurrentOwner.get -> Iodine.CSUI.Owner
 static Iodine.CSUI.RowParts.PressesRow(this Iodine.CSUI.Node node, bool presses = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.Screen.Current.get -> Iodine.CSUI.Screen?
 static Iodine.CSUI.ScreenMotion.Default.get -> Iodine.CSUI.ScreenMotion!

@@ -273,6 +273,11 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
     void Install(Owner owner, Node root)
     {
         _owner = owner;
+        if (_store.Graph.Serving.IsDisposed)
+        {
+            _store.Graph.Serving = owner;
+        }
+
         _store.Share(root);
         _root = root;
         _store.Tree.MarkDirty(root.Id);
@@ -493,6 +498,11 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         finally
         {
             _store.RemoveWindow(_root.Id);
+            if (_store.Graph.Serving.IsDisposed)
+            {
+                _store.Graph.Serving = _store.AnyWindow is { } open ? open._owner : default;
+            }
+
             DropPresses();
             _focus.Reset();
             _blinkTimer.Cancel();
