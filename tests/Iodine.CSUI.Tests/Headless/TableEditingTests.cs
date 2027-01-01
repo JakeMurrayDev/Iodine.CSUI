@@ -326,4 +326,253 @@ public sealed class TableEditingTests
         t.Table.Selection.ToImmutableArray().Should().Equal(3);
         t.Table.List.IsFocused(3).Should().BeTrue();
     });
+
+    [Theory]
+    [InlineData(false, "Ann", true)]
+    [InlineData(true, "Ann", true)]
+    [InlineData(false, "Ann", false)]
+    [InlineData(true, "Ann", false)]
+    [InlineData(false, "", true)]
+    [InlineData(true, "", false)]
+    public void An_edit_open_as_the_table_goes_ends_as_when_focus_goes_elsewhere(bool virtualRows, string typed, bool pageGoes) => TestWindow.Run(() =>
+    {
+        using var t = Show(virtualRows);
+        bool? again = null;
+        t.OnEnd = e => again = t.Table.BeginEdit(e.Key, e.Column);
+        t.Table.FocusCell(5, "name");
+        t.Window.Draw().Key(Key.F2).Draw();
+        if (typed.Length == 0)
+        {
+            t.Window.Key(Key.Backspace);
+        }
+        else
+        {
+            t.Window.Type(typed);
+        }
+
+        if (pageGoes)
+        {
+            t.Shown.Value = false;
+            t.Window.Draw().Draw();
+        }
+        else
+        {
+            t.Window.Dispose();
+        }
+
+        t[5].Name.Should().Be(typed.Length == 0 ? "Person 5" : typed);
+        t.Ended.Should().Equal(typed.Length == 0 ? new TableCellEdit<int>(5, "name", false, "Enter a name") : new TableCellEdit<int>(5, "name", true, null));
+        t.Table.EditedCell.Should().BeNull();
+        again.Should().BeFalse("there is no table to edit in");
+
+        t.OnEnd = null;
+        t.Shown.Value = true;
+        using var other = pageGoes ? null : new TestWindow(t.Page);
+        var w = other ?? t.Window;
+        w.Draw().Draw();
+        w.Query(Role.TextField, "Editor").Should().BeNull();
+        w.Focused.IsAlive.Should().BeFalse();
+        t.Table.BeginEdit(5, "name").Should().BeTrue();
+        w.Draw().Type("Bo").Key(Key.Enter).Draw();
+        t[5].Name.Should().Be("Bo");
+        t.Ended.Should().HaveCount(2);
+        w.Focused.Should().Be(t.Table.List.RowOf(5));
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_editor_that_hands_its_text_over_as_it_is_left_does_so_as_the_table_goes(bool pageGoes) => TestWindow.Run(() =>
+    {
+        using var t = Show();
+        t.Table.Editable("note", id =>
+        {
+            var draft = Signal(t[id].Note);
+            return new TableCellEditor(TextField().Label("Editor").Commits(() => draft.Value, text => draft.Value = text), () =>
+            {
+                t.People.Value = [.. t.People.Peek().Select(p => p.Id == id ? p with { Note = draft.Value } : p)];
+                return null;
+            });
+        });
+        t.Table.BeginEdit(5, "note").Should().BeTrue();
+        t.Window.Draw().Type("Paid");
+        if (pageGoes)
+        {
+            t.Shown.Value = false;
+        }
+        else
+        {
+            t.Window.Dispose();
+        }
+
+        t[5].Note.Should().Be("Paid");
+        t.Ended.Should().Equal(new TableCellEdit<int>(5, "note", true, null));
+    });
+
+    [Fact]
+    public void An_edit_whose_editor_is_yet_to_show_ends_with_the_table_too() => TestWindow.Run(() =>
+    {
+        using var t = Show(virtualRows: true);
+        t.Table.BeginEdit(70, "name").Should().BeTrue();
+        t.Shown.Value = false;
+        t.Window.Draw();
+        t.Table.EditedCell.Should().BeNull();
+        t.Ended.Should().HaveCount(1);
+        t.Table.BeginEdit(70, "name").Should().BeFalse();
+        t.Shown.Value = true;
+        t.Window.Draw().Draw();
+        t.Field.Should().BeNull();
+    });
+
+    /// <summary>The ways an edit of a row's sum ends.</summary>
+    public enum Way
+    {
+        Enter, Tab, Escape, CommitEdit, CancelEdit, BeginEdit, PressElsewhere, PressElsewhereInvalid, PressNothing, PressRow, PressHeader, Wheel, FocusElsewhere,
+        FocusRow, FocusSameRow, FocusSameRowsCell, FocusFarRow, FocusFarCell, SetCurrent, RowGoes, ColumnGoes,
+    }
+
+    public static TheoryData<Way, bool, bool> Ways()
+    {
+        var all = new TheoryData<Way, bool, bool>();
+        foreach (var way in Enum.GetValues<Way>())
+        {
+            foreach (bool virtualRows in new[] { false, true })
+            {
+                all.Add(way, virtualRows, false);
+                if (way is not (Way.RowGoes or Way.ColumnGoes))
+                {
+                    all.Add(way, virtualRows, true);
+                }
+            }
+        }
+
+        return all;
+    }
+
+    [Theory]
+    [MemberData(nameof(Ways))]
+    public void Another_edit_can_begin_as_one_ends_however_it_does(Way way, bool virtualRows, bool sameCell) => TestWindow.Run(() =>
+    {
+        using var t = Show(virtualRows);
+        t.Table.Editable("note", id => new TableCellEditor(TextField("note").Label("Editor"), static () => null));
+        string column = way == Way.ColumnGoes ? "note" : "sum";
+        var next = sameCell ? At(5, column) : At(7, "sum");
+        bool begun = false;
+        t.OnEnd = _ =>
+        {
+            t.OnEnd = null;
+            begun = t.Table.BeginEdit(next.Key, next.Column);
+        };
+        t.Table.BeginEdit(5, column).Should().BeTrue();
+        t.Window.Draw().Type(way == Way.PressElsewhereInvalid ? "x" : "50");
+        switch (way)
+        {
+            case Way.Enter: t.Window.Key(Key.Enter); break;
+            case Way.Tab: t.Window.Tab(); break;
+            case Way.Escape: t.Window.Key(Key.Escape); break;
+            case Way.CommitEdit: t.Table.CommitEdit().Should().BeTrue(); break;
+            case Way.CancelEdit: t.Table.CancelEdit(); break;
+            case Way.BeginEdit: t.Table.BeginEdit(3, "name").Should().BeFalse(); break;
+            case Way.PressElsewhere or Way.PressElsewhereInvalid: t.Window.Click(t.Above); break;
+            case Way.PressNothing: t.Window.Click(new Point(700, 500)); break;
+            case Way.PressRow: t.Window.Click(t.Cell(2, 1)); break;
+            case Way.PressHeader: t.Window.Click(t.AllBox); break;
+            case Way.Wheel: t.Window.Wheel(new Point(5, 100), 600); break;
+            case Way.FocusElsewhere: t.Above.Focus(); break;
+            case Way.FocusRow: t.Table.List.Focus(2); break;
+            case Way.FocusSameRow: t.Table.List.Focus(5); break;
+            case Way.FocusSameRowsCell: t.Table.FocusCell(5, "box"); break;
+            case Way.FocusFarRow: t.Table.List.Focus(60); break;
+            case Way.FocusFarCell: t.Table.FocusCell(60, "name"); break;
+            case Way.SetCurrent: t.Table.List.SetCurrent(60); break;
+            case Way.RowGoes: t.People.Value = [.. t.People.Value.Where(static p => p.Id != 5)]; break;
+            case Way.ColumnGoes: t.NoteHidden.Value = true; break;
+        }
+
+        t.Window.Draw().Draw().Draw();
+        t.Ended.Should().HaveCount(1);
+        t.Ended[0].Key.Should().Be(5);
+        begun.Should().BeTrue();
+        t.Table.EditedCell.Should().Be(next);
+        t.Window.QueryAll(Role.TextField, "Editor").Should().HaveCount(1);
+        t.Window.Focused.Should().Be(t.Field!.Node);
+        t.Field!.Node.IsShowing().Should().BeTrue();
+        t.Field!.Value.Should().Be($"{t[next.Key].Sum}");
+        t.Window.Type("88").Key(Key.Enter).Draw().Draw();
+        t[next.Key].Sum.Should().Be(88);
+        t.Ended.Should().HaveCount(2);
+        t.Table.EditedCell.Should().BeNull();
+        t.Window.Focused.Should().Be(t.Table.List.RowOf(next.Key));
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_edit_ends_as_the_list_goes_to_a_row_out_of_view_which_has_focus_then(bool virtualRows) => TestWindow.Run(() =>
+    {
+        using var t = Show(virtualRows);
+        foreach (string to in new[] { "row", "cell", "current" })
+        {
+            t.Table.BeginEdit(3, "sum").Should().BeTrue();
+            t.Window.Draw().Draw().Type("50");
+            switch (to)
+            {
+                case "row": t.Table.List.Focus(60).Should().BeTrue(); break;
+                case "cell": t.Table.FocusCell(60, "name").Should().BeTrue(); break;
+                default: t.Table.List.SetCurrent(60); break;
+            }
+
+            t.Window.Draw().Draw();
+            t.Table.EditedCell.Should().BeNull();
+            t[3].Sum.Should().Be(50);
+            t.Window.Focused.Should().Be(to == "cell" ? t.Cell(60, 1) : t.Table.List.RowOf(60));
+            t.Window.Focused.IsShowing().Should().BeTrue();
+            t.Window.Key(Key.Down).Draw();
+            t.Table.List.IsFocused(61).Should().BeTrue();
+        }
+    });
+
+    [Theory]
+    [InlineData(false, 100)]
+    [InlineData(true, 100)]
+    [InlineData(true, 250)]
+    [InlineData(true, 1500)]
+    public void A_cell_scrolled_out_of_view_is_edited_where_it_comes_back(bool virtualRows, float by) => TestWindow.Run(() =>
+    {
+        using var t = Show(virtualRows);
+        t.Table.FocusCell(5, "sum");
+        t.Window.Draw().Wheel(new Point(200, 100), by).Draw().Key(Key.F2);
+        for (int i = 0; i < 3; i++)
+        {
+            t.Table.EditedCell.Should().Be(At(5, "sum"));
+            t.Window.Focused.Should().Be(t.Field!.Node);
+            t.Field!.Node.IsShowing().Should().BeTrue();
+            float middle = t.Cell(5, 3).WindowBounds().Box.Y + 10;
+            (t.Field!.Node.WindowBounds().Box is var field && field.Y <= middle && field.Bottom >= middle).Should().BeTrue();
+            t.Window.Draw();
+        }
+
+        t.Window.Type("50").Key(Key.Enter);
+        t[5].Sum.Should().Be(50);
+        t.Window.Wheel(new Point(200, 100), by).Draw();
+        t.Ended.Should().HaveCount(1);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_editor_is_made_for_an_edit_long_over_as_the_table_comes_back(bool virtualRows) => TestWindow.Run(() =>
+    {
+        using var t = Show(virtualRows);
+        t.Table.BeginEdit(5, "name").Should().BeTrue();
+        t.Window.Draw().Key(Key.Enter).Draw();
+        t.People.Value = [.. t.People.Value.Where(static p => p.Id != 5)];
+        t.Shown.Value = false;
+        t.Window.Draw();
+        int built = t.Built;
+        t.Shown.Value = true;
+        t.Window.Draw().Draw();
+        t.Built.Should().Be(built);
+        t.Field.Should().BeNull();
+    });
 }

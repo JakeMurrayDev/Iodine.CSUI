@@ -38,14 +38,20 @@ public sealed partial class Table<TKey>
 {
     readonly Dictionary<Node, string?> _cells = [];
     readonly Signal<TableCell<TKey>?> _focusedCell = new(null);
-    readonly Signal<TableCell<TKey>?> _wanted = new(null);
+    readonly Signal<Goal?> _wanted = new(null);
     readonly LateStart _follow;
     HashSet<Node>? _boxes;
+    Action<Node>? _focusMoved;
     /// <summary>The cell that lost focus as it went, and the node in it that had it.</summary>
     (Node Node, TableCell<TKey> Cell) _leaving;
+    /// <summary>Whether the cell wanted lost focus with its row, so that nothing having it isn't someone letting go of it.</summary>
+    bool _lost;
     readonly SelectedKeys<TKey> _selected;
     SelectableList<TKey>? _list;
     Node _root;
+
+    /// <summary>A cell that takes focus once its row is made: one of a column, or, as the keys go to cells that name none, the one at a place in the row.</summary>
+    readonly record struct Goal(TKey Key, string? Column, int At);
 
     /// <summary>Initializes a new instance of the <see cref="Table{TKey}"/> class.</summary>
     /// <param name="rows">The rows.</param>
@@ -119,7 +125,7 @@ public sealed partial class Table<TKey>
         _root = node;
         List.Root(node);
         _editing?.Hear(node);
-        return node.OnKeyDown(CellKey);
+        return node.OnKeyDown(CellKey).OnWindowFocus(_focusMoved ??= FocusMoved);
     }
 
     /// <summary>Makes a node the header row, holding the column headers.</summary>
@@ -213,7 +219,8 @@ public sealed partial class Table<TKey>
     /// <summary>Makes a node the check box over the rows, in the header: checked while every row is selected, mixed while some are. Pressing it selects them all, or none once they all are.</summary>
     /// <param name="node">The box.</param>
     /// <returns>The node.</returns>
-    /// <remarks>It counts the rows in the table now, and is named "Select all" unless the app names it.</remarks>
+    /// <remarks>It counts the rows in the table now and turns only those over, so a row that was filtered out stays selected, or
+    /// not, as it was. It is a Tab stop of its own, and is named "Select all" unless the app names it.</remarks>
     public Node SelectAllBox(Node node) => List.SelectAllBox(node);
 
     /// <summary>Gives a cell the keyboard's focus, from wherever it is, and brings it into view.</summary>
@@ -225,6 +232,7 @@ public sealed partial class Table<TKey>
     public bool FocusCell(TKey key, string column)
     {
         using (UI.UntrackScope())
+        using (UI.BatchScope())
         {
             _wanted.Value = null;
             if (!List.Focus(key))
@@ -235,8 +243,7 @@ public sealed partial class Table<TKey>
             var row = List.RowOf(key);
             if (!row.IsAlive)
             {
-                _wanted.Value = new TableCell<TKey>(key, column);
-                _follow.Ensure();
+                Want(new Goal(key, column, -1), lost: false);
                 return true;
             }
 
@@ -246,10 +253,17 @@ public sealed partial class Table<TKey>
         }
     }
 
+    void Want(Goal goal, bool lost)
+    {
+        _lost = lost;
+        _wanted.Value = goal;
+        _follow.Ensure();
+    }
+
     /// <summary>Goes on to a cell whose row had yet to be made, once it is.</summary>
     void FocusWanted()
     {
-        if (_wanted.Value is not { } cell)
+        if (_wanted.Value is not { } goal)
         {
             return;
         }
@@ -257,7 +271,7 @@ public sealed partial class Table<TKey>
         var row = List.CurrentRow;
         using (UI.UntrackScope())
         {
-            bool still = List.TryGetFocused(out var now) && EqualityComparer<TKey>.Default.Equals(now, cell.Key);
+            bool still = List.TryGetFocused(out var now) && EqualityComparer<TKey>.Default.Equals(now, goal.Key);
             if (still && !row.IsAlive)
             {
                 return;
@@ -266,8 +280,31 @@ public sealed partial class Table<TKey>
             _wanted.Value = null;
             if (still)
             {
-                FocusCell(CellOf(row, cell.Column));
+                FocusCell(CellOf(row, goal));
             }
+        }
+    }
+
+    /// <summary>
+    /// Focus moved in the window. A cell that waits for its row lets go of it, but for where the list puts focus meanwhile: on
+    /// the table itself, or on the row once it is there.
+    /// </summary>
+    void FocusMoved(Node now)
+    {
+        if (now.IsAlive)
+        {
+            _leaving = default;
+        }
+
+        if (_wanted.Peek() is not { } goal || !now.IsAlive && _lost)
+        {
+            return;
+        }
+
+        _lost = false;
+        if (now != _root && !(List.TryGetKey(now, out var key) && EqualityComparer<TKey>.Default.Equals(key, goal.Key)))
+        {
+            _wanted.Value = null;
         }
     }
 
@@ -318,8 +355,8 @@ public sealed partial class Table<TKey>
     }
 
     /// <summary>
-    /// Notes the cell focus is on. A row given another item, or built anew for one that changed, loses it, and it goes on to the
-    /// same cell of the row that shows its item now.
+    /// Notes the cell focus is on. A row given another item, put aside, or built anew for one that changed, loses it, and it goes
+    /// on to the same cell of the row that shows its item now.
     /// </summary>
     void NoteFocus(Node at, bool focused)
     {
@@ -332,10 +369,9 @@ public sealed partial class Table<TKey>
                 return;
             }
 
-            if (List.TryGetKey(at, out var now) && !EqualityComparer<TKey>.Default.Equals(now, cell.Key))
+            if (!(List.RowOf(cell.Key) is { IsAlive: true } row && row.Contains(at)))
             {
-                _wanted.Value = cell;
-                _follow.Ensure();
+                Want(new Goal(cell.Key, cell.Column, -1), lost: true);
             }
             else if (!at.CanFocus)
             {
@@ -364,8 +400,7 @@ public sealed partial class Table<TKey>
 
         if (!node.FocusedInWindow().IsAlive)
         {
-            _wanted.Value = _leaving.Cell;
-            _follow.Ensure();
+            Want(new Goal(_leaving.Cell.Key, _leaving.Cell.Column, -1), lost: true);
         }
 
         _leaving = default;
@@ -378,8 +413,14 @@ public sealed partial class Table<TKey>
             return false;
         }
 
+        var wanted = _wanted.Peek();
         _wanted.Value = null;
         var focused = _root.FocusedInWindow();
+        if (wanted is { } goal && focused == _root)
+        {
+            return GoToRow(k, list, goal);
+        }
+
         if (!focused.IsAlive || !list.TryGetKey(focused, out var key) || list.LeavesToControl(k))
         {
             return false;
@@ -438,15 +479,28 @@ public sealed partial class Table<TKey>
             return true;
         }
 
+        return GoToRow(k, list, new Goal(key, null, column));
+    }
+
+    /// <summary>Goes to another row by a key of the list's, and on to the same column there, at once or as a virtual list makes the row.</summary>
+    bool GoToRow(KeyDownEvent k, SelectableList<TKey> list, Goal cell)
+    {
         if (k.Key is not (Key.Up or Key.Down or Key.PageUp or Key.PageDown) || !list.HandleKey(k))
         {
             return false;
         }
 
-        if (list.TryGetFocused(out var now) && list.RowOf(now) is { IsAlive: true } moved && !moved.Equals(row))
+        if (list.TryGetFocused(out var now))
         {
-            var cell = CellAt(moved, column);
-            FocusCell(cell.IsAlive ? cell : CellAt(moved, -1));
+            var row = list.RowOf(now);
+            if (row.IsAlive)
+            {
+                FocusCell(CellOf(row, cell));
+            }
+            else
+            {
+                Want(cell with { Key = now }, lost: false);
+            }
         }
 
         return true;
@@ -504,6 +558,17 @@ public sealed partial class Table<TKey>
         }
 
         return default;
+    }
+
+    Node CellOf(Node row, Goal goal)
+    {
+        if (goal.Column is { } column)
+        {
+            return CellOf(row, column);
+        }
+
+        var cell = CellAt(row, goal.At);
+        return cell.IsAlive ? cell : CellAt(row, -1);
     }
 
     Node CellAt(Node row, int column)

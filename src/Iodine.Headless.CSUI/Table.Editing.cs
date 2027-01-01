@@ -10,8 +10,12 @@ public sealed partial class Table<TKey>
 
     /// <summary>Gets or initializes the handler told as an edit ends, kept or not.</summary>
     /// <value>The handler, or <see langword="null"/> for none.</value>
-    /// <remarks>An edit the person leaves with something in it that can't be kept is dropped; its
-    /// <see cref="TableCellEdit{TKey}.Problem"/> says why, for the app to show.</remarks>
+    /// <remarks>
+    /// <para>An edit the person leaves with something in it that can't be kept is dropped; its
+    /// <see cref="TableCellEdit{TKey}.Problem"/> says why, for the app to show.</para>
+    /// <para>The handler may call <see cref="BeginEdit"/>, for the same cell or another, however the edit ended. That edit is then
+    /// the one that goes on, also where Tab or a <see cref="BeginEdit"/> that ended this one was to begin another.</para>
+    /// </remarks>
     public Action<TableCellEdit<TKey>>? OnEditEnd { get; init; }
 
     /// <summary>Gets the cell being edited.</summary>
@@ -29,9 +33,10 @@ public sealed partial class Table<TKey>
     /// <param name="when">Says whether a row's cell can be edited, or <see langword="null"/> for all.</param>
     /// <remarks>
     /// <para>A double press on the cell begins, and so do F2 and Enter on it; F2 on a row edits the first cell in it that can be.
-    /// Enter then keeps what was entered, Escape leaves the cell as it was, and going elsewhere, or scrolling the row out of
-    /// sight, keeps it if it can be kept. Tab keeps it and goes on to the next cell that can be edited, in this row or the ones
-    /// after, and Shift+Tab to the one before. Focus then goes back to the cell, or to the row if the edit began from there.</para>
+    /// Enter then keeps what was entered and Escape leaves the cell as it was. Going elsewhere keeps it if it can be kept, and so
+    /// do scrolling the row out of sight and the table going, as its page is left or its window closes. Tab keeps it and goes on
+    /// to the next cell that can be edited, in this row or the ones after, and Shift+Tab to the one before. Focus then goes back
+    /// to the cell, or to the row if the edit began from there.</para>
     /// <para>The editor lies over the cell, in the part <see cref="Editor"/> makes. Rows cost no more for it.</para>
     /// </remarks>
     public void Editable(string column, Func<TKey, TableCellEditor> editor, Func<TKey, bool>? when = null)
@@ -49,7 +54,8 @@ public sealed partial class Table<TKey>
     /// <param name="key">The row's key.</param>
     /// <param name="column">The column's id.</param>
     /// <returns><see langword="true"/> if the cell is being edited; <see langword="false"/> if it isn't
-    /// <see cref="Editable"/>, isn't shown, or what is being edited elsewhere can't be kept.</returns>
+    /// <see cref="Editable"/>, isn't shown, what is being edited elsewhere can't be kept, or <see cref="OnEditEnd"/> began another
+    /// edit as that one ended.</returns>
     /// <remarks>One cell is edited at a time: what was entered in another is kept first.</remarks>
     public bool BeginEdit(TKey key, string column)
     {
@@ -91,8 +97,10 @@ public sealed partial class Table<TKey>
     /// <summary>Keeps which cell is edited, over it in a popup. A table none of whose columns can be edited has none.</summary>
     sealed class Editing
     {
-        /// <summary>Where the editor waits while the row it is for isn't made yet: out of sight.</summary>
-        static readonly Point Away = new(-100_000, -100_000);
+        /// <summary>Where the editor waits while its cell is out of sight, or the row it is for isn't made yet: outside the window.</summary>
+        const float Away = -100_000;
+
+        static readonly PositionerOptions Options = new();
 
         sealed class Edit(TKey key, string column, bool fromCell)
         {
@@ -102,6 +110,9 @@ public sealed partial class Table<TKey>
             /// <summary>Whether focus goes back to the cell rather than its row.</summary>
             public readonly bool FromCell = fromCell;
             public bool WantsFocus = true;
+
+            /// <summary>How often the editor was put over its cell: a cell not seen yet, as its row is to be made, isn't lost.</summary>
+            public int Seen;
         }
 
         readonly Table<TKey> _table;
@@ -111,6 +122,10 @@ public sealed partial class Table<TKey>
         readonly Signal<string?> _refused = Signal<string?>(null);
         readonly List<string> _columns = [];
         Edit? _edit;
+        /// <summary>An edit the popup ended by closing, for the app to hear of once it has closed.</summary>
+        TableCellEdit<TKey>? _untold;
+        /// <summary>The part that holds the editor, while the table is there.</summary>
+        Node _part;
         Node _holder;
         Node _heard;
         TableCell<TKey>? _pressed;
@@ -215,16 +230,22 @@ public sealed partial class Table<TKey>
             }
 
             var row = _table.List.RowOf(key);
-            if (!_popup.Host.IsAlive || !CanEdit(key, column) || row.IsAlive && !_table.CellOf(row, column).IsAlive)
+            if (!_part.IsAlive || !CanEdit(key, column) || row.IsAlive && !_table.CellOf(row, column).IsAlive)
             {
                 return false;
             }
 
             using (BatchScope())
             {
+                Tell();
                 if (_edit is { } other && !Commit(other, next: true))
                 {
                     return false;
+                }
+
+                if (_edit is { } begun)
+                {
+                    return Same(begun, key, column);
                 }
 
                 Open(key, column, fromCell: _table.FocusedCell is { } focused && focused.Column == column && Eq.Equals(focused.Key, key));
@@ -346,7 +367,61 @@ public sealed partial class Table<TKey>
                 bool drops = details.Reason == ChangeReason.EscapeKey || _table.Rows.IndexOf(edit.Key) < 0;
                 string? problem = drops ? null : Keep();
                 (_edit, _ended) = (null, edit);
+                _untold = new TableCellEdit<TKey>(edit.Key, edit.Column, !drops && problem is null, problem);
                 Cell.Value = null;
+            }
+        }
+
+        /// <summary>Tells the app of an edit the popup ended. It waits until the popup has closed: one the app begins then opens it again.</summary>
+        void TellOnceClosed()
+        {
+            if (!_popup.Open)
+            {
+                using (UntrackScope())
+                {
+                    Tell();
+                }
+            }
+        }
+
+        void Tell()
+        {
+            if (_untold is { } end)
+            {
+                _untold = null;
+                _table.OnEditEnd?.Invoke(end);
+            }
+        }
+
+        /// <summary>
+        /// The table goes with a cell still being edited, as its page is changed by a key or its window closes: what was entered is
+        /// kept if it can be, as when focus goes elsewhere.
+        /// </summary>
+        /// <remarks>
+        /// The editor says so as it goes, before the signals the app made for it do: what is disposed last made goes first. The
+        /// part says so for an edit whose editor wasn't built yet.
+        /// </remarks>
+        void Gone(Node part)
+        {
+            if (_part == part)
+            {
+                _part = default;
+            }
+
+            using (UntrackScope())
+            using (BatchScope())
+            {
+                Tell();
+                if (_edit is not { } edit)
+                {
+                    return;
+                }
+
+                _edit = null;
+                Cell.Value = null;
+                _popup.Request(false, new ChangeDetails(ChangeReason.FocusOut));
+                bool drops = _table.Rows.IndexOf(edit.Key) < 0;
+                string? problem = drops ? null : Keep();
                 _table.OnEditEnd?.Invoke(new TableCellEdit<TKey>(edit.Key, edit.Column, !drops && problem is null, problem));
             }
         }
@@ -356,7 +431,7 @@ public sealed partial class Table<TKey>
         {
             var root = _table._root;
             var focused = root.FocusedInWindow();
-            if (_goesOn || focused.IsAlive && !(_popup.PositionerNode is { IsAlive: true } over && over.Contains(focused)) || _ended is not { } edit)
+            if (_goesOn || _edit is not null || focused.IsAlive && !(_popup.PositionerNode is { IsAlive: true } over && over.Contains(focused)) || _ended is not { } edit)
             {
                 return focused;
             }
@@ -364,7 +439,7 @@ public sealed partial class Table<TKey>
             var list = _table.List;
             if (_popup.ReasonNow == ChangeReason.AnchorHidden)
             {
-                _ = list.Focus(edit.Key, reveal: false) || list.Focus();
+                _ = list.Focus(list.TryGetFocused(out var current) ? current : edit.Key, reveal: false) || list.Focus();
             }
             else if (!(edit.FromCell ? _table.FocusCell(edit.Key, edit.Column) : list.Focus(edit.Key)) && list.Collection.IndexOf(edit.Key) < 0)
             {
@@ -374,15 +449,29 @@ public sealed partial class Table<TKey>
             return root.FocusedInWindow();
         }
 
-        public Node Part(Func<Node> surface, Func<Node> problem) => _popup.Portal(() =>
+        public Node Part(Func<Node> surface, Func<Node> problem)
         {
-            var shown = problem().Live().PartHidden(() => Problem is null);
-            var box = surface().State(NodeStates.Invalid, () => Problem is not null);
-            return _popup.Popover(box, Role.Group).DefaultLabel("Edit").Children(
-                _holder = Div().FlexCol().W(Width)
-                    .For(() => _shown.Value, Build),
-                _popup.Description(shown)).OnKeyDown(EditorKey);
-        });
+            var part = _popup.Portal(() =>
+            {
+                var shown = problem().Live().PartHidden(() => Problem is null);
+                var box = surface().State(NodeStates.Invalid, () => Problem is not null);
+                return _popup.Popover(box, Role.Group, Options).Overlay(Options.Layer, snapToWindow: false).DefaultLabel("Edit").Children(
+                    _holder = Div().FlexCol().W(Width)
+                        .For(() => _shown.Value, Build),
+                    _popup.Description(shown)).OnKeyDown(EditorKey);
+            });
+            _part = part;
+            Effect(TellOnceClosed);
+            OnCleanup(() =>
+            {
+                Gone(part);
+                if (_part == default)
+                {
+                    (_shown.Value, _editor.Value) = ([], null);
+                }
+            });
+            return part;
+        }
 
         Length Width() => Math.Max(_editor.Value?.MinWidth ?? 0, CellNow() is { IsAlive: true } cell ? cell.WindowBounds().Box.Width : 0);
 
@@ -392,6 +481,14 @@ public sealed partial class Table<TKey>
             editor.Content.W(Length.Full).Control.State(NodeStates.Invalid, () => Problem is not null);
             var content = Div().FlexCol().Focusable().TabStop(false).Child(editor.Content);
             _editor.Value = editor;
+            var part = _part;
+            Effect(() => OnCleanup(() =>
+            {
+                if (_edit == edit)
+                {
+                    Gone(part);
+                }
+            }));
             Effect(() =>
             {
                 _ = content.BoundsIn(content);
@@ -448,7 +545,7 @@ public sealed partial class Table<TKey>
             var next = Next(edit, by);
             using (BatchScope())
             {
-                if (!Commit(edit, next: next is not null) || next is not { } cell)
+                if (!Commit(edit, next: next is not null) || _edit is not null || next is not { } cell)
                 {
                     return;
                 }
@@ -522,9 +619,16 @@ public sealed partial class Table<TKey>
             return row.IsAlive && _table.List.TryGetFocused(out var current) && Eq.Equals(current, cell.Key) ? _table.CellOf(row, cell.Column) : default;
         }
 
+        /// <summary>
+        /// Puts the editor over its cell, or away while the cell is out of sight, which ends the edit.
+        /// </summary>
+        /// <remarks>
+        /// In a frame that scrolls the cell back, its row may be gone for a moment, or not laid out yet. So the cell is lost if it
+        /// is still out of sight once the editor has been laid out where it was put away, which is elsewhere each time.
+        /// </remarks>
         AnchorPlacement? Place(Node over)
         {
-            if (!_popup.Open)
+            if (!_popup.Open || _edit is not { } edit)
             {
                 return _popup.Placement;
             }
@@ -533,8 +637,12 @@ public sealed partial class Table<TKey>
             var window = _table._root.WindowBounds().Window;
             if (!cell.IsAlive || !cell.IsShowing())
             {
-                return AnchorPlacement.Initial(window) with { Position = Away, AnchorHidden = true };
+                float away = Away - 4 * edit.Seen;
+                bool lost = edit.Seen == 0 || _table.Rows.IndexOf(edit.Key) < 0 || Math.Abs(over.WindowBounds().Box.X - away) < 1;
+                return AnchorPlacement.Initial(window) with { Position = new Point(away, away), AnchorHidden = lost };
             }
+
+            edit.Seen++;
 
             var (at, size, editor) = (cell.WindowBounds().Box, over.BoundsIn(over), _holder.IsAlive ? _holder.BoundsIn(over) : default);
             float x = _table.List.Direction == TextDirection.RightToLeft ? at.Right - size.Width : at.X;

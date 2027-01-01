@@ -274,12 +274,12 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | arrow key moves a Windows table of 10,000 | 16.4 | 19.8 | 0 B |
 | the pointer moves over a Windows table of 10,000 | 0.64 | 0.82 | 0 B |
 | a Windows table of 10,000 scrolled by 97 px | 18.0 | 21.8 | 0 B |
-| every row of a Windows table of 10,000 selected, and none (two frames) | 226 | 470 | 0 B |
+| every row of a Windows table of 10,000 selected, and none (two frames) | 349 | 562 | 0 B |
 | arrow key moves the same table with check boxes, hiding columns and editing | 19.5 | 23.2 | 0 B |
 | the pointer moves over it | 0.67 | 0.88 | 0 B |
 | it is scrolled by 97 px | 20.8 | 24.9 | 0 B |
-| every row of it selected, and none (two frames) | 355 | 558 | 0 B |
-| a cell of it edited with Enter and left with Escape | 34.3 | 42.5 | 600 / 520 B |
+| every row of it selected, and none (two frames) | 386 | 636 | 0 B |
+| a cell of it edited with Enter and left with Escape | 36.8 | 44.3 | 768 / 656 B |
 | a Windows flyout built on open, closed with Escape and removed (four frames) | 11.4 | 19.0 | 424 / 344 B |
 | a Windows content dialog built on show, answered with Enter and removed (four frames) | 22.2 | 35.2 | 1,544 / 1,288 B |
 | a Windows combo box of 5 pressed open and closed with Escape (four frames) | 13.9 | 24.5 | 0 B |

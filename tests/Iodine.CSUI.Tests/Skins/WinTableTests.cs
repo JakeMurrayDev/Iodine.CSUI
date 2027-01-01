@@ -256,6 +256,19 @@ public sealed class WinTableTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void What_was_entered_in_a_cell_is_kept_as_the_window_closes(bool virtualRows) => TestWindow.Run(() =>
+    {
+        var l = new Ledger(virtualRows);
+        l.Table.BeginEdit(3, "amount").Should().BeTrue();
+        l.Window.Draw().Type("42");
+        l.Dispose();
+        l[3].Amount.Should().Be(42);
+        l.Table.EditedCell.Should().BeNull();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void A_cell_is_edited_with_a_combo_box_whose_list_opens_over_the_rows(bool virtualRows) => TestWindow.Run(() =>
     {
         using var l = new Ledger(virtualRows);
