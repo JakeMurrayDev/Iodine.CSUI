@@ -5,7 +5,7 @@ using static Iodine.CSUI.UI;
 namespace Iodine.CSUI.Tests;
 
 /// <summary>
-/// Random editing of text fields and areas: typing, erasing, moving and selecting, an input method composing,
+/// Random editing of text fields, some of which complete what is typed, and areas: typing, erasing, moving and selecting, an input method composing,
 /// committing and cancelling, values set through accessibility, undo, redo, and losing and regaining focus. After every
 /// step the window draws and checks its bookkeeping (each editor's caret and text in progress lie within its text), the
 /// field's text, its bound value and what accessibility reports agree, and after an undo or a redo the text is one the
@@ -32,6 +32,11 @@ public class TextEditingFuzzTests
         var value = Signal("start");
         Node field = default;
         var w = SignalWindow.Mount(Host, () => Div().SizeFull().FlexCol().P(20).Child(field = multiline ? TextArea(value) : TextField(value)));
+        if (seed % 4 == 1)
+        {
+            field.Completes(static typed => typed.Length < 9 ? string.Concat(typed, "ab é") : null);
+        }
+
         field.Focus();
         w.Draw();
         var store = UiStore.Current;

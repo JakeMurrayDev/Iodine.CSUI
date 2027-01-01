@@ -602,24 +602,26 @@ public class HeadlessComboboxTests
     });
 
     [Fact]
-    public void In_both_mode_the_field_completes_with_the_option_the_keyboard_highlights() => TestWindow.Run(() =>
+    public void In_both_mode_the_field_completes_what_is_typed_and_shows_the_option_the_arrows_highlight() => TestWindow.Run(() =>
     {
         var ac = new Autocomplete<string>(Options()) { Mode = AutocompleteMode.Both };
         using var w = Window(ac, out var a);
         a.Input.Focus();
         w.Draw();
-        w.Type("ap").Key(Key.Down);
+        w.Type("ap");
+        ac.Value.Should().Be("Apple");
         ac.Shown.Should().Be("Apple");
         a.Input.Text.Should().Be("Apple");
-        ac.Value.Should().Be("ap");
         Listed(w).Should().Equal(["Apple", "Apricot"]);
         w.Key(Key.Down);
+        ac.Shown.Should().Be("Apricot");
+        ac.Value.Should().Be("Apple");
         a.Input.Text.Should().Be("Apricot");
         w.Hover(a.Options["Apple"]);
         a.Input.Text.Should().Be("Apricot");
         w.Key(Key.Down).Key(Key.Down);
         ac.TryGetHighlighted(out _).Should().BeFalse();
-        a.Input.Text.Should().Be("ap");
+        a.Input.Text.Should().Be("Apple");
         w.Key(Key.Down).Type("s");
         ac.Value.Should().Be("Apples");
     });

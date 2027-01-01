@@ -27,7 +27,7 @@ public abstract class ComboboxBase<TKey>
 {
     private protected static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
 
-    private protected const int PendNone = 0, PendChosenFirst = 1, PendChosenLast = 2, PendFirst = 3, PendRevealChosen = 4;
+    private protected const int PendNone = 0, PendChosenFirst = 1, PendChosenLast = 2, PendFirst = 3, PendRevealChosen = 4, PendRevealHighlighted = 5;
 
     private protected readonly Popup _store;
     private protected readonly SelectableList<TKey> _list;
@@ -695,7 +695,7 @@ public abstract class ComboboxBase<TKey>
             return "";
         }
 
-        var raw = _frozen.Value ?? _text.Value;
+        var raw = _frozen.Value ?? Narrows();
         var q = raw.AsSpan().Trim();
         if (q.IsEmpty || Bypassed(raw))
         {
@@ -706,6 +706,9 @@ public abstract class ComboboxBase<TKey>
     }
 
     private protected virtual bool FiltersNow => Filters;
+
+    /// <summary>The text that narrows the list: the field's, without what was added to complete it.</summary>
+    private protected virtual string Narrows() => _text.Value;
 
     private protected string QueryNow => QueryMemo.Value;
 
@@ -758,8 +761,14 @@ public abstract class ComboboxBase<TKey>
     {
         var accepted = _accepted;
         _accepted = null;
-        Typed(accepted is not null && text.SequenceEqual(accepted) ? accepted : text.ToString());
+        Typed(Completed(text) ?? (accepted is not null && text.SequenceEqual(accepted) ? accepted : text.ToString()));
     }
+
+    /// <summary>The option's own string, when the edit completed what was typed with it, or <see langword="null"/>.</summary>
+    private protected virtual string? Completed(ReadOnlySpan<char> text) => null;
+
+    /// <summary>Which option typing highlights, or -1 for none.</summary>
+    private protected virtual int HighlightOnTyping(bool blank) => AutoHighlightNow && !blank ? Edge(last: false) : -1;
 
     private protected virtual void Typed(string text)
     {
@@ -771,7 +780,8 @@ public abstract class ComboboxBase<TKey>
             _listNode.ScrollOffset = default;
         }
 
-        if (!blank && !_store.IsOpenNow && !IsReadOnly && !IsDisabled)
+        bool opens = !_store.IsOpenNow;
+        if (!blank && opens && !IsReadOnly && !IsDisabled)
         {
             OpenList(ChangeReason.InputChange, PointerKind.Keyboard);
             if (AutoHighlightNow && !_listNode.IsAlive)
@@ -794,9 +804,14 @@ public abstract class ComboboxBase<TKey>
             return;
         }
 
-        if (AutoHighlightNow && !blank)
+        int lit = HighlightOnTyping(blank);
+        if (lit >= 0)
         {
-            HighlightIndex(Edge(last: false), null, reveal: true);
+            HighlightIndex(lit, null, reveal: true);
+            if (opens && !AutoHighlightNow)
+            {
+                Pend(PendRevealHighlighted);
+            }
         }
         else if (!HighlightsAlways)
         {
@@ -1263,11 +1278,23 @@ public abstract class ComboboxBase<TKey>
     void OpenChanging(bool open, ref ChangeDetails d)
     {
         OnOpenChange?.Invoke(open, ref d);
-        if (open && !d.IsCanceled)
+        if (d.IsCanceled)
+        {
+            return;
+        }
+
+        if (open)
         {
             _typed.Value = false;
         }
+        else
+        {
+            Closing(d.Reason);
+        }
     }
+
+    /// <summary>The list is about to close, its highlight still there.</summary>
+    private protected virtual void Closing(ChangeReason reason) { }
 
     void Settled(bool opened)
     {
@@ -1313,11 +1340,12 @@ public abstract class ComboboxBase<TKey>
 
             _pending.Set(PendNone);
             int chosen = kind is PendFirst ? -1 : ChosenIndex();
-            if (kind == PendRevealChosen)
+            if (kind is PendRevealChosen or PendRevealHighlighted)
             {
-                if (chosen >= 0)
+                int shown = kind == PendRevealChosen ? chosen : _list.FocusedIndex;
+                if (shown >= 0)
                 {
-                    Reveal(chosen);
+                    Reveal(shown);
                 }
 
                 return;
