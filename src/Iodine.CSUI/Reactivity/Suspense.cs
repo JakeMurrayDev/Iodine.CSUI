@@ -71,9 +71,16 @@ internal sealed class SuspenseSegment : Segment
         _showsFallback = waiting;
         var store = _store;
         var old = Nodes.Count > 0 ? Nodes[0] : default;
-        if (waiting && old == _shown && store.Tree.IsLive(old.Id, old.Gen))
+        if (store.Tree.IsLive(old.Id, old.Gen))
         {
-            store.Leaving(old.Id);
+            if (!waiting)
+            {
+                store.Removing(old.Id);
+            }
+            else if (old == _shown)
+            {
+                store.Leaving(old.Id);
+            }
         }
 
         Nodes.Clear();

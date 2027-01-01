@@ -451,6 +451,11 @@ public abstract partial class ScreenStack
         }
 
         screen.State = ScreenState.Covered;
+        if (screen.Node.IsAlive)
+        {
+            _store.Removing(screen.Node.Id);
+        }
+
         screen.Owner.Dispose();
         if (screen.Node.IsAlive && _store.Tree.Parent(screen.Node.Id) == 0)
         {

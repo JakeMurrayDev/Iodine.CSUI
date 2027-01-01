@@ -21,14 +21,25 @@ The cases are the pointer (move, down, up, wheel, and a trackpad's pinch), keys 
 - `.KeepsFocus()` leaves focus where it is when the node is pressed. On a button it leaves Tab and the keys as they were, so a toolbar's commands act on the text one is in, and are still reached without a pointer.
 - `node.Focus()` focuses a node. Called on a node that isn't in a window yet, it takes effect in the frame that first shows it, whether the whole window is new or only a part of it, such as a field that appears to rename something.
 - `.OnFocus(focused => …)` hears gaining and losing it.
-- A focused node that is freed, or that is inside a list row put aside, gives focus to the nearest node it was within that can hold it, or to none. That happens at the next frame or input: the node store tells the window when the focused node is freed ([freed nodes](architecture.md#signals)), so nothing is checked on frames where focus stays put. A frame settles focus before it lays out, and again after, since content that follows its container's size can swap what held it.
+- **Focus leaves what no one sees.** A focused node that is hidden, or in something hidden, that is removed, or that is inside a list row put aside, hears once that it lost focus. Focus goes to the nearest node around it that shows and can hold it, or to none, and Tab goes on from where it was.
+  - A node that is removed hears of it just before anything it holds is disposed, so a field that saves as it loses focus still can: what an input method was composing is typed into it first. An error its handler throws goes to the boundary around what is removed, or else out of the next frame or input; the removal is finished first.
+  - A hidden node hears of it, and focus moves on, at the next frame or input, so nothing typed reaches it. What is shown again by then keeps focus, and so does a node given focus while it was hidden, which is about to show.
+  - Until then the app can move focus itself, and where it puts it is where it stays. The handler that hears of it can too, but not back into what is going.
+  - Nothing is checked on frames that hide and remove nothing. Hiding a node asks each window whether focus is within it, a search of at most 64 numbers.
+- **Where Tab goes on from.** What is hidden keeps its place in the tree, and what is removed leaves a place after the node before it. Tab goes to the next stop after that place, and Shift+Tab to the one before it, whatever came or went around it since. Focus moving anywhere else, or a press on nothing, ends it. A control that is disabled while it has focus leaves its place too.
 - **The focus manager.** A window's focus lives in `FocusManager`, apart from the rest of `SignalWindow`. It holds:
   - the focused node and the nodes it is within, which carry the focus states;
   - the last 16 nodes that lost focus, where a popup gives focus back when its own target is gone;
-  - letting go of freed nodes and of rows put aside;
+  - letting go of nodes that are hidden, removed or freed and of rows put aside, and the place Tab goes on from then;
   - Tab order.
 
   The window tells it where input came from. It tells the window when focus moves, so that a held Space lets go, the caret blinks from the start, and text input and the accessibility tree follow.
+
+> **Focus in what goes away: how it was decided.**
+> - *Found: a hidden field went on taking keys.* Hiding changed only what is laid out and drawn, and a removed node was let go of without hearing it, so typing changed a field no one saw, and what it was to save as it lost focus was lost.
+> - *Chosen: what hides or removes a node says so,* over looking at the focused node each frame. Only a change that can hide a node costs anything.
+> - *Chosen: a removed node hears of it before its owner is disposed, and the rest waits for the frame.* Its handler needs its signals and its text. Where focus goes waits, as the code that removed it often moves focus next.
+> - *Chosen: focus goes to what is around it, not to the next stop.* Moving to a neighbour would read out something the person didn't ask for, and a field that appears would open the on-screen keyboard. Tab goes on from the place instead, as browsers have it.
 
 **Key routing.** A key goes to the focused node's `.OnKeyDown` first, then to each ancestor's, until a handler returns true. With nothing focused, only the root is asked. Text typed (`.OnTextInput`) follows the same path; when no handler takes it and one of them moved focus into a text field, that field types it, so a menu trigger that opens a search box on a letter loses nothing. A text field handles its own keys before its handlers see them, and passes on the ones it does not use: **Enter**, **Escape**, **Tab** and unknown shortcuts. A text area keeps **Enter** for a new line.
 

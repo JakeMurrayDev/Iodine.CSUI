@@ -644,7 +644,7 @@ internal sealed partial class UiStore
             return;
         }
 
-        bool reshape = change == 3 && current.ShapeKey != scope.Value.ShapeKey;
+        bool reshape = change == 3 && current.ShapeKey != scope.Value.ShapeKey, hides = scope.Value.Hidden && !current.Hidden;
         Tree.MutableStyle(id) = scope.Value;
         Tree.ShareStyle(id);
         if (change == 1)
@@ -669,6 +669,11 @@ internal sealed partial class UiStore
         if (reshape)
         {
             ReshapeBelow(id);
+        }
+
+        if (hides)
+        {
+            Hides(id);
         }
     }
 

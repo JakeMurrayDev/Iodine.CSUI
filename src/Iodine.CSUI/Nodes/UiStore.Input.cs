@@ -542,6 +542,24 @@ internal sealed partial class UiStore
         return true;
     }
 
+    /// <summary>
+    /// The outermost of a node and those holding it that is hidden, or 0: as the next frame will have it, where a state-styled
+    /// node's own style was written since the last one.
+    /// </summary>
+    internal int HiddenAround(int id)
+    {
+        int top = 0;
+        for (int a = id; a != 0; a = Tree.Parent(a))
+        {
+            if ((Ui[a].Flags & UiFlags.StateStyled) != 0 && _states[a] is { Queued: true } states ? states.Base.Hidden : Tree.StyleOf(a).Hidden)
+            {
+                top = a;
+            }
+        }
+
+        return top;
+    }
+
     /// <summary>Whether a node may hold focus now: not disabled, or disabled but focusable when disabled.</summary>
     internal bool CanHoldFocus(int id) => !IsDisabled(id) || (Ui[id].Flags & UiFlags.FocusableDisabled) != 0;
 

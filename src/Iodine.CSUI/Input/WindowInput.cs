@@ -808,6 +808,43 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary><paramref name="id"/> is hidden, or may be: focus inside it moves out, if it doesn't show by the next frame or input.</summary>
+    internal void Hides(int id)
+    {
+        foreach (var (_, window) in _windows)
+        {
+            window.Focus.Hides(id);
+        }
+    }
+
+    /// <summary>Whether focus is inside <paramref name="id"/>, or Tab goes on from inside it: what removes many nodes asks first.</summary>
+    internal bool FocusMinds(int id)
+    {
+        foreach (var (_, window) in _windows)
+        {
+            if (window.Focus.Minds(id))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary><paramref name="id"/> is about to be removed for good, before anything it holds is disposed: what has focus inside it hears that it lost it.</summary>
+    /// <param name="id">The node.</param>
+    /// <param name="first">The first of the run of siblings removed up to it, or 0 for the node alone.</param>
+    internal void Removing(int id, int first = 0)
+    {
+        foreach (var (_, window) in _windows)
+        {
+            if (window.Focus.Removing(id, first != 0 ? first : id))
+            {
+                return;
+            }
+        }
+    }
+
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;
 
     /// <summary>Takes focus away in <paramref name="id"/>'s window.</summary>

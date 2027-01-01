@@ -34,6 +34,11 @@ internal sealed partial class UiStore
             ReplaceStyle(n, properties);
         }
 
+        if ((properties & Declared.Hidden) != 0)
+        {
+            Hides(id);
+        }
+
         return ref MutableStyle(id);
     }
 
