@@ -69,12 +69,18 @@ public sealed class Table<TKey>
     /// <value>The action, given the row's key, or <see langword="null"/> for none.</value>
     public Action<TKey>? OnAction { get; init; }
 
+    /// <summary>Gets or initializes a value indicating whether Escape clears the selection, where several can be chosen.</summary>
+    /// <value><see langword="true"/>, the default, if Escape clears it; otherwise, <see langword="false"/>.</value>
+    /// <remarks>In a popup or dialog that Escape closes, the table leaves Escape to it either way.</remarks>
+    public bool EscapeClears { get; init; } = true;
+
     /// <summary>Gets the behavior the table's rows are made of.</summary>
     /// <value>The selectable list, made the first time it is read with the options set by then.</value>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Rows, Selection)
     {
         Role = Role.Grid,
         OnAction = OnAction,
+        EscapeClears = EscapeClears,
         TypeToSelect = false,
     };
 

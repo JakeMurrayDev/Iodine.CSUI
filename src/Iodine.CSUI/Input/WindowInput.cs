@@ -312,6 +312,20 @@ public static class WindowInput
     /// </remarks>
     public static bool IsInReach(this Node node) => node.IsAlive && node.Store.InReachOfPerson(node.Id);
 
+    /// <summary>
+    /// Returns whether Escape closes something the node is in: a popup or dialog that is open, or a dialog or window with a
+    /// button marked by <see cref="Node.CancelButton"/>.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> if Escape closes something around the node; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Keys reach the node that has focus before what it is in. A control with a use of its own for Escape, such as clearing
+    /// what was typed, asks this as it hears the key and leaves it alone when the answer is yes, so that one Escape closes the
+    /// popup and the person's choices stay. Combo boxes and lists do. What closes on its own inside the control, such as an open
+    /// list of suggestions, still goes first.
+    /// </remarks>
+    public static bool EscapeClosesAround(this Node node) => node.IsAlive && node.Store.EscapeClosesAround(node.Id);
+
     /// <summary>Returns the node that holds focus in <paramref name="node"/>'s window.</summary>
     /// <param name="node">A node in the window.</param>
     /// <returns>The focused node; <see langword="default"/> when none is or the node is in no window.</returns>
@@ -649,6 +663,23 @@ internal sealed partial class UiStore
         {
             _popups.Remove(host.Id);
         }
+    }
+
+    /// <summary>Whether a node is in a popup that is open, or in a dialog or window with a button Escape presses.</summary>
+    internal bool EscapeClosesAround(int id)
+    {
+        int top = id;
+        for (int n = id; n != 0; n = Tree.Parent(n))
+        {
+            if (_popups is not null && _popups.TryGetValue(n, out var held) && held.Host.IsAlive && held.Popup.IsOpenNow)
+            {
+                return true;
+            }
+
+            top = n;
+        }
+
+        return _windows.TryGetValue(top, out var window) && DialogButtonIn(window.DialogScope(), DialogButtonRole.Cancel) != 0;
     }
 
     /// <summary>

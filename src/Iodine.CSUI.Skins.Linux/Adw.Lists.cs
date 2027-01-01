@@ -83,13 +83,14 @@ public static partial class Adw
     /// <param name="label">What the list is called, for assistive technology; <see langword="null"/> for nothing.</param>
     /// <param name="onAction">What Enter or a double click does to a row; <see langword="null"/> for nothing.</param>
     /// <param name="rowHeight">The least height of a row in pixels, which larger text or content exceeds.</param>
+    /// <param name="escapeClears">Whether Escape clears a selection of several. In a popup or dialog that Escape closes, the list leaves Escape to it either way.</param>
     /// <returns>The list's node, a scroll view 300 pixels wide and 200 high unless the app sizes it.</returns>
     public static Node ListView<T, TKey>(ListCollection<T, TKey> items, Func<T, Node> content, SelectionModel<TKey>? selection = null,
-        string? label = null, Action<TKey>? onAction = null, float rowHeight = 48)
+        string? label = null, Action<TKey>? onAction = null, float rowHeight = 48, bool escapeClears = true)
         where T : notnull
         where TKey : notnull
     {
-        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction };
+        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction, EscapeClears = escapeClears };
         var root = Div().W(300).H(200).FlexCol().Bg(static t => t.Surface).OverflowYScroll()
             .For(() => items.Items, item => list.Item(Row(rowHeight).Px(12).Child(content(item)), items.KeyOf(item)));
         return Named(list.Root(root), label);
@@ -98,7 +99,7 @@ public static partial class Adw
     /// <summary>Builds a list of any length as libadwaita draws one, with rows only for the items in view.</summary>
     /// <remarks>
     /// It behaves and looks as the list
-    /// <see cref="ListView{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float)"/>
+    /// <see cref="ListView{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float, bool)"/>
     /// builds. Rows are reused as the list scrolls, so <paramref name="content"/> reads its item in bindings. The list box's
     /// <see cref="HL.ListBox{TKey}.Layout"/> scrolls it to an item.
     /// </remarks>

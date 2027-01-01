@@ -92,13 +92,14 @@ public static partial class Mac
     /// <param name="label">What the list is called, for assistive technology; <see langword="null"/> for nothing.</param>
     /// <param name="onAction">What Return or a double click does to a row; <see langword="null"/> for nothing.</param>
     /// <param name="rowHeight">The height of a row in points.</param>
+    /// <param name="escapeClears">Whether Escape clears a selection of several. In a popup or dialog that Escape closes, the list leaves Escape to it either way.</param>
     /// <returns>The list's node, a scroll view 220 points wide and 200 high unless the app sizes it.</returns>
     public static Node List<T, TKey>(ListCollection<T, TKey> items, Func<T, Node> content, SelectionModel<TKey>? selection = null,
-        string? label = null, Action<TKey>? onAction = null, float rowHeight = 24)
+        string? label = null, Action<TKey>? onAction = null, float rowHeight = 24, bool escapeClears = true)
         where T : notnull
         where TKey : notnull
     {
-        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction };
+        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction, EscapeClears = escapeClears };
         var root = Div().W(220).H(200).FixedTextSize().FlexCol().P(6).Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background)
             .OverflowYScroll()
             .For(() => items.Items, item => list.Item(Row(Div().Px(6).Child(content(item))).H(rowHeight), items.KeyOf(item)));
@@ -161,7 +162,7 @@ public static partial class Mac
 
     /// <summary>Builds a list of any length in AppKit's inset style, with rows only for the items in view.</summary>
     /// <remarks>
-    /// It behaves and looks as the list <see cref="List{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float)"/>
+    /// It behaves and looks as the list <see cref="List{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float, bool)"/>
     /// builds. Rows are reused as the list scrolls, so <paramref name="content"/> reads its item in bindings. The list box's
     /// <see cref="HL.ListBox{TKey}.Layout"/> scrolls it to an item.
     /// </remarks>

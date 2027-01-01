@@ -1,1 +1,3 @@
 #nullable enable
+*REMOVED*static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 24) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 24, bool escapeClears = true) -> Iodine.CSUI.Node

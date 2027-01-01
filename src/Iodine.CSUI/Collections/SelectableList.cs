@@ -139,8 +139,12 @@ public sealed class SelectableList<TKey> : IKeyedSource
     /// <see langword="false"/>.</value>
     public bool HighlightOnHover { get; init; } = true;
 
-    /// <summary>Gets or initializes a value indicating whether Escape clears the selection.</summary>
+    /// <summary>Gets or initializes a value indicating whether Escape clears the selection, where several can be chosen.</summary>
     /// <value><see langword="true"/>, the default, if Escape clears it; otherwise, <see langword="false"/>.</value>
+    /// <remarks>
+    /// In a popup or dialog that Escape closes (<see cref="WindowInput.EscapeClosesAround"/>), the list leaves Escape to it
+    /// either way, so that closing it doesn't lose what was chosen there.
+    /// </remarks>
     public bool EscapeClears { get; init; } = true;
 
     /// <summary>
@@ -489,7 +493,7 @@ public sealed class SelectableList<TKey> : IKeyedSource
                 Selection.SelectAll(c, ref all);
                 return true;
             case Key.Escape when mods == Modifiers.None && EscapeClears && Selection.Mode == SelectionMode.Multiple
-                && !Selection.DisallowEmpty && !Selection.IsEmpty:
+                && !Selection.DisallowEmpty && !Selection.IsEmpty && !_root.EscapeClosesAround():
                 var clear = new ChangeDetails(ChangeReason.EscapeKey, PointerKind.Keyboard, mods);
                 Selection.Clear(ref clear);
                 return true;

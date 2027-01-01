@@ -329,8 +329,9 @@ public abstract class ComboboxBase<TKey>
     /// <param name="field">A text field made without a value of its own (<c>TextField()</c>).</param>
     /// <returns>The field.</returns>
     /// <remarks>
-    /// Up and Down open the list or move the highlight, Enter chooses the highlighted option, and Escape closes the list
-    /// (closed, it clears the text). Built in the popover, the field takes focus as the list opens.
+    /// Up and Down open the list or move the highlight, Enter chooses the highlighted option, and Escape closes the list.
+    /// Closed, Escape clears the text, or closes the popup or dialog the combo box is in and leaves the text as it is. Built in
+    /// the popover, the field takes focus as the list opens.
     /// </remarks>
     public Node Input(Node field)
     {
@@ -896,7 +897,7 @@ public abstract class ComboboxBase<TKey>
 
                 return true;
             case Key.Escape:
-                if (_store.Mounted)
+                if (_store.Mounted || _input.EscapeClosesAround())
                 {
                     return false;
                 }
@@ -1342,7 +1343,7 @@ public abstract class ComboboxBase<TKey>
 /// <remarks>
 /// <para>The field shows the chosen option's text; typing narrows the list (the text is a query until something is
 /// chosen, and goes back to the chosen option's text once the list closes), Enter or a press chooses, and emptying the
-/// field chooses nothing. Escape on the closed field clears it.</para>
+/// field chooses nothing. Escape on the closed field clears it, outside a popup or dialog that Escape closes.</para>
 /// <para>Several values are chosen with a <see cref="SelectionModel{TKey}"/> of <see cref="SelectionMode.Multiple"/>:
 /// choosing an option turns it on or off and the list stays open; the field clears once the list closes. Show what is
 /// chosen as <see cref="Chip"/>s in <see cref="Chips"/>: Backspace in the empty field takes the last off, Left at the

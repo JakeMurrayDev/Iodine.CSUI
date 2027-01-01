@@ -49,6 +49,11 @@ public sealed class Tree<T, TKey>
     /// <value><see langword="true"/> if focus stays on the tree; otherwise, <see langword="false"/>, and focus moves to each row.</value>
     public bool UsesVirtualFocus { get; init; }
 
+    /// <summary>Gets or initializes a value indicating whether Escape clears the selection, where several can be chosen.</summary>
+    /// <value><see langword="true"/>, the default, if Escape clears it; otherwise, <see langword="false"/>.</value>
+    /// <remarks>In a popup or dialog that Escape closes, the tree leaves Escape to it either way.</remarks>
+    public bool EscapeClears { get; init; } = true;
+
     /// <summary>Gets the behavior the tree is made of.</summary>
     /// <value>The selectable list, made the first time it is read with the options set by then.</value>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
@@ -56,6 +61,7 @@ public sealed class Tree<T, TKey>
         Role = Role.Tree,
         UsesVirtualFocus = UsesVirtualFocus,
         OnAction = OnAction,
+        EscapeClears = EscapeClears,
     };
 
     /// <summary>Gets or sets where the rows lie, for paging: the virtual list they are rows of.</summary>
