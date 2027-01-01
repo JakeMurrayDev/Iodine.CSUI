@@ -251,6 +251,10 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <h2>Tooltips</h2>
 
+<snippet name="tooltip-text"/>
+
+<p>For a tooltip that is text, make a <code>TooltipStyle</code> once and give nodes their words. The window has one box for them all, built as a tooltip opens, so hundreds of nodes can have one: the bars of a chart, say. The text may be a function, followed while it shows. For a tooltip that holds more, or that several triggers share, use the parts:</p>
+
 <snippet name="tooltip"/>
 
 <ul>
@@ -268,6 +272,10 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 <p>A popover is a dialog beside the button that opens it. Pressing the trigger opens it and pressing again closes it; a press on another trigger of the same popover moves it there. Opened by a press, it takes focus (its first <kbd>Tab</kbd> stop, else the popup itself) and gives it back to the trigger as it closes. It closes on <kbd>Escape</kbd>, a click outside (a press that began inside and ends outside doesn’t count), focus moving out of it, or a <code>Close</code> part. Its <code>Title</code> names it and its <code>Description</code> describes it to assistive technology; its trigger is a button, expanded while the popover is open on it.</p>
 
 <p>With <code>openOnHover</code> a trigger opens it after the pointer rests for 300 ms. A press within half a second of a hover opening keeps it open, as pressed, rather than closing it. A <code>Backdrop</code> covers the window beneath it; while hover opened it, the backdrop lets the pointer through. Popovers nest: <kbd>Escape</kbd> closes the innermost, and a press inside the inner one is inside the outer. <code>InitialFocus</code> and <code>FinalFocus</code> choose where focus goes as it opens and closes, as a dialog's do.</p>
+
+<snippet name="popover-show"/>
+
+<p><code>Show</code> opens a popover from code beside any node, which needn't be a trigger. If the node is removed, or its row in a virtual list goes to another item, the popover closes.</p>
 
 <p>A popover, tooltip or preview card shared by several triggers can show different content for each. A <code>Viewport(node, trigger =&gt; content)</code> in the popup builds the content for the trigger it is open on. Moving to another trigger while it shows, the last content stays a moment, laid over the new one, inert and <code>Ending</code>, while the new one holds <code>Starting</code> for its first frame (the node the function returns holds them, for its transitions), and the popup's size moves from the one to the other: give the popup a transition on its width and height. The Popups page of the Playground has one. <code>ActivationDirection</code> says which way the new trigger lies, for content that slides in from that side.</p>
 
@@ -442,7 +450,7 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <snippet name="toast"/>
 
-<p>A <code>Toasts</code> manager holds short messages that show in a stack and close by themselves. Code on the UI thread adds one with <code>Add</code>, which returns its id, changes it with <code>Update</code>, and closes it with <code>Close</code>, or closes them all. An update changes only what it sets and leaves a closing toast alone; adding with the id of a toast shown updates that one. The <code>Viewport</code> builds a node for each toast, newest first, as a landmark named "Notifications". Each <code>Root</code> is a dialog named by its title and described by its description, with <code>Title</code>, <code>Description</code>, <code>Action</code> (which doesn't close it) and <code>Close</code> parts.</p>
+<p>A <code>Toasts</code> manager holds short messages that show in a stack and close by themselves. Code on the UI thread adds one with <code>Add</code>, which returns its id, changes it with <code>Update</code>, and closes it with <code>Close</code>, or closes them all. An update changes only what it sets and leaves a closing toast alone; adding with the id of a toast shown updates that one. The <code>Viewport</code> builds a node for each toast, newest first, as a landmark named "Notifications". Each <code>Root</code> is a dialog named by its title and described by its description, with <code>Title</code>, <code>Description</code>, <code>Action</code> (which doesn't close it, and is hidden while the toast has none) and <code>Close</code> parts.</p>
 
 <p>A toast closes after <code>Timeout</code>, five seconds by default, unless it is loading or its own timeout is zero. The time waits while the pointer is over the stack, while focus from the keyboard is in it, and while the window isn't the active one, then goes on with what was left. The stack is <code>Expanded</code> while the pointer or focus is on it, and its parts hold <code>Open</code>. Each toast's <code>Index</code>, <code>OffsetY</code> and <code>Height</code> are signals, for styles that fan the stack out or fold it. A toast holds <code>Starting</code> for its first frame and <code>Ending</code> as it leaves, so a transition moves it in and out. The Playground’s <code>Toaster.cs</code> stacks them behind the newest, as Base UI’s and Sonner’s are. Past <code>Limit</code>, three by default, older toasts stay but are inert.</p>
 
@@ -450,5 +458,5 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <snippet name="toast-promise"/>
 
-<p><code>Promise</code> shows a loading toast while a task runs, then updates it from the result or the error, and gives back what the task gave. A toast given an <code>Anchor</code> is placed beside that node by its <code>Positioner</code>, as a popup is, and isn't swiped.</p>
+<p><code>Promise</code> shows a loading toast while a task runs, then updates it from the result or the error, and gives back what the task gave. For a task with no result, give it a <code>ToastPromiseOptions</code>. A toast given an <code>Anchor</code> is placed beside that node by its <code>Positioner</code>, as a popup is, and isn't swiped.</p>
 

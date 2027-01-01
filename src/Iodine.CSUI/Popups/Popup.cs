@@ -56,6 +56,12 @@ public sealed partial class Popup : IFreeWatcher
     Func<NodeStates>? _partStates, _dialogStates, _coverStates;
 
     PopupTrigger? _hovered, _seen, _pending, _focused, _focusBlock;
+
+    /// <summary>The node it was last shown on by code that is no trigger of its own.</summary>
+    PopupTrigger? _shownOn;
+    bool _anchorGone;
+    int _sweepAt = SweepFloor;
+    const int SweepFloor = 16;
     ChangeReason _pendingReason;
     bool _overPopup, _popupSeen, _moveBlocked, _outsideDown, _stick = true, _held;
     PointerKind _pointer = PointerKind.Mouse;
@@ -78,6 +84,14 @@ public sealed partial class Popup : IFreeWatcher
         _intentTimer = Ticker(PolygonClose);
         _stickTimer = Ticker(() => _stick = false);
     }
+
+    /// <summary>The window's tooltip, when this is its popup: it finds the triggers, and puts the parts beside each.</summary>
+    internal WindowTips? Tips { get; init; }
+
+    /// <summary>The node whose tooltip this popup is open on, read as a signal.</summary>
+    internal TipTrigger? ActiveTip => _active.Value as TipTrigger;
+
+    internal void Hovering(PopupTrigger? over) => _hovered = over;
 
     /// <summary>Gets or sets whether the popup stays closed now.</summary>
     /// <value>A function read as a signal, or <see langword="null"/> for a popup that is never disabled. The popup
@@ -686,6 +700,12 @@ public sealed partial class Popup : IFreeWatcher
         _openTimer.Stop();
         _closeTimer.Stop();
         _pending = null;
+        _anchorGone = false;
+        if (open)
+        {
+            Tips?.Beside(to!.Node);
+        }
+
         ChangeReason openedBy;
         using (UntrackScope())
         {
@@ -698,6 +718,7 @@ public sealed partial class Popup : IFreeWatcher
             _held = false;
             _intentTimer.Stop();
             _stickTimer.Stop();
+            StopWaiting(d.Reason);
         }
         _followed = open;
         bool fromGroup = Group is { } g && open && g.InstantPhase;
@@ -733,6 +754,10 @@ public sealed partial class Popup : IFreeWatcher
             }
 
             Group?.Opened(this);
+            if (to is not null && (to == _shownOn || Tips is not null))
+            {
+                to.Node.Store.WatchAnchor(this);
+            }
         }
         else if (was)
         {
@@ -838,6 +863,13 @@ public sealed partial class Popup : IFreeWatcher
             _stick = true;
             _active.Value = null;
             _anchor.Value = default;
+            if (_host.IsAlive && (_shownOn is not null || Tips is not null))
+            {
+                _host.Store.UnwatchAnchor(this);
+            }
+
+            _shownOn = null;
+            Tips?.Leave();
         }
         Settled?.Invoke(opened);
         Completed?.Invoke(opened);
@@ -846,23 +878,71 @@ public sealed partial class Popup : IFreeWatcher
     /// <summary>Closes the popup from code, as the app's own action.</summary>
     public void Hide() => Request(false, new ChangeDetails(ChangeReason.ImperativeAction));
 
-    /// <summary>Opens the popup from code on <paramref name="trigger"/>.</summary>
-    /// <param name="trigger">One of its triggers, or <see langword="default"/> for none.</param>
+    /// <summary>Opens the popup from code, beside any node.</summary>
+    /// <param name="trigger">The node to open beside: one of its triggers, or any other; <see langword="default"/> for
+    /// none, as for a dialog.</param>
+    /// <remarks>
+    /// <para>It is how a popup opens at something other than a click on its trigger: a double click, a key, a chosen menu
+    /// item.</para>
+    /// <code>
+    /// cell.OnClick(e =&gt; { if (e.ClickCount == 2) { editor.Show(cell); } });
+    /// </code>
+    /// <para>The node needs no <see cref="AddTrigger"/>, and is as a trigger while the popup is open on it: the popup goes
+    /// beside it and follows it, a press on it is no press outside, and focus returns to it, or where it can't take
+    /// focus, to what last had it. Showing it on another node moves it there. If the node is freed, or its row of a virtual
+    /// list is put aside or given another item, the popup closes, with <see cref="ChangeReason.Missing"/>.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="trigger"/> has been freed.</exception>
     public void Show(Node trigger)
     {
-        if (trigger != default && Find(trigger) is null)
+        var was = _shownOn;
+        if (trigger != default)
         {
-            throw new ArgumentException("Iodine: Not a trigger of this popup.", nameof(trigger));
+            if (!trigger.IsAlive)
+            {
+                throw new ArgumentException("Iodine: A popup can't open beside a node that has been freed.", nameof(trigger));
+            }
+
+            if (Find(trigger) is null)
+            {
+                _shownOn = new PopupTrigger(trigger);
+            }
         }
 
-        Request(true, new ChangeDetails(ChangeReason.ImperativeAction, trigger: trigger));
+        if (!Request(true, new ChangeDetails(ChangeReason.ImperativeAction, trigger: trigger)) && ActiveNow != _shownOn)
+        {
+            _shownOn = was;
+        }
     }
+
+    /// <summary>
+    /// The node the popup was shown on by code is gone, or shows something else: the popup closes once what runs now is done,
+    /// as its handler is the app's.
+    /// </summary>
+    internal void AnchorGone()
+    {
+        _anchorGone = true;
+        _closeTimer.Start(TimeSpan.Zero);
+    }
+
+    /// <summary>The node the popup is open on, if it is one to close with; default once it isn't open there.</summary>
+    internal Node WatchedAnchor => _host.IsAlive && OpenNow && ActiveNow is { } t && (t == _shownOn || Tips is not null) ? t.Node : default;
 
     PopupTrigger? Find(Node node)
     {
         if (node == default)
         {
             return null;
+        }
+
+        if (Tips is { } tips)
+        {
+            return tips.Find(node);
+        }
+
+        if (_shownOn is { } shown && shown.Node == node)
+        {
+            return shown;
         }
 
         foreach (var t in _triggers)
@@ -883,6 +963,16 @@ public sealed partial class Popup : IFreeWatcher
             return null;
         }
 
+        if (Tips is { } tips)
+        {
+            return tips.Around(node);
+        }
+
+        if (_shownOn is { Node.IsAlive: true } shown && shown == ActiveNow && shown.Node.Contains(node))
+        {
+            return shown;
+        }
+
         foreach (var t in _triggers)
         {
             if (t.Node.IsAlive && t.Node.Contains(node))
@@ -898,12 +988,23 @@ public sealed partial class Popup : IFreeWatcher
     /// <param name="node">The trigger's node.</param>
     /// <returns>The trigger, whose settings say how it opens the popup: on hover, on keyboard focus.</returns>
     /// <remarks>
-    /// The node holds <see cref="NodeStates.Open"/> while the popup is open on it, and a press on it calls
-    /// <see cref="Press"/>.
+    /// <para>The node holds <see cref="NodeStates.Open"/> while the popup is open on it. Nothing else opens it until the
+    /// trigger says so: a click on the node does nothing by itself. Call <see cref="Press"/> from the node's own, which
+    /// opens the popup, and closes it again:</para>
+    /// <code>
+    /// var trigger = popup.AddTrigger(button);
+    /// button.OnClick(e =&gt; popup.Press(trigger, in e));
+    /// </code>
+    /// <para>To open the popup some other way, leave this out and call <see cref="Show"/> with the node.</para>
     /// </remarks>
     public PopupTrigger AddTrigger(Node node)
     {
-        _triggers.RemoveAll(static t => !t.Node.IsAlive);
+        if (_triggers.Count < SweepFloor || _triggers.Count >= _sweepAt)
+        {
+            _triggers.RemoveAll(static t => !t.Node.IsAlive);
+            _sweepAt = Math.Max(SweepFloor, _triggers.Count * 2);
+        }
+
         var t = new PopupTrigger(node);
         _triggers.Add(t);
         node.OnHover(on =>

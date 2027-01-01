@@ -135,7 +135,7 @@ internal sealed class FocusManager : IFreeWatcher
 
             if (n == _focused)
             {
-                _store.WindowFocus(_window, n);
+                _store.TellFocus(_window, n);
             }
         }
         _window.FocusMoved();
@@ -445,7 +445,7 @@ internal sealed class FocusManager : IFreeWatcher
 
             if (_focused == default)
             {
-                _store.WindowFocus(_window, default);
+                _store.TellFocus(_window, default);
             }
         }
 

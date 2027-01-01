@@ -535,7 +535,7 @@ internal sealed partial class UiStore
     internal bool IsFocusVisible(int id) =>
         _windows.TryGetValue(RootOf(id), out var window) && window.Focused.IsAlive && window.Focused.Id == id && window.FocusVisible;
 
-    internal bool HasWindowPointers => _windowPointers.Count != 0;
+    internal bool HasWindowPointers => _windowPointers.Count != 0 || HasTips;
 
     /// <summary>Tell the window's pointer handlers, newest first. Handlers added meanwhile hear the next event.</summary>
     internal void WindowPointer(SignalWindow window, in WindowPointerEvent e)
@@ -837,6 +837,8 @@ internal sealed partial class UiStore
         {
             window.Leaving(id);
         }
+
+        AnchorsLeaving(id);
     }
 
     /// <summary><paramref name="id"/> is hidden, or may be: focus inside it moves out, if it doesn't show by the next frame or input.</summary>
@@ -875,6 +877,8 @@ internal sealed partial class UiStore
             }
         }
     }
+
+    internal Keymap KeymapOf(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Keymap : Keymap.Default;
 
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;
 

@@ -129,6 +129,13 @@ Iodine.Headless.CSUI.DayRange.Days.get -> int
 Iodine.Headless.CSUI.DayRange.Equals(Iodine.Headless.CSUI.DayRange other) -> bool
 Iodine.Headless.CSUI.DayRange.First.get -> System.DateOnly
 Iodine.Headless.CSUI.DayRange.Last.get -> System.DateOnly
+Iodine.Headless.CSUI.AlertDialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Waiting.get -> bool
+Iodine.Headless.CSUI.Dialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.CloseWith(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing) -> void
+Iodine.Headless.CSUI.Dialog.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Waiting.get -> bool
+Iodine.Headless.CSUI.Drawer.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Drawer.Position.get -> float
 Iodine.Headless.CSUI.Drawer.Resistance.get -> System.Func<float, float>?
 Iodine.Headless.CSUI.Drawer.Resistance.init -> void
@@ -178,6 +185,19 @@ Iodine.Headless.CSUI.Splitter.Usual.get -> float
 Iodine.Headless.CSUI.Splitter.Usual.init -> void
 Iodine.Headless.CSUI.Splitter.Value.get -> float
 Iodine.Headless.CSUI.Tabs<T>.Panel(Iodine.CSUI.Node into, T value, System.Func<Iodine.CSUI.Node>! build, Iodine.Headless.CSUI.PanelMount mount = Iodine.Headless.CSUI.PanelMount.WhileSelected) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Waiting.get -> bool
+Iodine.Headless.CSUI.ToastPromiseOptions
+Iodine.Headless.CSUI.ToastPromiseOptions.Error.get -> System.Func<System.Exception!, Iodine.Headless.CSUI.ToastOptions!>!
+Iodine.Headless.CSUI.ToastPromiseOptions.Error.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions.Loading.get -> Iodine.Headless.CSUI.ToastOptions!
+Iodine.Headless.CSUI.ToastPromiseOptions.Loading.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions.Success.get -> Iodine.Headless.CSUI.ToastOptions!
+Iodine.Headless.CSUI.ToastPromiseOptions.Success.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions.ToastPromiseOptions() -> void
+Iodine.Headless.CSUI.Toasts.Promise(System.Threading.Tasks.Task! task, Iodine.Headless.CSUI.ToastPromiseOptions! options) -> System.Threading.Tasks.Task!
+Iodine.Headless.CSUI.Toasts.Promise(System.Threading.Tasks.ValueTask task, Iodine.Headless.CSUI.ToastPromiseOptions! options) -> System.Threading.Tasks.Task!
+Iodine.Headless.CSUI.Toasts.Promise<T>(System.Threading.Tasks.ValueTask<T> task, Iodine.Headless.CSUI.ToastPromiseOptions<T>! options) -> System.Threading.Tasks.Task<T>!
 Iodine.Headless.CSUI.Wheel
 Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
 Iodine.Headless.CSUI.Wheel.Disabled.init -> void
@@ -221,6 +241,11 @@ static Iodine.Headless.CSUI.Components.DatePicker.Root(Iodine.Headless.CSUI.Cale
 static Iodine.Headless.CSUI.Components.DatePicker.Root(Iodine.Headless.CSUI.DatePicker! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.DatePicker.Trigger(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.DatePicker.ValueText(Iodine.CSUI.Node into, string? placeholder = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.AlertDialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Dialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Dialog.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Drawer.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Drawer.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double? largeStep = null, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Splitter.Current.get -> Iodine.Headless.CSUI.Splitter?
 static Iodine.Headless.CSUI.Components.Splitter.Handle(Iodine.CSUI.Node node) -> Iodine.CSUI.Node

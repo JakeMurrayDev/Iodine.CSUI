@@ -200,8 +200,8 @@ public sealed class Tooltip
     /// </remarks>
     public Node Arrow(Node node) => _store.Arrow(node);
 
-    /// <summary>Shows the tooltip from code.</summary>
-    /// <param name="trigger">The trigger to show it on, one of its triggers.</param>
+    /// <summary>Shows the tooltip from code, beside any node.</summary>
+    /// <param name="trigger">The node to show it on: one of its triggers, or any other.</param>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the tooltip from code.</summary>

@@ -236,12 +236,13 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         var owner = _store.Graph.CreateRoot();
         Install(owner, _store.Build(owner, (Window: this, App: _app), static a =>
         {
-            var root = a.App();
-            var store = root.Store;
+            var made = a.App();
+            var store = made.Store;
+            var root = store.RootFor(made);
             store.StartTextColor(root);
             store.StartCurve(root);
             Reactive.Bind(root, static () => Preferences.TextScale, static (n, scale) => n.Store.TakeTextScale(n.Id, scale));
-            var theme = store.ThemeStartedAt(root);
+            var theme = store.ThemeStartedAt(made);
             Reactive.Bind(a.Window, () => (theme.IsDisposed ? Themes.App : theme.Value).WindowBackground, static (w, c) => w.SetBackground(c));
             Reactive.Bind(a.Window, static () => Themes.WindowAppearance, static (w, appearance) => w._windowHost?.SetAppearance(appearance));
             return root;

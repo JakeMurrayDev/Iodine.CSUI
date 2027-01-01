@@ -45,6 +45,36 @@ internal sealed partial class Graph
         ? CreateOwner(parent: 0)
         : throw new InvalidOperationException("Iodine: part of a tree was built with no owner running, so it would see no context and no error boundary.");
 
+    /// <summary>
+    /// An owner under the one running now that sees the context values <paramref name="frame"/> starts, in place of those
+    /// seen here: for a part of one node that something further out builds, as a window's tooltip is.
+    /// </summary>
+    internal Owner CreateOwnerSeeing(ContextFrame? frame)
+    {
+        int id = AllocNode(NodeKind.Owner, CurrentOwner);
+        int gen = Nodes[id].Gen;
+        if (frame is not null)
+        {
+            SetFn(id, frame);
+        }
+
+        return new Owner(id, gen);
+    }
+
+    /// <summary>What <paramref name="fn"/> gives with the context values seen from <paramref name="owner"/>. What it reads is followed by what runs now.</summary>
+    internal T SeenFrom<T>(Owner owner, Func<T> fn)
+    {
+        if (!IsLive(owner.Id, owner.Gen))
+        {
+            return fn();
+        }
+
+        int was = CurrentOwner;
+        CurrentOwner = owner.Id;
+        try { return fn(); }
+        finally { CurrentOwner = was; }
+    }
+
     /// <summary>An owner for what nothing need be around: a window's tree, or a tray icon's menu.</summary>
     internal Owner CreateRoot() => CreateOwner(parent: 0);
 

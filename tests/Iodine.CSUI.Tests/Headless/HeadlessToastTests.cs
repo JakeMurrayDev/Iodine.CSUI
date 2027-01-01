@@ -15,6 +15,8 @@ public class HeadlessToastTests
 {
     static TimeSpan Ms(int ms) => TimeSpan.FromMilliseconds(ms);
 
+    static readonly ToastAction Undo = new("Undo", static () => { });
+
     static string FocusedName(TestWindow w) => w.Tree.Focus?.Name ?? "";
 
     sealed class App
@@ -291,12 +293,56 @@ public class HeadlessToastTests
     });
 
     [Fact]
+    public void An_action_button_of_the_apps_own_is_there_while_the_toast_has_an_action() => TestWindow.Run(() =>
+    {
+        var toasts = new Toasts();
+        using var w = ToastWindow(toasts, out _);
+        string id = toasts.Add(new ToastOptions { Title = "Deleted" });
+        w.Draw().Key(Key.F6);
+        w.Query(Role.Button, "Undo").Should().BeNull("it has nothing to do");
+        toasts.Update(id, new ToastOptions { Action = Undo });
+        w.Draw();
+        w.Get(Role.Button, "Undo").Should().NotBeNull();
+        toasts.Update(id, new ToastOptions { Action = null });
+        w.Draw();
+        w.Query(Role.Button, "Undo").Should().BeNull();
+    });
+
+    [Fact]
+    public void A_toast_follows_work_that_gives_no_value() => TestWindow.Run(() =>
+    {
+        var toasts = new Toasts();
+        using var w = ToastWindow(toasts, out _);
+        var says = new ToastPromiseOptions { Loading = "Saving", Success = "Saved", Error = static e => new ToastOptions { Title = "Not saved", Description = e.Message } };
+        var done = new TaskCompletionSource();
+        var shown = toasts.Promise(done.Task, says);
+        w.Advance(Ms(10_000));
+        (toasts.List[0].Description, toasts.List[0].Type).Should().Be(("Saving", "loading"));
+        done.SetResult();
+        w.Advance(Ms(100));
+        shown.IsCompletedSuccessfully.Should().BeTrue();
+        (toasts.List[0].Description, toasts.List[0].Type).Should().Be(("Saved", "success"));
+        w.Advance(Ms(5000)).Advance(Ms(50));
+        toasts.List.Should().BeEmpty();
+
+        var failed = toasts.Promise(ValueTask.FromException(new IOException("disk full")), says);
+        w.Advance(Ms(100));
+        failed.Exception!.InnerException.Should().BeOfType<IOException>();
+        (toasts.List[0].Title, toasts.List[0].Description, toasts.List[0].Type).Should().Be(("Not saved", "disk full", "error"));
+
+        var counted = toasts.Promise(ValueTask.FromResult(3), new ToastPromiseOptions<int> { Loading = "Counting", Success = static n => $"{n} cards", Error = static e => e.Message });
+        w.Advance(Ms(100));
+        counted.Result.Should().Be(3);
+        toasts.List[0].Description.Should().Be("3 cards");
+    });
+
+    [Fact]
     public void F6_takes_focus_to_the_stack_Tab_walks_it_and_leaving_it_gives_focus_back() => TestWindow.Run(() =>
     {
         var toasts = new Toasts();
         using var w = ToastWindow(toasts, out var a);
-        toasts.Add(new ToastOptions { Title = "One" });
-        toasts.Add(new ToastOptions { Title = "Two" });
+        toasts.Add(new ToastOptions { Title = "One", Action = Undo });
+        toasts.Add(new ToastOptions { Title = "Two", Action = Undo });
         w.Click(a.Before);
         w.Key(Key.F6);
         FocusedName(w).Should().Be("Notifications");
@@ -322,7 +368,7 @@ public class HeadlessToastTests
     {
         var toasts = new Toasts();
         using var w = ToastWindow(toasts, out var a);
-        toasts.Add(new ToastOptions { Title = "One" });
+        toasts.Add(new ToastOptions { Title = "One", Action = Undo });
         w.Click(a.Before).Tab();
         FocusedName(w).Should().Be("Copy");
         toasts.Expanded.Should().BeFalse();
@@ -354,8 +400,8 @@ public class HeadlessToastTests
                 closes[t.Title!] = toasts.Close(t, Div().W(20).H(20).Label("Close")))))));
         w.Click(open);
         dialog.Open.Should().BeTrue();
-        toasts.Add(new ToastOptions { Title = "Saved", Timeout = TimeSpan.Zero });
-        toasts.Add(new ToastOptions { Title = "Synced", Timeout = TimeSpan.Zero });
+        toasts.Add(new ToastOptions { Title = "Saved", Action = Undo, Timeout = TimeSpan.Zero });
+        toasts.Add(new ToastOptions { Title = "Synced", Action = Undo, Timeout = TimeSpan.Zero });
         w.Draw();
         w.Query(Role.Button, "Behind").Should().BeNull();
         w.Query(Role.Region, "Notifications").Should().NotBeNull();
@@ -415,8 +461,8 @@ public class HeadlessToastTests
     {
         var toasts = new Toasts();
         using var w = ToastWindow(toasts, out var a);
-        toasts.Add(new ToastOptions { Title = "One" });
-        toasts.Add(new ToastOptions { Title = "Two" });
+        toasts.Add(new ToastOptions { Title = "One", Action = Undo });
+        toasts.Add(new ToastOptions { Title = "Two", Action = Undo });
         w.Click(a.Before).Key(Key.F6).Tab().Tab().Tab();
         FocusedName(w).Should().Be("Close");
         w.Key(Key.F6);

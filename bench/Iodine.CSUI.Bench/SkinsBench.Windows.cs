@@ -113,6 +113,34 @@ static partial class SkinsBench
 
         TestWindow.Run(() =>
         {
+            const int Count = 365;
+            using var w = new TestWindow(() => Root(() => Div().H(100).FlexRow().Children(
+                [.. Enumerable.Range(0, Count).Select(static i => Win.ToolTip(Div().H(100).Flex1(), static () => "Says"))])));
+            int i = 0;
+            add($"pointer moved over {Count} bars that each have a Windows tooltip", Micro.Time(() => w.Hover(new Point(40 + i++ * 7 % 900, 80)), 4000),
+                "one tooltip for the window, looked up by the bar under the pointer");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var toasts = new Toasts { Timeout = TimeSpan.Zero };
+            using var w = new TestWindow(() => Root(() => Win.Toasts(toasts)));
+            var action = new ToastAction("Undo", static () => { });
+            Action toast = () =>
+            {
+                toasts.Add(new ToastOptions { Title = "Saved", Description = "Everything is up to date.", Type = "success", Action = action });
+                w.Draw();
+                w.Advance(TimeSpan.FromMilliseconds(500));
+                toasts.Close();
+                w.Advance(TimeSpan.FromMilliseconds(500));
+                w.Advance(frame);
+            };
+            add("a Windows toast shown, slid in, closed and gone", Micro.Time(toast, 200, warmup: 20),
+                "its mark, texts and two buttons built, its frames drawn", budget: 12_000);
+        });
+
+        TestWindow.Run(() =>
+        {
             string[] titles = ["Small", "Medium", "Large", "Extra large", "Huge"];
             var items = new ListCollection<string, string>(() => titles, static t => t, static t => t);
             var chosen = new SelectionModel<string>();

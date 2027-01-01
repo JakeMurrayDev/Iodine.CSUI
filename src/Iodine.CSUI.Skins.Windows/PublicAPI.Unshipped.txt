@@ -11,3 +11,13 @@ static Iodine.CSUI.Skins.Windows.Win.CalendarView(Iodine.Headless.CSUI.Calendar!
 *REMOVED*static Iodine.CSUI.Skins.Windows.Win.SelectorBar<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title, System.Func<Iodine.CSUI.Node>! Content)> pages) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.SelectorBar<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title, System.Func<Iodine.CSUI.Node>! Content)> pages, string? label = null, System.Func<Iodine.CSUI.Node, Iodine.CSUI.Node>? bar = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.Splitter(Iodine.CSUI.Node first, Iodine.CSUI.Node second, Iodine.CSUI.Signal<float>! size, float least, float most, string! label, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, bool sizesSecond = false, float? usual = null, float leastOther = 0) -> Iodine.CSUI.Node
+*REMOVED*static Iodine.CSUI.Skins.Windows.Win.ContentDialog(Iodine.CSUI.Signal<bool>! open, string! title, System.Func<Iodine.CSUI.Node>! content, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinDialogButton!> buttons) -> Iodine.CSUI.Node
+*REMOVED*static Iodine.CSUI.Skins.Windows.Win.Flyout(Iodine.CSUI.Node trigger, System.Func<Iodine.CSUI.Node>! content, Iodine.CSUI.Side side = Iodine.CSUI.Side.Top, Iodine.CSUI.Signal<bool>? open = null) -> Iodine.CSUI.Node
+Iodine.CSUI.Skins.Windows.WinDialogButton.Closing.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>?
+Iodine.CSUI.Skins.Windows.WinDialogButton.Closing.init -> void
+static Iodine.CSUI.Skins.Windows.Win.ContentDialog(Iodine.CSUI.Signal<bool>! open, string! title, System.Func<Iodine.CSUI.Node>! content, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinDialogButton!> buttons, float? width = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Flyout(Iodine.CSUI.Node trigger, System.Func<Iodine.CSUI.Node>! content, Iodine.CSUI.Side side = Iodine.CSUI.Side.Top, Iodine.CSUI.Signal<bool>? open = null, Iodine.CSUI.Alignment align = Iodine.CSUI.Alignment.Center, System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>? initialFocus = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.PopupSurface(System.Func<Iodine.CSUI.TransitionStatus>? status = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.Toasts(Iodine.Headless.CSUI.Toasts! toasts) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ToolTip(Iodine.CSUI.Node trigger, System.Func<string!>! text) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ToolTip(Iodine.CSUI.Node trigger, string! text, object! action) -> Iodine.CSUI.Node

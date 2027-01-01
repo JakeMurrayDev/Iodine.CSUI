@@ -171,10 +171,11 @@ public sealed class Form : IFormValidationHost
     readonly Signal<bool> _submitted = new(false);
     readonly Signal<int> _membership = new(0);
     CancellationTokenSource? _whole, _submit;
+    Popup? _dialog;
     Node _summary, _summaryTitle;
     Owner _owner;
     bool _callingSubmit, _refused;
-    int _sequence, _wholeLatest, _edits;
+    int _sequence, _wholeLatest, _edits, _closings;
 
     /// <summary>Initializes a new instance of the <see cref="Form"/> class.</summary>
     /// <remarks>The form starts with no fields and no validators.</remarks>
@@ -319,6 +320,8 @@ public sealed class Form : IFormValidationHost
     public Node Root(Node node, Func<Node> content)
     {
         _owner = Graph.Current.CurrentOwnerHandle;
+        _dialog = Popup.OverWindowAround;
+        _dialog?.Hold(this);
         node.Role(Role.Form);
         node.Store.HoldForm(node, this);
         return node.Child(UI.Provide(Scope, this, content));
@@ -410,6 +413,41 @@ public sealed class Form : IFormValidationHost
     /// </remarks>
     /// <returns><see langword="true"/> if the form was valid and submitted; otherwise, <see langword="false"/>.</returns>
     public async ValueTask<bool> SubmitAsync()
+    {
+        int closings = _closings;
+        bool submitted = await Submit();
+        if (submitted && closings == _closings)
+        {
+            _dialog?.Submitted(this);
+        }
+
+        return submitted;
+    }
+
+    /// <summary>
+    /// The dialog the form is in closes, so a submit that runs doesn't close it again. One the person puts an end to that
+    /// way is cancelled as <see cref="Reset"/> cancels it, with the fields left as they are.
+    /// </summary>
+    internal void DialogCloses(bool stop)
+    {
+        _closings++;
+        if (!stop || _submit is not { } submit)
+        {
+            return;
+        }
+
+        var stale = Supersede(++_sequence);
+        if (!_callingSubmit)
+        {
+            _submit = null;
+            _submitting.Value = false;
+        }
+
+        submit.Cancel();
+        Cancel(stale);
+    }
+
+    async ValueTask<bool> Submit()
     {
         if (_submitting.Value)
         {
@@ -722,7 +760,7 @@ public sealed class Form : IFormValidationHost
         _ = Watch(task.AsTask(), owner);
     }
 
-    static void Observe(ValueTask<bool> task, Owner owner)
+    internal static void Observe(ValueTask<bool> task, Owner owner)
     {
         if (task.IsCompletedSuccessfully)
         {

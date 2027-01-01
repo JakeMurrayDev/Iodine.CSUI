@@ -115,6 +115,7 @@ public sealed partial class Keymap
         }
         _bindings.RemoveAll(static b => b.Source != 0);
         _bindings.AddRange(loaded);
+        Changed();
         return errors;
     }
 

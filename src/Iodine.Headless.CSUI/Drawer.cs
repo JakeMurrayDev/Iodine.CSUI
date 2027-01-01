@@ -402,6 +402,36 @@ public sealed class Drawer
     /// <returns>The node.</returns>
     public Node Close(Node node, Func<bool>? disabled = null) => DialogParts.Close(_store, node, disabled);
 
+    /// <summary>Makes a node a button that does something first, and closes the drawer if that says so.</summary>
+    /// <param name="node">The button.</param>
+    /// <param name="closing">Does what the press asks, and returns whether the drawer closes. It can wait, as for a server.
+    /// Its token is cancelled when the person closes the drawer another way first.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the button is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The drawer stays while it waits, and the button is disabled then and keeps focus. An error it ends with goes to the
+    /// nearest error boundary around the button, and the drawer stays.
+    /// </remarks>
+    public Node Answer(Node node, Func<CancellationToken, ValueTask<bool>> closing, Func<bool>? disabled = null) =>
+        _store.Answer(node, closing, disabled);
+
+    /// <summary>Makes a node the button that submits the form in the drawer, and closes the drawer once it has been submitted.</summary>
+    /// <param name="node">The button. Enter presses it from anywhere in the drawer where nothing else takes Enter.</param>
+    /// <param name="closing">What to do once the form has been submitted, which returns whether the drawer closes; or <see langword="null"/> to only close.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the button is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The button stands anywhere in the popup, inside the form or not. The drawer stays while a field is wrong and while
+    /// the submit runs, when the button is disabled and keeps focus. The person closing the drawer meanwhile cancels the
+    /// submit. Without a form in the drawer, the button closes it.
+    /// </remarks>
+    public Node Submit(Node node, Func<CancellationToken, ValueTask<bool>>? closing = null, Func<bool>? disabled = null) =>
+        _store.Submit(node.DefaultButton(), closing, disabled);
+
+    /// <summary>Gets a value indicating whether the drawer waits to close, read as a signal.</summary>
+    /// <value><see langword="true"/> while what a button does first runs, or the submit of its form; otherwise, <see langword="false"/>.</value>
+    public bool Waiting => _store.Waiting;
+
     /// <summary>Makes a node the drawer's content, inside the popup: a mouse or pen dragging in it selects text or scrolls, rather than swiping the drawer.</summary>
     /// <param name="node">The content.</param>
     /// <returns>The node.</returns>
@@ -430,7 +460,8 @@ public sealed class Drawer
     }
 
     /// <summary>Opens the drawer from code.</summary>
-    /// <param name="trigger">One of its triggers to open on, or <c>default</c> for none.</param>
+    /// <param name="trigger">The node it opens from, which gets focus back as it closes: one of its triggers, or any other;
+    /// <c>default</c> for what has focus now.</param>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the drawer from code.</summary>

@@ -10,6 +10,8 @@ enum Span { Day, Week, Month }
 
 sealed record Song(int Id, string Title, string Artist, int Seconds);
 
+sealed record NewFile;
+
 sealed record Place(string Id, string Title, SvgDocument? Icon = null, Place[]? Inside = null);
 
 static class WindowsSkin_
@@ -100,12 +102,50 @@ static class WindowsSkin_
         #region win-popups
         return Div().FlexCol().Gap(8).Children(
             Win.ToolTip(Win.Button("Info"), "Shows the file's details"),
-            Win.Flyout(Win.Button("Rename…"), () => Win.TextBox(Signal("Untitled"))),
+            Win.ToolTip(Win.Button("New"), "New file", new NewFile()),          // "New file (Ctrl+N)", from the keymap
+            Win.Flyout(Win.Button("Rename…"), () => Win.TextBox(Signal("Untitled")), Side.Bottom, align: Alignment.Start),
             Win.InfoBar(saved, "Saved", "Everything is up to date.", WinSeverity.Success),
             Win.ContentDialog(replacing, "Replace “Notes.txt”?", "A file with that name already exists.", [
                 new WinDialogButton("Replace", () => Save(), IsDefault: true),
                 new WinDialogButton("Cancel"),
             ]));
+        #endregion
+    }
+
+    static Node NewFolder(Signal<bool> open, Func<string, CancellationToken, Task> create)
+    {
+        #region win-dialog-form
+        return Win.ContentDialog(open, "New folder", () =>
+        {
+            var name = Signal("");
+            var form = new Form { OnSubmit = async stop => await create(name.Value, stop) };
+            return form.Root(Div(), () =>
+            {
+                var field = new FormField("name") { Validate = () => name.Value.Length == 0 ? "Enter a name" : null };
+                return Div().FlexCol().Gap(4).Children(
+                    field.Control(Win.TextBox(name, header: "Name"), () => name.Value),
+                    field.ErrorText(Div().TextColor(t => t.Danger)));
+            });
+        }, [new WinDialogButton("Create", IsDefault: true), new WinDialogButton("Cancel")], width: 400);
+        #endregion
+    }
+
+    static Node Messages(Node page, Action undo)
+    {
+        #region win-toasts
+        var toasts = new Toasts();
+        toasts.Add(new ToastOptions { Title = "Moved to Archive", Type = "success", Action = new ToastAction("Undo", undo) });
+        return Div().SizeFull().Children(page, Win.Toasts(toasts));
+        #endregion
+    }
+
+    static Node OwnPopup()
+    {
+        #region win-surface
+        var popover = new Popover();
+        return popover.Trigger(Win.Button("Colors")).FollowedBy(popover.Portal(() =>
+            popover.Positioner(Div(), new() { SideOffset = 4 }).Child(
+                popover.Popup(Win.PopupSurface(() => popover.Status).P(12).Child(Text("Anything"))))));
         #endregion
     }
 
