@@ -147,10 +147,10 @@ Purser keeps a household's money in the Windows skin: an overview, a ledger of t
 - **Double-click** a category, a memo or an amount to change it where it is, or press **F2** on a row. **Enter** keeps it and **Escape** leaves it as it was. What can't be read is refused with the reason.
 - **The details** beside the table show the transaction selected, split it between categories and hold its notes. Drag the strip between them to size them.
 - **Ctrl+N** opens the form for a new transaction, and focus goes back where it was as it closes. **Ctrl+F** goes to the search.
-- **Ctrl+Z** and **Ctrl+Y** undo and redo changes to the accounts, as does the button in the message after each one.
+- **Ctrl+Z** and **Ctrl+Y** (⇧⌘Z on a Mac) undo and redo changes to the accounts, as does the button in the message after each one.
 - `--dark` shows the dark theme, whatever the system's is.
 
-[Its tests](../tests/Iodine.CSUI.Tests/Samples/PurserTests.cs) use it by the pointer and the keyboard, with Windows's conventions on every platform. [What had to be worked around](../samples/Iodine.CSUI.Purser/WORKAROUND_AUDIT.md) lists where the framework fell short.
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/PurserTests.cs) use it by the pointer and the keyboard, with Windows's conventions on every platform. [The workaround audit](../samples/Iodine.CSUI.Purser/WORKAROUND_AUDIT.md) lists what its first version had to work around, and what in the framework now does each.
 
 ## Bridge
 

@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace Iodine.CSUI.Purser.Model;
 
 /// <summary>How far the bank has got with a transaction.</summary>
@@ -16,9 +14,9 @@ sealed record SplitLine(string Category, decimal Amount, string Memo);
 /// <summary>Money in or out of an account. What was spent is below zero.</summary>
 sealed record Transaction(int Id, DateOnly Date, string Payee, string Category, string Account, decimal Amount, string Memo)
 {
-    public ImmutableArray<string> Tags { get; init; } = [];
+    public IReadOnlyList<string> Tags { get; init; } = [];
 
-    public ImmutableArray<SplitLine> Splits { get; init; } = [];
+    public IReadOnlyList<SplitLine> Splits { get; init; } = [];
 
     public string Notes { get; init; } = "";
 
@@ -27,7 +25,7 @@ sealed record Transaction(int Id, DateOnly Date, string Payee, string Category, 
     /// <summary>The bank's own number for it.</summary>
     public string Reference { get; init; } = "";
 
-    public bool IsSplit => Splits.Length > 0;
+    public bool IsSplit => Splits.Count > 0;
 }
 
 /// <summary>What a part of a fund or a company is worth, and what was paid for it.</summary>
@@ -69,11 +67,17 @@ static class Categories
 
     public static IReadOnlyList<string> Accounts { get; } = ["Everyday", "Savings", "Credit card"];
 
-    /// <summary>The category of that name, or the only one that starts that way, however it is written. Null when there is none.</summary>
+    /// <summary>The category of that name, however it is written. Null when there is none.</summary>
     public static string? Named(string text)
     {
-        string name = text.Trim();
-        var close = All.Where(c => name.Length > 0 && c.StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
-        return close.Find(c => c.Length == name.Length) ?? (close.Count == 1 ? close[0] : null);
+        foreach (string category in All)
+        {
+            if (text.AsSpan().Trim().Equals(category, StringComparison.OrdinalIgnoreCase))
+            {
+                return category;
+            }
+        }
+
+        return null;
     }
 }

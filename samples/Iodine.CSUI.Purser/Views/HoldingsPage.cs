@@ -22,23 +22,17 @@ sealed class HoldingsPage(Book book)
                 Win.TextBlock("Holdings", WinTextStyle.Title).Heading(),
                 Text($"{Money.Plain(value)} held, {Money.Signed(value - cost)} on {Money.Plain(cost)} paid"),
                 Look.Caption("The prices are made up and don’t move.")),
-            // the skin's columns grow with the text and its table doesn't scroll sideways, so this does
-            Div().FlexCol().Flex1().MinH(0).OverflowXScroll().Child(Win.Table(rows,
+            Win.Table(new Table<string>(rows, sort: sort), rows,
             [
                 new("Symbol", static h => Text(h.Symbol).SemiBold(), 90, "symbol"),
                 new("Name", static h => Text(h.Name).NoWrap().Truncate(), 180, "name", Fills: true),
                 new("Kind", static h => Look.Muted(Text(h.Kind)), 110, "kind"),
-                new("Quantity", static h => Number(h.Quantity.ToString("N2", CultureInfo.InvariantCulture)), 100, "quantity"),
-                new("Price", static h => Number(Money.Plain(h.Price)), 100, "price"),
-                new("Value", static h => Number(Money.Plain(h.Value)), 120, "value"),
-                new("Gain", static h => Number(Look.Tinted(Text(Money.Signed(h.Gain)), () => h.Gain)), 120, "gain"),
-            ], new SelectionModel<string>(SelectionMode.Single), sort, "Holdings").Flex1().MinH(0).MinW(() => 900 * Preferences.TextSizeOf(14) / 14)));
+                new("Quantity", static h => Text(h.Quantity.ToString("N2", CultureInfo.InvariantCulture)).NoWrap(), 100, "quantity") { Align = Alignment.End },
+                new("Price", static h => Text(Money.Plain(h.Price)).NoWrap(), 100, "price") { Align = Alignment.End },
+                new("Value", static h => Text(Money.Plain(h.Value)).NoWrap(), 120, "value") { Align = Alignment.End },
+                new("Gain", static h => Look.Tinted(Text(Money.Signed(h.Gain)), () => h.Gain), 120, "gain") { Align = Alignment.End },
+            ], new WinTableOptions<Holding> { Label = "Holdings" }).Flex1().MinH(0));
     }
-
-    static Node Number(string text) => Number(Text(text).NoWrap());
-
-    /// <remarks>The skin starts every column's title at its start, so numbers that end their column stand apart from their title.</remarks>
-    static Node Number(Node text) => Div().Flex1().FlexRow().JustifyEnd().Child(text);
 
     static IReadOnlyList<Holding> Sorted(IReadOnlyList<Holding> all, SortDescriptor? sort)
     {

@@ -1,5 +1,5 @@
 // Purser: a household's money in Windows's look. Four pages that keep their place, a ledger of two years to search, sort,
-// edit in place and change many of at once, and what it took to build it in WORKAROUND_AUDIT.md.
+// edit in place and change many of at once, and what it once had to work around in WORKAROUND_AUDIT.md.
 //
 //   dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Purser
 //

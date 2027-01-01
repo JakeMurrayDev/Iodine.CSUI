@@ -1,3 +1,7 @@
+using System.Globalization;
+
+using Iodine.Headless.CSUI;
+
 namespace Iodine.CSUI.Purser.Model;
 
 enum Flow
@@ -18,23 +22,23 @@ sealed class Filter
 
     public Signal<string> Search { get; } = new("");
 
-    public Signal<DateRange> Dates { get; } = new(DateRange.All);
+    public Signal<DayRange?> Dates { get; } = new(null);
 
     public Signal<Flow> Flow { get; } = new(Model.Flow.Both);
 
     public Signal<bool> OnlyUncategorised { get; } = new(false);
 
-    public Signal<double?> AtLeast { get; } = new(null);
+    public Signal<decimal?> AtLeast { get; } = new(null);
 
-    public Signal<double?> AtMost { get; } = new(null);
+    public Signal<decimal?> AtMost { get; } = new(null);
 
     /// <summary>The tags picked: a transaction shows when it has any of them.</summary>
     public SelectionModel<string> Tags { get; } = new(SelectionMode.Multiple) { Behavior = SelectionBehavior.Toggle };
 
-    public bool IsEmpty => Search.Value.Length == 0 && Dates.Value.IsAll && Flow.Value == Model.Flow.Both && !OnlyUncategorised.Value
+    public bool IsEmpty => Search.Value.Length == 0 && Dates.Value is null && Flow.Value == Model.Flow.Both && !OnlyUncategorised.Value
         && AtLeast.Value is null && AtMost.Value is null && Tags.IsEmpty;
 
-    public IReadOnlyList<(string Name, DateRange Range)> Presets => DateRange.Presets(_today);
+    public IReadOnlyList<(string Name, DayRange? Range)> Presets => DateRange.Presets(_today);
 
     public DateOnly Today => _today;
 
@@ -42,7 +46,7 @@ sealed class Filter
     {
         using var _ = Reactive.BatchScope();
         Search.Value = "";
-        Dates.Value = DateRange.All;
+        Dates.Value = null;
         Flow.Value = Model.Flow.Both;
         OnlyUncategorised.Value = false;
         AtLeast.Value = AtMost.Value = null;
@@ -50,18 +54,48 @@ sealed class Filter
         Tags.Clear(ref byCode);
     }
 
-    public IEnumerable<Transaction> Of(IReadOnlyList<Transaction> all)
+    /// <summary>Puts the transactions it lets through into a list, and allocates nothing of its own.</summary>
+    public void Of(IReadOnlyList<Transaction> all, List<Transaction> into)
     {
-        string search = Search.Value.Trim();
-        var (dates, flow, uncategorised, least, most) = (Dates.Value, Flow.Value, OnlyUncategorised.Value, AtLeast.Value, AtMost.Value);
-        var tags = Tags.ToImmutableArray();
-        return all.Where(t => dates.Contains(t.Date)
-            && (flow == Model.Flow.Both || flow == Model.Flow.In == t.Amount > 0)
-            && (!uncategorised || t.Category == Categories.None)
-            && (least is not { } l || Math.Abs(t.Amount) >= (decimal)l)
-            && (most is not { } m || Math.Abs(t.Amount) <= (decimal)m)
-            && (tags.IsEmpty || t.Tags.Any(tags.Contains))
-            && (search.Length == 0 || s_text.Contains(t.Payee, search) || s_text.Contains(t.Memo, search) || s_text.Contains(t.Category, search)
-                || s_text.Contains(Money.Typed(t.Amount), search)));
+        var (search, dates, flow, uncategorised) = (Search.Value, Dates.Value, Flow.Value, OnlyUncategorised.Value);
+        var (least, most, tagged) = (AtLeast.Value, AtMost.Value, !Tags.IsEmpty);
+        for (int i = 0; i < all.Count; i++)
+        {
+            var t = all[i];
+            if ((dates is not { } days || days.Contains(t.Date))
+                && (flow == Model.Flow.Both || flow == Model.Flow.In == t.Amount > 0)
+                && (!uncategorised || t.Category == Categories.None)
+                && (least is not { } l || Math.Abs(t.Amount) >= l)
+                && (most is not { } m || Math.Abs(t.Amount) <= m)
+                && (!tagged || HasTag(t))
+                && Found(t, search.AsSpan().Trim()))
+            {
+                into.Add(t);
+            }
+        }
+    }
+
+    bool HasTag(Transaction t)
+    {
+        for (int i = 0; i < t.Tags.Count; i++)
+        {
+            if (Tags.IsSelected(t.Tags[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    static bool Found(Transaction t, ReadOnlySpan<char> search)
+    {
+        if (search.IsEmpty || s_text.Contains(t.Payee, search) || s_text.Contains(t.Memo, search) || s_text.Contains(t.Category, search))
+        {
+            return true;
+        }
+
+        Span<char> amount = stackalloc char[32];
+        return t.Amount.TryFormat(amount, out int digits, "0.00", CultureInfo.InvariantCulture) && amount[..digits].Contains(search, StringComparison.Ordinal);
     }
 }

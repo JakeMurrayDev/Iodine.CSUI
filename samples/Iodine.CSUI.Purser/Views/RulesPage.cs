@@ -19,8 +19,10 @@ sealed class RulesPage(PurserApp app)
                 Win.Button("Use the rules now", WinButtonStyle.Accent, () => matched.Value == 0).OnClick(_ =>
                 {
                     var now = book.MatchedByRules();
-                    book.Edit(now.Count == 1 ? "1 transaction given a category" : $"{now.Count:N0} transactions given a category", now);
-                    app.Changed();
+                    if (book.Edit(now.Count == 1 ? "1 transaction given a category" : $"{now.Count:N0} transactions given a category", now))
+                    {
+                        app.Changed();
+                    }
                 }),
                 Look.Muted(Text(() => matched.Value switch
                 {
@@ -72,7 +74,6 @@ sealed class RulesPage(PurserApp app)
                 app.Say("Rule added", $"Payee has “{added}”");
                 return default;
             },
-            OnReset = null,
         };
         return form.Root(Look.Card(Div().FlexCol().P(20).Gap(14)).Role(Role.Group).Label("New rule"), () =>
         {
@@ -88,12 +89,12 @@ sealed class RulesPage(PurserApp app)
                 Div().FlexRow().FlexWrap().Gap(16).ItemsStart().Children(
                     Div().FlexCol().Gap(8).Flex1().MinW(200).Children(
                         wordsField.Label(Text("Payee has")),
-                        Look.Invalid(wordsField.Control(Win.TextBox(words, "Harbour"), () => words.Value)),
+                        wordsField.Control(Win.TextBox(words, "Harbour"), () => words.Value),
                         wordsField.ErrorText(Look.Problem(Div()))),
                     Div().FlexCol().Gap(8).W(200).Children(
-                        Look.Control(categoryField, Win.ComboBox(categories, category, "Choose one", "Category"), () => category.TryGetFirst(out var c) ? c : ""),
+                        categoryField.Control(Win.ComboBox(categories, category, "Choose one", "Category"), () => category.TryGetFirst(out var c) ? c : ""),
                         categoryField.ErrorText(Look.Problem(Div())))),
-                Win.Button("Add the rule").SelfStart().OnClick(_ => form.RequestSubmit()));
+                form.SubmitButton(Win.Button("Add the rule")).SelfStart());
         });
     }
 }

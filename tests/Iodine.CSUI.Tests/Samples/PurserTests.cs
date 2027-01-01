@@ -52,8 +52,8 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
 
         public bool Shows(string text) => W.Tree.Root.Below().Any(n => n.Name?.Contains(text, StringComparison.Ordinal) == true);
 
-        /// <summary>Whether the editor over a cell, a dialog or a flyout is open. A message is a dialog too, and doesn't count.</summary>
-        public bool IsAsking => W.QueryAll(Role.Dialog).Any(n => n.Name is { } name && !App.Toasts.List.Any(t => t.Title == name));
+        /// <summary>Whether a cell's editor, a dialog or a flyout is open. A message is a dialog too, and doesn't count.</summary>
+        public bool IsAsking => App.Ledger.Table.EditedCell is not null || W.QueryAll(Role.Dialog).Any(n => n.Name is { } name && !App.Toasts.List.Any(t => t.Title == name));
 
         public Session Settle()
         {
@@ -102,6 +102,17 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     });
 
     [Fact]
+    public void The_shortcut_to_the_search_works_before_the_ledger_was_ever_shown() => TestWindow.Run(() =>
+    {
+        using var s = new Session(Page.Overview);
+        s.W.Key("secondary-f").Draw().Type("Kestrel");
+        s.Settle();
+        s.App.Page.Value.Should().Be(Page.Transactions);
+        s.Focused.Should().Be("SearchBox Search transactions");
+        s.App.Ledger.Visible.Should().NotBeEmpty().And.OnlyContain(static t => t.Payee.Contains("Kestrel"));
+    });
+
+    [Fact]
     public void Typing_after_a_change_of_page_reaches_nothing_on_the_page_left() => TestWindow.Run(() =>
     {
         using var s = new Session();
@@ -137,13 +148,13 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     {
         using var s = new Session();
         s.Shows("selected").Should().BeFalse();
-        s.Press("Select every transaction shown", Role.CheckBox);
+        s.Press("Select all", Role.CheckBox);
         s.Shows($"{s.Count:N0} selected").Should().BeTrue();
         s.W.Key("secondary-f").Type("Harbour");
         s.Settle();
         s.Count.Should().BeInRange(1, 400);
         s.Shows($"{s.Count:N0} selected").Should().BeTrue("a row filtered out is no longer acted on");
-        s.Press("Select every transaction shown", Role.CheckBox);
+        s.Press("Select all", Role.CheckBox);
         s.Shows("selected").Should().BeFalse();
     });
 
@@ -163,6 +174,49 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         ids.Select(id => s.Of(id).Category).Should().Equal(were);
         s.Press("Redo");
         ids.Select(id => s.Of(id).Category).Should().AllBe("Travel");
+    });
+
+    [Fact]
+    public void A_change_is_undone_and_redone_by_the_keys_from_any_page_but_a_field_has_its_own() => TestWindow.Run(() =>
+    {
+        using var s = new Session();
+        var was = s.At(0);
+        s.Edit(0, 4, "Changed");
+        s.W.Key("secondary-3");
+        s.Settle().W.Key("secondary-z");
+        s.Settle().Of(was.Id).Should().Be(was);
+        s.Shows("Undone").Should().BeTrue();
+        s.W.Key("secondary-shift-z");
+        s.Settle().Of(was.Id).Memo.Should().Be("Changed");
+        s.W.Key("secondary-f").Type("rail").Key("secondary-z");
+        s.Settle().Of(was.Id).Memo.Should().Be("Changed", "the search box undoes what was typed in it");
+        s.App.Ledger.Filter.Search.Value.Should().BeEmpty();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_is_chosen_is_exported_and_a_message_says_how_it_went(bool works) => TestWindow.Run(() =>
+    {
+        string folder = Directory.CreateTempSubdirectory("purser").FullName;
+        try
+        {
+            string path = Path.Combine(works ? folder : Path.Combine(folder, "missing"), "Transactions.csv");
+            using var s = new Session(exportTo: path);
+            s.W.Click(s.Row(0)).Click(s.Row(1), modifiers: Modifiers.Shift);
+            s.Press("Export");
+            string says = works ? "2 transactions exported" : "The export failed";
+            SpinWait.SpinUntil(() => s.Settle().Shows(says), TimeSpan.FromSeconds(10)).Should().BeTrue($"a message says \"{says}\"");
+            File.Exists(path).Should().Be(works);
+            if (works)
+            {
+                File.ReadAllLines(path).Should().HaveCount(3).And.Contain(l => l.Contains(s.At(1).Payee, StringComparison.Ordinal));
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     });
 
     [Fact]
@@ -218,15 +272,16 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     });
 
     [Theory]
-    [InlineData(3, "Tra", "There is no category")]
-    [InlineData(5, "twelve", "")]
-    public void A_cell_refuses_what_it_cannot_be_and_Escape_leaves_it_as_it_was(int column, string typed, string why) => TestWindow.Run(() =>
+    [InlineData(3, "Trx", "There is no category")]
+    [InlineData(4, null, "characters at most")]
+    [InlineData(5, "-", "Enter a number")]
+    public void A_cell_refuses_what_it_cannot_be_and_Escape_leaves_it_as_it_was(int column, string? typed, string why) => TestWindow.Run(() =>
     {
         using var s = new Session();
         s.W.Key("secondary-f").Type("Fairwind");
         s.Settle();
         var was = s.At(0);
-        s.Edit(0, column, typed);
+        s.Edit(0, column, typed ?? new string('a', Categories.LongestMemo + 1));
         s.IsAsking.Should().BeTrue("it stays open to be put right");
         s.W.Tree.Find(s.W.Focused)!.States.Should().HaveFlag(AccessStates.Invalid);
         s.Shows(why).Should().BeTrue();
@@ -287,7 +342,7 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     public void Two_days_picked_by_the_keyboard_are_the_range_shown() => TestWindow.Run(() =>
     {
         using var s = new Session();
-        s.Press("All dates");
+        s.Press("Dates");
         s.W.Key(Key.PageUp);
         s.Settle().W.Key(Key.Enter).Key(Key.Down).Key(Key.Enter);
         s.Settle();
@@ -362,7 +417,11 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         s.W.Click(s.Row(1)).Click(s.W.Get(Role.TextArea, "Notes")).Type("Ask for a receipt").Click(s.Row(3));
         s.Settle().Of(id).Notes.Should().Be("Ask for a receipt");
         id = s.At(3).Id;
-        s.W.Click(s.W.Get(Role.TextArea, "Notes")).Type("Paid twice").Key("secondary-1");
+        s.Of(id).Notes.Should().BeEmpty("they were typed for the other");
+        var notes = s.W.Get(Role.TextArea, "Notes");
+        s.W.Click(notes).Key("secondary-z");
+        notes.Value.Should().BeEmpty("what the field undoes is its own typing for this one");
+        s.W.Click(notes).Type("Paid twice").Key("secondary-1");
         s.Settle().Of(id).Notes.Should().Be("Paid twice");
     });
 
@@ -441,6 +500,31 @@ public sealed class PurserTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         s.Settle().W.ShouldStandOut(gpu);
         s.W.ShouldFitLargeText("the dialog, with its problems");
     });
+
+    [Collection(AllocationBudgets.Name)]
+    public sealed class Budgets
+    {
+        /// <summary>Scrolling the ledger, moving the pointer over its rows, and going to another row, whose details show beside it, allocate nothing, frames included. (A tag makes a node where the row before had none, so the rows gone between have none.)</summary>
+        [Theory]
+        [InlineData("wheel"), InlineData("hover"), InlineData("arrows"), InlineData("idle")]
+        public void Moving_over_the_ledger_allocates_nothing(string scenario) => TestWindow.Run(() =>
+        {
+            using var s = new Session();
+            s.W.Click(s.Row(Enumerable.Range(0, 20).First(i => s.At(i).Tags.Count + s.At(i + 1).Tags.Count == 0)));
+            s.Settle();
+            var grid = s.W.Get(Role.Grid, "Transactions");
+            Target[] rows = [s.Row(5), s.Row(6), s.Row(7)];
+            Action<int> step = scenario switch
+            {
+                "wheel" => i => s.W.Wheel(grid, i / 40 % 2 == 0 ? 37 : -37),
+                "hover" => i => s.W.Hover(rows[i % rows.Length]),
+                "arrows" => i => s.W.Key(i % 2 == 0 ? Key.Down : Key.Up),
+                _ => _ => s.W.Draw(),
+            };
+            long bytes = Allocation.Steady(step, 400, 400);
+            (bytes == 0).Should().BeTrue($"{scenario}: {bytes} bytes over 400 steps");
+        });
+    }
 
     static string Written(Transaction t, int column) => column switch { 3 => t.Category, 4 => t.Memo, _ => Money.Typed(t.Amount) };
 }
