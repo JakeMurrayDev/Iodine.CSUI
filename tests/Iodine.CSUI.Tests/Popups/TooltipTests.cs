@@ -205,6 +205,48 @@ public class TooltipTests
         d.GetByText("in it").Should().NotBeNull("assistive technology reaches it too");
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void It_closes_once_its_node_is_hidden_or_disabled(bool disabled) => TestWindow.Run(() =>
+    {
+        var off = Signal(false);
+        Node a = default, b = default;
+        using var w = Row(
+            () => Div().Hidden(() => !disabled && off.Value).Disabled(() => disabled && off.Value).Child(a = Box("a").Focusable().Tooltip(Plain, "a")),
+            () => b = Box("b").Tooltip(Plain, "b"));
+        w.Hover(a).Advance(Rest * 2);
+        Shown(w).Should().Be("a");
+        off.Value = true;
+        w.Draw().Draw();
+        Shown(w).Should().BeNull("the pointer is still");
+        w.Hover(b).Advance(Rest * 2);
+        Shown(w).Should().Be("b");
+        off.Value = false;
+        w.Hover(new Point(600, 600)).Advance(Rest).Tab();
+        Shown(w).Should().Be("a", "the keyboard opens it");
+        off.Value = true;
+        w.Draw().Draw();
+        Shown(w).Should().BeNull();
+    });
+
+    [Fact]
+    public void Focus_on_a_node_to_scroll_to_shows_its_tooltip_and_a_disabled_one_shows_none() => TestWindow.Run(() =>
+    {
+        Node view = default;
+        using var w = new TestWindow(() => Div().SizeFull().P(100).Child(view = Div().H(100).W(200).FlexCol().OverflowYScroll().Children(
+            Box("first").Focusable(), Div().H(300).FlexNone(), Box("far").Focusable().Tooltip(Plain, "far"),
+            Box("off").Focusable().FocusableWhenDisabled().Disabled(static () => true).Tooltip(Plain, "off"))));
+        w.Draw().Tab().Tab().Draw().Draw();
+        w.Tree.Focus!.Name.Should().Be("far");
+        Shown(w).Should().Be("far");
+        w.Wheel(view, -300).Draw().Draw();
+        Shown(w).Should().BeNull("it is scrolled out of sight");
+        w.Tab().Draw();
+        w.Tree.Focus!.Name.Should().Be("off");
+        Shown(w).Should().BeNull();
+    });
+
     [Fact]
     public void A_keymaps_binding_to_show_follows_the_keymap() => TestWindow.Run(() =>
     {

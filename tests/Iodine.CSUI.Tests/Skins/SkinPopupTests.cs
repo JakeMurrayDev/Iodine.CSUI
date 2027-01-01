@@ -211,6 +211,24 @@ public class SkinPopupTests
         (entry.Added.Count, entry.Pressed).Should().Be((0, 0));
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Escape_only_closes_a_dialog_with_a_form_whose_default_button_is_last(bool form) => TestWindow.Run(() =>
+    {
+        var open = Signal(true);
+        int pressed = 0, submitted = 0;
+        using var w = Window(() => Win.ContentDialog(open, "Name it", () => form
+            ? new Form { OnSubmit = _ => { submitted++; return default; } }.Root(Div(), static () => Win.TextBox(Signal(""), header: "Name"))
+            : Win.TextBox(Signal(""), header: "Name"), [new WinDialogButton("Cancel"), new WinDialogButton("Done", () => pressed++, IsDefault: true)]));
+        w.Draw().Key(Key.Escape).Draw();
+        open.Value.Should().BeFalse();
+        (submitted, pressed).Should().Be((0, form ? 0 : 1), "without a form the last button still stands for Escape");
+        open.Value = true;
+        w.Draw().Click(w.Get(Role.Button, "Done")).Draw().Draw();
+        (open.Value, submitted, pressed).Should().Be((false, form ? 1 : 0, form ? 1 : 2));
+    });
+
     [Fact]
     public void A_dialog_gives_focus_back_to_the_button_or_the_field_it_was_opened_from() => TestWindow.Run(() =>
     {

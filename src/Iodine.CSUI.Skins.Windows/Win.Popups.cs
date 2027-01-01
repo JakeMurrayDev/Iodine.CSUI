@@ -140,7 +140,8 @@ public static partial class Win
     /// <para>The default button submits a <see cref="Form"/> built in the content. The dialog stays while a field is wrong,
     /// with focus on it, and while the submit runs, when the button is disabled; once the form has been submitted, the
     /// button does what it does and the dialog closes. Another button, or Escape, closes it meanwhile and cancels the
-    /// submit.</para>
+    /// submit. Where the default button is the last, Escape only closes the dialog: nothing is submitted, and the button
+    /// does nothing.</para>
     /// <code>
     /// Win.ContentDialog(open, "New folder", () =&gt;
     /// {
@@ -201,7 +202,7 @@ public static partial class Win
             InitialFocus = defaultFirst && Array.Exists(answers, static a => a.IsDefault) ? _ => first : null,
             OnChange = (show, ref details) =>
             {
-                if (!show && details.Reason == ChangeReason.EscapeKey && does[^1] is { } leave)
+                if (!show && details.Reason == ChangeReason.EscapeKey && does[^1] is { } leave && !(answers[^1].IsDefault && dialog.HasForm))
                 {
                     details.Cancel();
                     dialog.CloseWith(leave);

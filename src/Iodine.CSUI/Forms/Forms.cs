@@ -320,7 +320,7 @@ public sealed class Form : IFormValidationHost
     public Node Root(Node node, Func<Node> content)
     {
         _owner = Graph.Current.CurrentOwnerHandle;
-        _dialog = Popup.OverWindowAround;
+        _dialog = Popup.Around;
         _dialog?.Hold(this);
         node.Role(Role.Form);
         node.Store.HoldForm(node, this);

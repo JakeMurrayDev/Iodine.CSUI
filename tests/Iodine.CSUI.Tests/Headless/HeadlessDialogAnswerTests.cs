@@ -247,4 +247,116 @@ public class HeadlessDialogAnswerTests
         ask.Open.Value.Should().BeFalse();
         behind.Form.Errors.Should().BeEmpty();
     });
+
+    [Fact]
+    public void A_form_that_comes_and_goes_in_the_dialog_gives_it_back_to_the_one_before() => TestWindow.Run(() =>
+    {
+        var ask = new Asking();
+        var (naming, extra) = (new Naming(), new Naming());
+        var more = Signal(false);
+        using var w = ask.Show(() => Div().Children(naming.Build(), Div().Show(() => more.Value, () => extra.Build()), ask.Dialog.Submit(Button("Rename"))));
+        ask.Dialog.HasForm.Should().BeTrue();
+        more.Value = true;
+        w.Draw();
+        more.Value = false;
+        w.Draw().Click(w.Get(Role.Button, "Rename")).Draw();
+        ask.Open.Value.Should().BeTrue("the first form's field is wrong");
+        w.Type("Report").Click(w.Get(Role.Button, "Rename")).Draw();
+        ask.Open.Value.Should().BeFalse();
+        naming.Saved.Should().Equal("Report");
+        extra.Saved.Should().BeEmpty();
+        w.Advance(TimeSpan.FromMilliseconds(500)).Draw();
+        ask.Dialog.HasForm.Should().BeFalse();
+    });
+
+    [Fact]
+    public void A_form_in_a_popover_opened_from_the_dialog_is_the_popovers() => TestWindow.Run(() =>
+    {
+        var ask = new Asking();
+        var (naming, tag) = (new Naming(), new Naming());
+        var flyout = new Popover();
+        using var w = ask.Show(() => Div().Children(
+            naming.Build(),
+            flyout.Trigger(Button("Tag")).FollowedBy(flyout.Portal(() => flyout.Positioner(Div()).Child(flyout.Popup(
+                Div().Children(tag.Build(), tag.Form.SubmitButton(Button("Add"))))))),
+            ask.Dialog.Submit(Button("Rename"))));
+        w.Draw().Click(w.Get(Role.Button, "Tag")).Draw();
+        w.Type("red").Click(w.Get(Role.Button, "Add")).Draw();
+        tag.Saved.Should().Equal("red");
+        ask.Open.Value.Should().BeTrue("the popover's form is not the dialog's");
+        w.Key(Key.Escape).Draw();
+        (flyout.Open, ask.Open.Value).Should().Be((false, true));
+        w.Click(w.Get(Role.Button, "Rename")).Draw();
+        ask.Open.Value.Should().BeTrue("its own form's field is wrong");
+        naming.Saved.Should().BeEmpty();
+    });
+
+    [Fact]
+    public void Each_step_of_a_dialog_has_its_submit_button_and_going_back_is_as_before() => TestWindow.Run(() =>
+    {
+        var ask = new Asking();
+        var naming = new Naming();
+        var step = Signal(1);
+        var done = new List<int>();
+        Node Finish(int of) => ask.Dialog.Submit(Button("Finish " + of), _ =>
+        {
+            done.Add(of);
+            return ValueTask.FromResult(true);
+        });
+        using var w = ask.Show(() => Div().Children(
+            naming.Build(), Div().Show(() => step.Value == 1, () => Finish(1)), Div().Show(() => step.Value == 2, () => Finish(2))));
+        naming.Name.Value = "Report";
+        w.Draw();
+        step.Value = 2;
+        w.Draw();
+        step.Value = 1;
+        w.Draw().Click(w.Get(Role.Button, "Finish 1")).Draw();
+        (naming.Saved.Count, ask.Open.Value).Should().Be((1, false));
+        done.Should().Equal(1);
+    });
+
+    [Fact]
+    public void What_reads_that_it_waits_before_its_submit_button_is_built_still_hears_of_it() => TestWindow.Run(() =>
+    {
+        var ask = new Asking();
+        var naming = new Naming { Wait = new TaskCompletionSource() };
+        bool waits = false;
+        Effect(() => waits = ask.Dialog.Waiting);
+        using var w = ask.Show(() => Div().Children(naming.Build(), ask.Dialog.Submit(Button("Rename"))));
+        w.Draw().Type("Report").Click(w.Get(Role.Button, "Rename")).Draw();
+        waits.Should().BeTrue();
+        naming.Wait.SetResult();
+        w.Draw().Draw();
+        (waits, ask.Open.Value).Should().Be((false, false));
+    });
+
+    [Fact]
+    public void Disabled_while_a_button_waits_it_closes_and_the_old_answer_leaves_the_next_opening_alone() => TestWindow.Run(() =>
+    {
+        var open = Signal(true);
+        var off = Signal(false);
+        var answer = new TaskCompletionSource<bool>();
+        var heard = new List<ChangeReason>();
+        var popup = new Popup(open)
+        {
+            Anchored = false,
+            TakesFocus = true,
+            Disabled = () => off.Value,
+            OnChange = (bool _, ref ChangeDetails d) => heard.Add(d.Reason),
+        };
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            popup.Portal(() => popup.Surface(Div(), Role.Dialog).Child(popup.Answer(Button("Save").Focusable(), _ => new ValueTask<bool>(answer.Task))))));
+        w.Draw().Click(w.Get(Role.Button, "Save")).Draw();
+        popup.Waiting.Should().BeTrue();
+        off.Value = true;
+        w.Draw().Draw();
+        (open.Value, popup.Waiting).Should().Be((false, false));
+        heard.Should().Equal(ChangeReason.Disabled);
+        off.Value = false;
+        open.Value = true;
+        w.Draw();
+        answer.SetResult(true);
+        w.Draw().Draw();
+        open.Value.Should().BeTrue("that was the last opening's answer");
+    });
 }

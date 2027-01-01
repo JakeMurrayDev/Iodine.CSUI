@@ -462,6 +462,7 @@ public sealed class Drawer
     /// <summary>Opens the drawer from code.</summary>
     /// <param name="trigger">The node it opens from, which gets focus back as it closes: one of its triggers, or any other;
     /// <c>default</c> for what has focus now.</param>
+    /// <remarks>It stays open if that node goes, as a row does that a list takes away: focus then goes back to what had it before.</remarks>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the drawer from code.</summary>

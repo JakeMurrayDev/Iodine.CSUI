@@ -73,8 +73,9 @@ public static partial class NodeExtensions
     /// <remarks>
     /// <para>The node stays as it is, in its place, and hundreds of them cost little: a window has one tooltip, made the
     /// first time one opens, which goes from node to node. Going straight from one to the next shows the next at once.</para>
-    /// <para>It closes as the pointer leaves the node and the tooltip, as focus leaves, on Escape, and on a press. Of two
-    /// nodes that have one, the inner shows. A disabled node shows none, and a finger opens none. It adds nothing for
+    /// <para>It closes as the pointer leaves the node and the tooltip, as focus leaves, on Escape, on a press, and once the
+    /// node is hidden, scrolled out of sight or disabled. Of two nodes that have one, the inner shows. A disabled node shows
+    /// none, and a finger opens none. It adds nothing for
     /// assistive technology: name the node itself (<see cref="Label(Node, string)"/>). For a tooltip with more in it than
     /// words, <c>Iodine.Headless.CSUI</c> has <c>Tooltip</c>.</para>
     /// </remarks>
@@ -137,7 +138,7 @@ internal sealed class WindowTips : IFreeWatcher
     readonly ShownTooltip _shown;
     readonly Node _host;
     readonly Owner _owner;
-    Node _beside;
+    Node _beside, _seen;
 
     public static WindowTips Make(SignalWindow window, UiStore store, Owner windowOwner)
     {
@@ -250,9 +251,18 @@ internal sealed class WindowTips : IFreeWatcher
         }
     }
 
+    /// <summary>A node was disabled: the tooltip closes if it is that one's, or one's that it holds.</summary>
+    public void Disabled(int id)
+    {
+        if (_popup.IsOpenNow && _popup.ActiveTriggerNow is { IsAlive: true } trigger && _store.Within(trigger.Id, id))
+        {
+            _popup.Request(false, new ChangeDetails(ChangeReason.Disabled));
+        }
+    }
+
     void Asked(bool open, ref ChangeDetails details)
     {
-        if (!open || _store.TipOf(details.Trigger) is not { } tip || tip.Say().Length > 0)
+        if (!open || _store.TipOf(details.Trigger) is not { } tip || tip.Say().Length > 0 && !_store.IsDisabled(tip.Node.Id))
         {
             return;
         }
@@ -261,9 +271,25 @@ internal sealed class WindowTips : IFreeWatcher
         _popup.Request(false, new ChangeDetails(details.Reason, details.Pointer));
     }
 
+    /// <summary>
+    /// Follows what the tooltip says and whether its node shows, and closes it without words or once the node is out of sight.
+    /// Focus opens it on a node that is still to be scrolled to, so one not seen yet isn't out of sight.
+    /// </summary>
     void CloseOnNothing()
     {
-        if (!_popup.Open || _popup.ActiveTip is not { } tip || tip.Say().Length > 0)
+        if (!_popup.Open || _popup.ActiveTip is not { Node.IsAlive: true } tip)
+        {
+            _seen = default;
+            return;
+        }
+
+        bool shows = tip.Node.IsShowing();
+        if (shows)
+        {
+            _seen = tip.Node;
+        }
+
+        if (tip.Say().Length > 0 && (shows || _seen != tip.Node))
         {
             return;
         }

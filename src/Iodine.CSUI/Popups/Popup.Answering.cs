@@ -5,20 +5,37 @@ namespace Iodine.CSUI;
 public sealed partial class Popup
 {
     Signal<Form?>? _form;
+    List<Form>? _forms;
+    List<SubmitPart>? _submits;
     Signal<Func<CancellationToken, ValueTask<bool>>?>? _waitsFor;
     CancellationTokenSource? _work;
-    Func<CancellationToken, ValueTask<bool>>? _workOf, _submitted;
-    Owner _submittedOwner, _portalOwner;
-    bool _submits;
+    Func<CancellationToken, ValueTask<bool>>? _workOf;
+    Owner _portalOwner;
+
+    /// <summary>A part that submits the form: what it does once the form has been submitted, and where an error of that goes.</summary>
+    sealed class SubmitPart(Func<CancellationToken, ValueTask<bool>>? closing, Owner owner)
+    {
+        public Func<CancellationToken, ValueTask<bool>>? Closing => closing;
+
+        public Owner Owner => owner;
+    }
+
+    /// <summary>The part that submits the form: the last that is built, or null for none.</summary>
+    SubmitPart? Submits => _submits is { Count: > 0 } parts ? parts[^1] : null;
 
     /// <summary>Gets a value indicating whether the popup waits to close: what a close part does runs, or the submit of its form.</summary>
     /// <value><see langword="true"/> while it waits; otherwise, <see langword="false"/>. Reading it inside a computation
     /// subscribes the computation.</value>
-    public bool Waiting => WaitsFor is not null || _submits && IsSubmitting;
+    public bool Waiting => WaitsFor is not null || IsSubmitting && Submits is not null;
 
     Func<CancellationToken, ValueTask<bool>>? WaitsFor => (_waitsFor ??= new(null)).Value;
 
     bool IsSubmitting => (_form ??= new(null)).Value is { IsSubmitting: true };
+
+    /// <summary>Gets a value indicating whether a form is built in the popup, the one its <see cref="Submit"/> part submits.</summary>
+    /// <value><see langword="true"/> if there is one; otherwise, <see langword="false"/>. Reading it inside a computation
+    /// subscribes the computation.</value>
+    public bool HasForm => (_form ??= new(null)).Value is not null;
 
     /// <summary>
     /// Makes <paramref name="node"/> a part that does something first when pressed, and closes the popup if that says so.
@@ -54,18 +71,19 @@ public sealed partial class Popup
     /// <param name="disabled">A function, read as a signal, that says whether the part is disabled, or <see langword="null"/> if it never is.</param>
     /// <returns>The node.</returns>
     /// <remarks>
-    /// <para>The form is the last <see cref="Form"/> whose root was built in the popup, which opens over the window
-    /// (<see cref="Anchored"/> off). The popup stays while a field is wrong and while the submit runs, when the part is
-    /// disabled and keeps focus. It closes too when the form is submitted another way, as by Enter in its one field. The
-    /// person closing the popup meanwhile cancels the submit.</para>
+    /// <para>The form is the last <see cref="Form"/> built in the popup, and the one before it again once that is gone. One
+    /// in another popup, opened from this one, is that popup's. The popup stays while a field is wrong and while the submit
+    /// runs, when the part is disabled and keeps focus. It closes too when the form is submitted another way, as by Enter in
+    /// its one field. The person closing the popup meanwhile cancels the submit.</para>
     /// <para>Without a form in the popup, the part is a close part. A popup has one such part: a second one takes its
-    /// place.</para>
+    /// place for as long as it is there, as the button of a dialog's next step does.</para>
     /// </remarks>
     public Node Submit(Node node, Func<CancellationToken, ValueTask<bool>>? closing = null, Func<bool>? disabled = null)
     {
         var owner = Graph.Current.CurrentOwnerHandle;
-        (_submits, _submitted, _submittedOwner) = (true, closing, owner);
-        Reactive.OnCleanup(this, static s => (((Popup)s)._submits, ((Popup)s)._submitted) = (false, null));
+        var (parts, part) = (_submits ??= [], new SubmitPart(closing, owner));
+        parts.Add(part);
+        OnCleanup(() => parts.Remove(part));
         node.OnClick(e =>
         {
             if (_form?.Peek() is { } form)
@@ -164,7 +182,7 @@ public sealed partial class Popup
     {
         bool byPerson = reason is ChangeReason.EscapeKey or ChangeReason.ClosePress or ChangeReason.OutsidePress
             or ChangeReason.TriggerPress or ChangeReason.FocusOut or ChangeReason.Swipe;
-        if (_submits)
+        if (Submits is not null)
         {
             _form?.Peek()?.DialogCloses(byPerson);
         }
@@ -179,29 +197,31 @@ public sealed partial class Popup
         }
     }
 
-    /// <summary>The popup over the window that what is built now is in, or null.</summary>
-    internal static Popup? OverWindowAround => ParentDialog.Value;
+    /// <summary>The popup that what is built now is in, beside its trigger or over the window, or null.</summary>
+    internal static Popup? Around => Innermost.Value;
 
-    /// <summary>A form is built in the popup. It is the popup's until what built it goes.</summary>
+    /// <summary>
+    /// A form is built in the popup. It is the popup's until what built it goes or another is built, and again once that one
+    /// is gone.
+    /// </summary>
     internal void Hold(Form form)
     {
-        var held = _form ??= new(null);
+        var (held, forms) = (_form ??= new(null), _forms ??= []);
+        forms.Add(form);
         held.Value = form;
         OnCleanup(() =>
         {
-            if (held.Peek() == form)
-            {
-                held.Value = null;
-            }
+            forms.Remove(form);
+            held.Value = forms.Count > 0 ? forms[^1] : null;
         });
     }
 
     /// <summary>The popup's form was submitted, by its submit part or another way.</summary>
     internal void Submitted(Form form)
     {
-        if (_submits && OpenNow && _form?.Peek() == form)
+        if (Submits is { } part && OpenNow && _form?.Peek() == form)
         {
-            CloseWith(_submitted, _submittedOwner, PointerKind.Keyboard, Modifiers.None);
+            CloseWith(part.Closing, part.Owner, PointerKind.Keyboard, Modifiers.None);
         }
     }
 }

@@ -43,7 +43,7 @@ public sealed partial class Popup : IFreeWatcher
     Node _positioner, _arrow, _title, _description, _host, _backdrop, _viewport;
     Node _focusBefore, _watched;
 
-    static readonly Context<Popup?> ParentDialog = new(null);
+    static readonly Context<Popup?> ParentDialog = new(null), Innermost = new(null);
     Popup? _parent, _nestedFrom;
     readonly Signal<int> _nested = Signal(0);
     readonly Signal<int> _closeParts = Signal(0);
@@ -249,7 +249,7 @@ public sealed partial class Popup : IFreeWatcher
         if (OpenNow && !_held)
         {
             _held = true;
-            _closeTimer.Stop();
+            StopClosing();
         }
     }
 
@@ -355,8 +355,9 @@ public sealed partial class Popup : IFreeWatcher
     /// </summary>
     /// <value><see langword="true"/> to close it then, for <see cref="ChangeReason.AnchorHidden"/>, as what belongs to one
     /// cell or row does; <see langword="false"/>, the default, to leave it open beside where that was.</value>
-    /// <remarks>Set it before the <see cref="Portal"/> is built. A popup that opens with its anchor out of sight waits for it to
-    /// be seen first. With <see cref="Placing"/>, it goes by the <see cref="AnchorPlacement.AnchorHidden"/> that returns.</remarks>
+    /// <remarks>Set it before the <see cref="Portal"/> is built. A popup that opens with its anchor out of sight, or moves to one
+    /// that is, waits for it to be seen first. With <see cref="Placing"/>, it goes by the
+    /// <see cref="AnchorPlacement.AnchorHidden"/> that returns.</remarks>
     public bool ClosesWhenAnchorHidden { get; set; }
 
     /// <summary>
@@ -674,7 +675,7 @@ public sealed partial class Popup : IFreeWatcher
     /// <remarks>Opening when open on another trigger moves it there.</remarks>
     public bool Request(bool open, ref ChangeDetails details, bool again = false)
     {
-        bool was = OpenNow;
+        bool was = open ? OpenNow : _open.Peek();
         PopupTrigger? to = open ? Find(details.Trigger) : null;
         if (open && IsDisabled)
         {
@@ -708,6 +709,16 @@ public sealed partial class Popup : IFreeWatcher
 
     void Apply(bool open, PopupTrigger? to, in ChangeDetails d, bool was)
     {
+        if (!open && was && Tips is null)
+        {
+            bool asked = _open.Peek();
+            CloseOpenedInside(d.Reason);
+            if (asked && !_open.Peek())
+            {
+                return;
+            }
+        }
+
         _openTimer.Stop();
         _closeTimer.Stop();
         _pending = null;
@@ -737,15 +748,19 @@ public sealed partial class Popup : IFreeWatcher
         {
             if (open)
             {
+                var before = ActiveNow;
                 _active.Value = to;
-                if (!was)
+                if (!was || ActiveNow != before)
                 {
                     _anchorSeen = false;
                     if (_anchorLost is { } lost)
                     {
                         lost.Value = false;
                     }
+                }
 
+                if (!was)
+                {
                     _openMethod = d.Pointer;
                     _focusBefore = _host.IsAlive ? _host.FocusedInWindow() : default;
                 }
@@ -771,7 +786,7 @@ public sealed partial class Popup : IFreeWatcher
             }
 
             Group?.Opened(this);
-            if (to is not null && (to == _shownOn || Tips is not null))
+            if (Anchored && !AnchorsToPoint && to is not null && (to == _shownOn || Tips is not null))
             {
                 to.Node.Store.WatchAnchor(this);
             }
@@ -824,9 +839,13 @@ public sealed partial class Popup : IFreeWatcher
         {
             var trigger = ActiveTrigger;
             bool shows = trigger.IsAlive && trigger.IsShowing();
-            if (shows && trigger != _watched)
+            if (trigger != _watched)
             {
                 LeaveAnchor();
+            }
+
+            if (shows && _watched == default)
+            {
                 _watched = trigger;
                 trigger.Store.Watch(trigger, this);
             }
@@ -906,30 +925,7 @@ public sealed partial class Popup : IFreeWatcher
 
         using (UntrackScope())
         {
-            if (!_open.Value)
-            {
-                return;
-            }
-
-            var d = new ChangeDetails(ChangeReason.Disabled);
-            OnChange?.Invoke(false, ref d);
-            if (d.IsCanceled)
-            {
-                return;
-            }
-
-            var openedBy = _reason.Value;
-            _openTimer.Stop();
-            _closeTimer.Stop();
-            _polygon = false;
-            _followed = false;
-            using (BatchScope())
-            {
-                _reason.Value = ChangeReason.Disabled;
-                _open.Value = false;
-            }
-            ReturnFocus(openedBy, in d);
-            Group?.Closed(this);
+            Request(false, new ChangeDetails(ChangeReason.Disabled));
         }
     }
 
@@ -967,7 +963,11 @@ public sealed partial class Popup : IFreeWatcher
     /// <para>The node needs no <see cref="AddTrigger"/>, and is as a trigger while the popup is open on it: the popup goes
     /// beside it and follows it, a press on it is no press outside, and focus returns to it, or where it can't take
     /// focus, to what last had it. Showing it on another node moves it there. If the node is freed, or its row of a virtual
-    /// list is put aside or given another item, the popup closes, with <see cref="ChangeReason.Missing"/>.</para>
+    /// list is put aside or given another item, a popup beside it closes, with <see cref="ChangeReason.Missing"/>; one over
+    /// the window (<see cref="Anchored"/> off), as a dialog with what a person typed in it, stays.</para>
+    /// <para>Shown beside a node in another popup, it belongs to that one, wherever its portal is: focus and presses in it
+    /// don't close the other, which closes it as it closes. A modal dialog holds the window from all that isn't in it, so for a
+    /// node in one the portal is built in the dialog.</para>
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="trigger"/> has been freed.</exception>
     public void Show(Node trigger)
