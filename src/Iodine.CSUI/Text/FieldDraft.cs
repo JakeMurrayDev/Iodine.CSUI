@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Iodine.CSUI;
 
 /// <summary>
@@ -10,7 +12,8 @@ internal sealed class FieldDraft
     readonly Func<string> _value;
     readonly Action<string> _commit;
     string _shown;
-    bool _committing;
+    bool _committing, _open, _missed;
+    int _failedIn = -1;
 
     public FieldDraft(Node field, Func<string> value, Action<string> commit)
     {
@@ -45,6 +48,10 @@ internal sealed class FieldDraft
                 {
                     Show(now);
                 }
+                else
+                {
+                    _missed = true;
+                }
             }
             else if (_field.Store.FieldHolds(_field.Id, now))
             {
@@ -59,11 +66,57 @@ internal sealed class FieldDraft
         var store = _field.Store;
         store.SetText(_field, text);
         _shown = store.FieldHolds(_field.Id, text) ? text : store.FieldText(_field.Id);
+        _missed = false;
+        Close();
     }
+
+    /// <summary>The field may hold a draft from now on, until it shows the value again: it is among those the store finishes when asked to.</summary>
+    internal void Open()
+    {
+        if (!_open)
+        {
+            _open = true;
+            _field.Store.Drafts.Add(this);
+        }
+    }
+
+    void Close()
+    {
+        if (_open)
+        {
+            _open = false;
+            _field.Store.Drafts.Remove(this);
+        }
+    }
+
+    /// <summary>The person edited the field, which the app hears next.</summary>
+    internal void Edited()
+    {
+        Open();
+        _field.Store.FormFieldOf(_field.Id)?.Outdate();
+    }
+
+    /// <summary>The person edited a field whose text the app isn't given: what was reported for the value there was goes, as where a value changes.</summary>
+    internal void ForgetReported() => _field.Store.FormFieldOf(_field.Id)?.ForgetReported();
+
+    /// <summary>An input method's text in progress has ended, over which a value that changed meanwhile couldn't show.</summary>
+    internal void CatchUp()
+    {
+        if (_missed && IsCurrent && !IsEdited)
+        {
+            Show(Reactive.Untrack(_value));
+        }
+    }
+
+    /// <summary>Whether the nearest form around the field is <paramref name="form"/>.</summary>
+    internal bool IsIn(Form form) => IsCurrent && ReferenceEquals(_field.Store.FormAround(_field.Id), form);
+
+    /// <summary>Whether the field is in <paramref name="id"/>.</summary>
+    internal bool IsWithin(int id) => IsCurrent && _field.Store.Within(_field.Id, id);
 
     void FocusMoved(bool focused)
     {
-        if (!focused && IsCurrent)
+        if (!focused && IsCurrent && !JustFailed)
         {
             Finish(leaving: true);
         }
@@ -91,7 +144,16 @@ internal sealed class FieldDraft
         return true;
     }
 
-    /// <summary>The draft is finished: hand it over and show what the app kept of it. False if a form's field refuses it.</summary>
+    /// <summary>
+    /// The form around the field is about to be submitted: the draft is finished as Enter finishes it, unless an input method is
+    /// in the middle of a word. Returns whether the app was given it.
+    /// </summary>
+    internal bool Submit() => IsEdited && !_field.Store.EditorRef(_field.Id).Composing && Finish(leaving: false);
+
+    /// <summary>
+    /// The draft is finished: hand it over and show what the app kept of it. False if a form's field refuses it, which it does
+    /// only for what is wrong with the draft itself. Where the form knows only the value the app keeps, it checks that after.
+    /// </summary>
     bool Finish(bool leaving)
     {
         if (_committing)
@@ -103,14 +165,25 @@ internal sealed class FieldDraft
         {
             if (IsEdited)
             {
-                if (_field.Store.FormFieldOf(_field.Id) is { } field && !field.Finish(leaving))
+                bool validated = true;
+                var field = _field.Store.FormFieldOf(_field.Id);
+                if (field is not null)
                 {
-                    return false;
+                    ref var ed = ref _field.Store.EditorRef(_field.Id);
+                    if (!field.Finish(leaving, ed.Value, ed.Changed is not null, out validated))
+                    {
+                        return false;
+                    }
                 }
 
                 if (!_field.Store.FieldHolds(_field.Id, _value()))
                 {
                     HandOver();
+                }
+
+                if (!validated && !leaving)
+                {
+                    field!.Finished(leaving: false);
                 }
             }
 
@@ -135,6 +208,7 @@ internal sealed class FieldDraft
         catch
         {
             _shown = was;
+            _failedIn = _field.Store.Graph.Flushes;
             throw;
         }
         finally
@@ -149,6 +223,7 @@ internal sealed class FieldDraft
     /// </summary>
     void Gone()
     {
+        Close();
         if (_committing || !IsCurrent)
         {
             return;
@@ -156,9 +231,65 @@ internal sealed class FieldDraft
 
         using (UI.UntrackScope())
         {
-            if (IsEdited && _field.Store.FormFieldOf(_field.Id) is not { IsRefused: true })
+            HandOverLast();
+        }
+    }
+
+    /// <summary>
+    /// The row the field is in is about to show another item: the draft goes to the one it was typed for, and the field shows
+    /// its value again, so that what the row shows next never has the draft. What the app writes is heard once the list has
+    /// given its rows their items.
+    /// </summary>
+    internal void Leave()
+    {
+        if (_committing)
+        {
+            return;
+        }
+
+        var graph = _field.Store.Graph;
+        var before = graph.BeginWatch(0, default);
+        try
+        {
+            _field.Store.CommitComposition(_field.Id);
+            HandOverLast();
+            if (_field.IsAlive)
+            {
+                Show(_value());
+            }
+        }
+        finally { graph.EndWatch(0, before); }
+    }
+
+    /// <summary>Whether the app threw as it was given the draft, and what that set off runs now, such as a boundary that takes the field away: it isn't asked again.</summary>
+    bool JustFailed => _failedIn == _field.Store.Graph.Flushes;
+
+    bool IsRefused()
+    {
+        ref var ed = ref _field.Store.EditorRef(_field.Id);
+        return _field.Store.FormFieldOf(_field.Id) is { } field && field.Refuses(ed.Value, ed.Changed is not null);
+    }
+
+    /// <summary>
+    /// Hand over the draft as the field goes, unless a form's field refuses it. It is one of several things that go, which an
+    /// error doesn't stop: the boundary around has it, or it is thrown when they are done.
+    /// </summary>
+    void HandOverLast()
+    {
+        var store = _field.Store;
+        try
+        {
+            if (IsEdited && !JustFailed && !IsRefused())
             {
                 HandOver();
+            }
+        }
+        catch (Exception error)
+        {
+            if (!store.RouteHandlerError(_field, error))
+            {
+                var held = ExceptionDispatchInfo.Capture(error);
+                Dispatcher.Current.Post(held.Throw);
             }
         }
     }
@@ -167,6 +298,33 @@ internal sealed class FieldDraft
 internal sealed partial class UiStore
 {
     Dictionary<int, FormField>? _formFields;
+
+    /// <summary>The drafts that fields hold: seldom more than the one of the field that has focus.</summary>
+    internal List<FieldDraft> Drafts { get; } = [];
+
+    /// <summary>A virtual list's row, <paramref name="id"/>, is about to show another item or none: the drafts in it go to the item it still shows.</summary>
+    internal void LeaveDrafts(int id)
+    {
+        for (int i = Drafts.Count - 1; i >= 0; i--)
+        {
+            if (i < Drafts.Count && Drafts[i] is var draft && draft.IsWithin(id))
+            {
+                draft.Leave();
+            }
+        }
+    }
+
+    /// <summary>Finishes the drafts in a form that is about to be submitted. Returns whether the app was given one.</summary>
+    internal bool FinishDrafts(Form form)
+    {
+        bool given = false;
+        for (int i = Drafts.Count - 1; i >= 0; i--)
+        {
+            given |= i < Drafts.Count && Drafts[i] is var draft && draft.IsIn(form) && draft.Submit();
+        }
+
+        return given;
+    }
 
     /// <summary>A form's field has a control: a draft in it asks the field before it is handed over.</summary>
     internal void SetFormField(Node control, FormField field) => (_formFields ??= new())[Check(ControlOf(control))] = field;

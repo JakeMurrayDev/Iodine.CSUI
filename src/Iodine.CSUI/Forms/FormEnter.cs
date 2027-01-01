@@ -7,6 +7,17 @@ internal sealed partial class UiStore
     /// <summary><paramref name="root"/> holds the fields of <paramref name="form"/>.</summary>
     internal void HoldForm(Node root, Form form) => (_forms ??= new())[Check(root)] = form;
 
+    /// <summary>The nearest form around a node, or null.</summary>
+    internal Form? FormAround(int id)
+    {
+        Form? form = null;
+        for (int n = _forms is null ? 0 : id; n != 0 && !_forms!.TryGetValue(n, out form); n = Tree.Parent(n))
+        {
+        }
+
+        return form;
+    }
+
     /// <summary>Makes a node the submit button of <paramref name="form"/>.</summary>
     internal void SetSubmit(Node button, Form form)
     {
@@ -25,8 +36,10 @@ internal sealed partial class UiStore
     /// <returns>The button's node id, or 0 for none.</returns>
     /// <remarks>
     /// The submit button of the form around focus goes first, then the default button of the dialog or window, then the form
-    /// itself when focus is in its only text field. A popup is a place of its own: a field in one opened from a form isn't the
-    /// form's. In a modal dialog a submit button also answers from outside its form.
+    /// itself when focus is in its only text field. One that is disabled is there all the same: the form doesn't submit itself
+    /// then, or Enter would do what the button may not, such as save again while it waits for the first to end. A popup is a
+    /// place of its own: a field in one opened from a form isn't the form's. In a modal dialog a submit button also answers
+    /// from outside its form.
     /// </remarks>
     internal int EnterButton(int focused, int root, int scope, out Form? self)
     {
@@ -61,9 +74,10 @@ internal sealed partial class UiStore
         int button = DialogButtonIn(scope, DialogButtonRole.Default);
         if (form is not null && popup == 0)
         {
-            if ((button == 0 || !Within(button, PlaceAround(place))) && IsOnlyField(focused, place))
+            int around = PlaceAround(place);
+            if ((button == 0 || !Within(button, around)) && IsOnlyField(focused, place))
             {
-                self = form;
+                self = IsDialogButtonOff(around, DialogButtonRole.Default) ? null : form;
                 return 0;
             }
 
@@ -73,7 +87,10 @@ internal sealed partial class UiStore
         return button == 0 && scope != root ? SubmitIn(scope, null, out _) : button;
     }
 
-    /// <summary>The first submit button on the page that shows in <paramref name="scope"/>, of one form or of any.</summary>
+    /// <summary>
+    /// The first submit button on the page that shows in <paramref name="scope"/>, of one form or of any. One made a default
+    /// button too answers as that, and here only says that it is disabled.
+    /// </summary>
     int SubmitIn(int scope, Form? form, out bool disabled)
     {
         disabled = false;
@@ -85,7 +102,7 @@ internal sealed partial class UiStore
 
         foreach (var (id, of) in _submits)
         {
-            if ((form is not null && of != form) || InputOf(id).DialogRole != DialogButtonRole.Submit || !ShownWithin(id, scope))
+            if ((form is not null && of != form) || !ShownWithin(id, scope))
             {
                 continue;
             }
@@ -94,7 +111,7 @@ internal sealed partial class UiStore
             {
                 disabled = true;
             }
-            else if (first == 0 || Precedes(id, first))
+            else if (InputOf(id).DialogRole == DialogButtonRole.Submit && (first == 0 || Precedes(id, first)))
             {
                 first = id;
             }

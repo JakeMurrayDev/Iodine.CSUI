@@ -77,6 +77,20 @@ public sealed class VirtualRow<T>
         }
     }
 
+    /// <summary>Whether <paramref name="item"/> is the one the row shows, changed: what knows the items by key says so.</summary>
+    internal bool IsSame(T item)
+    {
+        for (int k = 0; k < _travelerCount; k++)
+        {
+            if (_travelers[k].IsSame(ItemSignal.Peek(), item))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The row shows a new item: state saved for it, or the initial value, is loaded.</summary>
     internal void Arrive()
     {
@@ -104,6 +118,9 @@ internal abstract class RowTraveler<T>
     /// <param name="stays">Whether the row is given the same item again, at another place in the list.</param>
     public abstract void Leave(T item, bool stays);
     public abstract void Arrive(T item);
+
+    /// <summary>Whether two items have one key.</summary>
+    public abstract bool IsSame(T was, T now);
 }
 
 /// <summary>
@@ -159,6 +176,8 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
             Share();
             other.Share();
         }
+
+        public override bool IsSame(T was, T now) => EqualityComparer<TKey>.Default.Equals(state._key(was), state._key(now));
 
         /// <summary>
         /// From now on, what is written to this row's value goes to every other row showing the same item. Only a row
@@ -752,7 +771,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                     if (k >= 0 && k < _active.Count)
                     {
                         var displaced = _active[k];
-                        displaced.Row.Leave();
+                        Leave(displaced);
                         _spare.Push(displaced);
                         _active[k] = kept;
                         _kept = null;
@@ -761,7 +780,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 else
                 {
                     LetGoOfFocus(kept);
-                    kept.Row.Leave();
+                    Leave(kept);
                     _spare.Push(kept);
                     _kept = null;
                 }
@@ -778,7 +797,14 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                     LetGoOfFocus(row);
                 }
 
-                row.Row.Leave(stays);
+                if (stays || i < _count && row.Row.IsSame(items[i]))
+                {
+                    row.Row.Leave(stays);
+                }
+                else
+                {
+                    Leave(row);
+                }
             }
 
             for (int k = 0; k < _active.Count; k++)
@@ -909,7 +935,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         {
             var gone = _active[0];
             LetGoOfFocus(gone);
-            gone.Row.Leave();
+            Leave(gone);
             _spare.Push(gone);
             _active.RemoveAt(0);
             _first++;
@@ -1692,7 +1718,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         {
             foreach (var leaving in _next)
             {
-                leaving.Row.Leave();
+                Leave(leaving);
                 _spare.Push(leaving);
             }
 
@@ -1806,6 +1832,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         {
             _node.Store.Leaving(slot.Node.Id);
         }
+    }
+
+    /// <summary>A row stops showing its item: a draft typed in it is the item's, and goes to it while the row still shows it.</summary>
+    void Leave(Slot slot)
+    {
+        if (slot.Node.IsAlive)
+        {
+            _node.Store.LeaveDrafts(slot.Node.Id);
+        }
+
+        slot.Row.Leave();
     }
 
     /// <summary>A new row, given item <paramref name="i"/> before it is built so its bindings never see an empty one.</summary>

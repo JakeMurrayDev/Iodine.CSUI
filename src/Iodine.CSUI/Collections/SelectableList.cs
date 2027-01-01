@@ -1760,6 +1760,8 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
         public override void Leave(T item, bool stays) => entry.Left(stays);
 
         public override void Arrive(T item) => entry.Returned(key(item));
+
+        public override bool IsSame(T was, T now) => Eq.Equals(key(was), key(now));
     }
 
     sealed class RowEntry

@@ -87,7 +87,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     Action? _reset;
     Owner _branch;
     Exception? _error, _pending;
-    bool _building, _showingFallback;
+    bool _building, _showingFallback, _closed;
 
     public BoundarySegment(Node parent, Func<Node> content, Func<Exception, Action, Node> fallback)
     {
@@ -111,6 +111,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
 
     void Close()
     {
+        _closed = true;
         _branch.Dispose();
         if (Nodes.Count > 0)
         {
@@ -183,10 +184,15 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     /// <summary>
     /// Take an error from the content: the first switches to the fallback, and any more before the switch, from other
     /// parts of the content running in the same pass, are taken too. An error once the fallback shows is the
-    /// fallback's, and goes to the next boundary out.
+    /// fallback's, and goes to the next boundary out, as one does that comes while the boundary itself goes.
     /// </summary>
     public bool Report(Exception error)
     {
+        if (_closed)
+        {
+            return false;
+        }
+
         if (_building)
         {
             _pending ??= error;

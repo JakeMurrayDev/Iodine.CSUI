@@ -466,9 +466,12 @@ internal sealed partial class UiStore
 
     internal int DialogButtonIn(int scope, DialogButtonRole role) => FindInput(scope, role, '\0');
 
+    /// <summary>Whether a button of a dialog or window shows but is disabled, so that its key does nothing rather than something else.</summary>
+    internal bool IsDialogButtonOff(int scope, DialogButtonRole role) => FindInput(scope, role, '\0', disabled: true) != 0;
+
     internal int AccessKeyIn(int scope, char key) => FindInput(scope, DialogButtonRole.None, char.ToUpperInvariant(key));
 
-    int FindInput(int scope, DialogButtonRole role, char key)
+    int FindInput(int scope, DialogButtonRole role, char key, bool disabled = false)
     {
         foreach (var (id, input) in _input)
         {
@@ -477,7 +480,7 @@ internal sealed partial class UiStore
                 continue;
             }
 
-            if (ShownWithin(id, scope) && !IsDisabled(id))
+            if (ShownWithin(id, scope) && IsDisabled(id) == disabled)
             {
                 return id;
             }

@@ -180,6 +180,52 @@ public sealed class FormEnterTests
         one.Submitted.Should().Be(1);
     });
 
+    /// <summary>A button that is disabled says that the form can't be submitted now, whichever key it answers.</summary>
+    [Theory]
+    [InlineData("submit and default"), InlineData("default"), InlineData("default in a dialog")]
+    public void A_form_whose_default_button_is_disabled_isnt_submitted(string which) => TestWindow.Run(() =>
+    {
+        var off = Signal(true);
+        int submitted = 0;
+        var form = new Form { OnSubmit = _ => { submitted++; return default; } };
+        Node Content() => form.Root(Div().FlexCol(), () =>
+        {
+            var save = Div().H(20).Label("Save");
+            return Div().Children(TextField("").Label("name"),
+                (which == "submit and default" ? form.SubmitButton(save) : save.OnClick(_ => form.RequestSubmit())).DefaultButton().Disabled(() => off.Value));
+        });
+        var dialog = new Dialog(open: true);
+        using var w = new TestWindow(() => Div().SizeFull().Child(which == "default in a dialog" ? dialog.Portal(() => dialog.Popup(Div().FlexCol()).Child(Content())) : Content()));
+        w.Advance(TimeSpan.FromMilliseconds(300));
+        EnterIn(w, "name");
+        submitted.Should().Be(0);
+        off.Value = false;
+        EnterIn(w, "name");
+        submitted.Should().Be(1);
+    });
+
+    /// <summary>The dialog's button is disabled while the app says whether the dialog may close, so Enter creates nothing twice.</summary>
+    [Fact]
+    public void Enter_submits_once_while_a_dialog_waits_to_close() => TestWindow.Run(() =>
+    {
+        int created = 0, asked = 0;
+        var may = new TaskCompletionSource<bool>();
+        var form = new Form { OnSubmit = _ => { created++; return default; } };
+        var dialog = new Dialog(open: true);
+        using var w = new TestWindow(() => Div().SizeFull().Child(dialog.Portal(() => dialog.Popup(Div().FlexCol()).Children(
+            form.Root(Div().FlexCol(), () => TextField("x").Label("name")),
+            dialog.Submit(Div().H(20).Label("Create"), closing: async _ =>
+            {
+                asked++;
+                return await may.Task;
+            })))));
+        w.Advance(TimeSpan.FromMilliseconds(300));
+        EnterIn(w, "name");
+        EnterIn(w, "name");
+        EnterIn(w, "name");
+        (created, asked).Should().Be((1, 1));
+    });
+
     [Fact]
     public void A_default_button_still_answers_for_its_whole_window_but_for_a_form_with_a_button_of_its_own() => TestWindow.Run(() =>
     {
