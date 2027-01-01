@@ -226,6 +226,9 @@ internal sealed class FocusManager : IFreeWatcher
         }
     }
 
+    /// <summary>The focused node is given focus anew: it stays there, though a list said that its row goes (see <see cref="Leaving"/>).</summary>
+    internal void Stay() => _leaving = 0;
+
     /// <summary>
     /// Gives focus to a node that asked for it before it was in the window, or lets go of focus on a node that was freed, or
     /// inside a row a list put aside (see <see cref="Leaving"/>), giving it to the nearest node it was within that can hold

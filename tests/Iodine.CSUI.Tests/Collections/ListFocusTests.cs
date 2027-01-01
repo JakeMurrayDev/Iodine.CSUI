@@ -123,4 +123,36 @@ public sealed class ListFocusTests
         s.List.Collection.Count.Should().Be(1);
         w.Focused.Should().Be(w.Get(Role.ListBox, "Rows").Node);
     });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Focus_stays_with_its_item_as_the_rows_around_it_come_and_go(bool rowsAsNeeded) => TestWindow.Run(() =>
+    {
+        using var s = new Screen(rowsAsNeeded);
+        void At(int key)
+        {
+            s.Window.Draw();
+            s.List.TryGetFocused(out int current).Should().BeTrue();
+            current.Should().Be(key);
+            s.List.TryGetKey(s.Window.Focused, out int on).Should().BeTrue();
+            on.Should().Be(key);
+        }
+
+        s.Window.Click(s.List.RowOf(5));
+        At(5);
+        s.Shown.Value = [.. s.Shown.Peek().Where(static k => k != 2)];
+        At(5);
+        s.Shown.Value = [500, 501, .. s.Shown.Peek()];
+        At(5);
+        s.Shown.Value = [.. s.Shown.Peek().Where(static k => k != 5)];
+        At(6);
+        s.Shown.Value = [.. s.Shown.Peek().Reverse().Where(static k => k < 9 || k > 490)];
+        At(6);
+        s.List.Focus(3);
+        s.Shown.Value = [.. s.Shown.Peek().Where(static k => k != 501)];
+        At(3);
+        s.Window.Key(Key.Down);
+        At(1);
+    });
 }

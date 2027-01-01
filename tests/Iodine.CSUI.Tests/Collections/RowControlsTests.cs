@@ -217,4 +217,26 @@ public sealed class RowControlsTests
         tree.Items.IsExpanded("Fruit").Should().BeTrue();
         w.Focused.Should().Be(field);
     });
+
+    [Fact]
+    public void A_field_in_a_virtual_row_keeps_focus_as_typing_changes_its_item() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        var items = Signal<IReadOnlyList<(int Id, string Name)>>([.. Enumerable.Range(1, 50).Select(static i => (i, $"Item {i}"))]);
+        var list = new SelectableList<int>(new ListCollection<(int Id, string Name), int>(() => items.Value, static p => p.Id, static p => p.Name));
+        using var w = new TestWindow(() =>
+        {
+            void Rename(int id, string name) => items.Value = [.. items.Peek().Select(p => p.Id == id ? (id, name) : p)];
+            var view = VirtualList<(int Id, string Name)>(() => items.Value, 24, row => list.Row(Div().H(24).Child(
+                TextField("", changed: text => Rename(row.Item.Id, text.ToString())).Label("Name")), row, static p => p.Id));
+            list.Layout = view;
+            return list.Root(view.H(200));
+        });
+        var field = list.RowOf(3).FirstChild;
+        field.Focus();
+        w.Type("Ann").Draw();
+        w.Focused.Should().Be(field);
+        items.Value[2].Name.Should().Be("Ann");
+        field.Selection.Should().Be((3, 3));
+    });
 }

@@ -8,6 +8,55 @@ Iodine.Headless.CSUI.Drawer.SnapHeight.get -> System.Func<float, float>?
 Iodine.Headless.CSUI.Drawer.SnapHeight.init -> void
 Iodine.Headless.CSUI.Drawer.Spring.get -> Iodine.CSUI.SpringOptions?
 Iodine.Headless.CSUI.Drawer.Spring.init -> void
+Iodine.Headless.CSUI.ListBox<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.BeginEdit(TKey key, string! column) -> bool
+Iodine.Headless.CSUI.Table<TKey>.CancelEdit() -> void
+Iodine.Headless.CSUI.Table<TKey>.Cell(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.CommitEdit() -> bool
+Iodine.Headless.CSUI.Table<TKey>.EditProblem.get -> string?
+Iodine.Headless.CSUI.Table<TKey>.Editable(string! column, System.Func<TKey, Iodine.Headless.CSUI.TableCellEditor!>! editor, System.Func<TKey, bool>? when = null) -> void
+Iodine.Headless.CSUI.Table<TKey>.EditedCell.get -> Iodine.Headless.CSUI.TableCell<TKey>?
+Iodine.Headless.CSUI.Table<TKey>.Editor(System.Func<Iodine.CSUI.Node>! surface, System.Func<Iodine.CSUI.Node>! problem) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.FocusCell(TKey key, string! column) -> bool
+Iodine.Headless.CSUI.Table<TKey>.FocusedCell.get -> Iodine.Headless.CSUI.TableCell<TKey>?
+Iodine.Headless.CSUI.Table<TKey>.OnEditEnd.get -> System.Action<Iodine.Headless.CSUI.TableCellEdit<TKey>>?
+Iodine.Headless.CSUI.Table<TKey>.OnEditEnd.init -> void
+Iodine.Headless.CSUI.Table<TKey>.RowHeader(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.TableCell<TKey>
+Iodine.Headless.CSUI.TableCell<TKey>.Column.get -> string!
+Iodine.Headless.CSUI.TableCell<TKey>.Column.init -> void
+Iodine.Headless.CSUI.TableCell<TKey>.Deconstruct(out TKey Key, out string! Column) -> void
+Iodine.Headless.CSUI.TableCell<TKey>.Equals(Iodine.Headless.CSUI.TableCell<TKey> other) -> bool
+Iodine.Headless.CSUI.TableCell<TKey>.Key.get -> TKey
+Iodine.Headless.CSUI.TableCell<TKey>.Key.init -> void
+Iodine.Headless.CSUI.TableCell<TKey>.TableCell() -> void
+Iodine.Headless.CSUI.TableCell<TKey>.TableCell(TKey Key, string! Column) -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Column.get -> string!
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Column.init -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Deconstruct(out TKey Key, out string! Column, out bool Kept, out string? Problem) -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Equals(Iodine.Headless.CSUI.TableCellEdit<TKey> other) -> bool
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Kept.get -> bool
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Kept.init -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Key.get -> TKey
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Key.init -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Problem.get -> string?
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Problem.init -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.TableCellEdit() -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.TableCellEdit(TKey Key, string! Column, bool Kept, string? Problem) -> void
+Iodine.Headless.CSUI.TableCellEditor
+Iodine.Headless.CSUI.TableCellEditor.Commit.get -> System.Func<string?>!
+Iodine.Headless.CSUI.TableCellEditor.Content.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.TableCellEditor.MinWidth.get -> float
+Iodine.Headless.CSUI.TableCellEditor.MinWidth.init -> void
+Iodine.Headless.CSUI.TableCellEditor.Problem.get -> System.Func<string?>?
+Iodine.Headless.CSUI.TableCellEditor.Problem.init -> void
+Iodine.Headless.CSUI.TableCellEditor.TableCellEditor(Iodine.CSUI.Node content, System.Func<string?>! commit) -> void
 Iodine.Headless.CSUI.Wheel
 Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
 Iodine.Headless.CSUI.Wheel.Disabled.init -> void
@@ -28,8 +77,27 @@ Iodine.Headless.CSUI.WheelRow
 Iodine.Headless.CSUI.WheelRow.Index.get -> int
 Iodine.Headless.CSUI.WheelRow.Place.get -> float
 Iodine.Headless.CSUI.WheelRow.Text.get -> string!
+override Iodine.Headless.CSUI.TableCell<TKey>.GetHashCode() -> int
+override Iodine.Headless.CSUI.TableCellEdit<TKey>.GetHashCode() -> int
+static Iodine.Headless.CSUI.Components.ListBox<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.ListBox<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.ListBox<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double? largeStep = null, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.Cell(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.Editor(System.Func<Iodine.CSUI.Node>! surface, System.Func<Iodine.CSUI.Node>! problem) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.RowHeader(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Wheel.Current.get -> Iodine.Headless.CSUI.Wheel?
 static Iodine.Headless.CSUI.Components.Wheel.Root(Iodine.CSUI.Signal<int>! row, System.Func<int>! count, System.Func<Iodine.CSUI.Node>! build, System.Func<int, string!>? rowText = null, float rowHeight = 32, bool loops = false, Iodine.CSUI.ChangeHandler<int>? onChange = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Wheel.Root(Iodine.Headless.CSUI.Wheel! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Wheel.Rows(Iodine.CSUI.Node into, int shown, System.Func<Iodine.Headless.CSUI.WheelRow!, Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.TableCell<TKey>.operator !=(Iodine.Headless.CSUI.TableCell<TKey> left, Iodine.Headless.CSUI.TableCell<TKey> right) -> bool
+static Iodine.Headless.CSUI.TableCell<TKey>.operator ==(Iodine.Headless.CSUI.TableCell<TKey> left, Iodine.Headless.CSUI.TableCell<TKey> right) -> bool
+static Iodine.Headless.CSUI.TableCellEdit<TKey>.operator !=(Iodine.Headless.CSUI.TableCellEdit<TKey> left, Iodine.Headless.CSUI.TableCellEdit<TKey> right) -> bool
+static Iodine.Headless.CSUI.TableCellEdit<TKey>.operator ==(Iodine.Headless.CSUI.TableCellEdit<TKey> left, Iodine.Headless.CSUI.TableCellEdit<TKey> right) -> bool
+~override Iodine.Headless.CSUI.TableCell<TKey>.Equals(object obj) -> bool
+~override Iodine.Headless.CSUI.TableCell<TKey>.ToString() -> string
+~override Iodine.Headless.CSUI.TableCellEdit<TKey>.Equals(object obj) -> bool
+~override Iodine.Headless.CSUI.TableCellEdit<TKey>.ToString() -> string

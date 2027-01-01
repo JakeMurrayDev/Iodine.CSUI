@@ -73,7 +73,7 @@ public sealed class VirtualRow<T>
         Parked = true;
         for (int k = 0; k < _travelerCount; k++)
         {
-            _travelers[k].Leave(ItemSignal.Peek());
+            _travelers[k].Leave(ItemSignal.Peek(), stays);
         }
     }
 
@@ -100,7 +100,9 @@ public enum Orientation : byte
 /// <summary>One row's part in a <see cref="RowState{T, TKey, TValue}"/>.</summary>
 internal abstract class RowTraveler<T>
 {
-    public abstract void Leave(T item);
+    /// <param name="item">The item the row showed.</param>
+    /// <param name="stays">Whether the row is given the same item again, at another place in the list.</param>
+    public abstract void Leave(T item, bool stays);
     public abstract void Arrive(T item);
 }
 
@@ -131,7 +133,7 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
         public bool Shown;
         bool _shares;
 
-        public override void Leave(T item)
+        public override void Leave(T item, bool stays)
         {
             if (!Shown)
             {
@@ -193,7 +195,7 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
         /// <summary>The row is gone: what it held is saved, as when it moves on.</summary>
         public void Forget()
         {
-            Leave(default!);
+            Leave(default!, stays: false);
             state._travelers.Remove(this);
         }
     }

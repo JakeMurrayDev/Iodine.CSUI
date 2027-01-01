@@ -62,7 +62,7 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     Node _control;
     Node _lit;
     Node _tabRow;
-    Node _asked;
+    Node _asked, _askedRow, _leftRow, _leftFocus;
 
     /// <summary>Initializes a new instance of the <see cref="SelectableList{TKey}"/> class.</summary>
     /// <param name="collection">The items.</param>
@@ -904,11 +904,37 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     bool Waiting => _asked.IsAlive && _asked.Store.PendingFocus == _asked;
 
     /// <summary>Gives the focused item's row focus in the frame that shows it: one out of view waits until it comes back.</summary>
+    /// <remarks>A row given its item again, as the item changed, gives focus back to the node in it that had it.</remarks>
     void Ask(Node row)
     {
+        var to = row == _leftRow && _leftFocus.IsAlive && row.Contains(_leftFocus) ? _leftFocus : row;
+        (_leftRow, _leftFocus) = (default, default);
         _pendingFocus = false;
-        _asked = row;
-        row.Store.FocusInFrame(row);
+        (_asked, _askedRow) = (to, row);
+        row.Store.FocusInFrame(to);
+    }
+
+    /// <summary>Whether a row still shows an item: a virtual list may have given it the next one, which the list hears of later in the same batch.</summary>
+    bool Shows(Node row, TKey key)
+    {
+        if (!_entries.TryGetValue(row, out var entry) || entry.Source is null)
+        {
+            return true;
+        }
+
+        using (Reactive.UntrackScope())
+        {
+            return Eq.Equals(entry.Key, key);
+        }
+    }
+
+    /// <summary>A virtual list gives a row another item, or its own anew: focus on it is the item's, and goes where the item does.</summary>
+    void NoteLeft(Node row, TKey key)
+    {
+        if (!UsesVirtualFocus && _hasFocused && Eq.Equals(_focused, key) && row.IsAlive && row.FocusedInWindow() is { IsAlive: true } held && row.Contains(held))
+        {
+            (_leftRow, _leftFocus, _pendingFocus) = (row, held, true);
+        }
     }
 
     /// <summary>
@@ -922,7 +948,7 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
             _asked.Store.PendingFocus = default;
         }
 
-        (_asked, _pendingFocus) = (default, false);
+        (_asked, _askedRow, _leftRow, _leftFocus, _pendingFocus) = (default, default, default, default, false);
     }
 
     void NoteFocus(Node now, bool focusIn)
@@ -1510,8 +1536,9 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
 
         MakeCurrent(key, index, reveal, focusRow: false);
         var row = RowOf(key);
-        if (row.IsAlive)
+        if (row.IsAlive && Shows(row, key))
         {
+            StopWaiting();
             row.Focus();
         }
         else if (_root.IsAlive)
@@ -1557,10 +1584,11 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
 
         if (focusRow && !UsesVirtualFocus && _root.IsAlive && _root.FocusedInWindow() is var held && held.IsAlive && _root.Contains(held))
         {
-            if (row.IsAlive)
+            if (row.IsAlive && Shows(row, key))
             {
-                if (!held.Equals(row))
+                if (!held.Equals(row) || row == _leftRow)
                 {
+                    StopWaiting();
                     row.Focus();
                 }
             }
@@ -1628,11 +1656,15 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
             RowsChanged(old);
         }
 
-        if (node == _asked)
+        if (node == _askedRow)
         {
-            bool waiting = Waiting;
-            StopWaiting();
-            _pendingFocus = waiting;
+            if (Waiting)
+            {
+                _asked.Store.PendingFocus = default;
+                (_leftRow, _leftFocus, _pendingFocus) = (node, _asked, true);
+            }
+
+            (_asked, _askedRow) = (default, default);
         }
 
         _rows[key] = node;
@@ -1656,9 +1688,9 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
             RowsChanged(key);
         }
 
-        if (node == _asked)
+        if (node == _askedRow)
         {
-            (_asked, _pendingFocus) = (default, _hasFocused && Eq.Equals(_focused, key));
+            (_asked, _askedRow, _pendingFocus) = (default, default, _hasFocused && Eq.Equals(_focused, key));
         }
     }
 
@@ -1713,7 +1745,7 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     /// </summary>
     sealed class Returning<T>(RowEntry entry, Func<T, TKey> key) : RowTraveler<T>
     {
-        public override void Leave(T item) => entry.Left();
+        public override void Leave(T item, bool stays) => entry.Left(stays);
 
         public override void Arrive(T item) => entry.Returned(key(item));
     }
@@ -1757,12 +1789,19 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
             (_key, _has) = (key, true);
         }
 
-        public void Left()
+        public void Left(bool stays)
         {
-            if (_has)
+            if (!_has)
             {
-                List.RowsChanged(_key);
+                return;
             }
+
+            if (!stays)
+            {
+                List.NoteLeft(_node, _key);
+            }
+
+            List.RowsChanged(_key);
         }
 
         public void Returned(TKey key)
