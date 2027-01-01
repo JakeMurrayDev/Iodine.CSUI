@@ -29,7 +29,7 @@ internal sealed class LateMemo<T>
         }
     }
 
-    /// <summary>A memo made at its first read under <paramref name="under"/>, the owner of the model it belongs to, whatever reads it first; or, with none, under the outermost owner around that read.</summary>
+    /// <summary>A memo made at its first read under <paramref name="under"/>, which the model it belongs to reserved (<see cref="Graph.Reserve"/>), whatever reads it first; or, with none, under the outermost owner around that read.</summary>
     internal LateMemo(Func<T> fn, Owner under)
     {
         _fn = fn;
@@ -63,8 +63,18 @@ internal sealed class LateMemo<T>
     void Make()
     {
         var g = Graph.Current;
+        if (g.IsGoing(_memo.Id, _memo.Gen))
+        {
+            return;
+        }
+
         var owner = _under.Id != 0 ? _under : g.LastingOwner();
         bool passes = owner.Id == 0 && g.IsDisposing;
+        if (passes)
+        {
+            g.CheckPassing();
+        }
+
         if (!passes && (owner.Id == 0 || _under.Id != 0))
         {
             _late = false;
@@ -90,11 +100,13 @@ internal sealed class LateMemo<T>
 /// <remarks>
 /// <para>It waits for the first <see cref="Ensure"/>, by when the part's own <c>init</c> properties are set: a
 /// constructor runs before they are. Made where an owner runs (inside a window's build, an effect or
-/// <see cref="Reactive.Root{T}"/>), what it makes belongs to that owner, as anything made there does.</para>
+/// <see cref="Reactive.Root{T}"/>), what it makes belongs to that owner, as anything made there does, and goes as if it had been
+/// made with the part: a branch built after the part, and the first to use it, can still read it as it goes.</para>
 /// <para>Made outside every owner, as a part kept in an app's own field is, the first <see cref="Ensure"/> starts it
 /// under the outermost owner around that call, through any list rows and branches: the window's root, or a
 /// root the app made. What it made goes when that window goes, and an <see cref="Ensure"/> after that starts it again.
-/// Call <see cref="Ensure"/> from each method that builds a node of the part, and before reading a memo it made. Where
+/// Call <see cref="Ensure"/> from each method that builds a node of the part, and before reading a memo it made; called as the
+/// part itself goes, by a cleanup of its own, it does nothing. Where
 /// no owner is around even then, as in an event's handler, it starts under the root of the window that last took input,
 /// and with no window open outside every owner, where it lives on, as an effect made outside one does. What a cleanup
 /// starts as its window closes goes once the cleanups have run. A
@@ -131,7 +143,8 @@ public sealed class LateStart
     {
         ArgumentNullException.ThrowIfNull(start);
         _start = start;
-        _under = Graph.Current.RunningOwner();
+        var g = Graph.Current;
+        _under = g.Reserve(g.RunningOwner());
         _late = _under.Id == 0;
     }
 
@@ -153,14 +166,15 @@ public sealed class LateStart
             return;
         }
 
-        if (!_under.IsDisposed)
+        if (!_under.IsDisposed || g.IsGoing(_under.Id, _under.Gen))
         {
             return;
         }
 
-        _under = g.LastingOwner();
+        _under = g.Reserve(g.LastingOwner());
         if (_under.Id == 0 && g.IsDisposing)
         {
+            g.CheckPassing();
             _under = g.CreateRoot();
             g.DropWithDisposed(_under.Id, _under.Gen);
         }

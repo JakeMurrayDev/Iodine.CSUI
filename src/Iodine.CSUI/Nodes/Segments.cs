@@ -105,6 +105,7 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
     public readonly List<Owner> Owners = new();
     public readonly List<(int Id, int Gen)> Nodes = new();
     public readonly List<(int Id, int Gen)> Dropped = new();
+    public readonly List<Owner> DroppedOwners = new();
     public readonly List<Owner> Made = new();
     public readonly List<(int Id, int Gen)> MadeNodes = new();
     public readonly Dictionary<T, int> Head = new(EqualityComparer<T>.Default);
@@ -129,6 +130,7 @@ internal sealed class ForScratch<T> : ForScratch.IDroppable where T : notnull
         s.Owners.Clear();
         s.Nodes.Clear();
         s.Dropped.Clear();
+        s.DroppedOwners.Clear();
         s.Made.Clear();
         s.MadeNodes.Clear();
         s.Head.Clear();
@@ -154,6 +156,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     readonly NativeBuffer<(int Id, int Gen)> _rowNodes = new();
     readonly NativeBuffer<Owner> _owners = new();
     int _count;
+    bool _gone;
 
     public override ReadOnlySpan<(int Id, int Gen)> NodeSpan => _rowNodes.AsSpan(0, _count);
 
@@ -180,20 +183,46 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     void ReconcileUntracked(IReadOnlyList<T> list) =>
         Reactive.Untrack((this, list), static s => s.Item1.Reconcile(s.Item2));
 
-    /// <summary>Teardown: the parent is going away and frees its subtree, rows included.</summary>
+    /// <summary>Teardown, the last row first: the parent is going away and frees its subtree, rows included.</summary>
     void DisposeAll()
     {
-        var g = _store.Graph;
-        for (int i = 0; i < _count; i++)
+        _gone = true;
+        var thrown = default(Thrown);
+        for (int i = _count - 1; i >= 0; i--)
         {
-            var o = _owners[i];
-            g.Dispose(o.Id, o.Gen);
+            _owners[i].DisposeInto(ref thrown);
         }
 
         _count = 0;
         _items.Clear();
         _owners.Dispose();
         _rowNodes.Dispose();
+        thrown.Throw();
+    }
+
+    /// <summary>Rows that left the list go: their owners, and then, where the list is still there, its children are arranged again and their nodes freed.</summary>
+    void Drop(ForScratch<T> s)
+    {
+        var (store, thrown) = (_store, default(Thrown));
+        for (int i = s.DroppedOwners.Count - 1; i >= 0; i--)
+        {
+            s.DroppedOwners[i].DisposeInto(ref thrown);
+        }
+
+        if (!_gone)
+        {
+            store.RebuildChildren(_parent);
+        }
+
+        foreach (var (id, gen) in s.Dropped)
+        {
+            if (!_gone || store.Tree.IsLive(id, gen))
+            {
+                store.FreeSubtree(id);
+            }
+        }
+
+        thrown.Throw();
     }
 
     (Node, Owner) Create(T item)
@@ -204,13 +233,13 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         return (node, owner);
     }
 
-    /// <summary>A map threw part way through a pass: undo the rows this pass made, which nothing else holds.</summary>
-    void Undo(ReadOnlySpan<Owner> owners, ReadOnlySpan<(int Id, int Gen)> nodes)
+    /// <summary>A map threw part way through a pass, or closed what the list is in: undo the rows this pass made, which nothing else holds.</summary>
+    void Undo(ReadOnlySpan<Owner> owners, ReadOnlySpan<(int Id, int Gen)> nodes, ref Thrown thrown)
     {
         var store = _store;
-        for (int i = 0; i < owners.Length; i++)
+        for (int i = owners.Length - 1; i >= 0; i--)
         {
-            store.Graph.Dispose(owners[i].Id, owners[i].Gen);
+            owners[i].DisposeInto(ref thrown);
             var (id, gen) = nodes[i];
             if (store.Tree.IsLive(id, gen) && store.Tree.Parent(id) == 0)
             {
@@ -248,28 +277,14 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                 }
             }
 
-            var g = store.Graph;
-            for (int i = 0; i < oldLen; i++)
-            {
-                var o = _owners[i];
-                g.Dispose(o.Id, o.Gen);
-            }
-
-            _items.Clear();
             var s = ForScratch<T>.Rent();
             try
             {
-                for (int i = 0; i < oldLen; i++)
-                {
-                    s.Dropped.Add(_rowNodes[i]);
-                }
-
+                s.Dropped.AddRange(_rowNodes.AsSpan(0, oldLen));
+                s.DroppedOwners.AddRange(_owners.AsSpan(0, oldLen));
+                _items.Clear();
                 _count = 0;
-                store.RebuildChildren(_parent);
-                foreach (var n in s.Dropped)
-                {
-                    store.FreeSubtree(n.Id);
-                }
+                Drop(s);
             }
             finally { ForScratch<T>.Return(s); }
             return;
@@ -283,18 +298,28 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                 for (int i = 0; i < newLen; i++)
                 {
                     var (n, o) = Create(next[i]);
+                    if (_gone)
+                    {
+                        var late = default(Thrown);
+                        Undo([o], [(n.Id, n.Gen)], ref late);
+                        late.Throw();
+                        return;
+                    }
+
                     _items.Add(next[i]);
                     _rowNodes[_count] = (n.Id, n.Gen);
                     _owners[_count] = o;
                     _count++;
                 }
             }
-            catch
+            catch (Exception error) when (!_gone)
             {
-                Undo(_owners.AsSpan(0, _count), _rowNodes.AsSpan(0, _count));
+                var thrown = default(Thrown);
+                thrown.Add(error);
+                Undo(_owners.AsSpan(0, _count), _rowNodes.AsSpan(0, _count), ref thrown);
                 _items.Clear();
                 _count = 0;
-                throw;
+                thrown.Throw();
             }
 
             store.RebuildChildren(_parent);
@@ -357,13 +382,22 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                     var (n, o) = Create(item);
                     items.Add(item); nodes.Add((n.Id, n.Gen)); owners.Add(o);
                     made.Add(o); madeNodes.Add((n.Id, n.Gen));
+                    if (_gone)
+                    {
+                        var late = default(Thrown);
+                        Undo(CollectionsMarshal.AsSpan(made), CollectionsMarshal.AsSpan(madeNodes), ref late);
+                        late.Throw();
+                        return;
+                    }
                 }
             }
         }
-        catch
+        catch (Exception error) when (!_gone || made.Count > 0)
         {
-            Undo(CollectionsMarshal.AsSpan(made), CollectionsMarshal.AsSpan(madeNodes));
-            throw;
+            var thrown = default(Thrown);
+            thrown.Add(error);
+            Undo(CollectionsMarshal.AsSpan(made), CollectionsMarshal.AsSpan(madeNodes), ref thrown);
+            thrown.Throw();
         }
         if (midOld > 0 && store.FocusMinds(_parent))
         {
@@ -387,8 +421,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                 continue;
             }
 
-            var o = _owners[start + i];
-            store.Graph.Dispose(o.Id, o.Gen);
+            s.DroppedOwners.Add(_owners[start + i]);
             s.Dropped.Add(_rowNodes[start + i]);
         }
         for (int i = endOld + 1; i < oldLen; i++)
@@ -401,11 +434,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         CollectionsMarshal.AsSpan(owners).CopyTo(_owners.AsSpan(0, newLen));
         CollectionsMarshal.AsSpan(nodes).CopyTo(_rowNodes.AsSpan(0, newLen));
         _count = newLen;
-        store.RebuildChildren(_parent);
-        foreach (var n in s.Dropped)
-        {
-            store.FreeSubtree(n.Id);
-        }
+        Drop(s);
     }
 }
 
@@ -415,16 +444,23 @@ internal abstract class BranchSegment(Node parent) : Segment
     Owner _branch;
     readonly UiStore _store = parent.Store;
     readonly int _parent = parent.Id;
+    bool _gone;
 
     /// <summary>Has the child shown go with the node that holds it, while what was made before it is still there.</summary>
     protected void Own() =>
-        Reactive.OnCleanupInTurn(this, static s => { var seg = (BranchSegment)s; seg._store.Graph.Dispose(seg._branch.Id, seg._branch.Gen); });
+        Reactive.OnCleanupInTurn(this, static s =>
+        {
+            var segment = (BranchSegment)s;
+            segment._gone = true;
+            segment._branch.Dispose();
+        });
 
     /// <summary>
     /// The old branch goes, then the new one is built, or none if <paramref name="build"/> is null. A builder that throws
-    /// leaves nothing shown.
+    /// leaves nothing shown, and returns false; a cleanup in the old branch that does stops neither. What they threw is added
+    /// to <paramref name="thrown"/>.
     /// </summary>
-    protected void Replace<TState>(TState state, Func<TState, Node>? build)
+    protected bool Replace<TState>(TState state, Func<TState, Node>? build, ref Thrown thrown)
     {
         var store = _store;
         var old = Nodes.Count > 0 ? Nodes[0] : default;
@@ -433,26 +469,47 @@ internal abstract class BranchSegment(Node parent) : Segment
             store.Removing(old.Id);
         }
 
-        store.Graph.Dispose(_branch.Id, _branch.Gen);
-        Nodes.Clear();
-        try
+        _branch.DisposeInto(ref thrown);
+        if (_gone)
         {
-            if (build != null)
+            return false;
+        }
+
+        Nodes.Clear();
+        bool built = true;
+        if (build != null)
+        {
+            try
             {
                 _branch = store.Graph.CreateBranch();
                 var node = store.Build(_branch, state, build);
+                if (_gone)
+                {
+                    store.FreeUnplaced(node);
+                    return false;
+                }
+
                 store.Share(node);
                 Nodes.Add((node.Id, node.Gen));
             }
-        }
-        finally
-        {
-            store.RebuildChildren(_parent);
-            if (store.Tree.IsLive(old.Id, old.Gen))
+            catch (Exception error)
             {
-                store.FreeSubtree(old.Id);
+                thrown.Add(error);
+                built = false;
             }
         }
+
+        if (!_gone)
+        {
+            store.RebuildChildren(_parent);
+        }
+
+        if (store.Tree.IsLive(old.Id, old.Gen))
+        {
+            store.FreeSubtree(old.Id);
+        }
+
+        return built;
     }
 }
 
@@ -476,9 +533,13 @@ internal sealed class ShowSegment(Node parent, Func<Node> then, Func<Node>? othe
         }
 
         _last = null;
-        var build = cond ? then : otherwise;
-        Replace(build, build == null ? null : static b => b!());
-        _last = cond;
+        var (build, thrown) = (cond ? then : otherwise, default(Thrown));
+        if (Replace(build, build == null ? null : static b => b!(), ref thrown))
+        {
+            _last = cond;
+        }
+
+        thrown.Throw();
     }
 }
 
@@ -503,15 +564,15 @@ internal sealed class ShowSegment<T>(Node parent, Func<T, Node> then, Func<Node>
         }
 
         (_built, _last) = (false, default);
-        if (value is not null)
+        var thrown = default(Thrown);
+        bool built = value is not null
+            ? Replace(value, then, ref thrown)
+            : Replace(otherwise, otherwise == null ? null : static b => b!(), ref thrown);
+        if (built)
         {
-            Replace(value, then);
-        }
-        else
-        {
-            Replace(otherwise, otherwise == null ? null : static b => b!());
+            (_built, _last) = (true, value);
         }
 
-        (_built, _last) = (true, value);
+        thrown.Throw();
     }
 }

@@ -198,19 +198,16 @@ public static class Reactive
     {
         var g = Graph.Current;
         var root = g.CreateOwner(parent: 0);
-        var (pl, po) = (g.Listener, g.CurrentOwner);
-        g.Listener = 0;
-        g.CurrentOwner = root.Id;
+        var outside = g.Enter(0, root.Id);
         try { return fn(root); }
         catch (Exception error)
         {
-            g.Listener = pl;
-            g.CurrentOwner = po;
+            g.Leave(outside);
             try { g.Dispose(root.Id, root.Gen); }
             catch (Exception undone) { throw new AggregateException("Iodine: a root function failed, and a cleanup threw while undoing it.", error, undone); }
             throw;
         }
-        finally { g.Listener = pl; g.CurrentOwner = po; }
+        finally { g.Leave(outside); }
     }
 
     /// <summary>
@@ -221,9 +218,9 @@ public static class Reactive
 
     /// <summary>Gets the owner of what is made now.</summary>
     /// <value>The owner, or the default, which is disposed, outside every owner, as in an event's handler.</value>
-    /// <remarks>A part that makes some of itself late keeps the owner its constructor ran under, and gives it to
-    /// <see cref="RunWithOwner{T}(Owner, Func{T})"/> then. What it makes goes with the part, not with the row or branch that happened to
-    /// use it first.</remarks>
+    /// <remarks>A part that makes some of itself late does so in a <see cref="LateStart"/>, which keeps the part's place: what it
+    /// makes goes with the part, not with the row or branch that happened to use it first, and is still there for what was built
+    /// after the part as that goes.</remarks>
     public static Owner CurrentOwner => Graph.Current.RunningOwner();
 
     /// <summary>Runs <paramref name="fn"/> under <paramref name="owner"/>, untracked.</summary>

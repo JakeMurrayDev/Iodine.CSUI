@@ -120,11 +120,9 @@ internal sealed partial class Graph
     /// not tracked when that is 0. It is a batch: what it writes takes effect after <see cref="EndWatch"/>. Returns what
     /// ran before, for that.
     /// </summary>
-    internal (int Listener, int Owner) BeginWatch(int watch, Owner owner)
+    internal Outside BeginWatch(int watch, Owner owner)
     {
-        var before = (Listener, CurrentOwner);
-        Listener = watch;
-        CurrentOwner = IsLive(owner.Id, owner.Gen) ? owner.Id : 0;
+        var before = Enter(watch, IsLive(owner.Id, owner.Gen) ? owner.Id : 0);
         if (watch != 0)
         {
             ref var n = ref Nodes[watch];
@@ -137,10 +135,10 @@ internal sealed partial class Graph
     }
 
     /// <summary>End what <see cref="BeginWatch"/> began. Returns whether the code read anything that can change.</summary>
-    internal bool EndWatch(int watch, (int Listener, int Owner) before)
+    internal bool EndWatch(int watch, in Outside before)
     {
         BatchDepth--;
-        (Listener, CurrentOwner) = before;
+        Leave(before);
         if (watch == 0)
         {
             return false;

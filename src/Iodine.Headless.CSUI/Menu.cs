@@ -1154,7 +1154,7 @@ public abstract partial class MenuBase<TKey> : Menu
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
     readonly Dictionary<TKey, ItemInfo> _infos = new();
     readonly Dictionary<TKey, Menu> _opens = new();
-    readonly Owner _under = Reactive.CurrentOwner;
+    readonly LateStart? _makesList;
     SelectableList<TKey>? _list;
     Func<KeyDownEvent, bool>? _popupKey;
     Func<KeyUpEvent, bool>? _spaceUp;
@@ -1165,7 +1165,14 @@ public abstract partial class MenuBase<TKey> : Menu
     TKey _lastKey = default!;
     Node _lastItem;
 
-    private protected MenuBase(IKeyedCollection<TKey> items, Signal<bool> open, bool context) : base(open, context) => Items = items;
+    private protected MenuBase(IKeyedCollection<TKey> items, Signal<bool> open, bool context) : base(open, context)
+    {
+        Items = items;
+        if (!Reactive.CurrentOwner.IsDisposed)
+        {
+            _makesList = new LateStart(() => _list = MakeList());
+        }
+    }
 
     /// <summary>Gets the items.</summary>
     /// <value>The collection the menu shows.</value>
@@ -1199,7 +1206,19 @@ public abstract partial class MenuBase<TKey> : Menu
     /// <remarks>Make a <see cref="Iodine.CSUI.VirtualList{T}"/> of a filterable menu over these.</remarks>
     public IKeyedCollection<TKey> Shown => Nav.Collection;
 
-    private protected SelectableList<TKey> Nav => _list ??= Reactive.RunWithOwner(_under.IsDisposed ? default : _under, MakeList);
+    /// <summary>The list of what shows, made at its first use with the owner the menu was made in, or with none.</summary>
+    private protected SelectableList<TKey> Nav
+    {
+        get
+        {
+            if (_list is null)
+            {
+                _makesList?.Ensure();
+            }
+
+            return _list ??= Reactive.RunWithOwner(default, MakeList);
+        }
+    }
 
     /// <summary>Returns a value indicating whether an item is highlighted: the one the arrow keys or the pointer came to last.</summary>
     /// <param name="key">The item's key.</param>

@@ -198,9 +198,7 @@ internal sealed partial class Graph
             return;
         }
 
-        int pl = Listener, po = CurrentOwner;
-        Listener = c;
-        CurrentOwner = c;
+        var outside = Enter(c, c);
         ref var starting = ref Nodes[c];
         starting.DepsTail = 0;
         starting.Marks |= NodeMarks.Running;
@@ -214,11 +212,14 @@ internal sealed partial class Graph
         catch (Exception error)
         {
             BatchDepth--;
-            Listener = pl; CurrentOwner = po;
+            Leave(outside);
             Nodes[c].Marks &= ~NodeMarks.Running;
             if (Nodes[c].Gen != gen)
             {
-                FinishDisposal(c);
+                var thrown = default(Thrown);
+                thrown.Add(error);
+                FinishDisposal(c, ref thrown);
+                thrown.Throw();
                 throw;
             }
 
@@ -238,13 +239,14 @@ internal sealed partial class Graph
             throw;
         }
         BatchDepth--;
-        Listener = pl;
-        CurrentOwner = po;
+        Leave(outside);
         ref var ran = ref Nodes[c];
         ran.Marks &= ~NodeMarks.Running;
         if (ran.Gen != gen)
         {
-            FinishDisposal(c);
+            var thrown = default(Thrown);
+            FinishDisposal(c, ref thrown);
+            thrown.Throw();
             return;
         }
 
@@ -268,19 +270,18 @@ internal sealed partial class Graph
     /// </summary>
     bool CleanedUp(int c, int gen)
     {
-        ExceptionDispatchInfo? thrown = null;
+        var thrown = default(Thrown);
         BatchDepth++;
-        try { CleanupOwned(c); }
-        catch (Exception error) { thrown = ExceptionDispatchInfo.Capture(error); }
+        CleanupOwned(c, ref thrown);
         BatchDepth--;
         TellReaders();
         if (Nodes[c].Gen != gen)
         {
-            thrown?.Throw();
+            thrown.Throw();
             return false;
         }
 
-        if (thrown == null)
+        if (thrown.Error is not { } error)
         {
             return true;
         }
@@ -288,11 +289,11 @@ internal sealed partial class Graph
         Nodes[c].State = State.Clean;
         if (Nodes[c].Kind == NodeKind.Memo)
         {
-            KeepError(c, thrown);
+            KeepError(c, error);
         }
-        else if (!RouteError(c, thrown.SourceException))
+        else if (!RouteError(c, error.SourceException))
         {
-            thrown.Throw();
+            error.Throw();
         }
 
         return false;

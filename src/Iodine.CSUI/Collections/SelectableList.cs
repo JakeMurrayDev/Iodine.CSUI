@@ -75,7 +75,7 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
         Collection = collection;
         Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
         Direction = UI.ReadingDirection.Value;
-        _under = Graph.Current.RunningOwner();
+        _under = Graph.Current.Reserve(Graph.Current.RunningOwner());
         _typeahead = new Typeahead(() => Collection.Count, i => Collection.TextAt(i))
         {
             Available = i => !Collection.IsDisabled(i),

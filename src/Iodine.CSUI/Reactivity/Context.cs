@@ -87,7 +87,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     Action? _reset;
     Owner _branch;
     Exception? _error, _pending;
-    bool _building, _showingFallback, _closed;
+    bool _building, _showingFallback, _closed, _declines;
 
     public BoundarySegment(Node parent, Func<Node> content, Func<Exception, Action, Node> fallback)
     {
@@ -112,13 +112,20 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     void Close()
     {
         _closed = true;
-        _branch.Dispose();
+        var thrown = default(Thrown);
+        _branch.DisposeInto(ref thrown);
         if (Nodes.Count > 0)
         {
             _store.Boundaries.Remove(Nodes[0].Id);
         }
+
+        thrown.Throw();
     }
 
+    /// <summary>
+    /// What was shown goes, and the content or the fallback is built. What the cleanups of the old throw goes to the next
+    /// boundary out, once the new one shows.
+    /// </summary>
     void Switch()
     {
         var store = _store;
@@ -128,7 +135,14 @@ internal sealed class BoundarySegment : Segment, IErrorSink
             store.Removing(old.Id);
         }
 
-        _branch.Dispose();
+        var thrown = default(Thrown);
+        _branch.DisposeInto(ref thrown);
+        if (_closed)
+        {
+            thrown.Throw();
+            return;
+        }
+
         Nodes.Clear();
         if (store.Tree.IsLive(old.Id, old.Gen))
         {
@@ -179,6 +193,9 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         {
             store.FreeSubtree(old.Id);
         }
+
+        _declines = thrown.Any;
+        thrown.Throw();
     }
 
     /// <summary>
@@ -188,8 +205,9 @@ internal sealed class BoundarySegment : Segment, IErrorSink
     /// </summary>
     public bool Report(Exception error)
     {
-        if (_closed)
+        if (_closed || _declines)
         {
+            _declines = false;
             return false;
         }
 

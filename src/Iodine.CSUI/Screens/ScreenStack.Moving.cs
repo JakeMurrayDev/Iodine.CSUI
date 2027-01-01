@@ -70,6 +70,7 @@ public abstract partial class ScreenStack
     /// <summary>The screen under the path's last, or null at the root.</summary>
     private protected abstract Screen? Beneath { get; }
 
+    /// <summary>Calls <paramref name="action"/> for each of the path's screens, the last first.</summary>
     private protected abstract void ForEach(Action<Screen> action);
 
     private protected abstract bool Holds(Screen screen);
@@ -456,41 +457,37 @@ public abstract partial class ScreenStack
             _store.Removing(screen.Node.Id);
         }
 
-        screen.Owner.Dispose();
-        if (screen.Node.IsAlive && _store.Tree.Parent(screen.Node.Id) == 0)
-        {
-            _store.FreeSubtree(screen.Node.Id);
-        }
-
+        var thrown = default(Thrown);
+        screen.Owner.DisposeInto(ref thrown);
+        _store.FreeUnplaced(screen.Node);
         (screen.Node, screen.Focused) = (default, default);
+        thrown.Throw();
     }
 
     void Close()
     {
         _cover.Stop();
         _store.RemoveStack(this);
-        ForEach(Drop);
-        Drop(_front.Peek());
-        if (_behind.Peek() is { } behind)
+        var thrown = default(Thrown);
+        if (_front.Peek() is var front && !Holds(front))
+        {
+            Drop(front);
+        }
+
+        if (_behind.Peek() is { } behind && !Holds(behind))
         {
             Drop(behind);
         }
 
-        FreeAlone(_shade);
+        ForEach(Drop);
+        _store.FreeUnplaced(_shade);
+        thrown.Throw();
 
         void Drop(Screen screen)
         {
             var node = screen.Node;
-            screen.Owner.Dispose();
-            FreeAlone(node);
-        }
-
-        void FreeAlone(Node node)
-        {
-            if (node.IsAlive && _store.Tree.Parent(node.Id) == 0)
-            {
-                _store.FreeSubtree(node.Id);
-            }
+            screen.Owner.DisposeInto(ref thrown);
+            _store.FreeUnplaced(node);
         }
     }
 }

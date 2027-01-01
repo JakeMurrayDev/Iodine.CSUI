@@ -102,23 +102,29 @@ internal sealed class SuspenseSegment : Segment
 
         if (!waiting)
         {
-            _fallbackOwner.Dispose();
+            var thrown = default(Thrown);
+            _fallbackOwner.DisposeInto(ref thrown);
             if (old != _shown && store.Tree.IsLive(old.Id, old.Gen))
             {
                 store.FreeSubtree(old.Id);
             }
+
+            thrown.Throw();
         }
     }
 
     void Close()
     {
         _closed = true;
-        _fallbackOwner.Dispose();
-        _contentOwner.Dispose();
+        var thrown = default(Thrown);
+        _fallbackOwner.DisposeInto(ref thrown);
+        _contentOwner.DisposeInto(ref thrown);
         if (_showsFallback && _store.Tree.IsLive(_shown.Id, _shown.Gen) && _store.Tree.Parent(_shown.Id) == 0)
         {
             _store.FreeSubtree(_shown.Id);
         }
+
+        thrown.Throw();
     }
 }
 

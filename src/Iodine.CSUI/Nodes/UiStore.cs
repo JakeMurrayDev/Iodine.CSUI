@@ -155,6 +155,15 @@ internal sealed partial class UiStore : ILeafMeasure
         return node;
     }
 
+    /// <summary>Frees what a build made for a place that went as it ran, as where a row's builder closes the window.</summary>
+    internal void FreeUnplaced(Node node)
+    {
+        if (node.IsAlive && Tree.Parent(node.Id) == 0 && !_windows.ContainsKey(node.Id))
+        {
+            FreeSubtree(node.Id);
+        }
+    }
+
     /// <summary>The nodes a build made that were in no tree as it ended, for its owner to free.</summary>
     sealed record Unplaced(UiStore Store, List<(int Id, int Gen)> Nodes);
 

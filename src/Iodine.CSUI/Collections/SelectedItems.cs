@@ -38,11 +38,11 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     /// <param name="collection">The items, in order.</param>
     /// <remarks>It costs next to nothing until something reads it. What it keeps then goes with the owner it was made under.</remarks>
     public SelectedKeys(SelectionModel<TKey> selection, IKeyedCollection<TKey> collection)
-        : this(selection, collection, Graph.Current.RunningOwner())
+        : this(selection, collection, Graph.Current.Reserve(Graph.Current.RunningOwner()))
     {
     }
 
-    /// <summary>The selected keys of a list made under <paramref name="under"/>, whatever asks for them first.</summary>
+    /// <summary>The selected keys of a list that reserved <paramref name="under"/> for them, whatever asks for them first.</summary>
     internal SelectedKeys(SelectionModel<TKey> selection, IKeyedCollection<TKey> collection, Owner under)
     {
         _selection = selection;

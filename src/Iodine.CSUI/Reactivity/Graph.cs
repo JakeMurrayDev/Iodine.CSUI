@@ -679,6 +679,16 @@ internal sealed partial class Graph
             _errors.Remove(id);
         }
 
+        if (_contexts is { Count: > 0 })
+        {
+            _contexts.Remove(id);
+        }
+
+        if (CurrentOwner == id)
+        {
+            CurrentOwner = 0;
+        }
+
         int gen = n.Gen;
         n = default;
         n.Gen = gen;

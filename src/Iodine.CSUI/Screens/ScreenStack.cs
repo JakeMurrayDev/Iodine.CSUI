@@ -206,9 +206,9 @@ public sealed class ScreenStack<T> : ScreenStack where T : notnull
 
     private protected override void ForEach(Action<Screen> action)
     {
-        foreach (var screen in _screens)
+        for (int i = _screens.Count - 1; i >= 0 && i < _screens.Count; i--)
         {
-            action(screen);
+            action(_screens[i]);
         }
     }
 

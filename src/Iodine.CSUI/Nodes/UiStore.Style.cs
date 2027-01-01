@@ -544,12 +544,12 @@ internal sealed partial class UiStore
     }
     internal void RemoveWindow(int root) => _windows.Remove(root);
 
-    /// <summary>A window that is open beside <paramref name="one"/>, or null when none is.</summary>
+    /// <summary>A window that is open beside <paramref name="one"/>, and isn't closing either, or null when none is.</summary>
     internal SignalWindow? AnotherWindow(SignalWindow one)
     {
         foreach (var window in _windows.Values)
         {
-            if (window != one)
+            if (window != one && window.HasTree)
             {
                 return window;
             }

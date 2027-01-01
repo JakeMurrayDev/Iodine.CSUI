@@ -291,13 +291,27 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         TakePendingFocus();
     }
 
-    /// <summary>This window's tree goes: what an app keeps and reads from now on joins another window, if one is open.</summary>
-    void StopServing()
+    /// <summary>Whether the window's tree is there, and not on its way out.</summary>
+    internal bool HasTree => !_owner.IsDisposed;
+
+    /// <summary>
+    /// This window's tree goes, with the preview of a drag begun in it, which was made last. What an app keeps and reads from now
+    /// on joins another window, if one is open.
+    /// </summary>
+    void DisposeTree(ref Thrown thrown)
     {
         if (_store.Graph.Serving.Equals(_owner))
         {
             _store.Graph.Serving = _store.AnotherWindow(this)?._owner ?? default;
         }
+
+        if (_dndActive)
+        {
+            EndDnd(ref thrown);
+        }
+
+        _dndSource = default;
+        _owner.DisposeInto(ref thrown);
     }
 
     /// <summary>Gives focus to the node waiting for it, once it is in this window. Returns whether focus moved.</summary>
@@ -370,10 +384,9 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
     /// <summary>Takes the old tree down and builds the new one, and returns what went wrong. It is a batch: what reads something the old tree kept finds the new one there.</summary>
     Exception? BuildAgain()
     {
-        Exception? error = null;
-        StopServing();
-        try { _owner.Dispose(); }
-        catch (Exception e) { error = e; }
+        var thrown = default(Thrown);
+        DisposeTree(ref thrown);
+        var error = thrown.Error?.SourceException;
         _store.RemoveWindow(_root.Id);
         DropPresses();
         _focus.Reset();
@@ -518,8 +531,9 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         try
         {
             _devtools?.Dispose();
-            StopServing();
-            _owner.Dispose();
+            var thrown = default(Thrown);
+            DisposeTree(ref thrown);
+            thrown.Throw();
         }
         finally
         {

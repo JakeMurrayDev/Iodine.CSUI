@@ -722,7 +722,7 @@ internal sealed partial class UiStore
     {
         int watch = ss.Watch;
         bool running = false;
-        (int, int) before = default;
+        Graph.Outside before = default;
         try
         {
             for (int v = ss.FirstVariant; v != 0; v = _variants[v].Next)

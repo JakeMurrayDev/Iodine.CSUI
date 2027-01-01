@@ -11,7 +11,7 @@ public class TeardownTests
 {
     static readonly Context<string> Session = new("nobody");
 
-    static Owner Scope(Action build) => Root(owner =>
+    internal static Owner Scope(Action build) => Root(owner =>
     {
         build();
         return owner;
@@ -37,6 +37,32 @@ public class TeardownTests
     {
         Graph.Current.Validate();
         Reactive.LiveCounts.Should().Be(before);
+    }
+
+    /// <summary>Runs a test that could go on for ever where what it holds to is broken.</summary>
+    internal static void Ends(Action test)
+    {
+        Exception? wrong = null;
+        var thread = new Thread(() =>
+        {
+            try { TestWindow.Run(test); }
+            catch (Exception e) { wrong = e; }
+        })
+        { IsBackground = true };
+        thread.Start();
+        thread.Join(TimeSpan.FromSeconds(30)).Should().BeTrue("it has to come to an end");
+        if (wrong is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(wrong);
+        }
+    }
+
+    internal static Exception? Caught(Action act)
+    {
+        try { act(); }
+        catch (Exception e) { return e; }
+
+        return null;
     }
 
     sealed class Sink(List<string> caught) : IErrorSink
@@ -394,6 +420,255 @@ public class TeardownTests
         app.Dispose();
         second.Dispose();
         Graph.Current.Serving.IsDisposed.Should().BeTrue();
+        ShouldLeave(before);
+    });
+
+    [Fact]
+    public void A_slot_reused_while_its_computation_was_to_run_again_is_not_taken_down() => Ends(() =>
+    {
+        var go = Signal(0);
+        var count = Signal(0);
+        int seen = -1, cleaned = 0;
+        Owner first = default, second = default;
+        first = Scope(() => Effect(() =>
+        {
+            _ = go.Value;
+            Effect(() => OnCleanup(() =>
+            {
+                if (second.Id != 0)
+                {
+                    return;
+                }
+
+                first.Dispose();
+                second = Scope(() =>
+                {
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Effect(() =>
+                        {
+                            OnCleanup(() => cleaned++);
+                            Effect(() => seen = count.Value);
+                        });
+                    }
+                });
+            }));
+        }));
+        go.Value = 1;
+        first.IsDisposed.Should().BeTrue();
+        second.IsDisposed.Should().BeFalse();
+        cleaned.Should().Be(0, "nothing disposed what was made in its place");
+        count.Value = 5;
+        seen.Should().Be(5);
+        Graph.Current.Validate();
+    });
+
+    [Fact]
+    public void A_part_may_use_itself_in_its_own_cleanup() => Ends(() =>
+    {
+        LateStart start = null!;
+        Memo<int> total = default;
+        int saved = 0;
+        start = new LateStart(() =>
+        {
+            total = Memo(static () => 7);
+            Effect(() => OnCleanup(() =>
+            {
+                start.Ensure();
+                saved = total.Value;
+            }));
+        });
+        var w = new TestWindow(() =>
+        {
+            start.Ensure();
+            return Div();
+        });
+        w.Dispose();
+        saved.Should().Be(7);
+    });
+
+    [Fact]
+    public void What_a_disposed_computation_went_on_to_make_goes_as_one_batch() => Ends(() =>
+    {
+        var count = Signal(0);
+        int runs = 0;
+        Scope(() => { });
+        Root(owner =>
+        {
+            Effect(() =>
+            {
+                owner.Dispose();
+                Effect(() =>
+                {
+                    _ = count.Value;
+                    runs++;
+                });
+                OnCleanup(() => count.Value++);
+                Effect(() => OnCleanup(() => count.Value++));
+            });
+            return owner;
+        });
+        runs.Should().Be(1, "nothing on its way out runs again");
+    });
+
+    [Fact]
+    public void Both_errors_are_told_when_a_disposed_computation_throws_and_so_does_its_cleanup() => Ends(() =>
+    {
+        var error = Caught(() => Root(owner =>
+        {
+            Effect(() =>
+            {
+                owner.Dispose();
+                OnCleanup(() => throw new InvalidOperationException("The cleanup"));
+                throw new InvalidOperationException("The run");
+            });
+            return owner;
+        }));
+        error!.ToString().Should().Contain("The run").And.Contain("The cleanup");
+    });
+
+    [Fact]
+    public void Those_who_read_a_model_are_told_as_it_goes_with_a_computation_disposed_as_it_ran() => Ends(() =>
+    {
+        var items = Signal(1);
+        var late = new LateMemo<int>(() => items.Value);
+        Effect self = default;
+        var go = Signal(false);
+        List<int> seen = [];
+        Effect reader = default;
+        self = Effect(() =>
+        {
+            if (!go.Value)
+            {
+                return;
+            }
+
+            self.Dispose();
+            Reactive.RunWithOwner(Graph.Current.CreateOwner(Graph.Current.CurrentOwner), () => late.Value);
+            reader = Reactive.RunWithOwner(default, () => Effect(() => seen.Add(late.Value)));
+        });
+        go.Value = true;
+        items.Value = 2;
+        items.Value = 3;
+        seen.Should().EndWith([2, 3]);
+        reader.Dispose();
+    });
+
+    [Fact]
+    public void A_cleanup_that_closes_all_around_it_leaves_the_rest_their_context() => Ends(() =>
+    {
+        var name = new Context<string>("nobody");
+        var text = Signal("a");
+        List<string> saved = [];
+        Effect inner = default;
+        var outer = Root(owner =>
+        {
+            var provided = Graph.Current.CreateOwner(Graph.Current.CurrentOwner, new Provided<string>(name.Id, "jake"));
+            return Reactive.RunWithOwner(provided, () =>
+            {
+                inner = Effect(() =>
+                {
+                    var line = Memo(() => $"{name.Value}: {text.Value}");
+                    _ = line.Peek();
+                    Effect(() => OnCleanup(() => saved.Add(line.Value)));
+                    Effect(() => OnCleanup(owner.Dispose));
+                });
+                return owner;
+            });
+        });
+        text.Value = "b";
+        inner.Dispose();
+        outer.IsDisposed.Should().BeTrue();
+        saved.Should().Equal("jake: b");
+    });
+
+    [Fact]
+    public void An_effect_that_disposes_something_does_not_follow_what_its_cleanups_read() => Ends(() =>
+    {
+        var (go, text) = (Signal(false), Signal("a"));
+        int runs = 0;
+        List<string> saved = [];
+        var held = Scope(() => OnCleanup(() => saved.Add(text.Value)));
+        var closes = Effect(() =>
+        {
+            runs++;
+            if (go.Value)
+            {
+                held.Dispose();
+            }
+        });
+        go.Value = true;
+        runs = 0;
+        text.Value = "b";
+        runs.Should().Be(0);
+        closes.Dispose();
+    });
+
+    [Fact]
+    public void Two_parts_that_use_each_other_in_their_cleanups_are_told_so() => Ends(static () =>
+    {
+        LateStart first = null!, second = null!;
+        int starts = 0;
+        void Starts(Func<LateStart> other)
+        {
+            starts++;
+            OnCleanup(() => other().Ensure());
+        }
+
+        first = new LateStart(() => Effect(() => Starts(() => second)));
+        second = new LateStart(() => Effect(() => Starts(() => first)));
+        Messages(Scope(() =>
+        {
+            first.Ensure();
+            second.Ensure();
+        }).Dispose).Should().Contain("use each other in their cleanups");
+        starts.Should().BeLessThan(1000);
+        Graph.Current.Validate();
+    });
+
+    [Fact]
+    public void A_model_that_reads_itself_in_its_own_cleanup_is_told_it_is_gone() => Ends(static () =>
+    {
+        LateMemo<int> late = null!;
+        late = new LateMemo<int>(() =>
+        {
+            OnCleanup(() => _ = late.Value);
+            return 1;
+        });
+        FluentActions.Invoking(Scope(() => _ = late.Value).Dispose).Should().Throw<ObjectDisposedException>();
+        Graph.Current.Validate();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_is_made_after_the_owner_running_was_disposed_belongs_to_nothing(bool trims) => Ends(() =>
+    {
+        Reactive.TrimExcess();
+        var before = Reactive.LiveCounts;
+        var graph = Graph.Current;
+        var first = Scope(static () => { });
+        Owner second = default;
+        Effect effect = default;
+        graph.RunAs(first, _ =>
+        {
+            Reactive.Untrack(() => Reactive.RunWithOwner(first, () =>
+            {
+                first.Dispose();
+                if (trims)
+                {
+                    Reactive.TrimExcess();
+                }
+
+                return 0;
+            }));
+            Reactive.CurrentOwner.Should().Be(default(Owner));
+            second = Scope(static () => { });
+            effect = Effect(static () => { });
+        }, 0);
+        second.Dispose();
+        effect.IsDisposed.Should().BeFalse();
+        effect.Dispose();
         ShouldLeave(before);
     });
 

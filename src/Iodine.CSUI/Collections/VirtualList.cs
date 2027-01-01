@@ -2054,31 +2054,29 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <remarks>Frees the list's rows, those kept for reuse included.</remarks>
     public void Dispose()
     {
-        var store = _node.Store;
+        var (store, thrown) = (_node.Store, default(Thrown));
         store.VirtualLists.Remove(this);
-        foreach (var s in _active)
+        for (int i = _active.Count - 1; i >= 0 && i < _active.Count; i--)
         {
-            s.Owner.Dispose();
+            _active[i].Owner.DisposeInto(ref thrown);
         }
 
-        _kept?.Owner.Dispose();
+        _kept?.Owner.DisposeInto(ref thrown);
         _kept = null;
         if (_gap.IsAlive && store.Tree.Parent(_gap.Id) == 0)
         {
             store.FreeSubtree(_gap.Id);
         }
 
-        foreach (var s in _spare)
+        while (_spare.TryPop(out var s))
         {
-            s.Owner.Dispose();
-            if (s.Node.IsAlive && store.Tree.Parent(s.Node.Id) == 0)
-            {
-                store.FreeSubtree(s.Node.Id);
-            }
+            s.Owner.DisposeInto(ref thrown);
+            store.FreeUnplaced(s.Node);
         }
+
         _active.Clear();
-        _spare.Clear();
         _rows.Nodes.Clear();
+        thrown.Throw();
     }
 }
 

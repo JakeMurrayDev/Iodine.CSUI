@@ -405,10 +405,17 @@ public sealed partial class SignalWindow
 
     void EndDnd()
     {
+        var thrown = default(Thrown);
+        EndDnd(ref thrown);
+        thrown.Throw();
+    }
+
+    void EndDnd(ref Thrown thrown)
+    {
         SetDropTarget(default);
         if (_dndPreview.IsAlive)
         {
-            _dndOwner.Dispose();
+            _dndOwner.DisposeInto(ref thrown);
             _store.FreeSubtree(_dndPreview.Id);
             _repaint = true;
         }
