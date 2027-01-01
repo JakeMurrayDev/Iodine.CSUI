@@ -84,7 +84,6 @@ public static partial class Mac
     public static Node NumberField(Signal<double?> value, double? min = null, double? max = null, double step = 1,
         HL.NumberFormat? format = null, MacControlSize size = MacControlSize.Regular, Func<bool>? disabled = null)
     {
-        var m = Metrics.Of(size);
         var number = new HL.NumberField(value)
         {
             Min = min,
@@ -94,6 +93,30 @@ public static partial class Mac
             Format = format ?? HL.NumberFormat.Decimal,
             Disabled = disabled,
         };
+        return NumberField(number, size);
+    }
+
+    /// <summary>Builds a field with a stepper, of the regular size, for a number field the app made.</summary>
+    /// <param name="number">The number field.</param>
+    /// <returns>The node holding the field and the stepper.</returns>
+    /// <remarks>See <see cref="NumberField(HL.NumberFieldBase, MacControlSize)"/>.</remarks>
+    public static Node NumberField(HL.NumberFieldBase number) => NumberField(number, MacControlSize.Regular);
+
+    /// <summary>Builds a field with a stepper for a number field the app made: for money, or to hear of each change.</summary>
+    /// <remarks>
+    /// An amount of money takes a <see cref="HL.DecimalField"/>, which is exact to the last digit:
+    /// <code>
+    /// var amount = new DecimalField { Min = 0, Step = 0.01m, LargeStep = 1, Format = s_dollars };
+    /// Mac.NumberField(amount).Label("Amount")
+    /// </code>
+    /// <see cref="HL.NumberFieldBase.IsUnreadable"/> tells a field that holds no number from an empty one.
+    /// </remarks>
+    /// <param name="number">The number field, with its value, range, steps and format.</param>
+    /// <param name="size">The field's size.</param>
+    /// <returns>The node holding the field and the stepper.</returns>
+    public static Node NumberField(HL.NumberFieldBase number, MacControlSize size)
+    {
+        var m = Metrics.Of(size);
         float half = (m.Height - 2) / 2;
         float stepperWidth = m.Height * 0.55f + 2;
         var field = Field(UI.TextField(), size, null).W(64).TextEnd();

@@ -391,7 +391,7 @@ internal interface IVirtualList
 /// rows go on showing their items, with whatever focus they hold. A list at its start stays there, so an item arriving at the
 /// top shows. Items are told apart by equality.</para>
 /// <para>The list's own node is the scroll view: size it with its style (<c>.H(…)</c>, <c>.FlexGrow()</c>), and space its
-/// rows with <c>.Gap(…)</c>.</para>
+/// rows with <c>.Gap(…)</c>. With a greatest height alone (<c>.MaxH(…)</c>) it is as tall as its rows need, up to that.</para>
 /// <para>Give it columns, with <c>.GridColsFill(160)</c> or <c>.GridCols(3)</c>, and it is a grid of cards that makes only
 /// those in view. Each item takes one cell, in reading order, and a line of cards is as tall as its tallest, which
 /// <c>itemSize</c> then estimates. When the number of columns changes, the first item in view stays at the top. Row tracks and
@@ -1431,6 +1431,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return Math.Min(lines - 1, pos);
     }
 
+    /// <summary>Whether the style has a greatest size along the list, up to which one given no size is as long as its rows need.</summary>
+    bool IsCapped => (_horizontal ? _node.Style.MaxWidth : _node.Style.MaxHeight) != Length.Auto;
+
     float Viewport()
     {
         var tree = _node.Store.Tree;
@@ -1529,6 +1532,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         float view = Viewport();
         if (view <= 0)
         {
+            if (_active.Count == 0 && IsCapped)
+            {
+                Spacers();
+            }
+
             return false;
         }
 

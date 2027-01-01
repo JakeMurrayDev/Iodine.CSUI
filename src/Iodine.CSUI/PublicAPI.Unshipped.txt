@@ -31,6 +31,7 @@ Iodine.CSUI.ChangeHistory.OnUndo.get -> System.Action<string!>?
 Iodine.CSUI.ChangeHistory.OnUndo.init -> void
 Iodine.CSUI.ChangeHistory.Redo() -> bool
 Iodine.CSUI.ChangeHistory.Undo() -> bool
+Iodine.CSUI.FieldCompletion
 Iodine.CSUI.Glass
 Iodine.CSUI.Glass.Drawing.get -> Iodine.CSUI.GlassDrawing
 Iodine.CSUI.Glass.Drawing.init -> void
@@ -301,6 +302,7 @@ static Iodine.CSUI.ScreenPose.operator !=(Iodine.CSUI.ScreenPose left, Iodine.CS
 static Iodine.CSUI.ScreenPose.operator ==(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.Sharing.Share(this Iodine.CSUI.Node node, params Iodine.CSUI.ShareItem[]! items) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
 static Iodine.CSUI.UI.Commits(this Iodine.CSUI.Node field, System.Func<string!>! value, System.Action<string!>! commit) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.Completes(this Iodine.CSUI.Node field, Iodine.CSUI.FieldCompletion! complete) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Image(string! path, Iodine.CSUI.ColorRange range) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.NativeView(nint view) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.PasteButton(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.ClipboardItem>! pasted, Iodine.CSUI.PasteButtonOptions? options = null) -> Iodine.CSUI.Node
@@ -311,6 +313,7 @@ static Iodine.CSUI.WindowInput.IsInReach(this Iodine.CSUI.Node node) -> bool
 static Iodine.CSUI.WindowInput.OnPenGesture(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.PenGestureEvent, bool>! handler) -> Iodine.CSUI.Node
 static Iodine.CSUI.WindowInput.OnScrollIntoView(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.Node>! handler) -> Iodine.CSUI.Node
 static readonly Iodine.CSUI.ScreenPose.Rest -> Iodine.CSUI.ScreenPose
+virtual Iodine.CSUI.FieldCompletion.Invoke(System.ReadOnlySpan<char> typed) -> string?
 virtual Iodine.CSUI.ScreenLeaving.Invoke(Iodine.CSUI.Screen! screen, ref Iodine.CSUI.ChangeDetails details) -> void
 virtual Iodine.CSUI.ScreenPoser.Invoke(float cover, Iodine.CSUI.Size size) -> Iodine.CSUI.ScreenPose
 ~override Iodine.CSUI.Glass.Equals(object obj) -> bool

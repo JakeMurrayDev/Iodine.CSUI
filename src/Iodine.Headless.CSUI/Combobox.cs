@@ -27,7 +27,7 @@ public abstract class ComboboxBase<TKey>
 {
     private protected static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
 
-    private protected const int PendNone = 0, PendChosenFirst = 1, PendChosenLast = 2, PendFirst = 3, PendRevealChosen = 4;
+    private protected const int PendNone = 0, PendChosenFirst = 1, PendChosenLast = 2, PendFirst = 3, PendRevealChosen = 4, PendRevealHighlighted = 5;
 
     private protected readonly Popup _store;
     private protected readonly SelectableList<TKey> _list;
@@ -47,6 +47,7 @@ public abstract class ComboboxBase<TKey>
     bool _building, _hovering, _tapped;
     Point _lastMove;
     string? _accepted;
+    Func<Length>? _tallest;
 
     private protected ComboboxBase(IKeyedCollection<TKey> items, SelectionModel<TKey> selection, Signal<string> text)
     {
@@ -204,6 +205,15 @@ public abstract class ComboboxBase<TKey>
     /// </summary>
     /// <value><see langword="true"/> if the open list holds the pointer; otherwise, <see langword="false"/>. The default is <see langword="false"/>.</value>
     public bool Modal { get; init; }
+
+    /// <summary>Gets or initializes the greatest height of the list's box.</summary>
+    /// <value>The height, in pixels. By default there is none but the room the box has.</value>
+    /// <remarks>
+    /// The box is as tall as what it holds, up to this height and to the room beside the field, and then its list scrolls. In
+    /// a box that holds more than the list, lay them out in a column, so that the list is what gives way. A box or a list
+    /// given a greatest height by its own style keeps to that one alone.
+    /// </remarks>
+    public float MaxHeight { get; init; } = float.PositiveInfinity;
 
     /// <summary>
     /// Gets or sets where the options lie, for bringing a highlighted option into view before its row is made: the
@@ -474,6 +484,11 @@ public abstract class ComboboxBase<TKey>
             ListBox(node);
         }
 
+        else
+        {
+            KeepInRoom(node);
+        }
+
         if (!_inside)
         {
             node.KeepsFocus();
@@ -494,6 +509,14 @@ public abstract class ComboboxBase<TKey>
 
     Node ListShown() => _store.Open ? _listShown.Value : default;
 
+    void KeepInRoom(Node node)
+    {
+        if (node.Style.MaxHeight == Length.Auto)
+        {
+            node.MaxH(_tallest ??= () => Parts.Tallest(_store, Anchor, MaxHeight));
+        }
+    }
+
     Node ListBox(Node node)
     {
         EnsureStarted();
@@ -505,6 +528,7 @@ public abstract class ComboboxBase<TKey>
             node.OverflowYScroll();
         }
 
+        KeepInRoom(node);
         node.Focusable(false).KeepsFocus();
         if (_label.IsAlive)
         {
@@ -672,7 +696,7 @@ public abstract class ComboboxBase<TKey>
             return "";
         }
 
-        var raw = _frozen.Value ?? _text.Value;
+        var raw = _frozen.Value ?? Narrows();
         var q = raw.AsSpan().Trim();
         if (q.IsEmpty || Bypassed(raw))
         {
@@ -683,6 +707,9 @@ public abstract class ComboboxBase<TKey>
     }
 
     private protected virtual bool FiltersNow => Filters;
+
+    /// <summary>The text that narrows the list: the field's, without what was added to complete it.</summary>
+    private protected virtual string Narrows() => _text.Value;
 
     private protected string QueryNow => QueryMemo.Value;
 
@@ -735,8 +762,17 @@ public abstract class ComboboxBase<TKey>
     {
         var accepted = _accepted;
         _accepted = null;
-        Typed(accepted is not null && text.SequenceEqual(accepted) ? accepted : text.ToString());
+        Typed(Completed(text) ?? (accepted is not null && text.SequenceEqual(accepted) ? accepted : text.ToString()));
     }
+
+    /// <summary>The option's own string, when the edit completed what was typed with it, or <see langword="null"/>.</summary>
+    private protected virtual string? Completed(ReadOnlySpan<char> text) => null;
+
+    /// <summary>Whether typing has put an option's text in the field already, so that there is nothing left to choose.</summary>
+    private protected virtual bool Holds(TKey key) => false;
+
+    /// <summary>Which option typing highlights, or -1 for none.</summary>
+    private protected virtual int HighlightOnTyping(bool blank) => AutoHighlightNow && !blank ? Edge(last: false) : -1;
 
     private protected virtual void Typed(string text)
     {
@@ -748,7 +784,8 @@ public abstract class ComboboxBase<TKey>
             _listNode.ScrollOffset = default;
         }
 
-        if (!blank && !_store.IsOpenNow && !IsReadOnly && !IsDisabled)
+        bool opens = !_store.IsOpenNow;
+        if (!blank && opens && !IsReadOnly && !IsDisabled)
         {
             OpenList(ChangeReason.InputChange, PointerKind.Keyboard);
             if (AutoHighlightNow && !_listNode.IsAlive)
@@ -771,9 +808,14 @@ public abstract class ComboboxBase<TKey>
             return;
         }
 
-        if (AutoHighlightNow && !blank)
+        int lit = HighlightOnTyping(blank);
+        if (lit >= 0)
         {
-            HighlightIndex(Edge(last: false), null, reveal: true);
+            HighlightIndex(lit, null, reveal: true);
+            if (opens && !AutoHighlightNow)
+            {
+                Pend(PendRevealHighlighted);
+            }
         }
         else if (!HighlightsAlways)
         {
@@ -879,7 +921,7 @@ public abstract class ComboboxBase<TKey>
                     return false;
                 }
 
-                if (_list.FocusedIndex < 0 || !_list.TryGetFocused(out var key))
+                if (_list.FocusedIndex < 0 || !_list.TryGetFocused(out var key) || Holds(key))
                 {
                     CloseList(ChangeReason.None, PointerKind.Keyboard);
                     return false;
@@ -1240,11 +1282,23 @@ public abstract class ComboboxBase<TKey>
     void OpenChanging(bool open, ref ChangeDetails d)
     {
         OnOpenChange?.Invoke(open, ref d);
-        if (open && !d.IsCanceled)
+        if (d.IsCanceled)
+        {
+            return;
+        }
+
+        if (open)
         {
             _typed.Value = false;
         }
+        else
+        {
+            Closing(d.Reason);
+        }
     }
+
+    /// <summary>The list is about to close, its highlight still there.</summary>
+    private protected virtual void Closing(ChangeReason reason) { }
 
     void Settled(bool opened)
     {
@@ -1290,11 +1344,12 @@ public abstract class ComboboxBase<TKey>
 
             _pending.Set(PendNone);
             int chosen = kind is PendFirst ? -1 : ChosenIndex();
-            if (kind == PendRevealChosen)
+            if (kind is PendRevealChosen or PendRevealHighlighted)
             {
-                if (chosen >= 0)
+                int shown = kind == PendRevealChosen ? chosen : _list.FocusedIndex;
+                if (shown >= 0)
                 {
-                    Reveal(chosen);
+                    Reveal(shown);
                 }
 
                 return;

@@ -120,6 +120,8 @@ static Iodine.CSUI.Skins.Linux.Adw.Scale(Iodine.CSUI.Signal<double>! value, doub
 static Iodine.CSUI.Skins.Linux.Adw.SearchEntry(Iodine.CSUI.Signal<string!>! value, string! placeholder = "Search") -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.Sidebar<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, Iodine.CSUI.SelectionModel<TKey>! selection, System.Func<T, Iodine.CSUI.SvgDocument?>? icon = null, System.Func<T, Iodine.CSUI.Node>? end = null, string? label = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.SpinButton(Iodine.CSUI.Signal<double?>! value, double? min = null, double? max = null, double step = 1, Iodine.Headless.CSUI.NumberFormat? format = null, string? label = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.SpinButton(Iodine.Headless.CSUI.NumberFieldBase! number) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.SpinButton(Iodine.Headless.CSUI.NumberFieldBase! number, string? label) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.Spinner(float size = 32, string! label = "Busy") -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.SuggestionEntry<TKey>(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.Signal<string!>! text, string? placeholder = null, string? label = null, bool arrow = false, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.Switch(Iodine.CSUI.Signal<bool>! value, string? label = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node

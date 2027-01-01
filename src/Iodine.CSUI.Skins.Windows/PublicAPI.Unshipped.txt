@@ -21,3 +21,5 @@ static Iodine.CSUI.Skins.Windows.Win.PopupSurface(System.Func<Iodine.CSUI.Transi
 static Iodine.CSUI.Skins.Windows.Win.Toasts(Iodine.Headless.CSUI.Toasts! toasts) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.ToolTip(Iodine.CSUI.Node trigger, System.Func<string!>! text) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.ToolTip(Iodine.CSUI.Node trigger, string! text, object! action) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.NumberBox(Iodine.Headless.CSUI.NumberFieldBase! number) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.NumberBox(Iodine.Headless.CSUI.NumberFieldBase! number, string? header) -> Iodine.CSUI.Node

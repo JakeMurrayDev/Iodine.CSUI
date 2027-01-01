@@ -36,8 +36,9 @@ internal struct TextEdit
 /// <summary>
 /// A text editor's undo history: its edits, oldest first, with all their characters in one buffer.
 /// <list type="bullet">
-/// <item>Typing at the caret extends the last edit, and so does erasing what was just typed, so a run of
-/// typing (with its corrections) undoes as one step. Erasing backwards or forwards in a row joins up too.
+/// <item>Typing at the caret extends the last edit, and so does erasing what was just typed, or typing over what was
+/// added to it to complete it, so a run of typing (with its corrections and completions) undoes as one step. Erasing
+/// backwards or forwards in a row joins up too.
 /// Anything else, and any caret move in between (<see cref="Close"/>), starts a new step.</item>
 /// <item>Undone edits stay until a new edit, so they can be redone.</item>
 /// <item>At most <see cref="MaxSteps"/> steps and about <see cref="MaxChars"/> characters (and as many
@@ -187,7 +188,10 @@ internal sealed class UndoHistory
         ref var last = ref _edits[_count - 1];
         switch (kind)
         {
-            case EditKind.Typing when last.Kind == EditKind.Typing && removed.IsEmpty && start == last.Start + last.Inserted:
+            case EditKind.Typing when last.Kind == EditKind.Typing && start >= last.Start && start + removed.Length == last.Start + last.Inserted:
+                last.Inserted -= removed.Length;
+                _length -= removed.Length;
+                TrimSpans(ref last.SpansInserted, removed.Length);
                 last = ref Grow(inserted.Length, insertedSpans.Length);
                 inserted.CopyTo(_chars.AsSpan(_length));
                 last.Inserted += inserted.Length;

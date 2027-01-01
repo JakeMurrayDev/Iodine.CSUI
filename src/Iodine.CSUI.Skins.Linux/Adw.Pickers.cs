@@ -6,6 +6,15 @@ namespace Iodine.CSUI.Skins.Linux;
 
 public static partial class Adw
 {
+    /// <summary>The greatest height of a list, which GTK gives the one of its <c>GtkDropDown</c>.</summary>
+    const float ListHeight = 400;
+
+    /// <summary>About the height of an option: just so at the usual text size.</summary>
+    static float OptionHeight => 18 + MathF.Floor(Preferences.TextSizeOf(TextSize) * 1.3f);
+
+    /// <summary>The space around an option's title, its check mark's included, from edge to edge of the list.</summary>
+    const float AroundTitle = 58;
+
     /// <summary>Builds a drop-down: a button showing the item chosen from a list it opens under itself, as libadwaita draws one.</summary>
     /// <remarks>
     /// <para>The chosen item has a check mark in the list. The arrow keys, typing, Enter and Space work as in a menu, and
@@ -23,18 +32,21 @@ public static partial class Adw
         Func<bool>? disabled = null)
         where TKey : notnull
     {
-        var select = new HL.Select<TKey>(items, selection) { Disabled = disabled, AlignItemWithTrigger = false };
-        var keys = Memo(() => KeysOf(items));
-        var value = Div().FlexCol().FlexGrow().Child(select.ValueText(Div(), placeholder))
-            .For(() => keys.Value, key => Div().H(0).OverflowHidden().AccessibilityHidden().Child(TitleOf(items, key)));
+        var select = new HL.Select<TKey>(items, selection) { Disabled = disabled, AlignItemWithTrigger = false, MaxHeight = ListHeight };
+        var value = Div().FlexCol().FlexGrow().Children(select.ValueText(Div(), placeholder), select.ValueWidth(Div()));
         var trigger = Named(Filled(Box().Gap(6).Px(9).Children(value, Glyph(Glyphs.Down)), AdwButtonStyle.Standard)
             .When(NodeStates.Open, static s => s.Bg(AdwColors.Share30)), label);
         return Div().FlexCol().ItemsStart().Children(
             select.Trigger(trigger),
-            select.Popover(() => PopupSurface().Py(6).MinW(() => trigger.BoundsIn().Width).For(() => keys.Value, key => select.Item(
-                Option(select.ItemText(TitleOf(items, key))).Child(
-                    select.ItemIndicator(Div().Size(16).FlexNone(), key, static () => Glyph(Glyphs.Check))), key)),
-                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 })).StandsFor(trigger);
+            select.Popover(() =>
+            {
+                var keys = Memo(() => KeysOf(items));
+                var rows = VirtualList(() => keys.Value, OptionHeight, row => select.Item(
+                    Option(select.ItemText(TitleOf(items, row))).Child(
+                        select.ItemIndicator(Div().Size(16).FlexNone(), () => row.Item, static () => Glyph(Glyphs.Check))), row, static key => key));
+                select.Layout = rows;
+                return PopupSurface(rows.Node).Py(6).MinW(() => MathF.Max(trigger.BoundsIn().Width, select.WidestText + AroundTitle));
+            }, new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 })).StandsFor(trigger);
     }
 
     /// <summary>Builds an entry that suggests what to put in it as the person types, in a list under it, drawn as libadwaita draws its entries and lists.</summary>
@@ -58,8 +70,8 @@ public static partial class Adw
         {
             Mode = arrow ? HL.AutocompleteMode.None : HL.AutocompleteMode.List,
             Disabled = disabled,
+            MaxHeight = ListHeight,
         };
-        var keys = Memo(() => KeysOf(combo.Filtered));
         var field = combo.Input(Named(Bare(UI.TextField(placeholder: placeholder)), label ?? placeholder));
         var frame = Dims(Frame().Ps(9).Child(field)).StandsFor(field);
         if (arrow)
@@ -72,13 +84,25 @@ public static partial class Adw
 
         return Div().W(240).FlexCol().Children(
             combo.InputGroup(frame),
-            combo.Popover(() => PopupSurface().Py(6).PartHidden(() => combo.Matches == 0).W(() => frame.BoundsIn().Width)
-                .For(() => keys.Value, key => combo.Item(Option(TitleOf(items, key)), key)),
-                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 })).StandsFor(frame);
+            combo.Popover(() =>
+            {
+                var rows = VirtualList(() => combo.Filtered.Keys, OptionHeight, row => combo.Item(
+                    Option(TitleOf(items, row)), row, static key => key));
+                combo.Layout = rows;
+                return PopupSurface(rows.Node).Py(6).PartHidden(() => combo.Matches == 0).W(() => frame.BoundsIn().Width);
+            }, new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 })).StandsFor(frame);
     }
 
     static Node Option(Node title) =>
         Highlights(Div().FlexRow().ItemsCenter().Gap(6).Mx(6).Px(12).Py(9).Rounded(9).HitOutset(6, 0)).Child(title.FlexGrow().NoWrap());
+
+    static Node TitleOf<TKey>(IKeyedCollection<TKey> items, VirtualRow<TKey> row)
+        where TKey : notnull =>
+        Text(() =>
+        {
+            int i = items.IndexOf(row.Item);
+            return i < 0 ? "" : items.TextAt(i) ?? "";
+        });
 
     static TKey[] KeysOf<TKey>(IKeyedCollection<TKey> items)
         where TKey : notnull

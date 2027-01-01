@@ -62,7 +62,7 @@ public static partial class Win
     /// <code>
     /// Win.Flyout(Win.Button("Filter"), Filters, Side.Bottom, align: Alignment.Start, initialFocus: _ =&gt; search)
     /// </code>
-    /// <para>An app's own popup with other rules can have the same look: see <see cref="PopupSurface"/>.</para>
+    /// <para>An app's own popup with other rules can have the same look: see <see cref="PopupSurface(Func{TransitionStatus})"/>.</para>
     /// </remarks>
     /// <param name="trigger">The node that opens the flyout.</param>
     /// <param name="content">Builds what the flyout holds, each time it opens.</param>
@@ -99,10 +99,14 @@ public static partial class Win
     /// <returns>The panel's node.</returns>
     public static Node PopupSurface(Func<TransitionStatus>? status = null)
     {
-        var surface = Div().FlexCol().Rounded(8).Bg(WinColors.Popup).Border(1).BorderColor(WinColors.PopupEdge).TextSize(14).TextColor(static t => t.Text)
-            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.14f), new Point(0, 8), 16, 0));
+        var surface = PopupSurface(Div());
         return status is null ? surface : Appear(surface, status, 0.98f);
     }
+
+    /// <summary>Draws the panel on a node the skin has, such as the list in it.</summary>
+    static Node PopupSurface(Node on) =>
+        on.FlexCol().Rounded(8).Bg(WinColors.Popup).Border(1).BorderColor(WinColors.PopupEdge).TextSize(14).TextColor(static t => t.Text)
+            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.14f), new Point(0, 8), 16, 0));
 
     /// <summary>Builds a content dialog that says something, as WinUI draws one: a panel over the dimmed window with a title, its message, and buttons of one width that answer it.</summary>
     /// <remarks>

@@ -54,6 +54,7 @@ internal struct EditorState
     public bool PassesUpDown;
     public FieldKeyFilter? Passes;
     public FieldEditFilter? Filter;
+    public FieldCompletion? Completes;
     public bool Upstream;
     public bool FollowCaret;
     public bool ShowCaret;
@@ -517,9 +518,12 @@ internal sealed partial class UiStore
         }
     }
 
-    /// <summary>Replace [start, end) of the editor's text with <paramref name="insert"/>, recorded for undo, leaving the caret after it.</summary>
-    /// <summary>Replace [start, end) with insert, unless the field's filter refuses it. True when the text changed.</summary>
-    bool Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default)
+    /// <summary>
+    /// Replace [start, end) of the editor's text with <paramref name="insert"/>, recorded for undo, unless the field's filter
+    /// refuses it. The caret goes after it, or to <paramref name="caret"/> with the rest of it selected. True when the text changed.
+    /// </summary>
+    bool Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default,
+        int caret = -1)
     {
         if (start == end && insert.IsEmpty)
         {
@@ -575,7 +579,7 @@ internal sealed partial class UiStore
             history.Record(start, chars[start..end], insert, ed.Caret, ed.Anchor, kind, rich.Before.AsSpan(0, before), spans);
         }
         SpliceLine(ed.Line, start, end, insert, spans);
-        Placed(ref ed, start + insert.Length, start + insert.Length);
+        Placed(ref ed, caret < 0 ? start + insert.Length : caret, start + insert.Length);
         Edited(box);
         return true;
     }
@@ -1180,7 +1184,11 @@ internal sealed partial class UiStore
             return false;
         }
         EndComposition(box);
-        Insert(box, buffer[..n]);
+        if (!InsertCompleted(box, buffer[..n]))
+        {
+            Insert(box, buffer[..n]);
+        }
+
         return true;
     }
 

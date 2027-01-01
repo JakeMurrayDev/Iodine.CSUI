@@ -133,6 +133,12 @@ Div().FlexRow().Gap(6).Children(
 - Setting the text from outside (code or the bound signal) starts the history over.
 - **Around a field.** While it has steps, undone ones too, the field keeps the undo and redo keys and actions. With none it lets them go on, to [the app's own history](services.md) if there is one.
 
+**Completing what is typed.** `field.Completes(typed => …)` gives a text field of one line the whole text for what was typed at its end, or null. The field shows it with what was added selected and the caret where the person types.
+- **One edit.** The function is asked before the edit is made, so the filter, the listeners and the bound signal hear the completed text once. If the filter refuses it, the field asks about the typed text alone.
+- **Not asked** as text is erased, pasted, composed or typed before the end. Backspace therefore takes the added part off, and it stays off until more is typed.
+- **Undo.** Typing over the added part goes on with the same step, so undoing takes back a run of typing with its completions.
+- **Cost.** What is typed is read as a span and the text shown is the function's own string, so a field that completes from a list allocates nothing.
+
 **Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly. This is the desktop's way. [On Android](android.md#typing) every word is typed through one, so there it is the field's text at once.
 - **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.
 - **Committing.** The result arrives as typed text, which replaces the text in progress and is one undo step. Losing focus while composing keeps what was composed. An empty composition cancels.

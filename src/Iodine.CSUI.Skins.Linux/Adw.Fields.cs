@@ -73,6 +73,29 @@ public static partial class Adw
             Format = format ?? HL.NumberFormat.Decimal,
             Disabled = disabled,
         };
+        return SpinButton(number, label);
+    }
+
+    /// <summary>Builds a spin button for a number field the app made, without a name of its own.</summary>
+    /// <param name="number">The number field.</param>
+    /// <returns>The spin button's node, 140 pixels wide unless the app sizes it.</returns>
+    /// <remarks>See <see cref="SpinButton(HL.NumberFieldBase, string)"/>.</remarks>
+    public static Node SpinButton(HL.NumberFieldBase number) => SpinButton(number, null);
+
+    /// <summary>Builds a spin button for a number field the app made: for money, or to hear of each change.</summary>
+    /// <remarks>
+    /// An amount of money takes a <see cref="HL.DecimalField"/>, which is exact to the last digit:
+    /// <code>
+    /// var amount = new DecimalField { Min = 0, Step = 0.01m, LargeStep = 1, Format = s_dollars };
+    /// Adw.SpinButton(amount, "Amount")
+    /// </code>
+    /// <see cref="HL.NumberFieldBase.IsUnreadable"/> tells an entry that holds no number from an empty one.
+    /// </remarks>
+    /// <param name="number">The number field, with its value, range, steps and format.</param>
+    /// <param name="label">What the entry is called, for assistive technology; <see langword="null"/> for nothing.</param>
+    /// <returns>The spin button's node, 140 pixels wide unless the app sizes it.</returns>
+    public static Node SpinButton(HL.NumberFieldBase number, string? label)
+    {
         var field = Named(Bare(UI.TextField()).W(0).Px(9).TabularNums(), label);
         return number.Root(number.Group(Dims(Frame().W(140).OverflowHidden().Children(
             number.Input(field),

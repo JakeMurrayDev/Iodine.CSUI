@@ -47,7 +47,7 @@
 
 <h2>Menus, pop-up buttons and combo boxes</h2>
 
-<p>A pop-up button chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection, and is as wide as its widest item. A pull-down button and a context menu take a headless <a href="components.html">menu</a> and a function that builds its items, each of which the skin draws as AppKit does: the title at 30 points, a check mark or a submenu's chevron, and the shortcut in AppKit's glyphs, modifiers before a column for the key. A combo box is a text field bound to a signal with a list of suggestions under it; its value is whatever is typed.</p>
+<p>A pop-up button chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection, and is as wide as its widest item. A pull-down button and a context menu take a headless <a href="components.html">menu</a> and a function that builds its items, each of which the skin draws as AppKit does: the title at 30 points, a check mark or a submenu's chevron, and the shortcut in AppKit's glyphs, modifiers before a column for the key. A combo box is a text field bound to a signal with a list of suggestions under it; its value is whatever is typed, and with <code>completes</code> typing adds the rest of the first suggestion that starts with it. Lists make rows only for the items in view, and scroll where the window has no more room for them.</p>
 
 <snippet name="mac-menus"/>
 
