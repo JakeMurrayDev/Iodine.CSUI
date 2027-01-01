@@ -1510,7 +1510,7 @@ public abstract partial class MenuBase<TKey> : Menu
         var key = list.Collection.KeyAt(i);
         if (list.UsesVirtualFocus)
         {
-            list.FocusKey(key);
+            list.SetCurrent(key);
             return true;
         }
 
@@ -1527,7 +1527,7 @@ public abstract partial class MenuBase<TKey> : Menu
             _listNode.Focus();
         }
 
-        list.FocusKey(key);
+        list.SetCurrent(key);
         return true;
     }
 
@@ -1659,7 +1659,7 @@ public abstract partial class MenuBase<TKey> : Menu
 
                 if (list.UsesVirtualFocus)
                 {
-                    list.FocusKey(key, reveal: false);
+                    list.SetCurrent(key, reveal: false);
                 }
                 else
                 {

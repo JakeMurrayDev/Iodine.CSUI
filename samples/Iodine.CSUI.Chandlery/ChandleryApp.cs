@@ -313,7 +313,7 @@ public sealed class ChandleryApp
         }
 
         int key = all.IndexOf(ware.Id) >= 0 ? ware.Id : all.KeyAt(Math.Min(_at.Peek(), all.Count - 1));
-        _list.FocusKey(key);
+        _list.SetCurrent(key);
         return _list.RowOf(key) is { IsAlive: true } card ? card : Grid.Node;
     }
 

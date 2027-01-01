@@ -38,9 +38,10 @@ public sealed partial class Popup : IFreeWatcher
     readonly Presence _presence;
     readonly List<PopupTrigger> _triggers = new();
     readonly Ticker _openTimer, _closeTimer, _intentTimer, _stickTimer;
-    bool _focusWanted, _followed;
+    bool _focusWanted, _followed, _anchorSeen;
+    Signal<bool>? _anchorLost;
     Node _positioner, _arrow, _title, _description, _host, _backdrop, _viewport;
-    Node _focusBefore;
+    Node _focusBefore, _watched;
 
     static readonly Context<Popup?> ParentDialog = new(null);
     Popup? _parent, _nestedFrom;
@@ -347,6 +348,16 @@ public sealed partial class Popup : IFreeWatcher
     /// <see langword="false"/>, the default, to close as the press goes down.</value>
     /// <remarks>Touch always closes it as the press goes down.</remarks>
     public bool ClosesOnClickOutside { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the popup closes once what it is placed against is out of sight: scrolled out
+    /// of the view it is in, hidden, or removed.
+    /// </summary>
+    /// <value><see langword="true"/> to close it then, for <see cref="ChangeReason.AnchorHidden"/>, as what belongs to one
+    /// cell or row does; <see langword="false"/>, the default, to leave it open beside where that was.</value>
+    /// <remarks>Set it before the <see cref="Portal"/> is built. A popup that opens with its anchor out of sight waits for it to
+    /// be seen first. With <see cref="Placing"/>, it goes by the <see cref="AnchorPlacement.AnchorHidden"/> that returns.</remarks>
+    public bool ClosesWhenAnchorHidden { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether a press outside, or on its backdrop, closes the popup.
@@ -729,6 +740,12 @@ public sealed partial class Popup : IFreeWatcher
                 _active.Value = to;
                 if (!was)
                 {
+                    _anchorSeen = false;
+                    if (_anchorLost is { } lost)
+                    {
+                        lost.Value = false;
+                    }
+
                     _openMethod = d.Pointer;
                     _focusBefore = _host.IsAlive ? _host.FocusedInWindow() : default;
                 }
@@ -784,6 +801,59 @@ public sealed partial class Popup : IFreeWatcher
         }
     }
 
+    /// <summary>Notes, as <see cref="Placing"/> places the popup, whether what it is placed against shows: one not seen yet isn't lost.</summary>
+    void NoteAnchor(bool hidden)
+    {
+        if (_anchorLost is { } lost && OpenNow)
+        {
+            _anchorSeen |= !hidden;
+            lost.Value = hidden && _anchorSeen;
+        }
+    }
+
+    void FollowAnchor()
+    {
+        if (!Open)
+        {
+            LeaveAnchor();
+            return;
+        }
+
+        bool lost = _anchorLost!.Value;
+        if (Placing is null && !AnchorsToPoint)
+        {
+            var trigger = ActiveTrigger;
+            bool shows = trigger.IsAlive && trigger.IsShowing();
+            if (shows && trigger != _watched)
+            {
+                LeaveAnchor();
+                _watched = trigger;
+                trigger.Store.Watch(trigger, this);
+            }
+
+            _anchorSeen |= shows;
+            lost |= _anchorSeen && !shows;
+        }
+
+        if (lost)
+        {
+            using (UntrackScope())
+            {
+                Request(false, new ChangeDetails(ChangeReason.AnchorHidden));
+            }
+        }
+    }
+
+    void LeaveAnchor()
+    {
+        if (_watched.IsAlive)
+        {
+            _watched.Store.Unwatch(_watched, this);
+        }
+
+        _watched = default;
+    }
+
     PopupInstant NextInstant(bool open, in ChangeDetails d)
     {
         PopupInstant now;
@@ -797,6 +867,13 @@ public sealed partial class Popup : IFreeWatcher
 
     void IFreeWatcher.Freed(Node node)
     {
+        if (node == _watched)
+        {
+            _watched = default;
+            _anchorLost!.Value = true;
+            return;
+        }
+
         bool open;
         using (UntrackScope())
         {

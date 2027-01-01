@@ -82,6 +82,13 @@ public sealed partial class Popup
             Effect(FollowSignal);
         }
 
+        if (ClosesWhenAnchorHidden)
+        {
+            _anchorLost = Signal(false);
+            Effect(FollowAnchor);
+            OnCleanup(LeaveAnchor);
+        }
+
         if (!Anchored)
         {
             _parent = ParentDialog.Value;
@@ -246,6 +253,10 @@ public sealed partial class Popup
         {
             _placement.Value = placed.At;
             _anchor.Value = placed.Anchor;
+            if (Placing is not null)
+            {
+                NoteAnchor(placed.At.AnchorHidden);
+            }
         }
     }
 

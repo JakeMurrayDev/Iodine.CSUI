@@ -1029,13 +1029,13 @@ public abstract class ComboboxBase<TKey>
         {
             if (reveal)
             {
-                _list.FocusKey(key);
+                _list.SetCurrent(key);
             }
 
             return;
         }
 
-        _list.FocusKey(key, reveal);
+        _list.SetCurrent(key, reveal);
         HighlightMoved(by);
     }
 
@@ -1206,7 +1206,7 @@ public abstract class ComboboxBase<TKey>
                 int i = _filtered.IndexOf(key);
                 if (i >= 0 && !_filtered.IsDisabled(i))
                 {
-                    _list.FocusKey(key, reveal: false);
+                    _list.SetCurrent(key, reveal: false);
                     HighlightMoved(PointerKind.Mouse);
                 }
             }

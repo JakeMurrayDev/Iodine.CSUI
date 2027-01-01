@@ -866,13 +866,10 @@ internal sealed class AccessRecords(UiStore store, Node root)
             if (store.AnyLabels && store.LabelledByOf(id) is { IsAlive: true } label && !(info.NamedByDefault && name.Length > 0))
             {
                 int by = label.Id;
-                bool isValue = store.AccessOf(by)?.Role == Role.ComboBox;
-                var named = isValue ? "" : Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? Said(by) : TextWithin(by, everything: true));
-                if (named.Length == 0 && store.AccessOf(by)?.Label is { Length: > 0 } own)
-                {
-                    named = own;
-                }
-
+                var said = store.AccessOf(by);
+                var named = said is { Label: { Length: > 0 } own } ? own
+                    : said?.Role == Role.ComboBox ? ""
+                    : Name(r.Name, (store.Ui[by].Flags & UiFlags.Text) != 0 ? Said(by) : TextWithin(by, everything: true));
                 if (named.Length > 0)
                 {
                     name = named;

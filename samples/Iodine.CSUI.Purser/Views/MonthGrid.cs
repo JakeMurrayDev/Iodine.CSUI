@@ -115,7 +115,7 @@ sealed class MonthGrid : IListLayout
         }
 
         _month.Value = new DateOnly(to.Year, to.Month, 1);
-        _list.FocusKey(to);
+        _list.SetCurrent(to);
         return true;
     }
 

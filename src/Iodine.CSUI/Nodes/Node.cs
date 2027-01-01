@@ -582,7 +582,8 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <summary>Gets a value indicating whether the node, or the control it stands for, could take focus now.</summary>
     /// <value><see langword="true"/> if the node is focusable, neither it nor a node holding it is hidden, and it is
     /// not disabled (or is focusable when disabled); otherwise, <see langword="false"/>.</value>
-    /// <remarks>A group moving focus with the arrow keys passes over the nodes that cannot.</remarks>
+    /// <remarks>A group moving focus with the arrow keys passes over the nodes that cannot. A node that hears it lost focus
+    /// because it is being removed can't take it back, so its handler can tell that from focus that moved on.</remarks>
     public bool CanFocus => Store.CanFocus(Store.Check(Store.ControlOf(this)));
 
     /// <summary>Gets a text field's or selectable text's selection, as UTF-16 offsets into its text.</summary>

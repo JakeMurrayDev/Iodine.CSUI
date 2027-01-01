@@ -52,6 +52,7 @@ internal struct InputHandlers
     public Action<MouseMoveEvent>? MouseMove;
     public bool PressOnKeyDown;
     public bool WindowDrag;
+    public RowPart RowPart;
     public Size HitOutset;
     public PointerEffect PointerEffect;
     public Func<NativeMenu?>? Menu;

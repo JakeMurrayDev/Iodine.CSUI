@@ -305,6 +305,7 @@ static partial class SkinsBench
         });
 
         Windows(Add);
+        WindowsTables(Add);
         Linux(Add);
         Phone(Add);
         Screens(Add);

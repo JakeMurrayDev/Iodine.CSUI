@@ -364,7 +364,7 @@ public abstract partial class MenuBase<TKey>
             int i = EdgeIndex(last: false);
             if (i >= 0)
             {
-                list.FocusKey(list.Collection.KeyAt(i), reveal: false);
+                list.SetCurrent(list.Collection.KeyAt(i), reveal: false);
             }
         }
     }
@@ -486,7 +486,7 @@ public abstract partial class MenuBase<TKey>
 
         if (next >= 0)
         {
-            list.FocusKey(c.KeyAt(next));
+            list.SetCurrent(c.KeyAt(next));
         }
     }
 }

@@ -49,6 +49,19 @@ public static class ListBox<TKey> where TKey : notnull
 
     /// <inheritdoc cref="H.ListBox{TKey}.Empty"/>
     public static Node Empty(Node node) => Required.Empty(node);
+
+    /// <inheritdoc cref="H.ListBox{TKey}.SelectionBox(Node, TKey)"/>
+    public static Node SelectionBox(Node node, TKey key) => Required.SelectionBox(node, key);
+
+    /// <summary>Makes a node the check box of the option being built by a virtual list.</summary>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <param name="node">The box.</param>
+    /// <param name="key">Reads the key of an item.</param>
+    /// <returns>The box.</returns>
+    public static Node SelectionBox<T>(Node node, Func<T, TKey> key) => Required.SelectionBox(node, Core.VirtualList<T>.Required, key);
+
+    /// <inheritdoc cref="H.ListBox{TKey}.SelectAllBox"/>
+    public static Node SelectAllBox(Node node) => Required.SelectAllBox(node);
 }
 
 /// <summary>Declares a table and connects its parts to the nearest root.</summary>
@@ -95,11 +108,33 @@ public static class Table<TKey> where TKey : notnull
     /// <returns>The row.</returns>
     public static Node Row<T>(Node node, Func<T, TKey> key) => Required.Row(node, Core.VirtualList<T>.Required, key);
 
-    /// <inheritdoc cref="H.Table{TKey}.Cell"/>
+    /// <inheritdoc cref="H.Table{TKey}.Cell(Node)"/>
     public static Node Cell(Node node) => Required.Cell(node);
 
-    /// <inheritdoc cref="H.Table{TKey}.RowHeader"/>
+    /// <inheritdoc cref="H.Table{TKey}.Cell(Node, string)"/>
+    public static Node Cell(Node node, string column) => Required.Cell(node, column);
+
+    /// <inheritdoc cref="H.Table{TKey}.RowHeader(Node)"/>
     public static Node RowHeader(Node node) => Required.RowHeader(node);
+
+    /// <inheritdoc cref="H.Table{TKey}.RowHeader(Node, string)"/>
+    public static Node RowHeader(Node node, string column) => Required.RowHeader(node, column);
+
+    /// <inheritdoc cref="H.Table{TKey}.SelectionBox(Node, TKey)"/>
+    public static Node SelectionBox(Node node, TKey key) => Required.SelectionBox(node, key);
+
+    /// <summary>Makes a node the check box of the row being built by a virtual list.</summary>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <param name="node">The box.</param>
+    /// <param name="key">Reads the key of an item.</param>
+    /// <returns>The box.</returns>
+    public static Node SelectionBox<T>(Node node, Func<T, TKey> key) => Required.SelectionBox(node, Core.VirtualList<T>.Required, key);
+
+    /// <inheritdoc cref="H.Table{TKey}.SelectAllBox"/>
+    public static Node SelectAllBox(Node node) => Required.SelectAllBox(node);
+
+    /// <inheritdoc cref="H.Table{TKey}.Editor"/>
+    public static Node Editor(Func<Node> surface, Func<Node> problem) => Required.Editor(surface, problem);
 }
 
 /// <summary>Declares a tree and connects its parts to the nearest root.</summary>

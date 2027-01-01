@@ -295,8 +295,14 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         }
 
         _store.PendingFocus = default;
-        if (!pending.IsAlive || pending.IsFocused)
+        if (!pending.IsAlive)
         {
+            return false;
+        }
+
+        if (pending.IsFocused)
+        {
+            _focus.Stay();
             return false;
         }
 

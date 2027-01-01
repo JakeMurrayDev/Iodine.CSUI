@@ -17,6 +17,7 @@ namespace Iodine.Headless.CSUI;
 public sealed class ListBox<TKey>
     where TKey : notnull
 {
+    readonly SelectedKeys<TKey> _selected;
     SelectableList<TKey>? _list;
     Node _root;
     Node _label;
@@ -28,6 +29,7 @@ public sealed class ListBox<TKey>
     {
         Items = items;
         Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
+        _selected = new SelectedKeys<TKey>(Selection, items);
     }
 
     /// <summary>Gets the options.</summary>
@@ -71,6 +73,7 @@ public sealed class ListBox<TKey>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
     {
         Role = Role.ListBox,
+        Selected = _selected,
         Orientation = Orientation,
         Loop = Loop,
         UsesVirtualFocus = UsesVirtualFocus,
@@ -128,6 +131,28 @@ public sealed class ListBox<TKey>
     /// <param name="key">The key of an item.</param>
     /// <returns>The node.</returns>
     public Node Item<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) => List.Row(node, row, key);
+
+    /// <summary>Makes a node the check box of an option whose key doesn't change: it is checked while the option is selected, and pressing it selects or deselects that option alone.</summary>
+    /// <param name="node">The box, inside the option.</param>
+    /// <param name="key">The option's key.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Shift with a press gives the options from the one pressed last the same state. It isn't a Tab stop: the keys select
+    /// on the option itself. It is named "Select" unless the app names it.</remarks>
+    public Node SelectionBox(Node node, TKey key) => List.SelectionBox(node, key);
+
+    /// <summary>Makes a node the check box of the option a virtual list gives one item and then another, as <see cref="SelectionBox(Node, TKey)"/> does for one.</summary>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <param name="node">The box, inside the option.</param>
+    /// <param name="row">The virtual list's row.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <returns>The node.</returns>
+    public Node SelectionBox<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) => List.SelectionBox(node, row, key);
+
+    /// <summary>Makes a node the check box over all of the options: checked while every one is selected, mixed while some are. Pressing it selects them all, or none once they all are.</summary>
+    /// <param name="node">The box, outside the options.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It counts the options in the list now, and is named "Select all" unless the app names it.</remarks>
+    public Node SelectAllBox(Node node) => List.SelectAllBox(node);
 
     /// <summary>Makes a node a section of options, named by its header.</summary>
     /// <param name="node">The section, holding its header and its options.</param>

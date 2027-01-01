@@ -97,6 +97,7 @@ SignalWindow.Mount(host, () => Win.Root(Div().FlexCol().Gap(12).P(24).Children(
 - **The popup surface.** `Win.PopupSurface(status)` is the panel flyouts and menus are drawn on, with their opening motion when it is given the popup's status, so an app's own popup looks as the skin's do: `popover.Popup(Win.PopupSurface(() => popover.Status).P(12).Child(…))`.
 - **The gap between rows takes the pointer.** Rows are drawn 4 pixels apart, and a click between two chooses one, through [`HitOutset`](drawing.md). Menu items do the same, so the highlight doesn't go out on the way from one to the next.
 - **Text size.** Controls grow with the text size the person asks for, as WinUI's do: their heights are least heights, and a table's columns widen with the text.
+- **Tables.** WinUI has no table, so `Win.Table` is its list with columns. A `WinColumn`, or a `WinRowColumn` for a table of any length, has a title or a header built as a node, a width, and `Align` for numbers. It hides by a function (`Hidden`) or while the table is narrower than `ShowsFrom`, in pixels at the usual text size. Where the widths don't fit, the header and the rows scroll sideways together. `WinTableOptions` has the rest: the check boxes, a name for each row, and what shows while there are none. With check boxes a selected row has no line in the accent color, as in WinUI. An `Editor` on a column makes its cells [editable in place](components.md).
 - **More contrast.** The faint shades give way to the theme's own, disabled controls get an outline where they had only a faint fill, and under a contrast theme everything is in the person's own colours, a selected row in the highlight colour, as in Windows.
 - **The accent.** `Win.UseThemes()` follows the accent picked in Settings, with the seven shades Windows makes of it: controls are filled with a darker one in light mode and a lighter one in dark. They come through `Platform.AccentShades`, which reads what Windows keeps. `Win.UseThemes(color)` takes a colour of the app's and works out shades that text reads on at 4.5:1 or more, and `Win.ThemeFor(shades, dark)` gives the theme for a part of the window. On macOS and Linux the accent is the blue Windows 11 starts with.
 - **The title bar.** `Win.TitleBar` is for a window made with `TitleBarStyle.Hidden`: an icon, a title, what the app puts beside them, and buttons to minimise, maximise and close, the last red under the pointer. A window that can't be resized has no button to maximise it. On macOS, where the window keeps its own buttons, the bar leaves them room and draws none.
@@ -156,6 +157,8 @@ The pictures were drawn on a Mac, so their letters are its system font's and not
 > - *Chosen: a calendar of a range, which WinUI doesn't have either.* Its ends are chosen days as WinUI draws one, a ring, and the days between lie on a tint of the accent. The band is one node a week, so the days touch without a seam. In a contrast theme it has the highlight colour, and the ends and today are cut out of it or ringed.
 > - *Chosen: a calendar that turns by its buttons and keys.* WinUI's scrolls from month to month. That needs the days of three months or more, and a wheel over a calendar would take the scroll from the page it is on.
 > - *Chosen: a splitter, which WinUI doesn't have either,* with the sizes, the step and the fills of the Windows Community Toolkit's, which Windows apps use. WinUI's `SplitView` is a pane that opens over its content, so ours has another name.
+> - *Chosen: the header in a scroll view of its own, kept beside the rows'.* One scroll view around both would have put the vertical scroll bar at the end of the last column, out of sight. Each follows the other's offset, so Tab to a title and a finger on the header move the rows too.
+> - *Chosen: the least width of a column that fills doesn't grow with the text.* Large text makes that column narrower before the table has to scroll.
 > - *Left out for now:* the 83 ms fade of a button under the pointer, the white line inside WinUI's focus ring, the slide of a navigation pane that folds, a tooltip with a place's name while the pane shows icons alone, a password box, and Windows 11's snap layouts on resting over the maximise button.
 
 ## The Linux skin: `Iodine.CSUI.Skins.Linux`
@@ -230,7 +233,7 @@ The skin was made on a Mac, from the stylesheet's values. In December 2026 its b
 
 ## What they cost
 
-Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The Linux skin's rows were measured later, on a busier machine: in the same runs the rows above them, whose code had not changed, came out 8 % slower than they stand here under JIT and 4 % under Native AOT (the median). The iPhone rows were measured on a busier day, when the bare headless rows took from a tenth longer to twice as long as they do here. Those of its pages, tabs and sheets were added later, on a day as busy, and aren't in the output committed below. The quietest runs' own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
+Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JIT / Native AOT), on the test host, which lays out and builds the scene but draws no pixels. Every row includes the frame it causes, and the rows of the bare headless control are there to compare with. Other programs kept the machine busy, so each time is the fastest of five runs, and differences of a few tenths of a microsecond mean little. What is allocated was the same in every run. The selector bar's times are from the three runs made after it was given room to wrap. The Linux skin's rows were measured later, on a busier machine: in the same runs the rows above them, whose code had not changed, came out 8 % slower than they stand here under JIT and 4 % under Native AOT (the median). The iPhone rows were measured on a busier day, when the bare headless rows took from a tenth longer to twice as long as they do here. Those of its pages, tabs and sheets were added later, on a day as busy, and aren't in the output committed below. The Windows table's are the faster of two later runs, and aren't in it either. The quietest runs' own output is committed, [under JIT](../performance/skins.md) and [under Native AOT](../performance/skins-aot.md):
 
 | operation | JIT µs | AOT µs | allocated per op (JIT / AOT) |
 |---|---:|---:|---:|
@@ -267,6 +270,15 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | arrow key steps a Windows slider | 3.29 | 3.99 | 0 B |
 | a frame of a sweeping Windows progress bar, with a ring turning | 0.34 | 0.42 | 0 B |
 | arrow key moves a Windows list view of 1,000 | 0.98 | 1.33 | 0 B |
+| arrow key moves a Windows table of 10,000 | 16.4 | 19.8 | 0 B |
+| the pointer moves over a Windows table of 10,000 | 0.64 | 0.82 | 0 B |
+| a Windows table of 10,000 scrolled by 97 px | 18.0 | 21.8 | 0 B |
+| every row of a Windows table of 10,000 selected, and none (two frames) | 226 | 470 | 0 B |
+| arrow key moves the same table with check boxes, hiding columns and editing | 19.5 | 23.2 | 0 B |
+| the pointer moves over it | 0.67 | 0.88 | 0 B |
+| it is scrolled by 97 px | 20.8 | 24.9 | 0 B |
+| every row of it selected, and none (two frames) | 355 | 558 | 0 B |
+| a cell of it edited with Enter and left with Escape | 34.3 | 42.5 | 600 / 520 B |
 | a Windows flyout built on open, closed with Escape and removed (four frames) | 11.4 | 19.0 | 424 / 344 B |
 | a Windows content dialog built on show, answered with Enter and removed (four frames) | 22.2 | 35.2 | 1,544 / 1,288 B |
 | a Windows combo box of 5 pressed open and closed with Escape (four frames) | 13.9 | 24.5 | 0 B |

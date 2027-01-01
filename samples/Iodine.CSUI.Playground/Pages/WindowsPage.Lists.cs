@@ -28,21 +28,23 @@ static partial class WindowsPage
         var pane = Signal(Pane.General);
         var details = Signal(false);
         var sort = Signal<SortDescriptor?>(null);
+        var named = Signal<IReadOnlyList<Song>>(Songs);
         var sorted = Memo<IReadOnlyList<Song>>(() => sort.Value switch
         {
             { Column: "title" } s => s.Direction == SortDirection.Ascending
-                ? Songs.OrderBy(x => x.Title).ToArray() : Songs.OrderByDescending(x => x.Title).ToArray(),
+                ? named.Value.OrderBy(x => x.Title).ToArray() : named.Value.OrderByDescending(x => x.Title).ToArray(),
             { Column: "time" } s => s.Direction == SortDirection.Ascending
-                ? Songs.OrderBy(x => x.Seconds).ToArray() : Songs.OrderByDescending(x => x.Seconds).ToArray(),
-            _ => Songs,
+                ? named.Value.OrderBy(x => x.Seconds).ToArray() : named.Value.OrderByDescending(x => x.Seconds).ToArray(),
+            _ => named.Value,
         });
         var songs = new ListCollection<Song, int>(() => Songs, static x => x.Id, static x => x.Title);
         var rows = new ListCollection<Song, int>(() => sorted.Value, static x => x.Id, static x => x.Title);
         var choice = new SelectionModel<int>(SelectionMode.Single);
-        var picked = new SelectionModel<int>(SelectionMode.Multiple);
+        var table = new Table<int>(rows, new SelectionModel<int>(SelectionMode.Multiple), sort);
         return Kit.Section("Selector bars, expanders, lists and tables",
             "A selector bar alone is a radio group: one Tab stop, the arrows choosing. A selected row has a line in the accent " +
-            "color at its start. Press Title or Time to sort the table.",
+            "color at its start. Press Title or Time to sort the table, and its boxes to pick rows. A double click on a title, or " +
+            "F2 on its row, edits it; an empty one is refused.",
             Both(() => Div().FlexCol().Gap(18).Children(
                 Win.SelectorBar(span, [(Span.Day, "Day"), (Span.Week, "Week"), (Span.Month, "Month"), (Span.Year, "Year")]),
                 Win.SelectorBar(pane, [
@@ -55,9 +57,25 @@ static partial class WindowsPage
                     Win.CheckBox("And as interactive as anything else", details))),
                 Row(
                     Win.ListView(songs, static x => Text(x.Title).Flex1().MinW(0).Truncate(), choice, "Songs").W(160).H(212),
-                    Win.Table(rows, [
-                        new WinColumn<Song>("Title", static x => Text(x.Title).Flex1().MinW(0).Truncate(), 100, "title", Fills: true),
-                        new WinColumn<Song>("Time", static x => Text(t => t.Append(x.Seconds / 60).Append(':').Append(x.Seconds % 60, "00")), 60, "time"),
-                    ], picked, sort, "Songs by time").W(280).H(212)))));
+                    Win.Table(table, rows, [
+                        new WinColumn<Song>("Title", static x => Text(x.Title).Flex1().MinW(0).Truncate(), 100, "title", Fills: true) { Editor = TitleEditor },
+                        new WinColumn<Song>("Time", static x => Text(t => t.Append(x.Seconds / 60).Append(':').Append(x.Seconds % 60, "00")), 72, "time")
+                            { Align = Alignment.End },
+                    ], new WinTableOptions<Song> { Label = "Songs by time", SelectionBoxes = true }).W(300).H(212)))));
+
+        TableCellEditor TitleEditor(Song song)
+        {
+            var title = Signal(song.Title);
+            return new TableCellEditor(Win.TextBox(title, "Title"), () =>
+            {
+                if (title.Value.Trim().Length == 0)
+                {
+                    return "A song needs a title";
+                }
+
+                named.Value = [.. named.Value.Select(x => x.Id == song.Id ? x with { Title = title.Value.Trim() } : x)];
+                return null;
+            });
+        }
     }
 }

@@ -523,9 +523,14 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>What is being hidden or removed while the node in it that had focus hears that it lost it, which nothing in it can take back; or 0.</summary>
+    internal int Going { get; set; }
+
+    internal bool IsGoing(int id) => Going != 0 && Within(id, Going);
+
     internal bool CanFocus(int id)
     {
-        return (Ui[id].Flags & UiFlags.Focusable) != 0 && CanHoldFocus(id) && IsShown(id);
+        return (Ui[id].Flags & UiFlags.Focusable) != 0 && CanHoldFocus(id) && IsShown(id) && !IsGoing(id);
     }
 
     /// <summary>Whether neither a node nor one holding it is hidden.</summary>

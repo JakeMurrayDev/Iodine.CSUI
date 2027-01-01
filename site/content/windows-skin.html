@@ -52,6 +52,12 @@
 
 <snippet name="win-table"/>
 
+<p>The overload that takes a headless <a href="components.html">table</a> has more: a check box for each row and one over them for all, what shows while there are no rows, and a name for each row. A column of either can sit at its end, as numbers do, hide while the table is narrow, build its header as a node, and have an editor.</p>
+
+<snippet name="win-table-edit"/>
+
+<p>A double click or Enter on a cell, or F2 on its row, opens the editor over it. Enter keeps what was entered, Escape leaves the cell as it was, Tab goes on to the next one, and going elsewhere keeps what is valid. Where the columns don't fit, the header and the rows scroll sideways together.</p>
+
 <h2>Menus and combo boxes</h2>
 
 <p>A combo box chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection, and is as wide as its widest item. A drop-down button, a context menu and a menu bar's item take a headless <a href="components.html">menu</a> and a function that builds its items. An editable combo box and an auto-suggest box are text boxes bound to a signal with a list under them; their value is whatever is typed. An editable combo box completes what is typed with the first item that starts with it, unless <code>completes</code> is false. A list makes rows only for the items in view, so ten thousand open as fast as ten, and scrolls once it is 504 pixels tall (374 under an auto-suggest box) or has no more room in the window.</p>

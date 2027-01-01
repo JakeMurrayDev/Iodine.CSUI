@@ -33,7 +33,7 @@ internal sealed class FocusManager : IFreeWatcher
     TabPlace _place, _leavingPlace;
     ExceptionDispatchInfo? _failed;
     bool _visible, _freed, _removed, _hidden;
-    int _leaving, _going, _withinCount, _recentNext, _recentCount;
+    int _leaving, _withinCount, _recentNext, _recentCount;
 
     internal FocusManager(SignalWindow window, UiStore store)
     {
@@ -61,7 +61,7 @@ internal sealed class FocusManager : IFreeWatcher
     /// </summary>
     internal void Set(Node n)
     {
-        if (_going != 0 && n.IsAlive && _store.Within(n.Id, _going))
+        if (n.IsAlive && _store.IsGoing(n.Id))
         {
             return;
         }
@@ -247,6 +247,9 @@ internal sealed class FocusManager : IFreeWatcher
             _window.RequestFrame();
         }
     }
+
+    /// <summary>The focused node is given focus anew: it stays there, though a list said that its row goes (see <see cref="Leaving"/>).</summary>
+    internal void Stay() => _leaving = 0;
 
     /// <summary>
     /// <paramref name="id"/> is hidden now, or may be: if focus is inside it and it still doesn't show when focus is next
@@ -476,8 +479,8 @@ internal sealed class FocusManager : IFreeWatcher
         _store.SetState(held.Id, NodeStates.FocusVisible, false);
         _store.ShowRing(held.Id, false);
         var around = going != 0 ? _store.NodeOf(going) : held;
-        int was = _going;
-        _going = going;
+        int was = _store.Going;
+        _store.Going = going;
         var graph = _store.Graph;
         var before = graph.BeginWatch(0, default);
         try { _store.FocusChanged(held.Id, focused: false); }
@@ -491,7 +494,7 @@ internal sealed class FocusManager : IFreeWatcher
         finally
         {
             graph.EndWatch(0, before);
-            _going = was;
+            _store.Going = was;
         }
 
         if (held.IsAlive)

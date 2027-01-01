@@ -79,6 +79,8 @@ public enum ChangeReason : byte
     /// gone, so it closed.
     /// </summary>
     Missing,
+    /// <summary>Specifies that what the popup is placed against went out of sight, scrolled away, hidden or removed.</summary>
+    AnchorHidden,
 }
 
 /// <summary>

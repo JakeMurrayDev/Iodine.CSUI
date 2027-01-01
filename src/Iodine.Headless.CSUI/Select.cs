@@ -752,7 +752,7 @@ public sealed class Select<TKey>
         var key = Items.KeyAt(i);
         if (_store.IsOpenNow)
         {
-            _list.FocusKey(key);
+            _list.SetCurrent(key);
             return;
         }
 
@@ -774,7 +774,7 @@ public sealed class Select<TKey>
         int chosen = ChosenIndex();
         if (chosen >= 0)
         {
-            _list.FocusKey(Items.KeyAt(chosen), reveal: !AlignedNow);
+            _list.SetCurrent(Items.KeyAt(chosen), reveal: !AlignedNow);
             return default;
         }
 
@@ -783,7 +783,7 @@ public sealed class Select<TKey>
             int edge = EdgeIndex(last && method == PointerKind.Keyboard);
             if (edge >= 0)
             {
-                _list.FocusKey(Items.KeyAt(edge));
+                _list.SetCurrent(Items.KeyAt(edge));
             }
         }
 
@@ -1277,7 +1277,7 @@ public sealed class Select<TKey>
                 using var untracked = UntrackScope();
                 if (HighlightOnHover && !_list.TryGetFocused(out _) && ChosenIndex() < 0 && EdgeIndex(last: false) is >= 0 and var first)
                 {
-                    _list.FocusKey(Items.KeyAt(first), reveal: false);
+                    _list.SetCurrent(Items.KeyAt(first), reveal: false);
                 }
             }
         }

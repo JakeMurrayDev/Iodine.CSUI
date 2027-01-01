@@ -67,6 +67,22 @@ public enum SelectionBehavior : byte
     Toggle,
 }
 
+/// <summary>Specifies what extending a list's selection to an item does with the range, the items from the one selected last to it, and with what was selected before.</summary>
+public enum RangeSelection : byte
+{
+    /// <summary>Specifies that the range replaces the selection, as Shift has it on Windows and GNOME.</summary>
+    Replace,
+
+    /// <summary>Specifies that the range takes the place of the one extended to just before, and the items outside both stay selected, as Shift has it on macOS.</summary>
+    Move,
+
+    /// <summary>Specifies that the range is added to the selection, as Ctrl with Shift has it on Windows.</summary>
+    Add,
+
+    /// <summary>Specifies that the range takes the state of the item it starts from, selected or not, and the others keep theirs, as Ctrl with Shift has it on GNOME, and Shift over check boxes.</summary>
+    Match,
+}
+
 /// <summary>
 /// Represents the conventions of one platform that controls follow: which controls Tab reaches, where a dialog puts
 /// its buttons, when a context menu opens, how lists select, and how long hovers and typing wait.
@@ -115,6 +131,19 @@ public sealed record PlatformConventions
     /// <summary>Gets or initializes how a press on an item of a list changes the selection.</summary>
     /// <value>How a press changes the selection.</value>
     public SelectionBehavior ListSelection { get; init; }
+
+    /// <summary>Gets or initializes what Shift does with a press or an arrow key in a list that selects several items.</summary>
+    /// <value>What becomes of the range and of the rest of the selection: <see cref="RangeSelection.Move"/> on macOS, <see cref="RangeSelection.Replace"/> on Windows and GNOME, the default.</value>
+    /// <remarks>Where a press adds or removes its item (<see cref="SelectionBehavior.Toggle"/>), a range always has <see cref="RangeSelection.Match"/>.</remarks>
+    public RangeSelection ShiftSelection { get; init; }
+
+    /// <summary>Gets or initializes what Shift together with <see cref="ToggleModifier"/> does in a list that selects several items.</summary>
+    /// <value>
+    /// What becomes of the range and of the rest of the selection: <see cref="RangeSelection.Add"/> on Windows,
+    /// <see cref="RangeSelection.Match"/> on GNOME. <see langword="null"/>, the default, where a press then adds or removes
+    /// its own item alone and a key extends as Shift does, as on macOS.
+    /// </value>
+    public RangeSelection? ToggleShiftSelection { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether a list's item acts on a double click, rather than on a single press.</summary>
     /// <value><see langword="true"/> if an item acts on a double click; otherwise, <see langword="false"/>.</value>
@@ -213,6 +242,7 @@ public sealed record PlatformConventions
         AccessKeys = false,
         ToggleModifier = Modifiers.Super,
         ListSelection = SelectionBehavior.Replace,
+        ShiftSelection = RangeSelection.Move,
         ActivateOnDoubleClick = true,
         TooltipDelay = TimeSpan.FromMilliseconds(1000),
         SubmenuDelay = TimeSpan.FromMilliseconds(100),
@@ -234,6 +264,8 @@ public sealed record PlatformConventions
         AccessKeys = true,
         ToggleModifier = Modifiers.Control,
         ListSelection = SelectionBehavior.Replace,
+        ShiftSelection = RangeSelection.Replace,
+        ToggleShiftSelection = RangeSelection.Add,
         ActivateOnDoubleClick = true,
         TooltipDelay = TimeSpan.FromMilliseconds(500),
         SubmenuDelay = TimeSpan.FromMilliseconds(400),
@@ -251,6 +283,8 @@ public sealed record PlatformConventions
         AccessKeys = true,
         ToggleModifier = Modifiers.Control,
         ListSelection = SelectionBehavior.Replace,
+        ShiftSelection = RangeSelection.Replace,
+        ToggleShiftSelection = RangeSelection.Match,
         ActivateOnDoubleClick = true,
         TooltipDelay = TimeSpan.FromMilliseconds(500),
         SubmenuDelay = TimeSpan.FromMilliseconds(200),
