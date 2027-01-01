@@ -57,13 +57,16 @@ public class WideRowsTests
     public void A_list_scrolls_to_the_end_of_its_longest_line() => TestWindow.Run(() =>
     {
         string[] lines = ["short", new string('x', 401), "short"];
-        Node list = default;
-        using var w = new TestWindow(() => Div().SizeFull().ItemsStart().Child(list = VirtualList(() => lines, 19,
-            row => Div().MinH(19).Child(Text(() => row.Item).FontMono().TextSize(12.5f).NoWrap())).Node.W(300).H(100).OverflowScroll()), Window);
+        Node list = default, alone = default;
+        using var w = new TestWindow(() => Div().SizeFull().ItemsStart().Children(
+            list = VirtualList(() => lines, 19, row => Div().MinH(19).Child(Text(() => row.Item).FontMono().TextSize(12.5f).NoWrap())).Node.W(300).H(100).OverflowScroll(),
+            alone = Text(lines[1]).FontMono().TextSize(12.5f).NoWrap().FlexNone()), Window);
         w.Draw();
-        list.ScrollState().Content.Width.Should().BeApproximately(3017.8f, 0.1f);
+        float line = alone.Layout.Width;
+        line.Should().BeGreaterThan(2000, "no system's font with letters of one width is so narrow");
+        list.ScrollState().Content.Width.Should().BeApproximately(line, 0.1f);
         w.Wheel(list, 0, 5000);
-        list.ScrollState().Offset.X.Should().BeApproximately(2717.8f, 0.1f);
+        list.ScrollState().Offset.X.Should().BeApproximately(line - 300, 0.1f);
     });
 
     [Fact]

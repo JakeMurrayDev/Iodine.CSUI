@@ -38,7 +38,7 @@ public class ScrollableOverflowTests
         using var w = new TestWindow(() => Div().SizeFull().ItemsStart().Child(text = Line(Long).FlexNone()), new Size(600, 400));
         w.Draw();
         float line = text.Layout.Width;
-        line.Should().BeApproximately(3017.8f, 0.1f);
+        line.Should().BeGreaterThan(2000, "no system's font with letters of one width is so narrow");
         Across(() => View(Line(Long))).Should().BeApproximately(line, 0.01f, "the text is the row");
         Across(() => View(Div().Child(Line(Long)))).Should().BeApproximately(line, 0.01f, "the text is in a box");
         Across(() => View(Div().FlexRow().Child(Line(Long)))).Should().BeApproximately(line, 0.01f, "the text is in a flex row");
