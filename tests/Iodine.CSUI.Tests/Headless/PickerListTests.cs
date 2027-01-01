@@ -447,6 +447,110 @@ public class PickerListTests
         w.Get(Role.ListBox).Node.WindowBounds().Box.Height.Should().Be(24);
     });
 
+    /// <summary>The pickers of one value, whose list may lie over its trigger, and a select with a list that makes rows only for what shows.</summary>
+    static Node Chooser(string picker, IKeyedCollection<int> items, SelectionModel<int> chosen)
+    {
+        if (picker != "Select")
+        {
+            return picker switch
+            {
+                "Win.ComboBox" => Win.ComboBox(items, chosen),
+                "Mac.PopUpButton" => Mac.PopUpButton(items, chosen),
+                _ => Adw.DropDown(items, chosen),
+            };
+        }
+
+        var select = new Select<int>(items, chosen);
+        return Div().FlexCol().Children(
+            select.Trigger(Div().W(160).H(30).Child(select.ValueText(Div(), "Pick"))),
+            select.Popover(() =>
+            {
+                var rows = VirtualList(() => Keys(items), 24, row => select.Item(Div().H(24).Child(select.ItemText(Text(() => $"Option {row.Item}"))), row, static key => key));
+                select.Layout = rows;
+                return rows.Node.W(160).Py(4);
+            }));
+    }
+
+    static IReadOnlyList<int> Keys(IKeyedCollection<int> items)
+    {
+        int[] keys = new int[items.Count];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            keys[i] = items.KeyAt(i);
+        }
+
+        return keys;
+    }
+
+    static ListCollection<int, int> Options(Signal<int> count) =>
+        new(() => [.. Enumerable.Range(0, count.Value)], static id => id, static id => $"Option {id}");
+
+    /// <summary>
+    /// Over the trigger the list was given the height of its edges alone, in which a virtual list made no row and so never asked for more,
+    /// then or the next time it opened.
+    /// </summary>
+    [Theory]
+    [InlineData("Win.ComboBox")]
+    [InlineData("Mac.PopUpButton")]
+    [InlineData("Adw.DropDown")]
+    [InlineData("Select")]
+    public void A_list_shows_the_options_that_come_while_it_is_open_with_none(string picker) => TestWindow.Run(() =>
+    {
+        foreach (bool emptied in (bool[])[false, true])
+        {
+            var count = Signal(emptied ? 3 : 0);
+            using var w = new TestWindow(() => Div().SizeFull().P(100).FlexCol().ItemsStart().Child(Chooser(picker, Options(count), Nothing())), new Size(Width, Height), 1);
+            Open(w);
+            w.QueryAll(Role.Option).Should().HaveCount(count.Value);
+            count.Value = 0;
+            Settle(w);
+            w.QueryAll(Role.Option).Should().BeEmpty();
+            count.Value = 3;
+            Settle(w);
+            w.QueryAll(Role.Option).Should().HaveCount(3);
+            Shows(w, "Option 0");
+            Shows(w, "Option 2");
+            float tall = Popup(w).Height;
+            Settle(w.Key(Key.Escape));
+            w.Query(Role.ListBox).Should().BeNull();
+            Open(w);
+            w.QueryAll(Role.Option).Should().HaveCount(3);
+            Popup(w).Height.Should().Be(tall);
+        }
+    });
+
+    /// <summary>A list that had grown to show a later option kept that much, with nothing in it, once its options were few.</summary>
+    [Theory]
+    [InlineData("Win.ComboBox", 200, 3)]
+    [InlineData("Win.ComboBox", 60, 5)]
+    [InlineData("Win.ComboBox", 20, 3)]
+    [InlineData("Mac.PopUpButton", 200, 3)]
+    [InlineData("Mac.PopUpButton", 20, 3)]
+    [InlineData("Adw.DropDown", 200, 3)]
+    [InlineData("Select", 200, 3)]
+    [InlineData("Select", 20, 3)]
+    public void A_list_whose_options_become_few_is_as_tall_as_they_are(string picker, int from, int to) => TestWindow.Run(() =>
+    {
+        float Tall(int first)
+        {
+            var count = Signal(first);
+            var chosen = Nothing();
+            var details = new ChangeDetails(ChangeReason.None);
+            chosen.Replace(first == to ? 0 : first * 3 / 4, ref details);
+            using var w = new TestWindow(() => Div().SizeFull().Pt(250).Pl(100).FlexCol().ItemsStart().Child(Chooser(picker, Options(count), chosen)), new Size(600, 600), 1);
+            w.Click(w.Get(Role.ComboBox));
+            Settle(w);
+            count.Value = to;
+            Settle(w);
+            w.QueryAll(Role.Option).Should().HaveCount(to);
+            Shows(w, "Option 0");
+            Shows(w, $"Option {to - 1}");
+            return Popup(w).Height;
+        }
+
+        Tall(from).Should().Be(Tall(to));
+    });
+
     [Theory]
     [InlineData(0, 0, 0)]
     [InlineData(3, 60, 3)]
