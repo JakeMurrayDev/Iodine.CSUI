@@ -285,6 +285,24 @@ static class Primitives_
         #endregion
     }
 
+    static readonly NumberFormat s_dollars = new() { Style = NumberStyle.Currency, Currency = "$", MaximumFractionDigits = 2 };
+
+    static Node UseDecimalField(Signal<decimal?> paid)
+    {
+        #region decimal-field
+        // static readonly NumberFormat s_dollars = new() { Style = NumberStyle.Currency, Currency = "$", MaximumFractionDigits = 2 };
+        var amount = new DecimalField(paid) { Min = 0, Step = 0.01m, LargeStep = 1, Format = s_dollars };
+        var field = new FormField("amount")
+        {
+            Validate = () => amount.IsUnreadable ? "Enter a number, such as 42.50" : amount.Value is null ? "Enter an amount" : null,
+        };
+        return amount.Root(Div().FlexCol().Children(
+            field.Label(Text("Amount")),
+            field.Control(amount.Input(TextField().W(120)), () => amount.Value),
+            field.ErrorText(Div())));
+        #endregion
+    }
+
     static Node UseSlider(Rgba accent)
     {
         #region slider

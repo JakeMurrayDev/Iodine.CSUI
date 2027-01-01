@@ -256,39 +256,45 @@ static class ComponentsBench
                 "asked with the text it would leave (a string), the signal set with it, frame", budget: 24);
         });
 
-        TestWindow.Run(() =>
+        foreach (bool money in (ReadOnlySpan<bool>)[false, true])
         {
-            var number = new NumberField(50.0) { Min = 0, Max = 1e9 };
-            Node input = default, up = default;
-            using var w = new TestWindow(() => Div().SizeFull().Child(number.Root(Div().FlexRow().Gap(4).Children(
-                number.Decrement(Div().W(24).H(24)),
-                input = number.Input(TextField().W(120).H(24)),
-                up = number.Increment(Div().W(24).H(24))))));
-            w.Click(input);
-            int k = 0;
-            Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Up : Key.Down);
-            WarmFor(arrow, TimeSpan.FromSeconds(1));
-            Add("arrow key steps a number field", Micro.Time(arrow, 4000), "asked, set, formatted into the field in place, committed, frame");
-            Action type = () =>
+            TestWindow.Run(() =>
             {
-                if (k++ % 2 == 0)
+                NumberFieldBase number = money
+                    ? new DecimalField(50.25m) { Min = 0, Max = 1_000_000_000, Step = 0.01m, Format = new NumberFormat { Style = NumberStyle.Currency, Currency = "$" } }
+                    : new NumberField(50.0) { Min = 0, Max = 1e9 };
+                string field = money ? "field for money" : "number field";
+                Node input = default, up = default;
+                using var w = new TestWindow(() => Div().SizeFull().Child(number.Root(Div().FlexRow().Gap(4).Children(
+                    number.Decrement(Div().W(24).H(24)),
+                    input = number.Input(TextField().W(120).H(24)),
+                    up = number.Increment(Div().W(24).H(24))))));
+                w.Click(input);
+                int k = 0;
+                Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Up : Key.Down);
+                WarmFor(arrow, TimeSpan.FromSeconds(1));
+                Add($"arrow key steps a {field}", Micro.Time(arrow, 4000), "asked, set, formatted into the field in place, committed, frame");
+                Action type = () =>
                 {
-                    w.Type("7");
-                }
-                else
-                {
-                    w.Key(Key.Backspace);
-                }
-            };
-            WarmFor(type, TimeSpan.FromSeconds(1));
-            Add("a digit typed into a number field, or erased", Micro.Time(type, 4000), "edit filtered, the text read as a number, set, frame");
-            w.Press(up);
-            w.Advance(TimeSpan.FromMilliseconds(420));
-            Action repeat = () => w.Advance(TimeSpan.FromMilliseconds(60));
-            WarmFor(repeat, TimeSpan.FromSeconds(1));
-            Add("a held stepper repeats (60 ms)", Micro.Time(repeat, 2000), "one step and the frames of 60 ms: 4 at 1/60 s");
-            w.Release();
-        });
+                    if (k++ % 2 == 0)
+                    {
+                        w.Type("7");
+                    }
+                    else
+                    {
+                        w.Key(Key.Backspace);
+                    }
+                };
+                WarmFor(type, TimeSpan.FromSeconds(1));
+                Add($"a digit typed into a {field}, or erased", Micro.Time(type, 4000), "edit filtered, the text read as a number, set, frame");
+                w.Press(up);
+                w.Advance(TimeSpan.FromMilliseconds(420));
+                Action repeat = () => w.Advance(TimeSpan.FromMilliseconds(60));
+                WarmFor(repeat, TimeSpan.FromSeconds(1));
+                Add(money ? "a held stepper of money repeats (60 ms)" : "a held stepper repeats (60 ms)", Micro.Time(repeat, 2000), "one step and the frames of 60 ms: 4 at 1/60 s");
+                w.Release();
+            });
+        }
 
         TestWindow.Run(() =>
         {

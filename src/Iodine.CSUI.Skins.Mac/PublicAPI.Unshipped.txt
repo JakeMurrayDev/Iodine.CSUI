@@ -1,1 +1,3 @@
 #nullable enable
+static Iodine.CSUI.Skins.Mac.Mac.NumberField(Iodine.Headless.CSUI.NumberFieldBase! number) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.NumberField(Iodine.Headless.CSUI.NumberFieldBase! number, Iodine.CSUI.Skins.Mac.MacControlSize size) -> Iodine.CSUI.Node

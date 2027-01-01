@@ -72,6 +72,29 @@ public static partial class Win
             Format = format ?? HL.NumberFormat.Decimal,
             Disabled = disabled,
         };
+        return NumberBox(number, header);
+    }
+
+    /// <summary>Builds a box for a number field the app made, without a header.</summary>
+    /// <param name="number">The number field.</param>
+    /// <returns>The box's node, 160 pixels wide unless the app sizes it.</returns>
+    /// <remarks>See <see cref="NumberBox(HL.NumberFieldBase, string)"/>.</remarks>
+    public static Node NumberBox(HL.NumberFieldBase number) => NumberBox(number, null);
+
+    /// <summary>Builds a box for a number field the app made, as WinUI draws one: for money, or to hear of each change.</summary>
+    /// <remarks>
+    /// An amount of money takes a <see cref="HL.DecimalField"/>, which is exact to the last digit:
+    /// <code>
+    /// var amount = new DecimalField { Min = 0, Step = 0.01m, LargeStep = 1, Format = s_dollars };
+    /// Win.NumberBox(amount, "Amount")
+    /// </code>
+    /// <see cref="HL.NumberFieldBase.IsUnreadable"/> tells a box that holds no number from an empty one.
+    /// </remarks>
+    /// <param name="number">The number field, with its value, range, steps and format.</param>
+    /// <param name="header">The title over the box, which also names it to assistive technology; <see langword="null"/> for none.</param>
+    /// <returns>The box's node, or a node holding the header and the box, 160 pixels wide unless the app sizes it.</returns>
+    public static Node NumberBox(HL.NumberFieldBase number, string? header)
+    {
         var field = Bare(UI.TextField()).W(0);
         var box = number.Root(number.Group(Frame().MinW(120).Children(
             number.Input(field),

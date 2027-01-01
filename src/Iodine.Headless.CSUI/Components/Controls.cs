@@ -116,13 +116,13 @@ public static class Collapsible
 /// <summary>Declares a number field and connects its parts to the nearest root.</summary>
 public static class NumberField
 {
-    static readonly Context<H.NumberField?> Scope = new();
+    static readonly Context<H.NumberFieldBase?> Scope = new();
 
-    /// <summary>Gets the nearest number field being built.</summary>
+    /// <summary>Gets the nearest field for a number being built, of either kind.</summary>
     /// <value>The component, or <see langword="null"/> outside a matching root.</value>
-    public static H.NumberField? Current => Scope.Value;
+    public static H.NumberFieldBase? Current => Scope.Value;
 
-    static H.NumberField Required => Current
+    static H.NumberFieldBase Required => Current
         ?? throw new InvalidOperationException("Iodine: Build NumberField parts inside a matching NumberField.Root.");
 
     /// <summary>Builds a root and provides it to the parts built inside.</summary>
@@ -153,23 +153,78 @@ public static class NumberField
     /// <param name="component">The component with its options.</param>
     /// <param name="build">Builds the root node and its parts.</param>
     /// <returns>The node built by the function.</returns>
-    public static Node Root(H.NumberField component, Func<Node> build) => component.Root(UI.Provide(Scope, component, build));
+    public static Node Root(H.NumberFieldBase component, Func<Node> build) => component.Root(UI.Provide(Scope, component, build));
 
-    /// <inheritdoc cref="H.NumberField.Group"/>
+    /// <inheritdoc cref="H.NumberFieldBase.Group"/>
     public static Node Group(Node node) => Required.Group(node);
 
-    /// <inheritdoc cref="H.NumberField.Input"/>
+    /// <inheritdoc cref="H.NumberFieldBase.Input"/>
     public static Node Input(Node field) => Required.Input(field);
 
-    /// <inheritdoc cref="H.NumberField.Increment"/>
+    /// <inheritdoc cref="H.NumberFieldBase.Increment"/>
     public static Node Increment(Node node) => Required.Increment(node);
 
-    /// <inheritdoc cref="H.NumberField.Decrement"/>
+    /// <inheritdoc cref="H.NumberFieldBase.Decrement"/>
     public static Node Decrement(Node node) => Required.Decrement(node);
 
-    /// <inheritdoc cref="H.NumberField.ScrubArea"/>
+    /// <inheritdoc cref="H.NumberFieldBase.ScrubArea"/>
     public static Node ScrubArea(Node node, Orientation direction = Orientation.Horizontal, float pixelSensitivity = 2) =>
         Required.ScrubArea(node, direction, pixelSensitivity);
+}
+
+/// <summary>Declares a field for a decimal number and connects its parts to the nearest root.</summary>
+/// <remarks>Its parts are <see cref="NumberField"/>'s too, so that one function builds the look of both.</remarks>
+public static class DecimalField
+{
+    /// <summary>Gets the nearest field for a number being built.</summary>
+    /// <value>The component, or <see langword="null"/> outside a matching root.</value>
+    public static H.NumberFieldBase? Current => NumberField.Current;
+
+    /// <summary>Builds a root and provides it to the parts built inside.</summary>
+    /// <param name="build">Builds the root node and its parts.</param>
+    /// <param name="value">The signal to use, or null for the default state.</param>
+    /// <param name="onChange">The handler asked before a change.</param>
+    /// <param name="min">The lower bound.</param>
+    /// <param name="max">The upper bound.</param>
+    /// <param name="step">The normal step.</param>
+    /// <param name="smallStep">The fine step.</param>
+    /// <param name="largeStep">The coarse step.</param>
+    /// <param name="snapOnStep">Whether to snap to step multiples.</param>
+    /// <param name="allowWheelScrub">Whether the wheel changes the focused field.</param>
+    /// <param name="format">The number format.</param>
+    /// <param name="onCommit">The handler for a committed value.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(Func<Node> build, Signal<decimal?>? value = null, ChangeHandler<decimal?>? onChange = null,
+        decimal? min = null, decimal? max = null, decimal step = 1, decimal smallStep = 0.1m, decimal largeStep = 10,
+        bool snapOnStep = false, bool allowWheelScrub = false, H.NumberFormat? format = null,
+        CommitHandler<decimal?>? onCommit = null) =>
+        Root(new H.DecimalField(value ?? UI.Signal<decimal?>(null))
+        {
+            OnChange = onChange, Min = min, Max = max, Step = step, SmallStep = smallStep, LargeStep = largeStep,
+            SnapOnStep = snapOnStep, AllowWheelScrub = allowWheelScrub, Format = format ?? H.NumberFormat.Decimal, OnCommit = onCommit,
+        }, build);
+
+    /// <summary>Builds parts with the options of an existing component.</summary>
+    /// <param name="component">The component with its options.</param>
+    /// <param name="build">Builds the root node and its parts.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(H.DecimalField component, Func<Node> build) => NumberField.Root(component, build);
+
+    /// <inheritdoc cref="H.NumberFieldBase.Group"/>
+    public static Node Group(Node node) => NumberField.Group(node);
+
+    /// <inheritdoc cref="H.NumberFieldBase.Input"/>
+    public static Node Input(Node field) => NumberField.Input(field);
+
+    /// <inheritdoc cref="H.NumberFieldBase.Increment"/>
+    public static Node Increment(Node node) => NumberField.Increment(node);
+
+    /// <inheritdoc cref="H.NumberFieldBase.Decrement"/>
+    public static Node Decrement(Node node) => NumberField.Decrement(node);
+
+    /// <inheritdoc cref="H.NumberFieldBase.ScrubArea"/>
+    public static Node ScrubArea(Node node, Orientation direction = Orientation.Horizontal, float pixelSensitivity = 2) =>
+        NumberField.ScrubArea(node, direction, pixelSensitivity);
 }
 
 /// <summary>Declares a slider and connects its parts to the nearest root.</summary>

@@ -170,9 +170,15 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <snippet name="number-format"/>
 
-<p><code>NumberFormat</code> writes decimals, percentages (the value 0.25 reads "25%") and currency in a culture, with fraction digits and grouping; it formats into a span, so a step allocates nothing. Its parser reads digits of any script, full-width and Arabic separators, and a sign at either end. Where cultures can't be looked up, as in an app built with invariant globalization, <code>Symbols</code> takes a <code>NumberFormatInfo</code> the app fills in.</p>
+<p>An amount of money takes a <code>DecimalField</code>: the same field for a <code>decimal</code>, which holds cents exactly where a <code>double</code> can't. What is typed is read straight to a decimal, and steps, limits, rounding and the text shown are decimal too. The field takes money as people type it, with or without the symbol and the separators: <code>1250</code>, <code>1,250.00</code> and <code>$1,250</code> are the same amount.</p>
 
-<p><code>ScrubArea</code> moves the value a step for each pixel the pointer drags across it, once it has moved <code>pixelSensitivity</code> pixels (2 unless told), and holds <code>Dragging</code> while it does. <code>AllowWheelScrub</code> steps with the wheel while the field has focus; a trackpad steps once per 16 pixels.</p>
+<snippet name="decimal-field"/>
+
+<p>A field left with a lone minus holds no number, and its <code>Value</code> stays the last one read. <code>IsUnreadable</code> says so, which lets a form ask for a number there and for an amount in an empty field.</p>
+
+<p><code>NumberFormat</code> writes decimals, percentages (the value 0.25 reads "25%") and currency in a culture, with fraction digits and grouping; it formats into a span, so a step allocates nothing. Its parser reads digits of any script, full-width and Arabic separators, and a sign at either end. Where cultures can't be looked up, as in an app built with invariant globalization, <code>Symbols</code> takes a <code>NumberFormatInfo</code> the app fills in, and <code>Currency</code> must be given: the symbol would be ¤. It is shown as it is written, so give <code>"$"</code> and not the code <code>USD</code>.</p>
+
+<p><code>ScrubArea</code> moves the value a step for each whole pixel the pointer drags across it, once it has moved <code>pixelSensitivity</code> pixels (2 unless told), and holds <code>Dragging</code> while it does. <code>AllowWheelScrub</code> steps with the wheel while the field has focus; a trackpad steps once per 16 pixels.</p>
 
 <h2>One-time codes</h2>
 

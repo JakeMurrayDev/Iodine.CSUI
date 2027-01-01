@@ -1,1 +1,3 @@
 #nullable enable
+static Iodine.CSUI.Skins.Windows.Win.NumberBox(Iodine.Headless.CSUI.NumberFieldBase! number) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.NumberBox(Iodine.Headless.CSUI.NumberFieldBase! number, string? header) -> Iodine.CSUI.Node
