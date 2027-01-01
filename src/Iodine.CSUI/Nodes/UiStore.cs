@@ -419,6 +419,7 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Input) != 0)
             {
                 _input.Remove(id);
+                _submits?.Remove(id);
                 _mouseUp?.Remove(id);
                 _wheel?.Remove(id);
                 _pinch?.Remove(id);
@@ -490,6 +491,7 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Access) != 0)
             {
                 FreeAccess(id);
+                _forms?.Remove(id);
             }
 
             if ((f & UiFlags.Transitions) != 0)

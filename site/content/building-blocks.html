@@ -90,6 +90,7 @@
 
 <ul>
   <li><code>Timing</code> says when messages show: on submit, once a field is left, or as it changes.</li>
+  <li><kbd>Enter</kbd> in a form presses its <code>SubmitButton</code>, so two forms in a window each answer their own. In a modal dialog the button answers from anywhere in the dialog. A form with one text field and no submit button submits itself on <kbd>Enter</kbd> in the field, unless a default button is there to press.</li>
   <li>Submitting touches every field, asks every validator, moves focus to what is wrong, and calls <code>OnSubmit</code> only when there is none.</li>
   <li><code>Reset()</code> clears messages and touched state, calls <code>onReset</code>, then treats the resulting values as clean. Restore your signals and selections in that callback. Without it the current values stay in place.</li>
   <li>A field's <code>Validate</code> function gives its error. Once it has run, it runs again whenever a signal it reads changes, so a field can hang on another.</li>

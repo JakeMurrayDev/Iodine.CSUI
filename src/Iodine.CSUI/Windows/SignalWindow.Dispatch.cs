@@ -708,15 +708,31 @@ public sealed partial class SignalWindow
             return true;
         }
 
-        if (k.Modifiers == Modifiers.None && k.Key is Key.Enter or Key.Escape
-            && _store.DialogButtonIn(DialogScope(), k.Key == Key.Enter ? DialogButtonRole.Default : DialogButtonRole.Cancel) is var button and not 0)
+        if (k.Modifiers == Modifiers.None && k.Key is Key.Enter or Key.Escape)
         {
-            if (!k.IsRepeat)
+            Form? form = null;
+            int button = k.Key == Key.Enter
+                ? _store.EnterButton(focused.IsAlive ? focused.Id : 0, _root.Id, DialogScope(), out form)
+                : _store.DialogButtonIn(DialogScope(), DialogButtonRole.Cancel);
+            if (button != 0 || form is not null)
             {
-                Press(_store.NodeOf(button));
-            }
+                if (k.IsRepeat)
+                {
+                    return true;
+                }
 
-            return true;
+                if (form is null)
+                {
+                    Press(_store.NodeOf(button));
+                }
+                else
+                {
+                    _handlerNode = focused;
+                    form.RequestSubmit();
+                }
+
+                return true;
+            }
         }
 
         if (k.Modifiers == Modifiers.Alt && PlatformConventions.Current.AccessKeys && AccessKeyChar(k.Key) is var letter and not '\0'

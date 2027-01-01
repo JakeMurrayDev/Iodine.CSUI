@@ -311,21 +311,34 @@ public sealed class Form : IFormValidationHost
     /// <param name="node">The node.</param>
     /// <param name="content">Builds what the form holds, inside its scope.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// A form that shows no <see cref="SubmitButton"/>, but exactly one text field of one line, submits itself on Enter in that
+    /// field, unless the popup, dialog or window around it has a <see cref="Node.DefaultButton"/>. With two such fields or more it
+    /// doesn't, as Enter in the first would submit what isn't filled in yet.
+    /// </remarks>
     public Node Root(Node node, Func<Node> content)
     {
         _owner = Graph.Current.CurrentOwnerHandle;
         node.Role(Role.Form);
+        node.Store.HoldForm(node, this);
         return node.Child(UI.Provide(Scope, this, content));
     }
 
-    /// <summary>Makes a node the form's submit button: Enter presses it, and pressing it submits.</summary>
+    /// <summary>Makes a node the form's submit button: Enter in the form presses it, and pressing it submits.</summary>
     /// <param name="node">The node.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
-    /// <remarks>An error the submit ends with goes to the nearest error boundary around the button.</remarks>
+    /// <remarks>
+    /// <para>Enter presses it while focus is in its form and nothing that has focus takes Enter, so several forms in a window
+    /// each answer their own. In a modal dialog it answers from anywhere in the dialog, where no <see cref="Node.DefaultButton"/>
+    /// does. While it is disabled, Enter in its form does nothing. Call <see cref="Node.DefaultButton"/> on it as well to have
+    /// it answer for its whole window.</para>
+    /// <para>An error the submit ends with goes to the nearest error boundary around the button.</para>
+    /// </remarks>
     public Node SubmitButton(Node node)
     {
         var owner = Graph.Current.CurrentOwnerHandle;
-        return node.DefaultButton().OnClick(_ => Observe(SubmitAsync(), owner));
+        node.Store.SetSubmit(node, this);
+        return node.OnClick(_ => Observe(SubmitAsync(), owner));
     }
 
     /// <summary>Submits the form as its submit button does, for a control that submits it by itself.</summary>

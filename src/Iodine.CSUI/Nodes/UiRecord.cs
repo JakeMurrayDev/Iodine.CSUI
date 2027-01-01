@@ -59,12 +59,15 @@ internal struct InputHandlers
     public char AccessKey;
 }
 
-/// <summary>What a button is to the dialog or window around it: the button Enter presses, or the one Escape presses.</summary>
+/// <summary>
+/// What a button is to the dialog, window or form around it: the button Enter presses there, or the one Escape presses.
+/// </summary>
 internal enum DialogButtonRole : byte
 {
     None,
     Default,
     Cancel,
+    Submit,
 }
 
 /// <summary>Per-node data the signals model needs beyond layout, indexed by node id.</summary>
