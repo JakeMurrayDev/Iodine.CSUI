@@ -309,7 +309,7 @@ public class DeclarationTests
     });
 
     /// <summary>Methods that take a function or a signal and bind no property: they build children, carry data or handle events. That the last counts for a field that commits, <see cref="CommittingFieldTests"/> says.</summary>
-    static readonly string[] NotProperties = ["Bind", "Commits", "DragOut", "Draggable", "ErrorBoundary", "For", "NativeContextMenu", "OnAccessAction", "OnPenGesture", "OnWindowKeyDown", "Show", "Suspense"];
+    static readonly string[] NotProperties = ["Bind", "Commits", "DragOut", "Draggable", "ErrorBoundary", "For", "NativeContextMenu", "OnAccessAction", "OnPenGesture", "OnWindowKeyDown", "Show", "ShowFollowing", "Suspense"];
 
     [Fact]
     public void Every_property_that_can_be_bound_is_held_to_the_rule_here()

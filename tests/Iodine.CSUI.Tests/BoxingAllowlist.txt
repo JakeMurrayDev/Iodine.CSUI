@@ -45,3 +45,7 @@ Iodine.CSUI.SelectedKeys`*+<GetEnumerator>d__*::System.Collections.IEnumerator.g
 # What the compiler writes for a record's ToString, which the framework never calls. Only a value-type key boxes.
 Iodine.Headless.CSUI.TableCell`1::PrintMembers box !0
 Iodine.Headless.CSUI.TableCellEdit`1::PrintMembers box !0
+Iodine.Headless.CSUI.Table`1+Goal::PrintMembers box !0
+
+# A null check of a value whose type is constrained to a class. Boxing a reference gives the reference itself.
+Iodine.CSUI.NodeExtensions+<>c__DisplayClass*`*::<ShowFollowing>b__* box !0
