@@ -253,7 +253,7 @@ public sealed partial class Table<TKey>
             _edit = new Edit(key, column, fromCell);
             _editor.Value = null;
             _refused.Value = null;
-            _shown.Value = [_edit];
+            _shown.Value = new Edit[] { _edit };
             Cell.Value = new TableCell<TKey>(key, column);
             _popup.Request(true, new ChangeDetails(ChangeReason.ImperativeAction));
         }

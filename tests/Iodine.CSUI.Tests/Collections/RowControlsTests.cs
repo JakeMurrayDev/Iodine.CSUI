@@ -66,6 +66,28 @@ public sealed class RowControlsTests
     });
 
     [Fact]
+    public void A_cell_that_hears_clicks_is_still_a_part_of_its_row() => TestWindow.Run(() =>
+    {
+        foreach (var pointer in new[] { PointerKind.Mouse, PointerKind.Touch })
+        {
+            var rows = new ListCollection<string, string>(static () => Names, static n => n, static n => n);
+            var table = new Table<string>(rows, new SelectionModel<string>(SelectionMode.Multiple));
+            var pressed = new List<string>();
+            using var w = new TestWindow(() => table.Root(Div().W(400).FlexCol()).For(() => Names, n => table.Row(Div().H(30).FlexRow().Children(
+                table.RowHeader(Div().W(100).OnClick(_ => pressed.Add(n))).Child(Text(n)),
+                table.Cell(Div().W(100).OnClick(_ => pressed.Add(n))).Child(Div().W(40).H(20).OnClick(static _ => { }).Label($"Act on {n}"))), n)));
+            w.PointerKind = pointer;
+            var row = table.List.RowOf("Cherry");
+            w.Click(row.FirstChild);
+            pressed.Should().Equal("Cherry");
+            table.Selection.ToImmutableArray().Should().Equal("Cherry");
+            w.Focused.Should().Be(row);
+            w.Click(table.List.RowOf("Apple").FirstChild.NextSibling.FirstChild);
+            table.Selection.ToImmutableArray().Should().Equal("Cherry");
+        }
+    });
+
+    [Fact]
     public void A_press_on_the_rest_of_the_row_still_selects_it() => TestWindow.Run(() =>
     {
         var list = ListOf();

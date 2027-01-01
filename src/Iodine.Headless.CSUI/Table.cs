@@ -434,7 +434,7 @@ public sealed partial class Table<TKey>
             return;
         }
 
-        var target = BoxIn(cell) is { IsAlive: true } box ? box : cell.PressesRow();
+        var target = BoxIn(cell) is { IsAlive: true } box ? box : cell;
         target.Focusable().TabStop(false);
         target.Focus();
         cell.ScrollIntoView();

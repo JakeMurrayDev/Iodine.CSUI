@@ -31,7 +31,8 @@ public static class RowParts
     /// <returns>The node.</returns>
     /// <remarks>
     /// Without it, a node in a row that takes focus or has a click handler is a control: its presses are its own, and neither
-    /// select the row nor give it focus, and so are the keys it uses. All else is a part of the row, but for what is in a
+    /// select the row nor give it focus, and so are the keys it uses. All else is a part of the row, a table's cells
+    /// (<see cref="Role.Cell"/>, <see cref="Role.RowHeader"/>) among it even when they hear clicks, but for what is in a
     /// popup that opens from inside it, which is no part of the list. Mark a node that hears
     /// clicks for some other reason with <see langword="true"/>, and one that does something with a press without hearing
     /// clicks, such as a handle dragged by <see cref="Node.OnMouseDown"/>, with <see langword="false"/>. What is inside the
@@ -59,7 +60,7 @@ internal sealed partial class UiStore
 
     internal void DropRows(Node root) => _rowHolders!.Remove(root);
 
-    /// <summary>What a node says it is to the row it is in, or a popup's place in the tree, or a control if it takes focus or hears clicks.</summary>
+    /// <summary>What a node says it is to the row it is in, or a popup's place in the tree, or a control if it takes focus or hears clicks and is no cell.</summary>
     internal RowPart RowPartOf(int id)
     {
         var flags = Ui[id].Flags;
@@ -74,7 +75,9 @@ internal sealed partial class UiStore
             return RowPart.Apart;
         }
 
-        return (flags & (UiFlags.Click | UiFlags.Focusable)) != 0 ? RowPart.Control : RowPart.None;
+        return (flags & (UiFlags.Click | UiFlags.Focusable)) == 0 ? RowPart.None
+            : AccessOf(id)?.Role is Role.Cell or Role.RowHeader ? RowPart.Row
+            : RowPart.Control;
     }
 
     /// <summary>Whether a node is the row of a list that knows it.</summary>
