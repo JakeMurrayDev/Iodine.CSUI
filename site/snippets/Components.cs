@@ -312,6 +312,38 @@ static class Primitives_
         #endregion
     }
 
+    static Node UseCalendar(Signal<DateOnly?> day)
+    {
+        #region calendar
+        var calendar = new Calendar(day) { Min = () => DateOnly.FromDateTime(DateTime.Today) };
+        var names = calendar.Format;
+        return calendar.Root(Div().FlexCol()).Children(
+            Div().FlexRow().Children(
+                calendar.Title(Text(calendar.WriteTitle)).FlexGrow(),
+                calendar.Previous(Div().Child(Text("‹"))),
+                calendar.Next(Div().Child(Text("›")))),
+            calendar.WeekDays(Div().FlexRow(),
+                name => Div().W(40).Child(Text(names.GetShortestDayName(name)))),
+            calendar.Days(Div().FlexCol(), d => Div().Size(40)
+                .State(NodeStates.Checked, () => d.IsChosen)
+                .When(NodeStates.Checked, s => s.Bg(t => t.Accent))
+                .When(NodeStates.Disabled, s => s.TextColor(t => t.TextDisabled))
+                .Child(Text(d.WriteNumber))));
+        #endregion
+    }
+
+    static Node UseDatePicker(Signal<DateOnly?> day, Func<Calendar, Node> month)
+    {
+        #region date-picker
+        var picker = new DatePicker(new Calendar(day));
+        return Div().FlexRow().Children(
+            picker.Trigger(Div().H(32).Px(12)).Label("Arrival").Child(
+                picker.ValueText(Div(), "Pick a day")),
+            picker.Portal(() => picker.Popover.Positioner(Div()).Child(
+                picker.Popup(Div().P(8).Bg(t => t.Surface)).Child(month(picker.Calendar)))));
+        #endregion
+    }
+
     static Node UseRange(Rgba accent)
     {
         #region range

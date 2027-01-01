@@ -27,6 +27,11 @@ public class WinMirrorTests
         return model;
     }
 
+    static Calendar Dates() => new(Signal<DayRange?>(new DayRange(new DateOnly(2027, 1, 7), new DateOnly(2027, 1, 20))))
+    {
+        Today = static () => new DateOnly(2027, 1, 13), Unavailable = static d => d.Day == 26 ? "Closed" : null,
+    };
+
     static SvgDocument Icon() => SvgDocument.Parse("<svg viewBox='0 0 16 16'><path d='M3 8 L13 8' stroke='currentColor'/></svg>");
 
     static Node Navigation(bool open)
@@ -111,6 +116,8 @@ public class WinMirrorTests
         new(nameof(Win.ContentDialog), static () => Win.ContentDialog(Signal(true), "Replace it?", "A file of that name exists.",
             [new WinDialogButton("Replace", IsDefault: true), new WinDialogButton("Cancel")])),
         new(nameof(Win.InfoBar), static () => Div().W(420).Child(Win.InfoBar(Signal(true), "Update", "A new version is ready.", action: static () => Win.HyperlinkButton("See more")))),
+        new(nameof(Win.CalendarView), static () => Win.CalendarView(Dates(), weekNumbers: true)),
+        new(nameof(Win.CalendarDatePicker), static () => Win.CalendarDatePicker(Dates(), header: "Stay", beside: static _ => Text("Beside it"), open: Signal(true))),
         new(nameof(Win.TitleBar), static () => Div().W(480).Child(Win.Captioned(Win.Bar(static () => "Notes", Icon(), null), static () => false, static () => { }, static () => { }, static () => { }))),
     ];
 

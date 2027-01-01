@@ -82,7 +82,7 @@ SignalWindow.Mount(host, () => Win.Root(Div().FlexCol().Gap(12).P(24).Children(
 ![The Windows skin's buttons, check boxes, radio buttons, toggle switches, slider, text box and number box, in light and dark](../assets/win-skin.png)
 
 - **What it is made of.** The same as the Mac skin: each method takes what the app holds, makes the headless control, styles its parts and returns the node. The methods are named for WinUI's controls and take their options.
-- **The controls.** `Button` (standard, accent, subtle), `ToggleButton`, `HyperlinkButton`, `CheckBox`, `RadioButtons`, `ToggleSwitch`, `TextBox`, `SearchBox`, `NumberBox`, `Slider`, `ProgressBar` and `ProgressRing`; `ComboBox`, `EditableComboBox` and `AutoSuggestBox`; `DropDownButton`, `ContextMenu` and `MenuBar` with their items; `SelectorBar`, `Expander`, `ListView` and `Table`; `ToolTip`, `Flyout`, `ContentDialog` and `InfoBar`; `TextBlock` in the type ramp's sizes. A window's parts are `TitleBar`, `NavigationView` with its `NavigationPane`, and `CommandBar`.
+- **The controls.** `Button` (standard, accent, subtle), `ToggleButton`, `HyperlinkButton`, `CheckBox`, `RadioButtons`, `ToggleSwitch`, `TextBox`, `SearchBox`, `NumberBox`, `Slider`, `ProgressBar` and `ProgressRing`; `ComboBox`, `EditableComboBox` and `AutoSuggestBox`; `CalendarView` and `CalendarDatePicker`; `DropDownButton`, `ContextMenu` and `MenuBar` with their items; `SelectorBar`, `Expander`, `ListView` and `Table`; `ToolTip`, `Flyout`, `ContentDialog` and `InfoBar`; `TextBlock` in the type ramp's sizes. A window's parts are `TitleBar`, `NavigationView` with its `NavigationPane`, and `CommandBar`.
 - **Sizes and colours from WinUI's source.** WinUI 3 is open source (MIT; its notice is in `THIRD-PARTY-NOTICES.md`), so colours, sizes, spacings and durations are those of its theme resources: a button is 32 pixels high with corners of 4, a check box 20, a toggle switch 40 × 20 with a 12-pixel knob, a menu's corners 8. Most of its colours are black or white at a few per cent, so controls take on what is behind them.
 - **As WinUI behaves.** Space and Enter both press the focused button. A content dialog's default button has focus as it opens, so Enter presses it, and Escape does what the last button does. A text box's bottom line is the accent colour while it has focus, from a click too, and it draws no ring. A combo box's list opens over the box, the chosen item on the box's own text. A selected row has a short line in the accent colour at its start, whether or not the list has focus. Expanders, dialogs and flyouts open with WinUI's durations and curve, and only fade where the person asks for less motion.
 - **In a form.** What a method returns can be given to a [form's field](building-blocks.md), named, focused and disabled as it is, whether it is the control or a box around it. In every skin the box [stands for the control](building-blocks.md). `Disabled` on a slider's box disables it without fading its track: for that, give the method its `disabled`.
@@ -112,7 +112,20 @@ Div().FlexRow().Gap(8).Children(
 
 ![A Windows drop-down menu with shortcuts, a check mark and an open submenu, beside a combo box and an editable one, in light and dark](../assets/win-menus.png)
 
-Both pictures were drawn on a Mac, so their letters are its system font's and not Segoe UI's.
+- **Dates.** `CalendarView` and `CalendarDatePicker` take a headless [`Calendar`](components.md#behaviour), so a day, a range, its bounds and the way dates are written are given once, there. Days are circles of 40 pixels, 42 apart. Today is filled with the accent colour, a chosen day has a ring, and a day that can't be picked is struck through. A range has a band behind its days, half as strong until its second end is picked. The name over the month goes out to the months and the years. `beside` puts what the app likes next to the month in the picker, ranges by name say, and is given the popover so that its buttons can close it. Days grow with the person's text size. In a window too narrow for them they get narrower and what is beside them goes above, and in one too short the calendar scrolls.
+
+```csharp
+var arrival = Signal<DateOnly?>(null);
+var stay = Signal<DayRange?>(null);
+Div().FlexRow().Gap(8).Children(
+    Win.CalendarDatePicker(new Calendar(arrival) { Min = () => today }, header: "Arrival"),
+    Win.CalendarDatePicker(new Calendar(stay), "Any dates", "Stay", beside: popover =>
+        popover.Close(Win.Button("Any dates", WinButtonStyle.Subtle)).OnClick(_ => stay.Value = null)));
+```
+
+![A Windows calendar with a range from 7 to 20 January, beside a date picker open on 20 January with its Sundays struck through, in light and dark](../assets/win-dates.png)
+
+The pictures were drawn on a Mac, so their letters are its system font's and not Segoe UI's.
 
 > **Decisions for the Windows skin**
 > - *Chosen: a class called `Win`.* `Windows` would clash with the `Windows.*` namespaces an app has once it uses a Windows API.
@@ -128,6 +141,8 @@ Both pictures were drawn on a Mac, so their letters are its system font's and no
 > - *Chosen: menus and flyouts flat, in the colours WinUI falls back to without acrylic.* The renderer draws no acrylic.
 > - *Chosen: a shortcut in the running platform's keys.* `secondary-x` shows as Ctrl+X on Windows and Cmd+X on a Mac, where Ctrl+X would do nothing.
 > - *Chosen: a table, which WinUI doesn't have.* It is WinUI's list with columns and a header.
+> - *Chosen: a calendar of a range, which WinUI doesn't have either.* Its ends are chosen days as WinUI draws one, a ring, and the days between lie on a tint of the accent. The band is one node a week, so the days touch without a seam. In a contrast theme it has the highlight colour, and the ends and today are cut out of it or ringed.
+> - *Chosen: a calendar that turns by its buttons and keys.* WinUI's scrolls from month to month. That needs the days of three months or more, and a wheel over a calendar would take the scroll from the page it is on.
 > - *Left out for now:* the 83 ms fade of a button under the pointer, the white line inside WinUI's focus ring, the slide of a navigation pane that folds, a tooltip with a place's name while the pane shows icons alone, a password box, and Windows 11's snap layouts on resting over the maximise button.
 
 ## The Linux skin: `Iodine.CSUI.Skins.Linux`
@@ -241,6 +256,10 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 | a Windows flyout built on open, closed with Escape and removed (four frames) | 11.4 | 19.0 | 424 / 344 B |
 | a Windows content dialog built on show, answered with Enter and removed (four frames) | 22.2 | 35.2 | 1,544 / 1,288 B |
 | a Windows combo box of 5 pressed open and closed with Escape (four frames) | 13.9 | 24.5 | 0 B |
+| the pointer moves over a Windows calendar with a range half picked | 26.9 | 31.4 | 0 B |
+| arrow key to the next day of a Windows calendar | 1.01 | 0.97 | 0 B |
+| Page Down turns a Windows calendar to the next month | 59.2 | 72.7 | 0 B |
+| a Windows date picker's calendar built on open, a day picked with Enter and removed (five frames) | 296 | 295 | 31,920 / 26,096 B |
 | a Windows menu of 5 with shortcuts built on open, closed with Escape and removed (four frames) | 23.2 | 36.6 | 2,488 / 2,168 B |
 | arrow key moves a Windows menu's highlight | 0.86 | 1.39 | 0 B |
 | a letter typed into a Windows editable combo box of 8, or erased | 5.58 | 10.8 | 12 B |
@@ -279,6 +298,7 @@ Measured by `bench skins` on one thread after warm-up (Apple M5 Pro, .NET 10; JI
 
 - **The look costs little per interaction.** A key press on a skinned control costs a few tenths of a microsecond more than on the bare one: its state styles worked out, its quads restyled in place, and for a check box its mark's layer faded in or out. Moving a menu's highlight restyles two rows to and from the accent, their text recoloured in place.
 - **A Windows toggle switch costs more to flip than the Mac's,** by about 3 µs, as the word beside it changes from Off to On and is laid out. One made with neither word has none to lay out.
+- **A Windows calendar's range costs a layout.** The band behind a week's days is one node whose width follows the pointer, so a move with a range half picked lays the window out, 24 µs more than the headless calendar's restyled days.
 - **A Linux toggle group costs more to step through than the Mac's and Windows's controls like it,** by about 3 µs: the lines between its toggles fade out beside the chosen one and back in where it was. A pointer moving between two buttons costs 0.3 µs a frame while their backgrounds fade, which the Mac's and Windows's don't.
 - **Building costs what styling costs.** A colour bound to the theme allocates 88 B under JIT. A plainly styled headless button allocates 32 B, a Mac push button 88, a Linux one 208 and a Windows one 384: its fill and its border's sides, top and bottom are four such colours. Building happens as a part appears, not on each frame.
 - **What opens is built on each open.** A popover, a flyout, an alert and a dialog allocate what their headless parts do and the buttons in them. A menu of five with shortcuts allocates 1,800 B in the Linux skin, 2,000 in the Mac one and 2,488 in the Windows one, against 864 for a plainly styled headless menu. A select, a pop-up button, a combo box and a drop-down are built once and then only shown, so opening one allocates nothing.

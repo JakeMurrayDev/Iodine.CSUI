@@ -95,6 +95,7 @@ SCREENSHOTS = {
     "mac-menus": 1600,
     "win-skin": 1600,
     "win-menus": 1600,
+    "win-dates": 1600,
     "adw-skin": 1600,
     "adw-menus": 1600,
     "ios-skin": 1600,

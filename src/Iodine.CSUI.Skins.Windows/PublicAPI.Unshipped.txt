@@ -6,3 +6,5 @@ static Iodine.CSUI.Skins.Windows.Win.CheckBox(string? title, Iodine.CSUI.Signal<
 static Iodine.CSUI.Skins.Windows.Win.CheckBox(string? title, System.Func<bool?>! isChecked, System.Action<bool>! change) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.TextBox(System.Func<string!>! value, System.Action<string!>! commit) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.TextBox(System.Func<string!>! value, System.Action<string!>! commit, string? placeholder, int rows) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.CalendarDatePicker(Iodine.Headless.CSUI.Calendar! calendar, string! placeholder = "Select a date", string? header = null, System.Func<Iodine.Headless.CSUI.DayRange, string!>? text = null, System.Func<Iodine.Headless.CSUI.Popover!, Iodine.CSUI.Node>? beside = null, bool weekNumbers = false, Iodine.CSUI.Signal<bool>? open = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.CalendarView(Iodine.Headless.CSUI.Calendar! calendar, bool weekNumbers = false) -> Iodine.CSUI.Node

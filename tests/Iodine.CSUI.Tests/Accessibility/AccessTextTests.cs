@@ -38,6 +38,34 @@ public sealed class AccessTextTests
     });
 
     [Fact]
+    public void A_name_a_library_writes_follows_what_it_reads_and_gives_way_to_the_apps() => TestWindow.Run(() =>
+    {
+        var day = Signal(13);
+        Node words = default;
+        using var w = new TestWindow(() => Div().Children(
+            words = Text("By its words"),
+            Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value)),
+            Div().Role(Role.Button).Label("App first").DefaultLabel(t => t.Append("Day ").Append(day.Value)),
+            Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value)).Label("App second"),
+            Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value)).LabelledBy(words),
+            Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value)).DefaultLabel("The last one"),
+            Div().Role(Role.Button).DefaultLabel("The first one").DefaultLabel(t => t.Append("Day ").Append(day.Value))));
+        w.QueryAll(Role.Button).Select(static b => b.Name).Should().Equal("Day 13", "App first", "App second", "By its words", "The last one", "Day 13");
+        day.Value = 14;
+        w.QueryAll(Role.Button).Select(static b => b.Name).Should().Equal("Day 14", "App first", "App second", "By its words", "The last one", "Day 14");
+    });
+
+    [Fact]
+    public void A_name_a_library_writes_allocates_nothing_until_it_is_asked_for() => TestWindow.Run(() =>
+    {
+        var day = Signal(10);
+        using var w = new TestWindow(() => Div().Child(Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value))));
+        w.CheckAllocations(i => day.Value = 10 + i % 20);
+        day.Value = 42;
+        w.Get(Role.Button).Name.Should().Be("Day 42");
+    });
+
+    [Fact]
     public void What_a_library_says_a_node_is_gives_way_to_a_click_and_to_the_app() => TestWindow.Run(() =>
     {
         using var w = new TestWindow(static () => Div().Children(

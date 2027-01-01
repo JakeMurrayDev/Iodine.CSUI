@@ -23,7 +23,7 @@
     <tr><td>Buttons and choices</td><td><code>Button</code> (standard, accent and subtle), <code>ToggleButton</code>, <code>HyperlinkButton</code>, <code>CheckBox</code>, <code>RadioButtons</code>, <code>ToggleSwitch</code></td></tr>
     <tr><td>Fields and values</td><td><code>TextBox</code>, <code>SearchBox</code>, <code>NumberBox</code>, <code>Slider</code>, <code>ProgressBar</code>, <code>ProgressRing</code></td></tr>
     <tr><td>Groups and lists</td><td><code>SelectorBar</code>, <code>Expander</code>, <code>ListView</code>, <code>Table</code></td></tr>
-    <tr><td>Menus and pickers</td><td><code>ComboBox</code>, <code>EditableComboBox</code>, <code>AutoSuggestBox</code>, <code>DropDownButton</code>, <code>ContextMenu</code>, <code>MenuBar</code>; in a menu, <code>MenuFlyoutItem</code>, <code>ToggleMenuFlyoutItem</code>, <code>RadioMenuFlyoutItem</code>, <code>MenuFlyoutSubItem</code> and <code>MenuFlyoutSeparator</code></td></tr>
+    <tr><td>Menus and pickers</td><td><code>ComboBox</code>, <code>EditableComboBox</code>, <code>AutoSuggestBox</code>, <code>CalendarView</code>, <code>CalendarDatePicker</code>, <code>DropDownButton</code>, <code>ContextMenu</code>, <code>MenuBar</code>; in a menu, <code>MenuFlyoutItem</code>, <code>ToggleMenuFlyoutItem</code>, <code>RadioMenuFlyoutItem</code>, <code>MenuFlyoutSubItem</code> and <code>MenuFlyoutSeparator</code></td></tr>
     <tr><td>Popups and messages</td><td><code>ToolTip</code>, <code>Flyout</code>, <code>ContentDialog</code>, <code>InfoBar</code></td></tr>
     <tr><td>A window's parts</td><td><code>TitleBar</code>, <code>NavigationView</code>, <code>NavigationPane</code>, <code>CommandBar</code> with <code>AppBarButton</code> and <code>AppBarSeparator</code></td></tr>
     <tr><td>Text</td><td><code>TextBlock</code>, in the sizes of Windows 11's type ramp</td></tr>
@@ -60,7 +60,15 @@
 
 <img src="assets/win-menus.png" width="1600" height="591" alt="Two panels, light and dark: an Edit menu open under its button, with Cut, Copy and Paste and their shortcuts, Bold checked, Italic, Share highlighted with its submenu of Mail, Chat and Nearby sharing open beside it, and a disabled Undo typing; a Medium combo box and an empty City combo box sit beside the Edit button.">
 
-<p>Menus and flyouts are flat, in the colours WinUI falls back to where it draws no acrylic. Shortcuts show the keys of the platform the app runs on. Both pictures on this page were drawn on a Mac, so their letters are not Segoe UI's.</p>
+<p>Menus and flyouts are flat, in the colours WinUI falls back to where it draws no acrylic. Shortcuts show the keys of the platform the app runs on. The pictures on this page were drawn on a Mac, so their letters are not Segoe UI's.</p>
+
+<h2>Dates</h2>
+
+<p>A calendar view and a date picker take a headless <a href="components.html#calendars-and-date-pickers">calendar</a>, which holds what they pick, a day or a range, and which days can be picked. The picker is a button that opens the calendar under it and closes at a pick. <code>beside</code> puts your own content next to the month, such as ranges by name, and gives you the popover so that a button can close it.</p>
+
+<snippet name="win-dates"/>
+
+<img src="assets/win-dates.png" width="1600" height="537" alt="Two panels, light and dark: a calendar of January 2027 with a band from 7 to 20 January, ringed at both ends, and the 13th filled as today; beside it an Arrival picker reading 20 Jan 2027, open on a calendar with the 20th ringed and its Sundays struck through.">
 
 <h2>Tooltips, flyouts, dialogs and info bars</h2>
 

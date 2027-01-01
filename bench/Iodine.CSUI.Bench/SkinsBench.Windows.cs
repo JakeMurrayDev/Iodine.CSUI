@@ -146,6 +146,35 @@ static partial class SkinsBench
 
         TestWindow.Run(() =>
         {
+            var start = new DateOnly(2027, 1, 13);
+            var day = Signal<DateOnly?>(start);
+            using var w = new TestWindow(() => Root(() => Div().FlexRow().Gap(8).ItemsStart().Children(
+                Win.CalendarView(new Calendar(Signal<DayRange?>(null)) { Today = () => start }),
+                Win.CalendarDatePicker(new Calendar(day) { Today = () => start }, header: "Arrival"))), new Size(900, 700));
+            int i = 0;
+            var days = w.QueryAll(Role.Cell);
+            w.Click(days[16]);
+            add("the pointer moves over a Windows calendar with a range half picked", Micro.Time(() => w.Hover(days[i++ % 2 == 0 ? 25 : 32]), 4000),
+                "a week of days and its band restyled, frame");
+            w.Key(Key.Escape);
+            add("arrow key to the next day of a Windows calendar", Micro.Time(() => w.Key(i++ % 2 == 0 ? Key.Right : Key.Left), 4000), "focus moved, frame");
+            add("Page Down turns a Windows calendar to the next month", Micro.Time(() => w.Key(i++ % 2 == 0 ? Key.PageDown : Key.PageUp), 4000),
+                "42 days told their dates and written again, those of other months restyled, frame");
+            var button = w.Get(Role.Button, "Arrival");
+            Action pick = () =>
+            {
+                w.Click(button);
+                w.Advance(frame);
+                w.Key(i++ % 2 == 0 ? Key.Right : Key.Left).Key(Key.Enter);
+                w.Advance(TimeSpan.FromMilliseconds(500));
+                w.Advance(frame);
+            };
+            add("a Windows date picker's calendar built on open, a day picked with Enter and removed (five frames)", Micro.Time(pick, 200, warmup: 20),
+                "positioner, popup, the header and 42 days with their styles, focus in and back", budget: 45_000);
+        });
+
+        TestWindow.Run(() =>
+        {
             string[] cities = ["Amsterdam", "Berlin", "Lisbon", "London", "Osaka", "Paris", "Seoul", "Zürich"];
             using var w = new TestWindow(() => Root(() => Win.EditableComboBox(new ListCollection<string, string>(() => cities, static c => c, static c => c), Signal(""), "City", completes: false)));
             int i = 0;

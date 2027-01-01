@@ -72,6 +72,19 @@ static class WindowsSkin_
         #endregion
     }
 
+    static Node Dates(Signal<DateOnly?> arrival, Signal<DayRange?> stay)
+    {
+        #region win-dates
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return Div().FlexRow().Gap(8).Children(
+            Win.CalendarDatePicker(new Calendar(arrival) { Min = () => today }, header: "Arrival"),
+            Win.CalendarDatePicker(new Calendar(stay), "Any dates", "Stay", beside: popover =>
+                popover.Close(Win.Button("Any dates", WinButtonStyle.Subtle))
+                    .OnClick(_ => stay.Value = null)),
+            Win.CalendarView(new Calendar(arrival), weekNumbers: true));
+        #endregion
+    }
+
     static void Accent()
     {
         #region win-accent
