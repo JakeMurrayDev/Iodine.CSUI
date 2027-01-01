@@ -13,9 +13,13 @@
 - **Padding, gaps, margins and insets** are numbers of pixels, not lengths.
 - **What a text length costs.** Nothing where there is none: layout reads the text size only when it meets one. When the person changes the setting, everything is laid out again in the next frame, rows kept aside by a list too. All text changes size then anyway.
 
+- **Bound lengths.** Every size, limit, flex basis, padding, margin, gap and inset takes a function as well as a value, and follows what the function reads: `.W(() => width.Value)`, `.Top(() => line.Value * 20)`. A later call takes only what it sets from an earlier one.
+- **What a bound inset costs.** A box out of the flow that moves has its container placed again, 0.2 µs beside 1,000 rows, and neither what it holds nor what is beside it is laid out. The window repaints, though: 80 µs for 420 texts. A bound `Transform` moves the same box in 0.15 µs, as it is drawn already, so it is for what moves every frame.
+
 > **Decisions for lengths**
 > - *Chosen: layout works out text lengths.* A binding to the setting for each cell of a table is a subscription and a closure a cell, and it runs before each layout that follows a change. The tree knows the text size once.
 > - *Chosen: `Fraction` rather than `Percent`.* It takes 0.5 for a half, and a name that says percent had people write 50.
+> - *Rejected: a way of its own to place a moved box.* One that kept the sizes of the boxes around it, which it is no part of, took 0.05 µs off the 0.2, in a frame that repaints.
 
 **Wrapping.** `.FlexWrap()` lets a flex container break its items onto several lines; `.FlexWrapReverse()` stacks the lines the other way.
 - **Breaking.** Items go on a line until the next would pass the container's inner size (its own if set, else the most it may be). Each line then grows and shrinks its own items, and aligns them with `JustifyContent`.
