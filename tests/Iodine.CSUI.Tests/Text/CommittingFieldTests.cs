@@ -236,17 +236,22 @@ public sealed class CommittingFieldTests
     }
 
     [Theory]
-    [InlineData("removed"), InlineData("window")]
-    public void A_draft_is_kept_when_its_field_goes(string how)
+    [InlineData("removed", false), InlineData("window", false), InlineData("removed", true), InlineData("window", true)]
+    public void A_draft_is_kept_when_its_field_goes(string how, bool outside)
     {
         var kept = new Kept();
         var shown = Signal(true);
         Node field = default;
-        Show(() => Div().Show(() => shown.Value, () =>
+        Memo<string> Upper() => Memo(() => kept.Value.Value.ToUpperInvariant());
+        Show(() =>
         {
-            var upper = Memo(() => kept.Value.Value.ToUpperInvariant());
-            return field = TextField().Commits(() => upper.Value, kept.Commit);
-        }), w =>
+            var around = Upper();
+            return Div().Show(() => shown.Value, () =>
+            {
+                var upper = outside ? around : Upper();
+                return field = TextField().Commits(() => upper.Value, kept.Commit);
+            });
+        }, w =>
         {
             TypeOver(w, field, "Food");
             if (how == "removed")

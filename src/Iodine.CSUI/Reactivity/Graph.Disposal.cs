@@ -1,10 +1,15 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 namespace Iodine.CSUI;
 
 internal sealed partial class Graph
 {
+    /// <summary>
+    /// Disposes a node and everything it owns. It is a batch, as a run is: what its cleanups write takes effect once all of it
+    /// is gone, so nothing on its way out runs again. Errors wait for the rest to go, and for what was told to run.
+    /// </summary>
     internal void Dispose(int id, int gen)
     {
         if (!IsLive(id, gen))
@@ -12,25 +17,25 @@ internal sealed partial class Graph
             return;
         }
 
+        ExceptionDispatchInfo? first = null;
+        List<Exception>? errors = null;
         _disposals++;
-        try { DisposeNode(id, detach: true); }
-        finally
+        BatchDepth++;
+        try { DisposeNode(id); }
+        catch (Exception error) { Collect(error, ref first, ref errors); }
+
+        if (_disposals == 1 && _passing is not null)
         {
-            try
-            {
-                if (_disposals == 1 && _passing is { Count: > 0 })
-                {
-                    DropPassing();
-                }
-            }
-            finally
-            {
-                if (--_disposals == 0 && _readers is { Count: > 0 })
-                {
-                    TellReaders();
-                }
-            }
+            DropPassing(ref first, ref errors);
         }
+
+        BatchDepth--;
+        _disposals--;
+        TellReaders();
+        try { FlushQueued(); }
+        catch (Exception error) { Collect(error, ref first, ref errors); }
+
+        ThrowCollected(first, errors);
     }
 
     int _disposals;
@@ -38,41 +43,43 @@ internal sealed partial class Graph
     /// <summary>Whether something is being disposed, so that its cleanups may run now.</summary>
     internal bool IsDisposing => _disposals != 0;
 
-    /// <summary>The memos made while something was disposed, for a cleanup that read them.</summary>
+    /// <summary>What was made outside every owner while something was disposed, for a cleanup that read it.</summary>
     List<(int Id, int Gen)>? _passing;
 
-    /// <summary>Has a memo made while something is disposed go with it: nothing else would ever free it.</summary>
+    /// <summary>Has what was made while something is disposed go with it: nothing else would ever free it.</summary>
     internal void DropWithDisposed(int id, int gen) => (_passing ??= []).Add((id, gen));
 
-    void DropPassing()
+    void DropPassing(ref ExceptionDispatchInfo? first, ref List<Exception>? errors)
     {
-        ExceptionDispatchInfo? first = null;
-        List<Exception>? errors = null;
         for (int i = 0; i < _passing!.Count; i++)
         {
             var (id, gen) = _passing[i];
             if (IsLive(id, gen))
             {
-                try { DisposeNode(id, detach: true); }
+                try { DisposeNode(id); }
                 catch (Exception error) { Collect(error, ref first, ref errors); }
             }
         }
 
         _passing.Clear();
-        ThrowCollected(first, errors);
     }
 
     /// <summary>What read a <see cref="NodeMarks.Late"/> memo that was disposed.</summary>
     List<(int Id, int Gen)>? _readers;
 
     /// <summary>
-    /// Has what read a <see cref="LateMemo{T}"/> that went with its window run again, so that it reads the memo anew and
-    /// makes it in a window still open. It waits until everything being disposed is gone, as most of the readers were in
-    /// the window that closed.
+    /// Marks what read a <see cref="LateMemo{T}"/> that has gone, with its window say, to run again, so that it reads the memo
+    /// anew and makes it in a window still open. It waits until everything being disposed is gone, as most of the readers
+    /// were in the window that closed.
     /// </summary>
     void TellReaders()
     {
-        foreach (var (id, gen) in _readers!)
+        if (_disposals != 0 || _readers is not { Count: > 0 })
+        {
+            return;
+        }
+
+        foreach (var (id, gen) in _readers)
         {
             if (IsLive(id, gen))
             {
@@ -81,102 +88,78 @@ internal sealed partial class Graph
         }
 
         _readers.Clear();
-        FlushQueued();
     }
 
     /// <summary>
-    /// Dispose everything an owner owns but its memos (newest first), then run its cleanups (newest first), then dispose the
-    /// memos: a cleanup that saves what was typed as its window closes may read what the window computed. One that throws
-    /// doesn't stop the rest: the whole teardown runs, then the error is thrown, or an <see cref="AggregateException"/> when
-    /// more than one threw.
+    /// Runs <paramref name="fn"/> as the owner running now goes, in turn with what it made: once everything made later has gone,
+    /// and while everything made earlier is still there. An owner's own cleanups wait until all it made has gone, which is too
+    /// late for what holds part of a tree: a field in it that saves as it goes reads what was computed around it.
+    /// </summary>
+    internal void AddCleanupInTurn(Action<object> fn, object state) => AddCleanup(AllocNode(NodeKind.Owner, CurrentOwner), fn, state);
+
+    /// <summary>
+    /// Dispose everything an owner owns (newest first), then run its cleanups (newest first). Each child belongs to the owner
+    /// until it has gone, so a memo that is read, and runs again, as others go sees the context it always did. One that
+    /// throws doesn't stop the rest: the whole teardown runs, then the error is thrown, or an
+    /// <see cref="AggregateException"/> when more than one threw. What a cleanup makes under an owner that goes, goes too.
     /// </summary>
     void CleanupOwned(int o)
     {
         ExceptionDispatchInfo? first = null;
         List<Exception>? errors = null;
-        int child = Nodes[o].FirstChild, start = _disposeCount;
-        bool memos = false;
-        if (child != 0)
+        do
         {
-            Nodes[o].FirstChild = 0;
-            while (child != 0)
+            for (int child; (child = Nodes[o].FirstChild) != 0;)
             {
-                ref var cn = ref Nodes[child];
-                int next = cn.NextSibling;
-                cn.Parent = 0; cn.PrevSibling = 0; cn.NextSibling = 0;
-                if (_disposeCount == _dispose.Length)
+                if ((Nodes[child].Marks & NodeMarks.Going) != 0)
                 {
-                    _dispose.Resize(_disposeCount * 2);
-                }
-
-                _dispose[_disposeCount++] = (child, cn.Gen);
-                child = next;
-            }
-
-            int end = _disposeCount;
-            for (int i = start; i < end; i++)
-            {
-                var (id, gen) = _dispose[i];
-                if (!IsLive(id, gen))
-                {
+                    LeaveOwner(child);
                     continue;
                 }
 
-                if (Nodes[id].Kind == NodeKind.Memo)
-                {
-                    memos = true;
-                    continue;
-                }
-
-                try { DisposeNode(id, detach: false); }
+                try { DisposeNode(child); }
                 catch (Exception error) { Collect(error, ref first, ref errors); }
             }
-        }
 
-        int owned = _disposeCount;
-        if ((Nodes[o].Marks & NodeMarks.Cleanups) != 0)
-        {
-            Nodes[o].Marks &= ~NodeMarks.Cleanups;
-            _cleanupHeads.Remove(o, out int c);
-            while (c != 0)
+            if ((Nodes[o].Marks & NodeMarks.Cleanups) != 0)
             {
-                var fn = _cleanupFn[c]!;
-                var state = _cleanupState[c];
-                int next = _cleanupNext[c];
-                _cleanupFn[c] = null;
-                _cleanupState[c] = null;
-                _cleanupNext[c] = _freeCleanup;
-                _freeCleanup = c;
-                LiveCleanups--;
-                try
-                {
-                    if (state is null)
-                    {
-                        ((Action)fn)();
-                    }
-                    else
-                    {
-                        ((Action<object>)fn)(state);
-                    }
-                }
-                catch (Exception error) { Collect(error, ref first, ref errors); }
-
-                c = next;
+                RunCleanups(o, ref first, ref errors);
             }
         }
+        while ((Nodes[o].Marks & NodeMarks.Going) != 0 && HoldsAny(o));
 
-        for (int i = start; memos && i < owned; i++)
-        {
-            var (id, gen) = _dispose[i];
-            if (IsLive(id, gen))
-            {
-                try { DisposeNode(id, detach: false); }
-                catch (Exception error) { Collect(error, ref first, ref errors); }
-            }
-        }
-
-        _disposeCount = start;
         ThrowCollected(first, errors);
+    }
+
+    void RunCleanups(int o, ref ExceptionDispatchInfo? first, ref List<Exception>? errors)
+    {
+        Nodes[o].Marks &= ~NodeMarks.Cleanups;
+        _cleanupHeads.Remove(o, out int c);
+        while (c != 0)
+        {
+            var fn = _cleanupFn[c]!;
+            var state = _cleanupState[c];
+            int next = _cleanupNext[c];
+            _cleanupFn[c] = null;
+            _cleanupState[c] = null;
+            _cleanupNext[c] = _freeCleanup;
+            _freeCleanup = c;
+            LiveCleanups--;
+            try
+            {
+                if (state is null)
+                {
+                    ((Action)fn)();
+                }
+                else
+                {
+                    ((Action<object>)fn)(state);
+                }
+            }
+            catch (Exception error) { Collect(error, ref first, ref errors); }
+
+            c = next;
+        }
     }
 
     static void Collect(Exception error, ref ExceptionDispatchInfo? first, ref List<Exception>? errors)
@@ -202,56 +185,50 @@ internal sealed partial class Graph
     }
 
     /// <summary>
-    /// Dispose a node: what it owns, its cleanups, its links, and its record. Its generation moves on first, so a handle
-    /// to it is stale while its cleanups run, and disposing it again from one of them does nothing. A computation
-    /// disposed while it runs keeps its record, out of the graph, until the run ends (see <see cref="FinishDisposal"/>).
+    /// Dispose a node: what it read, what it owns, its cleanups, and its record. Its generation moves on first, so a handle to
+    /// it is stale while its cleanups run, and it hears no more of what it read, which a cleanup may write. Disposing it again
+    /// from one of them, itself or the owner around it, does nothing. A computation disposed while it runs keeps its record,
+    /// out of the graph, until the run ends (see <see cref="FinishDisposal"/>).
     /// </summary>
-    void DisposeNode(int id, bool detach)
+    void DisposeNode(int id)
     {
-        if (Nodes[id].Kind == NodeKind.Free)
+        if (Nodes[id].Kind == NodeKind.Free || (Nodes[id].Marks & NodeMarks.Going) != 0)
         {
             return;
         }
 
         Nodes[id].Gen++;
-        try { CleanupOwned(id); }
-        catch
+        DetachLinks(id);
+        if (!HoldsAny(id))
         {
-            Unlink(id, detach);
-            throw;
+            Unlink(id);
+            return;
         }
 
-        Unlink(id, detach);
+        Nodes[id].Marks |= NodeMarks.Going;
+        try { CleanupOwned(id); }
+        finally
+        {
+            DetachLinks(id);
+            Unlink(id);
+        }
+    }
+
+    /// <summary>Whether a node owns anything or has a cleanup to run. Most don't, such as a binding.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool HoldsAny(int id)
+    {
+        ref var n = ref Nodes[id];
+        return n.FirstChild != 0 || (n.Marks & NodeMarks.Cleanups) != 0;
     }
 
     /// <summary>The rest of disposing a node once what it owns and its cleanups are done.</summary>
-    void Unlink(int id, bool detach)
+    void Unlink(int id)
     {
-        DetachLinks(id);
-        if (detach)
-        {
-            ref var n = ref Nodes[id];
-            if (n.PrevSibling != 0)
-            {
-                Nodes[n.PrevSibling].NextSibling = n.NextSibling;
-            }
-            else if (n.Parent != 0)
-            {
-                Nodes[n.Parent].FirstChild = n.NextSibling;
-            }
-
-            if (n.NextSibling != 0)
-            {
-                Nodes[n.NextSibling].PrevSibling = n.PrevSibling;
-            }
-        }
+        LeaveOwner(id);
         if ((Nodes[id].Marks & NodeMarks.Running) != 0)
         {
-            ref var n = ref Nodes[id];
-            n.Parent = 0;
-            n.PrevSibling = 0;
-            n.NextSibling = 0;
-            n.State = State.Dirty;
+            Nodes[id].State = State.Dirty;
             if (Listener == id)
             {
                 Listener = 0;
@@ -259,8 +236,30 @@ internal sealed partial class Graph
 
             return;
         }
+
         ComputeOps.ById(Nodes[id].OpsId)?.Release(this, id);
         FreeNode(id);
+    }
+
+    /// <summary>Takes a node off its owner's list of what it owns.</summary>
+    void LeaveOwner(int id)
+    {
+        ref var n = ref Nodes[id];
+        if (n.PrevSibling != 0)
+        {
+            Nodes[n.PrevSibling].NextSibling = n.NextSibling;
+        }
+        else if (n.Parent != 0)
+        {
+            Nodes[n.Parent].FirstChild = n.NextSibling;
+        }
+
+        if (n.NextSibling != 0)
+        {
+            Nodes[n.NextSibling].PrevSibling = n.PrevSibling;
+        }
+
+        n.Parent = n.PrevSibling = n.NextSibling = 0;
     }
 
     /// <summary>
@@ -459,9 +458,9 @@ internal sealed partial class Graph
                     Fail($"{n.Kind} {id} is marked as holding an error but holds none");
                 }
             }
-            if (idle && (n.Marks & NodeMarks.Running) != 0)
+            if (idle && (n.Marks & (NodeMarks.Running | NodeMarks.Going)) != 0)
             {
-                Fail($"{n.Kind} {id} is marked as running, but nothing runs");
+                Fail($"{n.Kind} {id} is marked as running or going, but nothing runs");
             }
 
             if (idle && n.Kind == NodeKind.Effect && n.State != State.Clean && !Queued(id, n.Gen))
@@ -495,9 +494,9 @@ internal sealed partial class Graph
             Fail($"the side tables hold entries for nodes not marked as having them, or {LiveCleanups} cleanups are counted and {cleanups} found");
         }
 
-        if (idle && (_ancestorCount != 0 || _disposeCount != 0))
+        if (idle && (_ancestorCount != 0 || _disposals != 0))
         {
-            Fail($"nothing runs, but {_ancestorCount} ancestors and {_disposeCount} disposals are still on their stacks");
+            Fail($"nothing runs, but {_ancestorCount} ancestors are still on their stack and {_disposals} disposals go on");
         }
     }
 

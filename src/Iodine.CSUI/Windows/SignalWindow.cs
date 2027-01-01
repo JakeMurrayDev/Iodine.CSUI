@@ -291,6 +291,15 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         TakePendingFocus();
     }
 
+    /// <summary>This window's tree goes: what an app keeps and reads from now on joins another window, if one is open.</summary>
+    void StopServing()
+    {
+        if (_store.Graph.Serving.Equals(_owner))
+        {
+            _store.Graph.Serving = _store.AnotherWindow(this)?._owner ?? default;
+        }
+    }
+
     /// <summary>Gives focus to the node waiting for it, once it is in this window. Returns whether focus moved.</summary>
     internal bool TakePendingFocus()
     {
@@ -329,7 +338,40 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
             return;
         }
 
+        Exception? error;
+        var graph = _store.Graph;
+        graph.BatchDepth++;
+        try { error = BuildAgain(); }
+        finally { graph.BatchDepth--; }
+
+        try { graph.FlushQueued(); }
+        catch (Exception e) { error = error == null ? e : new AggregateException(error, e); }
+
+        _hoverStale = true;
+        _repaint = true;
+        _lastViewport = default;
+        if (_access != null)
+        {
+            _access = null;
+        }
+
+        if (_accessBridge != null)
+        {
+            _accessBridge.SendAll();
+            _accessDirty = true;
+        }
+        _windowHost?.RequestFrame();
+        if (error != null)
+        {
+            _ = Diagnostics.Handled(error);
+        }
+    }
+
+    /// <summary>Takes the old tree down and builds the new one, and returns what went wrong. It is a batch: what reads something the old tree kept finds the new one there.</summary>
+    Exception? BuildAgain()
+    {
         Exception? error = null;
+        StopServing();
         try { _owner.Dispose(); }
         catch (Exception e) { error = e; }
         _store.RemoveWindow(_root.Id);
@@ -356,24 +398,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
             BuildFailed(error);
         }
 
-        _hoverStale = true;
-        _repaint = true;
-        _lastViewport = default;
-        if (_access != null)
-        {
-            _access = null;
-        }
-
-        if (_accessBridge != null)
-        {
-            _accessBridge.SendAll();
-            _accessDirty = true;
-        }
-        _windowHost?.RequestFrame();
-        if (error != null)
-        {
-            _ = Diagnostics.Handled(error);
-        }
+        return error;
     }
 
     internal bool Contains(int id)
@@ -493,16 +518,12 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         try
         {
             _devtools?.Dispose();
+            StopServing();
             _owner.Dispose();
         }
         finally
         {
             _store.RemoveWindow(_root.Id);
-            if (_store.Graph.Serving.IsDisposed)
-            {
-                _store.Graph.Serving = _store.AnyWindow is { } open ? open._owner : default;
-            }
-
             DropPresses();
             _focus.Reset();
             _blinkTimer.Cancel();

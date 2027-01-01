@@ -398,8 +398,8 @@ public sealed partial class Table<TKey>
         /// kept if it can be, as when focus goes elsewhere.
         /// </summary>
         /// <remarks>
-        /// The editor or the part says so, whichever goes first. What the app computes for it is still there to read, as an
-        /// owner's memos go after its cleanups. Where the editor wasn't built yet, nothing was entered.
+        /// The editor or the part says so, whichever goes first. The editor says it from an effect made
+        /// for it, so what the app computed before it is still there to read. Where the editor wasn't built yet, nothing was entered.
         /// </remarks>
         void Gone(Node part)
         {

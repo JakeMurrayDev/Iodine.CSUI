@@ -582,7 +582,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         store.AddChild(_node, _bottom);
         store.Tree.CountOwnLength(_node.Id);
         store.VirtualLists.Add(this);
-        Reactive.OnCleanup(this, static s => ((VirtualList<T>)s).Dispose());
+        Reactive.OnCleanupInTurn(this, static s => ((VirtualList<T>)s).Dispose());
     }
 
     internal static VirtualList<T> Create(Func<IReadOnlyList<T>> items, float itemSize, int overscan, Orientation orientation, Func<VirtualRow<T>, Node> build)

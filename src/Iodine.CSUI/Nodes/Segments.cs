@@ -167,13 +167,13 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     /// <summary>Start tracking once the segment is attached to its parent.</summary>
     public void Start(Func<IReadOnlyList<T>> each)
     {
-        Reactive.OnCleanup(this, static s => ((ForSegment<T>)s).DisposeAll());
+        Reactive.OnCleanupInTurn(this, static s => ((ForSegment<T>)s).DisposeAll());
         Reactive.Bind(this, each, static (seg, list) => seg.ReconcileUntracked(list));
     }
 
     public void Start(Signal<IReadOnlyList<T>> each)
     {
-        Reactive.OnCleanup(this, static s => ((ForSegment<T>)s).DisposeAll());
+        Reactive.OnCleanupInTurn(this, static s => ((ForSegment<T>)s).DisposeAll());
         Reactive.Bind(this, each, static (seg, list) => seg.ReconcileUntracked(list));
     }
 
@@ -416,9 +416,9 @@ internal abstract class BranchSegment(Node parent) : Segment
     readonly UiStore _store = parent.Store;
     readonly int _parent = parent.Id;
 
-    /// <summary>Has the child shown go with the node that holds it.</summary>
+    /// <summary>Has the child shown go with the node that holds it, while what was made before it is still there.</summary>
     protected void Own() =>
-        Reactive.OnCleanup(this, static s => { var seg = (BranchSegment)s; seg._store.Graph.Dispose(seg._branch.Id, seg._branch.Gen); });
+        Reactive.OnCleanupInTurn(this, static s => { var seg = (BranchSegment)s; seg._store.Graph.Dispose(seg._branch.Id, seg._branch.Gen); });
 
     /// <summary>
     /// The old branch goes, then the new one is built, or none if <paramref name="build"/> is null. A builder that throws

@@ -75,7 +75,8 @@ internal sealed class LateMemo<T>
         {
             g.DropWithDisposed(_memo.Id, _memo.Gen);
         }
-        else if (_late)
+
+        if (_late)
         {
             g.Nodes[_memo.Id].Marks |= Graph.NodeMarks.Late;
         }
@@ -95,7 +96,8 @@ internal sealed class LateMemo<T>
 /// root the app made. What it made goes when that window goes, and an <see cref="Ensure"/> after that starts it again.
 /// Call <see cref="Ensure"/> from each method that builds a node of the part, and before reading a memo it made. Where
 /// no owner is around even then, as in an event's handler, it starts under the root of the window that last took input,
-/// and with no window open outside every owner, where it lives on, as an effect made outside one does. A
+/// and with no window open outside every owner, where it lives on, as an effect made outside one does. What a cleanup
+/// starts as its window closes goes once the cleanups have run. A
 /// part shown in two windows at once runs under the first; once that window closes, it starts again the next time the
 /// other builds a node of it.</para>
 /// <para>The function runs untracked, and runs again each time it starts: it should only make computations and keep
@@ -157,7 +159,12 @@ public sealed class LateStart
         }
 
         _under = g.LastingOwner();
-        if (_under.Id == 0)
+        if (_under.Id == 0 && g.IsDisposing)
+        {
+            _under = g.CreateRoot();
+            g.DropWithDisposed(_under.Id, _under.Gen);
+        }
+        else if (_under.Id == 0)
         {
             (_late, _started) = (false, true);
         }

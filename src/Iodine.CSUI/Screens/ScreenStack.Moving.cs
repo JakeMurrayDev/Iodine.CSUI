@@ -42,7 +42,7 @@ public abstract partial class ScreenStack
         _store.AddSegment(node, _shown);
         _store.SetBackSwipe(node, this, Swiped);
         _store.AddStack(this);
-        Reactive.OnCleanup(this, static s => ((ScreenStack)s).Close());
+        Reactive.OnCleanupInTurn(this, static s => ((ScreenStack)s).Close());
         Follow();
         Reactive.Bind(this, () => _cover.Value, static (stack, cover) => Reactive.Untrack((stack, cover), static s => s.stack.Moved(s.cover)));
         Reactive.Bind(this, () => _host.BoundsIn(_host), static (stack, box) => Reactive.Untrack((stack, box), static s => s.stack.Resized(new(s.box.Width, s.box.Height))));

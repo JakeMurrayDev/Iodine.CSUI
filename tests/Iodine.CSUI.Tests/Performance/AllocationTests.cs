@@ -103,6 +103,26 @@ public class AllocationTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         allocated.Should().BeLessThan(512L * next[^1].Length);
     }
 
+    [Fact]
+    public void An_effect_that_makes_a_memo_and_an_effect_each_run_and_cleans_up_allocates_nothing()
+    {
+        var count = new Signal<int>(0);
+        int sum = 0;
+        Memo<int> doubled = default;
+        Func<int> twice = () => count.Value * 2;
+        Action save = () => sum += doubled.Value;
+        Action saves = () => Reactive.OnCleanup(save);
+        var effect = Reactive.Effect(() =>
+        {
+            doubled = Reactive.Memo(twice);
+            sum += doubled.Value;
+            Reactive.Effect(saves);
+        });
+        long allocated = Measure(_ => count.Value++);
+        effect.Dispose();
+        allocated.Should().Be(0);
+    }
+
     /// <summary>
     /// Keyed lists on a thread share one set of diff buffers, so a new window's first reorder and
     /// removal find them already grown by an earlier window: they too cost only the app's new list.

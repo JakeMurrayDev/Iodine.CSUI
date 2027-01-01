@@ -354,13 +354,29 @@ public static class Reactive
         g.AddCleanup(g.CurrentOwner, fn, state);
     }
 
+    /// <summary>Registers a cleanup that runs in turn with what the owner made (see <see cref="Graph.AddCleanupInTurn"/>): for what holds part of a tree.</summary>
+    internal static void OnCleanupInTurn(object state, Action<object> fn)
+    {
+        var g = Graph.Current;
+        if (g.CurrentOwner == 0)
+        {
+            throw new InvalidOperationException("Iodine: OnCleanup must be called inside a root, memo or effect.");
+        }
+
+        g.AddCleanupInTurn(fn, state);
+    }
+
     /// <summary>
     /// Runs <paramref name="fn"/> when the current owner goes: before its computation runs again, or when it is
     /// disposed.
     /// </summary>
     /// <param name="fn">The cleanup. An owner goes when, for example, its row is removed, its branch switched or its
     /// window closed.</param>
-    /// <remarks>An owner's cleanups run newest first, and can still read the memos it made.</remarks>
+    /// <remarks>
+    /// An owner's cleanups run newest first, once everything it made has gone, so they can't read a memo made beside them.
+    /// One that does, such as a cleanup that saves, goes in an effect made after the memo:
+    /// <c>Effect(() => OnCleanup(Save))</c>.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">No owner is running: there is no root, memo or effect around the
     /// call.</exception>
     public static void OnCleanup(Action fn)

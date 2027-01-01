@@ -13,8 +13,8 @@ internal sealed partial class Graph
     }
 
     /// <summary>
-    /// Run what a computation's writes queued, once no computation is running: a run is a batch, so what it writes
-    /// takes effect after it ends, and a computation that changes what it read runs again then.
+    /// Run what a computation's writes queued, once no computation is running: a run is a batch, with the cleanups before it,
+    /// so what it writes takes effect after it ends, and a computation that changes what it read runs again then.
     /// </summary>
     internal void FlushQueued()
     {
@@ -32,7 +32,7 @@ internal sealed partial class Graph
         }
 
         _flushing = true;
-        int ancestors = _ancestorCount, disposals = _disposeCount, rounds = 0;
+        int ancestors = _ancestorCount, rounds = 0;
         ExceptionDispatchInfo? first = null;
         List<Exception>? errors = null;
         try
@@ -69,7 +69,6 @@ internal sealed partial class Graph
                     catch (Exception error)
                     {
                         _ancestorCount = ancestors;
-                        _disposeCount = disposals;
                         var (id, gen) = _running[i];
                         if (IsLive(id, gen) && Nodes[id].State != State.Clean)
                         {
@@ -194,29 +193,8 @@ internal sealed partial class Graph
             NotesNow.Ran(c, gen);
         }
 
-        ExceptionDispatchInfo? cleanupError = null;
-        try { CleanupOwned(c); }
-        catch (Exception error) { cleanupError = ExceptionDispatchInfo.Capture(error); }
-        if (Nodes[c].Gen != gen)
+        if (HoldsAny(c) && !CleanedUp(c, gen))
         {
-            cleanupError?.Throw();
-            return;
-        }
-
-        if (cleanupError != null)
-        {
-            Nodes[c].State = State.Clean;
-            if (Nodes[c].Kind == NodeKind.Memo)
-            {
-                KeepError(c, cleanupError);
-                return;
-            }
-
-            if (!RouteError(c, cleanupError.SourceException))
-            {
-                cleanupError.Throw();
-            }
-
             return;
         }
 
@@ -282,6 +260,42 @@ internal sealed partial class Graph
         {
             MarkReadersDirty(c);
         }
+    }
+
+    /// <summary>
+    /// Takes down what the last run of a computation made, as a batch. Returns whether it can run again: not if one of the
+    /// cleanups disposed it, or threw.
+    /// </summary>
+    bool CleanedUp(int c, int gen)
+    {
+        ExceptionDispatchInfo? thrown = null;
+        BatchDepth++;
+        try { CleanupOwned(c); }
+        catch (Exception error) { thrown = ExceptionDispatchInfo.Capture(error); }
+        BatchDepth--;
+        TellReaders();
+        if (Nodes[c].Gen != gen)
+        {
+            thrown?.Throw();
+            return false;
+        }
+
+        if (thrown == null)
+        {
+            return true;
+        }
+
+        Nodes[c].State = State.Clean;
+        if (Nodes[c].Kind == NodeKind.Memo)
+        {
+            KeepError(c, thrown);
+        }
+        else if (!RouteError(c, thrown.SourceException))
+        {
+            thrown.Throw();
+        }
+
+        return false;
     }
 
     /// <summary>A memo's run, or the cleanup before it, threw: it keeps the error, and its readers get it when they read.</summary>

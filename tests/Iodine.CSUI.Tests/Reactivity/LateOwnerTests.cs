@@ -321,34 +321,6 @@ public class LateOwnerTests
     });
 
     [Fact]
-    public void A_cleanup_reads_the_memos_made_around_it_which_go_after_it()
-    {
-        var source = Signal(2);
-        List<int> read = [];
-        var began = Reactive.LiveCounts;
-        var owner = Root(owner =>
-        {
-            var doubled = Memo(() => source.Value * 2);
-            OnCleanup(() => read.Add(doubled.Value));
-            Effect(() =>
-            {
-                var more = Memo(() => doubled.Value + 1);
-                OnCleanup(() => read.Add(more.Value));
-            });
-            OnCleanup(() =>
-            {
-                source.Value = 5;
-                read.Add(doubled.Value);
-            });
-            return owner;
-        });
-        owner.Dispose();
-        read.Should().Equal([5, 10, 10], "what was typed may be saved as a window closes, with what the window computed");
-        Reactive.LiveCounts.Should().Be(began);
-        Graph.Current.Validate();
-    }
-
-    [Fact]
     public void What_a_cleanup_was_first_to_read_goes_though_it_throws_as_it_does()
     {
         var began = Reactive.LiveCounts;
