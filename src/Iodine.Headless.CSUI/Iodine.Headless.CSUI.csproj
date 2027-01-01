@@ -5,6 +5,9 @@
     <Description>Headless primitives for Iodine.CSUI: behaviour, keyboard, focus and accessibility, with no look of their own. A port of Base UI's components.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Iodine.CSUI.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <AdditionalFiles Include="BannedSymbols.Headless.txt" />
   </ItemGroup>
   <ItemGroup>

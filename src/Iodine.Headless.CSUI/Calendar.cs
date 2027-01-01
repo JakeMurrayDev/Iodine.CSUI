@@ -31,9 +31,13 @@ namespace Iodine.Headless.CSUI;
 /// first day of the range there is.</para>
 /// <para>To assistive technology it is a grid, named by its month, of rows and cells, each named by its whole date.</para>
 /// <para>The months are those of the Gregorian calendar, as a <see cref="DateOnly"/>'s are, in the words of any culture.</para>
+/// <para>Build its days in one place at a time, as the focus goes to those built last. To show the same days twice, make two calendars with one signal.</para>
 /// </remarks>
 public sealed class Calendar
 {
+    /// <summary>The longest wait before the computer's date is read again. Its clock can be set, and a timer's stands still while it sleeps.</summary>
+    static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(10);
+
     const int Places = 42, Periods16 = 16, LastDay = 3652058, FirstMonth = 12, LastMonth = 9999 * 12 + 11;
 
     readonly Signal<DateOnly>? _day;
@@ -54,7 +58,6 @@ public sealed class Calendar
     CalendarWeek[]? _weeks;
     CalendarPeriod[]? _periods;
     Signal<DateOnly>? _month;
-    Ticker? _midnight;
     /// <summary>What the app's value was when the calendar last followed it or set it.</summary>
     DayRange? _seen;
     bool _follows;
@@ -78,7 +81,6 @@ public sealed class Calendar
                 }
             }
 
-            _midnight = Ticker(Tell);
             Tell();
             Effect(Arrange);
             Effect(Mark);
@@ -149,8 +151,14 @@ public sealed class Calendar
     public Func<DateOnly, string?>? Unavailable { get; init; }
 
     /// <summary>Gets or initializes what day is today, read as a signal.</summary>
-    /// <value>A function that gives the day, or <see langword="null"/> for the computer's date, which moves on at midnight.</value>
+    /// <value>
+    /// A function that gives the day, or <see langword="null"/> for the computer's date, which moves on at midnight. After the computer
+    /// slept through midnight, or its clock was set, it is right again once the window is active, or within ten minutes.
+    /// </value>
     public Func<DateOnly>? Today { get; init; }
+
+    /// <summary>The computer's clock.</summary>
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
     /// <summary>Gets or initializes how dates are written and which day a week starts with.</summary>
     /// <value>
@@ -461,7 +469,7 @@ public sealed class Calendar
         ArgumentNullException.ThrowIfNull(build);
         _start.Ensure();
         _onward = ReadingDirection.Value == TextDirection.RightToLeft ? -1 : 1;
-        into.Role(Role.Grid).DefaultLabel(WriteTitle).OnKeyDown(DayKey);
+        KeepsTime(into).Role(Role.Grid).DefaultLabel(WriteTitle).OnKeyDown(DayKey);
         if (_range is not null || _several is { Mode: SelectionMode.Multiple })
         {
             into.Multiselectable();
@@ -540,7 +548,7 @@ public sealed class Calendar
         }
 
         _startPeriods.Ensure();
-        into.Role(Role.Grid).DefaultLabel(WriteTitle).OnKeyDown(PeriodKey);
+        KeepsTime(into).Role(Role.Grid).DefaultLabel(WriteTitle).OnKeyDown(PeriodKey);
         for (int r = 0; r < 4; r++)
         {
             var row = Div().FlexRow();
@@ -559,17 +567,47 @@ public sealed class Calendar
         return into;
     }
 
-    /// <summary>Brings the date of the computer up to date, and again at midnight.</summary>
-    void Tell()
+    /// <summary>Brings the computer's date up to date.</summary>
+    /// <returns>How long to wait before the next time: until just after midnight, or <see cref="LongestWait"/> if that is sooner.</returns>
+    TimeSpan Tell()
     {
-        if (Today is not null || _midnight is null)
+        if (Today is not null)
         {
-            return;
+            return LongestWait;
         }
 
-        var now = DateTime.Now;
-        _clock.Value = DateOnly.FromDateTime(now);
-        _midnight.Start(now.Date == DateTime.MaxValue.Date ? TimeSpan.FromDays(1) : now.Date.AddDays(1) - now + TimeSpan.FromMilliseconds(50));
+        var now = Clock.GetLocalNow();
+        _clock.Value = DateOnly.FromDateTime(now.DateTime);
+        var left = TimeSpan.FromDays(1) - now.TimeOfDay + TimeSpan.FromMilliseconds(50);
+        return left < LongestWait ? left : LongestWait;
+    }
+
+    /// <summary>Keeps the computer's date up to date for as long as a grid that marks today is built.</summary>
+    Node KeepsTime(Node grid)
+    {
+        if (Today is not null)
+        {
+            return grid;
+        }
+
+        Ticker? next = null;
+        next = Ticker(Wait);
+        Wait();
+        return grid.OnWindowActive(active =>
+        {
+            if (active)
+            {
+                Wait();
+            }
+        });
+
+        void Wait()
+        {
+            if (grid.IsAlive)
+            {
+                next!.Start(Tell());
+            }
+        }
     }
 
     DateOnly StartMonth()
