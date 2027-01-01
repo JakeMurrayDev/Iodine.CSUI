@@ -88,7 +88,12 @@ internal sealed partial class Graph
                 }
             }
         }
-        finally { _flushing = false; }
+        finally
+        {
+            _flushing = false;
+            Flushes++;
+        }
+
         if (errors is not null)
         {
             throw new AggregateException("Iodine: more than one effect threw while effects ran after a write.", errors);
@@ -96,6 +101,9 @@ internal sealed partial class Graph
 
         first?.Throw();
     }
+
+    /// <summary>The number of the flush that runs now, or else of the next: it tells what a write set off from what comes later.</summary>
+    internal int Flushes { get; private set; }
 
     /// <summary>The most rounds of effects one write may run, each round the effects the one before made stale.</summary>
     internal const int MaxRounds = 100_000;

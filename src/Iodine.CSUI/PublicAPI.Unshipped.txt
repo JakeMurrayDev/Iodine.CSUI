@@ -18,6 +18,10 @@ Iodine.CSUI.ChangeHistory
 Iodine.CSUI.ChangeHistory.Add(string! name, System.Action! make, System.Action! undo) -> void
 Iodine.CSUI.ChangeHistory.CanRedo.get -> bool
 Iodine.CSUI.ChangeHistory.CanUndo.get -> bool
+Iodine.CSUI.ChangeHistory.Change
+Iodine.CSUI.ChangeHistory.Change.Change() -> void
+Iodine.CSUI.ChangeHistory.Change.Equals(Iodine.CSUI.ChangeHistory.Change other) -> bool
+Iodine.CSUI.ChangeHistory.Change.Name.get -> string!
 Iodine.CSUI.ChangeHistory.ChangeHistory() -> void
 Iodine.CSUI.ChangeHistory.Clear() -> void
 Iodine.CSUI.ChangeHistory.Do(string! name, System.Action! make, System.Action! undo) -> void
@@ -25,6 +29,7 @@ Iodine.CSUI.ChangeHistory.Group(string! name) -> Iodine.CSUI.ChangeHistory.Group
 Iodine.CSUI.ChangeHistory.GroupHandle
 Iodine.CSUI.ChangeHistory.GroupHandle.Dispose() -> void
 Iodine.CSUI.ChangeHistory.GroupHandle.GroupHandle() -> void
+Iodine.CSUI.ChangeHistory.LastChange.get -> Iodine.CSUI.ChangeHistory.Change?
 Iodine.CSUI.ChangeHistory.Limit.get -> int
 Iodine.CSUI.ChangeHistory.Limit.init -> void
 Iodine.CSUI.ChangeHistory.NextRedo.get -> string?
@@ -35,6 +40,7 @@ Iodine.CSUI.ChangeHistory.OnUndo.get -> System.Action<string!>?
 Iodine.CSUI.ChangeHistory.OnUndo.init -> void
 Iodine.CSUI.ChangeHistory.Redo() -> bool
 Iodine.CSUI.ChangeHistory.Undo() -> bool
+Iodine.CSUI.ChangeHistory.Undo(Iodine.CSUI.ChangeHistory.Change change) -> bool
 Iodine.CSUI.ChangeReason.AnchorHidden = 36 -> Iodine.CSUI.ChangeReason
 Iodine.CSUI.FieldCompletion
 Iodine.CSUI.Glass
@@ -263,6 +269,7 @@ abstract Iodine.CSUI.Screen.Title.get -> string?
 abstract Iodine.CSUI.ScreenStack.CanGoBack.get -> bool
 abstract Iodine.CSUI.ScreenStack.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
 abstract Iodine.CSUI.ScreenStack.GoToRoot(ref Iodine.CSUI.ChangeDetails details) -> bool
+override Iodine.CSUI.ChangeHistory.Change.GetHashCode() -> int
 override Iodine.CSUI.Glass.GetHashCode() -> int
 override Iodine.CSUI.PasteButtonOptions.Equals(object? obj) -> bool
 override Iodine.CSUI.PasteButtonOptions.GetHashCode() -> int
@@ -275,6 +282,8 @@ override Iodine.CSUI.ScreenPose.GetHashCode() -> int
 override Iodine.CSUI.ScreenStack<T>.CanGoBack.get -> bool
 override Iodine.CSUI.ScreenStack<T>.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
 override Iodine.CSUI.ScreenStack<T>.GoToRoot(ref Iodine.CSUI.ChangeDetails details) -> bool
+static Iodine.CSUI.ChangeHistory.Change.operator !=(Iodine.CSUI.ChangeHistory.Change left, Iodine.CSUI.ChangeHistory.Change right) -> bool
+static Iodine.CSUI.ChangeHistory.Change.operator ==(Iodine.CSUI.ChangeHistory.Change left, Iodine.CSUI.ChangeHistory.Change right) -> bool
 static Iodine.CSUI.Components.Popup.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Components.Popup.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Glass.Clear.get -> Iodine.CSUI.Glass
@@ -367,6 +376,8 @@ static readonly Iodine.CSUI.ScreenPose.Rest -> Iodine.CSUI.ScreenPose
 virtual Iodine.CSUI.FieldCompletion.Invoke(System.ReadOnlySpan<char> typed) -> string?
 virtual Iodine.CSUI.ScreenLeaving.Invoke(Iodine.CSUI.Screen! screen, ref Iodine.CSUI.ChangeDetails details) -> void
 virtual Iodine.CSUI.ScreenPoser.Invoke(float cover, Iodine.CSUI.Size size) -> Iodine.CSUI.ScreenPose
+~override Iodine.CSUI.ChangeHistory.Change.Equals(object obj) -> bool
+~override Iodine.CSUI.ChangeHistory.Change.ToString() -> string
 ~override Iodine.CSUI.Glass.Equals(object obj) -> bool
 ~override Iodine.CSUI.Glass.ToString() -> string
 ~override Iodine.CSUI.ScreenPose.Equals(object obj) -> bool

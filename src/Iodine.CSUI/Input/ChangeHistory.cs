@@ -21,21 +21,24 @@ namespace Iodine.CSUI;
 /// <para>A step undone stays until another change is made, so it can be made again. An app can have several histories, such as
 /// one for each document.</para>
 /// <para>What a change does is one batch: bindings hear of it once. A change made by another, as it is made, undone or made
-/// again, is part of that one and no step of its own, so undoing can call the methods that change things.</para>
+/// again, is part of that one and no step of its own, so undoing can call the methods that change things. So is one that
+/// undoing sets off, as by a field that commits its draft when its row goes: what was undone can still be made again.</para>
 /// </remarks>
 public sealed class ChangeHistory
 {
     /// <summary>A change, or several under one name, in the order they were made.</summary>
-    readonly record struct Step(string Name, Action? Make, Action? Undo, Step[]? Parts = null);
+    readonly record struct Step(string Name, Action? Make, Action? Undo, Step[]? Parts = null, long Id = 0);
 
     /// <summary>The steps, oldest first: those before <see cref="_done"/> can be undone, and the others were.</summary>
     readonly List<Step> _steps = [];
     readonly Signal<string?> _nextUndo = new(null);
     readonly Signal<string?> _nextRedo = new(null);
+    readonly Signal<Change?> _last = new(null);
     readonly List<Step> _group = [];
     readonly int _limit = 200;
     string _groupName = "";
-    int _done, _groups;
+    long _newest;
+    int _done, _groups, _settles = -1;
     bool _running;
 
     /// <summary>Initializes a new instance of the <see cref="ChangeHistory"/> class.</summary>
@@ -72,9 +75,15 @@ public sealed class ChangeHistory
     /// <value><see langword="true"/> if there is a change to make again; otherwise, <see langword="false"/>.</value>
     public bool CanRedo => _nextRedo.Value is not null;
 
-    /// <summary>Gets the name of the change <see cref="Undo"/> would take back, read as a signal.</summary>
+    /// <summary>Gets the name of the change <see cref="Undo()"/> would take back, read as a signal.</summary>
     /// <value>The name, or <see langword="null"/> with nothing to undo.</value>
     public string? NextUndo => _nextUndo.Value;
+
+    /// <summary>Gets the change <see cref="Undo()"/> would take back, read as a signal.</summary>
+    /// <value>The change, or <see langword="null"/> with nothing to undo. Just after a change is made, it is that one.</value>
+    /// <remarks>A message about a change keeps it, so that its button takes back that change and no other:
+    /// <see cref="Undo(Change)"/>.</remarks>
+    public Change? LastChange => _last.Value;
 
     /// <summary>Gets the name of the change <see cref="Redo"/> would make again, read as a signal.</summary>
     /// <value>The name, or <see langword="null"/> with nothing to make again.</value>
@@ -91,7 +100,7 @@ public sealed class ChangeHistory
         ArgumentNullException.ThrowIfNull(make);
         ArgumentNullException.ThrowIfNull(undo);
         using var _ = Reactive.BatchScope();
-        if (_running)
+        if (IsPart)
         {
             make();
             return;
@@ -113,7 +122,7 @@ public sealed class ChangeHistory
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(make);
         ArgumentNullException.ThrowIfNull(undo);
-        if (!_running)
+        if (!IsPart)
         {
             Keep(new Step(name, make, undo));
         }
@@ -143,6 +152,17 @@ public sealed class ChangeHistory
     /// <exception cref="InvalidOperationException">A change is being made, or a group is open.</exception>
     public bool Undo() => Move(forward: false);
 
+    /// <summary>Takes a change back if it is still the last, and does nothing otherwise.</summary>
+    /// <param name="change">The change, from <see cref="LastChange"/> when it was made.</param>
+    /// <returns><see langword="true"/> if it was taken back; <see langword="false"/> if another has been made since, or it was
+    /// undone already.</returns>
+    /// <remarks>
+    /// It is for the Undo button of a message about one change, which stays while the person goes on. Changes made since stay
+    /// as they are, the draft of a field among them, which the press itself commits as focus leaves the field.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">It is the last, and a change is being made or a group is open.</exception>
+    public bool Undo(Change change) => _last.Peek() is { } last && last == change && Undo();
+
     /// <summary>Makes the change that was undone last again.</summary>
     /// <returns><see langword="true"/> if there was one; otherwise, <see langword="false"/>.</returns>
     /// <remarks>If making it throws, it stays the next to make again.</remarks>
@@ -158,6 +178,9 @@ public sealed class ChangeHistory
         Tell();
     }
 
+    /// <summary>Whether what is changed now is part of another change: of one being made, undone or made again, or of what the last undoing set off.</summary>
+    bool IsPart => _running || Graph.Current is { IsFlushing: true } graph && graph.Flushes == _settles;
+
     void Keep(Step step)
     {
         if (_groups > 0)
@@ -172,7 +195,7 @@ public sealed class ChangeHistory
             _steps.RemoveAt(0);
         }
 
-        _steps.Add(step);
+        _steps.Add(step with { Id = ++_newest });
         _done = _steps.Count;
         Tell();
     }
@@ -214,6 +237,7 @@ public sealed class ChangeHistory
             _running = false;
         }
 
+        _settles = Graph.Current.Flushes;
         if (_steps.Count > 0)
         {
             _done = forward ? from + 1 : from - 1;
@@ -242,7 +266,22 @@ public sealed class ChangeHistory
     {
         using var _ = Reactive.BatchScope();
         _nextUndo.Value = _done > 0 ? _steps[_done - 1].Name : null;
+        _last.Value = _done > 0 && _steps[_done - 1] is var step ? new Change(this, step.Id, step.Name) : null;
         _nextRedo.Value = _done < _steps.Count ? _steps[_done].Name : null;
+    }
+
+    /// <summary>Represents one change a <see cref="ChangeHistory"/> keeps, or a group of them: see <see cref="LastChange"/>.</summary>
+    /// <remarks>Two are equal when they are the same change. One that is undone and made again stays the same.</remarks>
+    public readonly record struct Change
+    {
+        readonly ChangeHistory? _history;
+        readonly long _id;
+
+        internal Change(ChangeHistory history, long id, string name) => (_history, _id, Name) = (history, id, name);
+
+        /// <summary>Gets the change's name.</summary>
+        /// <value>What the change is, as a menu would say it after "Undo"; empty for the default value, which is no change.</value>
+        public string Name { get => field ?? ""; }
     }
 
     /// <summary>Represents a group started by <see cref="Group"/>; disposing it ends the group.</summary>

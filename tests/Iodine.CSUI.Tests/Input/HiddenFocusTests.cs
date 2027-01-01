@@ -464,6 +464,46 @@ public sealed class HiddenFocusTests
         u.Dispose();
     });
 
+    /// <summary>A handler that fails, as one that saves a field may, leaves focus where it shows, and everything else told.</summary>
+    [Theory]
+    [InlineData("leaving"), InlineData("arriving"), InlineData("both")]
+    public void Focus_moves_whole_though_a_handler_fails(string who) => TestWindow.Run(() =>
+    {
+        foreach (bool boundary in new[] { false, true })
+        {
+            List<string> heard = [];
+            Node a = default, b = default;
+            Node Named(string name, bool fails) => Div().H(20).Focusable().Label(name).OnFocus(on =>
+            {
+                heard.Add($"{name} {on}");
+                if (fails && on == (name == "b"))
+                {
+                    throw new InvalidOperationException(name + " can't");
+                }
+            });
+            Node Both() => Div().Children(a = Named("a", who != "arriving"), b = Named("b", who != "leaving"));
+            using var w = new TestWindow(() => Div().SizeFull().Child(boundary ? Div().ErrorBoundary(Both, static (e, _) => Text(e.Message)) : Both()));
+            a.Focus();
+            heard.Clear();
+            var moves = FluentActions.Invoking(() => b.Focus());
+            if (boundary)
+            {
+                moves.Should().NotThrow();
+                heard.Take(2).Should().Equal("a False", "b True");
+                w.Draw();
+                w.GetByText(who == "arriving" ? "b can't" : "a can't").Should().NotBeNull();
+                continue;
+            }
+
+            moves.Should().Throw<InvalidOperationException>().WithMessage(who == "arriving" ? "b can't" : "a can't");
+            heard.Should().Equal("a False", "b True");
+            (a.IsFocused, b.IsFocused).Should().Be((false, true));
+            w.Focused.Should().Be(b);
+            w.Draw();
+            w.Window.CheckInvariants();
+        }
+    });
+
     [Fact]
     public void A_popup_that_closes_gives_focus_back_and_its_field_hears_once() => TestWindow.Run(() =>
     {

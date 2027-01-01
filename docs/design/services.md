@@ -122,7 +122,7 @@ Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
 ```
 
 - **Actions** are plain classes. A binding holds an instance, which can carry data, and handlers are found by its type.
-- **Keystrokes.** Modifiers are `cmd`, `ctrl`, `alt`, `shift`, and `secondary` (or `mod`) for the platform's main modifier. Keys are letters, digits, punctuation, `f1`–`f12` and named keys; `ctrl--` is Ctrl and minus. A keystroke prints in the platform's own style (⇧⌘P, Ctrl+Shift+P), and `keymap.BindingsFor<Save>()` lists an action's shortcuts. `node.BindingFor(action)` is the one to show beside a command, as menus and tooltips do: the newest that applies everywhere, else the newest with a context. Read in a computation, it follows the keymap as bindings come and go, and the window taking another keymap.
+- **Keystrokes.** Modifiers are `cmd`, `ctrl`, `alt`, `shift`, and `secondary` (or `mod`) for the platform's main modifier. Keys are letters, digits, punctuation, `f1`–`f12` and named keys; `ctrl--` is Ctrl and minus. A keystroke prints in the platform's own style (⇧⌘P, Ctrl+Shift+P), and `keymap.BindingsFor<Save>()` lists an action's shortcuts. `node.BindingFor(action)` is the one to show beside a command, as menus and tooltips do: the newest that applies everywhere, else the newest with a context. Read in a computation, it follows the keymap as bindings come and go, the window taking another keymap, and the node coming into a window: a part built while the window shows reads `Keymap.Default` as it is built, and its window's keymap in the frame that first shows it.
 - **Contexts.** `.KeyContext("Editor")` gives a node a name; a node can have several, and values too: `.KeyContext("mode", "insert")`, or `.KeyContext("mode", () => mode.Value)` to follow a signal. A binding's context is an expression over the focus path, and the binding applies only while it holds:
   - `Editor` holds where a node on the path has that name, and `mode == insert` or `mode != insert` where one has that value;
   - `!`, `&&`, `||` and parentheses combine them on one node;
@@ -144,10 +144,16 @@ history.Do("Delete note", () => notes.RemoveAt(at), () => notes.Insert(at, note)
 root.Undoes(history);                                                                // ⌘Z and ⇧⌘Z, Ctrl+Z and Ctrl+Y
 Win.Button("Undo", disabled: () => !history.CanUndo).OnClick(_ => history.Undo());
 Text(() => history.NextUndo is { } name ? "Undo: " + name : "Nothing to undo");
+
+if (history.LastChange is { } made)                                                  // a message about one change
+{
+    toasts.Add(new ToastOptions { Title = made.Name, Action = new ToastAction("Undo", () => history.Undo(made)) });
+}
 ```
 
-- **Keeping changes.** `Do` makes a change and keeps it. `Add` keeps one that is already made, such as where a drag ended. `using (history.Group("Import")) { … }` makes one step of all those kept inside it. A change that another one makes is part of it, so undoing can call the same methods the app calls. The newest 200 steps are kept (`Limit`), and `Clear` forgets them all.
-- **What the app shows.** `CanUndo`, `CanRedo`, `NextUndo` and `NextRedo` are read as signals. `OnUndo` and `OnRedo` hear the name of each change undone or made again, by a key, a menu or a button, to say so in a toast. A step is one batch, so bindings hear of it once.
+- **Keeping changes.** `Do` makes a change and keeps it. `Add` keeps one that is already made, such as where a drag ended. `using (history.Group("Import")) { … }` makes one step of all those kept inside it. A change that another one makes is part of it, so undoing can call the same methods the app calls. So is a change that undoing sets off in the same batch, such as the draft a field commits as its row goes, so what was undone can still be made again. The newest 200 steps are kept (`Limit`), and `Clear` forgets them all.
+- **What the app shows.** `CanUndo`, `CanRedo`, `NextUndo`, `NextRedo` and `LastChange` are read as signals. `OnUndo` and `OnRedo` hear the name of each change undone or made again, by a key, a menu or a button, to say so in a toast. A step is one batch, so bindings hear of it once.
+- **A message's own change.** `LastChange` is the change `Undo()` would take back, and `Undo(change)` takes it back only while it is still the last. A message keeps the one it is about, so its button never takes back something newer. Pressing it while a field holds a draft commits the draft first, which is then the newer change, and it stays.
 - **The keys and the menu.** `.Undoes(history)` on a node answers `Edit.Undo`, `Edit.Redo` and a text field's keys for them, with no keymap. With nothing to undo it takes no key and `NativeMenuBar.Edit()` shows Undo as off. An app may have several histories, one for each document: the nearest to the focus that has something to undo answers.
 - **Beside a text field.** The field keeps the keys and the actions while it has steps of its own, undone ones included. One with none lets them go on to the app.
 - **If a change throws** as it is made, it isn't kept. If it throws as it is undone or made again, it stays where it was in the history.

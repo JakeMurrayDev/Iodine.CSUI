@@ -20,7 +20,7 @@ The cases are the pointer (move, down, up, wheel, and a trackpad's pinch), keys 
 - **Tab** and **Shift+Tab** walk focusable nodes in tree order, skip hidden subtrees and wrap at either end. They move focus only when no handler took the key. Which nodes they reach follows the [platform's conventions](building-blocks.md#building-blocks-platform-conventions-collections-selection-and-forms): every control on Windows and Linux, and on macOS only text fields and lists unless Keyboard Navigation is on in System Settings.
 - `.KeepsFocus()` leaves focus where it is when the node is pressed. On a button it leaves Tab and the keys as they were, so a toolbar's commands act on the text one is in, and are still reached without a pointer.
 - `node.Focus()` focuses a node. Called on a node that isn't in a window yet, it takes effect in the frame that first shows it, whether the whole window is new or only a part of it, such as a field that appears to rename something.
-- `.OnFocus(focused => …)` hears gaining and losing it.
+- `.OnFocus(focused => …)` hears gaining and losing it. A handler that throws stops nothing: focus is where it was sent, every other node has heard, and then the error goes to the boundary around the node, or to whoever moved focus.
 - **Focus leaves what no one sees.** A focused node that is hidden, or in something hidden, that is removed, or that is inside a list row put aside, hears once that it lost focus. Focus goes to the nearest node around it that shows and can hold it, or to none, and Tab goes on from where it was.
   - A node that is removed hears of it just before anything it holds is disposed, so a field that saves as it loses focus still can: what an input method was composing is typed into it first. An error its handler throws goes to the boundary around what is removed, or else out of the next frame or input; the removal is finished first.
   - A hidden node hears of it, and focus moves on, at the next frame or input, so nothing typed reaches it. What is shown again by then keeps focus, and so does a node given focus while it was hidden, which is about to show.
@@ -88,19 +88,23 @@ Typing, moving the caret and drag-selecting allocate nothing, enforced by the ze
 TextArea(placeholder: "Add a note", rows: 4).Commits(() => payment.Value.Notes, text => payment.Value = payment.Value with { Notes = text })
 ```
 
-- **When.** As focus leaves, on **Enter** in a field of one line, and when the field is removed or its window closes. Only a text other than the value is committed. Enter goes on to the nodes around the field afterwards, so a form can submit. A window that stops being the active one commits nothing.
+- **When.** As focus leaves, on **Enter** in a field of one line, when the form around it is submitted, and when the field is removed or its window closes. Only a text other than the value is committed. Enter goes on to the nodes around the field afterwards, so a form can submit. A window that stops being the active one commits nothing.
 - **Escape** takes an edited field back to the value. With nothing to take back it goes on, so a dialog closes.
-- **What was kept shows.** After a commit the field shows the value again, so an app that trims the text, or refuses it, shows what it kept. If `commit` throws, the draft stays.
+- **What was kept shows.** After a commit the field shows the value again, so an app that trims the text, or refuses it, shows what it kept. If `commit` throws, the draft stays. Where the field is going, there is nothing left to hold it: the error goes to the boundary around the field, or else out of the next frame, and everything else that goes with it still does.
 - **A value that changes elsewhere** shows, unless the field holds a draft. Then what the person types stays and is committed over the new value, and Escape shows the new one.
-- **In a form's field** a draft with an error isn't committed: it stays with its error, and Enter goes no further. A check that takes time isn't waited for: the draft is committed on what is known as focus leaves. To check the draft, bind the field to a signal, which then holds it.
+- **In a form's field** a draft with an error isn't committed: it stays with its error, and Enter goes no further. A check that takes time isn't waited for: the draft is committed on what is known as focus leaves. To check the draft, bind the field to a signal, which then holds it, and read that signal in `Validate`.
+- **A check of the value refuses no draft.** Where `Validate` reads what the app keeps and not the draft, what it finds is about the value there was before, which the draft may put right. The draft is committed, and the new value checked. What a server said of a field (`Form.Report`) is over in the same way once the person edits it.
+- **In a virtual list's row** a draft goes to the item it was typed for, as the row is given another. A draft that is refused is dropped then, as the item it is for has no field any more.
 - **Cost.** The draft is the field's own text, compared only when it is finished, so typing allocates nothing. A commit makes the one string it hands over.
-- **Not for** a dialog that can be cancelled, as the field commits when the dialog goes, nor for a number field or a combo box, which finish their text themselves. Build the field anew for another record, so that a draft goes to the record it was typed for.
+- **Not for** a dialog that can be cancelled, as the field commits when the dialog goes, nor for a number field or a combo box, which finish their text themselves. Outside a virtual list, build the field anew for another record, so that a draft goes to the record it was typed for.
 
 > **Decisions for a field that commits**
 > - *Chosen: something a field does, not another field.* Every skin's field can do it, with the options it has already.
 > - *Chosen: what the person types wins over a value that changes meanwhile.* Taking the text away loses work the person can see; the other value can still be had with Escape.
 > - *Chosen: a draft is committed as its field goes.* Choosing another record often removes the field before focus leaves it, and the draft would be lost. It is handed over while what the app's functions read is still there.
 > - *Chosen: the check runs before the commit.* Focus leaving is also when a form validates a field. The field is validated first, and once.
+> - *Changed: only an error about the draft refuses it.* Any error the field had did, so a field whose value was wrong, or that a server had refused, took no other text for good. What `Validate` read says which it is about: the signal that holds the draft, or not. A field whose app hears each edit through `OnTextChange` is taken to check what it heard.
+> - *Chosen: a submit commits the drafts in its form.* A click and Enter did so already, by moving focus or through the field. A submit from code, as by a menu or a timer, sent the value from before. A word an input method is in the middle of stays with it.
 
 **Password fields.** `SecureField(signal, placeholder)` and `SecureField(text, placeholder, changed: span => …)` are fields whose text is never drawn:
 

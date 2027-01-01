@@ -610,6 +610,8 @@ internal sealed partial class UiStore
     void Edited(int box)
     {
         ref var ed = ref EditorRef(box);
+        var draft = ed.Draft;
+        draft?.Edited();
         var signal = ed.Value;
         var changed = ed.Changed;
         int line = ed.Line, lineGen = Tree.Generation(line);
@@ -630,6 +632,11 @@ internal sealed partial class UiStore
             {
                 signal.Set(now.ToString());
             }
+        }
+
+        if (draft is not null && signal is null && changed is null)
+        {
+            draft.ForgetReported();
         }
     }
 
@@ -1189,6 +1196,7 @@ internal sealed partial class UiStore
             Insert(box, buffer[..n]);
         }
 
+        CatchUp(box);
         return true;
     }
 
@@ -1297,11 +1305,13 @@ internal sealed partial class UiStore
             ed.History?.Close();
             ed.ComposeStart = ed.Caret;
             ed.ComposeLength = 0;
+            ed.Draft?.Open();
         }
         int start = ed.ComposeStart;
         if (text.IsEmpty)
         {
             EndComposition(box);
+            CatchUp(box);
         }
         else
         {
@@ -1360,7 +1370,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>Losing focus while composing keeps what was composed, as typed text.</summary>
-    void CommitComposition(int box)
+    internal void CommitComposition(int box)
     {
         ref var ed = ref EditorRef(box);
         if (!ed.Composing)
@@ -1379,6 +1389,18 @@ internal sealed partial class UiStore
             Insert(box, _scratch.AsSpan(at, length), EditKind.Other, EditSource.Composition);
         }
         finally { _scratchLength = at; }
+
+        CatchUp(box);
+    }
+
+    /// <summary>An input method's text in progress has ended: a field that commits shows its value, if that changed meanwhile and nothing was typed.</summary>
+    void CatchUp(int box)
+    {
+        ref var ed = ref EditorRef(box);
+        if (!Unsafe.IsNullRef(ref ed))
+        {
+            ed.Draft?.CatchUp();
+        }
     }
 
     /// <summary>A press in the editor: place the caret (or extend the selection), select a word on a double click, the line or paragraph on a triple.</summary>

@@ -232,18 +232,22 @@ public static partial class UI
     /// <param name="commit">Takes the finished text. It is called only for a text other than the value.</param>
     /// <returns><paramref name="field"/>, for chaining.</returns>
     /// <remarks>
-    /// <para>The draft is committed as focus leaves the field, on Enter in a field of one line, and when the field is removed or
-    /// its window closes. Enter then goes on to the nodes around the field, so a form can submit. Escape takes an edited field back to the
+    /// <para>The draft is committed as focus leaves the field, on Enter in a field of one line, as the form around it is submitted,
+    /// and when the field is removed or its window closes. Enter then goes on to the nodes around the field, so a form can submit. Escape takes an edited field back to the
     /// value, and goes on to the nodes around it when there is nothing to take back. The window ceasing to be the active one
     /// commits nothing, as the field keeps its focus.</para>
     /// <para>After a commit the field shows <paramref name="value"/>, so an app that trims the text, or refuses it, shows
     /// what it kept. One that saves over a network should change its value at once. If <paramref name="commit"/> throws, the draft
-    /// stays as it was.</para>
+    /// stays as it was; where the field is going, the error goes to the boundary around it, or is thrown once the rest is
+    /// gone.</para>
     /// <para>When the value changes elsewhere, the field shows it, unless it holds a draft: then what the person types stays, and is
     /// committed over the new value, which Escape shows instead. A field that is to show another record should be built anew for it, so that
-    /// its draft goes to the record it was typed for. Called again for the same field, the last call counts.</para>
+    /// its draft goes to the record it was typed for. In a <see cref="Iodine.CSUI.VirtualList{T}"/> it needn't be: the draft goes to the row's item
+    /// before the row is given another. Called again for the same field, the last call counts.</para>
     /// <para>In a <see cref="FormField"/>, a draft with an error isn't committed: it stays in the field, with its error, until it
-    /// is put right, and Enter goes no further. To check the draft, bind the field to a signal, which then holds it:</para>
+    /// is put right, and Enter goes no further. To check the draft, bind the field to a signal, which then holds it, and read that in
+    /// <see cref="FormField.Validate"/>. A check that reads only the value finds what is wrong with the one there was before, which
+    /// the draft may put right: the draft is committed, and the new value is checked.</para>
     /// <code>
     /// var draft = Signal("");
     /// var name = new FormField("name") { Validate = () => draft.Value.Length == 0 ? "Enter a name" : null };

@@ -105,9 +105,9 @@ sealed class PurserApp
     /// <summary>Says what was just done to the book, with a way to undo it.</summary>
     public void Changed(string? more = null)
     {
-        if (Untrack(() => Book.History.NextUndo) is { } name)
+        if (Untrack(() => Book.History.LastChange) is { } change)
         {
-            Toasts.Add(new ToastOptions { Id = LastChange, Title = name, Description = more ?? "", Type = "success", Action = new ToastAction("Undo", () => Book.History.Undo()) });
+            Toasts.Add(new ToastOptions { Id = LastChange, Title = change.Name, Description = more ?? "", Type = "success", Action = new ToastAction("Undo", () => Book.History.Undo(change)) });
         }
     }
 

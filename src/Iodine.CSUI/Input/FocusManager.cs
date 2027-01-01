@@ -57,7 +57,7 @@ internal sealed class FocusManager : IFreeWatcher
     /// <summary>
     /// Move focus to <paramref name="n"/> (or nowhere, for <c>default</c>), telling both nodes. Focus shows as
     /// visible when it came from the keyboard, or lands on a text field. What is going, and hears now that it lost focus,
-    /// can't have it back.
+    /// can't have it back. An error from what they do is thrown once focus has moved, unless a boundary takes it.
     /// </summary>
     internal void Set(Node n)
     {
@@ -95,6 +95,7 @@ internal sealed class FocusManager : IFreeWatcher
         _visible = visible;
         _removed = _hidden = false;
         _window.FocusLeaving();
+        ExceptionDispatchInfo? failed = null;
         using (Reactive.BatchScope())
         {
             Span<int> path = stackalloc int[WithinPath];
@@ -125,12 +126,12 @@ internal sealed class FocusManager : IFreeWatcher
 
             if (old.IsAlive)
             {
-                _store.FocusChanged(old.Id, focused: false);
+                Tell(old, focused: false, ref failed);
             }
 
             if (n.IsAlive && n == _focused)
             {
-                _store.FocusChanged(n.Id, focused: true);
+                Tell(n, focused: true, ref failed);
             }
 
             if (n == _focused)
@@ -147,6 +148,24 @@ internal sealed class FocusManager : IFreeWatcher
         if (n.IsAlive)
         {
             _store.Tree.MarkChanged(n.Id, ChangeMarks.States);
+        }
+
+        failed?.Throw();
+    }
+
+    /// <summary>
+    /// Tells a node that it has focus, or lost it. An error from its handler goes to the boundary around the node, or else is
+    /// the first to throw once focus has moved, so that no node is left out and keys go where focus shows.
+    /// </summary>
+    void Tell(Node n, bool focused, ref ExceptionDispatchInfo? failed)
+    {
+        try { _store.FocusChanged(n.Id, focused); }
+        catch (Exception error)
+        {
+            if (!_store.RouteHandlerError(n, error))
+            {
+                failed ??= ExceptionDispatchInfo.Capture(error);
+            }
         }
     }
 

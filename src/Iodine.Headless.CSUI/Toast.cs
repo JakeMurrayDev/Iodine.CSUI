@@ -1541,12 +1541,17 @@ public sealed class Toasts
     /// <param name="node">The node to make the button, or <see langword="null"/> for a button showing
     /// <see cref="ToastAction.Label"/>.</param>
     /// <returns>The button's node.</returns>
-    /// <remarks>It is hidden while the toast has no action. Pressing it doesn't close the toast.</remarks>
+    /// <remarks>It is hidden while the toast has no action. Pressing it doesn't close the toast. A press runs the action the
+    /// button showed as the pointer went down, though the toast is updated before the pointer comes up: a button that says
+    /// "Undo" takes back what its toast was about then, not what the press itself set off.</remarks>
     public Node Action(Toast t, Node? node = null)
     {
         var given = node ?? Div().Child(Text(() => t.Action?.Label ?? ""));
         given.PartHidden(() => t.Action is null);
-        given.OnClick(_ => t.ActionValue.Peek()?.OnClick());
+        ToastAction? shown = null, pressed = null;
+        Effect(() => shown = t.ActionValue.Value);
+        given.OnMouseDown(_ => pressed = shown);
+        given.OnClick(e => ((e.Pointer == PointerKind.Keyboard ? null : pressed) ?? t.ActionValue.Peek())?.OnClick());
         return given;
     }
 
