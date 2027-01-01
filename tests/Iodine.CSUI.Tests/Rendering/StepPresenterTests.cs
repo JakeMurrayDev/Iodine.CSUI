@@ -105,7 +105,10 @@ public class StepPresenterTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         StepPresenter.Presented.Should().Be(presented + layers.Length);
     });
 
-    /// <summary>A frame the GPU gets to late, as on a busy machine, is presented without being counted, so not all of them need be.</summary>
+    /// <summary>
+    /// A frame the GPU gets to late, as on a busy machine, is presented without being counted, so not all of them need be.
+    /// The last few may all be late, which the next to begin finds out: so the GPU is given time to get to them.
+    /// </summary>
     [Fact]
     public unsafe void Frames_are_presented_in_their_transaction_and_allocate_nothing()
     {
@@ -167,6 +170,12 @@ public class StepPresenterTests(GpuFixture gpu) : IClassFixture<GpuFixture>
             g.Api.TextureRelease(got.Texture);
             ObjC.PoolPop(pool);
         }, warmUp: 20, steps: 20);
+        SpinWait.SpinUntil(static () =>
+        {
+            StepPresenter.Begin(1);
+            StepPresenter.Cancel();
+            return StepPresenter.Works;
+        }, TimeSpan.FromSeconds(5));
         g.Api.SurfaceRelease(surface);
         ObjC.Release(layer);
         ObjC.Release(view);

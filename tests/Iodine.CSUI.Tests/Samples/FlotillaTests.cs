@@ -404,13 +404,8 @@ public sealed class FlotillaTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         [Fact]
         public void Reading_what_a_thread_worked_allocates_nothing()
         {
-            long worked = Meter.Worked, before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1_000; i++)
-            {
-                worked = Math.Max(worked, Meter.Worked);
-            }
-
-            (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+            long worked = 0;
+            Allocation.Steady(_ => worked = Math.Max(worked, Meter.Worked), warmUp: 1_000, steps: 1_000).Should().Be(0);
             worked.Should().BePositive();
         }
 

@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 
 using Iodine.CSUI.Rendering;
+using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
 
@@ -176,15 +177,18 @@ public class ScratchTests(GpuFixture gpu) : IClassFixture<GpuFixture>
     [InlineData(false)]
     public void Textures_made_again_at_other_sizes_allocate_nothing(bool glass) => With(glass, sheet =>
     {
-        sheet.Move(grows: true, to: 800);
-        sheet.Move(grows: false);
-        sheet.Show(false);
-        for (int i = 0; i < 5; i++)
+        Allocation.WarmUp(_ =>
         {
-            sheet.Place(870, 4);
-        }
+            sheet.Move(grows: true, to: 800);
+            sheet.Move(grows: false);
+            sheet.Show(false);
+            for (int i = 0; i < 5; i++)
+            {
+                sheet.Place(870, 4);
+            }
 
-        sheet.Show(true);
+            sheet.Show(true);
+        }, 1);
         sheet.Held.Should().BeLessThan(sheet.Most / 10);
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         sheet.Move(grows: true, to: 700);
