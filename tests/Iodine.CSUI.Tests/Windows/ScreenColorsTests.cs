@@ -145,18 +145,7 @@ public class ScreenColorsTests
 
         nint type = ObjC.Class("NSObject"), selector = ObjC.Selector("description");
         bool there = true;
-        for (int i = 0; i < 100; i++)
-        {
-            there &= ObjC.Responds(type, selector);
-        }
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            there &= ObjC.Responds(type, selector);
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0, "a window with a range asks at every pass of the loop on iOS");
+        Allocation.Steady(_ => there &= ObjC.Responds(type, selector), warmUp: 100, steps: 100).Should().Be(0, "a window with a range asks at every pass of the loop on iOS");
         there.Should().BeTrue();
     }
 }

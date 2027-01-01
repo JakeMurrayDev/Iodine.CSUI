@@ -487,14 +487,7 @@ public class AndroidAccessTests
     {
         var (threads, source, window) = Attached();
         threads.RunAll();
-        window.Update();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-        {
-            window.Update();
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        Allocation.Steady(_ => window.Update(), warmUp: 100, steps: 100).Should().Be(0);
         window.Active.Should().BeFalse();
         threads.RunAll();
         source.Writes.Should().Be(0);

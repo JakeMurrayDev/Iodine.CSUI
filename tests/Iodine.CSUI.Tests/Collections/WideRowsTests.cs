@@ -214,20 +214,15 @@ public class WideRowsTests
     public void Scrolling_wide_rows_allocates_nothing() => TestWindow.Run(() =>
     {
         using var f = new Fixture([.. Enumerable.Range(0, 2000).Select(i => 200 + i * 37 % 900)]);
-        for (int i = 0; i < 300; i++)
+        int steps = 0, moved = 0;
+        Allocation.Steady(i =>
         {
-            f.Window.Wheel(f.Node, 23);
-        }
-
-        f.Node.ScrollOffset = default;
-        f.Window.Draw();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++)
-        {
-            f.Window.Wheel(f.Node, 23);
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+            float from = f.Node.ScrollOffset.Y;
+            f.Window.Wheel(f.Node, i / 1500 % 2 == 0 ? 23 : -23);
+            steps++;
+            moved += f.Node.ScrollOffset.Y != from ? 1 : 0;
+        }, warmUp: 300, steps: 200).Should().Be(0);
+        moved.Should().Be(steps, "a list at its end has nothing to allocate for");
         f.Content.Should().BeGreaterThan(1050);
     });
 }

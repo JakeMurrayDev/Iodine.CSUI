@@ -1,6 +1,7 @@
 using System.Numerics;
 
 using Iodine.CSUI.Rendering;
+using Iodine.CSUI.Testing;
 
 using static Iodine.CSUI.UI;
 
@@ -263,18 +264,7 @@ public class WideDrawingTests(GpuFixture gpu) : IClassFixture<GpuFixture>
                 var panel = Div().SizeFull();
                 return panel.Bg(() => panel.ScreenColors().Headroom > 2 ? P3Red.Brighten(light.Value) : White);
             });
-            for (int i = 0; i < 200; i++)
-            {
-                Frame(i);
-            }
-
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++)
-            {
-                Frame(i);
-            }
-
-            return GC.GetAllocatedBytesForCurrentThread() - before;
+            return Allocation.Steady(Frame, warmUp: 200, steps: 100);
 
             void Frame(int i)
             {

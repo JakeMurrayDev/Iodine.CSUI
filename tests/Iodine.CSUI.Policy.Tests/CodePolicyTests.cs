@@ -129,6 +129,34 @@ public sealed class CodePolicyTests
     }
 
     [Fact]
+    public void A_test_that_expects_nothing_allocated_warms_up_as_long_as_the_JIT_needs()
+    {
+        var violations = new Violations();
+        foreach ((string path, SyntaxNode root) in ParseCodeFiles())
+        {
+            if (!Repository.Relative(path).StartsWith("tests/Iodine.CSUI.Tests/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var test in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+            {
+                var names = test.DescendantNodes().OfType<IdentifierNameSyntax>().ToList();
+                var counted = names.FirstOrDefault(static n => n.Identifier.Text == "GetAllocatedBytesForCurrentThread");
+                bool expectsNone = test.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(static call =>
+                    call.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Be" } && call.ArgumentList.Arguments is [var first, ..] && first.ToString() == "0");
+                if (counted is not null && expectsNone && !names.Any(static n => n.Identifier.Text == "Allocation"))
+                {
+                    violations.Add(Location(path, counted.GetLocation()),
+                        "counts bytes for itself and expects 0. The JIT allocates once as it moves on to optimized code, and other threads can be counted in: use Allocation.Steady, or Allocation.WarmUp before counting.");
+                }
+            }
+        }
+
+        violations.AssertNone("Tests of what allocates nothing don't fail by chance");
+    }
+
+    [Fact]
     public void Code_has_no_warning_suppressions()
     {
         var violations = new Violations();
