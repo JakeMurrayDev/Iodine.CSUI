@@ -136,6 +136,22 @@ Flotilla is a community chat made to find the framework's limits in what changes
 - `--soak MINUTES` uses the app offscreen for that many minutes' worth of a storm of 1,000 events a second, at thirty times the speed, and quits with 0 if memory and the counts of live nodes stayed flat.
 - `--shots DIR` saves pictures of the app.
 
+## Purser
+
+```bash
+dotnet run -c Release -f net10.0 --project samples/Iodine.CSUI.Purser
+```
+
+Purser keeps a household's money in the Windows skin: an overview, a ledger of two years' transactions, what is held, and rules that give transactions a category. Everything in it is made up from a seed, and nothing is kept when it closes.
+- **Transactions** (**Ctrl+2**, ⌘2 on a Mac) is a table to search, filter by dates, tags and amounts, and sort. Press rows with Ctrl or Shift, or their check boxes, and the bar over the table categorizes, exports or deletes them.
+- **Double-click** a category, a memo or an amount to change it where it is, or press **F2** on a row. **Enter** keeps it and **Escape** leaves it as it was. What can't be read is refused with the reason.
+- **The details** beside the table show the transaction selected, split it between categories and hold its notes. Drag the strip between them to size them.
+- **Ctrl+N** opens the form for a new transaction, and focus goes back where it was as it closes. **Ctrl+F** goes to the search.
+- **Ctrl+Z** and **Ctrl+Y** undo and redo changes to the accounts, as does the button in the message after each one.
+- `--dark` shows the dark theme, whatever the system's is.
+
+[Its tests](../tests/Iodine.CSUI.Tests/Samples/PurserTests.cs) use it by the pointer and the keyboard, with Windows's conventions on every platform. [What had to be worked around](../samples/Iodine.CSUI.Purser/WORKAROUND_AUDIT.md) lists where the framework fell short.
+
 ## Bridge
 
 ```bash

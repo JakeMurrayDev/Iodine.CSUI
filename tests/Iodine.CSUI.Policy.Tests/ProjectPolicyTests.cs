@@ -20,6 +20,7 @@ public sealed partial class ProjectPolicyTests
             "samples/Iodine.CSUI.Bridge/Program.cs",
             "samples/Iodine.CSUI.Fathom/Program.cs",
             "samples/Iodine.CSUI.Flotilla/Program.cs",
+            "samples/Iodine.CSUI.Purser/Program.cs",
             "samples/Iodine.CSUI.Channel16/Program.cs",
             "samples/Iodine.CSUI.Charter/Program.cs",
             "samples/Iodine.CSUI.Playground/Program.cs",
