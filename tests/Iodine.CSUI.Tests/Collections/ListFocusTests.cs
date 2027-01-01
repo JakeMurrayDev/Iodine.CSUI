@@ -67,6 +67,30 @@ public sealed class ListFocusTests
         s.Window.Draw().Focused.Should().Be(s.List.RowOf(120));
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_effect_that_makes_an_item_current_does_not_follow_the_list(bool rowsAsNeeded) => TestWindow.Run(() =>
+    {
+        using var s = new Screen(rowsAsNeeded);
+        var at = Signal(3);
+        int runs = 0;
+        var follow = Effect(() =>
+        {
+            runs++;
+            s.List.SetCurrent(at.Value);
+        });
+        s.Window.Draw().Click(s.List.RowOf(3)).Key(Key.Down).Draw();
+        s.Window.Focused.Should().Be(s.List.RowOf(4));
+        s.Window.Key(Key.A, Modifiers.Control).Key(Key.Down).Draw();
+        s.Window.Focused.Should().Be(s.List.RowOf(5));
+        runs.Should().Be(1);
+        at.Value = 7;
+        s.Window.Draw().Focused.Should().Be(s.List.RowOf(7));
+        runs.Should().Be(2);
+        follow.Dispose();
+    });
+
     [Fact]
     public void Making_an_item_current_leaves_focus_elsewhere() => TestWindow.Run(() =>
     {
@@ -170,5 +194,141 @@ public sealed class ListFocusTests
         At(3);
         s.Window.Key(Key.Down);
         At(1);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void After_only_the_current_one_of_what_is_selected_goes_the_one_now_in_its_place_has_focus(bool rowsAsNeeded) => TestWindow.Run(() =>
+    {
+        using var s = new Screen(rowsAsNeeded);
+        var w = s.Window;
+        void Remove(params int[] gone)
+        {
+            s.Shown.Value = [.. s.Shown.Peek().Where(k => !gone.Contains(k))];
+            w.Draw().Draw();
+        }
+
+        w.Click(s.List.RowOf(5)).Key(Key.Up, Modifiers.Shift).Key(Key.Up, Modifiers.Shift).Draw();
+        s.List.Selected.Should().Equal(3, 4, 5);
+        w.Focused.Should().Be(s.List.RowOf(3));
+        Remove(3);
+        w.Focused.Should().Be(s.List.RowOf(4), "it came up in the place of 3, though it is selected");
+        Remove(4, 5);
+        w.Focused.Should().Be(s.List.RowOf(6));
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_is_selected_and_filtered_out_has_no_say_in_what_takes_focus(bool rowsAsNeeded) => TestWindow.Run(() =>
+    {
+        using var s = new Screen(rowsAsNeeded);
+        var w = s.Window;
+        w.Click(s.List.RowOf(2));
+        foreach (int k in new[] { 1, 3, 5, 6, 10, 4 })
+        {
+            w.Click(s.List.RowOf(k), modifiers: Modifiers.Control);
+        }
+
+        s.Shown.Value = [2, 4, 7, 8, 9];
+        w.Draw().Draw();
+        s.List.Selected.Should().Equal(2, 4);
+        w.Focused.Should().Be(s.List.RowOf(4));
+        s.Shown.Value = [7, 8, 9];
+        w.Draw().Draw();
+        w.Focused.Should().Be(s.List.RowOf(7));
+    });
+
+    [Fact]
+    public void A_row_waiting_to_be_made_lets_go_as_something_else_in_the_list_takes_focus() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        int[] numbers = [.. Enumerable.Range(1, 200)];
+        var list = new SelectableList<int>(new ListCollection<int, int>(() => numbers, static k => k), new SelectionModel<int>(SelectionMode.Multiple));
+        Node search = default;
+        using var w = new TestWindow(() =>
+        {
+            var view = VirtualList<int>(() => numbers, 20, row => list.Row(Div().H(20), row, static k => k));
+            list.Layout = view;
+            return list.Root(Div().FlexCol().Children(search = Div().H(20).Focusable(), ((Node)view).H(200)));
+        });
+        w.Click(list.RowOf(2));
+        list.Focus(120).Should().BeTrue();
+        search.Focus();
+        w.Draw().Draw().Focused.Should().Be(search);
+        list.RowOf(120).IsAlive.Should().BeTrue();
+    });
+
+    sealed class Counted(int count) : IKeyedCollection<int>
+    {
+        public int Calls;
+
+        public int Count => count;
+
+        public int KeyAt(int index)
+        {
+            Calls++;
+            return index;
+        }
+
+        public int IndexOf(int key)
+        {
+            Calls++;
+            return key >= 0 && key < count ? key : -1;
+        }
+
+        public string? TextAt(int index) => null;
+
+        public bool IsDisabled(int index)
+        {
+            Calls++;
+            return false;
+        }
+    }
+
+    [Fact]
+    public void A_key_costs_what_is_selected_and_not_what_the_list_holds() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        (int Extending, int Moving) Cost(int count)
+        {
+            var rows = new Counted(count);
+            int[] items = [.. Enumerable.Range(0, count)];
+            var list = new SelectableList<int>(rows, new SelectionModel<int>(SelectionMode.Multiple));
+            using var w = new TestWindow(() =>
+            {
+                var view = VirtualList<int>(() => items, 20, row => list.Row(Div().H(20), row, static k => k));
+                list.Layout = view;
+                return Div().FlexCol().Children(Text(() => $"{list.Selected.Count} selected"), list.Root(((Node)view).H(200)));
+            });
+            int Of(Key key, Modifiers modifiers)
+            {
+                rows.Calls = 0;
+                for (int i = 0; i < 10; i++)
+                {
+                    w.Key(key, modifiers);
+                }
+
+                return rows.Calls;
+            }
+
+            w.Click(list.RowOf(1));
+            Of(Key.Down, Modifiers.Shift);
+            Of(Key.Down, Modifiers.Shift);
+            Of(Key.Down, Modifiers.Shift);
+            Of(Key.Down, Modifiers.Shift);
+            int extending = Of(Key.Down, Modifiers.Shift);
+            list.Selected.Should().HaveCount(51);
+
+            w.Key(Key.A, Modifiers.Control).Key(Key.Home, Modifiers.Control).Draw();
+            w.Click(list.RowOf(0), modifiers: Modifiers.Control).Key(Key.Down, Modifiers.Control).Key(Key.Down, Modifiers.Control);
+            list.Selected.Should().HaveCount(count - 1);
+            return (extending, Of(Key.Down, Modifiers.Control));
+        }
+
+        var few = Cost(1_000);
+        var many = Cost(50_000);
+        many.Should().Be(few);
     });
 }

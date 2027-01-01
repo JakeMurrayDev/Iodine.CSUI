@@ -273,6 +273,45 @@ public sealed class SelectionModel<TKey>
         return Commit(ref details, default!, anchor: false);
     }
 
+    /// <summary>Selects every item of a collection that isn't disabled, or deselects all it holds. Keys that aren't in it stay as they are.</summary>
+    /// <param name="collection">The items.</param>
+    /// <param name="selected">Whether to select them.</param>
+    /// <param name="details">What caused the change.</param>
+    /// <returns><see langword="true"/> when the selection changed.</returns>
+    internal bool TurnAll(IKeyedCollection<TKey> collection, bool selected, ref ChangeDetails details)
+    {
+        if (selected && Mode != SelectionMode.Multiple)
+        {
+            return false;
+        }
+
+        _proposal.Clear();
+        foreach (var k in _keys.Keys)
+        {
+            if (selected || collection.IndexOf(k) < 0)
+            {
+                _proposal.Add(k);
+            }
+        }
+
+        for (int i = 0; selected && i < collection.Count; i++)
+        {
+            var k = collection.KeyAt(i);
+            if (!collection.IsDisabled(i) && !_keys.HoldsUntracked(k))
+            {
+                _proposal.Add(k);
+            }
+        }
+
+        bool changed = Commit(ref details, default!, anchor: false);
+        if (changed && !selected)
+        {
+            _hasAnchor = false;
+        }
+
+        return changed;
+    }
+
     /// <summary>Deselects everything, unless <see cref="DisallowEmpty"/> says not to.</summary>
     /// <param name="details">What caused the change.</param>
     /// <returns><see langword="true"/> when the selection changed.</returns>

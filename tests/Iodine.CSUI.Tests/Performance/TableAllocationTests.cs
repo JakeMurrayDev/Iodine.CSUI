@@ -94,4 +94,33 @@ public sealed class TableAllocationTests
         w.CheckAllocations(i => w.Click(i % 2 == 0 ? a : b), steps: 200);
         w.CheckAllocations(_ => w.Key(Key.Space), steps: 200);
     });
+
+    [Fact]
+    public void Keys_with_many_rows_selected_allocate_nothing() => TestWindow.Run(() =>
+    {
+        using var w = Build(features: true, out var table);
+        w.Click(table.List.RowOf(1));
+        for (int i = 0; i < 60; i++)
+        {
+            w.Key(Key.Down, Modifiers.Shift);
+        }
+
+        table.List.Selected.Count.Should().Be(61);
+        w.CheckAllocations(i => w.Key(i % 40 < 20 ? Key.Down : Key.Up, Modifiers.Shift), steps: 400);
+        w.Key(Key.A, Modifiers.Control).Key(Key.Home, Modifiers.Control).Draw();
+        w.Click(table.List.RowOf(0), modifiers: Modifiers.Control);
+        table.List.Selected.Count.Should().Be(Rows - 1);
+        w.CheckAllocations(i => w.Key(i % 400 < 200 ? Key.Down : Key.Up, Modifiers.Control), steps: 400);
+    });
+
+    [Fact]
+    public void Keys_from_cell_to_cell_allocate_nothing() => TestWindow.Run(() =>
+    {
+        using var w = Build(features: true, out var table);
+        table.FocusCell(1, "payee").Should().BeTrue();
+        w.Draw();
+        w.CheckAllocations(i => w.Key(i % 400 < 200 ? Key.Down : Key.Up), steps: 400);
+        w.CheckAllocations(i => w.Key(i % 20 < 10 ? Key.PageDown : Key.PageUp), steps: 200);
+        table.FocusedCell!.Value.Column.Should().Be("payee");
+    });
 }

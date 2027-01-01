@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
 
@@ -15,16 +16,22 @@ namespace Iodine.CSUI;
 public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     where TKey : notnull
 {
-    /// <summary>The most keys put in order by insertion, which is quicker for a few; more are found by walking the items.</summary>
-    const int Few = 32;
+    /// <summary>
+    /// While fewer than one in this many items are selected, each is looked up and they are put in order, so that a key on a long
+    /// list costs what is selected and not what the list holds. With more, walking the items is quicker.
+    /// </summary>
+    const int Share = 4;
+
+    /// <summary>Given to the sort rather than left out, as the default comparer is a delegate made for each sort under Native AOT.</summary>
+    static readonly Comparison<int> s_inOrder = static (a, b) => a.CompareTo(b);
 
     readonly SelectionModel<TKey> _selection;
     readonly IKeyedCollection<TKey> _collection;
     readonly List<int> _at = new();
     readonly Owner _under;
-    LateMemo<int>? _version, _enabled;
+    LateMemo<int>? _version, _enabled, _changes;
     ImmutableArray<TKey> _snapshot = ImmutableArray<TKey>.Empty;
-    int _built, _enabledSelected, _snapshotVersion;
+    int _built, _enabledSelected, _snapshotVersion, _changed;
 
     /// <summary>Initializes a new instance of the <see cref="SelectedKeys{TKey}"/> class.</summary>
     /// <param name="selection">The selection.</param>
@@ -44,6 +51,9 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     }
 
     LateMemo<int> Version => _version ??= new LateMemo<int>(Find, _under);
+
+    /// <summary>Gets a number that is another once the selection or the items have changed, read without subscribing and without finding what is selected.</summary>
+    internal int Changes => (_changes ??= new LateMemo<int>(CountChanges, _under)).Peek();
 
     /// <inheritdoc />
     /// <remarks>It is the number of the collection's items that are selected. Read in a binding, it follows the selection and the
@@ -111,7 +121,7 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     {
         int selected = _selection.Count, count = _collection.Count;
         _at.Clear();
-        if (selected > Few)
+        if (selected > count / Share)
         {
             for (int i = 0; i < count; i++)
             {
@@ -123,20 +133,20 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
         }
         else
         {
+            bool ordered = true;
             foreach (var key in _selection.Keys.Keys)
             {
-                int at = _collection.IndexOf(key), to = _at.Count;
-                if (at < 0)
+                int at = _collection.IndexOf(key);
+                if (at >= 0)
                 {
-                    continue;
+                    ordered &= _at.Count == 0 || _at[^1] < at;
+                    _at.Add(at);
                 }
+            }
 
-                while (to > 0 && _at[to - 1] > at)
-                {
-                    to--;
-                }
-
-                _at.Insert(to, at);
+            if (!ordered)
+            {
+                CollectionsMarshal.AsSpan(_at).Sort(s_inOrder);
             }
         }
 
@@ -147,6 +157,13 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
         }
 
         return ++_built;
+    }
+
+    int CountChanges()
+    {
+        _ = _selection.Count;
+        _ = _collection.Count;
+        return ++_changed;
     }
 
     int CountEnabled()

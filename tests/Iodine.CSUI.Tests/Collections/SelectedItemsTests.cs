@@ -41,17 +41,23 @@ public sealed class SelectedItemsTests
         before.Should().HaveCount(2);
     });
 
-    [Fact]
-    public void Many_selected_items_come_in_the_lists_order_too() => TestWindow.Run(() =>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(100)]
+    [InlineData(300)]
+    public void Many_selected_items_come_in_the_lists_order_too(int count) => TestWindow.Run(() =>
     {
         int[] numbers = [.. Enumerable.Range(0, 500)];
         var all = new ListCollection<int, int>(() => numbers, static n => n);
         var selection = new SelectionModel<int>(SelectionMode.Multiple);
         var selected = all.Selected(selection);
-        int[] keys = [.. Enumerable.Range(0, 100).Select(static i => (i * 37) % 500), 900];
+        int[] keys = [.. Enumerable.Range(0, count).Select(static i => (i * 37) % 500), 900];
         var d = default(ChangeDetails);
         selection.Set(keys, ref d);
         selected.Should().Equal(keys.Where(static k => k < 500).Order());
+        Array.Sort(keys);
+        selection.Set(keys[1..], ref d);
+        selected.Should().Equal(keys[1..^1]);
     });
 
     [Fact]

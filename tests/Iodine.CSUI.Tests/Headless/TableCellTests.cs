@@ -12,20 +12,31 @@ sealed class PeopleTable : IDisposable
     public readonly Signal<IReadOnlyList<Person>> People = Signal<IReadOnlyList<Person>>(
         [.. Enumerable.Range(1, 100).Select(static i => new Person(i, $"Person {i}", $"Note {i}", i))]);
     public readonly Signal<bool> NoteHidden = Signal(false);
+    public readonly Signal<bool> Shown = Signal(true);
     public readonly List<int> Acted = [];
     public readonly List<TableCellEdit<int>> Ended = [];
+    public Action<TableCellEdit<int>>? OnEnd;
     public readonly ListCollection<Person, int> Rows;
     public readonly Table<int> Table;
     public readonly TestWindow Window;
     public readonly bool Virtual;
     public Node Above, AllBox;
     public int Built;
+    readonly bool _editable;
 
     public PeopleTable(bool virtualRows = false, bool editable = false, SelectionModel<int>? selection = null)
     {
-        Virtual = virtualRows;
+        (Virtual, _editable) = (virtualRows, editable);
         Rows = new ListCollection<Person, int>(() => People.Value, static p => p.Id, static p => p.Name, static p => p.Id == 90);
-        Table = new Table<int>(Rows, selection ?? new SelectionModel<int>(SelectionMode.Multiple)) { OnAction = Acted.Add, OnEditEnd = Ended.Add };
+        Table = new Table<int>(Rows, selection ?? new SelectionModel<int>(SelectionMode.Multiple)) 
+        {
+            OnAction = Acted.Add,
+            OnEditEnd = e =>
+            {
+                Ended.Add(e);
+                OnEnd?.Invoke(e);
+            },
+        };
         if (editable)
         {
             Table.Editable("name", id => Editor(id, static p => p.Name, static (p, t) => p with { Name = t }, static t => t.Length == 0 ? "Enter a name" : null));
@@ -33,34 +44,39 @@ sealed class PeopleTable : IDisposable
                 static t => int.TryParse(t, out _) ? null : "Enter a number", live: true), id => id != 4);
         }
 
-        Window = new TestWindow(() =>
+        Window = new TestWindow(Page);
+    }
+
+    /// <summary>What the window shows. The table goes and comes back with <see cref="Shown"/>, as on a page of an app that keeps it.</summary>
+    public Node Page() => Div().FlexCol().Child(Above = Div().H(20).Focusable().Label("Above")).Show(() => Shown.Value, Build);
+
+    Node Build()
+    {
+        Node body;
+        if (Virtual)
         {
-            Node body;
-            if (virtualRows)
-            {
-                var view = VirtualList<Person>(() => People.Value, 20, row => Table.Row(Cells(
-                    Table.SelectionBox(Div().Size(16), row, static p => p.Id), () => row.Item.Name, () => row.Item.Note, () => $"{row.Item.Sum}"), row, static p => p.Id));
-                Table.Layout = view;
-                body = view;
-            }
-            else
-            {
-                body = Div().FlexCol().OverflowYScroll().For(() => People.Value, p => Table.Row(Cells(
-                    Table.SelectionBox(Div().Size(16), p.Id), () => p.Name, () => p.Note, () => $"{p.Sum}"), p.Id));
-            }
+            var view = VirtualList<Person>(() => People.Value, 20, row => Table.Row(Cells(
+                Table.SelectionBox(Div().Size(16), row, static p => p.Id), () => row.Item.Name, () => row.Item.Note, () => $"{row.Item.Sum}"), row, static p => p.Id));
+            Table.Layout = view;
+            body = view;
+        }
+        else
+        {
+            body = Div().FlexCol().OverflowYScroll().For(() => People.Value, p => Table.Row(Cells(
+                Table.SelectionBox(Div().Size(16), p.Id), () => p.Name, () => p.Note, () => $"{p.Sum}"), p.Id));
+        }
 
-            var root = Div().W(500).FlexCol().Children(
-                Table.Header(Div().FlexRow().H(20)).Children(
-                    Table.Column(Div().W(30), "box").Child(AllBox = Table.SelectAllBox(Div().Size(16))),
-                    Table.Column(Div().W(100), "name").Child(Text("Name"))),
-                body.H(200));
-            if (editable)
-            {
-                root.Child(Table.Editor(static () => Div(), () => Text(() => Table.EditProblem ?? "")));
-            }
+        var root = Div().W(500).FlexCol().Children(
+            Table.Header(Div().FlexRow().H(20)).Children(
+                Table.Column(Div().W(30), "box").Child(AllBox = Table.SelectAllBox(Div().Size(16))),
+                Table.Column(Div().W(100), "name").Child(Text("Name"))),
+            body.H(200));
+        if (_editable)
+        {
+            root.Child(Table.Editor(static () => Div(), () => Text(() => Table.EditProblem ?? "")));
+        }
 
-            return Div().FlexCol().Children(Above = Div().H(20).Focusable().Label("Above"), Table.Root(root.Label("People")));
-        });
+        return Table.Root(root.Label("People"));
     }
 
     Node Cells(Node box, Func<string> name, Func<string> note, Func<string> sum) => Div().H(20).FlexNone().FlexRow().Children(
@@ -237,10 +253,46 @@ public sealed class TableCellTests
         t.Window.Draw();
         All().Should().BeTrue();
         t.Window.Click(t.AllBox);
-        t.Table.Selection.IsEmpty.Should().BeTrue();
+        t.Table.List.Selected.Should().BeEmpty();
         t.AllBox.Focus();
         t.Window.Key(Key.Space);
         t.Table.List.Selected.Should().Equal(1, 2);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_box_over_the_rows_leaves_those_filtered_out_as_they_were(bool virtualRows) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        using var t = new PeopleTable(virtualRows);
+        var all = t.People.Value;
+        void Show(Func<PeopleTable.Person, bool> which)
+        {
+            t.People.Value = [.. all.Where(which)];
+            t.Window.Draw();
+        }
+
+        bool? All() => Checked(t.Window.Get(Role.CheckBox, "Select all"));
+        t.Window.Click(t.Cell(6, 0).FirstChild).Click(t.Cell(7, 0).FirstChild);
+        Show(static p => p.Id <= 5);
+        All().Should().BeFalse();
+        t.Window.Click(t.AllBox);
+        All().Should().BeTrue();
+        Show(static _ => true);
+        t.Table.List.Selected.Should().Equal(1, 2, 3, 4, 5, 6, 7);
+        All().Should().BeNull();
+        t.Window.Click(t.AllBox);
+        All().Should().BeTrue();
+        Show(static p => p.Id is 2 or 3 or 90);
+        t.Window.Click(t.AllBox);
+        t.Table.List.Selected.Should().BeEmpty();
+        All().Should().BeFalse();
+        t.Window.Click(t.Cell(3, 0).FirstChild, modifiers: Modifiers.Shift);
+        t.Table.List.Selected.Should().Equal([3], "no row is left to extend from");
+        Show(static _ => true);
+        t.Table.List.Selected.Should().HaveCount(98).And.NotContain(2).And.NotContain(90);
+        All().Should().BeNull();
     });
 
     [Fact]
@@ -303,5 +355,168 @@ public sealed class TableCellTests
         t.People.Value = [.. t.People.Peek().Select(static p => p.Id == 3 ? p with { Sum = p.Sum + 1000 } : p)];
         t.Window.Draw().Draw().Focused.IsAlive.Should().BeFalse();
         t.Table.FocusedCell.Should().BeNull();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cell_waiting_for_its_row_lets_go_as_focus_goes_elsewhere(bool pressesNothing) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        using var t = new PeopleTable(virtualRows: true);
+        void Press()
+        {
+            if (pressesNothing)
+            {
+                t.Window.Click(new Point(700, 500));
+            }
+            else
+            {
+                t.Window.Click(t.Above);
+            }
+        }
+
+        var to = pressesNothing ? default : t.Above;
+        t.Table.FocusCell(70, "sum").Should().BeTrue();
+        Press();
+        t.Window.Draw().Draw().Focused.Should().Be(to);
+
+        t.Table.FocusCell(3, "sum");
+        t.Window.Draw().Draw().Focused.Should().Be(t.Cell(3, 3));
+        t.People.Value = [.. t.People.Value.OrderBy(static p => p.Id == 3 ? 1000 : p.Id)];
+        t.Window.Draw().Draw();
+        Press();
+        t.Window.Draw().Focused.Should().Be(to);
+        for (int i = 0; i < 12; i++)
+        {
+            t.Window.Wheel(new Point(200, 150), 200).Draw();
+        }
+
+        t.Table.List.RowOf(3).IsAlive.Should().BeTrue();
+        t.Window.Draw().Focused.Should().Be(to);
+        t.Table.FocusedCell.Should().BeNull();
+    });
+
+    [Fact]
+    public void A_cell_waiting_for_its_row_lets_go_as_a_control_in_the_header_takes_focus() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        using var t = new PeopleTable(virtualRows: true);
+        t.Table.FocusCell(70, "sum").Should().BeTrue();
+        t.AllBox.Focus();
+        t.Window.Draw().Draw();
+        t.Table.List.RowOf(70).IsAlive.Should().BeTrue();
+        t.Window.Focused.Should().Be(t.AllBox);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_keys_keep_the_column_in_a_row_that_is_yet_to_be_made(bool virtualRows) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        using var t = new PeopleTable(virtualRows);
+        int At(string column = "sum")
+        {
+            t.Window.Draw().Draw();
+            var cell = t.Table.FocusedCell;
+            cell.Should().NotBeNull();
+            cell!.Value.Column.Should().Be(column);
+            t.Window.Focused.Should().Be(t.Cell(cell.Value.Key, column == "sum" ? 3 : 1));
+            t.Window.Focused.IsShowing().Should().BeTrue();
+            return cell.Value.Key;
+        }
+
+        t.Table.FocusCell(3, "sum");
+        int last = At();
+        foreach (var key in new[] { Key.PageDown, Key.PageDown, Key.PageDown, Key.PageUp, Key.PageUp, Key.PageDown, Key.Down })
+        {
+            t.Window.Key(key);
+            int now = At();
+            now.Should().Match(n => key == Key.PageUp ? n < last : n > last);
+            last = now;
+        }
+
+        t.Table.FocusCell(3, "sum");
+        At();
+        t.Window.Wheel(new Point(200, 150), 900).Draw().Key(Key.Down);
+        At().Should().Be(4);
+        t.Window.Wheel(new Point(200, 150), 900).Draw().Key(Key.PageDown).Key(Key.PageDown);
+        At().Should().BeGreaterThan(20);
+        t.Table.FocusCell(60, "name").Should().BeTrue();
+        t.Window.Key(Key.Down);
+        At("name").Should().Be(61);
+        t.Table.FocusCell(100, "sum");
+        At();
+        t.Window.Key(Key.PageDown);
+        At().Should().Be(100);
+    });
+
+    [Theory]
+    [InlineData(false, 6)]
+    [InlineData(true, 6)]
+    [InlineData(false, 40)]
+    [InlineData(true, 40)]
+    public void Focus_stays_on_a_cell_of_the_last_row_as_another_goes(bool virtualRows, int rows) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        using var t = new PeopleTable(virtualRows);
+        t.People.Value = [.. t.People.Value.Take(rows)];
+        t.Table.List.Focus(rows - 1);
+        t.Window.Draw().Draw();
+        t.Table.FocusCell(rows, "sum");
+        t.Window.Draw().Draw();
+        foreach (int gone in new[] { rows - 1, 2, rows - 2 })
+        {
+            t.People.Value = [.. t.People.Value.Where(p => p.Id != gone)];
+            t.Window.Draw().Draw();
+            t.Table.FocusedCell.Should().Be(new TableCell<int>(rows, "sum"));
+            t.Window.Focused.Should().Be(t.Cell(rows, 3));
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cell_whose_column_was_hidden_takes_no_focus_back(bool virtualRows) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        using var t = new PeopleTable(virtualRows);
+        t.Table.FocusCell(3, "note");
+        t.Window.Draw().Focused.Should().Be(t.Cell(3, 2));
+        t.NoteHidden.Value = true;
+        t.Window.Draw().Draw().Focused.Should().Be(t.Table.List.RowOf(3));
+        t.Window.Click(new Point(700, 500)).Focused.IsAlive.Should().BeFalse();
+        t.NoteHidden.Value = false;
+        t.Window.Draw();
+        t.People.Value = [.. t.People.Peek().Select(static p => p.Id == 3 ? p with { Sum = 1000 } : p)];
+        t.Window.Draw().Draw().Focused.IsAlive.Should().BeFalse();
+        t.Table.FocusedCell.Should().BeNull();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Another_row_made_current_in_the_frame_that_builds_the_focused_one_anew_has_focus(bool virtualRows) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        using var t = new PeopleTable(virtualRows);
+        foreach (bool cell in new[] { false, true })
+        {
+            if (cell)
+            {
+                t.Table.FocusCell(5, "sum").Should().BeTrue();
+            }
+            else
+            {
+                t.Table.List.Focus(5).Should().BeTrue();
+            }
+
+            t.Window.Draw();
+            t.People.Value = [.. t.People.Peek().Select(static p => p.Id == 5 ? p with { Sum = p.Sum + 1 } : p)];
+            t.Table.List.SetCurrent(8);
+            t.Window.Draw().Draw().Focused.Should().Be(t.Table.List.RowOf(8));
+            t.Table.List.IsFocused(8).Should().BeTrue();
+        }
     });
 }

@@ -151,7 +151,8 @@ public sealed class ListBox<TKey>
     /// <summary>Makes a node the check box over all of the options: checked while every one is selected, mixed while some are. Pressing it selects them all, or none once they all are.</summary>
     /// <param name="node">The box, outside the options.</param>
     /// <returns>The node.</returns>
-    /// <remarks>It counts the options in the list now, and is named "Select all" unless the app names it.</remarks>
+    /// <remarks>It counts the options in the list now and turns only those over, so one that was filtered out stays selected, or
+    /// not, as it was. It is a Tab stop of its own, and is named "Select all" unless the app names it.</remarks>
     public Node SelectAllBox(Node node) => List.SelectAllBox(node);
 
     /// <summary>Makes a node a section of options, named by its header.</summary>
