@@ -90,6 +90,56 @@ public class StepPresenterTests(GpuFixture gpu) : IClassFixture<GpuFixture>
         StepPresenter.Presented.Should().Be(presented + 1);
     });
 
+    /// <summary>
+    /// A frame scheduled after it was waited for, but before it was let go of, is late as well. It was taken for one the
+    /// system presents another way, and the third in a row turned presenting in step off for good.
+    /// </summary>
+    [Fact]
+    public void Frames_scheduled_as_they_are_shown_are_only_late() => Layers(1, static layers =>
+    {
+        var scene = new Scene();
+        for (int i = 0; i < 4; i++)
+        {
+            StepPresenter.Begin(1);
+            nint drawable = Drawable(layers[0]);
+            StepPresenter.Commit(_ => Scheduled(drawable), scene);
+            StepPresenter.WaitMs.Should().BeGreaterThan(40, "it was scheduled only as it was shown");
+            StepPresenter.Works.Should().BeTrue("frame {0} was asked for after all", i + 1);
+        }
+
+        long presented = StepPresenter.Presented;
+        StepPresenter.Begin(1);
+        Scheduled(Drawable(layers[0]));
+        StepPresenter.Commit(static _ => { }, scene);
+        StepPresenter.Presented.Should().Be(presented + 1, "the next one is in step again");
+    });
+
+    /// <summary>A system that presents another way is never waited for again, as each frame would take as long.</summary>
+    [Fact]
+    public void Frames_never_scheduled_turn_it_off_until_one_is() => Layers(1, static layers =>
+    {
+        var scene = new Scene();
+        StepPresenter.Begin(1);
+        nint drawable = Drawable(layers[0]);
+        Scheduled(drawable);
+        StepPresenter.Commit(static _ => { }, scene);
+        for (int i = 0; i < 3; i++)
+        {
+            StepPresenter.Works.Should().BeTrue();
+            StepPresenter.Begin(1);
+            drawable = Drawable(layers[0]);
+            StepPresenter.Commit(static _ => { }, scene);
+        }
+
+        StepPresenter.Works.Should().BeFalse();
+        StepPresenter.Begin(1);
+        StepPresenter.Cancel();
+        StepPresenter.Works.Should().BeFalse("none has been asked for");
+        Scheduled(drawable);
+        StepPresenter.Begin(1);
+        StepPresenter.Works.Should().BeTrue("the last was only slow");
+    });
+
     /// <summary>Only the first eight layers were shown in step. The others were neither waited for nor shown.</summary>
     [Fact]
     public void However_many_layers_there_are_they_are_all_in_step() => Layers(20, static layers =>
