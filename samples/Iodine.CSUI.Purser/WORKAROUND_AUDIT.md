@@ -55,7 +55,7 @@ The first version had a calendar, a table, a cell editor, a splitter, toasts, ta
 
 ## 3. Found while taking them out
 
-Writing Purser again on the new API, looking at its pictures and reviewing the whole change met more, and these are fixed too.
+Writing Purser again on the new API, looking at its pictures, reviewing the whole change and then using the app at random met more, and these are fixed too. The random use is a test now ([PurserRandomTests](../../tests/Iodine.CSUI.Tests/Samples/PurserRandomTests.cs)): whatever is done can be undone, and a window closed at any moment leaves nothing in memory.
 
 | # | What | What happens now | Kept by |
 | --- | --- | --- | --- |
@@ -68,9 +68,14 @@ Writing Purser again on the new API, looking at its pictures and reviewing the w
 | 3.7 | The inspector kept the last transaction by hand, to show it while the pane closed | [`ShowFollowing`](../../src/Iodine.CSUI/Nodes/NodeExtensions.cs#L297) builds a pane once, which follows the value and keeps the last while it leaves. Used in [Views/Inspector.cs:14](Views/Inspector.cs#L14) | [ShowValueTests](../../tests/Iodine.CSUI.Tests/Nodes/ShowValueTests.cs) |
 | 3.8 | The Undo in a message took back whatever was changed last, such as a note that the press itself had just saved | [`Undo(change)`](../../src/Iodine.CSUI/Input/ChangeHistory.cs#L164) takes back one change, if it is still the last. Used in [PurserApp.cs:108](PurserApp.cs#L108) | [ChangeHistoryTests](../../tests/Iodine.CSUI.Tests/Input/ChangeHistoryTests.cs), [HeadlessToastTests](../../tests/Iodine.CSUI.Tests/Headless/HeadlessToastTests.cs) |
 | 3.9 | The search box is made before its page, so that Ctrl+F can focus it. It stayed in memory if the window closed before the page opened, and cost each later frame time | What is made and put nowhere goes with the window, branch or row that made it. Used in [Views/LedgerPage.cs:30](Views/LedgerPage.cs#L30) | [BuildFailureTests](../../tests/Iodine.CSUI.Tests/Nodes/BuildFailureTests.cs), [PurserTests](../../tests/Iodine.CSUI.Tests/Samples/PurserTests.cs) |
+| 3.10 | The ledger's model is made before any window. What an event was first to read of it was never freed, and kept the whole model of a closed window in memory | What an event's handler reads first goes with the window that last took input | [LateOwnerTests](../../tests/Iodine.CSUI.Tests/Reactivity/LateOwnerTests.cs), [PurserRandomTests](../../tests/Iodine.CSUI.Tests/Samples/PurserRandomTests.cs) |
+| 3.11 | The menu of categories stayed in memory, with its popup, after its window closed | A menu's list goes with the window, branch or row the menu was made in. Used in [Views/LedgerPage.cs:61](Views/LedgerPage.cs#L61) | [LateOwnerTests](../../tests/Iodine.CSUI.Tests/Reactivity/LateOwnerTests.cs), [PurserRandomTests](../../tests/Iodine.CSUI.Tests/Samples/PurserRandomTests.cs) |
+| 3.12 | Closing the window while a cell was edited threw, and lost what was typed | What an owner computed goes after its cleanups, so a cleanup that saves can still read it. The edit is saved | [TableCellTests](../../tests/Iodine.CSUI.Tests/Headless/TableCellTests.cs), [LateOwnerTests](../../tests/Iodine.CSUI.Tests/Reactivity/LateOwnerTests.cs) |
+| 3.13 | Closing the window just after the table's rows changed left up to 280 nodes in memory | A row the list had put aside goes with the others | [VirtualListTests](../../tests/Iodine.CSUI.Tests/Collections/VirtualListTests.cs) |
 
 Purser had not met these yet, but an app like it would have:
 
+- **Two windows that showed one collection**: once the first closed, the second no longer followed the items ([LateOwnerTests](../../tests/Iodine.CSUI.Tests/Reactivity/LateOwnerTests.cs)).
 - **A draft in a row that is reused** could be saved to another record. It goes to the one it was typed for ([CommittingFieldTests](../../tests/Iodine.CSUI.Tests/Text/CommittingFieldTests.cs)).
 - **A table that went while a cell was edited** threw when it was shown again ([TableEditingTests](../../tests/Iodine.CSUI.Tests/Headless/TableEditingTests.cs)).
 - **A dialog could lose its form** as another came and went in it, and then closed without saving ([HeadlessDialogAnswerTests](../../tests/Iodine.CSUI.Tests/Headless/HeadlessDialogAnswerTests.cs)).
