@@ -135,6 +135,31 @@ public sealed class ToastPromiseOptions<T>
     public required Func<Exception, ToastOptions> Error { get; init; }
 }
 
+/// <summary>
+/// What a toast shows while a task with no result runs (<see cref="Loading"/>), once it finishes (<see cref="Success"/>)
+/// and if it fails (<see cref="Error"/>).
+/// </summary>
+/// <remarks>Each is a <see cref="ToastOptions"/>, so a string gives the toast's description.</remarks>
+public sealed class ToastPromiseOptions
+{
+    /// <summary>Initializes a new instance of the <see cref="ToastPromiseOptions"/> class.</summary>
+    public ToastPromiseOptions()
+    {
+    }
+
+    /// <summary>Gets or initializes what the toast shows while the task runs.</summary>
+    /// <value>The options for the toast while it loads.</value>
+    public required ToastOptions Loading { get; init; }
+
+    /// <summary>Gets or initializes what the toast shows once the task finishes.</summary>
+    /// <value>The options for the toast then.</value>
+    public required ToastOptions Success { get; init; }
+
+    /// <summary>Gets or initializes the function that makes what the toast shows if the task fails, given its exception.</summary>
+    /// <value>The function.</value>
+    public required Func<Exception, ToastOptions> Error { get; init; }
+}
+
 /// <summary>One toast, from <see cref="Toasts.Add"/> until it has left.</summary>
 /// <remarks>It holds what the toast says, read as signals, and where it is in the stack, for the styles that fan the
 /// stack out or fold it.</remarks>
@@ -556,6 +581,43 @@ public sealed class Toasts
         Update(id, options.Success(value).WithType("success", timeoutSet: true));
         return value;
     }
+
+    /// <summary>Shows a toast while a task runs, then updates it when the task has finished or failed.</summary>
+    /// <param name="task">The task.</param>
+    /// <param name="options">What the toast shows while the task runs, once it finishes and if it fails.</param>
+    /// <returns>A task that ends once the toast shows how it went.</returns>
+    /// <remarks>
+    /// <inheritdoc cref="Promise{T}(Task{T}, ToastPromiseOptions{T})" path="/remarks/node()"/>
+    /// <code>
+    /// await toasts.Promise(SaveAsync(file), new ToastPromiseOptions
+    /// {
+    ///     Loading = "Saving…",
+    ///     Success = "Saved",
+    ///     Error = e =&gt; new ToastOptions { Title = "Not saved", Description = e.Message },
+    /// });
+    /// </code>
+    /// </remarks>
+    public async Task Promise(Task task, ToastPromiseOptions options)
+    {
+        string id = Add(options.Loading.WithType("loading", timeoutSet: false));
+        try
+        {
+            await task;
+        }
+        catch (Exception e)
+        {
+            Update(id, options.Error(e).WithType("error", timeoutSet: true));
+            throw;
+        }
+
+        Update(id, options.Success.WithType("success", timeoutSet: true));
+    }
+
+    /// <inheritdoc cref="Promise(Task, ToastPromiseOptions)"/>
+    public Task Promise(ValueTask task, ToastPromiseOptions options) => Promise(task.AsTask(), options);
+
+    /// <inheritdoc cref="Promise{T}(Task{T}, ToastPromiseOptions{T})"/>
+    public Task<T> Promise<T>(ValueTask<T> task, ToastPromiseOptions<T> options) => Promise(task.AsTask(), options);
 
     void Apply(Toast t, ToastOptions o, bool upsert)
     {
@@ -1477,16 +1539,13 @@ public sealed class Toasts
     /// <summary>Makes the toast's action button, which runs <see cref="ToastAction.OnClick"/> when pressed.</summary>
     /// <param name="t">The toast.</param>
     /// <param name="node">The node to make the button, or <see langword="null"/> for a button showing
-    /// <see cref="ToastAction.Label"/>, hidden while the toast has no action.</param>
+    /// <see cref="ToastAction.Label"/>.</param>
     /// <returns>The button's node.</returns>
-    /// <remarks>Pressing it doesn't close the toast.</remarks>
+    /// <remarks>It is hidden while the toast has no action. Pressing it doesn't close the toast.</remarks>
     public Node Action(Toast t, Node? node = null)
     {
-        if (node is not { } given)
-        {
-            given = Div().Child(Text(() => t.Action?.Label ?? ""));
-            given.PartHidden(() => t.Action is null);
-        }
+        var given = node ?? Div().Child(Text(() => t.Action?.Label ?? ""));
+        given.PartHidden(() => t.Action is null);
         given.OnClick(_ => t.ActionValue.Peek()?.OnClick());
         return given;
     }

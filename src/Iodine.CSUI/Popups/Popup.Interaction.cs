@@ -66,6 +66,13 @@ public sealed partial class Popup
 
     void CloseTick()
     {
+        if (_anchorGone)
+        {
+            _anchorGone = false;
+            Request(false, new ChangeDetails(ChangeReason.Missing));
+            return;
+        }
+
         if (OpenNow && HoverOpened)
         {
             Request(false, new ChangeDetails(ChangeReason.TriggerHover, _pointer));
@@ -403,7 +410,7 @@ public sealed partial class Popup
         _focusBlock = t;
     }
 
-    bool Key(KeyDownEvent k)
+    internal bool Key(KeyDownEvent k)
     {
         if (k.Key is Iodine.CSUI.Key.Enter or Iodine.CSUI.Key.Space && OpenNow && !k.IsRepeat
             && (k.Modifiers & (Modifiers.Control | Modifiers.Alt | Modifiers.Super)) == 0
@@ -429,7 +436,7 @@ public sealed partial class Popup
         return !d.IsPropagationAllowed;
     }
 
-    void Focus(Node focused)
+    internal void Focus(Node focused)
     {
         var prev = _focused;
         var now = Find(focused);

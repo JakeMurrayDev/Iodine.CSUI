@@ -188,7 +188,15 @@ public sealed partial class SignalWindow
         return default;
     }
 
-    void WindowPointer(in WindowPointerEvent e) => _store.WindowPointer(this, e);
+    void WindowPointer(in WindowPointerEvent e)
+    {
+        if (_store.HasTips)
+        {
+            PointAtTips(in e);
+        }
+
+        _store.WindowPointer(this, e);
+    }
 
     internal bool Holds(int id) => Contains(id);
 
@@ -679,7 +687,7 @@ public sealed partial class SignalWindow
         {
             return true;
         }
-        if (_store.WindowKey(this, k))
+        if (_tips is { } tips && tips.Key(in k) || _store.WindowKey(this, k))
         {
             return true;
         }

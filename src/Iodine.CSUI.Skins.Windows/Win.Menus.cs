@@ -136,10 +136,6 @@ public static partial class Win
         }
     }
 
-    static Node PopupSurface() =>
-        Div().FlexCol().Rounded(8).Bg(WinColors.Popup).Border(1).BorderColor(WinColors.PopupEdge).TextSize(14).TextColor(static t => t.Text)
-            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.14f), new Point(0, 8), 16, 0));
-
     static Node MenuRow(Node title, Node mark, SvgDocument? icon, Node trailing)
     {
         var row = Lit(Div().FlexRow().ItemsCenter().Gap(24).MinH(28).Mx(4).My(2).Px(11).Py(4).Rounded(4).HitOutset(4, 2));
@@ -199,15 +195,31 @@ public static partial class Win
         var shortcuts = s_shortcuts ??= new(StringComparer.Ordinal);
         if (!shortcuts.TryGetValue(keys, out string? label))
         {
-            var stroke = Keystroke.Parse(keys);
-            var m = stroke.Modifiers;
-            label = ((m & Modifiers.Super) != 0 ? ModifierKeys.Primary == Modifiers.Super ? "Cmd+" : "Win+" : "") + ((m & Modifiers.Control) != 0 ? "Ctrl+" : "")
-                + ((m & Modifiers.Alt) != 0 ? "Alt+" : "") + ((m & Modifiers.Shift) != 0 ? "Shift+" : "") + KeyLabel(stroke.Key);
+            label = KeysOf(Keystroke.Parse(keys));
             shortcuts.Add(keys, label);
         }
 
         return Text(label).TextSize(12).NoWrap().AccessibilityHidden()
             .TextColor(t => items.IndexOf(key) is >= 0 and var i && items.IsDisabled(i) ? t.TextDisabled : t.TextMuted);
+    }
+
+    /// <summary>The keys a binding has, as Windows writes them: one keystroke after another where it takes several.</summary>
+    static string KeysOf(KeyBinding binding)
+    {
+        string keys = "";
+        foreach (var stroke in binding.Keystrokes)
+        {
+            keys = keys.Length == 0 ? KeysOf(stroke) : string.Concat(keys, " ", KeysOf(stroke));
+        }
+
+        return keys;
+    }
+
+    static string KeysOf(Keystroke stroke)
+    {
+        var m = stroke.Modifiers;
+        return ((m & Modifiers.Super) != 0 ? ModifierKeys.Primary == Modifiers.Super ? "Cmd+" : "Win+" : "") + ((m & Modifiers.Control) != 0 ? "Ctrl+" : "")
+            + ((m & Modifiers.Alt) != 0 ? "Alt+" : "") + ((m & Modifiers.Shift) != 0 ? "Shift+" : "") + KeyLabel(stroke.Key);
     }
 
     static string KeyLabel(Key k) => k switch

@@ -170,25 +170,7 @@ public sealed class NativeMenuItem
         {
             case ItemKind.Press: return Presses;
             case ItemKind.Role: return RoleShortcut(Role);
-            case ItemKind.Action:
-                KeyBinding? best = null;
-                var list = keymap.List;
-                for (int i = list.Count - 1; i >= 0; i--)
-                {
-                    var b = list[i];
-                    if (b.ActionType != ActionType || !Equals(b.Action, ActionValue))
-                    {
-                        continue;
-                    }
-
-                    if (b.Context == null)
-                    {
-                        return b.Keys;
-                    }
-
-                    best ??= b;
-                }
-                return best?.Keys;
+            case ItemKind.Action: return keymap.Shown(ActionValue)?.Keys;
             default: return null;
         }
     }

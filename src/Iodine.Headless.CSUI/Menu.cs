@@ -398,10 +398,10 @@ public abstract class Menu
     public Node Separator(Node node) => node.Role(Role.Separator).AccessOrientation(
         _orientation == Iodine.CSUI.Orientation.Vertical ? Iodine.CSUI.Orientation.Horizontal : Iodine.CSUI.Orientation.Vertical);
 
-    /// <summary>Opens the menu from code.</summary>
-    /// <param name="trigger">The trigger to open it on, one of its own, or the default node for none.</param>
+    /// <summary>Opens the menu from code, beside any node.</summary>
+    /// <param name="trigger">The node to open it on: one of its triggers, or any other; the default node for none.</param>
     /// <remarks>The menu takes focus as when pressed.</remarks>
-    /// <exception cref="ArgumentException"><paramref name="trigger"/> isn't one of the menu's triggers.</exception>
+    /// <exception cref="ArgumentException"><paramref name="trigger"/> has been freed.</exception>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the menu from code.</summary>

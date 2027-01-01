@@ -1,6 +1,13 @@
 #nullable enable
 *REMOVED*static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double largeStep = 10, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Waiting.get -> bool
 Iodine.Headless.CSUI.Components.Wheel
+Iodine.Headless.CSUI.Dialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.CloseWith(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing) -> void
+Iodine.Headless.CSUI.Dialog.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Waiting.get -> bool
+Iodine.Headless.CSUI.Drawer.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Drawer.Position.get -> float
 Iodine.Headless.CSUI.Drawer.Resistance.get -> System.Func<float, float>?
 Iodine.Headless.CSUI.Drawer.Resistance.init -> void
@@ -8,6 +15,19 @@ Iodine.Headless.CSUI.Drawer.SnapHeight.get -> System.Func<float, float>?
 Iodine.Headless.CSUI.Drawer.SnapHeight.init -> void
 Iodine.Headless.CSUI.Drawer.Spring.get -> Iodine.CSUI.SpringOptions?
 Iodine.Headless.CSUI.Drawer.Spring.init -> void
+Iodine.Headless.CSUI.Drawer.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Waiting.get -> bool
+Iodine.Headless.CSUI.ToastPromiseOptions
+Iodine.Headless.CSUI.ToastPromiseOptions.Error.get -> System.Func<System.Exception!, Iodine.Headless.CSUI.ToastOptions!>!
+Iodine.Headless.CSUI.ToastPromiseOptions.Error.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions.Loading.get -> Iodine.Headless.CSUI.ToastOptions!
+Iodine.Headless.CSUI.ToastPromiseOptions.Loading.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions.Success.get -> Iodine.Headless.CSUI.ToastOptions!
+Iodine.Headless.CSUI.ToastPromiseOptions.Success.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions.ToastPromiseOptions() -> void
+Iodine.Headless.CSUI.Toasts.Promise(System.Threading.Tasks.Task! task, Iodine.Headless.CSUI.ToastPromiseOptions! options) -> System.Threading.Tasks.Task!
+Iodine.Headless.CSUI.Toasts.Promise(System.Threading.Tasks.ValueTask task, Iodine.Headless.CSUI.ToastPromiseOptions! options) -> System.Threading.Tasks.Task!
+Iodine.Headless.CSUI.Toasts.Promise<T>(System.Threading.Tasks.ValueTask<T> task, Iodine.Headless.CSUI.ToastPromiseOptions<T>! options) -> System.Threading.Tasks.Task<T>!
 Iodine.Headless.CSUI.Wheel
 Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
 Iodine.Headless.CSUI.Wheel.Disabled.init -> void
@@ -28,6 +48,11 @@ Iodine.Headless.CSUI.WheelRow
 Iodine.Headless.CSUI.WheelRow.Index.get -> int
 Iodine.Headless.CSUI.WheelRow.Place.get -> float
 Iodine.Headless.CSUI.WheelRow.Text.get -> string!
+static Iodine.Headless.CSUI.Components.AlertDialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Dialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Dialog.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Drawer.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Drawer.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double? largeStep = null, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Wheel.Current.get -> Iodine.Headless.CSUI.Wheel?
 static Iodine.Headless.CSUI.Components.Wheel.Root(Iodine.CSUI.Signal<int>! row, System.Func<int>! count, System.Func<Iodine.CSUI.Node>! build, System.Func<int, string!>? rowText = null, float rowHeight = 32, bool loops = false, Iodine.CSUI.ChangeHandler<int>? onChange = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node

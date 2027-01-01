@@ -424,6 +424,7 @@ internal sealed partial class UiStore : ILeafMeasure
                 _pinch?.Remove(id);
                 _pan?.Remove(id);
                 _longPress?.Remove(id);
+                _tips?.Remove(id);
             }
             if ((f & UiFlags.Editor) != 0 && _editors.Remove(id, out var editor))
             {
@@ -444,6 +445,11 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Plan) != 0)
             {
                 _plans.Remove(id);
+            }
+
+            if (HasFollowers)
+            {
+                FreeFollower(id, stack);
             }
 
             if (ui.Background != 0 || (f & UiFlags.OwnBackground) != 0)
@@ -511,6 +517,7 @@ internal sealed partial class UiStore : ILeafMeasure
             Tree.Free(id);
         }
 
+        AnchorsFreed();
         TellFreed();
     }
 

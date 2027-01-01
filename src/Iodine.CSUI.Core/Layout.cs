@@ -585,6 +585,55 @@ internal sealed class LayoutTree
         }
     }
 
+    /// <summary>Links a node with no parent just after another, among the children of that one's parent.</summary>
+    /// <param name="sibling">The node to go after, which has a parent.</param>
+    /// <param name="child">The child's id.</param>
+    internal void InsertAfter(int sibling, int child)
+    {
+        int parent = Nodes[sibling].Parent, next = Nodes[sibling].NextSibling, last = Nodes[parent].LastChild;
+        AppendChild(parent, child);
+        if (next == 0)
+        {
+            return;
+        }
+
+        Nodes[sibling].NextSibling = child;
+        Nodes[child].NextSibling = next;
+        Nodes[last].NextSibling = 0;
+        Nodes[parent].LastChild = last;
+    }
+
+    /// <summary>Takes a child out of its parent's list, and leaves it naming no parent.</summary>
+    /// <param name="child">The child's id, which has a parent.</param>
+    internal void RemoveChild(int child)
+    {
+        ref var c = ref Nodes[child];
+        ref var p = ref Nodes[c.Parent];
+        int before = 0;
+        for (int at = p.FirstChild; at != child; at = Nodes[at].NextSibling)
+        {
+            before = at;
+        }
+
+        if (before == 0)
+        {
+            p.FirstChild = c.NextSibling;
+        }
+        else
+        {
+            Nodes[before].NextSibling = c.NextSibling;
+        }
+
+        if (p.LastChild == child)
+        {
+            p.LastChild = before;
+        }
+
+        p.ChildCount--;
+        c.Parent = 0;
+        c.NextSibling = 0;
+    }
+
     /// <summary>Determines whether what a node holds starts at the right: its rows, its grid's columns, and a narrow child of its column.</summary>
     /// <param name="id">The node's id.</param>
     /// <returns><see langword="true"/> if it reads from right to left; otherwise, <see langword="false"/>.</returns>

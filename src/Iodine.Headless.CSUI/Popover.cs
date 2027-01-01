@@ -260,8 +260,19 @@ public sealed class Popover
         return Parts.Button(node, disabled, focusableWhenDisabled: false, inGroup: false);
     }
 
-    /// <summary>Opens the popover from code: it takes focus as when pressed.</summary>
-    /// <param name="trigger">The trigger to open on, one of its triggers.</param>
+    /// <summary>Opens the popover from code, beside any node: it takes focus as when pressed.</summary>
+    /// <param name="trigger">The node to open beside: one of its triggers, or any other.</param>
+    /// <remarks>
+    /// It is how a popover opens at something other than a click on its trigger. An editor over a table's cells needs one
+    /// popover, and no trigger:
+    /// <code>
+    /// var editor = new Popover();
+    /// cell.OnClick(e =&gt; { if (e.ClickCount == 2) { edited.Value = row; editor.Show(cell); } });
+    /// </code>
+    /// The node is as a trigger while the popover is open on it, and focus goes back to it. If the node is freed, or its row
+    /// of a virtual list is put aside or given another item, the popover closes, with <see cref="ChangeReason.Missing"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="trigger"/> has been freed.</exception>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the popover from code.</summary>

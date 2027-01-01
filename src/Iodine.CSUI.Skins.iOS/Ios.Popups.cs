@@ -15,15 +15,14 @@ public static partial class Ios
     /// <param name="content">Builds what the popover holds, each time it opens. The panel adds no space around it.</param>
     /// <param name="side">Which side of the trigger the popover opens on, where there is room.</param>
     /// <param name="open">The signal that holds whether the popover is open; <see langword="null"/> for one of its own.</param>
-    /// <returns>A node holding the trigger and its popover, to place where the trigger would go.</returns>
+    /// <returns><paramref name="trigger"/> itself, which keeps its place in a layout.</returns>
     public static Node Popover(Node trigger, Func<Node> content, Side side = Side.Bottom, Signal<bool>? open = null) =>
         PopoverAt(trigger, content, side, 8, 34, open);
 
     static Node PopoverAt(Node trigger, Func<Node> content, Side side, float gap, float radius, Signal<bool>? open, ChangeHandler<bool>? onChange = null)
     {
         var popover = new HL.Popover(open ?? Signal(false)) { OnChange = onChange };
-        return Div().MinW(0).FlexRow().Children(
-            popover.Trigger(trigger),
+        return popover.Trigger(trigger).FollowedBy(
             popover.Portal(() => popover.Positioner(Div(), new PositionerOptions { Side = side, SideOffset = gap, CollisionPadding = Edges.All(16) }).Child(
                 Opened(popover.Popup(Panel(Div().FlexCol().TextColor(static t => t.Text), radius).MaxW(() => popover.Placement.Available.Width).MaxH(() => popover.Placement.Available.Height).OverflowYScroll().Child(content())), () => popover.Status, () => popover.Placement))));
     }
@@ -31,17 +30,16 @@ public static partial class Ios
     /// <summary>Gives a node a hint that shows while a pointer rests on it, as a <c>UIToolTipInteraction</c> does on an iPad. A finger never opens it.</summary>
     /// <param name="trigger">The node the hint is about.</param>
     /// <param name="text">The hint, which describes the node to assistive technology.</param>
-    /// <returns>A node holding the trigger and its hint, to place where the trigger would go.</returns>
-    public static Node Tooltip(Node trigger, string text)
+    /// <returns><paramref name="trigger"/> itself, which keeps its place in a layout.</returns>
+    public static Node Tooltip(Node trigger, string text) => trigger.Tooltip(s_tooltip, text);
+
+    static readonly TooltipStyle s_tooltip = new(static tip =>
+        Opened(Corners(Font(Div(), IosTextStyle.Footnote), 8).MaxW(300).Px(9).Py(5).Bg(IosColors.TertiarySystemBackground).TextColor(static t => t.Text)
+            .Border(1).BorderColor(IosColors.Separator).Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.14f), new Point(0, 2), 10, 0))
+            .Child(Text(() => tip.Text)), () => tip.Status, () => tip.Placement))
     {
-        var tip = new HL.Tooltip();
-        return Div().FlexNone().FlexRow().Children(
-            tip.Trigger(trigger),
-            tip.Portal(() => tip.Positioner(Div(), new PositionerOptions { Side = Side.Bottom, SideOffset = 6 }).Child(
-                Opened(tip.Popup(Corners(Font(Div(), IosTextStyle.Footnote), 8).MaxW(300).Px(9).Py(5).Bg(IosColors.TertiarySystemBackground).TextColor(static t => t.Text)
-                    .Border(1).BorderColor(IosColors.Separator).Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.14f), new Point(0, 2), 10, 0))
-                    .Child(Text(text))), () => tip.Status, () => tip.Placement))));
-    }
+        Place = new PositionerOptions { Side = Side.Bottom, SideOffset = 6 },
+    };
 
     /// <summary>Builds an alert, as a <c>UIAlertController</c> draws one: a panel in the middle of the screen with a title, a message and buttons that answer it.</summary>
     /// <remarks>

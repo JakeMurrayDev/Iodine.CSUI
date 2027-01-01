@@ -59,6 +59,14 @@ public static class Dialog
 
     /// <inheritdoc cref="H.Dialog.Close"/>
     public static Node Close(Node node, Func<bool>? disabled = null) => Required.Close(node, disabled);
+
+    /// <inheritdoc cref="H.Dialog.Answer"/>
+    public static Node Answer(Node node, Func<CancellationToken, ValueTask<bool>> closing, Func<bool>? disabled = null) =>
+        Required.Answer(node, closing, disabled);
+
+    /// <inheritdoc cref="H.Dialog.Submit"/>
+    public static Node Submit(Node node, Func<CancellationToken, ValueTask<bool>>? closing = null, Func<bool>? disabled = null) =>
+        Required.Submit(node, closing, disabled);
 }
 
 /// <summary>Declares an alert dialog and connects its parts to the nearest root.</summary>
@@ -110,6 +118,10 @@ public static class AlertDialog
 
     /// <inheritdoc cref="H.AlertDialog.Close"/>
     public static Node Close(Node node, Func<bool>? disabled = null) => Required.Close(node, disabled);
+
+    /// <inheritdoc cref="H.AlertDialog.Answer"/>
+    public static Node Answer(Node node, Func<CancellationToken, ValueTask<bool>> closing, Func<bool>? disabled = null) =>
+        Required.Answer(node, closing, disabled);
 }
 
 /// <summary>Declares a popover and connects its parts to the nearest root.</summary>
@@ -330,6 +342,14 @@ public static class Drawer
 
     /// <inheritdoc cref="H.Drawer.Close(Node, Func{bool})"/>
     public static Node Close(Node node, Func<bool>? disabled = null) => Required.Close(node, disabled);
+
+    /// <inheritdoc cref="H.Drawer.Answer"/>
+    public static Node Answer(Node node, Func<CancellationToken, ValueTask<bool>> closing, Func<bool>? disabled = null) =>
+        Required.Answer(node, closing, disabled);
+
+    /// <inheritdoc cref="H.Drawer.Submit"/>
+    public static Node Submit(Node node, Func<CancellationToken, ValueTask<bool>>? closing = null, Func<bool>? disabled = null) =>
+        Required.Submit(node, closing, disabled);
 
     /// <inheritdoc cref="H.Drawer.Content"/>
     public static Node Content(Node node) => Required.Content(node);

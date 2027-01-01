@@ -195,7 +195,7 @@ public sealed class KeyBinding
     internal readonly int Source;
     internal Keymap? Map;
 
-    internal void Unbound() => Map?.List.Remove(this);
+    internal void Unbound() => Map?.Remove(this);
 
     internal KeyBinding(Keystroke[] keys, object? action, int actionType, KeyContextExpr? context, int order, int source = 0)
     {
@@ -270,6 +270,7 @@ public sealed partial class Keymap
 
     readonly List<KeyBinding> _bindings = new();
     int _order;
+    Signal<int>? _version;
 
     /// <summary>Initializes a new instance of the <see cref="Keymap"/> class.</summary>
     /// <remarks>The keymap starts with no bindings.</remarks>
@@ -301,7 +302,7 @@ public sealed partial class Keymap
     public Keymap Bind<T>(string keys, T action, string? context = null) where T : class
     {
         var binding = new KeyBinding(ParseKeys(keys), action, TypeKey<T>.Id, ParseContext(context), _order++);
-        _bindings.Add(binding);
+        Add(binding);
         if (Graph.Current.CurrentOwner != 0)
         {
             binding.Map = this;
@@ -324,7 +325,28 @@ public sealed partial class Keymap
     internal static KeyContextExpr? ParseContext(string? context) =>
         string.IsNullOrWhiteSpace(context) ? null : KeyContextExpr.Parse(context);
 
-    internal void Add(KeyBinding binding) => _bindings.Add(binding);
+    internal void Add(KeyBinding binding)
+    {
+        _bindings.Add(binding);
+        Changed();
+    }
+
+    internal void Remove(KeyBinding binding)
+    {
+        if (_bindings.Remove(binding))
+        {
+            Changed();
+        }
+    }
+
+    /// <summary>The bindings are others now, or a window takes another keymap: what shows one works it out again.</summary>
+    internal void Changed()
+    {
+        if (_version is { } version)
+        {
+            version.Value = version.Peek() + 1;
+        }
+    }
     internal int NextOrder() => _order++;
 
     /// <summary>Removes every binding of <paramref name="keys"/> in <paramref name="context"/>.</summary>
@@ -337,8 +359,63 @@ public sealed partial class Keymap
     {
         var strokes = ParseKeys(keys);
         string? ctx = string.IsNullOrWhiteSpace(context) ? null : context;
-        _bindings.RemoveAll(b => b.Context?.Source == ctx && b.Keys.AsSpan().SequenceEqual(strokes));
+        if (_bindings.RemoveAll(b => b.Context?.Source == ctx && b.Keys.AsSpan().SequenceEqual(strokes)) > 0)
+        {
+            Changed();
+        }
+
         return this;
+    }
+
+    /// <summary>Returns the binding to show for an action, as a menu item or a tooltip that names its keys does.</summary>
+    /// <remarks>
+    /// It is the newest that dispatches an action equal to <paramref name="action"/>, one that applies everywhere before
+    /// one with a context. Keys a newer binding takes away (<c>null</c> in a keymap file) don't count. Reading it inside a
+    /// computation subscribes the computation: it runs again as bindings come and go.
+    /// </remarks>
+    /// <param name="action">The action.</param>
+    /// <returns>The binding, or <see langword="null"/> if no keys dispatch the action.</returns>
+    public KeyBinding? BindingFor(object action)
+    {
+        _ = (_version ??= new Signal<int>(0)).Value;
+        return Shown(action);
+    }
+
+    internal KeyBinding? Shown(object? action)
+    {
+        KeyBinding? best = null;
+        for (int i = _bindings.Count - 1; i >= 0; i--)
+        {
+            var b = _bindings[i];
+            if (b.Action is null || !Equals(b.Action, action) || TakenAway(i))
+            {
+                continue;
+            }
+
+            if (b.Context is null)
+            {
+                return b;
+            }
+
+            best ??= b;
+        }
+
+        return best;
+    }
+
+    bool TakenAway(int binding)
+    {
+        var b = _bindings[binding];
+        for (int i = _bindings.Count - 1; i > binding; i--)
+        {
+            var newer = _bindings[i];
+            if (newer.Action is null && newer.Context?.Source == b.Context?.Source && newer.Keys.AsSpan().SequenceEqual(b.Keys))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Returns the bindings that dispatch an action of type <typeparamref name="T"/>, newest first.</summary>
@@ -522,13 +599,35 @@ public static partial class NodeExtensions
         node.Store.ActionsRef(node).Handlers.Add((TypeKey<T>.Id, o => handler((T)o)));
         return node;
     }
+
+    /// <summary>Returns the binding to show for an action, from the keymap of the window a node is in.</summary>
+    /// <param name="node">The node, such as the button whose tooltip names the keys. Before it is in a window, the keymap is
+    /// <see cref="Keymap.Default"/>.</param>
+    /// <param name="action">The action.</param>
+    /// <returns>The binding, or <see langword="null"/> if no keys dispatch the action.</returns>
+    /// <remarks>It is read as a signal, as <see cref="Keymap.BindingFor"/> is, and follows the window taking another keymap too.</remarks>
+    public static KeyBinding? BindingFor(this Node node, object action) => node.Store.KeymapOf(node.Store.Check(node)).BindingFor(action);
 }
 
 public sealed partial class SignalWindow
 {
     /// <summary>Gets or sets the bindings this window matches key presses against.</summary>
     /// <value>The keymap; <see cref="Iodine.CSUI.Keymap.Default"/> unless set.</value>
-    public Keymap Keymap { get; set; } = Keymap.Default;
+    public Keymap Keymap
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            var was = field;
+            field = value;
+            was.Changed();
+        }
+    } = Keymap.Default;
 
     /// <summary>Gets or sets how long a key sequence waits for its next keystroke.</summary>
     /// <value>The time after which a sequence typed in part lapses; one second by default.</value>

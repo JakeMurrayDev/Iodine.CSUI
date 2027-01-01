@@ -111,6 +111,13 @@ public class WinMirrorTests
         new(nameof(Win.ContentDialog), static () => Win.ContentDialog(Signal(true), "Replace it?", "A file of that name exists.",
             [new WinDialogButton("Replace", IsDefault: true), new WinDialogButton("Cancel")])),
         new(nameof(Win.InfoBar), static () => Div().W(420).Child(Win.InfoBar(Signal(true), "Update", "A new version is ready.", action: static () => Win.HyperlinkButton("See more")))),
+        new(nameof(Win.PopupSurface), static () => Win.PopupSurface(static () => TransitionStatus.None).W(200).P(16).ItemsStart().Child(Text("Panel"))),
+        new(nameof(Win.Toasts), static () =>
+        {
+            var toasts = new Toasts();
+            toasts.Add(new ToastOptions { Title = "Saved", Description = "Board.txt is in Documents", Type = "success", Action = new ToastAction("Undo", static () => { }) });
+            return Div().Child(Win.Toasts(toasts));
+        }, static w => w.Advance(TimeSpan.FromMilliseconds(600))),
         new(nameof(Win.TitleBar), static () => Div().W(480).Child(Win.Captioned(Win.Bar(static () => "Notes", Icon(), null), static () => false, static () => { }, static () => { }, static () => { }))),
     ];
 

@@ -161,6 +161,14 @@ public static class Popup
     /// <inheritdoc cref="C.Popup.Close"/>
     public static Node Close(Node node) => Required.Close(node);
 
+    /// <inheritdoc cref="C.Popup.Answer"/>
+    public static Node Answer(Node node, Func<CancellationToken, ValueTask<bool>> closing, Func<bool>? disabled = null) =>
+        Required.Answer(node, closing, disabled);
+
+    /// <inheritdoc cref="C.Popup.Submit"/>
+    public static Node Submit(Node node, Func<CancellationToken, ValueTask<bool>>? closing = null, Func<bool>? disabled = null) =>
+        Required.Submit(node, closing, disabled);
+
     /// <inheritdoc cref="C.Popup.Title"/>
     public static Node Title(Node node) => Required.Title(node);
 

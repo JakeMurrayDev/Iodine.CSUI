@@ -74,7 +74,10 @@ public enum ChangeReason : byte
     InputPaste,
     /// <summary>Specifies a first choice made for the app, as nothing was chosen (tabs).</summary>
     Initial,
-    /// <summary>Specifies that what was chosen is gone, so another was (tabs).</summary>
+    /// <summary>
+    /// Specifies that what was chosen is gone, so another was (tabs), or that the node a popup was shown on by code is
+    /// gone, so it closed.
+    /// </summary>
     Missing,
 }
 

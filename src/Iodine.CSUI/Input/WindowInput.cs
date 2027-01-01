@@ -521,7 +521,7 @@ internal sealed partial class UiStore
     internal bool IsFocusVisible(int id) =>
         _windows.TryGetValue(RootOf(id), out var window) && window.Focused.IsAlive && window.Focused.Id == id && window.FocusVisible;
 
-    internal bool HasWindowPointers => _windowPointers.Count != 0;
+    internal bool HasWindowPointers => _windowPointers.Count != 0 || HasTips;
 
     /// <summary>Tell the window's pointer handlers, newest first. Handlers added meanwhile hear the next event.</summary>
     internal void WindowPointer(SignalWindow window, in WindowPointerEvent e)
@@ -806,7 +806,11 @@ internal sealed partial class UiStore
         {
             window.Leaving(id);
         }
+
+        AnchorsLeaving(id);
     }
+
+    internal Keymap KeymapOf(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Keymap : Keymap.Default;
 
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;
 
