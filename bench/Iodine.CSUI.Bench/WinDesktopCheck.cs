@@ -14,15 +14,15 @@ namespace Iodine.CSUI.Bench;
 
 /// <summary>
 /// What Windows itself does with the app: its menu bar takes the keyboard for Alt and F10, a setting changed is heard,
-/// and its notifications take texts XML has to escape. The menu bar is on a small window that draws nothing, so it runs
-/// without a GPU, as on CI. Animation effects and the text size are changed for a moment and put back, and the notifications are removed.
+/// its notifications take texts XML has to escape, and a title bar stays as light or dark as the app chose. The menu bar
+/// and the title bar are on small windows that draw nothing, so it runs without a GPU, as on CI. Animation effects and the text size are changed for a moment and put back, and the notifications are removed.
 /// </summary>
 [SupportedOSPlatform("windows")]
 static unsafe partial class WinDesktopCheck
 {
     const uint GetAnimation = 0x1042, SetAnimation = 0x1043, KeepAndTell = 3;
     const uint CancelMode = 0x001F, KeyDown = 0x0100, Escape = 0x1B;
-    const uint KeyReleased = 2;
+    const uint KeyReleased = 2, SettingChange = 0x001A;
     const uint InMenuMode = 4, ByPosition = 0x400, Highlighted = 0x80;
 
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
@@ -35,6 +35,10 @@ static unsafe partial class WinDesktopCheck
     private static partial int GetMenuString(IntPtr menu, uint item, char* text, int length, uint flags);
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
     private static partial int PostMessage(IntPtr window, uint message, nuint wParam, nint lParam);
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint SendMessage(IntPtr window, uint message, nuint wParam, string lParam);
+    [LibraryImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
+    private static partial int GetAttribute(IntPtr window, int attribute, int* value, int size);
     [LibraryImport("user32.dll")]
     private static partial IntPtr SetActiveWindow(IntPtr window);
     [LibraryImport("user32.dll")]
@@ -57,7 +61,39 @@ static unsafe partial class WinDesktopCheck
         Platform.Start();
         MenuBar(pumpUntil, check);
         Settings(pumpUntil, check);
+        TitleBar(check);
         Toasts(check);
+    }
+
+    /// <summary>
+    /// One of the two choices isn't the system's, whichever that is, so SDL setting the title bar by the system again shows.
+    /// </summary>
+    static void TitleBar(Action<string, bool, string> check)
+    {
+        var shown = SDL_CreateWindow("Iodine title bar check"u8, 400, 200, 0);
+        var hwnd = Handle(shown);
+        foreach (var chosen in new[] { SystemTheme.Dark, SystemTheme.Light, SystemTheme.Dark })
+        {
+            WinWindow.SetAppearance(hwnd, chosen);
+            var at = Drawn(hwnd);
+            SendMessage(hwnd, SettingChange, 0, "ImmersiveColorSet");
+            var after = Drawn(hwnd);
+            check($"a title bar is {chosen} when the app chose that, and stays so when Windows says its colors changed",
+                at == chosen && after == chosen, $"{at}, then {after}, system {Platform.Theme}");
+        }
+
+        WinWindow.SetAppearance(hwnd, SystemTheme.Unknown);
+        check("left to the system, a title bar is as the system is", Drawn(hwnd) == Platform.Theme, $"{Drawn(hwnd)}, system {Platform.Theme}");
+        SDL_DestroyWindow(shown);
+    }
+
+    /// <summary>What Windows says it draws the title bar as, or unknown if it doesn't say. Windows 10 before 20H1 has it under 19.</summary>
+    static SystemTheme Drawn(IntPtr hwnd)
+    {
+        int dark = 0;
+        return GetAttribute(hwnd, 20, &dark, sizeof(int)) == 0 || GetAttribute(hwnd, 19, &dark, sizeof(int)) == 0
+            ? dark != 0 ? SystemTheme.Dark : SystemTheme.Light
+            : SystemTheme.Unknown;
     }
 
     static void MenuBar(Func<Func<bool>, bool> pumpUntil, Action<string, bool, string> check)
