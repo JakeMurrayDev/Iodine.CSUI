@@ -1,279 +1,72 @@
 # Workaround audit
 
-Purser is a personal finance app in the Windows skin, built from public API alone. No framework source was changed. This lists every place where it writes something the framework could have given it, every surprise, and every raw event it listens to.
-
-**How it was checked.** On a Mac, in test windows set to Windows's conventions, by 30 tests ([PurserTests.cs](../../tests/Iodine.CSUI.Tests/Samples/PurserTests.cs)) and by looking at pictures in light, dark, a small window and text at 225 %. The app was also opened in a real window on macOS. It has **not** been run on Windows, or with a screen reader.
-
-**Reasons** are the three asked for: `genuinely missing primitive`, `bug/unexpected behavior`, `unclear docs/API`.
-
-## What to fix first
-
-1. **[A hidden node keeps keyboard focus](#21-a-hidden-node-keeps-keyboard-focus).** After a change of page, what is typed still goes into a field nobody can see. Any app with tabs can lose or change data this way.
-2. **[Controls inside a selectable row don't work](#14-a-check-box-in-a-selectable-row).** A press on one selects the row, and a text field there can't be clicked into. Every editable table meets this.
-3. **[The Windows skin's fields and `Form` don't meet](#18-the-skins-fields-in-a-form).** They show no sign of an error, and a combo box's error never reaches assistive technology.
-4. **The Windows skin has no [calendar or date picker](#11-calendar-and-date-range), no [toast](#110-toasts), and [no say over a table's header](#12-the-ledgers-table).**
-5. **[A text box keeps a dark border after focus leaves](#29-a-text-box-keeps-a-dark-border).** It shows in every form.
-
-No workaround was needed for stacking, focus going into and back from dialogs and flyouts, popups staying with their button in a scrolled pane, form validation itself, sorting, virtual rows, the toolbar's and lists' arrow keys, or keyboard shortcuts. There is no z-index, no remembered last-focused element, no timer or deferred focus, and no global listener in the app.
-
-## 1. Custom helpers, wrappers and state sync
-
-### 1.1 Calendar and date range
-
-- **Where:** [Views/MonthGrid.cs:12](Views/MonthGrid.cs#L12), [Views/DateFields.cs:28](Views/DateFields.cs#L28)
-- **What I wrote instead:** a month grid on `SelectableList`, with its own `IListLayout` so the arrows, Page Up and Page Down move by day, week and month. Over it, a single-day field and a range field with presets.
-- **Why:** `genuinely missing primitive`. Only the iPhone skin has dates. [limitations.md](../../docs/limitations.md) says the Windows skin has no calendar.
-- **Suggested fix:** a headless `Calendar` and `DateRange`, then `Win.CalendarDatePicker`. Until then, a ready `IListLayout` for a grid of a fixed number of columns.
-
-### 1.2 The ledger's table
-
-- **Where:** [Views/LedgerPage.cs:195](Views/LedgerPage.cs#L195), [Views/HoldingsPage.cs:26](Views/HoldingsPage.cs#L26)
-- **What I wrote instead:** the ledger is the headless `Table` with its header, rows and look drawn by the app. Holdings uses `Win.Table`, where titles of number columns stand at the start and the numbers at the end, inside a sideways scroll view of the app's own.
-- **Why:** `genuinely missing primitive`. [`WinColumn`](../../src/Iodine.CSUI.Skins.Windows/WinColumn.cs#L12) takes a title as text, and nothing for alignment or for hiding a column. So there is no "select all" box, no aligned numbers and no dropping of columns in a narrow window. Its columns grow with the person's text size, but the table neither scrolls nor shrinks, so the last columns are cut off.
-- **Suggested fix:** give `WinColumn` and `WinRowColumn` a header that is a node, an `Align` and a `Hidden`, and let the table scroll sideways.
-
-### 1.3 A check box that shows a computed value
-
-- **Where:** [Views/Look.cs:25](Views/Look.cs#L25), used for rows, "select all" and tags
-- **What I wrote instead:** a check box drawn by hand, with the role and checked state set by the app.
-- **Why:** `genuinely missing primitive`. [`Win.CheckBox`](../../src/Iodine.CSUI.Skins.Windows/Win.Toggles.cs#L16) and [`HL.Checkbox`](../../src/Iodine.Headless.CSUI/Checkbox.cs#L38) hold a `Signal<bool>`. A box that mirrors a selection would need a second copy of it, kept in step.
-- **Suggested fix:** an overload taking `Func<bool?>` and an `onChange`.
-
-### 1.4 A check box in a selectable row
-
-- **Where:** [Views/LedgerPage.cs:25](Views/LedgerPage.cs#L25), [Views/LedgerPage.cs:276](Views/LedgerPage.cs#L276)
-- **What I wrote instead:** a flag set as the box is pressed, and an `OnChange` on the selection that refuses the row's own change while it is set.
-- **Why:** `bug/unexpected behavior`. A press on a control inside a row also selects that row and drops the others ([`SelectableList`](../../src/Iodine.CSUI/Collections/SelectableList.cs#L621)), and nothing turns that off.
-- **Suggested fix:** leave a press alone when a control inside the row takes it, or add `node.KeepsSelection()`. A `Table.SelectionBox(row)` part would remove 1.3 and 1.4 together.
-
-### 1.5 Editing a cell in place
-
-- **Where:** [Views/CellEditor.cs:25](Views/CellEditor.cs#L25)
-- **What I wrote instead:** a `Popup` laid over the cell, holding a one-field `Form`. Enter keeps, Escape leaves, going elsewhere keeps what is valid.
-- **Why:** `genuinely missing primitive`. A text field placed in the row can't be clicked into, since the row takes focus, and the list also hears the field's Enter and Escape.
-- **Suggested fix:** an editable cell in `Table`: an editor node, a commit that can refuse, and F2, Enter and Escape. Failing that, a documented recipe.
-
-### 1.6 Closing the editor when its row scrolls away
-
-- **Where:** [Views/CellEditor.cs:81](Views/CellEditor.cs#L81)
-- **What I wrote instead:** an `Effect` that saves and closes as `Placement.AnchorHidden` turns true.
-- **Why:** `genuinely missing primitive`. Rows are reused, so a popup left open would soon stand on another transaction.
-- **Suggested fix:** `Popup.ClosesWhenAnchorHidden`.
-
-### 1.7 The selected rows that still show
-
-- **Where:** [Views/LedgerPage.cs:44](Views/LedgerPage.cs#L44)
-- **What I wrote instead:** a memo of the selected keys that are in the filtered list. The bar, its count and every bulk action read it.
-- **Why:** `genuinely missing primitive`. `SelectionModel` keeps the keys of rows that were filtered out or deleted, so its own `Count` would offer to delete rows nobody sees.
-- **Suggested fix:** `selection.In(collection)`, read as a signal, and a line in the docs about filtered rows.
-
-### 1.8 The skin's fields in a form
-
-- **Where:** [Views/Look.cs:58](Views/Look.cs#L58), [Views/Look.cs:51](Views/Look.cs#L51)
-- **What I wrote instead:** a helper that finds the focusable field inside what the skin returns and gives that to `FormField.Control`, and a red outline for invalid fields.
-- **Why:** `bug/unexpected behavior`. `Win.ComboBox`, `EditableComboBox` and `AutoSuggestBox` return a box around the field. Handed to a form, the box is marked invalid and tied to the error text, while the field that has focus says nothing to a screen reader. Also, none of the skin's fields draws an invalid state.
-- **Suggested fix:** pass the form's states and description on to the inner field, and draw `NodeStates.Invalid` in the skin. A test over every `Win` field in a `FormField` would catch both.
-
-### 1.9 The quick-entry dialog
-
-- **Where:** [Views/QuickEntryDialog.cs:36](Views/QuickEntryDialog.cs#L36)
-- **What I wrote instead:** the headless `Dialog` with a look drawn by the app.
-- **Why:** `genuinely missing primitive`. Every button of [`Win.ContentDialog`](../../src/Iodine.CSUI.Skins.Windows/Win.Popups.cs#L81) closes it, so a form that fails validation would be gone. The skin's popup surface and opening motion are internal, so a dialog of the app's own can't match.
-- **Suggested fix:** let `WinDialogButton` refuse to close, as WinUI's `args.Cancel` does, or take a `Form`. Make the popup surface public.
-
-### 1.10 Toasts
-
-- **Where:** [Views/Toaster.cs:10](Views/Toaster.cs#L10), [PurserApp.cs:201](PurserApp.cs#L201)
-- **What I wrote instead:** a look for the headless `Toasts`. The action button is hidden by hand when there is no action, and the export returns a file name only so that it can be followed.
-- **Why:** `genuinely missing primitive`. The skin has `InfoBar` but nothing that floats. Two smaller surprises: [`Toasts.Action`](../../src/Iodine.Headless.CSUI/Toast.cs#L1483) hides its own button without an action but not one the app gives it, and [`Toasts.Promise`](../../src/Iodine.Headless.CSUI/Toast.cs#L543) takes no plain `Task`.
-- **Suggested fix:** `Win.Toasts(toasts)`, hide a given button too, and add a `Task` overload.
-
-### 1.11 The pages' tabs
-
-- **Where:** [PurserApp.cs:116](PurserApp.cs#L116)
-- **What I wrote instead:** the headless `Tabs` with tabs drawn to look like the skin's.
-- **Why:** `genuinely missing primitive`. [`Win.SelectorBar`](../../src/Iodine.CSUI.Skins.Windows/Win.Lists.cs#L33) with pages gives a page no height to fill, so a table can't scroll inside it, and leaves no room beside the tabs for a button.
-- **Suggested fix:** let its pages fill, and return the bar and the page separately or take content for the bar's end.
-
-### 1.12 Splitter between panes
-
-- **Where:** [Views/Look.cs:76](Views/Look.cs#L76)
-- **What I wrote instead:** a strip with `OnPan`, arrow keys and a slider's role. [Bridge](../Iodine.CSUI.Bridge/BridgeApp.cs) has nearly the same code.
-- **Why:** `genuinely missing primitive`.
-- **Suggested fix:** a headless `Splitter` that binds a width, with limits, keys, right-to-left and a hit area wider than it looks.
-
-### 1.13 Undo and redo
-
-- **Where:** [Model/Book.cs:67](Model/Book.cs#L67)
-- **What I wrote instead:** two stacks of changes, reached by the framework's `Edit.Undo` and `Edit.Redo` actions.
-- **Why:** `genuinely missing primitive`. Text fields undo their own typing. Nothing covers an app's data.
-- **Suggested fix:** probably none beyond a recipe: the actions and keys fitted well, and the history itself is the app's.
-
-### 1.14 A draft for the notes
-
-- **Where:** [Views/Inspector.cs:53](Views/Inspector.cs#L53)
-- **What I wrote instead:** a draft `Signal<string>`, an `Effect` that refills it, and a save as focus leaves.
-- **Why:** `genuinely missing primitive`. `Win.TextBox` binds only a `Signal<string>`, and a transaction is an immutable record. This is the one duplicated state in the app.
-- **Suggested fix:** `TextBox(Func<string> value, Action<string> commit)`, which keeps the draft itself and commits on blur or Enter.
-
-### 1.15 A flyout that opens on a chosen item
-
-- **Where:** [Views/DateFields.cs:62](Views/DateFields.cs#L62)
-- **What I wrote instead:** a flyout on the headless `Popover`.
-- **Why:** `genuinely missing primitive`. [`Win.Flyout`](../../src/Iodine.CSUI.Skins.Windows/Win.Popups.cs#L38) sets only the side, which is the top unless told otherwise. Focus went to "Previous month" rather than to today, and the flyout couldn't line up with its button's start.
-- **Suggested fix:** `initialFocus` and `align` parameters.
-
-### 1.16 Money
-
-- **Where:** [Model/Money.cs:10](Model/Money.cs#L10)
-- **What I wrote instead:** text fields with the app's own reading, checking and writing of amounts.
-- **Why:** `genuinely missing primitive`. `NumberField` and `Win.NumberBox` hold a `double?`, which can't hold cents exactly.
-- **Suggested fix:** a `decimal` number field.
-
-### 1.17 Widths that follow the text size
-
-- **Where:** [Views/Look.cs:69](Views/Look.cs#L69), [Views/LedgerPage.cs:214](Views/LedgerPage.cs#L214), [Views/FilterPane.cs:25](Views/FilterPane.cs#L25)
-- **What I wrote instead:** a width multiplied by the person's text size, for every column, label and least width. The ledger also drops Memo and then Category as it narrows. One check box was renamed from "Without a category", which ran out of its pane.
-- **Why:** `genuinely missing primitive`. That boxes don't grow, and that text in a row needs `MinW(0)` to wrap, is [documented](../../docs/limitations.md). But the label inside `Win.CheckBox` is out of the app's reach, so that one can't be put right.
-- **Suggested fix:** a length in text units, such as `Length.Text(104)`, and `MinW(0)` on the labels inside the skin's check box.
-
-### 1.18 At most eight payees suggested
-
-- **Where:** [Views/QuickEntryDialog.cs:16](Views/QuickEntryDialog.cs#L16)
-- **What I wrote instead:** the app filters the payees itself and offers the eight used most.
-- **Why:** `bug/unexpected behavior`. The list under [`Win.AutoSuggestBox`](../../src/Iodine.CSUI.Skins.Windows/Win.Pickers.cs#L86) has no greatest height and doesn't scroll, so 24 payees ran past the window's edge. `EditableComboBox` is built by the same code.
-- **Suggested fix:** cap the list at the room there is, and scroll.
-
-### 1.19 Completing a category
-
-- **Where:** [Model/Transaction.cs:73](Model/Transaction.cs#L73)
-- **What I wrote instead:** the editor accepts the only category that starts with what was typed, so "Trans" and Enter gives Transport.
-- **Why:** `bug/unexpected behavior`. `EditableComboBox` says of [`completes`](../../src/Iodine.CSUI.Skins.Windows/Win.Pickers.cs#L51) that "typing completes the text with the first item that starts with it". It doesn't: only moving to an item with the arrows does.
-- **Suggested fix:** complete while typing, or correct the sentence.
-
-## 2. Unclear names, missing examples and unexpected defaults
-
-### 2.1 A hidden node keeps keyboard focus
-
-- **Where:** [PurserApp.cs:102](PurserApp.cs#L102), [Views/Inspector.cs:135](Views/Inspector.cs#L135), [Views/Inspector.cs:170](Views/Inspector.cs#L170)
-- **What I wrote instead:** focus is moved by hand to the new page's tab, and in the split editor to the first field and back to its button.
-- **Why:** `bug/unexpected behavior`. With `.Hidden`, or `Tabs` with `keepMounted`, the focused field stays focused once it can't be seen. Typing goes on changing it, and it gets no blur, so "save as focus leaves" doesn't happen. The framework alone does the same, without this app.
-- **Suggested fix:** when the focused node is hidden or removed, blur it and move focus to the nearest focusable place around it. A test should type after hiding.
-
-### 2.2 Focus after a toolbar removes itself
-
-- **Where:** [Views/LedgerPage.cs:170](Views/LedgerPage.cs#L170)
-- **What I wrote instead:** after Delete or Clear, which take their own toolbar away, focus is given to the row in that place.
-- **Why:** `unclear docs/API`. Otherwise focus falls to the page. It takes two calls: `FocusKey`, which despite its name moves the list's current row and not focus, then `RowOf(key).Focus()`. `RowOf` gives no node for a row scrolled out of sight, and focusing that throws. My first version crashed there.
-- **Suggested fix:** rename `FocusKey` to `SetCurrent`, or add `list.Focus(key)`, which also waits for a virtual row.
-
-### 2.3 Two pages in the layout for a frame
-
-- **Where:** [PurserApp.cs:128](PurserApp.cs#L128)
-- **What I wrote instead:** each page is also hidden by the app as the tab changes.
-- **Why:** `bug/unexpected behavior`. `Tabs.Panel(keepMounted: true)` leaves the old page in the layout for one frame beside the new one, which was drawn below it and then jumped.
-- **Suggested fix:** hide the old panel in the same batch that shows the new one, unless it has a closing transition.
-
-### 2.4 When `SelectorBar` builds its pages
-
-- **Where:** read while choosing 1.11
-- **What I wrote instead:** nothing. The app builds its pages at once too.
-- **Why:** `unclear docs/API`. [The remarks](../../src/Iodine.CSUI.Skins.Windows/Win.Lists.cs#L28) say "A page is built the first time it shows". All three of three were built at once.
-- **Suggested fix:** build them lazily, or correct the remark.
-
-### 2.5 Opening a popover over any node
-
-- **Where:** [Views/CellEditor.cs:61](Views/CellEditor.cs#L61)
-- **What I wrote instead:** the framework's `Popup`, with every cell registered by `AddTrigger` and opened by `Show(cell)`.
-- **Why:** `unclear docs/API`. The headless `Popover.Show(node)` throws "Not a trigger of this popup" for a plain node, and making it a trigger opens the popover at a single click. That `Popup.AddTrigger` has no such click took reading the source.
-- **Suggested fix:** `Popover.ShowAt(node)`, and an example of a popup opened by code.
-
-### 2.6 A form's submit button answers Enter everywhere
-
-- **Where:** [Views/Inspector.cs:154](Views/Inspector.cs#L154), [Views/RulesPage.cs:96](Views/RulesPage.cs#L96)
-- **What I wrote instead:** plain buttons that call `RequestSubmit()`. `SubmitButton` is used only in the dialog.
-- **Why:** `bug/unexpected behavior`. Outside a modal dialog, [`Form.SubmitButton`](../../src/Iodine.CSUI/Forms/Forms.cs#L325) makes its button the whole window's default: Enter in a field outside the form submitted it.
-- **Suggested fix:** answer Enter only while focus is in the form.
-
-### 2.7 Escape is used up by fields and lists
-
-- **Where:** [PurserApp.cs:75](PurserApp.cs#L75), [PurserApp.cs:76](PurserApp.cs#L76)
-- **What I wrote instead:** `escape` bound to an action in the cell editor and in the tags list, as bindings go before a control's own keys.
-- **Why:** `bug/unexpected behavior`. A closed combo box clears its text on Escape, and a list of several clears its selection. In the cell editor that emptied the field, and in the tags flyout it dropped every tag picked and stayed open. In the quick-entry dialog, with text in Payee, closing takes three presses: that is left as it is.
-- **Suggested fix:** inside a popup, let Escape close the popup first. `SelectableList.EscapeClears` exists, but neither `ListBox` nor `Win.ListView` passes it on.
-
-### 2.8 Shift with a press after Ctrl
-
-- **Where:** the ledger's rows
-- **What I wrote instead:** nothing. It is left as the framework has it.
-- **Why:** `bug/unexpected behavior`. Press row 1, Ctrl+press row 3, Shift+press row 5: rows 1, 3, 4 and 5 are selected. As I know File Explorer and WinUI, they select 3 to 5 alone there, and Ctrl+Shift adds. I had no PC to compare on.
-- **Suggested fix:** compare on Windows, then make it part of the platform's conventions ([`SelectionModel.ExtendTo`](../../src/Iodine.CSUI/Collections/Selection.cs#L163)).
-
-### 2.9 A text box keeps a dark border
-
-- **Where:** every `Win.TextBox`
-- **What I wrote instead:** nothing. It can be seen in the app.
-- **Why:** `bug/unexpected behavior`. Once focus has come and gone, all four sides have the darker border meant for the bottom: its opacity goes from 6 % to 45 %. As focus changes, [`TextEditing`](../../src/Iodine.CSUI/Text/TextEditing.cs#L1399) writes its own border colour over the skin's.
-- **Suggested fix:** don't write a border colour over one the app or skin has set. A test should compare a field before and after focus.
-
-### 2.10 Names for combo boxes and switches
-
-- **Where:** [Views/CellEditor.cs:113](Views/CellEditor.cs#L113), [Views/RulesPage.cs:36](Views/RulesPage.cs#L36)
-- **What I wrote instead:** a visible header or a placeholder, and rule rows laid out around the switch's header.
-- **Why:** `unclear docs/API`. `.Label("…")` on what `Win.ComboBox` or `Win.ToggleSwitch` returns names the box around the control, and the control stays nameless, with no warning.
-- **Suggested fix:** a `label` parameter, or pass `.Label` on to the control. An analyzer could flag a control with neither.
-
-### 2.11 `Length.Percent` takes a fraction
-
-- **Where:** [Views/OverviewPage.cs:84](Views/OverviewPage.cs#L84)
-- **What I wrote instead:** `0.7f`, and `WFull()` for the whole.
-- **Why:** `unclear docs/API`. `Length.Percent(100)` compiles and is a hundred times the width.
-- **Suggested fix:** rename it `Length.Fraction`, or an analyzer for constants over 1.
-
-### 2.12 Tooltips
-
-- **Where:** [Views/OverviewPage.cs:85](Views/OverviewPage.cs#L85), [PurserApp.cs:134](PurserApp.cs#L134)
-- **What I wrote instead:** the chart makes a bar again when its amount changes, and gives the tooltip's wrapper its own `Flex1`. The shortcut "Ctrl+N" is written out.
-- **Why:** `unclear docs/API`. [`Win.ToolTip`](../../src/Iodine.CSUI.Skins.Windows/Win.Popups.cs#L17) takes fixed text only, and puts the node in a new one, which drops its place in a flex row.
-- **Suggested fix:** take `Func<string>`, add the tooltip without a wrapper, and add one that shows an action's shortcut from the keymap.
-
-### 2.13 Binding an inset
-
-- **Where:** [Views/OverviewPage.cs:72](Views/OverviewPage.cs#L72)
-- **What I wrote instead:** a bound `Transform`, to move the chart's mark up as its text grows.
-- **Why:** `unclear docs/API`. `W`, `H` and `MinW` take a function, and `Top` takes only a number.
-- **Suggested fix:** the same overloads for the insets.
-
-### 2.14 The currency symbol
-
-- **Where:** [Views/FilterPane.cs:14](Views/FilterPane.cs#L14)
-- **What I wrote instead:** `Currency = "$"` written out.
-- **Why:** `unclear docs/API`. This repository builds with invariant globalization, where the symbol would be "¤".
-- **Suggested fix:** an example in `NumberFormat`'s documentation.
-
-### 2.15 Back to the cell after editing it
-
-- **Where:** [Views/CellEditor.cs:47](Views/CellEditor.cs#L47)
-- **What I wrote instead:** focus goes back to the row. Someone who reached the cell by the arrow keys has to go along the row again.
-- **Why:** `unclear docs/API`. I found no way to ask `Table` for the cell that had focus, or to give it back.
-- **Suggested fix:** `Table.FocusCell(key, column)`.
-
-### 2.16 Checking contrast behind a dialog
-
-- **Where:** [PurserTests.cs](../../tests/Iodine.CSUI.Tests/Samples/PurserTests.cs), the last test
-- **What I wrote instead:** the test sets a filter first, so that no disabled button is behind the dialog.
-- **Why:** `bug/unexpected behavior`. `CheckContrast` lets disabled controls off, but behind a modal dialog it no longer knows that they are disabled, and blames "window".
-- **Suggested fix:** leave out what a modal dialog covers, or keep its states.
-
-## 3. Platform code and raw events
-
-No platform or native code, and no window-wide listener. These are the node events the app handles itself.
-
-| File and line | Event | What for | Why not the framework | Suggested fix |
-|---|---|---|---|---|
-| [Views/LedgerPage.cs:277](Views/LedgerPage.cs#L277), [Views/LedgerPage.cs:200](Views/LedgerPage.cs#L200) | `OnMouseDown` | tell a press on a check box from one on its row | `bug/unexpected behavior` (1.4) | as 1.4 |
-| [Views/LedgerPage.cs:297](Views/LedgerPage.cs#L297) | `OnClick` with `ClickCount` | edit a cell on a double click | `genuinely missing primitive`: a row has an action, a cell hasn't | as 1.5 |
-| [Views/LedgerPage.cs:303](Views/LedgerPage.cs#L303), [Views/LedgerPage.cs:269](Views/LedgerPage.cs#L269) | `OnKeyDown` | F2 and Enter edit a cell | `genuinely missing primitive` | as 1.5 |
-| [Views/CellEditor.cs:117](Views/CellEditor.cs#L117) | `OnKeyDown` | Enter keeps the cell | `bug/unexpected behavior` (2.6): a form without a submit button doesn't hear Enter | as 2.6 |
-| [Views/Look.cs:84](Views/Look.cs#L84), [Views/Look.cs:92](Views/Look.cs#L92) | `OnPan`, `OnKeyDown` | drag and nudge the splitter | `genuinely missing primitive` (1.12) | as 1.12 |
-| [Views/Inspector.cs:59](Views/Inspector.cs#L59) | `OnFocus` | save the notes as focus leaves | `genuinely missing primitive` (1.14) | as 1.14 |
+Purser is a personal finance app in the Windows skin, built from public API alone. Its first version had to work around the framework in 35 places. **Each has since been fixed in the framework, and Purser has no workaround left.** This says what each one was, what does the job now, and which test keeps it that way.
+
+The first version had a calendar, a table, a cell editor, a splitter, toasts, tabs, a dialog, a check box and an undo history of its own. Three files of it are gone, and no handler for a raw key, press or pan is left: the app hears clicks and actions, and the framework the rest.
+
+**How it was checked.** On a Mac, in test windows set to Windows's conventions, by [PurserTests](../../tests/Iodine.CSUI.Tests/Samples/PurserTests.cs) and the tests named below, and by looking at pictures in light, dark, a small window and text at 225 %. It has **not** been run on Windows or compared there with WinUI, and no screen reader has read it.
+
+**Reasons** are the three the audit was asked for: `genuinely missing primitive`, `bug/unexpected behavior`, `unclear docs/API`.
+
+## 1. Helpers, wrappers and state kept in step
+
+| # | What the first version wrote instead | Why | What does it now | Kept by |
+| --- | --- | --- | --- | --- |
+| 1.1 | A month grid on `SelectableList` with its own way for the arrows to move, and a day field and a range field over it | `genuinely missing primitive` | [`Win.CalendarDatePicker`](../../src/Iodine.CSUI.Skins.Windows/Win.Dates.cs#L65) and `Win.CalendarView` on a headless [`Calendar`](../../src/Iodine.Headless.CSUI/Calendar.cs#L35), for a day, several or a `DayRange`. Used in [Views/DateFields.cs:26](Views/DateFields.cs#L26) | [HeadlessCalendarTests](../../tests/Iodine.CSUI.Tests/Headless/HeadlessCalendarTests.cs), [WinDatesTests](../../tests/Iodine.CSUI.Tests/Skins/WinDatesTests.cs) |
+| 1.2 | The ledger's whole table on the headless one, and a sideways scroll view around the skin's | `genuinely missing primitive` | [`WinTableColumn`](../../src/Iodine.CSUI.Skins.Windows/WinTableColumn.cs#L8) has `Align`, `Hidden`, `ShowsFrom` and a header of any node, and `Win.Table` scrolls sideways where its columns don't fit. Used in [Views/LedgerPage.cs:170](Views/LedgerPage.cs#L170) | [WinTableTests](../../tests/Iodine.CSUI.Tests/Skins/WinTableTests.cs) |
+| 1.3 | A check box drawn by hand, as the skin's held a signal of its own | `genuinely missing primitive` | [`Win.CheckBox(title, isChecked, change)`](../../src/Iodine.CSUI.Skins.Windows/Win.Toggles.cs#L27), and the boxes of 1.4 | [MirroringCheckboxTests](../../tests/Iodine.CSUI.Tests/Headless/MirroringCheckboxTests.cs) |
+| 1.4 | A flag set as a row's box was pressed, and a selection that refused the row's own change meanwhile | `bug/unexpected behavior` | A control in a row keeps its presses and keys. [`SelectionBox`](../../src/Iodine.CSUI/Collections/SelectableList.cs#L503) and `SelectAllBox` are parts of every list, drawn by `Win.Table` and `Win.ListView` with `SelectionBoxes`. Used in [Views/LedgerPage.cs:185](Views/LedgerPage.cs#L185) and [Views/FilterPane.cs:34](Views/FilterPane.cs#L34) | [RowControlsTests](../../tests/Iodine.CSUI.Tests/Collections/RowControlsTests.cs), [TableCellTests](../../tests/Iodine.CSUI.Tests/Headless/TableCellTests.cs) |
+| 1.5 | A popup laid over the cell with a form of one field | `genuinely missing primitive` | A column's `Editor`, over [`Table.BeginEdit`](../../src/Iodine.Headless.CSUI/Table.Editing.cs#L54): F2, Enter or a double press opens it, Enter keeps, Escape leaves, Tab goes on. Used in [Views/LedgerPage.cs:192](Views/LedgerPage.cs#L192) | [TableEditingTests](../../tests/Iodine.CSUI.Tests/Headless/TableEditingTests.cs) |
+| 1.6 | An effect that saved and closed the editor as its row scrolled away | `genuinely missing primitive` | [`Popup.ClosesWhenAnchorHidden`](../../src/Iodine.CSUI/Popups/Popup.cs#L360), which a cell's editor sets | [AnchorHiddenTests](../../tests/Iodine.CSUI.Tests/Popups/AnchorHiddenTests.cs) |
+| 1.7 | A memo of the selected keys that the filters still show | `genuinely missing primitive` | [`ListCollection.Selected`](../../src/Iodine.CSUI/Collections/Collections.cs#L131) gives the selected items in the list, in its order. Used in [Views/LedgerPage.cs:50](Views/LedgerPage.cs#L50) | [SelectedItemsTests](../../tests/Iodine.CSUI.Tests/Collections/SelectedItemsTests.cs) |
+| 1.8 | A helper that looked for the field inside what the skin returned, and a red outline for errors | `bug/unexpected behavior` | [`StandsFor`](../../src/Iodine.CSUI/Nodes/NodeExtensions.StandsFor.cs#L26): a skin's box passes its name, error, states and focus on to its control, and every field of the three desktop skins draws an error | [StandsForTests](../../tests/Iodine.CSUI.Tests/Nodes/StandsForTests.cs), [SkinControlTests](../../tests/Iodine.CSUI.Tests/Skins/SkinControlTests.cs) |
+| 1.9 | A dialog drawn by the app, as every button of the skin's closed it | `genuinely missing primitive` | In [`Win.ContentDialog`](../../src/Iodine.CSUI.Skins.Windows/Win.Popups.cs#L159) the default button submits the form inside, and the dialog stays while a field is wrong. A button's `Closing` can refuse or wait. `Win.PopupSurface` is public. Used in [Views/QuickEntryDialog.cs:29](Views/QuickEntryDialog.cs#L29) | [HeadlessDialogAnswerTests](../../tests/Iodine.CSUI.Tests/Headless/HeadlessDialogAnswerTests.cs), [SkinPopupTests](../../tests/Iodine.CSUI.Tests/Skins/SkinPopupTests.cs) |
+| 1.10 | The look of a toast, its button hidden by hand, and a value returned only so an export could be followed | `genuinely missing primitive` | [`Win.Toasts`](../../src/Iodine.CSUI.Skins.Windows/Win.Toasts.cs#L29); a toast without an action hides any button for one; `Promise` takes a plain `Task`. Used in [PurserApp.cs:80](PurserApp.cs#L80) | [HeadlessToastTests](../../tests/Iodine.CSUI.Tests/Headless/HeadlessToastTests.cs), [SkinPopupTests](../../tests/Iodine.CSUI.Tests/Skins/SkinPopupTests.cs) |
+| 1.11 | Tabs drawn to look like the skin's, so that a page could fill the window | `genuinely missing primitive` | [`Win.SelectorBar`](../../src/Iodine.CSUI.Skins.Windows/Win.Lists.cs#L44) fills its room, and the app lays out the line its titles are on. Used in [PurserApp.cs:92](PurserApp.cs#L92) | [TabPagesTests](../../tests/Iodine.CSUI.Tests/Headless/TabPagesTests.cs) |
+| 1.12 | A strip with a pan, arrow keys and a slider's role, much as in [Bridge](../Iodine.CSUI.Bridge) | `genuinely missing primitive` | [`Win.Splitter`](../../src/Iodine.CSUI.Skins.Windows/Win.Splitter.cs#L26) on a headless `Splitter`; Bridge uses it too. Used in [Views/LedgerPage.cs:82](Views/LedgerPage.cs#L82) | [HeadlessSplitterTests](../../tests/Iodine.CSUI.Tests/Headless/HeadlessSplitterTests.cs), [SplitterTests](../../tests/Iodine.CSUI.Tests/Skins/SplitterTests.cs) |
+| 1.13 | Two stacks of changes | `genuinely missing primitive` | [`ChangeHistory`](../../src/Iodine.CSUI/Input/ChangeHistory.cs#L26), and `Undoes(history)` for the keys and the Edit menu. Used in [Model/Book.cs:20](Model/Book.cs#L20) | [ChangeHistoryTests](../../tests/Iodine.CSUI.Tests/Input/ChangeHistoryTests.cs) |
+| 1.14 | A draft of the notes, an effect that refilled it, and a save as focus left | `genuinely missing primitive` | [`Win.TextBox(value, commit)`](../../src/Iodine.CSUI.Skins.Windows/Win.Fields.cs#L33), on `Commits` for any field, which keeps the draft itself. Used in [Views/Inspector.cs:69](Views/Inspector.cs#L69) | [CommittingFieldTests](../../tests/Iodine.CSUI.Tests/Text/CommittingFieldTests.cs) |
+| 1.15 | A flyout on the headless popover, to open on a chosen item and line up with its button | `genuinely missing primitive` | `align` and `initialFocus` of [`Win.Flyout`](../../src/Iodine.CSUI.Skins.Windows/Win.Popups.cs#L77). Used in [Views/FilterPane.cs:32](Views/FilterPane.cs#L32) | [SkinPopupTests](../../tests/Iodine.CSUI.Tests/Skins/SkinPopupTests.cs) |
+| 1.16 | Text fields with the app's own reading and writing of amounts, as a number field held a `double` | `genuinely missing primitive` | [`DecimalField`](../../src/Iodine.Headless.CSUI/NumberField.cs#L111), which every skin's number box takes. Used in [Model/Money.cs:19](Model/Money.cs#L19) | [DecimalFieldTests](../../tests/Iodine.CSUI.Tests/Headless/DecimalFieldTests.cs) |
+| 1.17 | Each width multiplied by the person's text size, and a check box renamed as its title ran out of its pane | `genuinely missing primitive` | [`Length.Text`](../../src/Iodine.CSUI.Core/Style.cs#L163), columns that leave by themselves (`ShowsFrom`), and titles in the skin's controls that wrap | [TextLengthTests](../../tests/Iodine.CSUI.Tests/Layout/TextLengthTests.cs), [SkinControlTests](../../tests/Iodine.CSUI.Tests/Skins/SkinControlTests.cs) |
+| 1.18 | The payees filtered by the app and cut to eight, as the list ran past the window | `bug/unexpected behavior` | A list of suggestions or options keeps to the room there is, scrolls, and makes rows only for what shows. Purser gives it every payee | [PickerListTests](../../tests/Iodine.CSUI.Tests/Headless/PickerListTests.cs) |
+| 1.19 | An editor that took the only category starting with what was typed | `bug/unexpected behavior` | A combo box [`completes`](../../src/Iodine.CSUI/Text/TextCompletion.cs#L107) what is typed, with the part it added selected, and undoes it with the typing | [CompletionTests](../../tests/Iodine.CSUI.Tests/Headless/CompletionTests.cs) |
+
+## 2. Unexpected behaviour, unclear names and missing examples
+
+| # | What the first version met | Why | What happens now | Kept by |
+| --- | --- | --- | --- | --- |
+| 2.1 | A field kept focus after its page was hidden, and went on taking what was typed. The app moved focus by hand | `bug/unexpected behavior` | What is hidden or removed gives up focus at once and hears of it. Focus goes to the nearest place around it, and Tab goes on from there | [HiddenFocusTests](../../tests/Iodine.CSUI.Tests/Input/HiddenFocusTests.cs) |
+| 2.2 | `FocusKey` moved no focus, and focusing a row out of sight threw | `unclear docs/API` | [`Focus()`](../../src/Iodine.CSUI/Collections/SelectableList.cs#L296) and `Focus(key)`, which wait for a virtual row; `FocusKey` is now `SetCurrent`. Used in [Views/LedgerPage.cs:160](Views/LedgerPage.cs#L160) | [ListFocusTests](../../tests/Iodine.CSUI.Tests/Collections/ListFocusTests.cs) |
+| 2.3 | Two pages were in the layout for a frame as the tab changed | `bug/unexpected behavior` | The page left is gone in the frame that shows the new one, unless it has a closing transition | [TabPagesTests](../../tests/Iodine.CSUI.Tests/Headless/TabPagesTests.cs) |
+| 2.4 | `SelectorBar` said a page is built when it first shows, and built all of them at once | `unclear docs/API` | It builds each when it first shows | [TabPagesTests](../../tests/Iodine.CSUI.Tests/Headless/TabPagesTests.cs) |
+| 2.5 | A popover would open only at its own trigger, which a click then opened too | `unclear docs/API` | [`Popup.Show(node)`](../../src/Iodine.CSUI/Popups/Popup.cs#L973) takes any node | [ShowAnywhereTests](../../tests/Iodine.CSUI.Tests/Popups/ShowAnywhereTests.cs) |
+| 2.6 | A form's submit button answered Enter for the whole window | `bug/unexpected behavior` | It answers inside its own form. In a modal dialog it answers for the dialog, as before | [FormEnterTests](../../tests/Iodine.CSUI.Tests/Forms/FormEnterTests.cs) |
+| 2.7 | Escape emptied a closed combo box, or dropped a list's selection, before it closed the popup around them | `bug/unexpected behavior` | In a popup or a dialog they leave Escape to it. `escapeClears` says so anywhere else | [EscapeInPopupTests](../../tests/Iodine.CSUI.Tests/Popups/EscapeInPopupTests.cs) |
+| 2.8 | Shift and a press added the range to what was selected, on every platform | `bug/unexpected behavior` | The range is [`as each platform has it`](../../src/Iodine.CSUI.Core/PlatformConventions.cs#L71). On Windows Shift selects it alone, and Ctrl with Shift adds it | [RangeSelectionTests](../../tests/Iodine.CSUI.Tests/Collections/RangeSelectionTests.cs) |
+| 2.9 | A text box kept a dark border on all sides once focus had come and gone | `bug/unexpected behavior` | A field puts back the border the skin or app gave it | [FieldBorderTests](../../tests/Iodine.CSUI.Tests/Text/FieldBorderTests.cs) |
+| 2.10 | `.Label` on a combo box or a switch named the box around it | `unclear docs/API` | It names the control, through 1.8 | [StandsForTests](../../tests/Iodine.CSUI.Tests/Nodes/StandsForTests.cs) |
+| 2.11 | `Length.Percent(100)` was a hundred times the width | `unclear docs/API` | It is [`Length.Fraction`](../../src/Iodine.CSUI.Core/Style.cs#L153), where 1 is the whole. `Percent` is gone | [LayoutTests](../../tests/Iodine.CSUI.Tests/Layout/LayoutTests.cs) |
+| 2.12 | A tooltip took fixed text only, and wrapped its node in another, which lost its place in a row | `unclear docs/API` | [`Win.ToolTip`](../../src/Iodine.CSUI.Skins.Windows/Win.Popups.cs#L24) returns the node itself, takes a function, and can show an action's shortcut from the keymap. Used in [PurserApp.cs:100](PurserApp.cs#L100) | [TooltipTests](../../tests/Iodine.CSUI.Tests/Popups/TooltipTests.cs) |
+| 2.13 | `Top` and the other insets took only a number | `unclear docs/API` | They take a function, as widths do. Used in [Views/OverviewPage.cs:72](Views/OverviewPage.cs#L72) | [InsetBindingTests](../../tests/Iodine.CSUI.Tests/Layout/InsetBindingTests.cs) |
+| 2.14 | The currency sign came out as "¤" where the app is built without cultures | `unclear docs/API` | [`NumberFormat's example`](../../src/Iodine.Headless.CSUI/NumberFormat.cs#L22) gives the sign, and says why | [DecimalFieldTests](../../tests/Iodine.CSUI.Tests/Headless/DecimalFieldTests.cs) |
+| 2.15 | No way to give focus back to the cell that was edited | `unclear docs/API` | [`Table.FocusCell`](../../src/Iodine.Headless.CSUI/Table.cs#L225) and `FocusedCell`, which ending an edit uses | [TableCellTests](../../tests/Iodine.CSUI.Tests/Headless/TableCellTests.cs) |
+| 2.16 | `CheckContrast` blamed the window for disabled controls behind a dialog | `bug/unexpected behavior` | It knows the controls a modal dialog covers, and names a text's own | [PictureTests](../../tests/Iodine.CSUI.Tests/Diagnostics/PictureTests.cs) |
+
+## 3. Found while taking them out
+
+Writing Purser again on the new API met four more, and these are fixed too.
+
+| # | What | What happens now | Kept by |
+| --- | --- | --- | --- |
+| 3.1 | In a Windows contrast theme, muted or green text an app put in a selected row had 1.6:1 on the highlight colour | [`OnAccent`](../../src/Iodine.CSUI/Styling/Theme.cs#L535) gives content the theme for a fill of the accent. The Windows skin's lists and tables build rows with it | [WinContrastTests](../../tests/Iodine.CSUI.Tests/Skins/WinContrastTests.cs) |
+| 3.2 | A helper that formats on the stack couldn't return the `TextBuilder` it wrote to | `Append` takes a `scoped` span. Used in [Model/Money.cs:31](Model/Money.cs#L31) | [TextTests](../../tests/Iodine.CSUI.Tests/Text/TextTests.cs) |
+| 3.3 | A date picker made its 42 days, and a combo box two texts for each option, before anyone opened them | The days are made as the calendar first shows, and the titles share two texts | [UnopenedPickerTests](../../tests/Iodine.CSUI.Tests/Performance/UnopenedPickerTests.cs) |
+| 3.4 | A cell that had focus lost it for good as its row changed, once 2.1 was fixed | A node being removed can't take focus back, and the table gives it to the cell in its place | [TableCellTests](../../tests/Iodine.CSUI.Tests/Headless/TableCellTests.cs), [WindowHooksTests](../../tests/Iodine.CSUI.Tests/Windows/WindowHooksTests.cs) |
+
+## What is not settled
+
+- **Against Windows itself.** WinUI has no date range, table, splitter or toast, so those looks are this skin's own, and the sizes of a toast and its slide were written from memory. Nothing has been seen beside WinUI on a PC.
+- **With a screen reader.** The tests read the accessibility tree the platforms are given. No reader has read the app.
+- **By touch.** No finger or on-screen keyboard has been tried on the splitter, the calendar or a cell's editor.
+- **Other calendars.** The month view counts in the Gregorian calendar whatever the culture's is.
