@@ -64,6 +64,10 @@ internal struct EditorState
     public int HeldStart, HeldLength;
     public Underlined Underlined;
     public TextFieldColors Colors;
+
+    /// <summary>Whether the border shows that the field has focus, and the color it had before, to go back to.</summary>
+    public bool BorderLit;
+    public Rgba Unlit;
     public Signal<string>? Value;
     public Action<ReadOnlySpan<char>>? Changed;
     public UndoHistory? History;
@@ -254,7 +258,6 @@ internal sealed partial class UiStore
 
         ed.Colors = next;
         RethemeText(box, was.Text, next.Text);
-        bool focused = (Ui[box].Flags & UiFlags.Focused) != 0;
         int placeholder = ed.Placeholder;
         var flags = Ui[box].Flags;
         if ((flags & UiFlags.StateStyled) != 0)
@@ -272,10 +275,14 @@ internal sealed partial class UiStore
             InvalidateBox(box);
         }
         var node = NodeOf(box);
-        var border = (Ui[box].Flags & UiFlags.StateStyled) != 0 ? _states[box].Base.BorderColor : Tree.StyleOf(box).BorderColor;
-        if (border == (focused ? was.FocusBorder : was.Border))
+        if (ed.BorderLit && ed.Unlit == was.Border)
         {
-            SetBorderColor(node, Declared.BorderColor, focused ? next.FocusBorder : next.Border);
+            ed.Unlit = next.Border;
+        }
+
+        if (BorderOf(box) == (ed.BorderLit ? was.FocusBorder : was.Border))
+        {
+            SetBorderColor(node, Declared.BorderColor, ed.BorderLit ? next.FocusBorder : next.Border);
         }
 
         if (placeholder != 0)
@@ -284,6 +291,48 @@ internal sealed partial class UiStore
         }
 
         InvalidatePaint(box);
+    }
+
+    /// <summary>
+    /// Show a field's focus by its border, or no more: then it takes back the colour it had, which may be an app's or a skin's,
+    /// unless it was given another meanwhile.
+    /// </summary>
+    void LightBorder(int box, ref EditorState ed, bool focused)
+    {
+        if (focused)
+        {
+            if (!ed.BorderLit)
+            {
+                ed.Unlit = BorderOf(box);
+                ed.BorderLit = true;
+            }
+
+            SetBorderColor(NodeOf(box), Declared.BorderColor, ed.Colors.FocusBorder);
+        }
+        else if (ed.BorderLit)
+        {
+            ed.BorderLit = false;
+            if (BorderOf(box) == ed.Colors.FocusBorder)
+            {
+                SetBorderColor(NodeOf(box), Declared.BorderColor, ed.Unlit);
+            }
+        }
+    }
+
+    /// <summary>The border colour a node was given, apart from its state styles and from where a transition shows it now.</summary>
+    Rgba BorderOf(int id)
+    {
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
+        {
+            return _states[id].Base.BorderColor;
+        }
+
+        if ((Ui[id].Flags & UiFlags.Transitions) != 0)
+        {
+            BeforeStyleWrite(id);
+        }
+
+        return Tree.StyleOf(id).BorderColor;
     }
 
     /// <summary>Give a field's text the new theme's colour, unless the app gave the field one of its own.</summary>
@@ -1396,8 +1445,7 @@ internal sealed partial class UiStore
 
             ed.History?.Close();
             ed.FollowCaret = true;
-            var border = focused ? ed.Colors.FocusBorder : ed.Colors.Border;
-            SetBorderColor(NodeOf(id), Declared.BorderColor, border);
+            LightBorder(id, ref ed, focused);
             InvalidatePaint(id);
         }
         if ((ui.Flags & UiFlags.Selectable) != 0)

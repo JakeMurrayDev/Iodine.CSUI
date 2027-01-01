@@ -99,4 +99,11 @@ static class Parts
     /// <summary>The flags a control has from its read-only and required options.</summary>
     internal static NodeStates Flags(Func<bool>? readOnly, Func<bool>? required) =>
         (readOnly is { } r && r() ? NodeStates.ReadOnly : 0) | (required is { } q && q() ? NodeStates.Required : 0);
+
+    /// <summary>
+    /// Which of those flags are the control's to set: the options it was given. The others are left to whoever sets them, such as
+    /// a form's field, which a control writing them again with each change of its value would undo.
+    /// </summary>
+    internal static NodeStates Given(Func<bool>? readOnly, Func<bool>? required) =>
+        (readOnly is null ? 0 : NodeStates.ReadOnly) | (required is null ? 0 : NodeStates.Required);
 }

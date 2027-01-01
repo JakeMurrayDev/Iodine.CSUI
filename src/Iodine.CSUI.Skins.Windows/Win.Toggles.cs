@@ -28,7 +28,8 @@ public static partial class Win
                 Glyph(Glyphs.Check).Hidden(indeterminate),
                 Glyph(Glyphs.Dash).Hidden(() => !indeterminate())),
             keepMounted: true);
-        return Div().FlexRow().ItemsCenter().Gap(8).MinH(32).Children(checkbox.Root(box), checkbox.Label(Faded(Text(title), disabled)));
+        var root = checkbox.Root(box);
+        return Fading(Div().FlexRow().ItemsCenter().Gap(8).MinH(32)).Children(root, checkbox.Label(Faded(Text(title), disabled).MinW(0))).StandsFor(root);
     }
 
     /// <summary>Builds a group of radio buttons, one for each choice, as WinUI draws them.</summary>
@@ -48,18 +49,18 @@ public static partial class Win
         foreach (var (choice, title) in choices)
         {
             var radio = group.Radio(choice);
-            var ring = Mark(Div().Size(20).RoundedFull(), NodeStates.Checked);
+            var ring = Mark(Div().Size(20).RoundedFull().Mt(6), NodeStates.Checked);
             radio.Indicator(ring, static () => Div().Size(12).RoundedFull()
                 .When(NodeStates.Checked, static s => s.Bg(static t => t.TextOnAccent))
                 .When(NodeStates.Checked | NodeStates.Hover, static s => s.Scale(14 / 12f))
                 .When(NodeStates.Checked | NodeStates.Active, static s => s.Scale(10 / 12f))
                 .When(NodeStates.Checked | NodeStates.Disabled, static s => s.Bg(WinColors.OnAccentDisabled))
                 .Transition(StyleProps.Transform, 167, s_settle), keepMounted: true);
-            root.Child(Div().FlexRow().ItemsCenter().Gap(8).MinH(32).Children(radio.Root(ring), radio.Label(Faded(Text(title), disabled))));
+            root.Child(Div().FlexRow().ItemsStart().Gap(8).MinH(32).MaxW(Length.Full).Children(radio.Root(ring), radio.Label(Faded(Text(title), disabled).Mt(6).MinW(0))));
         }
 
-        root = group.Root(root);
-        return Headed(header, root, root);
+        root = Fading(group.Root(root)).When(NodeStates.Invalid, static s => s.TextColor(static t => t.Danger));
+        return Headed(header, root);
     }
 
     /// <summary>Builds a toggle switch, as WinUI draws one, with a title over it and what it is set to beside it.</summary>
@@ -85,21 +86,21 @@ public static partial class Win
         var track = Mark(Div().W(40).H(20).Px(3).Rounded(10), NodeStates.Checked).JustifyStart()
             .OnHover(h => over.Value = h).Child(toggle.Thumb(knob));
         var root = toggle.Root(track);
-        var row = Div().FlexRow().ItemsCenter().Gap(12).MinH(32).Child(root);
+        var row = Fading(Div().FlexRow().ItemsCenter().Gap(12).MinH(32)).Child(root).StandsFor(root);
         if (on is not null || off is not null)
         {
-            row.Child(Faded(Text(() => (value.Value ? on : off) ?? ""), disabled).AccessibilityHidden().OnClick(_ => toggle.Toggle()));
+            row.Child(Faded(Text(() => (value.Value ? on : off) ?? ""), disabled).MinW(0).AccessibilityHidden().OnClick(_ => toggle.Toggle()));
         }
 
-        return Headed(header, row, root, gap: 4);
+        return Headed(header, row, gap: 4);
     }
 
     /// <summary>What a check box, a radio button and a switch share: a hollow well while off, filled with the accent color while on.</summary>
     static Node Mark(Node node, NodeStates on) =>
-        On(node.FlexNone().FlexRow().ItemsCenter().JustifyCenter().Border(1).BorderColor(WinColors.Outlined).Bg(WinColors.Well)
+        On(Erring(node.FlexNone().FlexRow().ItemsCenter().JustifyCenter().Border(1).BorderColor(WinColors.Outlined).Bg(WinColors.Well)
             .TextColor(static t => t.TextOnAccent)
             .Hover(static s => s.Bg(WinColors.WellHover))
-            .Active(static s => s.Bg(WinColors.WellPressed).BorderColor(WinColors.StrongDisabledEdge))
+            .Active(static s => s.Bg(WinColors.WellPressed).BorderColor(WinColors.StrongDisabledEdge)))
             .When(NodeStates.Disabled, static s => s.Bg(Rgba.Transparent).BorderColor(WinColors.StrongDisabledEdge)), on);
 
     static Node On(Node node, NodeStates on) =>
@@ -107,6 +108,9 @@ public static partial class Win
             .When(on | NodeStates.Hover, static s => s.Bg(static t => t.AccentHover))
             .When(on | NodeStates.Active, static s => s.Bg(static t => t.AccentPressed).TextColor(WinColors.OnAccentPressed))
             .When(on | NodeStates.Disabled, static s => s.Bg(WinColors.AccentDisabled).BorderColor(WinColors.AccentDisabledEdge).TextColor(WinColors.OnAccentDisabled));
+
+    /// <summary>A row of a control and its words, which fade with it where the app disables the row.</summary>
+    static Node Fading(Node row) => row.When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled));
 
     static Node Faded(Node text, Func<bool>? disabled) =>
         disabled is null ? text : text.Disabled(disabled).When(NodeStates.Disabled, static s => s.TextColor(static t => t.TextDisabled));

@@ -792,7 +792,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
         }
 
         var held = store.StatesNow(id) & UiStore.AccessibleStates;
-        if (held != 0)
+        if (held != 0 && !store.StandsForAnother(id))
         {
             if ((held & NodeStates.ReadOnly) != 0)
             {

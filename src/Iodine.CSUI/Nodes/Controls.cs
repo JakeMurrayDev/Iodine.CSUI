@@ -17,14 +17,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node PassKeys(this Node field, FieldKeyFilter passes)
     {
-        var store = field.Store;
-        int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
-        {
-            throw new ArgumentException("Iodine: Only a text field or text area passes keys.", nameof(field));
-        }
-
-        ref var ed = ref store.EditorRef(id);
+        ref var ed = ref field.Store.EditorRef(EditorOf(field, "passes keys").Id);
         ed.Passes = ed.Passes is { } earlier
             ? (in KeyDownEvent key, int anchor, int caret, int length) => passes(key, anchor, caret, length) || earlier(key, anchor, caret, length)
             : passes;
@@ -50,14 +43,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node FilterEdits(this Node field, FieldEditFilter accepts)
     {
-        var store = field.Store;
-        int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
-        {
-            throw new ArgumentException("Iodine: Only a text field or text area filters edits.", nameof(field));
-        }
-
-        ref var ed = ref store.EditorRef(id);
+        ref var ed = ref field.Store.EditorRef(EditorOf(field, "filters edits").Id);
         ed.Filter = ed.Filter is { } earlier
             ? (text, start, end, insert, source) => accepts(text, start, end, insert, source) && earlier(text, start, end, insert, source)
             : accepts;
@@ -75,14 +61,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node OnTextChange(this Node field, Action<ReadOnlySpan<char>> changed)
     {
-        var store = field.Store;
-        int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
-        {
-            throw new ArgumentException("Iodine: Only a text field or text area changes its text.", nameof(field));
-        }
-
-        ref var ed = ref store.EditorRef(id);
+        ref var ed = ref field.Store.EditorRef(EditorOf(field, "changes its text").Id);
         ed.Changed = ed.Changed is { } earlier ? earlier + changed : changed;
         return field;
     }
@@ -99,10 +78,9 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node ReadOnly(this Node field, bool readOnly = true)
     {
-        var store = field.Store;
-        int id = EditorId(field, "is read-only");
-        store.Declare(field, Declared.ReadOnly);
-        store.SetReadOnly(id, readOnly);
+        var editor = EditorOf(field, "is read-only");
+        field.Store.Declare(editor, Declared.ReadOnly);
+        field.Store.SetReadOnly(editor.Id, readOnly);
         return field;
     }
 
@@ -114,8 +92,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node ReadOnly(this Node field, Func<bool> readOnly)
     {
-        EditorId(field, "is read-only");
-        field.Store.Declare(field, Declared.ReadOnly, readOnly, static (n, v) => n.Store.SetReadOnly(n.Id, v));
+        field.Store.Declare(EditorOf(field, "is read-only"), Declared.ReadOnly, readOnly, static (n, v) => n.Store.SetReadOnly(n.Id, v));
         return field;
     }
 
@@ -145,7 +122,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a text field or text area.</exception>
     public static Node Traits(this Node field, TextTraits traits)
     {
-        ref var ed = ref field.Store.EditorRef(EditorId(field, "holds typed text"));
+        ref var ed = ref field.Store.EditorRef(EditorOf(field, "holds typed text").Id);
         if (ed.Traits != traits)
         {
             ed.Traits = traits;
@@ -167,7 +144,7 @@ public static partial class UI
     public static Node MaxLength(this Node field, int graphemes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(graphemes);
-        field.Store.EditorRef(EditorId(field, "has a length limit")).MaxLength = graphemes;
+        field.Store.EditorRef(EditorOf(field, "has a length limit").Id).MaxLength = graphemes;
         return field;
     }
 
@@ -179,9 +156,9 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a password field.</exception>
     public static Node Revealed(this Node field, bool revealed)
     {
-        int id = SecretId(field);
-        field.Store.Declare(field, Declared.Revealed);
-        field.Store.RevealSecret(id, revealed);
+        var secret = SecretOf(field);
+        field.Store.Declare(secret, Declared.Revealed);
+        field.Store.RevealSecret(secret.Id, revealed);
         return field;
     }
 
@@ -193,8 +170,7 @@ public static partial class UI
     /// <exception cref="ArgumentException"><paramref name="field"/> is not a password field.</exception>
     public static Node Revealed(this Node field, Func<bool> revealed)
     {
-        SecretId(field);
-        field.Store.Declare(field, Declared.Revealed, revealed, static (n, v) => n.Store.RevealSecret(n.Id, v));
+        field.Store.Declare(SecretOf(field), Declared.Revealed, revealed, static (n, v) => n.Store.RevealSecret(n.Id, v));
         return field;
     }
 
@@ -250,28 +226,30 @@ public static partial class UI
         return field;
     }
 
-    static int EditorId(Node field, string what)
+    /// <summary>The text field or area a node is, or stands for.</summary>
+    static Node EditorOf(Node field, string what)
     {
         var store = field.Store;
-        int id = store.Check(field);
-        if ((store.Ui[id].Flags & UiFlags.Editor) == 0)
+        var editor = store.ControlOf(field);
+        if ((store.Ui[store.Check(editor)].Flags & UiFlags.Editor) == 0)
         {
             throw new ArgumentException($"Iodine: Only a text field or text area {what}.", nameof(field));
         }
 
-        return id;
+        return editor;
     }
 
-    static int SecretId(Node field)
+    static Node SecretOf(Node field)
     {
         var store = field.Store;
-        int id = store.Check(field);
+        var editor = store.ControlOf(field);
+        int id = store.Check(editor);
         if ((store.Ui[id].Flags & UiFlags.Editor) == 0 || store.EditorRef(id).Secret == null)
         {
             throw new ArgumentException("Iodine: Only a password field shows or masks its text.", nameof(field));
         }
 
-        return id;
+        return editor;
     }
 
     /// <summary>

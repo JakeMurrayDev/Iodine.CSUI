@@ -28,7 +28,8 @@ public static partial class Adw
                 Glyph(Glyphs.Check, 14).Hidden(indeterminate),
                 Glyph(Glyphs.Mixed, 14).Hidden(() => !indeterminate())),
             keepMounted: true);
-        return Div().FlexRow().ItemsCenter().Gap(4).MinH(28).Px(4).Children(checkbox.Root(box), checkbox.Label(Dimmed(Text(title), disabled)));
+        var root = checkbox.Root(box);
+        return Div().FlexRow().ItemsCenter().Gap(4).MinH(28).Px(4).Children(root, checkbox.Label(Dimmed(Text(title), disabled).MinW(0))).StandsFor(root);
     }
 
     /// <summary>Builds a group of radio buttons, one for each choice, as libadwaita draws them.</summary>
@@ -50,7 +51,7 @@ public static partial class Adw
             var radio = group.Radio(choice);
             var ring = Mark(Div().RoundedFull());
             radio.Indicator(ring, static () => Glyph(Glyphs.Dot, 14).Opacity(0).When(NodeStates.Checked, static s => s.Opacity(1)), keepMounted: true);
-            root.Child(Div().FlexRow().ItemsCenter().Gap(4).MinH(28).Px(4).Children(radio.Root(ring), radio.Label(Dimmed(Text(title), disabled))));
+            root.Child(Div().FlexRow().ItemsCenter().Gap(4).MinH(28).MaxW(Length.Full).Px(4).Children(radio.Root(ring), radio.Label(Dimmed(Text(title), disabled).MinW(0))));
         }
 
         return Named(group.Root(root), label);

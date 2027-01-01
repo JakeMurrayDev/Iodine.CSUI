@@ -34,7 +34,7 @@ public static partial class Mac
             select.Trigger(trigger),
             select.Popover(() => MenuSurface(trigger).For(() => keys.Value, key => select.Item(
                 MenuRow(select.ItemText(TitleOf(items, key)), select.ItemIndicator(Div(), key, CheckMark), default), key)),
-                new PositionerOptions { SideOffset = 4 }));
+                new PositionerOptions { SideOffset = 4 })).StandsFor(trigger);
     }
 
     /// <summary>
@@ -79,12 +79,12 @@ public static partial class Mac
             combo.Input(field),
             combo.Trigger(Div().FlexRow().ItemsCenter().JustifyCenter().W(m.Height - 4).H(m.Height - 6).Rounded(m.Radius - 1)
                 .Bg(MacColors.SecondaryFill).Active(static s => s.Bg(MacColors.Pressed))
-                .Child(Svg(Glyphs.Down).Size(m.FontSize + 1).AccessibilityHidden())));
+                .Child(Svg(Glyphs.Down).Size(m.FontSize + 1).AccessibilityHidden()))).StandsFor(field);
         return Div().FlexCol().W(200).Children(
             combo.InputGroup(group),
             combo.Popover(() => MenuSurface(default).W(() => group.BoundsIn().Width)
                 .For(() => keys.Value, key => combo.Item(MenuRow(TitleOf(items, key), default, default, lead: 2), key)),
-                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 }));
+                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 })).StandsFor(group);
     }
 
     static TKey[] KeysOf<TKey>(IKeyedCollection<TKey> items)

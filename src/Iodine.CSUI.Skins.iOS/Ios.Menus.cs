@@ -97,7 +97,7 @@ public static partial class Ios
                 });
                 return Div().FlexCol().For(() => keys.Value, key => select.Item(
                     MenuRow(select.ItemText(TitleOf(items, key)), null, columns, select.ItemIndicator(Div(), key, CheckMark), quiet: quiet), key));
-            }), Over(button)));
+            }), Over(button))).StandsFor(button);
     }
 
     /// <summary>Gives an area a context menu, as a <c>UIContextMenuInteraction</c> does: held down for half a second, it opens a menu by the finger.</summary>

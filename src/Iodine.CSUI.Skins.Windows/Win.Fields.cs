@@ -23,7 +23,7 @@ public static partial class Win
             field.Disabled(disabled);
         }
 
-        return Headed(header, Look(field, placeholder, header), field);
+        return Headed(header, Look(field, placeholder, header));
     }
 
     /// <summary>Builds a text box that searches, with its magnifying glass and a button that clears it, as WinUI draws one.</summary>
@@ -44,7 +44,7 @@ public static partial class Win
             value.Value = "";
             return true;
         });
-        return SearchFrame().Children(field, ClearButton(value, field), SearchMark());
+        return SearchFrame().Children(field, ClearButton(value, field), SearchMark()).StandsFor(field);
     }
 
     /// <summary>Builds a box for a number with buttons that step it, as WinUI draws one with its buttons inside.</summary>
@@ -76,8 +76,8 @@ public static partial class Win
         var box = number.Root(number.Group(Frame().MinW(120).Children(
             number.Input(field),
             number.Increment(Inside(Glyphs.Up, 32)),
-            number.Decrement(Inside(Glyphs.Down, 32)))));
-        return Headed(header, box, field).W(160);
+            number.Decrement(Inside(Glyphs.Down, 32))))).StandsFor(field);
+        return Headed(header, box).W(160);
     }
 
     /// <summary>Builds a slider over a range, with an optional row of tick marks under it, as WinUI draws one.</summary>
@@ -127,13 +127,14 @@ public static partial class Win
             area.Child(ticks);
         }
 
+        var thumb = slider.Thumb(Erring(Raised(Div().Top((Track - Thumb) / 2).Size(Thumb).RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(WinColors.Thumb)
+            .OnHover(h => over.Value = h).Child(dot))));
         root.Child(slider.Control(area.Child(
             slider.Track(Div().H(Track).Rounded(2).Bg(t => disabled is not null && disabled() ? WinColors.StrongDisabled(t) : WinColors.Outlined(t)).Children(
                 slider.Indicator(Div().H(Track).Rounded(2).Bg(static t => t.Accent)
                     .When(NodeStates.Disabled, static s => s.Bg(WinColors.AccentDisabled))),
-                slider.Thumb(Raised(Div().Top((Track - Thumb) / 2).Size(Thumb).RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(WinColors.Thumb)
-                    .OnHover(h => over.Value = h).Child(dot))))))));
-        return slider.Root(root);
+                thumb)))));
+        return slider.Root(root).StandsFor(thumb);
     }
 
     /// <summary>Builds a progress bar, as WinUI draws one: a share of a thin line filled with the accent color, or a sweep while there is no value (a bar that fades in and out, where the person asks for less motion).</summary>
@@ -243,13 +244,19 @@ public static partial class Win
             });
     }
 
-    /// <summary>The look of what text is typed into, lit while <paramref name="lit"/> is on.</summary>
+    /// <summary>The look of what text is typed into, lit while <paramref name="lit"/> is on, and edged in the color for errors while invalid.</summary>
     static Node Well(Node node, NodeStates lit) =>
-        node.Rounded(4).Border(1).BorderColor(WinColors.Edge).BorderBColor(WinColors.Outlined).Bg(WinColors.Control)
+        Erring(node.Rounded(4).Border(1).BorderColor(WinColors.Edge).BorderBColor(WinColors.Outlined).Bg(WinColors.Control)
             .Hover(static s => s.Bg(WinColors.ControlHover))
-            .When(lit, static s => s.Bg(WinColors.InputActive).BorderColor(WinColors.Edge).BorderBColor(static t => t.Accent)
-                .Shadow(new BoxShadow(Themes.Current.Accent, new Point(0, -1), 0, 0, Inset: true)))
-            .When(NodeStates.Disabled, static s => s.Bg(WinColors.ControlDisabled).BorderBColor(WinColors.Edge).TextColor(static t => t.TextDisabled));
+            .When(lit, static s => Lit(s.Bg(WinColors.InputActive).BorderColor(WinColors.Edge).BorderBColor(static t => t.Accent), Themes.Current.Accent)))
+            .When(NodeStates.Invalid | lit, static s => Lit(s, Themes.Current.Danger))
+            .When(NodeStates.Disabled, static s => s.Bg(WinColors.ControlDisabled).BorderColor(WinColors.Edge).TextColor(static t => t.TextDisabled));
+
+    /// <summary>A second pixel over the bottom line, in the line's color.</summary>
+    static StyleScope Lit(StyleScope s, Rgba line) => s.Shadow(new BoxShadow(line, new Point(0, -1), 0, 0, Inset: true));
+
+    /// <summary>A control whose whole edge takes the color for errors while it is invalid, as thick as it was.</summary>
+    static Node Erring(Node node) => node.When(NodeStates.Invalid, static s => s.BorderColor(static t => t.Danger));
 
     static Node Frame() => Well(Div().FlexRow().ItemsCenter().MinH(32).Ps(10).Pe(4), NodeStates.FocusWithin);
 

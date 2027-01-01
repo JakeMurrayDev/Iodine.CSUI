@@ -60,7 +60,7 @@ public static partial class Ios
             return true;
         }, Orientation.Horizontal);
         return title is null ? track : Font(Div().FlexRow().ItemsCenter().Gap(12), IosTextStyle.Body).Children(
-            toggle.Label(Text(title)).Flex1().When(NodeStates.Disabled, static s => s.TextColor(IosColors.TertiaryLabel)), track);
+            toggle.Label(Text(title)).Flex1().When(NodeStates.Disabled, static s => s.TextColor(IosColors.TertiaryLabel)), track).StandsFor(track);
     }
 
     /// <summary>Builds a slider over a range, as a <c>UISlider</c> draws one.</summary>
@@ -91,13 +91,11 @@ public static partial class Ios
             Motion.Lens(Capsule(Div().SizeFull()), t => IsOff(disabled) ? Themed.Half(t, Rgba.White) : Rgba.White, () => held.Value, 16, 12)
                 .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.14f), new Point(0, 1), 5, 0))
                 .When(NodeStates.Disabled, static s => s.Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.07f), new Point(0, 1), 5, 0)))));
-        var root = slider.Root(Div().MinW(160).FlexCol().Child(
+        return slider.Root(Div().MinW(160).FlexCol().Child(
             slider.Control(control.Child(
                 slider.Track(Capsule(Div().H(track)).Bg(t => (t.IsDark ? Rgba.White : Rgba.Black).WithAlpha(IsOff(disabled) ? 0.05f : 0.1f)).Children(
                     slider.Indicator(Capsule(Div().H(track)).Bg(t => IsOff(disabled) ? t.Accent.WithAlpha(t.Accent.A / 2) : t.Accent)),
-                    thumb))))));
-        thumb.LabelledBy(root);
-        return root;
+                    thumb)))))).StandsFor(thumb);
     }
 
     /// <summary>Builds a stepper: two halves that take a step from a value and add one, as a <c>UIStepper</c> draws them.</summary>

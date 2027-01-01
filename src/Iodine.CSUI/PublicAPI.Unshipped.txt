@@ -178,6 +178,7 @@ abstract Iodine.CSUI.Screen.Title.get -> string?
 abstract Iodine.CSUI.ScreenStack.CanGoBack.get -> bool
 abstract Iodine.CSUI.ScreenStack.GoBack(ref Iodine.CSUI.ChangeDetails details) -> bool
 abstract Iodine.CSUI.ScreenStack.GoToRoot(ref Iodine.CSUI.ChangeDetails details) -> bool
+Iodine.CSUI.Node.Control.get -> Iodine.CSUI.Node
 override Iodine.CSUI.Glass.GetHashCode() -> int
 override Iodine.CSUI.PasteButtonOptions.Equals(object? obj) -> bool
 override Iodine.CSUI.PasteButtonOptions.GetHashCode() -> int
@@ -219,6 +220,7 @@ static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<b
 static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Show<T>(this Iodine.CSUI.Node node, System.Func<T?>! value, System.Func<T, Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Show<T>(this Iodine.CSUI.Node node, System.Func<T?>! value, System.Func<T, Iodine.CSUI.Node>! then) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.StandsFor(this Iodine.CSUI.Node node, Iodine.CSUI.Node control) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, Iodine.CSUI.Glass glass) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeGlass.Glass(this Iodine.CSUI.Node n, System.Func<Iodine.CSUI.Glass?>! glass) -> Iodine.CSUI.Node

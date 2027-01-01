@@ -440,7 +440,7 @@ internal sealed partial class UiStore
             ss.On |= NodeStates.Focused;
         }
 
-        if ((ui.Flags & UiFlags.Disabled) != 0)
+        if (LooksDisabled(id))
         {
             ss.On |= NodeStates.Disabled;
         }
@@ -513,13 +513,18 @@ internal sealed partial class UiStore
             return;
         }
 
-        bool accessible = ((next ^ ss.On) & AccessibleStates) != 0;
+        var changed = next ^ ss.On;
         ss.On = next;
         QueueState(id, ss);
-        if (accessible)
+        if ((changed & AccessibleStates) != 0)
         {
             AccessVersion++;
             Tree.MarkChanged(id, ChangeMarks.States);
+        }
+
+        if (_standsFor is not null)
+        {
+            PassStates(id, changed, next);
         }
     }
 
@@ -539,7 +544,12 @@ internal sealed partial class UiStore
         if (disabled) { ui.Flags |= UiFlags.Disabled; _disabled++; }
         else { ui.Flags &= ~UiFlags.Disabled; _disabled--; }
         Tree.MarkChanged(id, ChangeMarks.StatesWithin);
-        SetState(id, NodeStates.Disabled, disabled);
+        SetState(id, NodeStates.Disabled, disabled || LooksDisabled(id));
+        if (_standsFor is not null)
+        {
+            PassDisabled(id, disabled);
+        }
+
         if (FindWindow(id) is not { } window)
         {
             return;

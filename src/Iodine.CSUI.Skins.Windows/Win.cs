@@ -175,7 +175,7 @@ public static partial class Win
     static Node Glyph(SvgDocument glyph, float size = 12) => Svg(glyph).Size(size).FlexNone().AccessibilityHidden();
 
     /// <summary>A control under its header, which names it.</summary>
-    static Node Headed(string? header, Node control, Node named, float gap = 8)
+    static Node Headed(string? header, Node control, float gap = 8)
     {
         if (header is null)
         {
@@ -183,9 +183,11 @@ public static partial class Win
         }
 
         var title = Text(header);
-        named.LabelledBy(title);
-        return Div().FlexCol().Gap(gap).Children(title, control);
+        control.LabelledBy(title);
+        return Under(title, control, gap);
     }
+
+    static Node Under(Node title, Node control, float gap = 8) => Div().FlexCol().Gap(gap).Children(title, control).StandsFor(control);
 
     static Node Look(Node node, string? placeholder, string? header)
     {

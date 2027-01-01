@@ -296,7 +296,7 @@ public sealed class Select<TKey>
         t.Disabled = Disabled;
         node.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open).AccessValue(Shown)
             .Controls(() => _store.Open ? _scroller.Value : default)
-            .State(NodeStates.Filled | NodeStates.ReadOnly | NodeStates.Required, TriggerStates);
+            .State(NodeStates.Filled | Parts.Given(ReadOnly, Required), TriggerStates);
         if (_label.IsAlive)
         {
             node.LabelledBy(_label);
