@@ -36,6 +36,7 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 
 **State style:** a style applied while the node is in a state (`Hover`, `FocusVisible`, `Disabled`…).
 **Component state:** a state a control sets on its node for styles to read (`Checked`, `Open`, `Selected`, `Invalid`…).
+**Standing for a control:** a box an app is given in place of the control inside it, such as a field under its header; what the app does with the box reaches the control (`StandsFor`).
 **Transition:** a style property that moves to a new value instead of jumping.
 **Presence:** keeping a part in the tree while it animates in and out, with `Starting` and `Ending`.
 **Popup:** the behaviour of something opened beside a trigger or over the window: open state with a veto, hover rest, dismissal, focus in and back, placing, holding the window.
@@ -54,6 +55,7 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 **Selection model:** the selected keys of a collection: none, one or several; replacing or toggling; an anchor to extend from; a veto.
 **Selectable list:** the behaviour that wires a collection and a selection to a container and its rows: keys, pointer with each platform's modifiers, typeahead, paging by layout, real or virtual focus.
 **Form, field:** the host side of validation: what each field holds (dirty, touched, filled), messages from validators, when they show, submit and reset.
+**Draft:** what a field holds that isn't the app's yet: typed, and not committed (`Commits`).
 **Validator:** anything that answers a form's request with messages (`IFormValidator`); `Iodine.Validation.CSUI` adapts a model's validator to it.
 
 ## Headless

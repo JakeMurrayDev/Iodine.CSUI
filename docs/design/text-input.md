@@ -64,12 +64,32 @@ The owner hears every move until the button comes up, wherever the pointer is, t
 - Cut, copy, paste and select all with **⌘** on macOS and iOS, **Ctrl** elsewhere, through the host's clipboard (or the window's own, `SignalWindow.Clipboard`). Pasted line breaks and tabs become spaces.
 - Undo with **⌘Z**, redo with **⌘⇧Z** (**Ctrl+Z**, **Ctrl+Shift+Z** and **Ctrl+Y** elsewhere).
 - **Its width** is its column's or its grid cell's, as a box's is. Where nothing gives it one, as in a row, it is 240 px wide (an area 320), or narrower where there is less room. What it holds never changes that, so a field doesn't grow as it is typed in.
-- The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from its theme (`TextFieldColors.FromTheme`) and follow it when the theme changes, a theme provided to its subtree included; a background or border the app sets on the field stays. Pass `colors:` to fix them instead.
+- The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from its theme (`TextFieldColors.FromTheme`) and follow it when the theme changes, a theme provided to its subtree included; a background or border the app sets on the field stays. Focus shows on the border, which gets the colour it had back as focus leaves. Pass `colors:` to fix them instead.
 - Its characters live in the text arena like any text node's. An edit composes the new line in the store's scratch buffer and copies it into the node's run. The caret and selection are drawn as two quads during the field's paint, under and over its glyphs. A line wider than the field scrolls to keep the caret in view.
 
 Typing, moving the caret and drag-selecting allocate nothing, enforced by the zero-allocation gate. A field bound to a `Signal<string>` makes one string per edit for its signal, by design.
 
 **Read-only fields and a limit.** `.ReadOnly()` or `.ReadOnly(() => …)` on a field or area keeps its caret, selection and copy, and refuses every edit; it holds the `ReadOnly` state and says so to assistive technology, and while it is read-only no input method opens over it. `.MaxLength(n)` counts graphemes of the text an edit would make: typing past it is refused, a paste is cut to fit, and a joiner typed at the limit, which makes no new grapheme, is let in.
+
+**A field that commits.** `.Commits(value, commit)` makes a field or area edit something the app keeps elsewhere, such as a property of an immutable record. The field shows the value and holds the draft; `commit` gets the finished text.
+
+```csharp
+TextArea(placeholder: "Add a note", rows: 4).Commits(() => payment.Value.Notes, text => payment.Value = payment.Value with { Notes = text })
+```
+
+- **When.** As focus leaves, on **Enter** in a field of one line, and when the field is removed or its window closes. Only a text other than the value is committed. Enter goes on to the nodes around the field afterwards, so a form can submit. A window that stops being the active one commits nothing.
+- **Escape** takes an edited field back to the value. With nothing to take back it goes on, so a dialog closes.
+- **What was kept shows.** After a commit the field shows the value again, so an app that trims the text, or refuses it, shows what it kept. If `commit` throws, the draft stays.
+- **A value that changes elsewhere** shows, unless the field holds a draft. Then what the person types stays and is committed over the new value, and Escape shows the new one.
+- **In a form's field** a draft with an error isn't committed: it stays with its error, and Enter goes no further. A check that takes time isn't waited for: the draft is committed on what is known as focus leaves. To check the draft, bind the field to a signal, which then holds it.
+- **Cost.** The draft is the field's own text, compared only when it is finished, so typing allocates nothing. A commit makes the one string it hands over.
+- **Not for** a dialog that can be cancelled, as the field commits when the dialog goes, nor for a number field or a combo box, which finish their text themselves. Build the field anew for another record, so that a draft goes to the record it was typed for.
+
+> **Decisions for a field that commits**
+> - *Chosen: something a field does, not another field.* Every skin's field can do it, with the options it has already.
+> - *Chosen: what the person types wins over a value that changes meanwhile.* Taking the text away loses work the person can see; the other value can still be had with Escape.
+> - *Chosen: a draft is committed as its field goes.* Choosing another record often removes the field before focus leaves it, and the draft would be lost. It is handed over while what the app's functions read is still there.
+> - *Chosen: the check runs before the commit.* Focus leaving is also when a form validates a field. The field is validated first, and once.
 
 **Password fields.** `SecureField(signal, placeholder)` and `SecureField(text, placeholder, changed: span => …)` are fields whose text is never drawn:
 

@@ -41,7 +41,10 @@
   <li>A combo box's list opens over the box, the chosen item on the box's own text.</li>
   <li>A selected row has a short line in the accent colour at its start, whether or not the list has focus. A click in the gap between two rows still chooses one of them.</li>
   <li>Controls grow with the text size the person asks for in Settings.</li>
+  <li>In a form, a control with an error has its edge in the theme's <code>Danger</code> colour.</li>
 </ul>
+
+<p>A check box can show what the app works out, such as whether every row is chosen: <code>Win.CheckBox("All", () =&gt; all, Choose)</code>, where <code>null</code> shows a dash. <code>Win.TextBox(() =&gt; payment.Notes, Save)</code> edits a value the app keeps elsewhere (see <a href="text-input.html">Text and input</a>).</p>
 
 <h2>Lists and tables</h2>
 

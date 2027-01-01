@@ -435,6 +435,16 @@ static class FieldOptions
         #endregion
     }
 
+    sealed record Payment(string Payee, string Notes);
+
+    static Node Notes(Signal<Payment> payment)
+    {
+        #region field-commits
+        return TextArea(placeholder: "Add a note", rows: 4)
+            .Commits(() => payment.Value.Notes, text => payment.Value = payment.Value with { Notes = text });
+        #endregion
+    }
+
     static Node Password(Signal<string> password)
     {
         #region field-secure
