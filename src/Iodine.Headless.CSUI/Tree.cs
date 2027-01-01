@@ -21,6 +21,7 @@ namespace Iodine.Headless.CSUI;
 public sealed class Tree<T, TKey>
     where TKey : notnull
 {
+    readonly SelectedKeys<TKey> _selected;
     SelectableList<TKey>? _list;
     TextDirection _direction;
 
@@ -31,6 +32,7 @@ public sealed class Tree<T, TKey>
     {
         Items = items;
         Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
+        _selected = new SelectedKeys<TKey>(Selection, items);
     }
 
     /// <summary>Gets the items.</summary>
@@ -54,6 +56,7 @@ public sealed class Tree<T, TKey>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
     {
         Role = Role.Tree,
+        Selected = _selected,
         UsesVirtualFocus = UsesVirtualFocus,
         OnAction = OnAction,
     };

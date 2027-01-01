@@ -182,10 +182,23 @@ public sealed partial class Table<TKey>
             if (onRow)
             {
                 FindColumns(key);
-                column = _columns.Find(c => CanEdit(key, c));
+                column = FirstToEdit(key);
             }
 
             return column is not null && CanEdit(key, column) && (k.IsRepeat || Begin(key, column));
+        }
+
+        string? FirstToEdit(TKey key)
+        {
+            foreach (string column in _columns)
+            {
+                if (CanEdit(key, column))
+                {
+                    return column;
+                }
+            }
+
+            return null;
         }
 
         bool CanEdit(TKey key, string column)
@@ -376,7 +389,7 @@ public sealed partial class Table<TKey>
         Node Build(Edit edit)
         {
             var editor = Columns[edit.Column].Editor(edit.Key);
-            editor.Content.W(Length.Full);
+            editor.Content.W(Length.Full).State(NodeStates.Invalid, () => Problem is not null);
             var content = Div().FlexCol().Focusable().TabStop(false).Child(editor.Content);
             _editor.Value = editor;
             Effect(() =>

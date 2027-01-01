@@ -17,6 +17,7 @@ namespace Iodine.Headless.CSUI;
 public sealed class ListBox<TKey>
     where TKey : notnull
 {
+    readonly SelectedKeys<TKey> _selected;
     SelectableList<TKey>? _list;
     Node _root;
     Node _label;
@@ -28,6 +29,7 @@ public sealed class ListBox<TKey>
     {
         Items = items;
         Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
+        _selected = new SelectedKeys<TKey>(Selection, items);
     }
 
     /// <summary>Gets the options.</summary>
@@ -66,6 +68,7 @@ public sealed class ListBox<TKey>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
     {
         Role = Role.ListBox,
+        Selected = _selected,
         Orientation = Orientation,
         Loop = Loop,
         UsesVirtualFocus = UsesVirtualFocus,

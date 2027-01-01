@@ -42,6 +42,7 @@ public sealed partial class Table<TKey>
     readonly LateStart _follow;
     HashSet<Node>? _boxes;
     Node _focusedNode;
+    readonly SelectedKeys<TKey> _selected;
     SelectableList<TKey>? _list;
     Node _root;
 
@@ -53,6 +54,7 @@ public sealed partial class Table<TKey>
     {
         Rows = rows;
         Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
+        _selected = new SelectedKeys<TKey>(Selection, rows);
         Sort = sort ?? new Signal<SortDescriptor?>(null);
         _follow = new LateStart(() => UI.Effect(FocusWanted));
     }
@@ -84,6 +86,7 @@ public sealed partial class Table<TKey>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Rows, Selection)
     {
         Role = Role.Grid,
+        Selected = _selected,
         OnAction = OnAction is null ? null : Act,
         TypeToSelect = false,
     };

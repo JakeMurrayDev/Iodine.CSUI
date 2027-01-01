@@ -152,143 +152,25 @@ public static partial class Win
         return list.Root(root.W(300).H(200));
     }
 
-    /// <summary>Builds a table: a header of column titles over rows of cells, selectable as a list's rows are.</summary>
-    /// <remarks>
-    /// WinUI has no table of its own; this one is its list with columns. Pressing a sortable column's header cycles the
-    /// sort ascending, then descending; the app sorts its items by <paramref name="sort"/>. Each row's first cell names it
-    /// to assistive technology.
-    /// </remarks>
-    /// <typeparam name="T">The type of the items the rows show.</typeparam>
-    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
-    /// <param name="rows">The items, in the order shown, with their keys and text.</param>
-    /// <param name="columns">The columns, in order.</param>
-    /// <param name="selection">The selection; <see langword="null"/> for one row at a time.</param>
-    /// <param name="sort">The signal that holds which column the rows are sorted by; <see langword="null"/> for one of the table's own.</param>
-    /// <param name="label">What the table is called, for assistive technology; <see langword="null"/> for nothing.</param>
-    /// <param name="onAction">What Enter or a double click does to a row; <see langword="null"/> for nothing.</param>
-    /// <param name="rowHeight">The least height of a row in pixels, which larger text or content exceeds.</param>
-    /// <returns>The table's node, 240 pixels high unless the app sizes it.</returns>
-    public static Node Table<T, TKey>(ListCollection<T, TKey> rows, ReadOnlySpan<WinColumn<T>> columns, SelectionModel<TKey>? selection = null,
-        Signal<HL.SortDescriptor?>? sort = null, string? label = null, Action<TKey>? onAction = null, float rowHeight = 36)
-        where T : notnull
-        where TKey : notnull
-    {
-        var table = new HL.Table<TKey>(rows, selection, sort) { OnAction = onAction };
-        var chosen = table.Selection;
-        var cols = columns.ToArray();
-        var header = HeaderRow();
-        foreach (var column in cols)
-        {
-            header.Child(Header(table, column.Title, column.Width, column.Fills, column.SortId));
-        }
-
-        var body = Div().FlexCol().Flex1().OverflowYScroll()
-            .For(() => rows.Items, item =>
-            {
-                var key = rows.KeyOf(item);
-                var row = Row(rowHeight, () => chosen.IsSelected(key));
-                for (int i = 0; i < cols.Length; i++)
-                {
-                    AddCell(table, row, Width(Div(), cols[i].Width, cols[i].Fills), cols[i].Cell(item), first: i == 0);
-                }
-
-                return table.Row(row, key);
-            });
-        var root = Div().H(240).FlexCol().OverflowHidden().Children(table.Header(header), body);
-        if (label is not null)
-        {
-            root.Label(label);
-        }
-
-        return table.Root(root);
-    }
-
-    /// <summary>Builds a table of any length, with rows only for the items in view.</summary>
-    /// <remarks>
-    /// It behaves and looks as the table
-    /// <see cref="Table{T, TKey}(ListCollection{T, TKey}, ReadOnlySpan{WinColumn{T}}, SelectionModel{TKey}, Signal{HL.SortDescriptor?}, string, Action{TKey}, float)"/>
-    /// builds. Rows are reused as the table scrolls, so its columns' cells read their item in bindings. The table's
-    /// <see cref="HL.Table{TKey}.Layout"/> scrolls it to an item.
-    /// </remarks>
-    /// <typeparam name="T">The type of the items the rows show.</typeparam>
-    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
-    /// <param name="table">The table, which holds the items' keys, the selection, the sort and what an action does.</param>
-    /// <param name="items">The items, in the order of the table's keys.</param>
-    /// <param name="key">The key of an item.</param>
-    /// <param name="rowHeight">The least height of a row in pixels: 36 for the other overload's.</param>
-    /// <param name="columns">The columns, in order.</param>
-    /// <returns>The table's node, 240 pixels high unless the app sizes it.</returns>
-    public static Node Table<T, TKey>(HL.Table<TKey> table, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight,
-        ReadOnlySpan<WinRowColumn<T>> columns)
-        where T : notnull
-        where TKey : notnull
-    {
-        var chosen = table.Selection;
-        var cols = columns.ToArray();
-        var header = HeaderRow();
-        foreach (var column in cols)
-        {
-            header.Child(Header(table, column.Title, column.Width, column.Fills, column.SortId));
-        }
-
-        var rows = VirtualList(items, rowHeight, item =>
-        {
-            var row = Row(rowHeight, () => chosen.IsSelected(key(item.Item)));
-            for (int i = 0; i < cols.Length; i++)
-            {
-                AddCell(table, row, Width(Div(), cols[i].Width, cols[i].Fills), cols[i].Cell(item), first: i == 0);
-            }
-
-            return table.Row(row, item, key);
-        });
-        table.Layout = rows;
-        Node body = rows;
-        return table.Root(Div().H(240).FlexCol().OverflowHidden().Children(table.Header(header), body.Flex1()));
-    }
-
-    static Node HeaderRow() =>
-        Div().FlexRow().ItemsCenter().MinH(32).FlexNone().Ps(16).Pe(12).BorderB(1).BorderColor(WinColors.Divider).TextSize(12).TextColor(static t => t.TextMuted);
-
-    static Node Header<TKey>(HL.Table<TKey> table, string name, float width, bool fills, string? sortId)
-        where TKey : notnull
-    {
-        var title = Width(Div().MinH(32).Pe(12).FlexRow().ItemsCenter().Gap(6).Child(Text(name).MinW(0).Truncate()), width, fills);
-        if (sortId is not { } id)
-        {
-            return table.Column(title, name);
-        }
-
-        title.Children(
-            Glyph(Glyphs.Up, 10).Hidden(() => table.DirectionOf(id) != HL.SortDirection.Ascending),
-            Glyph(Glyphs.Down, 10).Hidden(() => table.DirectionOf(id) != HL.SortDirection.Descending));
-        return table.Column(title.Hover(static s => s.TextColor(static t => t.Text)), id, sortable: true);
-    }
-
-    static void AddCell<TKey>(HL.Table<TKey> table, Node row, Node cell, Node content, bool first)
-        where TKey : notnull
-    {
-        cell.Pe(12).FlexRow().ItemsCenter().OverflowHidden().Child(content);
-        row.Child(first ? table.RowHeader(cell) : table.Cell(cell));
-        if (first)
-        {
-            row.LabelledBy(cell);
-        }
-    }
-
-    static Node Width(Node node, float width, bool fills) => fills ? node.Flex1().MinW(width) : node.W(() => width * Preferences.TextSizeOf(14) / 14).FlexNone();
-
     /// <summary>A list's row, drawn 4 pixels in from the list's sides and 2 from its neighbours, with the accent's line at its start while it is selected.</summary>
     static Node Row(float height, Func<bool> selected) =>
-        RowLook(Div().FlexRow().ItemsCenter().MinH(height - 4).Mx(4).My(2).Ps(12).Pe(8).Rounded(4).HitOutset(4, 2), selected);
+        RowLook(RowBox(height), selected);
 
     /// <remarks>The line fades rather than hides: hiding it would lay the whole list out on each arrow key, and a line
     /// colored only while its row is selected would repaint it the first time.</remarks>
     static Node RowLook(Node row, Func<bool> selected) =>
+        RowStates(row)
+            .Child(Div().Absolute().Start(0).Top(0).Bottom(0).FlexRow().ItemsCenter()
+                .Child(Pill().Opacity(() => selected() ? 1 : 0)));
+
+    /// <summary>The backgrounds of a list's row, without the accent's line.</summary>
+    static Node RowStates(Node row) =>
         row.Hover(static s => s.Bg(WinColors.Hovered))
             .Active(static s => s.Bg(WinColors.Pressed).TextColor(static t => t.TextMuted))
             .When(NodeStates.Selected, static s => s.Bg(WinColors.Selected).TextColor(WinColors.SelectedText))
             .When(NodeStates.Selected | NodeStates.Hover, static s => s.Bg(WinColors.SelectedHovered))
-            .When(NodeStates.Disabled, static s => s.Bg(Rgba.Transparent).TextColor(static t => t.TextDisabled))
-            .Child(Div().Absolute().Start(0).Top(0).Bottom(0).FlexRow().ItemsCenter()
-                .Child(Pill().Opacity(() => selected() ? 1 : 0)));
+            .When(NodeStates.Disabled, static s => s.Bg(Rgba.Transparent).TextColor(static t => t.TextDisabled));
+
+    static Node RowBox(float height) =>
+        Div().FlexRow().ItemsCenter().MinH(height - 4).Mx(4).My(2).Ps(12).Pe(8).Rounded(4).HitOutset(4, 2);
 }

@@ -45,6 +45,7 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     Func<TextInputEvent, bool>? _onTextInput;
     Action<bool>? _onRootFocus;
     Func<Node>? _activeRow;
+    readonly Owner _under;
     SelectedKeys<TKey>? _selected;
     readonly Stack<RowEntry> _spareEntries = new();
     readonly Typeahead _typeahead;
@@ -56,7 +57,6 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     /// <summary>What each finger that is down pressed.</summary>
     List<(RowEntry Row, TKey Key, bool Box, MouseDownEvent Press)>? _touched;
     int _focusedAt = -1;
-    readonly Owner _under;
     Effect _followTab;
     Node _root;
     Node _control;
@@ -91,8 +91,13 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     public SelectionModel<TKey> Selection { get; }
 
     /// <summary>Gets the keys of the items that are selected and in the list now, in the list's order.</summary>
-    /// <value>The keys, which follow the selection and the items: what an action on the selection acts on.</value>
-    public SelectedKeys<TKey> Selected => _selected ??= new SelectedKeys<TKey>(Selection, Collection, _under);
+    /// <value>The keys, which follow the selection and the items: what an action on the selection acts on. A component that makes
+    /// its list as its first row is built gives one made with the component, as that row may go before the list does.</value>
+    public SelectedKeys<TKey> Selected
+    {
+        get => _selected ??= new SelectedKeys<TKey>(Selection, Collection, _under);
+        init => _selected = value;
+    }
 
     /// <summary>Gets or initializes the container's role; its rows take the matching item role.</summary>
     /// <value>The role; <see cref="Role.ListBox"/> by default.</value>

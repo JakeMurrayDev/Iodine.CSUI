@@ -21,30 +21,29 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     readonly SelectionModel<TKey> _selection;
     readonly IKeyedCollection<TKey> _collection;
     readonly List<int> _at = new();
-    readonly LateMemo<int> _version;
-    readonly LateMemo<int> _enabled;
+    readonly Owner _under;
+    LateMemo<int>? _version, _enabled;
     ImmutableArray<TKey> _snapshot = ImmutableArray<TKey>.Empty;
     int _built, _enabledSelected, _snapshotVersion;
 
     /// <summary>Initializes a new instance of the <see cref="SelectedKeys{TKey}"/> class.</summary>
     /// <param name="selection">The selection.</param>
     /// <param name="collection">The items, in order.</param>
+    /// <remarks>It costs next to nothing until something reads it. What it keeps then goes with the owner it was made under.</remarks>
     public SelectedKeys(SelectionModel<TKey> selection, IKeyedCollection<TKey> collection)
+        : this(selection, collection, Graph.Current.RunningOwner())
     {
-        _selection = selection;
-        _collection = collection;
-        _version = new LateMemo<int>(Find);
-        _enabled = new LateMemo<int>(CountEnabled);
     }
 
-    /// <summary>The selected keys of a list that belongs to <paramref name="under"/>, whatever asks for them first.</summary>
+    /// <summary>The selected keys of a list made under <paramref name="under"/>, whatever asks for them first.</summary>
     internal SelectedKeys(SelectionModel<TKey> selection, IKeyedCollection<TKey> collection, Owner under)
     {
         _selection = selection;
         _collection = collection;
-        _version = new LateMemo<int>(Find, under);
-        _enabled = new LateMemo<int>(CountEnabled, under);
+        _under = under;
     }
+
+    LateMemo<int> Version => _version ??= new LateMemo<int>(Find, _under);
 
     /// <summary>Gets the number of the collection's items that are selected.</summary>
     /// <value>The number of items. Read in a binding, it follows the selection and the collection.</value>
@@ -52,7 +51,7 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     {
         get
         {
-            _ = _version.Value;
+            _ = Version.Value;
             return _at.Count;
         }
     }
@@ -67,14 +66,14 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     /// <see langword="true"/> if every item that isn't disabled is selected; <see langword="false"/> if none is, or there are
     /// none; <see langword="null"/> if some are. Read in a binding, it follows the selection and the collection.
     /// </value>
-    public bool? All => Count == 0 ? false : _enabledSelected > 0 && _enabledSelected == _enabled.Value ? true : null;
+    public bool? All => Count == 0 ? false : _enabledSelected > 0 && _enabledSelected == (_enabled ??= new LateMemo<int>(CountEnabled, _under)).Value ? true : null;
 
     /// <summary>Returns the index in the collection of a selected item.</summary>
     /// <param name="index">Its place among the selected, from 0.</param>
     /// <returns>The index.</returns>
     public int IndexAt(int index)
     {
-        _ = _version.Value;
+        _ = Version.Value;
         return _at[index];
     }
 
@@ -82,7 +81,7 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
     /// <returns>The keys, in the collection's order. The array is made when they have changed since it was last asked for, and kept until they change again.</returns>
     public ImmutableArray<TKey> ToImmutableArray()
     {
-        int version = _version.Value;
+        int version = Version.Value;
         if (_snapshotVersion != version)
         {
             var keys = ImmutableArray.CreateBuilder<TKey>(_at.Count);

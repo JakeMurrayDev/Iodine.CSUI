@@ -510,6 +510,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// has; otherwise 0. The rows are given it, so that each is as wide as what the view scrolls over.
     /// </summary>
     float _extent;
+    /// <summary>The room that every row needs across the list, where the app says so; below 0 where the rows are asked.</summary>
+    float _told = -1;
 
     /// <summary>
     /// How many times what it is given a row needs that always needs more, as with a width of 110 %, or 1. The list grows for
@@ -679,6 +681,23 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return this;
     }
 
+    /// <summary>Says how much room every row needs across the list, for a list that scrolls that way too and whose rows are all as wide, as a table's are.</summary>
+    /// <param name="size">The least width of a row with its margins, in pixels, read as a signal: the height where the list runs sideways.</param>
+    /// <returns>The list, for chaining.</returns>
+    /// <remarks>
+    /// Without it, the list is as wide as the widest row laid out so far, which scrolling never makes narrower. With it, the
+    /// content is as wide as said, or as the view where that is wider, whichever rows show, and the rows aren't asked.
+    /// </remarks>
+    public VirtualList<T> RowsAcross(Func<float> size)
+    {
+        Reactive.Bind(this, size, static (list, told) =>
+        {
+            list._told = MathF.Max(0, told);
+            list.SetExtent(list.ScrollsAcross() ? list._told : 0);
+        });
+        return this;
+    }
+
     /// <inheritdoc />
     /// <remarks>
     /// The list scrolls on the next frame, to an item that may have no row yet. The view ends with the item just where
@@ -713,7 +732,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         double extent = Extent;
         _pinned = null;
         _items = items;
-        int? moved = seen >= 0 ? by : items.Count == _count && _extent == 0 ? 0 : MovedInPlace(items);
+        int? moved = seen >= 0 ? by : items.Count == _count && (_extent == 0 || _told >= 0) ? 0 : MovedInPlace(items);
         KeepHeights(items.Count, moved ?? (items.Count == _count ? 0 : null));
         KeepExtent(items.Count, moved is not null);
         _count = items.Count;
@@ -1273,7 +1292,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// </summary>
     void KeepExtent(int count, bool stay)
     {
-        if (_extent == 0 || (stay && count >= _count))
+        if (_extent == 0 || _told >= 0 || (stay && count >= _count))
         {
             return;
         }
@@ -1290,6 +1309,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         _node.Store.Tree.SetExtentAcross(_node.Id, extent);
     }
 
+    bool ScrollsAcross()
+    {
+        ref readonly var st = ref _node.Store.Tree.StyleOf(_node.Id);
+        return (_horizontal ? st.OverflowY : st.OverflowX) == Overflow.Scroll && st.Display != Display.Grid;
+    }
+
     /// <summary>
     /// After a layout: if a row needs more room across the list than there is, and the list scrolls that way, the rows are given
     /// it. Returns whether they were, so that the list has to be laid out again.
@@ -1298,15 +1323,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     {
         var tree = _node.Store.Tree;
         ref readonly var st = ref tree.StyleOf(_node.Id);
-        if ((_horizontal ? st.OverflowY : st.OverflowX) != Overflow.Scroll || st.Display == Display.Grid)
+        bool scrolls = ScrollsAcross();
+        if (!scrolls || _told >= 0)
         {
-            if (_extent > 0)
+            float told = scrolls ? _told : 0;
+            if (_extent == told)
             {
-                SetExtent(0);
-                return true;
+                return false;
             }
 
-            return false;
+            SetExtent(told);
+            return true;
         }
 
         float given = MathF.Max(_extent, Breadth()), most = given;

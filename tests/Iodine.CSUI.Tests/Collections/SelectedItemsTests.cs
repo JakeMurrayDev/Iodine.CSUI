@@ -1,4 +1,5 @@
 using Iodine.CSUI.Testing;
+using Iodine.Headless.CSUI;
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Tests;
@@ -105,5 +106,53 @@ public sealed class SelectedItemsTests
         shown.Value = [Entries[0]];
         (runs, count).Should().Be((3, 1));
         owner.Dispose();
+    });
+
+    /// <summary>A component's rows are built before its root, so the first of them makes its list; what the list keeps must not go with that row.</summary>
+    [Theory]
+    [InlineData(Role.ListBox)]
+    [InlineData(Role.Grid)]
+    [InlineData(Role.Tree)]
+    public void What_a_component_has_selected_outlives_the_row_that_read_it_first(Role role) => TestWindow.Run(() =>
+    {
+        var shown = Signal<IReadOnlyList<Entry>>(Entries);
+        var entries = new ListCollection<Entry, int>(() => shown.Value, static e => e.Id);
+        var selection = new SelectionModel<int>(SelectionMode.Multiple);
+        SelectableList<int> list = null!;
+        int count = -1;
+        using var w = new TestWindow(() =>
+        {
+            Func<Node, int, Node> row;
+            Func<Node, Node> root;
+            switch (role)
+            {
+                case Role.ListBox:
+                    var box = new ListBox<int>(entries, selection);
+                    (row, root) = (box.Item, n => { list = box.List; return box.Root(n); });
+                    break;
+                case Role.Grid:
+                    var table = new Table<int>(entries, selection);
+                    (row, root) = (table.Row, n => { list = table.List; return table.Root(n); });
+                    break;
+                default:
+                    var items = new TreeCollection<Entry, int>(() => shown.Value, static _ => [], static e => e.Id);
+                    var tree = new Tree<Entry, int>(items, selection);
+                    (row, root) = (tree.Item, n => { list = tree.List; return tree.Root(n); });
+                    break;
+            }
+
+            var rows = Div().FlexCol().For(() => shown.Value, e => row(Div().H(20).Child(Text(() => list is null ? "" : $"{list.Selected.Count}")), e.Id));
+            root(rows);
+            Effect(() => count = list.Selected.Count);
+            return rows;
+        });
+        Turn(selection, 1, 2);
+        count.Should().Be(2);
+        shown.Value = [.. Entries.Skip(1)];
+        w.Draw();
+        count.Should().Be(1);
+        Turn(selection, 3);
+        count.Should().Be(2);
+        list.Selected.Should().Equal(2, 3);
     });
 }

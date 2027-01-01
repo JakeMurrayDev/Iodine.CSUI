@@ -47,6 +47,34 @@ static class WindowsSkin_
         #endregion
     }
 
+    static Node EditedSongs(Signal<Song[]> songs)
+    {
+        #region win-table-edit
+        var rows = new ListCollection<Song, int>(() => songs.Value, s => s.Id, s => s.Title);
+        var table = new Table<int>(rows, new SelectionModel<int>(SelectionMode.Multiple)) { OnAction = Play };
+        return Win.Table(table, rows, [
+            new WinColumn<Song>("Title", s => Text(s.Title), 180) { Id = "title", Editor = EditTitle },
+            new WinColumn<Song>("Artist", s => Text(s.Artist), 140) { ShowsFrom = 420 },   // hides in a narrower table
+            new WinColumn<Song>("Time", s => Text(s.Seconds), 60) { Align = Alignment.End },
+        ], new WinTableOptions<Song> { Label = "Songs", SelectionBoxes = true, Empty = () => Text("No songs") });
+
+        TableCellEditor EditTitle(Song song)
+        {
+            var title = Signal(song.Title);
+            return new TableCellEditor(Win.TextBox(title), () =>
+            {
+                if (title.Value.Length == 0)
+                {
+                    return "A song needs a title";                     // shown at the cell, and the editor stays
+                }
+
+                songs.Value = [.. songs.Value.Select(s => s.Id == song.Id ? s with { Title = title.Value } : s)];
+                return null;
+            });
+        }
+        #endregion
+    }
+
     static Node Menus(Signal<bool> bold, Signal<string> city)
     {
         #region win-menus

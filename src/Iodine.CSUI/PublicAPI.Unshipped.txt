@@ -171,6 +171,7 @@ Iodine.CSUI.SelectableList<TKey>.Focus(TKey key, bool reveal = true) -> bool
 Iodine.CSUI.SelectableList<TKey>.LeavesToControl(Iodine.CSUI.KeyDownEvent k) -> bool
 Iodine.CSUI.SelectableList<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
 Iodine.CSUI.SelectableList<TKey>.Selected.get -> Iodine.CSUI.SelectedKeys<TKey>!
+Iodine.CSUI.SelectableList<TKey>.Selected.init -> void
 Iodine.CSUI.SelectableList<TKey>.SelectionBox(Iodine.CSUI.Node node, System.Func<TKey>! key) -> Iodine.CSUI.Node
 Iodine.CSUI.SelectableList<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
 Iodine.CSUI.SelectableList<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
@@ -201,6 +202,7 @@ Iodine.CSUI.SignalWindow.ScreenColors.get -> Iodine.CSUI.ScreenColors
 Iodine.CSUI.TextEditors
 Iodine.CSUI.Theme.CornerCurve.get -> Iodine.CSUI.CornerCurve
 Iodine.CSUI.Theme.CornerCurve.init -> void
+Iodine.CSUI.VirtualList<T>.RowsAcross(System.Func<float>! size) -> Iodine.CSUI.VirtualList<T>!
 Iodine.CSUI.VirtualRow<T>.OnLeave(System.Action! action) -> void
 Iodine.CSUI.WindowBounds.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.WindowBounds.Insets.init -> void

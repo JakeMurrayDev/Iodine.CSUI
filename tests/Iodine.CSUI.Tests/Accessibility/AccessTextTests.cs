@@ -23,6 +23,22 @@ public sealed class AccessTextTests
         return runs;
     }
 
+    /// <summary>A row's cells say less, or more, than the name the app gave the row; what the row names goes by that.</summary>
+    [Fact]
+    public void A_label_that_has_a_name_gives_that_and_not_its_text() => TestWindow.Run(() =>
+    {
+        var name = Signal("Baker, 9 euros");
+        Node row = default;
+        using var w = new TestWindow(() => Div().Children(
+            row = Div().Role(Role.Row).Label(() => name.Value).Child(Text("Baker 2027-01-02 9")),
+            Div().Role(Role.CheckBox).Checked(static () => false).LabelledBy(row)));
+        w.Get(Role.CheckBox, "Baker, 9 euros");
+        name.Value = "Baker, 10 euros";
+        w.Draw().Get(Role.CheckBox, "Baker, 10 euros");
+        name.Value = "";
+        w.Draw().Get(Role.CheckBox, "Baker 2027-01-02 9");
+    });
+
     [Fact]
     public void A_name_a_library_gives_gives_way_to_the_apps_whichever_comes_first() => TestWindow.Run(() =>
     {
