@@ -169,7 +169,7 @@ static class ComponentsBench
                 var panels = tabs.Root(Div().Child(list));
                 for (int i = 0; i < Count; i++)
                 {
-                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), PanelMount.Always);
                 }
 
                 return Div().SizeFull().Child(panels);
@@ -200,7 +200,7 @@ static class ComponentsBench
                 var panels = tabs.Root(Div().Child(list));
                 for (int i = 0; i < Count; i++)
                 {
-                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), PanelMount.Always);
                 }
 
                 return Div().SizeFull().Child(panels);

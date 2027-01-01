@@ -125,7 +125,7 @@ sealed class PurserApp
             (Purser.Page.Rules, () => new RulesPage(this).Build()),
         })
         {
-            tabs.Panel(body, page, () => Div().FlexCol().Flex1().MinH(0).Hidden(() => Page.Value != page).Child(build()), keepMounted: true);
+            tabs.Panel(body, page, () => Div().FlexCol().Flex1().MinH(0).Hidden(() => Page.Value != page).Child(build()), PanelMount.Always);
         }
 
         return tabs.Root(Div().FlexCol().Flex1().MinH(0)).Children(

@@ -29,7 +29,7 @@ public static partial class Mac
     }
 
     /// <summary>Builds a tab view: a segmented row of tabs over a box that shows the chosen tab's content, as AppKit draws one.</summary>
-    /// <remarks>The tabs are one Tab stop; the arrow keys move between them and Space or Return chooses. A tab's content is built the first time it shows and kept.</remarks>
+    /// <remarks>The tabs are one Tab stop; the arrow keys move between them and Space or Return chooses. A tab's content is built the first time it shows and kept. Give the node room, as with <c>Flex1</c>, and the content fills the box.</remarks>
     /// <typeparam name="T">The type of the value that names each tab.</typeparam>
     /// <param name="value">The signal that holds the chosen tab's value.</param>
     /// <param name="tabs">Each tab's value, title and content, in order.</param>
@@ -39,16 +39,16 @@ public static partial class Mac
         var m = Metrics.Of(MacControlSize.Regular);
         var view = new HL.Tabs<T>(value);
         var list = Div().FlexRow().H(m.Height).Rounded(m.Radius).Bg(MacColors.SecondaryFill);
-        var box = Div().FlexCol().Pt(m.Height / 2 + 12).Px(16).Pb(16).Rounded(10).Border(1)
+        var box = Div().FlexCol().Flex1().MinH(0).Pt(m.Height / 2 + 12).Px(16).Pb(16).Rounded(10).Border(1)
             .BorderColor(static t => t.Border).Bg(MacColors.QuaternaryFill);
         foreach (var (tab, title, content) in tabs)
         {
             list.Child(view.Tab(SegmentLook(Div(), title, m), tab));
-            view.Panel(box, tab, () => Div().FlexCol().Child(content()), keepMounted: true);
+            view.Panel(box, tab, () => Div().FlexCol().Flex1().MinH(0).Child(content()), HL.PanelMount.OnceSelected);
         }
 
         return view.Root(Div().FlexCol().Children(
-            Div().FlexCol().Pt(m.Height / 2).Child(box),
+            Div().FlexCol().Flex1().MinH(0).Pt(m.Height / 2).Child(box),
             Div().Absolute().Top(0).Left(0).WFull().FlexRow().JustifyCenter().Child(
                 view.List(Div().Rounded(m.Radius).Bg(static t => t.Background).Child(list)))));
     }

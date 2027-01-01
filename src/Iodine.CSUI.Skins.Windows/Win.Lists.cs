@@ -25,23 +25,39 @@ public static partial class Win
     }
 
     /// <summary>Builds a selector bar over the page it chooses, as WinUI apps lay one out.</summary>
-    /// <remarks>The titles are one Tab stop; the arrow keys move between them and Space or Enter chooses. A page is built the first time it shows and kept.</remarks>
+    /// <remarks>
+    /// <para>The titles are one Tab stop; the arrow keys move between them and Space or Enter chooses. A page is built the first
+    /// time it shows and kept. Focus in a page that is left goes to the title chosen.</para>
+    /// <para>Give the node room, as with <c>Flex1().MinH(0)</c>, and the page fills what the bar leaves, so a table or a list in
+    /// it scrolls by itself. The app lays out the bar with <paramref name="bar"/>, to put a button at its end, say:</para>
+    /// <code>
+    /// Win.SelectorBar(page, [(Page.Mail, "Mail", Mail), (Page.Calendar, "Calendar", Calendar)], "Pages",
+    ///     titles => Div().FlexRow().ItemsCenter().Px(12).Children(titles.Flex1(), Win.Button("New")))
+    /// </code>
+    /// </remarks>
     /// <typeparam name="T">The type of the value that names each page.</typeparam>
     /// <param name="value">The signal that holds the chosen page's value.</param>
     /// <param name="pages">Each page's value, title and content, in order.</param>
+    /// <param name="label">What the titles are called, for assistive technology; <see langword="null"/> for nothing.</param>
+    /// <param name="bar">Returns what is drawn above the page, given the row of titles to put in it; <see langword="null"/> for the titles alone, 8 pixels above the page.</param>
     /// <returns>A node holding the bar and the page under it.</returns>
-    public static Node SelectorBar<T>(Signal<T> value, ReadOnlySpan<(T Value, string Title, Func<Node> Content)> pages)
+    public static Node SelectorBar<T>(Signal<T> value, ReadOnlySpan<(T Value, string Title, Func<Node> Content)> pages, string? label = null, Func<Node, Node>? bar = null)
     {
         var view = new HL.Tabs<T>(value);
-        var bar = Div().FlexRow().FlexWrap();
+        var titles = view.List(Div().FlexRow().FlexWrap());
+        if (label is not null)
+        {
+            titles.Label(label);
+        }
+
         var page = Div().FlexCol().Flex1().MinH(0);
         foreach (var (choice, title, content) in pages)
         {
-            bar.Child(view.Tab(SelectorItem(title, value, choice), choice));
-            view.Panel(page, choice, () => Div().FlexCol().Child(content()), keepMounted: true);
+            titles.Child(view.Tab(SelectorItem(title, value, choice), choice));
+            view.Panel(page, choice, () => Div().FlexCol().Flex1().MinH(0).Child(content()), HL.PanelMount.OnceSelected);
         }
 
-        return view.Root(Div().FlexCol().Gap(8).Children(view.List(bar), page));
+        return view.Root(Div().FlexCol()).Children(bar is null ? titles.Mb(8) : bar(titles).FlexShrink(0), page);
     }
 
     static Node SelectorItem<T>(string title, Signal<T> value, T choice)

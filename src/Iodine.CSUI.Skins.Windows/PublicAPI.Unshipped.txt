@@ -1,1 +1,3 @@
 #nullable enable
+*REMOVED*static Iodine.CSUI.Skins.Windows.Win.SelectorBar<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title, System.Func<Iodine.CSUI.Node>! Content)> pages) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.SelectorBar<T>(Iodine.CSUI.Signal<T>! value, System.ReadOnlySpan<(T Value, string! Title, System.Func<Iodine.CSUI.Node>! Content)> pages, string? label = null, System.Func<Iodine.CSUI.Node, Iodine.CSUI.Node>? bar = null) -> Iodine.CSUI.Node

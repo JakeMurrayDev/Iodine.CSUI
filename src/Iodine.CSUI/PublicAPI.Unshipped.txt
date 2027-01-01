@@ -48,6 +48,8 @@ Iodine.CSUI.Popup.Moves.get -> System.Func<bool>?
 Iodine.CSUI.Popup.Moves.set -> void
 Iodine.CSUI.PositionerOptions.BoundaryIn(in Iodine.CSUI.WindowBounds anchor) -> Iodine.CSUI.Bounds
 Iodine.CSUI.Power
+Iodine.CSUI.Presence.LeavesAtOnce.get -> bool
+Iodine.CSUI.Presence.LeavesAtOnce.init -> void
 Iodine.CSUI.Presence.Moves.get -> System.Func<bool>?
 Iodine.CSUI.Presence.Moves.init -> void
 Iodine.CSUI.SafeAreaEdges

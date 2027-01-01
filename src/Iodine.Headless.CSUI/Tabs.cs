@@ -26,6 +26,19 @@ public enum ActivationDirection : byte
     Down,
 }
 
+/// <summary>Specifies when a tab's panel is built, and how long it stays.</summary>
+public enum PanelMount : byte
+{
+    /// <summary>Specifies a panel built each time its tab is selected and removed when another is.</summary>
+    WhileSelected,
+
+    /// <summary>Specifies a panel built the first time its tab is selected and kept, hidden while another is.</summary>
+    OnceSelected,
+
+    /// <summary>Specifies a panel built with the tabs and kept, hidden while its tab isn't selected.</summary>
+    Always,
+}
+
 /// <summary>
 /// Tabs: a list of tabs, one selected, and a panel for each that shows while its tab is selected.
 /// <code>
@@ -43,7 +56,8 @@ public enum ActivationDirection : byte
 /// <remarks>
 /// <para>The list is one Tab stop; the arrow keys of its <see cref="Orientation"/> move between tabs (disabled ones too,
 /// which can't be selected) and Home and End go to the first and last. Moving focus selects nothing unless
-/// <see cref="ActivateOnFocus"/>: Enter, Space or a click selects. The open panel is the next Tab stop.</para>
+/// <see cref="ActivateOnFocus"/>: Enter, Space or a click selects. The open panel is the next Tab stop. Focus inside a
+/// panel whose tab stops being selected goes to the tab selected instead.</para>
 /// <para>A tab list that keeps its own value selects for itself: the first enabled tab when made with no value, and
 /// again when the selected tab is disabled or taken away, telling <see cref="OnChange"/> afterwards with
 /// <see cref="ChangeReason.Initial"/>, <see cref="ChangeReason.Disabled"/> or <see cref="ChangeReason.Missing"/>.
@@ -258,20 +272,20 @@ public sealed class Tabs<T> : Components.ITabParts
         return node.PartHidden(() => SelectedTabBounds is not { Width: > 0, Height: > 0 });
     }
 
-    /// <summary>Adds the panel for a value to a node: a tab panel named by its tab, built when its tab is selected.</summary>
+    /// <summary>Adds the panel for a value to a node: a tab panel named by its tab, built when <paramref name="mount"/> says.</summary>
     /// <param name="into">The node to add the panel to.</param>
     /// <param name="value">The value of the panel's tab.</param>
     /// <param name="build">The function that builds the panel.</param>
-    /// <param name="keepMounted">Whether the panel is built once and hidden while its tab isn't selected.</param>
+    /// <param name="mount">When the panel is built, and whether it stays while another tab is selected.</param>
     /// <returns><paramref name="into"/>.</returns>
     /// <remarks>
-    /// The panel is removed when another tab is selected and its transitions have finished. It is a Tab stop while
-    /// shown.
+    /// When another tab is selected the panel leaves in the frame that shows the new one. One with a transition stays until
+    /// it has run, holding <see cref="NodeStates.Ending"/>. The panel is a Tab stop while shown.
     /// </remarks>
-    public Node Panel(Node into, T value, Func<Node> build, bool keepMounted = false)
+    public Node Panel(Node into, T value, Func<Node> build, PanelMount mount = PanelMount.WhileSelected)
     {
         _start.Ensure();
-        var presence = new Presence(() => IsSelected(value));
+        var presence = new Presence(() => IsSelected(value)) { LeavesAtOnce = true };
         Node Make()
         {
             var node = build();
@@ -287,16 +301,14 @@ public sealed class Tabs<T> : Components.ITabParts
             OnCleanup(() => { if (_panels.TryGetValue(new ValueKey<T>(value), out var p) && p == node) { _panels.Remove(new ValueKey<T>(value)); } });
             return presence.Part(node);
         }
-        if (keepMounted)
+        Node Kept() => Make().PartHidden(() => !presence.Mounted);
+        bool selected = false;
+        return mount switch
         {
-            into.Child(Make().PartHidden(() => !presence.Mounted));
-        }
-        else
-        {
-            into.Show(() => presence.Mounted, Make);
-        }
-
-        return into;
+            PanelMount.Always => into.Child(Kept()),
+            PanelMount.OnceSelected => into.Show(() => selected || (selected = presence.Mounted), Kept),
+            _ => into.Show(() => presence.Mounted, Make),
+        };
     }
 
     /// <summary>Selects the tab with a value from code, as a person would.</summary>
@@ -482,6 +494,10 @@ public sealed class Tabs<T> : Components.ITabParts
             if (tab.IsAlive && _entries.TryGetValue(tab, out var e) && !e.IsDisabled)
             {
                 _composite.MakeTabStop(tab);
+                if (was is not null && _panels.TryGetValue(new ValueKey<T>(was), out var left) && left.IsAlive && (left.States & NodeStates.FocusWithin) != 0)
+                {
+                    tab.Focus();
+                }
             }
         }
     }

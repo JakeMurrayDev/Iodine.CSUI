@@ -132,6 +132,8 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <p>Tabs are a list of tabs, one selected, and a panel for each that shows while its tab is selected. The list is one stop for <kbd>Tab</kbd>; the arrow keys of its orientation move between tabs, Home and End go to the ends, and moving selects nothing: <kbd>Enter</kbd>, <kbd>Space</kbd> or a click selects. With <code>ActivateOnFocus</code> a tab is selected as it takes focus. The open panel is the next stop.</p>
 
+<p>A panel is built each time its tab is selected and removed when another is. <code>PanelMount.OnceSelected</code> builds it the first time and keeps it, with what was typed in it and how far it was scrolled, and <code>PanelMount.Always</code> builds it with the tabs. Focus inside a panel whose tab stops being selected goes to the tab selected instead.</p>
+
 <snippet name="tabs"/>
 
 <p>The indicator sits at the list's start and is moved over the selected tab by a translation, and sized to it along the list's axis. It reads the tab's laid-out box through <code>node.BoundsIn(list)</code>, a signal written after each layout that moves the tab; the window lays out again in the same frame for what that changes, so the indicator is never a frame behind. A transition on <code>Transform</code> and <code>Width</code> slides it, the first without layout. <code>SelectedTabBounds</code> gives the box for anything else, and <code>ActivationDirection</code> which way the selection moved.</p>

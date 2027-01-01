@@ -276,8 +276,8 @@ public sealed class ComponentScopeAllocationTests
             return Div().SizeFull().Children(
                 Tabs.List(Div().FlexRow().Children(Tabs.Tab(Div().W(30).H(20).Label("One"), 1),
                     Tabs.Tab(Div().W(30).H(20).Label("Two"), 2))),
-                Tabs.Panel(Div(), 1, static () => Text("First"), keepMounted: true),
-                Tabs.Panel(Div(), 2, static () => Text("Second"), keepMounted: true));
+                Tabs.Panel(Div(), 1, static () => Text("First"), Iodine.Headless.CSUI.PanelMount.Always),
+                Tabs.Panel(Div(), 2, static () => Text("Second"), Iodine.Headless.CSUI.PanelMount.Always));
         }, activateOnFocus: true));
         w.Tab();
         long bytes = Allocation.Steady(_ => w.Key(Key.Right), 100, 100);

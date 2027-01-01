@@ -42,7 +42,7 @@ public static partial class Adw
     }
 
     /// <summary>Builds a view switcher over the page it chooses: a row of icons and titles, as libadwaita draws one in a header bar.</summary>
-    /// <remarks>The titles are one Tab stop; the arrow keys move between them and Space or Enter chooses. A page is built the first time it shows and kept.</remarks>
+    /// <remarks>The titles are one Tab stop; the arrow keys move between them and Space or Enter chooses. A page is built the first time it shows and kept. Give the node room, as with <c>Flex1</c>, and the page fills what the titles leave.</remarks>
     /// <typeparam name="T">The type of the value that names each page.</typeparam>
     /// <param name="value">The signal that holds the chosen page's value.</param>
     /// <param name="pages">Each page's value, title, icon (<see langword="null"/> for none) and content, in order.</param>
@@ -64,7 +64,7 @@ public static partial class Adw
             }
 
             bar.Child(view.Tab(tab.Child(Text(title)), choice));
-            view.Panel(page, choice, () => Div().FlexCol().Child(content()), keepMounted: true);
+            view.Panel(page, choice, () => Div().FlexCol().Flex1().MinH(0).Child(content()), HL.PanelMount.OnceSelected);
         }
 
         return view.Root(Div().FlexCol().Gap(12).Children(view.List(bar), page));
