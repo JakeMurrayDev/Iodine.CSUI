@@ -1,5 +1,6 @@
 #nullable enable
 *REMOVED*Iodine.CSUI.Skins.Windows.WinColumn<T>.<Clone>$() -> Iodine.CSUI.Skins.Windows.WinColumn<T>!
+*REMOVED*Iodine.CSUI.Skins.Windows.WinColumn<T>.Deconstruct(out string! Title, out System.Func<T, Iodine.CSUI.Node>! Cell, out float Width, out string? SortId, out bool Fills) -> void
 *REMOVED*Iodine.CSUI.Skins.Windows.WinColumn<T>.Fills.get -> bool
 *REMOVED*Iodine.CSUI.Skins.Windows.WinColumn<T>.Fills.init -> void
 *REMOVED*Iodine.CSUI.Skins.Windows.WinColumn<T>.SortId.get -> string?
@@ -9,6 +10,7 @@
 *REMOVED*Iodine.CSUI.Skins.Windows.WinColumn<T>.Width.get -> float
 *REMOVED*Iodine.CSUI.Skins.Windows.WinColumn<T>.Width.init -> void
 *REMOVED*Iodine.CSUI.Skins.Windows.WinRowColumn<T>.<Clone>$() -> Iodine.CSUI.Skins.Windows.WinRowColumn<T>!
+*REMOVED*Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Deconstruct(out string! Title, out System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! Cell, out float Width, out string? SortId, out bool Fills) -> void
 *REMOVED*Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Fills.get -> bool
 *REMOVED*Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Fills.init -> void
 *REMOVED*Iodine.CSUI.Skins.Windows.WinRowColumn<T>.SortId.get -> string?

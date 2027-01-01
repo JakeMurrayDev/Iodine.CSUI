@@ -61,6 +61,7 @@ public sealed class TableAllocationTests
         w.CheckAllocations(i => w.Key(i % 1000 < 500 ? Key.Down : Key.Up), steps: 1000);
         w.CheckAllocations(i => w.Key(i % 2 == 0 ? Key.PageDown : Key.PageUp, i % 6 < 3 ? Modifiers.None : Modifiers.Control), steps: 200);
         w.CheckAllocations(i => w.Key(i % 2 == 0 ? Key.Right : Key.Left), steps: 200);
+        w.Key(Key.Right);
         table.FocusedCell.Should().NotBeNull();
     });
 

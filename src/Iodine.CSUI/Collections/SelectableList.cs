@@ -90,7 +90,7 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     /// <value>The selection model the list selects in.</value>
     public SelectionModel<TKey> Selection { get; }
 
-    /// <summary>Gets the keys of the items that are selected and in the list now, in the list's order.</summary>
+    /// <summary>Gets or initializes the keys of the items that are selected and in the list now, in the list's order.</summary>
     /// <value>The keys, which follow the selection and the items: what an action on the selection acts on. A component that makes
     /// its list as its first row is built gives one made with the component, as that row may go before the list does.</value>
     public SelectedKeys<TKey> Selected
@@ -1046,7 +1046,11 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     void FollowTabKey()
     {
         _ = _tabVersion.Value;
-        _ = Selection.Count;
+        if (Selection.Mode == SelectionMode.Multiple)
+        {
+            _ = Selection.Count;
+        }
+
         var c = Collection;
         int count = c.Count, at = CurrentIndex(c);
         bool has = at >= 0;
@@ -1102,17 +1106,18 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     }
 
     /// <summary>
-    /// Notes what comes into the current item's place should it go, and with it all that is selected if it is: the next item
-    /// that stays, or the one before. Once it has gone, nothing says where the others were.
+    /// Notes what comes into the current item's place should it go with all that is selected: the next item that stays, or the
+    /// one before. Once it has gone, nothing says where the others were. One that goes alone needs no note: what is at its index
+    /// then is next.
     /// </summary>
     void FindHeir(int at)
     {
         var c = Collection;
         int count = c.Count;
-        bool together = Selection.Keys.HoldsUntracked(_focused);
-        if (together && Selection.Count >= count)
+        _hasHeir = false;
+        if (Selection.Mode != SelectionMode.Multiple || Selection.Keys.Keys.Length < 2 || !Selection.Keys.HoldsUntracked(_focused)
+            || Selection.Keys.Keys.Length >= count)
         {
-            _hasHeir = false;
             return;
         }
 
@@ -1121,15 +1126,13 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
             for (int i = at + by; i >= 0 && i < count; i += by)
             {
                 var key = c.KeyAt(i);
-                if (!c.IsDisabled(i) && !(together && Selection.Keys.HoldsUntracked(key)))
+                if (!c.IsDisabled(i) && !Selection.Keys.HoldsUntracked(key))
                 {
                     (_heir, _hasHeir) = (key, true);
                     return;
                 }
             }
         }
-
-        _hasHeir = false;
     }
 
     /// <summary>

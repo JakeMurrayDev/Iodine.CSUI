@@ -6,6 +6,11 @@ namespace Iodine.CSUI.Skins.Windows;
 /// <typeparam name="T">The type of the items the table's rows show.</typeparam>
 public sealed record WinTableOptions<T>
 {
+    /// <summary>Initializes a new instance of the <see cref="WinTableOptions{T}"/> record.</summary>
+    public WinTableOptions()
+    {
+    }
+
     /// <summary>Gets or initializes what the table is called, for assistive technology.</summary>
     /// <value>The name, or <see langword="null"/> for none.</value>
     public string? Label { get; init; }

@@ -45,8 +45,9 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
 
     LateMemo<int> Version => _version ??= new LateMemo<int>(Find, _under);
 
-    /// <summary>Gets the number of the collection's items that are selected.</summary>
-    /// <value>The number of items. Read in a binding, it follows the selection and the collection.</value>
+    /// <inheritdoc />
+    /// <remarks>It is the number of the collection's items that are selected. Read in a binding, it follows the selection and the
+    /// collection.</remarks>
     public int Count
     {
         get
@@ -56,9 +57,8 @@ public sealed class SelectedKeys<TKey> : IReadOnlyList<TKey>
         }
     }
 
-    /// <summary>Gets a selected key, in the collection's order.</summary>
-    /// <param name="index">Its place among the selected, from 0.</param>
-    /// <value>The key at <paramref name="index"/>.</value>
+    /// <inheritdoc />
+    /// <remarks>The keys are in the collection's order.</remarks>
     public TKey this[int index] => _collection.KeyAt(IndexAt(index));
 
     /// <summary>Gets a value indicating whether all of the items are selected, or some, or none, as a check box over them shows.</summary>
@@ -184,13 +184,13 @@ public sealed class SelectedItems<T, TKey> : IReadOnlyList<T>
     /// <value>The keys, in the collection's order.</value>
     public SelectedKeys<TKey> Keys { get; }
 
-    /// <summary>Gets the number of items.</summary>
-    /// <value>The number of the collection's items that are selected. Read in a binding, it follows the selection and the collection.</value>
+    /// <inheritdoc />
+    /// <remarks>It is the number of the collection's items that are selected. Read in a binding, it follows the selection and the
+    /// collection.</remarks>
     public int Count => Keys.Count;
 
-    /// <summary>Gets a selected item, in the collection's order.</summary>
-    /// <param name="index">Its place among the selected, from 0.</param>
-    /// <value>The item at <paramref name="index"/>.</value>
+    /// <inheritdoc />
+    /// <remarks>The items are in the collection's order.</remarks>
     public T this[int index] => _items[Keys.IndexAt(index)];
 
     /// <summary>Gets a value indicating whether all of the collection's items are selected, or some, or none.</summary>

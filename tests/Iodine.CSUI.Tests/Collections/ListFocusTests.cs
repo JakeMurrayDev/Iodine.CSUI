@@ -127,6 +127,22 @@ public sealed class ListFocusTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void The_place_of_what_is_selected_is_right_though_only_which_rows_it_is_changed(bool rowsAsNeeded) => TestWindow.Run(() =>
+    {
+        using var s = new Screen(rowsAsNeeded);
+        var w = s.Window;
+        w.Click(s.List.RowOf(5)).Click(s.List.RowOf(3), modifiers: Modifiers.Shift).Draw();
+        s.List.Selected.Should().Equal(3, 4, 5);
+        w.Click(s.List.RowOf(7), modifiers: Modifiers.Shift).Draw();
+        s.List.Selected.Should().Equal(5, 6, 7);
+        w.Click(s.Delete).Draw();
+        w.Focused.Should().Be(s.List.RowOf(8));
+        s.List.FocusedIndex.Should().Be(4);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Focus_stays_with_its_item_as_the_rows_around_it_come_and_go(bool rowsAsNeeded) => TestWindow.Run(() =>
     {
         using var s = new Screen(rowsAsNeeded);
