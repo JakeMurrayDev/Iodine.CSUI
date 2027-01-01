@@ -18,6 +18,9 @@ internal sealed class AccessRecords(UiStore store, Node root)
     /// </summary>
     readonly bool _tellsOfViews = PlatformConventions.Current.Platform == PlatformKind.Android;
 
+    /// <summary>Whether what an inert part holds is in the tree too, for a tool that looks at what shows rather than at what can be reached.</summary>
+    internal bool WithInert;
+
     /// <summary>Records whose positions were summed again after a move, all told. For tests.</summary>
     internal int PositionsSummed;
 
@@ -598,7 +601,7 @@ internal sealed class AccessRecords(UiStore store, Node root)
             }
 
             var place = at;
-            if (info is { Inert: true } || inert && !store.IsInFront(c))
+            if (!WithInert && (info is { Inert: true } || inert && !store.IsInFront(c)))
             {
                 if (store.HasFrontIn(c) && !store.IsInertWithPopups(c))
                 {

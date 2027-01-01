@@ -679,12 +679,14 @@ public sealed class TestWindow : IDisposable
     /// <remarks>
     /// It reads what is drawn, so a background that comes from a binding, a state, a gradient or a picture counts as it
     /// looks. A shadow or a dimming drawn over the text isn't counted. Placeholders and the text of disabled controls are
-    /// measured too; icons aren't. The window is drawn several times for it, and an <see cref="ImageStream"/> it shows stands
+    /// measured too, and so is what shows behind a modal dialog; icons aren't. The window is drawn several times for it, and an <see cref="ImageStream"/> it shows stands
     /// still meanwhile: a frame written then waits.
     /// </remarks>
     public IReadOnlyList<TextContrast> TextContrasts()
     {
-        var tree = Tree;
+        var reached = Tree;
+        var all = Window.AccessibilityOfAll();
+        var texts = Window.TextDrawn();
         var streams = Host.Streams();
         foreach (var stream in streams)
         {
@@ -693,7 +695,7 @@ public sealed class TestWindow : IDisposable
 
         try
         {
-            return TextContrast.Measure(tree, Host.Scene!, Host.Draw);
+            return TextContrast.Measure(all, reached, texts, Host.Scene!, Host.Draw);
         }
         finally
         {
@@ -708,7 +710,7 @@ public sealed class TestWindow : IDisposable
     /// <param name="minimum">The least contrast to accept. WCAG 2.2 asks 4.5, or 3 for text of 24 px and more.</param>
     /// <returns>This test window.</returns>
     /// <exception cref="InvalidOperationException">Some text has less contrast, or the machine has no GPU to draw with.</exception>
-    /// <remarks>Disabled controls are let off, as in WCAG. For other exceptions, filter <see cref="TextContrasts"/>.</remarks>
+    /// <remarks>Disabled controls are let off, as in WCAG, behind a modal dialog too. For other exceptions, filter <see cref="TextContrasts"/>.</remarks>
     public TestWindow CheckContrast(double minimum = 4.5)
     {
         static bool Enabled(AccessNode? node) => node is null || ((node.States & AccessStates.Disabled) == 0 && Enabled(node.Parent));
