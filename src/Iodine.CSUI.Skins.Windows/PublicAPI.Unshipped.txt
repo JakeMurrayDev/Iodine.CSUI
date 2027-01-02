@@ -91,6 +91,7 @@ override Iodine.CSUI.Skins.Windows.WinTableOptions<T>.GetHashCode() -> int
 override Iodine.CSUI.Skins.Windows.WinTableOptions<T>.ToString() -> string!
 override sealed Iodine.CSUI.Skins.Windows.WinColumn<T>.Equals(Iodine.CSUI.Skins.Windows.WinTableColumn<T>? other) -> bool
 override sealed Iodine.CSUI.Skins.Windows.WinRowColumn<T>.Equals(Iodine.CSUI.Skins.Windows.WinTableColumn<T>? other) -> bool
+static Iodine.CSUI.Skins.Windows.Win.ActionMenuFlyoutItem<TKey, TAction>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, TAction! action, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.CalendarDatePicker(Iodine.Headless.CSUI.Calendar! calendar, string! placeholder = "Select a date", string? header = null, System.Func<Iodine.Headless.CSUI.DayRange, string!>? text = null, System.Func<Iodine.Headless.CSUI.Popover!, Iodine.CSUI.Node>? beside = null, bool weekNumbers = false, Iodine.CSUI.Signal<bool>? open = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.CalendarView(Iodine.Headless.CSUI.Calendar! calendar, bool weekNumbers = false) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.CheckBox(string? title, Iodine.CSUI.Signal<bool>! value, System.Func<bool>? indeterminate = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
@@ -98,9 +99,16 @@ static Iodine.CSUI.Skins.Windows.Win.CheckBox(string? title, System.Func<bool?>!
 static Iodine.CSUI.Skins.Windows.Win.ContentDialog(Iodine.CSUI.Signal<bool>! open, string! title, System.Func<Iodine.CSUI.Node>! content, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinDialogButton!> buttons, float? width = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.ContentDialog<T>(Iodine.CSUI.Signal<T?>! about, System.Func<T!, string!>! title, System.Func<T!, string!>! message, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinDialogButton<T!>!> buttons) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.ContentDialog<T>(Iodine.CSUI.Signal<T?>! about, System.Func<T, string!>! title, System.Func<T, string!>! message, System.ReadOnlySpan<Iodine.CSUI.Skins.Windows.WinDialogButton<T>!> buttons) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ContextMenu(Iodine.CSUI.Node area, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.ContextMenu(Iodine.CSUI.Node area, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.DropDownButton(string! title, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.DropDownButton(string! title, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.Flyout(Iodine.CSUI.Node trigger, System.Func<Iodine.CSUI.Node>! content, Iodine.CSUI.Side side = Iodine.CSUI.Side.Top, Iodine.CSUI.Signal<bool>? open = null, Iodine.CSUI.Alignment align = Iodine.CSUI.Alignment.Center, System.Func<Iodine.CSUI.PointerKind?, Iodine.CSUI.Node>? initialFocus = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 40, bool escapeClears = true, bool selectionBoxes = false) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.ListView<T, TKey>(Iodine.Headless.CSUI.ListBox<TKey>! list, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, float rowHeight, bool selectionBoxes, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.MenuBar(Iodine.CSUI.NativeMenuBar! menus) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.MenuBarItem(Iodine.Headless.CSUI.Menubar! bar, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Windows.Win.MenuFlyoutItems(Iodine.Headless.CSUI.MenuBase<Iodine.CSUI.NativeMenuItem!>! menu) -> Iodine.CSUI.Node[]!
 static Iodine.CSUI.Skins.Windows.Win.NumberBox(Iodine.Headless.CSUI.NumberFieldBase! number) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.NumberBox(Iodine.Headless.CSUI.NumberFieldBase! number, string? header) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Windows.Win.PopupSurface(System.Func<Iodine.CSUI.TransitionStatus>? status = null) -> Iodine.CSUI.Node

@@ -49,7 +49,7 @@ public static partial class Win
             return text;
         }
 
-        string keys = KeysOf(binding);
+        string keys = KeysOf(binding.Keystrokes);
         return text.Length == 0 ? keys : string.Concat(text, " (", keys, ")");
     }
 

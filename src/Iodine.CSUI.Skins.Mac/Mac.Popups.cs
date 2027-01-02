@@ -16,6 +16,28 @@ public static partial class Mac
     /// <returns><paramref name="trigger"/> itself, which keeps its place in a layout.</returns>
     public static Node Tooltip(Node trigger, string text) => trigger.Tooltip(s_tooltip, text);
 
+    /// <summary>Gives a node a tooltip that ends with the keys that do the same, as a Mac menu writes them: "Save (⌘S)".</summary>
+    /// <remarks>
+    /// The keys are those the window's keymap has for the action now, the newest first, as a menu shows them: bind them
+    /// otherwise, and the tooltip says so. An action with no keys leaves the words alone.
+    /// </remarks>
+    /// <param name="trigger">The node the tooltip is for.</param>
+    /// <param name="text">What the tooltip says before the keys; empty for the keys alone.</param>
+    /// <param name="action">The action the node dispatches, equal to the one the keys are bound to.</param>
+    /// <returns><paramref name="trigger"/> itself, which keeps its place in a layout.</returns>
+    public static Node Tooltip(Node trigger, string text, object action) => trigger.Tooltip(s_tooltip, () => WithKeys(text, trigger.BindingFor(action)));
+
+    static string WithKeys(string text, KeyBinding? binding)
+    {
+        if (binding is null)
+        {
+            return text;
+        }
+
+        string keys = KeysOf(binding.Keystrokes, binding.Keystrokes.Count);
+        return text.Length == 0 ? keys : string.Concat(text, " (", keys, ")");
+    }
+
     static readonly TooltipStyle s_tooltip = new(static tip =>
         Appear(Div().MaxW(300).Px(7).Py(3).Rounded(5).FixedTextSize().TextSize(11).Bg(MacColors.Tooltip).Border(1)
             .BorderColor(static t => t.Border).Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.18f), new Point(0, 2), 6, 0))

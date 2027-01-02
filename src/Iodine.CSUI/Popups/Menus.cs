@@ -48,6 +48,7 @@ public sealed class NativeMenuItem
     internal readonly int ActionType;
     internal readonly Keystroke[]? Presses;
     internal readonly NativeMenu? Submenu;
+    internal readonly Func<NativeMenu?>? MakeSubmenu;
     internal readonly MenuRole Role;
     internal readonly Action? RunAction;
     internal Func<bool>? EnabledWhen, CheckedWhen;
@@ -57,9 +58,10 @@ public sealed class NativeMenuItem
     internal bool IsDestructive;
 
     NativeMenuItem(ItemKind kind, string text, object? action = null, int actionType = 0, Keystroke[]? presses = null, NativeMenu? submenu = null,
-        MenuRole role = MenuRole.None, Action? run = null)
+        MenuRole role = MenuRole.None, Action? run = null, Func<NativeMenu?>? makeSubmenu = null)
     {
         Kind = kind; Text = text; ActionValue = action; ActionType = actionType; Presses = presses; Submenu = submenu; Role = role; RunAction = run;
+        MakeSubmenu = makeSubmenu;
     }
 
     /// <summary>Makes an item that dispatches <paramref name="action"/> from the focused node, as its key binding would.</summary>
@@ -90,6 +92,23 @@ public sealed class NativeMenuItem
     /// <param name="submenu">The submenu, whose title labels the item.</param>
     /// <returns>The item.</returns>
     public static NativeMenuItem Of(NativeMenu submenu) => new(ItemKind.Submenu, submenu.Title, submenu: submenu);
+
+    /// <summary>Makes an item that opens a submenu made each time it opens, for one whose items change: an app's "Open Recent".</summary>
+    /// <remarks>
+    /// <para>In the menu bar and in a menu the app draws, <paramref name="submenu"/> is called as the submenu opens, and in a node's native
+    /// menu (<see cref="NodeExtensions.NativeContextMenu(Node, Func{NativeMenu})"/>) as that menu opens. A tray's menu opens without
+    /// telling the app, so there it is read as a signal: it is called at once, and again when a signal it reads changes.</para>
+    /// <para>The keys its items show are those of the window's keymap, which act whether or not the submenu has been opened. Keys set with
+    /// <see cref="Shortcut"/> are only shown, on macOS too.</para>
+    /// </remarks>
+    /// <param name="title">The title, which labels the item.</param>
+    /// <param name="submenu">Makes the submenu, whose own title isn't shown, or gives <see langword="null"/> for an empty one.</param>
+    /// <returns>The item.</returns>
+    public static NativeMenuItem Of(string title, Func<NativeMenu?> submenu)
+    {
+        ArgumentNullException.ThrowIfNull(submenu);
+        return new(ItemKind.Submenu, title, makeSubmenu: submenu);
+    }
 
     /// <summary>Makes a line between groups of items.</summary>
     /// <returns>The separator.</returns>
@@ -159,21 +178,10 @@ public sealed class NativeMenuItem
     /// standard item, or the newest binding in <paramref name="keymap"/> for an equal action, one valid everywhere
     /// first.
     /// </summary>
-    internal Keystroke[]? ShortcutIn(Keymap keymap)
-    {
-        if (ShortcutKeys != null)
-        {
-            return ShortcutKeys;
-        }
+    internal Keystroke[]? ShortcutIn(Keymap keymap) => OwnKeys ?? (Kind == ItemKind.Action ? keymap.Shown(ActionValue)?.Keys : null);
 
-        switch (Kind)
-        {
-            case ItemKind.Press: return Presses;
-            case ItemKind.Role: return RoleShortcut(Role);
-            case ItemKind.Action: return keymap.Shown(ActionValue)?.Keys;
-            default: return null;
-        }
-    }
+    /// <summary>The keystrokes the item shows whatever the keymap has: those set for it, those it presses, or the platform's for a standard item.</summary>
+    internal Keystroke[]? OwnKeys => ShortcutKeys ?? Presses ?? (Kind == ItemKind.Role ? RoleShortcut(Role) : null);
 
     static Keystroke[]? RoleShortcut(MenuRole role) => role switch
     {
@@ -185,20 +193,23 @@ public sealed class NativeMenuItem
         _ => null,
     };
 
+    /// <summary>The submenu the item opens now: the one it was given, or one made for this opening.</summary>
+    internal NativeMenu? SubmenuNow() => MakeSubmenu != null ? MakeSubmenu() : Submenu;
+
     /// <summary>
     /// The item's state in <paramref name="window"/> now, as the menu shows it when it opens. A node's own menu acts
     /// <paramref name="from"/> it, any other from the focused node.
     /// </summary>
-    internal (bool Enabled, bool Checked, string Label) StateIn(SignalWindow? window, Node from = default)
+    internal (bool Enabled, bool Checked, string Label) StateIn(SignalWindow? window, Node from = default) =>
+        (EnabledIn(window, from, default), CheckedWhen?.Invoke() ?? false, LabelOf?.Invoke() ?? Text);
+
+    /// <summary>Whether the item can be chosen now: an action dispatched <paramref name="from"/> a node, or keys pressed in the one <paramref name="focused"/>.</summary>
+    internal bool EnabledIn(SignalWindow? window, Node from, Node focused) => EnabledWhen != null ? EnabledWhen() : Kind switch
     {
-        bool enabled = EnabledWhen != null ? EnabledWhen() : Kind switch
-        {
-            ItemKind.Action => window != null && window.CanDispatch(ActionType, from),
-            ItemKind.Press => window != null && (ActionType == 0 || window.CanDispatch(ActionType, default)),
-            _ => true,
-        };
-        return (enabled, CheckedWhen?.Invoke() ?? false, LabelOf?.Invoke() ?? Text);
-    }
+        ItemKind.Action => window != null && window.CanDispatch(ActionType, from),
+        ItemKind.Press => window != null && (ActionType == 0 || window.CanDispatch(ActionType, focused)),
+        _ => true,
+    };
 
     /// <summary>
     /// Do what the item does in <paramref name="window"/>: dispatch its action, or press its keys as if typed. Returns
@@ -343,7 +354,7 @@ public sealed class NativeMenuBar(params NativeMenu[] menus)
         NativeMenuItem.Separator(),
         NativeMenuItem.Standard(MenuRole.BringAllToFront));
 
-    /// <summary>The items of every menu, submenus included, in order: what the native menus number.</summary>
+    /// <summary>The items of every menu, submenus included but those made as they open, in order: what the native menus number.</summary>
     internal List<NativeMenuItem> Flatten()
     {
         var all = new List<NativeMenuItem>();

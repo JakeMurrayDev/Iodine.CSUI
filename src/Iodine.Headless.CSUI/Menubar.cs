@@ -98,6 +98,25 @@ public sealed class Menubar
 
     internal Node RootNode => _root;
 
+    /// <summary>Whether a node is in the bar or in one of its menus.</summary>
+    internal bool Holds(Node node)
+    {
+        if (_root.IsAlive && _root.Contains(node))
+        {
+            return true;
+        }
+
+        foreach (var m in _menus)
+        {
+            if (m.Holds(node))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal bool IsDisabled
     {
         get

@@ -17,9 +17,16 @@ override Iodine.CSUI.Skins.Mac.MacAlertButton<T>.GetHashCode() -> int
 override Iodine.CSUI.Skins.Mac.MacAlertButton<T>.ToString() -> string!
 static Iodine.CSUI.Skins.Mac.Mac.Alert<T>(Iodine.CSUI.Signal<T?>! about, System.Func<T!, string!>! title, System.Func<T!, string!>! message, System.ReadOnlySpan<Iodine.CSUI.Skins.Mac.MacAlertButton<T!>!> buttons) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Mac.Mac.Alert<T>(Iodine.CSUI.Signal<T?>! about, System.Func<T, string!>! title, System.Func<T, string!>! message, System.ReadOnlySpan<Iodine.CSUI.Skins.Mac.MacAlertButton<T>!> buttons) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.ContextMenu(Iodine.CSUI.Node area, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.ContextMenu(Iodine.CSUI.Node area, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Mac.Mac.List<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 24, bool escapeClears = true) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.MenuActionItem<TKey, TAction>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, TAction! action) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.MenuItems(Iodine.Headless.CSUI.MenuBase<Iodine.CSUI.NativeMenuItem!>! menu) -> Iodine.CSUI.Node[]!
 static Iodine.CSUI.Skins.Mac.Mac.NumberField(Iodine.Headless.CSUI.NumberFieldBase! number) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Mac.Mac.NumberField(Iodine.Headless.CSUI.NumberFieldBase! number, Iodine.CSUI.Skins.Mac.MacControlSize size) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.PullDownButton(string! title, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.PullDownButton(string! title, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Mac.Mac.SplitView(Iodine.CSUI.Node first, Iodine.CSUI.Node second, Iodine.CSUI.Signal<float>! size, float least, float most, string! label, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, bool sizesSecond = false, float? usual = null, float leastOther = 0) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Mac.Mac.Tooltip(Iodine.CSUI.Node trigger, string! text, object! action) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Mac.MacAlertButton<T>.operator !=(Iodine.CSUI.Skins.Mac.MacAlertButton<T>? left, Iodine.CSUI.Skins.Mac.MacAlertButton<T>? right) -> bool
 static Iodine.CSUI.Skins.Mac.MacAlertButton<T>.operator ==(Iodine.CSUI.Skins.Mac.MacAlertButton<T>? left, Iodine.CSUI.Skins.Mac.MacAlertButton<T>? right) -> bool

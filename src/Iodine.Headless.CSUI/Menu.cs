@@ -229,6 +229,25 @@ public abstract class Menu
 
     internal bool IsOpenNow => _store.IsOpenNow;
     internal Node TriggerNode => _trigger;
+    private protected Popup RootPopup => Root._store;
+
+    /// <summary>What the menu is about, where it isn't what has focus: a context menu's area, or what had focus before the bar the menu is in.</summary>
+    private protected Node About => Root._region;
+
+    private protected Node ActsFrom => RootPopup.ActionSource(About);
+
+    /// <summary>Forgets the submenus whose items have gone: those of a menu over <see cref="NativeMenuItems"/> are made with its items, each time it opens.</summary>
+    private protected void ForgetSubmenus()
+    {
+        for (int i = _submenus.Count - 1; i >= 0; i--)
+        {
+            if (!_submenus[i]._trigger.IsAlive)
+            {
+                _submenus.RemoveAt(i);
+            }
+        }
+    }
+
     private protected Menu Root => _parent?.Root ?? this;
 
     private protected bool IsDisabled
@@ -335,12 +354,13 @@ public abstract class Menu
             options = new PositionerOptions { SideOffset = -5, AlignOffset = 2 };
         }
 
+        FollowItems();
         var host = _store.Portal(() =>
         {
             BeginBuild();
             return MakeSurface(build(), options);
         }, keepMounted);
-        host.OnWindowPointer(Pointer).OnWindowFocus(FocusMoved);
+        host.OnWindowPointer(Pointer).OnWindowFocus(_bar is null ? FocusMoved : FocusMovedByBar);
         if (_parent is { } parent)
         {
             Effect(() =>
@@ -398,6 +418,12 @@ public abstract class Menu
     public Node Separator(Node node) => node.Role(Role.Separator).AccessOrientation(
         _orientation == Iodine.CSUI.Orientation.Vertical ? Iodine.CSUI.Orientation.Horizontal : Iodine.CSUI.Orientation.Vertical);
 
+    /// <summary>Returns the binding an item shows for the action it dispatches, from the keymap of the window the menu is in.</summary>
+    /// <param name="action">The action.</param>
+    /// <returns>The binding, or <see langword="null"/> if no keys dispatch the action.</returns>
+    /// <remarks>It is for an item's row as it is built, which is in no window yet: see <see cref="NodeExtensions.BindingFor"/>, which reads it.</remarks>
+    public KeyBinding? BindingFor(object action) => ActsFrom is { IsAlive: true } from ? from.BindingFor(action) : Keymap.Default.BindingFor(action);
+
     /// <summary>Opens the menu from code, beside any node.</summary>
     /// <param name="trigger">The node to open it on: one of its triggers, or any other; the default node for none.</param>
     /// <remarks>The menu takes focus as when pressed.</remarks>
@@ -428,6 +454,11 @@ public abstract class Menu
     private protected abstract void Cleared();
 
     private protected virtual void Opening(bool open) { }
+
+    private protected virtual bool MakesItems() => true;
+
+    /// <summary>Makes the items of a menu opened by its signal, which is asked nothing first. Only a menu whose items are made follows it.</summary>
+    private protected virtual void FollowItems() { }
 
     private protected virtual bool Filtered => false;
 
@@ -501,6 +532,11 @@ public abstract class Menu
     void Changing(bool open, ref ChangeDetails d)
     {
         OnChange?.Invoke(open, ref d);
+        if (open && !d.IsCanceled && (_context || !_store.IsOpenNow) && !MakesItems())
+        {
+            d.Cancel();
+        }
+
         if (d.IsCanceled)
         {
             return;
@@ -944,6 +980,18 @@ public abstract class Menu
         }
     }
 
+    void FocusMovedByBar(Node to)
+    {
+        if (to.IsAlive && !_bar!.Holds(to))
+        {
+            _region = to;
+        }
+
+        FocusMoved(to);
+    }
+
+    internal bool Holds(Node node) => InTree(node);
+
     bool InOwn(Node target)
     {
         var positioner = _store.PositionerNode;
@@ -1148,7 +1196,7 @@ public abstract class Menu
 /// filter. Make a <see cref="Menu{TKey}"/>, or a <see cref="ContextMenu{TKey}"/>.
 /// </summary>
 /// <typeparam name="TKey">The type of the items' keys.</typeparam>
-public abstract partial class MenuBase<TKey> : Menu
+public abstract partial class MenuBase<TKey> : Menu, IKeyedCollection<TKey>
     where TKey : notnull
 {
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
@@ -1161,7 +1209,7 @@ public abstract partial class MenuBase<TKey> : Menu
     IListLayout? _layout;
     Node _surface, _listNode, _pointerItem;
     Point _lastMove;
-    bool _listBuilt;
+    bool _listBuilt, _itemsMade, _hasActions;
     TKey _lastKey = default!;
     Node _lastItem;
 
@@ -1204,7 +1252,18 @@ public abstract partial class MenuBase<TKey> : Menu
     /// <summary>Gets the items that show: those matching the filter's query, or every item without a filter.</summary>
     /// <value>The items, read as a signal.</value>
     /// <remarks>Make a <see cref="Iodine.CSUI.VirtualList{T}"/> of a filterable menu over these.</remarks>
-    public IKeyedCollection<TKey> Shown => Nav.Collection;
+    public IKeyedCollection<TKey> Shown => Nav.Collection is var shown && ReferenceEquals(shown, this) ? Items : shown;
+
+    int IKeyedCollection<TKey>.Count => Items.Count;
+
+    TKey IKeyedCollection<TKey>.KeyAt(int index) => Items.KeyAt(index);
+
+    int IKeyedCollection<TKey>.IndexOf(TKey key) => Items.IndexOf(key);
+
+    string? IKeyedCollection<TKey>.TextAt(int index) => Items.TextAt(index);
+
+    bool IKeyedCollection<TKey>.IsDisabled(int index) => Items.IsDisabled(index)
+        || _hasActions && _infos.TryGetValue(Items.KeyAt(index), out var info) && info is ActionInfo action && action.IsOff(this);
 
     /// <summary>The list of what shows, made at its first use with the owner the menu was made in, or with none.</summary>
     private protected SelectableList<TKey> Nav
@@ -1256,10 +1315,17 @@ public abstract partial class MenuBase<TKey> : Menu
     /// says it is disabled; a disabled item can't be highlighted or chosen, and a press on it leaves focus where it
     /// was.</para>
     /// <para>It is a submenu's trigger too: give it to the submenu's <see cref="Menu.Trigger"/>.</para>
+    /// <para>Of a menu over <see cref="NativeMenuItems"/>, it does what its item does instead of calling <see cref="OnAction"/>, and is a
+    /// checkbox item if its item is one that is checked or not.</para>
     /// </remarks>
     public Node Item(Node node, TKey key, bool closeOnClick = true)
     {
         MakeItem(node, key);
+        if (Items is NativeMenuItems native && Items.IndexOf(key) is var at and >= 0 && native.IsCheckable(at))
+        {
+            node.Role(Role.MenuItemCheckBox).Checked(() => Items.IndexOf(key) is var now and >= 0 && native.IsChecked(now));
+        }
+
         if (closeOnClick)
         {
             _infos.Remove(key);
@@ -1269,6 +1335,33 @@ public abstract partial class MenuBase<TKey> : Menu
             _infos[key] = new ItemInfo { CloseOnClick = false };
         }
 
+        return node;
+    }
+
+    /// <summary>
+    /// Makes a node the item with a key that dispatches an action when chosen, as the action's keys do, and is disabled while the
+    /// action would find no handler.
+    /// </summary>
+    /// <typeparam name="TAction">The type of the action, by which its handler is found.</typeparam>
+    /// <param name="node">The item.</param>
+    /// <param name="key">The item's key.</param>
+    /// <param name="action">The action.</param>
+    /// <param name="closeOnClick">Whether choosing it closes the menu, and every menu it was opened from.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <para>The action goes from what the menu is about: from a context menu's area, or what has focus if that is in it; from what had focus
+    /// before the bar, for a menu of one; otherwise from what had focus as the menu opened, which is its button once that is pressed. <see cref="OnAction"/> isn't called. What the handler's own condition reads
+    /// (<see cref="NodeExtensions.OnAction{T}(Node, Action{T}, Func{bool})"/>) is read as a signal while the menu is open, and the item
+    /// stays as it was while the menu closes.</para>
+    /// <para>Show the keys with <see cref="Menu.BindingFor"/>, so that they are written once, in the keymap. An item its collection says is
+    /// disabled stays so, whatever the action.</para>
+    /// </remarks>
+    public Node ActionItem<TAction>(Node node, TKey key, TAction action, bool closeOnClick = true)
+        where TAction : class
+    {
+        _hasActions = true;
+        _infos[key] = new ActionInfo<TAction>(action) { CloseOnClick = closeOnClick };
+        MakeItem(node, key);
         return node;
     }
 
@@ -1383,11 +1476,11 @@ public abstract partial class MenuBase<TKey> : Menu
 
     SelectableList<TKey> MakeList()
     {
-        IKeyedCollection<TKey> items = Items;
+        IKeyedCollection<TKey> items = this;
         bool filtered = Filter is not null;
         if (Filter is { } f)
         {
-            _filtered = new FilteredCollection<TKey>(Items, FilterQuery) { Match = f.Match is null ? null : MatchKey, Culture = f.Culture };
+            _filtered = new FilteredCollection<TKey>(items, FilterQuery) { Match = f.Match is null ? null : MatchKey, Culture = f.Culture };
             items = _filtered;
         }
 
@@ -1428,7 +1521,68 @@ public abstract partial class MenuBase<TKey> : Menu
         return node;
     }
 
-    private protected override void BeginBuild() => _listBuilt = false;
+    private protected override void BeginBuild()
+    {
+        _listBuilt = false;
+        if (!_itemsMade && IsOpenNow)
+        {
+            MakesItems();
+        }
+    }
+
+    private protected override void FollowItems()
+    {
+        if (Items is not NativeMenuItems)
+        {
+            return;
+        }
+
+        Effect(() =>
+        {
+            bool open = Open;
+            using var untracked = UntrackScope();
+            if (!open)
+            {
+                _itemsMade = false;
+            }
+            else if (!_itemsMade && !MakesItems())
+            {
+                Hide();
+            }
+        });
+    }
+
+    private protected override bool MakesItems()
+    {
+        if (Items is not NativeMenuItems native)
+        {
+            return true;
+        }
+
+        if (!native.Make(RootPopup, About))
+        {
+            return false;
+        }
+
+        foreach (var key in _opens.Keys)
+        {
+            if (Items.IndexOf(key) < 0)
+            {
+                _opens.Remove(key);
+            }
+        }
+
+        foreach (var key in _infos.Keys)
+        {
+            if (Items.IndexOf(key) < 0)
+            {
+                _infos.Remove(key);
+            }
+        }
+
+        ForgetSubmenus();
+        return _itemsMade = true;
+    }
 
     private protected override Node MakeSurface(Node node, PositionerOptions? options)
     {
@@ -1456,23 +1610,39 @@ public abstract partial class MenuBase<TKey> : Menu
         if (_infos.TryGetValue(key, out var info))
         {
             close = info.CloseOnClick;
-            if (info.Choose is { } choose)
+            if (info is ActionInfo action)
+            {
+                action.Run(this);
+            }
+            else if (info.Choose is { } choose)
             {
                 choose(d);
             }
             else
             {
-                OnAction?.Invoke(key, d);
+                Act(key, d);
             }
         }
         else
         {
-            OnAction?.Invoke(key, d);
+            Act(key, d);
         }
 
         if (close && _surface.IsAlive)
         {
             CloseAll(ref d);
+        }
+    }
+
+    void Act(TKey key, ChangeDetails d)
+    {
+        if (Items is NativeMenuItems native)
+        {
+            native.Run(Items.IndexOf(key));
+        }
+        else
+        {
+            OnAction?.Invoke(key, d);
         }
     }
 
@@ -1758,10 +1928,38 @@ public abstract partial class MenuBase<TKey> : Menu
         _opens[key] = submenu;
     }
 
-    sealed class ItemInfo
+    class ItemInfo
     {
         public bool CloseOnClick = true;
         public Action<ChangeDetails>? Choose;
+    }
+
+    abstract class ActionInfo : ItemInfo
+    {
+        bool _read, _off;
+
+        public bool IsOff(MenuBase<TKey> menu)
+        {
+            if (menu.RootPopup.Open || !_read)
+            {
+                _off = !Can(menu.ActsFrom);
+                _read = true;
+            }
+
+            return _off;
+        }
+
+        public abstract void Run(MenuBase<TKey> menu);
+
+        protected abstract bool Can(Node from);
+    }
+
+    sealed class ActionInfo<TAction>(TAction action) : ActionInfo
+        where TAction : class
+    {
+        public override void Run(MenuBase<TKey> menu) => menu.ActsFrom.DispatchAction(action);
+
+        protected override bool Can(Node from) => from.CanDispatch<TAction>();
     }
 }
 

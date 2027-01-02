@@ -363,10 +363,14 @@ public sealed partial class SignalWindow
                 continue;
             }
 
-            var inner = item.Submenu is { } submenu ? ItemsOf(submenu, n) : null;
-            if (inner is { Count: 0 })
+            List<SystemMenuItem>? inner = null;
+            if (item.Kind == NativeMenuItem.ItemKind.Submenu)
             {
-                continue;
+                inner = item.SubmenuNow() is { } submenu ? ItemsOf(submenu, n) : [];
+                if (inner.Count == 0)
+                {
+                    continue;
+                }
             }
 
             if (line)
