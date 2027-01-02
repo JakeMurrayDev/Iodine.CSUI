@@ -56,6 +56,9 @@ internal sealed class InlineText(UiStore store) : MixedText
     /// <summary>Whether a part's style may shape differently than the paragraph's glyphs were.</summary>
     public bool Restyled = true;
 
+    /// <summary>Whether some part has characters in colours of their own.</summary>
+    public bool Colored;
+
     public InlinePart[] Parts = new InlinePart[4];
     public int PartCount;
     public InlinePiece[] Pieces = new InlinePiece[4];
@@ -75,7 +78,7 @@ internal sealed class InlineText(UiStore store) : MixedText
     {
         _listed = PartCount;
         PartCount = Count = Length = Resized = 0;
-        Stale = false;
+        Stale = Colored = false;
         Restyled = true;
         BoxesStale = true;
     }

@@ -486,7 +486,7 @@ public sealed unsafe class TextSystem : IDisposable
 
     /// <summary>
     /// Emit a paragraph whose runs differ in size, colour and decoration: lines at their own
-    /// <paramref name="boxes"/>, and each glyph in the paint of the run holding its first character
+    /// <paramref name="boxes"/>, or one under the other when there are none, and each glyph in the paint of the run holding its first character
     /// (<paramref name="runStarts"/> ascending, run k painting as <c>paints[runPaint[k]]</c>). Underlines and
     /// strikethroughs go over the line's glyphs, one bar for each stretch that paints alike. A last line cut short ends in
     /// an ellipsis in the paragraph's own font and the first paint's colour.
@@ -499,7 +499,7 @@ public sealed unsafe class TextSystem : IDisposable
         for (int i = 0; i < lines.Length; i++)
         {
             ref readonly var line = ref lines[i];
-            var box = boxes[i];
+            var box = boxes.IsEmpty ? new LineBox(i * p.LineHeight, p.LineHeight, p.Ascent) : boxes[i];
             float top = origin.Y + box.Top;
             float overhang = box.Height;
             var lineBounds = new Bounds((origin.X - overhang) * scaleFactor, (top - overhang) * scaleFactor,

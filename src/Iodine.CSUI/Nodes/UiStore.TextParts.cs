@@ -30,6 +30,11 @@ internal sealed partial class UiStore
 
     void FreeRich(int number)
     {
+        if (number < 0)
+        {
+            return;
+        }
+
         _richTexts[number - 1] = null;
         _freeRich.Push(number - 1);
         if (_freeRich.Count == _richTop)
@@ -59,7 +64,12 @@ internal sealed partial class UiStore
         if (length > 0)
         {
             Arena.Chars.Hold();
-            try { own = NewText(Arena.Chars.AsSpan(Runs[r].Offset, length)); }
+            try
+            {
+                var chars = Arena.Chars.AsSpan(Runs[r].Offset, length);
+                own = NewText(chars);
+                SetTextOf(own.Id, chars, ColorsOf(in Runs[r]));
+            }
             finally { Arena.Chars.Release(); }
         }
 
@@ -205,7 +215,7 @@ internal sealed partial class UiStore
     ref TextRun Fresh(int id)
     {
         ref var run = ref Runs[Tree.Payload(id)];
-        if (run.Rich != 0 && _richTexts[run.Rich - 1] is InlineText { Stale: true } inline)
+        if (run.Rich > 0 && _richTexts[run.Rich - 1] is InlineText { Stale: true } inline)
         {
             Gather(id, ref run, inline);
         }
@@ -236,7 +246,7 @@ internal sealed partial class UiStore
             if (!now.SequenceEqual(Arena.Chars.AsSpan(run.Offset, run.Length)))
             {
                 var (from, oldEnd, newEnd) = inline.Resized == 1 ? inline.ResizedPart : (0, int.MaxValue, int.MaxValue);
-                StoreText(id, ref run, now, Math.Min(oldEnd, newEnd), Math.Min(now.Length, run.Length) - from);
+                StoreText(id, ref run, now, default, Math.Min(oldEnd, newEnd), Math.Min(now.Length, run.Length) - from);
             }
         }
         finally { _scratchLength = start; }
@@ -261,16 +271,17 @@ internal sealed partial class UiStore
 
                 ref readonly var text = ref Runs[Tree.Payload(c)];
                 int part = inline.Add(c, Tree.Generation(c), index, _scratchLength - start);
-                if (text.Rich != 0)
+                if (text.Rich > 0)
                 {
                     GatherIn(c, part);
                 }
                 else
                 {
                     ScratchAppend(Arena.Chars.AsSpan(text.Offset, text.Length));
+                    inline.Colored |= text.Rich < 0;
                 }
 
-                inline.Close(part, _scratchLength - start, text.Rich == 0);
+                inline.Close(part, _scratchLength - start, text.Rich <= 0);
             }
         }
     }

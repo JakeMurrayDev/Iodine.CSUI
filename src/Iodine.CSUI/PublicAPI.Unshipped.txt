@@ -2,6 +2,7 @@
 *REMOVED*Iodine.CSUI.SelectableList<TKey>.FocusKey(TKey key, bool reveal = true) -> void
 *REMOVED*Iodine.CSUI.TextBuilder.Append(System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
 *REMOVED*Iodine.CSUI.TextBuilder.Append(ref Iodine.CSUI.TextInterpolationHandler text) -> Iodine.CSUI.TextBuilder
+*REMOVED*Iodine.CSUI.TextBuilder.Append<T>(T value, string? format = null) -> Iodine.CSUI.TextBuilder
 *REMOVED*Iodine.CSUI.TextInterpolationHandler.AppendFormatted(System.ReadOnlySpan<char> value) -> void
 *REMOVED*static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise = null) -> Iodine.CSUI.Node
 Iodine.CSUI.AccessAction.ScrollDown = 9 -> Iodine.CSUI.AccessAction
@@ -244,8 +245,15 @@ Iodine.CSUI.SignalWindow.Fold.get -> Iodine.CSUI.Bounds?
 Iodine.CSUI.SignalWindow.KeyboardInset.get -> float
 Iodine.CSUI.SignalWindow.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.SignalWindow.ScreenColors.get -> Iodine.CSUI.ScreenColors
+Iodine.CSUI.TextBuilder.Append(char c, Iodine.CSUI.Rgba color) -> Iodine.CSUI.TextBuilder
 Iodine.CSUI.TextBuilder.Append(scoped System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
+Iodine.CSUI.TextBuilder.Append(scoped System.ReadOnlySpan<char> text, Iodine.CSUI.Rgba color) -> Iodine.CSUI.TextBuilder
 Iodine.CSUI.TextBuilder.Append(scoped ref Iodine.CSUI.TextInterpolationHandler text) -> Iodine.CSUI.TextBuilder
+Iodine.CSUI.TextBuilder.Append(scoped ref Iodine.CSUI.TextInterpolationHandler text, Iodine.CSUI.Rgba color) -> Iodine.CSUI.TextBuilder
+Iodine.CSUI.TextBuilder.Append(string? text, Iodine.CSUI.Rgba color) -> Iodine.CSUI.TextBuilder
+Iodine.CSUI.TextBuilder.Append<T>(T value) -> Iodine.CSUI.TextBuilder
+Iodine.CSUI.TextBuilder.Append<T>(T value, Iodine.CSUI.Rgba color) -> Iodine.CSUI.TextBuilder
+Iodine.CSUI.TextBuilder.Append<T>(T value, string? format) -> Iodine.CSUI.TextBuilder
 Iodine.CSUI.TextEditors
 Iodine.CSUI.TextInterpolationHandler.AppendFormatted(scoped System.ReadOnlySpan<char> value) -> void
 Iodine.CSUI.Theme.CornerCurve.get -> Iodine.CSUI.CornerCurve
