@@ -59,18 +59,65 @@ public static partial class Mac
     /// <param name="buttons">The alert's buttons, in the order AppKit shows them: the default button first.</param>
     /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
     public static Node Alert(Signal<bool> open, string title, string message, ReadOnlySpan<MacAlertButton> buttons) =>
-        Alert(open, title, () => message, buttons);
+        Alert(open, _ => Text(title), _ => Text(message), buttons.ToArray());
 
-    /// <summary>Builds an alert whose message is worked out as it opens, such as one that says what went wrong or names what will be deleted.</summary>
-    /// <remarks>It behaves and looks as the alert <see cref="Alert(Signal{bool}, string, string, ReadOnlySpan{MacAlertButton})"/> builds.</remarks>
+    /// <summary>Builds an alert whose message is worked out while it is open, such as one that says what went wrong or names what will be deleted.</summary>
+    /// <remarks>
+    /// It behaves and looks as the alert <see cref="Alert(Signal{bool}, string, string, ReadOnlySpan{MacAlertButton})"/> builds.
+    /// As it closes it keeps the message it had.
+    /// </remarks>
     /// <param name="open">The signal that holds whether the alert shows; set it to show the alert.</param>
     /// <param name="title">The alert's title, which names it to assistive technology.</param>
     /// <param name="message">A function that gives what the alert says under its title, read as a signal.</param>
     /// <param name="buttons">The alert's buttons, in the order AppKit shows them: the default button first.</param>
     /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
-    public static Node Alert(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<MacAlertButton> buttons)
+    public static Node Alert(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<MacAlertButton> buttons) =>
+        Alert(open, _ => Text(title), alert => Text(alert.WhileOpen(message)), buttons.ToArray());
+
+    /// <summary>Builds an alert that is open while there is something for it to be about, such as an error or the files to delete.</summary>
+    /// <remarks>
+    /// <para>The app keeps the value alone, and no flag beside it. Setting the signal shows the alert, and the signal is cleared
+    /// as the alert closes, once its button has done what it does. Clearing the signal closes the alert. As it closes, the
+    /// alert keeps the words it had.</para>
+    /// <code>
+    /// Mac.Alert(discarding, files =&gt; $"Discard {files.Count} changes?", _ =&gt; "You can't undo this.", [
+    ///     new("Discard", MacButtonRole.Destructive, files =&gt; repository.Discard(files)),
+    ///     new("Cancel", MacButtonRole.Cancel)])
+    /// </code>
+    /// <para>It otherwise behaves and looks as the alert
+    /// <see cref="Alert(Signal{bool}, string, string, ReadOnlySpan{MacAlertButton})"/> builds. For a popover or a dialog of
+    /// the app's own, see <see cref="PopupSubject{T}"/>.</para>
+    /// </remarks>
+    /// <typeparam name="T">The type of what the alert is about.</typeparam>
+    /// <param name="about">The signal that holds what the alert is about; <see langword="null"/> while it is closed.</param>
+    /// <param name="title">Gives the alert's title, which names it to assistive technology; read as a signal.</param>
+    /// <param name="message">Gives what the alert says under its title; read as a signal.</param>
+    /// <param name="buttons">The alert's buttons, in the order AppKit shows them: the default button first.</param>
+    /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
+    public static Node Alert<T>(Signal<T?> about, Func<T, string> title, Func<T, string> message, ReadOnlySpan<MacAlertButton<T>> buttons)
+        where T : class =>
+        Alert(PopupSubject.Of(about), title, message, buttons);
+
+    /// <inheritdoc cref="Alert{T}(Signal{T}, Func{T, string}, Func{T, string}, ReadOnlySpan{MacAlertButton{T}})"/>
+    public static Node Alert<T>(Signal<T?> about, Func<T, string> title, Func<T, string> message, ReadOnlySpan<MacAlertButton<T>> buttons)
+        where T : struct =>
+        Alert(PopupSubject.Of(about), title, message, buttons);
+
+    static Node Alert<T>(PopupSubject<T> about, Func<T, string> title, Func<T, string> message, ReadOnlySpan<MacAlertButton<T>> buttons)
+        where T : notnull
     {
-        var answers = buttons.ToArray();
+        var answers = new MacAlertButton[buttons.Length];
+        for (int i = 0; i < answers.Length; i++)
+        {
+            var (name, role, pressed) = buttons[i];
+            answers[i] = new(name, role, pressed is null ? null : () => pressed(about.Value));
+        }
+
+        return Alert(about.Open, alert => Text(alert.WhileOpen(() => title(about.Value))), alert => Text(alert.WhileOpen(() => message(about.Value))), answers);
+    }
+
+    static Node Alert(Signal<bool> open, Func<HL.AlertDialog, Node> title, Func<HL.AlertDialog, Node> message, MacAlertButton[] answers)
+    {
         MacAlertButton? cancel = null;
         foreach (var answer in answers)
         {
@@ -121,8 +168,8 @@ public static partial class Mac
                         .Border(1).BorderColor(static t => t.Border).TextColor(static t => t.Text)
                         .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.3f), new Point(0, 10), 30, 0))
                         .Children(
-                            alert.Title(Text(title).TextSize(13).Bold().TextCenter()),
-                            alert.Description(Text(message).TextSize(11).TextCenter()),
+                            alert.Title(title(alert).TextSize(13).Bold().TextCenter()),
+                            alert.Description(message(alert).TextSize(11).TextCenter()),
                             Div().H(10),
                             row.WFull())), () => alert.Status, 0.96f))));
         });

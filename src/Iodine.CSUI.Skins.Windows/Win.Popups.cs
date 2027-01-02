@@ -121,17 +121,77 @@ public static partial class Win
     /// <param name="buttons">The dialog's buttons, three at the most, in the order WinUI shows them: what the dialog is for first, and the one that leaves things as they are last.</param>
     /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
     public static Node ContentDialog(Signal<bool> open, string title, string message, ReadOnlySpan<WinDialogButton> buttons) =>
-        ContentDialog(open, title, () => message, buttons);
+        Dialog(open, _ => Text(title), dialog => dialog.Description(Text(message)), buttons, defaultFirst: true, null);
 
-    /// <summary>Builds a content dialog whose message is worked out as it opens, such as one that says what went wrong or names what will be deleted.</summary>
-    /// <remarks>It behaves and looks as the dialog <see cref="ContentDialog(Signal{bool}, string, string, ReadOnlySpan{WinDialogButton})"/> builds.</remarks>
+    /// <summary>Builds a content dialog whose message is worked out while it is open, such as one that says what went wrong or names what will be deleted.</summary>
+    /// <remarks>
+    /// It behaves and looks as the dialog <see cref="ContentDialog(Signal{bool}, string, string, ReadOnlySpan{WinDialogButton})"/>
+    /// builds. As it closes it keeps the message it had.
+    /// </remarks>
     /// <param name="open">The signal that holds whether the dialog shows; set it to show the dialog.</param>
     /// <param name="title">The dialog's title, which names it to assistive technology.</param>
     /// <param name="message">A function that gives what the dialog says under its title, read as a signal.</param>
     /// <param name="buttons">The dialog's buttons, three at the most, in the order WinUI shows them: what the dialog is for first, and the one that leaves things as they are last.</param>
     /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
     public static Node ContentDialog(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<WinDialogButton> buttons) =>
-        Dialog(open, title, dialog => dialog.Description(Text(message)), buttons, defaultFirst: true, null);
+        Dialog(open, _ => Text(title), dialog => dialog.Description(Text(dialog.WhileOpen(message))), buttons, defaultFirst: true, null);
+
+    /// <summary>Builds a content dialog that is open while there is something for it to be about, such as an error or the files to delete.</summary>
+    /// <remarks>
+    /// <para>The app keeps the value alone, and no flag beside it. Setting the signal shows the dialog, and the signal is
+    /// cleared as the dialog closes, once its button has done what it does. Clearing the signal closes the dialog. As it
+    /// closes, the dialog keeps the words it had. Where a button sets another value, as one that tries again and fails does,
+    /// the dialog stays open with that.</para>
+    /// <code>
+    /// Win.ContentDialog(discarding, files =&gt; $"Discard {files.Count} changes?", _ =&gt; "You can't undo this.", [
+    ///     new("Discard", files =&gt; repository.Discard(files), IsDefault: true),
+    ///     new("Cancel")])
+    /// </code>
+    /// <para>It otherwise behaves and looks as the dialog
+    /// <see cref="ContentDialog(Signal{bool}, string, string, ReadOnlySpan{WinDialogButton})"/> builds. For a flyout, or a
+    /// dialog with content of the app's own, see <see cref="PopupSubject{T}"/>.</para>
+    /// </remarks>
+    /// <typeparam name="T">The type of what the dialog is about.</typeparam>
+    /// <param name="about">The signal that holds what the dialog is about; <see langword="null"/> while it is closed.</param>
+    /// <param name="title">Gives the dialog's title, which names it to assistive technology; read as a signal.</param>
+    /// <param name="message">Gives what the dialog says under its title; read as a signal.</param>
+    /// <param name="buttons">The dialog's buttons, three at the most, in the order WinUI shows them: what the dialog is for first, and the one that leaves things as they are last.</param>
+    /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
+    public static Node ContentDialog<T>(Signal<T?> about, Func<T, string> title, Func<T, string> message, ReadOnlySpan<WinDialogButton<T>> buttons)
+        where T : class =>
+        ContentDialog(PopupSubject.Of(about), title, message, buttons);
+
+    /// <inheritdoc cref="ContentDialog{T}(Signal{T}, Func{T, string}, Func{T, string}, ReadOnlySpan{WinDialogButton{T}})"/>
+    public static Node ContentDialog<T>(Signal<T?> about, Func<T, string> title, Func<T, string> message, ReadOnlySpan<WinDialogButton<T>> buttons)
+        where T : struct =>
+        ContentDialog(PopupSubject.Of(about), title, message, buttons);
+
+    static Node ContentDialog<T>(PopupSubject<T> about, Func<T, string> title, Func<T, string> message, ReadOnlySpan<WinDialogButton<T>> buttons)
+        where T : notnull
+    {
+        var answers = new WinDialogButton[buttons.Length];
+        for (int i = 0; i < answers.Length; i++)
+        {
+            var button = buttons[i];
+            answers[i] = new(button.Title, IsDefault: button.IsDefault)
+            {
+                Closing = button is { Closing: null, Pressed: null } ? null : async stop =>
+                {
+                    var asked = about.Value;
+                    if (button.Closing is { } closing && (!await closing(asked, stop) || stop.IsCancellationRequested))
+                    {
+                        return false;
+                    }
+
+                    button.Pressed?.Invoke(asked);
+                    return EqualityComparer<T>.Default.Equals(asked, about.Value);
+                },
+            };
+        }
+
+        return Dialog(about.Open, dialog => Text(dialog.WhileOpen(() => title(about.Value))),
+            dialog => dialog.Description(Text(dialog.WhileOpen(() => message(about.Value)))), answers, defaultFirst: true, null);
+    }
 
     /// <summary>Builds a content dialog that asks for something, holding whatever the app puts in it, as WinUI draws one.</summary>
     /// <remarks>
@@ -158,7 +218,7 @@ public static partial class Win
     /// <param name="width">How wide the dialog is, where the window has room; <see langword="null"/> for as wide as its content, from 320 to 548 pixels, as WinUI's is.</param>
     /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
     public static Node ContentDialog(Signal<bool> open, string title, Func<Node> content, ReadOnlySpan<WinDialogButton> buttons, float? width = null) =>
-        Dialog(open, title, _ => content(), buttons, defaultFirst: false, width);
+        Dialog(open, _ => Text(title), _ => content(), buttons, defaultFirst: false, width);
 
     /// <summary>What a button does when pressed, in the form a dialog's part takes; null for only closing.</summary>
     static Func<CancellationToken, ValueTask<bool>>? AnswerOf(WinDialogButton button)
@@ -185,7 +245,7 @@ public static partial class Win
         };
     }
 
-    static Node Dialog(Signal<bool> open, string title, Func<HL.Dialog, Node> content, ReadOnlySpan<WinDialogButton> buttons, bool defaultFirst, float? width)
+    static Node Dialog(Signal<bool> open, Func<HL.Dialog, Node> title, Func<HL.Dialog, Node> content, ReadOnlySpan<WinDialogButton> buttons, bool defaultFirst, float? width)
     {
         if (buttons.Length is 0 or > 3)
         {
@@ -242,7 +302,7 @@ public static partial class Win
                         .Border(1).BorderColor(WinColors.DialogEdge).Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 32), 64, 0))
                         .Children(
                             Div().FlexCol().FlexGrow().FlexShrink(1).MinH(0).P(24).Gap(12).OverflowYScroll().Bg(WinColors.DialogTop).Children(
-                                dialog.Title(Text(title).TextSize(20).Leading(1.4f).SemiBold()),
+                                dialog.Title(title(dialog).TextSize(20).Leading(1.4f).SemiBold()),
                                 content(dialog)),
                             row.FlexNone())), () => dialog.Status, 1.05f))));
         });

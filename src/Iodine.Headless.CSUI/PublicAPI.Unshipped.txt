@@ -45,6 +45,7 @@
 *REMOVED*static Iodine.Headless.CSUI.Components.Tabs.Panel<T>(Iodine.CSUI.Node into, T value, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.AlertDialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.AlertDialog.Waiting.get -> bool
+Iodine.Headless.CSUI.AlertDialog.WhileOpen<T>(System.Func<T>! value) -> System.Func<T>!
 Iodine.Headless.CSUI.Calendar
 Iodine.Headless.CSUI.Calendar.Calendar(Iodine.CSUI.SelectionModel<System.DateOnly>! days) -> void
 Iodine.Headless.CSUI.Calendar.Calendar(Iodine.CSUI.Signal<Iodine.Headless.CSUI.DayRange?>! range) -> void
@@ -183,6 +184,7 @@ Iodine.Headless.CSUI.Dialog.CloseWith(System.Func<System.Threading.CancellationT
 Iodine.Headless.CSUI.Dialog.HasForm.get -> bool
 Iodine.Headless.CSUI.Dialog.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Dialog.Waiting.get -> bool
+Iodine.Headless.CSUI.Dialog.WhileOpen<T>(System.Func<T>! value) -> System.Func<T>!
 Iodine.Headless.CSUI.Drawer.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Drawer.Position.get -> float
 Iodine.Headless.CSUI.Drawer.Resistance.get -> System.Func<float, float>?

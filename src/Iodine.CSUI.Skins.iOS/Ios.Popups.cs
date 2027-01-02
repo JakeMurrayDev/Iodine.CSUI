@@ -53,10 +53,13 @@ public static partial class Ios
     /// <param name="buttons">The alert's buttons.</param>
     /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
     public static Node Alert(Signal<bool> open, string title, string? message, ReadOnlySpan<IosAlertButton> buttons) =>
-        Asking(open, title, message is null ? null : () => message, CancelAt(buttons, last: buttons.Length != 2), stacked: buttons.Length != 2, null);
+        Asking(open, _ => Text(title), message is null ? null : _ => Text(message), CancelAt(buttons, last: buttons.Length != 2), stacked: buttons.Length != 2, null);
 
-    /// <summary>Builds an alert whose message is worked out as it shows, or that asks for something, such as a name.</summary>
-    /// <remarks>It is otherwise the alert <see cref="Alert(Signal{bool}, string, string, ReadOnlySpan{IosAlertButton})"/> builds.</remarks>
+    /// <summary>Builds an alert whose message is worked out while it is open, or that asks for something, such as a name.</summary>
+    /// <remarks>
+    /// It is otherwise the alert <see cref="Alert(Signal{bool}, string, string, ReadOnlySpan{IosAlertButton})"/> builds. As it
+    /// closes it keeps the message it had.
+    /// </remarks>
     /// <param name="open">The signal that holds whether the alert shows; set it to show the alert.</param>
     /// <param name="title">The alert's title, which names it to assistive technology.</param>
     /// <param name="message">A function that gives what the alert says under its title, read as a signal.</param>
@@ -64,7 +67,50 @@ public static partial class Ios
     /// <param name="fields">Builds what goes between the message and the buttons, such as an <see cref="AlertField"/>; <see langword="null"/> for nothing.</param>
     /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
     public static Node Alert(Signal<bool> open, string title, Func<string> message, ReadOnlySpan<IosAlertButton> buttons, Func<Node>? fields = null) =>
-        Asking(open, title, message, CancelAt(buttons, last: buttons.Length != 2), stacked: buttons.Length != 2, fields);
+        Asking(open, _ => Text(title), alert => Text(alert.WhileOpen(message)), CancelAt(buttons, last: buttons.Length != 2), stacked: buttons.Length != 2, fields);
+
+    /// <summary>Builds an alert that is open while there is something for it to be about, such as an error or the photos to delete.</summary>
+    /// <remarks>
+    /// <para>The app keeps the value alone, and no flag beside it. Setting the signal shows the alert, and the signal is cleared
+    /// as the alert closes, once its button has done what it does. Clearing the signal closes the alert. As it closes, the
+    /// alert keeps the words it had.</para>
+    /// <code>
+    /// Ios.Alert(deleting, photos =&gt; $"Delete {photos.Count} photos?", _ =&gt; "You can't undo this.", [
+    ///     new("Delete", IosButtonRole.Destructive, photos =&gt; library.Delete(photos)),
+    ///     new("Cancel", IosButtonRole.Cancel)])
+    /// </code>
+    /// <para>It is otherwise the alert <see cref="Alert(Signal{bool}, string, string, ReadOnlySpan{IosAlertButton})"/> builds.
+    /// For a sheet, a popover or an alert with fields, see <see cref="PopupSubject{T}"/>.</para>
+    /// </remarks>
+    /// <typeparam name="T">The type of what the alert is about.</typeparam>
+    /// <param name="about">The signal that holds what the alert is about; <see langword="null"/> while it is closed.</param>
+    /// <param name="title">Gives the alert's title, which names it to assistive technology; read as a signal.</param>
+    /// <param name="message">Gives what the alert says under its title, read as a signal; <see langword="null"/> for nothing.</param>
+    /// <param name="buttons">The alert's buttons.</param>
+    /// <returns>The alert's node, to place anywhere in the window; it takes no space.</returns>
+    public static Node Alert<T>(Signal<T?> about, Func<T, string> title, Func<T, string>? message, ReadOnlySpan<IosAlertButton<T>> buttons)
+        where T : class =>
+        Alert(PopupSubject.Of(about), title, message, buttons);
+
+    /// <inheritdoc cref="Alert{T}(Signal{T}, Func{T, string}, Func{T, string}, ReadOnlySpan{IosAlertButton{T}})"/>
+    public static Node Alert<T>(Signal<T?> about, Func<T, string> title, Func<T, string>? message, ReadOnlySpan<IosAlertButton<T>> buttons)
+        where T : struct =>
+        Alert(PopupSubject.Of(about), title, message, buttons);
+
+    static Node Alert<T>(PopupSubject<T> about, Func<T, string> title, Func<T, string>? message, ReadOnlySpan<IosAlertButton<T>> buttons)
+        where T : notnull
+    {
+        var answers = new IosAlertButton[buttons.Length];
+        for (int i = 0; i < answers.Length; i++)
+        {
+            var (name, role, pressed) = buttons[i];
+            answers[i] = new(name, role, pressed is null ? null : () => pressed(about.Value));
+        }
+
+        return Asking(about.Open, alert => Text(alert.WhileOpen(() => title(about.Value))),
+            message is null ? null : alert => Text(alert.WhileOpen(() => message(about.Value))),
+            CancelAt(answers, last: answers.Length != 2), stacked: answers.Length != 2, null);
+    }
 
     /// <summary>Builds a text field for an alert, as <c>UIAlertController</c> draws its own.</summary>
     /// <param name="value">The signal that holds the field's text.</param>
@@ -83,7 +129,7 @@ public static partial class Ios
     /// <param name="buttons">The sheet's buttons, in order. The cancel button goes last.</param>
     /// <returns>The sheet's node, to place anywhere in the window; it takes no space.</returns>
     public static Node ActionSheet(Signal<bool> open, string title, string? message, ReadOnlySpan<IosAlertButton> buttons) =>
-        Asking(open, title, message is null ? null : () => message, CancelAt(buttons, last: true), stacked: true, null);
+        Asking(open, _ => Text(title), message is null ? null : _ => Text(message), CancelAt(buttons, last: true), stacked: true, null);
 
     /// <summary>Gives a button an action sheet, which opens beside it as a <c>UIAlertController</c>'s does from its source view.</summary>
     /// <remarks>It has no cancel button, as in UIKit: a press outside it, or Escape, closes it and does what the cancel button would have.</remarks>
@@ -114,7 +160,7 @@ public static partial class Ios
 
             var sheet = Div().FlexCol().W(240).P(16);
             return title is null ? sheet.Child(list) : sheet.Children(
-                Div().FlexCol().Px(8).Pt(6).Pb(20).Children(AskingText(Div(), Div(), title, message is null ? null : () => message)), list);
+                Div().FlexCol().Px(8).Pt(6).Pb(20).Children(AskingText(Div(), Div(), Text(title), message is null ? default : Text(message))), list);
         }, Side.Bottom, 8, 34, open, (show, ref _) =>
         {
             if (!show)
@@ -129,7 +175,7 @@ public static partial class Ios
     /// <summary>A window with less height than this for an alert, such as a phone's on its side with the keyboard up, has it closer together.</summary>
     const float LowRoom = 250;
 
-    static Node Asking(Signal<bool> open, string title, Func<string>? message, IosAlertButton[] answers, bool stacked, Func<Node>? fields)
+    static Node Asking(Signal<bool> open, Func<HL.AlertDialog, Node> title, Func<HL.AlertDialog, Node>? message, IosAlertButton[] answers, bool stacked, Func<Node>? fields)
     {
         var cancel = Array.Find(answers, static b => b.Role == IosButtonRole.Cancel);
         bool primary = Array.Exists(answers, static b => b.Role == IosButtonRole.Primary);
@@ -169,7 +215,7 @@ public static partial class Ios
             var over = Div();
             bool Low() => AlertRoom(over) < LowRoom;
             var asked = Div().FlexCol().FlexNone().MaxH(() => MostAsked(AlertRoom(over), stacked ? answers.Length : 1)).Px(AlertPadding).Pt(() => Low() ? 4.667f : 21.167f + 45.8f * (Grown - 1)).Pb(3.333f).Gap(() => Low() ? 4.333f : 16.333f).OverflowYScroll()
-                .Child(Div().FlexCol().FlexNone().Px(14).Children(AskingText(alert.Title(Div()), message is null ? Div() : alert.Description(Div()), title, message, Low)));
+                .Child(Div().FlexCol().FlexNone().Px(14).Children(AskingText(alert.Title(Div()), message is null ? Div() : alert.Description(Div()), title(alert), message?.Invoke(alert) ?? default, Low)));
             if (fields is not null)
             {
                 asked.Child(fields().FlexNone());
@@ -217,10 +263,10 @@ public static partial class Ios
         return most - Math.Min(rows > 1 ? 24 + 56 * rows : Huge ? 80 : 64, most / 2);
     }
 
-    static Node[] AskingText(Node title, Node description, string text, Func<string>? message, Func<bool>? low = null)
+    static Node[] AskingText(Node title, Node description, Node text, Node message, Func<bool>? low = null)
     {
-        Font(title, message is null ? IosTextStyle.Body : IosTextStyle.Headline).Child(Text(text));
-        return message is null ? [title.TextCenter()] : [title, Font(description.Pt(() => low?.Invoke() == true ? 0 : 5.5f + 28.6f * (Grown - 1)), IosTextStyle.Subheadline).TextColor(static t => t.TextMuted).Child(Text(message))];
+        Font(title, message == default ? IosTextStyle.Body : IosTextStyle.Headline).Child(text);
+        return message == default ? [title.TextCenter()] : [title, Font(description.Pt(() => low?.Invoke() == true ? 0 : 5.5f + 28.6f * (Grown - 1)), IosTextStyle.Subheadline).TextColor(static t => t.TextMuted).Child(message)];
     }
 
     static Node AlertButton(IosAlertButton answer)

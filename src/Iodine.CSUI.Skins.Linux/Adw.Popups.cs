@@ -54,17 +54,63 @@ public static partial class Adw
     /// <param name="responses">The ways to answer, in the order GNOME shows them: the one that leaves things as they are first, and what the dialog is for last.</param>
     /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
     public static Node AlertDialog(Signal<bool> open, string heading, string body, ReadOnlySpan<AdwResponse> responses) =>
-        AlertDialog(open, heading, () => body, responses);
+        Dialog(open, _ => Text(heading), dialog => dialog.Description(Body(Text(body))), responses, defaultFirst: true);
 
-    /// <summary>Builds an alert dialog whose message is worked out as it opens, such as one that says what went wrong or names what will be deleted.</summary>
-    /// <remarks>It behaves and looks as the dialog <see cref="AlertDialog(Signal{bool}, string, string, ReadOnlySpan{AdwResponse})"/> builds.</remarks>
+    /// <summary>Builds an alert dialog whose message is worked out while it is open, such as one that says what went wrong or names what will be deleted.</summary>
+    /// <remarks>
+    /// It behaves and looks as the dialog <see cref="AlertDialog(Signal{bool}, string, string, ReadOnlySpan{AdwResponse})"/>
+    /// builds. As it closes it keeps the message it had.
+    /// </remarks>
     /// <param name="open">The signal that holds whether the dialog shows; set it to show the dialog.</param>
     /// <param name="heading">The dialog's heading, which names it to assistive technology.</param>
     /// <param name="body">A function that gives what the dialog says under its heading, read as a signal.</param>
     /// <param name="responses">The ways to answer, in the order GNOME shows them: the one that leaves things as they are first, and what the dialog is for last.</param>
     /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
     public static Node AlertDialog(Signal<bool> open, string heading, Func<string> body, ReadOnlySpan<AdwResponse> responses) =>
-        Dialog(open, heading, dialog => dialog.Description(Text(body).Leading(1.4f).TextCenter()), responses, defaultFirst: true);
+        Dialog(open, _ => Text(heading), dialog => dialog.Description(Body(Text(dialog.WhileOpen(body)))), responses, defaultFirst: true);
+
+    /// <summary>Builds an alert dialog that is open while there is something for it to be about, such as an error or the files to delete.</summary>
+    /// <remarks>
+    /// <para>The app keeps the value alone, and no flag beside it. Setting the signal shows the dialog, and the signal is
+    /// cleared as the dialog closes, once its response has done what it does. Clearing the signal closes the dialog. As it
+    /// closes, the dialog keeps the words it had.</para>
+    /// <code>
+    /// Adw.AlertDialog(discarding, files =&gt; $"Discard {files.Count} changes?", _ =&gt; "You can't undo this.", [
+    ///     new("Cancel"),
+    ///     new("Discard", files =&gt; repository.Discard(files), AdwButtonStyle.Destructive)])
+    /// </code>
+    /// <para>It otherwise behaves and looks as the dialog
+    /// <see cref="AlertDialog(Signal{bool}, string, string, ReadOnlySpan{AdwResponse})"/> builds. For a popover, or a dialog
+    /// with content of the app's own, see <see cref="PopupSubject{T}"/>.</para>
+    /// </remarks>
+    /// <typeparam name="T">The type of what the dialog is about.</typeparam>
+    /// <param name="about">The signal that holds what the dialog is about; <see langword="null"/> while it is closed.</param>
+    /// <param name="heading">Gives the dialog's heading, which names it to assistive technology; read as a signal.</param>
+    /// <param name="body">Gives what the dialog says under its heading; read as a signal.</param>
+    /// <param name="responses">The ways to answer, in the order GNOME shows them: the one that leaves things as they are first, and what the dialog is for last.</param>
+    /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
+    public static Node AlertDialog<T>(Signal<T?> about, Func<T, string> heading, Func<T, string> body, ReadOnlySpan<AdwResponse<T>> responses)
+        where T : class =>
+        AlertDialog(PopupSubject.Of(about), heading, body, responses);
+
+    /// <inheritdoc cref="AlertDialog{T}(Signal{T}, Func{T, string}, Func{T, string}, ReadOnlySpan{AdwResponse{T}})"/>
+    public static Node AlertDialog<T>(Signal<T?> about, Func<T, string> heading, Func<T, string> body, ReadOnlySpan<AdwResponse<T>> responses)
+        where T : struct =>
+        AlertDialog(PopupSubject.Of(about), heading, body, responses);
+
+    static Node AlertDialog<T>(PopupSubject<T> about, Func<T, string> heading, Func<T, string> body, ReadOnlySpan<AdwResponse<T>> responses)
+        where T : notnull
+    {
+        var answers = new AdwResponse[responses.Length];
+        for (int i = 0; i < answers.Length; i++)
+        {
+            var (title, pressed, style, isDefault) = responses[i];
+            answers[i] = new(title, pressed is null ? null : () => pressed(about.Value), style, isDefault);
+        }
+
+        return Dialog(about.Open, dialog => Text(dialog.WhileOpen(() => heading(about.Value))),
+            dialog => dialog.Description(Body(Text(dialog.WhileOpen(() => body(about.Value))))), answers, defaultFirst: true);
+    }
 
     /// <summary>Builds an alert dialog that asks for something, holding whatever the app puts in it, as libadwaita draws one.</summary>
     /// <remarks>
@@ -77,11 +123,13 @@ public static partial class Adw
     /// <param name="responses">The ways to answer, in the order GNOME shows them: the one that leaves things as they are first, and what the dialog is for last.</param>
     /// <returns>The dialog's node, to place anywhere in the window; it takes no space.</returns>
     public static Node AlertDialog(Signal<bool> open, string heading, Func<Node> content, ReadOnlySpan<AdwResponse> responses) =>
-        Dialog(open, heading, _ => content(), responses, defaultFirst: false);
+        Dialog(open, _ => Text(heading), _ => content(), responses, defaultFirst: false);
+
+    static Node Body(Node text) => text.Leading(1.4f).TextCenter();
 
     const float DialogWidth = 372;
 
-    static Node Dialog(Signal<bool> open, string heading, Func<HL.AlertDialog, Node> content, ReadOnlySpan<AdwResponse> responses, bool defaultFirst)
+    static Node Dialog(Signal<bool> open, Func<HL.AlertDialog, Node> heading, Func<HL.AlertDialog, Node> content, ReadOnlySpan<AdwResponse> responses, bool defaultFirst)
     {
         if (responses.IsEmpty)
         {
@@ -138,7 +186,7 @@ public static partial class Adw
                             new BoxShadow(edge, default, 0, 1)))
                         .Children(
                             Div().FlexCol().FlexGrow().FlexShrink(1).MinH(0).Px(24).Pt(32).Pb(9).Gap(10).OverflowYScroll().Children(
-                                dialog.Title(Label(heading, AdwTextStyle.Title2).TextCenter()),
+                                dialog.Title(Styled(heading(dialog), AdwTextStyle.Title2).TextCenter()),
                                 content(dialog)),
                             area)), () => dialog.Status))));
         });

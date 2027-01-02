@@ -15,6 +15,17 @@ Iodine.CSUI.Skins.iOS.IosAlertButton.Role.get -> Iodine.CSUI.Skins.iOS.IosButton
 Iodine.CSUI.Skins.iOS.IosAlertButton.Role.init -> void
 Iodine.CSUI.Skins.iOS.IosAlertButton.Title.get -> string!
 Iodine.CSUI.Skins.iOS.IosAlertButton.Title.init -> void
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.<Clone>$() -> Iodine.CSUI.Skins.iOS.IosAlertButton<T>!
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.Deconstruct(out string! Title, out Iodine.CSUI.Skins.iOS.IosButtonRole Role, out System.Action<T>? Pressed) -> void
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.Equals(Iodine.CSUI.Skins.iOS.IosAlertButton<T>? other) -> bool
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.IosAlertButton(string! Title, Iodine.CSUI.Skins.iOS.IosButtonRole Role = Iodine.CSUI.Skins.iOS.IosButtonRole.Normal, System.Action<T>? Pressed = null) -> void
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.Pressed.get -> System.Action<T>?
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.Pressed.init -> void
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.Role.get -> Iodine.CSUI.Skins.iOS.IosButtonRole
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.Role.init -> void
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.Title.get -> string!
+Iodine.CSUI.Skins.iOS.IosAlertButton<T>.Title.init -> void
 Iodine.CSUI.Skins.iOS.IosBar
 Iodine.CSUI.Skins.iOS.IosBar.<Clone>$() -> Iodine.CSUI.Skins.iOS.IosBar!
 Iodine.CSUI.Skins.iOS.IosBar.Equals(Iodine.CSUI.Skins.iOS.IosBar? other) -> bool
@@ -170,6 +181,9 @@ Iodine.CSUI.Skins.iOS.IosTextStyle.Title3 = 3 -> Iodine.CSUI.Skins.iOS.IosTextSt
 override Iodine.CSUI.Skins.iOS.IosAlertButton.Equals(object? obj) -> bool
 override Iodine.CSUI.Skins.iOS.IosAlertButton.GetHashCode() -> int
 override Iodine.CSUI.Skins.iOS.IosAlertButton.ToString() -> string!
+override Iodine.CSUI.Skins.iOS.IosAlertButton<T>.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.iOS.IosAlertButton<T>.GetHashCode() -> int
+override Iodine.CSUI.Skins.iOS.IosAlertButton<T>.ToString() -> string!
 override Iodine.CSUI.Skins.iOS.IosBar.Equals(object? obj) -> bool
 override Iodine.CSUI.Skins.iOS.IosBar.GetHashCode() -> int
 override Iodine.CSUI.Skins.iOS.IosBar.ToString() -> string!
@@ -197,6 +211,8 @@ static Iodine.CSUI.Skins.iOS.Ios.ActionSheet(Iodine.CSUI.Signal<bool>! open, str
 static Iodine.CSUI.Skins.iOS.Ios.ActivityIndicator(Iodine.CSUI.Skins.iOS.IosControlSize size = Iodine.CSUI.Skins.iOS.IosControlSize.Medium, string! label = "In progress") -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Alert(Iodine.CSUI.Signal<bool>! open, string! title, System.Func<string!>! message, System.ReadOnlySpan<Iodine.CSUI.Skins.iOS.IosAlertButton!> buttons, System.Func<Iodine.CSUI.Node>? fields = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Alert(Iodine.CSUI.Signal<bool>! open, string! title, string? message, System.ReadOnlySpan<Iodine.CSUI.Skins.iOS.IosAlertButton!> buttons) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.Alert<T>(Iodine.CSUI.Signal<T?>! about, System.Func<T!, string!>! title, System.Func<T!, string!>? message, System.ReadOnlySpan<Iodine.CSUI.Skins.iOS.IosAlertButton<T!>!> buttons) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.iOS.Ios.Alert<T>(Iodine.CSUI.Signal<T?>! about, System.Func<T, string!>! title, System.Func<T, string!>? message, System.ReadOnlySpan<Iodine.CSUI.Skins.iOS.IosAlertButton<T>!> buttons) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.AlertField(Iodine.CSUI.Signal<string!>! value, string! placeholder, bool secure = false) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.Badge(System.Func<string!>! text) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.Ios.BarButton(string! title, System.Action? onClick = null, Iodine.CSUI.SvgDocument? icon = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
@@ -255,6 +271,8 @@ static Iodine.CSUI.Skins.iOS.Ios.Wheel(Iodine.CSUI.Signal<int>! row, System.Func
 static Iodine.CSUI.Skins.iOS.Ios.Wheels(params System.ReadOnlySpan<Iodine.CSUI.Node> wheels) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.iOS.IosAlertButton.operator !=(Iodine.CSUI.Skins.iOS.IosAlertButton? left, Iodine.CSUI.Skins.iOS.IosAlertButton? right) -> bool
 static Iodine.CSUI.Skins.iOS.IosAlertButton.operator ==(Iodine.CSUI.Skins.iOS.IosAlertButton? left, Iodine.CSUI.Skins.iOS.IosAlertButton? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosAlertButton<T>.operator !=(Iodine.CSUI.Skins.iOS.IosAlertButton<T>? left, Iodine.CSUI.Skins.iOS.IosAlertButton<T>? right) -> bool
+static Iodine.CSUI.Skins.iOS.IosAlertButton<T>.operator ==(Iodine.CSUI.Skins.iOS.IosAlertButton<T>? left, Iodine.CSUI.Skins.iOS.IosAlertButton<T>? right) -> bool
 static Iodine.CSUI.Skins.iOS.IosBar.operator !=(Iodine.CSUI.Skins.iOS.IosBar? left, Iodine.CSUI.Skins.iOS.IosBar? right) -> bool
 static Iodine.CSUI.Skins.iOS.IosBar.operator ==(Iodine.CSUI.Skins.iOS.IosBar? left, Iodine.CSUI.Skins.iOS.IosBar? right) -> bool
 static Iodine.CSUI.Skins.iOS.IosColors.Label(Iodine.CSUI.Theme! theme) -> Iodine.CSUI.Rgba

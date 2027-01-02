@@ -228,6 +228,13 @@ public sealed class Dialog
     /// <value><see langword="true"/> while what a button does first runs, or the submit of its form; otherwise, <see langword="false"/>.</value>
     public bool Waiting => _store.Waiting;
 
+    /// <summary>Makes a function that gives what <paramref name="value"/> gives while the dialog is open, and the last of it while the dialog closes.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="value">Gives the value, read as a signal while the dialog is open and not after.</param>
+    /// <returns>The function, for a binding in the dialog's portal.</returns>
+    /// <remarks>Use it for words that are about something that goes as the dialog closes, which would be blank while it fades.</remarks>
+    public Func<T> WhileOpen<T>(Func<T> value) => _store.WhileOpen(value);
+
     /// <summary>Opens the dialog from code: it takes focus as when pressed.</summary>
     /// <param name="trigger">The node it opens from, which gets focus back as it closes: one of its triggers, or any other;
     /// <c>default</c> for what has focus now.</param>
@@ -385,6 +392,13 @@ public sealed class AlertDialog
     /// <summary>Gets a value indicating whether the alert dialog waits to close, read as a signal.</summary>
     /// <value><see langword="true"/> while what a button does first runs; otherwise, <see langword="false"/>.</value>
     public bool Waiting => _store.Waiting;
+
+    /// <summary>Makes a function that gives what <paramref name="value"/> gives while the alert dialog is open, and the last of it while the alert dialog closes.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="value">Gives the value, read as a signal while the alert dialog is open and not after.</param>
+    /// <returns>The function, for a binding in the alert dialog's portal.</returns>
+    /// <remarks>Use it for words that are about something that goes as the alert dialog closes, which would be blank while it fades.</remarks>
+    public Func<T> WhileOpen<T>(Func<T> value) => _store.WhileOpen(value);
 
     /// <summary>Opens the alert dialog from code.</summary>
     /// <param name="trigger">The node it opens from, which gets focus back as it closes: one of its triggers, or any other;
