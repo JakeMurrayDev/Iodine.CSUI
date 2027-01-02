@@ -25,6 +25,10 @@
     <dd><code>count.Value</code><br>A handler follows nothing it reads. <code>Untrack</code> is for effects, memos and bindings. See <a href="signals.html#reading-without-subscribing">Reading without subscribing</a>.</dd>
   </div>
   <div>
+    <dt><code>Effect(() => { var path = chosen.Value; Untrack(() => Open(path)); })</code><br>to follow one signal and nothing else</dt>
+    <dd><code>Watch(chosen, Open)</code><br>It follows its source alone, whatever <code>Open</code> reads. See <a href="signals.html#watch">Following one thing</a>.</dd>
+  </div>
+  <div>
     <dt><code>event Action? Changed</code><br>on a model, for the screen to hear</dt>
     <dd>A <code>Signal</code> in the model, and properties that read it. Whatever reads the property follows it, and there is nothing to unsubscribe. See <a href="signals.html#through-a-property">Reading through a property</a>.</dd>
   </div>
@@ -94,7 +98,11 @@
 <dl class="swaps">
   <div>
     <dt><code>_cancel?.Cancel(); _cancel = new();</code><br>and <code>Task.Delay</code>, to search once typing pauses</dt>
-    <dd><code>Resource(() => query.Value, load)</code>, with the delay first in <code>load</code><br>A newer load cancels the last, and an answer that comes late is dropped. See <a href="animation.html#debounce">Waiting for a pause</a>.</dd>
+    <dd><code>Resource(() => query.Value, delay, load)</code><br>It loads once the query has rested. A newer load cancels the last, and an answer that comes late is dropped. See <a href="animation.html#debounce">Waiting for a pause</a>.</dd>
+  </div>
+  <div>
+    <dt><code>ui.Post(() => count.Value = n)</code><br>from a loop on another thread, to show how far it is</dt>
+    <dd><code>ctx.Progress&lt;int>(n => count.Value = n)</code><br>The UI thread is told the newest value and never falls behind. See <a href="animation.html#progress">Work that tells how far it is</a>.</dd>
   </div>
 </dl>
 

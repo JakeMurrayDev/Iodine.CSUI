@@ -32,6 +32,14 @@
 
 <snippet name="await"/>
 
+<h3 id="progress">Work that tells how far it is</h3>
+
+<p><code>Spawn</code> starts work that belongs to the component and is cancelled with it. The work runs on the UI thread, and <code>ctx.Background</code> runs the parts that take long on another. <code>ctx.Progress</code> gives them an <code>IProgress&lt;T&gt;</code> to report to from any thread:</p>
+
+<snippet name="work-progress"/>
+
+<p>Report as often as you like, each line of a file if need be. The UI thread is told the newest value, at most once each time it runs, and a report allocates nothing. Nothing is told once the work is cancelled. Everything the work reported has arrived by the time the code after <code>await</code> runs, so set the final state there.</p>
+
 <h2>Animated values</h2>
 
 <p>An <code>Animated&lt;T&gt;</code> is a value that moves to a new target over time instead of jumping. Reading its <code>Value</code> in a binding subscribes like a signal, so the binding follows each frame of the motion. It animates <code>float</code>, <code>double</code>, <code>Point</code>, <code>Size</code>, <code>Bounds</code> and <code>Rgba</code>.</p>
@@ -118,11 +126,13 @@
 
 <h3 id="debounce">Waiting for a pause: debounce</h3>
 
-<p>A search that asks a server should wait until the person stops typing. Wait first in the loader, and pass the token on. Each key cancels the load before it, so only the last one gets past the wait:</p>
+<p>A search that asks a server should wait until the person stops typing. Give the resource a delay, and it loads once its source has rested that long. Each key cancels the load before it:</p>
 
 <snippet name="debounce"/>
 
-<p>That is all a debounce needs: no timer to restart, no cancellation source to keep and no check that an answer is still wanted. <code>Latest</code> keeps the last results on screen meanwhile. Each key starts a small task, so wait this way for work that costs more than that, and filter a list in memory with a <a href="signals.html#memos">memo</a> instead. Return <code>null</code> from the first function to load nothing, as for an empty field.</p>
+<p>That is all a debounce needs: no timer to restart, no cancellation source to keep and no check that an answer is still wanted. <code>Latest</code> keeps the last results on screen meanwhile. Where the first function gives <code>null</code>, as for an empty field here, nothing loads. The first load, as the resource is made, doesn't wait. A key overtaken during the wait allocates nothing, but a list in memory needs no wait at all: filter it with a <a href="signals.html#memos">memo</a>.</p>
+
+<p>The loader is given a context here, as <a href="#progress">spawned work</a> is, for <code>Background</code>, <code>Progress</code> and its token. A resource with no delay can take one too.</p>
 
 <h3>Loading again, and setting by hand</h3>
 

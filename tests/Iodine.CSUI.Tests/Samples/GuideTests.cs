@@ -354,14 +354,32 @@ public partial class GuideTests
         }));
         w.Click(w.Get(Role.TextField));
         w.Type("b").Type("u").Type("oy");
-        for (int i = 0; i < 400 && !Shows(w, "about buoy"); i++)
-        {
-            Thread.Sleep(5);
-            w.Advance(TimeSpan.FromMilliseconds(5));
-        }
+        w.Advance(TimeSpan.FromMilliseconds(199));
+        asked.Should().BeEmpty();
+        w.Advance(TimeSpan.FromMilliseconds(1));
 
         w.GetByText("about buoy").Should().NotBeNull();
         asked.Should().Equal("buoy");
+    });
+
+    [Fact]
+    public void A_watch_follows_its_source_alone_and_progress_is_told_before_what_follows_the_work() => TestWindow.Run(() =>
+    {
+        var (chosen, size) = (Signal<string?>(null), Signal(1));
+        var opened = new List<string>();
+        using var w = TestWindow.Deterministic(() => Reader(chosen, path => opened.Add($"{path} {size.Value}"), static (count, _) =>
+        {
+            count.Report(1);
+            count.Report(2);
+            return ["one", "two"];
+        }), seed: 1);
+        w.RunAsyncUntilIdle();
+        w.GetByText("2 lines").Should().NotBeNull();
+
+        chosen.Value = "/a";
+        size.Value = 2;
+        chosen.Value = "/b";
+        opened.Should().Equal("/a 1", "/b 2");
     });
 
     [Fact]

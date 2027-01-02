@@ -235,16 +235,40 @@ public partial class GuideTests
     static Node Search(Signal<string> query, Func<string, CancellationToken, Task<string[]>> find)
     {
         #region debounce
-        var found = Resource(() => query.Value, async (words, cancel) =>
-        {
-            await Task.Delay(200, cancel);
-            return await find(words, cancel);
-        });
+        var found = Resource(
+            () => query.Value is { Length: > 0 } words ? words : null,
+            TimeSpan.FromMilliseconds(200),
+            (words, ctx) => find(words, ctx.CancellationToken));
 
         return Div().FlexCol().Children(
             TextField(query, "Search"),
             Div().FlexCol().For(() => found.Latest ?? [], title => Text(title)));
         #endregion
+    }
+
+    static Node Reader(Signal<string?> chosen, Action<string> open, Func<IProgress<int>, CancellationToken, string[]> read)
+    {
+        #region watch
+        Watch(chosen, path =>
+        {
+            if (path is not null)
+            {
+                open(path);
+            }
+        });
+        #endregion
+
+        #region work-progress
+        var (lines, status) = (Signal<string[]>([]), Signal("Starting…"));
+        Spawn(async ctx =>
+        {
+            var count = ctx.Progress<int>(n => status.Value = $"{n:N0} lines read");
+            lines.Value = await ctx.Background(cancel => read(count, cancel));
+            status.Value = $"{lines.Value.Length:N0} lines";
+        });
+        #endregion
+
+        return Text(() => status.Value);
     }
 
     #region signal-in-place

@@ -44,6 +44,14 @@
 
 <snippet name="effect-dynamic"/>
 
+<h3 id="watch">Following one thing</h3>
+
+<p>An effect follows all it reads, also what the methods it calls read. Where something should happen because one signal changed, and for no other reason, use <code>Watch</code>. It calls the action with the value now and at every change, and follows nothing the action reads:</p>
+
+<snippet name="watch"/>
+
+<p>Give it a function to follow more than one signal: <code>Watch(() => (page.Value, filter.Value), Load)</code>. A timer, a task or an effect made in the action goes before the action runs again, as in an effect.</p>
+
 <h3>Bindings are effects</h3>
 
 <p>Most effects in an app are bindings, and the framework writes them for you. <code>Text(() => …)</code>, <code>.Bg(() => …)</code> and <code>.Hidden(() => …)</code> each make an effect that works out a value and sets it on one node. <code>Bind</code> does the same for any property:</p>
