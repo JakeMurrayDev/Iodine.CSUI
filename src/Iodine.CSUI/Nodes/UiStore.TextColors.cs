@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Iodine.CSUI;
@@ -109,11 +110,22 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
-    /// Say how each stretch of a text with colours paints, for <see cref="TextSystem.PaintRichLines"/>: as
-    /// <paramref name="own"/>, or that in a colour.
+    /// Draw a paragraph in the first <paramref name="count"/> stretches that <c>PaintsOf</c> said. It is apart from
+    /// <see cref="PaintText"/>, which makes room for all its locals each time, for text without colours too.
     /// </summary>
-    int PaintsOf(in TextRun run, in RunPaint own)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void PaintInColors(TextSystem text, Scene scene, in ParagraphView view, int count, in ParagraphPaint p, Point content, in Bounds mask, float scale) =>
+        text.PaintRichLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, _paintStarts.AsSpan(0, count), _paintNumbers.AsSpan(0, count), _paints, p, content, mask, scale);
+
+    /// <summary>
+    /// Say how each stretch of a text with colours paints, for <see cref="TextSystem.PaintRichLines"/>: in the text's own
+    /// style, or that in a colour.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    int PaintsOf(in TextRun run, TextSystem text, in TextStyle ts)
     {
+        var d = ts.Underline || ts.Strikethrough ? text.DecorationMetrics(run.PrimaryFont, run.FontSize) : default;
+        var own = new RunPaint(run.FontSize, ts.Color, ts.Underline, ts.Strikethrough, d.UnderlineOffset, d.UnderlineThickness, d.StrikeOffset, d.StrikeThickness);
         int count = 0;
         AddPaints(ColorsOf(run), 0, run.Length, 0, own, 1, ref count);
         _paints[0] = own;

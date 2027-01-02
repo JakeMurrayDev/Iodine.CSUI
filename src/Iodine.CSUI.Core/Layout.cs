@@ -343,12 +343,14 @@ internal sealed class LayoutTree
         _characters[id] = Measurer?.CharacterWidth(id) ?? float.NaN;
     }
 
-    /// <summary>The font a node has or inherits changed: one with a length in characters is laid out again.</summary>
+    /// <summary>
+    /// The font a node has or inherits changed: one with a length in characters is laid out again. There is none to ask about
+    /// until <see cref="Length.CountsCharacters"/>.
+    /// </summary>
     /// <param name="id">The node's id.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void FontChanged(int id)
     {
-        if (Length.CountsCharacters && StyleOf(id).InCharacters)
+        if (StyleOf(id).InCharacters)
         {
             MarkDirty(id);
         }
@@ -1712,9 +1714,6 @@ internal static class FlexLayout
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static float ResolveOr(LayoutTree t, Length l, float parent, float fallback) => ResolveOr(t, 0, l, parent, fallback);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static float ResolveOr(LayoutTree t, int id, Length l, float parent, float fallback)
     {
         var r = l.Resolve(t, id, parent);
@@ -1849,8 +1848,6 @@ internal static class FlexLayout
     /// A box's own border-box size from its constraints and style, NaN where it depends on content: a known
     /// size wins, then the style's, then one worked out from the other, within its limits, through the aspect ratio.
     /// </summary>
-    internal static void OwnSize(LayoutTree t, in Style st, float kw, float kh, float aw, float ah, bool useRatio, out float w, out float h) => OwnSize(t, 0, st, kw, kh, aw, ah, useRatio, out w, out h);
-
     internal static void OwnSize(LayoutTree t, int id, in Style st, float kw, float kh, float aw, float ah, bool useRatio, out float w, out float h)
     {
         w = float.IsNaN(kw) ? st.Width.Resolve(t, id, aw) : kw;

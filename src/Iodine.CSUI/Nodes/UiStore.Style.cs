@@ -113,11 +113,13 @@ internal sealed partial class UiStore
     }
 
     /// <summary>
-    /// Drop the glyphs and lines of every shaped text node in <paramref name="top"/>'s subtree, and mark it for layout. The
-    /// rows its virtual lists keep for reuse are out of the tree, but inherit from it again when they next show.
+    /// Drop the glyphs and lines of every shaped text node in <paramref name="top"/>'s subtree, and mark it for layout, with
+    /// every node there that has a length counted in characters, and no other. The rows its virtual lists keep for reuse are
+    /// out of the tree, but inherit from it again when they next show.
     /// </summary>
     internal void ReshapeBelow(int top)
     {
+        bool characters = Length.CountsCharacters;
         for (int n = top; ;)
         {
             if ((Ui[n].Flags & UiFlags.Plan) != 0)
@@ -142,6 +144,12 @@ internal sealed partial class UiStore
                     Tree.MarkDirty(n);
                 }
             }
+
+            if (characters)
+            {
+                Tree.FontChanged(n);
+            }
+
             int c = Tree.FirstChild(n);
             if (c != 0) { n = c; continue; }
             while (n != top && Tree.NextSibling(n) == 0)

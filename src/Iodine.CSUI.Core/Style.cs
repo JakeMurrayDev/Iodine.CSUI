@@ -222,8 +222,6 @@ public readonly record struct Length(LengthKind Kind, float Value)
     /// Resolves the length of a node as its tree lays out. The tree's text scale is read only by a length that grows with
     /// text, and how wide a character is for the node only by one in characters.
     /// </summary>
-    internal float Resolve(LayoutTree tree, float parent) => Resolve(tree, 0, parent);
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal float Resolve(LayoutTree tree, int node, float parent) =>
         Kind == LengthKind.Auto ? float.NaN

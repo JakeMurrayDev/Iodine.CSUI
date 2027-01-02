@@ -225,6 +225,55 @@ public class CharacterLengthTests
         box.Layout.Width.Should().BeApproximately(ten * 2, 0.01f);
     });
 
+    /// <summary>A grid's tracks and gaps take no characters, but a track sized by what it holds is as wide as a box that does.</summary>
+    [Fact]
+    public void A_track_sized_by_such_a_box_is_as_wide_and_follows_its_font() => TestWindow.Run(() =>
+    {
+        var size = Signal(14f);
+        Node digits = default, held = default, after = default;
+        using var w = new TestWindow(() => Div().SizeFull().FontMono().TextSize(() => size.Value).FlexCol().Children(
+            Div().Flex().Child(digits = Text(Ten).NoWrap().FlexNone()),
+            Div().GridCols(GridTrack.Auto, GridTrack.Fr()).Gap(7).Children(Div().Child(held = Div().W(InTen).H(10)), after = Div().H(10))), new Size(1000, 200));
+        foreach (float px in (ReadOnlySpan<float>)[14, 28, 11, 14])
+        {
+            size.Value = px;
+            w.Draw();
+            held.Layout.Width.Should().BeApproximately(digits.Layout.Width, 0.01f);
+            (after.WindowPosition.X - held.WindowPosition.X).Should().BeApproximately(digits.Layout.Width + 7, 0.6f);
+        }
+    });
+
+    [Fact]
+    public void A_change_of_font_or_text_size_lays_out_again_only_boxes_with_such_a_length_and_a_theme_none() => TestWindow.Run(() =>
+    {
+        Preferences.TextScale = 1;
+        Themes.Mode = ThemeMode.Light;
+        var size = Signal(14f);
+        Node outer = default, box = default;
+        using var w = new TestWindow(() => Div().SizeFull().Bg(static t => t.Background).Child(outer = Div().TextSize(() => size.Value).FlexCol().Children(
+            [.. Enumerable.Range(0, 30).Select(static i => Div().H(4).Bg(static t => t.Surface).Child(Div().W(i % 3 == 0 ? 20 : i % 3 == 1 ? Length.Text(20) : Length.Full).MinW(5).H(2)))])
+            .Child(Div().Child(box = Div().W(InTen).H(4)))), new Size(400, 400));
+        var laidOut = new HashSet<int>();
+        box.Store.Tree.Dirtied = id => laidOut.Add(id);
+
+        size.Value = 20;
+        w.Draw();
+        laidOut.Should().BeEquivalentTo([outer.Id, box.Id]);
+
+        laidOut.Clear();
+        Preferences.TextScale = 1.5f;
+        w.Draw();
+        laidOut.Should().BeEquivalentTo([box.Id]);
+
+        laidOut.Clear();
+        Themes.Mode = ThemeMode.Dark;
+        w.Draw();
+        laidOut.Should().BeEmpty();
+        box.Store.Tree.Dirtied = null;
+        Themes.Mode = ThemeMode.System;
+        Preferences.TextScale = 1;
+    });
+
     /// <summary>A diff's rows: what stays at the side, the code, and room after it. The longest line need not show.</summary>
     [Fact]
     public void Rows_of_code_scroll_across_as_far_as_the_longest_line_whichever_show() => TestWindow.Run(() =>

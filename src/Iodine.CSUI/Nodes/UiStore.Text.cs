@@ -588,17 +588,16 @@ internal sealed partial class UiStore
                 rp = rp with { Ellipsis = false };
             }
 
-            ReadOnlySpan<int> starts = rich.Starts.AsSpan(0, rich.Count), numbers = rich.Formats.AsSpan(0, rich.Count);
-            var paints = rich.Paints(ts);
             if (rich is InlineText inline && HasColors(inline))
             {
-                int count = PaintsOf(inline, paints);
-                starts = _paintStarts.AsSpan(0, count);
-                numbers = _paintNumbers.AsSpan(0, count);
-                paints = _paints;
+                PaintInColors(text, scene, view, PaintsOf(inline, rich.Paints(ts)), rp, content, mask, scale);
+            }
+            else
+            {
+                text.PaintRichLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, rich.Starts.AsSpan(0, rich.Count),
+                    rich.Formats.AsSpan(0, rich.Count), rich.Paints(ts), rp, content, mask, scale);
             }
 
-            text.PaintRichLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, starts, numbers, paints, rp, content, mask, scale);
             run.SpriteFirst = first;
             run.SpriteCount = scene.SpriteCount - first;
             run.OneColor = false;
@@ -607,9 +606,7 @@ internal sealed partial class UiStore
         var p = PaintOf(in run, ts, boxWidth);
         if (run.Rich < 0)
         {
-            var d = ts.Underline || ts.Strikethrough ? text.DecorationMetrics(run.PrimaryFont, run.FontSize) : default;
-            int count = PaintsOf(in run, new RunPaint(run.FontSize, ts.Color, ts.Underline, ts.Strikethrough, d.UnderlineOffset, d.UnderlineThickness, d.StrikeOffset, d.StrikeThickness));
-            text.PaintRichLines(scene, view.Text, view.Glyphs, view.Lines, view.Boxes, _paintStarts.AsSpan(0, count), _paintNumbers.AsSpan(0, count), _paints, p, content, mask, scale);
+            PaintInColors(text, scene, view, PaintsOf(in run, text, ts), p, content, mask, scale);
             run.SpriteFirst = first;
             run.SpriteCount = scene.SpriteCount - first;
             run.OneColor = false;

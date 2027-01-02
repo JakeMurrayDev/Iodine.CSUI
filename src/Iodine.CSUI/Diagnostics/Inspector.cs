@@ -778,7 +778,7 @@ public sealed partial class SignalWindow
     static Bounds Shrink(Bounds r, Edges e) => new(r.X + e.Left, r.Y + e.Top, Math.Max(0, r.Width - e.Horizontal), Math.Max(0, r.Height - e.Vertical));
     internal static string Num(float v, int digits = 1) => Math.Round(v, digits).ToString(CultureInfo.InvariantCulture);
     internal static string Num(double v, int digits) => Math.Round(v, digits).ToString(CultureInfo.InvariantCulture);
-    internal static string Len(Length l) => l.Kind switch { LengthKind.Px => Num(l.Value) + " px", LengthKind.Fraction => Num(l.Value * 100) + "%", LengthKind.Text => Num(l.Value) + " text px", _ => "auto" };
+    internal static string Len(Length l) => l.Kind switch { LengthKind.Px => Num(l.Value) + " px", LengthKind.Fraction => Num(l.Value * 100) + "%", LengthKind.Text => Num(l.Value) + " text px", LengthKind.Characters => Num(l.Value) + " characters", _ => "auto" };
     internal static string EdgesText(Edges e) => e.Top == e.Right && e.Right == e.Bottom && e.Bottom == e.Left ? Num(e.Top)
         : $"{Num(e.Top)} {Num(e.Right)} {Num(e.Bottom)} {Num(e.Left)}";
     internal static string Hex(Rgba c)

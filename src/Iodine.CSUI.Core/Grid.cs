@@ -565,7 +565,7 @@ public static class GridLayout
         ref readonly var st = ref t.StyleOf(id);
         int frame = t.SubgridDepth > 0 && t.SubgridFrames[t.SubgridDepth - 1].Node == id && (st.Columns.IsSubgrid || st.Rows.IsSubgrid)
             ? t.SubgridDepth - 1 : -1;
-        FlexLayout.OwnSize(t, st, kw, kh, aw, ah, useRatio: true, out float w, out float h);
+        FlexLayout.OwnSize(t, id, st, kw, kh, aw, ah, useRatio: true, out float w, out float h);
         if (st.AspectRatio > 0 && float.IsNaN(w) && float.IsNaN(h))
         {
             (w, _) = Body(t, id, float.NaN, float.NaN, aw, ah, perform: false, frame);
@@ -594,9 +594,14 @@ public static class GridLayout
         var nodes = t.Nodes;
         ref readonly var st = ref t.StyleOf(id);
         var from = frame >= 0 ? t.SubgridFrames[frame] : null;
+        if (t.CountsCharacters)
+        {
+            t.MeasureCharactersIn(id);
+        }
+
         bool subCols = from is { Cols: > 0 } && st.Columns.IsSubgrid, subRows = from is { Rows: > 0 } && st.Rows.IsSubgrid;
-        float minW = FlexLayout.ResolveOr(t, st.MinWidth, aw, 0), maxW = FlexLayout.ResolveOr(t, st.MaxWidth, aw, float.PositiveInfinity);
-        float minH = FlexLayout.ResolveOr(t, st.MinHeight, ah, 0), maxH = FlexLayout.ResolveOr(t, st.MaxHeight, ah, float.PositiveInfinity);
+        float minW = FlexLayout.ResolveOr(t, id, st.MinWidth, aw, 0), maxW = FlexLayout.ResolveOr(t, id, st.MaxWidth, aw, float.PositiveInfinity);
+        float minH = FlexLayout.ResolveOr(t, id, st.MinHeight, ah, 0), maxH = FlexLayout.ResolveOr(t, id, st.MaxHeight, ah, float.PositiveInfinity);
         if (!float.IsNaN(w))
         {
             w = FlexLayout.Clamp(w, minW, maxW);
@@ -1541,7 +1546,7 @@ public static class GridLayout
         if (columns)
         {
             float mx = it.MarginL + it.MarginR;
-            float fixedW = cs.Width.Resolve(t, float.NaN);
+            float fixedW = cs.Width.Resolve(t, it.Node, float.NaN);
             if (!float.IsNaN(fixedW)) { min = max = fixedW + mx; return; }
             min = LayoutItem(t, ref it, float.NaN, float.NaN, 0, availH, false, colAxis, rowAxis, 0, 0).Item1 + mx;
             max = LayoutItem(t, ref it, float.NaN, float.NaN, float.PositiveInfinity, availH, false, colAxis, rowAxis, 0, 0).Item1 + mx;
