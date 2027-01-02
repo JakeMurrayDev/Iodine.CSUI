@@ -65,7 +65,7 @@ public static partial class Mac
         return Div().FlexRow().ItemsCenter().Gap(4).W(200).H(m.Height).Px(m.Height / 4 + 2).Rounded(m.Height / 2).FixedTextSize().TextSize(m.FontSize)
             .Bg(MacColors.FieldBackground).Border(1).BorderColor(MacColors.FieldBorder)
             .When(NodeStates.FocusWithin, static s => s.Outline(3, 0, static t => t.Focus))
-            .Children(Svg(Glyphs.Search).Size(glyph).TextColor(MacColors.SecondaryLabel), field, clear);
+            .Children(Svg(Glyphs.Search).Size(glyph).TextColor(MacColors.SecondaryLabel), field, clear).StandsFor(field);
     }
 
     /// <summary>Builds a field for a number with a stepper beside it, as a Mac app pairs a text field with an AppKit stepper.</summary>
@@ -84,7 +84,6 @@ public static partial class Mac
     public static Node NumberField(Signal<double?> value, double? min = null, double? max = null, double step = 1,
         HL.NumberFormat? format = null, MacControlSize size = MacControlSize.Regular, Func<bool>? disabled = null)
     {
-        var m = Metrics.Of(size);
         var number = new HL.NumberField(value)
         {
             Min = min,
@@ -94,13 +93,38 @@ public static partial class Mac
             Format = format ?? HL.NumberFormat.Decimal,
             Disabled = disabled,
         };
+        return NumberField(number, size);
+    }
+
+    /// <summary>Builds a field with a stepper, of the regular size, for a number field the app made.</summary>
+    /// <param name="number">The number field.</param>
+    /// <returns>The node holding the field and the stepper.</returns>
+    /// <remarks>See <see cref="NumberField(HL.NumberFieldBase, MacControlSize)"/>.</remarks>
+    public static Node NumberField(HL.NumberFieldBase number) => NumberField(number, MacControlSize.Regular);
+
+    /// <summary>Builds a field with a stepper for a number field the app made: for money, or to hear of each change.</summary>
+    /// <remarks>
+    /// An amount of money takes a <see cref="HL.DecimalField"/>, which is exact to the last digit:
+    /// <code>
+    /// var amount = new DecimalField { Min = 0, Step = 0.01m, LargeStep = 1, Format = s_dollars };
+    /// Mac.NumberField(amount).Label("Amount")
+    /// </code>
+    /// <see cref="HL.NumberFieldBase.IsUnreadable"/> tells a field that holds no number from an empty one.
+    /// </remarks>
+    /// <param name="number">The number field, with its value, range, steps and format.</param>
+    /// <param name="size">The field's size.</param>
+    /// <returns>The node holding the field and the stepper.</returns>
+    public static Node NumberField(HL.NumberFieldBase number, MacControlSize size)
+    {
+        var m = Metrics.Of(size);
         float half = (m.Height - 2) / 2;
         float stepperWidth = m.Height * 0.55f + 2;
+        var field = Field(UI.TextField(), size, null).W(64).TextEnd();
         return number.Root(Div().FlexRow().ItemsCenter().Gap(4).Children(
-            number.Input(Field(UI.TextField(), size, null).W(64).TextEnd()),
+            number.Input(field),
             number.Group(Div().FlexCol().W(stepperWidth).H(m.Height).Rounded(m.Radius).Bg(MacColors.SecondaryFill).OverflowHidden().Children(
                 number.Increment(Half(Glyphs.Up, half, m.Radius)),
-                number.Decrement(Half(Glyphs.Down, half, m.Radius))))));
+                number.Decrement(Half(Glyphs.Down, half, m.Radius)))))).StandsFor(field);
     }
 
     /// <summary>Builds a slider over a range, with an optional row of tick marks under it, as AppKit draws one.</summary>
@@ -133,14 +157,15 @@ public static partial class Mac
             MacControlSize.Small => (4f, 16f, 12f),
             _ => (6f, 20f, 16f),
         };
+        var thumb = slider.Thumb(Div().Top((track - knobHeight) / 2).W(knobWidth).H(knobHeight).Rounded(knobHeight / 2).Bg(MacColors.SliderKnob)
+            .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 0.5f), 2, 0))
+            .When(NodeStates.Disabled, static s => s.Bg(MacColors.DisabledKnob)));
         var root = Div().W(160).FlexCol().Gap(3).Child(
             slider.Control(Div().H(knobHeight + 2).FlexCol().JustifyCenter().Child(
                 slider.Track(Div().H(track).Rounded(track / 2).Bg(MacColors.Off).Children(
                     slider.Indicator(Div().H(track).Rounded(track / 2).Bg(static t => t.Accent)
                         .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryLabel))),
-                    slider.Thumb(Div().Top((track - knobHeight) / 2).W(knobWidth).H(knobHeight).Rounded(knobHeight / 2).Bg(MacColors.SliderKnob)
-                        .Shadow(new BoxShadow(Rgba.Black.WithAlpha(0.25f), new Point(0, 0.5f), 2, 0))
-                        .When(NodeStates.Disabled, static s => s.Bg(MacColors.DisabledKnob))))))));
+                    thumb)))));
         if (tickMarks > 1)
         {
             var ticks = Div().FlexRow().JustifyBetween().Px(knobWidth / 2);
@@ -152,7 +177,7 @@ public static partial class Mac
             root.Child(ticks);
         }
 
-        return slider.Root(root);
+        return slider.Root(root).StandsFor(thumb);
     }
 
     /// <summary>Builds a progress bar, as AppKit draws one: a share of a track filled with the accent color, or a sweep while there is no value (a bar that fades in and out, where the person asks for less motion).</summary>
@@ -234,7 +259,7 @@ public static partial class Mac
                 frames.Pause();
             }
         });
-        return Div().Absolute().Start(0).Top(0).W(() => Length.Percent(Preferences.ReduceMotion ? 1 : 0.3f)).H(height).Rounded(height / 2).Bg(static t => t.Accent)
+        return Div().Absolute().Start(0).Top(0).W(() => Length.Fraction(Preferences.ReduceMotion ? 1 : 0.3f)).H(height).Rounded(height / 2).Bg(static t => t.Accent)
             .Opacity(() => Preferences.ReduceMotion ? 0.65f + 0.35f * MathF.Cos(phase.Value * MathF.Tau) : 1)
             .Transform(() =>
             {

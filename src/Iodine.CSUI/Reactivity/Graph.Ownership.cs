@@ -45,22 +45,96 @@ internal sealed partial class Graph
         ? CreateOwner(parent: 0)
         : throw new InvalidOperationException("Iodine: part of a tree was built with no owner running, so it would see no context and no error boundary.");
 
+    /// <summary>As <see cref="CreateBranch"/>, for a part that sees the context values <paramref name="frame"/> starts, in place of those seen here.</summary>
+    internal Owner CreateBranchSeeing(ContextFrame? frame)
+    {
+        var owner = CreateBranch();
+        SetFn(owner.Id, frame);
+        return owner;
+    }
+
+    /// <summary>
+    /// An owner under the one running now that sees the context values <paramref name="frame"/> starts, in place of those
+    /// seen here: for a part of one node that something further out builds, as a window's tooltip is.
+    /// </summary>
+    internal Owner CreateOwnerSeeing(ContextFrame? frame)
+    {
+        int id = AllocNode(NodeKind.Owner, CurrentOwner);
+        int gen = Nodes[id].Gen;
+        if (frame is not null)
+        {
+            SetFn(id, frame);
+        }
+
+        return new Owner(id, gen);
+    }
+
+    /// <summary>What <paramref name="fn"/> gives with the context values seen from <paramref name="owner"/>. What it reads is followed by what runs now.</summary>
+    internal T SeenFrom<T>(Owner owner, Func<T> fn)
+    {
+        if (!IsLive(owner.Id, owner.Gen))
+        {
+            return fn();
+        }
+
+        var was = Enter(Listener, owner.Id);
+        try { return fn(); }
+        finally { Leave(was); }
+    }
+
     /// <summary>An owner for what nothing need be around: a window's tree, or a tray icon's menu.</summary>
     internal Owner CreateRoot() => CreateOwner(parent: 0);
+
+    /// <summary>
+    /// An owner that stands under <paramref name="under"/> from now on, for what a part makes later, at its first use. That
+    /// goes in its turn with what was made beside the part: after a branch made since, which may use it as it goes, however
+    /// late it was made. Gives <paramref name="under"/> back where it isn't there.
+    /// </summary>
+    internal Owner Reserve(Owner under) => IsLive(under.Id, under.Gen) ? CreateOwner(under.Id) : under;
 
     /// <summary>The context values seen from <paramref name="node"/>: those of the nearest owner at or above it.</summary>
     internal ContextFrame? FrameAt(int node)
     {
+        int top = 0;
         for (int n = node; n != 0; n = Nodes[n].Parent)
         {
             if (Nodes[n].Kind == NodeKind.Owner)
             {
                 return Unsafe.As<ContextFrame>(FnOf(n));
             }
+
+            top = n;
         }
 
-        return null;
+        return _contexts is { Count: > 0 } ? _contexts.GetValueOrDefault(top) : null;
     }
+
+    /// <summary>What runs around a nested run: what follows reads, and what owns what is made.</summary>
+    internal readonly record struct Outside(int Listener, int Owner, int Gen);
+
+    /// <summary>Starts a nested run. Returns what to go back to after it, with <see cref="Leave"/>.</summary>
+    internal Outside Enter(int listener, int owner)
+    {
+        var outside = new Outside(Listener, CurrentOwner, Nodes[CurrentOwner].Gen);
+        (Listener, CurrentOwner) = (listener, owner);
+        return outside;
+    }
+
+    /// <summary>
+    /// Goes back to what ran before a nested run. Where that disposed the owner, what is made from here on belongs to nothing,
+    /// as in an event's handler: the slot may be a stranger's by now. An owner still on its way out, and a computation that
+    /// was disposed as it runs, own what is made until they end.
+    /// </summary>
+    internal void Leave(in Outside outside)
+    {
+        Listener = outside.Listener;
+        int owner = outside.Owner;
+        CurrentOwner = (uint)owner < (uint)Nodes.Length
+            && (Nodes[owner].Gen == outside.Gen || (Nodes[owner].Marks & (NodeMarks.Running | NodeMarks.Going)) != 0) ? owner : 0;
+    }
+
+    /// <summary>The node that owns what is made under <paramref name="owner"/>: none once that has gone, as its slot may be a stranger's.</summary>
+    int Standing(Owner owner) => IsLive(owner.Id, owner.Gen) || IsGoing(owner.Id, owner.Gen) ? owner.Id : 0;
 
     /// <summary>The value provided for <paramref name="key"/> nearest the code running now, or null.</summary>
     internal ContextFrame? FindContext(int key)
@@ -102,7 +176,8 @@ internal sealed partial class Graph
     /// <summary>
     /// The outermost owner around what runs now, following list rows and branches up through the computations that
     /// made them: a window's root, or a root the app made. What a model object starts late joins it, so it lasts as
-    /// long as the window using the model, not one row or branch of it.
+    /// long as the window using the model, not one row or branch of it. With no owner around, as in an event's handler, it
+    /// is <see cref="Serving"/>.
     /// </summary>
     internal Owner LastingOwner()
     {
@@ -115,8 +190,13 @@ internal sealed partial class Graph
             }
         }
 
-        return found == 0 ? default : new Owner(found, Nodes[found].Gen);
+        return found != 0 ? new Owner(found, Nodes[found].Gen)
+            : !IsDisposing && IsLive(Serving.Id, Serving.Gen) ? Serving
+            : default;
     }
+
+    /// <summary>The root of the window that last took input, or of one still open once that is closed.</summary>
+    internal Owner Serving { get; set; }
 
     /// <summary>
     /// Run code that <paramref name="owner"/> made but the frame loop calls (a timer, a frame callback) as if
@@ -131,13 +211,11 @@ internal sealed partial class Graph
             return;
         }
 
-        var (pl, po) = (Listener, CurrentOwner);
-        Listener = 0;
-        CurrentOwner = owner.Id;
+        var outside = Enter(0, owner.Id);
         try { action(arg); }
         catch (Exception error)
         {
-            Listener = pl; CurrentOwner = po;
+            Leave(outside);
             if (IsLive(owner.Id, owner.Gen) && RouteErrorFrom(owner.Id, error))
             {
                 return;
@@ -145,8 +223,8 @@ internal sealed partial class Graph
 
             throw;
         }
-        Listener = pl;
-        CurrentOwner = po;
+
+        Leave(outside);
     }
 
     /// <summary>
@@ -227,20 +305,16 @@ internal sealed partial class Graph
 
     internal T RunWithOwner<T>(Owner owner, Func<T> fn)
     {
-        var (pl, po) = (Listener, CurrentOwner);
-        Listener = 0;
-        CurrentOwner = owner.Id;
+        var outside = Enter(0, Standing(owner));
         try { return fn(); }
-        finally { Listener = pl; CurrentOwner = po; }
+        finally { Leave(outside); }
     }
 
     internal TResult RunWithOwner<TState, TResult>(Owner owner, TState state, Func<TState, TResult> fn)
     {
-        var (pl, po) = (Listener, CurrentOwner);
-        Listener = 0;
-        CurrentOwner = owner.Id;
+        var outside = Enter(0, Standing(owner));
         try { return fn(state); }
-        finally { Listener = pl; CurrentOwner = po; }
+        finally { Leave(outside); }
     }
 
     internal ValueStore<T> Store<T>()

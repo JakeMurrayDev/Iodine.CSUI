@@ -197,4 +197,148 @@ public class LateOwnerTests
         items.Value = ["Apple", "Banana", "Cherry"];
         list.Count.Should().Be(3);
     });
+
+    /// <summary>What lives after each of four windows that <paramref name="use"/> gets was closed.</summary>
+    static List<(int, int, int)> LeftAfterWindows(Func<(Func<Node> App, Action<TestWindow> Use)> make)
+    {
+        var left = new List<(int, int, int)>();
+        for (int round = 0; round < 4; round++)
+        {
+            var (app, use) = make();
+            using (var w = new TestWindow(app))
+            {
+                use(w);
+            }
+
+            left.Add(Reactive.LiveCounts);
+        }
+
+        return left;
+    }
+
+    [Fact]
+    public void A_collection_first_read_in_a_handler_goes_with_the_window_that_ran_it() => TestWindow.Run(() =>
+    {
+        var before = Reactive.LiveCounts;
+        LeftAfterWindows(() =>
+        {
+            var items = new ListCollection<string, string>(static () => ["Apple", "Banana"], static s => s);
+            int found = -1;
+            return (() => Div().Child(Div().W(80).H(20).Role(Role.Button).Label("Find").OnClick(_ => found = items.IndexOf("Banana"))), w =>
+            {
+                w.Click(w.Get(Role.Button, "Find"));
+                found.Should().Be(1);
+            });
+        }).Should().AllBeEquivalentTo(before, "a model's index would keep the whole model in memory, for each window that closed");
+    });
+
+    [Fact]
+    public void A_collection_two_windows_show_still_follows_its_items_once_the_first_is_closed() => TestWindow.Run(() =>
+    {
+        var items = Signal<IReadOnlyList<string>>(["Apple"]);
+        var list = new ListCollection<string, string>(() => items.Value, static s => s);
+        Node App() => Div().FlexCol().For<string>(() => list.Items, static s => Div().H(20).Role(Role.ListItem).Label(s)).Child(Div().H(20).Role(Role.Button).Label(() => $"{list.Count} in all"));
+        var first = new TestWindow(App);
+        using var second = new TestWindow(App);
+        first.Dispose();
+        items.Value = ["Apple", "Banana"];
+        second.Draw();
+        second.QueryAll(Role.ListItem).Should().HaveCount(2);
+        second.Query(Role.Button, "2 in all").Should().NotBeNull();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_menu_leaves_nothing_once_its_window_is_gone(bool made) => TestWindow.Run(() =>
+    {
+        var items = new ListCollection<string, string>(static () => ["Cut", "Copy"], static s => s, static s => s);
+        var before = Reactive.LiveCounts;
+        LeftAfterWindows(() =>
+        {
+            Node Build(Menu<string> menu) => Div().Children(
+                menu.Trigger(Div().W(80).H(20).Label("Edit")),
+                menu.Popover(() => menu.List(Div().FlexCol().Children([.. items.Items.Select(s => menu.Item(Div().H(20).Label(s), s))]))));
+            Func<Menu<string>> menu = () => new Menu<string>(items) { Filter = new MenuFilter("") };
+            var outside = made ? menu() : null;
+            return (() => Build(outside ?? menu()), w =>
+            {
+                w.Click(w.Get(Role.Button, "Edit"));
+                w.Advance(TimeSpan.FromMilliseconds(300));
+                w.Query(Role.MenuItem, "Copy").Should().NotBeNull();
+            });
+        }).Should().AllBeEquivalentTo(before);
+    });
+
+    [Fact]
+    public void A_menu_an_app_keeps_opens_and_filters_in_the_next_window_too() => TestWindow.Run(() =>
+    {
+        var items = new ListCollection<string, string>(static () => ["Cut", "Copy"], static s => s, static s => s);
+        var query = Signal("");
+        var menu = new Menu<string>(items) { Filter = new MenuFilter(query) };
+        for (int round = 0; round < 3; round++)
+        {
+            using var w = new TestWindow(() => Div().Children(
+                menu.Trigger(Div().W(80).H(20).Label("Edit")),
+                menu.Popover(() => menu.List(Div().FlexCol().For<string>(() => [.. Enumerable.Range(0, menu.Shown.Count).Select(menu.Shown.KeyAt)], s => menu.Item(Div().H(20).Label(s), s))))));
+            query.Value = "";
+            w.Click(w.Get(Role.Button, "Edit"));
+            w.Advance(TimeSpan.FromMilliseconds(300));
+            w.QueryAll(Role.MenuItem).Should().HaveCount(2);
+            query.Value = "co";
+            w.Draw();
+            w.QueryAll(Role.MenuItem).Should().ContainSingle().Which.Name.Should().Be("Copy");
+            menu.Hide();
+            w.Advance(TimeSpan.FromMilliseconds(300));
+        }
+    });
+
+    [Fact]
+    public void A_menu_made_in_a_row_goes_with_the_row() => TestWindow.Run(() =>
+    {
+        var items = new ListCollection<string, string>(static () => ["Cut", "Copy"], static s => s, static s => s);
+        var shown = Signal(0);
+        using var w = new TestWindow(() => Div().Show(() => (int?)shown.Value, _ =>
+        {
+            var menu = new Menu<string>(items) { Filter = new MenuFilter("") };
+            return Div().Children(
+                menu.Trigger(Div().W(80).H(20).Label("Edit")),
+                menu.Popover(() => menu.List(Div().FlexCol().Children([.. items.Items.Select(s => menu.Item(Div().H(20).Label(s), s))]))));
+        }));
+        var left = new List<(int, int, int)>();
+        for (int round = 0; round < 4; round++)
+        {
+            w.Click(w.Get(Role.Button, "Edit"));
+            w.Advance(TimeSpan.FromMilliseconds(300));
+            w.Key(Key.Escape);
+            w.Advance(TimeSpan.FromMilliseconds(300));
+            shown.Value++;
+            w.Advance(TimeSpan.FromMilliseconds(300));
+            left.Add(Reactive.LiveCounts);
+        }
+
+        left.Skip(1).Should().AllBeEquivalentTo(left[0]);
+    });
+
+    [Fact]
+    public void What_a_cleanup_was_first_to_read_goes_though_it_throws_as_it_does()
+    {
+        var began = Reactive.LiveCounts;
+        var late = new LateMemo<int>(static () =>
+        {
+            OnCleanup(static () => throw new InvalidOperationException("It can't go"));
+            return 1;
+        });
+        int read = 0;
+        var owner = Root(owner =>
+        {
+            OnCleanup(() => read = late.Value);
+            return owner;
+        });
+        FluentActions.Invoking(owner.Dispose).Should().Throw<InvalidOperationException>().WithMessage("It can't go");
+        read.Should().Be(1);
+        Graph.Current.IsDisposing.Should().BeFalse("what goes later would otherwise never tell its readers");
+        Reactive.LiveCounts.Should().Be(began);
+        Graph.Current.Validate();
+    }
 }

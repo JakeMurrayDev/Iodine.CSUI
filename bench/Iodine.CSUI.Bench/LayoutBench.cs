@@ -73,6 +73,16 @@ static class LayoutBench
             });
             Add("lay out a column of 1,000 rows of 5 (single-line flex)", Full(column, 1200, 800), "6,001 nodes");
 
+            int marker = Node(new Style { Position = Position.Absolute, Width = 20, Height = 20, Inset = Edges.All(0) });
+            int page = Tree(new Style { Direction = FlexDirection.Row, AlignItems = Align.Start }, 1, _ => Tree(new Style(), 2, i => i == 0 ? Tree(new Style(), 1000, _ => Node(new Style { Height = 28 }, words: 1)) : marker));
+            Add("a box out of the flow moves beside 1,000 rows", Micro.Time(() =>
+            {
+                ref var at = ref t.MutableStyle(marker);
+                at.Inset = at.Inset with { Top = at.Inset.Top + 1 };
+                t.MarkDirty(marker);
+                FlexLayout.Compute(t, page, new Size(1200, 800));
+            }, 4000, warmup: 400), "the rows are kept as they are laid out");
+
             int nested = Node(new Style { AlignItems = Align.Start });
             {
                 int inner = Node(new Style(), words: 6);
@@ -191,6 +201,44 @@ static class LayoutBench
                 window.Draw();
             }, 2000), "columns to fill, 16:9 cards");
             window.Dispose();
+        }
+
+        foreach (var (how, move) in (ReadOnlySpan<(string, Func<Node, Func<float>, Node>)>)
+        [
+            ("a bound Top", static (n, at) => n.Top(at)),
+            ("a bound transform", static (n, at) => n.Top(0).Transform(() => Transform.Translate(0, at()))),
+        ])
+        {
+            var down = UI.Signal(0f);
+            var window = SignalWindow.Mount(host, () =>
+            {
+                var page = UI.Div().SizeFull().FlexRow().ItemsStart();
+                for (int i = 0; i < 10; i++)
+                {
+                    page.Child(Rows(20));
+                }
+
+                return page.Child(move(Rows(20).Absolute().Left(0).Bg(blue), () => down.Value));
+            });
+            window.Draw();
+            int k = 0;
+            Add($"frame: a card of 20 rows over 200 moves by {how}", Micro.Time(() =>
+            {
+                down.Value = k++ % 200;
+                window.Draw();
+            }, 4000, warmup: 400), "the card is out of the flow");
+            window.Dispose();
+
+            static Node Rows(int count)
+            {
+                var rows = UI.Div().FlexCol().Gap(4);
+                for (int i = 0; i < count; i++)
+                {
+                    rows.Child(UI.Div().Flex().Gap(8).Children(UI.Text("Row " + i), UI.Div().Flex1(), UI.Text("12")));
+                }
+
+                return rows;
+            }
         }
 
         var labels = new string[100_000];

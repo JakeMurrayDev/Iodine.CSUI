@@ -66,7 +66,7 @@ public class HeadlessPartTests
                     var chosen = Signal("One");
                     var tabs = new Tabs<string>(chosen);
                     Effect(() => chosen.Value = shows.Value ? "One" : "Two");
-                    return tabs.Panel(Div(), "One", () => Made(Given()), keepMounted: true);
+                    return tabs.Panel(Div(), "One", () => Made(Given()), PanelMount.Always);
                 case "empty":
                     var list = new ListBox<string>(new ListCollection<string, string>(() => shows.Value ? [] : ["A"], static s => s, static s => s));
                     return Made(list.Empty(Given()));

@@ -29,6 +29,21 @@ internal sealed partial class Graph
         return false;
     }
 
+    /// <summary>Whether a computation last read a signal, itself or through memos.</summary>
+    internal bool Reads(int computation, object signal)
+    {
+        for (int l = Nodes[computation].DepsHead; l != 0; l = Links[l].NextDep)
+        {
+            int dep = Links[l].Dep;
+            if (Nodes[dep].Kind == NodeKind.Memo ? Reads(dep, signal) : ReferenceEquals(FnOf(dep), signal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Record that <see cref="Listener"/> read <paramref name="dep"/>. While a computation runs its
     /// DepsTail is a cursor over last run's dependency list: a read that matches the next link just
@@ -105,11 +120,9 @@ internal sealed partial class Graph
     /// not tracked when that is 0. It is a batch: what it writes takes effect after <see cref="EndWatch"/>. Returns what
     /// ran before, for that.
     /// </summary>
-    internal (int Listener, int Owner) BeginWatch(int watch, Owner owner)
+    internal Outside BeginWatch(int watch, Owner owner)
     {
-        var before = (Listener, CurrentOwner);
-        Listener = watch;
-        CurrentOwner = IsLive(owner.Id, owner.Gen) ? owner.Id : 0;
+        var before = Enter(watch, IsLive(owner.Id, owner.Gen) ? owner.Id : 0);
         if (watch != 0)
         {
             ref var n = ref Nodes[watch];
@@ -121,17 +134,25 @@ internal sealed partial class Graph
         return before;
     }
 
-    /// <summary>End what <see cref="BeginWatch"/> began. Returns whether the code read anything that can change.</summary>
-    internal bool EndWatch(int watch, (int Listener, int Owner) before)
+    /// <summary>End what <see cref="BeginWatch"/> began. Returns whether the code read anything that can change, and is still there to hear of it.</summary>
+    internal bool EndWatch(int watch, in Outside before)
     {
         BatchDepth--;
-        (Listener, CurrentOwner) = before;
+        Leave(before);
         if (watch == 0)
         {
             return false;
         }
 
         Nodes[watch].Marks &= ~NodeMarks.Running;
+        if ((Nodes[watch].Marks & NodeMarks.Going) != 0)
+        {
+            var thrown = default(Thrown);
+            FinishDisposal(watch, ref thrown);
+            thrown.Throw();
+            return false;
+        }
+
         EndTracking(watch);
         return Nodes[watch].DepsHead != 0;
     }

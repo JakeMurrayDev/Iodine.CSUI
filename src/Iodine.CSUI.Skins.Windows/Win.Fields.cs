@@ -16,15 +16,36 @@ public static partial class Win
     /// <returns>The box's node, or a node holding the header and the box. It fills a column as any box does.</returns>
     public static Node TextBox(Signal<string> value, string? placeholder = null, string? header = null, int rows = 1, Func<bool>? disabled = null)
     {
-        var field = Well(rows > 1 ? UI.TextArea(value, placeholder, rows) : UI.TextField(value, placeholder), NodeStates.Focused)
-            .MinH(32).Px(10).Pt(5).Pb(6);
+        var field = Typed(rows > 1 ? UI.TextArea(value, placeholder, rows) : UI.TextField(value, placeholder));
         if (disabled is not null)
         {
             field.Disabled(disabled);
         }
 
-        return Headed(header, Look(field, placeholder, header), field);
+        return Headed(header, Look(field, placeholder, header));
     }
+
+    /// <summary>Builds a text box that edits a value the app keeps elsewhere, as WinUI draws one. It holds the draft itself, and hands it over as focus leaves it or on Enter.</summary>
+    /// <remarks><see cref="UI.Commits"/> says when it commits, what Escape does, and how it works in a form.</remarks>
+    /// <param name="value">The value the box shows, read as a signal.</param>
+    /// <param name="commit">Takes the finished text. It is called only for a text other than the value.</param>
+    /// <returns>The box's node. It fills a column as any box does.</returns>
+    public static Node TextBox(Func<string> value, Action<string> commit) => TextBox(value, commit, null, 1);
+
+    /// <summary>Builds a text box of one line or several that edits a value the app keeps elsewhere, as WinUI draws one. It holds the draft itself, and hands it over as focus leaves it or, in one line, on Enter.</summary>
+    /// <remarks>
+    /// <see cref="UI.Commits"/> says when it commits, what Escape does, and how it works in a form. A box with a header is one bound
+    /// to a signal, which then holds the draft: <c>TextBox(draft, header: "Notes").Commits(value, commit)</c>.
+    /// </remarks>
+    /// <param name="value">The value the box shows, read as a signal.</param>
+    /// <param name="commit">Takes the finished text. It is called only for a text other than the value.</param>
+    /// <param name="placeholder">The text shown while the box is empty, which also names it to assistive technology; <see langword="null"/> for none.</param>
+    /// <param name="rows">How many lines high the box is: 1 for a single line, more for text that wraps and takes Enter.</param>
+    /// <returns>The box's node. It fills a column as any box does.</returns>
+    public static Node TextBox(Func<string> value, Action<string> commit, string? placeholder, int rows) =>
+        Look(Typed(rows > 1 ? UI.TextArea(placeholder: placeholder, rows: rows) : UI.TextField(placeholder: placeholder)), placeholder, null).Commits(value, commit);
+
+    static Node Typed(Node field) => Well(field, NodeStates.Focused).MinH(32).Px(10).Pt(5).Pb(6);
 
     /// <summary>Builds a text box that searches, with its magnifying glass and a button that clears it, as WinUI draws one.</summary>
     /// <remarks>Escape clears the text; the clear button shows while there is text. With suggestions to show under it, use <see cref="AutoSuggestBox{TKey}"/>.</remarks>
@@ -44,7 +65,7 @@ public static partial class Win
             value.Value = "";
             return true;
         });
-        return SearchFrame().Children(field, ClearButton(value, field), SearchMark());
+        return SearchFrame().Children(field, ClearButton(value, field), SearchMark()).StandsFor(field);
     }
 
     /// <summary>Builds a box for a number with buttons that step it, as WinUI draws one with its buttons inside.</summary>
@@ -72,12 +93,35 @@ public static partial class Win
             Format = format ?? HL.NumberFormat.Decimal,
             Disabled = disabled,
         };
+        return NumberBox(number, header);
+    }
+
+    /// <summary>Builds a box for a number field the app made, without a header.</summary>
+    /// <param name="number">The number field.</param>
+    /// <returns>The box's node, 160 pixels wide unless the app sizes it.</returns>
+    /// <remarks>See <see cref="NumberBox(HL.NumberFieldBase, string)"/>.</remarks>
+    public static Node NumberBox(HL.NumberFieldBase number) => NumberBox(number, null);
+
+    /// <summary>Builds a box for a number field the app made, as WinUI draws one: for money, or to hear of each change.</summary>
+    /// <remarks>
+    /// An amount of money takes a <see cref="HL.DecimalField"/>, which is exact to the last digit:
+    /// <code>
+    /// var amount = new DecimalField { Min = 0, Step = 0.01m, LargeStep = 1, Format = s_dollars };
+    /// Win.NumberBox(amount, "Amount")
+    /// </code>
+    /// <see cref="HL.NumberFieldBase.IsUnreadable"/> tells a box that holds no number from an empty one.
+    /// </remarks>
+    /// <param name="number">The number field, with its value, range, steps and format.</param>
+    /// <param name="header">The title over the box, which also names it to assistive technology; <see langword="null"/> for none.</param>
+    /// <returns>The box's node, or a node holding the header and the box, 160 pixels wide unless the app sizes it.</returns>
+    public static Node NumberBox(HL.NumberFieldBase number, string? header)
+    {
         var field = Bare(UI.TextField()).W(0);
         var box = number.Root(number.Group(Frame().MinW(120).Children(
             number.Input(field),
             number.Increment(Inside(Glyphs.Up, 32)),
-            number.Decrement(Inside(Glyphs.Down, 32)))));
-        return Headed(header, box, field).W(160);
+            number.Decrement(Inside(Glyphs.Down, 32))))).StandsFor(field);
+        return Headed(header, box).W(160);
     }
 
     /// <summary>Builds a slider over a range, with an optional row of tick marks under it, as WinUI draws one.</summary>
@@ -127,13 +171,14 @@ public static partial class Win
             area.Child(ticks);
         }
 
+        var thumb = slider.Thumb(Erring(Raised(Div().Top((Track - Thumb) / 2).Size(Thumb).RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(WinColors.Thumb)
+            .OnHover(h => over.Value = h).Child(dot))));
         root.Child(slider.Control(area.Child(
             slider.Track(Div().H(Track).Rounded(2).Bg(t => disabled is not null && disabled() ? WinColors.StrongDisabled(t) : WinColors.Outlined(t)).Children(
                 slider.Indicator(Div().H(Track).Rounded(2).Bg(static t => t.Accent)
                     .When(NodeStates.Disabled, static s => s.Bg(WinColors.AccentDisabled))),
-                slider.Thumb(Raised(Div().Top((Track - Thumb) / 2).Size(Thumb).RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(WinColors.Thumb)
-                    .OnHover(h => over.Value = h).Child(dot))))))));
-        return slider.Root(root);
+                thumb)))));
+        return slider.Root(root).StandsFor(thumb);
     }
 
     /// <summary>Builds a progress bar, as WinUI draws one: a share of a thin line filled with the accent color, or a sweep while there is no value (a bar that fades in and out, where the person asks for less motion).</summary>
@@ -228,7 +273,7 @@ public static partial class Win
         var phase = Signal(0f);
         int onward = Mirrored ? -1 : 1;
         Running(track, dt => phase.Value = (phase.Peek() + (float)dt.TotalSeconds / 2f) % 1f);
-        return Div().Absolute().Start(0).Top(0).W(static () => Iodine.CSUI.Length.Percent(Preferences.ReduceMotion ? 1 : Length)).H(height).Rounded(height / 2)
+        return Div().Absolute().Start(0).Top(0).W(static () => Iodine.CSUI.Length.Fraction(Preferences.ReduceMotion ? 1 : Length)).H(height).Rounded(height / 2)
             .Bg(static t => t.Accent)
             .Opacity(() => Preferences.ReduceMotion ? Pulse(phase.Value) : 1)
             .Transform(() =>
@@ -243,13 +288,19 @@ public static partial class Win
             });
     }
 
-    /// <summary>The look of what text is typed into, lit while <paramref name="lit"/> is on.</summary>
+    /// <summary>The look of what text is typed into, lit while <paramref name="lit"/> is on, and edged in the color for errors while invalid.</summary>
     static Node Well(Node node, NodeStates lit) =>
-        node.Rounded(4).Border(1).BorderColor(WinColors.Edge).BorderBColor(WinColors.Outlined).Bg(WinColors.Control)
+        Erring(node.Rounded(4).Border(1).BorderColor(WinColors.Edge).BorderBColor(WinColors.Outlined).Bg(WinColors.Control)
             .Hover(static s => s.Bg(WinColors.ControlHover))
-            .When(lit, static s => s.Bg(WinColors.InputActive).BorderColor(WinColors.Edge).BorderBColor(static t => t.Accent)
-                .Shadow(new BoxShadow(Themes.Current.Accent, new Point(0, -1), 0, 0, Inset: true)))
-            .When(NodeStates.Disabled, static s => s.Bg(WinColors.ControlDisabled).BorderBColor(WinColors.Edge).TextColor(static t => t.TextDisabled));
+            .When(lit, static s => Lit(s.Bg(WinColors.InputActive).BorderColor(WinColors.Edge).BorderBColor(static t => t.Accent), Themes.Current.Accent)))
+            .When(NodeStates.Invalid | lit, static s => Lit(s, Themes.Current.Danger))
+            .When(NodeStates.Disabled, static s => s.Bg(WinColors.ControlDisabled).BorderColor(WinColors.Edge).TextColor(static t => t.TextDisabled));
+
+    /// <summary>A second pixel over the bottom line, in the line's color.</summary>
+    static StyleScope Lit(StyleScope s, Rgba line) => s.Shadow(new BoxShadow(line, new Point(0, -1), 0, 0, Inset: true));
+
+    /// <summary>A control whose whole edge takes the color for errors while it is invalid, as thick as it was.</summary>
+    static Node Erring(Node node) => node.When(NodeStates.Invalid, static s => s.BorderColor(static t => t.Danger));
 
     static Node Frame() => Well(Div().FlexRow().ItemsCenter().MinH(32).Ps(10).Pe(4), NodeStates.FocusWithin);
 

@@ -13,8 +13,8 @@ internal sealed partial class Graph
     }
 
     /// <summary>
-    /// Run what a computation's writes queued, once no computation is running: a run is a batch, so what it writes
-    /// takes effect after it ends, and a computation that changes what it read runs again then.
+    /// Run what a computation's writes queued, once no computation is running: a run is a batch, with the cleanups before it,
+    /// so what it writes takes effect after it ends, and a computation that changes what it read runs again then.
     /// </summary>
     internal void FlushQueued()
     {
@@ -24,6 +24,12 @@ internal sealed partial class Graph
         }
     }
 
+    /// <summary>
+    /// The nodes made by the build that runs now, which go with it where it fails. Those an effect makes that a write in the
+    /// build sets off aren't among them: they may be another window's.
+    /// </summary>
+    internal List<(int Id, int Gen)>? Made;
+
     internal void Flush()
     {
         if (_flushing)
@@ -32,7 +38,9 @@ internal sealed partial class Graph
         }
 
         _flushing = true;
-        int ancestors = _ancestorCount, disposals = _disposeCount, rounds = 0;
+        int ancestors = _ancestorCount, rounds = 0;
+        var made = Made;
+        Made = null;
         ExceptionDispatchInfo? first = null;
         List<Exception>? errors = null;
         try
@@ -69,7 +77,6 @@ internal sealed partial class Graph
                     catch (Exception error)
                     {
                         _ancestorCount = ancestors;
-                        _disposeCount = disposals;
                         var (id, gen) = _running[i];
                         if (IsLive(id, gen) && Nodes[id].State != State.Clean)
                         {
@@ -88,7 +95,13 @@ internal sealed partial class Graph
                 }
             }
         }
-        finally { _flushing = false; }
+        finally
+        {
+            _flushing = false;
+            Made = made;
+            Flushes++;
+        }
+
         if (errors is not null)
         {
             throw new AggregateException("Iodine: more than one effect threw while effects ran after a write.", errors);
@@ -96,6 +109,9 @@ internal sealed partial class Graph
 
         first?.Throw();
     }
+
+    /// <summary>The number of the flush that runs now, or else of the next: it tells what a write set off from what comes later.</summary>
+    internal int Flushes { get; private set; }
 
     /// <summary>The most rounds of effects one write may run, each round the effects the one before made stale.</summary>
     internal const int MaxRounds = 100_000;
@@ -186,35 +202,12 @@ internal sealed partial class Graph
             NotesNow.Ran(c, gen);
         }
 
-        ExceptionDispatchInfo? cleanupError = null;
-        try { CleanupOwned(c); }
-        catch (Exception error) { cleanupError = ExceptionDispatchInfo.Capture(error); }
-        if (Nodes[c].Gen != gen)
+        if (HoldsAny(c) && !CleanedUp(c, gen))
         {
-            cleanupError?.Throw();
             return;
         }
 
-        if (cleanupError != null)
-        {
-            Nodes[c].State = State.Clean;
-            if (Nodes[c].Kind == NodeKind.Memo)
-            {
-                KeepError(c, cleanupError);
-                return;
-            }
-
-            if (!RouteError(c, cleanupError.SourceException))
-            {
-                cleanupError.Throw();
-            }
-
-            return;
-        }
-
-        int pl = Listener, po = CurrentOwner;
-        Listener = c;
-        CurrentOwner = c;
+        var outside = Enter(c, c);
         ref var starting = ref Nodes[c];
         starting.DepsTail = 0;
         starting.Marks |= NodeMarks.Running;
@@ -228,11 +221,14 @@ internal sealed partial class Graph
         catch (Exception error)
         {
             BatchDepth--;
-            Listener = pl; CurrentOwner = po;
+            Leave(outside);
             Nodes[c].Marks &= ~NodeMarks.Running;
             if (Nodes[c].Gen != gen)
             {
-                FinishDisposal(c);
+                var thrown = default(Thrown);
+                thrown.Add(error);
+                FinishDisposal(c, ref thrown);
+                thrown.Throw();
                 throw;
             }
 
@@ -252,13 +248,14 @@ internal sealed partial class Graph
             throw;
         }
         BatchDepth--;
-        Listener = pl;
-        CurrentOwner = po;
+        Leave(outside);
         ref var ran = ref Nodes[c];
         ran.Marks &= ~NodeMarks.Running;
         if (ran.Gen != gen)
         {
-            FinishDisposal(c);
+            var thrown = default(Thrown);
+            FinishDisposal(c, ref thrown);
+            thrown.Throw();
             return;
         }
 
@@ -274,6 +271,41 @@ internal sealed partial class Graph
         {
             MarkReadersDirty(c);
         }
+    }
+
+    /// <summary>
+    /// Takes down what the last run of a computation made, as a batch. Returns whether it can run again: not if one of the
+    /// cleanups disposed it, or threw.
+    /// </summary>
+    bool CleanedUp(int c, int gen)
+    {
+        var thrown = default(Thrown);
+        BatchDepth++;
+        CleanupOwned(c, ref thrown);
+        BatchDepth--;
+        TellReaders();
+        if (Nodes[c].Gen != gen)
+        {
+            thrown.Throw();
+            return false;
+        }
+
+        if (thrown.Error is not { } error)
+        {
+            return true;
+        }
+
+        Nodes[c].State = State.Clean;
+        if (Nodes[c].Kind == NodeKind.Memo)
+        {
+            KeepError(c, error);
+        }
+        else if (!RouteError(c, error.SourceException))
+        {
+            error.Throw();
+        }
+
+        return false;
     }
 
     /// <summary>A memo's run, or the cleanup before it, threw: it keeps the error, and its readers get it when they read.</summary>

@@ -69,7 +69,7 @@ public class LayoutTests
     public void A_row_that_changes_width_gives_what_keeps_its_own_the_same_constraints(FlexWrap wrap)
     {
         var style = new Style { Direction = FlexDirection.Row, Wrap = wrap, AlignItems = Align.Start };
-        int tag = Box(new Style { Padding = Edges.All(4) }, Text(2)), limited = Box(new Style { MaxWidth = Length.Percent(50) }, Text(2));
+        int tag = Box(new Style { Padding = Edges.All(4) }, Text(2)), limited = Box(new Style { MaxWidth = Length.Fraction(0.5f) }, Text(2));
         int row = Box(style, tag, limited);
         int root = Box(new Style { AlignItems = Align.Start }, row);
         var (before, limitedBefore) = KeysAt(500);
@@ -84,6 +84,19 @@ public class LayoutTests
             Layout(root, 600, 400);
             return (_t.Nodes[tag].LayoutKey, _t.Nodes[limited].LayoutKey);
         }
+    }
+
+    /// <summary>It kept the length of its words unless it had a smallest width of 0 too, so the row ran out of its box and cut it with no "…".</summary>
+    [Fact]
+    public void Text_that_ends_in_an_ellipsis_gives_way_in_a_row_and_other_text_does_not()
+    {
+        int cut = Text(4, S(s => s with { TextOverflow = TextOverflow.Ellipsis })), held = Text(4, S(s => s with { TextOverflow = TextOverflow.Ellipsis, MinWidth = 20 })), whole = Text(4);
+        foreach (int text in (int[])[cut, held, whole])
+        {
+            Layout(Box(new Style { Direction = FlexDirection.Row, AlignItems = Align.Start }, text), 10, 100);
+        }
+
+        (At(cut).Width, At(held).Width, At(whole).Width).Should().Be((10f, 20f, 30f));
     }
 
     [Theory]
@@ -348,8 +361,8 @@ public class LayoutTests
     {
         var row = new Style { Direction = FlexDirection.Row, AlignItems = Align.Start };
         var column = new Style { Direction = FlexDirection.Column };
-        var most = Length.Percent(0.8f);
-        var half = Length.Percent(0.5f);
+        var most = Length.Fraction(0.8f);
+        var half = Length.Fraction(0.5f);
 
         Chrome("a short item keeps its width", row, [Text(2, new Style { MaxWidth = most })], "0,0,65,10");
         Chrome("and stands at the end", row with { JustifyContent = Justify.End }, [Text(2, new Style { MaxWidth = most })], "235,0,65,10");
@@ -647,7 +660,7 @@ public class LayoutTests
         var a = Box(new Style());
         var hidden = Box(new Style { Hidden = true });
         var b = Box(new Style());
-        int grid = Box(Grid(GridTracks.Of(GridTrack.Percent(0.25f), GridTrack.Percent(0.75f))), a, hidden, b);
+        int grid = Box(Grid(GridTracks.Of(GridTrack.Fraction(0.25f), GridTrack.Fraction(0.75f))), a, hidden, b);
         Layout(Box(new Style(), grid), 200, 400);
         At(b).Should().Be(new Bounds(50, 0, 150, 0));
     }

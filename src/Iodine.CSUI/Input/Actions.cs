@@ -195,7 +195,7 @@ public sealed class KeyBinding
     internal readonly int Source;
     internal Keymap? Map;
 
-    internal void Unbound() => Map?.List.Remove(this);
+    internal void Unbound() => Map?.Remove(this);
 
     internal KeyBinding(Keystroke[] keys, object? action, int actionType, KeyContextExpr? context, int order, int source = 0)
     {
@@ -270,6 +270,7 @@ public sealed partial class Keymap
 
     readonly List<KeyBinding> _bindings = new();
     int _order;
+    Signal<int>? _version;
 
     /// <summary>Initializes a new instance of the <see cref="Keymap"/> class.</summary>
     /// <remarks>The keymap starts with no bindings.</remarks>
@@ -301,7 +302,7 @@ public sealed partial class Keymap
     public Keymap Bind<T>(string keys, T action, string? context = null) where T : class
     {
         var binding = new KeyBinding(ParseKeys(keys), action, TypeKey<T>.Id, ParseContext(context), _order++);
-        _bindings.Add(binding);
+        Add(binding);
         if (Graph.Current.CurrentOwner != 0)
         {
             binding.Map = this;
@@ -324,7 +325,28 @@ public sealed partial class Keymap
     internal static KeyContextExpr? ParseContext(string? context) =>
         string.IsNullOrWhiteSpace(context) ? null : KeyContextExpr.Parse(context);
 
-    internal void Add(KeyBinding binding) => _bindings.Add(binding);
+    internal void Add(KeyBinding binding)
+    {
+        _bindings.Add(binding);
+        Changed();
+    }
+
+    internal void Remove(KeyBinding binding)
+    {
+        if (_bindings.Remove(binding))
+        {
+            Changed();
+        }
+    }
+
+    /// <summary>The bindings are others now, or a window takes another keymap: what shows one works it out again.</summary>
+    internal void Changed()
+    {
+        if (_version is { } version)
+        {
+            version.Value = version.Peek() + 1;
+        }
+    }
     internal int NextOrder() => _order++;
 
     /// <summary>Removes every binding of <paramref name="keys"/> in <paramref name="context"/>.</summary>
@@ -337,8 +359,63 @@ public sealed partial class Keymap
     {
         var strokes = ParseKeys(keys);
         string? ctx = string.IsNullOrWhiteSpace(context) ? null : context;
-        _bindings.RemoveAll(b => b.Context?.Source == ctx && b.Keys.AsSpan().SequenceEqual(strokes));
+        if (_bindings.RemoveAll(b => b.Context?.Source == ctx && b.Keys.AsSpan().SequenceEqual(strokes)) > 0)
+        {
+            Changed();
+        }
+
         return this;
+    }
+
+    /// <summary>Returns the binding to show for an action, as a menu item or a tooltip that names its keys does.</summary>
+    /// <remarks>
+    /// It is the newest that dispatches an action equal to <paramref name="action"/>, one that applies everywhere before
+    /// one with a context. Keys a newer binding takes away (<c>null</c> in a keymap file) don't count. Reading it inside a
+    /// computation subscribes the computation: it runs again as bindings come and go.
+    /// </remarks>
+    /// <param name="action">The action.</param>
+    /// <returns>The binding, or <see langword="null"/> if no keys dispatch the action.</returns>
+    public KeyBinding? BindingFor(object action)
+    {
+        _ = (_version ??= new Signal<int>(0)).Value;
+        return Shown(action);
+    }
+
+    internal KeyBinding? Shown(object? action)
+    {
+        KeyBinding? best = null;
+        for (int i = _bindings.Count - 1; i >= 0; i--)
+        {
+            var b = _bindings[i];
+            if (b.Action is null || !Equals(b.Action, action) || TakenAway(i))
+            {
+                continue;
+            }
+
+            if (b.Context is null)
+            {
+                return b;
+            }
+
+            best ??= b;
+        }
+
+        return best;
+    }
+
+    bool TakenAway(int binding)
+    {
+        var b = _bindings[binding];
+        for (int i = _bindings.Count - 1; i > binding; i--)
+        {
+            var newer = _bindings[i];
+            if (newer.Action is null && newer.Context?.Source == b.Context?.Source && newer.Keys.AsSpan().SequenceEqual(b.Keys))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Returns the bindings that dispatch an action of type <typeparamref name="T"/>, newest first.</summary>
@@ -362,7 +439,7 @@ internal sealed class NodeActions
 {
     (int Key, int Value)[] _context = [];
     int _contextCount;
-    public readonly List<(int Type, Action<object> Invoke)> Handlers = new(1);
+    public readonly List<(int Type, Action<object> Invoke, Func<bool>? When)> Handlers = new(1);
 
     public bool HasContext => _contextCount > 0;
 
@@ -434,11 +511,12 @@ internal sealed class NodeActions
         _context[_contextCount++] = (key, value);
     }
 
+    /// <summary>The handler for a type of action, of those that are on now.</summary>
     public Action<object>? Find(int type)
     {
-        foreach (var (t, invoke) in Handlers)
+        foreach (var (t, invoke, when) in Handlers)
         {
-            if (t == type)
+            if (t == type && (when is null || when()))
             {
                 return invoke;
             }
@@ -519,16 +597,84 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node OnAction<T>(this Node node, Action<T> handler) where T : class
     {
-        node.Store.ActionsRef(node).Handlers.Add((TypeKey<T>.Id, o => handler((T)o)));
+        node.Store.ActionsRef(node).Handlers.Add((TypeKey<T>.Id, o => handler((T)o), null));
         return node;
     }
+
+    /// <summary>
+    /// Handles actions of type <typeparamref name="T"/> as <see cref="OnAction{T}(Node, Action{T})"/> does, but only while
+    /// <paramref name="when"/> says so.
+    /// </summary>
+    /// <remarks>
+    /// While it is off, an action goes on to the next handler outward, and <see cref="SignalWindow.CanDispatch{T}"/>, which a
+    /// menu enables its items by, answers without it.
+    /// </remarks>
+    /// <typeparam name="T">The type of the action.</typeparam>
+    /// <param name="node">The node.</param>
+    /// <param name="handler">The handler, given the action.</param>
+    /// <param name="when">A function that says whether the handler is on, asked as an action comes by.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    public static Node OnAction<T>(this Node node, Action<T> handler, Func<bool> when) where T : class
+    {
+        node.Store.ActionsRef(node).Handlers.Add((TypeKey<T>.Id, o => handler((T)o), when));
+        return node;
+    }
+
+    /// <summary>
+    /// Has the node undo and redo an app's changes: by the keys of a text field (Primary+Z, with Shift to redo, and Ctrl+Y
+    /// but on a Mac), and by the actions <see cref="Edit.Undo"/> and <see cref="Edit.Redo"/>, which a menu dispatches.
+    /// </summary>
+    /// <remarks>
+    /// <para>It answers while focus is in the node, and for the node at the root of a window while nothing has focus. With nothing
+    /// to undo it is as if it weren't there: the key goes on, and a menu's Undo is off.</para>
+    /// <para>A focused text field that holds steps of its own, undone ones too, keeps the keys and the actions, so a key too
+    /// many in it changes nothing elsewhere. A key binding for the same keys comes first.</para>
+    /// </remarks>
+    /// <param name="node">The node.</param>
+    /// <param name="history">The changes it undoes and redoes.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    public static Node Undoes(this Node node, ChangeHistory history)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        return node.OnAction<Edit.Undo>(_ => history.Undo(), () => history.CanUndo).OnAction<Edit.Redo>(_ => history.Redo(), () => history.CanRedo)
+            .OnKeyDown(k => (k.Key, k.Modifiers) switch
+            {
+                (Key.Z, var m) when m == ModifierKeys.Primary => history.Undo(),
+                (Key.Z, var m) when m == (ModifierKeys.Primary | Modifiers.Shift) => history.Redo(),
+                (Key.Y, var m) when m == ModifierKeys.Primary && !ApplePlatforms.Running => history.Redo(),
+                _ => false,
+            });
+    }
+
+    /// <summary>Returns the binding to show for an action, from the keymap of the window a node is in.</summary>
+    /// <param name="node">The node, such as the button whose tooltip names the keys. Before it is in a window, as while its part
+    /// is built, the keymap is <see cref="Keymap.Default"/>.</param>
+    /// <param name="action">The action.</param>
+    /// <returns>The binding, or <see langword="null"/> if no keys dispatch the action.</returns>
+    /// <remarks>It is read as a signal, as <see cref="Keymap.BindingFor"/> is. It follows the window taking another keymap too, and
+    /// the node coming into a window.</remarks>
+    public static KeyBinding? BindingFor(this Node node, object action) => node.Store.KeymapOf(node.Store.Check(node)).BindingFor(action);
 }
 
 public sealed partial class SignalWindow
 {
     /// <summary>Gets or sets the bindings this window matches key presses against.</summary>
     /// <value>The keymap; <see cref="Iodine.CSUI.Keymap.Default"/> unless set.</value>
-    public Keymap Keymap { get; set; } = Keymap.Default;
+    public Keymap Keymap
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            var was = field;
+            field = value;
+            was.Changed();
+        }
+    } = Keymap.Default;
 
     /// <summary>Gets or sets how long a key sequence waits for its next keystroke.</summary>
     /// <value>The time after which a sequence typed in part lapses; one second by default.</value>
@@ -565,8 +711,12 @@ public sealed partial class SignalWindow
     internal bool CanDispatch(int type, Node from)
     {
         from = From(from);
-        return EditTarget(type, from, run: false) || FindHandler(type, from, out _) != null;
+        return EditTarget(type, from, run: false) || (!KeepsUndo(type, from) && FindHandler(type, from, out _) != null);
     }
+
+    /// <summary>Whether the action is an undo or a redo that a text field keeps for itself, having steps of its own.</summary>
+    bool KeepsUndo(int type, Node from) =>
+        (type == TypeKey<Edit.Undo>.Id || type == TypeKey<Edit.Redo>.Id) && from.IsAlive && (_store.Ui[from.Id].Flags & UiFlags.Editor) != 0 && _store.HasUndoSteps(from.Id);
 
     /// <summary>
     /// An edit action dispatched from a focused text field, text area or selectable text, which handles it itself:
@@ -614,7 +764,7 @@ public sealed partial class SignalWindow
             return true;
         }
 
-        if (FindHandler(type, from, out var node) is not { } invoke)
+        if (KeepsUndo(type, from) || FindHandler(type, from, out var node) is not { } invoke)
         {
             return false;
         }

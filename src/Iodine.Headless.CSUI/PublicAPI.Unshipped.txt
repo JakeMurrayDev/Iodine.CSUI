@@ -1,6 +1,189 @@
 #nullable enable
+*REMOVED*Iodine.Headless.CSUI.Checkbox.Checkbox(bool checked = false) -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.AllowOutOfRange.get -> bool
+*REMOVED*Iodine.Headless.CSUI.NumberField.AllowOutOfRange.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.AllowWheelScrub.get -> bool
+*REMOVED*Iodine.Headless.CSUI.NumberField.AllowWheelScrub.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Decrease(Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Decrement(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+*REMOVED*Iodine.Headless.CSUI.NumberField.Disabled.get -> System.Func<bool>?
+*REMOVED*Iodine.Headless.CSUI.NumberField.Disabled.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Format.get -> Iodine.Headless.CSUI.NumberFormat!
+*REMOVED*Iodine.Headless.CSUI.NumberField.Format.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Group(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+*REMOVED*Iodine.Headless.CSUI.NumberField.Increase(Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Increment(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+*REMOVED*Iodine.Headless.CSUI.NumberField.Input(Iodine.CSUI.Node field) -> Iodine.CSUI.Node
+*REMOVED*Iodine.Headless.CSUI.NumberField.LargeStep.get -> double
+*REMOVED*Iodine.Headless.CSUI.NumberField.LargeStep.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Max.get -> double?
+*REMOVED*Iodine.Headless.CSUI.NumberField.Max.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Min.get -> double?
+*REMOVED*Iodine.Headless.CSUI.NumberField.Min.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.OnChange.get -> Iodine.CSUI.ChangeHandler<double?>?
+*REMOVED*Iodine.Headless.CSUI.NumberField.OnChange.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.OnCommit.get -> Iodine.CSUI.CommitHandler<double?>?
+*REMOVED*Iodine.Headless.CSUI.NumberField.OnCommit.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.ReadOnly.get -> System.Func<bool>?
+*REMOVED*Iodine.Headless.CSUI.NumberField.ReadOnly.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Required.get -> System.Func<bool>?
+*REMOVED*Iodine.Headless.CSUI.NumberField.Required.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+*REMOVED*Iodine.Headless.CSUI.NumberField.ScrubArea(Iodine.CSUI.Node node, Iodine.CSUI.Orientation direction = Iodine.CSUI.Orientation.Horizontal, float pixelSensitivity = 2) -> Iodine.CSUI.Node
+*REMOVED*Iodine.Headless.CSUI.NumberField.Scrubbing.get -> bool
+*REMOVED*Iodine.Headless.CSUI.NumberField.SmallStep.get -> double
+*REMOVED*Iodine.Headless.CSUI.NumberField.SmallStep.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.SnapOnStep.get -> bool
+*REMOVED*Iodine.Headless.CSUI.NumberField.SnapOnStep.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Step.get -> double
+*REMOVED*Iodine.Headless.CSUI.NumberField.Step.init -> void
+*REMOVED*Iodine.Headless.CSUI.NumberField.Value.get -> double?
+*REMOVED*Iodine.Headless.CSUI.Tabs<T>.Panel(Iodine.CSUI.Node into, T value, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+*REMOVED*static Iodine.Headless.CSUI.Components.NumberField.Current.get -> Iodine.Headless.CSUI.NumberField?
+*REMOVED*static Iodine.Headless.CSUI.Components.NumberField.Root(Iodine.Headless.CSUI.NumberField! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
 *REMOVED*static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double largeStep = 10, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
+*REMOVED*static Iodine.Headless.CSUI.Components.Tabs.Panel<T>(Iodine.CSUI.Node into, T value, System.Func<Iodine.CSUI.Node>! build, bool keepMounted = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.AlertDialog.Waiting.get -> bool
+Iodine.Headless.CSUI.Calendar
+Iodine.Headless.CSUI.Calendar.Calendar(Iodine.CSUI.SelectionModel<System.DateOnly>! days) -> void
+Iodine.Headless.CSUI.Calendar.Calendar(Iodine.CSUI.Signal<Iodine.Headless.CSUI.DayRange?>! range) -> void
+Iodine.Headless.CSUI.Calendar.Calendar(Iodine.CSUI.Signal<System.DateOnly>! day) -> void
+Iodine.Headless.CSUI.Calendar.Calendar(Iodine.CSUI.Signal<System.DateOnly?>! day) -> void
+Iodine.Headless.CSUI.Calendar.CanTurn(int by) -> bool
+Iodine.Headless.CSUI.Calendar.Chosen.get -> Iodine.Headless.CSUI.DayRange?
+Iodine.Headless.CSUI.Calendar.Days(Iodine.CSUI.Node into, System.Func<Iodine.Headless.CSUI.CalendarDay!, Iodine.CSUI.Node>! build, System.Func<Iodine.Headless.CSUI.CalendarWeek!, Iodine.CSUI.Node>? week = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Calendar.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Calendar.Disabled.init -> void
+Iodine.Headless.CSUI.Calendar.FirstDayOfWeek.get -> System.DayOfWeek?
+Iodine.Headless.CSUI.Calendar.FirstDayOfWeek.init -> void
+Iodine.Headless.CSUI.Calendar.Focus() -> bool
+Iodine.Headless.CSUI.Calendar.Format.get -> System.Globalization.DateTimeFormatInfo!
+Iodine.Headless.CSUI.Calendar.Format.init -> void
+Iodine.Headless.CSUI.Calendar.IsPicking.get -> bool
+Iodine.Headless.CSUI.Calendar.Max.get -> System.Func<System.DateOnly>?
+Iodine.Headless.CSUI.Calendar.Max.init -> void
+Iodine.Headless.CSUI.Calendar.Min.get -> System.Func<System.DateOnly>?
+Iodine.Headless.CSUI.Calendar.Min.init -> void
+Iodine.Headless.CSUI.Calendar.Month.get -> Iodine.CSUI.Signal<System.DateOnly>!
+Iodine.Headless.CSUI.Calendar.Month.init -> void
+Iodine.Headless.CSUI.Calendar.Next(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Calendar.OnChange.get -> Iodine.CSUI.ChangeHandler<Iodine.Headless.CSUI.DayRange>?
+Iodine.Headless.CSUI.Calendar.OnChange.init -> void
+Iodine.Headless.CSUI.Calendar.Periods(Iodine.CSUI.Node into, System.Func<Iodine.Headless.CSUI.CalendarPeriod!, Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Calendar.PicksRange.get -> bool
+Iodine.Headless.CSUI.Calendar.Previous(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Calendar.Reset() -> void
+Iodine.Headless.CSUI.Calendar.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Calendar.Show(System.DateOnly day) -> void
+Iodine.Headless.CSUI.Calendar.Title(Iodine.CSUI.Node node, bool zooms = false) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Calendar.Today.get -> System.Func<System.DateOnly>?
+Iodine.Headless.CSUI.Calendar.Today.init -> void
+Iodine.Headless.CSUI.Calendar.Turn(int by) -> void
+Iodine.Headless.CSUI.Calendar.Unavailable.get -> System.Func<System.DateOnly, string?>?
+Iodine.Headless.CSUI.Calendar.Unavailable.init -> void
+Iodine.Headless.CSUI.Calendar.WeekDays(Iodine.CSUI.Node into, System.Func<System.DayOfWeek, Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Calendar.Words.get -> Iodine.Headless.CSUI.CalendarWords!
+Iodine.Headless.CSUI.Calendar.Words.init -> void
+Iodine.Headless.CSUI.Calendar.WriteTitle(Iodine.CSUI.TextBuilder text) -> void
+Iodine.Headless.CSUI.Calendar.Zoom.get -> Iodine.Headless.CSUI.CalendarZoom
+Iodine.Headless.CSUI.Calendar.ZoomIn() -> void
+Iodine.Headless.CSUI.Calendar.ZoomOut() -> void
+Iodine.Headless.CSUI.CalendarDay
+Iodine.Headless.CSUI.CalendarDay.Date.get -> System.DateOnly
+Iodine.Headless.CSUI.CalendarDay.IsChosen.get -> bool
+Iodine.Headless.CSUI.CalendarDay.IsFirst.get -> bool
+Iodine.Headless.CSUI.CalendarDay.IsLast.get -> bool
+Iodine.Headless.CSUI.CalendarDay.IsMissing.get -> bool
+Iodine.Headless.CSUI.CalendarDay.IsOutOfBounds.get -> bool
+Iodine.Headless.CSUI.CalendarDay.IsOutside.get -> bool
+Iodine.Headless.CSUI.CalendarDay.IsPreview.get -> bool
+Iodine.Headless.CSUI.CalendarDay.IsToday.get -> bool
+Iodine.Headless.CSUI.CalendarDay.IsUnavailable.get -> bool
+Iodine.Headless.CSUI.CalendarDay.Place.get -> int
+Iodine.Headless.CSUI.CalendarDay.WriteNumber(Iodine.CSUI.TextBuilder text) -> void
+Iodine.Headless.CSUI.CalendarPeriod
+Iodine.Headless.CSUI.CalendarPeriod.Date.get -> System.DateOnly
+Iodine.Headless.CSUI.CalendarPeriod.IsMissing.get -> bool
+Iodine.Headless.CSUI.CalendarPeriod.IsNow.get -> bool
+Iodine.Headless.CSUI.CalendarPeriod.IsOutside.get -> bool
+Iodine.Headless.CSUI.CalendarPeriod.IsUnavailable.get -> bool
+Iodine.Headless.CSUI.CalendarPeriod.Place.get -> int
+Iodine.Headless.CSUI.CalendarPeriod.WriteName(Iodine.CSUI.TextBuilder text) -> void
+Iodine.Headless.CSUI.CalendarWeek
+Iodine.Headless.CSUI.CalendarWeek.Number.get -> int
+Iodine.Headless.CSUI.CalendarWeek.Place.get -> int
+Iodine.Headless.CSUI.CalendarWeek.RangeDays.get -> int
+Iodine.Headless.CSUI.CalendarWeek.RangeStart.get -> int
+Iodine.Headless.CSUI.CalendarWords
+Iodine.Headless.CSUI.CalendarWords.<Clone>$() -> Iodine.Headless.CSUI.CalendarWords!
+Iodine.Headless.CSUI.CalendarWords.Calendar.get -> string!
+Iodine.Headless.CSUI.CalendarWords.Calendar.init -> void
+Iodine.Headless.CSUI.CalendarWords.CalendarWords() -> void
+Iodine.Headless.CSUI.CalendarWords.Equals(Iodine.Headless.CSUI.CalendarWords? other) -> bool
+Iodine.Headless.CSUI.CalendarWords.FirstDay.get -> string!
+Iodine.Headless.CSUI.CalendarWords.FirstDay.init -> void
+Iodine.Headless.CSUI.CalendarWords.InRange.get -> string!
+Iodine.Headless.CSUI.CalendarWords.InRange.init -> void
+Iodine.Headless.CSUI.CalendarWords.LastDay.get -> string!
+Iodine.Headless.CSUI.CalendarWords.LastDay.init -> void
+Iodine.Headless.CSUI.CalendarWords.NextDecade.get -> string!
+Iodine.Headless.CSUI.CalendarWords.NextDecade.init -> void
+Iodine.Headless.CSUI.CalendarWords.NextMonth.get -> string!
+Iodine.Headless.CSUI.CalendarWords.NextMonth.init -> void
+Iodine.Headless.CSUI.CalendarWords.NextYear.get -> string!
+Iodine.Headless.CSUI.CalendarWords.NextYear.init -> void
+Iodine.Headless.CSUI.CalendarWords.PreviousDecade.get -> string!
+Iodine.Headless.CSUI.CalendarWords.PreviousDecade.init -> void
+Iodine.Headless.CSUI.CalendarWords.PreviousMonth.get -> string!
+Iodine.Headless.CSUI.CalendarWords.PreviousMonth.init -> void
+Iodine.Headless.CSUI.CalendarWords.PreviousYear.get -> string!
+Iodine.Headless.CSUI.CalendarWords.PreviousYear.init -> void
+Iodine.Headless.CSUI.CalendarWords.Today.get -> string!
+Iodine.Headless.CSUI.CalendarWords.Today.init -> void
+Iodine.Headless.CSUI.CalendarZoom
+Iodine.Headless.CSUI.CalendarZoom.Decade = 2 -> Iodine.Headless.CSUI.CalendarZoom
+Iodine.Headless.CSUI.CalendarZoom.Month = 0 -> Iodine.Headless.CSUI.CalendarZoom
+Iodine.Headless.CSUI.CalendarZoom.Year = 1 -> Iodine.Headless.CSUI.CalendarZoom
+Iodine.Headless.CSUI.Checkbox.Checkbox() -> void
+Iodine.Headless.CSUI.Checkbox.Checkbox(System.Func<bool?>! checked, System.Action<bool>! change) -> void
+Iodine.Headless.CSUI.Checkbox.Checkbox(bool checked) -> void
+Iodine.Headless.CSUI.Checkbox.IsIndeterminate.get -> bool
+Iodine.Headless.CSUI.ComboboxBase<TKey>.MaxHeight.get -> float
+Iodine.Headless.CSUI.ComboboxBase<TKey>.MaxHeight.init -> void
+Iodine.Headless.CSUI.Components.Calendar
+Iodine.Headless.CSUI.Components.DatePicker
+Iodine.Headless.CSUI.Components.DecimalField
+Iodine.Headless.CSUI.Components.Splitter
 Iodine.Headless.CSUI.Components.Wheel
+Iodine.Headless.CSUI.DatePicker
+Iodine.Headless.CSUI.DatePicker.Calendar.get -> Iodine.Headless.CSUI.Calendar!
+Iodine.Headless.CSUI.DatePicker.DatePicker(Iodine.Headless.CSUI.Calendar! calendar, Iodine.CSUI.Signal<bool>? open = null) -> void
+Iodine.Headless.CSUI.DatePicker.Popover.get -> Iodine.Headless.CSUI.Popover!
+Iodine.Headless.CSUI.DatePicker.Popup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.DatePicker.Portal(System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.DatePicker.Text.get -> System.Func<Iodine.Headless.CSUI.DayRange, string!>?
+Iodine.Headless.CSUI.DatePicker.Text.init -> void
+Iodine.Headless.CSUI.DatePicker.Trigger(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.DatePicker.ValueText(Iodine.CSUI.Node into, string? placeholder = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.DayRange
+Iodine.Headless.CSUI.DayRange.Contains(System.DateOnly day) -> bool
+Iodine.Headless.CSUI.DayRange.DayRange() -> void
+Iodine.Headless.CSUI.DayRange.DayRange(System.DateOnly one, System.DateOnly other) -> void
+Iodine.Headless.CSUI.DayRange.Days.get -> int
+Iodine.Headless.CSUI.DayRange.Equals(Iodine.Headless.CSUI.DayRange other) -> bool
+Iodine.Headless.CSUI.DayRange.First.get -> System.DateOnly
+Iodine.Headless.CSUI.DayRange.Last.get -> System.DateOnly
+Iodine.Headless.CSUI.DecimalField
+Iodine.Headless.CSUI.DecimalField.DecimalField() -> void
+Iodine.Headless.CSUI.DecimalField.DecimalField(Iodine.CSUI.Signal<decimal?>! value) -> void
+Iodine.Headless.CSUI.DecimalField.DecimalField(decimal? defaultValue) -> void
+Iodine.Headless.CSUI.Dialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.CloseWith(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing) -> void
+Iodine.Headless.CSUI.Dialog.HasForm.get -> bool
+Iodine.Headless.CSUI.Dialog.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Dialog.Waiting.get -> bool
+Iodine.Headless.CSUI.Drawer.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Drawer.Position.get -> float
 Iodine.Headless.CSUI.Drawer.Resistance.get -> System.Func<float, float>?
 Iodine.Headless.CSUI.Drawer.Resistance.init -> void
@@ -8,6 +191,157 @@ Iodine.Headless.CSUI.Drawer.SnapHeight.get -> System.Func<float, float>?
 Iodine.Headless.CSUI.Drawer.SnapHeight.init -> void
 Iodine.Headless.CSUI.Drawer.Spring.get -> Iodine.CSUI.SpringOptions?
 Iodine.Headless.CSUI.Drawer.Spring.init -> void
+Iodine.Headless.CSUI.Drawer.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Drawer.Waiting.get -> bool
+Iodine.Headless.CSUI.ListBox<TKey>.EscapeClears.get -> bool
+Iodine.Headless.CSUI.ListBox<TKey>.EscapeClears.init -> void
+Iodine.Headless.CSUI.ListBox<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ListBox<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberFieldBase
+Iodine.Headless.CSUI.NumberFieldBase.AllowOutOfRange.get -> bool
+Iodine.Headless.CSUI.NumberFieldBase.AllowOutOfRange.init -> void
+Iodine.Headless.CSUI.NumberFieldBase.AllowWheelScrub.get -> bool
+Iodine.Headless.CSUI.NumberFieldBase.AllowWheelScrub.init -> void
+Iodine.Headless.CSUI.NumberFieldBase.Decrease(Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> void
+Iodine.Headless.CSUI.NumberFieldBase.Decrement(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberFieldBase.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.NumberFieldBase.Disabled.init -> void
+Iodine.Headless.CSUI.NumberFieldBase.Format.get -> Iodine.Headless.CSUI.NumberFormat!
+Iodine.Headless.CSUI.NumberFieldBase.Format.init -> void
+Iodine.Headless.CSUI.NumberFieldBase.Group(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberFieldBase.Increase(Iodine.CSUI.Modifiers modifiers = Iodine.CSUI.Modifiers.None) -> void
+Iodine.Headless.CSUI.NumberFieldBase.Increment(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberFieldBase.Input(Iodine.CSUI.Node field) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberFieldBase.IsUnreadable.get -> bool
+Iodine.Headless.CSUI.NumberFieldBase.ReadOnly.get -> System.Func<bool>?
+Iodine.Headless.CSUI.NumberFieldBase.ReadOnly.init -> void
+Iodine.Headless.CSUI.NumberFieldBase.Required.get -> System.Func<bool>?
+Iodine.Headless.CSUI.NumberFieldBase.Required.init -> void
+Iodine.Headless.CSUI.NumberFieldBase.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberFieldBase.ScrubArea(Iodine.CSUI.Node node, Iodine.CSUI.Orientation direction = Iodine.CSUI.Orientation.Horizontal, float pixelSensitivity = 2) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.NumberFieldBase.Scrubbing.get -> bool
+Iodine.Headless.CSUI.NumberFieldBase.SnapOnStep.get -> bool
+Iodine.Headless.CSUI.NumberFieldBase.SnapOnStep.init -> void
+Iodine.Headless.CSUI.NumberFieldBase<T>
+Iodine.Headless.CSUI.NumberFieldBase<T>.LargeStep.get -> T
+Iodine.Headless.CSUI.NumberFieldBase<T>.LargeStep.init -> void
+Iodine.Headless.CSUI.NumberFieldBase<T>.Max.get -> T?
+Iodine.Headless.CSUI.NumberFieldBase<T>.Max.init -> void
+Iodine.Headless.CSUI.NumberFieldBase<T>.Min.get -> T?
+Iodine.Headless.CSUI.NumberFieldBase<T>.Min.init -> void
+Iodine.Headless.CSUI.NumberFieldBase<T>.OnChange.get -> Iodine.CSUI.ChangeHandler<T?>?
+Iodine.Headless.CSUI.NumberFieldBase<T>.OnChange.init -> void
+Iodine.Headless.CSUI.NumberFieldBase<T>.OnCommit.get -> Iodine.CSUI.CommitHandler<T?>?
+Iodine.Headless.CSUI.NumberFieldBase<T>.OnCommit.init -> void
+Iodine.Headless.CSUI.NumberFieldBase<T>.SmallStep.get -> T
+Iodine.Headless.CSUI.NumberFieldBase<T>.SmallStep.init -> void
+Iodine.Headless.CSUI.NumberFieldBase<T>.Step.get -> T
+Iodine.Headless.CSUI.NumberFieldBase<T>.Step.init -> void
+Iodine.Headless.CSUI.NumberFieldBase<T>.Value.get -> T?
+Iodine.Headless.CSUI.NumberFormat.TryFormat(decimal value, System.Span<char> destination, out int written) -> bool
+Iodine.Headless.CSUI.NumberFormat.TryParse(System.ReadOnlySpan<char> text, out decimal value) -> bool
+Iodine.Headless.CSUI.PanelMount
+Iodine.Headless.CSUI.PanelMount.Always = 2 -> Iodine.Headless.CSUI.PanelMount
+Iodine.Headless.CSUI.PanelMount.OnceSelected = 1 -> Iodine.Headless.CSUI.PanelMount
+Iodine.Headless.CSUI.PanelMount.WhileSelected = 0 -> Iodine.Headless.CSUI.PanelMount
+Iodine.Headless.CSUI.Select<TKey>.MaxHeight.get -> float
+Iodine.Headless.CSUI.Select<TKey>.MaxHeight.init -> void
+Iodine.Headless.CSUI.Select<TKey>.ValueWidth(Iodine.CSUI.Node into) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Select<TKey>.WidestText.get -> float
+Iodine.Headless.CSUI.Splitter
+Iodine.Headless.CSUI.Splitter.Disabled.get -> System.Func<bool>?
+Iodine.Headless.CSUI.Splitter.Disabled.init -> void
+Iodine.Headless.CSUI.Splitter.Dragging.get -> bool
+Iodine.Headless.CSUI.Splitter.Grip.get -> float
+Iodine.Headless.CSUI.Splitter.Grip.init -> void
+Iodine.Headless.CSUI.Splitter.Handle(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Splitter.Max.get -> float
+Iodine.Headless.CSUI.Splitter.Max.init -> void
+Iodine.Headless.CSUI.Splitter.Min.get -> float
+Iodine.Headless.CSUI.Splitter.Min.init -> void
+Iodine.Headless.CSUI.Splitter.MinRest.get -> float
+Iodine.Headless.CSUI.Splitter.MinRest.init -> void
+Iodine.Headless.CSUI.Splitter.OnChange.get -> Iodine.CSUI.ChangeHandler<float>?
+Iodine.Headless.CSUI.Splitter.OnChange.init -> void
+Iodine.Headless.CSUI.Splitter.OnCommit.get -> Iodine.CSUI.CommitHandler<float>?
+Iodine.Headless.CSUI.Splitter.OnCommit.init -> void
+Iodine.Headless.CSUI.Splitter.Orientation.get -> Iodine.CSUI.Orientation
+Iodine.Headless.CSUI.Splitter.Orientation.init -> void
+Iodine.Headless.CSUI.Splitter.Pane(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Splitter.Rest(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Splitter.Root(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Splitter.SizesSecond.get -> bool
+Iodine.Headless.CSUI.Splitter.SizesSecond.init -> void
+Iodine.Headless.CSUI.Splitter.Splitter(Iodine.CSUI.Signal<float>! size) -> void
+Iodine.Headless.CSUI.Splitter.Splitter(float size) -> void
+Iodine.Headless.CSUI.Splitter.Step.get -> float
+Iodine.Headless.CSUI.Splitter.Step.init -> void
+Iodine.Headless.CSUI.Splitter.Usual.get -> float
+Iodine.Headless.CSUI.Splitter.Usual.init -> void
+Iodine.Headless.CSUI.Splitter.Value.get -> float
+Iodine.Headless.CSUI.Table<TKey>.BeginEdit(TKey key, string! column) -> bool
+Iodine.Headless.CSUI.Table<TKey>.CancelEdit() -> void
+Iodine.Headless.CSUI.Table<TKey>.Cell(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.CommitEdit() -> bool
+Iodine.Headless.CSUI.Table<TKey>.EditProblem.get -> string?
+Iodine.Headless.CSUI.Table<TKey>.Editable(string! column, System.Func<TKey, Iodine.Headless.CSUI.TableCellEditor!>! editor, System.Func<TKey, bool>? when = null) -> void
+Iodine.Headless.CSUI.Table<TKey>.EditedCell.get -> Iodine.Headless.CSUI.TableCell<TKey>?
+Iodine.Headless.CSUI.Table<TKey>.Editor(System.Func<Iodine.CSUI.Node>! surface, System.Func<Iodine.CSUI.Node>! problem) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.EscapeClears.get -> bool
+Iodine.Headless.CSUI.Table<TKey>.EscapeClears.init -> void
+Iodine.Headless.CSUI.Table<TKey>.FocusCell(TKey key, string! column) -> bool
+Iodine.Headless.CSUI.Table<TKey>.FocusedCell.get -> Iodine.Headless.CSUI.TableCell<TKey>?
+Iodine.Headless.CSUI.Table<TKey>.OnEditEnd.get -> System.Action<Iodine.Headless.CSUI.TableCellEdit<TKey>>?
+Iodine.Headless.CSUI.Table<TKey>.OnEditEnd.init -> void
+Iodine.Headless.CSUI.Table<TKey>.RowHeader(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.Table<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.TableCell<TKey>
+Iodine.Headless.CSUI.TableCell<TKey>.Column.get -> string!
+Iodine.Headless.CSUI.TableCell<TKey>.Column.init -> void
+Iodine.Headless.CSUI.TableCell<TKey>.Deconstruct(out TKey Key, out string! Column) -> void
+Iodine.Headless.CSUI.TableCell<TKey>.Equals(Iodine.Headless.CSUI.TableCell<TKey> other) -> bool
+Iodine.Headless.CSUI.TableCell<TKey>.Key.get -> TKey
+Iodine.Headless.CSUI.TableCell<TKey>.Key.init -> void
+Iodine.Headless.CSUI.TableCell<TKey>.TableCell() -> void
+Iodine.Headless.CSUI.TableCell<TKey>.TableCell(TKey Key, string! Column) -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Column.get -> string!
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Column.init -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Deconstruct(out TKey Key, out string! Column, out bool Kept, out string? Problem) -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Equals(Iodine.Headless.CSUI.TableCellEdit<TKey> other) -> bool
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Kept.get -> bool
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Kept.init -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Key.get -> TKey
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Key.init -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Problem.get -> string?
+Iodine.Headless.CSUI.TableCellEdit<TKey>.Problem.init -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.TableCellEdit() -> void
+Iodine.Headless.CSUI.TableCellEdit<TKey>.TableCellEdit(TKey Key, string! Column, bool Kept, string? Problem) -> void
+Iodine.Headless.CSUI.TableCellEditor
+Iodine.Headless.CSUI.TableCellEditor.Commit.get -> System.Func<string?>!
+Iodine.Headless.CSUI.TableCellEditor.Content.get -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.TableCellEditor.MinWidth.get -> float
+Iodine.Headless.CSUI.TableCellEditor.MinWidth.init -> void
+Iodine.Headless.CSUI.TableCellEditor.Problem.get -> System.Func<string?>?
+Iodine.Headless.CSUI.TableCellEditor.Problem.init -> void
+Iodine.Headless.CSUI.TableCellEditor.TableCellEditor(Iodine.CSUI.Node content, System.Func<string?>! commit) -> void
+Iodine.Headless.CSUI.Tabs<T>.Panel(Iodine.CSUI.Node into, T value, System.Func<Iodine.CSUI.Node>! build, Iodine.Headless.CSUI.PanelMount mount = Iodine.Headless.CSUI.PanelMount.WhileSelected) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.ToastPromiseOptions
+Iodine.Headless.CSUI.ToastPromiseOptions.Error.get -> System.Func<System.Exception!, Iodine.Headless.CSUI.ToastOptions!>!
+Iodine.Headless.CSUI.ToastPromiseOptions.Error.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions.Loading.get -> Iodine.Headless.CSUI.ToastOptions!
+Iodine.Headless.CSUI.ToastPromiseOptions.Loading.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions.Success.get -> Iodine.Headless.CSUI.ToastOptions!
+Iodine.Headless.CSUI.ToastPromiseOptions.Success.init -> void
+Iodine.Headless.CSUI.ToastPromiseOptions.ToastPromiseOptions() -> void
+Iodine.Headless.CSUI.Toasts.Promise(System.Threading.Tasks.Task! task, Iodine.Headless.CSUI.ToastPromiseOptions! options) -> System.Threading.Tasks.Task!
+Iodine.Headless.CSUI.Toasts.Promise(System.Threading.Tasks.ValueTask task, Iodine.Headless.CSUI.ToastPromiseOptions! options) -> System.Threading.Tasks.Task!
+Iodine.Headless.CSUI.Toasts.Promise<T>(System.Threading.Tasks.ValueTask<T> task, Iodine.Headless.CSUI.ToastPromiseOptions<T>! options) -> System.Threading.Tasks.Task<T>!
+Iodine.Headless.CSUI.Tree<T, TKey>.EscapeClears.get -> bool
+Iodine.Headless.CSUI.Tree<T, TKey>.EscapeClears.init -> void
 Iodine.Headless.CSUI.Wheel
 Iodine.Headless.CSUI.Wheel.Disabled.get -> System.Func<bool>?
 Iodine.Headless.CSUI.Wheel.Disabled.init -> void
@@ -28,8 +362,76 @@ Iodine.Headless.CSUI.WheelRow
 Iodine.Headless.CSUI.WheelRow.Index.get -> int
 Iodine.Headless.CSUI.WheelRow.Place.get -> float
 Iodine.Headless.CSUI.WheelRow.Text.get -> string!
+override Iodine.Headless.CSUI.CalendarWords.Equals(object? obj) -> bool
+override Iodine.Headless.CSUI.CalendarWords.GetHashCode() -> int
+override Iodine.Headless.CSUI.CalendarWords.ToString() -> string!
+override Iodine.Headless.CSUI.DayRange.GetHashCode() -> int
+override Iodine.Headless.CSUI.TableCell<TKey>.GetHashCode() -> int
+override Iodine.Headless.CSUI.TableCellEdit<TKey>.GetHashCode() -> int
+static Iodine.Headless.CSUI.CalendarWords.operator !=(Iodine.Headless.CSUI.CalendarWords? left, Iodine.Headless.CSUI.CalendarWords? right) -> bool
+static Iodine.Headless.CSUI.CalendarWords.operator ==(Iodine.Headless.CSUI.CalendarWords? left, Iodine.Headless.CSUI.CalendarWords? right) -> bool
+static Iodine.Headless.CSUI.Components.AlertDialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Calendar.Current.get -> Iodine.Headless.CSUI.Calendar?
+static Iodine.Headless.CSUI.Components.Calendar.Days(Iodine.CSUI.Node into, System.Func<Iodine.Headless.CSUI.CalendarDay!, Iodine.CSUI.Node>! build, System.Func<Iodine.Headless.CSUI.CalendarWeek!, Iodine.CSUI.Node>? week = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Calendar.Next(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Calendar.Periods(Iodine.CSUI.Node into, System.Func<Iodine.Headless.CSUI.CalendarPeriod!, Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Calendar.Previous(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Calendar.Root(Iodine.CSUI.Signal<Iodine.Headless.CSUI.DayRange?>! range, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Calendar.Root(Iodine.CSUI.Signal<System.DateOnly?>! day, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Calendar.Root(Iodine.Headless.CSUI.Calendar! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Calendar.Title(Iodine.CSUI.Node node, bool zooms = false) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Calendar.WeekDays(Iodine.CSUI.Node into, System.Func<System.DayOfWeek, Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DatePicker.Current.get -> Iodine.Headless.CSUI.DatePicker?
+static Iodine.Headless.CSUI.Components.DatePicker.Popup(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DatePicker.Portal(System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DatePicker.Root(Iodine.Headless.CSUI.Calendar! calendar, System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<bool>? open = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DatePicker.Root(Iodine.Headless.CSUI.DatePicker! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DatePicker.Trigger(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DatePicker.ValueText(Iodine.CSUI.Node into, string? placeholder = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DecimalField.Current.get -> Iodine.Headless.CSUI.NumberFieldBase?
+static Iodine.Headless.CSUI.Components.DecimalField.Decrement(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DecimalField.Group(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DecimalField.Increment(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DecimalField.Input(Iodine.CSUI.Node field) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DecimalField.Root(Iodine.Headless.CSUI.DecimalField! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DecimalField.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<decimal?>? value = null, Iodine.CSUI.ChangeHandler<decimal?>? onChange = null, decimal? min = null, decimal? max = null, decimal step = 1, decimal smallStep = 0.1, decimal largeStep = 10, bool snapOnStep = false, bool allowWheelScrub = false, Iodine.Headless.CSUI.NumberFormat? format = null, Iodine.CSUI.CommitHandler<decimal?>? onCommit = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.DecimalField.ScrubArea(Iodine.CSUI.Node node, Iodine.CSUI.Orientation direction = Iodine.CSUI.Orientation.Horizontal, float pixelSensitivity = 2) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Dialog.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Dialog.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Drawer.Answer(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! closing, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Drawer.Submit(Iodine.CSUI.Node node, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>? closing = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.ListBox<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.ListBox<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.ListBox<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.NumberField.Current.get -> Iodine.Headless.CSUI.NumberFieldBase?
+static Iodine.Headless.CSUI.Components.NumberField.Root(Iodine.Headless.CSUI.NumberFieldBase! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Slider.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<double>? value = null, Iodine.CSUI.ChangeHandler<System.ReadOnlySpan<double>>? onChange = null, double min = 0, double max = 100, double step = 1, double? largeStep = null, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, Iodine.CSUI.Signal<double>? endValue = null, Iodine.Headless.CSUI.ThumbCollision collision = Iodine.Headless.CSUI.ThumbCollision.Push, int minStepsBetweenValues = 0) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Splitter.Current.get -> Iodine.Headless.CSUI.Splitter?
+static Iodine.Headless.CSUI.Components.Splitter.Handle(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Splitter.Pane(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Splitter.Rest(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Splitter.Root(Iodine.Headless.CSUI.Splitter! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Splitter.Root(System.Func<Iodine.CSUI.Node>! build, Iodine.CSUI.Signal<float>! size, float min = 0, float max = Infinity, float minRest = 0, float? usual = null, Iodine.CSUI.Orientation orientation = Iodine.CSUI.Orientation.Horizontal, bool sizesSecond = false) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.Cell(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.Editor(System.Func<Iodine.CSUI.Node>! surface, System.Func<Iodine.CSUI.Node>! problem) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.RowHeader(Iodine.CSUI.Node node, string! column) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.SelectAllBox(Iodine.CSUI.Node node) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Table<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.Components.Tabs.Panel<T>(Iodine.CSUI.Node into, T value, System.Func<Iodine.CSUI.Node>! build, Iodine.Headless.CSUI.PanelMount mount = Iodine.Headless.CSUI.PanelMount.WhileSelected) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Wheel.Current.get -> Iodine.Headless.CSUI.Wheel?
 static Iodine.Headless.CSUI.Components.Wheel.Root(Iodine.CSUI.Signal<int>! row, System.Func<int>! count, System.Func<Iodine.CSUI.Node>! build, System.Func<int, string!>? rowText = null, float rowHeight = 32, bool loops = false, Iodine.CSUI.ChangeHandler<int>? onChange = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Wheel.Root(Iodine.Headless.CSUI.Wheel! component, System.Func<Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
 static Iodine.Headless.CSUI.Components.Wheel.Rows(Iodine.CSUI.Node into, int shown, System.Func<Iodine.Headless.CSUI.WheelRow!, Iodine.CSUI.Node>! build) -> Iodine.CSUI.Node
+static Iodine.Headless.CSUI.DayRange.operator !=(Iodine.Headless.CSUI.DayRange left, Iodine.Headless.CSUI.DayRange right) -> bool
+static Iodine.Headless.CSUI.DayRange.operator ==(Iodine.Headless.CSUI.DayRange left, Iodine.Headless.CSUI.DayRange right) -> bool
+static Iodine.Headless.CSUI.TableCell<TKey>.operator !=(Iodine.Headless.CSUI.TableCell<TKey> left, Iodine.Headless.CSUI.TableCell<TKey> right) -> bool
+static Iodine.Headless.CSUI.TableCell<TKey>.operator ==(Iodine.Headless.CSUI.TableCell<TKey> left, Iodine.Headless.CSUI.TableCell<TKey> right) -> bool
+static Iodine.Headless.CSUI.TableCellEdit<TKey>.operator !=(Iodine.Headless.CSUI.TableCellEdit<TKey> left, Iodine.Headless.CSUI.TableCellEdit<TKey> right) -> bool
+static Iodine.Headless.CSUI.TableCellEdit<TKey>.operator ==(Iodine.Headless.CSUI.TableCellEdit<TKey> left, Iodine.Headless.CSUI.TableCellEdit<TKey> right) -> bool
+~override Iodine.Headless.CSUI.DayRange.Equals(object obj) -> bool
+~override Iodine.Headless.CSUI.DayRange.ToString() -> string
+~override Iodine.Headless.CSUI.TableCell<TKey>.Equals(object obj) -> bool
+~override Iodine.Headless.CSUI.TableCell<TKey>.ToString() -> string
+~override Iodine.Headless.CSUI.TableCellEdit<TKey>.Equals(object obj) -> bool
+~override Iodine.Headless.CSUI.TableCellEdit<TKey>.ToString() -> string

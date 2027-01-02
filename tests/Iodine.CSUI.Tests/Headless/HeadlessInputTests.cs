@@ -449,6 +449,20 @@ public class HeadlessInputTests
         commits.Should().Equal(95, 100, 80);
     });
 
+    /// <summary>It counted a step's decimals from a cast, which from .NET 11 on has the binary number's every digit: 100.30000000000001.</summary>
+    [Fact]
+    public void A_step_with_decimals_lands_on_the_number_as_it_is_written() => TestWindow.Run(() =>
+    {
+        var value = Signal(100.0);
+        var s = new Slider(value) { Min = 100, Max = 101, Step = 0.1 };
+        using var w = new TestWindow(() => Track(s, out _, s.Thumb(Div().W(20).H(20))));
+        foreach (double to in (double[])[100.1, 100.2, 100.3, 100.4, 100.5, 100.6, 100.7, 100.8, 100.9, 101])
+        {
+            w.Do(w.Get(Role.Slider), AccessAction.Increment);
+            value.Value.Should().Be(to);
+        }
+    });
+
     [Theory]
     [InlineData(1, 12, 1, 6, 7), InlineData(0, 25, 1, 3, 6), InlineData(0, 24, 1, 8, 10), InlineData(0, 1, 0.01, 0.5, 0.6)]
     [InlineData(0, 1, 0, 0.5, 0.6), InlineData(0, 4, 1, 2, 3), InlineData(0, 100, 1, 50, 60), InlineData(-1, 1, 0.25, 0, 0.25)]

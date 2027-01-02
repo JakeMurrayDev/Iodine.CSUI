@@ -42,7 +42,7 @@ public static partial class Adw
     }
 
     /// <summary>Builds a view switcher over the page it chooses: a row of icons and titles, as libadwaita draws one in a header bar.</summary>
-    /// <remarks>The titles are one Tab stop; the arrow keys move between them and Space or Enter chooses. A page is built the first time it shows and kept.</remarks>
+    /// <remarks>The titles are one Tab stop; the arrow keys move between them and Space or Enter chooses. A page is built the first time it shows and kept. Give the node room, as with <c>Flex1</c>, and the page fills what the titles leave.</remarks>
     /// <typeparam name="T">The type of the value that names each page.</typeparam>
     /// <param name="value">The signal that holds the chosen page's value.</param>
     /// <param name="pages">Each page's value, title, icon (<see langword="null"/> for none) and content, in order.</param>
@@ -64,7 +64,7 @@ public static partial class Adw
             }
 
             bar.Child(view.Tab(tab.Child(Text(title)), choice));
-            view.Panel(page, choice, () => Div().FlexCol().Child(content()), keepMounted: true);
+            view.Panel(page, choice, () => Div().FlexCol().Flex1().MinH(0).Child(content()), HL.PanelMount.OnceSelected);
         }
 
         return view.Root(Div().FlexCol().Gap(12).Children(view.List(bar), page));
@@ -83,13 +83,14 @@ public static partial class Adw
     /// <param name="label">What the list is called, for assistive technology; <see langword="null"/> for nothing.</param>
     /// <param name="onAction">What Enter or a double click does to a row; <see langword="null"/> for nothing.</param>
     /// <param name="rowHeight">The least height of a row in pixels, which larger text or content exceeds.</param>
+    /// <param name="escapeClears">Whether Escape clears a selection of several. In a popup or dialog that Escape closes, the list leaves Escape to it either way.</param>
     /// <returns>The list's node, a scroll view 300 pixels wide and 200 high unless the app sizes it.</returns>
     public static Node ListView<T, TKey>(ListCollection<T, TKey> items, Func<T, Node> content, SelectionModel<TKey>? selection = null,
-        string? label = null, Action<TKey>? onAction = null, float rowHeight = 48)
+        string? label = null, Action<TKey>? onAction = null, float rowHeight = 48, bool escapeClears = true)
         where T : notnull
         where TKey : notnull
     {
-        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction };
+        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction, EscapeClears = escapeClears };
         var root = Div().W(300).H(200).FlexCol().Bg(static t => t.Surface).OverflowYScroll()
             .For(() => items.Items, item => list.Item(Row(rowHeight).Px(12).Child(content(item)), items.KeyOf(item)));
         return Named(list.Root(root), label);
@@ -98,7 +99,7 @@ public static partial class Adw
     /// <summary>Builds a list of any length as libadwaita draws one, with rows only for the items in view.</summary>
     /// <remarks>
     /// It behaves and looks as the list
-    /// <see cref="ListView{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float)"/>
+    /// <see cref="ListView{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float, bool)"/>
     /// builds. Rows are reused as the list scrolls, so <paramref name="content"/> reads its item in bindings. The list box's
     /// <see cref="HL.ListBox{TKey}.Layout"/> scrolls it to an item.
     /// </remarks>
@@ -237,7 +238,7 @@ public static partial class Adw
     }
 
     static Node Width(Node node, float width, bool fills) =>
-        fills ? node.Flex1().MinW(width) : node.W(() => width * Preferences.TextSizeOf(TextSize) / TextSize).FlexNone();
+        fills ? node.Flex1().MinW(width) : node.W(Length.Text(width)).FlexNone();
 
     /// <summary>A view's row, tinted with the accent color while it is selected.</summary>
     static Node Row(float height) =>

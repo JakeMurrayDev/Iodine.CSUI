@@ -132,6 +132,8 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <p>Tabs are a list of tabs, one selected, and a panel for each that shows while its tab is selected. The list is one stop for <kbd>Tab</kbd>; the arrow keys of its orientation move between tabs, Home and End go to the ends, and moving selects nothing: <kbd>Enter</kbd>, <kbd>Space</kbd> or a click selects. With <code>ActivateOnFocus</code> a tab is selected as it takes focus. The open panel is the next stop.</p>
 
+<p>A panel is built each time its tab is selected and removed when another is. <code>PanelMount.OnceSelected</code> builds it the first time and keeps it, with what was typed in it and how far it was scrolled, and <code>PanelMount.Always</code> builds it with the tabs. Focus inside a panel whose tab stops being selected goes to the tab selected instead.</p>
+
 <snippet name="tabs"/>
 
 <p>The indicator sits at the list's start and is moved over the selected tab by a translation, and sized to it along the list's axis. It reads the tab's laid-out box through <code>node.BoundsIn(list)</code>, a signal written after each layout that moves the tab; the window lays out again in the same frame for what that changes, so the indicator is never a frame behind. A transition on <code>Transform</code> and <code>Width</code> slides it, the first without layout. <code>SelectedTabBounds</code> gives the box for anything else, and <code>ActivationDirection</code> which way the selection moved.</p>
@@ -161,7 +163,7 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 <snippet name="number-field"/>
 
 <ul>
-<li><b>Typing.</b> The field takes only what could be part of a number in its format: digits of any script, the decimal and group separators, one sign, the percent or currency symbol. A paste that doesn't read as a number is refused. While the field has focus the text stays as typed, so "1." isn't turned into "1", and the value follows it whenever it reads as a number. Leaving the field rounds it (if the format does), clamps it to the range and writes it in the format.</li>
+<li><b>Typing.</b> The field takes only what could be part of a number in its format: digits of any script, the decimal and group separators, one sign, the percent or currency symbol. A point in the symbol itself, as in <code>Rs.</code>, isn't the number's. A paste that doesn't read as a number is refused. While the field has focus the text stays as typed, so "1." isn't turned into "1", and the value follows it whenever it reads as a number. Leaving the field rounds it (if the format does), clamps it to the range and writes it in the format. With <code>AllowOutOfRange</code> a typed value may lie outside the range, and only steps stop at it.</li>
 <li><b>Keys.</b> <kbd>Up</kbd> and <kbd>Down</kbd> step by <code>Step</code>; with <kbd>Shift</kbd> by <code>LargeStep</code>, with <kbd>Alt</kbd> by <code>SmallStep</code>. <kbd>Home</kbd> and <kbd>End</kbd> go to <code>Min</code> and <code>Max</code> when they are set.</li>
 <li><b>Buttons.</b> <code>Increment</code> and <code>Decrement</code> step once on a click. Held, they step at once, again after 400 ms, then every 60 ms until let go, pausing while the pointer is off the button; a touch waits 50 ms before its first step. They don't take focus: the caret stays in the field, at the end. Each is disabled at its end of the range.</li>
 <li><b>Snapping.</b> With <code>SnapOnStep</code> a step lands on a multiple of the step counted from <code>Min</code>: from 2.5, up goes to 3 and down to 2.</li>
@@ -170,9 +172,15 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <snippet name="number-format"/>
 
-<p><code>NumberFormat</code> writes decimals, percentages (the value 0.25 reads "25%") and currency in a culture, with fraction digits and grouping; it formats into a span, so a step allocates nothing. Its parser reads digits of any script, full-width and Arabic separators, and a sign at either end. Where cultures can't be looked up, as in an app built with invariant globalization, <code>Symbols</code> takes a <code>NumberFormatInfo</code> the app fills in.</p>
+<p>An amount of money takes a <code>DecimalField</code>: the same field for a <code>decimal</code>, which holds cents exactly where a <code>double</code> can't. What is typed is read straight to a decimal, and steps, limits, rounding and the text shown are decimal too. The field takes money as people type it, with or without the symbol and the separators: <code>1250</code>, <code>1,250.00</code> and <code>$1,250</code> are the same amount.</p>
 
-<p><code>ScrubArea</code> moves the value a step for each pixel the pointer drags across it, once it has moved <code>pixelSensitivity</code> pixels (2 unless told), and holds <code>Dragging</code> while it does. <code>AllowWheelScrub</code> steps with the wheel while the field has focus; a trackpad steps once per 16 pixels.</p>
+<snippet name="decimal-field"/>
+
+<p>A field left with a lone minus holds no number, and its <code>Value</code> stays the last one read. <code>IsUnreadable</code> says so, which lets a form ask for a number there and for an amount in an empty field.</p>
+
+<p><code>NumberFormat</code> writes decimals, percentages (the value 0.25 reads "25%") and currency in a culture, with fraction digits and grouping; it formats into a span, so a step allocates nothing. Its parser reads digits of any script, full-width and Arabic separators, and a sign at either end. Where cultures can't be looked up, as in an app built with invariant globalization, <code>Symbols</code> takes a <code>NumberFormatInfo</code> the app fills in, and <code>Currency</code> must be given: the symbol would be ¤. It is shown as it is written, so give <code>"$"</code> and not the code <code>USD</code>.</p>
+
+<p><code>ScrubArea</code> moves the value a step for each whole pixel the pointer drags across it, once it has moved <code>pixelSensitivity</code> pixels (2 unless told), and holds <code>Dragging</code> while it does. <code>AllowWheelScrub</code> steps with the wheel while the field has focus; a trackpad steps once per 16 pixels.</p>
 
 <h2>One-time codes</h2>
 
@@ -211,6 +219,16 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <p>Several values make a range: one thumb each, in order, each value its own signal. <code>OnChange</code> and <code>OnCommit</code> get the values as a <code>ReadOnlySpan&lt;double&gt;</code>, so a drag allocates nothing. The values stay <code>MinStepsBetweenValues</code> steps apart. A thumb dragged into another pushes it along (<code>Push</code>), passes it and takes over its value (<code>Swap</code>, focus following), or stops at it (<code>None</code>); with the keys a thumb stops at its neighbours.</p>
 
+<h2>Splitters</h2>
+
+<p>A splitter is two panes with a divider between them that sizes one. Its parts are the root, the <code>Pane</code> it sizes, the <code>Rest</code>, which takes the room left, and the <code>Handle</code> between them.</p>
+
+<snippet name="splitter"/>
+
+<p>The size is a signal, so you can keep it between runs. Drag the divider, or give it focus: the arrows along its way move it by <code>Step</code>, and <kbd>Home</kbd> and <kbd>End</kbd> go to <code>Min</code> and <code>Max</code>. A double click goes back to <code>Usual</code>, the size it started with unless you say. It takes the pointer 3 pixels past its sides (<code>Grip</code>), so it can be as thin as a line. <code>SizesSecond</code> sizes the pane after the divider, and <code>Orientation.Vertical</code> puts one pane over the other. A screen reader hears a splitter with the pane's size, and can move it.</p>
+
+<p>As the window shrinks, the rest gives way down to <code>MinRest</code>, then the pane down to <code>Min</code>. The signal keeps the size asked for, which comes back with the room. <code>OnCommit</code> gets the size a drag ends on, and a drag allocates nothing.</p>
+
 <h2>Wheels</h2>
 
 <p>A wheel is a column of rows that turns and stops with one of them in the middle: a choice from a run of values, such as an hour. Its value is a signal that holds the row's number, and changes as the wheel comes to rest. <code>Rows</code> makes as many nodes as show, whatever the number of rows, and each reads its text and its place from the middle as signals. You decide whether they lie flat or on a drum.</p>
@@ -219,6 +237,18 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <p>A finger, a pen and a mouse drag it, and the mouse's wheel turns it. Let go in motion, it coasts to a row. A press on a row brings it to the middle. <kbd>Up</kbd> and <kbd>Down</kbd> move a row, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> five, <kbd>Home</kbd> and <kbd>End</kbd> to the ends. <code>Loops</code> puts the first row after the last. To a screen reader it is a spin button whose value is the row's text.</p>
 
+<h2>Calendars and date pickers</h2>
+
+<p>A calendar shows the days of a month, of which a person picks one, a range or several: make it with a <code>Signal&lt;DateOnly?&gt;</code>, a <code>Signal&lt;DayRange?&gt;</code> or a <code>SelectionModel&lt;DateOnly&gt;</code>. <code>Days</code> makes 42 days once. Each reads its date, and whether it is today, chosen, in a range or not to be picked, as signals, so turning the month builds nothing.</p>
+
+<snippet name="calendar"/>
+
+<p>It is one <kbd>Tab</kbd> stop. The arrows move by a day and a week, <kbd>Home</kbd> and <kbd>End</kbd> to the ends of the week, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by a month, with <kbd>Shift</kbd> by a year, and <kbd>Enter</kbd> and <kbd>Space</kbd> pick. A range takes two presses, in either order, and its signal changes at the second; <kbd>Escape</kbd> forgets the first, and a press with <kbd>Shift</kbd> moves the end of the range there is. Names and the first day of the week come from the culture, or from the <code>DateTimeFormatInfo</code> in <code>Format</code>. Today is the computer's date, and moves on at midnight while the calendar shows; <code>Today</code> gives another. Build one calendar's days in one place at a time: for the same days twice, make two with one signal.</p>
+
+<p><code>DatePicker</code> puts a calendar in a popover under a button. It opens with the focus on the chosen day, or today, and closes as one is picked.</p>
+
+<snippet name="date-picker"/>
+
 <h2>Popups beside a trigger</h2>
 
 <p>Tooltips, popovers and preview cards are the framework's <a href="behaviour.html#popups"><code>Popup</code></a> with their own options, and share its parts. The <b>trigger</b> is the node that opens it. The <b>portal</b> is a node that takes no space, placed just after the trigger, holding what it builds while the popup is open or closing (or always, with <code>keepMounted</code>). The <b>positioner</b> is the box placed beside the trigger. The <b>popup</b> is the surface, which holds <code>Starting</code> and <code>Ending</code> as it opens and closes and leaves the tree once its transitions end. An optional <b>arrow</b> points at the trigger.</p>
@@ -226,6 +256,10 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 <p>The portal sits after the trigger in the tree, so <kbd>Tab</kbd> goes from the trigger into a popover and on out of it, and a screen reader reads it there. The positioner is a fixed box (<code>.Fixed()</code>): placed in the window, not moved by the boxes or scroll views around it, and drawn above everything. It follows its trigger as views scroll, in the same frame, before paint.</p>
 
 <h2>Tooltips</h2>
+
+<snippet name="tooltip-text"/>
+
+<p>For a tooltip that is text, make a <code>TooltipStyle</code> once and give nodes their words. The window has one box for them all, built as a tooltip opens, so hundreds of nodes can have one: the bars of a chart, say. The text may be a function, followed while it shows. For a tooltip that holds more, or that several triggers share, use the parts:</p>
 
 <snippet name="tooltip"/>
 
@@ -244,6 +278,10 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 <p>A popover is a dialog beside the button that opens it. Pressing the trigger opens it and pressing again closes it; a press on another trigger of the same popover moves it there. Opened by a press, it takes focus (its first <kbd>Tab</kbd> stop, else the popup itself) and gives it back to the trigger as it closes. It closes on <kbd>Escape</kbd>, a click outside (a press that began inside and ends outside doesn’t count), focus moving out of it, or a <code>Close</code> part. Its <code>Title</code> names it and its <code>Description</code> describes it to assistive technology; its trigger is a button, expanded while the popover is open on it.</p>
 
 <p>With <code>openOnHover</code> a trigger opens it after the pointer rests for 300 ms. A press within half a second of a hover opening keeps it open, as pressed, rather than closing it. A <code>Backdrop</code> covers the window beneath it; while hover opened it, the backdrop lets the pointer through. Popovers nest: <kbd>Escape</kbd> closes the innermost, and a press inside the inner one is inside the outer. <code>InitialFocus</code> and <code>FinalFocus</code> choose where focus goes as it opens and closes, as a dialog's do.</p>
+
+<snippet name="popover-show"/>
+
+<p><code>Show</code> opens a popover from code beside any node, which needn't be a trigger. If the node is removed, or its row in a virtual list goes to another item, the popover closes.</p>
 
 <p>A popover, tooltip or preview card shared by several triggers can show different content for each. A <code>Viewport(node, trigger =&gt; content)</code> in the popup builds the content for the trigger it is open on. Moving to another trigger while it shows, the last content stays a moment, laid over the new one, inert and <code>Ending</code>, while the new one holds <code>Starting</code> for its first frame (the node the function returns holds them, for its transitions), and the popup's size moves from the one to the other: give the popup a transition on its width and height. The Popups page of the Playground has one. <code>ActivationDirection</code> says which way the new trigger lies, for content that slides in from that side.</p>
 
@@ -368,7 +406,7 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 <li><b>States.</b> The trigger and the value hold <code>Filled</code> while a value is chosen, the trigger <code>Open</code>; an option holds <code>Selected</code> while chosen and <code>Highlighted</code>, its indicator <code>Checked</code>. <code>Selection</code>, <code>Open</code>, <code>IsHighlighted(key)</code> and <code>Aligned</code> read as signals.</li>
 </ul>
 
-<p>The list opens over the trigger, as a native select's does: placed so the chosen option's text lies on the value text, and with nothing chosen, the first option's, highlighted. It keeps 10 px from the window's top and bottom, scrolled by what is cut above, and scrolling it moves its options, the list growing to follow them toward the window's edges before it scrolls. Where the trigger is near the window's top or bottom, where little of the list would show, or for a touch, it opens below the trigger instead, as a popover does. <code>AlignItemWithTrigger = false</code> always opens it below. The scroll arrows show while the list can scroll their way, and the pointer resting on one scrolls it an option at a time.</p>
+<p>The list opens over the trigger, as a native select's does: placed so the chosen option's text lies on the value text, and with nothing chosen, the first option's, highlighted. It keeps 10 px from the window's top and bottom, scrolled by what is cut above, and scrolling it moves its options, the list growing to follow them toward the window's edges before it scrolls. Where the trigger is near the window's top or bottom, where little of the list would show, or for a touch, it opens below the trigger instead, as a popover does. <code>AlignItemWithTrigger = false</code> always opens it below. However many options it has, the list is no taller than the room it has in the window, nor than <code>MaxHeight</code>, and scrolls past that. The scroll arrows show while the list can scroll their way, and the pointer resting on one scrolls it an option at a time.</p>
 
 <snippet name="select-multiple"/>
 
@@ -382,13 +420,13 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <snippet name="combobox"/>
 
-<p>A combo box is a text field with a list of options it narrows as the user types, remembering the option chosen. Its options come from a keyed collection and the choice is a <code>SelectionModel</code>; <code>Filtered</code> is the collection narrowed by the text, whose <code>Keys</code> a virtual list can show, so only the rows in view exist however many options match. Its parts are the <code>Input</code> (a text field made with <code>TextField()</code>, a combo box to assistive technology that can be typed in), an optional <code>InputGroup</code> holding it and its buttons, a <code>Trigger</code>, a <code>Clear</code> button, an <code>Icon</code>, a <code>Label</code>, one positioned surface, <code>Popover</code>, an optional <code>List</code> (the list box, the part that scrolls), the options made by <code>Item(node, key)</code> with their <code>ItemIndicator</code>, <code>Group</code> with a <code>GroupLabel</code>, <code>Separator</code>, an <code>Empty</code> part shown while nothing matches, and a <code>Status</code> part. The selection's <code>OnChange</code> is asked before an option chosen goes in, and <code>OnInputChange</code> before the text changes.</p>
+<p>A combo box is a text field with a list of options it narrows as the user types, remembering the option chosen. Its options come from a keyed collection and the choice is a <code>SelectionModel</code>; <code>Filtered</code> is the collection narrowed by the text, whose <code>Keys</code> a virtual list can show, so only the rows in view exist however many options match. Its parts are the <code>Input</code> (a text field made with <code>TextField()</code>, a combo box to assistive technology that can be typed in), an optional <code>InputGroup</code> holding it and its buttons, a <code>Trigger</code>, a <code>Clear</code> button, an <code>Icon</code>, a <code>Label</code>, one positioned surface, <code>Popover</code>, an optional <code>List</code> (the list box, the part that scrolls), the options made by <code>Item(node, key)</code> with their <code>ItemIndicator</code>, <code>Group</code> with a <code>GroupLabel</code>, <code>Separator</code>, an <code>Empty</code> part shown while nothing matches, and a <code>Status</code> part. The selection's <code>OnChange</code> is asked before an option chosen goes in, and <code>OnInputChange</code> before the text changes. The list is no taller than the room beside the field, nor than <code>MaxHeight</code>.</p>
 
 <ul>
 <li><b>Focus stays in the field.</b> The arrows move a highlight through the options that match, which the field names as its active descendant, so a screen reader reads each option as the highlight reaches it while the caret stays where it was. Past either end the highlight goes back to the field, then round (<code>Loop</code>).</li>
 <li><b>Typing.</b> Typing opens the list and narrows it to the options whose text (the collection's) contains what was typed, with case, accents, spaces and punctuation ignored (<a href="behaviour.html#matching-typed-text"><code>TextFilter</code></a>). <code>Filter</code> gives a rule of your own; <code>Filters = false</code> leaves the narrowing to you, for a list built from a search. With <code>AutoHighlight</code> the first match is highlighted, so <kbd>Enter</kbd> chooses it.</li>
 <li><b>Choosing.</b> <kbd>Enter</kbd> or a press chooses the highlighted option: the selection is replaced, the option's text written into the field, and the list closes, still showing the options it showed. <kbd>Enter</kbd> with nothing highlighted closes the list and goes on, to a form say. Emptying the field chooses nothing.</li>
-<li><b>Opening and closing.</b> Pressing the field opens the list (<code>OpenOnInputClick</code>), the trigger toggles it, and a press on the group's padding focuses the field. <kbd>Down</kbd> and <kbd>Up</kbd> open it on the chosen option, else the first or the last. <kbd>Escape</kbd>, a press outside, <kbd>Tab</kbd> and focus leaving close it, and the field shows the chosen option's text again; reopened with nothing typed, the list shows every option. <kbd>Escape</kbd> on the closed field clears text and choice.</li>
+<li><b>Opening and closing.</b> Pressing the field opens the list (<code>OpenOnInputClick</code>), the trigger toggles it, and a press on the group's padding focuses the field. <kbd>Down</kbd> and <kbd>Up</kbd> open it on the chosen option, else the first or the last. <kbd>Escape</kbd>, a press outside, <kbd>Tab</kbd> and focus leaving close it, and the field shows the chosen option's text again; reopened with nothing typed, the list shows every option. <kbd>Escape</kbd> on the closed field clears text and choice, except in a popup or dialog, which it closes instead.</li>
 <li><b>The trigger and the clear button</b> are no Tab stops, and a press on them leaves focus in the field.</li>
 </ul>
 
@@ -402,9 +440,11 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <snippet name="autocomplete"/>
 
-<p>An autocomplete is the same field with suggestions from a keyed collection: its value is the text, whatever was typed, and nothing is remembered as chosen. <kbd>Enter</kbd> or a press on a suggestion writes its text into the field and closes the list; closing never changes the text, and <kbd>Escape</kbd> on the closed field clears it. Typing and the arrows open the list, pressing the field doesn't (<code>OpenOnInputClick</code>), and emptying the field closes it.</p>
+<p>An autocomplete is the same field with suggestions from a keyed collection: its value is the text, whatever was typed, and nothing is remembered as chosen. <kbd>Enter</kbd> or a press on a suggestion writes its text into the field and closes the list; closing keeps the text, and <kbd>Escape</kbd> on the closed field clears it, except in a popup or dialog, which it closes instead. Typing and the arrows open the list, pressing the field doesn't (<code>OpenOnInputClick</code>), and emptying the field closes it.</p>
 
-<p><code>Mode</code> says what the list does: <code>List</code> narrows it; <code>Both</code> narrows it and has the field show the text of the suggestion the keyboard highlights, completing what was typed, while the value stays what was typed until the user types on or chooses; <code>Inline</code> completes without narrowing; <code>None</code> does neither. The pointer highlights without completing. <code>AlwaysHighlight</code> keeps the first match highlighted whenever none is, and <code>KeepHighlight</code> keeps the highlight as the pointer leaves the list.</p>
+<p><code>Mode</code> says what the list does: <code>List</code> narrows it; <code>Both</code> narrows it and completes; <code>Inline</code> completes without narrowing; <code>None</code> does neither. <code>AlwaysHighlight</code> keeps the first match highlighted whenever none is, and <code>KeepHighlight</code> keeps the highlight as the pointer leaves the list.</p>
+
+<p>Completing adds the rest of the first suggestion that starts with what was typed, whatever its case and accents, in the suggestion's own spelling. What was added is selected, so typing on replaces it, and <kbd>Backspace</kbd> takes it off. Nothing is completed as text is erased or pasted, while an input method composes, or before the end of the text. The completed text is the value, so leaving the field keeps it, and <kbd>Enter</kbd> submits the form around it. The arrows show the suggestion they highlight, which leaving the field keeps too and <kbd>Escape</kbd> takes back; the pointer highlights without completing.</p>
 
 <h2>Filtering a menu</h2>
 
@@ -418,7 +458,7 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <snippet name="toast"/>
 
-<p>A <code>Toasts</code> manager holds short messages that show in a stack and close by themselves. Code on the UI thread adds one with <code>Add</code>, which returns its id, changes it with <code>Update</code>, and closes it with <code>Close</code>, or closes them all. An update changes only what it sets and leaves a closing toast alone; adding with the id of a toast shown updates that one. The <code>Viewport</code> builds a node for each toast, newest first, as a landmark named "Notifications". Each <code>Root</code> is a dialog named by its title and described by its description, with <code>Title</code>, <code>Description</code>, <code>Action</code> (which doesn't close it) and <code>Close</code> parts.</p>
+<p>A <code>Toasts</code> manager holds short messages that show in a stack and close by themselves. Code on the UI thread adds one with <code>Add</code>, which returns its id, changes it with <code>Update</code>, and closes it with <code>Close</code>, or closes them all. An update changes only what it sets and leaves a closing toast alone; adding with the id of a toast shown updates that one. The <code>Viewport</code> builds a node for each toast, newest first, as a landmark named "Notifications". Each <code>Root</code> is a dialog named by its title and described by its description, with <code>Title</code>, <code>Description</code>, <code>Action</code> (which doesn't close it, and is hidden while the toast has none) and <code>Close</code> parts.</p>
 
 <p>A toast closes after <code>Timeout</code>, five seconds by default, unless it is loading or its own timeout is zero. The time waits while the pointer is over the stack, while focus from the keyboard is in it, and while the window isn't the active one, then goes on with what was left. The stack is <code>Expanded</code> while the pointer or focus is on it, and its parts hold <code>Open</code>. Each toast's <code>Index</code>, <code>OffsetY</code> and <code>Height</code> are signals, for styles that fan the stack out or fold it. A toast holds <code>Starting</code> for its first frame and <code>Ending</code> as it leaves, so a transition moves it in and out. The Playground’s <code>Toaster.cs</code> stacks them behind the newest, as Base UI’s and Sonner’s are. Past <code>Limit</code>, three by default, older toasts stay but are inert.</p>
 
@@ -426,5 +466,5 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <snippet name="toast-promise"/>
 
-<p><code>Promise</code> shows a loading toast while a task runs, then updates it from the result or the error, and gives back what the task gave. A toast given an <code>Anchor</code> is placed beside that node by its <code>Positioner</code>, as a popup is, and isn't swiped.</p>
+<p><code>Promise</code> shows a loading toast while a task runs, then updates it from the result or the error, and gives back what the task gave. For a task with no result, give it a <code>ToastPromiseOptions</code>. A toast given an <code>Anchor</code> is placed beside that node by its <code>Positioner</code>, as a popup is, and isn't swiped.</p>
 

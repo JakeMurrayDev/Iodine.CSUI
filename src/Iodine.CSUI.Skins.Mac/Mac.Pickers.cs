@@ -6,6 +6,12 @@ namespace Iodine.CSUI.Skins.Mac;
 
 public static partial class Mac
 {
+    /// <summary>The height of an item in a menu or a combo box's list.</summary>
+    const float OptionHeight = 24;
+
+    /// <summary>The space around an item's title in a pop-up button's menu, its check mark's included, from edge to edge.</summary>
+    const float AroundTitle = 50;
+
     /// <summary>Builds a pop-up button: a button showing the item chosen from a menu it opens over itself, as AppKit draws one.</summary>
     /// <remarks>
     /// <para>The menu opens over the button with the chosen item's title over the button's, and a check mark beside it,
@@ -26,15 +32,18 @@ public static partial class Mac
         where TKey : notnull
     {
         var select = new HL.Select<TKey>(items, selection) { Disabled = disabled };
-        var keys = Memo(() => KeysOf(items));
-        var value = Div().FlexCol().Child(select.ValueText(Div(), placeholder))
-            .For(() => keys.Value, key => Div().H(0).OverflowHidden().AccessibilityHidden().Child(TitleOf(items, key)));
+        var value = Div().FlexCol().Children(select.ValueText(Div(), placeholder), select.ValueWidth(Div()));
         var trigger = Bezel(value, Glyphs.UpDown, size, bordered);
         return Div().FlexRow().Children(
             select.Trigger(trigger),
-            select.Popover(() => MenuSurface(trigger).For(() => keys.Value, key => select.Item(
-                MenuRow(select.ItemText(TitleOf(items, key)), select.ItemIndicator(Div(), key, CheckMark), default), key)),
-                new PositionerOptions { SideOffset = 4 }));
+            select.Popover(() =>
+            {
+                var keys = Memo(() => KeysOf(items));
+                var rows = VirtualList(() => keys.Value, OptionHeight, row => select.Item(
+                    MenuRow(select.ItemText(TitleOf(items, row)), select.ItemIndicator(Div(), () => row.Item, CheckMark), default), row, static key => key));
+                select.Layout = rows;
+                return MenuSurface(rows.Node, trigger).MinW(() => MathF.Max(120, MathF.Max(trigger.BoundsIn().Width, select.WidestText + AroundTitle)));
+            }, new PositionerOptions { SideOffset = 4 })).StandsFor(trigger);
     }
 
     /// <summary>
@@ -49,7 +58,7 @@ public static partial class Mac
     /// <param name="items">The suggestions, with their titles.</param>
     /// <param name="text">The signal that holds the field's text.</param>
     /// <param name="placeholder">The text shown while the field is empty, which also names it to assistive technology; <see langword="null"/> for none.</param>
-    /// <param name="completes">Whether typing completes the text with the first suggestion that starts with it, as AppKit's <c>completes</c> does.</param>
+    /// <param name="completes">Whether typing completes the text with the first suggestion that starts with it, the part that was added selected, as AppKit's <c>completes</c> does.</param>
     /// <param name="size">The combo box's size.</param>
     /// <param name="disabled">A function that says whether the combo box is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The node holding the combo box and its list, 200 points wide unless the app sizes it.</returns>
@@ -63,7 +72,6 @@ public static partial class Mac
             Mode = completes ? HL.AutocompleteMode.Inline : HL.AutocompleteMode.None,
             Disabled = disabled,
         };
-        var keys = Memo(() => KeysOf(items));
         var field = UI.TextField(placeholder: placeholder).Bg(Rgba.Transparent).Border(0).Px(0).Py(0).Flex1().H(m.Height - 2);
         if (placeholder is not null)
         {
@@ -79,13 +87,25 @@ public static partial class Mac
             combo.Input(field),
             combo.Trigger(Div().FlexRow().ItemsCenter().JustifyCenter().W(m.Height - 4).H(m.Height - 6).Rounded(m.Radius - 1)
                 .Bg(MacColors.SecondaryFill).Active(static s => s.Bg(MacColors.Pressed))
-                .Child(Svg(Glyphs.Down).Size(m.FontSize + 1).AccessibilityHidden())));
+                .Child(Svg(Glyphs.Down).Size(m.FontSize + 1).AccessibilityHidden()))).StandsFor(field);
         return Div().FlexCol().W(200).Children(
             combo.InputGroup(group),
-            combo.Popover(() => MenuSurface(default).W(() => group.BoundsIn().Width)
-                .For(() => keys.Value, key => combo.Item(MenuRow(TitleOf(items, key), default, default, lead: 2), key)),
-                new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 }));
+            combo.Popover(() =>
+            {
+                var rows = VirtualList(() => combo.Filtered.Keys, OptionHeight, row => combo.Item(
+                    MenuRow(TitleOf(items, row), default, default, lead: 2), row, static key => key));
+                combo.Layout = rows;
+                return MenuSurface(rows.Node, default).W(() => group.BoundsIn().Width);
+            }, new PositionerOptions { Side = Side.Bottom, Align = Alignment.Start, SideOffset = 4 })).StandsFor(group);
     }
+
+    static Node TitleOf<TKey>(IKeyedCollection<TKey> items, VirtualRow<TKey> row)
+        where TKey : notnull =>
+        Text(() =>
+        {
+            int i = items.IndexOf(row.Item);
+            return i < 0 ? "" : items.TextAt(i) ?? "";
+        });
 
     static TKey[] KeysOf<TKey>(IKeyedCollection<TKey> items)
         where TKey : notnull

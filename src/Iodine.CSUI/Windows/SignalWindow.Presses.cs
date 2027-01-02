@@ -363,11 +363,12 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// What a press at the hit path moves focus to: the innermost node that takes it, unless one inside it keeps focus where it
-    /// is, as a screen that leaves does.
+    /// is, as a screen that leaves does, and so does a control in a list's row that takes presses and not focus.
     /// </summary>
     Node FocusableAt(out bool keep)
     {
         keep = false;
+        var part = RowPart.None;
         for (int i = _path.Count - 1; i >= 0; i--)
         {
             var n = At(_path, i);
@@ -385,7 +386,13 @@ public sealed partial class SignalWindow
 
             if ((flags & UiFlags.Focusable) != 0)
             {
-                return n;
+                keep = part == RowPart.Control && _store.IsRow(n);
+                return keep ? default : n;
+            }
+
+            if (part == RowPart.None)
+            {
+                part = _store.RowPartOf(n.Id);
             }
         }
 

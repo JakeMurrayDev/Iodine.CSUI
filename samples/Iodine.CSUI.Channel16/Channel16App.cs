@@ -225,7 +225,7 @@ public sealed class Channel16App
         bool Ours() => row.Item.From == Me;
         Node Quiet(Node text) => text.Set(static t => t.Small, static (n, size) => n.TextSize(size)).TextColor(t => Ours() ? t.Get<RadioTokens>().OnOursSoft : t.TextMuted);
         var understood = channel.Understood.For(row);
-        return Div().FlexCol().MinW(0).MaxW(Length.Percent(0.8f)).Border()
+        return Div().FlexCol().MinW(0).MaxW(Length.Fraction(0.8f)).Border()
             .Bg(t => Ours() ? t.Get<RadioTokens>().Ours : t.Get<RadioTokens>().Theirs)
             .BorderColor(t => Ours() ? t.Get<RadioTokens>().Ours : t.Border)
             .TextColor(t => Ours() ? t.Get<RadioTokens>().OnOurs : t.Text)

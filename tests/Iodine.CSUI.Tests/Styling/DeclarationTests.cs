@@ -103,6 +103,13 @@ public class DeclarationTests
         new("Ml", static (n, on) => n.Ml(() => on() ? 30 : 60), static (n, on) => n.Ml(on ? 30 : 60), static n => n.Style.Margin),
         new("Mx", static (n, on) => n.Mx(() => on() ? 30 : 60), static (n, on) => n.Mx(on ? 30 : 60), static n => n.Style.Margin),
         new("My", static (n, on) => n.My(() => on() ? 30 : 60), static (n, on) => n.My(on ? 30 : 60), static n => n.Style.Margin),
+        new("Top", static (n, on) => n.Top(() => on() ? 30 : 60), static (n, on) => n.Top(on ? 30 : 60), static n => n.Style.Inset),
+        new("Right", static (n, on) => n.Right(() => on() ? 30 : 60), static (n, on) => n.Right(on ? 30 : 60), static n => n.Style.Inset),
+        new("Bottom", static (n, on) => n.Bottom(() => on() ? 30 : 60), static (n, on) => n.Bottom(on ? 30 : 60), static n => n.Style.Inset),
+        new("Left", static (n, on) => n.Left(() => on() ? 30 : 60), static (n, on) => n.Left(on ? 30 : 60), static n => n.Style.Inset),
+        new("Start", static (n, on) => n.Start(() => on() ? 30 : 60), static (n, on) => n.Start(on ? 30 : 60), static n => n.Style.Inset),
+        new("End", static (n, on) => n.End(() => on() ? 30 : 60), static (n, on) => n.End(on ? 30 : 60), static n => n.Style.Inset),
+        new("FlexBasis", static (n, on) => n.FlexBasis(() => on() ? 30 : 60), static (n, on) => n.FlexBasis(on ? 30 : 60), static n => n.Style.FlexBasis),
         new("Gap", static (n, on) => n.Gap(() => on() ? 30 : 60), static (n, on) => n.Gap(on ? 30 : 60), static n => (n.Style.RowGap, n.Style.ColumnGap)),
         new("GapX", static (n, on) => n.GapX(() => on() ? 30 : 60), static (n, on) => n.GapX(on ? 30 : 60), static n => (n.Style.RowGap, n.Style.ColumnGap)),
         new("GapY", static (n, on) => n.GapY(() => on() ? 30 : 60), static (n, on) => n.GapY(on ? 30 : 60), static n => (n.Style.RowGap, n.Style.ColumnGap)),
@@ -301,8 +308,8 @@ public class DeclarationTests
         }
     });
 
-    /// <summary>Methods that take a function or a signal and bind no property: they build children, carry data or handle events.</summary>
-    static readonly string[] NotProperties = ["Bind", "DragOut", "Draggable", "ErrorBoundary", "For", "NativeContextMenu", "OnAccessAction", "OnPenGesture", "OnWindowKeyDown", "Show", "Suspense"];
+    /// <summary>Methods that take a function or a signal and bind no property: they build children, carry data or handle events. That the last counts for a field that commits, <see cref="CommittingFieldTests"/> says.</summary>
+    static readonly string[] NotProperties = ["Bind", "Commits", "DragOut", "Draggable", "ErrorBoundary", "For", "NativeContextMenu", "OnAccessAction", "OnPenGesture", "OnWindowKeyDown", "Show", "ShowFollowing", "Suspense"];
 
     [Fact]
     public void Every_property_that_can_be_bound_is_held_to_the_rule_here()

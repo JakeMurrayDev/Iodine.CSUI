@@ -196,6 +196,29 @@ public class WindowHooksTests
         Div().IsInWindow().Should().BeFalse();
     });
 
+    [Fact]
+    public void A_node_that_loses_focus_as_it_goes_cannot_take_it_back_and_says_so() => TestWindow.Run(() =>
+    {
+        var shown = Signal(true);
+        var could = new List<bool>();
+        Node other = default, going = default;
+        using var w = new TestWindow(() => Div().Children(
+            other = Div().W(10).H(10).Focusable(),
+            Div().Show(() => shown.Value, () => going = Div().W(10).H(10).Focusable().OnFocus(f =>
+            {
+                if (!f)
+                {
+                    could.Add(going.CanFocus);
+                }
+            }))), Window);
+        going.Focus();
+        other.Focus();
+        going.Focus();
+        shown.Value = false;
+        w.Draw();
+        could.Should().Equal(true, false);
+    });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

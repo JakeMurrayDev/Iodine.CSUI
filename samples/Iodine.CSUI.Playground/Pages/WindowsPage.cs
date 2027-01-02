@@ -57,6 +57,7 @@ static partial class WindowsPage
                 "take a click on their titles too.",
                 Both(() => Controls(state))),
             FieldsSection(),
+            DatesSection(),
             MenusSection(),
             ListsSection(),
             PopupsSection(),

@@ -308,7 +308,7 @@ public class HeadlessDisclosureTests
         var root = tabs.Root(Div().SizeFull().Child(list));
         foreach (var v in new[] { "a", "b", "c" })
         {
-            tabs.Panel(root, v, () => { var p = Box().Label("Panel " + v); if (panels != null) { panels[v] = p; } return p; }, keepMounted);
+            tabs.Panel(root, v, () => { var p = Box().Label("Panel " + v); if (panels != null) { panels[v] = p; } return p; }, keepMounted ? PanelMount.Always : PanelMount.WhileSelected);
         }
 
         return root;

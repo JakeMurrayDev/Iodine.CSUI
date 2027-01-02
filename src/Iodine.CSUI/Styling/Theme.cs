@@ -517,7 +517,43 @@ public static partial class UI
     /// </remarks>
     public static Node ProvideTheme(Func<Theme> theme, Func<Node> content)
     {
-        var provided = Reactive.Memo<Theme>(() => Themes.Shown(theme()), ReferenceEqualityComparer.Instance);
+        return Themed(Reactive.Memo<Theme>(() => Themes.Shown(theme()), ReferenceEqualityComparer.Instance), content);
+    }
+
+    /// <summary>
+    /// Builds <paramref name="content"/> that lies on a fill of the theme's accent while <paramref name="filled"/> says so, as a
+    /// selected row's does: <c>OnAccent(() => row.IsSelected, () => Title())</c>. Its theme is then
+    /// <see cref="Theme.OnAccent"/>, and else the one around it.
+    /// </summary>
+    /// <param name="filled">Whether the content lies on the accent. It may read signals.</param>
+    /// <param name="content">Builds the content.</param>
+    /// <returns>The content's node.</returns>
+    /// <remarks>
+    /// Muted text, a status colour or a link that the app wrote for the usual background reads on the fill too, and the app says
+    /// nothing. What draws the fill reads the theme outside, so give it its background before, or around, this.
+    /// </remarks>
+    public static Node OnAccent(Func<bool> filled, Func<Node> content)
+    {
+        Theme? of = null, made = null;
+        return Themed(Reactive.Memo<Theme>(() =>
+        {
+            var around = Themes.Current;
+            if (!filled())
+            {
+                return around;
+            }
+
+            if (made is null || !ReferenceEquals(of, around))
+            {
+                (of, made) = (around, around.OnAccent());
+            }
+
+            return made;
+        }, ReferenceEqualityComparer.Instance), content);
+    }
+
+    static Node Themed(Memo<Theme> provided, Func<Node> content)
+    {
         bool first = true;
         Reactive.Effect(() =>
         {

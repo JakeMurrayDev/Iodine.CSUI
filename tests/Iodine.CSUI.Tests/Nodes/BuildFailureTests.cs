@@ -449,4 +449,85 @@ public class BuildFailureTests
         image.IsAlive.Should().BeTrue();
         w.Dispose();
     });
+
+    [Fact]
+    public void A_node_made_for_a_page_that_never_opens_goes_with_the_window() => Counted(() =>
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            var opened = Signal(false);
+            using var w = new TestWindow(() =>
+            {
+                var search = Div().Hover(s => s.Bg(Rgba.Black)).Label("Search").Focusable().Child(Text("Search"));
+                return Div().Show(() => opened.Value, () => Div().Child(search));
+            });
+            w.Draw();
+        }
+    });
+
+    [Fact]
+    public void A_node_made_ahead_and_put_in_a_page_later_is_there_and_goes_once() => Counted(() =>
+    {
+        var opened = Signal(false);
+        Node search = default, root = default;
+        using (var w = new TestWindow(() =>
+        {
+            search = Div().Label("Search").Child(Text("Search"));
+            return root = Div().Show(() => opened.Value, () => Div().Child(search));
+        }))
+        {
+            w.Draw();
+            search.IsAlive.Should().BeTrue();
+            opened.Value = true;
+            w.Draw();
+            Shown(root).Should().Be("Search");
+            opened.Value = false;
+            w.Draw();
+        }
+
+        search.IsAlive.Should().BeFalse();
+    });
+
+    [Fact]
+    public void A_node_a_row_or_a_branch_made_and_put_nowhere_goes_with_it() => Counted(() =>
+    {
+        var items = Signal<IReadOnlyList<int>>([1, 2, 3]);
+        var shown = Signal(true);
+        var made = new List<Node>();
+        Node Extra()
+        {
+            var node = Div().Child(Text("extra"));
+            made.Add(node);
+            return node;
+        }
+
+        using var w = new TestWindow(() => Div().Children(
+            Div().For(items, i => { _ = Extra(); return Text($"{i}"); }),
+            Div().Show(() => shown.Value, () => { _ = Extra(); return Text("branch"); })));
+        w.Draw();
+        made.Should().HaveCount(4).And.OnlyContain(n => n.IsAlive);
+
+        items.Value = [1, 3];
+        w.Draw();
+        made.Count(n => n.IsAlive).Should().Be(3, "the row that went took its own");
+        shown.Value = false;
+        w.Draw();
+        made.Count(n => n.IsAlive).Should().Be(2, "and so did the branch");
+    });
+
+    [Fact]
+    public void A_node_one_branch_made_and_another_shows_stays_as_the_first_goes() => Counted(() =>
+    {
+        var first = Signal(true);
+        Node kept = default, home = default, root = default;
+        using var w = new TestWindow(() => root = Div().Children(
+            home = Div(),
+            Div().Show(() => first.Value, () => { kept = Div().Child(Text("kept")); return Div(); })));
+        w.Draw();
+        home.Child(kept);
+        first.Value = false;
+        w.Draw();
+        kept.IsAlive.Should().BeTrue();
+        Shown(root).Should().Be("kept");
+    });
 }

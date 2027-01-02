@@ -13,16 +13,15 @@ public static partial class Adw
     /// </remarks>
     /// <param name="trigger">The node the tooltip is for.</param>
     /// <param name="text">What the tooltip says.</param>
-    /// <returns>A node holding the trigger and its tooltip, to place where the trigger would go.</returns>
-    public static Node Tooltip(Node trigger, string text)
+    /// <returns><paramref name="trigger"/> itself, which keeps its place in a layout.</returns>
+    public static Node Tooltip(Node trigger, string text) => trigger.Tooltip(s_tooltip, text);
+
+    static readonly TooltipStyle s_tooltip = new(static tip =>
+        Div().MaxW(320).Px(10).Py(6).Rounded(9).TextSize(TextSize).TextColor(Rgba.White).Bg(AdwColors.Tooltip)
+            .Border(1).BorderColor(Rgba.White.WithAlpha(0.1f)).Child(Text(() => tip.Text)))
     {
-        var tip = new HL.Tooltip();
-        return Div().FlexRow().Children(
-            tip.Trigger(trigger),
-            tip.Portal(() => tip.Positioner(Div(), new PositionerOptions { Side = Side.Bottom, SideOffset = 6 }).Child(
-                tip.Popup(Div().MaxW(320).Px(10).Py(6).Rounded(9).TextSize(TextSize).TextColor(Rgba.White).Bg(AdwColors.Tooltip)
-                    .Border(1).BorderColor(Rgba.White.WithAlpha(0.1f)).Child(Text(text))))));
-    }
+        Place = new PositionerOptions { Side = Side.Bottom, SideOffset = 6 },
+    };
 
     /// <summary>Gives a node a popover, as libadwaita draws one: a rounded panel with an arrow, beside the node while it is open.</summary>
     /// <remarks>
@@ -30,15 +29,14 @@ public static partial class Adw
     /// Escape, a click outside and focus leaving close it.
     /// </remarks>
     /// <param name="trigger">The node that opens the popover.</param>
-    /// <param name="content">Builds what the popover holds, the first time it opens.</param>
+    /// <param name="content">Builds what the popover holds, each time it opens.</param>
     /// <param name="side">Which side of the trigger the popover opens on, where it has room.</param>
     /// <param name="open">The signal that holds whether the popover is open; <see langword="null"/> for one of its own.</param>
-    /// <returns>A node holding the trigger and its popover, to place where the trigger would go.</returns>
+    /// <returns><paramref name="trigger"/> itself, which keeps its place in a layout.</returns>
     public static Node Popover(Node trigger, Func<Node> content, Side side = Side.Bottom, Signal<bool>? open = null)
     {
         var popover = open is null ? new HL.Popover() : new HL.Popover(open);
-        return Div().FlexRow().Children(
-            popover.Trigger(trigger),
+        return popover.Trigger(trigger).FollowedBy(
             popover.Portal(() => popover.Positioner(Div(), new PositionerOptions { Side = side, SideOffset = ArrowRoom }).Child(
                 popover.Popup(PopupSurface().P(8).Children(Outside(popover.Arrow(Arrow()), () => popover.Placement), content())))));
     }

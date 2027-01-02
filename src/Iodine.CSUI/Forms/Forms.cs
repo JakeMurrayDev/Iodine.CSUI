@@ -171,10 +171,11 @@ public sealed class Form : IFormValidationHost
     readonly Signal<bool> _submitted = new(false);
     readonly Signal<int> _membership = new(0);
     CancellationTokenSource? _whole, _submit;
-    Node _summary, _summaryTitle;
+    Popup? _dialog;
+    Node _root, _summary, _summaryTitle;
     Owner _owner;
     bool _callingSubmit, _refused;
-    int _sequence, _wholeLatest, _edits;
+    int _sequence, _wholeLatest, _edits, _closings;
 
     /// <summary>Initializes a new instance of the <see cref="Form"/> class.</summary>
     /// <remarks>The form starts with no fields and no validators.</remarks>
@@ -311,21 +312,37 @@ public sealed class Form : IFormValidationHost
     /// <param name="node">The node.</param>
     /// <param name="content">Builds what the form holds, inside its scope.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// A form that shows no <see cref="SubmitButton"/>, but exactly one text field of one line, submits itself on Enter in that
+    /// field, unless the popup, dialog or window around it has a <see cref="Node.DefaultButton"/>. With two such fields or more it
+    /// doesn't, as Enter in the first would submit what isn't filled in yet.
+    /// </remarks>
     public Node Root(Node node, Func<Node> content)
     {
         _owner = Graph.Current.CurrentOwnerHandle;
+        _dialog = Popup.Around;
+        _dialog?.Hold(this);
+        _root = node;
         node.Role(Role.Form);
+        node.Store.HoldForm(node, this);
         return node.Child(UI.Provide(Scope, this, content));
     }
 
-    /// <summary>Makes a node the form's submit button: Enter presses it, and pressing it submits.</summary>
+    /// <summary>Makes a node the form's submit button: Enter in the form presses it, and pressing it submits.</summary>
     /// <param name="node">The node.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
-    /// <remarks>An error the submit ends with goes to the nearest error boundary around the button.</remarks>
+    /// <remarks>
+    /// <para>Enter presses it while focus is in its form and nothing that has focus takes Enter, so several forms in a window
+    /// each answer their own. In a modal dialog it answers from anywhere in the dialog, where no <see cref="Node.DefaultButton"/>
+    /// does. While it is disabled, Enter in its form does nothing. Call <see cref="Node.DefaultButton"/> on it as well to have
+    /// it answer for its whole window.</para>
+    /// <para>An error the submit ends with goes to the nearest error boundary around the button.</para>
+    /// </remarks>
     public Node SubmitButton(Node node)
     {
         var owner = Graph.Current.CurrentOwnerHandle;
-        return node.DefaultButton().OnClick(_ => Observe(SubmitAsync(), owner));
+        node.Store.SetSubmit(node, this);
+        return node.OnClick(_ => Observe(SubmitAsync(), owner));
     }
 
     /// <summary>Submits the form as its submit button does, for a control that submits it by itself.</summary>
@@ -390,6 +407,8 @@ public sealed class Form : IFormValidationHost
     /// <para>Every field is touched, and every validator is asked about the whole form. When an error is reported, focus
     /// moves to the error summary or the first invalid field on the page, as <see cref="ErrorFocus"/> says. A call while a submit is running does nothing and returns
     /// <see langword="false"/>.</para>
+    /// <para>A field that commits its text (<see cref="UI.Commits"/>) hands over its draft first, so that what is submitted is what
+    /// the form shows, whatever asked for it. Only a word an input method is in the middle of is left to it.</para>
     /// <para>The form is submitted only on a validation of what it holds now: when a field's value changes while the
     /// validators are asked, or another validation of the whole form overtakes the submit's, they are asked again.
     /// <see cref="Reset"/> ends the submit at once, even when a validator ignores its token, and nothing is submitted;
@@ -397,6 +416,41 @@ public sealed class Form : IFormValidationHost
     /// </remarks>
     /// <returns><see langword="true"/> if the form was valid and submitted; otherwise, <see langword="false"/>.</returns>
     public async ValueTask<bool> SubmitAsync()
+    {
+        int closings = _closings;
+        bool submitted = await Submit();
+        if (submitted && closings == _closings)
+        {
+            _dialog?.Submitted(this);
+        }
+
+        return submitted;
+    }
+
+    /// <summary>
+    /// The dialog the form is in closes, so a submit that runs doesn't close it again. One the person puts an end to that
+    /// way is cancelled as <see cref="Reset"/> cancels it, with the fields left as they are.
+    /// </summary>
+    internal void DialogCloses(bool stop)
+    {
+        _closings++;
+        if (!stop || _submit is not { } submit)
+        {
+            return;
+        }
+
+        var stale = Supersede(++_sequence);
+        if (!_callingSubmit)
+        {
+            _submit = null;
+            _submitting.Value = false;
+        }
+
+        submit.Cancel();
+        Cancel(stale);
+    }
+
+    async ValueTask<bool> Submit()
     {
         if (_submitting.Value)
         {
@@ -420,6 +474,7 @@ public sealed class Form : IFormValidationHost
         {
             while (true)
             {
+                FinishDrafts();
                 int edits = _edits;
                 var (current, errors) = await Run(FormValidationTrigger.Submit, null);
                 if (source.IsCancellationRequested)
@@ -438,7 +493,10 @@ public sealed class Form : IFormValidationHost
                     return false;
                 }
 
-                break;
+                if (!FinishDrafts())
+                {
+                    break;
+                }
             }
 
             if (OnSubmit is { } submit)
@@ -477,6 +535,16 @@ public sealed class Form : IFormValidationHost
 
             source.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Has the fields that commit hand over their drafts, as what the form holds is what it shows. One that is refused stays, for
+    /// its error to be found; if the validators no longer find it, it is handed over then. Returns whether one was.
+    /// </summary>
+    bool FinishDrafts()
+    {
+        using var _ = Reactive.BatchScope();
+        return _root.IsAlive && _root.Store.FinishDrafts(this);
     }
 
     /// <summary>Shows what something other than a validator found, such as a server that was sent the form.</summary>
@@ -560,16 +628,16 @@ public sealed class Form : IFormValidationHost
     {
         int sequence = ++_sequence;
         FormField? field = null;
-        CancellationTokenSource source;
+        var source = _validators.Count > 0 ? new CancellationTokenSource() : null;
         if (fieldName is null)
         {
             var stale = Supersede(sequence);
-            _whole = source = new CancellationTokenSource();
+            _whole = source;
             Cancel(stale);
         }
         else if (_fields.TryGetValue(fieldName, out field))
         {
-            source = field.Begin(sequence, out var before);
+            field.Begin(sequence, source, out var before);
             before?.Cancel();
         }
         else
@@ -583,6 +651,12 @@ public sealed class Form : IFormValidationHost
             if (!IsCurrent(sequence, field))
             {
                 return (false, false);
+            }
+
+            if (source is null)
+            {
+                Apply(sequence, field, null);
+                return (true, false);
             }
 
             var request = new FormValidationRequest(trigger, fieldName);
@@ -703,7 +777,7 @@ public sealed class Form : IFormValidationHost
         _ = Watch(task.AsTask(), owner);
     }
 
-    static void Observe(ValueTask<bool> task, Owner owner)
+    internal static void Observe(ValueTask<bool> task, Owner owner)
     {
         if (task.IsCompletedSuccessfully)
         {
@@ -792,6 +866,11 @@ public sealed class Form : IFormValidationHost
         {
             _summary.Focus();
             _summary.ScrollIntoView();
+            foreach (var field in _fields.Values)
+            {
+                field.LeaveUnsaid();
+            }
+
             return;
         }
 
@@ -826,9 +905,11 @@ public sealed class FormField
     readonly Memo<string?> _own;
     readonly Owner _owner;
     readonly FormGroup? _group;
-    Node _label, _description, _error;
+    Node _label, _description, _error, _said;
+    string? _readElsewhere;
     Action? _rebase;
-    bool _within;
+    Effect _follows;
+    bool _within, _outdated;
     CancellationTokenSource? _pending;
 
     /// <summary>Initializes a new instance of the <see cref="FormField"/> class.</summary>
@@ -963,12 +1044,13 @@ public sealed class FormField
     public Node Control<T>(Node node, Func<T> value)
     {
         ControlNode = node;
+        node.Store.SetFormField(node, this);
         Connect();
         _within = false;
         var first = Reactive.Untrack(value);
         bool started = false;
         _rebase = () => first = Reactive.Untrack(value);
-        Reactive.Effect(() =>
+        _follows = Reactive.Effect(() =>
         {
             var now = value();
             using (UI.UntrackScope())
@@ -1011,14 +1093,22 @@ public sealed class FormField
             return false;
         }
 
-        bool asked = _group?.ShowContent() ?? false;
+        bool held = _within, asked = _group?.ShowContent() ?? false;
         if (asked && !ControlNode.Store.IsShown(ControlNode.Id))
         {
             Dispatcher.Current.Post(() => FocusNow());
-            return true;
+        }
+        else if (!FocusNow())
+        {
+            return false;
         }
 
-        return FocusNow();
+        if (!held)
+        {
+            LeaveUnsaid();
+        }
+
+        return true;
     }
 
     bool FocusNow()
@@ -1108,17 +1198,172 @@ public sealed class FormField
     }
 
     /// <summary>Makes a node show the field's first error, hidden while there is none.</summary>
-    /// <remarks>The node also describes the field's control, after its description.</remarks>
+    /// <remarks>
+    /// The node also describes the field's control, after its description. A screen reader reads the error out as it appears or
+    /// changes, once it is idle. When focus moves to the field, or to the form's <see cref="Form.ErrorSummary"/>, as a submit
+    /// fails, the error is read there instead.
+    /// </remarks>
     /// <param name="node">The node, which holds the text.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public Node ErrorText(Node node)
     {
         _error = node;
         Connect();
-        return node.PartHidden(() => Error is null).Child(UI.Text(() => Error ?? ""));
+        _said = UI.Text("");
+        Reactive.Bind(_said, this, static (text, field) => field.Say(text));
+        return node.PartHidden(() => Error is null).Child(_said);
+    }
+
+    /// <summary>Shows the error there is now, which is read out as it is new unless focus went where it is read.</summary>
+    void Say(Node text)
+    {
+        var error = Error;
+        if (error != _readElsewhere)
+        {
+            _readElsewhere = null;
+        }
+
+        text.Text = error ?? "";
+        if (error is not null)
+        {
+            ReadOut(text, _readElsewhere is null ? LiveRegion.Polite : LiveRegion.Off);
+        }
+    }
+
+    static void ReadOut(Node text, LiveRegion live)
+    {
+        if ((text.Store.AccessOf(text.Id)?.Live ?? LiveRegion.Off) != live)
+        {
+            text.Live(live);
+        }
+    }
+
+    /// <summary>
+    /// Leaves the error there is now unsaid, as focus goes where it is read, whether or not it shows yet: it is shown as the
+    /// batch ends. The next one is read out again.
+    /// </summary>
+    internal void LeaveUnsaid()
+    {
+        if (!_said.IsAlive)
+        {
+            return;
+        }
+
+        using (UI.UntrackScope())
+        {
+            _readElsewhere = Error;
+            if (_readElsewhere is not null)
+            {
+                ReadOut(_said, LiveRegion.Off);
+            }
+        }
     }
 
     internal void Touch() => _touched.Value = true;
+
+    /// <summary>
+    /// A draft in the control is finished: say whether it may be handed over. One that is the field's value is validated first,
+    /// as focus leaving the field does, which then doesn't do so again.
+    /// </summary>
+    /// <param name="leaving">Whether focus leaves the field.</param>
+    /// <param name="draft">The signal that holds the draft, or <see langword="null"/> for none.</param>
+    /// <param name="heard">Whether the app hears of each edit in another way, and may check what it heard.</param>
+    /// <param name="validated">Whether the field was validated. Otherwise it is to be once its value is the new one.</param>
+    internal bool Finish(bool leaving, Signal<string>? draft, bool heard, out bool validated)
+    {
+        validated = Knows(draft, heard);
+        if (validated)
+        {
+            Finished(leaving);
+        }
+
+        if (!Refuses(draft, heard))
+        {
+            return true;
+        }
+
+        if (!validated)
+        {
+            Finished(leaving);
+            validated = true;
+        }
+
+        Check();
+        return false;
+    }
+
+    /// <summary>A draft in the control is finished: validate the field as focus leaving it does, which then doesn't do so again.</summary>
+    internal void Finished(bool leaving)
+    {
+        if (!leaving || _within)
+        {
+            _within &= !leaving;
+            Touch();
+            Changed(FormValidationTrigger.Blur);
+        }
+    }
+
+    /// <summary>A draft in the control was edited: what was reported until now is about another text, and refuses this one no more.</summary>
+    internal void Outdate() => _outdated = true;
+
+    /// <summary>What was reported for the field goes, as the person has gone on from the value it is about.</summary>
+    internal void ForgetReported()
+    {
+        if (!_messages.Peek().IsEmpty)
+        {
+            _messages.Value = ImmutableArray<FormMessage>.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Whether a draft is wrong, by the field's own check run now or by what was reported since it was last edited. What is
+    /// wrong with the value there was before refuses nothing: the draft may be what puts it right. It is for a field whose owner
+    /// is being disposed too, whose <see cref="IsInvalid"/> follows nothing any more.
+    /// </summary>
+    internal bool Refuses(Signal<string>? draft, bool heard)
+    {
+        if (Validate is not null && (heard || draft is not null) && Validate() is not null && (heard || Checks(draft!)))
+        {
+            return true;
+        }
+
+        if (_outdated || !Knows(draft, heard))
+        {
+            return false;
+        }
+
+        foreach (var m in _messages.Peek())
+        {
+            if (m.Severity == MessageSeverity.Error)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the field's value is the draft, as far as can be told, and not only what the app keeps of it.</summary>
+    bool Knows(Signal<string>? draft, bool heard) =>
+        heard || draft is not null && (_follows.IsDisposed || Graph.Current.Reads(_follows.Id, draft));
+
+    /// <summary>Whether what the field's own check finds is about a draft: whether it read the signal that holds it.</summary>
+    bool Checks(Signal<string> draft)
+    {
+        var graph = Graph.Current;
+        var before = graph.BeginWatch(0, default);
+        try
+        {
+            var check = Reactive.Memo(Validate!);
+            try
+            {
+                _ = check.Peek();
+                return graph.Reads(check.Id, draft);
+            }
+            finally { check.Dispose(); }
+        }
+        finally { graph.EndWatch(0, before); }
+    }
 
     internal void Clean()
     {
@@ -1147,6 +1392,7 @@ public sealed class FormField
             }
 
             _messages.Value = mine is null ? ImmutableArray<FormMessage>.Empty : mine.ToImmutable();
+            _outdated = false;
         }
 
         Check();
@@ -1159,15 +1405,18 @@ public sealed class FormField
     void Check() => _checks.Value = _checks.Peek() + 1;
 
     /// <summary>A validation of the field alone starts: it overtakes the one before, whose source is handed back to cancel.</summary>
-    internal CancellationTokenSource Begin(int sequence, out CancellationTokenSource? before)
+    /// <param name="sequence">The validation's place among those asked for.</param>
+    /// <param name="source">What cancels it, or <see langword="null"/> when there is no validator to ask.</param>
+    /// <param name="before">The source of the one before, if it still runs.</param>
+    internal void Begin(int sequence, CancellationTokenSource? source, out CancellationTokenSource? before)
     {
         Latest = sequence;
         before = _pending;
-        return _pending = new CancellationTokenSource();
+        _pending = source;
     }
 
     /// <summary>A validation that covers the field ended.</summary>
-    internal void End(CancellationTokenSource source)
+    internal void End(CancellationTokenSource? source)
     {
         if (ReferenceEquals(_pending, source))
         {

@@ -7,12 +7,13 @@ Run every command from the repository's root. [Running the samples](../docs/runn
 | [Playground](Iodine.CSUI.Playground) | Every feature, control and skin on a page of its own. Start here |
 | [Tracker](Iodine.CSUI.Tracker) | The reference app: an issue tracker over 100,000 issues |
 
-These two were made to find the framework's limits:
+These were made to find the framework's limits:
 
 | Sample | What it is |
 | --- | --- |
 | [Fathom](Iodine.CSUI.Fathom) | A Git client in the Mac skin, for histories and diffs of any length |
 | [Flotilla](Iodine.CSUI.Flotilla) | A community chat whose server sends up to 5,000 events a second |
+| [Purser](Iodine.CSUI.Purser) | A household's money in the Windows skin: a ledger to search, edit in place and undo |
 
 These build a design system of their own, each in more than one look:
 

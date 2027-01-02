@@ -31,6 +31,21 @@ static class Parts
         return node;
     }
 
+    /// <summary>
+    /// The greatest height of a list that opens beside <paramref name="anchor"/>: <paramref name="most"/>, or the room there
+    /// if that is less. Until the list has been placed, the room is the window's.
+    /// </summary>
+    internal static float Tallest(Popup popup, Node anchor, float most)
+    {
+        float room = popup.Placement.Available.Height;
+        if (room <= 0 && anchor.IsAlive)
+        {
+            room = anchor.WindowBounds().Window.Height;
+        }
+
+        return MathF.Min(most, MathF.Max(0, room));
+    }
+
     /// <summary>The control's states a part shows too, for its styles.</summary>
     internal const NodeStates Mirrored = NodeStates.Checked | NodeStates.Indeterminate | NodeStates.ReadOnly | NodeStates.Required;
 
@@ -99,4 +114,11 @@ static class Parts
     /// <summary>The flags a control has from its read-only and required options.</summary>
     internal static NodeStates Flags(Func<bool>? readOnly, Func<bool>? required) =>
         (readOnly is { } r && r() ? NodeStates.ReadOnly : 0) | (required is { } q && q() ? NodeStates.Required : 0);
+
+    /// <summary>
+    /// Which of those flags are the control's to set: the options it was given. The others are left to whoever sets them, such as
+    /// a form's field, which a control writing them again with each change of its value would undo.
+    /// </summary>
+    internal static NodeStates Given(Func<bool>? readOnly, Func<bool>? required) =>
+        (readOnly is null ? 0 : NodeStates.ReadOnly) | (required is null ? 0 : NodeStates.Required);
 }

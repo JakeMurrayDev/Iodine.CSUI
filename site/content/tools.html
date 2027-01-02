@@ -99,7 +99,7 @@
 
 <h3>Pictures and contrast</h3>
 
-<p>Two checks look at the window as drawn, so they need a GPU. <code>Picture()</code> draws the window and reads it back, to compare with a picture you keep with your tests. <code>CheckContrast()</code> fails if any text is hard to tell from what is behind it, and names the text and both colors:</p>
+<p>Two checks look at the window as drawn, so they need a GPU. <code>Picture()</code> draws the window and reads it back, to compare with a picture you keep with your tests. <code>CheckContrast()</code> fails if any text is hard to tell from what is behind it, and names the text and both colors. Disabled controls are let off, behind an open dialog too:</p>
 
 <snippet name="test-pictures"/>
 

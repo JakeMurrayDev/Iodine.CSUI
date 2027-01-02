@@ -279,6 +279,60 @@ public static partial class NodeExtensions
     public static Node Show<T>(this Node node, Func<T?> value, Func<T, Node> then, Func<Node>? otherwise) where T : struct =>
         ShowValue<T?>(node, value, v => then(v!.Value), otherwise);
 
+    /// <summary>Gives the node a child built once while there is a value, which follows the value as it changes.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="node">The node holding the child.</param>
+    /// <param name="value">Computes the value, or <see langword="null"/> for no child.</param>
+    /// <param name="then">Builds the child. It reads the value from the memo it is given.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <para>It is for what stays as its subject changes, such as a pane with the details of the item selected: going from one
+    /// item to the next keeps its scroll position, its focus and every node, and writes only what differs.
+    /// <see cref="Show{T}(Node, Func{T}, Func{T, Node})"/> builds another child for another value.</para>
+    /// <para>The memo always has a value. Once there is none, it keeps the last while the child leaves.</para>
+    /// <code>
+    /// pane.ShowFollowing(() =&gt; list.Selected, item =&gt; Text(() =&gt; item.Value.Name), () =&gt; Text("Nothing selected"))
+    /// </code>
+    /// </remarks>
+    public static Node ShowFollowing<T>(this Node node, Func<T?> value, Func<Memo<T>, Node> then) where T : class =>
+        node.ShowFollowing(value, then, null);
+
+    /// <summary>
+    /// Gives the node a child built once while there is a value, which follows the value as it changes, and another for when
+    /// there is none.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="node">The node holding the child.</param>
+    /// <param name="value">Computes the value, or <see langword="null"/> for none.</param>
+    /// <param name="then">Builds the child. It reads the value from the memo it is given.</param>
+    /// <param name="otherwise">Builds the child shown while there is no value, or <see langword="null"/> for none.</param>
+    /// <returns>The node.</returns>
+    /// <remarks><inheritdoc cref="ShowFollowing{T}(Node, Func{T}, Func{Memo{T}, Node})" path="/remarks/node()"/></remarks>
+    public static Node ShowFollowing<T>(this Node node, Func<T?> value, Func<Memo<T>, Node> then, Func<Node>? otherwise) where T : class
+    {
+        var now = UI.Memo(value);
+        return node.Show(() => now.Value is not null, () =>
+        {
+            T last = now.Peek()!;
+            return then(UI.Memo(() => last = now.Value ?? last));
+        }, otherwise);
+    }
+
+    /// <inheritdoc cref="ShowFollowing{T}(Node, Func{T}, Func{Memo{T}, Node})"/>
+    public static Node ShowFollowing<T>(this Node node, Func<T?> value, Func<Memo<T>, Node> then) where T : struct =>
+        node.ShowFollowing(value, then, null);
+
+    /// <inheritdoc cref="ShowFollowing{T}(Node, Func{T}, Func{Memo{T}, Node}, Func{Node})"/>
+    public static Node ShowFollowing<T>(this Node node, Func<T?> value, Func<Memo<T>, Node> then, Func<Node>? otherwise) where T : struct
+    {
+        var now = UI.Memo(value);
+        return node.Show(() => now.Value is not null, () =>
+        {
+            T last = now.Peek()!.Value;
+            return then(UI.Memo(() => last = now.Value ?? last));
+        }, otherwise);
+    }
+
     static Node ShowValue<T>(Node node, Func<T?> value, Func<T, Node> then, Func<Node>? otherwise)
     {
         var seg = new ShowSegment<T>(node, then, otherwise);

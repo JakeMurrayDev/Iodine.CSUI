@@ -20,15 +20,26 @@ The cases are the pointer (move, down, up, wheel, and a trackpad's pinch), keys 
 - **Tab** and **Shift+Tab** walk focusable nodes in tree order, skip hidden subtrees and wrap at either end. They move focus only when no handler took the key. Which nodes they reach follows the [platform's conventions](building-blocks.md#building-blocks-platform-conventions-collections-selection-and-forms): every control on Windows and Linux, and on macOS only text fields and lists unless Keyboard Navigation is on in System Settings.
 - `.KeepsFocus()` leaves focus where it is when the node is pressed. On a button it leaves Tab and the keys as they were, so a toolbar's commands act on the text one is in, and are still reached without a pointer.
 - `node.Focus()` focuses a node. Called on a node that isn't in a window yet, it takes effect in the frame that first shows it, whether the whole window is new or only a part of it, such as a field that appears to rename something.
-- `.OnFocus(focused => …)` hears gaining and losing it.
-- A focused node that is freed, or that is inside a list row put aside, gives focus to the nearest node it was within that can hold it, or to none. That happens at the next frame or input: the node store tells the window when the focused node is freed ([freed nodes](architecture.md#signals)), so nothing is checked on frames where focus stays put. A frame settles focus before it lays out, and again after, since content that follows its container's size can swap what held it.
+- `.OnFocus(focused => …)` hears gaining and losing it. A handler that throws stops nothing: focus is where it was sent, every other node has heard, and then the error goes to the boundary around the node, or to whoever moved focus.
+- **Focus leaves what no one sees.** A focused node that is hidden, or in something hidden, that is removed, or that is inside a list row put aside, hears once that it lost focus. Focus goes to the nearest node around it that shows and can hold it, or to none, and Tab goes on from where it was.
+  - A node that is removed hears of it just before anything it holds is disposed, so a field that saves as it loses focus still can: what an input method was composing is typed into it first. An error its handler throws goes to the boundary around what is removed, or else out of the next frame or input; the removal is finished first.
+  - A hidden node hears of it, and focus moves on, at the next frame or input, so nothing typed reaches it. What is shown again by then keeps focus, and so does a node given focus while it was hidden, which is about to show.
+  - Until then the app can move focus itself, and where it puts it is where it stays. The handler that hears of it can too, but not back into what is going.
+  - Nothing is checked on frames that hide and remove nothing. Hiding a node asks each window whether focus is within it, a search of at most 64 numbers.
+- **Where Tab goes on from.** What is hidden keeps its place in the tree, and what is removed leaves a place after the node before it. Tab goes to the next stop after that place, and Shift+Tab to the one before it, whatever came or went around it since. Focus moving anywhere else, or a press on nothing, ends it. A control that is disabled while it has focus leaves its place too.
 - **The focus manager.** A window's focus lives in `FocusManager`, apart from the rest of `SignalWindow`. It holds:
   - the focused node and the nodes it is within, which carry the focus states;
   - the last 16 nodes that lost focus, where a popup gives focus back when its own target is gone;
-  - letting go of freed nodes and of rows put aside;
+  - letting go of nodes that are hidden, removed or freed and of rows put aside, and the place Tab goes on from then;
   - Tab order.
 
   The window tells it where input came from. It tells the window when focus moves, so that a held Space lets go, the caret blinks from the start, and text input and the accessibility tree follow.
+
+> **Focus in what goes away: how it was decided.**
+> - *Found: a hidden field went on taking keys.* Hiding changed only what is laid out and drawn, and a removed node was let go of without hearing it, so typing changed a field no one saw, and what it was to save as it lost focus was lost.
+> - *Chosen: what hides or removes a node says so,* over looking at the focused node each frame. Only a change that can hide a node costs anything.
+> - *Chosen: a removed node hears of it before its owner is disposed, and the rest waits for the frame.* Its handler needs its signals and its text. Where focus goes waits, as the code that removed it often moves focus next.
+> - *Chosen: focus goes to what is around it, not to the next stop.* Moving to a neighbour would read out something the person didn't ask for, and a field that appears would open the on-screen keyboard. Tab goes on from the place instead, as browsers have it.
 
 **Key routing.** A key goes to the focused node's `.OnKeyDown` first, then to each ancestor's, until a handler returns true. With nothing focused, only the root is asked. Text typed (`.OnTextInput`) follows the same path; when no handler takes it and one of them moved focus into a text field, that field types it, so a menu trigger that opens a search box on a letter loses nothing. A text field handles its own keys before its handlers see them, and passes on the ones it does not use: **Enter**, **Escape**, **Tab** and unknown shortcuts. A text area keeps **Enter** for a new line.
 
@@ -64,12 +75,36 @@ The owner hears every move until the button comes up, wherever the pointer is, t
 - Cut, copy, paste and select all with **⌘** on macOS and iOS, **Ctrl** elsewhere, through the host's clipboard (or the window's own, `SignalWindow.Clipboard`). Pasted line breaks and tabs become spaces.
 - Undo with **⌘Z**, redo with **⌘⇧Z** (**Ctrl+Z**, **Ctrl+Shift+Z** and **Ctrl+Y** elsewhere).
 - **Its width** is its column's or its grid cell's, as a box's is. Where nothing gives it one, as in a row, it is 240 px wide (an area 320), or narrower where there is less room. What it holds never changes that, so a field doesn't grow as it is typed in.
-- The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from its theme (`TextFieldColors.FromTheme`) and follow it when the theme changes, a theme provided to its subtree included; a background or border the app sets on the field stays. Pass `colors:` to fix them instead.
+- The field is a focusable box holding a text node, so it is styled like any node: `TextField(name).W(280).Bg(…)`. Its colours come from its theme (`TextFieldColors.FromTheme`) and follow it when the theme changes, a theme provided to its subtree included; a background or border the app sets on the field stays. Focus shows on the border, which gets the colour it had back as focus leaves. Pass `colors:` to fix them instead.
 - Its characters live in the text arena like any text node's. An edit composes the new line in the store's scratch buffer and copies it into the node's run. The caret and selection are drawn as two quads during the field's paint, under and over its glyphs. A line wider than the field scrolls to keep the caret in view.
 
 Typing, moving the caret and drag-selecting allocate nothing, enforced by the zero-allocation gate. A field bound to a `Signal<string>` makes one string per edit for its signal, by design.
 
 **Read-only fields and a limit.** `.ReadOnly()` or `.ReadOnly(() => …)` on a field or area keeps its caret, selection and copy, and refuses every edit; it holds the `ReadOnly` state and says so to assistive technology, and while it is read-only no input method opens over it. `.MaxLength(n)` counts graphemes of the text an edit would make: typing past it is refused, a paste is cut to fit, and a joiner typed at the limit, which makes no new grapheme, is let in.
+
+**A field that commits.** `.Commits(value, commit)` makes a field or area edit something the app keeps elsewhere, such as a property of an immutable record. The field shows the value and holds the draft; `commit` gets the finished text.
+
+```csharp
+TextArea(placeholder: "Add a note", rows: 4).Commits(() => payment.Value.Notes, text => payment.Value = payment.Value with { Notes = text })
+```
+
+- **When.** As focus leaves, on **Enter** in a field of one line, when the form around it is submitted, and when the field is removed or its window closes. Only a text other than the value is committed. Enter goes on to the nodes around the field afterwards, so a form can submit. A window that stops being the active one commits nothing.
+- **Escape** takes an edited field back to the value. With nothing to take back it goes on, so a dialog closes.
+- **What was kept shows.** After a commit the field shows the value again, so an app that trims the text, or refuses it, shows what it kept. If `commit` throws, the draft stays. Where the field is going, there is nothing left to hold it: the error goes to the boundary around the field, or else out of the next frame, and everything else that goes with it still does.
+- **A value that changes elsewhere** shows, unless the field holds a draft. Then what the person types stays and is committed over the new value, and Escape shows the new one.
+- **In a form's field** a draft with an error isn't committed: it stays with its error, and Enter goes no further. A check that takes time isn't waited for: the draft is committed on what is known as focus leaves. To check the draft, bind the field to a signal, which then holds it, and read that signal in `Validate`.
+- **A check of the value refuses no draft.** Where `Validate` reads what the app keeps and not the draft, what it finds is about the value there was before, which the draft may put right. The draft is committed, and the new value checked. What a server said of a field (`Form.Report`) is over in the same way once the person edits it.
+- **In a virtual list's row** a draft goes to the item it was typed for, as the row is given another. A draft that is refused is dropped then, as the item it is for has no field any more.
+- **Cost.** The draft is the field's own text, compared only when it is finished, so typing allocates nothing. A commit makes the one string it hands over.
+- **Not for** a dialog that can be cancelled, as the field commits when the dialog goes, nor for a number field or a combo box, which finish their text themselves. Outside a virtual list, build the field anew for another record, so that a draft goes to the record it was typed for.
+
+> **Decisions for a field that commits**
+> - *Chosen: something a field does, not another field.* Every skin's field can do it, with the options it has already.
+> - *Chosen: what the person types wins over a value that changes meanwhile.* Taking the text away loses work the person can see; the other value can still be had with Escape.
+> - *Chosen: a draft is committed as its field goes.* Choosing another record often removes the field before focus leaves it, and the draft would be lost. It is handed over while what the app's functions read is still there.
+> - *Chosen: the check runs before the commit.* Focus leaving is also when a form validates a field. The field is validated first, and once.
+> - *Changed: only an error about the draft refuses it.* Any error the field had did, so a field whose value was wrong, or that a server had refused, took no other text for good. What `Validate` read says which it is about: the signal that holds the draft, or not. A field whose app hears each edit through `OnTextChange` is taken to check what it heard.
+> - *Chosen: a submit commits the drafts in its form.* A click and Enter did so already, by moving focus or through the field. A submit from code, as by a menu or a timer, sent the value from before. A word an input method is in the middle of stays with it.
 
 **Password fields.** `SecureField(signal, placeholder)` and `SecureField(text, placeholder, changed: span => …)` are fields whose text is never drawn:
 
@@ -100,6 +135,13 @@ Div().FlexRow().Gap(6).Children(
 - **Undoing** puts back the text and the selection as they were before the step. Redo is lost at the next edit.
 - **Limits.** The newest 200 steps and 64K characters are kept, oldest dropped first. Steady typing allocates nothing. A run of typing or erasing that reaches the limit drops older steps and keeps growing: it once wrote the next character into the step the limit had just moved, so undoing lost it.
 - Setting the text from outside (code or the bound signal) starts the history over.
+- **Around a field.** While it has steps, undone ones too, the field keeps the undo and redo keys and actions. With none it lets them go on, to [the app's own history](services.md) if there is one.
+
+**Completing what is typed.** `field.Completes(typed => …)` gives a text field of one line the whole text for what was typed at its end, or null. The field shows it with what was added selected and the caret where the person types.
+- **One edit.** The function is asked before the edit is made, so the filter, the listeners and the bound signal hear the completed text once. If the filter refuses it, the field asks about the typed text alone.
+- **Not asked** as text is erased, pasted, composed or typed before the end. Backspace therefore takes the added part off, and it stays off until more is typed.
+- **Undo.** Typing over the added part goes on with the same step, so undoing takes back a run of typing with its completions.
+- **Cost.** What is typed is read as a span and the text shown is the function's own string, so a field that completes from a list allocates nothing.
 
 **Input methods.** While an input method composes (Japanese, Chinese, Korean, or an accent from a dead key), its text in progress shows in place of the selection, underlined thinly, with the part it is converting underlined thickly. This is the desktop's way. [On Android](android.md#typing) every word is typed through one, so there it is the field's text at once.
 - **Not text yet.** The text in progress is not the editor's text: `node.Text`, the bound signal and `changed` don't see it, and undo skips it. The keys are the input method's while it composes.

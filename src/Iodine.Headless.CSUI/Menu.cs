@@ -398,10 +398,10 @@ public abstract class Menu
     public Node Separator(Node node) => node.Role(Role.Separator).AccessOrientation(
         _orientation == Iodine.CSUI.Orientation.Vertical ? Iodine.CSUI.Orientation.Horizontal : Iodine.CSUI.Orientation.Vertical);
 
-    /// <summary>Opens the menu from code.</summary>
-    /// <param name="trigger">The trigger to open it on, one of its own, or the default node for none.</param>
+    /// <summary>Opens the menu from code, beside any node.</summary>
+    /// <param name="trigger">The node to open it on: one of its triggers, or any other; the default node for none.</param>
     /// <remarks>The menu takes focus as when pressed.</remarks>
-    /// <exception cref="ArgumentException"><paramref name="trigger"/> isn't one of the menu's triggers.</exception>
+    /// <exception cref="ArgumentException"><paramref name="trigger"/> has been freed.</exception>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the menu from code.</summary>
@@ -1154,6 +1154,7 @@ public abstract partial class MenuBase<TKey> : Menu
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
     readonly Dictionary<TKey, ItemInfo> _infos = new();
     readonly Dictionary<TKey, Menu> _opens = new();
+    readonly LateStart? _makesList;
     SelectableList<TKey>? _list;
     Func<KeyDownEvent, bool>? _popupKey;
     Func<KeyUpEvent, bool>? _spaceUp;
@@ -1164,7 +1165,14 @@ public abstract partial class MenuBase<TKey> : Menu
     TKey _lastKey = default!;
     Node _lastItem;
 
-    private protected MenuBase(IKeyedCollection<TKey> items, Signal<bool> open, bool context) : base(open, context) => Items = items;
+    private protected MenuBase(IKeyedCollection<TKey> items, Signal<bool> open, bool context) : base(open, context)
+    {
+        Items = items;
+        if (!Reactive.CurrentOwner.IsDisposed)
+        {
+            _makesList = new LateStart(() => _list = MakeList());
+        }
+    }
 
     /// <summary>Gets the items.</summary>
     /// <value>The collection the menu shows.</value>
@@ -1198,7 +1206,19 @@ public abstract partial class MenuBase<TKey> : Menu
     /// <remarks>Make a <see cref="Iodine.CSUI.VirtualList{T}"/> of a filterable menu over these.</remarks>
     public IKeyedCollection<TKey> Shown => Nav.Collection;
 
-    private protected SelectableList<TKey> Nav => _list ??= Reactive.Root(_ => MakeList());
+    /// <summary>The list of what shows, made at its first use with the owner the menu was made in, or with none.</summary>
+    private protected SelectableList<TKey> Nav
+    {
+        get
+        {
+            if (_list is null)
+            {
+                _makesList?.Ensure();
+            }
+
+            return _list ??= Reactive.RunWithOwner(default, MakeList);
+        }
+    }
 
     /// <summary>Returns a value indicating whether an item is highlighted: the one the arrow keys or the pointer came to last.</summary>
     /// <param name="key">The item's key.</param>
@@ -1510,7 +1530,7 @@ public abstract partial class MenuBase<TKey> : Menu
         var key = list.Collection.KeyAt(i);
         if (list.UsesVirtualFocus)
         {
-            list.FocusKey(key);
+            list.SetCurrent(key);
             return true;
         }
 
@@ -1527,7 +1547,7 @@ public abstract partial class MenuBase<TKey> : Menu
             _listNode.Focus();
         }
 
-        list.FocusKey(key);
+        list.SetCurrent(key);
         return true;
     }
 
@@ -1659,7 +1679,7 @@ public abstract partial class MenuBase<TKey> : Menu
 
                 if (list.UsesVirtualFocus)
                 {
-                    list.FocusKey(key, reveal: false);
+                    list.SetCurrent(key, reveal: false);
                 }
                 else
                 {

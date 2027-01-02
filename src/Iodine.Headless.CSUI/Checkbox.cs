@@ -29,19 +29,43 @@ public sealed class Checkbox
     Node _root, _label;
 
     /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class.</summary>
+    /// <remarks>The check box keeps its own value, and starts unchecked.</remarks>
+    public Checkbox() : this(false) { }
+
+    /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class.</summary>
     /// <param name="checked">Whether the box starts checked.</param>
     /// <remarks>The check box keeps its own value.</remarks>
-    public Checkbox(bool @checked = false) : this(Signal(@checked)) { }
+    public Checkbox(bool @checked) : this(Signal(@checked)) { }
 
     /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class.</summary>
     /// <param name="checked">The signal that holds whether the box is checked; the check box reads and sets it.</param>
     public Checkbox(Signal<bool> @checked) => _checked = @checked;
+
+    /// <summary>Initializes a new instance of the <see cref="Checkbox"/> class.</summary>
+    /// <param name="checked">A function, read as a signal, that says whether the box is checked, or <see langword="null"/> while it is mixed.</param>
+    /// <param name="change">What a press does, given whether the box is to be checked: <see langword="true"/> for a mixed one.</param>
+    /// <remarks>
+    /// The check box keeps no value: it shows what the app works out and nothing else, so a press whose <paramref name="change"/>
+    /// does nothing leaves it as it was. It is for a box that stands for other state, such as whether a row is selected, or
+    /// whether all of them are, some, or none. The function runs once for each change of what it reads, however many parts show it.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="checked"/> or <paramref name="change"/> is <see langword="null"/>.</exception>
+    public Checkbox(Func<bool?> @checked, Action<bool> change)
+    {
+        ArgumentNullException.ThrowIfNull(@checked);
+        ArgumentNullException.ThrowIfNull(change);
+        _group = new CheckboxMirror(@checked, change);
+    }
 
     internal Checkbox(ICheckboxOwner group) => _group = group;
 
     /// <summary>Gets a value indicating whether the box is checked, read as a signal.</summary>
     /// <value><see langword="true"/> if the box is checked; otherwise, <see langword="false"/>.</value>
     public bool Checked => _group is { } g ? g.IsChecked(this) : _checked!.Value;
+
+    /// <summary>Gets a value indicating whether the box shows as mixed, neither checked nor not, read as a signal.</summary>
+    /// <value><see langword="true"/> if the box is mixed; otherwise, <see langword="false"/>.</value>
+    public bool IsIndeterminate => (Indeterminate is { } i && i()) || (_group is { } g && g.IsIndeterminate(this));
 
     /// <summary>
     /// Gets or initializes a function, read as a signal, that says whether the box shows as mixed, neither checked nor
@@ -73,11 +97,12 @@ public sealed class Checkbox
     /// <remarks>In a group it is asked before the group's handler. Canceling the details keeps the box as it is.</remarks>
     public ChangeHandler<bool>? OnChange { get; init; }
 
-    bool IsIndeterminate() => (Indeterminate is { } i && i()) || (_group is { } g && g.IsIndeterminate(this));
+    /// <summary>What disables the parts, or nothing where nothing can.</summary>
+    Func<bool>? Off => Disabled is null && _group is null or CheckboxMirror ? null : IsDisabled;
 
     bool IsDisabled() => (Disabled is { } d && d()) || (_group is { } g && g.IsDisabled());
 
-    bool? Shown() => IsIndeterminate() ? null : Checked;
+    bool? Shown() => IsIndeterminate ? null : Checked;
 
     /// <summary>Makes a node the check box.</summary>
     /// <param name="node">The node.</param>
@@ -91,7 +116,7 @@ public sealed class Checkbox
             node.State(NodeStates.ReadOnly | NodeStates.Required, () => Parts.Flags(ReadOnly, Required));
         }
 
-        Parts.Button(node, Disabled is null && _group is null ? null : IsDisabled, focusableWhenDisabled: false, inGroup: false);
+        Parts.Button(node, Off, focusableWhenDisabled: false, inGroup: false);
         if (_label.IsAlive)
         {
             node.LabelledBy(_label);
@@ -109,8 +134,7 @@ public sealed class Checkbox
     /// <remarks>The mark holds <see cref="NodeStates.Starting"/> as it comes and <see cref="NodeStates.Ending"/> until its
     /// transitions finish as it goes.</remarks>
     public Node Indicator(Node into, Func<Node> build, bool keepMounted = false) =>
-        Parts.Indicator(into, () => Checked || IsIndeterminate(), build, keepMounted, PartStates,
-            Disabled is null && _group is null ? null : IsDisabled);
+        Parts.Indicator(into, () => Checked || IsIndeterminate, build, keepMounted, PartStates, Off);
 
     /// <summary>Makes a node the box's label: pressing it presses the box, and its text names it.</summary>
     /// <param name="node">The label.</param>
@@ -122,7 +146,7 @@ public sealed class Checkbox
     public void Toggle() => Press(new ChangeDetails(ChangeReason.None));
 
     NodeStates PartStates() =>
-        (IsIndeterminate() ? NodeStates.Indeterminate : Checked ? NodeStates.Checked : 0) | Parts.Flags(ReadOnly, Required);
+        (IsIndeterminate ? NodeStates.Indeterminate : Checked ? NodeStates.Checked : 0) | Parts.Flags(ReadOnly, Required);
 
     void Press(ChangeDetails details)
     {
@@ -160,6 +184,22 @@ interface ICheckboxOwner
     bool IsDisabled();
     void Register(Checkbox box, Func<bool>? disabled);
     void Request(Checkbox box, bool @checked, ref ChangeDetails details);
+}
+
+/// <summary>What a check box without a value of its own shows and does, as the app says.</summary>
+sealed class CheckboxMirror(Func<bool?> @checked, Action<bool> change) : ICheckboxOwner
+{
+    readonly Memo<bool?> _shown = Memo(@checked);
+
+    public bool IsChecked(Checkbox box) => _shown.Value == true;
+
+    public bool IsIndeterminate(Checkbox box) => _shown.Value is null;
+
+    public bool IsDisabled() => false;
+
+    public void Register(Checkbox box, Func<bool>? disabled) { }
+
+    public void Request(Checkbox box, bool @checked, ref ChangeDetails details) => change(@checked);
 }
 
 /// <summary>

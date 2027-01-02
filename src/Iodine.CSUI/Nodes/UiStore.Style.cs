@@ -7,6 +7,18 @@ internal sealed partial class UiStore
 {
     internal ref Style MutableStyle(Node n) => ref MutableStyle(Check(n));
 
+    /// <summary>A node's style for the app to write anything in, which may hide the node, and with it what has focus.</summary>
+    internal ref Style WrittenStyle(Node n)
+    {
+        int id = Check(n);
+        if (Ui[id].PaintStamp != 0)
+        {
+            Hides(id);
+        }
+
+        return ref MutableStyle(id);
+    }
+
     ref Style MutableStyle(int id)
     {
         if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
@@ -77,6 +89,27 @@ internal sealed partial class UiStore
             }
         }
         _textWrites.Clear();
+    }
+
+    /// <summary>
+    /// The person asks for larger or smaller text, or a window's tree was just made: shape the text below
+    /// <paramref name="root"/> again, and let what has a length that grows with text be laid out at the new size. Text with
+    /// drawings in it looks at theirs again.
+    /// </summary>
+    internal void TakeTextScale(int root, float scale)
+    {
+        if (Tree.SetTextScale(scale))
+        {
+            foreach (var text in _richTexts)
+            {
+                if (text is InlineText inline)
+                {
+                    inline.Stale = true;
+                }
+            }
+        }
+
+        ReshapeBelow(root);
     }
 
     /// <summary>
@@ -365,7 +398,13 @@ internal sealed partial class UiStore
     internal void SetHidden(Node n, bool hidden)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).Hidden = hidden; return; }
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
+        {
+            BaseStyle(id).Hidden = hidden;
+            Hides(id);
+            return;
+        }
+
         if (Tree.StyleOf(id).OwnHidden == hidden)
         {
             return;
@@ -379,7 +418,13 @@ internal sealed partial class UiStore
     internal void SetPartHidden(Node n, bool hidden)
     {
         int id = Check(n);
-        if ((Ui[id].Flags & UiFlags.StateStyled) != 0) { BaseStyle(id).PartHidden = hidden; return; }
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
+        {
+            BaseStyle(id).PartHidden = hidden;
+            Hides(id);
+            return;
+        }
+
         if (Tree.StyleOf(id).PartHidden == hidden)
         {
             return;
@@ -394,6 +439,7 @@ internal sealed partial class UiStore
         Tree.ReshareStyle(id);
         Tree.MarkDirty(id);
         PartMayHaveChanged(id);
+        Hides(id);
     }
 
     /// <summary>
@@ -497,6 +543,20 @@ internal sealed partial class UiStore
         }
     }
     internal void RemoveWindow(int root) => _windows.Remove(root);
+
+    /// <summary>A window that is open beside <paramref name="one"/>, and isn't closing either, or null when none is.</summary>
+    internal SignalWindow? AnotherWindow(SignalWindow one)
+    {
+        foreach (var window in _windows.Values)
+        {
+            if (window != one && window.HasTree)
+            {
+                return window;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Has every window let go of GPU memory: what its last frame did without, or all that its next one can make again.</summary>
     internal void LetGo(bool all)

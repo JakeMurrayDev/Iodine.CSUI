@@ -258,7 +258,7 @@ public sealed class BuildingBlocksTests
                 list.Root(view.Node).H(200).Label("Items"),
                 Div().H(20).Focusable().Label("After"));
         });
-        list.FocusKey(3);
+        list.SetCurrent(3);
         w.Draw();
         w.Click(w.Get(Role.Group, "Before")).Tab();
         w.Focused.Should().Be(w.Get(Role.Option, "Item 3").Node);
@@ -286,7 +286,7 @@ public sealed class BuildingBlocksTests
         w.Click(w.Get(Role.Option, "Grape"), modifiers: Modifiers.Control);
         list.Selection.ToImmutableArray().Should().Equal(2, 3, 4, 7);
         w.Click(w.Get(Role.Option, "Apple"), modifiers: Modifiers.Shift);
-        list.Selection.ToImmutableArray().Should().Equal(2, 3, 4, 1, 5, 7);
+        list.Selection.ToImmutableArray().Should().Equal(1, 2, 3, 4, 5, 7);
         w.Key(Key.A, Modifiers.Control);
         list.Selection.Count.Should().Be(6);
         list.Selection.IsSelected(6).Should().BeFalse();
@@ -370,11 +370,11 @@ public sealed class BuildingBlocksTests
         items.Where(f => Lit(plain, f.Id)).Should().BeEmpty();
         using (Reactive.BatchScope())
         {
-            list.FocusKey(2);
+            list.SetCurrent(2);
             Lit(list, 2).Should().BeTrue();
         }
 
-        list.FocusKey(4);
+        list.SetCurrent(4);
         Lit(list, 2).Should().BeFalse();
         Lit(list, 4).Should().BeTrue();
         w.Click(list.RowOf(5));
@@ -400,7 +400,7 @@ public sealed class BuildingBlocksTests
         });
         IEnumerable<string> Lit() => w.Get(Role.ListBox, "Items").QueryAll(Role.Option)
             .Where(static o => o.Node.States.HasFlag(NodeStates.Highlighted)).Select(static o => o.Name!);
-        list.FocusKey(3);
+        list.SetCurrent(3);
         w.Draw();
         var row = list.RowOf(3);
         Lit().Should().Equal("Item 3");
@@ -538,12 +538,12 @@ public sealed class BuildingBlocksTests
         using var w = new TestWindow(() => ListApp(list, items));
         var box = w.Get(Role.ListBox, "Fruit").Node;
         w.Click(w.Get(Role.Option, "Item 1"));
-        list.FocusKey(25, reveal: false);
+        list.SetCurrent(25, reveal: false);
         w.Draw();
         list.FocusedIndex.Should().Be(24);
         w.Focused.Should().Be(list.RowOf(25));
         box.ScrollOffset.Y.Should().Be(0);
-        list.FocusKey(25);
+        list.SetCurrent(25);
         w.Draw();
         box.ScrollOffset.Y.Should().BeGreaterThan(0);
     });

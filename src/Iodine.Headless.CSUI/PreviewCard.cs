@@ -41,6 +41,7 @@ public sealed class PreviewCard
         OpensOnFocus = true,
         FocusOpenWaits = true,
         Instants = PopupInstants.Hint,
+        ClosesWhenAnchorHidden = true,
         AnchorToLine = true,
     };
 
@@ -168,8 +169,8 @@ public sealed class PreviewCard
     /// <returns>The node.</returns>
     public Node Backdrop(Node node) => _store.Backdrop(node, static () => true);
 
-    /// <summary>Opens the card from code on one of its triggers.</summary>
-    /// <param name="trigger">The trigger to open on: a card always opens on one.</param>
+    /// <summary>Opens the card from code, beside any node.</summary>
+    /// <param name="trigger">The node to open on, one of its triggers or any other: a card always opens on one.</param>
     /// <exception cref="ArgumentException"><paramref name="trigger"/> is <c>default</c>.</exception>
     public void Show(Node trigger)
     {

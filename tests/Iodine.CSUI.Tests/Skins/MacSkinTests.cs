@@ -788,8 +788,8 @@ public class MacSkinTests
                 folders = Text("Folders"),
                 Mac.SplitView(files = Text("Files"), notes = Text("Notes"), height, 50, 300, "Notes' height", Orientation.Vertical, sizesSecond: true),
                 width, 100, 300, "Folders' width")));
-        var across = w.Get(Role.Slider, "Folders' width");
-        var down = w.Get(Role.Slider, "Notes' height");
+        var across = w.Get(Role.Separator, "Folders' width");
+        var down = w.Get(Role.Separator, "Notes' height");
         float left = folders.WindowPosition.X, top = folders.WindowPosition.Y;
         files.WindowPosition.X.Should().Be(left + 201);
         notes.WindowPosition.Y.Should().Be(top + 400 - 150);
@@ -816,7 +816,7 @@ public class MacSkinTests
         Node files = default;
         using var w = Window(() => Div().W(250).H(100).Child(Mac.SplitView(Text("Folders"), files = Text("Files"), width, 100, 300, "Folders' width")));
         width.Value.Should().Be(300);
-        DragBy(w, w.Get(Role.Slider), new Point(-50, 0));
+        DragBy(w, w.Get(Role.Separator), new Point(-50, 0));
         width.Value.Should().BeInRange(195, 200);
     });
 

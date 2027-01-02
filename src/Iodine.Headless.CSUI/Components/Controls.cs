@@ -116,14 +116,14 @@ public static class Collapsible
 /// <summary>Declares a number field and connects its parts to the nearest root.</summary>
 public static class NumberField
 {
-    static readonly Context<H.NumberField?> Scope = new();
+    static readonly Context<H.NumberFieldBase?> Scope = new();
 
-    /// <summary>Gets the nearest number field being built.</summary>
+    /// <summary>Gets the nearest field for a number being built, of either kind.</summary>
     /// <value>The component, or <see langword="null"/> outside a matching root.</value>
-    public static H.NumberField? Current => Scope.Value;
+    public static H.NumberFieldBase? Current => Scope.Value;
 
-    static H.NumberField Required => Current
-        ?? throw new InvalidOperationException("Iodine: Build NumberField parts inside a matching NumberField.Root.");
+    static H.NumberFieldBase Required => Current
+        ?? throw new InvalidOperationException("Iodine: Build NumberField and DecimalField parts inside a matching NumberField.Root or DecimalField.Root.");
 
     /// <summary>Builds a root and provides it to the parts built inside.</summary>
     /// <param name="build">Builds the root node and its parts.</param>
@@ -153,23 +153,78 @@ public static class NumberField
     /// <param name="component">The component with its options.</param>
     /// <param name="build">Builds the root node and its parts.</param>
     /// <returns>The node built by the function.</returns>
-    public static Node Root(H.NumberField component, Func<Node> build) => component.Root(UI.Provide(Scope, component, build));
+    public static Node Root(H.NumberFieldBase component, Func<Node> build) => component.Root(UI.Provide(Scope, component, build));
 
-    /// <inheritdoc cref="H.NumberField.Group"/>
+    /// <inheritdoc cref="H.NumberFieldBase.Group"/>
     public static Node Group(Node node) => Required.Group(node);
 
-    /// <inheritdoc cref="H.NumberField.Input"/>
+    /// <inheritdoc cref="H.NumberFieldBase.Input"/>
     public static Node Input(Node field) => Required.Input(field);
 
-    /// <inheritdoc cref="H.NumberField.Increment"/>
+    /// <inheritdoc cref="H.NumberFieldBase.Increment"/>
     public static Node Increment(Node node) => Required.Increment(node);
 
-    /// <inheritdoc cref="H.NumberField.Decrement"/>
+    /// <inheritdoc cref="H.NumberFieldBase.Decrement"/>
     public static Node Decrement(Node node) => Required.Decrement(node);
 
-    /// <inheritdoc cref="H.NumberField.ScrubArea"/>
+    /// <inheritdoc cref="H.NumberFieldBase.ScrubArea"/>
     public static Node ScrubArea(Node node, Orientation direction = Orientation.Horizontal, float pixelSensitivity = 2) =>
         Required.ScrubArea(node, direction, pixelSensitivity);
+}
+
+/// <summary>Declares a field for a decimal number and connects its parts to the nearest root.</summary>
+/// <remarks>Its parts are <see cref="NumberField"/>'s too, so that one function builds the look of both.</remarks>
+public static class DecimalField
+{
+    /// <summary>Gets the nearest field for a number being built.</summary>
+    /// <value>The component, or <see langword="null"/> outside a matching root.</value>
+    public static H.NumberFieldBase? Current => NumberField.Current;
+
+    /// <summary>Builds a root and provides it to the parts built inside.</summary>
+    /// <param name="build">Builds the root node and its parts.</param>
+    /// <param name="value">The signal to use, or null for the default state.</param>
+    /// <param name="onChange">The handler asked before a change.</param>
+    /// <param name="min">The lower bound.</param>
+    /// <param name="max">The upper bound.</param>
+    /// <param name="step">The normal step.</param>
+    /// <param name="smallStep">The fine step.</param>
+    /// <param name="largeStep">The coarse step.</param>
+    /// <param name="snapOnStep">Whether to snap to step multiples.</param>
+    /// <param name="allowWheelScrub">Whether the wheel changes the focused field.</param>
+    /// <param name="format">The number format.</param>
+    /// <param name="onCommit">The handler for a committed value.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(Func<Node> build, Signal<decimal?>? value = null, ChangeHandler<decimal?>? onChange = null,
+        decimal? min = null, decimal? max = null, decimal step = 1, decimal smallStep = 0.1m, decimal largeStep = 10,
+        bool snapOnStep = false, bool allowWheelScrub = false, H.NumberFormat? format = null,
+        CommitHandler<decimal?>? onCommit = null) =>
+        Root(new H.DecimalField(value ?? UI.Signal<decimal?>(null))
+        {
+            OnChange = onChange, Min = min, Max = max, Step = step, SmallStep = smallStep, LargeStep = largeStep,
+            SnapOnStep = snapOnStep, AllowWheelScrub = allowWheelScrub, Format = format ?? H.NumberFormat.Decimal, OnCommit = onCommit,
+        }, build);
+
+    /// <summary>Builds parts with the options of an existing component.</summary>
+    /// <param name="component">The component with its options.</param>
+    /// <param name="build">Builds the root node and its parts.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(H.DecimalField component, Func<Node> build) => NumberField.Root(component, build);
+
+    /// <inheritdoc cref="H.NumberFieldBase.Group"/>
+    public static Node Group(Node node) => NumberField.Group(node);
+
+    /// <inheritdoc cref="H.NumberFieldBase.Input"/>
+    public static Node Input(Node field) => NumberField.Input(field);
+
+    /// <inheritdoc cref="H.NumberFieldBase.Increment"/>
+    public static Node Increment(Node node) => NumberField.Increment(node);
+
+    /// <inheritdoc cref="H.NumberFieldBase.Decrement"/>
+    public static Node Decrement(Node node) => NumberField.Decrement(node);
+
+    /// <inheritdoc cref="H.NumberFieldBase.ScrubArea"/>
+    public static Node ScrubArea(Node node, Orientation direction = Orientation.Horizontal, float pixelSensitivity = 2) =>
+        NumberField.ScrubArea(node, direction, pixelSensitivity);
 }
 
 /// <summary>Declares a slider and connects its parts to the nearest root.</summary>
@@ -230,6 +285,51 @@ public static class Slider
 
     /// <inheritdoc cref="H.Slider.Thumb"/>
     public static Node Thumb(Node node, int index = -1, Func<bool>? disabled = null) => Required.Thumb(node, index, disabled);
+}
+
+/// <summary>Declares a splitter and connects its panes and divider to the nearest root.</summary>
+public static class Splitter
+{
+    static readonly Context<H.Splitter?> Scope = new();
+
+    /// <summary>Gets the nearest splitter being built.</summary>
+    /// <value>The component, or <see langword="null"/> outside a matching root.</value>
+    public static H.Splitter? Current => Scope.Value;
+
+    static H.Splitter Required => Current
+        ?? throw new InvalidOperationException("Iodine: Build Splitter parts inside a matching Splitter.Root.");
+
+    /// <summary>Builds a root and provides it to the parts built inside.</summary>
+    /// <param name="build">Builds the root node and its parts.</param>
+    /// <param name="size">The signal holding the sized pane's width, or its height, in pixels.</param>
+    /// <param name="min">The least size of that pane.</param>
+    /// <param name="max">The greatest size of that pane.</param>
+    /// <param name="minRest">The least size of the other pane.</param>
+    /// <param name="usual">The size a double click goes back to, or null for the one the signal holds now.</param>
+    /// <param name="orientation">Which way the panes follow each other.</param>
+    /// <param name="sizesSecond">Whether the pane sized comes after the divider.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(Func<Node> build, Signal<float> size, float min = 0, float max = float.PositiveInfinity, float minRest = 0,
+        float? usual = null, Orientation orientation = Orientation.Horizontal, bool sizesSecond = false) =>
+        Root(new H.Splitter(size)
+        {
+            Min = min, Max = max, MinRest = minRest, Usual = usual ?? size.Peek(), Orientation = orientation, SizesSecond = sizesSecond,
+        }, build);
+
+    /// <summary>Builds parts with the options of an existing component.</summary>
+    /// <param name="component">The component with its options.</param>
+    /// <param name="build">Builds the root node and its parts.</param>
+    /// <returns>The node built by the function.</returns>
+    public static Node Root(H.Splitter component, Func<Node> build) => component.Root(UI.Provide(Scope, component, build));
+
+    /// <inheritdoc cref="H.Splitter.Pane"/>
+    public static Node Pane(Node node) => Required.Pane(node);
+
+    /// <inheritdoc cref="H.Splitter.Rest"/>
+    public static Node Rest(Node node) => Required.Rest(node);
+
+    /// <inheritdoc cref="H.Splitter.Handle"/>
+    public static Node Handle(Node node) => Required.Handle(node);
 }
 
 /// <summary>Declares a wheel and connects its rows to the nearest root.</summary>

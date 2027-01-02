@@ -1063,4 +1063,23 @@ public class VirtualListTests
         w.Draw();
         list.ChildNodes.Where(static n => n.ChildNodes.Any()).Take(5).Select(TextOf).Should().Equal("Item 0", "Item 1", "Item 2", "Item 4", "Item 6");
     });
+
+    [Fact]
+    public void A_row_put_aside_leaves_the_others_to_go_with_the_list() => TestWindow.Run(() =>
+    {
+        int before = UI.LiveCounts.Nodes;
+        var items = Signal<IReadOnlyList<string>>(Labels(200));
+        Node list = default;
+        using (var w = new TestWindow(() => list = VirtualList(() => items.Value, 20, static row =>
+            Div().H(20).Focusable().Child(Text(() => row.Item))).W(400).H(400), new Size(400, 400)))
+        {
+            w.Draw();
+            list.ChildNodes.First(static n => n.ChildNodes.Any()).Focus();
+            list.ScrollOffset = new Point(0, 2000);
+            w.Draw();
+            items.Value = [.. items.Peek().Skip(1)];
+        }
+
+        UI.LiveCounts.Nodes.Should().Be(before, "the row that had focus waits for a frame to leave the list, which closed first");
+    });
 }

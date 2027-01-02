@@ -6,7 +6,7 @@ namespace Iodine.CSUI;
 /// Represents one trigger of a <see cref="Popup"/>, made by <see cref="Popup.AddTrigger"/>: its node, and how it opens
 /// the popup.
 /// </summary>
-public sealed class PopupTrigger
+public class PopupTrigger
 {
     internal PopupTrigger(Node node) => Node = node;
 

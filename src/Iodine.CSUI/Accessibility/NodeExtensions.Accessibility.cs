@@ -48,13 +48,16 @@ public static partial class NodeExtensions
     /// <param name="label">The name.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     /// <remarks>
-    /// Buttons, links, tabs, headings, list items and cells are otherwise named by their text. A label replaces that name,
-    /// and their text still shows as no node of its own.
+    /// <para>Buttons, links, tabs, headings, list items and cells are otherwise named by their text. A label replaces that name,
+    /// and their text still shows as no node of its own.</para>
+    /// <para>A node that stands for a control (<see cref="StandsFor"/>), as the box around a skin's field does, names the
+    /// control, and so it is with a description.</para>
     /// </remarks>
     public static Node Label(this Node node, string label)
     {
-        node.Store.Declare(node, Declared.Label);
-        node.Store.AccessRef(node).Label = label;
+        var control = node.Store.ControlOf(node);
+        node.Store.Declare(control, Declared.Label);
+        node.Store.AccessRef(control).Label = label;
         return node;
     }
 
@@ -64,8 +67,11 @@ public static partial class NodeExtensions
     /// <param name="node">The node to name.</param>
     /// <param name="label">The function that gives the name.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
-    public static Node Label(this Node node, Func<string> label) =>
-        node.Declare(Declared.Label, label, static (n, v) => n.Store.AccessRef(n).Label = v);
+    public static Node Label(this Node node, Func<string> label)
+    {
+        node.Store.ControlOf(node).Declare(Declared.Label, label, static (n, v) => n.Store.AccessRef(n).Label = v);
+        return node;
+    }
 
     /// <summary>
     /// Gives the node a name for when the app gives it none, as a library does for a part that has no words of its own.
@@ -79,7 +85,26 @@ public static partial class NodeExtensions
     /// </remarks>
     public static Node DefaultLabel(this Node node, string label)
     {
-        node.Store.AccessRef(node).DefaultLabel = label;
+        var control = node.Store.ControlOf(node);
+        node.Store.Declare(control, Declared.DefaultLabel);
+        node.Store.AccessRef(control).DefaultLabel = label;
+        return node;
+    }
+
+    /// <summary>
+    /// Gives the node a name for when the app gives it none, written by <paramref name="write"/>, now and whenever anything
+    /// it reads changes: <c>.DefaultLabel(t => t.Append(day.Value, "D"))</c>.
+    /// </summary>
+    /// <param name="node">The node to name.</param>
+    /// <param name="write">Writes the name into the builder it is given.</param>
+    /// <returns><paramref name="node"/>, for chaining.</returns>
+    /// <remarks>
+    /// For a part that is given another meaning often, such as a day of a calendar whose month turns. A change makes no
+    /// string until a screen reader asks for it, and a name that comes out the same changes nothing.
+    /// </remarks>
+    public static Node DefaultLabel(this Node node, Action<TextBuilder> write)
+    {
+        node.Store.Declare(node.Store.ControlOf(node), Declared.DefaultLabel, write, static (n, w) => n.Store.WriteDefaultLabel(n, w));
         return node;
     }
 
@@ -89,8 +114,11 @@ public static partial class NodeExtensions
     /// <param name="node">The node to describe.</param>
     /// <param name="description">The function that gives the description; an empty string for none.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
-    public static Node Description(this Node node, Func<string> description) =>
-        node.Declare(Declared.Description, description, static (n, v) => n.Store.AccessRef(n).Description = v.Length == 0 ? null : v);
+    public static Node Description(this Node node, Func<string> description)
+    {
+        node.Store.ControlOf(node).Declare(Declared.Description, description, static (n, v) => n.Store.AccessRef(n).Description = v.Length == 0 ? null : v);
+        return node;
+    }
 
     /// <summary>
     /// Sets a description of the node, which a screen reader says after its name.
@@ -100,8 +128,9 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     public static Node Description(this Node node, string description)
     {
-        node.Store.Declare(node, Declared.Description);
-        node.Store.AccessRef(node).Description = description;
+        var control = node.Store.ControlOf(node);
+        node.Store.Declare(control, Declared.Description);
+        node.Store.AccessRef(control).Description = description;
         return node;
     }
 
@@ -141,14 +170,15 @@ public static partial class NodeExtensions
     /// <param name="label">The node whose text names <paramref name="node"/>.</param>
     /// <returns><paramref name="node"/>, for chaining.</returns>
     /// <remarks>
-    /// The name follows the label's text as it changes, and wins over <see cref="Label(Node, string)"/>. A label with no text
-    /// names the node by its own name, and so does a picker, whose text is what is chosen. One label can name several nodes.
+    /// The name follows the label's text as it changes, and wins over <see cref="Label(Node, string)"/>. A label that
+    /// <see cref="Label(Node, string)"/> names, such as a table's row, gives that name in place of its text. A picker's text is
+    /// what is chosen, so only such a name counts there. One label can name several nodes.
     /// Pressing the label is the control's business: the headless check box, radio button and switch make their labels
     /// press them.
     /// </remarks>
     public static Node LabelledBy(this Node node, Node label)
     {
-        node.Store.Link(node, label);
+        node.Store.Link(node.Store.ControlOf(node), label);
         return node;
     }
 
@@ -177,7 +207,7 @@ public static partial class NodeExtensions
     /// </remarks>
     public static Node DescribedBy(this Node node, params ReadOnlySpan<Node> descriptions)
     {
-        node.Store.LinkDescriptions(node, descriptions);
+        node.Store.LinkDescriptions(node.Store.ControlOf(node), descriptions);
         return node;
     }
 
@@ -513,7 +543,8 @@ public static partial class NodeExtensions
     /// <returns><paramref name="node"/>, for chaining.</returns>
     /// <remarks>
     /// The window raises <see cref="SignalWindow.Announced"/> with the node's new name when its accessibility tree, brought up
-    /// to date, finds that it changed.
+    /// to date, finds that it changed, or that the node has appeared with text in it. What shows when the tree is first made, or
+    /// again as a dialog opens or closes, isn't announced.
     /// </remarks>
     public static Node Live(this Node node, LiveRegion live = LiveRegion.Polite)
     {

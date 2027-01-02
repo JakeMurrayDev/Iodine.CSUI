@@ -33,10 +33,13 @@ public sealed class Select<TKey>
     where TKey : notnull
 {
     static readonly TimeSpan ChooseAfter = TimeSpan.FromMilliseconds(400), ArrowStep = TimeSpan.FromMilliseconds(40);
+    /// <summary>The tallest content laid over the trigger. Further down, a single's digits no longer place text over text.</summary>
+    const float Exact = 1 << 21;
+
     const float Margin = 10, Padding = 5, Clearance = 20, MinListHeight = 100, DragToChoose = 8, ReleaseSlop = 5;
 
     readonly record struct Overlap(bool On, Point At, float View, float Scroll, Bounds Room, Point Origin,
-        float ListTop, float ChromeTop, float ChromeBottom, float Content);
+        float ListTop, float Top, float Bottom, float ChromeTop, float ChromeBottom, float Content);
 
     readonly record struct Grown(float Shift, float Up, float Down);
 
@@ -70,7 +73,7 @@ public sealed class Select<TKey>
     readonly List<Node> _texts = new();
     readonly Ticker _chooseTimer, _arrowTimer;
     readonly bool _rtl;
-    Node _trigger, _value, _label, _popup;
+    Node _trigger, _value, _widest, _label, _popup;
     string? _placeholder;
     bool _openLast;
     bool _pressing, _pressStart;
@@ -81,14 +84,19 @@ public sealed class Select<TKey>
     bool _aimed, _userScrolled;
     Node _alignTo;
     TKey _alignKey = default!;
-    /// <summary>The last box of the text that opened the list. A recycled row may now show another key.</summary>
+    /// <summary>The last box of the text that opened the list, and where its row was then. A recycled row may now show another key.</summary>
     Bounds _alignBounds;
+    float _alignRowAt;
     float _pressY, _dragged;
     float _contentHeight, _viewHeight;
     Point _lastMove;
     int _arrow;
     Length _height, _maxHeight;
     Func<bool>? _upHidden, _downHidden;
+    Func<Length>? _tallest;
+
+    /// <summary>Whether the list's own style has a greatest height, which it has back once it no longer lies over the trigger.</summary>
+    bool _capped;
 
     /// <summary>Initializes a new instance of the <see cref="Select{TKey}"/> class.</summary>
     /// <param name="items">The options: their keys, their text (what typing matches and the value part shows) and
@@ -185,6 +193,15 @@ public sealed class Select<TKey>
     /// <value><see langword="true"/> if the list opens over the trigger; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
     /// <remarks>Where the list doesn't fit over the trigger, or when a touch opens it, it opens below the trigger instead.</remarks>
     public bool AlignItemWithTrigger { get; init; } = true;
+
+    /// <summary>Gets or initializes the greatest height of the list's box.</summary>
+    /// <value>The height, in pixels. By default there is none but the room the box has.</value>
+    /// <remarks>
+    /// The box is as tall as what it holds, up to this height and to the room beside the trigger or, lying over it, in the
+    /// window, and then its list scrolls. In a box that holds more than the list, lay them out in a column, so that the list
+    /// is what gives way. Below the trigger, a box or a list given a greatest height by its own style keeps to that one alone.
+    /// </remarks>
+    public float MaxHeight { get; init; } = float.PositiveInfinity;
 
     /// <summary>
     /// Gets or sets where the options lie, for Page Up and Page Down and for bringing an option into view before its row
@@ -296,7 +313,7 @@ public sealed class Select<TKey>
         t.Disabled = Disabled;
         node.Role(Role.ComboBox).HasPopup(AccessPopup.ListBox).Expanded(() => _store.Open).AccessValue(Shown)
             .Controls(() => _store.Open ? _scroller.Value : default)
-            .State(NodeStates.Filled | NodeStates.ReadOnly | NodeStates.Required, TriggerStates);
+            .State(NodeStates.Filled | Parts.Given(ReadOnly, Required), TriggerStates);
         if (_label.IsAlive)
         {
             node.LabelledBy(_label);
@@ -324,6 +341,84 @@ public sealed class Select<TKey>
         _placeholder = placeholder;
         into.State(NodeStates.Filled, () => !Selection.IsEmpty);
         return into.Child(Text(Shown));
+    }
+
+    /// <summary>
+    /// Makes a node that is as wide as the widest option's text, where there is room for it, and has no height: put under the
+    /// value's text, it keeps the trigger's width as the choice changes.
+    /// </summary>
+    /// <param name="into">The node to hold the options' texts, in the same text style as the value's.</param>
+    /// <returns>The node, hidden from assistive technology.</returns>
+    /// <remarks>
+    /// Of more than 32 options, it holds only the 32 whose texts look widest from their letters. In a trigger that is a row, give
+    /// the node around it and the value's text a <c>MinW(0)</c>, so that the texts wrap where the trigger is narrow and what is
+    /// beside them, such as an arrow, keeps its place.
+    /// </remarks>
+    public Node ValueWidth(Node into)
+    {
+        _widest = Text(WriteWidest).NoWrap();
+        return into.FlexCol().ItemsStart().H(0).OverflowHidden().AccessibilityHidden().Children(Text(WriteWidest), _widest.Absolute());
+    }
+
+    /// <summary>Gets the width of the widest option's text on one line, however narrow the trigger is, once <see cref="ValueWidth"/> has been laid out.</summary>
+    /// <value>The width, in pixels, read as a signal, or 0 without a <see cref="ValueWidth"/>. A list of rows made as they come into view can start as wide as its widest with it.</value>
+    public float WidestText => _widest.IsAlive ? _widest.BoundsIn().Width : 0;
+
+    /// <summary>Writes the texts of the options that are the widest, as far as their letters tell, or of all of a few, each on a line of its own.</summary>
+    void WriteWidest(TextBuilder text)
+    {
+        const int Most = 32;
+        int count = Items.Count, held = 0;
+        Span<int> at = stackalloc int[Most];
+        Span<float> widths = stackalloc float[Most];
+        int narrowest = 0;
+        for (int i = 0; i < count; i++)
+        {
+            float width = count <= Most ? 0 : WidthOf(Items.TextAt(i));
+            if (held < Most)
+            {
+                (at[held], widths[held]) = (i, width);
+                if (width < widths[narrowest])
+                {
+                    narrowest = held;
+                }
+
+                held++;
+            }
+            else if (width > widths[narrowest])
+            {
+                (at[narrowest], widths[narrowest]) = (i, width);
+                for (int k = 0; k < Most; k++)
+                {
+                    narrowest = widths[k] < widths[narrowest] ? k : narrowest;
+                }
+            }
+        }
+
+        for (int k = 0; k < held; k++)
+        {
+            text.Append(k == 0 ? "" : "\n").Append(Items.TextAt(at[k]) ?? Items.KeyAt(at[k]).ToString() ?? "");
+        }
+    }
+
+    /// <summary>About how wide a text is, in the widths of a capital M: near enough to tell which of many are the widest.</summary>
+    static float WidthOf(ReadOnlySpan<char> text)
+    {
+        float width = 0;
+        foreach (char c in text)
+        {
+            width += c switch
+            {
+                'i' or 'j' or 'l' or 'I' or ' ' or '.' or ',' or ':' or ';' or '\'' or '|' or '!' => 0.3f,
+                'f' or 't' or 'r' or '(' or ')' or '-' or '/' => 0.4f,
+                'm' or 'w' or 'M' or 'W' or '@' or '%' => 0.95f,
+                >= 'A' and <= 'Z' => 0.72f,
+                >= '\u1100' => 1.1f,
+                _ => 0.6f,
+            };
+        }
+
+        return width;
     }
 
     /// <summary>Makes a node an icon beside the value, an arrow say, hidden from assistive technology.</summary>
@@ -363,6 +458,10 @@ public sealed class Select<TKey>
         {
             ListBox(node);
         }
+        else
+        {
+            KeepInRoom(node);
+        }
 
         return _store.Popover(node, own ? Role.ListBox : Role.Unknown, options);
     }
@@ -375,6 +474,18 @@ public sealed class Select<TKey>
     /// give it the list's node, and the list to <see cref="Layout"/>.</remarks>
     public Node List(Node node) => ListBox(node);
 
+    /// <summary>Keep a box below the trigger within its room, unless its own style says how tall it may be. Returns whether it is.</summary>
+    bool KeepInRoom(Node node)
+    {
+        if (node.Style.MaxHeight != Length.Auto)
+        {
+            return false;
+        }
+
+        node.MaxH(_tallest ??= () => Aligns.Value.On ? Length.Auto : Parts.Tallest(_store, _trigger, MaxHeight));
+        return true;
+    }
+
     Node ListBox(Node node)
     {
         _scroller.Value = node;
@@ -383,6 +494,7 @@ public sealed class Select<TKey>
             node.OverflowYScroll();
         }
 
+        _capped = !KeepInRoom(node);
         _list.Root(node).TabStop(false);
         node.OnKeyDown(ListKey);
         if (_label.IsAlive)
@@ -639,7 +751,7 @@ public sealed class Select<TKey>
         var key = Items.KeyAt(i);
         if (_store.IsOpenNow)
         {
-            _list.FocusKey(key);
+            _list.SetCurrent(key);
             return;
         }
 
@@ -661,7 +773,7 @@ public sealed class Select<TKey>
         int chosen = ChosenIndex();
         if (chosen >= 0)
         {
-            _list.FocusKey(Items.KeyAt(chosen), reveal: !AlignedNow);
+            _list.SetCurrent(Items.KeyAt(chosen), reveal: !AlignedNow);
             return default;
         }
 
@@ -670,7 +782,7 @@ public sealed class Select<TKey>
             int edge = EdgeIndex(last && method == PointerKind.Keyboard);
             if (edge >= 0)
             {
-                _list.FocusKey(Items.KeyAt(edge));
+                _list.SetCurrent(Items.KeyAt(edge));
             }
         }
 
@@ -694,6 +806,7 @@ public sealed class Select<TKey>
         _alignTo = default;
         _alignKey = default!;
         _alignBounds = default;
+        _alignRowAt = 0;
         _grow.Value = default;
         _arrow = 0;
         _typeahead.Reset();
@@ -1024,20 +1137,20 @@ public sealed class Select<TKey>
             return default;
         }
 
-        float chromeTop = inside.Y, chromeBottom = size.Height - inside.Bottom;
-        if (!_alignTo.IsAlive)
+        if (content > Exact)
         {
-            _alignTo = AlignText();
+            return FallBack();
         }
 
+        float chromeTop = inside.Y, chromeBottom = size.Height - inside.Bottom;
+        bool shown = FindAlignText();
         var text = _alignTo;
         float listTop, x, originX;
         if (text.IsAlive)
         {
-            if (Layout is null || _list.RowOf(_alignKey) is { IsAlive: true } row && row.Contains(text))
-            {
-                _alignBounds = text.BoundsIn(scroller);
-            }
+            float rowAt = Layout is { } rows ? rows.OffsetOf(Items.IndexOf(_alignKey)) : 0;
+            _alignBounds = shown ? text.BoundsIn(scroller) : _alignBounds with { Y = _alignBounds.Y + rowAt - _alignRowAt };
+            _alignRowAt = rowAt;
             var tx = _alignBounds;
             listTop = v.Y + v.Height / 2 - (tx.Y + tx.Height / 2);
             x = _rtl ? v.Right - (inside.X + tx.Right) : v.X - (inside.X + tx.X);
@@ -1052,18 +1165,26 @@ public sealed class Select<TKey>
 
         float lim1 = room.Y + Margin + chromeTop, lim2 = room.Bottom - Margin - chromeBottom;
         float top0 = MathF.Max(listTop, lim1), bottom0 = MathF.Min(listTop + content, lim2);
-        if (bottom0 - top0 + chromeTop + chromeBottom + 1 < MathF.Min(content + chromeTop + chromeBottom, MinListHeight))
+        float most = MaxHeight - chromeTop - chromeBottom;
+        if (bottom0 - top0 > most)
+        {
+            top0 = MathF.Max(top0, MathF.Min(v.Y + v.Height / 2 - most / 2, bottom0 - most));
+            bottom0 = top0 + most;
+        }
+
+        if (bottom0 - top0 + chromeTop + chromeBottom + 1 < MathF.Min(content + chromeTop + chromeBottom, MathF.Min(MinListHeight, MaxHeight)))
         {
             return FallBack();
         }
 
         var g = _grow.Value;
-        float top = MathF.Max(top0 - g.Up, lim1), bottom = MathF.Min(bottom0 + g.Down, lim2);
+        float spare = MathF.Max(0, content - (bottom0 - top0)), up = MathF.Min(g.Up, spare), down = MathF.Min(g.Down, spare - up);
+        float top = MathF.Max(top0 - up, lim1), bottom = MathF.Min(bottom0 + down, lim2);
         float at = MathF.Min(MathF.Max(listTop - g.Shift, bottom - content), top);
         x = MathF.Max(room.X + Padding, MathF.Min(x, room.Right - Padding - size.Width));
         var origin = new Point(originX, v.Y + v.Height / 2 - (top - chromeTop));
         return new Overlap(true, new Point(x, top - chromeTop), bottom - top, top - at, room, origin,
-            listTop, chromeTop, chromeBottom, content);
+            listTop, top0, bottom0, chromeTop, chromeBottom, content);
     }
 
     Overlap FallBack()
@@ -1072,21 +1193,43 @@ public sealed class Select<TKey>
         return default;
     }
 
-    Node AlignText()
+    /// <summary>
+    /// Find the text the list lies by: that of the option chosen as it opened, or of the first. Returns whether it shows now: a
+    /// virtual list gives the rows out of view to other options, and may later make another for this one.
+    /// </summary>
+    bool FindAlignText()
     {
         using var _u = UntrackScope();
-        if (Items.Count == 0)
+        if (!_alignTo.IsAlive)
         {
-            return default;
+            if (Items.Count == 0)
+            {
+                return false;
+            }
+
+            _alignKey = Items.KeyAt(Math.Max(0, ChosenIndex()));
+        }
+        else if (Layout is null)
+        {
+            return true;
         }
 
-        _alignKey = Items.KeyAt(Math.Max(0, ChosenIndex()));
         var row = _list.RowOf(_alignKey);
         if (!row.IsAlive)
         {
-            return default;
+            return false;
         }
 
+        if (!_alignTo.IsAlive || !row.Contains(_alignTo))
+        {
+            _alignTo = TextIn(row);
+        }
+
+        return true;
+    }
+
+    Node TextIn(Node row)
+    {
         foreach (var text in _texts)
         {
             if (text.IsAlive && row.Contains(text))
@@ -1122,7 +1265,11 @@ public sealed class Select<TKey>
 
             ref var s = ref view.StyleRef;
             s.Height = Length.Px(a.View);
-            s.MaxHeight = Length.Auto;
+            if (_capped)
+            {
+                s.MaxHeight = Length.Auto;
+            }
+
             view.ScrollOffset = new Point(view.ScrollOffset.X, a.Scroll);
             if (!_aimed)
             {
@@ -1130,7 +1277,7 @@ public sealed class Select<TKey>
                 using var untracked = UntrackScope();
                 if (HighlightOnHover && !_list.TryGetFocused(out _) && ChosenIndex() < 0 && EdgeIndex(last: false) is >= 0 and var first)
                 {
-                    _list.FocusKey(Items.KeyAt(first), reveal: false);
+                    _list.SetCurrent(Items.KeyAt(first), reveal: false);
                 }
             }
         }
@@ -1138,7 +1285,11 @@ public sealed class Select<TKey>
         {
             ref var s = ref view.StyleRef;
             s.Height = _height;
-            s.MaxHeight = _maxHeight;
+            if (_capped)
+            {
+                s.MaxHeight = _maxHeight;
+            }
+
             _sized = false;
         }
     }
@@ -1160,8 +1311,13 @@ public sealed class Select<TKey>
         float lim1 = a.Room.Y + Margin + a.ChromeTop, lim2 = a.Room.Bottom - Margin - a.ChromeBottom;
         float n = dy > 0 ? MathF.Max(at - dy, bottom - a.Content) : MathF.Min(at - dy, top);
         float newTop = MathF.Min(top, MathF.Max(n, lim1)), newBottom = MathF.Max(bottom, MathF.Min(n + a.Content, lim2));
-        float top0 = MathF.Max(a.ListTop, lim1), bottom0 = MathF.Min(a.ListTop + a.Content, lim2);
-        _grow.Value = new Grown(a.ListTop - n, top0 - newTop, newBottom - bottom0);
+        float most = MathF.Max(bottom - top, MaxHeight - a.ChromeTop - a.ChromeBottom);
+        if (newBottom - newTop > most)
+        {
+            (newTop, newBottom) = dy > 0 ? (MathF.Max(newTop, bottom - most), bottom) : (top, MathF.Min(newBottom, top + most));
+        }
+
+        _grow.Value = new Grown(a.ListTop - n, a.Top - newTop, newBottom - a.Bottom);
         return true;
     }
 

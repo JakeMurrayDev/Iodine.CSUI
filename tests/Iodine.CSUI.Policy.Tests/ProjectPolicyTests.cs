@@ -20,6 +20,7 @@ public sealed partial class ProjectPolicyTests
             "samples/Iodine.CSUI.Bridge/Program.cs",
             "samples/Iodine.CSUI.Fathom/Program.cs",
             "samples/Iodine.CSUI.Flotilla/Program.cs",
+            "samples/Iodine.CSUI.Purser/Program.cs",
             "samples/Iodine.CSUI.Channel16/Program.cs",
             "samples/Iodine.CSUI.Charter/Program.cs",
             "samples/Iodine.CSUI.Playground/Program.cs",
@@ -135,6 +136,26 @@ public sealed partial class ProjectPolicyTests
             File.Exists(Path.Combine(folder, "PublicAPI.Shipped.txt")).Should().BeTrue(Repository.Relative(folder) + " tracks its public API");
             File.Exists(Path.Combine(folder, "PublicAPI.Unshipped.txt")).Should().BeTrue(Repository.Relative(folder) + " tracks its public API");
         }
+    }
+
+    [Fact]
+    public void The_public_api_files_are_in_byte_order()
+    {
+        var violations = new Violations();
+        foreach (string project in Repository.Projects("src").Where(HasAssembly))
+        {
+            string file = Path.Combine(Path.GetDirectoryName(project)!, "PublicAPI.Unshipped.txt");
+            string[] lines = [.. File.ReadLines(file).Where(line => line != "#nullable enable")];
+            for (int i = 1; i < lines.Length; i++)
+            {
+                if (string.CompareOrdinal(lines[i - 1], lines[i]) >= 0)
+                {
+                    violations.Add(Repository.Relative(file), $"has \"{lines[i]}\" out of order. Run eng/update-public-api.sh, or sort it with LC_ALL=C sort -u.");
+                }
+            }
+        }
+
+        violations.AssertNone("Public API files out of order, which make changes to them hard to read and to merge");
     }
 
     static bool HasAssembly(string project) =>

@@ -50,8 +50,8 @@ public enum OtpValidation : byte
 /// </remarks>
 public sealed class OtpField
 {
-    const NodeStates RootStates = NodeStates.Complete | NodeStates.Filled | NodeStates.ReadOnly | NodeStates.Required;
-    const NodeStates SlotStates = RootStates;
+    const NodeStates RootStates = NodeStates.Complete | NodeStates.Filled;
+    const NodeStates SlotStates = RootStates | NodeStates.ReadOnly | NodeStates.Required;
 
     readonly Signal<string> _value;
     readonly Signal<int> _last = Signal(0);
@@ -186,7 +186,7 @@ public sealed class OtpField
     {
         _root = node;
         _form ??= Form.Current;
-        node.Role(Role.Group).State(RootStates, () => States(Value));
+        node.Role(Role.Group).State(RootStates | Parts.Given(ReadOnly, Required), () => States(Value));
         if (Disabled is not null)
         {
             node.Disabled(Disabled);

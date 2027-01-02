@@ -62,11 +62,12 @@ internal sealed partial class Graph
 
     /// <summary>
     /// What a node has in the side tables (<see cref="Cleanups"/>, <see cref="Apply"/>, <see cref="Error"/>),
-    /// its chunked reference slots (<see cref="HasFn"/>, <see cref="HasTarget"/>), and whether its function is running
-    /// now (<see cref="Running"/>).
+    /// its chunked reference slots (<see cref="HasFn"/>, <see cref="HasTarget"/>), whether its function is running
+    /// now (<see cref="Running"/>), whether it is made again at its next read once disposed (<see cref="Late"/>), and whether
+    /// it is being disposed (<see cref="Going"/>).
     /// </summary>
     [Flags]
-    internal enum NodeMarks : byte { None = 0, Cleanups = 1, Apply = 2, Error = 4, Running = 8, HasFn = 16, HasTarget = 32 }
+    internal enum NodeMarks : byte { None = 0, Cleanups = 1, Apply = 2, Error = 4, Running = 8, HasFn = 16, HasTarget = 32, Late = 64, Going = 128 }
 
     const int RefShift = 10;
     const int RefChunkSize = 1 << RefShift;
@@ -324,8 +325,6 @@ internal sealed partial class Graph
     int _queueCount;
     readonly NativeBuffer<(int Id, int Gen)> _ancestors = new(32);
     int _ancestorCount;
-    readonly NativeBuffer<(int Id, int Gen)> _dispose = new(64);
-    int _disposeCount;
 
     internal long EffectRuns;
     internal int LiveNodes, LiveLinks, LiveCleanups;
@@ -458,7 +457,7 @@ internal sealed partial class Graph
             long bytes = (long)Nodes.Length * Unsafe.SizeOf<NodeData>() + (long)Links.Length * Unsafe.SizeOf<Link>()
                 + RefBytes(_fns) + RefBytes(_targets)
                 + (long)_cleanupFn.Length * (2 * IntPtr.Size + sizeof(int))
-                + (long)(_queue.Length + _running.Length + _ancestors.Length + _dispose.Length) * 2 * sizeof(int)
+                + (long)(_queue.Length + _running.Length + _ancestors.Length) * 2 * sizeof(int)
                 + (Notes?.ReservedBytes ?? 0);
             foreach (var store in _stores)
             {
@@ -597,7 +596,6 @@ internal sealed partial class Graph
         TrimStack(_queue, _queueCount, 64);
         TrimStack(_running, 0, 64);
         TrimStack(_ancestors, _ancestorCount, 32);
-        TrimStack(_dispose, _disposeCount, 64);
         foreach (var store in _stores)
         {
             (store as ITrimmable)?.TrimExcess();
@@ -679,6 +677,16 @@ internal sealed partial class Graph
         {
             _applies.Remove(id);
             _errors.Remove(id);
+        }
+
+        if (_contexts is { Count: > 0 })
+        {
+            _contexts.Remove(id);
+        }
+
+        if (CurrentOwner == id)
+        {
+            CurrentOwner = 0;
         }
 
         int gen = n.Gen;

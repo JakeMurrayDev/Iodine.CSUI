@@ -26,6 +26,15 @@ public readonly struct Owner : IEquatable<Owner>
         }
     }
 
+    /// <summary>As <see cref="Dispose"/>, for one of several things that go together: what it throws is added to <paramref name="thrown"/>.</summary>
+    internal void DisposeInto(ref Thrown thrown)
+    {
+        if (Id != 0)
+        {
+            Graph.ForHandle.Dispose(Id, Gen, ref thrown);
+        }
+    }
+
     /// <inheritdoc />
     public bool Equals(Owner o) => Id == o.Id && Gen == o.Gen;
 

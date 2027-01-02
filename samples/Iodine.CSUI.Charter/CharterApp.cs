@@ -192,7 +192,7 @@ public sealed class CharterApp
                 .Children([.. _sections.Select(Entry)]),
             Form.ErrorSummary(Div().FlexCol().MinH(0).Border(2).BorderColor(static t => t.Danger).Bg(static t => t.Background)
                 .Set(static t => t.Unit, static (n, unit) => n.P(unit * 2.5f).Gap(unit * 1.5f))
-                .Bind(() => (Beside: beside.Value, Larger: Preferences.TextScale), static (n, t) => _ = t.Beside ? n.FlexShrink(0).MaxH(Length.Auto) : n.FlexShrink().MaxH(120 * t.Larger))).Children(
+                .Bind(() => beside.Value, static (n, beside) => _ = beside ? n.FlexShrink(0).MaxH(Length.Auto) : n.FlexShrink().MaxH(Length.Text(120)))).Children(
                 Form.ErrorSummaryTitle(Text(() => Left(Form.Errors.Length)).SemiBold().FlexNone()),
                 Div().FlexCol().ItemsStart().MinH(0).OverflowYScroll().Set(static t => t.Unit, static (n, unit) => n.Gap(unit))
                     .For(() => Form.Errors, error => error.Field is null ? Recipes.Problem(error.Text) : Form.ErrorLink(Recipes.Problem(error.Text).Underline().Cursor(CursorStyle.Pointer), error))),
@@ -303,7 +303,7 @@ public sealed class CharterApp
                 () => (Answers.Day.Value, Answers.Month.Value, Answers.Year.Value)), $"For example, {_today().AddDays(30).ToString("d M yyyy", Euro)}"),
             Recipes.Line(daysField, "Days away", days.Root(Div().FlexRow().FlexWrap().ItemsCenter().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 1.5f))).Children(
                 days.Decrement(Div().ButtonLook().Label("One day less").Child(Text("−"))),
-                daysField.Control(days.Input(TextField().FieldLook().W(static () => 76 * Preferences.TextScale)), () => Answers.Days.Value),
+                daysField.Control(days.Input(TextField().FieldLook().W(Length.Text(76))), () => Answers.Days.Value),
                 days.Increment(Div().ButtonLook().Label("One day more").Child(Text("+"))))),
             Harbour("from", "Leaves from", Answers.From, static () => null))
             .Show(() => Answers.Voyage.Value != Voyage.Harbour, () => Harbour("to", "Ends in", Answers.To,
@@ -312,7 +312,7 @@ public sealed class CharterApp
         static Node Part(string name, Signal<string> value, int letters, float width) => Div().FlexCol().FlexNone()
             .Set(static t => t.Unit, static (n, unit) => n.Gap(unit / 2)).Children(
                 Text(name).Soft().AccessibilityHidden(),
-                TextField(value).MaxLength(letters).FieldLook().W(() => width * Preferences.TextScale).Label(name));
+                TextField(value).MaxLength(letters).FieldLook().W(Length.Text(width)).Label(name));
     }
 
     int Aboard() => 1 + Answers.Crew.Value.Count + (Answers.Skippers.Value ? 0 : 1);

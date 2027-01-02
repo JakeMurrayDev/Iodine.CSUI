@@ -29,7 +29,7 @@ public static partial class Mac
     }
 
     /// <summary>Builds a tab view: a segmented row of tabs over a box that shows the chosen tab's content, as AppKit draws one.</summary>
-    /// <remarks>The tabs are one Tab stop; the arrow keys move between them and Space or Return chooses. A tab's content is built the first time it shows and kept.</remarks>
+    /// <remarks>The tabs are one Tab stop; the arrow keys move between them and Space or Return chooses. A tab's content is built the first time it shows and kept. Give the node room, as with <c>Flex1</c>, and the content fills the box.</remarks>
     /// <typeparam name="T">The type of the value that names each tab.</typeparam>
     /// <param name="value">The signal that holds the chosen tab's value.</param>
     /// <param name="tabs">Each tab's value, title and content, in order.</param>
@@ -39,16 +39,16 @@ public static partial class Mac
         var m = Metrics.Of(MacControlSize.Regular);
         var view = new HL.Tabs<T>(value);
         var list = Div().FlexRow().H(m.Height).Rounded(m.Radius).Bg(MacColors.SecondaryFill);
-        var box = Div().FlexCol().Pt(m.Height / 2 + 12).Px(16).Pb(16).Rounded(10).Border(1)
+        var box = Div().FlexCol().Flex1().MinH(0).Pt(m.Height / 2 + 12).Px(16).Pb(16).Rounded(10).Border(1)
             .BorderColor(static t => t.Border).Bg(MacColors.QuaternaryFill);
         foreach (var (tab, title, content) in tabs)
         {
             list.Child(view.Tab(SegmentLook(Div(), title, m), tab));
-            view.Panel(box, tab, () => Div().FlexCol().Child(content()), keepMounted: true);
+            view.Panel(box, tab, () => Div().FlexCol().Flex1().MinH(0).Child(content()), HL.PanelMount.OnceSelected);
         }
 
         return view.Root(Div().FlexCol().Children(
-            Div().FlexCol().Pt(m.Height / 2).Child(box),
+            Div().FlexCol().Flex1().MinH(0).Pt(m.Height / 2).Child(box),
             Div().Absolute().Top(0).Left(0).WFull().FlexRow().JustifyCenter().Child(
                 view.List(Div().Rounded(m.Radius).Bg(static t => t.Background).Child(list)))));
     }
@@ -92,13 +92,14 @@ public static partial class Mac
     /// <param name="label">What the list is called, for assistive technology; <see langword="null"/> for nothing.</param>
     /// <param name="onAction">What Return or a double click does to a row; <see langword="null"/> for nothing.</param>
     /// <param name="rowHeight">The height of a row in points.</param>
+    /// <param name="escapeClears">Whether Escape clears a selection of several. In a popup or dialog that Escape closes, the list leaves Escape to it either way.</param>
     /// <returns>The list's node, a scroll view 220 points wide and 200 high unless the app sizes it.</returns>
     public static Node List<T, TKey>(ListCollection<T, TKey> items, Func<T, Node> content, SelectionModel<TKey>? selection = null,
-        string? label = null, Action<TKey>? onAction = null, float rowHeight = 24)
+        string? label = null, Action<TKey>? onAction = null, float rowHeight = 24, bool escapeClears = true)
         where T : notnull
         where TKey : notnull
     {
-        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction };
+        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction, EscapeClears = escapeClears };
         var root = Div().W(220).H(200).FixedTextSize().FlexCol().P(6).Rounded(8).Border(1).BorderColor(static t => t.Border).Bg(static t => t.Background)
             .OverflowYScroll()
             .For(() => items.Items, item => list.Item(Row(Div().Px(6).Child(content(item))).H(rowHeight), items.KeyOf(item)));
@@ -161,7 +162,7 @@ public static partial class Mac
 
     /// <summary>Builds a list of any length in AppKit's inset style, with rows only for the items in view.</summary>
     /// <remarks>
-    /// It behaves and looks as the list <see cref="List{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float)"/>
+    /// It behaves and looks as the list <see cref="List{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float, bool)"/>
     /// builds. Rows are reused as the list scrolls, so <paramref name="content"/> reads its item in bindings. The list box's
     /// <see cref="HL.ListBox{TKey}.Layout"/> scrolls it to an item.
     /// </remarks>

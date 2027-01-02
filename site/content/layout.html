@@ -24,7 +24,7 @@
 
 <snippet name="flex-shell"/>
 
-<p>A flex child will not shrink below its content's natural size unless told it may. <code>MinW(0)</code> lets the content area narrow with the window, so a long line inside it wraps or clips instead of pushing the sidebar.</p>
+<p>A flex child will not shrink below its content's natural size unless told it may. <code>MinW(0)</code> lets the content area narrow with the window, so a long line inside it wraps or clips instead of pushing the sidebar. Text with <code>Truncate()</code> or <code>LineClamp()</code> gives way without it.</p>
 
 <h2>Wrapping</h2>
 
@@ -55,7 +55,7 @@
 <snippet name="grid-track-kinds"/>
 
 <ul>
-  <li><code>Px</code> is fixed, and <code>Percent</code> a fraction of the grid's width.</li>
+  <li><code>Px</code> is fixed, <code>Text</code> is fixed but grows with the text size the person asks for, and <code>Fraction</code> is a fraction of the grid's width.</li>
   <li><code>Auto</code> is as wide as its items need: no narrower than their narrowest, no wider than their natural width.</li>
   <li><code>Fr(n)</code> takes <em>n</em> shares of what is left. Fr columns stay equal however wide their content; the content wraps or overflows. <code>MinMax(Auto, Fr())</code> is a share that content can widen.</li>
   <li>Rows past those listed take the <code>AutoRows</code> size, or <code>Auto</code>.</li>

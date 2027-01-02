@@ -37,9 +37,11 @@ public sealed partial class Popup
 
     /// <summary>Handles a press on a close part: closes the popup, naming the trigger it was open on.</summary>
     /// <param name="click">The press.</param>
-    public void ClosePress(in ClickEvent click)
+    public void ClosePress(in ClickEvent click) => CloseBy(click.Pointer, click.Modifiers);
+
+    void CloseBy(PointerKind pointer, Modifiers modifiers)
     {
-        var d = new ChangeDetails(ChangeReason.ClosePress, click.Pointer, click.Modifiers, ActiveNow?.Node ?? default);
+        var d = new ChangeDetails(ChangeReason.ClosePress, pointer, modifiers, ActiveNow?.Node ?? default);
         if (OpenNow)
         {
             Request(false, ref d);
@@ -64,7 +66,12 @@ public sealed partial class Popup
         _host = host;
         host.OnWindowPointer(Pointer).OnWindowKeyDown(Key).OnWindowFocus(Focus);
         host.Store.HoldPopup(host, this);
-        OnCleanup(() => host.Store.DropPopup(host));
+        _portalOwner = Graph.Current.CurrentOwnerHandle;
+        OnCleanup(() =>
+        {
+            host.Store.DropPopup(host);
+            StopWork();
+        });
         if (Disabled is not null)
         {
             Effect(FollowDisabled);
@@ -105,9 +112,24 @@ public sealed partial class Popup
             var content = build;
             build = () => Provide(ParentDialog, this, content);
         }
+
+        var parts = build;
+        build = () => Provide(Innermost, this, parts);
         if (Modality != PopupModal.None || ModalLayer is not null)
         {
             host.Modal(LayerMode, Reach);
+        }
+
+        if (ClosesWhenAnchorHidden)
+        {
+            var followed = build;
+            build = () =>
+            {
+                _anchorLost = Signal(false);
+                Effect(FollowAnchor);
+                OnCleanup(ForgetAnchor);
+                return followed();
+            };
         }
 
         if (keepMounted)
@@ -120,6 +142,19 @@ public sealed partial class Popup
         }
 
         return host;
+    }
+
+    /// <summary>
+    /// The node that holds a window's tooltip, in no tree until <see cref="WindowTips"/> puts it after a trigger and tells the
+    /// popup of the window's input itself. Its parts are built for the trigger's look, and again only for another.
+    /// </summary>
+    internal Node TipPortal(Func<TipLook, Node> build)
+    {
+        var host = Div().Fixed();
+        _host = host;
+        host.Store.HoldPopup(host, this);
+        OnCleanup(() => host.Store.DropPopup(host));
+        return host.Show(TipLook? () => _presence.Mounted && ActiveTip is { } tip ? tip.Look : null, build);
     }
 
     /// <summary>
@@ -226,6 +261,10 @@ public sealed partial class Popup
         {
             _placement.Value = placed.At;
             _anchor.Value = placed.Anchor;
+            if (Placing is not null)
+            {
+                NoteAnchor(placed.At.AnchorHidden);
+            }
         }
     }
 
@@ -564,13 +603,18 @@ public sealed partial class Popup
     public Node Close(Node node)
     {
         node.OnClick(this, static (p, e) => p.ClosePress(in e));
+        CountClosePart();
+        return node;
+    }
+
+    void CountClosePart()
+    {
         using (UntrackScope())
         {
             _closeParts.Value++;
         }
 
         Reactive.OnCleanup(this, static s => ((Popup)s)._closeParts.Value--);
-        return node;
     }
 
     /// <summary>Makes <paramref name="node"/> the part whose text names the surface for assistive technology.</summary>

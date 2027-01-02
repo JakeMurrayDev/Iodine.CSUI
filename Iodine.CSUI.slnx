@@ -14,6 +14,7 @@
     <Project Path="samples/Iodine.CSUI.Bridge/Iodine.CSUI.Bridge.csproj" />
     <Project Path="samples/Iodine.CSUI.Fathom/Iodine.CSUI.Fathom.csproj" />
     <Project Path="samples/Iodine.CSUI.Flotilla/Iodine.CSUI.Flotilla.csproj" />
+    <Project Path="samples/Iodine.CSUI.Purser/Iodine.CSUI.Purser.csproj" />
     <Project Path="samples/Iodine.CSUI.Channel16/Iodine.CSUI.Channel16.csproj" />
     <Project Path="samples/Iodine.CSUI.Galley/Iodine.CSUI.Galley.csproj" />
     <Project Path="samples/Iodine.CSUI.Logbook/Iodine.CSUI.Logbook.csproj" />

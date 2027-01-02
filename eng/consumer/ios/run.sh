@@ -12,7 +12,8 @@
 # just started a killed app in that it was discarded, which once left the window without its scene.
 # The simulator is a name or an identifier; without one, the first iPhone of the newest iOS there is. One that isn't
 # running is started, and shut down again at the end. Each thing asked of it has a time limit, since one that hangs takes
-# the log with it on GitHub's machines. It needs a Mac with Xcode and the .NET iOS workload.
+# the log with it on GitHub's machines. They are still busy starting the simulator as the app is first killed, which has
+# taken over a minute, so its limit is as long as the installing's. It needs a Mac with Xcode and the .NET iOS workload.
 set -euo pipefail
 export LC_ALL=C
 usage="usage: run.sh <feed> [simulator] [extra source]"
@@ -137,7 +138,7 @@ crashed() { # what the system noted of a crash since, as an app that crashes in 
 for n in 1 2 3; do
   start "start-$n"
   answers "start $n: the window knows its scene" 600 "window knows its scene"
-  step "killed it" 60 terminate "$udid" "$id"
+  step "killed it" 300 terminate "$udid" "$id"
   ended 60 || true
 done
 start app

@@ -147,6 +147,29 @@ public class ThemeContrastTests
         }
     }
 
+    /// <summary>The theme for what is on the accent is made once, not each time the state it follows changes back.</summary>
+    [Fact]
+    public void What_turns_on_the_accent_again_has_the_same_theme() => TestWindow.Run(() =>
+    {
+        Themes.Mode = ThemeMode.Light;
+        var (on, other) = (Signal(true), Signal(0));
+        List<Theme> seen = [];
+        using var w = new TestWindow(() => Div().Child(OnAccent(() => on.Value && other.Value >= 0, () =>
+        {
+            Effect(() => seen.Add(Themes.Current));
+            return Text("Save");
+        })));
+        other.Value = 1;
+        seen.Should().ContainSingle("nothing it follows is another");
+        on.Value = false;
+        on.Value = true;
+        seen.Should().HaveCount(3);
+        seen[1].Should().BeSameAs(Themes.App);
+        seen[2].Should().BeSameAs(seen[0]);
+        Themes.Mode = ThemeMode.Dark;
+        seen[^1].Should().Be(Theme.Dark.OnAccent());
+    });
+
     sealed record Brand(string Name);
 
     [Fact]

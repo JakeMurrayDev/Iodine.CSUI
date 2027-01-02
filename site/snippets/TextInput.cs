@@ -146,6 +146,25 @@ static class Fields
         #endregion
     }
 
+    static Node Unit(Signal<string> unit)
+    {
+        #region field-completes
+        string[] units = ["hours", "days", "weeks"];
+        return TextField(unit).W(120).Completes(typed =>
+        {
+            foreach (string name in units)
+            {
+                if (name.AsSpan().StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+                {
+                    return name;   // "d" shows "days", with "ays" selected
+                }
+            }
+
+            return null;           // nothing to add
+        });
+        #endregion
+    }
+
     static void Submit() { }
 
     static Node Colours(Signal<string> query)
@@ -336,6 +355,26 @@ static class Actions
         #endregion
     }
 
+    sealed record Note(string Title);
+
+    static Node Undoing(List<Note> notes, Node page)
+    {
+        #region change-history
+        var history = new ChangeHistory();
+        void Delete(Note note)
+        {
+            int at = notes.IndexOf(note);
+            history.Do($"Delete {note.Title}", () => notes.RemoveAt(at), () => notes.Insert(at, note));
+        }
+
+        return Div().SizeFull().Undoes(history).Children(      // ⌘Z and ⇧⌘Z, Ctrl+Z and Ctrl+Y
+            page,
+            Div().Child(Text(() => history.NextUndo is { } name ? $"Undo: {name}" : "Nothing to undo"))
+                .Disabled(() => !history.CanUndo).OnClick(_ => history.Undo()),
+            Div().Child(Text("Delete")).OnClick(_ => Delete(notes[0])));
+        #endregion
+    }
+
     static Node Modes(Signal<string> mode, Node field)
     {
         #region key-context-values
@@ -432,6 +471,16 @@ static class FieldOptions
             TextField(handle, "Handle").W(280)
                 .ReadOnly(() => locked.Value)               // follows a signal
                 .MaxLength(15));                            // 15 graphemes: an emoji counts once
+        #endregion
+    }
+
+    sealed record Payment(string Payee, string Notes);
+
+    static Node Notes(Signal<Payment> payment)
+    {
+        #region field-commits
+        return TextArea(placeholder: "Add a note", rows: 4)
+            .Commits(() => payment.Value.Notes, text => payment.Value = payment.Value with { Notes = text });
         #endregion
     }
 

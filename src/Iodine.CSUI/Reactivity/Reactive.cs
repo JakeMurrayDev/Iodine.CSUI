@@ -198,19 +198,16 @@ public static class Reactive
     {
         var g = Graph.Current;
         var root = g.CreateOwner(parent: 0);
-        var (pl, po) = (g.Listener, g.CurrentOwner);
-        g.Listener = 0;
-        g.CurrentOwner = root.Id;
+        var outside = g.Enter(0, root.Id);
         try { return fn(root); }
         catch (Exception error)
         {
-            g.Listener = pl;
-            g.CurrentOwner = po;
+            g.Leave(outside);
             try { g.Dispose(root.Id, root.Gen); }
             catch (Exception undone) { throw new AggregateException("Iodine: a root function failed, and a cleanup threw while undoing it.", error, undone); }
             throw;
         }
-        finally { g.Listener = pl; g.CurrentOwner = po; }
+        finally { g.Leave(outside); }
     }
 
     /// <summary>
@@ -218,6 +215,13 @@ public static class Reactive
     /// </summary>
     /// <returns>The new owner.</returns>
     public static Owner CreateOwner() => Graph.Current.CreateOwner(parent: 0);
+
+    /// <summary>Gets the owner of what is made now.</summary>
+    /// <value>The owner, or the default, which is disposed, outside every owner, as in an event's handler.</value>
+    /// <remarks>A part that makes some of itself late does so in a <see cref="LateStart"/>, which keeps the part's place: what it
+    /// makes goes with the part, not with the row or branch that happened to use it first, and is still there for what was built
+    /// after the part as that goes.</remarks>
+    public static Owner CurrentOwner => Graph.Current.RunningOwner();
 
     /// <summary>Runs <paramref name="fn"/> under <paramref name="owner"/>, untracked.</summary>
     /// <typeparam name="T">The type of the result.</typeparam>
@@ -347,13 +351,29 @@ public static class Reactive
         g.AddCleanup(g.CurrentOwner, fn, state);
     }
 
+    /// <summary>Registers a cleanup that runs in turn with what the owner made (see <see cref="Graph.AddCleanupInTurn"/>): for what holds part of a tree.</summary>
+    internal static void OnCleanupInTurn(object state, Action<object> fn)
+    {
+        var g = Graph.Current;
+        if (g.CurrentOwner == 0)
+        {
+            throw new InvalidOperationException("Iodine: OnCleanup must be called inside a root, memo or effect.");
+        }
+
+        g.AddCleanupInTurn(fn, state);
+    }
+
     /// <summary>
     /// Runs <paramref name="fn"/> when the current owner goes: before its computation runs again, or when it is
     /// disposed.
     /// </summary>
     /// <param name="fn">The cleanup. An owner goes when, for example, its row is removed, its branch switched or its
     /// window closed.</param>
-    /// <remarks>An owner's cleanups run newest first.</remarks>
+    /// <remarks>
+    /// An owner's cleanups run newest first, once everything it made has gone, so they can't read a memo made beside them.
+    /// One that does, such as a cleanup that saves, goes in an effect made after the memo:
+    /// <c>Effect(() => OnCleanup(Save))</c>.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">No owner is running: there is no root, memo or effect around the
     /// call.</exception>
     public static void OnCleanup(Action fn)

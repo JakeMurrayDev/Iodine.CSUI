@@ -169,7 +169,7 @@ static class ComponentsBench
                 var panels = tabs.Root(Div().Child(list));
                 for (int i = 0; i < Count; i++)
                 {
-                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), PanelMount.Always);
                 }
 
                 return Div().SizeFull().Child(panels);
@@ -200,7 +200,7 @@ static class ComponentsBench
                 var panels = tabs.Root(Div().Child(list));
                 for (int i = 0; i < Count; i++)
                 {
-                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), keepMounted: true);
+                    tabs.Panel(panels, i, () => Div().H(40).Bg(Rgba.Hex(0xEEEEEE)), PanelMount.Always);
                 }
 
                 return Div().SizeFull().Child(panels);
@@ -256,39 +256,45 @@ static class ComponentsBench
                 "asked with the text it would leave (a string), the signal set with it, frame", budget: 24);
         });
 
-        TestWindow.Run(() =>
+        foreach (bool money in (ReadOnlySpan<bool>)[false, true])
         {
-            var number = new NumberField(50.0) { Min = 0, Max = 1e9 };
-            Node input = default, up = default;
-            using var w = new TestWindow(() => Div().SizeFull().Child(number.Root(Div().FlexRow().Gap(4).Children(
-                number.Decrement(Div().W(24).H(24)),
-                input = number.Input(TextField().W(120).H(24)),
-                up = number.Increment(Div().W(24).H(24))))));
-            w.Click(input);
-            int k = 0;
-            Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Up : Key.Down);
-            WarmFor(arrow, TimeSpan.FromSeconds(1));
-            Add("arrow key steps a number field", Micro.Time(arrow, 4000), "asked, set, formatted into the field in place, committed, frame");
-            Action type = () =>
+            TestWindow.Run(() =>
             {
-                if (k++ % 2 == 0)
+                NumberFieldBase number = money
+                    ? new DecimalField(50.25m) { Min = 0, Max = 1_000_000_000, Step = 0.01m, Format = new NumberFormat { Style = NumberStyle.Currency, Currency = "$" } }
+                    : new NumberField(50.0) { Min = 0, Max = 1e9 };
+                string field = money ? "field for money" : "number field";
+                Node input = default, up = default;
+                using var w = new TestWindow(() => Div().SizeFull().Child(number.Root(Div().FlexRow().Gap(4).Children(
+                    number.Decrement(Div().W(24).H(24)),
+                    input = number.Input(TextField().W(120).H(24)),
+                    up = number.Increment(Div().W(24).H(24))))));
+                w.Click(input);
+                int k = 0;
+                Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Up : Key.Down);
+                WarmFor(arrow, TimeSpan.FromSeconds(1));
+                Add($"arrow key steps a {field}", Micro.Time(arrow, 4000), "asked, set, formatted into the field in place, committed, frame");
+                Action type = () =>
                 {
-                    w.Type("7");
-                }
-                else
-                {
-                    w.Key(Key.Backspace);
-                }
-            };
-            WarmFor(type, TimeSpan.FromSeconds(1));
-            Add("a digit typed into a number field, or erased", Micro.Time(type, 4000), "edit filtered, the text read as a number, set, frame");
-            w.Press(up);
-            w.Advance(TimeSpan.FromMilliseconds(420));
-            Action repeat = () => w.Advance(TimeSpan.FromMilliseconds(60));
-            WarmFor(repeat, TimeSpan.FromSeconds(1));
-            Add("a held stepper repeats (60 ms)", Micro.Time(repeat, 2000), "one step and the frames of 60 ms: 4 at 1/60 s");
-            w.Release();
-        });
+                    if (k++ % 2 == 0)
+                    {
+                        w.Type("7");
+                    }
+                    else
+                    {
+                        w.Key(Key.Backspace);
+                    }
+                };
+                WarmFor(type, TimeSpan.FromSeconds(1));
+                Add($"a digit typed into a {field}, or erased", Micro.Time(type, 4000), "edit filtered, the text read as a number, set, frame");
+                w.Press(up);
+                w.Advance(TimeSpan.FromMilliseconds(420));
+                Action repeat = () => w.Advance(TimeSpan.FromMilliseconds(60));
+                WarmFor(repeat, TimeSpan.FromSeconds(1));
+                Add(money ? "a held stepper of money repeats (60 ms)" : "a held stepper repeats (60 ms)", Micro.Time(repeat, 2000), "one step and the frames of 60 ms: 4 at 1/60 s");
+                w.Release();
+            });
+        }
 
         TestWindow.Run(() =>
         {
@@ -323,6 +329,25 @@ static class ComponentsBench
             WarmFor(push, TimeSpan.FromSeconds(1));
             Add("a range slider's thumb dragged, pushing the other", Micro.Time(push, 4000), "two values set in one batch");
             w.Release();
+        });
+
+        TestWindow.Run(() =>
+        {
+            var splitter = new Splitter(200) { Min = 100, Max = 400, MinRest = 150 };
+            Node handle = default;
+            using var w = new TestWindow(() => splitter.Root(Div().SizeFull()).Children(
+                splitter.Pane(Div().Child(Text("Folders"))), handle = splitter.Handle(Div().W(1)), splitter.Rest(Div().Child(Text("Messages")))));
+            var at = handle.MiddleInWindow;
+            w.Press(at);
+            int k = 0;
+            Action drag = () => w.Hover(new Point(at.X + 20 + (k++ % 16) * 5, at.Y));
+            WarmFor(drag, TimeSpan.FromSeconds(1));
+            Add("a splitter's divider dragged", Micro.Time(drag, 4000), "size asked and set, both panes laid out, frame");
+            w.Release();
+            handle.Focus();
+            Action key = () => w.Key(k++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(key, TimeSpan.FromSeconds(1));
+            Add("arrow key moves a splitter's divider", Micro.Time(key, 4000), "");
         });
 
         TestWindow.Run(() =>
@@ -931,6 +956,49 @@ static class ComponentsBench
             WarmFor(wheel, TimeSpan.FromSeconds(1));
             Add("the wheel over a select's list over its trigger (60 options)", Micro.Time(wheel, 4000),
                 "the list grown or scrolled, placed and laid out again, frame");
+        });
+
+        TestWindow.Run(() =>
+        {
+            var frame = TimeSpan.FromSeconds(1.0 / 60);
+            var start = new DateOnly(2027, 1, 13);
+            Signal<DateOnly?> day = Signal<DateOnly?>(start);
+            var days = Signal<DayRange?>(null);
+            var nodes = new Node[42];
+            static Node View(Calendar calendar, Node[]? nodes) => calendar.Root(Div()).Child(calendar.Days(Div().FlexCol(), d =>
+            {
+                var node = Div().Size(40).When(NodeStates.Checked, static s => s.Bg(Rgba.Hex(0xEEEEEE))).State(NodeStates.Checked, () => d.IsChosen || d.IsPreview).Child(Text(d.WriteNumber));
+                return nodes is null ? node : nodes[d.Place] = node;
+            }));
+            var picker = new DatePicker(new Calendar(day) { Today = () => start });
+            Node trigger = default;
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexRow().Gap(40).ItemsStart().Children(
+                View(new Calendar(days) { Today = () => start }, nodes),
+                trigger = picker.Trigger(Div().H(32).W(200)).Child(picker.ValueText(Div())),
+                picker.Portal(() => picker.Popover.Positioner(Div()).Child(picker.Popup(Div()).Child(View(picker.Calendar, null))))), new Size(900, 700));
+            int k = 0;
+            w.Click(nodes[16]);
+            Action hover = () => w.Hover(nodes[k++ % 2 == 0 ? 25 : 32]);
+            WarmFor(hover, TimeSpan.FromSeconds(1));
+            Add("the pointer moves over a calendar with a range half picked", Micro.Time(hover, 4000), "a week of days previewed or not, restyled, frame");
+            w.Key(Key.Escape);
+            Action arrow = () => w.Key(k++ % 2 == 0 ? Key.Right : Key.Left);
+            WarmFor(arrow, TimeSpan.FromSeconds(1));
+            Add("arrow key to the next day of a calendar", Micro.Time(arrow, 4000), "focus and the one Tab stop moved, frame");
+            Action turn = () => w.Key(k++ % 2 == 0 ? Key.PageDown : Key.PageUp);
+            WarmFor(turn, TimeSpan.FromSeconds(1));
+            Add("Page Down turns a calendar to the next month", Micro.Time(turn, 4000), "42 days told their dates and written again, focus moved, frame");
+            Action pick = () =>
+            {
+                w.Click(trigger);
+                w.Advance(frame);
+                w.Key(k++ % 2 == 0 ? Key.Right : Key.Left).Key(Key.Enter);
+                w.Advance(frame);
+                w.Advance(frame);
+            };
+            WarmFor(pick, TimeSpan.FromSeconds(1));
+            Add("a date picker built on open, a day picked with Enter and removed (five frames)", Micro.Time(pick, 1000),
+                "the popover, a calendar of 42 days and their removal, the day written", budget: 40_000);
         });
 
         TestWindow.Run(() =>

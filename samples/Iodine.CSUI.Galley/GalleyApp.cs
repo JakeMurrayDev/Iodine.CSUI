@@ -124,7 +124,7 @@ public sealed class GalleyApp
                     .Child(plan.Transform(() => Transform.Rotate(lean.Value)).Transition(StyleProps.Transform, 900, Easing.EaseInOut))));
     }
 
-    static Node RingOn(Ring ring) => Div().FlexCol().ItemsCenter().W(Length.Percent(0.5f)).MinW(0).Children(
+    static Node RingOn(Ring ring) => Div().FlexCol().ItemsCenter().W(Length.Fraction(0.5f)).MinW(0).Children(
         Div().FlexRow().ItemsCenter().JustifyCenter().Size(84).Rounded(42).Border(9)
             .BorderColor(() => Mix(Treatments.Tokens.Cold, Treatments.Tokens.Hot, (float)ring.Heat.Value / 9))
             .Child(Text(t => _ = ring.Heat.Value == 0 ? t.Append("Off") : t.Append(ring.Heat.Value, "0")).SemiBold().TabularNums().FixedTextSize().TextSize(() => MathF.Min(30, Preferences.TextSizeOf(22))).AccessibilityHidden()),
@@ -152,7 +152,7 @@ public sealed class GalleyApp
         Div().FlexCol().Role(Role.List).Label("Store").Children([.. Stores.Provisions.Select(static p =>
             Recipes.Swipes(
                 Div().FlexRow().FlexWrap().ItemsCenter().JustifyBetween().BorderT(1).BorderColor(static t => t.Border).Set(static t => t.Unit, static (n, unit) => n.Py(unit * 2).GapX(unit * 3).GapY(unit)).Children(
-                    Div().FlexCol().Bind(static () => Preferences.TextScale, static (n, larger) => n.FlexBasis(90 * larger)).FlexGrow(1).MinW(0).Children(
+                    Div().FlexCol().FlexBasis(Length.Text(90)).FlexGrow(1).MinW(0).Children(
                         Text(p.Name).SemiBold(),
                         Text(t => _ = p.Left.Value == 0 ? t.Append("None left") : t.Append(p.Left.Value).Append(p.Unit.Length > 0 ? " " : "").Append(p.Unit)).Soft().TabularNums()),
                     Div().FlexRow().FlexNone().Set(static t => t.Unit, static (n, unit) => n.Gap(unit * 2)).Children(
@@ -166,7 +166,7 @@ public sealed class GalleyApp
     Node Bar() => Recipe.SwipeArea(Div().SafeArea(SafeAreaEdges.Bottom | SafeAreaEdges.Horizontal).FlexRow().FlexWrap().ItemsCenter().JustifyBetween().FlexNone().BorderT(2).Bg(static t => t.Surface).BorderColor(static t => t.BorderStrong)
             .Set(static t => t.Unit, static (n, unit) => n.Px(unit * 5).Py(unit * 2).GapX(unit * 4).GapY(unit)))
         .Children(
-            Div().FlexCol().Bind(static () => Preferences.TextScale, static (n, larger) => n.FlexBasis(120 * larger)).FlexGrow(1).MinW(0).Children(
+            Div().FlexCol().FlexBasis(Length.Text(120)).FlexGrow(1).MinW(0).Children(
                 Text(Stores.Dish).SemiBold(),
                 Text(t => t.Append(Stores.Steps.Count(static s => s.Done.Value)).Append(" of ").Append(Stores.Steps.Count).Append(" steps done")).Soft().TabularNums()),
             Recipe.Trigger(Div().ButtonLook()).Child(Text("Recipe")),
@@ -174,7 +174,7 @@ public sealed class GalleyApp
 
     Node Drawer() => Div().Children(
         Recipe.Backdrop(Div().Bg(static t => t.Overlay).Opacity(() => Recipe.Progress)),
-        Recipe.Popup(Div().Fixed().Left(0).Right(0).Bottom(0).H(Length.Percent(0.94f)).FlexCol().ShadowLg().Bg(static t => t.SurfaceRaised)
+        Recipe.Popup(Div().Fixed().Left(0).Right(0).Bottom(0).H(Length.Fraction(0.94f)).FlexCol().ShadowLg().Bg(static t => t.SurfaceRaised)
             .Bind(static () => (Treatments.Tokens.Slide, Treatments.Tokens.Unit, Themes.Current.RadiusLg), static (n, t) => n.Transition(StyleProps.Transform, t.Slide, Easing.EaseOut).Pt(t.Unit * 2).Gap(t.Unit * 2).Rounded(new Corners(t.RadiusLg, t.RadiusLg, 0, 0)))
             .Children(
                 Div().W(48).H(5).Rounded(3).SelfCenter().FlexNone().Bg(static t => t.BorderStrong),

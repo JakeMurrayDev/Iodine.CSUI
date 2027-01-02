@@ -121,7 +121,7 @@ public static partial class Adw
 
         return Usable(Ringed(Div().FlexRow().ItemsCenter().MinH(50).Px(12), NodeStates.FocusWithin)
             .Role(Role.Group).Cursor(CursorStyle.Text).OnClick(_ => field.Focus())
-            .Children(words, pencil), disabled);
+            .Children(words, pencil), disabled).StandsFor(field);
     }
 
     /// <summary>Builds a row of a boxed list that shows and hides more rows under it, as libadwaita draws an expander row.</summary>

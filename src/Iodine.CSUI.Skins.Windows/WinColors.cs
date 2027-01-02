@@ -11,7 +11,8 @@ internal static class WinColors
 {
     static bool Strong => Preferences.IncreaseContrast;
 
-    static bool Theirs => Strong && Preferences.ContrastColors is not null;
+    /// <summary>Whether everything is in the colours of the person's contrast theme, where a selected row is filled with the accent.</summary>
+    public static bool Theirs => Strong && Preferences.ContrastColors is not null;
 
     public static Rgba Shade(uint argb) => Rgba.Hex(argb & 0xFFFFFF, (argb >> 24) / 255f);
 
@@ -100,6 +101,18 @@ internal static class WinColors
     public static Rgba Layer(Theme theme) => Surface(theme, 0x80FFFFFF, 0x4C3A3A3A);
 
     public static Rgba Inverse(Theme theme) => Theirs ? theme.TextOnAccent : Of(theme, 0xFFFFFFFF, 0xE4000000);
+
+    /// <summary>The fill of a chosen day, which only a contrast theme has: there it lies on a band of the color its ring has.</summary>
+    public static Rgba Ringed(Theme theme) => Theirs ? theme.Background : Rgba.Transparent;
+
+    /// <summary>The band behind the days of a range. WinUI picks no ranges, so it is a tint of the accent, half of it until the range's second end is picked.</summary>
+    public static Rgba Band(Theme theme, bool preview) => Theirs ? theme.Accent : theme.Accent.WithAlpha((theme.IsDark ? 0.28f : 0.16f) * (preview ? 0.5f : 1));
+
+    /// <summary>A day's number on the band.</summary>
+    public static Rgba OnBand(Theme theme) => Theirs ? theme.TextOnAccent : theme.Text;
+
+    /// <summary>The ring in today's fill on the band, which in a contrast theme has the same color as the fill.</summary>
+    public static Rgba TodayOnBand(Theme theme) => Theirs ? theme.TextOnAccent : Rgba.Transparent;
 
     public static Rgba Severity(Theme theme, WinSeverity severity) => Theirs ? theme.Background : severity switch
     {

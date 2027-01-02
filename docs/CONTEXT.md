@@ -36,12 +36,14 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 
 **State style:** a style applied while the node is in a state (`Hover`, `FocusVisible`, `Disabled`…).
 **Component state:** a state a control sets on its node for styles to read (`Checked`, `Open`, `Selected`, `Invalid`…).
+**Standing for a control:** a box an app is given in place of the control inside it, such as a field under its header; what the app does with the box reaches the control (`StandsFor`).
 **Transition:** a style property that moves to a new value instead of jumping.
 **Presence:** keeping a part in the tree while it animates in and out, with `Starting` and `Ending`.
 **Popup:** the behaviour of something opened beside a trigger or over the window: open state with a veto, hover rest, dismissal, focus in and back, placing, holding the window.
 **Path:** the screens the person went through, the root first, as values of the app's (`ScreenPath`).
 **Stack of screens:** what shows a path's last screen, keeps those under it, and moves between them (`ScreenStack`).
 **Cover:** how far the screen in front covers the one behind while a stack moves, from 0 to 1.
+**Change history:** the changes a person made to an app's data, each with what makes it and what takes it back (`ChangeHistory`). A text field's undo is its own.
 **Composite:** a group the arrow keys move through, one Tab stop.
 **Virtual focus:** a highlight moved through a list while real focus stays elsewhere, named as the focused node's active descendant.
 
@@ -54,12 +56,14 @@ The terms this repository uses, each with what it means here. Family-wide terms 
 **Selection model:** the selected keys of a collection: none, one or several; replacing or toggling; an anchor to extend from; a veto.
 **Selectable list:** the behaviour that wires a collection and a selection to a container and its rows: keys, pointer with each platform's modifiers, typeahead, paging by layout, real or virtual focus.
 **Form, field:** the host side of validation: what each field holds (dirty, touched, filled), messages from validators, when they show, submit and reset.
+**Draft:** what a field holds that isn't the app's yet: typed, and not committed (`Commits`).
 **Validator:** anything that answers a form's request with messages (`IFormValidator`); `Iodine.Validation.CSUI` adapts a model's validator to it.
 
 ## Headless
 
 **Family:** one headless control (`Tabs`, `Menu`, `ListBox`…): a class made where it is built, whose methods take the app's nodes.
 **Part:** one of a family's nodes (`Root`, `Trigger`, `Item`…). The node stays the app's to style.
+**Splitter:** two panes with a divider between them that sizes one, while the other takes the room left.
 **Wheel:** a column of rows that turns and stops with the chosen one in the middle.
 **Skin:** a look for the headless families, one library for each platform: `Iodine.CSUI.Skins.Mac`, `Iodine.CSUI.Skins.Windows`, `Iodine.CSUI.Skins.Linux`, whose look is GNOME's, and `Iodine.CSUI.Skins.iOS`.
 

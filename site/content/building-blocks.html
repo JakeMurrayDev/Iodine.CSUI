@@ -45,11 +45,13 @@
 
 <ul>
   <li><kbd>↑</kbd> and <kbd>↓</kbd> move (or <kbd>←</kbd> and <kbd>→</kbd> across, mirrored right to left), <kbd>Home</kbd> and <kbd>End</kbd> go to the ends, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> move by what shows, and typing jumps to an item by its text.</li>
-  <li><kbd>Space</kbd> and <kbd>Enter</kbd> choose; <kbd>Shift</kbd> extends; the platform's modifier adds; it and <kbd>A</kbd> selects all; <kbd>Escape</kbd> clears.</li>
+  <li><kbd>Space</kbd> and <kbd>Enter</kbd> choose; <kbd>Shift</kbd> extends; the platform's modifier adds; it and <kbd>A</kbd> selects all; <kbd>Escape</kbd> clears, unless <code>EscapeClears</code> is off or the list is in a popup or dialog, which <kbd>Escape</kbd> closes instead.</li>
   <li>With <code>OnAction</code>, <kbd>Enter</kbd> acts on the item, as does a double click where the platform does.</li>
   <li><code>UsesVirtualFocus</code> leaves focus in a field and moves a highlight, which the field names to assistive technology as its active descendant. The highlighted row holds <code>Highlighted</code>.</li>
   <li><code>HighlightFocused</code> gives the focused row <code>Highlighted</code> under real focus too, and keeps it there while focus is elsewhere, as a menu's item keeps it while its submenu has focus.</li>
   <li>For a picker's options or a menu's items, <code>OnChoose</code> hears an item chosen (a press as the pointer comes up, <kbd>Enter</kbd>, <kbd>Space</kbd>, or assistive technology's press) in place of selecting it; a trigger that keeps focus passes its typing in with <code>HandleText</code>.</li>
+  <li><code>SelectionBox</code> makes a node a row's check box, and <code>SelectAllBox</code> the one over them all. That one turns over the items there are now: one that a filter has hidden stays selected, or not, as it was.</li>
+  <li>When the focused item is deleted or filtered out, focus goes to the item now in its place. When all that is selected goes with it, focus goes to the first after them.</li>
 </ul>
 
 <h2>List boxes, trees and tables</h2>
@@ -90,7 +92,9 @@
 
 <ul>
   <li><code>Timing</code> says when messages show: on submit, once a field is left, or as it changes.</li>
+  <li><kbd>Enter</kbd> in a form presses its <code>SubmitButton</code>, so two forms in a window each answer their own. In a modal dialog the button answers from anywhere in the dialog. A form with one text field and no submit button submits itself on <kbd>Enter</kbd> in the field, unless a default button is there to press. While the button is disabled, <kbd>Enter</kbd> does nothing.</li>
   <li>Submitting touches every field, asks every validator, moves focus to what is wrong, and calls <code>OnSubmit</code> only when there is none.</li>
+  <li>A screen reader reads an <code>ErrorText</code> out as it appears or changes. The error of the field that focus moves to is read with the field instead.</li>
   <li><code>Reset()</code> clears messages and touched state, calls <code>onReset</code>, then treats the resulting values as clean. Restore your signals and selections in that callback. Without it the current values stay in place.</li>
   <li>A field's <code>Validate</code> function gives its error. Once it has run, it runs again whenever a signal it reads changes, so a field can hang on another.</li>
   <li><code>Required</code> marks a field, for styles and for a screen reader. It checks nothing: say what is missing in <code>Validate</code>.</li>

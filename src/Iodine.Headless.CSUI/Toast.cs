@@ -135,6 +135,31 @@ public sealed class ToastPromiseOptions<T>
     public required Func<Exception, ToastOptions> Error { get; init; }
 }
 
+/// <summary>
+/// What a toast shows while a task with no result runs (<see cref="Loading"/>), once it finishes (<see cref="Success"/>)
+/// and if it fails (<see cref="Error"/>).
+/// </summary>
+/// <remarks>Each is a <see cref="ToastOptions"/>, so a string gives the toast's description.</remarks>
+public sealed class ToastPromiseOptions
+{
+    /// <summary>Initializes a new instance of the <see cref="ToastPromiseOptions"/> class.</summary>
+    public ToastPromiseOptions()
+    {
+    }
+
+    /// <summary>Gets or initializes what the toast shows while the task runs.</summary>
+    /// <value>The options for the toast while it loads.</value>
+    public required ToastOptions Loading { get; init; }
+
+    /// <summary>Gets or initializes what the toast shows once the task finishes.</summary>
+    /// <value>The options for the toast then.</value>
+    public required ToastOptions Success { get; init; }
+
+    /// <summary>Gets or initializes the function that makes what the toast shows if the task fails, given its exception.</summary>
+    /// <value>The function.</value>
+    public required Func<Exception, ToastOptions> Error { get; init; }
+}
+
 /// <summary>One toast, from <see cref="Toasts.Add"/> until it has left.</summary>
 /// <remarks>It holds what the toast says, read as signals, and where it is in the stack, for the styles that fan the
 /// stack out or fold it.</remarks>
@@ -308,6 +333,9 @@ public sealed class Toasts
     int _limit = 3, _counter;
     bool _windowActive = true, _paused, _leaveDeferred;
     Node _viewport, _previous;
+
+    /// <summary>The regions there are, the last made last: one in each window the toasts show in.</summary>
+    readonly List<Node> _viewports = [];
 
     Toast? _swiped;
 
@@ -556,6 +584,43 @@ public sealed class Toasts
         Update(id, options.Success(value).WithType("success", timeoutSet: true));
         return value;
     }
+
+    /// <summary>Shows a toast while a task runs, then updates it when the task has finished or failed.</summary>
+    /// <param name="task">The task.</param>
+    /// <param name="options">What the toast shows while the task runs, once it finishes and if it fails.</param>
+    /// <returns>A task that ends once the toast shows how it went.</returns>
+    /// <remarks>
+    /// <inheritdoc cref="Promise{T}(Task{T}, ToastPromiseOptions{T})" path="/remarks/node()"/>
+    /// <code>
+    /// await toasts.Promise(SaveAsync(file), new ToastPromiseOptions
+    /// {
+    ///     Loading = "Saving…",
+    ///     Success = "Saved",
+    ///     Error = e =&gt; new ToastOptions { Title = "Not saved", Description = e.Message },
+    /// });
+    /// </code>
+    /// </remarks>
+    public async Task Promise(Task task, ToastPromiseOptions options)
+    {
+        string id = Add(options.Loading.WithType("loading", timeoutSet: false));
+        try
+        {
+            await task;
+        }
+        catch (Exception e)
+        {
+            Update(id, options.Error(e).WithType("error", timeoutSet: true));
+            throw;
+        }
+
+        Update(id, options.Success.WithType("success", timeoutSet: true));
+    }
+
+    /// <inheritdoc cref="Promise(Task, ToastPromiseOptions)"/>
+    public Task Promise(ValueTask task, ToastPromiseOptions options) => Promise(task.AsTask(), options);
+
+    /// <inheritdoc cref="Promise{T}(Task{T}, ToastPromiseOptions{T})"/>
+    public Task<T> Promise<T>(ValueTask<T> task, ToastPromiseOptions<T> options) => Promise(task.AsTask(), options);
 
     void Apply(Toast t, ToastOptions o, bool upsert)
     {
@@ -989,7 +1054,7 @@ public sealed class Toasts
         }
 
         var focused = _viewport.FocusedInWindow();
-        if (focused == _viewport)
+        if (focused == _viewport && _focused.Peek())
         {
             return false;
         }
@@ -1338,7 +1403,13 @@ public sealed class Toasts
     /// </remarks>
     public Node Viewport(Node node, Func<Toast, Node> toast)
     {
+        _viewports.Add(node);
         _viewport = node;
+        Reactive.OnCleanup(() =>
+        {
+            _ = _viewports.Remove(node);
+            _viewport = _viewports.Count > 0 ? _viewports[^1] : default;
+        });
         node.Overlay(Layer).OverModals().DefaultSafeArea(mode: SafeAreaMode.Offset);
         node.Role(Role.Region).DefaultLabel("Notifications").Focusable().TabStop(false);
         node.State(NodeStates.Open, () => Expanded);
@@ -1382,7 +1453,15 @@ public sealed class Toasts
     /// </remarks>
     public Node Root(Toast t, Node node, SwipeDirection[]? swipe = null)
     {
+        var before = t.Root;
         t.Root = node;
+        Reactive.OnCleanup(() =>
+        {
+            if (t.Root == node)
+            {
+                t.Root = before.IsAlive ? before : default;
+            }
+        });
         t.Swipe = t.Anchored ? [] : swipe ?? DefaultSwipe;
         node.Bind(() => t.Priority, static (n, p) => n.Role(p == ToastPriority.High ? Role.AlertDialog : Role.Dialog)).Focusable();
         if (t.TitleNode.IsAlive)
@@ -1477,17 +1556,19 @@ public sealed class Toasts
     /// <summary>Makes the toast's action button, which runs <see cref="ToastAction.OnClick"/> when pressed.</summary>
     /// <param name="t">The toast.</param>
     /// <param name="node">The node to make the button, or <see langword="null"/> for a button showing
-    /// <see cref="ToastAction.Label"/>, hidden while the toast has no action.</param>
+    /// <see cref="ToastAction.Label"/>.</param>
     /// <returns>The button's node.</returns>
-    /// <remarks>Pressing it doesn't close the toast.</remarks>
+    /// <remarks>It is hidden while the toast has no action. Pressing it doesn't close the toast. A press runs the action the
+    /// button showed as the pointer went down, though the toast is updated before the pointer comes up: a button that says
+    /// "Undo" takes back what its toast was about then, not what the press itself set off.</remarks>
     public Node Action(Toast t, Node? node = null)
     {
-        if (node is not { } given)
-        {
-            given = Div().Child(Text(() => t.Action?.Label ?? ""));
-            given.PartHidden(() => t.Action is null);
-        }
-        given.OnClick(_ => t.ActionValue.Peek()?.OnClick());
+        var given = node ?? Div().Child(Text(() => t.Action?.Label ?? ""));
+        given.PartHidden(() => t.Action is null);
+        ToastAction? shown = null, pressed = null;
+        Effect(() => shown = t.ActionValue.Value);
+        given.OnMouseDown(_ => pressed = shown);
+        given.OnClick(e => ((e.Pointer == PointerKind.Keyboard ? null : pressed) ?? t.ActionValue.Peek())?.OnClick());
         return given;
     }
 

@@ -60,7 +60,7 @@ public static partial class Win
                 .Child(Text(Name).Flex1().MinW(0).Truncate());
             if (trailing is not null)
             {
-                rest.Child(Div().FlexNone().Px(8).Child(trailing(row)));
+                rest.Child(Div().FlexNone().Px(8).Child(OnRow(() => selection.IsSelected(key.Value), () => trailing(row))));
             }
 
             rest.Child(Div().FlexNone().Hidden(() => !holds.Value).Child(tree.Toggle(

@@ -67,7 +67,7 @@ static class Look
     public static Node Field(Node field) => field.MinH(30).Px(8).Rounded(6).Border(1).TextSm().BorderColor(static t => t.Border);
 
     /// <summary>A column of a row: as wide as its text needs, so it grows with the text.</summary>
-    public static Node Column(this Node node, float width) => node.FlexNone().Bind(static () => Preferences.TextScale, (n, larger) => n.W(width * larger));
+    public static Node Column(this Node node, float width) => node.FlexNone().W(Length.Text(width));
 
     public static Node Labelled(string label, Node control) =>
         Div().FlexCol().Gap(4).Children(Muted(Text(label).TextXs().SemiBold()), control);

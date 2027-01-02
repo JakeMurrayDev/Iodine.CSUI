@@ -54,6 +54,7 @@ internal struct EditorState
     public bool PassesUpDown;
     public FieldKeyFilter? Passes;
     public FieldEditFilter? Filter;
+    public FieldCompletion? Completes;
     public bool Upstream;
     public bool FollowCaret;
     public bool ShowCaret;
@@ -64,6 +65,11 @@ internal struct EditorState
     public int HeldStart, HeldLength;
     public Underlined Underlined;
     public TextFieldColors Colors;
+
+    /// <summary>Whether the border shows that the field has focus, and the color it had before, to go back to.</summary>
+    public bool BorderLit;
+    public Rgba Unlit;
+    public FieldDraft? Draft;
     public Signal<string>? Value;
     public Action<ReadOnlySpan<char>>? Changed;
     public UndoHistory? History;
@@ -254,7 +260,6 @@ internal sealed partial class UiStore
 
         ed.Colors = next;
         RethemeText(box, was.Text, next.Text);
-        bool focused = (Ui[box].Flags & UiFlags.Focused) != 0;
         int placeholder = ed.Placeholder;
         var flags = Ui[box].Flags;
         if ((flags & UiFlags.StateStyled) != 0)
@@ -272,10 +277,14 @@ internal sealed partial class UiStore
             InvalidateBox(box);
         }
         var node = NodeOf(box);
-        var border = (Ui[box].Flags & UiFlags.StateStyled) != 0 ? _states[box].Base.BorderColor : Tree.StyleOf(box).BorderColor;
-        if (border == (focused ? was.FocusBorder : was.Border))
+        if (ed.BorderLit && ed.Unlit == was.Border)
         {
-            SetBorderColor(node, Declared.BorderColor, focused ? next.FocusBorder : next.Border);
+            ed.Unlit = next.Border;
+        }
+
+        if (BorderOf(box) == (ed.BorderLit ? was.FocusBorder : was.Border))
+        {
+            SetBorderColor(node, Declared.BorderColor, ed.BorderLit ? next.FocusBorder : next.Border);
         }
 
         if (placeholder != 0)
@@ -284,6 +293,48 @@ internal sealed partial class UiStore
         }
 
         InvalidatePaint(box);
+    }
+
+    /// <summary>
+    /// Show a field's focus by its border, or no more: then it takes back the colour it had, which may be an app's or a skin's,
+    /// unless it was given another meanwhile.
+    /// </summary>
+    void LightBorder(int box, ref EditorState ed, bool focused)
+    {
+        if (focused)
+        {
+            if (!ed.BorderLit)
+            {
+                ed.Unlit = BorderOf(box);
+                ed.BorderLit = true;
+            }
+
+            SetBorderColor(NodeOf(box), Declared.BorderColor, ed.Colors.FocusBorder);
+        }
+        else if (ed.BorderLit)
+        {
+            ed.BorderLit = false;
+            if (BorderOf(box) == ed.Colors.FocusBorder)
+            {
+                SetBorderColor(NodeOf(box), Declared.BorderColor, ed.Unlit);
+            }
+        }
+    }
+
+    /// <summary>The border colour a node was given, apart from its state styles and from where a transition shows it now.</summary>
+    Rgba BorderOf(int id)
+    {
+        if ((Ui[id].Flags & UiFlags.StateStyled) != 0)
+        {
+            return _states[id].Base.BorderColor;
+        }
+
+        if ((Ui[id].Flags & UiFlags.Transitions) != 0)
+        {
+            BeforeStyleWrite(id);
+        }
+
+        return Tree.StyleOf(id).BorderColor;
     }
 
     /// <summary>Give a field's text the new theme's colour, unless the app gave the field one of its own.</summary>
@@ -467,9 +518,12 @@ internal sealed partial class UiStore
         }
     }
 
-    /// <summary>Replace [start, end) of the editor's text with <paramref name="insert"/>, recorded for undo, leaving the caret after it.</summary>
-    /// <summary>Replace [start, end) with insert, unless the field's filter refuses it. True when the text changed.</summary>
-    bool Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default)
+    /// <summary>
+    /// Replace [start, end) of the editor's text with <paramref name="insert"/>, recorded for undo, unless the field's filter
+    /// refuses it. The caret goes after it, or to <paramref name="caret"/> with the rest of it selected. True when the text changed.
+    /// </summary>
+    bool Replace(int box, int start, int end, ReadOnlySpan<char> insert, EditKind kind, EditSource source, ReadOnlySpan<FormatSpan> spans = default,
+        int caret = -1)
     {
         if (start == end && insert.IsEmpty)
         {
@@ -525,7 +579,7 @@ internal sealed partial class UiStore
             history.Record(start, chars[start..end], insert, ed.Caret, ed.Anchor, kind, rich.Before.AsSpan(0, before), spans);
         }
         SpliceLine(ed.Line, start, end, insert, spans);
-        Placed(ref ed, start + insert.Length, start + insert.Length);
+        Placed(ref ed, caret < 0 ? start + insert.Length : caret, start + insert.Length);
         Edited(box);
         return true;
     }
@@ -556,6 +610,8 @@ internal sealed partial class UiStore
     void Edited(int box)
     {
         ref var ed = ref EditorRef(box);
+        var draft = ed.Draft;
+        draft?.Edited();
         var signal = ed.Value;
         var changed = ed.Changed;
         int line = ed.Line, lineGen = Tree.Generation(line);
@@ -576,6 +632,11 @@ internal sealed partial class UiStore
             {
                 signal.Set(now.ToString());
             }
+        }
+
+        if (draft is not null && signal is null && changed is null)
+        {
+            draft.ForgetReported();
         }
     }
 
@@ -761,14 +822,15 @@ internal sealed partial class UiStore
                 ToggleFormat(box, FormatFlags.Underline);
                 return true;
             case Key.Z:
-                EditorCommand(box, shift ? EditCommand.Redo : EditCommand.Undo, clipboard, run: true);
-                return true;
+                return EditorCommand(box, shift ? EditCommand.Redo : EditCommand.Undo, clipboard, run: true) || HasUndoSteps(box);
             case Key.Y when !ApplePlatforms.Running:
-                EditorCommand(box, EditCommand.Redo, clipboard, run: true);
-                return true;
+                return EditorCommand(box, EditCommand.Redo, clipboard, run: true) || HasUndoSteps(box);
         }
         return false;
     }
+
+    /// <summary>Whether an editor has steps to undo or make again: until it does, those keys are for what is around it.</summary>
+    internal bool HasUndoSteps(int box) => EditorRef(box).History is { Steps: > 0 };
 
     /// <summary>
     /// Whether an edit command applies to an editor now, and with <paramref name="run"/>, does it: what a menu's Cut,
@@ -1129,7 +1191,12 @@ internal sealed partial class UiStore
             return false;
         }
         EndComposition(box);
-        Insert(box, buffer[..n]);
+        if (!InsertCompleted(box, buffer[..n]))
+        {
+            Insert(box, buffer[..n]);
+        }
+
+        CatchUp(box);
         return true;
     }
 
@@ -1238,11 +1305,13 @@ internal sealed partial class UiStore
             ed.History?.Close();
             ed.ComposeStart = ed.Caret;
             ed.ComposeLength = 0;
+            ed.Draft?.Open();
         }
         int start = ed.ComposeStart;
         if (text.IsEmpty)
         {
             EndComposition(box);
+            CatchUp(box);
         }
         else
         {
@@ -1301,7 +1370,7 @@ internal sealed partial class UiStore
     }
 
     /// <summary>Losing focus while composing keeps what was composed, as typed text.</summary>
-    void CommitComposition(int box)
+    internal void CommitComposition(int box)
     {
         ref var ed = ref EditorRef(box);
         if (!ed.Composing)
@@ -1320,6 +1389,18 @@ internal sealed partial class UiStore
             Insert(box, _scratch.AsSpan(at, length), EditKind.Other, EditSource.Composition);
         }
         finally { _scratchLength = at; }
+
+        CatchUp(box);
+    }
+
+    /// <summary>An input method's text in progress has ended: a field that commits shows its value, if that changed meanwhile and nothing was typed.</summary>
+    void CatchUp(int box)
+    {
+        ref var ed = ref EditorRef(box);
+        if (!Unsafe.IsNullRef(ref ed))
+        {
+            ed.Draft?.CatchUp();
+        }
     }
 
     /// <summary>A press in the editor: place the caret (or extend the selection), select a word on a double click, the line or paragraph on a triple.</summary>
@@ -1396,8 +1477,7 @@ internal sealed partial class UiStore
 
             ed.History?.Close();
             ed.FollowCaret = true;
-            var border = focused ? ed.Colors.FocusBorder : ed.Colors.Border;
-            SetBorderColor(NodeOf(id), Declared.BorderColor, border);
+            LightBorder(id, ref ed, focused);
             InvalidatePaint(id);
         }
         if ((ui.Flags & UiFlags.Selectable) != 0)

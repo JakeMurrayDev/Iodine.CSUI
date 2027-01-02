@@ -318,7 +318,7 @@ public sealed class DevTools : IDisposable
     {
         _list = VirtualList(Rows, RowHeight, Row);
         _list.SizeFull();
-        return Div().W(Length.Percent(0.42f)).MinW(220).HFull().BorderR().BorderColor(Line).Focusable()
+        return Div().W(Length.Fraction(0.42f)).MinW(220).HFull().BorderR().BorderColor(Line).Focusable()
             .Role(Role.List).Label("Elements")
             .OnKeyDown(TreeKey)
             .Child(_list);

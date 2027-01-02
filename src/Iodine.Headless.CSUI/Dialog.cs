@@ -179,8 +179,59 @@ public sealed class Dialog
     /// <returns>The node.</returns>
     public Node Close(Node node, Func<bool>? disabled = null) => DialogParts.Close(_store, node, disabled);
 
+    /// <summary>Makes a node a button that does something first, and closes the dialog if that says so.</summary>
+    /// <param name="node">The button.</param>
+    /// <param name="closing">Does what the press asks, and returns whether the dialog closes. It can wait, as for a server.
+    /// Its token is cancelled when the person closes the dialog another way first.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the button is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <code>
+    /// edit.Answer(Button("Save"), async stop =&gt; await store.Save(draft, stop));
+    /// </code>
+    /// The dialog stays while it waits, and the button is disabled then and keeps focus. An error it ends with goes to the
+    /// nearest error boundary around the button, and the dialog stays.
+    /// </remarks>
+    public Node Answer(Node node, Func<CancellationToken, ValueTask<bool>> closing, Func<bool>? disabled = null) =>
+        _store.Answer(node, closing, disabled);
+
+    /// <summary>Makes a node the button that submits the form in the dialog, and closes the dialog once it has been submitted.</summary>
+    /// <param name="node">The button. Enter presses it from anywhere in the dialog where nothing else takes Enter.</param>
+    /// <param name="closing">What to do once the form has been submitted, which returns whether the dialog closes; or <see langword="null"/> to only close.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the button is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// <code>
+    /// rename.Popup(Div().Children(
+    ///     rename.Title(Text("Rename")),
+    ///     form.Root(Div(), () =&gt; NameField(name)),
+    ///     rename.Submit(Button("Rename")),
+    ///     rename.Close(Button("Cancel"))))
+    /// </code>
+    /// The button stands anywhere in the popup, inside the form or not. The dialog stays while a field is wrong and while
+    /// the submit runs, when the button is disabled and keeps focus. The person closing the dialog meanwhile cancels the
+    /// submit. Without a form in the dialog, the button closes it.
+    /// </remarks>
+    public Node Submit(Node node, Func<CancellationToken, ValueTask<bool>>? closing = null, Func<bool>? disabled = null) =>
+        _store.Submit(node.DefaultButton(), closing, disabled);
+
+    /// <summary>Does what a <see cref="Answer"/> button does, and closes the dialog if it says so: for a key that stands for the button.</summary>
+    /// <param name="closing">What the button does first, or <see langword="null"/> to only close.</param>
+    /// <remarks>Nothing happens while it runs already.</remarks>
+    public void CloseWith(Func<CancellationToken, ValueTask<bool>>? closing) => _store.CloseWith(closing);
+
+    /// <summary>Gets a value indicating whether a form is built in the dialog, the one <see cref="Submit"/> submits, read as a signal.</summary>
+    /// <value><see langword="true"/> if there is one; otherwise, <see langword="false"/>.</value>
+    public bool HasForm => _store.HasForm;
+
+    /// <summary>Gets a value indicating whether the dialog waits to close, read as a signal.</summary>
+    /// <value><see langword="true"/> while what a button does first runs, or the submit of its form; otherwise, <see langword="false"/>.</value>
+    public bool Waiting => _store.Waiting;
+
     /// <summary>Opens the dialog from code: it takes focus as when pressed.</summary>
-    /// <param name="trigger">One of its triggers to open on, or <c>default</c> for none.</param>
+    /// <param name="trigger">The node it opens from, which gets focus back as it closes: one of its triggers, or any other;
+    /// <c>default</c> for what has focus now.</param>
+    /// <remarks>It stays open if that node goes, as a row does that a list takes away: focus then goes back to what had it before.</remarks>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the dialog from code.</summary>
@@ -318,8 +369,27 @@ public sealed class AlertDialog
     /// <returns>The node.</returns>
     public Node Close(Node node, Func<bool>? disabled = null) => DialogParts.Close(_store, node, disabled);
 
+    /// <summary>Makes a node a button that does something first, and closes the alert dialog if that says so.</summary>
+    /// <param name="node">The button.</param>
+    /// <param name="closing">Does what the press asks, and returns whether the alert dialog closes. It can wait, as for a server.
+    /// Its token is cancelled when the person closes the alert dialog another way first.</param>
+    /// <param name="disabled">A function, read as a signal, that says whether the button is disabled, or <see langword="null"/> if it never is.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>
+    /// The alert dialog stays while it waits, and the button is disabled then and keeps focus. An error it ends with goes to the
+    /// nearest error boundary around the button, and the alert dialog stays.
+    /// </remarks>
+    public Node Answer(Node node, Func<CancellationToken, ValueTask<bool>> closing, Func<bool>? disabled = null) =>
+        _store.Answer(node, closing, disabled);
+
+    /// <summary>Gets a value indicating whether the alert dialog waits to close, read as a signal.</summary>
+    /// <value><see langword="true"/> while what a button does first runs; otherwise, <see langword="false"/>.</value>
+    public bool Waiting => _store.Waiting;
+
     /// <summary>Opens the alert dialog from code.</summary>
-    /// <param name="trigger">One of its triggers to open on, or <c>default</c> for none.</param>
+    /// <param name="trigger">The node it opens from, which gets focus back as it closes: one of its triggers, or any other;
+    /// <c>default</c> for what has focus now.</param>
+    /// <remarks>It stays open if that node goes, as a row does that a list takes away: focus then goes back to what had it before.</remarks>
     public void Show(Node trigger = default) => _store.Show(trigger);
 
     /// <summary>Closes the alert dialog from code.</summary>

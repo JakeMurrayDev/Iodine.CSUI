@@ -28,6 +28,10 @@ internal sealed partial class UiStore
         Tree.AppendChild(p, c);
         Tree.MarkLinked(c, joined: true);
         Tree.MarkDirty(p);
+        if (HasFollowers)
+        {
+            LinkFollowers(c);
+        }
     }
 
     internal void AddSegment(Node parent, Segment segment)
@@ -74,12 +78,21 @@ internal sealed partial class UiStore
             if (segment == null)
             {
                 Tree.AppendChild(parent, single);
+                if (HasFollowers)
+                {
+                    LinkFollowers(single);
+                }
+
                 continue;
             }
             var nodes = segment.NodeSpan;
             for (int i = 0; i < nodes.Length; i++)
             {
                 Tree.AppendChild(parent, nodes[i].Id);
+                if (HasFollowers)
+                {
+                    LinkFollowers(nodes[i].Id);
+                }
             }
         }
 
@@ -122,6 +135,10 @@ internal sealed partial class UiStore
             bool joined = !Tree.WasChild(child);
             Tree.AppendChild(parent, child);
             Tree.MarkLinked(child, joined);
+            if (HasFollowers)
+            {
+                LinkFollowers(child);
+            }
         }
     }
 }

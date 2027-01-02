@@ -32,6 +32,9 @@ public sealed class BridgeApp
 
     const float HandleWidth = 8;
 
+    /// <summary>The least width the table and the details keep, while the panes stand side by side.</summary>
+    const float LeastTable = 160, LeastDetails = 240;
+
     /// <summary>The table's columns. Those for numbers are as wide as the numbers, so they grow with the text.</summary>
     static GridTracks Columns(bool all, float textScale) => all
         ? GridTracks.Of(GridTrack.Fr(2), GridTrack.Fr(1), GridTrack.Fr(1.4f), GridTrack.Px(64 * textScale), GridTrack.Px(84 * textScale))
@@ -179,42 +182,24 @@ public sealed class BridgeApp
             .OnAction<OpenCommands>(_ => Commands.Show(_commandsButton))
             .OnAction<FindShip>(_ => _filter.Focus());
         var stacked = Memo(() => _window.BoundsIn().Width < PanesFrom);
-        return _window
-            .Bind(() => (Stacked: stacked.Value, Side: Side.Value, Details: Details.Value, Gap: Treatments.Tokens.Unit * 2, Larger: 80 * (Preferences.TextScale - 1)), static (n, t) => _ = t.Stacked
-                ? n.GridCols(GridTrack.Fr()).GridRows(GridTrack.Auto, GridTrack.Fr(), GridTrack.Px(260)).Gap(t.Gap)
-                : n.GridCols(GridTrack.Px(t.Side + t.Larger), GridTrack.Px(HandleWidth), GridTrack.Fr(), GridTrack.Px(HandleWidth), GridTrack.Px(t.Details)).GridRows(GridTrack.Fr()).Gap(0))
-            .Children(
-                FiltersPane(stacked),
-                Handle("Filters' width", Side, 140, 320, 1).Hidden(() => stacked.Value),
-                TablePane(),
-                Handle("Details' width", Details, 240, 640, -1).Hidden(() => stacked.Value),
-                DetailsPane());
+        var filters = new Splitter(Side) { Min = 140, Max = 320, MinRest = LeastTable + HandleWidth + LeastDetails, Step = 16, Grip = 0 };
+        var details = new Splitter(Details) { Min = LeastDetails, Max = 640, MinRest = LeastTable, Step = 16, Grip = 0, SizesSecond = true };
+        return _window.Child(Panes(filters, Div().SizeFull(), stacked).Children(
+            filters.Pane(FiltersPane(stacked)).W(() => stacked.Value ? Length.Auto : Length.Px(filters.Value + (80 * (Preferences.TextScale - 1)))),
+            filters.Handle(Handle("Filters' width", stacked)),
+            filters.Rest(Panes(details, Div().MinH(0), stacked)).MinW(() => stacked.Value ? 0 : filters.MinRest).Children(
+                details.Rest(TablePane()),
+                details.Handle(Handle("Details' width", stacked)),
+                details.Pane(DetailsPane()).W(() => stacked.Value ? Length.Auto : Length.Px(details.Value)).H(() => stacked.Value ? Length.Px(260) : Length.Auto))));
     }
 
-    /// <summary>A strip between two panes that sizes one of them, by a drag or by the arrow keys.</summary>
-    static Node Handle(string name, Signal<float> width, float least, float most, int onward)
-    {
-        float start = 0;
-        int sign = ReadingDirection.Value == TextDirection.RightToLeft ? -onward : onward;
-        void To(float w) => width.Value = Math.Clamp(w, least, most);
-        return Div().Rounded(HandleWidth / 2).Cursor(CursorStyle.ResizeEW).Focusable().Role(Role.Slider).Label(name)
-            .Range(() => width.Value, least, most)
-            .Hover(static s => s.Bg(static t => t.Accent))
-            .OnPan(
-                e =>
-                {
-                    start = e.Phase == PanPhase.Began ? width.Peek() : start;
-                    To(start + sign * e.Moved.X);
-                    return true;
-                },
-                Orientation.Horizontal)
-            .OnKeyDown(k =>
-            {
-                int step = k.Key switch { Key.Right => 16, Key.Left => -16, _ => 0 };
-                To(width.Peek() + sign * step);
-                return step != 0;
-            });
-    }
+    /// <summary>What holds the panes of a splitter: side by side, or one over the other where the window is narrow.</summary>
+    static Node Panes(Splitter splitter, Node node, Memo<bool> stacked) => splitter.Root(node)
+        .Bind(() => (Stacked: stacked.Value, Gap: Treatments.Tokens.Unit * 2), static (n, t) => _ = t.Stacked ? n.FlexCol().Gap(t.Gap) : n.FlexRow().Gap(0));
+
+    /// <summary>The strip between two panes that sizes one of them.</summary>
+    static Node Handle(string name, Memo<bool> stacked) => Div().W(HandleWidth).Rounded(HandleWidth / 2).Label(name).Hidden(() => stacked.Value)
+        .Hover(static s => s.Bg(static t => t.Accent)).When(NodeStates.Dragging, static s => s.Bg(static t => t.Accent));
 
     Node FiltersPane(Memo<bool> stacked)
     {

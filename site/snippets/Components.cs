@@ -7,6 +7,8 @@ using static Iodine.CSUI.UI;
 
 namespace Docs.Components;
 
+sealed record Day(string Name, int Sold);
+
 static class Primitives_
 {
     static void Save() { }
@@ -285,6 +287,24 @@ static class Primitives_
         #endregion
     }
 
+    static readonly NumberFormat s_dollars = new() { Style = NumberStyle.Currency, Currency = "$", MaximumFractionDigits = 2 };
+
+    static Node UseDecimalField(Signal<decimal?> paid)
+    {
+        #region decimal-field
+        // static readonly NumberFormat s_dollars = new() { Style = NumberStyle.Currency, Currency = "$", MaximumFractionDigits = 2 };
+        var amount = new DecimalField(paid) { Min = 0, Step = 0.01m, LargeStep = 1, Format = s_dollars };
+        var field = new FormField("amount")
+        {
+            Validate = () => amount.IsUnreadable ? "Enter a number, such as 42.50" : amount.Value is null ? "Enter an amount" : null,
+        };
+        return amount.Root(Div().FlexCol().Children(
+            field.Label(Text("Amount")),
+            field.Control(amount.Input(TextField().W(120)), () => amount.Value),
+            field.ErrorText(Div())));
+        #endregion
+    }
+
     static Node UseSlider(Rgba accent)
     {
         #region slider
@@ -295,6 +315,22 @@ static class Primitives_
                     volume.Indicator(Div().H(4).Bg(accent)),
                     volume.Thumb(Div().Top(-6).W(16).H(16).Rounded(8).Bg(accent).Label("Volume")
                         .When(NodeStates.Dragging, s => s.Bg(t => t.Accent)))))))));
+        #endregion
+    }
+
+    static Node Folders() => Div();
+
+    static Node Messages() => Div();
+
+    static Node UseSplitter(Signal<float> width)
+    {
+        #region splitter
+        var folders = new Splitter(width) { Min = 140, Max = 400, MinRest = 300 };
+        return folders.Root(Div().SizeFull()).Children(
+            folders.Pane(Folders()),
+            folders.Handle(Div().W(1).Bg(t => t.Border).Label("Folders' width")
+                .When(NodeStates.Dragging, s => s.Bg(t => t.Accent))),
+            folders.Rest(Messages()));
         #endregion
     }
 
@@ -309,6 +345,38 @@ static class Primitives_
             Div().Absolute().Top(64).Left(0).Right(0).H(32).FlexRow().ItemsCenter().JustifyCenter()    // the middle
                 .Transform(() => Transform.Translate(0, row.Place * 32))
                 .Child(Text(() => row.Text))));
+        #endregion
+    }
+
+    static Node UseCalendar(Signal<DateOnly?> day)
+    {
+        #region calendar
+        var calendar = new Calendar(day) { Min = () => DateOnly.FromDateTime(DateTime.Today) };
+        var names = calendar.Format;
+        return calendar.Root(Div().FlexCol()).Children(
+            Div().FlexRow().Children(
+                calendar.Title(Text(calendar.WriteTitle)).FlexGrow(),
+                calendar.Previous(Div().Child(Text("‹"))),
+                calendar.Next(Div().Child(Text("›")))),
+            calendar.WeekDays(Div().FlexRow(),
+                name => Div().W(40).Child(Text(names.GetShortestDayName(name)))),
+            calendar.Days(Div().FlexCol(), d => Div().Size(40)
+                .State(NodeStates.Checked, () => d.IsChosen)
+                .When(NodeStates.Checked, s => s.Bg(t => t.Accent))
+                .When(NodeStates.Disabled, s => s.TextColor(t => t.TextDisabled))
+                .Child(Text(d.WriteNumber))));
+        #endregion
+    }
+
+    static Node UseDatePicker(Signal<DateOnly?> day, Func<Calendar, Node> month)
+    {
+        #region date-picker
+        var picker = new DatePicker(new Calendar(day));
+        return Div().FlexRow().Children(
+            picker.Trigger(Div().H(32).Px(12)).Label("Arrival").Child(
+                picker.ValueText(Div(), "Pick a day")),
+            picker.Portal(() => picker.Popover.Positioner(Div()).Child(
+                picker.Popup(Div().P(8).Bg(t => t.Surface)).Child(month(picker.Calendar)))));
         #endregion
     }
 
@@ -366,6 +434,15 @@ static class Primitives_
 
     static void OpenProfile() { }
 
+    #region tooltip-text
+    static readonly TooltipStyle s_tip = new(tip => Div().Px(8).Py(4).Rounded(4).Bg(t => t.Text).TextColor(t => t.Background)
+        .Transition(StyleProps.Opacity, 120).Opacity(() => tip.Status is TransitionStatus.None ? 1 : 0)
+        .Child(Text(() => tip.Text)));
+
+    static Node Chart(IReadOnlyList<Day> days) => Div().H(120).FlexRow().ItemsEnd().Gap(2).For(() => days, day =>
+        Div().Flex1().H(day.Sold).Bg(t => t.Accent).Tooltip(s_tip, () => $"{day.Name}: {day.Sold} sold"));
+    #endregion
+
     static Node UseTooltip(TooltipGroup toolbarTips)
     {
         #region tooltip
@@ -393,6 +470,19 @@ static class Primitives_
                         share.Description(Text("Anyone with the link can view it.")),
                         Div().P(6).Rounded(4).Label("Copy link").OnClick(_ => Save()),
                         share.Close(Div().P(6).Rounded(4).Child(Text("Done"))))))));
+        #endregion
+    }
+
+    static Node EditOnDoubleClick(Popover edit, Node cell)
+    {
+        #region popover-show
+        return cell.OnClick(e =>
+        {
+            if (e.ClickCount == 2)
+            {
+                edit.Show(cell);
+            }
+        });
         #endregion
     }
 

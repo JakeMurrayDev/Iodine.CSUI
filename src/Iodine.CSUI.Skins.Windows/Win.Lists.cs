@@ -25,23 +25,39 @@ public static partial class Win
     }
 
     /// <summary>Builds a selector bar over the page it chooses, as WinUI apps lay one out.</summary>
-    /// <remarks>The titles are one Tab stop; the arrow keys move between them and Space or Enter chooses. A page is built the first time it shows and kept.</remarks>
+    /// <remarks>
+    /// <para>The titles are one Tab stop; the arrow keys move between them and Space or Enter chooses. A page is built the first
+    /// time it shows and kept. Focus in a page that is left goes to the title chosen.</para>
+    /// <para>Give the node room, as with <c>Flex1().MinH(0)</c>, and the page fills what the bar leaves, so a table or a list in
+    /// it scrolls by itself. The app lays out the bar with <paramref name="bar"/>, to put a button at its end, say:</para>
+    /// <code>
+    /// Win.SelectorBar(page, [(Page.Mail, "Mail", Mail), (Page.Calendar, "Calendar", Calendar)], "Pages",
+    ///     titles => Div().FlexRow().ItemsCenter().Px(12).Children(titles.Flex1(), Win.Button("New")))
+    /// </code>
+    /// </remarks>
     /// <typeparam name="T">The type of the value that names each page.</typeparam>
     /// <param name="value">The signal that holds the chosen page's value.</param>
     /// <param name="pages">Each page's value, title and content, in order.</param>
+    /// <param name="label">What the titles are called, for assistive technology; <see langword="null"/> for nothing.</param>
+    /// <param name="bar">Returns what is drawn above the page, given the row of titles to put in it; <see langword="null"/> for the titles alone, 8 pixels above the page.</param>
     /// <returns>A node holding the bar and the page under it.</returns>
-    public static Node SelectorBar<T>(Signal<T> value, ReadOnlySpan<(T Value, string Title, Func<Node> Content)> pages)
+    public static Node SelectorBar<T>(Signal<T> value, ReadOnlySpan<(T Value, string Title, Func<Node> Content)> pages, string? label = null, Func<Node, Node>? bar = null)
     {
         var view = new HL.Tabs<T>(value);
-        var bar = Div().FlexRow().FlexWrap();
+        var titles = view.List(Div().FlexRow().FlexWrap());
+        if (label is not null)
+        {
+            titles.Label(label);
+        }
+
         var page = Div().FlexCol().Flex1().MinH(0);
         foreach (var (choice, title, content) in pages)
         {
-            bar.Child(view.Tab(SelectorItem(title, value, choice), choice));
-            view.Panel(page, choice, () => Div().FlexCol().Child(content()), keepMounted: true);
+            titles.Child(view.Tab(SelectorItem(title, value, choice), choice));
+            view.Panel(page, choice, () => Div().FlexCol().Flex1().MinH(0).Child(content()), HL.PanelMount.OnceSelected);
         }
 
-        return view.Root(Div().FlexCol().Gap(8).Children(view.List(bar), page));
+        return view.Root(Div().FlexCol()).Children(bar is null ? titles.Mb(8) : bar(titles).FlexShrink(0), page);
     }
 
     static Node SelectorItem<T>(string title, Signal<T> value, T choice)
@@ -103,19 +119,24 @@ public static partial class Win
     /// <param name="label">What the list is called, for assistive technology; <see langword="null"/> for nothing.</param>
     /// <param name="onAction">What Enter or a double click does to a row; <see langword="null"/> for nothing.</param>
     /// <param name="rowHeight">The least height of a row in pixels, which larger text or content exceeds.</param>
+    /// <param name="escapeClears">Whether Escape clears a selection of several. In a popup or dialog that Escape closes, the list leaves Escape to it either way.</param>
+    /// <param name="selectionBoxes">
+    /// Whether each row has a check box at its start in place of the line in the accent color, as WinUI draws a list several
+    /// items are chosen in. A press on a box turns its row over and leaves the others as they are.
+    /// </param>
     /// <returns>The list's node, a scroll view 300 pixels wide and 200 high unless the app sizes it.</returns>
     public static Node ListView<T, TKey>(ListCollection<T, TKey> items, Func<T, Node> content, SelectionModel<TKey>? selection = null,
-        string? label = null, Action<TKey>? onAction = null, float rowHeight = 40)
+        string? label = null, Action<TKey>? onAction = null, float rowHeight = 40, bool escapeClears = true, bool selectionBoxes = false)
         where T : notnull
         where TKey : notnull
     {
-        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction };
+        var list = new HL.ListBox<TKey>(items, selection) { OnAction = onAction, EscapeClears = escapeClears };
         var chosen = list.Selection;
         var root = Div().W(300).H(200).FlexCol().OverflowYScroll()
             .For(() => items.Items, item =>
             {
                 var key = items.KeyOf(item);
-                return list.Item(Row(rowHeight, () => chosen.IsSelected(key)).Child(content(item)), key);
+                return list.Item(Row(rowHeight, () => chosen.IsSelected(key), () => content(item), selectionBoxes ? list.SelectionBox(Div(), key) : default), key);
             });
         if (label is not null)
         {
@@ -128,7 +149,7 @@ public static partial class Win
     /// <summary>Builds a list of any length as WinUI draws one, with rows only for the items in view.</summary>
     /// <remarks>
     /// It behaves and looks as the list
-    /// <see cref="ListView{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float)"/>
+    /// <see cref="ListView{T, TKey}(ListCollection{T, TKey}, Func{T, Node}, SelectionModel{TKey}, string, Action{TKey}, float, bool, bool)"/>
     /// builds. Rows are reused as the list scrolls, so <paramref name="content"/> reads its item in bindings. The list box's
     /// <see cref="HL.ListBox{TKey}.Layout"/> scrolls it to an item.
     /// </remarks>
@@ -143,152 +164,70 @@ public static partial class Win
     public static Node ListView<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight,
         Func<VirtualRow<T>, Node> content)
         where T : notnull
+        where TKey : notnull =>
+        ListView(list, items, key, rowHeight, selectionBoxes: false, content);
+
+    /// <summary>Builds a list of any length as WinUI draws one, with rows only for the items in view, and with a check box in each row or without.</summary>
+    /// <remarks>
+    /// With boxes, it is the list WinUI draws when several items are chosen: a press on a box turns its row over and leaves
+    /// the others as they are, and a selected row has no line in the accent color.
+    /// </remarks>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
+    /// <param name="list">The list box, which holds the items' keys, the selection and what an action does.</param>
+    /// <param name="items">The items, in the order of the list box's keys.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <param name="rowHeight">The least height of a row in pixels: 40 for WinUI's own.</param>
+    /// <param name="selectionBoxes">Whether each row has a check box at its start in place of the line in the accent color.</param>
+    /// <param name="content">Builds a row's content.</param>
+    /// <returns>The list's node, a scroll view 300 pixels wide and 200 high unless the app sizes it.</returns>
+    public static Node ListView<T, TKey>(HL.ListBox<TKey> list, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight, bool selectionBoxes,
+        Func<VirtualRow<T>, Node> content)
+        where T : notnull
         where TKey : notnull
     {
         var chosen = list.Selection;
-        var rows = VirtualList(items, rowHeight, row => list.Item(Row(rowHeight, () => chosen.IsSelected(key(row.Item))).Child(content(row)), row, key));
+        var rows = VirtualList(items, rowHeight, row => list.Item(
+            Row(rowHeight, () => chosen.IsSelected(key(row.Item)), () => content(row), selectionBoxes ? list.SelectionBox(Div(), row, key) : default), row, key));
         list.Layout = rows;
         Node root = rows;
         return list.Root(root.W(300).H(200));
     }
 
-    /// <summary>Builds a table: a header of column titles over rows of cells, selectable as a list's rows are.</summary>
-    /// <remarks>
-    /// WinUI has no table of its own; this one is its list with columns. Pressing a sortable column's header cycles the
-    /// sort ascending, then descending; the app sorts its items by <paramref name="sort"/>. Each row's first cell names it
-    /// to assistive technology.
-    /// </remarks>
-    /// <typeparam name="T">The type of the items the rows show.</typeparam>
-    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
-    /// <param name="rows">The items, in the order shown, with their keys and text.</param>
-    /// <param name="columns">The columns, in order.</param>
-    /// <param name="selection">The selection; <see langword="null"/> for one row at a time.</param>
-    /// <param name="sort">The signal that holds which column the rows are sorted by; <see langword="null"/> for one of the table's own.</param>
-    /// <param name="label">What the table is called, for assistive technology; <see langword="null"/> for nothing.</param>
-    /// <param name="onAction">What Enter or a double click does to a row; <see langword="null"/> for nothing.</param>
-    /// <param name="rowHeight">The least height of a row in pixels, which larger text or content exceeds.</param>
-    /// <returns>The table's node, 240 pixels high unless the app sizes it.</returns>
-    public static Node Table<T, TKey>(ListCollection<T, TKey> rows, ReadOnlySpan<WinColumn<T>> columns, SelectionModel<TKey>? selection = null,
-        Signal<HL.SortDescriptor?>? sort = null, string? label = null, Action<TKey>? onAction = null, float rowHeight = 36)
-        where T : notnull
-        where TKey : notnull
+    /// <summary>A list's row, drawn 4 pixels in from the list's sides and 2 from its neighbours, with the accent's line at its start while it is selected, or <paramref name="box"/> checked.</summary>
+    /// <remarks>A screen reader hears that the row is selected, so the box would only say it again.</remarks>
+    static Node Row(float height, Func<bool> selected, Func<Node> content, Node box)
     {
-        var table = new HL.Table<TKey>(rows, selection, sort) { OnAction = onAction };
-        var chosen = table.Selection;
-        var cols = columns.ToArray();
-        var header = HeaderRow();
-        foreach (var column in cols)
-        {
-            header.Child(Header(table, column.Title, column.Width, column.Fills, column.SortId));
-        }
-
-        var body = Div().FlexCol().Flex1().OverflowYScroll()
-            .For(() => rows.Items, item =>
-            {
-                var key = rows.KeyOf(item);
-                var row = Row(rowHeight, () => chosen.IsSelected(key));
-                for (int i = 0; i < cols.Length; i++)
-                {
-                    AddCell(table, row, Width(Div(), cols[i].Width, cols[i].Fills), cols[i].Cell(item), first: i == 0);
-                }
-
-                return table.Row(row, key);
-            });
-        var root = Div().H(240).FlexCol().OverflowHidden().Children(table.Header(header), body);
-        if (label is not null)
-        {
-            root.Label(label);
-        }
-
-        return table.Root(root);
+        var row = RowBox(height);
+        return box == default
+            ? RowLook(row, selected).Child(OnRow(selected, content))
+            : RowStates(row).Gap(12).Child(SelectionMark(box, selected).AccessibilityHidden()).Child(OnRow(selected, content));
     }
 
-    /// <summary>Builds a table of any length, with rows only for the items in view.</summary>
-    /// <remarks>
-    /// It behaves and looks as the table
-    /// <see cref="Table{T, TKey}(ListCollection{T, TKey}, ReadOnlySpan{WinColumn{T}}, SelectionModel{TKey}, Signal{HL.SortDescriptor?}, string, Action{TKey}, float)"/>
-    /// builds. Rows are reused as the table scrolls, so its columns' cells read their item in bindings. The table's
-    /// <see cref="HL.Table{TKey}.Layout"/> scrolls it to an item.
-    /// </remarks>
-    /// <typeparam name="T">The type of the items the rows show.</typeparam>
-    /// <typeparam name="TKey">The type of the key that names an item.</typeparam>
-    /// <param name="table">The table, which holds the items' keys, the selection, the sort and what an action does.</param>
-    /// <param name="items">The items, in the order of the table's keys.</param>
-    /// <param name="key">The key of an item.</param>
-    /// <param name="rowHeight">The least height of a row in pixels: 36 for the other overload's.</param>
-    /// <param name="columns">The columns, in order.</param>
-    /// <returns>The table's node, 240 pixels high unless the app sizes it.</returns>
-    public static Node Table<T, TKey>(HL.Table<TKey> table, Func<IReadOnlyList<T>> items, Func<T, TKey> key, float rowHeight,
-        ReadOnlySpan<WinRowColumn<T>> columns)
-        where T : notnull
-        where TKey : notnull
-    {
-        var chosen = table.Selection;
-        var cols = columns.ToArray();
-        var header = HeaderRow();
-        foreach (var column in cols)
-        {
-            header.Child(Header(table, column.Title, column.Width, column.Fills, column.SortId));
-        }
+    /// <summary>Draws the check box that selects a row.</summary>
+    static Node SelectionMark(Node box, Func<bool> selected) =>
+        SelectionWell(box).Child(Glyph(Glyphs.Check).Opacity(() => selected() ? 1 : 0));
 
-        var rows = VirtualList(items, rowHeight, item =>
-        {
-            var row = Row(rowHeight, () => chosen.IsSelected(key(item.Item)));
-            for (int i = 0; i < cols.Length; i++)
-            {
-                AddCell(table, row, Width(Div(), cols[i].Width, cols[i].Fills), cols[i].Cell(item), first: i == 0);
-            }
+    static Node SelectionWell(Node box) => Mark(box.Size(20).Rounded(4).HitOutset(6, 6), NodeStates.Checked);
 
-            return table.Row(row, item, key);
-        });
-        table.Layout = rows;
-        Node body = rows;
-        return table.Root(Div().H(240).FlexCol().OverflowHidden().Children(table.Header(header), body.Flex1()));
-    }
-
-    static Node HeaderRow() =>
-        Div().FlexRow().ItemsCenter().MinH(32).FlexNone().Ps(16).Pe(12).BorderB(1).BorderColor(WinColors.Divider).TextSize(12).TextColor(static t => t.TextMuted);
-
-    static Node Header<TKey>(HL.Table<TKey> table, string name, float width, bool fills, string? sortId)
-        where TKey : notnull
-    {
-        var title = Width(Div().MinH(32).Pe(12).FlexRow().ItemsCenter().Gap(6).Child(Text(name).MinW(0).Truncate()), width, fills);
-        if (sortId is not { } id)
-        {
-            return table.Column(title, name);
-        }
-
-        title.Children(
-            Glyph(Glyphs.Up, 10).Hidden(() => table.DirectionOf(id) != HL.SortDirection.Ascending),
-            Glyph(Glyphs.Down, 10).Hidden(() => table.DirectionOf(id) != HL.SortDirection.Descending));
-        return table.Column(title.Hover(static s => s.TextColor(static t => t.Text)), id, sortable: true);
-    }
-
-    static void AddCell<TKey>(HL.Table<TKey> table, Node row, Node cell, Node content, bool first)
-        where TKey : notnull
-    {
-        cell.Pe(12).FlexRow().ItemsCenter().OverflowHidden().Child(content);
-        row.Child(first ? table.RowHeader(cell) : table.Cell(cell));
-        if (first)
-        {
-            row.LabelledBy(cell);
-        }
-    }
-
-    static Node Width(Node node, float width, bool fills) => fills ? node.Flex1().MinW(width) : node.W(() => width * Preferences.TextSizeOf(14) / 14).FlexNone();
-
-    /// <summary>A list's row, drawn 4 pixels in from the list's sides and 2 from its neighbours, with the accent's line at its start while it is selected.</summary>
-    static Node Row(float height, Func<bool> selected) =>
-        RowLook(Div().FlexRow().ItemsCenter().MinH(height - 4).Mx(4).My(2).Ps(12).Pe(8).Rounded(4).HitOutset(4, 2), selected);
+    /// <summary>Builds what the app puts in a row, in colours that read there too while the row is filled with the highlight colour of the person's contrast theme.</summary>
+    static Node OnRow(Func<bool> selected, Func<Node> content) => OnAccent(() => WinColors.Theirs && selected(), content);
 
     /// <remarks>The line fades rather than hides: hiding it would lay the whole list out on each arrow key, and a line
     /// colored only while its row is selected would repaint it the first time.</remarks>
     static Node RowLook(Node row, Func<bool> selected) =>
+        RowStates(row)
+            .Child(Div().Absolute().Start(0).Top(0).Bottom(0).FlexRow().ItemsCenter()
+                .Child(Pill().Opacity(() => selected() ? 1 : 0)));
+
+    /// <summary>The backgrounds of a list's row, without the accent's line.</summary>
+    static Node RowStates(Node row) =>
         row.Hover(static s => s.Bg(WinColors.Hovered))
             .Active(static s => s.Bg(WinColors.Pressed).TextColor(static t => t.TextMuted))
             .When(NodeStates.Selected, static s => s.Bg(WinColors.Selected).TextColor(WinColors.SelectedText))
             .When(NodeStates.Selected | NodeStates.Hover, static s => s.Bg(WinColors.SelectedHovered))
-            .When(NodeStates.Disabled, static s => s.Bg(Rgba.Transparent).TextColor(static t => t.TextDisabled))
-            .Child(Div().Absolute().Start(0).Top(0).Bottom(0).FlexRow().ItemsCenter()
-                .Child(Pill().Opacity(() => selected() ? 1 : 0)));
+            .When(NodeStates.Disabled, static s => s.Bg(Rgba.Transparent).TextColor(static t => t.TextDisabled));
+
+    static Node RowBox(float height) =>
+        Div().FlexRow().ItemsCenter().MinH(height - 4).Mx(4).My(2).Ps(12).Pe(8).Rounded(4).HitOutset(4, 2);
 }

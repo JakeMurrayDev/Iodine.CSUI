@@ -208,7 +208,7 @@ sealed class ScreensPage
                 _level.Value = Math.Clamp(e.LocalPosition.X / Math.Max(1, track.BoundsIn().Width), 0, 1);
                 return true;
             }, Orientation.Horizontal)
-            .Child(Div().H(28).Rounded(14).Bg(static t => t.Accent).W(() => Length.Percent(_level.Value * 100)));
+            .Child(Div().H(28).Rounded(14).Bg(static t => t.Accent).W(() => Length.Fraction(_level.Value)));
         return track;
     }
 

@@ -17,6 +17,7 @@ namespace Iodine.Headless.CSUI;
 public sealed class ListBox<TKey>
     where TKey : notnull
 {
+    readonly SelectedKeys<TKey> _selected;
     SelectableList<TKey>? _list;
     Node _root;
     Node _label;
@@ -28,6 +29,7 @@ public sealed class ListBox<TKey>
     {
         Items = items;
         Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
+        _selected = new SelectedKeys<TKey>(Selection, items);
     }
 
     /// <summary>Gets the options.</summary>
@@ -61,16 +63,23 @@ public sealed class ListBox<TKey>
     /// <value>The action, given the option's key, or <see langword="null"/> for none.</value>
     public Action<TKey>? OnAction { get; init; }
 
+    /// <summary>Gets or initializes a value indicating whether Escape clears the selection, where several can be chosen.</summary>
+    /// <value><see langword="true"/>, the default, if Escape clears it; otherwise, <see langword="false"/>.</value>
+    /// <remarks>In a popup or dialog that Escape closes, the list box leaves Escape to it either way.</remarks>
+    public bool EscapeClears { get; init; } = true;
+
     /// <summary>Gets the behavior the list box is made of.</summary>
     /// <value>The selectable list, made the first time it is read with the options set by then.</value>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
     {
         Role = Role.ListBox,
+        Selected = _selected,
         Orientation = Orientation,
         Loop = Loop,
         UsesVirtualFocus = UsesVirtualFocus,
         SelectOnFocus = SelectOnFocus,
         OnAction = OnAction,
+        EscapeClears = EscapeClears,
     };
 
     /// <summary>Gets or sets where the options lie, for paging: the virtual list they are rows of.</summary>
@@ -122,6 +131,29 @@ public sealed class ListBox<TKey>
     /// <param name="key">The key of an item.</param>
     /// <returns>The node.</returns>
     public Node Item<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) => List.Row(node, row, key);
+
+    /// <summary>Makes a node the check box of an option whose key doesn't change: it is checked while the option is selected, and pressing it selects or deselects that option alone.</summary>
+    /// <param name="node">The box, inside the option.</param>
+    /// <param name="key">The option's key.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>Shift with a press gives the options from the one pressed last the same state. It isn't a Tab stop: the keys select
+    /// on the option itself. It is named "Select" unless the app names it.</remarks>
+    public Node SelectionBox(Node node, TKey key) => List.SelectionBox(node, key);
+
+    /// <summary>Makes a node the check box of the option a virtual list gives one item and then another, as <see cref="SelectionBox(Node, TKey)"/> does for one.</summary>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <param name="node">The box, inside the option.</param>
+    /// <param name="row">The virtual list's row.</param>
+    /// <param name="key">The key of an item.</param>
+    /// <returns>The node.</returns>
+    public Node SelectionBox<T>(Node node, VirtualRow<T> row, Func<T, TKey> key) => List.SelectionBox(node, row, key);
+
+    /// <summary>Makes a node the check box over all of the options: checked while every one is selected, mixed while some are. Pressing it selects them all, or none once they all are.</summary>
+    /// <param name="node">The box, outside the options.</param>
+    /// <returns>The node.</returns>
+    /// <remarks>It counts the options in the list now and turns only those over, so one that was filtered out stays selected, or
+    /// not, as it was. It is a Tab stop of its own, and is named "Select all" unless the app names it.</remarks>
+    public Node SelectAllBox(Node node) => List.SelectAllBox(node);
 
     /// <summary>Makes a node a section of options, named by its header.</summary>
     /// <param name="node">The section, holding its header and its options.</param>

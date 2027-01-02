@@ -271,7 +271,7 @@ public sealed class ChandleryApp
                 Div().Relative().WFull().Aspect(4f / 3).OverflowHidden().Bg(static t => t.Get<ShopTokens>().Waiting).Set(static t => t.Corner, static (n, corner) => n.Rounded(corner)).Children(
                     Image(() => photo.Image, ImageFit.Cover).SizeFull().AccessibilityHidden(),
                     Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexRow().ItemsCenter().JustifyCenter().Hidden(() => !photo.Failed).Child(Text("No photo").Soft()),
-                    Text("In your basket").SemiBold().Absolute().Top(6).End(6).MaxW(Length.Percent(0.92f)).Px(6).Py(2).Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent)
+                    Text("In your basket").SemiBold().Absolute().Top(6).End(6).MaxW(Length.Fraction(0.92f)).Px(6).Py(2).Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent)
                         .Bind(static () => (Treatments.Tokens.Small, Themes.Current.RadiusMd), static (n, t) => n.TextSize(t.Small).Rounded(t.RadiusMd))
                         .Hidden(() => !Basket.IsSelected(row.Item.Id))),
                 Text(() => row.Item.Name).SemiBold().LineClamp(2),
@@ -313,7 +313,7 @@ public sealed class ChandleryApp
         }
 
         int key = all.IndexOf(ware.Id) >= 0 ? ware.Id : all.KeyAt(Math.Min(_at.Peek(), all.Count - 1));
-        _list.FocusKey(key);
+        _list.SetCurrent(key);
         return _list.RowOf(key) is { IsAlive: true } card ? card : Grid.Node;
     }
 

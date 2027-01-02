@@ -122,7 +122,7 @@ Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
 ```
 
 - **Actions** are plain classes. A binding holds an instance, which can carry data, and handlers are found by its type.
-- **Keystrokes.** Modifiers are `cmd`, `ctrl`, `alt`, `shift`, and `secondary` (or `mod`) for the platform's main modifier. Keys are letters, digits, punctuation, `f1`–`f12` and named keys; `ctrl--` is Ctrl and minus. A keystroke prints in the platform's own style (⇧⌘P, Ctrl+Shift+P), and `keymap.BindingsFor<Save>()` lists an action's shortcuts for menus and tooltips.
+- **Keystrokes.** Modifiers are `cmd`, `ctrl`, `alt`, `shift`, and `secondary` (or `mod`) for the platform's main modifier. Keys are letters, digits, punctuation, `f1`–`f12` and named keys; `ctrl--` is Ctrl and minus. A keystroke prints in the platform's own style (⇧⌘P, Ctrl+Shift+P), and `keymap.BindingsFor<Save>()` lists an action's shortcuts. `node.BindingFor(action)` is the one to show beside a command, as menus and tooltips do: the newest that applies everywhere, else the newest with a context. Read in a computation, it follows the keymap as bindings come and go, the window taking another keymap, and the node coming into a window: a part built while the window shows reads `Keymap.Default` as it is built, and its window's keymap in the frame that first shows it.
 - **Contexts.** `.KeyContext("Editor")` gives a node a name; a node can have several, and values too: `.KeyContext("mode", "insert")`, or `.KeyContext("mode", () => mode.Value)` to follow a signal. A binding's context is an expression over the focus path, and the binding applies only while it holds:
   - `Editor` holds where a node on the path has that name, and `mode == insert` or `mode != insert` where one has that value;
   - `!`, `&&`, `||` and parentheses combine them on one node;
@@ -133,6 +133,34 @@ Div().KeyContext("Editor").OnAction<Save>(_ => document.Save())
 - **Sequences.** A keystroke that begins a longer binding waits for the next (`PendingKeystrokes` shows what is waiting). After a second (`SequenceTimeout`) the sequence lapses, and a key that breaks one is tried on its own.
 - **Order.** A focused text field or selectable text takes keys first, so typing never fires a one-letter binding. Then come bindings, then `OnKeyDown` handlers bubbling up, then the window's defaults: Enter and Space click a focused node with a click handler, and Tab moves focus.
 - **From code.** `window.DispatchAction(new Save())` runs an action from a menu or a button by the same path, and `CanDispatch<Save>()` says whether anything would handle it now.
+- **Handlers that are off.** `OnAction<Save>(_ => Save(), () => edited.Value)` handles the action only while the function says so. While it is off the action goes on outward, and `CanDispatch` answers without it, so a menu's item is off too.
+
+**An app's own undo.** A text field undoes its typing. What a person does to the app's data goes in a `ChangeHistory`, each change with what makes it and what takes it back:
+
+```csharp
+var history = new ChangeHistory();
+history.Do("Delete note", () => notes.RemoveAt(at), () => notes.Insert(at, note));   // makes it and keeps it
+
+root.Undoes(history);                                                                // ⌘Z and ⇧⌘Z, Ctrl+Z and Ctrl+Y
+Win.Button("Undo", disabled: () => !history.CanUndo).OnClick(_ => history.Undo());
+Text(() => history.NextUndo is { } name ? "Undo: " + name : "Nothing to undo");
+
+if (history.LastChange is { } made)                                                  // a message about one change
+{
+    toasts.Add(new ToastOptions { Title = made.Name, Action = new ToastAction("Undo", () => history.Undo(made)) });
+}
+```
+
+- **Keeping changes.** `Do` makes a change and keeps it. `Add` keeps one that is already made, such as where a drag ended. `using (history.Group("Import")) { … }` makes one step of all those kept inside it. A change that another one makes is part of it, so undoing can call the same methods the app calls. So is a change that undoing sets off in the same batch, such as the draft a field commits as its row goes, so what was undone can still be made again. The newest 200 steps are kept (`Limit`), and `Clear` forgets them all.
+- **What the app shows.** `CanUndo`, `CanRedo`, `NextUndo`, `NextRedo` and `LastChange` are read as signals. `OnUndo` and `OnRedo` hear the name of each change undone or made again, by a key, a menu or a button, to say so in a toast. A step is one batch, so bindings hear of it once.
+- **A message's own change.** `LastChange` is the change `Undo()` would take back, and `Undo(change)` takes it back only while it is still the last. A message keeps the one it is about, so its button never takes back something newer. Pressing it while a field holds a draft commits the draft first, which is then the newer change, and it stays.
+- **The keys and the menu.** `.Undoes(history)` on a node answers `Edit.Undo`, `Edit.Redo` and a text field's keys for them, with no keymap. With nothing to undo it takes no key and `NativeMenuBar.Edit()` shows Undo as off. An app may have several histories, one for each document: the nearest to the focus that has something to undo answers.
+- **Beside a text field.** The field keeps the keys and the actions while it has steps of its own, undone ones included. One with none lets them go on to the app.
+- **If a change throws** as it is made, it isn't kept. If it throws as it is undone or made again, it stays where it was in the history.
+
+> **Decision: a change is two functions and a name.** The other shape was a type of the app's for its changes and one function that applies it either way. Then a group had no name of its own, and each app with changes of more than one kind needed a union for them. Functions let a change call what the app already has.
+>
+> **Decision: a field with steps keeps undo to itself, even at their end.** macOS goes on from a field's typing to what was done before it. A person who holds the key to clear a field would then undo work somewhere else, perhaps out of sight. Before, a field took the keys whether or not it had anything to undo, so Undo in an empty search field did nothing while the menu said it would.
 
 **Keymap files.** Users can rebind keys in a JSON file, which layers over the bindings made in code:
 
@@ -184,6 +212,7 @@ Div().Bg(t => t.Surface).TextColor(t => t.Text).BorderColor(t => t.Border)
 Themes.Mode = ThemeMode.System;                              // follow the OS (the default), or Light or Dark
 Themes.DarkTheme = Theme.Dark with { Accent = Rgba.Hex(0xA78BFA) };
 UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar in a light app
+UI.OnAccent(() => row.IsSelected, () => Title())             // what lies on the accent while it is filled with it
 ```
 
 - **Bindings.** `.Bg(t => …)`, `.TextColor(t => …)` and `.BorderColor(t => …)` are bindings, on any styled node: when the theme changes, they and the state styles that read it run again, and nothing else. `Themes.Current` reads the theme inside any other binding.
@@ -195,6 +224,7 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
   - A text field has its own surface, so it sets its own text colour from the theme. `TextFieldColors` given without `Text` take the colour around the field.
   - The window's background is the colour the renderer clears to. A theme change presents the same scene again over the new one. Transparent and material windows ignore it.
   - A token a theme leaves unset falls back to the built-in theme of the same kind, for these two only.
+- **On the accent.** `OnAccent(filled, content)` gives content the theme for a fill of the accent (`Theme.OnAccent()`) while `filled` says it lies on one, and the theme around it otherwise. There muted text, a status colour and a link all take `TextOnAccent`, so what an app wrote for the usual background reads on a selected row too. The Windows skin gives it to what an app puts in a row, for contrast themes.
 - **An app's own tokens.** `theme.With(new Brand(…))` adds a value of any class, one of each type, and `t.Get<Brand>()` reads it wherever a token can be read: `.Bg(t => t.Get<Brand>().Canvas)`, in state styles too. They go with the theme, so `ProvideTheme` scopes them and a switch follows them. Reading a type the theme doesn't have throws, and says how to add it; `TryGet` asks first. `with` keeps them.
 - **Following the OS.** A window on the platform reads the OS's mode when it opens and listens for it to change. Headless hosts and tests set `Themes.System` themselves.
 - **One dependency.** The app's theme is a single memo of the mode, the OS's mode and the two themes, so each token binding depends on that one value. A switch under 1,000 rows went from 1.58 to 1.24 ms when bindings stopped depending on all four.
@@ -203,13 +233,14 @@ UI.ProvideTheme(() => Theme.Dark, () => Sidebar())           // a dark sidebar i
 
 ```csharp
 Div().MinH(32).Child(Text("Grows with the text size"))                // MinH, not H: the box grows with its text
+Text(date).W(Length.Text(104))                                        // a width that grows as text does
 Text("✓").FixedTextSize()                                             // a mark in a box that doesn't grow
 Themes.MoreContrast = t => t.WithMoreContrast().With(Brand.Strong)    // the app's own tokens, with more contrast
 Div().Bg(t => Preferences.ReduceTransparency ? t.Surface : t.Surface.WithAlpha(0.85f))
 ```
 
 - **What the framework does with them.** Its own motion obeys `ReduceMotion` ([Less motion](animation.md)). All text follows `TextScale`, and every theme has more contrast while `IncreaseContrast` is on. `ReduceTransparency` makes [glass](glass.md) a plain surface, and changes nothing else by itself: which other surface is see-through is the app's to say.
-- **Text size.** A size given in the style is the usual one, and text is drawn larger by the scale. The first 20 px of a size grow by all of it and the rest stays, so at 225 % text of 14 px is drawn at 31.5 and a title of 32 px at 57, not 72. Text fields grow too. `FixedTextSize()` keeps the size given, for that node and what is inside it: marks such as a ✓, and the Mac skin's controls, which are as large as AppKit's. The Windows and Linux skins' grow, as WinUI's and GNOME's do. `Preferences.TextSizeOf(px)` gives the size drawn, for what has to keep up with it, a column's width say. Boxes grow only if they may, so give what holds text `MinH` rather than `H`, and let rows of controls wrap.
+- **Text size.** A size given in the style is the usual one, and text is drawn larger by the scale. The first 20 px of a size grow by all of it and the rest stays, so at 225 % text of 14 px is drawn at 31.5 and a title of 32 px at 57, not 72. Text fields grow too. `FixedTextSize()` keeps the size given, for that node and what is inside it: marks such as a ✓, and the Mac skin's controls, which are as large as AppKit's. The Windows and Linux skins' grow, as WinUI's and GNOME's do. Boxes grow only if they may, so give what holds text `MinH` rather than `H`, a width that fits some words as `Length.Text(104)` ([lengths](layout.md)), and let rows of controls wrap. `Preferences.TextSizeOf(px)` gives the size drawn, for what an app works out itself.
 - **Text size on an iPhone** goes further than on a desktop, from 0.82 to 3.12. The scale is that of the system's body text, so 17 px is always the system's size. Other sizes come close to UIKit's own table, measured at all twelve steps: 15 to 17 px within 5 %, titles of 20 to 34 px within 4 % up to the largest ordinary step and up to 27 % larger at the largest accessibility step (76 px where UIKit has 60), and captions of 11 to 13 px up to 14 % smaller when enlarged. At 3.12 a line holds a third of the letters, so a screen has to scroll, its text has to wrap, and what sits beside text may have to go below it.
 - **More contrast.** `Themes.MoreContrast` turns each theme the app shows, those of `ProvideTheme` too, into the one drawn. Where the person picked a contrast theme, on Windows, it takes their colours (`Theme.WithContrastColors`). Elsewhere it moves the theme's own (`Theme.WithMoreContrast`): text goes to black or white, muted text, the accent and the status colours move that way until each reads on every surface at 7:1, a field's border shows at 4.5:1 and the others at 3:1. Colours the app writes itself, and its own tokens, stay as they are, unless it sets `Themes.MoreContrast`.
 - **A theme of the other kind.** Under a dark contrast theme a light theme given to part of the window takes the person's dark colours as well. One with tokens of its own (`With`) stays light, with more contrast, as those tokens were picked to go with it.

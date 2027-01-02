@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 using Iodine.CSUI.Typography;
 
@@ -86,7 +87,7 @@ internal sealed partial class UiStore : ILeafMeasure
         }
 
         var node = new Node(this, id, Tree.Generation(id));
-        _creationLog?.Add((id, node.Gen));
+        Graph.Made?.Add((id, node.Gen));
         if (_directed && UI.ReadingDirection.Value == TextDirection.RightToLeft)
         {
             Tree.StartRightToLeft(id);
@@ -98,21 +99,20 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>Error boundaries by the root node of the content they show, for errors from event handlers.</summary>
     internal readonly Dictionary<int, BoundarySegment> Boundaries = new();
 
-    List<(int Id, int Gen)>? _creationLog;
     readonly Stack<List<(int Id, int Gen)>> _spareLogs = new();
 
     /// <summary>Record every node made from now until <see cref="EndCreationLog"/>, so a failed build can free them.</summary>
     internal List<(int Id, int Gen)> BeginCreationLog(out List<(int Id, int Gen)>? outer)
     {
-        outer = _creationLog;
+        outer = Graph.Made;
         var log = _spareLogs.Count > 0 ? _spareLogs.Pop() : new List<(int Id, int Gen)>();
-        _creationLog = log;
+        Graph.Made = log;
         return log;
     }
 
     internal void EndCreationLog(List<(int Id, int Gen)>? outer)
     {
-        _creationLog = outer;
+        Graph.Made = outer;
     }
 
     internal void ReturnCreationLog(List<(int Id, int Gen)> log)
@@ -125,7 +125,8 @@ internal sealed partial class UiStore : ILeafMeasure
     /// Build part of a tree as one step: <paramref name="build"/> runs under <paramref name="owner"/>, and if it throws,
     /// the owner is disposed with everything made under it, the nodes made that ended up in no tree are freed, and the
     /// error goes on. A list's rows, a branch, a boundary's content, a suspense's content and a window's tree are all
-    /// built this way, so a builder that fails part way leaves nothing behind.
+    /// built this way, so a builder that fails part way leaves nothing behind. What one that succeeds leaves in no tree goes
+    /// with the owner.
     /// </summary>
     internal Node Build<TState>(Owner owner, TState state, Func<TState, Node> build)
     {
@@ -147,9 +148,74 @@ internal sealed partial class UiStore : ILeafMeasure
         }
 
         EndCreationLog(outer);
+        KeepUnplaced(owner, node, log);
         outer?.AddRange(log);
         ReturnCreationLog(log);
         return node;
+    }
+
+    /// <summary>
+    /// As <see cref="Build"/>, for a window's tree. A builder that opens a window, or has one built again, and then fails or
+    /// goes, takes none of its nodes with it.
+    /// </summary>
+    internal Node BuildWindow<TState>(Owner owner, TState state, Func<TState, Node> build)
+    {
+        var around = Graph.Made;
+        Graph.Made = null;
+        try { return Build(owner, state, build); }
+        finally { Graph.Made = around; }
+    }
+
+    /// <summary>
+    /// Lets go of what was built for a place that went as the builder ran, as where that closes its own window. A holder takes
+    /// the owner of a part only once it is built, so the builder's own owner is there until it ends, and all it made goes here.
+    /// </summary>
+    internal void Discard(Owner owner, Node node, ref Thrown thrown)
+    {
+        owner.DisposeInto(ref thrown);
+        FreeUnplaced(node);
+    }
+
+    /// <summary>Frees a node that is in no tree, and no window's root, if it is still there.</summary>
+    internal void FreeUnplaced(Node node)
+    {
+        if (node.IsAlive && Tree.Parent(node.Id) == 0 && !_windows.ContainsKey(node.Id))
+        {
+            FreeSubtree(node.Id);
+        }
+    }
+
+    /// <summary>The nodes a build made that were in no tree as it ended, for its owner to free.</summary>
+    sealed record Unplaced(UiStore Store, List<(int Id, int Gen)> Nodes);
+
+    static readonly Action<object> s_freeUnplaced = static state =>
+    {
+        var (store, nodes) = (Unplaced)state;
+        foreach (var (id, gen) in nodes)
+        {
+            store.FreeUnplaced(new Node(store, id, gen));
+        }
+    };
+
+    /// <summary>
+    /// A node made ahead of the place it is for, such as a search box a shortcut can focus before its page is built, goes with
+    /// what made it if it was never put there. Most builds leave no such node, and this costs them a look at each one made.
+    /// </summary>
+    void KeepUnplaced(Owner owner, Node built, List<(int Id, int Gen)> log)
+    {
+        List<(int Id, int Gen)>? unplaced = null;
+        foreach (var made in CollectionsMarshal.AsSpan(log))
+        {
+            if (Tree.Parent(made.Id) == 0 && made.Id != built.Id && Tree.IsLive(made.Id, made.Gen) && !Follows(built.Id, made.Id))
+            {
+                (unplaced ??= []).Add(made);
+            }
+        }
+
+        if (unplaced is not null && !owner.IsDisposed)
+        {
+            Graph.AddCleanup(owner.Id, s_freeUnplaced, new Unplaced(this, unplaced));
+        }
     }
 
     /// <summary>
@@ -163,10 +229,7 @@ internal sealed partial class UiStore : ILeafMeasure
         catch (Exception error) { undone = error; }
         foreach (var made in log)
         {
-            if (Tree.IsLive(made.Id, made.Gen) && Tree.Parent(made.Id) == 0)
-            {
-                FreeSubtree(made.Id);
-            }
+            FreeUnplaced(new Node(this, made.Id, made.Gen));
         }
 
         return undone;
@@ -419,11 +482,13 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Input) != 0)
             {
                 _input.Remove(id);
+                _submits?.Remove(id);
                 _mouseUp?.Remove(id);
                 _wheel?.Remove(id);
                 _pinch?.Remove(id);
                 _pan?.Remove(id);
                 _longPress?.Remove(id);
+                _tips?.Remove(id);
             }
             if ((f & UiFlags.Editor) != 0 && _editors.Remove(id, out var editor))
             {
@@ -441,9 +506,17 @@ internal sealed partial class UiStore : ILeafMeasure
                 _marks.Remove(id);
             }
 
+            _standsFor?.Remove(id);
+            _formFields?.Remove(id);
+
             if ((f & UiFlags.Plan) != 0)
             {
                 _plans.Remove(id);
+            }
+
+            if (HasFollowers)
+            {
+                FreeFollower(id, stack);
             }
 
             if (ui.Background != 0 || (f & UiFlags.OwnBackground) != 0)
@@ -490,6 +563,7 @@ internal sealed partial class UiStore : ILeafMeasure
             if ((f & UiFlags.Access) != 0)
             {
                 FreeAccess(id);
+                _forms?.Remove(id);
             }
 
             if ((f & UiFlags.Transitions) != 0)
@@ -511,6 +585,7 @@ internal sealed partial class UiStore : ILeafMeasure
             Tree.Free(id);
         }
 
+        AnchorsFreed();
         TellFreed();
     }
 

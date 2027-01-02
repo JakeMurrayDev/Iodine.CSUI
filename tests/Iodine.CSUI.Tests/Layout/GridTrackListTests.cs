@@ -20,7 +20,7 @@ public class GridTrackListTests
         GridTracks.Repeat(3, GridTrack.Fr(1)).Should().Be(GridTracks.Of(GridTrack.Fr(1), GridTrack.Fr(1), GridTrack.Fr(1)));
         GridTracks[] different =
         [
-            GridTracks.None, GridTracks.Subgrid, GridTracks.Of(10), GridTracks.Of(GridTrack.Auto), GridTracks.Of(GridTrack.Percent(10)),
+            GridTracks.None, GridTracks.Subgrid, GridTracks.Of(10), GridTracks.Of(GridTrack.Auto), GridTracks.Of(GridTrack.Fraction(10)),
             GridTracks.Of(10, 10), GridTracks.Fill(GridTrack.Px(10)), GridTracks.Of(GridTrack.Fr(10)),
             GridTracks.Named("a", 10), GridTracks.Named(10, "a"), GridTracks.Named("b", 10),
         ];

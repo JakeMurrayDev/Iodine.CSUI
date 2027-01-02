@@ -22,6 +22,7 @@ public sealed partial class SignalWindow
 
         using var _ = Reactive.BatchScope();
         _handlerNode = default;
+        _store.Graph.Serving = _owner;
         IdleTrim.Touch();
         _focus.Settle();
 
@@ -188,7 +189,15 @@ public sealed partial class SignalWindow
         return default;
     }
 
-    void WindowPointer(in WindowPointerEvent e) => _store.WindowPointer(this, e);
+    void WindowPointer(in WindowPointerEvent e)
+    {
+        if (_store.HasTips)
+        {
+            PointAtTips(in e);
+        }
+
+        _store.WindowPointer(this, e);
+    }
 
     internal bool Holds(int id) => Contains(id);
 
@@ -679,7 +688,7 @@ public sealed partial class SignalWindow
         {
             return true;
         }
-        if (_store.WindowKey(this, k))
+        if (_tips is { } tips && tips.Key(in k) || _store.WindowKey(this, k))
         {
             return true;
         }
@@ -708,15 +717,31 @@ public sealed partial class SignalWindow
             return true;
         }
 
-        if (k.Modifiers == Modifiers.None && k.Key is Key.Enter or Key.Escape
-            && _store.DialogButtonIn(DialogScope(), k.Key == Key.Enter ? DialogButtonRole.Default : DialogButtonRole.Cancel) is var button and not 0)
+        if (k.Modifiers == Modifiers.None && k.Key is Key.Enter or Key.Escape)
         {
-            if (!k.IsRepeat)
+            Form? form = null;
+            int button = k.Key == Key.Enter
+                ? _store.EnterButton(focused.IsAlive ? focused.Id : 0, _root.Id, DialogScope(), out form)
+                : _store.DialogButtonIn(DialogScope(), DialogButtonRole.Cancel);
+            if (button != 0 || form is not null)
             {
-                Press(_store.NodeOf(button));
-            }
+                if (k.IsRepeat)
+                {
+                    return true;
+                }
 
-            return true;
+                if (form is null)
+                {
+                    Press(_store.NodeOf(button));
+                }
+                else
+                {
+                    _handlerNode = focused;
+                    form.RequestSubmit();
+                }
+
+                return true;
+            }
         }
 
         if (k.Modifiers == Modifiers.Alt && PlatformConventions.Current.AccessKeys && AccessKeyChar(k.Key) is var letter and not '\0'

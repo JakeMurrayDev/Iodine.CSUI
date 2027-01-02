@@ -382,22 +382,39 @@ public sealed partial class SignalWindow
         UpdateCursor();
     }
 
-    /// <summary>Make what a drag carries and shows. The drag is on only once both are made: if either throws, there is none.</summary>
+    /// <summary>
+    /// Make what a drag carries and shows. The drag is on only once both are made: if either throws, closes the window or cancels
+    /// the drag, there is none.
+    /// </summary>
     void PickUp(DragSource source)
     {
-        _dndPayload = source.Payload();
-        _dndType = source.Type;
+        object payload = source.Payload();
+        if (_dndSource == default)
+        {
+            return;
+        }
+
+        (_dndPayload, _dndType) = (payload, source.Type);
         if (source.Preview != null)
         {
-            _dndOwner = source.Home.Id == 0 ? _store.Graph.CreateRoot() : _store.Graph.CreateBranch();
-            _dndPreview = _store.Build(_dndOwner, (source, _dndPayload), static s =>
+            var owner = source.Home.Id == 0 ? _store.Graph.CreateRoot() : _store.Graph.CreateBranch();
+            var made = _store.Build(owner, (source, payload), static s =>
             {
                 var preview = s.source.Preview!(s.Item2);
                 preview.Store.StartTextColor(preview);
                 preview.Store.StartCurve(preview);
                 return preview;
             });
-            _store.Share(_dndPreview);
+            if (_dndSource == default)
+            {
+                var thrown = default(Thrown);
+                _store.Discard(owner, made, ref thrown);
+                thrown.Throw();
+                return;
+            }
+
+            (_dndOwner, _dndPreview) = (owner, made);
+            _store.Share(made);
         }
 
         _dndActive = true;
@@ -405,10 +422,17 @@ public sealed partial class SignalWindow
 
     void EndDnd()
     {
+        var thrown = default(Thrown);
+        EndDnd(ref thrown);
+        thrown.Throw();
+    }
+
+    void EndDnd(ref Thrown thrown)
+    {
         SetDropTarget(default);
         if (_dndPreview.IsAlive)
         {
-            _dndOwner.Dispose();
+            _dndOwner.DisposeInto(ref thrown);
             _store.FreeSubtree(_dndPreview.Id);
             _repaint = true;
         }

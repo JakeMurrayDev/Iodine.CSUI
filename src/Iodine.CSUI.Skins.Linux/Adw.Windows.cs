@@ -13,7 +13,7 @@ public static partial class Adw
     /// <returns>A node holding both, which fills the node it is in unless the app sizes it.</returns>
     public static Node NavigationSplitView(Node sidebar, Node content) =>
         Div().SizeFull().MinW(0).MinH(0).FlexRow().Children(
-            Div().FlexNone().W(Length.Percent(0.25f)).MinW(180).MaxW(280).MinH(0).FlexCol().Bg(AdwColors.Sidebar)
+            Div().FlexNone().W(Length.Fraction(0.25f)).MinW(180).MaxW(280).MinH(0).FlexCol().Bg(AdwColors.Sidebar)
                 .BorderE(1).BorderEColor(AdwColors.Line).Child(sidebar),
             Div().Flex1().MinW(0).MinH(0).FlexCol().Child(content));
 

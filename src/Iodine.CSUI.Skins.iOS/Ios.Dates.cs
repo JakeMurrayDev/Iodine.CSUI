@@ -240,7 +240,7 @@ public static partial class Ios
                     .Label(label).Child(Svg(glyph).Size(static () => 21 * CalendarScale).AccessibilityHidden())).OnClick(_ => Turn(by));
 
             bool mirrored = Mirrored;
-            var calendar = Div().W(popup ? 320 : 330).MaxW(Length.Percent(1)).Px(popup ? 10.667f : 0).FlexCol().Pt(16).Pb(popup ? 18 : time ? 0 : 10.667f).Children(
+            var calendar = Div().W(popup ? 320 : 330).MaxW(Length.Fraction(1)).Px(popup ? 10.667f : 0).FlexCol().Pt(16).Pb(popup ? 18 : time ? 0 : 10.667f).Children(
                 Div().H(static () => TextSizes.Height(IosTextStyle.Headline, CalendarScale) + 17.333f).Ps(popup ? 9.333f : 12).FlexRow().ItemsCenter().Children(
                     new HL.Button { Disabled = disabled }.Root(title).Expanded(() => wheels.Value).OnClick(_ => wheels.Value = !wheels.Peek()),
                     Div().Flex1(),

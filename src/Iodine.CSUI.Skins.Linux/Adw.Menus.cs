@@ -214,8 +214,10 @@ public static partial class Adw
         n.Transform(Transform.Rotate(side switch { Side.Top => 180, Side.Left => 90, Side.Right => -90, _ => 0 }));
     });
 
-    static Node PopupSurface() =>
-        Div().FlexCol().Rounded(15).Bg(AdwColors.Popover).TextSize(TextSize).TextColor(static t => t.Text)
+    static Node PopupSurface() => PopupSurface(Div());
+
+    static Node PopupSurface(Node on) =>
+        on.FlexCol().Rounded(15).Bg(AdwColors.Popover).TextSize(TextSize).TextColor(static t => t.Text)
             .Bind(static () => AdwColors.PopoverEdge(Themes.Current), static (n, edge) => n.Shadow(
                 new BoxShadow(edge, default, 0, 1),
                 new BoxShadow(Rgba.Black.WithAlpha(0.09f), new Point(0, 1), 5, 1),

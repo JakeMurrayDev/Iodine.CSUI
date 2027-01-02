@@ -466,9 +466,12 @@ internal sealed partial class UiStore
 
     internal int DialogButtonIn(int scope, DialogButtonRole role) => FindInput(scope, role, '\0');
 
+    /// <summary>Whether a button of a dialog or window shows but is disabled, so that its key does nothing rather than something else.</summary>
+    internal bool IsDialogButtonOff(int scope, DialogButtonRole role) => FindInput(scope, role, '\0', disabled: true) != 0;
+
     internal int AccessKeyIn(int scope, char key) => FindInput(scope, DialogButtonRole.None, char.ToUpperInvariant(key));
 
-    int FindInput(int scope, DialogButtonRole role, char key)
+    int FindInput(int scope, DialogButtonRole role, char key, bool disabled = false)
     {
         foreach (var (id, input) in _input)
         {
@@ -477,7 +480,7 @@ internal sealed partial class UiStore
                 continue;
             }
 
-            if (ShownWithin(id, scope) && !IsDisabled(id))
+            if (ShownWithin(id, scope) && IsDisabled(id) == disabled)
             {
                 return id;
             }
@@ -523,9 +526,14 @@ internal sealed partial class UiStore
         }
     }
 
+    /// <summary>What is being hidden or removed while the node in it that had focus hears that it lost it, which nothing in it can take back; or 0.</summary>
+    internal int Going { get; set; }
+
+    internal bool IsGoing(int id) => Going != 0 && Within(id, Going);
+
     internal bool CanFocus(int id)
     {
-        return (Ui[id].Flags & UiFlags.Focusable) != 0 && CanHoldFocus(id) && IsShown(id);
+        return (Ui[id].Flags & UiFlags.Focusable) != 0 && CanHoldFocus(id) && IsShown(id) && !IsGoing(id);
     }
 
     /// <summary>Whether neither a node nor one holding it is hidden.</summary>
@@ -540,6 +548,24 @@ internal sealed partial class UiStore
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The outermost of a node and those holding it that is hidden, or 0: as the next frame will have it, where a state-styled
+    /// node's own style was written since the last one.
+    /// </summary>
+    internal int HiddenAround(int id)
+    {
+        int top = 0;
+        for (int a = id; a != 0; a = Tree.Parent(a))
+        {
+            if ((Ui[a].Flags & UiFlags.StateStyled) != 0 && _states[a] is { Queued: true } states ? states.Base.Hidden : Tree.StyleOf(a).Hidden)
+            {
+                top = a;
+            }
+        }
+
+        return top;
     }
 
     /// <summary>Whether a node may hold focus now: not disabled, or disabled but focusable when disabled.</summary>
@@ -622,6 +648,7 @@ internal sealed partial class UiStore
     /// </summary>
     internal void RequestFocus(Node n)
     {
+        n = ControlOf(n);
         int id = Check(n);
         if (LeavingAround(id) is { } leaving)
         {

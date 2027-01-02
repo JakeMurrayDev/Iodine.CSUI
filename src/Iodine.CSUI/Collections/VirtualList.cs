@@ -73,8 +73,22 @@ public sealed class VirtualRow<T>
         Parked = true;
         for (int k = 0; k < _travelerCount; k++)
         {
-            _travelers[k].Leave(ItemSignal.Peek());
+            _travelers[k].Leave(ItemSignal.Peek(), stays);
         }
+    }
+
+    /// <summary>Whether <paramref name="item"/> is the one the row shows, changed: what knows the items by key says so.</summary>
+    internal bool IsSame(T item)
+    {
+        for (int k = 0; k < _travelerCount; k++)
+        {
+            if (_travelers[k].IsSame(ItemSignal.Peek(), item))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The row shows a new item: state saved for it, or the initial value, is loaded.</summary>
@@ -100,8 +114,13 @@ public enum Orientation : byte
 /// <summary>One row's part in a <see cref="RowState{T, TKey, TValue}"/>.</summary>
 internal abstract class RowTraveler<T>
 {
-    public abstract void Leave(T item);
+    /// <param name="item">The item the row showed.</param>
+    /// <param name="stays">Whether the row is given the same item again, at another place in the list.</param>
+    public abstract void Leave(T item, bool stays);
     public abstract void Arrive(T item);
+
+    /// <summary>Whether two items have one key.</summary>
+    public abstract bool IsSame(T was, T now);
 }
 
 /// <summary>
@@ -131,7 +150,7 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
         public bool Shown;
         bool _shares;
 
-        public override void Leave(T item)
+        public override void Leave(T item, bool stays)
         {
             if (!Shown)
             {
@@ -157,6 +176,8 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
             Share();
             other.Share();
         }
+
+        public override bool IsSame(T was, T now) => EqualityComparer<TKey>.Default.Equals(state._key(was), state._key(now));
 
         /// <summary>
         /// From now on, what is written to this row's value goes to every other row showing the same item. Only a row
@@ -193,7 +214,7 @@ public sealed class RowState<T, TKey, TValue> where TKey : notnull
         /// <summary>The row is gone: what it held is saved, as when it moves on.</summary>
         public void Forget()
         {
-            Leave(default!);
+            Leave(default!, stays: false);
             state._travelers.Remove(this);
         }
     }
@@ -391,7 +412,7 @@ internal interface IVirtualList
 /// rows go on showing their items, with whatever focus they hold. A list at its start stays there, so an item arriving at the
 /// top shows. Items are told apart by equality.</para>
 /// <para>The list's own node is the scroll view: size it with its style (<c>.H(…)</c>, <c>.FlexGrow()</c>), and space its
-/// rows with <c>.Gap(…)</c>.</para>
+/// rows with <c>.Gap(…)</c>. With a greatest height alone (<c>.MaxH(…)</c>) it is as tall as its rows need, up to that.</para>
 /// <para>Give it columns, with <c>.GridColsFill(160)</c> or <c>.GridCols(3)</c>, and it is a grid of cards that makes only
 /// those in view. Each item takes one cell, in reading order, and a line of cards is as tall as its tallest, which
 /// <c>itemSize</c> then estimates. When the number of columns changes, the first item in view stays at the top. Row tracks and
@@ -508,6 +529,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// has; otherwise 0. The rows are given it, so that each is as wide as what the view scrolls over.
     /// </summary>
     float _extent;
+    /// <summary>The room that every row needs across the list, where the app says so; below 0 where the rows are asked.</summary>
+    float _told = -1;
 
     /// <summary>
     /// How many times what it is given a row needs that always needs more, as with a width of 110 %, or 1. The list grows for
@@ -517,6 +540,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     /// <summary>Whether the columns or the space between lines have changed since the rows were last measured.</summary>
     bool _rearranged;
+
+    /// <summary>Whether the list has gone. What an app does as a row comes or leaves can have closed the window.</summary>
+    bool _gone;
 
     /// <summary>Whether the last layout found every row as tall as the list had it.</summary>
     bool _settled = true;
@@ -559,7 +585,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         store.AddChild(_node, _bottom);
         store.Tree.CountOwnLength(_node.Id);
         store.VirtualLists.Add(this);
-        Reactive.OnCleanup(this, static s => ((VirtualList<T>)s).Dispose());
+        Reactive.OnCleanupInTurn(this, static s => ((VirtualList<T>)s).Dispose());
     }
 
     internal static VirtualList<T> Create(Func<IReadOnlyList<T>> items, float itemSize, int overscan, Orientation orientation, Func<VirtualRow<T>, Node> build)
@@ -677,6 +703,23 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return this;
     }
 
+    /// <summary>Says how much room every row needs across the list, for a list that scrolls that way too and whose rows are all as wide, as a table's are.</summary>
+    /// <param name="size">The least width of a row with its margins, in pixels, read as a signal: the height where the list runs sideways.</param>
+    /// <returns>The list, for chaining.</returns>
+    /// <remarks>
+    /// Without it, the list is as wide as the widest row laid out so far, which scrolling never makes narrower. With it, the
+    /// content is as wide as said, or as the view where that is wider, whichever rows show, and the rows aren't asked.
+    /// </remarks>
+    public VirtualList<T> RowsAcross(Func<float> size)
+    {
+        Reactive.Bind(this, size, static (list, told) =>
+        {
+            list._told = MathF.Max(0, told);
+            list.SetExtent(list.ScrollsAcross() ? list._told : 0);
+        });
+        return this;
+    }
+
     /// <inheritdoc />
     /// <remarks>
     /// The list scrolls on the next frame, to an item that may have no row yet. The view ends with the item just where
@@ -711,7 +754,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         double extent = Extent;
         _pinned = null;
         _items = items;
-        int? moved = seen >= 0 ? by : items.Count == _count && _extent == 0 ? 0 : MovedInPlace(items);
+        int? moved = seen >= 0 ? by : items.Count == _count && (_extent == 0 || _told >= 0) ? 0 : MovedInPlace(items);
         KeepHeights(items.Count, moved ?? (items.Count == _count ? 0 : null));
         KeepExtent(items.Count, moved is not null);
         _count = items.Count;
@@ -719,7 +762,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         using (Reactive.BatchScope())
         {
             MoveRows(by);
-            if (_kept is { } kept)
+            if (!_gone && _kept is { } kept)
             {
                 var item = kept.Row.ItemSignal.Peek();
                 int at = _keptAt < _count && EqualityComparer<T>.Default.Equals(items[_keptAt], item) ? _keptAt : IndexOf(items, item);
@@ -731,18 +774,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                     if (k >= 0 && k < _active.Count)
                     {
                         var displaced = _active[k];
-                        displaced.Row.Leave();
+                        (_active[k], _kept) = (kept, null);
                         _spare.Push(displaced);
-                        _active[k] = kept;
-                        _kept = null;
+                        Leave(displaced);
                     }
                 }
                 else
                 {
-                    LetGoOfFocus(kept);
-                    kept.Row.Leave();
-                    _spare.Push(kept);
                     _kept = null;
+                    _spare.Push(kept);
+                    LetGoOfFocus(kept);
+                    Leave(kept);
                 }
             }
 
@@ -757,7 +799,14 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                     LetGoOfFocus(row);
                 }
 
-                row.Row.Leave(stays);
+                if (stays || i < _count && row.Row.IsSame(items[i]))
+                {
+                    row.Row.Leave(stays);
+                }
+                else
+                {
+                    Leave(row);
+                }
             }
 
             for (int k = 0; k < _active.Count; k++)
@@ -773,6 +822,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 row.ItemSignal.Set(items[i]);
                 row.Arrive();
             }
+        }
+
+        if (_gone)
+        {
+            return;
         }
 
         if (seen >= 0)
@@ -887,11 +941,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         while (_first < 0 && _active.Count > 0)
         {
             var gone = _active[0];
-            LetGoOfFocus(gone);
-            gone.Row.Leave();
-            _spare.Push(gone);
             _active.RemoveAt(0);
+            _spare.Push(gone);
             _first++;
+            LetGoOfFocus(gone);
+            Leave(gone);
         }
 
         _first = Math.Max(0, _first);
@@ -1271,7 +1325,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// </summary>
     void KeepExtent(int count, bool stay)
     {
-        if (_extent == 0 || (stay && count >= _count))
+        if (_extent == 0 || _told >= 0 || (stay && count >= _count))
         {
             return;
         }
@@ -1288,6 +1342,12 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         _node.Store.Tree.SetExtentAcross(_node.Id, extent);
     }
 
+    bool ScrollsAcross()
+    {
+        ref readonly var st = ref _node.Store.Tree.StyleOf(_node.Id);
+        return (_horizontal ? st.OverflowY : st.OverflowX) == Overflow.Scroll && st.Display != Display.Grid;
+    }
+
     /// <summary>
     /// After a layout: if a row needs more room across the list than there is, and the list scrolls that way, the rows are given
     /// it. Returns whether they were, so that the list has to be laid out again.
@@ -1296,15 +1356,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     {
         var tree = _node.Store.Tree;
         ref readonly var st = ref tree.StyleOf(_node.Id);
-        if ((_horizontal ? st.OverflowY : st.OverflowX) != Overflow.Scroll || st.Display == Display.Grid)
+        bool scrolls = ScrollsAcross();
+        if (!scrolls || _told >= 0)
         {
-            if (_extent > 0)
+            float told = scrolls ? _told : 0;
+            if (_extent == told)
             {
-                SetExtent(0);
-                return true;
+                return false;
             }
 
-            return false;
+            SetExtent(told);
+            return true;
         }
 
         float given = MathF.Max(_extent, Breadth()), most = given;
@@ -1431,6 +1493,19 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return Math.Min(lines - 1, pos);
     }
 
+    /// <summary>
+    /// Whether the style has a greatest size along the list, up to which one given no size is as long as its rows need, or a size. One
+    /// that leaves no room may have been worked out from what the list holds, as a select's over its trigger is, and is again once it holds more.
+    /// </summary>
+    bool IsCapped
+    {
+        get
+        {
+            ref readonly var style = ref _node.Store.Tree.StyleOf(_node.Id);
+            return _horizontal ? style.MaxWidth != Length.Auto || style.Width != Length.Auto : style.MaxHeight != Length.Auto || style.Height != Length.Auto;
+        }
+    }
+
     float Viewport()
     {
         var tree = _node.Store.Tree;
@@ -1529,6 +1604,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         float view = Viewport();
         if (view <= 0)
         {
+            if (_active.Count == 0 && IsCapped)
+            {
+                Spacers();
+            }
+
             return false;
         }
 
@@ -1617,7 +1697,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     /// <summary>
     /// Give rows to items [first, last): rows already showing one of them keep it, the rest are reused or made. If
-    /// building a row throws, the list shows the rows before it, so it is whole when the error goes on.
+    /// building a row throws, the list shows the rows before it, so it is whole when the error goes on. Where the list goes as
+    /// a row leaves or is built, as when that closes the window, nothing more is done.
     /// </summary>
     void Assign(int first, int last)
     {
@@ -1647,15 +1728,26 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             }
 
             LetGoOfFocus(leaving);
+            if (_gone)
+            {
+                return;
+            }
+
             _next.Add(leaving);
         }
 
         ExceptionDispatchInfo? failed = null;
         using (Reactive.BatchScope())
         {
-            foreach (var leaving in _next)
+            for (int i = 0; i < _next.Count; i++)
             {
-                leaving.Row.Leave();
+                var leaving = _next[i];
+                Leave(leaving);
+                if (_gone)
+                {
+                    return;
+                }
+
                 _spare.Push(leaving);
             }
 
@@ -1691,8 +1783,21 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                     }
                 }
 
+                if (_gone)
+                {
+                    var thrown = default(Thrown);
+                    store.Discard(slot.Owner, slot.Node, ref thrown);
+                    thrown.Throw();
+                    return;
+                }
+
                 slot.Row.ItemSignal.Set(_items[i]);
                 _next.Add(slot);
+            }
+
+            if (_gone)
+            {
+                failed!.Throw();
             }
 
             _active.Clear();
@@ -1769,6 +1874,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         {
             _node.Store.Leaving(slot.Node.Id);
         }
+    }
+
+    /// <summary>A row stops showing its item: a draft typed in it is the item's, and goes to it while the row still shows it.</summary>
+    void Leave(Slot slot)
+    {
+        if (slot.Node.IsAlive)
+        {
+            _node.Store.LeaveDrafts(slot.Node.Id);
+        }
+
+        slot.Row.Leave();
     }
 
     /// <summary>A new row, given item <paramref name="i"/> before it is built so its bindings never see an empty one.</summary>
@@ -1970,31 +2086,36 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <remarks>Frees the list's rows, those kept for reuse included.</remarks>
     public void Dispose()
     {
-        var store = _node.Store;
+        _gone = true;
+        var (store, thrown) = (_node.Store, default(Thrown));
         store.VirtualLists.Remove(this);
-        foreach (var s in _active)
+        for (int i = _next.Count - 1; i >= 0 && i < _next.Count; i--)
         {
-            s.Owner.Dispose();
+            store.Discard(_next[i].Owner, _next[i].Node, ref thrown);
         }
 
-        _kept?.Owner.Dispose();
+        for (int i = _active.Count - 1; i >= 0 && i < _active.Count; i--)
+        {
+            _active[i].Owner.DisposeInto(ref thrown);
+        }
+
+        _kept?.Owner.DisposeInto(ref thrown);
         _kept = null;
         if (_gap.IsAlive && store.Tree.Parent(_gap.Id) == 0)
         {
             store.FreeSubtree(_gap.Id);
         }
 
-        foreach (var s in _spare)
+        while (_spare.TryPop(out var s))
         {
-            s.Owner.Dispose();
-            if (s.Node.IsAlive)
-            {
-                store.FreeSubtree(s.Node.Id);
-            }
+            s.Owner.DisposeInto(ref thrown);
+            store.FreeUnplaced(s.Node);
         }
+
+        _next.Clear();
         _active.Clear();
-        _spare.Clear();
         _rows.Nodes.Clear();
+        thrown.Throw();
     }
 }
 

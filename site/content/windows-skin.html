@@ -23,9 +23,9 @@
     <tr><td>Buttons and choices</td><td><code>Button</code> (standard, accent and subtle), <code>ToggleButton</code>, <code>HyperlinkButton</code>, <code>CheckBox</code>, <code>RadioButtons</code>, <code>ToggleSwitch</code></td></tr>
     <tr><td>Fields and values</td><td><code>TextBox</code>, <code>SearchBox</code>, <code>NumberBox</code>, <code>Slider</code>, <code>ProgressBar</code>, <code>ProgressRing</code></td></tr>
     <tr><td>Groups and lists</td><td><code>SelectorBar</code>, <code>Expander</code>, <code>ListView</code>, <code>Table</code></td></tr>
-    <tr><td>Menus and pickers</td><td><code>ComboBox</code>, <code>EditableComboBox</code>, <code>AutoSuggestBox</code>, <code>DropDownButton</code>, <code>ContextMenu</code>, <code>MenuBar</code>; in a menu, <code>MenuFlyoutItem</code>, <code>ToggleMenuFlyoutItem</code>, <code>RadioMenuFlyoutItem</code>, <code>MenuFlyoutSubItem</code> and <code>MenuFlyoutSeparator</code></td></tr>
-    <tr><td>Popups and messages</td><td><code>ToolTip</code>, <code>Flyout</code>, <code>ContentDialog</code>, <code>InfoBar</code></td></tr>
-    <tr><td>A window's parts</td><td><code>TitleBar</code>, <code>NavigationView</code>, <code>NavigationPane</code>, <code>CommandBar</code> with <code>AppBarButton</code> and <code>AppBarSeparator</code></td></tr>
+    <tr><td>Menus and pickers</td><td><code>ComboBox</code>, <code>EditableComboBox</code>, <code>AutoSuggestBox</code>, <code>CalendarView</code>, <code>CalendarDatePicker</code>, <code>DropDownButton</code>, <code>ContextMenu</code>, <code>MenuBar</code>; in a menu, <code>MenuFlyoutItem</code>, <code>ToggleMenuFlyoutItem</code>, <code>RadioMenuFlyoutItem</code>, <code>MenuFlyoutSubItem</code> and <code>MenuFlyoutSeparator</code></td></tr>
+    <tr><td>Popups and messages</td><td><code>ToolTip</code>, <code>Flyout</code>, <code>ContentDialog</code>, <code>InfoBar</code>, <code>Toasts</code></td></tr>
+    <tr><td>A window's parts</td><td><code>TitleBar</code>, <code>NavigationView</code>, <code>NavigationPane</code>, <code>Splitter</code>, <code>CommandBar</code> with <code>AppBarButton</code> and <code>AppBarSeparator</code></td></tr>
     <tr><td>Text</td><td><code>TextBlock</code>, in the sizes of Windows 11's type ramp</td></tr>
   </tbody>
 </table>
@@ -36,12 +36,15 @@
 
 <ul>
   <li><kbd>Space</kbd> and <kbd>Enter</kbd> both press the focused button.</li>
-  <li>A content dialog opens with focus on its default button, so <kbd>Enter</kbd> presses it. <kbd>Escape</kbd> does what the last button does, and a click outside does nothing.</li>
+  <li>A content dialog opens with focus on its default button, so <kbd>Enter</kbd> presses it. <kbd>Escape</kbd> does what the last button does, or only closes the dialog where that button would submit a form in it, and a click outside does nothing.</li>
   <li>A text box's bottom line turns to the accent colour while it has focus, from a click as well as from the keyboard.</li>
   <li>A combo box's list opens over the box, the chosen item on the box's own text.</li>
   <li>A selected row has a short line in the accent colour at its start, whether or not the list has focus. A click in the gap between two rows still chooses one of them.</li>
   <li>Controls grow with the text size the person asks for in Settings.</li>
+  <li>In a form, a control with an error has its edge in the theme's <code>Danger</code> colour.</li>
 </ul>
+
+<p>A check box can show what the app works out, such as whether every row is chosen: <code>Win.CheckBox("All", () =&gt; all, Choose)</code>, where <code>null</code> shows a dash. <code>Win.TextBox(() =&gt; payment.Notes, Save)</code> edits a value the app keeps elsewhere (see <a href="text-input.html">Text and input</a>).</p>
 
 <h2>Lists and tables</h2>
 
@@ -49,21 +52,49 @@
 
 <snippet name="win-table"/>
 
+<p>A list several items are chosen in can have a check box in each row: <code>Win.ListView(tags, Row, chosen, selectionBoxes: true)</code>. A press on one turns its row over and leaves the others as they are.</p>
+
+<p>The overload that takes a headless <a href="components.html">table</a> has more: a check box for each row and one over them for all, what shows while there are no rows, and a name for each row. A column of either can sit at its end, as numbers do, hide while the table is narrow, build its header as a node, and have an editor.</p>
+
+<snippet name="win-table-edit"/>
+
+<p>A double click or Enter on a cell, or F2 on its row, opens the editor over it. Enter keeps what was entered, Escape leaves the cell as it was, Tab goes on to the next one, and going elsewhere, or closing the window, keeps what is valid. Where the columns don't fit, the header and the rows scroll sideways together.</p>
+
 <h2>Menus and combo boxes</h2>
 
-<p>A combo box chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection, and is as wide as its widest item. A drop-down button, a context menu and a menu bar's item take a headless <a href="components.html">menu</a> and a function that builds its items. An editable combo box and an auto-suggest box are text boxes bound to a signal with a list under them; their value is whatever is typed.</p>
+<p>A combo box chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection, and is as wide as its widest item. A drop-down button, a context menu and a menu bar's item take a headless <a href="components.html">menu</a> and a function that builds its items. An editable combo box and an auto-suggest box are text boxes bound to a signal with a list under them; their value is whatever is typed. An editable combo box completes what is typed with the first item that starts with it, unless <code>completes</code> is false. A list makes rows only for the items in view, so ten thousand open as fast as ten, and scrolls once it is 504 pixels tall (374 under an auto-suggest box) or has no more room in the window.</p>
 
 <snippet name="win-menus"/>
 
 <img src="assets/win-menus.png" width="1600" height="591" alt="Two panels, light and dark: an Edit menu open under its button, with Cut, Copy and Paste and their shortcuts, Bold checked, Italic, Share highlighted with its submenu of Mail, Chat and Nearby sharing open beside it, and a disabled Undo typing; a Medium combo box and an empty City combo box sit beside the Edit button.">
 
-<p>Menus and flyouts are flat, in the colours WinUI falls back to where it draws no acrylic. Shortcuts show the keys of the platform the app runs on. Both pictures on this page were drawn on a Mac, so their letters are not Segoe UI's.</p>
+<p>Menus and flyouts are flat, in the colours WinUI falls back to where it draws no acrylic. Shortcuts show the keys of the platform the app runs on. The pictures on this page were drawn on a Mac, so their letters are not Segoe UI's.</p>
 
-<h2>Tooltips, flyouts, dialogs and info bars</h2>
+<h2>Dates</h2>
 
-<p>A tooltip and a flyout wrap their trigger. A content dialog and an info bar show while their signal holds. Pressing any of a dialog's buttons runs what it does and closes the dialog.</p>
+<p>A calendar view and a date picker take a headless <a href="components.html#calendars-and-date-pickers">calendar</a>, which holds what they pick, a day or a range, and which days can be picked. The picker is a button that opens the calendar under it and closes at a pick. <code>beside</code> puts your own content next to the month, such as ranges by name, and gives you the popover so that a button can close it.</p>
+
+<snippet name="win-dates"/>
+
+<img src="assets/win-dates.png" width="1600" height="537" alt="Two panels, light and dark: a calendar of January 2027 with a band from 7 to 20 January, ringed at both ends, and the 13th filled as today; beside it an Arrival picker reading 20 Jan 2027, open on a calendar with the 20th ringed and its Sundays struck through.">
+
+<h2>Tooltips, flyouts, dialogs, info bars and toasts</h2>
+
+<p>A tooltip and a flyout return the node they are given, so size it and place it as you would without them. A flyout opens above its trigger and centred, as WinUI's do, unless you say otherwise. A content dialog and an info bar show while their signal holds. Pressing any of a dialog's buttons runs what it does and closes the dialog.</p>
 
 <snippet name="win-popups"/>
+
+<p>A dialog may hold a form. Its default button and <kbd>Enter</kbd> submit the form: the dialog stays while a field is wrong, or while the submit runs, and closes once it is done. Give a button a <code>Closing</code> to ask something first, or to wait; it returns false to keep the dialog open. Focus goes back to where it was as the dialog closes.</p>
+
+<snippet name="win-dialog-form"/>
+
+<p>Toasts show in the window's bottom corner. Put <code>Win.Toasts</code> in the window once and add messages from anywhere on the UI thread. The type picks the mark: success, warning, error, or a ring while something loads.</p>
+
+<snippet name="win-toasts"/>
+
+<p>A popup of your own can be drawn on the same surface, with the same motion.</p>
+
+<snippet name="win-surface"/>
 
 <h2>A window's parts</h2>
 

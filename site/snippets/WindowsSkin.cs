@@ -10,6 +10,8 @@ enum Span { Day, Week, Month }
 
 sealed record Song(int Id, string Title, string Artist, int Seconds);
 
+sealed record NewFile;
+
 sealed record Place(string Id, string Title, SvgDocument? Icon = null, Place[]? Inside = null);
 
 static class WindowsSkin_
@@ -47,6 +49,34 @@ static class WindowsSkin_
         #endregion
     }
 
+    static Node EditedSongs(Signal<Song[]> songs)
+    {
+        #region win-table-edit
+        var rows = new ListCollection<Song, int>(() => songs.Value, s => s.Id, s => s.Title);
+        var table = new Table<int>(rows, new SelectionModel<int>(SelectionMode.Multiple)) { OnAction = Play };
+        return Win.Table(table, rows, [
+            new WinColumn<Song>("Title", s => Text(s.Title), 180) { Id = "title", Editor = EditTitle },
+            new WinColumn<Song>("Artist", s => Text(s.Artist), 140) { ShowsFrom = 420 },   // hides in a narrower table
+            new WinColumn<Song>("Time", s => Text(s.Seconds), 60) { Align = Alignment.End },
+        ], new WinTableOptions<Song> { Label = "Songs", SelectionBoxes = true, Empty = () => Text("No songs") });
+
+        TableCellEditor EditTitle(Song song)
+        {
+            var title = Signal(song.Title);
+            return new TableCellEditor(Win.TextBox(title), () =>
+            {
+                if (title.Value.Length == 0)
+                {
+                    return "A song needs a title";                     // shown at the cell, and the editor stays
+                }
+
+                songs.Value = [.. songs.Value.Select(s => s.Id == song.Id ? s with { Title = title.Value } : s)];
+                return null;
+            });
+        }
+        #endregion
+    }
+
     static Node Menus(Signal<bool> bold, Signal<string> city)
     {
         #region win-menus
@@ -72,6 +102,19 @@ static class WindowsSkin_
         #endregion
     }
 
+    static Node Dates(Signal<DateOnly?> arrival, Signal<DayRange?> stay)
+    {
+        #region win-dates
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return Div().FlexRow().Gap(8).Children(
+            Win.CalendarDatePicker(new Calendar(arrival) { Min = () => today }, header: "Arrival"),
+            Win.CalendarDatePicker(new Calendar(stay), "Any dates", "Stay", beside: popover =>
+                popover.Close(Win.Button("Any dates", WinButtonStyle.Subtle))
+                    .OnClick(_ => stay.Value = null)),
+            Win.CalendarView(new Calendar(arrival), weekNumbers: true));
+        #endregion
+    }
+
     static void Accent()
     {
         #region win-accent
@@ -87,12 +130,50 @@ static class WindowsSkin_
         #region win-popups
         return Div().FlexCol().Gap(8).Children(
             Win.ToolTip(Win.Button("Info"), "Shows the file's details"),
-            Win.Flyout(Win.Button("Rename…"), () => Win.TextBox(Signal("Untitled"))),
+            Win.ToolTip(Win.Button("New"), "New file", new NewFile()),          // "New file (Ctrl+N)", from the keymap
+            Win.Flyout(Win.Button("Rename…"), () => Win.TextBox(Signal("Untitled")), Side.Bottom, align: Alignment.Start),
             Win.InfoBar(saved, "Saved", "Everything is up to date.", WinSeverity.Success),
             Win.ContentDialog(replacing, "Replace “Notes.txt”?", "A file with that name already exists.", [
                 new WinDialogButton("Replace", () => Save(), IsDefault: true),
                 new WinDialogButton("Cancel"),
             ]));
+        #endregion
+    }
+
+    static Node NewFolder(Signal<bool> open, Func<string, CancellationToken, Task> create)
+    {
+        #region win-dialog-form
+        return Win.ContentDialog(open, "New folder", () =>
+        {
+            var name = Signal("");
+            var form = new Form { OnSubmit = async stop => await create(name.Value, stop) };
+            return form.Root(Div(), () =>
+            {
+                var field = new FormField("name") { Validate = () => name.Value.Length == 0 ? "Enter a name" : null };
+                return Div().FlexCol().Gap(4).Children(
+                    field.Control(Win.TextBox(name, header: "Name"), () => name.Value),
+                    field.ErrorText(Div().TextColor(t => t.Danger)));
+            });
+        }, [new WinDialogButton("Create", IsDefault: true), new WinDialogButton("Cancel")], width: 400);
+        #endregion
+    }
+
+    static Node Messages(Node page, Action undo)
+    {
+        #region win-toasts
+        var toasts = new Toasts();
+        toasts.Add(new ToastOptions { Title = "Moved to Archive", Type = "success", Action = new ToastAction("Undo", undo) });
+        return Div().SizeFull().Children(page, Win.Toasts(toasts));
+        #endregion
+    }
+
+    static Node OwnPopup()
+    {
+        #region win-surface
+        var popover = new Popover();
+        return popover.Trigger(Win.Button("Colors")).FollowedBy(popover.Portal(() =>
+            popover.Positioner(Div(), new() { SideOffset = 4 }).Child(
+                popover.Popup(Win.PopupSurface(() => popover.Status).P(12).Child(Text("Anything"))))));
         #endregion
     }
 

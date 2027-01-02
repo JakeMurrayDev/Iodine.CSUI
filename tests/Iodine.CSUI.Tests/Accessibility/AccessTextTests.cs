@@ -23,6 +23,22 @@ public sealed class AccessTextTests
         return runs;
     }
 
+    /// <summary>A row's cells say less, or more, than the name the app gave the row; what the row names goes by that.</summary>
+    [Fact]
+    public void A_label_that_has_a_name_gives_that_and_not_its_text() => TestWindow.Run(() =>
+    {
+        var name = Signal("Baker, 9 euros");
+        Node row = default;
+        using var w = new TestWindow(() => Div().Children(
+            row = Div().Role(Role.Row).Label(() => name.Value).Child(Text("Baker 2027-01-02 9")),
+            Div().Role(Role.CheckBox).Checked(static () => false).LabelledBy(row)));
+        w.Get(Role.CheckBox, "Baker, 9 euros");
+        name.Value = "Baker, 10 euros";
+        w.Draw().Get(Role.CheckBox, "Baker, 10 euros");
+        name.Value = "";
+        w.Draw().Get(Role.CheckBox, "Baker 2027-01-02 9");
+    });
+
     [Fact]
     public void A_name_a_library_gives_gives_way_to_the_apps_whichever_comes_first() => TestWindow.Run(() =>
     {
@@ -35,6 +51,34 @@ public sealed class AccessTextTests
             Div().Role(Role.Button).LabelledBy(words).DefaultLabel("Library").Child(Text("+")),
             Div().Role(Role.Button).DefaultLabel("Library").LabelledBy(words).Child(Text("+"))));
         w.QueryAll(Role.Button).Select(static b => b.Name).Should().Equal("Library", "App first", "App second", "By its words", "By its words");
+    });
+
+    [Fact]
+    public void A_name_a_library_writes_follows_what_it_reads_and_gives_way_to_the_apps() => TestWindow.Run(() =>
+    {
+        var day = Signal(13);
+        Node words = default;
+        using var w = new TestWindow(() => Div().Children(
+            words = Text("By its words"),
+            Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value)),
+            Div().Role(Role.Button).Label("App first").DefaultLabel(t => t.Append("Day ").Append(day.Value)),
+            Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value)).Label("App second"),
+            Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value)).LabelledBy(words),
+            Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value)).DefaultLabel("The last one"),
+            Div().Role(Role.Button).DefaultLabel("The first one").DefaultLabel(t => t.Append("Day ").Append(day.Value))));
+        w.QueryAll(Role.Button).Select(static b => b.Name).Should().Equal("Day 13", "App first", "App second", "By its words", "The last one", "Day 13");
+        day.Value = 14;
+        w.QueryAll(Role.Button).Select(static b => b.Name).Should().Equal("Day 14", "App first", "App second", "By its words", "The last one", "Day 14");
+    });
+
+    [Fact]
+    public void A_name_a_library_writes_allocates_nothing_until_it_is_asked_for() => TestWindow.Run(() =>
+    {
+        var day = Signal(10);
+        using var w = new TestWindow(() => Div().Child(Div().Role(Role.Button).DefaultLabel(t => t.Append("Day ").Append(day.Value))));
+        w.CheckAllocations(i => day.Value = 10 + i % 20);
+        day.Value = 42;
+        w.Get(Role.Button).Name.Should().Be("Day 42");
     });
 
     [Fact]

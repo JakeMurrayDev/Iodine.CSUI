@@ -440,7 +440,7 @@ internal sealed partial class UiStore
             ss.On |= NodeStates.Focused;
         }
 
-        if ((ui.Flags & UiFlags.Disabled) != 0)
+        if (LooksDisabled(id))
         {
             ss.On |= NodeStates.Disabled;
         }
@@ -513,13 +513,18 @@ internal sealed partial class UiStore
             return;
         }
 
-        bool accessible = ((next ^ ss.On) & AccessibleStates) != 0;
+        var changed = next ^ ss.On;
         ss.On = next;
         QueueState(id, ss);
-        if (accessible)
+        if ((changed & AccessibleStates) != 0)
         {
             AccessVersion++;
             Tree.MarkChanged(id, ChangeMarks.States);
+        }
+
+        if (_standsFor is not null)
+        {
+            PassStates(id, changed, next);
         }
     }
 
@@ -539,7 +544,12 @@ internal sealed partial class UiStore
         if (disabled) { ui.Flags |= UiFlags.Disabled; _disabled++; }
         else { ui.Flags &= ~UiFlags.Disabled; _disabled--; }
         Tree.MarkChanged(id, ChangeMarks.StatesWithin);
-        SetState(id, NodeStates.Disabled, disabled);
+        SetState(id, NodeStates.Disabled, disabled || LooksDisabled(id));
+        if (_standsFor is not null)
+        {
+            PassDisabled(id, disabled);
+        }
+
         if (FindWindow(id) is not { } window)
         {
             return;
@@ -548,6 +558,7 @@ internal sealed partial class UiStore
         if (disabled)
         {
             window.Disabled(id);
+            window.Tips?.Disabled(id);
         }
 
         window.TextInputMayChange(id);
@@ -617,14 +628,24 @@ internal sealed partial class UiStore
     void Resolve(int id, StateStyles ss)
     {
         var scope = Scope;
+        int gen = Tree.Generation(id);
         scope.RightToLeft = Tree.IsRightToLeft(id);
         if (!ss.Probed)
         {
             ss.Probed = true;
             ProbeFocusStyles(id, ss, scope);
         }
+        if (!Tree.IsLive(id, gen))
+        {
+            return;
+        }
+
         scope.Begin(ss.Base);
         ApplyVariants(id, ss, scope);
+        if (!Tree.IsLive(id, gen))
+        {
+            return;
+        }
 
         if (ss.Effects || scope.OpacityValue != null || scope.TransformValue != null)
         {
@@ -644,7 +665,7 @@ internal sealed partial class UiStore
             return;
         }
 
-        bool reshape = change == 3 && current.ShapeKey != scope.Value.ShapeKey;
+        bool reshape = change == 3 && current.ShapeKey != scope.Value.ShapeKey, hides = scope.Value.Hidden && !current.Hidden;
         Tree.MutableStyle(id) = scope.Value;
         Tree.ShareStyle(id);
         if (change == 1)
@@ -669,6 +690,11 @@ internal sealed partial class UiStore
         if (reshape)
         {
             ReshapeBelow(id);
+        }
+
+        if (hides)
+        {
+            Hides(id);
         }
     }
 
@@ -706,7 +732,7 @@ internal sealed partial class UiStore
     {
         int watch = ss.Watch;
         bool running = false;
-        (int, int) before = default;
+        Graph.Outside before = default;
         try
         {
             for (int v = ss.FirstVariant; v != 0; v = _variants[v].Next)

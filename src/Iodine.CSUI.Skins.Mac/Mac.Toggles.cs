@@ -30,9 +30,10 @@ public static partial class Mac
                 Svg(Glyphs.Check).Size(glyph).Hidden(indeterminate),
                 Svg(Glyphs.Dash).Size(glyph).Hidden(() => !indeterminate())),
             keepMounted: true);
-        return Div().FlexRow().ItemsCenter().Gap(6).FixedTextSize().TextSize(m.FontSize).Children(
-            checkbox.Root(box),
-            checkbox.Label(Text(title)).When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel)));
+        var root = checkbox.Root(box.FlexNone());
+        return Fading(Div().FlexRow().ItemsCenter().Gap(6).FixedTextSize().TextSize(m.FontSize)).Children(
+            root,
+            checkbox.Label(Fading(Text(title)).MinW(0))).StandsFor(root);
     }
 
     /// <summary>Builds a group of radio buttons, one for each choice, as AppKit draws them.</summary>
@@ -55,16 +56,16 @@ public static partial class Mac
         foreach (var (choice, title) in choices)
         {
             var radio = group.Radio(choice);
-            var circle = Div().Size(m.Box).RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(MacColors.Off)
+            var circle = Div().Size(m.Box).FlexNone().RoundedFull().FlexRow().ItemsCenter().JustifyCenter().Bg(MacColors.Off)
                 .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
                 .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill));
             radio.Indicator(circle, () => Div().Size(dot).RoundedFull().When(NodeStates.Checked, static s => s.Bg(MacColors.Knob)), keepMounted: true);
-            root.Child(Div().FlexRow().ItemsCenter().Gap(6).Children(
+            root.Child(Div().FlexRow().ItemsCenter().Gap(6).MaxW(Length.Full).Children(
                 radio.Root(circle),
-                radio.Label(Text(title)).When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel))));
+                radio.Label(Fading(Text(title)).MinW(0))));
         }
 
-        return group.Root(root);
+        return Fading(group.Root(root));
     }
 
     /// <summary>Builds a switch, as AppKit draws one, with an optional title before it.</summary>
@@ -84,7 +85,7 @@ public static partial class Mac
             .When(NodeStates.Disabled, static s => s.Bg(MacColors.DisabledKnob))
             .Transform(() => Transform.Translate(value.Value ? travel : 0, 0))
             .Transition(StyleProps.Transform, 150, Easing.EaseOut);
-        var track = Div().W(m.TrackWidth).H(m.TrackHeight).P(m.Inset).Rounded(m.TrackHeight / 2).FlexRow().ItemsCenter()
+        var track = Div().W(m.TrackWidth).H(m.TrackHeight).FlexNone().P(m.Inset).Rounded(m.TrackHeight / 2).FlexRow().ItemsCenter()
             .Bg(MacColors.Off)
             .When(NodeStates.Checked, static s => s.Bg(static t => t.Accent))
             .When(NodeStates.Disabled, static s => s.Bg(MacColors.TertiaryFill))
@@ -96,8 +97,11 @@ public static partial class Mac
             return root;
         }
 
-        return Div().FlexRow().ItemsCenter().Gap(8).FixedTextSize().TextSize(m.FontSize).Children(
-            toggle.Label(Text(title)).When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel)),
-            root);
+        return Fading(Div().FlexRow().ItemsCenter().Gap(8).FixedTextSize().TextSize(m.FontSize)).Children(
+            toggle.Label(Fading(Text(title)).MinW(0)),
+            root).StandsFor(root);
     }
+
+    /// <summary>Words that fade with their control, themselves or as part of a row the app disables.</summary>
+    static Node Fading(Node node) => node.When(NodeStates.Disabled, static s => s.TextColor(MacColors.TertiaryLabel));
 }

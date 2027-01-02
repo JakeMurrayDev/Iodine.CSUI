@@ -3,13 +3,16 @@ namespace Iodine.CSUI;
 /// <summary>
 /// A memo a model object keeps, such as a collection's index. Made where an owner runs, it belongs to that owner, as any
 /// memo does. Made outside every owner, as a model kept in an app's own fields is, it waits for its first read and
-/// joins the outermost owner around that, the window's root, so it goes when that window goes, and is made again if
-/// read again later. Read first where no owner is around, it is made outside every owner and lives on, as a memo made
+/// joins the outermost owner around that, the window's root, so it goes when that window goes. Anything elsewhere that
+/// read it runs again then, and the next read makes it again. Read first where no owner is around, as in an event's
+/// handler, it joins the window that last took input; read by a cleanup, as a window that closes saves what was typed, it
+/// goes once the cleanups have run; with no window open, it is made outside every owner and lives on, as a memo made
 /// outside one does.
 /// </summary>
 internal sealed class LateMemo<T>
 {
     readonly Func<T> _fn;
+    readonly Owner _under;
     Memo<T> _memo;
     bool _late;
 
@@ -24,6 +27,14 @@ internal sealed class LateMemo<T>
         {
             _late = true;
         }
+    }
+
+    /// <summary>A memo made at its first read under <paramref name="under"/>, which the model it belongs to reserved (<see cref="Graph.Reserve"/>), whatever reads it first; or, with none, under the outermost owner around that read.</summary>
+    internal LateMemo(Func<T> fn, Owner under)
+    {
+        _fn = fn;
+        _under = under;
+        _late = true;
     }
 
     internal T Value
@@ -52,13 +63,33 @@ internal sealed class LateMemo<T>
     void Make()
     {
         var g = Graph.Current;
-        var owner = g.LastingOwner();
-        if (owner.Id == 0)
+        if (g.IsGoing(_memo.Id, _memo.Gen))
+        {
+            return;
+        }
+
+        var owner = _under.Id != 0 ? _under : g.LastingOwner();
+        bool passes = owner.Id == 0 && g.IsDisposing;
+        if (passes)
+        {
+            g.CheckPassing();
+        }
+
+        if (!passes && (owner.Id == 0 || _under.Id != 0))
         {
             _late = false;
         }
 
         g.RunAs(owner, static late => late._memo = Reactive.Memo(late._fn), this);
+        if (passes)
+        {
+            g.DropWithDisposed(_memo.Id, _memo.Gen);
+        }
+
+        if (_late)
+        {
+            g.Nodes[_memo.Id].Marks |= Graph.NodeMarks.Late;
+        }
     }
 }
 
@@ -69,12 +100,16 @@ internal sealed class LateMemo<T>
 /// <remarks>
 /// <para>It waits for the first <see cref="Ensure"/>, by when the part's own <c>init</c> properties are set: a
 /// constructor runs before they are. Made where an owner runs (inside a window's build, an effect or
-/// <see cref="Reactive.Root{T}"/>), what it makes belongs to that owner, as anything made there does.</para>
+/// <see cref="Reactive.Root{T}"/>), what it makes belongs to that owner, as anything made there does, and goes as if it had been
+/// made with the part: a branch built after the part, and the first to use it, can still read it as it goes.</para>
 /// <para>Made outside every owner, as a part kept in an app's own field is, the first <see cref="Ensure"/> starts it
 /// under the outermost owner around that call, through any list rows and branches: the window's root, or a
 /// root the app made. What it made goes when that window goes, and an <see cref="Ensure"/> after that starts it again.
-/// Call <see cref="Ensure"/> from each method that builds a node of the part, and before reading a memo it made. Where
-/// no owner is around even then, it starts outside every owner and lives on, as an effect made outside one does. A
+/// Call <see cref="Ensure"/> from each method that builds a node of the part, and before reading a memo it made; called as the
+/// part itself goes, by a cleanup of its own, it does nothing. Where
+/// no owner is around even then, as in an event's handler, it starts under the root of the window that last took input,
+/// and with no window open outside every owner, where it lives on, as an effect made outside one does. What a cleanup
+/// starts as its window closes goes once the cleanups have run. A
 /// part shown in two windows at once runs under the first; once that window closes, it starts again the next time the
 /// other builds a node of it.</para>
 /// <para>The function runs untracked, and runs again each time it starts: it should only make computations and keep
@@ -108,7 +143,8 @@ public sealed class LateStart
     {
         ArgumentNullException.ThrowIfNull(start);
         _start = start;
-        _under = Graph.Current.RunningOwner();
+        var g = Graph.Current;
+        _under = g.Reserve(g.RunningOwner());
         _late = _under.Id == 0;
     }
 
@@ -130,13 +166,19 @@ public sealed class LateStart
             return;
         }
 
-        if (!_under.IsDisposed)
+        if (!_under.IsDisposed || g.IsGoing(_under.Id, _under.Gen))
         {
             return;
         }
 
-        _under = g.LastingOwner();
-        if (_under.Id == 0)
+        _under = g.Reserve(g.LastingOwner());
+        if (_under.Id == 0 && g.IsDisposing)
+        {
+            g.CheckPassing();
+            _under = g.CreateRoot();
+            g.DropWithDisposed(_under.Id, _under.Gen);
+        }
+        else if (_under.Id == 0)
         {
             (_late, _started) = (false, true);
         }

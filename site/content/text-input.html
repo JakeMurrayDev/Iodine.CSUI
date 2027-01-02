@@ -101,6 +101,12 @@
 
 <snippet name="field-filter"/>
 
+<h3>Completing what is typed</h3>
+
+<p><code>field.Completes(…)</code> is asked for the whole text each time something is typed at the end of a field of one line. The field shows that text with what was added selected, so typing on replaces it and <kbd>Backspace</kbd> takes it off, and undo takes back the typing and its completions together. It isn't asked as text is erased, pasted or composed, or typed before the end. For suggestions in a list, an <a href="components.html">autocomplete</a> completes by itself.</p>
+
+<snippet name="field-completes"/>
+
 <p>The number field and <code>Input</code> of <a href="components.html">the headless primitives</a> are built on these: a change their <code>OnChange</code> cancels is an edit refused.</p>
 
 <h3>What a field holds</h3>
@@ -126,6 +132,14 @@
 <p>A read-only field or area keeps its caret, its selection and copying, and refuses every edit; no input method opens over it, and a screen reader is told it can't be changed. A limit counts graphemes, what a person sees as one character: typing past it is refused, and a paste is cut to fit.</p>
 
 <snippet name="field-readonly"/>
+
+<h3>Editing a value kept elsewhere</h3>
+
+<p>A field bound to a signal changes it with every key. To edit a property of a record, or anything that should change once and not letter by letter, let the field keep the draft and commit it:</p>
+
+<snippet name="field-commits"/>
+
+<p>It commits as focus leaves, on <kbd>Enter</kbd> in a field of one line, when its form is submitted, and when the field is removed, and only if the text is another. <kbd>Escape</kbd> goes back to the value. After a commit the field shows the value again, so what the app made of the text is what the person sees. A value that changes elsewhere shows too, unless the person is typing. In a <code>FormField</code>, a draft with an error isn't committed: to check it, bind the field to a signal and read that in <code>Validate</code>. In a dialog that can be cancelled, bind the field to a signal instead, and read it when the dialog is accepted.</p>
 
 <h3>Password fields</h3>
 
@@ -185,6 +199,8 @@
 
 <snippet name="on-focus"/>
 
+<p>A node that is hidden or removed while it has focus is told too, once, so a field that saves as it loses focus saves then as well. Focus goes to the nearest focusable node around it, or to none, unless your code moves it. <kbd>Tab</kbd> goes on from where the node was.</p>
+
 <h3>Input from anywhere in the window</h3>
 
 <p>A popup has to hear presses outside itself, and <kbd>Esc</kbd> wherever focus is. <code>OnWindowPointer</code> hears every press, move and release in the window, and the pointer leaving it, after the nodes under the pointer have had them, with the innermost node hit as <code>Target</code>. <code>OnWindowKeyDown</code> hears the keys nothing on the way up from focus took, until one of these handlers returns <code>true</code>. <code>OnWindowFocus</code> hears each move of focus. Each runs while its node is alive, the newest first, so the innermost of nested popups hears <kbd>Esc</kbd> first.</p>
@@ -205,6 +221,8 @@
 <snippet name="keymap"/>
 <snippet name="on-action"/>
 
+<p>Give <code>OnAction</code> a second function to handle an action only some of the time. While it returns <code>false</code> the action goes on to the next handler outward, and a menu's item for it is off.</p>
+
 <ul>
   <li><strong>Keystrokes</strong> name modifiers <code>cmd</code>, <code>ctrl</code>, <code>alt</code> and <code>shift</code>, and <code>secondary</code> for the platform's main modifier: <kbd>⌘</kbd> on macOS and iOS, <kbd>Ctrl</kbd> elsewhere. Keys are letters, digits, punctuation, <code>f1</code> to <code>f12</code> and names such as <code>enter</code> and <code>escape</code>.</li>
   <li><strong>Sequences</strong> are keystrokes separated by spaces. After the first, the keymap waits up to a second for the next.</li>
@@ -221,6 +239,22 @@
 <p>Cut, copy, paste, select all, undo, redo and delete are actions too, under <code>Edit</code>: the focused field, area or selectable text handles them itself, and a list handles select all and copy. So whether undo applies where focus is can be asked, and an Edit menu enables its items by it, as <code>NativeMenuBar.Edit()</code> does. The keys do what they did.</p>
 
 <snippet name="edit-actions"/>
+
+<h3>Undo for your app's own changes</h3>
+
+<p>A text field undoes its typing. Keep what a person does to your app's data in a <code>ChangeHistory</code>: each change has a name, what makes it, and what takes it back.</p>
+
+<snippet name="change-history"/>
+
+<p><code>Undoes</code> gives a node the same keys a text field has, and the <code>Edit.Undo</code> and <code>Edit.Redo</code> actions, so the Edit menu works too. With nothing to undo it takes no keys, and the menu's item is off. A focused field keeps the keys while it has typing of its own to undo or redo.</p>
+
+<ul>
+  <li><code>Add</code> keeps a change already made, such as where a drag ended.</li>
+  <li><code>Group</code> makes one step of several changes: <code>using (history.Group("Import")) { … }</code>.</li>
+  <li><code>LastChange</code> is the change <code>Undo</code> would take back. Keep it in a message about that change, and call <code>Undo(change)</code> from the message's button: it does nothing once there is a newer one.</li>
+  <li><code>CanUndo</code>, <code>CanRedo</code>, <code>NextUndo</code> and <code>NextRedo</code> are signals. <code>OnUndo</code> and <code>OnRedo</code> hear the name of each change, to say what happened.</li>
+  <li>The newest 200 steps are kept, unless you set <code>Limit</code>. <code>Clear</code> forgets them.</li>
+</ul>
 
 <h3>Context expressions</h3>
 

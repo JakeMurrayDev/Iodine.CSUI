@@ -56,12 +56,21 @@ public abstract partial class ScreenStack
         {
             var beneath = Beneath!;
             Settle(_top);
-            if (!beneath.IsBuilt)
+            if (!IsClosed && !beneath.IsBuilt)
             {
                 Build(beneath);
             }
 
+            if (IsClosed)
+            {
+                return false;
+            }
+
             Begin(_top, beneath, back: true, motion);
+            if (IsClosed)
+            {
+                return false;
+            }
         }
 
         _swipedFrom = Math.Clamp(_cover.Peek(), 0, 1);

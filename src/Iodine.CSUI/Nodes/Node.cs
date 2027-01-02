@@ -51,7 +51,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <remarks>
     /// A style shared with other nodes is copied for this node first, and the node's layout is invalidated.
     /// </remarks>
-    public ref Style StyleRef => ref Store.MutableStyle(this);
+    public ref Style StyleRef => ref Store.WrittenStyle(this);
 
     /// <summary>Gets the node's current style.</summary>
     /// <value>The style, shared with identical nodes; read-only.</value>
@@ -315,10 +315,13 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <param name="handler">The handler, given <see langword="true"/> as the node gains focus and
     /// <see langword="false"/> as it loses it.</param>
     /// <returns>The node.</returns>
-    /// <remarks>Handlers add up, the one added last running first.</remarks>
+    /// <remarks>
+    /// Handlers add up, the one added last running first. A node that is hidden or removed while it has focus loses it, and
+    /// hears so once: as it is removed, with all it reads still there, or by the next frame or input after it is hidden.
+    /// </remarks>
     public Node OnFocus(Action<bool> handler)
     {
-        ref var h = ref Store.InputRef(this);
+        ref var h = ref Store.InputRef(Store.ControlOf(this));
         h.Focus = h.Focus is { } earlier ? handler + earlier : handler;
         return this;
     }
@@ -544,7 +547,7 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// </remarks>
     public Node Selectable(Rgba? highlight = null) { Store.MakeSelectable(this, highlight ?? UiStore.DefaultSelectionColor); return this; }
 
-    /// <summary>Gives the node focus in its window.</summary>
+    /// <summary>Gives the node, or the control it stands for, focus in its window.</summary>
     /// <remarks>Before the node is in a window, it takes focus when it is mounted.</remarks>
     public void Focus() => Store.RequestFocus(this);
 
@@ -555,9 +558,17 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <remarks>Nothing happens when the node has no click handler or is disabled.</remarks>
     public void Click() => Store.Click(this);
 
-    /// <summary>Gets a value indicating whether the node has focus in its window.</summary>
+    /// <summary>Gets the control the node stands for, such as the field in a box made of a field and its title.</summary>
+    /// <value>The control that <see cref="NodeExtensions.StandsFor"/> gave the node, through each that stands for the next, or
+    /// the node itself when it stands for none.</value>
+    public Node Control => Store.ControlOf(this);
+
+    /// <summary>Gets a value indicating whether the node, or the control it stands for, has focus in its window.</summary>
     /// <value><see langword="true"/> if the node is focused; otherwise, <see langword="false"/>.</value>
-    public bool IsFocused => (Store.Ui[Store.Check(this)].Flags & UiFlags.Focused) != 0;
+    public bool IsFocused => (Store.Ui[Store.Check(Store.ControlOf(this))].Flags & UiFlags.Focused) != 0;
+
+    /// <summary>Gets a value indicating whether any of the node's properties move to new values by a transition.</summary>
+    internal bool HasTransitions => Store.HasTransitions(Store.Check(this));
 
     /// <summary>Gets the states the node is in now, as its styles see them.</summary>
     /// <value>The states, such as hovered, focused, checked or open.</value>
@@ -568,11 +579,12 @@ public readonly struct Node : IStyledNode, IEquatable<Node>
     /// <see langword="false"/>.</value>
     public bool IsDisabled => Store.IsDisabled(Store.Check(this));
 
-    /// <summary>Gets a value indicating whether the node could take focus now.</summary>
+    /// <summary>Gets a value indicating whether the node, or the control it stands for, could take focus now.</summary>
     /// <value><see langword="true"/> if the node is focusable, neither it nor a node holding it is hidden, and it is
     /// not disabled (or is focusable when disabled); otherwise, <see langword="false"/>.</value>
-    /// <remarks>A group moving focus with the arrow keys passes over the nodes that cannot.</remarks>
-    public bool CanFocus => Store.CanFocus(Store.Check(this));
+    /// <remarks>A group moving focus with the arrow keys passes over the nodes that cannot. A node that hears it lost focus
+    /// because it is being removed can't take it back, so its handler can tell that from focus that moved on.</remarks>
+    public bool CanFocus => Store.CanFocus(Store.Check(Store.ControlOf(this)));
 
     /// <summary>Gets a text field's or selectable text's selection, as UTF-16 offsets into its text.</summary>
     /// <value><c>Anchor</c> where the selection began and <c>Caret</c> where it ends, where a field's caret blinks.

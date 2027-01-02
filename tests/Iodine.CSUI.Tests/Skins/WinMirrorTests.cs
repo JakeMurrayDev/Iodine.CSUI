@@ -27,6 +27,11 @@ public class WinMirrorTests
         return model;
     }
 
+    static Calendar Dates() => new(Signal<DayRange?>(new DayRange(new DateOnly(2027, 1, 7), new DateOnly(2027, 1, 20))))
+    {
+        Today = static () => new DateOnly(2027, 1, 13), Unavailable = static d => d.Day == 26 ? "Closed" : null,
+    };
+
     static SvgDocument Icon() => SvgDocument.Parse("<svg viewBox='0 0 16 16'><path d='M3 8 L13 8' stroke='currentColor'/></svg>");
 
     static Node Navigation(bool open)
@@ -69,6 +74,8 @@ public class WinMirrorTests
             return Div().W(400).Child(Win.CommandBar(bar, Win.AppBarButton(bar, Icon(), "Add", static () => { }, showsName: true),
                 Win.AppBarSeparator(bar), Win.AppBarButton(bar, Icon(), "Delete", static () => { }, disabled: static () => true)));
         }),
+        new(nameof(Win.Splitter), static () => Div().W(400).H(200).Child(Win.Splitter(Text("Folders"), Text("Files"), Signal(120f), 80, 200, "Folders' width")),
+            static w => w.Hover(w.Get(Role.Separator))),
         new($"{nameof(Win.NavigationView)} {nameof(Win.NavigationPane)}", static () => Navigation(true)),
         new($"{nameof(Win.NavigationView)} {nameof(Win.NavigationPane)}", static () => Navigation(false)),
         new(nameof(Win.ComboBox), static () => Win.ComboBox(Titles("Small", "Extra large"), Chosen("Small"), header: "Size"),
@@ -111,6 +118,15 @@ public class WinMirrorTests
         new(nameof(Win.ContentDialog), static () => Win.ContentDialog(Signal(true), "Replace it?", "A file of that name exists.",
             [new WinDialogButton("Replace", IsDefault: true), new WinDialogButton("Cancel")])),
         new(nameof(Win.InfoBar), static () => Div().W(420).Child(Win.InfoBar(Signal(true), "Update", "A new version is ready.", action: static () => Win.HyperlinkButton("See more")))),
+        new(nameof(Win.CalendarView), static () => Win.CalendarView(Dates(), weekNumbers: true)),
+        new(nameof(Win.CalendarDatePicker), static () => Win.CalendarDatePicker(Dates(), header: "Stay", beside: static _ => Text("Beside it"), open: Signal(true))),
+        new(nameof(Win.PopupSurface), static () => Win.PopupSurface(static () => TransitionStatus.None).W(200).P(16).ItemsStart().Child(Text("Panel"))),
+        new(nameof(Win.Toasts), static () =>
+        {
+            var toasts = new Toasts();
+            toasts.Add(new ToastOptions { Title = "Saved", Description = "Board.txt is in Documents", Type = "success", Action = new ToastAction("Undo", static () => { }) });
+            return Div().Child(Win.Toasts(toasts));
+        }, static w => w.Advance(TimeSpan.FromMilliseconds(600))),
         new(nameof(Win.TitleBar), static () => Div().W(480).Child(Win.Captioned(Win.Bar(static () => "Notes", Icon(), null), static () => false, static () => { }, static () => { }, static () => { }))),
     ];
 

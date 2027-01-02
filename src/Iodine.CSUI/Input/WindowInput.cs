@@ -312,6 +312,20 @@ public static class WindowInput
     /// </remarks>
     public static bool IsInReach(this Node node) => node.IsAlive && node.Store.InReachOfPerson(node.Id);
 
+    /// <summary>
+    /// Returns whether Escape closes something the node is in: a popup or dialog that is open, or a dialog or window with a
+    /// button marked by <see cref="Node.CancelButton"/>.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns><see langword="true"/> if Escape closes something around the node; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Keys reach the node that has focus before what it is in. A control with a use of its own for Escape, such as clearing
+    /// what was typed, asks this as it hears the key and leaves it alone when the answer is yes, so that one Escape closes the
+    /// popup and the person's choices stay. Combo boxes and lists do. What closes on its own inside the control, such as an open
+    /// list of suggestions, still goes first.
+    /// </remarks>
+    public static bool EscapeClosesAround(this Node node) => node.IsAlive && node.Store.EscapeClosesAround(node.Id);
+
     /// <summary>Returns the node that holds focus in <paramref name="node"/>'s window.</summary>
     /// <param name="node">A node in the window.</param>
     /// <returns>The focused node; <see langword="default"/> when none is or the node is in no window.</returns>
@@ -521,7 +535,7 @@ internal sealed partial class UiStore
     internal bool IsFocusVisible(int id) =>
         _windows.TryGetValue(RootOf(id), out var window) && window.Focused.IsAlive && window.Focused.Id == id && window.FocusVisible;
 
-    internal bool HasWindowPointers => _windowPointers.Count != 0;
+    internal bool HasWindowPointers => _windowPointers.Count != 0 || HasTips;
 
     /// <summary>Tell the window's pointer handlers, newest first. Handlers added meanwhile hear the next event.</summary>
     internal void WindowPointer(SignalWindow window, in WindowPointerEvent e)
@@ -649,6 +663,23 @@ internal sealed partial class UiStore
         {
             _popups.Remove(host.Id);
         }
+    }
+
+    /// <summary>Whether a node is in a popup that is open, or in a dialog or window with a button Escape presses.</summary>
+    internal bool EscapeClosesAround(int id)
+    {
+        int top = id;
+        for (int n = id; n != 0; n = Tree.Parent(n))
+        {
+            if (_popups is not null && _popups.TryGetValue(n, out var held) && held.Host.IsAlive && held.Popup.IsOpenNow)
+            {
+                return true;
+            }
+
+            top = n;
+        }
+
+        return _windows.TryGetValue(top, out var window) && DialogButtonIn(window.DialogScope(), DialogButtonRole.Cancel) != 0;
     }
 
     /// <summary>
@@ -806,6 +837,99 @@ internal sealed partial class UiStore
         {
             window.Leaving(id);
         }
+
+        AnchorsLeaving(id);
+    }
+
+    /// <summary><paramref name="id"/> is hidden, or may be: focus inside it moves out, if it doesn't show by the next frame or input.</summary>
+    internal void Hides(int id)
+    {
+        foreach (var (_, window) in _windows)
+        {
+            window.Focus.Hides(id);
+        }
+    }
+
+    /// <summary>Whether focus is inside <paramref name="id"/>, or Tab goes on from inside it: what removes many nodes asks first.</summary>
+    internal bool FocusMinds(int id)
+    {
+        foreach (var (_, window) in _windows)
+        {
+            if (window.Focus.Minds(id))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary><paramref name="id"/> is about to be removed for good, before anything it holds is disposed: what has focus inside it hears that it lost it.</summary>
+    /// <param name="id">The node.</param>
+    /// <param name="first">The first of the run of siblings removed up to it, or 0 for the node alone.</param>
+    internal void Removing(int id, int first = 0)
+    {
+        foreach (var (_, window) in _windows)
+        {
+            if (window.Focus.Removing(id, first != 0 ? first : id))
+            {
+                return;
+            }
+        }
+    }
+
+    HashSet<(int Id, int Gen)>? _outside;
+    Signal<int>? _joined;
+
+    /// <summary>
+    /// The keymap of the window a node is in, or the thread's default. What follows it before the node is in a window, as a
+    /// binding does that is made while its part is built, reads it again once the node is in one.
+    /// </summary>
+    internal Keymap KeymapOf(int id)
+    {
+        if (_windows.TryGetValue(RootOf(id), out var window))
+        {
+            return window.Keymap;
+        }
+
+        if (Graph.Listener != 0)
+        {
+            _ = (_joined ??= new Signal<int>(0)).Value;
+            (_outside ??= []).Add((id, Tree.Generation(id)));
+        }
+
+        return Keymap.Default;
+    }
+
+    /// <summary>Has what read a keymap for a node outside every window read it again, once one of those nodes is in a window. Returns whether one is.</summary>
+    internal bool TellJoined()
+    {
+        if (_outside is not { Count: > 0 } outside)
+        {
+            return false;
+        }
+
+        bool joined = false;
+        foreach (var (id, gen) in outside)
+        {
+            if (!Tree.IsLive(id, gen))
+            {
+                outside.Remove((id, gen));
+            }
+            else if (_windows.ContainsKey(RootOf(id)))
+            {
+                joined = true;
+                break;
+            }
+        }
+
+        if (joined)
+        {
+            outside.Clear();
+            _joined!.Value = _joined.Peek() + 1;
+        }
+
+        return joined;
     }
 
     internal Node FocusedIn(int id) => _windows.TryGetValue(RootOf(id), out var window) ? window.Focused : default;

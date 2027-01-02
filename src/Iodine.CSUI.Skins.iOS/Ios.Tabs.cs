@@ -62,13 +62,9 @@ public static partial class Ios
         for (int i = 0; i < set.Pages.Length; i++)
         {
             int at = i;
-            var built = Signal(false);
-            Effect(() => built.Value |= tabs.Chosen.Value == at);
             var content = at < tabs.Tabs.Length ? tabs.Tabs[at].Content : tabs.Search!.Content;
-            Node panel = default;
-            list.Panel(root, at, () => panel = Div().Absolute().Top(0).Left(0).Right(0).Bottom(0).Show(() => built.Value,
-                () => Provide(BarRoom.Current, at < tabs.Tabs.Length ? set.Room : set.Room with { AtEnd = () => set.TakenByField }, () => Provide(TabPage.Current, set.Pages[at], content))), keepMounted: true);
-            panel.TabStop(false).Inert(() => set.IsCovered);
+            list.Panel(root, at, () => Div().Absolute().Top(0).Left(0).Right(0).Bottom(0).TabStop(false).Inert(() => set.IsCovered).Child(
+                Provide(BarRoom.Current, at < tabs.Tabs.Length ? set.Room : set.Room with { AtEnd = () => set.TakenByField }, () => Provide(TabPage.Current, set.Pages[at], content))), HL.PanelMount.OnceSelected);
         }
 
         return list.Root(root.Show(() => !set.Wide.Value, () => BottomTabs(set)));

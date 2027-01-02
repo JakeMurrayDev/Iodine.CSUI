@@ -42,7 +42,7 @@ public static partial class Win
     /// <param name="disabled">A function that says whether the button is disabled, read as a signal; <see langword="null"/> for never.</param>
     /// <returns>The button's node.</returns>
     public static Node ToggleButton(string title, Signal<bool> value, Func<bool>? disabled = null) =>
-        new HL.Toggle(value) { Disabled = disabled }.Root(Filled(Face().Child(Text(title)), WinButtonStyle.Standard)
+        new HL.Toggle(value) { Disabled = disabled }.Root(Erring(Filled(Face().Child(Text(title)), WinButtonStyle.Standard))
             .When(NodeStates.Checked, static s => AccentEdges(s.Bg(static t => t.Accent).TextColor(static t => t.TextOnAccent)))
             .When(NodeStates.Checked | NodeStates.Hover, static s => s.Bg(static t => t.AccentHover))
             .When(NodeStates.Checked | NodeStates.Active, static s => NoEdges(s.Bg(static t => t.AccentPressed).TextColor(WinColors.OnAccentPressed)))

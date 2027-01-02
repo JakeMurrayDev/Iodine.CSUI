@@ -21,6 +21,7 @@ namespace Iodine.Headless.CSUI;
 public sealed class Tree<T, TKey>
     where TKey : notnull
 {
+    readonly SelectedKeys<TKey> _selected;
     SelectableList<TKey>? _list;
     TextDirection _direction;
 
@@ -31,6 +32,7 @@ public sealed class Tree<T, TKey>
     {
         Items = items;
         Selection = selection ?? new SelectionModel<TKey>(SelectionMode.Single);
+        _selected = new SelectedKeys<TKey>(Selection, items);
     }
 
     /// <summary>Gets the items.</summary>
@@ -49,13 +51,20 @@ public sealed class Tree<T, TKey>
     /// <value><see langword="true"/> if focus stays on the tree; otherwise, <see langword="false"/>, and focus moves to each row.</value>
     public bool UsesVirtualFocus { get; init; }
 
+    /// <summary>Gets or initializes a value indicating whether Escape clears the selection, where several can be chosen.</summary>
+    /// <value><see langword="true"/>, the default, if Escape clears it; otherwise, <see langword="false"/>.</value>
+    /// <remarks>In a popup or dialog that Escape closes, the tree leaves Escape to it either way.</remarks>
+    public bool EscapeClears { get; init; } = true;
+
     /// <summary>Gets the behavior the tree is made of.</summary>
     /// <value>The selectable list, made the first time it is read with the options set by then.</value>
     public SelectableList<TKey> List => _list ??= new SelectableList<TKey>(Items, Selection)
     {
         Role = Role.Tree,
+        Selected = _selected,
         UsesVirtualFocus = UsesVirtualFocus,
         OnAction = OnAction,
+        EscapeClears = EscapeClears,
     };
 
     /// <summary>Gets or sets where the rows lie, for paging: the virtual list they are rows of.</summary>
@@ -128,7 +137,7 @@ public sealed class Tree<T, TKey>
 
     bool Keys(KeyDownEvent k)
     {
-        if (k.Modifiers != Modifiers.None || k.Key is not (Key.Left or Key.Right))
+        if (k.Modifiers != Modifiers.None || k.Key is not (Key.Left or Key.Right) || List.LeavesToControl(k))
         {
             return false;
         }

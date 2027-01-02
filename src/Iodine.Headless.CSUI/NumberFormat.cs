@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Iodine.Headless.CSUI;
 
@@ -17,15 +18,26 @@ public enum NumberStyle : byte
 
 /// <summary>
 /// Describes how a number field shows its value and reads what is typed, in a culture's digits, separators and symbols.
-/// <code>new NumberFormat { Style = NumberStyle.Currency, Currency = "€", Culture = CultureInfo.GetCultureInfo("de-DE") }</code>
+/// <code>
+/// static readonly NumberFormat s_dollars = new() { Style = NumberStyle.Currency, Currency = "$", MaximumFractionDigits = 2 };
+///
+/// var price = new DecimalField(1250m) { Min = 0, Step = 0.01m, Format = s_dollars };
+/// </code>
+/// shows $1,250.00, and reads 1250, 1,250.00 and $1,250 alike.
 /// </summary>
-/// <remarks>Make one and keep it: it resolves the culture's number rules the first time it is used.</remarks>
+/// <remarks>
+/// <para>Make one and keep it: it resolves the culture's number rules the first time it is used.</para>
+/// <para>In an app that runs in invariant globalization mode, as one built with <c>InvariantGlobalization</c> does, every
+/// culture has the same rules, and its currency symbol is ¤. Give <see cref="Currency"/> there, and <see cref="Symbols"/>
+/// for separators other than 1,234.5.</para>
+/// </remarks>
 public sealed class NumberFormat : IEquatable<NumberFormat>
 {
     /// <summary>Represents a plain number in the current culture, with up to three decimals.</summary>
     public static readonly NumberFormat Decimal = new();
 
     NumberFormatInfo? _info;
+    string _group = "";
 
     /// <summary>Initializes a new instance of the <see cref="NumberFormat"/> class.</summary>
     public NumberFormat()
@@ -38,6 +50,10 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
 
     /// <summary>Gets or initializes the currency symbol to show for <see cref="NumberStyle.Currency"/>.</summary>
     /// <value>The symbol, or <see langword="null"/> for the culture's own.</value>
+    /// <remarks>
+    /// It is shown as it is written, and is not looked up: <c>"$"</c> shows $5.00, and the code <c>"USD"</c> shows USD5.00.
+    /// Where it goes and how a negative amount looks are the culture's, or <see cref="Symbols"/>'.
+    /// </remarks>
     public string? Currency { get; init; }
 
     /// <summary>Gets or initializes the fewest decimals shown, padded with zeros.</summary>
@@ -57,6 +73,7 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
 
     /// <summary>Gets or initializes a value indicating whether thousands are grouped (1,234 rather than 1234).</summary>
     /// <value><see langword="true"/> if thousands are grouped; otherwise, <see langword="false"/>. The default is <see langword="true"/>.</value>
+    /// <remarks>Separators typed or pasted are read either way.</remarks>
     public bool Grouping { get; init; } = true;
 
     /// <summary>Gets or initializes the culture whose digits, separators and symbols the format uses.</summary>
@@ -82,6 +99,12 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     NumberFormatInfo Resolve()
     {
         var info = Symbols ?? (Culture ?? CultureInfo.CurrentCulture).NumberFormat;
+        _group = Style switch
+        {
+            NumberStyle.Currency => info.CurrencyGroupSeparator,
+            NumberStyle.Percent => info.PercentGroupSeparator,
+            _ => info.NumberGroupSeparator,
+        };
         if (Currency is null && Grouping)
         {
             return Symbols is null ? info : NumberFormatInfo.ReadOnly(info);
@@ -106,6 +129,35 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     int MaxFraction => Math.Clamp(Math.Max(MinFraction,
         MaximumFractionDigits ?? Style switch { NumberStyle.Currency => Info.CurrencyDecimalDigits, NumberStyle.Percent => 0, _ => 3 }), 0, 20);
 
+    /// <summary>How many decimals of the value make none of the number shown: a percentage shows a fraction a hundredfold.</summary>
+    int Shift => Style == NumberStyle.Percent ? 2 : 0;
+
+    /// <summary>The decimal separator of the numbers shown.</summary>
+    internal string Point => Style switch
+    {
+        NumberStyle.Currency => Info.CurrencyDecimalSeparator,
+        NumberStyle.Percent => Info.PercentDecimalSeparator,
+        _ => Info.NumberDecimalSeparator,
+    };
+
+    /// <summary>The currency's symbol, without the marks for the reading direction some cultures end theirs with; empty but for money.</summary>
+    internal ReadOnlySpan<char> Symbol => Style == NumberStyle.Currency ? Info.CurrencySymbol.AsSpan().Trim("\u200e\u200f") : default;
+
+    /// <summary>Whether a character parts the thousands of the numbers shown. Any space does where the culture's separator is one.</summary>
+    internal bool Groups(char c)
+    {
+        _ = Info;
+        return _group is [var g] && (c == g || char.GetUnicodeCategory(g) == UnicodeCategory.SpaceSeparator && char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator);
+    }
+
+    /// <summary>Whether a negative number is shown in parentheses, which then read as a minus.</summary>
+    bool Parentheses => Style switch
+    {
+        NumberStyle.Currency => Info.CurrencyNegativePattern is 0 or 4 or 14 or 15,
+        NumberStyle.Percent => false,
+        _ => Info.NumberNegativePattern == 0,
+    };
+
     /// <summary>Writes a number as this format shows it into a span of characters.</summary>
     /// <param name="value">The number.</param>
     /// <param name="destination">The span to write into.</param>
@@ -117,37 +169,52 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     /// </remarks>
     public bool TryFormat(double value, Span<char> destination, out int written)
     {
-        var info = Info;
-        Span<char> format = stackalloc char[3];
-        format[0] = Style switch { NumberStyle.Percent => 'P', NumberStyle.Currency => 'C', _ => 'N' };
-        int max = MaxFraction;
         if (double.IsFinite(value) && Math.Abs(value) < 7.9e26)
         {
-            decimal d = (decimal)value;
-            if (Style == NumberStyle.Percent)
-            {
-                d *= 100;
-            }
-
-            decimal rounded = Math.Round(d, max, MidpointRounding.AwayFromZero);
-            int digits = MinFraction;
-            while (digits < max && Math.Round(rounded, digits) != rounded)
-            {
-                digits++;
-            }
-
-            if (Style == NumberStyle.Percent)
-            {
-                rounded /= 100;
-            }
-
-            return rounded.TryFormat(destination, out written, Digits(format, digits), info);
+            return TryFormat(AsWritten(value), destination, out written);
         }
-        return value.TryFormat(destination, out written, Digits(format, max), info);
+
+        Span<char> format = stackalloc char[3];
+        return value.TryFormat(destination, out written, Digits(format, MaxFraction), Info);
     }
 
-    static ReadOnlySpan<char> Digits(Span<char> format, int digits)
+    /// <summary>Writes a decimal number, exactly, as this format shows it into a span of characters.</summary>
+    /// <param name="value">The number.</param>
+    /// <param name="destination">The span to write into.</param>
+    /// <param name="written">The number of characters written.</param>
+    /// <returns><see langword="true"/> if the text fit; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>Nothing is allocated, and the number never passes through a <see cref="double"/>.</remarks>
+    [OverloadResolutionPriority(-1)]
+    public bool TryFormat(decimal value, Span<char> destination, out int written)
     {
+        int max = MaxFraction, digits = MinFraction;
+        decimal rounded = Round(value);
+        while (digits < max && Math.Round(rounded, digits + Shift) != rounded)
+        {
+            digits++;
+        }
+
+        Span<char> format = stackalloc char[3];
+        return rounded.TryFormat(destination, out written, Digits(format, digits), Info);
+    }
+
+    /// <summary>
+    /// The decimal number a <see cref="double"/> is written as: 1.005 for 1.005. A cast gives the same on .NET 10, which rounds
+    /// to 15 digits. From .NET 11 it gives the binary number exactly, 1.00499999999999989…, which rounds the other way.
+    /// </summary>
+    internal static decimal AsWritten(double value)
+    {
+        Span<char> text = stackalloc char[32];
+        value.TryFormat(text, out int length, "G15", CultureInfo.InvariantCulture);
+        return decimal.Parse(text[..length], NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The number shown for a value: the value to the most decimals shown.</summary>
+    internal decimal Round(decimal value) => Math.Round(value, MaxFraction + Shift, MidpointRounding.AwayFromZero);
+
+    ReadOnlySpan<char> Digits(Span<char> format, int digits)
+    {
+        format[0] = Style switch { NumberStyle.Percent => 'P', NumberStyle.Currency => 'C', _ => 'N' };
         if (digits < 10)
         {
             format[1] = (char)('0' + digits);
@@ -174,49 +241,117 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     /// The text may hold digits of any common script (Arabic-Indic, Persian, full-width, Han), the culture's separators
     /// and symbols, one sign before or after, and a percent or per-mille sign that divides it. Group separators are
     /// dropped, and of several decimal points only the last counts: 1.234.567.89 is 1234567.89. A percent or per-mille
-    /// sign shifts the number in decimal, not binary, so 12% is 0.12 exactly. Nothing is allocated.
+    /// sign shifts the number in decimal, not binary, so 12% is 0.12 exactly. Where the format shows a negative number in
+    /// parentheses, it reads them too. Nothing is allocated.
     /// </remarks>
     public bool TryParse(ReadOnlySpan<char> text, out double value)
     {
         value = 0;
+        Span<char> buffer = stackalloc char[MaxTyped];
+        if (!TryScan(text, buffer, out var number, out bool negative, out int divisor))
+        {
+            return false;
+        }
+
+        if (decimal.TryParse(number, Plain, CultureInfo.InvariantCulture, out var exact))
+        {
+            value = (double)(negative ? -(exact / divisor) : exact / divisor);
+            return true;
+        }
+
+        if (!double.TryParse(number, Plain, CultureInfo.InvariantCulture, out var big) || !double.IsFinite(big))
+        {
+            return false;
+        }
+
+        value = negative ? -(big / divisor) : big / divisor;
+        return true;
+    }
+
+    /// <summary>Reads a decimal number typed in this format, exactly.</summary>
+    /// <param name="text">The text typed.</param>
+    /// <param name="value">The number read, or 0 if none was.</param>
+    /// <returns>
+    /// <see langword="true"/> if the text reads as a number a <see cref="decimal"/> can hold; otherwise, <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    /// It reads what <see cref="TryParse(ReadOnlySpan{char}, out double)"/> does, and the number never passes through a
+    /// <see cref="double"/>. Declare the variable it sets as <see cref="decimal"/>: with <c>out var</c> the number is a
+    /// <see cref="double"/>.
+    /// </remarks>
+    [OverloadResolutionPriority(-1)]
+    public bool TryParse(ReadOnlySpan<char> text, out decimal value)
+    {
+        value = 0;
+        Span<char> buffer = stackalloc char[MaxTyped];
+        if (!TryScan(text, buffer, out var number, out bool negative, out int divisor)
+            || !decimal.TryParse(number, Plain, CultureInfo.InvariantCulture, out var exact))
+        {
+            return false;
+        }
+
+        value = negative ? -(exact / divisor) : exact / divisor;
+        return true;
+    }
+
+    /// <summary>The longest text read as a number.</summary>
+    internal const int MaxTyped = 128;
+
+    const NumberStyles Plain = NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
+
+    /// <summary>
+    /// Writes the digits of a typed number with a point and an exponent, as the invariant culture has them, to
+    /// <paramref name="buffer"/>, and says what its signs make of them.
+    /// </summary>
+    bool TryScan(ReadOnlySpan<char> text, Span<char> buffer, out ReadOnlySpan<char> number, out bool negative, out int divisor)
+    {
+        number = default;
+        negative = false;
+        divisor = 1;
         text = text.Trim();
-        if (text.IsEmpty || text.Length > 128)
+        if (text.IsEmpty || text.Length > MaxTyped)
         {
             return false;
         }
 
         var info = Info;
-        string group = info.NumberGroupSeparator, point = info.NumberDecimalSeparator;
-        string currency = Style == NumberStyle.Currency ? info.CurrencySymbol : "";
+        int n = 0, signs = 0;
+        if (text is ['(', .., ')'] && Parentheses)
+        {
+            (negative, signs) = (true, 1);
+            text = text[1..^1].Trim();
+        }
+
+        string point = Point, group = _group;
+        string plain = info.NumberDecimalSeparator == group ? point : info.NumberDecimalSeparator;
+        var currency = Symbol;
         bool spaceGroup = group.Length == 1 && char.GetUnicodeCategory(group[0]) == UnicodeCategory.SpaceSeparator;
         bool quoteGroup = group is "'" or "’";
-        Span<char> buf = stackalloc char[text.Length];
-        int n = 0, signs = 0;
-        bool negative = false, percent = Style == NumberStyle.Percent, permille = false, digits = false;
+        bool percent = Style == NumberStyle.Percent, permille = false, digits = false;
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
             if (currency.Length > 0 && text[i..].StartsWith(currency, StringComparison.Ordinal)) { i += currency.Length - 1; continue; }
-            if (DigitOf(c) is var digit and >= 0) { buf[n++] = (char)('0' + digit); digits = true; continue; }
-            if (char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+            if (DigitOf(c) is var digit and >= 0) { buffer[n++] = (char)('0' + digit); digits = true; continue; }
+            var category = char.GetUnicodeCategory(c);
+            if (category == UnicodeCategory.Format)
             {
                 continue;
             }
 
-            if (point.Length == 1 && c == point[0] || c is '．' or '٫') { buf[n++] = '.'; continue; }
-            if (group.Length == 1 && c == group[0] || c is '，' or '٬'
-                || spaceGroup && char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator
-                || quoteGroup && c is '\'' or '’')
+            if (point.Length == 1 && c == point[0] || plain.Length == 1 && c == plain[0] || c is '．' or '٫') { buffer[n++] = '.'; continue; }
+            if (group.Length == 1 && c == group[0] || c is '，' or '٬' || quoteGroup && c is '\'' or '’'
+                || category == UnicodeCategory.SpaceSeparator && (spaceGroup || !BetweenDigits(text, i)))
             {
                 continue;
             }
 
-            if (c == '.') { buf[n++] = '.'; continue; }
-            bool exponentSign = n > 0 && buf[n - 1] == 'e';
+            if (c == '.') { buffer[n++] = '.'; continue; }
+            bool exponentSign = n > 0 && buffer[n - 1] == 'e';
             if (Minuses.Contains(c) || Pluses.Contains(c))
             {
                 bool minus = Minuses.Contains(c);
-                if (exponentSign) { buf[n++] = minus ? '-' : '+'; continue; }
+                if (exponentSign) { buffer[n++] = minus ? '-' : '+'; continue; }
                 if (++signs > 1 || (n > 0 && !EndsHere(text, i + 1, currency)))
                 {
                     return false;
@@ -227,62 +362,44 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
             }
             if (Percents.Contains(c)) { percent = true; continue; }
             if (Permilles.Contains(c)) { permille = true; continue; }
-            if (c is 'e' or 'E' && digits) { buf[n++] = 'e'; continue; }
+            if (c is 'e' or 'E' && digits) { buffer[n++] = 'e'; continue; }
             return false;
         }
+
         if (!digits)
         {
             return false;
         }
-        int last = buf[..n].LastIndexOf('.');
+
+        int last = buffer[..n].LastIndexOf('.');
         if (last > 0)
         {
             int kept = 0;
             for (int i = 0; i < n; i++)
             {
-                if (buf[i] != '.' || i == last)
+                if (buffer[i] != '.' || i == last)
                 {
-                    buf[kept++] = buf[i];
+                    buffer[kept++] = buffer[i];
                 }
             }
 
             n = kept;
         }
-        var number = buf[..n];
-        const NumberStyles styles = NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
-        if (decimal.TryParse(number, styles, CultureInfo.InvariantCulture, out var exact))
-        {
-            if (permille)
-            {
-                exact /= 1000;
-            }
-            else if (percent)
-            {
-                exact /= 100;
-            }
 
-            value = (double)(negative ? -exact : exact);
-            return true;
-        }
-        if (!double.TryParse(number, styles, CultureInfo.InvariantCulture, out var big) || !double.IsFinite(big))
-        {
-            return false;
-        }
-
-        if (permille)
-        {
-            big /= 1000;
-        }
-        else if (percent)
-        {
-            big /= 100;
-        }
-
-        value = negative ? -big : big;
+        number = buffer[..n];
+        divisor = permille ? 1000 : percent ? 100 : 1;
         return true;
     }
 
-    static bool EndsHere(ReadOnlySpan<char> text, int i, string currency)
+    /// <summary>Whether the spaces at <paramref name="i"/> part two digits, and not a number from its symbol or sign.</summary>
+    static bool BetweenDigits(ReadOnlySpan<char> text, int i)
+    {
+        var before = text[..i].TrimEnd();
+        var after = text[i..].TrimStart();
+        return !before.IsEmpty && !after.IsEmpty && DigitOf(before[^1]) >= 0 && DigitOf(after[0]) >= 0;
+    }
+
+    static bool EndsHere(ReadOnlySpan<char> text, int i, ReadOnlySpan<char> currency)
     {
         for (; i < text.Length; i++)
         {
@@ -340,7 +457,7 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
     {
         var info = Info;
         var chars = new System.Text.StringBuilder(".,．，٫٬+＋﹢");
-        chars.Append(info.NumberDecimalSeparator).Append(info.NumberGroupSeparator);
+        chars.Append(Point).Append(info.NumberDecimalSeparator).Append(_group);
         Span<char> sample = stackalloc char[64];
         if (TryFormat(11111.1, sample, out int n))
         {
@@ -353,7 +470,7 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
             }
         }
 
-        if (info.NumberGroupSeparator is [var g] && char.GetUnicodeCategory(g) == UnicodeCategory.SpaceSeparator)
+        if (_group is [var g] && char.GetUnicodeCategory(g) == UnicodeCategory.SpaceSeparator)
         {
             chars.Append(' ');
         }
@@ -366,6 +483,10 @@ public sealed class NumberFormat : IEquatable<NumberFormat>
         if (negatives)
         {
             chars.Append(Minuses);
+            if (Parentheses)
+            {
+                chars.Append("()");
+            }
         }
 
         return chars.ToString();
