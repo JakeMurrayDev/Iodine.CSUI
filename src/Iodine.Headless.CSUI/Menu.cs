@@ -1323,7 +1323,7 @@ public abstract partial class MenuBase<TKey> : Menu, IKeyedCollection<TKey>
         MakeItem(node, key);
         if (Items is NativeMenuItems native && Items.IndexOf(key) is var at and >= 0 && native.IsCheckable(at))
         {
-            node.Role(Role.MenuItemCheckBox).Checked(() => Items.IndexOf(key) is var now and >= 0 && native.IsChecked(now));
+            Checkable(node, key, native);
         }
 
         if (closeOnClick)
@@ -1337,6 +1337,9 @@ public abstract partial class MenuBase<TKey> : Menu, IKeyedCollection<TKey>
 
         return node;
     }
+
+    void Checkable(Node node, TKey key, NativeMenuItems native) =>
+        node.Role(Role.MenuItemCheckBox).Checked(() => Items.IndexOf(key) is var now and >= 0 && native.IsChecked(now));
 
     /// <summary>
     /// Makes a node the item with a key that dispatches an action when chosen, as the action's keys do, and is disabled while the

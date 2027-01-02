@@ -77,7 +77,7 @@ internal static class StandardItems
 /// Its <c>validateMenuItem:</c> reads each item's state as the menu opens; its action dispatches the item's action in
 /// the window whose bar it is. A key equivalent that fires is delivered as the key press it is, so the keymap decides
 /// what it does, once. The same object is the delegate of each submenu made as it opens. It tells AppKit that none of them
-/// has a key equivalent, or AppKit would have them all made at every key pressed with Command.
+/// has a key equivalent, as AppKit may otherwise have a menu made to look for one when a key is pressed.
 /// </summary>
 internal static unsafe class MacMenus
 {

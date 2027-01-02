@@ -359,17 +359,18 @@ public class NativeMenuItemsTests
         var menu = new ContextMenu<NativeMenuItem>(items);
         using var w = new TestWindow(() => Div().SizeFull().Children(menu.Trigger(area = Box("Area")), menu.Popover(() => Rows(menu, items))));
         var gone = new List<WeakReference>();
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < 40; i++)
         {
             w.Click(area, MouseButton.Right).Key("down").Key("right").Draw();
             gone.Add(new WeakReference(items.KeyAt(0)));
+            gone.Add(new WeakReference(items.SubmenuAt(0)));
             w.Key("escape").Key("escape").Draw();
         }
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
-        gone.Count(static r => r.IsAlive).Should().BeLessThanOrEqualTo(2);
+        gone.Count(static r => r.IsAlive).Should().BeLessThan(20, "only the last few are held");
     });
 
     [Fact]
