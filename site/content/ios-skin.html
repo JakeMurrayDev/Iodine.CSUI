@@ -28,7 +28,7 @@
     <tr><td>Fields</td><td><code>TextField</code>, <code>SecureField</code>, <code>TextArea</code>, <code>SearchField</code></td></tr>
     <tr><td>Pickers</td><td><code>Picker</code>, <code>Wheels</code> of <code>Wheel</code>, <code>DatePicker</code></td></tr>
     <tr><td>Progress</td><td><code>ProgressBar</code>, <code>ActivityIndicator</code>, <code>Badge</code></td></tr>
-    <tr><td>Menus</td><td><code>PullDownButton</code>, <code>PopUpButton</code>, <code>MenuButton</code>, <code>ContextMenu</code>; in a menu, <code>MenuItem</code>, <code>MenuCheckboxItem</code>, <code>MenuRadioItem</code>, <code>MenuSection</code>, <code>MenuSeparator</code> and <code>Submenu</code></td></tr>
+    <tr><td>Menus</td><td><code>PullDownButton</code>, <code>PopUpButton</code>, <code>MenuButton</code>, <code>ContextMenu</code>; in a menu, <code>MenuItem</code>, <code>MenuActionItem</code>, <code>MenuCheckboxItem</code>, <code>MenuRadioItem</code>, <code>MenuSection</code>, <code>MenuSeparator</code> and <code>Submenu</code></td></tr>
     <tr><td>Popups and questions</td><td><code>Alert</code>, <code>ActionSheet</code>, <code>Popover</code>, <code>Tooltip</code></td></tr>
   </tbody>
 </table>
@@ -51,6 +51,8 @@
 
 <snippet name="ios-menus"/>
 
+<p>If a menu's items are <a href="services.html">actions</a>, the menu can take them as they are. <code>Ios.MenuActionItem(menu, key, action)</code> dispatches the action and is disabled while nothing handles it. If you have a <a href="shell.html#menus"><code>NativeMenu</code></a>, give it to <code>Ios.ContextMenu</code> or <code>Ios.PullDownButton</code> as it is, or as a function that makes one when the menu opens. Its actions go from the menu's area, or from what has focus in it.</p>
+
 <img src="assets/ios-menus.png" width="1600" height="739" alt="Four iPhone screens: an Options menu of glass over a calendar, with Copy, Duplicate, Move, Sort By, Hidden Files checked and Delete in red; a calendar opened from its date; in dark, an alert that asks to allow notifications, and the menu again.">
 
 <h2>Alerts and action sheets</h2>
@@ -58,6 +60,10 @@
 <p>An alert shows while its signal holds. Pressing any of its buttons runs what it does and closes it. Two buttons stand side by side if their titles fit, and more go under one another. An action sheet given the button it belongs to opens under it, and a tap elsewhere cancels.</p>
 
 <snippet name="ios-alert"/>
+
+<p>An alert about something opens from it. Give it the signal that holds the value, and it is open while there is one. The button pressed gets the value:</p>
+
+<snippet name="ios-alert-about"/>
 
 <h2>As iOS behaves</h2>
 

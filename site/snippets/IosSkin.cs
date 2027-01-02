@@ -73,6 +73,20 @@ static class IosSkin_
         #endregion
     }
 
+    static Node About(Action<string> delete)
+    {
+        #region ios-alert-about
+        var deleting = Signal<string?>(null);                       // the file to ask about
+        return Div().Children(
+            Ios.Button("Delete").OnClick(_ => deleting.Value = "Report.pdf"),
+            Ios.Alert(deleting, file => $"Delete “{file}”?", _ => "This can’t be undone.",
+            [
+                new IosAlertButton<string>("Cancel", IosButtonRole.Cancel),
+                new IosAlertButton<string>("Delete", IosButtonRole.Destructive, delete),
+            ]));
+        #endregion
+    }
+
     static Node Alerts(Signal<bool> asking)
     {
         #region ios-alert

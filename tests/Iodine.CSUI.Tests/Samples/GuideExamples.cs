@@ -84,19 +84,14 @@ public partial class GuideTests
         return (list, Reveal);
     }
 
-    static (VirtualList<string> List, Action<Document> Open) Reader(Signal<Document> document)
+    static VirtualList<string> Reader(Signal<Document> document)
     {
         #region scroll-start-over
         var list = VirtualList(() => document.Value.Lines, 20, row =>
-            Text(() => row.Item).H(20));
-
-        void Open(Document next)
-        {
-            document.Value = next;
-            list.ScrollToIndex(0, ScrollAlign.Start);
-        }
+                Text(() => row.Item).H(20))
+            .StartsOverWith(() => document.Value.Name);
         #endregion
-        return (list, Open);
+        return list;
     }
 
     #region show-following
@@ -112,21 +107,17 @@ public partial class GuideTests
     static Node FileList(
         ListCollection<FileItem, string> files, SelectionModel<string> chosen)
     {
-        var list = new SelectableList<string>(files, chosen);
-        return list.Root(Div().FlexCol().Label("Files"))
-            .OnMouseDown(e =>
-            {
-                if (e.Button == MouseButton.Right
-                    && list.TryGetPressed(out string path, out _) && !chosen.IsSelected(path))
-                {
-                    var details = new ChangeDetails(ChangeReason.ImperativeAction);
-                    chosen.Replace(path, ref details);
-                }
-            })
-            .NativeContextMenu(new NativeMenu("",
+        var list = new SelectableList<string>(files, chosen)
+        {
+            SelectOnRemoval = true,
+            RowMenu = _ => new NativeMenu("",
                 NativeMenuItem.For("Rename…", new RenameFile()),
                 NativeMenuItem.Separator(),
-                NativeMenuItem.For("Delete", new DeleteFiles())))
+                NativeMenuItem.For(
+                    chosen.Count == 1 ? "Delete" : $"Delete {chosen.Count} Files",
+                    new DeleteFiles())),
+        };
+        return list.Root(Div().FlexCol().Label("Files"))
             .For(() => files.Items,
                 f => list.Row(Div().H(24).Px(8).Child(Text(f.Name)), f.Path));
     }
@@ -186,8 +177,7 @@ public partial class GuideTests
             if (visited.Count > 1)
             {
                 visited.Pop();
-                var details = new ChangeDetails(ChangeReason.ImperativeAction);
-                page.Replace(visited.Peek(), ref details);
+                page.Replace(visited.Peek());
             }
         }
         #endregion
@@ -199,15 +189,9 @@ public partial class GuideTests
         TreeCollection<Place, string> places, Func<Node> changes, Func<Node> history)
     {
         var page = new SelectionModel<string> { DisallowEmpty = true };
-        void Go(string key)
-        {
-            var details = new ChangeDetails(ChangeReason.ImperativeAction);
-            page.Replace(key, ref details);
-        }
-
-        Go("changes");
+        page.Replace("changes");
         var sidebar = new Tree<Place, string>(places, page);
-        return Div().SizeFull().FlexRow().OnAction<ShowPage>(to => Go(to.Key)).Children(
+        return Div().SizeFull().FlexRow().OnAction<ShowPage>(to => page.Replace(to.Key)).Children(
             Mac.Sidebar(sidebar, row => Text(() => row.Item.Title).Truncate()).W(200),
             changes().Hidden(() => !page.IsSelected("changes")),
             history().Hidden(() => !page.IsSelected("history")));

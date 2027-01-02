@@ -22,7 +22,7 @@
     <tr><td>Buttons and choices</td><td><code>Button</code> (default, cancel, destructive and borderless, at AppKit's mini, small, regular and large sizes), <code>Checkbox</code>, <code>RadioGroup</code>, <code>Switch</code></td></tr>
     <tr><td>Fields and values</td><td><code>TextField</code>, <code>TextArea</code>, <code>SearchField</code>, <code>NumberField</code>, <code>Slider</code>, <code>ProgressBar</code>, <code>Spinner</code></td></tr>
     <tr><td>Groups and lists</td><td><code>Segmented</code>, <code>TabView</code>, <code>Disclosure</code>, <code>List</code>, <code>Table</code></td></tr>
-    <tr><td>Menus and pickers</td><td><code>PopUpButton</code>, <code>PullDownButton</code>, <code>ContextMenu</code>, <code>ComboBox</code>; in a menu, <code>MenuItem</code>, <code>MenuCheckboxItem</code>, <code>MenuRadioItem</code>, <code>MenuSeparator</code>, <code>MenuSection</code> and <code>Submenu</code></td></tr>
+    <tr><td>Menus and pickers</td><td><code>PopUpButton</code>, <code>PullDownButton</code>, <code>ContextMenu</code>, <code>ComboBox</code>; in a menu, <code>MenuItem</code>, <code>MenuActionItem</code>, <code>MenuCheckboxItem</code>, <code>MenuRadioItem</code>, <code>MenuSeparator</code>, <code>MenuSection</code> and <code>Submenu</code></td></tr>
     <tr><td>Popups</td><td><code>Tooltip</code>, <code>Popover</code>, <code>Alert</code></td></tr>
     <tr><td>A window's parts</td><td><code>SplitView</code>, <code>Sidebar</code>, <code>Toolbar</code>, <code>ToolbarButton</code></td></tr>
   </tbody>
@@ -46,6 +46,10 @@
 
 <snippet name="mac-table"/>
 
+<p>A list or a table is a box of its own size. To fill a pane, give it <code>Fills</code>; to say why there is nothing in it, <code>Empty</code>. These take a headless <a href="building-blocks.html#list-boxes-trees-and-tables">list box or table</a>, which is also where a <a href="building-blocks.html#a-menu-on-a-row">menu for the rows</a> goes:</p>
+
+<snippet name="mac-list-pane"/>
+
 <h2>Menus, pop-up buttons and combo boxes</h2>
 
 <p>A pop-up button chooses one item of a <a href="building-blocks.html#collections-and-selection">collection</a> into a selection, and is as wide as its widest item. A pull-down button and a context menu take a headless <a href="components.html">menu</a> and a function that builds its items, each of which the skin draws as AppKit does: the title at 30 points, a check mark or a submenu's chevron, and the shortcut in AppKit's glyphs, modifiers before a column for the key. A combo box is a text field bound to a signal with a list of suggestions under it; its value is whatever is typed, and with <code>completes</code> typing adds the rest of the first suggestion that starts with it. Lists make rows only for the items in view, and scroll where the window has no more room for them.</p>
@@ -54,6 +58,8 @@
 
 <img src="assets/mac-menus.png" width="1600" height="563" alt="Two panels, light and dark: an Edit pull-down open under its button, with Cut, Copy and Paste and Match Style and their shortcuts, Bold checked, Italic, a Text Size section with Normal checked, Share highlighted in blue with its submenu of Mail, Messages and AirDrop open beside it, and a disabled Undo Typing; a Medium pop-up button and an empty Size combo box sit beside the Edit button.">
 
+<p>If a menu's items are <a href="services.html">actions</a>, don't write their keys again. <code>Mac.MenuActionItem(menu, key, action)</code> shows the action's keys, dispatches the action and is disabled while nothing handles it. If you have a <a href="shell.html#menus"><code>NativeMenu</code></a>, give it to <code>Mac.ContextMenu</code> or <code>Mac.PullDownButton</code> as it is, or as a function that makes one when the menu opens. Its actions go from the menu's area, or from what has focus in it.</p>
+
 <p>Menus are drawn flat, in the colours AppKit uses where it draws no glass, and the highlighted item is the accent colour with white text.</p>
 
 <h2>Tooltips, popovers and alerts</h2>
@@ -61,6 +67,10 @@
 <p>A tooltip and a popover return the node they are given, so size it and place it as you would without them; an alert opens while its signal holds. Pressing any of an alert's buttons runs what it does and closes the alert. Two buttons sit side by side, the default one on the right; more stack, as AppKit lays them out.</p>
 
 <snippet name="mac-popups"/>
+
+<p>An alert about something opens from it. Give it the signal that holds the value, and it is open while there is one. The button pressed gets the value:</p>
+
+<snippet name="mac-alert-about"/>
 
 <h2 id="a-windows-parts">A window's parts</h2>
 

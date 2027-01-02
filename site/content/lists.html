@@ -95,9 +95,13 @@
 
 <snippet name="scroll-in-handler"/>
 
-<p>A list that is given other items keeps its offset. That is right for a list that was filtered or read again, but not for one that shows one document and then another. Send that one back to its start:</p>
+<p>A list that is given other items keeps its offset. That is right for a list that was filtered or read again, but not for one that shows one document and then another. Say what the list shows, and it goes back to its top when that changes:</p>
 
 <snippet name="scroll-start-over"/>
+
+<p>What you ask for in the same change shows instead: an item with <code>ScrollToIndex</code>, or the place the document was left at with <code>ScrollTo</code>. Change the items in the same batch, or empty the list until they have loaded.</p>
+
+<p>A skin's list or table sets the <code>Layout</code> of its list box or table, and that has <code>StartsOverWith</code>, <code>ScrollToIndex</code> and <code>Rendered</code>, the range of items that have rows.</p>
 
 <p>The list can also say what it shows:</p>
 

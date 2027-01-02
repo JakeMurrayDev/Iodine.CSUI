@@ -1,6 +1,7 @@
 using Iodine.CSUI;
 using Iodine.CSUI.Examples;
 using Iodine.CSUI.Rendering;
+using Iodine.CSUI.Testing;
 using SDL;
 
 using static Iodine.CSUI.UI;
@@ -20,7 +21,7 @@ static unsafe partial class ShellCheck
     public static bool Run(TextSystem text, string? only = null)
     {
         s_failures = 0;
-        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard" or "desktop" or "colors" or "views")
+        if (only is "windows" or "lifecycle" or "dialogs" or "clipboard" or "desktop" or "colors" or "views" or "openings")
         {
             if (only == "windows")
             {
@@ -37,6 +38,10 @@ static unsafe partial class ShellCheck
             else if (only == "views")
             {
                 ViewChecks(text);
+            }
+            else if (only == "openings")
+            {
+                OpeningChecks();
             }
             else if (OperatingSystem.IsWindows() && only == "clipboard")
             {
@@ -122,6 +127,7 @@ static unsafe partial class ShellCheck
         WindowOptionChecks(text);
         ColorChecks(text);
         ViewChecks(text);
+        OpeningChecks();
         LifecycleChecks(text);
         Console.WriteLine(s_failures == 0 ? "shell check passed" : $"shell check: {s_failures} failed");
         return s_failures == 0;
@@ -994,6 +1000,92 @@ static unsafe partial class ShellCheck
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
+
+    /// <summary>Submenus made as they open: a tray's, which follows the signals its function reads, and the macOS bar's, which a key pressed doesn't make.</summary>
+    static void OpeningChecks()
+    {
+        Platform.Start();
+        var pixels = new byte[32 * 32 * 4];
+        Array.Fill(pixels, (byte)255);
+        var names = new Signal<string[]>(["a", "b"]);
+        var more = new Signal<bool>(false);
+        var opened = new List<string>();
+        int made = 0;
+        var menu = new NativeMenu("Tray",
+            NativeMenuItem.Of("Open Recent", () =>
+            {
+                made++;
+                return names.Value.Length == 0 ? null : new NativeMenu("",
+                [
+                    .. names.Value.Select(name => NativeMenuItem.Run("Repo " + name, () => opened.Add(name))),
+                    NativeMenuItem.Of("More", () => new NativeMenu("", NativeMenuItem.Run(more.Value ? "Much more" : "Inside", () => opened.Add("inside")).Enabled(() => more.Value))),
+                ]);
+            }),
+            NativeMenuItem.Run("After", () => opened.Add("after")));
+        Tray tray;
+        try { tray = Tray.Create(ImageData.FromRgba(32, 32, pixels, premultiplied: true), "Iodine submenu check", menu); }
+        catch (InvalidOperationException e)
+        {
+            Check("a tray icon is created", false, e.Message);
+            return;
+        }
+
+        using (tray)
+        {
+            Check("a tray's submenu is made at once", made == 1 && tray.EntryState("Repo a").Found && tray.EntryState("Repo b").Index == 1 && tray.EntryState("Inside").Found, $"made {made}");
+            names.Value = ["c"];
+            Pump(1);
+            Check("and again when a signal its function reads changes, in place of what it was",
+                made == 2 && !tray.EntryState("Repo a").Found && !tray.EntryState("Repo b").Found && tray.EntryState("Repo c").Index == 0 && tray.EntryState("Inside").Found && tray.EntryState("After").Index == 1, $"made {made}");
+            more.Value = true;
+            Pump(1);
+            Check("one inside it is made again alone", made == 2 && !tray.EntryState("Inside").Found && tray.EntryState("Much more") is { Found: true, Enabled: true }, $"made {made}");
+            tray.Click("Repo c");
+            tray.Click("Much more");
+            tray.Click("After");
+            Pump(2);
+            Check("its items act", opened.SequenceEqual(["c", "inside", "after"]), string.Join(", ", opened));
+            names.Value = [];
+            Pump(1);
+            Check("with nothing in it, it is empty", made == 3 && !tray.EntryState("Repo c").Found && !tray.EntryState("Much more").Found && tray.EntryState("After").Found, $"made {made}");
+        }
+
+        names.Value = ["d"];
+        Pump(1);
+        Check("a disposed tray makes none", made == 3, $"made {made}");
+        if (OperatingSystem.IsMacOS())
+        {
+            MacOpening();
+        }
+    }
+
+    static void MacOpening()
+    {
+        int made = 0, saved = 0;
+        using var page = new TestWindow(static () => Div().SizeFull());
+        page.Window.Keymap = new Keymap().Bind("cmd-j", new OpenRecent());
+        var main = CSUI.MacMenus.Build(page.Window, new NativeMenuBar(new NativeMenu("File",
+            NativeMenuItem.Of("Open Recent", () => { made++; return new NativeMenu("", NativeMenuItem.For("Repo", new OpenRecent())); }),
+            NativeMenuItem.Run("Save", () => saved++).Shortcut("cmd-e"))), out _, out _);
+        bool took = (byte)ObjC.Send(main, Sel("performKeyEquivalent:"), KeyPress("j", 38)) != 0;
+        Check("a key bound to an item in a submenu made as it opens goes on to the window, and makes no submenu", !took && made == 0, $"taken {took}, made {made}");
+        took = (byte)ObjC.Send(main, Sel("performKeyEquivalent:"), KeyPress("e", 14)) != 0;
+        Check("another item's key still works", took && saved == 1, $"taken {took}, saved {saved}");
+        CSUI.MacMenus.Forget(page.Window);
+        ObjC.Release(main);
+
+        static IntPtr KeyPress(string characters, ushort keyCode)
+        {
+            var chars = ObjC.NewString(characters);
+            var e = ObjC.KeyEvent(ObjC.Class("NSEvent"),
+                Sel("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
+                KeyDown, new ObjC.CGPoint(10, 10), CommandFlag, 0, 0, 0, chars, chars, 0, keyCode);
+            ObjC.Release(chars);
+            return e;
+        }
+    }
+
+    sealed record OpenRecent;
 
     static void TrayCheck(SignalsServicesApp page)
     {

@@ -23,7 +23,7 @@
     <tr><td>Buttons and choices</td><td><code>Button</code> (standard, accent and subtle), <code>ToggleButton</code>, <code>HyperlinkButton</code>, <code>CheckBox</code>, <code>RadioButtons</code>, <code>ToggleSwitch</code></td></tr>
     <tr><td>Fields and values</td><td><code>TextBox</code>, <code>SearchBox</code>, <code>NumberBox</code>, <code>Slider</code>, <code>ProgressBar</code>, <code>ProgressRing</code></td></tr>
     <tr><td>Groups and lists</td><td><code>SelectorBar</code>, <code>Expander</code>, <code>ListView</code>, <code>Table</code></td></tr>
-    <tr><td>Menus and pickers</td><td><code>ComboBox</code>, <code>EditableComboBox</code>, <code>AutoSuggestBox</code>, <code>CalendarView</code>, <code>CalendarDatePicker</code>, <code>DropDownButton</code>, <code>ContextMenu</code>, <code>MenuBar</code>; in a menu, <code>MenuFlyoutItem</code>, <code>ToggleMenuFlyoutItem</code>, <code>RadioMenuFlyoutItem</code>, <code>MenuFlyoutSubItem</code> and <code>MenuFlyoutSeparator</code></td></tr>
+    <tr><td>Menus and pickers</td><td><code>ComboBox</code>, <code>EditableComboBox</code>, <code>AutoSuggestBox</code>, <code>CalendarView</code>, <code>CalendarDatePicker</code>, <code>DropDownButton</code>, <code>ContextMenu</code>, <code>MenuBar</code>; in a menu, <code>MenuFlyoutItem</code>, <code>ActionMenuFlyoutItem</code>, <code>ToggleMenuFlyoutItem</code>, <code>RadioMenuFlyoutItem</code>, <code>MenuFlyoutSubItem</code> and <code>MenuFlyoutSeparator</code></td></tr>
     <tr><td>Popups and messages</td><td><code>ToolTip</code>, <code>Flyout</code>, <code>ContentDialog</code>, <code>InfoBar</code>, <code>Toasts</code></td></tr>
     <tr><td>A window's parts</td><td><code>TitleBar</code>, <code>NavigationView</code>, <code>NavigationPane</code>, <code>Splitter</code>, <code>CommandBar</code> with <code>AppBarButton</code> and <code>AppBarSeparator</code></td></tr>
     <tr><td>Text</td><td><code>TextBlock</code>, in the sizes of Windows 11's type ramp</td></tr>
@@ -52,6 +52,8 @@
 
 <snippet name="win-table"/>
 
+<p>To fill a pane without a size of its own, give a list <code>Fills</code> in its <code>WinListOptions</code>, or a table in its <code>WinTableOptions</code>; to say why there is nothing in it, <code>Empty</code>.</p>
+
 <p>A list several items are chosen in can have a check box in each row: <code>Win.ListView(tags, Row, chosen, selectionBoxes: true)</code>. A press on one turns its row over and leaves the others as they are.</p>
 
 <p>The overload that takes a headless <a href="components.html">table</a> has more: a check box for each row and one over them for all, what shows while there are no rows, and a name for each row. A column of either can sit at its end, as numbers do, hide while the table is narrow, build its header as a node, and have an editor.</p>
@@ -68,6 +70,10 @@
 
 <img src="assets/win-menus.png" width="1600" height="591" alt="Two panels, light and dark: an Edit menu open under its button, with Cut, Copy and Paste and their shortcuts, Bold checked, Italic, Share highlighted with its submenu of Mail, Chat and Nearby sharing open beside it, and a disabled Undo typing; a Medium combo box and an empty City combo box sit beside the Edit button.">
 
+<p>If a menu's items are <a href="services.html">actions</a>, don't write their keys again. <code>Win.ActionMenuFlyoutItem(menu, key, action)</code> shows the action's keys, dispatches the action and is disabled while nothing handles it. If you have a <a href="shell.html#menus"><code>NativeMenu</code></a>, give it to <code>Win.ContextMenu</code> or <code>Win.DropDownButton</code> as it is, or as a function that makes one when the menu opens. Its actions go from the menu's area, or from what has focus in it.</p>
+
+<p><code>Win.MenuBar</code> draws a <code>NativeMenuBar</code> in the window.</p>
+
 <p>Menus and flyouts are flat, in the colours WinUI falls back to where it draws no acrylic. Shortcuts show the keys of the platform the app runs on. The pictures on this page were drawn on a Mac, so their letters are not Segoe UI's.</p>
 
 <h2>Dates</h2>
@@ -83,6 +89,10 @@
 <p>A tooltip and a flyout return the node they are given, so size it and place it as you would without them. A flyout opens above its trigger and centred, as WinUI's do, unless you say otherwise. A content dialog and an info bar show while their signal holds. Pressing any of a dialog's buttons runs what it does and closes the dialog.</p>
 
 <snippet name="win-popups"/>
+
+<p>A dialog about something opens from it. Give it the signal that holds the value, and it is open while there is one. The button pressed gets the value:</p>
+
+<snippet name="win-alert-about"/>
 
 <p>A dialog may hold a form. Its default button and <kbd>Enter</kbd> submit the form: the dialog stays while a field is wrong, or while the submit runs, and closes once it is done. Give a button a <code>Closing</code> to ask something first, or to wait; it returns false to keep the dialog open. Focus goes back to where it was as the dialog closes.</p>
 

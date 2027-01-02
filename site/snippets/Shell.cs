@@ -44,6 +44,15 @@ static class Shell
         #endregion
     }
 
+    static NativeMenuItem OpenRecent(Signal<string[]> recent, Action<string> open)
+    {
+        #region menu-made-as-it-opens
+        return NativeMenuItem.Of("Open Recent", () => new NativeMenu("",
+            [.. recent.Value.Select(path =>
+                NativeMenuItem.Run(Path.GetFileName(path), () => open(path)))]));
+        #endregion
+    }
+
     static async Task SaveBoard(PlatformWindow platformWindow, IEnumerable<string> lines)
     {
         #region dialogs

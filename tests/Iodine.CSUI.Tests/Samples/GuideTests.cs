@@ -126,30 +126,30 @@ public partial class GuideTests
     });
 
     [Fact]
-    public void Other_items_keep_the_old_offset_until_the_list_is_told_to_start_over() => TestWindow.Run(() =>
+    public void A_list_goes_to_its_top_with_another_document_and_keeps_its_place_with_more_lines() => TestWindow.Run(() =>
     {
         var document = Signal(new Document("a", Lines(1_000, "a")));
-        (VirtualList<string> List, Action<Document> Open) reader = (null!, null!);
+        VirtualList<string> reader = null!;
         using var w = new TestWindow(() =>
         {
             reader = Reader(document);
-            Node list = reader.List;
+            Node list = reader;
             return Div().W(300).H(200).FlexCol().Child(list.Flex1());
         });
         w.Draw();
-        reader.List.ScrollToIndex(400, ScrollAlign.Start);
+        reader.ScrollToIndex(400, ScrollAlign.Start);
         w.Draw();
-        float at = reader.List.Node.ScrollOffset.Y;
+        float at = reader.Node.ScrollOffset.Y;
         at.Should().BeGreaterThan(0);
+
+        document.Value = new Document("a", Lines(2_000, "a"));
+        w.Draw();
+        reader.Node.ScrollOffset.Y.Should().Be(at);
 
         document.Value = new Document("b", Lines(1_000, "b"));
         w.Draw();
-        reader.List.Node.ScrollOffset.Y.Should().Be(at);
-
-        reader.Open(new Document("c", Lines(1_000, "c")));
-        w.Draw();
-        reader.List.Node.ScrollOffset.Y.Should().Be(0);
-        w.GetByText("c 0").Should().NotBeNull();
+        reader.Node.ScrollOffset.Y.Should().Be(0);
+        w.GetByText("b 0").Should().NotBeNull();
     });
 
     [Fact]
@@ -192,7 +192,7 @@ public partial class GuideTests
         chosen.ToImmutableArray().Should().Equal("/c");
 
         w.Click(w.Get(Role.Option, "Anchors"), modifiers: PlatformConventions.Current.ToggleModifier);
-        Open("Anchors").Should().Equal("Delete");
+        Open("Anchors").Should().Equal("Delete 2 Files");
         chosen.ToImmutableArray().Should().Equal("/c", "/a");
     });
 

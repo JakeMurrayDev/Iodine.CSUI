@@ -86,6 +86,7 @@ This is an early preview.
   - **The tree** is read again in full on each catch-up, which is fine for thousands of rows open but not for a hundred thousand.
 - **Popups:**
   - **Inside the window.** A popup is placed and kept within its window, never past its edges: a menu near the bottom of a small window flips or shifts rather than hanging below it, as a native popup window could.
+  - **A drawn menu of native items** shows no symbols, and leaves out About, Services, Hide and the other items that only macOS has. In a button's menu, `NativeMenuItem.Press` presses its keys at the button, which has focus once it is pressed, so Copy and Paste made that way belong in a context menu or a menu bar.
   - **Tried through tests.** Tooltips, popovers, preview cards and toasts are driven by pointer, keys and focus in the test window, and have been used by hand on Windows only.
   - **Read where it sits.** A navigation menu's popup is read by assistive technology after the list, where it is in the tree, not after its trigger as Tab reaches it. The trigger says it controls the popup, which a screen reader can go to.
   - **A trigger built under a still pointer** opens on the pointer's next move, not at once: popups follow the pointer's moves. `OnHover` handlers hear it at once.
@@ -141,8 +142,9 @@ This is an early preview.
   - **Links and files.** `Platform.OpenUrl` and `Platform.Reveal` haven't been tried on Windows or Linux.
   - **Bringing a window forward** (`Activate`) has run on macOS and Windows, where `bench shell` checks it. Off macOS it is SDL's raise, which the OS may turn into a flashing taskbar button or an attention mark.
   - **Notifications on macOS** need an app bundle, so they don't show under `dotnet run`. On Windows `Notifications.LastError` says why one wasn't shown, but not that Do Not Disturb was on, as when one seemed lost on a PC: Windows puts it straight in its notification centre, and the app is told it was shown. A notification's picture is left out on Windows where the temporary folder's path has letters outside ASCII, as a user name may put there: SDL crashed on one. Pressing a notification's action has been checked through SDL's event layout, not yet by hand.
-  - **Menus** are per window and built whole when set: a changed list of items means setting the bar again. Only a single keystroke can be a macOS key equivalent; a sequence shows no shortcut there.
+  - **Menus** are per window and built whole when set. A submenu whose items change is given as a function (`NativeMenuItem.Of(title, …)`); a changed list of items anywhere else means setting the bar again. Only a single keystroke can be a macOS key equivalent; a sequence shows no shortcut there.
   - **A node's native menu** is built and tested on macOS and Windows and hasn't been opened by hand on either. Linux shows none.
+  - **Submenus made as they open** have been checked in a real menu bar and tray on macOS. The Windows bar's have a test that runs only on Windows and hasn't been run there.
   - **Pens on a desktop** have been tested with made-up events alone, not with a tablet.
   - **A trackpad on macOS.** SDL drops the event that says the fingers lifted, so a stretched view springs back after 80 ms of quiet, also under fingers that rest. When an inner view reaches its end, the rest of the same scroll moves the view around it, where AppKit's stays with the inner one.
   - **When the screen sleeps** has been read back from the system on macOS and in a simulator of iOS and an emulator of Android. Nobody has timed a phone, or looked on Windows or Linux, where [the framework asks the same of SDL](design/shell.md#when-the-screen-sleeps).

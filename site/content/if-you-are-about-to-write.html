@@ -14,6 +14,10 @@
     <dt><code>After(TimeSpan.Zero, () => list.ScrollToIndex(i))</code><br>to wait until the list has its new rows</dt>
     <dd><code>list.ScrollToIndex(i)</code><br>The list scrolls on the next frame, when it has them. See <a href="lists.html#placing-and-moving-the-list">Placing and moving the list</a>.</dd>
   </div>
+  <div>
+    <dt><code>list.ScrollToIndex(0)</code><br>each time the list shows another document</dt>
+    <dd><code>.StartsOverWith(() => document.Value.Name)</code><br>The list goes to its top when that changes, and keeps its place otherwise. See <a href="lists.html#placing-and-moving-the-list">Placing and moving the list</a>.</dd>
+  </div>
 </dl>
 
 <h2>Signals and models</h2>
@@ -50,6 +54,10 @@
     <dt><code>.Hidden(() => file.Value is null)</code><br>with <code>file.Value?.Name ?? ""</code> in everything inside</dt>
     <dd><code>.ShowFollowing(() => file.Value, file => …)</code><br>The content is built once there is a value and never sees <code>null</code>. <code>Show</code> builds it anew for each value. See <a href="lists.html#conditional-content-with-show">Conditional content</a>.</dd>
   </div>
+  <div>
+    <dt><code>asking.Value = true;</code><br>beside a second signal that holds what the alert is about</dt>
+    <dd><code>Mac.Alert(deleting, file => …, file => …, buttons)</code><br>It is open while there is a value, and gives it to the button. See <a href="skins.html#tooltips-popovers-and-alerts">Alerts</a>.</dd>
+  </div>
 </dl>
 
 <h2>Lists and selection</h2>
@@ -62,7 +70,7 @@
   </div>
   <div>
     <dt><code>_changing = true;</code><br>around the app's own change, so that <code>OnChange</code> skips it</dt>
-    <dd><code>ChangeReason.ImperativeAction</code><br>Pass it in the details of the change, and look at <code>details.Reason</code> in the handler. See <a href="building-blocks.html#who-changed-it">Who changed it</a>.</dd>
+    <dd><code>details.Reason != ChangeReason.ImperativeAction</code><br>in the handler. The app's own <code>Replace(key)</code> has that reason, and no person's change does. See <a href="building-blocks.html#who-changed-it">Who changed it</a>.</dd>
   </div>
   <div>
     <dt><code>other.Clear(…)</code><br>in the <code>OnChange</code> of each of two lists</dt>
@@ -73,8 +81,12 @@
     <dd><code>list.TryGetPressed(out var key, out _)</code><br>The list knows, for any mouse button. See <a href="building-blocks.html#a-menu-on-a-row">A menu on a row</a>.</dd>
   </div>
   <div>
-    <dt><code>.NativeContextMenu(…)</code><br>on every row, with the same items</dt>
-    <dd>One <code>.NativeContextMenu(menu)</code> on the list. It costs the same for any number of rows. See <a href="building-blocks.html#a-menu-on-a-row">A menu on a row</a>.</dd>
+    <dt><code>.NativeContextMenu(…)</code><br>on every row, and a handler that selects the row first</dt>
+    <dd><code>RowMenu = key => MenuFor(key)</code><br>on the list. It selects the row, opens from the keyboard too, and costs the same for any number of rows. See <a href="building-blocks.html#a-menu-on-a-row">A menu on a row</a>.</dd>
+  </div>
+  <div>
+    <dt><code>chosen.Replace(next)</code><br>after a delete, with the item below worked out by hand</dt>
+    <dd><code>SelectOnRemoval = true</code><br>The item in the place of the one that went is selected. See <a href="building-blocks.html#selectable-lists">Selectable lists</a>.</dd>
   </div>
 </dl>
 
@@ -89,6 +101,14 @@
   <div>
     <dt><code>.Bind("secondary-c", new Edit.Copy())</code><br>so that text can be copied</dt>
     <dd>Nothing. <code>.Selectable()</code> text and a <code>LineSelection</code> take the platform's copy and select all keys themselves. See <a href="text-input.html#selecting-across-lines">Selecting across lines</a>.</dd>
+  </div>
+  <div>
+    <dt><code>Mac.MenuItem(menu, "save", "secondary-s")</code><br>with the keys that the keymap has already</dt>
+    <dd><code>Mac.MenuActionItem(menu, "save", new Save())</code><br>It shows the action's keys and is off while nothing handles it. See <a href="skins.html#menus-pop-up-buttons-and-combo-boxes">Menus</a>.</dd>
+  </div>
+  <div>
+    <dt><code>window.MenuBar = Menus()</code><br>again, each time a file is opened</dt>
+    <dd><code>NativeMenuItem.Of("Open Recent", () => …)</code><br>The submenu is made each time it opens. See <a href="shell.html#menus">Menus</a>.</dd>
   </div>
 </dl>
 

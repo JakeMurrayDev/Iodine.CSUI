@@ -34,6 +34,7 @@
   <li><code>SelectionMode</code> chooses none, one or several. A plain press replaces the selection, or toggles an item, as the platform does; set <code>Behavior</code> to choose.</li>
   <li><kbd>Shift</kbd> extends from the anchor, the last key chosen by a plain press, and replaces the range it made last, so it grows and shrinks.</li>
   <li><code>OnChange</code> is asked with the keys the selection would hold, and can cancel. <code>DisallowEmpty</code> keeps the last key.</li>
+  <li>An app changes the selection with <code>Replace(key)</code>, <code>Toggle(key)</code>, <code>Set(keys)</code>, <code>SelectAll(items)</code> and <code>Clear()</code>. <code>OnChange</code> is asked about those too, and can tell them from a person's: see <a href="#who-changed-it">Who changed it</a>.</li>
   <li><code>IsSelected(key)</code> subscribes to that key alone: a change re-runs the bindings of the keys that came or went, however many items there are.</li>
 </ul>
 
@@ -52,6 +53,7 @@
   <li>For a picker's options or a menu's items, <code>OnChoose</code> hears an item chosen (a press as the pointer comes up, <kbd>Enter</kbd>, <kbd>Space</kbd>, or assistive technology's press) in place of selecting it; a trigger that keeps focus passes its typing in with <code>HandleText</code>.</li>
   <li><code>SelectionBox</code> makes a node a row's check box, and <code>SelectAllBox</code> the one over them all. That one turns over the items there are now: one that a filter has hidden stays selected, or not, as it was.</li>
   <li>When the focused item is deleted or filtered out, focus goes to the item now in its place. When all that is selected goes with it, focus goes to the first after them.</li>
+  <li><code>SelectOnRemoval</code> takes an item that is removed out of the selection, and if it was the last one selected, selects the item in its place, as a mail list does after a delete. Without it the selection keeps the keys that went. An item that a filter hides isn't removed. Two lists that share a selection each take out only their own items.</li>
 </ul>
 
 <h3>The selected items</h3>
@@ -82,7 +84,7 @@
     <tr><td><code>ItemPress</code></td><td>A person pressed a row or its check box, or had assistive technology press it</td></tr>
     <tr><td><code>Keyboard</code></td><td>A person used the arrow keys, <kbd>Space</kbd>, typing or select all</td></tr>
     <tr><td><code>EscapeKey</code></td><td>A person cleared the selection with <kbd>Escape</kbd></td></tr>
-    <tr><td><code>ImperativeAction</code></td><td>The app. Its code passes this reason with the change</td></tr>
+    <tr><td><code>ImperativeAction</code></td><td>The app, with <code>Replace(key)</code>, <code>Clear()</code> and the like</td></tr>
     <tr><td><code>Initial</code></td><td>Nobody yet: <a href="components.html">tabs</a> settled on the tab they start with</td></tr>
   </tbody>
 </table>
@@ -95,18 +97,21 @@
 
 <h3>A menu on a row</h3>
 
-<p>Put one menu on the list, not one on each row. The list knows which row was pressed. In a handler on the list's container, <code>TryGetPressed</code> gives the row's key and the node pressed, for any mouse button. Here a right click on a row that isn't selected selects it first. On one that is, it leaves the selection alone, and the menu is for all of it:</p>
+<p>Put one menu on the list, not one on each row. <code>RowMenu</code> is called as the menu opens, with the key of the row it opens on:</p>
 
 <snippet name="row-menu"/>
 
 <ul>
-  <li><strong>The cost is the same for any number of rows:</strong> one handler and one menu, made once.</li>
-  <li><strong>Some presses have no row.</strong> <code>TryGetPressed</code> returns <code>false</code> for a press on a button or a field in the row, which is that control's, and for a disabled item.</li>
-  <li><strong>List boxes, tables and trees</strong> have it on their <code>List</code>.</li>
-  <li><strong>The items carry actions,</strong> which go out from the list to whatever handles them. <a href="shell.html#a-command-that-cant-always-run">A condition on the handler</a> turns its item off.</li>
-  <li><strong>For a menu about one item,</strong> whatever is selected, give the row a function: <code>.NativeContextMenu(() => MenuFor(row.Item))</code>. It is called as the menu opens.</li>
-  <li><strong>Linux has no such menus.</strong> An app that runs there draws its own: see <a href="shell.html#context-menus">A node's own menu</a>.</li>
+  <li><strong>The menu acts on the selection.</strong> A right click first selects the row it is on, unless that is selected already. <kbd>Shift</kbd>+<kbd>F10</kbd> and the menu key open the menu of the focused row.</li>
+  <li><strong>The items carry actions,</strong> which go out from the row to whatever handles them. <a href="shell.html#a-command-that-cant-always-run">A condition on the handler</a> turns its item off. For a menu about the one row, whatever is selected, use the key.</li>
+  <li><strong>The menu is the item's.</strong> If its row is made anew while the menu is open, what is chosen is still done. If the item goes, it isn't.</li>
+  <li><strong>Return <code>null</code></strong> for no menu. A disabled row has none. A row's own <code>NativeContextMenu</code> wins over <code>RowMenu</code>.</li>
+  <li><strong>List boxes, tables and trees</strong> have <code>RowMenu</code> too, and so has a skin's list that is given one of them.</li>
+  <li><strong>The system draws the menu,</strong> on macOS, Windows and iOS. On iOS a held finger selects nothing, so act on the key there.</li>
+  <li><strong>Linux has no such menus.</strong> Draw one over the whole list there, which asks <code>TrySelectForMenu</code> as it opens: it selects the row and gives its key. With <a href="linux-skin.html">the Linux skin</a> that is <code>Adw.ContextMenu(node, () => list.TrySelectForMenu(out var key) ? MenuFor(key) : null)</code>.</li>
 </ul>
+
+<p>To do something else with a press on a row, ask <code>TryGetPressed</code> in a handler on the list's container. It gives the row's key and the node pressed, for any mouse button, and <code>false</code> for a press on a button or a field in the row, which is that control's.</p>
 
 <h2>List boxes, trees and tables</h2>
 
