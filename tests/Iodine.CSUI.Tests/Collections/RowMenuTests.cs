@@ -226,6 +226,186 @@ public sealed class RowMenuTests
         s.Made.Should().BeEmpty();
     });
 
+    [Theory]
+    [InlineData(PlatformKind.Windows)]
+    [InlineData(PlatformKind.MacOS)]
+    public void A_selection_refused_as_the_press_goes_down_isnt_asked_for_again_by_its_menu(PlatformKind platform) => TestWindow.Run(() =>
+    {
+        using var s = new Screen(platform) { Refuses = true };
+        s.Window.Click(s.List.RowOf(3), MouseButton.Right);
+        s.Heard.Should().ContainSingle();
+        s.Opened.Should().BeEmpty();
+        s.Window.Click(s.List.RowOf(3), MouseButton.Right);
+        s.Heard.Should().HaveCount(2, "each press asks");
+        s.List.Focus(3);
+        s.Window.Key(Key.Menu);
+        s.Heard.Should().HaveCount(3, "and so does the key");
+        s.Window.Press(s.List.RowOf(2), MouseButton.Right);
+        s.Refuses = false;
+        s.Window.Hover(s.List.RowOf(4)).Release(MouseButton.Right);
+        if (platform == PlatformKind.Windows)
+        {
+            s.Opened.Should().Be("Row 4", "what was refused was another row");
+        }
+    });
+
+    sealed record Mail(int Id, bool Unread);
+
+    sealed record Delete;
+
+    /// <summary>Mails that are read once they are selected, as one replaced by another makes a row anew in a list with a row for each.</summary>
+    sealed class Inbox : IDisposable
+    {
+        public readonly Signal<IReadOnlyList<Mail>> Mails = Signal<IReadOnlyList<Mail>>([.. Enumerable.Range(1, 30).Select(static i => new Mail(i, true))]);
+        public readonly SelectableList<int> List;
+        public readonly TestWindow Window;
+        public readonly List<string> Ran = [];
+
+        public Inbox(PlatformKind platform, bool rowsAsNeeded, bool action)
+        {
+            PlatformConventions.Current = PlatformConventions.For(platform);
+            List = new SelectableList<int>(new ListCollection<Mail, int>(() => Mails.Value, static m => m.Id))
+            {
+                RowMenu = key => new NativeMenu($"Mail {key}", action ? NativeMenuItem.For("Delete", new Delete()) : NativeMenuItem.Run("Delete", () => Ran.Add($"{key}"))),
+            };
+            Window = new TestWindow(() =>
+            {
+                Node body;
+                if (rowsAsNeeded)
+                {
+                    var view = VirtualList<Mail>(() => Mails.Value, 20, row => List.Row(Div().H(20).OnAction<Delete>(_ => Ran.Add($"{row.Item.Id}")), row, static m => m.Id));
+                    List.Layout = view;
+                    body = view;
+                }
+                else
+                {
+                    body = Div().FlexCol().OverflowYScroll().For(() => Mails.Value, m => List.Row(Div().H(20).FlexNone().OnAction<Delete>(_ => Ran.Add($"{m.Id}")), m.Id));
+                }
+
+                return Div().FlexCol().OnAction<Delete>(_ => Ran.Add("the page")).Child(List.Root(body.H(200)));
+            });
+            Window.Draw();
+        }
+
+        public void Read(int id) => Mails.Value = [.. Mails.Peek().Select(m => m.Id == id ? m with { Unread = false } : m)];
+
+        public void Choose() => Window.Host.Menus.Single().Menu.Items.Single().Run!();
+
+        public void Dispose() => Window.Dispose();
+    }
+
+    [Theory]
+    [InlineData(PlatformKind.MacOS, false, false)]
+    [InlineData(PlatformKind.MacOS, false, true)]
+    [InlineData(PlatformKind.MacOS, true, false)]
+    [InlineData(PlatformKind.Windows, false, false)]
+    [InlineData(PlatformKind.Windows, false, true)]
+    [InlineData(PlatformKind.Windows, true, true)]
+    public void What_is_chosen_is_done_for_the_item_also_once_it_has_another_row(PlatformKind platform, bool rowsAsNeeded, bool action) => TestWindow.Run(() =>
+    {
+        using var s = new Inbox(platform, rowsAsNeeded, action);
+        s.List.Selection.Count.Should().Be(0);
+        s.Window.Press(s.List.RowOf(2), MouseButton.Right);
+        s.Read(2);
+        s.Window.Draw().Release(MouseButton.Right);
+        s.Read(2);
+        s.Mails.Value = [new Mail(40, true), .. s.Mails.Peek()];
+        s.Window.Draw();
+        s.Choose();
+        s.Ran.Should().Equal("2");
+    });
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Once_the_item_has_gone_what_is_chosen_is_done_to_no_other(bool rowsAsNeeded, bool action) => TestWindow.Run(() =>
+    {
+        using var s = new Inbox(PlatformKind.Windows, rowsAsNeeded, action);
+        s.Window.Click(s.List.RowOf(2), MouseButton.Right);
+        s.Mails.Value = [.. s.Mails.Peek().Where(static m => m.Id != 2)];
+        s.Window.Draw();
+        s.Choose();
+        s.Ran.Should().BeEmpty();
+    });
+
+    [Fact]
+    public void While_no_row_shows_the_item_what_is_chosen_goes_from_the_list() => TestWindow.Run(() =>
+    {
+        using var s = new Inbox(PlatformKind.Windows, rowsAsNeeded: true, action: true);
+        s.Window.Click(s.List.RowOf(2), MouseButton.Right);
+        s.List.Focus(30);
+        s.Window.Draw().Draw();
+        s.List.RowOf(2).IsAlive.Should().BeFalse();
+        s.Choose();
+        s.Ran.Should().Equal("the page");
+    });
+
+    [Theory]
+    [InlineData(PlatformKind.Windows)]
+    [InlineData(PlatformKind.MacOS)]
+    [InlineData(PlatformKind.IOS)]
+    public void A_row_with_a_menu_of_its_own_keeps_it_on_every_platform(PlatformKind platform) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.For(platform);
+        static NativeMenu Menu(string title) => new(title, NativeMenuItem.Run("Open", static () => { }));
+        string[] names = ["one", "two", "three"];
+        var list = new SelectableList<string>(new ListCollection<string, string>(() => names, static n => n)) { RowMenu = static k => Menu($"list {k}") };
+        using var w = new TestWindow(() => list.Root(Div().FlexCol().Children(
+            list.Row(Div().H(20), "one"),
+            list.Row(Div().H(20), "two").NativeContextMenu(Menu("own, after")),
+            list.Row(Div().H(20).NativeContextMenu(Menu("own, before")), "three"))));
+        w.Draw();
+        if (platform == PlatformKind.IOS)
+        {
+            w.Host.TakesHolds = true;
+            names.Select(n => ((IWindowContent)w.Window).MenuAt(list.RowOf(n).MiddleInWindow)!.Title).Should().Equal("list one", "own, after", "own, before");
+            return;
+        }
+
+        foreach (string name in names)
+        {
+            w.Click(list.RowOf(name), MouseButton.Right);
+            list.Selection.IsSelected(name).Should().BeTrue();
+            w.Key(Key.Menu);
+        }
+
+        w.Host.Menus.Select(static m => m.Menu.Title).Should().Equal("list one", "list one", "own, after", "own, after", "own, before", "own, before");
+    });
+
+    [Theory]
+    [InlineData(false, "page")]
+    [InlineData(true, "header")]
+    public void The_menu_key_on_a_header_is_for_the_header(bool own, string opened) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        static NativeMenu Menu(string title) => new(title, NativeMenuItem.Run("Open", static () => { }));
+        string[] names = ["one", "two"];
+        var table = new Table<string>(new ListCollection<string, string>(() => names, static n => n)) { RowMenu = Menu };
+        Node button = default;
+        using var w = new TestWindow(() => Div().FlexCol().NativeContextMenu(Menu("page")).Child(table.Root(Div().FlexCol().Children([
+            table.Header(Div().H(20).FlexRow().Child(button = table.Column(Div().W(80).H(20), "name", sortable: true))),
+            .. names.Select(n => table.Row(Div().H(20).FlexRow().Child(table.Cell(Div().W(80).H(20), "name")), n))]))));
+        if (own)
+        {
+            button.NativeContextMenu(Menu("header"));
+        }
+
+        w.Draw();
+        w.Click(table.List.RowOf("two"));
+        button.Focus();
+        w.Draw().Key(Key.F10, Modifiers.Shift).Draw().Key(Key.Menu);
+        w.Host.Menus.Select(static m => m.Menu.Title).Should().Equal(opened, opened);
+        w.Focused.Should().Be(button);
+        table.List.TrySelectForMenu(out _).Should().BeFalse("a menu the app draws isn't a row's there either");
+
+        w.Host.Menus.Clear();
+        table.List.Focus("two");
+        w.Draw().Key(Key.Menu);
+        w.Host.Menus.Single().Menu.Title.Should().Be("two");
+    });
+
     [Fact]
     public void A_list_that_selects_nothing_still_has_menus_and_one_that_toggles_selects_the_row_alone() => TestWindow.Run(() =>
     {

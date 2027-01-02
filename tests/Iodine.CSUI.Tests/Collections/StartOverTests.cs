@@ -221,6 +221,247 @@ public sealed class StartOverTests
         w.Focused.Should().Be(list.RowOf(1000));
     });
 
+    /// <summary>Lines of varying heights in a list that can have focus, next to something else that can.</summary>
+    sealed class Lines : IDisposable
+    {
+        public readonly Signal<string> Subject = Signal("d0");
+        public readonly Signal<IReadOnlyList<(string Of, int At, float Height)>> Shown;
+        public readonly SelectableList<(string, int)> List;
+        public readonly TestWindow Window;
+        public VirtualList<(string Of, int At, float Height)> Layout = null!;
+        public Node Elsewhere;
+
+        public Lines(IReadOnlyList<(string, int, float)> first, bool atEnd = false, bool startsOver = true)
+        {
+            Shown = Signal(first);
+            var rows = new ListCollection<(string Of, int At, float Height), (string, int)>(() => Shown.Value, static l => (l.Of, l.At));
+            List = new SelectableList<(string, int)>(rows, new SelectionModel<(string, int)>(SelectionMode.Multiple)) { SelectOnRemoval = true };
+            Window = new TestWindow(() =>
+            {
+                List.Layout = Layout = VirtualList<(string Of, int At, float Height)>(() => rows.Items, 20,
+                    row => List.Row(Div().H(() => row.Item.Height).FlexNone(), row, static l => (l.Of, l.At))).StayAtEnd(atEnd);
+                if (startsOver)
+                {
+                    Layout.StartsOverWith(() => Subject.Value);
+                }
+
+                return Div().FlexCol().Children(List.Root(Layout.Node.H(200).FlexNone()), Elsewhere = Div().H(20).FlexNone().Focusable());
+            });
+            Window.Draw();
+        }
+
+        public static IReadOnlyList<(string, int, float)> Of(string subject, int count, bool varies = true, int seed = 1)
+        {
+            var random = new Random(seed);
+            return [.. Enumerable.Range(0, count).Select(i => (subject, i, varies ? 10f + random.Next(60) : 20))];
+        }
+
+        /// <summary>How much of the content is above the view, by the real heights of the lines and not by those assumed.</summary>
+        public double Above
+        {
+            get
+            {
+                float y = Layout.Node.ScrollOffset.Y;
+                int first = Layout.IndexAtOffset(y);
+                return To(first) + y - Layout.OffsetOf(first);
+            }
+        }
+
+        public double To(int line) => Shown.Peek().Take(line).Sum(static l => (double)l.Height);
+
+        public double End => Math.Max(0, To(int.MaxValue) - 200);
+
+        public void Dispose() => Window.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false, false, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, false, true, true)]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, true, false)]
+    public void With_focus_in_the_list_what_was_asked_for_shows_and_goes_on_showing(bool varies, bool atEnd, bool startsOver, bool focused) => TestWindow.Run(() =>
+    {
+        using var s = new Lines(Lines.Of("d0", 1000, varies), atEnd, startsOver);
+        s.Window.Click(new Point(5, 65)).Draw();
+        if (!focused)
+        {
+            s.Window.Click(s.Elsewhere).Draw();
+        }
+
+        using (Reactive.BatchScope())
+        {
+            s.Subject.Value = "d1";
+            s.Shown.Value = Lines.Of("d1", 1000, varies, seed: 2);
+            if (!atEnd)
+            {
+                s.Layout.ScrollToIndex(500, ScrollAlign.Start);
+            }
+        }
+
+        void Shows() => s.Above.Should().BeApproximately(atEnd ? s.End : s.To(500), 1);
+        s.Window.Draw();
+        Shows();
+        s.Window.Draw().Draw();
+        Shows();
+        s.Shown.Value = [.. s.Shown.Peek(), ("d1", 1000, 20)];
+        s.Window.Draw().Draw();
+        Shows();
+        if (!focused)
+        {
+            return;
+        }
+
+        int at = s.List.FocusedIndex;
+        s.Window.Focused.IsAlive.Should().BeTrue();
+        s.Window.Key(Key.Down).Draw().Draw();
+        s.List.FocusedIndex.Should().Be(at + 1);
+        s.Window.Focused.Should().Be(s.List.RowOf(s.Shown.Peek()[at + 1] is var l ? (l.Of, l.At) : default), "keys go to the list all the while");
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_place_put_back_in_the_change_is_what_shows(bool focused) => TestWindow.Run(() =>
+    {
+        using var s = new Lines(Lines.Of("d0", 1000, varies: false));
+        s.Window.Click(new Point(5, 65)).Draw();
+        if (!focused)
+        {
+            s.Window.Click(s.Elsewhere).Draw();
+        }
+
+        foreach (bool before in new[] { true, false })
+        {
+            string next = before ? "d1" : "d2";
+            using (Reactive.BatchScope())
+            {
+                if (before)
+                {
+                    s.Layout.Node.ScrollTo(new Point(0, 4000));
+                }
+
+                s.Shown.Value = Lines.Of(next, 1000, varies: false);
+                s.Subject.Value = next;
+                if (!before)
+                {
+                    s.Layout.Node.ScrollTo(new Point(0, 4000));
+                }
+            }
+
+            s.Window.Draw().Draw();
+            s.Above.Should().Be(4000);
+        }
+
+        s.Layout.Node.ScrollTo(new Point(0, 6000));
+        s.Window.Draw();
+        s.Subject.Value = "d3";
+        s.Window.Draw();
+        s.Above.Should().Be(0, "a frame showed that place, so it isn't part of this change");
+
+        s.Layout.Node.ScrollTo(new Point(0, 6000));
+        s.Window.Draw();
+        using (Reactive.BatchScope())
+        {
+            s.Layout.Node.ScrollTo(new Point(0, 4000));
+            s.Subject.Value = "d4";
+            s.Layout.StartOver();
+        }
+
+        s.Window.Draw();
+        s.Above.Should().Be(0, "starting over was asked for last");
+    });
+
+    [Fact]
+    public void A_chat_that_changes_twice_in_one_batch_opens_at_its_end() => TestWindow.Run(() =>
+    {
+        using var s = new Lines(Lines.Of("d0", 1000), atEnd: true);
+        s.Layout.Node.ScrollTo(default);
+        s.Window.Draw();
+        using (Reactive.BatchScope())
+        {
+            s.Shown.Value = Lines.Of("d1", 500, seed: 2);
+            s.Subject.Value = "d1";
+            s.Layout.StartOver();
+            s.Shown.Value = Lines.Of("d2", 500, seed: 3);
+            s.Subject.Value = "d2";
+        }
+
+        s.Window.Draw().Draw();
+        s.Above.Should().BeApproximately(s.End, 1);
+    });
+
+    /// <summary>A review's own random test, shortened: it found 110 of 1,745 changes wrong, all of them with focus in the list.</summary>
+    [Fact]
+    public void Whatever_came_before_a_change_shows_its_start_its_end_or_what_was_asked_for() => TestWindow.Run(() =>
+    {
+        for (int seed = 0; seed < 60; seed++)
+        {
+            var random = new Random(seed);
+            bool atEnd = random.Next(3) == 0, varies = random.Next(3) != 0;
+            IReadOnlyList<(string, int, float)> Made(string subject) => Lines.Of(subject, random.Next(8) == 0 ? random.Next(5) : random.Next(20, 600), varies, random.Next());
+            using var s = new Lines(Made("d0"), atEnd);
+            for (int step = 1; step < 6; step++)
+            {
+                for (int k = random.Next(4); k > 0; k--)
+                {
+                    int count = s.Shown.Peek().Count;
+                    switch (random.Next(4))
+                    {
+                        case 0:
+                            s.Layout.Node.ScrollTo(new Point(0, random.Next(20_000)));
+                            break;
+                        case 1:
+                            s.Window.Click(new Point(5, 5 + random.Next(190)));
+                            break;
+                        case 2:
+                            s.Window.Key(random.Next(2) == 0 ? Key.PageDown : Key.End);
+                            break;
+                        case 3 when count > 0:
+                            s.Layout.ScrollToIndex(random.Next(count), (ScrollAlign)random.Next(4), animate: random.Next(2) == 0);
+                            break;
+                    }
+
+                    _ = random.Next(2) == 0 ? s.Window.Draw() : s.Window.Advance(TimeSpan.FromMilliseconds(20 + random.Next(300)));
+                }
+
+                bool focused = s.List.FocusedIndex >= 0, before = random.Next(2) == 0, subjectFirst = random.Next(2) == 0;
+                string subject = $"d{step}";
+                var next = Made(subject);
+                int? line = random.Next(3) == 0 && next.Count > 30 && !atEnd ? random.Next(next.Count) : null;
+                using (Reactive.BatchScope())
+                {
+                    if (before && line is { } early)
+                    {
+                        s.Layout.ScrollToIndex(early, ScrollAlign.Start);
+                    }
+
+                    if (subjectFirst)
+                    {
+                        s.Subject.Value = subject;
+                    }
+
+                    s.Shown.Value = next;
+                    s.Subject.Value = subject;
+                    if (!before && line is { } late)
+                    {
+                        s.Layout.ScrollToIndex(late, ScrollAlign.Start);
+                    }
+                }
+
+                s.Window.Draw().Draw();
+                s.Above.Should().BeApproximately(line is { } shown ? Math.Min(s.To(shown), s.End) : atEnd ? s.End : 0, 1,
+                    $"of seed {seed}, step {step}, with {next.Count} lines, {line} asked for and focus {(focused ? "in" : "out of")} the list");
+                s.Window.Window.CheckInvariants();
+            }
+        }
+    });
+
     sealed class Plain(int count) : IListLayout
     {
         public readonly List<int> Shown = [];

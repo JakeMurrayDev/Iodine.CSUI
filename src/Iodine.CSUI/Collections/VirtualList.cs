@@ -396,8 +396,11 @@ public static class ListLayoutExtensions
 /// <summary>What a list shows, by which it starts over.</summary>
 internal abstract class ListSubject
 {
-    /// <summary>The <see cref="Graph.Flushes"/> the list was last sent to an item in, which tells whether that is part of a change or came before it.</summary>
+    /// <summary>The <see cref="Graph.Flushes"/> the list was last sent somewhere in, which tells whether that is part of a change or came before it.</summary>
     public int Asked = -1;
+
+    /// <summary>Whether that was to a place, by <see cref="Node.ScrollTo"/>, rather than to an item.</summary>
+    public bool ToPlace;
 
     /// <summary>Starts the list over if it has another subject by now and the effect that follows it hasn't run yet.</summary>
     public abstract void Look();
@@ -484,6 +487,12 @@ internal interface IVirtualList
 
     /// <summary>Whether the list has gone back to its start, to show another thing, since it last made rows.</summary>
     bool StartedOver { get; }
+
+    /// <summary>How often the list has gone back to its start, to show another thing.</summary>
+    int Starts { get; }
+
+    /// <summary>Whether the next frame puts the list at a place of its own: what the app sent it to, or the start of another thing. An item that only takes focus isn't shown instead.</summary>
+    bool IsSent { get; }
 
     /// <summary>Goes back to the start, or to the item asked for in the same change if <paramref name="keepsAsked"/>.</summary>
     void StartOver(bool keepsAsked);
@@ -647,6 +656,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     /// <summary>Whether the list has gone back to its start, to show another thing, and has made no rows of it yet, as while its items load.</summary>
     bool _startedOver;
+    int _starts;
 
     VirtualList(float itemSize, int overscan, Orientation orientation, Func<VirtualRow<T>, Node> build)
     {
@@ -806,8 +816,10 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <remarks>
     /// <para>The list starts over, as by <see cref="StartOver()"/>, each time <paramref name="subject"/> gives a value that isn't equal
     /// to the last one. More items of the same thing, or fewer, leave it where it is, as does its first value.</para>
-    /// <para>An item asked for with <see cref="ScrollToIndex"/> in the change that brings the other thing shows, as when a document
-    /// opens at a line, whether it was asked for before or after the change.</para>
+    /// <para>What is asked for in the change that brings the other thing shows instead, whether before the change or after it: an
+    /// item, with <see cref="ScrollToIndex"/>, as when a document opens at a line, or a place, with <see cref="Node.ScrollTo"/>, as
+    /// when it opens where it was left. Setting <see cref="Node.ScrollOffset"/> doesn't ask for a place, and is lost. With focus in
+    /// the list, its current item is another one then, and stays out of view if it isn't in the place that shows.</para>
     /// <para>Change the items in the same batch. Where they load first, empty the list until they come: with the last thing's items
     /// still in it, a selectable list would take what comes for a change to those, and go to the item in the place of the one that
     /// had focus.</para>
@@ -843,10 +855,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest, bool animate = false)
     {
         _request = (index, align, animate);
-        if (_subject is { } subject)
-        {
-            subject.Asked = _node.Store.Graph.Flushes;
-        }
+        NoteAsked(toPlace: false);
 
         _node.Store.FindWindow(_node.Id)?.PlaceAsked(_node, default, animate: false);
         _node.Store.InvalidatePaint(_node.Id);
@@ -866,11 +875,21 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             return;
         }
 
-        (int, ScrollAlign, bool)? asked = keepsAsked && _request is not null && _subject?.Asked == _node.Store.Graph.Flushes ? _request
-            : _staysAtEnd ? (int.MaxValue, ScrollAlign.End, false) : null;
-        _node.ScrollTo(default);
-        (_request, _pinned, _landing, _heights) = (asked, null, null, null);
-        (_atEnd, _stale, _startedOver) = (false, true, true);
+        bool asked = keepsAsked && _subject?.Asked == _node.Store.Graph.Flushes, toPlace = asked && _subject!.ToPlace;
+        (int, ScrollAlign, bool)? to = asked && _request is not null ? _request
+            : _staysAtEnd && !toPlace ? (int.MaxValue, ScrollAlign.End, false) : null;
+        if (!toPlace)
+        {
+            _node.ScrollTo(default);
+            if (_subject is { } subject)
+            {
+                (subject.Asked, subject.ToPlace) = (asked ? _node.Store.Graph.Flushes : -1, false);
+            }
+        }
+
+        (_request, _pinned, _landing, _heights) = (to, null, null, null);
+        (_atEnd, _settled, _stale, _startedOver) = (false, false, true, true);
+        _starts++;
         if (_told < 0 && _extent != 0)
         {
             SetExtent(0);
@@ -879,7 +898,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         _node.Store.Tree.MarkDirty(_node.Id);
     }
 
+    void NoteAsked(bool toPlace)
+    {
+        if (_subject is { } subject)
+        {
+            (subject.Asked, subject.ToPlace) = (_node.Store.Graph.Flushes, toPlace);
+        }
+    }
+
     void IVirtualList.StartOver(bool keepsAsked) => StartOver(keepsAsked);
+
+    bool IVirtualList.IsSent => _request is not null || ((IVirtualList)this).StartedOver;
 
     ListSubject? IVirtualList.Subject { set => _subject = value; }
 
@@ -891,6 +920,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             return _startedOver;
         }
     }
+
+    int IVirtualList.Starts => _starts;
 
     /// <inheritdoc />
     /// <remarks>The offset is from the top of the list's content, or sideways from where it starts.</remarks>
@@ -906,6 +937,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     void SetItems(IReadOnlyList<T> items)
     {
+        _subject?.Look();
         LookForEnd();
         _settled = false;
         var (seen, by) = Follow(items);
@@ -1028,7 +1060,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     {
         const int Tries = 3, Farthest = 10_000;
         double y = _active.Count == 0 || !_node.IsAlive ? 0 : Along(_node.Store.ScrollOf(_node.Id));
-        if ((y <= 0 && !_staysAtEnd) || _active.Count == 0 || _count == 0 || items.Count == 0)
+        if ((y <= 0 && !_staysAtEnd) || _startedOver || _active.Count == 0 || _count == 0 || items.Count == 0)
         {
             return (-1, 0);
         }
@@ -2211,12 +2243,26 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         return _horizontal ? tree.Box(id).Width + st.Margin.Horizontal : tree.Box(id).Height + st.Margin.Vertical;
     }
 
-    void IVirtualList.DropRequest() => _request = null;
+    void IVirtualList.DropRequest()
+    {
+        _request = null;
+        NoteAsked(toPlace: true);
+    }
 
     (Point To, bool Animate)? IVirtualList.TakeRequest(Point from)
     {
         float view = Viewport();
-        if (_request is not { } r || view <= 0)
+        if (view <= 0)
+        {
+            return null;
+        }
+
+        if (_subject is { } subject)
+        {
+            subject.Asked = -1;
+        }
+
+        if (_request is not { } r)
         {
             return null;
         }

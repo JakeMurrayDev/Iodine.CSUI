@@ -121,13 +121,15 @@ public sealed class SelectOnRemovalTests
     });
 
     [Fact]
-    public void While_some_stay_the_selection_is_left_and_a_change_of_the_apps_own_stands() => TestWindow.Run(() =>
+    public void While_some_stay_only_what_went_leaves_the_selection_and_a_change_of_the_apps_own_stands() => TestWindow.Run(() =>
     {
         using var s = new Screen();
         s.List.Selection.Set([3, 4, 5]);
         s.Window.Draw();
-        s.Remove(3, 4).Selected.Should().Equal(3, 4, 5);
-        s.List.Selected.Should().Equal(5);
+        s.Remove(3, 4).Selected.Should().Equal(5);
+        s.Heard.Should().HaveCount(2);
+        s.Heard[1].Should().BeEquivalentTo((ChangeReason.Missing, new[] { 5 }));
+        s.Heard.Clear();
 
         using (Reactive.BatchScope())
         {
@@ -249,6 +251,6 @@ public sealed class SelectOnRemovalTests
 
         roots.Value = [roots.Peek()[1], roots.Peek()[2]];
         w.Draw();
-        tree.Selection.Keys.Keys.ToArray().Should().Equal("tests");
+        tree.Selection.Keys.Keys.ToArray().Should().Equal("src");
     });
 }

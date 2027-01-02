@@ -407,6 +407,40 @@ public sealed class SelectionModel<TKey>
     /// <returns>The keys; see <see cref="KeySet{TKey}.ToImmutableArray"/>.</returns>
     public ImmutableArray<TKey> ToImmutableArray() => _keys.ToImmutableArray();
 
+    /// <summary>Takes items that have gone from a list out of the selection, and selects another one, if there is one, where nothing else is selected.</summary>
+    /// <param name="gone">The keys of the items, each of them selected.</param>
+    /// <param name="hasNext">Whether there is another one.</param>
+    /// <param name="next">Its key.</param>
+    /// <param name="details">Why.</param>
+    internal void Drop(ReadOnlySpan<TKey> gone, bool hasNext, TKey next, ref ChangeDetails details)
+    {
+        _proposal.Clear();
+        if (gone.Length < _keys.Keys.Length)
+        {
+            _seen.Clear();
+            foreach (var key in gone)
+            {
+                _seen.Add(key);
+            }
+
+            foreach (var key in _keys.Keys)
+            {
+                if (!_seen.Contains(key))
+                {
+                    _proposal.Add(key);
+                }
+            }
+        }
+
+        bool takesNext = hasNext && _proposal.Count == 0;
+        if (takesNext)
+        {
+            _proposal.Add(next);
+        }
+
+        Commit(ref details, next, anchor: takesNext);
+    }
+
     bool Commit(ref ChangeDetails details, TKey key, bool anchor)
     {
         var proposal = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_proposal);

@@ -103,8 +103,8 @@ public sealed partial class Table<TKey>
     /// has focus, as <see cref="SelectableList{TKey}.RowMenu"/> says.</remarks>
     public Func<TKey, NativeMenu?>? RowMenu { get; init; }
 
-    /// <summary>Gets or initializes a value indicating whether another row is selected once all that were have been removed, as in a mail or file list after a delete.</summary>
-    /// <value><see langword="true"/> to select the one that takes focus then; otherwise, <see langword="false"/>, the default, and the
+    /// <summary>Gets or initializes a value indicating whether a row that is removed leaves the selection, and another is selected if it was the last, as in a mail or file list after a delete.</summary>
+    /// <value><see langword="true"/> to select the one in its place then; otherwise, <see langword="false"/>, the default, and the
     /// selection keeps the keys that went. See <see cref="SelectableList{TKey}.SelectOnRemoval"/>.</value>
     public bool SelectOnRemoval { get; init; }
 

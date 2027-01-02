@@ -16,6 +16,7 @@ public sealed record AdwListOptions
 
     /// <summary>Gets or initializes the least height of a row, which larger text or content exceeds.</summary>
     /// <value>The height in pixels, or <see langword="null"/>, the default, for 48 in a list and 36 in a column view.</value>
+    /// <remarks>It can be left out, where the other skins have a number, because these options serve both, and no one height is the default of both.</remarks>
     public float? RowHeight { get; init; }
 
     /// <summary>Gets or initializes a value indicating whether the view is its pane, and not a box in one.</summary>

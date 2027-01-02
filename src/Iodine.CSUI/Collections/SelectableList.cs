@@ -22,7 +22,7 @@ namespace Iodine.CSUI;
 /// Nothing has to be set for it. A virtual list says how many columns it has, and other rows are read as they lie.
 /// </para>
 /// </remarks>
-public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
+public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder, IRowMenus
     where TKey : notnull
 {
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
@@ -52,19 +52,23 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
     readonly Typeahead _typeahead;
     TKey _focused = default!;
     TKey _tab = default!;
-    /// <summary>What takes focus should the current item leave the list with what is selected, when <see cref="_hasHeir"/>.</summary>
-    TKey _heir = default!;
-    bool _hasFocused, _hasTab, _hasHeir, _pendingFocus, _stays, _following, _focusIn, _windowActive = true;
+    bool _hasFocused, _hasTab, _pendingFocus, _stays, _following, _focusIn, _windowActive = true;
 
     /// <summary>What last pressed something in the list.</summary>
     PointerKind _pressedBy;
 
-    /// <summary>The run of items around the current one that would go with what is selected, between two that stay or an end, and
-    /// the <see cref="SelectedKeys{TKey}.Changes"/> it was found at.</summary>
-    (int Changes, int From, int To) _run;
     /// <summary>What each finger that is down pressed.</summary>
     List<(RowEntry Row, TKey Key, bool Box, MouseDownEvent Press)>? _touched;
-    int _focusedAt = -1;
+
+    /// <summary>Where the current item is among the others, for when it goes.</summary>
+    Place? _place;
+
+    /// <summary>Counts the changes of the items of a collection that doesn't (<see cref="ItemsVersion"/>).</summary>
+    LateMemo<int>? _itemsVersion;
+    int _itemsCounted;
+
+    /// <summary>How often the layout had started over when the list last looked at its items.</summary>
+    int _startsSeen;
     Effect _followTab;
     Node _root;
     Node _control;
@@ -166,24 +170,34 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
     /// Gets or initializes a value indicating whether another item is selected once all that were have been removed from
     /// the list, as in a mail or file list after a delete.
     /// </summary>
-    /// <value><see langword="true"/> to select the item that takes focus then: the one now in their place, or the last if they
-    /// were at the end; otherwise, <see langword="false"/>, the default, and the selection keeps the keys that went.</value>
+    /// <value><see langword="true"/> to take the items that went out of the selection and, if nothing else is selected then, to
+    /// select the one that takes focus: the nearest that followed them, or else that went before them; otherwise,
+    /// <see langword="false"/>, the default, and the selection keeps the keys that went.</value>
     /// <remarks>
-    /// <para><see cref="SelectionModel{TKey}.OnChange"/> is asked, with <see cref="ChangeReason.Missing"/>. When no item is left,
-    /// nothing is selected. While some of the selected items stay, the selection is left as it is, and
-    /// <see cref="Selected"/> holds those.</para>
+    /// <para><see cref="SelectionModel{TKey}.OnChange"/> is asked once for a change of the items, with
+    /// <see cref="ChangeReason.Missing"/>. The next item is told by the keys that were around, and so is the same one whatever
+    /// else goes or comes in that change. When no item is left, nothing is selected, unless
+    /// <see cref="SelectionModel{TKey}.DisallowEmpty"/>: the key of the last one stays then, and the app selects one of those
+    /// that come.</para>
+    /// <para>Lists that share a selection take only their own items out of it. An item that has moved to another of them that
+    /// shows, in the same change, stays selected.</para>
     /// <para>An item that a <see cref="FilteredCollection{TKey}"/> hides, or that is in a branch now collapsed, hasn't been
-    /// removed. Nor does it count as a removal where a virtual list starts over (<see cref="IListLayout.StartOver"/>). Give a
-    /// list whose items are loaded again the new ones in one change, not an empty list first.</para>
+    /// removed. One that is removed while it is hidden, or in the change that selects it, was never seen selected in the list: its
+    /// key stays, as those of other items the list doesn't have do, and nothing is selected for it.</para>
+    /// <para>Where a virtual list starts over (<see cref="IListLayout.StartOver"/>) the selection is left as it is. A list that
+    /// can't, with a row for each item, tells by the keys that it got another folder's items: none that was near is left, so
+    /// nothing is in the place of what was selected, and nothing is selected. Select an item of the new ones in the same
+    /// change to have one selected. Give a list whose items are loaded again the new ones in one change, not an empty list
+    /// first.</para>
     /// </remarks>
     public bool SelectOnRemoval
     {
-        get => _extras is { SelectsOnRemoval: true };
+        get => _extras is { Chosen: not null };
         init
         {
             if (value || _extras is not null)
             {
-                (_extras ??= new Extras()).SelectsOnRemoval = value;
+                (_extras ??= new Extras()).Chosen = value ? new Chosen() : null;
             }
         }
     }
@@ -229,8 +243,13 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
     /// <see cref="OnChoose"/>), nor on iOS, where the system asks for a menu before it is sure to show it: act on the key
     /// there. A disabled row has no menu, nor does the space around the rows; one of a node around the list
     /// opens there.</para>
+    /// <para>The menu is its item's: what is chosen in it goes from the row that shows the item then, also where the row was made
+    /// anew while the menu was open, as by a mail that is read once it is selected. Once the item has gone from the list, choosing
+    /// does nothing.</para>
     /// <para>It is as <see cref="NodeExtensions.NativeContextMenu(Node, Func{NativeMenu?})"/> on each row, and so opens where that
-    /// does. For a menu that the app draws, ask <see cref="TrySelectForMenu"/> as it opens.</para>
+    /// does. A row that the app gave a menu of its own that way keeps it, on every platform, and the press still selects the row.
+    /// With focus in the list but outside its rows, as on a table's header, the keys open the menu of what has focus. For a menu
+    /// that the app draws, ask <see cref="TrySelectForMenu"/> as it opens.</para>
     /// </remarks>
     public Func<TKey, NativeMenu?>? RowMenu
     {
@@ -362,9 +381,14 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
     {
         using (Reactive.UntrackScope())
         {
-            int i = CurrentIndex(Collection);
+            int i = CurrentIndex(Collection, StartedOver, out bool replaces);
             if (i >= 0)
             {
+                if (replaces && _extras?.Chosen is { } chosen)
+                {
+                    chosen.HasMoved |= Selection.Keys.HoldsUntracked(_focused);
+                }
+
                 GiveFocus(Collection.KeyAt(i), i, reveal: true);
                 return true;
             }
@@ -435,9 +459,9 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
         using (Reactive.BatchScope())
         {
             _focusKeys.Mark(_focused);
-            _hasFocused = _hasHeir = false;
+            _hasFocused = false;
             _focused = default!;
-            _focusedAt = -1;
+            _place?.Forget();
             _focusVersion.Value++;
             _tabVersion.Value++;
         }
@@ -1151,21 +1175,27 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
         }
 
         var c = Collection;
-        int count = c.Count, at = CurrentIndex(c);
-        bool has = at >= 0, went = false;
+        bool over = StartedOver, went = false;
+        int count = c.Count, at = CurrentIndex(c, over, out bool replaces);
+        bool has = at >= 0;
         var next = has ? c.KeyAt(at) : default!;
+        var was = _focused;
         if (has && _hasFocused)
         {
-            went = !Eq.Equals(next, _focused);
+            went = !Eq.Equals(next, was);
             if (!went)
             {
-                _focusedAt = at;
-                FindHeir(at, anew: true);
+                NotePlace(at);
             }
             else
             {
                 var held = _root.IsAlive ? _root.FocusedInWindow() : default;
-                MakeCurrent(next, at, reveal: !StartedOver && (held.IsAlive && _root.Contains(held) || UsesVirtualFocus && _focusIn));
+                bool holds = held.IsAlive && _root.Contains(held), sent = IsSent;
+                MakeCurrent(next, at, reveal: !sent && (holds || UsesVirtualFocus && _focusIn));
+                if (sent && holds && !UsesVirtualFocus && !(RowOf(next) is { IsAlive: true } row && Shows(row, next)))
+                {
+                    WaitOnRoot();
+                }
             }
         }
 
@@ -1176,16 +1206,30 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
 
         if (SelectOnRemoval)
         {
-            FollowRemoval(c, went ? at : -1);
+            bool led = went && Selection.Keys.HoldsUntracked(was);
+            FollowRemoval(c, over, led || _extras!.Chosen!.HasMoved, led && !replaces ? -1 : at);
+        }
+
+        if (count > 0 && Layout is IVirtualList list)
+        {
+            _startsSeen = list.Starts;
         }
     }
 
-    /// <summary>Whether the rows lie in a list that has just gone back to its start to show another thing: nothing in it is in the place of what was.</summary>
-    bool StartedOver => Layout is IVirtualList { StartedOver: true };
+    /// <summary>Whether the rows lie in a list that has gone back to its start to show another thing since this one last looked: nothing in it is in the place of what was.</summary>
+    bool StartedOver => Layout is IVirtualList { StartedOver: true } list && list.Starts != _startsSeen;
+
+    /// <summary>Whether the layout is about to show a place of its own, which an item that takes focus by itself leaves alone.</summary>
+    bool IsSent => Layout is IVirtualList { IsSent: true };
 
     /// <summary>The item Tab comes to: the current one, or the one now in its place, else the first selected, else the first enabled; or -1.</summary>
-    int CurrentIndex(IKeyedCollection<TKey> c)
+    /// <param name="c">The items.</param>
+    /// <param name="over">Whether the list shows another thing.</param>
+    /// <param name="replaces">Whether it is in the place of the current one, which has gone. Where nothing that was around that one is
+    /// left, the one that has its index now keeps the view where it is, and replaces nothing.</param>
+    int CurrentIndex(IKeyedCollection<TKey> c, bool over, out bool replaces)
     {
+        replaces = false;
         if (_hasFocused)
         {
             int at = c.IndexOf(_focused);
@@ -1194,19 +1238,15 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
                 return at;
             }
 
-            if (StartedOver)
+            if (!over && _place is { } place)
             {
-                return StartOf(c);
-            }
-
-            if (_hasHeir && c.IndexOf(_heir) is var heir and >= 0 && !c.IsDisabled(heir) && !OthersStay(c))
-            {
-                return heir;
-            }
-
-            if (Nearby(c, _focusedAt) is var near and >= 0)
-            {
-                return near;
+                at = place.Find(c);
+                replaces = at >= 0;
+                at = replaces ? at : Nearby(c, place.At);
+                if (at >= 0)
+                {
+                    return at;
+                }
             }
         }
 
@@ -1227,85 +1267,13 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
         return Edge(first: true);
     }
 
-    /// <summary>Whether another item that is selected is still there: the current one went without it, so what is at its index now is next.</summary>
-    bool OthersStay(IKeyedCollection<TKey> c)
+    /// <summary>Notes where the current item is, if something would ask once it has gone.</summary>
+    void NotePlace(int at)
     {
-        foreach (var key in Selection.Keys.Keys)
+        if (_following)
         {
-            if (c.IndexOf(key) >= 0 && !Eq.Equals(key, _heir))
-            {
-                return true;
-            }
+            (_place ??= new Place()).Note(this, at);
         }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Notes what comes into the current item's place should it go with all that is selected: the next item that stays, or the
-    /// one before. Once it has gone, nothing says where the others were. One that goes without them needs no note: what is at its
-    /// index then is next.
-    /// </summary>
-    /// <param name="at">The current item's index.</param>
-    /// <param name="anew">Whether to look again though neither the items nor the selection changed, for the effect that follows them.</param>
-    /// <remarks>
-    /// What stays at the ends of a run of selected items is the same from each of them, so a key held down in a long selection
-    /// looks through it once. Nothing stays when every item is selected, which a box over them all has found out already.
-    /// </remarks>
-    void FindHeir(int at, bool anew = false)
-    {
-        _hasHeir = false;
-        if (Selection.Mode != SelectionMode.Multiple || Selection.Keys.Keys.Length < 2 || !Selection.Keys.HoldsUntracked(_focused))
-        {
-            return;
-        }
-
-        var c = Collection;
-        if (Selection.Keys.Keys.Length >= c.Count && Selected.All == true)
-        {
-            return;
-        }
-
-        int changes = Selected.Changes;
-        if (anew || changes != _run.Changes)
-        {
-            _run = (changes, at, at);
-        }
-
-        if (at <= _run.From || at >= _run.To)
-        {
-            int to = NextToStay(c, at, 1);
-            _run = (changes, to < c.Count ? at - 1 : NextToStay(c, at, -1), to);
-        }
-
-        int heir = _run.To < c.Count ? _run.To : _run.From;
-        if (heir >= 0)
-        {
-            (_heir, _hasHeir) = (c.KeyAt(heir), true);
-        }
-    }
-
-    /// <summary>The nearest enabled item one way from another that isn't selected, or the index past the end. It passes over the run already known.</summary>
-    int NextToStay(IKeyedCollection<TKey> c, int from, int by)
-    {
-        int count = c.Count, i = from + by;
-        while (i >= 0 && i < count)
-        {
-            if (i > _run.From && i < _run.To)
-            {
-                i = by > 0 ? _run.To : _run.From;
-            }
-            else if (c.IsDisabled(i) || Selection.Keys.HoldsUntracked(c.KeyAt(i)))
-            {
-                i += by;
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        return i;
     }
 
     /// <summary>
@@ -1359,7 +1327,7 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
         int i = Collection.IndexOf(_tab);
         if (i >= 0)
         {
-            MakeCurrent(_tab, i, reveal: true);
+            MakeCurrent(_tab, i, reveal: !IsSent);
         }
     }
 
@@ -1674,10 +1642,7 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
             : conventions.ShiftSelection;
     }
 
-    /// <summary>
-    /// The item to focus when the focused one has left the list: the first enabled one from where it was, else the
-    /// nearest enabled one before, as a list does when its focused row is deleted.
-    /// </summary>
+    /// <summary>The first enabled item from an index on, else the nearest enabled one before; or -1.</summary>
     static int Nearby(IKeyedCollection<TKey> c, int at)
     {
         int count = c.Count;
@@ -1726,19 +1691,24 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
         }
         else if (_root.IsAlive)
         {
-            _stays = true;
-            _root.Focus();
-            _stays = false;
-            StopWaiting();
-            _pendingFocus = true;
+            WaitOnRoot();
         }
+    }
+
+    /// <summary>Gives the list itself focus until the current item has a row. Left on a row that goes, the window would move it here, as if the person had come to the list.</summary>
+    void WaitOnRoot()
+    {
+        _stays = true;
+        _root.Focus();
+        _stays = false;
+        StopWaiting();
+        _pendingFocus = true;
     }
 
     /// <remarks>What follows the current item runs once focus is on its row and the list is told to show it: it may make another one current.</remarks>
     void MakeCurrent(TKey key, int index, bool reveal, bool focusRow = true)
     {
         using var _ = Reactive.BatchScope();
-        _focusedAt = index;
         bool moved = !_hasFocused || !Eq.Equals(_focused, key);
         if (moved)
         {
@@ -1750,9 +1720,9 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
             (_focused, _hasFocused) = (key, true);
             _focusKeys.Mark(key);
             _focusVersion.Value++;
-            FindHeir(index);
         }
 
+        NotePlace(index);
         var row = RowOf(key);
         if (moved)
         {

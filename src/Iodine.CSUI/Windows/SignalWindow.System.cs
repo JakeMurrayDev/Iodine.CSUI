@@ -349,6 +349,7 @@ public sealed partial class SignalWindow
     List<SystemMenuItem> ItemsOf(NativeMenu menu, Node n)
     {
         var items = new List<SystemMenuItem>();
+        var owner = (_store.MenuOf(n.Id)?.Target as IRowMenus)?.Opened;
         bool line = false;
         foreach (var item in menu.Items)
         {
@@ -384,14 +385,17 @@ public sealed partial class SignalWindow
                 Checked = on,
                 Destructive = item.IsDestructive,
                 Items = inner,
-                Run = inner is null ? () => Answer((item, n), static (w, s) => w.Choose(s.item, s.n), false) : null,
+                Run = inner is null ? () => Answer((item, n, owner), static (w, s) => w.Choose(s.item, s.owner is null ? s.n : s.owner.Now), false) : null,
             });
         }
 
         return items;
     }
 
-    /// <summary>Does what an item of a node's menu does, unless the node went while the menu was open: it would be done to another.</summary>
+    /// <summary>
+    /// Does what an item of a node's menu does, unless the node went while the menu was open: it would be done to another. The menu
+    /// of a list's row is its item's (<see cref="MenuOwner"/>), which may have got another row.
+    /// </summary>
     bool Choose(NativeMenuItem item, Node n)
     {
         _handlerNode = n;

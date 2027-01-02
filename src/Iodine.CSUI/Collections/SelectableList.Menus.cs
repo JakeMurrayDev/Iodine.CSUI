@@ -68,16 +68,37 @@ public sealed partial class SelectableList<TKey>
     /// <summary>
     /// Gives a row the function that the window asks for its menu: the same for every row, as it finds the row by what is asked.
     /// A row is given it when a menu is first to open there, as a node that holds a menu costs the window a record of its input.
+    /// One with a menu of its own keeps that.
     /// </summary>
-    void HoldMenu(Node row) => row.NativeContextMenu(_extras!.Opens ??= MenuOfHandled);
+    void HoldMenu(Node row)
+    {
+        if (row.Store.MenuOf(row.Id) is null)
+        {
+            row.NativeContextMenu(_extras!.Opens ??= MenuOfHandled);
+        }
+    }
 
     /// <summary>What asks for a menu now: the key pressed last, or the pointer where nothing was typed since it pressed.</summary>
     PointerKind AskedBy => _root.IsAlive && _root.Store.FindWindow(_root.Id)!.KeyCameLast ? PointerKind.Keyboard : _pressedBy;
 
     /// <summary>The row of the focused item, where the list has the keyboard.</summary>
-    RowEntry? RowWithFocus() =>
-        FocusedPart(out var focused, out _) != RowPart.Apart && (UsesVirtualFocus || focused.IsAlive && _root.Contains(focused))
-            && TryGetEntry(CurrentRow, out var row) ? row : null;
+    RowEntry? RowWithFocus() => KeysAreForRow(out _) && TryGetEntry(CurrentRow, out var row) ? row : null;
+
+    /// <summary>
+    /// Whether the key for menus is for the current item: focus is on a row, in one or on the list itself, or is elsewhere and the
+    /// list lends it its highlight. In the list but outside its rows, as on a header, it is for what has focus.
+    /// </summary>
+    bool KeysAreForRow(out Node focused)
+    {
+        if (FocusedPart(out focused, out var row) == RowPart.Apart)
+        {
+            return false;
+        }
+
+        return focused.IsAlive && _root.Contains(focused)
+            ? row is not null || focused == _root || focused == _control || _entries.ContainsKey(focused)
+            : UsesVirtualFocus;
+    }
 
     /// <summary>The row under a press or its release, also where that is on a control in the row.</summary>
     RowEntry? RowUnderPress() =>
@@ -85,6 +106,8 @@ public sealed partial class SelectableList<TKey>
 
     void PressedForMenu(MouseDownEvent e)
     {
+        var x = _extras!;
+        x.HasRefused = false;
         if (RowUnderPress() is not { } row)
         {
             return;
@@ -93,7 +116,8 @@ public sealed partial class SelectableList<TKey>
         HoldMenu(row.Node);
         if (PressedRow(out bool _) == row && !_root.Store.FindWindow(_root.Id)!.SystemAsksForMenus)
         {
-            SelectForMenu(row, e.Pointer, e.Modifiers);
+            x.Refused = row.Key;
+            x.HasRefused = !SelectForMenu(row, e.Pointer, e.Modifiers);
         }
     }
 
@@ -114,11 +138,25 @@ public sealed partial class SelectableList<TKey>
             return null;
         }
 
+        var x = _extras!;
+        x.Opened = null;
         using (Reactive.UntrackScope())
         {
-            return _root.Store.FindWindow(_root.Id)!.SystemAsksForMenus || SelectForMenu(row, AskedBy, Modifiers.None) ? menu(row.Key) : null;
+            var key = row.Key;
+            var by = AskedBy;
+            bool refused = x.HasRefused && by != PointerKind.Keyboard && Eq.Equals(x.Refused, key);
+            x.HasRefused = false;
+            if (!_root.Store.FindWindow(_root.Id)!.SystemAsksForMenus && (refused || !SelectForMenu(row, by, Modifiers.None)))
+            {
+                return null;
+            }
+
+            x.Opened = new MenuOfItem(this, key);
+            return menu(key);
         }
     }
+
+    MenuOwner? IRowMenus.Opened => _extras?.Opened;
 
     void ReadyMenus()
     {
@@ -131,7 +169,7 @@ public sealed partial class SelectableList<TKey>
     /// <summary>The key for menus: opens the one of the item that has focus. Where a node in its row has focus and the row is in view, the window does.</summary>
     bool OpensMenu()
     {
-        if (FocusedPart(out var focused, out _) == RowPart.Apart || FocusedIndex is var i && i < 0)
+        if (!KeysAreForRow(out var focused) || FocusedIndex is var i && i < 0)
         {
             return false;
         }
@@ -168,6 +206,35 @@ public sealed partial class SelectableList<TKey>
             window!.ShowMenuOf(row);
         }
     }
+
+    sealed class MenuOfItem(SelectableList<TKey> list, TKey key) : MenuOwner
+    {
+        public override Node Now
+        {
+            get
+            {
+                using (Reactive.UntrackScope())
+                {
+                    return list.Collection.IndexOf(key) < 0 ? default
+                        : list.RowOf(key) is { IsAlive: true } row && list.Shows(row, key) ? row : list._root;
+                }
+            }
+        }
+    }
+}
+
+/// <summary>What the open menu of a list's row belongs to: the item, which may get another row before something is chosen.</summary>
+internal abstract class MenuOwner
+{
+    /// <summary>The node that what is chosen goes from: the row that shows the item now, or the list while none does; or no node, once the item has gone.</summary>
+    public abstract Node Now { get; }
+}
+
+/// <summary>A list that gives its rows the function for their menus.</summary>
+internal interface IRowMenus
+{
+    /// <summary>What the menu made last belongs to.</summary>
+    MenuOwner? Opened { get; }
 }
 
 public sealed partial class SignalWindow
