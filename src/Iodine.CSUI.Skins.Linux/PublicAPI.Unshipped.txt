@@ -43,6 +43,19 @@ Iodine.CSUI.Skins.Linux.AdwResponse.Style.get -> Iodine.CSUI.Skins.Linux.AdwButt
 Iodine.CSUI.Skins.Linux.AdwResponse.Style.init -> void
 Iodine.CSUI.Skins.Linux.AdwResponse.Title.get -> string!
 Iodine.CSUI.Skins.Linux.AdwResponse.Title.init -> void
+Iodine.CSUI.Skins.Linux.AdwResponse<T>
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.<Clone>$() -> Iodine.CSUI.Skins.Linux.AdwResponse<T>!
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.AdwResponse(string! Title, System.Action<T>? Pressed = null, Iodine.CSUI.Skins.Linux.AdwButtonStyle Style = Iodine.CSUI.Skins.Linux.AdwButtonStyle.Standard, bool IsDefault = false) -> void
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.Deconstruct(out string! Title, out System.Action<T>? Pressed, out Iodine.CSUI.Skins.Linux.AdwButtonStyle Style, out bool IsDefault) -> void
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.Equals(Iodine.CSUI.Skins.Linux.AdwResponse<T>? other) -> bool
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.IsDefault.get -> bool
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.IsDefault.init -> void
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.Pressed.get -> System.Action<T>?
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.Pressed.init -> void
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.Style.get -> Iodine.CSUI.Skins.Linux.AdwButtonStyle
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.Style.init -> void
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.Title.get -> string!
+Iodine.CSUI.Skins.Linux.AdwResponse<T>.Title.init -> void
 Iodine.CSUI.Skins.Linux.AdwRowColumn<T>
 Iodine.CSUI.Skins.Linux.AdwRowColumn<T>.<Clone>$() -> Iodine.CSUI.Skins.Linux.AdwRowColumn<T>!
 Iodine.CSUI.Skins.Linux.AdwRowColumn<T>.AdwRowColumn(string! Title, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! Cell, float Width = 140, string? SortId = null, bool Fills = false) -> void
@@ -73,6 +86,9 @@ override Iodine.CSUI.Skins.Linux.AdwColumn<T>.ToString() -> string!
 override Iodine.CSUI.Skins.Linux.AdwResponse.Equals(object? obj) -> bool
 override Iodine.CSUI.Skins.Linux.AdwResponse.GetHashCode() -> int
 override Iodine.CSUI.Skins.Linux.AdwResponse.ToString() -> string!
+override Iodine.CSUI.Skins.Linux.AdwResponse<T>.Equals(object? obj) -> bool
+override Iodine.CSUI.Skins.Linux.AdwResponse<T>.GetHashCode() -> int
+override Iodine.CSUI.Skins.Linux.AdwResponse<T>.ToString() -> string!
 override Iodine.CSUI.Skins.Linux.AdwRowColumn<T>.Equals(object? obj) -> bool
 override Iodine.CSUI.Skins.Linux.AdwRowColumn<T>.GetHashCode() -> int
 override Iodine.CSUI.Skins.Linux.AdwRowColumn<T>.ToString() -> string!
@@ -81,6 +97,8 @@ static Iodine.CSUI.Skins.Linux.Adw.ActionRow(string! title, string? subtitle = n
 static Iodine.CSUI.Skins.Linux.Adw.AlertDialog(Iodine.CSUI.Signal<bool>! open, string! heading, System.Func<Iodine.CSUI.Node>! content, System.ReadOnlySpan<Iodine.CSUI.Skins.Linux.AdwResponse!> responses) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.AlertDialog(Iodine.CSUI.Signal<bool>! open, string! heading, System.Func<string!>! body, System.ReadOnlySpan<Iodine.CSUI.Skins.Linux.AdwResponse!> responses) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.AlertDialog(Iodine.CSUI.Signal<bool>! open, string! heading, string! body, System.ReadOnlySpan<Iodine.CSUI.Skins.Linux.AdwResponse!> responses) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.AlertDialog<T>(Iodine.CSUI.Signal<T?>! about, System.Func<T!, string!>! heading, System.Func<T!, string!>! body, System.ReadOnlySpan<Iodine.CSUI.Skins.Linux.AdwResponse<T!>!> responses) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.AlertDialog<T>(Iodine.CSUI.Signal<T?>! about, System.Func<T, string!>! heading, System.Func<T, string!>! body, System.ReadOnlySpan<Iodine.CSUI.Skins.Linux.AdwResponse<T>!> responses) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.Banner(Iodine.CSUI.Signal<bool>! open, string! title, string? button = null, System.Action? pressed = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.BoxedList(params System.ReadOnlySpan<Iodine.CSUI.Node> rows) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.Button(Iodine.CSUI.Node content, Iodine.CSUI.Skins.Linux.AdwButtonStyle style, System.Func<bool>? disabled) -> Iodine.CSUI.Node
@@ -88,6 +106,8 @@ static Iodine.CSUI.Skins.Linux.Adw.Button(string! title, Iodine.CSUI.Skins.Linux
 static Iodine.CSUI.Skins.Linux.Adw.CheckButton(string! title, Iodine.CSUI.Signal<bool>! value, System.Func<bool>? indeterminate = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.ColumnView<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! rows, System.ReadOnlySpan<Iodine.CSUI.Skins.Linux.AdwColumn<T>!> columns, Iodine.CSUI.SelectionModel<TKey>? selection = null, Iodine.CSUI.Signal<Iodine.Headless.CSUI.SortDescriptor?>? sort = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 36) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.ColumnView<T, TKey>(Iodine.Headless.CSUI.Table<TKey>! table, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, float rowHeight, System.ReadOnlySpan<Iodine.CSUI.Skins.Linux.AdwRowColumn<T>!> columns) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.ContextMenu(Iodine.CSUI.Node area, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.ContextMenu(Iodine.CSUI.Node area, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.ContextMenu<TKey>(Iodine.CSUI.Node area, Iodine.Headless.CSUI.ContextMenu<TKey>! menu, System.Func<Iodine.CSUI.Node[]!>! items) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.Dark.get -> Iodine.CSUI.Theme!
 static Iodine.CSUI.Skins.Linux.Adw.DropDown<TKey>(Iodine.CSUI.IKeyedCollection<TKey>! items, Iodine.CSUI.SelectionModel<TKey>! selection, string? placeholder = null, string? label = null, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
@@ -101,12 +121,20 @@ static Iodine.CSUI.Skins.Linux.Adw.Light.get -> Iodine.CSUI.Theme!
 static Iodine.CSUI.Skins.Linux.Adw.LinkButton(string! title, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.ListView<T, TKey>(Iodine.CSUI.ListCollection<T, TKey>! items, System.Func<T, Iodine.CSUI.Node>! content, Iodine.CSUI.SelectionModel<TKey>? selection = null, string? label = null, System.Action<TKey>? onAction = null, float rowHeight = 48, bool escapeClears = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.ListView<T, TKey>(Iodine.Headless.CSUI.ListBox<TKey>! list, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, float rowHeight, System.Func<Iodine.CSUI.VirtualRow<T>!, Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.MenuActionItem<TKey, TAction>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, TAction! action, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.MenuBar(Iodine.CSUI.NativeMenuBar! menus) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.MenuBar(Iodine.Headless.CSUI.Menubar! bar, params System.ReadOnlySpan<Iodine.CSUI.Node> items) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.MenuBarItem(Iodine.Headless.CSUI.Menubar! bar, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.MenuBarItem<TKey>(Iodine.Headless.CSUI.Menu<TKey>! menu, string! title, System.Func<Iodine.CSUI.Node[]!>! items) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.MenuButton(Iodine.CSUI.Node content, string! label, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.MenuButton(Iodine.CSUI.Node content, string! label, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.MenuButton(string! title, Iodine.CSUI.NativeMenu! menu) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.MenuButton(string! title, System.Func<Iodine.CSUI.NativeMenu?>! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.MenuButton<TKey>(Iodine.CSUI.Node content, string! label, Iodine.Headless.CSUI.Menu<TKey>! menu, System.Func<Iodine.CSUI.Node[]!>! items) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.MenuButton<TKey>(string! title, Iodine.Headless.CSUI.Menu<TKey>! menu, System.Func<Iodine.CSUI.Node[]!>! items, Iodine.CSUI.Skins.Linux.AdwButtonStyle style = Iodine.CSUI.Skins.Linux.AdwButtonStyle.Standard, System.Func<bool>? disabled = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.MenuCheckItem<TKey>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, Iodine.CSUI.Signal<bool>! isChecked, string? shortcut = null, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.MenuItem<TKey>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, string? shortcut = null, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.Skins.Linux.Adw.MenuItems(Iodine.Headless.CSUI.MenuBase<Iodine.CSUI.NativeMenuItem!>! menu) -> Iodine.CSUI.Node[]!
 static Iodine.CSUI.Skins.Linux.Adw.MenuRadioItem<TKey, T>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, Iodine.Headless.CSUI.MenuRadioGroup<TKey, T>! group, TKey key, T value, string? shortcut = null, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.MenuSeparator(Iodine.Headless.CSUI.Menu! menu) -> Iodine.CSUI.Node
 static Iodine.CSUI.Skins.Linux.Adw.MenuSubmenu<TKey>(Iodine.Headless.CSUI.MenuBase<TKey>! menu, TKey key, Iodine.Headless.CSUI.Menu<TKey>! submenu, System.Func<Iodine.CSUI.Node[]!>! items, Iodine.CSUI.SvgDocument? icon = null) -> Iodine.CSUI.Node
@@ -141,5 +169,7 @@ static Iodine.CSUI.Skins.Linux.AdwColumn<T>.operator !=(Iodine.CSUI.Skins.Linux.
 static Iodine.CSUI.Skins.Linux.AdwColumn<T>.operator ==(Iodine.CSUI.Skins.Linux.AdwColumn<T>? left, Iodine.CSUI.Skins.Linux.AdwColumn<T>? right) -> bool
 static Iodine.CSUI.Skins.Linux.AdwResponse.operator !=(Iodine.CSUI.Skins.Linux.AdwResponse? left, Iodine.CSUI.Skins.Linux.AdwResponse? right) -> bool
 static Iodine.CSUI.Skins.Linux.AdwResponse.operator ==(Iodine.CSUI.Skins.Linux.AdwResponse? left, Iodine.CSUI.Skins.Linux.AdwResponse? right) -> bool
+static Iodine.CSUI.Skins.Linux.AdwResponse<T>.operator !=(Iodine.CSUI.Skins.Linux.AdwResponse<T>? left, Iodine.CSUI.Skins.Linux.AdwResponse<T>? right) -> bool
+static Iodine.CSUI.Skins.Linux.AdwResponse<T>.operator ==(Iodine.CSUI.Skins.Linux.AdwResponse<T>? left, Iodine.CSUI.Skins.Linux.AdwResponse<T>? right) -> bool
 static Iodine.CSUI.Skins.Linux.AdwRowColumn<T>.operator !=(Iodine.CSUI.Skins.Linux.AdwRowColumn<T>? left, Iodine.CSUI.Skins.Linux.AdwRowColumn<T>? right) -> bool
 static Iodine.CSUI.Skins.Linux.AdwRowColumn<T>.operator ==(Iodine.CSUI.Skins.Linux.AdwRowColumn<T>? left, Iodine.CSUI.Skins.Linux.AdwRowColumn<T>? right) -> bool

@@ -39,7 +39,7 @@ public class HeldMenuTests
                 return Ios.PopUpButton(Items(Titles), selection, label: "Edit");
             default:
                 var context = new ContextMenu<string>(Items(Titles)) { OnAction = (key, _) => chosen.Add(key) };
-                return Ios.ContextMenu(Div().Size(100).Label("Edit").Role(Role.Button), context, () => [.. Titles.Select(t => Ios.MenuItem(context, t))]);
+                return Ios.ContextMenu(Div().Size(100).FlexNone().Label("Edit").Role(Role.Button), context, () => [.. Titles.Select(t => Ios.MenuItem(context, t))]);
         }
     }
 

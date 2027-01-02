@@ -37,6 +37,7 @@ static partial class LinuxPage
         var textSize = Signal("normal");
         var city = Signal("");
         var found = Signal("");
+        var pinned = Signal(false);
         var said = Signal("Nothing chosen yet");
         Node Share()
         {
@@ -89,10 +90,15 @@ static partial class LinuxPage
                 ]);
         }, onAction: (k, _) => said.Value = "Board › " + k);
 
+        Node Note() => Adw.ContextMenu(Div().H(60).Rounded(12).Border(1).BorderColor(static t => t.Border).FlexRow().ItemsCenter().JustifyCenter()
+            .Label("Note").Focusable().Child(Text(() => pinned.Value ? "Right-click the pinned note" : "Right-click the note").TextColor(static t => t.TextMuted)),
+            () => NoteMenu.Of(pinned, said));
+
         return Kit.Section("Drop-downs and menus",
             "A drop-down opens its list under itself, with a check mark beside the chosen item. The Edit menu has shortcuts, " +
             "two items with check marks, a group of which one is chosen, a submenu and a disabled item. Right-click the board " +
-            "for its context menu, whose items have icons.",
+            "for its context menu, whose items have icons. The note's menu is a NativeMenu, as the system's menus take: its " +
+            "keys come from the keymap.",
             Both(() =>
             {
                 var sizes = Titled(Sizes);
@@ -105,6 +111,7 @@ static partial class LinuxPage
                         Adw.SuggestionEntry(Titled(Cities), city, "City", arrow: true).W(200),
                         Adw.SuggestionEntry(Titled(Cities), found, "Find a city").W(200)),
                     Board(),
+                    Note(),
                     Text(() => $"{said.Value} · bold {(bold.Value ? "on" : "off")} · italic {(italic.Value ? "on" : "off")} · size {textSize.Value} · city “{city.Value}”")
                         .TextColor(static t => t.TextMuted));
             }));
