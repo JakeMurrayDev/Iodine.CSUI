@@ -304,16 +304,16 @@ public class CharacterLengthTests
     [Fact]
     public void Asking_again_for_a_font_in_use_shapes_nothing_and_allocates_nothing() => TestWindow.Run(() =>
     {
-        var width = Signal(300f);
-        using var w = new TestWindow(() => Div().SizeFull().FontMono().FlexCol().W(() => width.Value).Children(
-            [.. Enumerable.Range(0, 40).Select(i => Div().H(10).TextSize(10 + i % 2).MinW(Length.Characters(30)).Child(Div().H(4)))]));
-        var shaper = w.Window.Host.Text.Shaper;
+        var tall = Signal(10f);
+        using var w = new TestWindow(() => Div().SizeFull().FontMono().FlexCol().Children(
+            [.. Enumerable.Range(0, 40).Select(i => Div().H(() => tall.Value).TextSize(10 + i % 2).MinW(Length.Characters(30)).Child(Div().H(4)))]));
+        var shaper = w.Window.Text.Shaper;
         Action<int> step = i =>
         {
-            width.Value = 300 + (i & 7);
+            tall.Value = 10 + (i & 7);
             w.Draw();
         };
-        step(0);
+        step(1);
         var (words, hits, misses) = shaper.CacheStats;
         Allocation.Steady(step, warmUp: 200, steps: 64).Should().Be(0);
         shaper.CacheStats.Should().Be((words, hits, misses));

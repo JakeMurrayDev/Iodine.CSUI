@@ -533,6 +533,14 @@ internal sealed partial class UiStore
         ValidateDeclarations();
         ValidateStates();
         ValidateSafeAreas();
+        foreach (int root in _windows.Keys)
+        {
+            if (Tree.IsLayoutValid(root) && !HasRestyles(root))
+            {
+                Tree.ValidateCharacters(root);
+            }
+        }
+
         foreach (var list in VirtualLists)
         {
             if (list.ParkedInTree() is { IsAlive: true } parked)

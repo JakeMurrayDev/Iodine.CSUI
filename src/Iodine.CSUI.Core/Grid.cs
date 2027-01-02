@@ -594,11 +594,6 @@ public static class GridLayout
         var nodes = t.Nodes;
         ref readonly var st = ref t.StyleOf(id);
         var from = frame >= 0 ? t.SubgridFrames[frame] : null;
-        if (t.CountsCharacters)
-        {
-            t.MeasureCharactersIn(id);
-        }
-
         bool subCols = from is { Cols: > 0 } && st.Columns.IsSubgrid, subRows = from is { Rows: > 0 } && st.Rows.IsSubgrid;
         float minW = FlexLayout.ResolveOr(t, id, st.MinWidth, aw, 0), maxW = FlexLayout.ResolveOr(t, id, st.MaxWidth, aw, float.PositiveInfinity);
         float minH = FlexLayout.ResolveOr(t, id, st.MinHeight, ah, 0), maxH = FlexLayout.ResolveOr(t, id, st.MaxHeight, ah, float.PositiveInfinity);

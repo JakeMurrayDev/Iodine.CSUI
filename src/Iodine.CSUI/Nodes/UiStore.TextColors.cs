@@ -17,12 +17,38 @@ internal readonly record struct ColorRun(int Start, int End, Rgba Color)
 /// </summary>
 internal sealed partial class UiStore
 {
-    ColorRun[] _colors = new ColorRun[8];
+    const int FewColors = 8, FewPaints = 16;
+
+    ColorRun[] _colors = new ColorRun[FewColors];
     int _colorCount, _colorsFirst, _colorsFrom;
 
-    int[] _paintStarts = new int[16];
-    int[] _paintNumbers = new int[16];
-    RunPaint[] _paints = new RunPaint[16];
+    int[] _paintStarts = new int[FewPaints];
+    int[] _paintNumbers = new int[FewPaints];
+    RunPaint[] _paints = new RunPaint[FewPaints];
+
+    /// <summary>The room kept for gathering colours and for painting in them.</summary>
+    long ColorsReservedBytes => (long)_colors.Length * Unsafe.SizeOf<ColorRun>() + (_paintStarts.Length + _paintNumbers.Length) * (long)sizeof(int)
+        + (long)_paints.Length * Unsafe.SizeOf<RunPaint>();
+
+    /// <summary>Give back the room a text in very many colours took. Painting uses its own only while it paints.</summary>
+    void TrimColors()
+    {
+        if (_colorCount == 0 && _colors.Length > FewColors)
+        {
+            _colors = new ColorRun[FewColors];
+        }
+
+        if (_paints.Length > FewPaints)
+        {
+            _paints = new RunPaint[FewPaints];
+        }
+
+        if (_paintStarts.Length > FewPaints)
+        {
+            _paintStarts = new int[FewPaints];
+            _paintNumbers = new int[FewPaints];
+        }
+    }
 
     /// <summary>Where the runs are, counted from a text's first character: past its last, at an even place, as blocks start at one.</summary>
     static int ColorsAt(int length) => (length + 1) & ~1;

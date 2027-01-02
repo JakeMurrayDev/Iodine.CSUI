@@ -300,29 +300,65 @@ internal sealed class LayoutTree
         return true;
     }
 
-    /// <summary>How wide a character is for each node that has a length in them, by its id. Empty until some node has one.</summary>
+    /// <summary>
+    /// How wide a character is for each node that has a length in them, by its id: NaN where none was measured, and empty until
+    /// some node has one. <see cref="Begin"/> measures before anything is laid out.
+    /// </summary>
     float[] _characters = [];
-
-    /// <summary>Whether a length may be in characters, as it was when this layout started.</summary>
-    internal bool CountsCharacters;
+    int _charactersRegistered;
 
     /// <summary>
-    /// Gets how wide a character is for a node with a length in them. Its container measured it, so that a length only reads a
-    /// number: a call there, though never made, kept the numbers around it out of registers and took 6% of a flex layout.
+    /// Gets how wide a character is for a node with a length in them. A length only reads a number: a call there, though never
+    /// made, kept the numbers around it out of registers and took 6% of a flex layout.
     /// </summary>
     /// <param name="id">The node's id.</param>
     /// <returns>The width, or NaN where there are no fonts.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal float CharacterOf(int id) => (uint)id < (uint)_characters.Length ? _characters[id] : float.NaN;
 
-    /// <summary>Measures a character for the nodes in a container that have a length in them, before their lengths are read.</summary>
-    /// <param name="id">The container's id.</param>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal void MeasureCharactersIn(int id)
+    /// <summary>Starts a layout, which nothing else does: whatever lays a tree out, and however, has each node's characters measured.</summary>
+    /// <param name="root">The id of the root that is laid out.</param>
+    /// <param name="size">The size it is laid out in.</param>
+    internal void Begin(int root, Size size)
     {
-        for (int c = Nodes[id].FirstChild; c != 0; c = Nodes[c].NextSibling)
+        SetViewport(root, size);
+        if (Length.CountsCharacters)
         {
-            MeasureCharacter(c);
+            MeasureCharacters(root);
+        }
+    }
+
+    /// <summary>
+    /// Measures a character for every node below a root that is marked for layout and has a length in them. What isn't marked
+    /// was measured when it last was, and has the font it had: whatever changes either marks it, and all it is in.
+    /// </summary>
+    /// <param name="root">The root's id.</param>
+    void MeasureCharacters(int root)
+    {
+        for (int n = root; ;)
+        {
+            if ((Nodes[n].Flags & RecordFlags.LayoutValid) == 0)
+            {
+                MeasureCharacter(n);
+                int first = Nodes[n].FirstChild;
+                if (first != 0)
+                {
+                    n = first;
+                    continue;
+                }
+            }
+
+            while (n != root && Nodes[n].NextSibling == 0)
+            {
+                n = Nodes[n].Parent;
+            }
+
+            if (n == root)
+            {
+                return;
+            }
+
+            n = Nodes[n].NextSibling;
         }
     }
 
@@ -337,10 +373,60 @@ internal sealed class LayoutTree
 
         if (id >= _characters.Length)
         {
+            int had = _characters.Length;
             Array.Resize(ref _characters, Math.Max(Capacity, id + 1));
+            _characters.AsSpan(had).Fill(float.NaN);
+            if (had == 0)
+            {
+                _charactersRegistered = FontRegistry.Version;
+            }
         }
 
         _characters[id] = Measurer?.CharacterWidth(id) ?? float.NaN;
+    }
+
+    /// <summary>
+    /// For the framework's own checks: throws if a node laid out under a root has a length in characters of another width than
+    /// its font has now. A font registered since is let be: what is laid out keeps the one it was laid out with, as text does.
+    /// </summary>
+    /// <param name="root">The root's id.</param>
+    /// <exception cref="InvalidOperationException">A node's font changed, or it never was measured, and nothing marked it.</exception>
+    internal void ValidateCharacters(int root)
+    {
+        if (_characters.Length == 0 || _charactersRegistered != FontRegistry.Version)
+        {
+            return;
+        }
+
+        for (int id = 1; id < _top; id++)
+        {
+            if ((Nodes[id].Flags & (RecordFlags.Live | RecordFlags.LayoutValid)) == (RecordFlags.Live | RecordFlags.LayoutValid)
+                && StyleOf(id).InCharacters && Reaches(id, root)
+                && !CharacterOf(id).Equals(Measurer?.CharacterWidth(id) ?? float.NaN))
+            {
+                throw new InvalidOperationException($"Iodine: node {id} was laid out with characters {CharacterOf(id)} wide, and its font's are {Measurer?.CharacterWidth(id)}.");
+            }
+        }
+    }
+
+    /// <summary>Gives back the widths of characters above a number of nodes, or all of them once no node has such a length.</summary>
+    /// <param name="nodes">How many nodes the tree keeps room for.</param>
+    void TrimCharacters(int nodes)
+    {
+        int id = Math.Min(_top, _characters.Length) - 1;
+        while (id > 0 && ((Nodes[id].Flags & RecordFlags.Live) == 0 || !StyleOf(id).InCharacters))
+        {
+            id--;
+        }
+
+        if (id <= 0)
+        {
+            _characters = [];
+        }
+        else if (_characters.Length > nodes)
+        {
+            Array.Resize(ref _characters, nodes);
+        }
     }
 
     /// <summary>
@@ -424,7 +510,7 @@ internal sealed class LayoutTree
     public long ReservedBytes =>
         (long)Nodes.Length * Unsafe.SizeOf<Record>() + _freeBits.Length * 8L + (Ink?.Length ?? 0) * (long)Unsafe.SizeOf<Bounds>()
         + EarlierSizes.Length * (long)Unsafe.SizeOf<SizeEntry>()
-        + FlexItems.Length * (long)Unsafe.SizeOf<FlexLayout.Item>();
+        + FlexItems.Length * (long)Unsafe.SizeOf<FlexLayout.Item>() + _characters.Length * (long)sizeof(float);
 
     /// <summary>Allocates a node, with the default style and no children.</summary>
     /// <remarks>
@@ -613,6 +699,7 @@ internal sealed class LayoutTree
         }
 
         int n = Math.Max(256, (top + headroom + 63) & ~63);
+        TrimCharacters(n);
         if (n >= Nodes.Length)
         {
             return;
@@ -1450,7 +1537,7 @@ internal sealed class LayoutTree
     /// are laid out again, as the cached layout of the boxes around one would keep its old size (a box whose own size
     /// and space are unchanged is not laid out again). Each window of a store keeps its own size.
     /// </summary>
-    internal void SetViewport(int root, Size size)
+    void SetViewport(int root, Size size)
     {
         Viewport = size;
         if (_fixed is null)
@@ -1598,13 +1685,7 @@ internal static class FlexLayout
     /// <param name="size">The size the root fills, such as the window's.</param>
     public static void Compute(LayoutTree tree, int root, Size size)
     {
-        tree.SetViewport(root, size);
-        tree.CountsCharacters = Length.CountsCharacters;
-        if (tree.CountsCharacters)
-        {
-            tree.MeasureCharacter(root);
-        }
-
+        tree.Begin(root, size);
         var (w, h) = Layout(tree, root, size.Width, size.Height, size.Width, size.Height, perform: true);
         Place(tree, tree.Nodes, root, 0, 0, w, h);
     }
@@ -1655,7 +1736,7 @@ internal static class FlexLayout
     /// <returns>The size the root took.</returns>
     public static Size ComputeContent(LayoutTree tree, int root, Size available)
     {
-        tree.SetViewport(root, available);
+        tree.Begin(root, available);
         var (w, h) = Layout(tree, root, float.NaN, float.NaN, available.Width, available.Height, perform: true);
         Place(tree, tree.Nodes, root, 0, 0, w, h);
         return new Size(w, h);
@@ -1942,11 +2023,6 @@ internal static class FlexLayout
         bool row = st.Direction == FlexDirection.Row;
         bool wrap = st.Wrap != FlexWrap.NoWrap;
         bool rtl = (nodes[id].Flags & LayoutTree.RecordFlags.RightToLeft) != 0;
-        if (t.CountsCharacters)
-        {
-            t.MeasureCharactersIn(id);
-        }
-
         OwnSize(t, id, st, kw, kh, aw, ah, useRatio, out float w, out float h);
         if (useRatio && st.AspectRatio > 0 && float.IsNaN(w) && float.IsNaN(h))
         {
