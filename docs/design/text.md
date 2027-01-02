@@ -61,6 +61,15 @@ A change to a box's size, line height, letter spacing, family, weight, italics, 
 - **The word cache** keeps a word once for each set of features it is drawn with.
 - **Fonts with Apple's own tables** (`morx`) are shaped with those, so a feature that only their OpenType tables have does nothing, as in Trattatello.
 
+**How wide a character is.** `Length.Characters(80)` is as long as 80 characters are in the font of the node that has it, as CSS's `ch` is. It is what gives rows of code the width of their longest line: `.MinW(() => Length.Characters(longest.Value))`.
+- **What it counts.** The advance of a "0", shaped as the node's text would be: in its family, weight, italics and features, at its size with the person's text size in it, and with its letter spacing. In a monospace font that is every letter's. What takes two columns, as a Chinese character or an emoji does, counts as two; and a font that stands in for one without a glyph may have another width.
+- **Where it works:** wherever a `Length` does, which is a width, a height, their least and most, and a flex item's basis, of any box, a grid's included, and of a drawing among words. A grid's tracks are not `Length`s and have no such size: make the track `Auto` and give the width to what is in it. Padding, margins, gaps and insets are plain pixels.
+- **When it is worked out.** As the node is laid out, so nothing is bound to the font. A new family, size, weight or spacing on a box marks the boxes under it that have such a length, on the walk that marks the text. A font registered later counts from then on for what is laid out, as it does for text that is shaped.
+- **What it costs.** The text system keeps the width for 16 fonts at a size, in a fixed table, so 40 rows that each ask in every layout shape nothing and allocate nothing. A tree that never had such a length looks at one flag for each node under a box whose font changes.
+- `Length.Resolve(parent)` has no node to ask, and gives NaN for it, as for any length that isn't definite.
+
+> **Decision: a unit, not a way to measure a string.** An app that measures has to do it again for each font, text size and theme, and to know when. The unit says what is meant once. *Rejected:* a number of characters for a grid's track, which would need the grid's own font for its columns and nobody has asked for; the average width a font's tables give, which knows nothing of the weight, the features or the spacing asked for; and a width kept on each node, which every node would pay for.
+
 **Underlines and strikethroughs** sit where the font says and are as thick, at least one device pixel. One runs unbroken under pieces of one look, stops where the visible text of the line does (not under the spaces a line broke at), and runs on under an ellipsis. It isn't cut where a letter's tail crosses it. They are inherited apart, so `.Underline(false)` inside underlined text takes one away.
 
 **Text made of text.** `Text("Agree to the ", Text("terms").Underline().Role(Role.Link).OnClick(Open), ".")` is one paragraph whose parts are ordinary text nodes.
@@ -76,6 +85,39 @@ A change to a box's size, line height, letter spacing, family, weight, italics, 
 > **Decision: parts are text nodes, not a list of styled ranges.** A span type would need its own handlers, states, focus, role, binding and inspector support, each a second way to do what a node does. Nodes cost more memory a part (a node record and a run), and text has few parts. The rich text area keeps its ranges, since there the person makes them.
 
 > **Decision: only drawings go among words, not any box.** A drawing's size comes from its style and its picture alone. A row or a column would have to be laid out before the text that holds it can be, once for each width the text is tried at, and nobody has needed one yet.
+
+**One text in many colours.** Code, a log or a diff has a colour for every few letters and nothing else that differs. What a written text appends may have a colour:
+
+```csharp
+Text(t =>
+{
+    var theme = Themes.Current;
+    foreach (var run in row.Item.Runs)
+    {
+        t.Append(run.Text, ColorOf(theme, run.Kind));
+    }
+})
+```
+
+- **It is one plain text** to everything but paint: it is shaped, broken into lines, cut short, selected, marked by `LineSelection`, copied and read out as if it had no colours. Letters kern and join across a change of colour, and a ligature has the colour of its first character. An "…" has the text's own colour, as has what was appended without one. A line under or through the text has the colour of what it marks.
+- **A colour that changes alone** repaints. The characters are compared first and then the colours, so nothing is shaped or laid out. The write reads `Themes.Current` or a signal like anything else, so it runs again for light and dark, or for a theme provided above.
+- **As a part of other text** it keeps its colours, as faint as the part is.
+- **Where the colours are.** In the text's own block of the character arena, after its characters: where a stretch starts and ends and its colour, 24 bytes. `TextRun.Rich` says how many, below zero, so the record of a text is as large as it was and a text without colours keeps and compares what it did.
+- **What it doesn't do.** A transition of `TextColor` runs for the text's own colour; one that was appended changes at once. `AccessValue` and a written label take the same builder and ignore its colours.
+
+A list of 5,000 lines of code with 40 in view, in 1 to 20 colours each, against the same lines as 24 parts (`CodeLinesTests`, with one plain colour for comparison; 45 rows exist, and most of the bytes to build are the scene's glyphs, which all three have):
+
+| a window of 40 lines | nodes | to build and draw | characters and colours | a frame that shows other lines |
+|---|---:|---:|---:|---:|
+| one text in one colour | 95 | 884,040 B | 7,408 B | 0 B, about 120 µs |
+| one text in its colours | 95 | 884,040 B | 19,520 B | 0 B, about 134 µs |
+| a text of 24 parts | 1,175 | 1,869,248 B | 19,520 B | 0 B, about 285 µs |
+
+> **Decision: a colour goes with what is appended.** It is said where the characters are, so the two can't get out of step, and the app keeps no list of ranges. *Rejected:* `t.Color(c)` for all that follows, since a builder is a value that is passed on and a colour left on would leak into what the next method appends; ranges beside the text, which an app has to shift itself; tokens that take a `Theme`, since reading the theme already subscribes the write; and parts that share a node, since a part is a node so that it can have handlers, a role and a font, and a colour needs none of them.
+>
+> **Decision: only a colour.** A weight or a size shapes differently, so it can't be ignored by all but paint. Parts do that.
+>
+> *Rejected for storage:* a `MixedText` for each such text, which is an object with six arrays a row; an arena of its own, which every store would pay for; and a field more in `TextRun`, which every text would.
 
 **Rendering.**
 - **Rasterizing.** HarfBuzz walks each glyph's outline with the font's variations applied, and a rasterizer accumulates exact area coverage.

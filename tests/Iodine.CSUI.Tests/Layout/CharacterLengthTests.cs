@@ -240,22 +240,15 @@ public class CharacterLengthTests
         using var w = new TestWindow(() => Div().SizeFull().FontMono().FlexCol().W(() => width.Value).Children(
             [.. Enumerable.Range(0, 40).Select(i => Div().H(10).TextSize(10 + i % 2).MinW(Length.Characters(30)).Child(Div().H(4)))]));
         var shaper = w.Window.Host.Text.Shaper;
-        for (int i = 0; i < 200; i++)
+        Action<int> step = i =>
         {
             width.Value = 300 + (i & 7);
             w.Draw();
-        }
-
-        var (_, hits, misses) = shaper.CacheStats;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 64; i++)
-        {
-            width.Value = 300 + (i & 7);
-            w.Draw();
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
-        shaper.CacheStats.Should().Be((shaper.CacheStats.Words, hits, misses));
+        };
+        step(0);
+        var (words, hits, misses) = shaper.CacheStats;
+        Allocation.Steady(step, warmUp: 200, steps: 64).Should().Be(0);
+        shaper.CacheStats.Should().Be((words, hits, misses));
     });
 }
 
