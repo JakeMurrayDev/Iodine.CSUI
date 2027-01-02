@@ -84,6 +84,10 @@ public class CharacterLengthTests
         Measured().Should().BeApproximately(usual, 0.01f);
     });
 
+    /// <summary>A font with wider digits in bold, as not every one has: Noto Sans, the usual one on many Linux desktops, has them as wide in both.</summary>
+    /// <remarks>Where it isn't installed, as on a Mac and on Windows, it is the system's own, whose bold digits are wider too.</remarks>
+    static FontFamily WiderInBold => FontFamily.Named("DejaVu Sans");
+
     public static TheoryData<string> Fonts => ["family", "weight", "italic", "size", "spacing", "features", "fixed"];
 
     [Theory]
@@ -93,7 +97,7 @@ public class CharacterLengthTests
         Preferences.TextScale = 1.5f;
         var changed = Signal(false);
         Node box = default, digits = default, other = default;
-        Node Inside(Node outer) => outer.Selected(() => changed.Value).When(NodeStates.Selected, s =>
+        Node Inside(Node outer) => (what is "weight" ? outer.Font(WiderInBold) : outer).Selected(() => changed.Value).When(NodeStates.Selected, s =>
         {
             _ = what switch
             {
