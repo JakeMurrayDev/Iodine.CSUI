@@ -628,14 +628,24 @@ internal sealed partial class UiStore
     void Resolve(int id, StateStyles ss)
     {
         var scope = Scope;
+        int gen = Tree.Generation(id);
         scope.RightToLeft = Tree.IsRightToLeft(id);
         if (!ss.Probed)
         {
             ss.Probed = true;
             ProbeFocusStyles(id, ss, scope);
         }
+        if (!Tree.IsLive(id, gen))
+        {
+            return;
+        }
+
         scope.Begin(ss.Base);
         ApplyVariants(id, ss, scope);
+        if (!Tree.IsLive(id, gen))
+        {
+            return;
+        }
 
         if (ss.Effects || scope.OpacityValue != null || scope.TransformValue != null)
         {

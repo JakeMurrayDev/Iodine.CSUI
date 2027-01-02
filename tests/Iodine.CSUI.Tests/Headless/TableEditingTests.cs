@@ -46,6 +46,67 @@ public sealed class TableEditingTests
         t.Table.EditedCell.Should().BeNull();
     });
 
+    [Theory]
+    [InlineData("branch", true)]
+    [InlineData("branch", false)]
+    [InlineData("window", true)]
+    [InlineData("window", false)]
+    public void A_table_an_app_keeps_is_edited_again_as_its_page_comes_back(string how, bool inPage) => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.Windows;
+        var on = Signal(true);
+        string[] people = ["Ann", "Bob"];
+        var table = new Table<string>(new ListCollection<string, string>(() => people, static n => n, static n => n), new SelectionModel<string>(SelectionMode.Multiple));
+        void Columns() => table.Editable("name", id => new TableCellEditor(TextField(Signal(id)).Label("Editor"), () => null));
+        if (!inPage)
+        {
+            Columns();
+        }
+
+        Node Page()
+        {
+            if (inPage)
+            {
+                Columns();
+            }
+
+            return table.Root(Div().W(300).FlexCol().Children(
+                Div().FlexCol().H(80).For(() => people, p => table.Row(Div().H(20).FlexRow().Child(
+                    table.RowHeader(Div().W(100), "name").Child(Text(p))), p)),
+                table.Editor(static () => Div(), static () => Div()))).Label("People");
+        }
+
+        TestWindow New() => new(() => Div().SizeFull().P(20).Show(() => on.Value, Page));
+        bool Edits(TestWindow w)
+        {
+            w.Draw();
+            _ = table.BeginEdit("Bob", "name");
+            w.Draw().Draw();
+            bool shown = w.Query(Role.TextField, "Editor") is not null;
+            table.CancelEdit();
+            w.Draw().Advance(TimeSpan.FromSeconds(1));
+            return shown;
+        }
+
+        var w = New();
+        List<bool> edited = [Edits(w)];
+        if (how == "branch")
+        {
+            on.Value = false;
+            w.Draw();
+            on.Value = true;
+        }
+        else
+        {
+            w.Dispose();
+            w = New();
+        }
+
+        edited.Add(Edits(w));
+        w.Dispose();
+        string.Join(",", edited).Should().Be("True,True");
+    });
+
     [Fact]
     public void A_second_touch_edits_too() => TestWindow.Run(() =>
     {

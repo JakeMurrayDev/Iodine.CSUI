@@ -15,6 +15,9 @@ public abstract partial class ScreenStack
     ScreenMotion _motion = ScreenMotion.None;
     Size _size;
     bool _hosted, _mirrored;
+
+    /// <summary>Whether the node that shows the stack has gone. What an app does as a screen comes or goes can have closed the window.</summary>
+    internal bool IsClosed { get; private set; }
     float? _release;
 
     private protected void Start(Screen top) => (_top, _front.Value) = (top, top);
@@ -79,7 +82,8 @@ public abstract partial class ScreenStack
     /// The path's last screen is <paramref name="top"/> now, after <paramref name="last"/>, and <paramref name="gone"/> have left it.
     /// Going back to the screen a push came from, or that a finger uncovered, turns the motion round where it is. Anything else
     /// that comes in the middle of a motion ends it at once, as UIKit does. A screen that can't be built leaves the stack as it
-    /// is, with what the person sees still there, and is tried again when the path next leads to it.
+    /// is, with what the person sees still there, and is tried again when the path next leads to it. A cleanup that throws in a
+    /// screen that goes stops neither the others nor what comes next.
     /// </summary>
     private protected void Go(Screen last, Screen top, bool back, List<Screen> gone)
     {
@@ -87,27 +91,25 @@ public abstract partial class ScreenStack
         float? release = _release;
         _release = null;
         ForEach(static screen => screen.HasFailed = false);
-        try
+        var thrown = default(Thrown);
+        try { Go(last, top, back, release, ref thrown); }
+        catch (Exception error) { thrown.Add(error); }
+        for (int i = gone.Count - 1; i >= 0; i--)
         {
-            Go(last, top, back, release);
-        }
-        finally
-        {
-            foreach (var screen in gone)
+            if (IsClosed || gone[i] != _front.Peek() && gone[i] != _behind.Peek())
             {
-                if (screen != _front.Peek() && screen != _behind.Peek())
-                {
-                    Free(screen);
-                }
+                Free(gone[i], ref thrown);
             }
         }
+
+        thrown.Throw();
     }
 
-    void Go(Screen last, Screen top, bool back, float? release)
+    void Go(Screen last, Screen top, bool back, float? release, ref Thrown thrown)
     {
         if (_shown.Nodes.Count == 0)
         {
-            Settle(top);
+            Settle(top, ref thrown);
             return;
         }
 
@@ -117,10 +119,15 @@ public abstract partial class ScreenStack
             {
                 Build(top);
             }
-            catch
+            catch when (!IsClosed)
             {
                 GiveUp(0);
                 throw;
+            }
+
+            if (IsClosed)
+            {
+                return;
             }
         }
 
@@ -138,11 +145,16 @@ public abstract partial class ScreenStack
             }
             else
             {
-                Settle(last);
+                Settle(last, ref thrown);
+                if (IsClosed)
+                {
+                    return;
+                }
+
                 Begin(front: back ? last : top, behind: back ? top : last, back, MotionNow);
             }
 
-            Run(release);
+            Run(release, ref thrown);
         }
         else if (release is not null)
         {
@@ -150,7 +162,7 @@ public abstract partial class ScreenStack
         }
         else if (_swiping.Peek() && _behind.Peek() is { } beneath && beneath != Beneath)
         {
-            Settle(top);
+            Settle(top, ref thrown);
         }
     }
 
@@ -176,6 +188,11 @@ public abstract partial class ScreenStack
             _cover.Set(back ? 1 : 0);
         }
 
+        if (IsClosed)
+        {
+            return;
+        }
+
         Dress(front, motion);
         Travels(front.Node, motion.Front);
         Travels(behind.Node, motion.Behind);
@@ -190,6 +207,11 @@ public abstract partial class ScreenStack
         _shown.Nodes.Add((front.Node.Id, front.Node.Gen));
         _store.RebuildChildren(_host.Id);
         Turned(leaving: back ? front : behind, arriving: back ? behind : front);
+        if (IsClosed)
+        {
+            return;
+        }
+
         ref readonly var box = ref _store.Tree.Box(_host.Id);
         _size = new Size(box.Width, box.Height);
         Place(back ? 1 : 0);
@@ -245,6 +267,11 @@ public abstract partial class ScreenStack
     void Turned(Screen leaving, Screen arriving)
     {
         (leaving.State, arriving.State) = (ScreenState.Leaving, ScreenState.Arriving);
+        if (IsClosed)
+        {
+            return;
+        }
+
         _store.SetInert(leaving.Node, on: true, withPopups: true);
         arriving.Node.Inert(false);
         MoveFocus(leaving, arriving);
@@ -285,12 +312,24 @@ public abstract partial class ScreenStack
     /// Have the screens go where they are going by themselves, with <paramref name="release"/> the speed a finger let go at. A
     /// finger can have left them there already, and then nothing moves to say that they have arrived.
     /// </summary>
-    void Run(float? release = null)
+    void Run(float? release)
     {
+        var thrown = default(Thrown);
+        Run(release, ref thrown);
+        thrown.Throw();
+    }
+
+    void Run(float? release, ref Thrown thrown)
+    {
+        if (IsClosed)
+        {
+            return;
+        }
+
         float to = _goesBack.Peek() ? 0 : 1;
         if (_size.Width <= 0 || _motion.IsInstant || !IsSeen)
         {
-            Settle(Target);
+            Settle(Target, ref thrown);
         }
         else if (release is { } speed)
         {
@@ -305,9 +344,9 @@ public abstract partial class ScreenStack
             _cover.SpringTo(to, _motion.Spring);
         }
 
-        if (!_cover.IsAnimating)
+        if (!IsClosed && !_cover.IsAnimating)
         {
-            Settle(Target);
+            Settle(Target, ref thrown);
         }
     }
 
@@ -374,8 +413,15 @@ public abstract partial class ScreenStack
         return pose with { Transform = pose.Transform with { Matrix = m, OriginX = 1 - pose.Transform.OriginX } };
     }
 
-    /// <summary>One screen alone, still: the other leaves the tree, and is let go of if it left the path.</summary>
     void Settle(Screen screen)
+    {
+        var thrown = default(Thrown);
+        Settle(screen, ref thrown);
+        thrown.Throw();
+    }
+
+    /// <summary>One screen alone, still: the other leaves the tree, and is let go of if it left the path. What its cleanups throw is added to <paramref name="thrown"/>.</summary>
+    void Settle(Screen screen, ref Thrown thrown)
     {
         var (front, behind) = (_front.Peek(), _behind.Peek());
         if (behind is null && screen == front && _shown.Nodes.Count == 1)
@@ -386,6 +432,10 @@ public abstract partial class ScreenStack
         if (!screen.IsBuilt)
         {
             Build(screen);
+            if (IsClosed)
+            {
+                return;
+            }
         }
 
         if (behind != null && screen != Target)
@@ -399,6 +449,11 @@ public abstract partial class ScreenStack
             _store.Leaving(other.Node.Id);
         }
 
+        if (IsClosed)
+        {
+            return;
+        }
+
         using (BatchScope())
         {
             (_front.Value, _behind.Value, _goesBack.Value, _swiping.Value) = (screen, null, false, false);
@@ -408,6 +463,11 @@ public abstract partial class ScreenStack
             {
                 other.State = ScreenState.Covered;
             }
+        }
+
+        if (IsClosed)
+        {
+            return;
         }
 
         foreach (var shown in (ReadOnlySpan<Screen?>)[screen, other])
@@ -425,7 +485,7 @@ public abstract partial class ScreenStack
         _store.RebuildChildren(_host.Id);
         if (other != null && !Holds(other))
         {
-            Free(other);
+            Free(other, ref thrown);
         }
     }
 
@@ -444,28 +504,26 @@ public abstract partial class ScreenStack
         _store.InvalidatePaint(node.Id);
     }
 
-    void Free(Screen screen)
+    void Free(Screen screen, ref Thrown thrown)
     {
-        if (!screen.IsBuilt)
+        if (!screen.IsBuilt && screen.Owner.IsDisposed)
         {
             return;
         }
 
         screen.State = ScreenState.Covered;
-        if (screen.Node.IsAlive)
+        if (screen.Node.IsAlive && !IsClosed)
         {
             _store.Removing(screen.Node.Id);
         }
 
-        var thrown = default(Thrown);
-        screen.Owner.DisposeInto(ref thrown);
-        _store.FreeUnplaced(screen.Node);
+        _store.Discard(screen.Owner, screen.Node, ref thrown);
         (screen.Node, screen.Focused) = (default, default);
-        thrown.Throw();
     }
 
     void Close()
     {
+        IsClosed = true;
         _cover.Stop();
         _store.RemoveStack(this);
         var thrown = default(Thrown);
@@ -483,11 +541,6 @@ public abstract partial class ScreenStack
         _store.FreeUnplaced(_shade);
         thrown.Throw();
 
-        void Drop(Screen screen)
-        {
-            var node = screen.Node;
-            screen.Owner.DisposeInto(ref thrown);
-            _store.FreeUnplaced(node);
-        }
+        void Drop(Screen screen) => _store.Discard(screen.Owner, screen.Node, ref thrown);
     }
 }

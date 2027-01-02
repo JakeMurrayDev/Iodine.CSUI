@@ -45,6 +45,14 @@ internal sealed partial class Graph
         ? CreateOwner(parent: 0)
         : throw new InvalidOperationException("Iodine: part of a tree was built with no owner running, so it would see no context and no error boundary.");
 
+    /// <summary>As <see cref="CreateBranch"/>, for a part that sees the context values <paramref name="frame"/> starts, in place of those seen here.</summary>
+    internal Owner CreateBranchSeeing(ContextFrame? frame)
+    {
+        var owner = CreateBranch();
+        SetFn(owner.Id, frame);
+        return owner;
+    }
+
     /// <summary>
     /// An owner under the one running now that sees the context values <paramref name="frame"/> starts, in place of those
     /// seen here: for a part of one node that something further out builds, as a window's tooltip is.

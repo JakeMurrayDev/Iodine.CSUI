@@ -64,6 +64,10 @@ public sealed partial class Table<TKey>
         _selected = new SelectedKeys<TKey>(Selection, rows);
         Sort = sort ?? new Signal<SortDescriptor?>(null);
         _follow = new LateStart(() => UI.Effect(FocusWanted));
+        if (!Reactive.CurrentOwner.IsDisposed)
+        {
+            _makesEditing = new LateStart(() => _editing = new Editing(this));
+        }
     }
 
     /// <summary>Gets the rows.</summary>

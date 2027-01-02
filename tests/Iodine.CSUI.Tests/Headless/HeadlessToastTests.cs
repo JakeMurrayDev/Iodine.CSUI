@@ -729,4 +729,30 @@ public class HeadlessToastTests
             toasts.List.Count.Should().Be(2);
         });
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Toasts_shown_in_two_windows_work_on_in_the_one_left(bool firstGoes) => TestWindow.Run(() =>
+    {
+        var toasts = new Toasts();
+        Node Page() => Div().SizeFull().Children(
+            Div().W(50).H(20).Role(Role.Button).Label("Before").Focusable(),
+            toasts.Viewport(Div().Fixed().Left(100).Top(100).W(300).FlexCol(), t => toasts.Root(t, Div().W(300).H(60).FlexRow().Children(
+                toasts.Title(t), toasts.Close(t, Div().W(20).H(20).Label("Close"))))));
+        var (one, two) = (new TestWindow(Page), new TestWindow(Page));
+        toasts.Add(new ToastOptions { Title = "Saved" });
+        one.Draw();
+        two.Draw();
+        (firstGoes ? one : two).Dispose();
+        using var left = firstGoes ? two : one;
+        left.Get(Role.Button, "Before").Node.Focus();
+        left.Draw().Key(Key.F6).Draw();
+        left.Focused.Should().Be(left.Get(Role.Region, "Notifications").Node);
+        left.Key(Key.Tab).Draw().Key(Key.Tab).Draw();
+        left.Focused.Should().Be(left.Get(Role.Button, "Close").Node);
+        left.Key(Key.Enter).Advance(TimeSpan.FromSeconds(1)).Draw();
+        toasts.List.Should().BeEmpty();
+        left.Focused.Should().Be(left.Get(Role.Button, "Before").Node);
+    });
 }

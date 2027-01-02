@@ -24,6 +24,12 @@ internal sealed partial class Graph
         }
     }
 
+    /// <summary>
+    /// The nodes made by the build that runs now, which go with it where it fails. Those an effect makes that a write in the
+    /// build sets off aren't among them: they may be another window's.
+    /// </summary>
+    internal List<(int Id, int Gen)>? Made;
+
     internal void Flush()
     {
         if (_flushing)
@@ -33,6 +39,8 @@ internal sealed partial class Graph
 
         _flushing = true;
         int ancestors = _ancestorCount, rounds = 0;
+        var made = Made;
+        Made = null;
         ExceptionDispatchInfo? first = null;
         List<Exception>? errors = null;
         try
@@ -90,6 +98,7 @@ internal sealed partial class Graph
         finally
         {
             _flushing = false;
+            Made = made;
             Flushes++;
         }
 

@@ -7,6 +7,7 @@ namespace Iodine.Headless.CSUI;
 public sealed partial class Table<TKey>
 {
     Editing? _editing;
+    readonly LateStart? _makesEditing;
 
     /// <summary>Gets or initializes the handler told as an edit ends, kept or not.</summary>
     /// <value>The handler, or <see langword="null"/> for none.</value>
@@ -42,7 +43,7 @@ public sealed partial class Table<TKey>
     public void Editable(string column, Func<TKey, TableCellEditor> editor, Func<TKey, bool>? when = null)
     {
         ArgumentNullException.ThrowIfNull(editor);
-        var editing = _editing ??= new Editing(this);
+        var editing = Edits;
         editing.Columns[column] = (editor, when);
         if (_root.IsAlive)
         {
@@ -92,7 +93,21 @@ public sealed partial class Table<TKey>
     /// none, and read out as it comes.</param>
     /// <returns>A node that takes no room. Put it in the table, after the rows.</returns>
     /// <remarks>Call <see cref="Editable"/> for the columns first.</remarks>
-    public Node Editor(Func<Node> surface, Func<Node> problem) => (_editing ??= new Editing(this)).Part(surface, problem);
+    public Node Editor(Func<Node> surface, Func<Node> problem) => Edits.Part(surface, problem);
+
+    /// <summary>The editing of cells, made at its first use with the owner the table was made in, or with none: a page that names the columns may go before the table does.</summary>
+    Editing Edits
+    {
+        get
+        {
+            if (_editing is null)
+            {
+                _makesEditing?.Ensure();
+            }
+
+            return _editing ??= Reactive.RunWithOwner(default, () => new Editing(this));
+        }
+    }
 
     /// <summary>Keeps which cell is edited, over it in a popup. A table none of whose columns can be edited has none.</summary>
     sealed class Editing

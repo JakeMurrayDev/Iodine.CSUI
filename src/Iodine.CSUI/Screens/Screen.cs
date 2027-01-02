@@ -87,11 +87,19 @@ public abstract class Screen
 
     internal void Build(UiStore store)
     {
-        Owner = store.Graph.CreateBranch();
+        var owner = store.Graph.CreateBranch();
         HasFailed = true;
-        Node = store.Build(Owner, this, static s => Provide(s_around, s, s.BuildHolder));
-        store.Share(Node);
-        HasFailed = false;
+        var node = store.Build(owner, this, static s => Provide(s_around, s, s.BuildHolder));
+        if (Stack.IsClosed)
+        {
+            var thrown = default(Thrown);
+            store.Discard(owner, node, ref thrown);
+            thrown.Throw();
+            return;
+        }
+
+        (Owner, Node, HasFailed) = (owner, node, false);
+        store.Share(node);
     }
 
     private protected abstract Node BuildContent();

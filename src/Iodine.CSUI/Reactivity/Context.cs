@@ -150,14 +150,15 @@ internal sealed class BoundarySegment : Segment, IErrorSink
         }
 
         Node node = default;
+        Owner branch = default;
         _showingFallback = false;
         if (_error == null)
         {
-            _branch = store.Graph.CreateBranch();
+            branch = store.Graph.CreateBranch();
             var log = store.BeginCreationLog(out var outer);
             _building = true;
             _pending = null;
-            try { node = store.Build(_branch, _content, static c => c()); }
+            try { node = store.Build(branch, _content, static c => c()); }
             catch (Exception ex) { _pending ??= ex; }
             finally
             {
@@ -166,7 +167,7 @@ internal sealed class BoundarySegment : Segment, IErrorSink
             }
             if (_pending != null)
             {
-                var undone = store.RollBack(_branch, log);
+                var undone = store.RollBack(branch, log);
                 _error = undone == null ? _pending : new AggregateException(_pending, undone);
                 _pending = null;
                 node = default;
@@ -175,17 +176,35 @@ internal sealed class BoundarySegment : Segment, IErrorSink
             outer?.AddRange(log);
             store.ReturnCreationLog(log);
         }
-        if (_error != null)
+
+        if (_error != null && _closed)
+        {
+            thrown.Add(_error);
+        }
+        else if (_error != null)
         {
             _showingFallback = true;
-            _branch = store.Graph.CreateBranch();
-            node = Reactive.RunWithOwner(_branch, this, static s => s._fallback(s._error!, s._reset ??= s.Reset));
+            branch = store.Graph.CreateBranch();
+            try { node = store.Build(branch, this, static s => s._fallback(s._error!, s._reset ??= s.Reset)); }
+            catch (Exception error) { thrown.Add(error); }
         }
-        store.Share(node);
-        Nodes.Add((node.Id, node.Gen));
-        if (_error == null)
+
+        if (_closed)
         {
-            store.Boundaries[node.Id] = this;
+            store.Discard(branch, node, ref thrown);
+            thrown.Throw();
+            return;
+        }
+
+        _branch = branch;
+        if (node.IsAlive)
+        {
+            store.Share(node);
+            Nodes.Add((node.Id, node.Gen));
+            if (_error == null)
+            {
+                store.Boundaries[node.Id] = this;
+            }
         }
 
         store.RebuildChildren(_parent);

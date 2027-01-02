@@ -13,7 +13,8 @@ internal sealed class SuspenseSegment : Segment
     readonly Func<Node> _content, _fallback;
     readonly Signal<int> _waiting = new(0);
     Owner _contentOwner, _fallbackOwner;
-    int _outer;
+    /// <summary>The context values around it, which the fallback sees: what loads in that is waited for further out.</summary>
+    ContextFrame? _around;
     (int Id, int Gen) _shown;
     bool _showsFallback, _started, _closed;
 
@@ -28,13 +29,22 @@ internal sealed class SuspenseSegment : Segment
     public void Start()
     {
         var g = Graph.Current;
-        _outer = g.CurrentOwner;
+        _around = g.FrameAt(g.CurrentOwner);
         var scope = g.CreateOwner(g.CurrentOwner, new Provided<SuspenseSegment>(ContextFrame.SuspenseKey, this));
         Reactive.RunWithOwner(scope, this, static seg =>
         {
             Reactive.OnCleanup(seg, static s => ((SuspenseSegment)s).Close());
-            seg._contentOwner = seg._store.Graph.CreateBranch();
-            var node = seg._store.Build(seg._contentOwner, seg._content, static c => c());
+            var owner = seg._store.Graph.CreateBranch();
+            var node = seg._store.Build(owner, seg._content, static c => c());
+            if (seg._closed)
+            {
+                var thrown = default(Thrown);
+                seg._store.Discard(owner, node, ref thrown);
+                thrown.Throw();
+                return 0;
+            }
+
+            seg._contentOwner = owner;
             seg._store.Share(node);
             seg._shown = (node.Id, node.Gen);
             Reactive.Bind(seg, seg._waiting, static (s, waiting) => s.Switch(waiting > 0));
@@ -81,6 +91,11 @@ internal sealed class SuspenseSegment : Segment
             {
                 store.Leaving(old.Id);
             }
+
+            if (_closed)
+            {
+                return;
+            }
         }
 
         Nodes.Clear();
@@ -88,8 +103,17 @@ internal sealed class SuspenseSegment : Segment
         {
             if (waiting)
             {
-                _fallbackOwner = Graph.Current.CreateOwner(_outer);
-                var node = store.Build(_fallbackOwner, _fallback, static f => f());
+                var owner = store.Graph.CreateBranchSeeing(_around);
+                var node = store.Build(owner, _fallback, static f => f());
+                if (_closed)
+                {
+                    var thrown = default(Thrown);
+                    store.Discard(owner, node, ref thrown);
+                    thrown.Throw();
+                    return;
+                }
+
+                _fallbackOwner = owner;
                 store.Share(node);
                 Nodes.Add((node.Id, node.Gen));
             }
@@ -98,13 +122,19 @@ internal sealed class SuspenseSegment : Segment
                 Nodes.Add(_shown);
             }
         }
-        finally { store.RebuildChildren(_parent); }
+        finally
+        {
+            if (!_closed)
+            {
+                store.RebuildChildren(_parent);
+            }
+        }
 
         if (!waiting)
         {
             var thrown = default(Thrown);
             _fallbackOwner.DisposeInto(ref thrown);
-            if (old != _shown && store.Tree.IsLive(old.Id, old.Gen))
+            if (!_closed && old != _shown && store.Tree.IsLive(old.Id, old.Gen))
             {
                 store.FreeSubtree(old.Id);
             }

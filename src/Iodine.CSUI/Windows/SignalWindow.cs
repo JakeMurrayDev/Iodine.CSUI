@@ -220,6 +220,11 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         ColorsNow = HostColors;
         host.Prepare(Themes.AppNow.CornerCurve);
         Build();
+        if (_disposed)
+        {
+            return;
+        }
+
         host.Prepare(_store.CurveOf(_root.Id) ?? CornerCurve.Circular);
         if (host is PlatformWindow { Accessibility: { } access })
         {
@@ -229,12 +234,14 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
 
     /// <summary>
     /// Run the root function under a new owner and make what it returns this window's tree. A root function that throws
-    /// leaves nothing behind: what it made is disposed and freed, and the error goes on.
+    /// leaves nothing behind: what it made is disposed and freed, and the error goes on. So does one that closes the window, or
+    /// has it built again, which is then the tree that stays.
     /// </summary>
     void Build()
     {
+        int build = ++_builds;
         var owner = _store.Graph.CreateRoot();
-        Install(owner, _store.Build(owner, (Window: this, App: _app), static a =>
+        var built = _store.BuildWindow(owner, (Window: this, App: _app), static a =>
         {
             var made = a.App();
             var store = made.Store;
@@ -246,8 +253,20 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
             Reactive.Bind(a.Window, () => (theme.IsDisposed ? Themes.App : theme.Value).WindowBackground, static (w, c) => w.SetBackground(c));
             Reactive.Bind(a.Window, static () => Themes.WindowAppearance, static (w, appearance) => w._windowHost?.SetAppearance(appearance));
             return root;
-        }));
+        });
+        if (_disposed || build != _builds)
+        {
+            var thrown = default(Thrown);
+            _store.Discard(owner, built, ref thrown);
+            thrown.Throw();
+            return;
+        }
+
+        Install(owner, built);
     }
+
+    /// <summary>How often the tree was built, or begun: a build that finds it moved on isn't the last any more.</summary>
+    int _builds;
 
     /// <summary>The colour shown where the tree draws nothing, in an opaque window: its root's theme's background.</summary>
     internal Rgba Background { get; private set; }
@@ -265,7 +284,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
     void BuildFailed(Exception error)
     {
         var owner = _store.Graph.CreateRoot();
-        Install(owner, _store.Build(owner, error, static e => UI.Div().SizeFull().P(16).Bg(new Rgba(0.35f, 0.05f, 0.05f, 1))
+        Install(owner, _store.BuildWindow(owner, error, static e => UI.Div().SizeFull().P(16).Bg(new Rgba(0.35f, 0.05f, 0.05f, 1))
             .Child(UI.Text("The window's root function threw while hot reload rebuilt it:\n" + e.Message)
                 .TextColor(Rgba.White))));
     }
@@ -361,32 +380,42 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         try { graph.FlushQueued(); }
         catch (Exception e) { error = error == null ? e : new AggregateException(error, e); }
 
-        _hoverStale = true;
-        _repaint = true;
-        _lastViewport = default;
-        if (_access != null)
+        if (!_disposed)
         {
+            _hoverStale = true;
+            _repaint = true;
+            _lastViewport = default;
             _access = null;
+            if (_accessBridge != null)
+            {
+                _accessBridge.SendAll();
+                _accessDirty = true;
+            }
+
+            _windowHost?.RequestFrame();
         }
 
-        if (_accessBridge != null)
-        {
-            _accessBridge.SendAll();
-            _accessDirty = true;
-        }
-        _windowHost?.RequestFrame();
         if (error != null)
         {
             _ = Diagnostics.Handled(error);
         }
     }
 
-    /// <summary>Takes the old tree down and builds the new one, and returns what went wrong. It is a batch: what reads something the old tree kept finds the new one there.</summary>
+    /// <summary>
+    /// Takes the old tree down and builds the new one, and returns what went wrong. It is a batch: what reads something the old
+    /// tree kept finds the new one there. What goes may close the window or have it built again itself: then that is done.
+    /// </summary>
     Exception? BuildAgain()
     {
+        int builds = _builds;
         var thrown = default(Thrown);
         DisposeTree(ref thrown);
         var error = thrown.Error?.SourceException;
+        if (_disposed || builds != _builds)
+        {
+            return error;
+        }
+
         _store.RemoveWindow(_root.Id);
         DropPresses();
         _focus.Reset();
@@ -408,7 +437,10 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         catch (Exception e)
         {
             error = error == null ? e : new AggregateException(error, e);
-            BuildFailed(error);
+            if (!_disposed && _owner.IsDisposed)
+            {
+                BuildFailed(error);
+            }
         }
 
         return error;

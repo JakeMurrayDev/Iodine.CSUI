@@ -134,7 +134,7 @@ internal sealed partial class Graph
         return before;
     }
 
-    /// <summary>End what <see cref="BeginWatch"/> began. Returns whether the code read anything that can change.</summary>
+    /// <summary>End what <see cref="BeginWatch"/> began. Returns whether the code read anything that can change, and is still there to hear of it.</summary>
     internal bool EndWatch(int watch, in Outside before)
     {
         BatchDepth--;
@@ -145,6 +145,14 @@ internal sealed partial class Graph
         }
 
         Nodes[watch].Marks &= ~NodeMarks.Running;
+        if ((Nodes[watch].Marks & NodeMarks.Going) != 0)
+        {
+            var thrown = default(Thrown);
+            FinishDisposal(watch, ref thrown);
+            thrown.Throw();
+            return false;
+        }
+
         EndTracking(watch);
         return Nodes[watch].DepsHead != 0;
     }

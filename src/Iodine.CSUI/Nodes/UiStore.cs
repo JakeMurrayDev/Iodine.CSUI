@@ -87,7 +87,7 @@ internal sealed partial class UiStore : ILeafMeasure
         }
 
         var node = new Node(this, id, Tree.Generation(id));
-        _creationLog?.Add((id, node.Gen));
+        Graph.Made?.Add((id, node.Gen));
         if (_directed && UI.ReadingDirection.Value == TextDirection.RightToLeft)
         {
             Tree.StartRightToLeft(id);
@@ -99,21 +99,20 @@ internal sealed partial class UiStore : ILeafMeasure
     /// <summary>Error boundaries by the root node of the content they show, for errors from event handlers.</summary>
     internal readonly Dictionary<int, BoundarySegment> Boundaries = new();
 
-    List<(int Id, int Gen)>? _creationLog;
     readonly Stack<List<(int Id, int Gen)>> _spareLogs = new();
 
     /// <summary>Record every node made from now until <see cref="EndCreationLog"/>, so a failed build can free them.</summary>
     internal List<(int Id, int Gen)> BeginCreationLog(out List<(int Id, int Gen)>? outer)
     {
-        outer = _creationLog;
+        outer = Graph.Made;
         var log = _spareLogs.Count > 0 ? _spareLogs.Pop() : new List<(int Id, int Gen)>();
-        _creationLog = log;
+        Graph.Made = log;
         return log;
     }
 
     internal void EndCreationLog(List<(int Id, int Gen)>? outer)
     {
-        _creationLog = outer;
+        Graph.Made = outer;
     }
 
     internal void ReturnCreationLog(List<(int Id, int Gen)> log)
@@ -155,7 +154,29 @@ internal sealed partial class UiStore : ILeafMeasure
         return node;
     }
 
-    /// <summary>Frees what a build made for a place that went as it ran, as where a row's builder closes the window.</summary>
+    /// <summary>
+    /// As <see cref="Build"/>, for a window's tree. A builder that opens a window, or has one built again, and then fails or
+    /// goes, takes none of its nodes with it.
+    /// </summary>
+    internal Node BuildWindow<TState>(Owner owner, TState state, Func<TState, Node> build)
+    {
+        var around = Graph.Made;
+        Graph.Made = null;
+        try { return Build(owner, state, build); }
+        finally { Graph.Made = around; }
+    }
+
+    /// <summary>
+    /// Lets go of what was built for a place that went as the builder ran, as where that closes its own window. A holder takes
+    /// the owner of a part only once it is built, so the builder's own owner is there until it ends, and all it made goes here.
+    /// </summary>
+    internal void Discard(Owner owner, Node node, ref Thrown thrown)
+    {
+        owner.DisposeInto(ref thrown);
+        FreeUnplaced(node);
+    }
+
+    /// <summary>Frees a node that is in no tree, and no window's root, if it is still there.</summary>
     internal void FreeUnplaced(Node node)
     {
         if (node.IsAlive && Tree.Parent(node.Id) == 0 && !_windows.ContainsKey(node.Id))
@@ -172,10 +193,7 @@ internal sealed partial class UiStore : ILeafMeasure
         var (store, nodes) = (Unplaced)state;
         foreach (var (id, gen) in nodes)
         {
-            if (store.Tree.IsLive(id, gen) && store.Tree.Parent(id) == 0 && !store._windows.ContainsKey(id))
-            {
-                store.FreeSubtree(id);
-            }
+            store.FreeUnplaced(new Node(store, id, gen));
         }
     };
 
@@ -188,7 +206,7 @@ internal sealed partial class UiStore : ILeafMeasure
         List<(int Id, int Gen)>? unplaced = null;
         foreach (var made in CollectionsMarshal.AsSpan(log))
         {
-            if (Tree.IsLive(made.Id, made.Gen) && Tree.Parent(made.Id) == 0 && made.Id != built.Id && !Follows(built.Id, made.Id))
+            if (Tree.Parent(made.Id) == 0 && made.Id != built.Id && Tree.IsLive(made.Id, made.Gen) && !Follows(built.Id, made.Id))
             {
                 (unplaced ??= []).Add(made);
             }
@@ -211,10 +229,7 @@ internal sealed partial class UiStore : ILeafMeasure
         catch (Exception error) { undone = error; }
         foreach (var made in log)
         {
-            if (Tree.IsLive(made.Id, made.Gen) && Tree.Parent(made.Id) == 0)
-            {
-                FreeSubtree(made.Id);
-            }
+            FreeUnplaced(new Node(this, made.Id, made.Gen));
         }
 
         return undone;

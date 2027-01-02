@@ -334,6 +334,9 @@ public sealed class Toasts
     bool _windowActive = true, _paused, _leaveDeferred;
     Node _viewport, _previous;
 
+    /// <summary>The regions there are, the last made last: one in each window the toasts show in.</summary>
+    readonly List<Node> _viewports = [];
+
     Toast? _swiped;
 
     /// <summary>The pointer that swipes, and a bit for each finger that is down on the stack.</summary>
@@ -1400,7 +1403,13 @@ public sealed class Toasts
     /// </remarks>
     public Node Viewport(Node node, Func<Toast, Node> toast)
     {
+        _viewports.Add(node);
         _viewport = node;
+        Reactive.OnCleanup(() =>
+        {
+            _ = _viewports.Remove(node);
+            _viewport = _viewports.Count > 0 ? _viewports[^1] : default;
+        });
         node.Overlay(Layer).OverModals().DefaultSafeArea(mode: SafeAreaMode.Offset);
         node.Role(Role.Region).DefaultLabel("Notifications").Focusable().TabStop(false);
         node.State(NodeStates.Open, () => Expanded);
@@ -1444,7 +1453,15 @@ public sealed class Toasts
     /// </remarks>
     public Node Root(Toast t, Node node, SwipeDirection[]? swipe = null)
     {
+        var before = t.Root;
         t.Root = node;
+        Reactive.OnCleanup(() =>
+        {
+            if (t.Root == node)
+            {
+                t.Root = before.IsAlive ? before : default;
+            }
+        });
         t.Swipe = t.Anchored ? [] : swipe ?? DefaultSwipe;
         node.Bind(() => t.Priority, static (n, p) => n.Role(p == ToastPriority.High ? Role.AlertDialog : Role.Dialog)).Focusable();
         if (t.TitleNode.IsAlive)

@@ -183,14 +183,15 @@ internal sealed class ForSegment<T> : Segment where T : notnull
     void ReconcileUntracked(IReadOnlyList<T> list) =>
         Reactive.Untrack((this, list), static s => s.Item1.Reconcile(s.Item2));
 
-    /// <summary>Teardown, the last row first: the parent is going away and frees its subtree, rows included.</summary>
+    /// <summary>Teardown, the last row first: the parent is going away and frees its subtree, rows included, but for those not in it yet.</summary>
     void DisposeAll()
     {
         _gone = true;
         var thrown = default(Thrown);
         for (int i = _count - 1; i >= 0; i--)
         {
-            _owners[i].DisposeInto(ref thrown);
+            var (id, gen) = _rowNodes[i];
+            _store.Discard(_owners[i], new Node(_store, id, gen), ref thrown);
         }
 
         _count = 0;
@@ -239,12 +240,8 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         var store = _store;
         for (int i = owners.Length - 1; i >= 0; i--)
         {
-            owners[i].DisposeInto(ref thrown);
             var (id, gen) = nodes[i];
-            if (store.Tree.IsLive(id, gen) && store.Tree.Parent(id) == 0)
-            {
-                store.FreeSubtree(id);
-            }
+            store.Discard(owners[i], new Node(store, id, gen), ref thrown);
         }
     }
 
@@ -271,9 +268,14 @@ internal sealed class ForSegment<T> : Segment where T : notnull
 
             if (store.FocusMinds(_parent))
             {
-                for (int i = 0; i < oldLen; i++)
+                for (int i = 0; i < oldLen && !_gone; i++)
                 {
                     store.Removing(_rowNodes[i].Id, _rowNodes[0].Id);
+                }
+
+                if (_gone)
+                {
+                    return;
                 }
             }
 
@@ -401,7 +403,7 @@ internal sealed class ForSegment<T> : Segment where T : notnull
         }
         if (midOld > 0 && store.FocusMinds(_parent))
         {
-            for (int i = 0, first = 0; i < midOld; i++)
+            for (int i = 0, first = 0; i < midOld && !_gone; i++)
             {
                 if (s.Used[i])
                 {
@@ -411,6 +413,14 @@ internal sealed class ForSegment<T> : Segment where T : notnull
                 {
                     store.Removing(_rowNodes[start + i].Id, _rowNodes[start + first].Id);
                 }
+            }
+
+            if (_gone)
+            {
+                var late = default(Thrown);
+                Undo(CollectionsMarshal.AsSpan(made), CollectionsMarshal.AsSpan(madeNodes), ref late);
+                late.Throw();
+                return;
             }
         }
 
@@ -481,14 +491,15 @@ internal abstract class BranchSegment(Node parent) : Segment
         {
             try
             {
-                _branch = store.Graph.CreateBranch();
-                var node = store.Build(_branch, state, build);
+                var branch = store.Graph.CreateBranch();
+                var node = store.Build(branch, state, build);
                 if (_gone)
                 {
-                    store.FreeUnplaced(node);
+                    store.Discard(branch, node, ref thrown);
                     return false;
                 }
 
+                _branch = branch;
                 store.Share(node);
                 Nodes.Add((node.Id, node.Gen));
             }

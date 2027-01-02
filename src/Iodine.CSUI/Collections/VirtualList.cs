@@ -541,6 +541,9 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <summary>Whether the columns or the space between lines have changed since the rows were last measured.</summary>
     bool _rearranged;
 
+    /// <summary>Whether the list has gone. What an app does as a row comes or leaves can have closed the window.</summary>
+    bool _gone;
+
     /// <summary>Whether the last layout found every row as tall as the list had it.</summary>
     bool _settled = true;
 
@@ -759,7 +762,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         using (Reactive.BatchScope())
         {
             MoveRows(by);
-            if (_kept is { } kept)
+            if (!_gone && _kept is { } kept)
             {
                 var item = kept.Row.ItemSignal.Peek();
                 int at = _keptAt < _count && EqualityComparer<T>.Default.Equals(items[_keptAt], item) ? _keptAt : IndexOf(items, item);
@@ -771,18 +774,17 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                     if (k >= 0 && k < _active.Count)
                     {
                         var displaced = _active[k];
-                        Leave(displaced);
+                        (_active[k], _kept) = (kept, null);
                         _spare.Push(displaced);
-                        _active[k] = kept;
-                        _kept = null;
+                        Leave(displaced);
                     }
                 }
                 else
                 {
+                    _kept = null;
+                    _spare.Push(kept);
                     LetGoOfFocus(kept);
                     Leave(kept);
-                    _spare.Push(kept);
-                    _kept = null;
                 }
             }
 
@@ -820,6 +822,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                 row.ItemSignal.Set(items[i]);
                 row.Arrive();
             }
+        }
+
+        if (_gone)
+        {
+            return;
         }
 
         if (seen >= 0)
@@ -934,11 +941,11 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
         while (_first < 0 && _active.Count > 0)
         {
             var gone = _active[0];
+            _active.RemoveAt(0);
+            _spare.Push(gone);
+            _first++;
             LetGoOfFocus(gone);
             Leave(gone);
-            _spare.Push(gone);
-            _active.RemoveAt(0);
-            _first++;
         }
 
         _first = Math.Max(0, _first);
@@ -1690,7 +1697,8 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
 
     /// <summary>
     /// Give rows to items [first, last): rows already showing one of them keep it, the rest are reused or made. If
-    /// building a row throws, the list shows the rows before it, so it is whole when the error goes on.
+    /// building a row throws, the list shows the rows before it, so it is whole when the error goes on. Where the list goes as
+    /// a row leaves or is built, as when that closes the window, nothing more is done.
     /// </summary>
     void Assign(int first, int last)
     {
@@ -1720,15 +1728,26 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             }
 
             LetGoOfFocus(leaving);
+            if (_gone)
+            {
+                return;
+            }
+
             _next.Add(leaving);
         }
 
         ExceptionDispatchInfo? failed = null;
         using (Reactive.BatchScope())
         {
-            foreach (var leaving in _next)
+            for (int i = 0; i < _next.Count; i++)
             {
+                var leaving = _next[i];
                 Leave(leaving);
+                if (_gone)
+                {
+                    return;
+                }
+
                 _spare.Push(leaving);
             }
 
@@ -1764,8 +1783,21 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
                     }
                 }
 
+                if (_gone)
+                {
+                    var thrown = default(Thrown);
+                    store.Discard(slot.Owner, slot.Node, ref thrown);
+                    thrown.Throw();
+                    return;
+                }
+
                 slot.Row.ItemSignal.Set(_items[i]);
                 _next.Add(slot);
+            }
+
+            if (_gone)
+            {
+                failed!.Throw();
             }
 
             _active.Clear();
@@ -2054,8 +2086,14 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     /// <remarks>Frees the list's rows, those kept for reuse included.</remarks>
     public void Dispose()
     {
+        _gone = true;
         var (store, thrown) = (_node.Store, default(Thrown));
         store.VirtualLists.Remove(this);
+        for (int i = _next.Count - 1; i >= 0 && i < _next.Count; i--)
+        {
+            store.Discard(_next[i].Owner, _next[i].Node, ref thrown);
+        }
+
         for (int i = _active.Count - 1; i >= 0 && i < _active.Count; i--)
         {
             _active[i].Owner.DisposeInto(ref thrown);
@@ -2074,6 +2112,7 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
             store.FreeUnplaced(s.Node);
         }
 
+        _next.Clear();
         _active.Clear();
         _rows.Nodes.Clear();
         thrown.Throw();
