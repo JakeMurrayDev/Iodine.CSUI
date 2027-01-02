@@ -50,13 +50,13 @@ public partial class GuideTests
     });
 
     [Fact]
-    public void Lines_are_selected_and_copied_with_no_binding_for_it_and_their_view_is_a_group_until_it_scrolls() => TestWindow.Run(() =>
+    public void Lines_are_selected_and_copied_with_no_binding_for_it_and_their_view_is_a_scroll_view_from_the_start() => TestWindow.Run(() =>
     {
         var lines = Signal(Lines(1_000));
         using var w = new TestWindow(() => Div().SizeFull().FlexCol().Child(Log(lines)));
         w.Window.Keymap = new Keymap();
         w.Draw();
-        var view = w.Get(Role.Group, "Log");
+        var view = w.Get(Role.ScrollView, "Log");
         w.Click(w.GetByText("line 2"));
         view.Node.IsFocused.Should().BeTrue();
 
@@ -67,7 +67,7 @@ public partial class GuideTests
         w.Window.CanDispatch<Edit.Copy>().Should().BeTrue();
         w.Key("home").Key("shift-end");
         w.Wheel(view, -400);
-        w.Get(Role.ScrollView, "Log").Node.Should().Be(view.Node, "a view that has scrolled says so");
+        w.Get(Role.ScrollView, "Log").Node.Should().Be(view.Node, "scrolling changes nothing a screen reader has said");
     });
 
     [Fact]

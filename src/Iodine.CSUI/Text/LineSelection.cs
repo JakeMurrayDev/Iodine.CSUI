@@ -115,8 +115,7 @@ public sealed class LineSelection
     /// <returns>The same node.</returns>
     /// <remarks>
     /// The view becomes focusable, with no focus ring, and keeps the role it has: assistive technology hears a
-    /// <see cref="Role.Group"/>, and a <see cref="Role.ScrollView"/> once the view has scrolled, or from the start on
-    /// Android. Name it with <see cref="NodeExtensions.Label(Node, string)"/>.
+    /// <see cref="Role.ScrollView"/>. Name it with <see cref="NodeExtensions.Label(Node, string)"/>.
     /// </remarks>
     public Node Root(Node view)
     {

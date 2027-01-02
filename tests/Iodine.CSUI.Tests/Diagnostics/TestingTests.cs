@@ -128,7 +128,7 @@ public class TestingTests
         var off = UI.Signal(false);
         var on = UI.Signal(false);
         var field = UI.Signal("");
-        Node plain = default, cell = default;
+        Node plain = default, cell = default, pane = default, clipped = default;
         var heard = new List<string>();
         using var w = new TestWindow(() => Div().SizeFull().FlexCol().Gap(4).Children(
             Text(() => text.Value),
@@ -143,6 +143,8 @@ public class TestingTests
             Div().Heading(2).Child(Div().Focusable().Child(Div().Child(Text(() => text.Value)))),
             TextField(field, placeholder: "Name").W(200),
             Div().H(70).OverflowYScroll().FlexCol().For(items, s => Div().H(30).OnClick(_ => { }).Child(Text(s))),
+            pane = Div().W(80).H(20).OverflowScroll().Label("Pane").Child(Div().H(60)),
+            clipped = Div().W(80).H(20).OverflowHidden().Label("Clipped").Child(Div().H(60)),
             plain = Div().W(80).H(20).Child(Text("Plain"))));
         w.Window.Announced += (m, _) => heard.Add(m);
 
@@ -182,6 +184,10 @@ public class TestingTests
         w.Get(Role.Cell).Name.Should().Be("Back !");
         w.Get(Role.Heading).Name.Should().Be("Back");
         w.Get(Role.Group, "Other").Name.Should().Be("Other");
+        w.Get(Role.ScrollView, "Pane").Node.Should().Be(pane, "a named view says what it is before it has scrolled");
+        w.Get(Role.Group, "Clipped").Node.Should().Be(clipped);
+        pane.OverflowHidden(); Check("a named view that scrolls no more");
+        w.Query(Role.ScrollView, "Pane").Should().BeNull();
         w.Get(Role.ScrollView).QueryAll(Role.Button).Select(b => b.Name).Should().Equal(["four", "two", "one", "five", "six"]);
     });
 
