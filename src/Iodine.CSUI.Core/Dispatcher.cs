@@ -154,13 +154,17 @@ public sealed class Dispatcher
 
         if (PostHook is { } hook)
         {
-            hook(() => callback(state));
+            hook(Bound(callback, state));
             return;
         }
 
         _posted.Enqueue(new WorkItem { Callback = callback, State = state, RestoreSync = true });
         WakeHook?.Invoke();
     }
+
+    /// <summary>Apart from what calls it: a lambda that keeps its parameters makes an object in each call, hook or no hook.</summary>
+    static Action Bound(SendOrPostCallback callback, object? state) => () => callback(state);
+
     /// <summary>Runs a callback with a state on this dispatcher's thread at its next pass.</summary>
     /// <remarks>It is safe to call from any thread.</remarks>
     /// <param name="callback">The callback to run.</param>
@@ -174,7 +178,7 @@ public sealed class Dispatcher
 
         if (PostHook is { } hook)
         {
-            hook(() => callback(state));
+            hook(Bound(callback, state));
             return;
         }
 
