@@ -374,6 +374,8 @@ dotnet add src/Counter package Iodine.Headless.CSUI --prerelease
 
 <p>A context menu opens where the secondary button is pressed over its area: as the button goes down on macOS and Linux, and as it comes up on Windows, as each system's own menus do (<code>PlatformConventions.ContextMenuOnRelease</code>). Opened as it goes down, the button held and let go over an item chooses it; held half a second or more and let go outside, it closes. A finger held still for half a second opens it too, and <kbd>Shift</kbd>+<kbd>F10</kbd> or the keyboard's menu key opens it under what holds focus, on its first item. It holds the window while open: <kbd>Tab</kbd> keeps to it, assistive technology finds only it, and the pointer reaches nothing else. Closing gives focus back to what held it. The area has no role of its own, so give its actions a visible control too.</p>
 
+<p>This menu is drawn in the window, in your app's own look. For one the system draws, use <a href="shell.html#context-menus"><code>NativeContextMenu</code></a>. For the rows of a list, one menu on the list is enough: see <a href="building-blocks.html#a-menu-on-a-row">A menu on a row</a>.</p>
+
 <h2>Menubars</h2>
 
 <snippet name="menubar"/>

@@ -54,6 +54,14 @@
   <li><strong>One press, one action.</strong> On macOS a shortcut reaches both the menu and the window. The keymap decides, once: the menu stands aside when the window has the key press already.</li>
 </ul>
 
+<h3 id="a-command-that-cant-always-run">A command that can't always run</h3>
+
+<p>Say in one place when a command can run: where it is handled. <a href="text-input.html#actions-and-keymaps"><code>OnAction</code></a> takes the condition as <code>when</code>:</p>
+
+<snippet name="action-when"/>
+
+<p>While the condition is false, the item is off in every menu that has it, and the action goes on to the next handler outward. An item with an action therefore needs no <code>.Enabled(…)</code>, which would take the place of asking the handlers and write the condition a second time. <code>.Enabled</code> is for an item that runs a function, which has no handler to ask.</p>
+
 <p>Other kinds of item, and state read as the menu opens:</p>
 
 <snippet name="menu-items"/>
@@ -69,6 +77,7 @@
 <ul>
   <li>Actions go from the node, not from the focused one.</li>
   <li>A menu given as a function is made as it opens, and <code>null</code> opens none.</li>
+  <li>Over a list, one menu on the list serves every row: see <a href="building-blocks.html#a-menu-on-a-row">A menu on a row</a>.</li>
   <li>Linux has no such menus. An app that runs there draws its own with the headless <code>ContextMenu</code> (<a href="components.html">Components</a>).</li>
 </ul>
 

@@ -44,8 +44,13 @@ public readonly record struct LinePosition(int Line, int Column) : IComparable<L
 /// <remarks>
 /// The lines scroll in one view, which takes focus and hears the pointer and the keys. A press puts the selection down, a
 /// drag extends it and scrolls the view past its edges, a second press takes a word and a third the line. Shift with a
-/// press, the arrows, Home or End extends it. The platform's shortcuts, and the Edit menu's commands, select everything
-/// and copy.
+/// press extends it. A finger scrolls the view instead.
+/// <para>
+/// The view takes its keys itself, so an app binds none of them: <see cref="ModifierKeys.Primary"/> with A selects every
+/// line and with C copies, as <see cref="Edit.SelectAll"/> and <see cref="Edit.Copy"/> from a menu do. Shift extends the
+/// selection with Left and Right by a character, with Up and Down by a line, and with Home and End to the ends of the
+/// line. Every other key goes on to the view's own handlers and the app's.
+/// </para>
 /// <para>
 /// The selection is kept as positions, not nodes, so it reaches over the rows a <see cref="VirtualList{T}"/> hasn't made.
 /// It stays when the view loses focus, drawn paler.
@@ -108,6 +113,11 @@ public sealed class LineSelection
     /// <summary>Makes a node the view the lines scroll in.</summary>
     /// <param name="view">The node: a scroll view, or a <see cref="VirtualList{T}"/>'s.</param>
     /// <returns>The same node.</returns>
+    /// <remarks>
+    /// The view becomes focusable, with no focus ring, and keeps the role it has: assistive technology hears a
+    /// <see cref="Role.Group"/>, and a <see cref="Role.ScrollView"/> once the view has scrolled, or from the start on
+    /// Android. Name it with <see cref="NodeExtensions.Label(Node, string)"/>.
+    /// </remarks>
     public Node Root(Node view)
     {
         _view = view;

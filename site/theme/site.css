@@ -409,6 +409,8 @@ kbd {
 
 /* ---------------------------------------------------------------- notes, tables, figures */
 
+.doc img { max-width: 100%; height: auto; }
+
 .note {
   margin: 1.5rem 0;
   padding: 0.9rem 1.15rem;
@@ -443,6 +445,22 @@ figure img {
   background: #16171b;
 }
 figcaption { margin-top: 0.6rem; font: 0.85rem/1.45 var(--sans); color: var(--ink-3); }
+
+/* What an app needn't write, beside the framework's own way: two columns, or one over the other on a phone. */
+.swaps-head, .swaps > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; }
+.doc > .swaps-head, .doc > .swaps { max-width: var(--wide); }
+.swaps-head {
+  margin-top: 1.4rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--ink-3);
+  font: 600 0.8125rem/1.4 var(--sans);
+  color: var(--ink-2);
+}
+.swaps { margin: 0 0 2rem; }
+.swaps > div { padding: 0.8rem 0; border-bottom: 1px solid var(--rule); }
+.swaps dt, .swaps dd { margin: 0; min-width: 0; font-size: 1rem; line-height: 1.5; }
+.swaps dt { color: var(--ink-2); }
+.swaps code { overflow-wrap: anywhere; }
 
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 1.75rem 0 2rem; }
 .pair figure { margin: 0; }
@@ -541,6 +559,16 @@ figcaption { margin-top: 0.6rem; font: 0.85rem/1.45 var(--sans); color: var(--in
   .code { margin-left: -0.25rem; margin-right: -0.25rem; }
   .code pre { font-size: 0.78rem; padding: 0.85rem 0.9rem; }
   .pair { grid-template-columns: 1fr; }
+  .swaps-head { display: none; }
+  .swaps { border-top: 1px solid var(--rule); }
+  .swaps > div { grid-template-columns: 1fr; gap: 0.6rem; }
+  .swaps dt::before, .swaps dd::before {
+    display: block;
+    font: 600 0.8125rem/1.6 var(--sans);
+    color: var(--ink-3);
+  }
+  .swaps dt::before { content: "You are about to write"; }
+  .swaps dd::before { content: "Write this"; }
   .hero { grid-template-columns: 1fr; gap: 1.25rem; }
   .element { width: 5.5rem; height: 6rem; }
   .element-z { font-size: 0.75rem; top: 0.45rem; left: 0.55rem; }
