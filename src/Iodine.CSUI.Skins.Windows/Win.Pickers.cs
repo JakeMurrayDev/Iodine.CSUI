@@ -34,10 +34,10 @@ public static partial class Win
         where TKey : notnull
     {
         var select = new HL.Select<TKey>(items, selection) { Disabled = disabled, MaxHeight = ListHeight };
-        var value = Div().FlexCol().FlexGrow().Children(select.ValueText(Div(), placeholder), select.ValueWidth(Div()));
+        var value = Div().FlexCol().FlexGrow().MinW(0).Children(select.ValueText(Div(), placeholder), select.ValueWidth(Div()));
         var trigger = Erring(Filled(Div().FlexRow().ItemsCenter().Gap(8).MinH(32).MinW(64).Ps(11).Pe(12).Pt(5).Pb(6).Rounded(4), WinButtonStyle.Standard))
             .Children(value, Glyph(Glyphs.Down).TextColor(static t => t.TextMuted));
-        var box = Div().FlexCol().Children(
+        var box = Div().FlexCol().MaxW(Length.Fraction(1)).Children(
             select.Trigger(trigger),
             select.Popover(() =>
             {

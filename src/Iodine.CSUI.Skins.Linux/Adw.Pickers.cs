@@ -33,11 +33,11 @@ public static partial class Adw
         where TKey : notnull
     {
         var select = new HL.Select<TKey>(items, selection) { Disabled = disabled, AlignItemWithTrigger = false, MaxHeight = ListHeight };
-        var value = Div().FlexCol().FlexGrow().Children(select.ValueText(Div(), placeholder), select.ValueWidth(Div()));
+        var value = Div().FlexCol().FlexGrow().MinW(0).Children(select.ValueText(Div(), placeholder), select.ValueWidth(Div()));
         var trigger = Named(Filled(Box().Gap(6).Px(9).Children(value, Glyph(Glyphs.Down)), AdwButtonStyle.Standard)
             .When(NodeStates.Open, static s => s.Bg(AdwColors.Share30)), label);
-        return Div().FlexCol().ItemsStart().Children(
-            select.Trigger(trigger),
+        return Div().FlexCol().ItemsStart().MaxW(Length.Fraction(1)).Children(
+            select.Trigger(trigger.MaxW(Length.Fraction(1))),
             select.Popover(() =>
             {
                 var keys = Memo(() => KeysOf(items));

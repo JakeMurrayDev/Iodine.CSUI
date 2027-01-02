@@ -288,26 +288,47 @@ public class PickerListTests
         widths[1].Should().BeInRange(200, widths[0] + 0.5f);
     });
 
+    /// <summary>The widths go by small steps and the titles break at many places, as a fault here shows only where a line ends near the edge, and each system's font puts that elsewhere.</summary>
     [Theory]
-    [InlineData("Win")]
-    [InlineData("Adw")]
-    public void In_a_place_narrower_than_its_widest_option_the_button_keeps_to_its_place(string skin) => TestWindow.Run(() =>
+    [InlineData("Win", "A rather longer title")]
+    [InlineData("Win", "One two three four five six")]
+    [InlineData("Win", "Internationalisation")]
+    [InlineData("Win with a header", "A rather longer title")]
+    [InlineData("Win with a header", "Internationalisation")]
+    [InlineData("Adw", "A rather longer title")]
+    [InlineData("Adw", "One two three four five six")]
+    [InlineData("Adw", "Internationalisation")]
+    public void In_a_place_narrower_than_its_widest_option_the_button_keeps_to_its_place(string skin, string title) => TestWindow.Run(() =>
     {
         int[] ids = [0, 1];
-        var items = new ListCollection<int, int>(() => ids, static id => id, static id => id == 0 ? "A rather longer title" : "Short");
+        var items = new ListCollection<int, int>(() => ids, static id => id, id => id == 0 ? title : "Short");
+        var chosen = Nothing();
+        var start = new ChangeDetails(ChangeReason.None);
+        chosen.Set([0], ref start);
+        var place = Signal(0f);
         foreach (bool row in (bool[])[false, true])
         {
-            var chosen = Nothing();
-            var start = new ChangeDetails(ChangeReason.None);
-            chosen.Set([0], ref start);
-            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().ItemsStart().Child((row ? Div().FlexRow() : Div().FlexCol()).W(120).Child(skin switch
+            using var w = new TestWindow(() => Div().SizeFull().P(20).FlexCol().ItemsStart().Child((row ? Div().FlexRow() : Div().FlexCol()).W(() => place.Value).Child(skin switch
             {
                 "Win" => Win.ComboBox(items, chosen),
-                _ => Adw.DropDown(items, chosen),
+                "Adw" => Adw.DropDown(items, chosen),
+                _ => Win.ComboBox(items, chosen, header: "Kind"),
             })), new Size(Width, Height), 1);
             var button = w.Get(Role.ComboBox).Node;
-            button.WindowBounds().Box.Width.Should().BeLessThanOrEqualTo(120.5f, $"in a {(row ? "row" : "column")}");
-            TextWidth(button, "A rather longer title").Should().BeLessThan(120);
+            for (place.Value = 80; place.Value <= 240; place.Value += 4)
+            {
+                w.Draw();
+                string where = $"in a {(row ? "row" : "column")} {place.Value} wide";
+                var box = button.WindowBounds().Box;
+                box.Width.Should().BeLessThanOrEqualTo(place.Value + 0.5f, where);
+                for (var child = button.FirstChild; child.IsAlive; child = child.NextSibling)
+                {
+                    var inside = child.WindowBounds().Box;
+                    (inside.X + inside.Width).Should().BeLessThan(box.X + box.Width, where);
+                }
+
+                TextWidth(button, title).Should().BeLessThan(place.Value, where);
+            }
         }
     });
 

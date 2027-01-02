@@ -349,7 +349,11 @@ public sealed class Select<TKey>
     /// </summary>
     /// <param name="into">The node to hold the options' texts, in the same text style as the value's.</param>
     /// <returns>The node, hidden from assistive technology.</returns>
-    /// <remarks>Of more than 32 options, it holds only the 32 whose texts look widest from their letters.</remarks>
+    /// <remarks>
+    /// Of more than 32 options, it holds only the 32 whose texts look widest from their letters. In a trigger that is a row, give
+    /// the node around it and the value's text a <c>MinW(0)</c>, so that the texts wrap where the trigger is narrow and what is
+    /// beside them, such as an arrow, keeps its place.
+    /// </remarks>
     public Node ValueWidth(Node into)
     {
         _widest = Text(WriteWidest).NoWrap();
