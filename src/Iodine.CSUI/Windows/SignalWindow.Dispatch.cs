@@ -82,13 +82,14 @@ public sealed partial class SignalWindow
                 {
                     d = Meant(d);
                     bool bar = false;
+                    int opened = _store.OpenedAtPoint;
                     bool took = OnMouseDown(d, ref bar);
                     if (!bar && _store.HasWindowPointers)
                     {
                         WindowPointer(new WindowPointerEvent(PointerPhase.Down, d.Position, PathTarget(), d.Button, d.Modifiers, d.Pointer) { BlockedBy = Blocked(), PointerId = d.PointerId });
                     }
 
-                    if (d.Button == MouseButton.Right && _store.HasNodeMenu && !bar && !PlatformConventions.Current.ContextMenuOnRelease)
+                    if (d.Button == MouseButton.Right && _store.HasNodeMenu && !bar && opened == _store.OpenedAtPoint && !PlatformConventions.Current.ContextMenuOnRelease)
                     {
                         took |= ShowMenuAt(d.Position, d.Pointer);
                     }
@@ -98,13 +99,14 @@ public sealed partial class SignalWindow
             case MouseUpEvent u:
                 {
                     u = Meant(u);
+                    int opened = _store.OpenedAtPoint;
                     bool took = OnMouseUp(u);
                     if (_store.HasWindowPointers)
                     {
                         WindowPointer(new WindowPointerEvent(PointerPhase.Up, u.Position, PathTarget(), u.Button, u.Modifiers, u.Pointer) { BlockedBy = Blocked(), PointerId = u.PointerId, IsCanceled = u.IsCanceled });
                     }
 
-                    if (u is { Button: MouseButton.Right, IsCanceled: false } && _store.HasNodeMenu && PlatformConventions.Current.ContextMenuOnRelease)
+                    if (u is { Button: MouseButton.Right, IsCanceled: false } && _store.HasNodeMenu && opened == _store.OpenedAtPoint && PlatformConventions.Current.ContextMenuOnRelease)
                     {
                         took |= ShowMenuAt(u.Position, u.Pointer);
                     }

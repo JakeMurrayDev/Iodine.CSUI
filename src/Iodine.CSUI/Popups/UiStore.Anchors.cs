@@ -59,6 +59,9 @@ internal sealed partial class UiStore
     /// </summary>
     internal bool FocusGoesBack { get; set; }
 
+    /// <summary>How many popups have opened at a point, as context menus do. A press that opened one opens no native menu too.</summary>
+    internal int OpenedAtPoint { get; set; }
+
     /// <summary>The innermost popup whose parts hold a node, or null.</summary>
     internal Popup? PopupAround(int id)
     {

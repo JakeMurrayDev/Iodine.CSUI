@@ -46,6 +46,11 @@ Iodine.CSUI.ChangeHistory.Redo() -> bool
 Iodine.CSUI.ChangeHistory.Undo() -> bool
 Iodine.CSUI.ChangeHistory.Undo(Iodine.CSUI.ChangeHistory.Change change) -> bool
 Iodine.CSUI.ChangeReason.AnchorHidden = 36 -> Iodine.CSUI.ChangeReason
+Iodine.CSUI.DrawnMenu
+Iodine.CSUI.DrawnMenu.At.get -> Iodine.CSUI.Point
+Iodine.CSUI.DrawnMenu.Items.get -> Iodine.CSUI.NativeMenuItems!
+Iodine.CSUI.DrawnMenu.Place(Iodine.CSUI.Node portal) -> void
+Iodine.CSUI.DrawnMenu.Pointer.get -> Iodine.CSUI.PointerKind
 Iodine.CSUI.FieldCompletion
 Iodine.CSUI.FocusMemory
 Iodine.CSUI.FocusMemory.Clear() -> void
@@ -362,6 +367,7 @@ static Iodine.CSUI.NodeExtensions.DefaultLabel(this Iodine.CSUI.Node node, Syste
 static Iodine.CSUI.NodeExtensions.DefaultRole(this Iodine.CSUI.Node node, Iodine.CSUI.Role role) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.DefaultSafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.DispatchAction<T>(this Iodine.CSUI.Node node, T! action) -> bool
+static Iodine.CSUI.NodeExtensions.DrawsMenus(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.DrawnMenu!>! draw) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.End<T>(this T node, System.Func<float>! inset) -> T
 static Iodine.CSUI.NodeExtensions.FlexBasis<T>(this T node, System.Func<Iodine.CSUI.Length>! basis) -> T
 static Iodine.CSUI.NodeExtensions.FollowedBy(this Iodine.CSUI.Node node, Iodine.CSUI.Node follower) -> Iodine.CSUI.Node
@@ -379,6 +385,7 @@ static Iodine.CSUI.NodeExtensions.NativeContextMenu(this Iodine.CSUI.Node node, 
 static Iodine.CSUI.NodeExtensions.OnAccessAction(this Iodine.CSUI.Node node, System.Func<string?>! name, System.Action! handler) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.OnAccessAction(this Iodine.CSUI.Node node, string! name, System.Action! handler) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.OnAction<T>(this Iodine.CSUI.Node node, System.Action<T!>! handler, System.Func<bool>! when) -> Iodine.CSUI.Node
+static Iodine.CSUI.NodeExtensions.OpensNativeMenu(this Iodine.CSUI.Node node, Iodine.CSUI.Point at, Iodine.CSUI.PointerKind by) -> bool
 static Iodine.CSUI.NodeExtensions.Range(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.AccessRange>! range) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeExtensions.Right<T>(this T node, System.Func<float>! inset) -> T
 static Iodine.CSUI.NodeExtensions.SafeArea(this Iodine.CSUI.Node node, Iodine.CSUI.SafeAreaEdges edges = Iodine.CSUI.SafeAreaEdges.All, Iodine.CSUI.SafeAreaMode mode = Iodine.CSUI.SafeAreaMode.Padding) -> Iodine.CSUI.Node

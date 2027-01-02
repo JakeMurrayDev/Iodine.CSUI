@@ -68,7 +68,7 @@ public sealed class ListBox<TKey>
     /// <remarks>In a popup or dialog that Escape closes, the list box leaves Escape to it either way.</remarks>
     public bool EscapeClears { get; init; } = true;
 
-    /// <summary>Gets or initializes the context menu of an option, which the system draws: one function for them all.</summary>
+    /// <summary>Gets or initializes the context menu of an option, which the system draws, or a skin where the system has none: one function for them all.</summary>
     /// <value>Makes the menu as it opens, given the option's key, or gives <see langword="null"/> for none now; or <see langword="null"/>,
     /// the default, for no menus.</value>
     /// <remarks>A secondary press selects the option first, unless it is selected, and the menu key opens the menu of the one that

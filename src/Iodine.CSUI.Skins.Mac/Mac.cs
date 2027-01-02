@@ -119,8 +119,11 @@ public static partial class Mac
     }
 
     /// <summary>Styles a window's content as a macOS window's: its background, and text in the system font at 13 points in the label color.</summary>
+    /// <remarks>Give it to the node that holds all of the window. Where the system has no menus of its own for a node, as on Linux, it draws those of
+    /// <see cref="NodeExtensions.NativeContextMenu(Node, NativeMenu)"/> and of a list's <see cref="SelectableList{TKey}.RowMenu"/> in the window
+    /// (<see cref="NodeExtensions.DrawsMenus"/>).</remarks>
     /// <param name="node">The node that holds the window's content.</param>
     /// <returns>The same node, styled.</returns>
     public static Node Root(Node node) =>
-        node.Bg(static t => t.Background).TextColor(static t => t.Text).TextSize(13);
+        node.Bg(static t => t.Background).TextColor(static t => t.Text).TextSize(13).DrawsMenus(DrawMenu);
 }

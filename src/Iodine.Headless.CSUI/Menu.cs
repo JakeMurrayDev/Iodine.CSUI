@@ -1044,7 +1044,7 @@ public abstract class Menu
                 return;
             }
 
-            if (d.Button == MouseButton.Right && !PlatformConventions.Current.ContextMenuOnRelease)
+            if (d.Button == MouseButton.Right && !PlatformConventions.Current.ContextMenuOnRelease && !node.OpensNativeMenu(d.Position, d.Pointer))
             {
                 s_contextTaken = ContextOpen(d.Position, d.Pointer, d.Modifiers, press: true);
             }
@@ -1052,7 +1052,8 @@ public abstract class Menu
         node.OnLongPress(LongPressed);
         node.OnMouseUp(u =>
         {
-            if (s_contextTaken || u.IsCanceled || u.Button != MouseButton.Right || !PlatformConventions.Current.ContextMenuOnRelease)
+            if (s_contextTaken || u.IsCanceled || u.Button != MouseButton.Right || !PlatformConventions.Current.ContextMenuOnRelease
+                || node.OpensNativeMenu(u.Position, u.Pointer))
             {
                 return;
             }
@@ -1061,15 +1062,15 @@ public abstract class Menu
         });
         node.OnKeyDown(k =>
         {
-            if (!(k.Key == Key.Menu && k.Modifiers == Modifiers.None || k.Key == Key.F10 && k.Modifiers == Modifiers.Shift))
+            if (!(k.Key == Key.Menu && k.Modifiers == Modifiers.None || k.Key == Key.F10 && k.Modifiers == Modifiers.Shift)
+                || node.OpensNativeMenu(default, PointerKind.Keyboard))
             {
                 return false;
             }
+
             var focused = node.FocusedInWindow();
             var box = (focused.IsAlive && node.Contains(focused) ? focused : node).WindowBounds().Box;
-            var at = new Point(box.X - 2, box.Y + box.Height + 5);
-            _openLast = false;
-            return ContextOpen(at, PointerKind.Keyboard, k.Modifiers, press: false);
+            return ContextOpenByKey(new Point(box.X, box.Y + box.Height), k.Modifiers);
         });
         return node;
     }
@@ -1095,6 +1096,39 @@ public abstract class Menu
         }
 
         ContextOpen(at, PointerKind.Keyboard, Modifiers.None, press: false, reason: ChangeReason.ImperativeAction);
+    }
+
+    /// <summary>Opens a context menu at a point for what is being handled: the press or the release of a button, or a key.</summary>
+    /// <remarks>
+    /// It is for a menu that something other than its <see cref="Trigger"/> opens, and behaves as that one's: a button that is still held chooses the item
+    /// it is let go over, and a key puts the menu's corner at <paramref name="at"/> and highlights the first item. Where
+    /// <see cref="PlatformConventions.ContextMenuOnRelease"/> is set, call it as the button comes up.
+    /// </remarks>
+    /// <param name="at">The point, in window coordinates.</param>
+    /// <param name="by">What asked for it.</param>
+    /// <exception cref="InvalidOperationException">The menu isn't a <see cref="ContextMenu{TKey}"/>.</exception>
+    public void ShowAt(Point at, PointerKind by)
+    {
+        if (!_context)
+        {
+            throw new InvalidOperationException("Iodine: Only a context menu opens at a point.");
+        }
+
+        if (by == PointerKind.Keyboard)
+        {
+            ContextOpenByKey(at, Modifiers.None);
+        }
+        else
+        {
+            ContextOpen(at, by, Modifiers.None, press: Pointers.Clicks(by) && !PlatformConventions.Current.ContextMenuOnRelease);
+        }
+    }
+
+    /// <summary>Opens the menu with its corner at a point, where the one the pointer opens lies a little over it.</summary>
+    bool ContextOpenByKey(Point at, Modifiers modifiers)
+    {
+        _openLast = false;
+        return ContextOpen(new Point(at.X - 2, at.Y + 5), PointerKind.Keyboard, modifiers, press: false);
     }
 
     bool ContextOpen(Point at, PointerKind pointer, Modifiers modifiers, bool press, Bounds? box = null,

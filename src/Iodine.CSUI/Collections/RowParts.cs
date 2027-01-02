@@ -64,6 +64,8 @@ internal sealed partial class UiStore
     internal void DropRows(Node root) => _rowHolders!.Remove(root);
 
     /// <summary>The lists shown, by their containers. There is one at least, as a list asks it.</summary>
+    internal IRowMenus? RowMenusOf(Node root) => _rowHolders is not null && _rowHolders.TryGetValue(root, out var holder) ? holder as IRowMenus : null;
+
     internal Dictionary<Node, IRowHolder>.ValueCollection RowHolders => _rowHolders!.Values;
 
     /// <summary>What a node says it is to the row it is in, or a popup's place in the tree, or a control if it takes focus or hears clicks and is no cell.</summary>

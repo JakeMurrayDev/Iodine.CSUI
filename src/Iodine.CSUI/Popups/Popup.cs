@@ -95,6 +95,9 @@ public sealed partial class Popup : IFreeWatcher
 
     internal void Hovering(PopupTrigger? over) => _hovered = over;
 
+    /// <summary>The native menu the popup was made to show, once: it goes as the popup has closed.</summary>
+    internal DrawnMenu? Drawn { get; set; }
+
     /// <summary>Gets or sets whether the popup stays closed now.</summary>
     /// <value>A function read as a signal, or <see langword="null"/> for a popup that is never disabled. The popup
     /// closes if it turns <see langword="true"/> while it is open.</value>
@@ -763,6 +766,11 @@ public sealed partial class Popup : IFreeWatcher
 
                 if (!was)
                 {
+                    if (AnchorsToPoint && _host.IsAlive)
+                    {
+                        _host.Store.OpenedAtPoint++;
+                    }
+
                     _openMethod = d.Pointer;
                     _before.Note(_host.IsAlive ? _host.FocusedInWindow() : default);
                 }
@@ -954,6 +962,10 @@ public sealed partial class Popup : IFreeWatcher
         }
         Settled?.Invoke(opened);
         Completed?.Invoke(opened);
+        if (!opened)
+        {
+            Drawn?.Closed();
+        }
     }
 
     /// <summary>Closes the popup from code, as the app's own action.</summary>

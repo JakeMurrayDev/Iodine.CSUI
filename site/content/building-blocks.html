@@ -107,8 +107,8 @@
   <li><strong>The menu is the item's.</strong> If its row is made anew while the menu is open, what is chosen is still done. If the item goes, it isn't.</li>
   <li><strong>Return <code>null</code></strong> for no menu. A disabled row has none. A row's own <code>NativeContextMenu</code> wins over <code>RowMenu</code>.</li>
   <li><strong>List boxes, tables and trees</strong> have <code>RowMenu</code> too, and so has a skin's list that is given one of them.</li>
-  <li><strong>The system draws the menu,</strong> on macOS, Windows and iOS. On iOS a held finger selects nothing, so act on the key there.</li>
-  <li><strong>Linux has no such menus.</strong> Draw one over the whole list there, which asks <code>TrySelectForMenu</code> as it opens: it selects the row and gives its key. With <a href="linux-skin.html">the Linux skin</a> that is <code>Adw.ContextMenu(node, () => list.TrySelectForMenu(out var key) ? MenuFor(key) : null)</code>.</li>
+  <li><strong>The system draws the menu,</strong> on macOS, Windows and iOS. On iOS a held finger selects nothing, so act on the key there. Linux has no such menus, so there <a href="linux-skin.html">your skin</a> draws it in the window, and you write nothing more.</li>
+  <li><strong>To draw the menu yourself</strong> on every platform, put a skin's <code>ContextMenu</code> over the whole list and ask <code>TrySelectForMenu</code> as it opens: it selects the row and gives its key. Set that or <code>RowMenu</code>, not both: where a list has both, the row's menu opens.</li>
 </ul>
 
 <p>To do something else with a press on a row, ask <code>TryGetPressed</code> in a handler on the list's container. It gives the row's key and the node pressed, for any mouse button, and <code>false</code> for a press on a button or a field in the row, which is that control's.</p>

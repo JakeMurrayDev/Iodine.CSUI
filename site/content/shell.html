@@ -89,7 +89,7 @@
 
 <h3 id="context-menus">A node's own menu</h3>
 
-<p><code>NativeContextMenu</code> gives a node a menu the system draws, from the same items: on a right click on macOS and Windows (on a Mac, a click with <kbd>Control</kbd> held is one), and on iOS on a long press, which lifts the node beside its menu.</p>
+<p><code>NativeContextMenu</code> gives a node a menu the system draws, from the same items: on a right click on macOS and Windows (on a Mac, a click with <kbd>Control</kbd> held is one), and on iOS on a long press, which lifts the node beside its menu. Linux has no such menus, so there your skin draws it, on a right click, <kbd>Shift</kbd>+<kbd>F10</kbd> or the menu key.</p>
 
 <snippet name="native-context-menu"/>
 
@@ -97,7 +97,7 @@
   <li>Actions go from the node, not from the focused one.</li>
   <li>A menu given as a function is made as it opens, and <code>null</code> opens none.</li>
   <li>For the rows of a list, set <code>RowMenu</code> on the list: see <a href="building-blocks.html#a-menu-on-a-row">A menu on a row</a>.</li>
-  <li>Linux has no such menus. An app that runs there draws one: a skin's <code>ContextMenu</code>, such as <a href="linux-skin.html">the Linux skin's</a>, takes the same <code>NativeMenu</code>.</li>
+  <li>On Linux it needs a skin's <code>Root</code> around the page, such as <a href="linux-skin.html">the Linux skin's</a> <code>Adw.Root</code>. With a look of your own, give the page <code>DrawsMenus</code>, which is handed each menu to draw. Without either, none opens there.</li>
 </ul>
 
 <h2>File dialogs</h2>

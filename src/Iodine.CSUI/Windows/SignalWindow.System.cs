@@ -296,15 +296,17 @@ public sealed partial class SignalWindow
         return press is not null && (press.Dragging || press.Contest.Owner.Kind != DragKind.None) ? null : w.MenuAt(at, press?.Touches ?? true);
     }, null);
 
+    SystemMenu? MenuAt(Point at, bool touch) => HolderAt(at, touch) is { IsAlive: true } n ? MenuOf(n, _store.MenuOf(n.Id)!) : null;
+
     /// <summary>
-    /// The menu of the innermost node at a place that says what is to happen there: for a finger, which holds, a node with a
+    /// The innermost node at a place that says what is to happen there, if that is to open its menu: for a finger, which holds, a node with a
     /// long press or a drag of its own does. For a mouse's button only one that hears both does, as a menu the app draws.
     /// </summary>
-    SystemMenu? MenuAt(Point at, bool touch)
+    Node HolderAt(Point at, bool touch)
     {
         if (_dndActive)
         {
-            return null;
+            return default;
         }
 
         HitTest(at, _asked);
@@ -317,19 +319,19 @@ public sealed partial class SignalWindow
             }
 
             bool holds = _store.LongPressHandler(n.Id) != null;
-            if (_store.MenuOf(n.Id) is { } make)
+            if (_store.MenuOf(n.Id) is not null)
             {
-                return holds && touch ? null : MenuOf(n, make);
+                return holds && touch ? default : n;
             }
 
             holds &= touch || _store.MouseDownHandler(n.Id) != null;
             if (holds || (_store.Ui[n.Id].Flags & (UiFlags.Editor | UiFlags.Selectable)) != 0 || touch && _store.DragSourceOf(n.Id) is { Out: null })
             {
-                return null;
+                return default;
             }
         }
 
-        return null;
+        return default;
     }
 
     /// <summary>A node's menu with the state of its items now, or null if it has nothing to show.</summary>
@@ -383,6 +385,7 @@ public sealed partial class SignalWindow
             var (enabled, on, label) = item.StateIn(this, n);
             items.Add(new SystemMenuItem
             {
+                Of = item,
                 Label = label,
                 Symbol = item.SymbolName,
                 Enabled = enabled,
@@ -430,32 +433,75 @@ public sealed partial class SignalWindow
         return true;
     }
 
-    /// <summary>A right click where a node has a native menu: has the host show it, unless the system asks for menus itself.</summary>
+    /// <summary>
+    /// A right click where a node has a native menu: has the host show it, unless the system asks for menus itself. A press that closes a drawn menu finds
+    /// no node, as that one's layer goes only once the press was handled.
+    /// </summary>
     bool ShowMenuAt(Point at, PointerKind by) =>
-        _windowHost is { TakesHolds: false } host && MenuAt(at, PlatformConventions.Current.Touches(by)) is { } menu && Show(host, menu, at);
+        _windowHost is { TakesHolds: false } host && MenuAt(at, PlatformConventions.Current.Touches(by)) is { } menu && Show(host, menu, at, by);
 
     /// <summary>The key for menus went down: shows the one of the focused node, or of the nearest around it that has one, below it.</summary>
-    bool ShowMenuOfFocused()
+    bool ShowMenuOfFocused() => _windowHost is { } host && HolderAroundFocused() is { IsAlive: true } n && MenuOf(n, _store.MenuOf(n.Id)!) is { } menu
+        && Show(host, menu, new Point(menu.Region.X, menu.Region.Y + menu.Region.Height), PointerKind.Keyboard);
+
+    Node HolderAroundFocused()
+    {
+        for (int id = Focused.IsAlive ? Focused.Id : 0; id != 0; id = id == _root.Id ? 0 : _store.Tree.Parent(id))
+        {
+            if (_store.MenuOf(id) is not null && !_store.IsDisabled(id))
+            {
+                return _store.NodeOf(id);
+            }
+        }
+
+        return default;
+    }
+
+    /// <summary>Whether what is being handled is to open a native menu of something in a node: the system's, or one that is drawn.</summary>
+    internal bool OpensNativeMenu(Node around, Point at, PointerKind by)
     {
         if (_windowHost is not { } host)
         {
             return false;
         }
 
-        for (int id = Focused.IsAlive ? Focused.Id : 0; id != 0; id = id == _root.Id ? 0 : _store.Tree.Parent(id))
+        bool key = by == PointerKind.Keyboard;
+        var n = key ? MenuForKeyIn(around) : MenuForPressIn(around, at, PlatformConventions.Current.Touches(by));
+        return n.IsAlive && (host.ShowsMenus || (host.TakesHolds ? !key : _store.MenuDrawerAround(n.Id) is not null));
+    }
+
+    Node MenuForKeyIn(Node around)
+    {
+        for (var n = Focused; n.IsAlive; n = n.Parent)
         {
-            if (_store.MenuOf(id) is { } make && !_store.IsDisabled(id))
+            if (_store.RowMenusOf(n) is { TakesMenuKey: true })
             {
-                return MenuOf(_store.NodeOf(id), make) is { } menu && Show(host, menu, new Point(menu.Region.X, menu.Region.Y + menu.Region.Height));
+                return _store.Within(n.Id, around.Id) ? n : default;
+            }
+
+            if (_store.MenuOf(n.Id) is not null && !_store.IsDisabled(n.Id))
+            {
+                return n != around && _store.Within(n.Id, around.Id) ? n : default;
             }
         }
 
-        return false;
+        return default;
     }
 
-    bool Show(IWindowHost host, SystemMenu menu, Point at)
+    Node MenuForPressIn(Node around, Point at, bool touch)
     {
-        if (!host.ShowMenu(menu, at))
+        for (var n = PressTarget; n.IsAlive; n = n.Parent)
+        {
+            _store.RowMenusOf(n)?.HoldPressed();
+        }
+
+        return _store.HasNodeMenu && HolderAt(at, touch) is { IsAlive: true } holder && holder != around && _store.Within(holder.Id, around.Id) ? holder : default;
+    }
+
+    /// <summary>Opens a node's menu: the host's own, or one that is drawn in the window where the host has none and doesn't ask for them itself.</summary>
+    bool Show(IWindowHost host, SystemMenu menu, Point at, PointerKind by)
+    {
+        if (!host.ShowMenu(menu, at) && (host.TakesHolds || !DrawMenu(menu, at, by)))
         {
             return false;
         }

@@ -119,10 +119,13 @@ public static partial class Adw
     }
 
     /// <summary>Styles a window's content as a GNOME window's: its background, and text in the system font at 11 points.</summary>
+    /// <remarks>Give it to the node that holds all of the window. Where the system has no menus of its own for a node, as on Linux, it draws those of
+    /// <see cref="NodeExtensions.NativeContextMenu(Node, NativeMenu)"/> and of a list's <see cref="SelectableList{TKey}.RowMenu"/> in the window
+    /// (<see cref="NodeExtensions.DrawsMenus"/>).</remarks>
     /// <param name="node">The node that holds the window's content.</param>
     /// <returns>The same node, styled.</returns>
     public static Node Root(Node node) =>
-        node.Bg(static t => t.Background).TextColor(static t => t.Text).TextSize(TextSize);
+        node.Bg(static t => t.Background).TextColor(static t => t.Text).TextSize(TextSize).DrawsMenus(DrawMenu);
 
     /// <summary>Builds text in one of libadwaita's text styles.</summary>
     /// <param name="text">The text.</param>

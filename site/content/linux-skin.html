@@ -68,6 +68,8 @@
 
 <p>If a menu's items are <a href="services.html">actions</a>, don't write their keys again. <code>Adw.MenuActionItem(menu, key, action)</code> shows the action's keys, dispatches the action and is disabled while nothing handles it. If you have a <a href="shell.html#menus"><code>NativeMenu</code></a>, give it to <code>Adw.ContextMenu</code> or <code>Adw.MenuButton</code> as it is, or as a function that makes one when the menu opens. Its actions go from the menu's area, or from what has focus in it.</p>
 
+<p>Linux has no menus of its own for a part of a window, so <code>Adw.Root</code> draws those your app gives to <a href="shell.html#context-menus"><code>NativeContextMenu</code></a> and to a list's <a href="building-blocks.html#a-menu-on-a-row"><code>RowMenu</code></a>. Put it around the whole window.</p>
+
 <p><code>Adw.MenuBar</code> draws the <code>NativeMenuBar</code> that macOS and Windows show themselves.</p>
 
 <p>The pictures were drawn on a Mac, so their letters are its font's, not GNOME's.</p>

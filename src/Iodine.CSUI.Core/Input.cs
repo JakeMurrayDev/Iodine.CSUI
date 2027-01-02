@@ -1301,10 +1301,14 @@ internal interface IWindowHost
     /// <value><see langword="true"/> on iOS; other hosts keep the default, <see langword="false"/>.</value>
     bool TakesHolds => false;
 
+    /// <summary>Gets a value indicating whether <see cref="ShowMenu"/> shows menus here.</summary>
+    /// <value><see langword="true"/> on macOS and Windows; other hosts keep the default, <see langword="false"/>.</value>
+    bool ShowsMenus => false;
+
     /// <summary>Shows a node's native menu for a right click, on hosts whose system doesn't ask for it.</summary>
     /// <param name="menu">The menu.</param>
     /// <param name="at">Where it opens, in logical pixels.</param>
-    /// <returns><see langword="true"/> if it is shown, now or once the events waiting are handled; <see langword="false"/> where the host has no such menus.</returns>
+    /// <returns><see langword="true"/> if it is shown, now or once the events waiting are handled; <see langword="false"/> where the host has no such menus, and the app may draw it.</returns>
     bool ShowMenu(SystemMenu menu, Point at) => false;
 
     /// <summary>
