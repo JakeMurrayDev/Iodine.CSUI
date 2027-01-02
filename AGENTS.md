@@ -2,6 +2,14 @@
 
 Iodine.CSUI: a UI framework drawn on the GPU with fine-grained signals, Native AOT, and no allocation on interaction frames. What it is: [README.md](README.md). How each part works: the table below. Its terms: [docs/CONTEXT.md](docs/CONTEXT.md). Family-wide facts: [FAMILY.md](https://github.com/JakeMurrayDev/Iodine/blob/main/FAMILY.md).
 
+## Where to work
+
+Start each session in a worktree of its own, on a new branch from the latest `origin/main`, whatever the main checkout is on: its branch may be another session's. Only a session that needs the unmerged changes of the session that started it branches from that session's branch.
+
+```bash
+git fetch origin main && git worktree add .claude/worktrees/<name> -b <name> origin/main
+```
+
 ## Commands
 
 Build, test, the policy checks, the public API script and the gates: [CONTRIBUTING.md](CONTRIBUTING.md#commands).
