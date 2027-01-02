@@ -242,6 +242,7 @@ Iodine.CSUI.ShownTooltip.Trigger.get -> Iodine.CSUI.Node
 Iodine.CSUI.SignalWindow.DoAccessAction(Iodine.CSUI.Node node, string! name) -> bool
 Iodine.CSUI.SignalWindow.Fold.get -> Iodine.CSUI.Bounds?
 Iodine.CSUI.SignalWindow.KeyboardInset.get -> float
+Iodine.CSUI.SignalWindow.PlatformWindow.get -> Iodine.CSUI.PlatformWindow?
 Iodine.CSUI.SignalWindow.SafeArea.get -> Iodine.CSUI.Edges
 Iodine.CSUI.SignalWindow.ScreenColors.get -> Iodine.CSUI.ScreenColors
 Iodine.CSUI.TextBuilder.Append(scoped System.ReadOnlySpan<char> text) -> Iodine.CSUI.TextBuilder
@@ -360,6 +361,7 @@ static Iodine.CSUI.ScreenPose.Shift(float x) -> Iodine.CSUI.ScreenPose
 static Iodine.CSUI.ScreenPose.operator !=(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.ScreenPose.operator ==(Iodine.CSUI.ScreenPose left, Iodine.CSUI.ScreenPose right) -> bool
 static Iodine.CSUI.Sharing.Share(this Iodine.CSUI.Node node, params Iodine.CSUI.ShareItem[]! items) -> System.Threading.Tasks.Task<Iodine.CSUI.ShareResult>!
+static Iodine.CSUI.SignalWindow.Open(Iodine.CSUI.WindowOptions! options, System.Func<Iodine.CSUI.PlatformWindow!, Iodine.CSUI.Node>! app, Iodine.CSUI.TextSystem? text = null) -> Iodine.CSUI.SignalWindow!
 static Iodine.CSUI.TextEditors.IsTextEditor(this Iodine.CSUI.Node node) -> bool
 static Iodine.CSUI.UI.Commits(this Iodine.CSUI.Node field, System.Func<string!>! value, System.Action<string!>! commit) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Completes(this Iodine.CSUI.Node field, Iodine.CSUI.FieldCompletion! complete) -> Iodine.CSUI.Node

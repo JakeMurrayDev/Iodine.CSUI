@@ -61,6 +61,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
     int _stamp;
     bool _repaint = true;
     bool _disposed;
+    bool _closesHost;
     bool _answersHitTest;
     readonly List<(int Id, int Gen)> _path = new();
     const MouseButton NoButton = (MouseButton)byte.MaxValue;
@@ -536,10 +537,68 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
     /// </remarks>
     public static SignalWindow Mount(IRenderHost host, Func<Node> app) => new(host, app);
 
+    /// <summary>Opens a window with an app's content in it, which gets the window's input and frames and goes as the window closes.</summary>
+    /// <remarks>
+    /// <para>Call <see cref="Platform.Run"/> once the first is open. Every window may be opened this way, and each closed by its
+    /// own button, by <see cref="PlatformWindow.Close"/> or by <see cref="Dispose"/>, from its content's own handlers, builders
+    /// and cleanups too. However it closes, its content is disposed before the <see cref="PlatformWindow.Closed"/> handlers
+    /// the app adds are called.</para>
+    /// <para>If <paramref name="app"/> throws, the window closes again and the error goes on.</para>
+    /// <para>To draw in a window some other way, make a <see cref="PlatformWindow"/>, <see cref="Mount"/> the content in it, and
+    /// pass its events on.</para>
+    /// </remarks>
+    /// <param name="options">The window's title, size and place, the limits on its size, and how it looks.</param>
+    /// <param name="app">The component function that builds the tree, given the window, for its title bar, its dialogs, or to close it.</param>
+    /// <param name="text">The fonts the window draws with; <see langword="null"/> for those of the windows open already, or the system's own for the first.</param>
+    /// <returns>The window's content. <see cref="PlatformWindow"/> is the window.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The caller isn't the platform's thread, or on macOS isn't the main thread, or SDL or WebGPU couldn't make the window.
+    /// </exception>
+    public static SignalWindow Open(WindowOptions options, Func<PlatformWindow, Node> app, TextSystem? text = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(app);
+        var platform = new PlatformWindow(options, text ?? Platform.SharedText ?? TextSystem.CreateDefault());
+        return Fill(platform, () => app(platform));
+    }
+
+    /// <summary>Puts content in a window just made, and keeps the two together from then on.</summary>
+    internal static SignalWindow Fill(IOpenWindow host, Func<Node> app)
+    {
+        SignalWindow? content = null;
+        bool closed = false;
+        host.Closed += () =>
+        {
+            closed = true;
+            try { content?.Dispose(); }
+            catch (Exception error) when (Diagnostics.Handled(error)) { }
+        };
+        try { content = new SignalWindow(host, app) { _closesHost = true }; }
+        catch
+        {
+            host.Dispose();
+            throw;
+        }
+
+        if (closed)
+        {
+            content.Dispose();
+            return content;
+        }
+
+        host.Input += e => content.Dispatch(e);
+        host.Frame += () => content.Draw();
+        return content;
+    }
+
+    /// <summary>Gets the window on the screen that the content is in.</summary>
+    /// <value>The window, or <see langword="null"/> for content in a host that is none, such as a test's.</value>
+    public PlatformWindow? PlatformWindow => _host as PlatformWindow;
+
     /// <inheritdoc />
     /// <remarks>
     /// Disposing the window disposes what its component function made (nodes, bindings, effects, timers and key
-    /// bindings made inside it) and frees its tree.
+    /// bindings made inside it) and frees its tree. One made by <see cref="Open"/> closes the window it is in.
     /// </remarks>
     public void Dispose()
     {
@@ -602,6 +661,10 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
 
             _store.SweepWindowHandlers();
             IdleTrim.OnWindowClosed(_store);
+            if (_closesHost)
+            {
+                ((IOpenWindow)_host).Close();
+            }
         }
     }
 }

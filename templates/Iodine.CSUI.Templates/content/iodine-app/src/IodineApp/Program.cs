@@ -6,19 +6,18 @@ public partial class Program
     [STAThread]
     static void Main()
     {
-        var text = TextSystem.CreateDefault();
-        using var window = new PlatformWindow("IodineApp", 480, 320, text);
-        using var ui = SignalWindow.Mount(window, Counter);
-
-        window.Input += e =>
-        {
-            // Esc quits, unless something in the UI took it.
-            if (!ui.Dispatch(e) && e is KeyDownEvent { Key: Key.Escape })
+        SignalWindow.Open(new WindowOptions { Title = "IodineApp", Size = new Size(480, 320) }, window => Counter()
+            // Esc closes the window, unless something in the UI took it.
+            .OnWindowKeyDown(e =>
             {
+                if (e.Key != Key.Escape)
+                {
+                    return false;
+                }
+
                 window.Close();
-            }
-        };
-        window.Frame += () => ui.Draw();
-        window.Run();
+                return true;
+            }));
+        Platform.Run();
     }
 }

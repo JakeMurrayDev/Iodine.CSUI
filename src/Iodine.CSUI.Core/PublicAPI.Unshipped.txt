@@ -375,15 +375,19 @@ static Iodine.CSUI.PenSettings.ShowsHoverPreview.get -> bool
 static Iodine.CSUI.PickedFiles.Find(string? kept) -> string?
 static Iodine.CSUI.PickedFiles.Keep(string! path) -> string!
 static Iodine.CSUI.PickedFiles.LetGo(string! path) -> void
+static Iodine.CSUI.Platform.ActiveWindow.get -> Iodine.CSUI.PlatformWindow?
 static Iodine.CSUI.Platform.AppState.get -> Iodine.CSUI.AppState
 static Iodine.CSUI.Platform.AppStateChanged -> System.Action?
 static Iodine.CSUI.Platform.Launch(System.Action! main) -> void
 static Iodine.CSUI.Platform.MemoryLow -> System.Action?
+static Iodine.CSUI.Platform.OpenUrl(string! url, params System.ReadOnlySpan<string!> schemes) -> bool
 static Iodine.CSUI.Platform.Opened -> System.Action<Iodine.CSUI.OpenRequest>?
 static Iodine.CSUI.Platform.Power.get -> Iodine.CSUI.PowerState
 static Iodine.CSUI.Platform.PowerChanged -> System.Action?
+static Iodine.CSUI.Platform.Reveal(string! path) -> bool
 static Iodine.CSUI.Platform.SupportsMultipleWindows.get -> bool
 static Iodine.CSUI.Platform.WindowRequested -> System.Action<Iodine.CSUI.WindowRequest>?
+static Iodine.CSUI.Platform.Windows.get -> System.Collections.Generic.IReadOnlyList<Iodine.CSUI.PlatformWindow!>!
 static Iodine.CSUI.PowerState.operator !=(Iodine.CSUI.PowerState left, Iodine.CSUI.PowerState right) -> bool
 static Iodine.CSUI.PowerState.operator ==(Iodine.CSUI.PowerState left, Iodine.CSUI.PowerState right) -> bool
 static Iodine.CSUI.Rgba.P3(float r, float g, float b, float a = 1) -> Iodine.CSUI.Rgba

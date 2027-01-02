@@ -31,17 +31,11 @@ sealed class App : IStage, IDisposable
         var link = Link.Start(new Inbox(Dispatcher.Current, Take), seed);
         (Fleet.Link, Link) = (link, link);
         Shell = new Shell(Fleet);
-        Platform = new PlatformWindow(new WindowOptions { Title = "Flotilla", Size = size, MinimumSize = new Size(760, 480), TitleBar = TitleBarStyle.Hidden }, text);
-        Page = SignalWindow.Mount(Platform, Shell.Build);
+        Page = SignalWindow.Open(new WindowOptions { Title = "Flotilla", Size = size, MinimumSize = new Size(760, 480), TitleBar = TitleBarStyle.Hidden }, _ => Shell.Build(), text);
         Page.Keymap = Shell.Keys().Bind("secondary-w", new CloseWindow());
         Page.MenuBar = Menus();
-        Platform.Input += e => Page.Dispatch(e);
-        Platform.Frame += Draw;
-        Platform.Closed += () =>
-        {
-            Dispose();
-            CSUI.Platform.Post(Platform.Dispose);
-        };
+        Page.PlatformWindow!.Frame += Passed;
+        Page.PlatformWindow.Closed += Dispose;
     }
 
     public Fleet Fleet { get; }
@@ -50,13 +44,11 @@ sealed class App : IStage, IDisposable
 
     public Shell Shell { get; }
 
-    public PlatformWindow Platform { get; }
-
     public SignalWindow Page { get; }
 
     public Action? Drawn { get; set; }
 
-    public void RequestFrame() => Platform.RequestFrame();
+    public void RequestFrame() => Page.PlatformWindow!.RequestFrame();
 
     void Take(List<Event> events)
     {
@@ -67,11 +59,15 @@ sealed class App : IStage, IDisposable
         }
     }
 
-    void Draw()
+    FrameStats _drawn;
+
+    /// <summary>The page had its turn to draw: a frame it drew took times no other did.</summary>
+    void Passed()
     {
-        if (Page.Draw())
+        if (Page.LastStats is var now && now != _drawn)
         {
-            Fleet.Meter.Drew(Page.LastStats.SurfaceWaitMs);
+            _drawn = now;
+            Fleet.Meter.Drew(now.SurfaceWaitMs);
         }
 
         Drawn?.Invoke();

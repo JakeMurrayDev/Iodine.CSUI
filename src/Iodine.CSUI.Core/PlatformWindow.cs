@@ -37,7 +37,7 @@ namespace Iodine.CSUI;
 /// as a click in it, as in other macOS apps.
 /// </para>
 /// </remarks>
-public static unsafe class Platform
+public static unsafe partial class Platform
 {
     static bool s_started, s_quit, s_inFrame;
     static int s_thread;
@@ -301,6 +301,26 @@ public static unsafe class Platform
 
     /// <summary>The open windows, the one the person used last first.</summary>
     static readonly List<PlatformWindow> s_byUse = [];
+
+    /// <summary>Gets the app's open windows, in the order they opened.</summary>
+    /// <value>
+    /// The windows as they are now: the list follows them, so keep none of it between passes of the loop. One told to close is in it
+    /// until it has: it is gone as its <see cref="PlatformWindow.Closed"/> is raised. Empty before the first.
+    /// </value>
+    /// <remarks>Read it on the UI thread. Every window of the app's is in it, that of <c>DevTools</c> too while it is open.</remarks>
+    public static IReadOnlyList<PlatformWindow> Windows { get; } = s_windows.AsReadOnly();
+
+    /// <summary>Gets the window the person works in: the one the keyboard goes to or, while another app has it, the one it went to last.</summary>
+    /// <value>The window, or <see langword="null"/> while none is open. One told to close is never it.</value>
+    /// <remarks>
+    /// It is the one to show a dialog over, or to run a command of the app's menu in. Read it on the UI thread.
+    /// <see cref="PlatformWindow.IsActive"/> says whether the keyboard goes to it now.
+    /// </remarks>
+    public static PlatformWindow? ActiveWindow =>
+        SceneBook<PlatformWindow>.Front(s_byUse, static w => w.TakesInput && !w.IsClosing, static w => !w.IsAway);
+
+    /// <summary>The fonts the window used last draws with, which a new one shares unless it is given others.</summary>
+    internal static TextSystem? SharedText => s_byUse.Count > 0 ? s_byUse[0].Text : null;
 
     /// <summary>The person turned to a window: it took the keyboard, or was pressed, or came to the front.</summary>
     internal static void Used(PlatformWindow window)
@@ -1051,7 +1071,7 @@ public static unsafe class Platform
 /// an assistive technology connects.
 /// </para>
 /// </remarks>
-public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWindowHost, IDisposable
+public sealed unsafe partial class PlatformWindow : IOpenWindow, IClipboard, IWindowHost
 {
     SDL_Window* _window;
     IntPtr _metalView;
@@ -2443,8 +2463,16 @@ public sealed unsafe partial class PlatformWindow : IRenderHost, IClipboard, IWi
         if (_window != null && Closed is { } closed)
         {
             Closed = null;
-            closed();
+            try { closed(); }
+            finally { Release(); }
+            return;
         }
+
+        Release();
+    }
+
+    void Release()
+    {
         StopTextInput();
         SecureKeyboard(false);
         _link?.Dispose();
