@@ -228,12 +228,11 @@ public sealed class FathomTests
         s.W.Click(s.File("modified "));
         s.Settle();
         var shown = s.Changes.Diff.Document;
-        // read again, the diff would have this line and be another one
         File.AppendAllText(s.PathOf(s.Changes.Diff.File.Value!.Path), "one more line\n");
         s.W.Key(Key.Down, Modifiers.Shift);
         s.Settle();
         s.Changes.Unstaged.AllChosen.Should().HaveCount(2);
-        s.Changes.Diff.Document.Should().BeSameAs(shown);
+        s.Changes.Diff.Document.Should().BeSameAs(shown, "read again, it would have the line added since and be another one");
 
         s.W.Key(Key.Up, Modifiers.Shift);
         s.Settle();
