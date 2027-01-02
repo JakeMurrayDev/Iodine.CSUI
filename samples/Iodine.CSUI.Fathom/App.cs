@@ -120,11 +120,11 @@ sealed class App(TextSystem text, string? dataFolder)
         }
     }
 
-    NativeMenuBar Menus(Workspace? workspace)
+    public NativeMenuBar Menus(Workspace? workspace)
     {
         var file = new NativeMenu("File",
             NativeMenuItem.For("Open Repository…", new OpenRepository()),
-            NativeMenuItem.Of(new NativeMenu("Open Recent", [.. Recent.Folders.Select(folder => NativeMenuItem.Run(Recent.Short(folder), () => Report(Open(folder), workspace)))])),
+            NativeMenuItem.Of("Open Recent", () => new NativeMenu("", [.. Recent.Folders.Select(folder => NativeMenuItem.Run(Recent.Short(folder), () => Report(Open(folder), workspace)))])),
             NativeMenuItem.Separator(),
             NativeMenuItem.For("Show in Finder", new RevealRepository()),
             NativeMenuItem.For("Close Window", new CloseWindow()));

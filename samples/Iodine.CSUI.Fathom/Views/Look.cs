@@ -5,13 +5,6 @@ using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Fathom;
 
-/// <summary>What a context menu offers.</summary>
-/// <param name="Title">Its title, which no other in the menu has.</param>
-/// <param name="Run">What it does.</param>
-/// <param name="Keys">The keys that do the same, to show beside it.</param>
-/// <param name="Enabled">Whether it can be done; <see langword="null"/> for always.</param>
-sealed record MenuAction(string Title, Action Run, string? Keys = null, Func<bool>? Enabled = null);
-
 /// <summary>Files of the working copy on their way to another app.</summary>
 sealed record DraggedFiles(string[] Paths, string Said);
 
@@ -85,44 +78,9 @@ static class Look
     /// <summary>A line of text that ends in dots where it doesn't fit.</summary>
     public static Node Line(Func<string> text) => Text(text).Truncate();
 
-    /// <summary>What a pane says in the middle when it has nothing to show.</summary>
-    public static Node Empty(Func<string> text) => Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexCol().ItemsCenter().JustifyCenter().P(20)
-        .Child(Text(text).TextColor(static t => t.TextMuted).TextCenter());
-
     /// <summary>The strip over a pane, with its title and what acts on it.</summary>
     public static Node Strip(params ReadOnlySpan<Node> parts) => Div().H(32).FlexNone().Px(10).Gap(8).FlexRow().ItemsCenter()
         .BorderB(1).BorderColor(static t => t.Border).Children(parts);
-
-    /// <summary>Gives a list or table a context menu. A <see langword="null"/> among the actions is a line between them.</summary>
-    public static Node Menu(Node area, params MenuAction?[] actions)
-    {
-        MenuAction[] all = [.. actions.OfType<MenuAction>()];
-        var menu = new ContextMenu<string>(new ListCollection<MenuAction, string>(() => all, static a => a.Title, static a => a.Title, static a => a.Enabled is { } can && !can()))
-        {
-            OnAction = (title, _) => all.First(a => a.Title == title).Run(),
-        };
-        return Mac.ContextMenu(Div().Flex1().MinH(0).FlexCol().Child(area), menu,
-            () => [.. actions.Select(a => a is null ? Mac.MenuSeparator(menu) : Mac.MenuItem(menu, a.Title, a.Keys))]).Flex1().MinH(0);
-    }
-
-    /// <summary>Tells which row the secondary button is pressed on, so that a menu acts on what is under the pointer.</summary>
-    /// <param name="list">The list or table.</param>
-    /// <param name="layout">Its rows.</param>
-    /// <param name="point">Told the row's place in the list.</param>
-    public static Node PointsAtRows<T>(this Node list, VirtualList<T> layout, Action<int> point)
-    {
-        // the skin's padding around the rows
-        const float Padding = 6;
-        return list.OnMouseDown(e =>
-        {
-            Node view = layout;
-            float at = e.Position.Y - view.WindowPosition.Y - Padding + view.ScrollOffset.Y;
-            if (e.Button == MouseButton.Right && layout.Count > 0 && at >= 0 && layout.IndexAtOffset(at) is var row && at < layout.OffsetOf(row) + 24)
-            {
-                point(row);
-            }
-        });
-    }
 
     /// <summary>A file in a list: how it changed, its name, and its folder after it.</summary>
     public static Node File(VirtualRow<FileChange> row) => Div().Flex1().MinW(0).FlexRow().ItemsCenter().Gap(8).Children(

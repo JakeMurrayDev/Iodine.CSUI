@@ -1,81 +1,53 @@
-using Iodine.Headless.CSUI;
-
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Fathom;
+
+/// <summary>A file in a list. The working copy has the same one in two lists when a part of it is staged.</summary>
+readonly record struct FileKey(DiffSource In, string Path);
 
 /// <summary>Files that differ, and which of them are chosen.</summary>
 sealed class FileList
 {
     readonly Signal<IReadOnlyList<FileChange>> _files = Signal<IReadOnlyList<FileChange>>([]);
+    readonly DiffSource _source;
 
-    /// <param name="mode">Whether several can be chosen.</param>
-    /// <param name="picked">Told when the user chooses.</param>
-    /// <param name="acted">What Return or a double click does.</param>
-    public FileList(SelectionMode mode, Action? picked = null, Action? acted = null)
+    /// <param name="source">What the files differ in.</param>
+    /// <param name="selection">What is chosen. Lists that share it have one choice between them.</param>
+    public FileList(DiffSource source, SelectionModel<FileKey> selection)
     {
-        Selection = new SelectionModel<string>(mode)
-        {
-            OnChange = (ReadOnlySpan<string> keys, ref ChangeDetails details) =>
-            {
-                if (details.Reason != ChangeReason.None && keys.Length > 0)
-                {
-                    picked?.Invoke();
-                }
-            },
-        };
-        var items = new ListCollection<FileChange, string>(() => _files.Value, static f => f.Path, static f => f.Name);
-        AllChosen = items.Selected(Selection);
-        List = new ListBox<string>(items, Selection)
-        {
-            OnAction = acted is null ? null : _ => acted(),
-        };
+        (_source, Selection) = (source, selection);
+        Items = new ListCollection<FileChange, FileKey>(() => _files.Value, KeyOf, static f => f.Name);
+        AllChosen = Items.Selected(selection);
     }
 
-    public ListBox<string> List { get; }
+    public ListCollection<FileChange, FileKey> Items { get; }
 
-    public SelectionModel<string> Selection { get; }
+    public SelectionModel<FileKey> Selection { get; }
 
     public IReadOnlyList<FileChange> Files => _files.Value;
 
-    /// <summary>The file whose diff shows: the first of those chosen.</summary>
-    public FileChange? Chosen => Selection.TryGetFirst(out string? path) && List.Items.IndexOf(path) is >= 0 and var i ? _files.Value[i] : null;
+    /// <summary>The first file chosen, if it is in this list.</summary>
+    public FileChange? Chosen => Selection.TryGetFirst(out var key) ? Find(key) : null;
 
-    /// <summary>Every file chosen, in the order listed.</summary>
-    public SelectedItems<FileChange, string> AllChosen { get; }
+    /// <summary>Every file chosen in this list, in its order.</summary>
+    public SelectedItems<FileChange, FileKey> AllChosen { get; }
 
-    /// <summary>Chooses a file that a menu is opened over, unless it is one of those chosen already.</summary>
-    public void PointAt(string path)
-    {
-        if (!Selection.IsSelected(path))
-        {
-            var details = new ChangeDetails(ChangeReason.TriggerPress);
-            Selection.Set([path], ref details);
-        }
-    }
+    public FileKey KeyOf(FileChange file) => new(_source, file.Path);
+
+    public FileChange? Find(FileKey key) => Items.IndexOf(key) is >= 0 and var i ? _files.Value[i] : null;
 
     /// <summary>Lists other files. Those chosen stay chosen where they are still listed.</summary>
-    /// <param name="files">The files.</param>
-    /// <param name="chooses">Whether one must be chosen: where none of the old ones is left, the one in the first's place.</param>
-    public void Take(IReadOnlyList<FileChange> files, bool chooses = true)
+    public void Take(IReadOnlyList<FileChange> files) => _files.Value = files;
+
+    public void ChooseFirst()
     {
-        using var _ = BatchScope();
-        using var untracked = UntrackScope();
-        int place = Chosen is { } chosen ? _files.Value.ToList().IndexOf(chosen) : 0;
-        var paths = files.Select(static f => f.Path).ToHashSet();
-        string[] left = [.. _files.Value.Where(f => Selection.IsSelected(f.Path) && paths.Contains(f.Path)).Select(static f => f.Path)];
-        if (left.Length == 0 && chooses && files.Count > 0)
+        if (_files.Peek() is [var first, ..])
         {
-            left = [files[Math.Clamp(place, 0, files.Count - 1)].Path];
+            Selection.Replace(KeyOf(first));
         }
-
-        _files.Value = files;
-        Choose(left);
-    }
-
-    public void Choose(ReadOnlySpan<string> paths)
-    {
-        var details = new ChangeDetails(ChangeReason.None);
-        Selection.Set(paths, ref details);
+        else
+        {
+            Selection.Clear();
+        }
     }
 }

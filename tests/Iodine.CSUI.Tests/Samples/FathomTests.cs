@@ -93,6 +93,9 @@ public sealed class FathomTests
 
         public AccessNode File(string name) => W.QueryAll(Role.Option).First(n => n.Name.Contains(name, StringComparison.Ordinal));
 
+        /// <summary>An item of the menu the system was last asked to show.</summary>
+        public SystemMenuItem MenuItem(string label) => W.Host.Menus[^1].Menu.Items.Single(i => i.Label == label);
+
         /// <summary>Where a character of a line of the diff shown is, in the window.</summary>
         public Point At(DiffModel diff, int line, int column)
         {
@@ -372,8 +375,9 @@ public sealed class FathomTests
         s.W.Query(Role.AlertDialog).Should().BeNull();
         s.W.Click(s.File("NOTES.md"), MouseButton.Right);
         s.Settle();
-        s.W.Get(Role.MenuItem, "Discard Changes…").Has(AccessStates.Disabled).Should().BeTrue();
-        s.W.Click(s.W.Get(Role.MenuItem, "Copy Path"));
+        s.MenuItem("Stage").Enabled.Should().BeTrue();
+        s.MenuItem("Discard Changes…").Enabled.Should().BeFalse();
+        s.MenuItem("Copy Path").Run!();
         s.W.Host.ClipboardText.Should().Be("NOTES.md");
     });
 
@@ -384,8 +388,99 @@ public sealed class FathomTests
         s.W.Click(row, MouseButton.Right);
         s.Settle();
         s.History.Selected.Should().Be(s.Git("rev-parse", "HEAD~1"));
-        s.W.Click(s.W.Get(Role.MenuItem, "Copy Commit Hash"));
+        s.MenuItem("Copy Commit Hash").Run!();
         s.W.Host.ClipboardText.Should().Be(s.Git("rev-parse", "HEAD~1"));
+        s.MenuItem("Copy Description").Run!();
+        s.W.Host.ClipboardText.Should().Be("Add a very long file");
+
+        s.W.Click(s.W.Get(Role.ListBox, "Files changed").QueryAll(Role.Option).Single(), MouseButton.Right);
+        s.MenuItem("Copy Path").Run!();
+        s.W.Host.ClipboardText.Should().Be("src/Generated/Big.cs");
+    });
+
+    [Fact]
+    public void A_menu_over_one_of_several_files_chosen_acts_on_them_all() => Run(s =>
+    {
+        s.ShowChanges();
+        s.W.Click(s.W.Get(Role.ListBox, "Not Staged").QueryAll(Role.Option)[0]);
+        s.W.Key(Key.Down, Modifiers.Shift);
+        s.Settle();
+        string[] chosen = [.. s.Changes.Unstaged.AllChosen.Select(static f => f.Path)];
+        chosen.Should().HaveCount(2);
+        s.W.Click(s.File(Path.GetFileName(chosen[1])), MouseButton.Right);
+        s.MenuItem("Copy Path").Run!();
+        s.W.Host.ClipboardText.Should().Be(chosen[1], "it is the file pressed, not the first one chosen");
+        s.MenuItem("Stage").Run!();
+        s.Settle();
+        s.Changes.Staged.Files.Select(static f => f.Path).Should().Contain(chosen);
+    });
+
+    [Fact]
+    public void The_two_lists_have_one_choice_and_the_next_file_is_chosen_as_one_is_staged() => Run(s =>
+    {
+        s.ShowChanges();
+        string[] unstaged = [.. s.Changes.Unstaged.Files.Select(static f => f.Path)];
+        unstaged.Length.Should().BeGreaterThan(2);
+        s.Changes.Unstaged.Chosen!.Path.Should().Be(unstaged[0], "the first file is chosen as the page first shows");
+
+        s.W.Click(s.W.Get(Role.ListBox, "Staged").QueryAll(Role.Option)[0]);
+        s.Settle();
+        s.Changes.Unstaged.AllChosen.Should().BeEmpty();
+        (s.Changes.Diff.Source, s.Changes.Diff.File.Value).Should().Be((DiffSource.Staged, s.Changes.Staged.Files[0]));
+
+        var shown = new List<FileChange?>();
+        UI.Effect(() => shown.Add(s.Changes.Diff.File.Value));
+        s.W.Click(s.File(Path.GetFileName(unstaged[1])));
+        s.Settle();
+        s.Changes.Staged.AllChosen.Should().BeEmpty();
+        s.W.Key("secondary-shift-s");
+        s.Settle();
+        s.Changes.Unstaged.AllChosen.Should().ContainSingle().Which.Path.Should().Be(unstaged[2], "it is in the place of the one staged");
+        s.Changes.Diff.File.Value!.Path.Should().Be(unstaged[2]);
+        shown.Should().NotContainNulls("the diff goes from one file to the next, and not through none");
+
+        s.Changes.StageAll();
+        s.Settle();
+        s.Changes.Staged.Chosen.Should().Be(s.Changes.Staged.Files[0], "the other list has the only files there are");
+        s.W.GetByText("Everything is staged or committed").Should().NotBeNull();
+    });
+
+    [Fact]
+    public void Another_files_diff_starts_at_its_top() => Run(s =>
+    {
+        var diff = s.History.Diff;
+        s.W.Wheel(s.At(diff, 3, 10), 2_000);
+        s.Settle();
+        diff.Selection.Layout!.Rendered.First.Should().BeGreaterThan(0);
+        var document = diff.Document;
+        s.W.Click(s.W.QueryAll(Role.Row).First(static r => r.Name.Contains("Add a very long file", StringComparison.Ordinal)));
+        s.Settle();
+        diff.Document.Should().NotBeSameAs(document);
+        ((VirtualList<int>)diff.Selection.Layout!).Node.ScrollOffset.Should().Be(Point.Zero);
+    });
+
+    [Fact]
+    public void A_search_that_finds_nothing_says_so_in_place_of_the_rows() => Run(s =>
+    {
+        s.W.Tree.All.Should().NotContain(static n => n.Name == "No commits match");
+        s.History.Query.Value = "nobody wrote this";
+        s.Settle();
+        s.W.GetByText("No commits match").Should().NotBeNull();
+        s.History.Query.Value = "";
+        s.Settle();
+        s.W.Tree.All.Should().NotContain(static n => n.Name == "No commits match");
+        s.W.QueryAll(Role.Row).Should().NotBeEmpty();
+    });
+
+    [Fact]
+    public void Open_Recent_lists_what_was_opened_since_the_menus_were_made() => TestWindow.Run(() =>
+    {
+        using var folder = new FathomGitTests.Folder();
+        var app = new App(TextSystem.CreateDefault(), null);
+        var recent = app.Menus(null).Menus.SelectMany(static m => m.Items).Single(static i => i.Text == "Open Recent");
+        recent.SubmenuNow()!.Items.Should().BeEmpty();
+        app.Recent.Add(folder.Path);
+        recent.SubmenuNow()!.Items.Should().ContainSingle().Which.Text.Should().Be(Recent.Short(folder.Path));
     });
 
     [Fact]

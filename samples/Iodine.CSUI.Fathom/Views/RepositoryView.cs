@@ -64,25 +64,6 @@ sealed class RepositoryView
         var history = _workspace.History;
         history.Follow();
         changes.Follow();
-        // what is said stays while the alert goes away
-        var trouble = Signal(false);
-        var said = Signal("");
-        Effect(() =>
-        {
-            if (_workspace.Problem.Value is { } problem)
-            {
-                said.Value = problem;
-            }
-
-            trouble.Value = _workspace.Problem.Value is not null;
-        });
-        Effect(() =>
-        {
-            if (!trouble.Value)
-            {
-                _workspace.Problem.Value = null;
-            }
-        });
 
         var content = Div().Flex1().MinH(0).FlexCol().Bg(static t => t.Background).Children(
             Bar(),
@@ -104,11 +85,11 @@ sealed class RepositoryView
                         Mac.Sidebar(_tree, Item, static p => Icon(p.Kind)).Flex1().H(Length.Auto).MinH(0).Pt(0).Bg(Rgba.Transparent).Label("Repository")),
                     content,
                     _sidebar, 150, 420, "Sidebar's width", leastOther: Math.Max(ChangesView.LeastWidth, HistoryView.LeastWidth)),
-                Mac.Alert(trouble, "Git couldn't do that", () => said.Value, [new MacAlertButton("OK", MacButtonRole.Default)]),
-                Mac.Alert(changes.Asking, "Discard the changes?", () => What(changes.Discarding),
+                Mac.Alert(_workspace.Problem, static _ => "Git couldn't do that", static problem => problem, [new MacAlertButton<string>("OK", MacButtonRole.Default)]),
+                Mac.Alert(changes.Discarding, static _ => "Discard the changes?", What,
                 [
-                    new MacAlertButton("Discard", MacButtonRole.Destructive, changes.Discard),
-                    new MacAlertButton("Cancel", MacButtonRole.Cancel),
+                    new MacAlertButton<IReadOnlyList<FileChange>>("Discard", MacButtonRole.Destructive, changes.Discard),
+                    new MacAlertButton<IReadOnlyList<FileChange>>("Cancel", MacButtonRole.Cancel),
                 ]));
     }
 

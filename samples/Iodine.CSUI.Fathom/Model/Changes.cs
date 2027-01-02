@@ -11,8 +11,8 @@ sealed class Changes
     public Changes(Workspace workspace)
     {
         _workspace = workspace;
-        Unstaged = new FileList(SelectionMode.Multiple, () => Staged!.Choose([]), StageChosen);
-        Staged = new FileList(SelectionMode.Multiple, () => Unstaged.Choose([]), UnstageChosen);
+        Unstaged = new FileList(DiffSource.Unstaged, Selection);
+        Staged = new FileList(DiffSource.Staged, Selection);
         Diff = new DiffModel(workspace);
     }
 
@@ -20,7 +20,10 @@ sealed class Changes
 
     public FileList Staged { get; }
 
-    /// <summary>The diff of the file chosen in either list.</summary>
+    /// <summary>The files chosen in either list.</summary>
+    public SelectionModel<FileKey> Selection { get; } = new(SelectionMode.Multiple);
+
+    /// <summary>The diff of the first file chosen.</summary>
     public DiffModel Diff { get; }
 
     /// <summary>Whether the working copy has been read.</summary>
@@ -31,11 +34,8 @@ sealed class Changes
 
     public Signal<bool> Committing { get; } = Signal(false);
 
-    /// <summary>Whether the user is being asked if the changes to <see cref="Discarding"/> may be thrown away.</summary>
-    public Signal<bool> Asking { get; } = Signal(false);
-
-    /// <summary>The files asked about.</summary>
-    public IReadOnlyList<FileChange> Discarding { get; private set; } = [];
+    /// <summary>The files whose changes the user is asked about throwing away, or <see langword="null"/> while nothing is asked.</summary>
+    public Signal<IReadOnlyList<FileChange>?> Discarding { get; } = Signal<IReadOnlyList<FileChange>?>(null);
 
     /// <summary>How many files differ.</summary>
     public int Count => _copy.Value.Staged.Count + _copy.Value.Unstaged.Count;
@@ -49,25 +49,32 @@ sealed class Changes
     /// </remarks>
     public void Follow()
     {
-        var chosen = Memo(() => (Staged: Staged.Chosen, Unstaged: Unstaged.Chosen));
+        var chosen = Memo(() => Selection.TryGetFirst(out var key) ? (Any: true, key.In, File: ListOf(key).Find(key)) : default);
         Watch(() => (Copy: _copy.Value, Chosen: chosen.Value), now =>
         {
-            var (staged, unstaged) = now.Chosen;
-            Diff.Show(staged is null ? DiffSource.Unstaged : DiffSource.Staged, null, staged ?? unstaged);
+            // a file that went is still the one chosen until its list chooses what is in its place
+            if (now.Chosen is not { Any: true, File: null })
+            {
+                Diff.Show(now.Chosen.In, null, now.Chosen.File);
+            }
         });
     }
 
     public void Take(WorkingCopy copy)
     {
         using var _ = BatchScope();
-        bool staged = Staged.Chosen is not null;
         _copy.Value = copy;
         Known.Value = true;
-        // one file stays chosen, in the list the last one was in while that has any
-        bool inStaged = copy.Staged.Count > 0 && (staged || copy.Unstaged.Count == 0);
-        Staged.Take(copy.Staged, chooses: inStaged);
-        Unstaged.Take(copy.Unstaged, chooses: !inStaged);
+        Staged.Take(copy.Staged);
+        Unstaged.Take(copy.Unstaged);
+        // a list chooses what is in the place of the files that went, while it has any
+        if (!Selection.TryGetFirst(out var key) || ListOf(key).Files.Count == 0)
+        {
+            (copy.Unstaged.Count > 0 ? Unstaged : Staged).ChooseFirst();
+        }
     }
+
+    FileList ListOf(FileKey key) => key.In == DiffSource.Staged ? Staged : Unstaged;
 
     public void StageChosen() => Stage([.. Unstaged.AllChosen]);
 
@@ -124,18 +131,16 @@ sealed class Changes
     /// <summary>Asks before the changes to the files chosen are thrown away. Files git doesn't know can't be put back, so they are left out.</summary>
     public void AskToDiscard()
     {
-        Discarding = [.. Unstaged.AllChosen.Where(CanDiscard)];
-        Asking.Value = true;
+        Discarding.Value = [.. Unstaged.AllChosen.Where(CanDiscard)];
     }
 
-    public bool CanDiscardChosen => !Asking.Value && Unstaged.AllChosen.Any(CanDiscard);
+    public bool CanDiscardChosen => Discarding.Value is null && Unstaged.AllChosen.Any(CanDiscard);
 
     static bool CanDiscard(FileChange file) => file.Kind is ChangeKind.Modified or ChangeKind.Deleted or ChangeKind.TypeChanged;
 
-    /// <summary>Puts the files asked about back as they are staged or committed.</summary>
-    public void Discard()
+    /// <summary>Puts files back as they are staged or committed.</summary>
+    public void Discard(IReadOnlyList<FileChange> files)
     {
-        var files = Discarding;
         _workspace.Act(() =>
         {
             foreach (var file in files)

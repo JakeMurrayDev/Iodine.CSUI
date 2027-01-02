@@ -1,6 +1,7 @@
 using System.Text;
 
 using Iodine.CSUI.Skins.Mac;
+using Iodine.Headless.CSUI;
 
 using static Iodine.CSUI.UI;
 
@@ -33,7 +34,7 @@ static class HistoryView
     {
         var history = workspace.History;
         var names = Memo(() => NamesOf(workspace.State.Value));
-        var table = Mac.Table(history.Table, () => history.Rows, static row => row, RowHeight,
+        return Mac.Table(history.Table, () => history.Rows, static row => row,
         [
             new MacRowColumn<int>("Description", row => Subject(row, workspace, names), 260, Fills: true),
             new MacRowColumn<int>("Author", row => Look.Line(() => history.Log.AuthorOf(row.Item).Name), 130),
@@ -44,20 +45,13 @@ static class HistoryView
                 history.Log.WriteHash(row.Item, hash);
                 b.Append((ReadOnlySpan<char>)hash);
             }).FontMono().TextSize(11), 80),
-        ]);
-        return Div().Flex1().MinH(0).FlexCol().Children(
-            Look.Menu(
-                table.Flex1().H(Length.Auto).MinH(0).Rounded(0).Border(0).Label("Commits")
-                    .PointsAtRows((VirtualList<int>)history.Table.Layout!, i => history.PointAt(Untrack(() => history.Rows[i]))),
-                new MenuAction("Copy Commit Hash", () => workspace.Copy(history.Selected), "secondary-shift-c"),
-                new MenuAction("Copy Description", () => workspace.Copy(history.SelectedSubject))),
-            Look.Empty(() => What(workspace)).Hidden(() => What(workspace).Length == 0));
+        ], new MacListOptions { Label = "Commits", RowHeight = RowHeight, Fills = true, Empty = () => Text(() => WhyEmpty(workspace)) });
     }
 
-    static string What(Workspace workspace)
+    static string WhyEmpty(Workspace workspace)
     {
         var history = workspace.History;
-        return history.Rows.Count > 0 || !workspace.Opened.Value || history.Reading.Value || history.Searching.Value ? ""
+        return !workspace.Opened.Value || history.Reading.Value || history.Searching.Value ? ""
             : history.Read == 0 ? "No commits yet" : "No commits match";
     }
 
@@ -171,17 +165,17 @@ static class HistoryView
                     Fact("Commit", Text(() => of.Value.Hash).FontMono().TextSize(10.5f))));
         }
 
-        var files = Mac.List(history.Files.List, () => history.Files.Files, static f => f.Path, 24, Look.File);
+        var files = new ListBox<FileKey>(history.Files.Items, history.Files.Selection)
+        {
+            RowMenu = file => new NativeMenu("", NativeMenuItem.Run("Copy Path", () => workspace.Copy(file.Path))),
+        };
         return Div().Flex1().MinH(0).FlexCol().ShowFollowing(() => history.Details, About).Children(
             Look.Strip(Text(b =>
             {
                 int count = history.Files.Files.Count;
                 b.Append(count, "N0").Append(count == 1 ? " file changed" : " files changed");
             }).TextSize(11).SemiBold().TextColor(static t => t.TextMuted)),
-            Look.Menu(
-                files.Flex1().W(Length.Auto).H(Length.Auto).MinH(0).Rounded(0).Border(0).Label("Files changed")
-                    .PointsAtRows((VirtualList<FileChange>)history.Files.List.Layout!, i => history.Files.PointAt(history.Files.Files[i].Path)),
-                new MenuAction("Copy Path", () => workspace.Copy(history.Files.Chosen?.Path))));
+            Mac.List(files, () => history.Files.Files, history.Files.KeyOf, Look.File, new MacListOptions { Label = "Files changed", Fills = true }));
     }
 
     static (string Subject, string Body) Split(string message)

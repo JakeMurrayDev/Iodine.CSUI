@@ -38,9 +38,6 @@ sealed class DiffModel
     /// <summary>The commit the diff is of, when it is of one.</summary>
     public string? Commit { get; private set; }
 
-    /// <summary>Told when another file's diff replaces the one shown.</summary>
-    public event Action? Replaced;
-
     public void Show(DiffSource source, string? commit, FileChange? file)
     {
         bool same = file is not null && file == File.Peek() && source == _source.Peek() && commit == Commit && _document.Peek() is not null && !Reading.Peek();
@@ -98,7 +95,6 @@ sealed class DiffModel
         {
             _document.Value = document;
             Selection.Clear();
-            Replaced?.Invoke();
         }
 
         _read.Value = read;

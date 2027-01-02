@@ -21,17 +21,14 @@ static class DiffView
     {
         var rows = Memo<IReadOnlyList<int>>(() => new EveryRow(diff.Read));
         var width = Memo(() => Length.Characters(diff.Read > 0 ? diff.Document!.Widest : 0));
-        var list = VirtualList(() => rows.Value, Look.CodeRow, row => Row(row, diff, changes, width));
+        var list = VirtualList(() => rows.Value, Look.CodeRow, row => Row(row, diff, changes, width)).StartsOverWith(() => diff.Document);
         diff.Selection.Layout = list;
-        Node view = list;
-        void ToTop() => view.ScrollOffset = Point.Zero;
-        diff.Replaced += ToTop;
-        OnCleanup(() => diff.Replaced -= ToTop);
         return Div().Flex1().MinH(0).FlexCol().Children(
             Head(diff, changes),
             Div().Flex1().MinH(0).FlexCol().Children(
-                diff.Selection.Root(view.Flex1().OverflowScroll().Label("Diff").Bg(static t => t.Background)),
-                Look.Empty(() => What(diff)).Hidden(() => What(diff).Length == 0)));
+                diff.Selection.Root(list.Node.Flex1().OverflowScroll().Label("Diff").Bg(static t => t.Background)),
+                Div().Absolute().Start(0).End(0).Top(0).Bottom(0).FlexCol().ItemsCenter().JustifyCenter().P(20).Hidden(() => What(diff).Length == 0)
+                    .Child(Text(() => What(diff)).TextColor(static t => t.TextMuted).TextCenter())));
     }
 
     static string What(DiffModel diff) => diff switch

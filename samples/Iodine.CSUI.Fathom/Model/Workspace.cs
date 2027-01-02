@@ -96,11 +96,7 @@ sealed class Workspace : IDisposable
         }
     }
 
-    void Choose(string place)
-    {
-        var details = new ChangeDetails(ChangeReason.ImperativeAction);
-        Place.Replace(place, ref details);
-    }
+    void Choose(string place) => Place.Replace(place);
 
     /// <summary>Goes to the commit of a name that is chosen. A heading can't be.</summary>
     void Go(ReadOnlySpan<string> keys, ref ChangeDetails details)

@@ -25,15 +25,19 @@ sealed class History
     TaskHandle? _reading, _searching;
     Resource<CommitDetails>? _details;
     (string Hash, bool Show)? _wanted;
-    bool _moving;
 
     public History(Workspace workspace)
     {
         _workspace = workspace;
         _graph = new GraphPages(_log.Peek());
         Selection = new SelectionModel<int> { OnChange = Chosen };
-        Table = new Table<int>(new RowKeys(() => Rows), Selection);
-        Files = new FileList(SelectionMode.Single);
+        Table = new Table<int>(new RowKeys(() => Rows), Selection)
+        {
+            RowMenu = _ => new NativeMenu("",
+                NativeMenuItem.For("Copy Commit Hash", new CopyHash()),
+                NativeMenuItem.Run("Copy Description", () => workspace.Copy(SelectedSubject))),
+        };
+        Files = new FileList(DiffSource.Commit, new SelectionModel<FileKey>());
         Diff = new DiffModel(workspace);
     }
 
@@ -86,7 +90,15 @@ sealed class History
         _details = Resource(() => _selected.Value, s_rest, ReadCommit);
         _workspace.Report(_details);
         var details = Memo(() => Details);
-        Watch(() => details.Value, of => Files.Take(of?.Files ?? []));
+        Watch(() => details.Value, of =>
+        {
+            using var _ = BatchScope();
+            Files.Take(of?.Files ?? []);
+            if (Files.Chosen is null)
+            {
+                Files.ChooseFirst();
+            }
+        });
         Watch(() => Files.Chosen, file => Diff.Show(DiffSource.Commit, Details?.Hash, file));
         var query = Memo(() => Query.Value.Trim());
         Watch(() => query.Value, Search);
@@ -132,7 +144,7 @@ sealed class History
         }, Reading);
     }
 
-    int LastShown() => Table.Layout is VirtualList<int> list ? list.Rendered.End : 0;
+    int LastShown() => Table.Layout?.Rendered.End ?? 0;
 
     /// <summary>Lists what has been read, from another log or more of the same one.</summary>
     void Take(CommitLog log, int read)
@@ -145,11 +157,7 @@ sealed class History
             _log.Value = log;
             _read.Value = RowList.Empty;
             _found.Value = Query.Peek().Trim().Length > 0 ? RowList.Empty : null;
-            Move(static (selection, _) =>
-            {
-                var details = new ChangeDetails(ChangeReason.None);
-                selection.Clear(ref details);
-            }, 0);
+            Selection.Clear();
             _wanted = selected is null ? null : (selected, _wanted?.Show ?? false);
             Search(Query.Peek().Trim());
         }
@@ -163,21 +171,9 @@ sealed class History
         }
     }
 
-    /// <summary>Changes the selection without it counting as the user's choice.</summary>
-    void Move(Action<SelectionModel<int>, int> move, int row)
-    {
-        _moving = true;
-        move(Selection, row);
-        _moving = false;
-    }
-
     void Select(int row, bool show)
     {
-        Move(static (selection, row) =>
-        {
-            var details = new ChangeDetails(ChangeReason.None);
-            selection.Set([row], ref details);
-        }, row);
+        Selection.Replace(row);
         _selected.Value = _log.Peek().HashOf(row);
         if (show && Rows.IndexOf(row) is >= 0 and var index)
         {
@@ -185,19 +181,10 @@ sealed class History
         }
     }
 
-    /// <summary>Chooses a commit that a menu is opened over, unless it is the one chosen already.</summary>
-    public void PointAt(int row)
-    {
-        if (!Selection.IsSelected(row))
-        {
-            var details = new ChangeDetails(ChangeReason.TriggerPress);
-            Selection.Set([row], ref details);
-        }
-    }
-
     void Chosen(ReadOnlySpan<int> rows, ref ChangeDetails details)
     {
-        if (!_moving)
+        // the app's own changes say themselves which commit they are for
+        if (details.Reason != ChangeReason.ImperativeAction)
         {
             _wanted = null;
             _selected.Value = rows.Length > 0 ? _log.Peek().HashOf(rows[0]) : null;
@@ -211,6 +198,7 @@ sealed class History
         int row = _log.Peek().Find(hash);
         if (row >= 0 && row < _read.Peek().Count)
         {
+            _wanted = null;
             if (Rows.IndexOf(row) < 0)
             {
                 Query.Value = "";
