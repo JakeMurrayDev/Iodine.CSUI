@@ -6,7 +6,8 @@ public enum ChangeReason : byte
 {
     /// <summary>
     /// Specifies that the control made the change and has nothing closer to say of why: a check box, switch, toggle, radio or
-    /// tab was pressed, by a person, by assistive technology, or by its method that presses it from code.
+    /// tab was pressed, by a person, by assistive technology, or by its method that presses it from code; or a popup gave way to
+    /// another of its group.
     /// </summary>
     /// <remarks>It never stands for the app's own change, which is <see cref="ImperativeAction"/>.</remarks>
     None,
