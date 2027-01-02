@@ -272,6 +272,7 @@ Iodine.CSUI.TooltipStyle.Place.init -> void
 Iodine.CSUI.TooltipStyle.TooltipStyle(System.Func<Iodine.CSUI.ShownTooltip!, Iodine.CSUI.Node>! surface) -> void
 Iodine.CSUI.VirtualList<T>.RowsAcross(System.Func<float>! size) -> Iodine.CSUI.VirtualList<T>!
 Iodine.CSUI.VirtualList<T>.StartOver() -> void
+Iodine.CSUI.VirtualList<T>.StartsOverWith<TSubject>(System.Func<TSubject>! subject) -> Iodine.CSUI.VirtualList<T>!
 Iodine.CSUI.VirtualRow<T>.OnLeave(System.Action! action) -> void
 Iodine.CSUI.WindowBounds.Insets.get -> Iodine.CSUI.WindowInsets
 Iodine.CSUI.WindowBounds.Insets.init -> void
@@ -305,7 +306,7 @@ static Iodine.CSUI.Glass.NativeSupported.get -> bool
 static Iodine.CSUI.Glass.Regular.get -> Iodine.CSUI.Glass
 static Iodine.CSUI.Glass.operator !=(Iodine.CSUI.Glass left, Iodine.CSUI.Glass right) -> bool
 static Iodine.CSUI.Glass.operator ==(Iodine.CSUI.Glass left, Iodine.CSUI.Glass right) -> bool
-static Iodine.CSUI.ListLayoutExtensions.StartsOverWith<TLayout, TSubject>(this TLayout! layout, System.Func<TSubject>! subject) -> TLayout!
+static Iodine.CSUI.ListLayoutExtensions.StartsOverWith<TSubject>(this Iodine.CSUI.IListLayout! layout, System.Func<TSubject>! subject) -> Iodine.CSUI.IListLayout!
 static Iodine.CSUI.NativeViews.Supported.get -> bool
 static Iodine.CSUI.NodeDrawing.AlwaysStretches(this Iodine.CSUI.Node n, bool on = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.NodeDrawing.OverSiblings(this Iodine.CSUI.Node n, bool on = true) -> Iodine.CSUI.Node

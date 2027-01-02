@@ -1,3 +1,4 @@
+using Iodine.CSUI.Skins.iOS;
 using Iodine.CSUI.Skins.Linux;
 using Iodine.CSUI.Skins.Mac;
 using Iodine.CSUI.Skins.Windows;
@@ -174,5 +175,24 @@ public sealed class SkinListTests
         numbers.Value = [.. numbers.Peek().Where(static n => n != 3)];
         w.Draw();
         shown.List.Selected.Should().Equal(4);
+    });
+
+    [Fact]
+    public void An_iPhones_list_has_no_box_and_takes_the_list_boxs_empty_part() => TestWindow.Run(() =>
+    {
+        PlatformConventions.Current = PlatformConventions.IOS;
+        var numbers = Signal<IReadOnlyList<int>>([]);
+        var box = new HL.ListBox<int>(new ListCollection<int, int>(() => numbers.Value, static n => n));
+        Node list = default;
+        using var w = new TestWindow(() => Div().FlexCol().W(400).H(600).Child(list = Ios.List(IosListStyle.Plain, box, () => numbers.Value, static n => n, 44,
+            static row => Ios.Row(Text(() => $"Row {row.Item}"), IosAccessory.None)).Flex1().Child(box.Empty(Text("Nothing here")))), new Size(400, 600));
+        w.Draw();
+        list.WindowBounds().Box.Should().Be(new Bounds(0, 0, 400, 600));
+        list.Style.BorderWidths.Should().Be(default(Edges));
+        Says(w).Should().BeTrue();
+        numbers.Value = [1, 2, 3];
+        w.Draw();
+        Says(w).Should().BeFalse();
+        box.List.RowOf(1).IsAlive.Should().BeTrue();
     });
 }

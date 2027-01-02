@@ -363,7 +363,7 @@ public interface IListLayout
     /// <summary>Goes back to the start, as another thing shows in the list from now on: a document opened in place of another.</summary>
     /// <remarks>
     /// A list keeps its offset when its items change, even where every one is another, as it can't tell another document from a
-    /// change to the same one. <see cref="ListLayoutExtensions.StartsOverWith"/> calls this by itself as the thing shown changes. To
+    /// change to the same one. <see cref="VirtualList{T}.StartsOverWith"/> calls this by itself as the thing shown changes. To
     /// go back to the top of the same items, use <see cref="ScrollToIndex"/>.
     /// </remarks>
     void StartOver() => ScrollToIndex(0, ScrollAlign.Start);
@@ -373,22 +373,12 @@ public interface IListLayout
 public static class ListLayoutExtensions
 {
     /// <summary>Has a list start over, at its top, when what it shows is another thing: another document, folder or conversation.</summary>
-    /// <typeparam name="TLayout">The type of the list.</typeparam>
     /// <typeparam name="TSubject">The type of what tells one thing from another.</typeparam>
-    /// <param name="layout">The list: a <see cref="VirtualList{T}"/>, or the <see cref="SelectableList{TKey}.Layout"/> of one that a skin made.</param>
+    /// <param name="layout">The list: the <see cref="SelectableList{TKey}.Layout"/> that a skin's list or table set, say.</param>
     /// <param name="subject">Says what the list shows, read as a signal: the document, or its name or key.</param>
     /// <returns>The list, for chaining.</returns>
-    /// <remarks>
-    /// <para>The list starts over each time <paramref name="subject"/> gives a value that isn't equal to the last one. More items
-    /// of the same thing, or fewer, leave it where it is, as does its first value.</para>
-    /// <para>An item asked for with <see cref="IListLayout.ScrollToIndex"/> in the change that brings the other thing shows, as
-    /// when a document opens at a line, whether it was asked for before or after the change.</para>
-    /// <para>Change the items in the same batch. Where they load first, empty the list until they come: with the last thing's items
-    /// still in it, a selectable list would take what comes for a change to those, and go to the item in the place of the one that
-    /// had focus.</para>
-    /// </remarks>
-    public static TLayout StartsOverWith<TLayout, TSubject>(this TLayout layout, Func<TSubject> subject)
-        where TLayout : class, IListLayout
+    /// <remarks>It does what <see cref="VirtualList{T}.StartsOverWith"/> does. A layout of an app's own is told to <see cref="IListLayout.StartOver"/>.</remarks>
+    public static IListLayout StartsOverWith<TSubject>(this IListLayout layout, Func<TSubject> subject)
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(subject);
@@ -513,7 +503,7 @@ internal interface IVirtualList
 /// <para>What is on screen stays still too when items come or go above it: the view follows the first item it shows, and the
 /// rows go on showing their items, with whatever focus they hold. A list at its start stays there, so an item arriving at the
 /// top shows. Items are told apart by equality. Given other items altogether, the list keeps its offset: say with
-/// <see cref="ListLayoutExtensions.StartsOverWith"/> what it shows, and it starts at the top of each thing.</para>
+/// <see cref="StartsOverWith"/> what it shows, and it starts at the top of each thing.</para>
 /// <para>The list's own node is the scroll view: size it with its style (<c>.H(…)</c>, <c>.FlexGrow()</c>), and space its
 /// rows with <c>.Gap(…)</c>. With a greatest height alone (<c>.MaxH(…)</c>) it is as tall as its rows need, up to that.</para>
 /// <para>Give it columns, with <c>.GridColsFill(160)</c> or <c>.GridCols(3)</c>, and it is a grid of cards that makes only
@@ -806,6 +796,25 @@ public sealed class VirtualList<T> : IStyledNode, IVirtualList, IListLayout
     public VirtualList<T> StayAtEnd(bool stays = true)
     {
         (_staysAtEnd, _atEnd) = (stays, stays && (_atEnd || _active.Count == 0));
+        return this;
+    }
+
+    /// <summary>Has the list start over, at its top, when what it shows is another thing: another document, folder or conversation.</summary>
+    /// <typeparam name="TSubject">The type of what tells one thing from another.</typeparam>
+    /// <param name="subject">Says what the list shows, read as a signal: the document, or its name or key.</param>
+    /// <returns>The list, for chaining.</returns>
+    /// <remarks>
+    /// <para>The list starts over, as by <see cref="StartOver()"/>, each time <paramref name="subject"/> gives a value that isn't equal
+    /// to the last one. More items of the same thing, or fewer, leave it where it is, as does its first value.</para>
+    /// <para>An item asked for with <see cref="ScrollToIndex"/> in the change that brings the other thing shows, as when a document
+    /// opens at a line, whether it was asked for before or after the change.</para>
+    /// <para>Change the items in the same batch. Where they load first, empty the list until they come: with the last thing's items
+    /// still in it, a selectable list would take what comes for a change to those, and go to the item in the place of the one that
+    /// had focus.</para>
+    /// </remarks>
+    public VirtualList<T> StartsOverWith<TSubject>(Func<TSubject> subject)
+    {
+        ListLayoutExtensions.StartsOverWith(this, subject);
         return this;
     }
 
