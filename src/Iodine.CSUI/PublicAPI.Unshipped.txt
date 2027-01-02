@@ -4,12 +4,15 @@
 *REMOVED*Iodine.CSUI.TextBuilder.Append(ref Iodine.CSUI.TextInterpolationHandler text) -> Iodine.CSUI.TextBuilder
 *REMOVED*Iodine.CSUI.TextInterpolationHandler.AppendFormatted(System.ReadOnlySpan<char> value) -> void
 *REMOVED*static Iodine.CSUI.NodeExtensions.Show(this Iodine.CSUI.Node node, System.Func<bool>! when, System.Func<Iodine.CSUI.Node>! then, System.Func<Iodine.CSUI.Node>? otherwise = null) -> Iodine.CSUI.Node
+*REMOVED*static Iodine.CSUI.UI.Resource<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch, T? initial = default(T?)) -> Iodine.CSUI.Resource<T>!
+*REMOVED*static Iodine.CSUI.UI.Resource<TSource, T>(System.Func<TSource?>! source, System.Func<TSource, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch, T? initial = default(T?)) -> Iodine.CSUI.Resource<T>!
 Iodine.CSUI.AccessAction.ScrollDown = 9 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollLeft = 10 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollRight = 11 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessAction.ScrollUp = 8 -> Iodine.CSUI.AccessAction
 Iodine.CSUI.AccessNode.Actions.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Iodine.CSUI.Animated<T>.SpringOn(T target, T speed, Iodine.CSUI.SpringOptions? spring = null) -> void
+Iodine.CSUI.AsyncContext.Progress<T>(System.Action<T>! told) -> System.IProgress<T>!
 Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.Anywhere = 0 -> Iodine.CSUI.BackSwipe
 Iodine.CSUI.BackSwipe.Edge = 1 -> Iodine.CSUI.BackSwipe
@@ -348,6 +351,8 @@ static Iodine.CSUI.Power.IsScarce.get -> bool
 static Iodine.CSUI.Power.LowPower.get -> bool
 static Iodine.CSUI.Power.Set(Iodine.CSUI.PowerState state) -> void
 static Iodine.CSUI.Reactive.CurrentOwner.get -> Iodine.CSUI.Owner
+static Iodine.CSUI.Reactive.Watch<T>(Iodine.CSUI.Signal<T>! source, System.Action<T>! action) -> Iodine.CSUI.Effect
+static Iodine.CSUI.Reactive.Watch<T>(System.Func<T>! source, System.Action<T>! action) -> Iodine.CSUI.Effect
 static Iodine.CSUI.RowParts.PressesRow(this Iodine.CSUI.Node node, bool presses = true) -> Iodine.CSUI.Node
 static Iodine.CSUI.Screen.Current.get -> Iodine.CSUI.Screen?
 static Iodine.CSUI.ScreenMotion.Default.get -> Iodine.CSUI.ScreenMotion!
@@ -367,8 +372,17 @@ static Iodine.CSUI.UI.Image(string! path, Iodine.CSUI.ColorRange range) -> Iodin
 static Iodine.CSUI.UI.NativeView(nint view) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.OnAccent(System.Func<bool>! filled, System.Func<Iodine.CSUI.Node>! content) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.PasteButton(this Iodine.CSUI.Node node, System.Action<Iodine.CSUI.ClipboardItem>! pasted, Iodine.CSUI.PasteButtonOptions? options = null) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.Resource<T>(System.Func<Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task<T>!>! fetch) -> Iodine.CSUI.Resource<T>!
+static Iodine.CSUI.UI.Resource<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch) -> Iodine.CSUI.Resource<T>!
+static Iodine.CSUI.UI.Resource<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch, T? initial) -> Iodine.CSUI.Resource<T>!
+static Iodine.CSUI.UI.Resource<TSource, T>(System.Func<TSource?>! source, System.Func<TSource, Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task<T>!>! fetch) -> Iodine.CSUI.Resource<T>!
+static Iodine.CSUI.UI.Resource<TSource, T>(System.Func<TSource?>! source, System.Func<TSource, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch) -> Iodine.CSUI.Resource<T>!
+static Iodine.CSUI.UI.Resource<TSource, T>(System.Func<TSource?>! source, System.Func<TSource, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch, T? initial) -> Iodine.CSUI.Resource<T>!
+static Iodine.CSUI.UI.Resource<TSource, T>(System.Func<TSource?>! source, System.TimeSpan delay, System.Func<TSource, Iodine.CSUI.AsyncContext!, System.Threading.Tasks.Task<T>!>! fetch) -> Iodine.CSUI.Resource<T>!
 static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextContent content = Iodine.CSUI.TextContent.Unspecified, Iodine.CSUI.TextKeyboard keyboard = Iodine.CSUI.TextKeyboard.Default, Iodine.CSUI.ReturnKey returnKey = Iodine.CSUI.ReturnKey.Default, Iodine.CSUI.TextCapitalization capitalization = Iodine.CSUI.TextCapitalization.Default, Iodine.CSUI.TextCorrection correction = Iodine.CSUI.TextCorrection.Default) -> Iodine.CSUI.Node
 static Iodine.CSUI.UI.Traits(this Iodine.CSUI.Node field, Iodine.CSUI.TextTraits traits) -> Iodine.CSUI.Node
+static Iodine.CSUI.UI.Watch<T>(Iodine.CSUI.Signal<T>! source, System.Action<T>! action) -> Iodine.CSUI.Effect
+static Iodine.CSUI.UI.Watch<T>(System.Func<T>! source, System.Action<T>! action) -> Iodine.CSUI.Effect
 static Iodine.CSUI.WindowInput.EscapeClosesAround(this Iodine.CSUI.Node node) -> bool
 static Iodine.CSUI.WindowInput.IsInReach(this Iodine.CSUI.Node node) -> bool
 static Iodine.CSUI.WindowInput.OnPenGesture(this Iodine.CSUI.Node node, System.Func<Iodine.CSUI.PenGestureEvent, bool>! handler) -> Iodine.CSUI.Node

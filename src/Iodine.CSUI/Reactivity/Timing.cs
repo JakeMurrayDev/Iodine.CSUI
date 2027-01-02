@@ -594,10 +594,7 @@ public sealed class Resource<T>
         }
 
         _load = load;
-        _version++;
-        _cancel?.Cancel();
-        _cancel?.Dispose();
-        _cancel = null;
+        Overtake();
         if (load is null)
         {
             using (Reactive.BatchScope())
@@ -611,17 +608,55 @@ public sealed class Resource<T>
         Begin(load);
     }
 
+    /// <summary>
+    /// A load that <paramref name="load"/> is to begin after a wait, with <see cref="Rested"/>. It counts as under way from now
+    /// on, and overtakes the one before. Returns what to give <see cref="Rested"/>.
+    /// </summary>
+    internal int Await(Func<CancellationToken, Task<T>> load)
+    {
+        if (!_disposed)
+        {
+            _load = load;
+            Overtake();
+            UnderWay();
+        }
+
+        return _version;
+    }
+
+    /// <summary>The wait is over: begins the load, unless something has overtaken it.</summary>
+    internal void Rested(int awaited)
+    {
+        if (awaited == _version)
+        {
+            Load(_load);
+        }
+    }
+
+    void Overtake()
+    {
+        _version++;
+        _cancel?.Cancel();
+        _cancel?.Dispose();
+        _cancel = null;
+    }
+
+    void UnderWay()
+    {
+        using (Reactive.BatchScope())
+        {
+            _state.Set(_state.Peek() is ResourceState.Ready or ResourceState.Refreshing ? ResourceState.Refreshing : ResourceState.Pending);
+            _error.Set(null);
+        }
+    }
+
     /// <summary>Apart from what calls it, so that a resource with nothing to load makes no closure.</summary>
     void Begin(Func<CancellationToken, Task<T>> load)
     {
         int version = _version;
         var cancel = _cancel = new CancellationTokenSource();
         Task<T> task;
-        using (Reactive.BatchScope())
-        {
-            _state.Set(_state.Peek() is ResourceState.Ready or ResourceState.Refreshing ? ResourceState.Refreshing : ResourceState.Pending);
-            _error.Set(null);
-        }
+        UnderWay();
         try { task = Reactive.Untrack(() => load(cancel.Token)); }
         catch (Exception e) { task = Task.FromException<T>(e); }
         if (task.IsCompleted) { Land(version, task); return; }
@@ -663,6 +698,70 @@ public sealed class Resource<T>
         _cancel?.Cancel();
         _cancel?.Dispose();
         _cancel = null;
+    }
+}
+
+/// <summary>
+/// Loads a resource from what its source gives, with an <see cref="AsyncContext"/>, each time once the source has rested for
+/// the delay. It is the one object they need: a change overtaken while it waits moves a timer and makes nothing.
+/// </summary>
+internal sealed class SourceLoad<TSource, T>
+{
+    readonly Func<TSource, AsyncContext, Task<T>> _fetch;
+    readonly TimeSpan _delay;
+    readonly Func<CancellationToken, Task<T>> _load;
+    Owner _owner;
+    TSource? _source;
+    Ticker? _wait;
+    int _awaited;
+
+    internal SourceLoad(TimeSpan delay, Func<TSource, AsyncContext, Task<T>> fetch)
+    {
+        _delay = delay;
+        _fetch = fetch;
+        _load = Load;
+    }
+
+    internal Resource<T> Resource { get; } = new(default);
+
+    /// <summary>The source gave something, as the resource is made or after a change. Runs inside the effect that follows it.</summary>
+    internal void Follow(TSource? source)
+    {
+        _source = source;
+        bool first = _owner.Id == 0;
+        if (first)
+        {
+            _owner = Graph.Current.CurrentOwnerHandle;
+        }
+
+        if (source is null)
+        {
+            _wait?.Stop();
+            Resource.Load(null);
+        }
+        else if (first || _delay <= TimeSpan.Zero)
+        {
+            Resource.Load(_load);
+        }
+        else
+        {
+            _awaited = Resource.Await(_load);
+            _wait ??= new Ticker(_owner, () => Resource.Rested(_awaited));
+            _wait.Start(_delay);
+        }
+    }
+
+    /// <summary>Loads from the newest source, whether the wait ended or <see cref="Resource{T}.Refetch"/> didn't wait for that.</summary>
+    Task<T> Load(CancellationToken cancel)
+    {
+        _wait?.Stop();
+        return AsyncRunner.Load(_owner, _source!, _fetch, cancel);
+    }
+
+    internal void Dispose()
+    {
+        _wait?.Dispose();
+        Resource.Dispose();
     }
 }
 
@@ -859,9 +958,19 @@ public static partial class UI
     /// <param name="source">Computes the source; a <see langword="null"/> source waits.</param>
     /// <param name="fetch">Loads the data, given the source and a token cancelled when a newer load starts or the owner
     /// is disposed.</param>
+    /// <returns>The resource.</returns>
+    public static Resource<T> Resource<TSource, T>(Func<TSource?> source, Func<TSource, CancellationToken, Task<T>> fetch) =>
+        Resource(source, fetch, default);
+
+    /// <summary>Loads data asynchronously when made, and again whenever <paramref name="source"/> changes.</summary>
+    /// <typeparam name="TSource">The type of the source the data is loaded from.</typeparam>
+    /// <typeparam name="T">The type of the data.</typeparam>
+    /// <param name="source">Computes the source; a <see langword="null"/> source waits.</param>
+    /// <param name="fetch">Loads the data, given the source and a token cancelled when a newer load starts or the owner
+    /// is disposed.</param>
     /// <param name="initial">The value until the first load lands.</param>
     /// <returns>The resource.</returns>
-    public static Resource<T> Resource<TSource, T>(Func<TSource?> source, Func<TSource, CancellationToken, Task<T>> fetch, T? initial = default)
+    public static Resource<T> Resource<TSource, T>(Func<TSource?> source, Func<TSource, CancellationToken, Task<T>> fetch, T? initial)
     {
         var r = new Resource<T>(initial);
         Action wait = () => r.Load(null);
@@ -884,6 +993,58 @@ public static partial class UI
         return r;
     }
 
+    /// <summary>
+    /// Loads data asynchronously when made, and again whenever <paramref name="source"/> changes, with what
+    /// <see cref="Spawn(Func{AsyncContext, Task})"/> gives its work.
+    /// </summary>
+    /// <typeparam name="TSource">The type of the source the data is loaded from.</typeparam>
+    /// <typeparam name="T">The type of the data.</typeparam>
+    /// <param name="source">Computes the source; a <see langword="null"/> source waits.</param>
+    /// <param name="fetch">Loads the data, given the source and a context to run background work, wait and tell progress
+    /// with. Its token is cancelled when a newer load starts or the owner is disposed.</param>
+    /// <returns>The resource.</returns>
+    /// <remarks>
+    /// The context's work and waits go by the test's scheduler and clock in a test, which <see cref="Task.Run(Action)"/> and
+    /// <see cref="Task.Delay(TimeSpan)"/> don't:
+    /// <c>Resource(() => path.Value, (p, ctx) => ctx.Background(cancel => Read(p, cancel)))</c>.
+    /// </remarks>
+    [OverloadResolutionPriority(-1)]
+    public static Resource<T> Resource<TSource, T>(Func<TSource?> source, Func<TSource, AsyncContext, Task<T>> fetch) =>
+        Resource(source, TimeSpan.Zero, fetch);
+
+    /// <summary>
+    /// Loads data asynchronously when made, and again once <paramref name="source"/> has changed and then rested for
+    /// <paramref name="delay"/>: a held arrow key loads what it stops at, not all it passes.
+    /// </summary>
+    /// <typeparam name="TSource">The type of the source the data is loaded from.</typeparam>
+    /// <typeparam name="T">The type of the data.</typeparam>
+    /// <param name="source">Computes the source; a <see langword="null"/> source waits.</param>
+    /// <param name="delay">How long the source must go without another change before the data is loaded.</param>
+    /// <param name="fetch">Loads the data, given the source and a context to run background work, wait and tell progress
+    /// with. Its token is cancelled when a newer load starts or the owner is disposed.</param>
+    /// <returns>The resource.</returns>
+    /// <remarks>
+    /// <para>The wait is part of the load: from the change on, the load before is cancelled and <see cref="Resource{T}.State"/>
+    /// is <see cref="ResourceState.Pending"/> or <see cref="ResourceState.Refreshing"/>. A change overtaken while it waits calls
+    /// nothing and allocates nothing, where a <see cref="AsyncContext.Delay"/> at the start of <paramref name="fetch"/>
+    /// starts a load each time and cancels it.</para>
+    /// <para>The load as the resource is made doesn't wait, and neither does <see cref="Resource{T}.Refetch"/>, which loads
+    /// from the newest source at once. A source that becomes <see langword="null"/> and <see cref="Resource{T}.Mutate"/> end
+    /// the wait with no load.</para>
+    /// </remarks>
+    public static Resource<T> Resource<TSource, T>(Func<TSource?> source, TimeSpan delay, Func<TSource, AsyncContext, Task<T>> fetch)
+    {
+        ArgumentNullException.ThrowIfNull(fetch);
+        var load = new SourceLoad<TSource, T>(delay, fetch);
+        Reactive.Watch(source, load.Follow);
+        if (Graph.Current.CurrentOwner != 0)
+        {
+            Reactive.OnCleanup(load, static l => ((SourceLoad<TSource, T>)l).Dispose());
+        }
+
+        return load.Resource;
+    }
+
     /// <summary>Apart from the effect that calls it, so that one whose source gives nothing makes no closure.</summary>
     static void LoadFrom<TSource, T>(Resource<T> r, TSource s, Func<TSource, CancellationToken, Task<T>> fetch) =>
         Reactive.Untrack(() => r.Load(ct => fetch(s, ct)));
@@ -892,9 +1053,16 @@ public static partial class UI
     /// <typeparam name="T">The type of the data.</typeparam>
     /// <param name="fetch">Loads the data, given a token cancelled when a newer load starts or the owner is
     /// disposed.</param>
+    /// <returns>The resource.</returns>
+    public static Resource<T> Resource<T>(Func<CancellationToken, Task<T>> fetch) => Resource(fetch, default);
+
+    /// <summary>Loads data asynchronously once, when made; <see cref="Resource{T}.Refetch"/> loads it again.</summary>
+    /// <typeparam name="T">The type of the data.</typeparam>
+    /// <param name="fetch">Loads the data, given a token cancelled when a newer load starts or the owner is
+    /// disposed.</param>
     /// <param name="initial">The value until the first load lands.</param>
     /// <returns>The resource.</returns>
-    public static Resource<T> Resource<T>(Func<CancellationToken, Task<T>> fetch, T? initial = default)
+    public static Resource<T> Resource<T>(Func<CancellationToken, Task<T>> fetch, T? initial)
     {
         var r = new Resource<T>(initial);
         r.Load(fetch);
@@ -904,6 +1072,22 @@ public static partial class UI
         }
 
         return r;
+    }
+
+    /// <summary>
+    /// Loads data asynchronously once, when made, with what <see cref="Spawn(Func{AsyncContext, Task})"/> gives its work;
+    /// <see cref="Resource{T}.Refetch"/> loads it again.
+    /// </summary>
+    /// <typeparam name="T">The type of the data.</typeparam>
+    /// <param name="fetch">Loads the data, given a context to run background work, wait and tell progress with. Its token is
+    /// cancelled when a newer load starts or the owner is disposed.</param>
+    /// <returns>The resource.</returns>
+    [OverloadResolutionPriority(-1)]
+    public static Resource<T> Resource<T>(Func<AsyncContext, Task<T>> fetch)
+    {
+        ArgumentNullException.ThrowIfNull(fetch);
+        var owner = Graph.Current.CurrentOwnerHandle;
+        return Resource<T>(cancel => AsyncRunner.Load(owner, fetch, static (f, ctx) => f(ctx), cancel));
     }
 }
 

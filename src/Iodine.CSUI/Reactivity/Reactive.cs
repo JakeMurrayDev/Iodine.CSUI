@@ -80,6 +80,55 @@ public static class Reactive
     }
 
     /// <summary>
+    /// Calls <paramref name="action"/> with the signal's value now and whenever the signal changes. What the action reads
+    /// is not followed.
+    /// </summary>
+    /// <typeparam name="T">The type of the signal's value.</typeparam>
+    /// <param name="source">The signal to follow.</param>
+    /// <param name="action">What to do with the value.</param>
+    /// <returns>The effect that does it, owned by the current owner.</returns>
+    /// <remarks>
+    /// <para>It is an <see cref="Effect(Action, string, int)"/> that reads one thing: <c>Watch(chosen, Open)</c> opens what
+    /// is chosen, whatever signals <c>Open</c> reads. Writing an equal value notifies nobody, so it does nothing, and
+    /// <see cref="Signal{T}.Mutate"/> and <see cref="Signal{T}.Notify"/> run the action with the value changed in
+    /// place.</para>
+    /// <para>What the action makes, such as a timer, a task or an effect, and what it gives to
+    /// <see cref="OnCleanup(Action)"/>, goes before the action runs again and when the effect is disposed. So
+    /// <c>Watch(query, q => After(rest, () => Search(q)))</c> searches once the query has rested.</para>
+    /// <para>An exception the action throws goes to the nearest error boundary around where this was called, or else out of
+    /// the write that ran it. The action runs again at the next change.</para>
+    /// </remarks>
+    public static Effect Watch<T>(Signal<T> source, Action<T> action)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(action);
+        return Graph.Current.CreateEffect(WatchSignalOps<T>.Instance, source, action, null);
+    }
+
+    /// <summary>
+    /// Calls <paramref name="action"/> with what <paramref name="source"/> gives now and whenever something the source read
+    /// changes. What the action reads is not followed.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="source">Computes the value; what it reads is tracked.</param>
+    /// <param name="action">What to do with the value.</param>
+    /// <returns>The effect that does it, owned by the current owner.</returns>
+    /// <remarks>
+    /// <para>As <see cref="Watch{T}(Signal{T}, Action{T})"/>, for more than one signal or part of one:
+    /// <c>Watch(() => (page.Value, filter.Value), Load)</c>.</para>
+    /// <para>The action runs for an equal value too, as something the source read did change. To run it only for one that
+    /// differs, watch a memo: <c>var words = Memo(() => query.Value.Trim());</c> then
+    /// <c>Watch(() => words.Value, Search)</c>.</para>
+    /// <para>An exception the source throws does as the action's does, and the action doesn't run.</para>
+    /// </remarks>
+    public static Effect Watch<T>(Func<T> source, Action<T> action)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(action);
+        return Graph.Current.CreateEffect(WatchOps<T>.Instance, source, action, null);
+    }
+
+    /// <summary>
     /// Calls <c>apply(target, compute())</c> now and whenever <paramref name="compute"/>'s inputs change.
     /// </summary>
     /// <typeparam name="TTarget">The type of the target.</typeparam>

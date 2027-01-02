@@ -82,6 +82,36 @@ internal sealed class EffectOps : ComputeOps
     }
 }
 
+/// <summary>An effect that follows one signal: its action, in the record's Target, runs with nothing following what it reads.</summary>
+internal sealed class WatchSignalOps<T> : ComputeOps
+{
+    public static readonly WatchSignalOps<T> Instance = new();
+    public override bool Execute(Graph g, int node)
+    {
+        g.EffectRuns++;
+        var action = Unsafe.As<Action<T>>(g.TargetUnsafe(node))!;
+        var value = Unsafe.As<Signal<T>>(g.FnUnsafe(node))!.Read(g);
+        g.Listener = 0;
+        action(value);
+        return false;
+    }
+}
+
+/// <summary>As <see cref="WatchSignalOps{T}"/>, for what a function reads.</summary>
+internal sealed class WatchOps<T> : ComputeOps
+{
+    public static readonly WatchOps<T> Instance = new();
+    public override bool Execute(Graph g, int node)
+    {
+        g.EffectRuns++;
+        var action = Unsafe.As<Action<T>>(g.TargetUnsafe(node))!;
+        var value = Unsafe.As<Func<T>>(g.FnUnsafe(node))!();
+        g.Listener = 0;
+        action(value);
+        return false;
+    }
+}
+
 internal sealed class BindOps<TTarget, T> : ComputeOps where TTarget : class
 {
     public static readonly BindOps<TTarget, T> Instance = new();

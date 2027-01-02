@@ -24,6 +24,13 @@
 
 **Tasks.** `UI.Spawn(async ctx => …)` and `window.Spawn(…)` run asynchronous work on the UI thread, with `ctx.Background(…)` for the parts that belong on another. A task is cancelled when its owner goes.
 - **What an owner keeps.** Only tasks under way. A finished one is let go of, unless background work it started and didn't wait for still runs: that is cancelled with the owner too, as is a task it spawned with `ctx.Spawn`.
+- **Progress.** `ctx.Progress<T>(told)` gives an `IProgress<T>` that background work reports to from any thread, and runs `told` on the UI thread with the newest value, at most once a pass. Posting each report instead fills the queue: a log read at a million lines a second would post a million actions. It is .NET's interface, so the code that reports needs no reference to the framework.
+  - *The last value is always told*, and those it overtook are dropped. Values aren't compared, since a default comparer can box, so an equal one is told again.
+  - *Nothing is told after the end:* not once the task is cancelled, its load overtaken or its owner gone, even for a value already on its way.
+  - *It runs as a timer's action does*, inside the owner and with nothing tracked. An error goes to the boundary, and the work goes on.
+  - *No value is torn or boxed.* There are three places for one: the reporting threads write to one, the UI thread reads another, and each swaps its own with the newest in one step. The threads that report share a lock. The UI thread never takes it, as it would then wait for a thread of low priority that isn't running.
+  - *The last report can come after the code that follows the `await`,* where the work was over before it was awaited. What counts belongs in the work's result.
+  - *It costs* 240 bytes to make for an `int`, and nothing for a report or for telling one. `System.Progress<T>` makes 56 bytes for each report, and tells every one.
 
 **Frames.** A window moves every running animation at the start of `Draw`, in one batch, then draws if anything changed. While any still moves, it asks the host for another frame; once all stop, it goes back to drawing only on change, and the loop sleeps. A colour animation reaches the screen through the restyle path: each frame rewrites the quads whose colour moved, with nothing walked, laid out or sorted. The form example's button eases to its hover colour this way.
 
@@ -36,7 +43,14 @@
 - **Overtaken loads.** A newer load cancels the one under way through its token, and a load that was overtaken never lands, even if it finishes. A load whose own task is cancelled, by a timeout of its own say, is an error (a `TaskCanceledException`), not a load with no value.
 - **Threads.** The result is applied on the UI thread, whatever thread the task finished on.
 - **While reloading,** the last value stays. `Refetch()` loads again, and `Mutate(value)` sets the value by hand, for an optimistic update.
-- **Ownership.** Disposing the owner cancels it.
+- **With a context.** `Resource(() => source, (source, ctx) => …)` gives the load what a spawned task has: `ctx.Background`, `ctx.Delay`, `ctx.Progress` and the token. These go by a test's clock and scheduler, which `Task.Run` and `Task.Delay` don't, so a test of a load waits for nothing real.
+  - It is an overload, with a lower priority (`OverloadResolutionPriority`), so a lambda that would compile with either, as `(s, _) => …`, is still given the token. In one that uses the context, a mistake can be reported twice, the second time as something a `CancellationToken` doesn't have. Another name would have avoided that, at the price of two names for one thing.
+  - The first value a caller may give is a parameter of overloads of their own now: an optional one isn't allowed beside overloads with more parameters. Code compiles as before, but has to be compiled again.
+- **Once the source has rested.** `Resource(() => source, delay, (source, ctx) => …)` loads when the source has gone `delay` without another change, so a held arrow key loads the row it stops at.
+  - The wait is part of the load. From the change on, the load before is cancelled and `Loading` is true, so nothing shows the old row's data as the new one's.
+  - The load as the resource is made doesn't wait, nor does `Refetch()`, which loads the newest source at once. `Mutate(value)` and a source that becomes `null` end the wait with no load.
+  - A change overtaken while it waits moves one timer and allocates nothing. Waiting inside the load works too, but starts a load each time only to cancel it: 1,752 bytes for each with `ctx.Delay`, and 1,672 with a token and `Task.Delay`. That is why the delay is the resource's.
+- **Ownership.** Disposing the owner cancels it. What a load with a context makes, such as a timer, goes when the source next changes.
 - **Errors.** `Value` read after a load has failed throws that load's exception, so a binding that shows the value goes to the nearest error boundary, as if it had thrown itself. `Error` and `State` never throw, for code that handles the failure where it is, and `Latest` is the last value loaded, whatever the state.
 - **Loading boundaries.** `Value` read while `Pending` holds up the nearest `.Suspense(…)` boundary, which shows its fallback until the load is over (see [Loading boundaries](services.md#framework-services-context-error-and-loading-boundaries-state-styles-transitions-focus-rings-actions-drag-and-drop-themes)).
 

@@ -2,7 +2,8 @@ namespace Iodine.CSUI;
 
 /// <summary>
 /// Represents the UI-thread execution context passed to tasks spawned by <see cref="UI.Spawn(Func{AsyncContext, Task})"/>
-/// or <see cref="SignalWindow.Spawn(Func{AsyncContext, Task})"/>.
+/// or <see cref="SignalWindow.Spawn(Func{AsyncContext, Task})"/>, and to a resource's loads
+/// (<see cref="UI.Resource{TSource, T}(Func{TSource}, Func{TSource, AsyncContext, Task{T}})"/>).
 /// </summary>
 /// <remarks>
 /// Foreground continuations resume on the UI thread through <see cref="Dispatcher"/>, while
@@ -26,6 +27,14 @@ public sealed class AsyncContext
             try { ((CancellationTokenSource)s!).Cancel(); }
             catch (ObjectDisposedException) { }
         }, source);
+    }
+
+    /// <summary>For a resource's load, which the resource cancels: nothing waits to hear that it is over.</summary>
+    internal AsyncContext(Dispatcher dispatcher, Owner owner, CancellationToken cancel)
+    {
+        Dispatcher = dispatcher;
+        _owner = owner;
+        CancellationToken = cancel;
     }
 
     /// <summary>
@@ -102,7 +111,7 @@ public sealed class AsyncContext
     /// <value>The dispatcher that runs foreground continuations and timers.</value>
     public Dispatcher Dispatcher { get; }
 
-    /// <summary>Gets the token cancelled when the spawned task is cancelled or its owning scope is disposed.</summary>
+    /// <summary>Gets the token cancelled when the spawned task is cancelled, the load is overtaken, or the owning scope is disposed.</summary>
     /// <value>The cancellation token.</value>
     public CancellationToken CancellationToken { get; }
 
@@ -165,6 +174,36 @@ public sealed class AsyncContext
         ArgumentNullException.ThrowIfNull(work);
         var ct = CancellationToken;
         return Track(Task.Factory.StartNew(() => work(ct), ct, TaskCreationOptions.DenyChildAttach, Dispatcher.BackgroundScheduler).Unwrap());
+    }
+
+    /// <summary>Makes something work on other threads can report to, and tells the UI thread the newest value.</summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="told">Takes a value, on the UI thread.</param>
+    /// <returns>What to report to. Any thread can, and several at once.</returns>
+    /// <remarks>
+    /// <para>However often the work reports, <paramref name="told"/> runs at most once in each pass of the UI thread, with the
+    /// newest value: those in between are dropped, and the last one never is. So the work can report each line it reads
+    /// without filling the UI thread's queue, and a report allocates nothing.</para>
+    /// <para>Nothing is told once <see cref="CancellationToken"/> is cancelled or the owner is gone, not even a value already
+    /// on its way, so <paramref name="told"/> needs no check of its own. It runs as a timer's action does: as if inside the
+    /// owner, with what it reads not tracked, and an error goes to the nearest error boundary above it while the work
+    /// goes on.</para>
+    /// <para>The last value can come after the code that follows the <see langword="await"/>, where the work was over before it
+    /// was awaited. Take what counts from the work's result, not from the last report.</para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// Spawn(async ctx =>
+    /// {
+    ///     var read = ctx.Progress&lt;int&gt;(count => lines.Value = count);
+    ///     log.Value = await ctx.Background(cancel => Read(path, read, cancel));
+    /// });
+    /// </code>
+    /// </example>
+    public IProgress<T> Progress<T>(Action<T> told)
+    {
+        ArgumentNullException.ThrowIfNull(told);
+        return new NewestProgress<T>(Dispatcher, _owner, CancellationToken, told);
     }
 
     /// <summary>Waits for <paramref name="delay"/> on the UI dispatcher's clock, honouring manual time in tests.</summary>
@@ -371,27 +410,47 @@ internal static class AsyncRunner
         return handle;
     }
 
-    static Task RunVoid(Dispatcher dispatcher, Owner owner, CancellationTokenSource cts, AsyncContext ctx, Func<AsyncContext, Task> work)
+    /// <summary>
+    /// Runs a resource's load as if inside <paramref name="owner"/>: what it makes goes with that, which for a load from a source
+    /// is when the source next changes, and what it awaits comes back to the UI thread.
+    /// </summary>
+    internal static Task<T> Load<TSource, T>(Owner owner, TSource source, Func<TSource, AsyncContext, Task<T>> fetch, CancellationToken cancel)
     {
-        var prevSync = SynchronizationContext.Current;
-        var activeSync = dispatcher.ActiveSynchronizationContext;
-        bool restore = !ReferenceEquals(prevSync, activeSync);
-        if (restore)
-        {
-            SynchronizationContext.SetSynchronizationContext(activeSync);
-        }
+        var dispatcher = Dispatcher.Current;
+        using var _ = new Foreground(dispatcher);
+        return Graph.Current.RunWithOwner(owner, (source, fetch, ctx: new AsyncContext(dispatcher, owner, cancel)), static s => s.fetch(s.source, s.ctx));
+    }
 
-        try
+    /// <summary>While work starts on the UI thread, has what it awaits come back there, also under a test's scheduler.</summary>
+    readonly ref struct Foreground : IDisposable
+    {
+        readonly SynchronizationContext? _before;
+        readonly bool _restore;
+
+        public Foreground(Dispatcher dispatcher)
         {
-            return ExecuteVoid(owner, cts, ctx, work);
-        }
-        finally
-        {
-            if (restore)
+            _before = SynchronizationContext.Current;
+            var active = dispatcher.ActiveSynchronizationContext;
+            _restore = !ReferenceEquals(_before, active);
+            if (_restore)
             {
-                SynchronizationContext.SetSynchronizationContext(prevSync);
+                SynchronizationContext.SetSynchronizationContext(active);
             }
         }
+
+        public void Dispose()
+        {
+            if (_restore)
+            {
+                SynchronizationContext.SetSynchronizationContext(_before);
+            }
+        }
+    }
+
+    static Task RunVoid(Dispatcher dispatcher, Owner owner, CancellationTokenSource cts, AsyncContext ctx, Func<AsyncContext, Task> work)
+    {
+        using var _ = new Foreground(dispatcher);
+        return ExecuteVoid(owner, cts, ctx, work);
     }
 
     static async Task ExecuteVoid(Owner owner, CancellationTokenSource cts, AsyncContext ctx, Func<AsyncContext, Task> work)
@@ -418,25 +477,8 @@ internal static class AsyncRunner
 
     static Task<T> RunValue<T>(Dispatcher dispatcher, Owner owner, CancellationTokenSource cts, AsyncContext ctx, Func<AsyncContext, Task<T>> work)
     {
-        var prevSync = SynchronizationContext.Current;
-        var activeSync = dispatcher.ActiveSynchronizationContext;
-        bool restore = !ReferenceEquals(prevSync, activeSync);
-        if (restore)
-        {
-            SynchronizationContext.SetSynchronizationContext(activeSync);
-        }
-
-        try
-        {
-            return ExecuteValue(owner, cts, ctx, work);
-        }
-        finally
-        {
-            if (restore)
-            {
-                SynchronizationContext.SetSynchronizationContext(prevSync);
-            }
-        }
+        using var _ = new Foreground(dispatcher);
+        return ExecuteValue(owner, cts, ctx, work);
     }
 
     static async Task<T> ExecuteValue<T>(Owner owner, CancellationTokenSource cts, AsyncContext ctx, Func<AsyncContext, Task<T>> work)
