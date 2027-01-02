@@ -79,6 +79,36 @@ public class ControlClickTests
         heard.Should().Equal("down Right Control", "up Right None", "down Left None", "up Left Control", "click");
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_the_system_has_judged_at_the_click_isnt_judged_again_by_the_keys_held_later(bool judged) => On(PlatformConventions.MacOS, () =>
+    {
+        var heard = new List<string>();
+        var host = new OpenedWindowTests.Stand { JudgesClicks = judged };
+        using var content = SignalWindow.Mount(host, () => Div().SizeFull().OnMouseDown(d => heard.Add($"down {d.Button}")).OnMouseUp(u => heard.Add($"up {u.Button}")));
+        content.Draw();
+        void Click(MouseButton button, PointerKind by)
+        {
+            content.Dispatch(new MouseDownEvent(new Point(9, 9), button, Modifiers.Control, 1, by));
+            content.Dispatch(new MouseUpEvent(new Point(9, 9), button, Modifiers.Control, by));
+        }
+
+        Click(MouseButton.Left, PointerKind.Mouse);
+        heard.Should().Equal(judged ? ["down Left", "up Left"] : ["down Right", "up Right"]);
+        heard.Clear();
+        Click(MouseButton.Right, PointerKind.Mouse);
+        Click(MouseButton.Left, PointerKind.Pen);
+        heard.Should().Equal(["down Right", "up Right", "down Right", "up Right"], "the system judges no pen");
+    });
+
+    [Fact]
+    public void In_a_Macs_window_the_system_judges()
+    {
+        var window = (IOpenWindow)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PlatformWindow));
+        window.JudgesClicks.Should().Be(OperatingSystem.IsMacOS());
+    }
+
     [Fact]
     public void A_press_whose_release_went_elsewhere_leaves_the_next_one_as_it_is() => On(PlatformConventions.MacOS, () =>
     {

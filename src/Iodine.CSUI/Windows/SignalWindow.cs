@@ -542,7 +542,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
     /// <para>Call <see cref="Platform.Run"/> once the first is open. Every window may be opened this way, and each closed by its
     /// own button, by <see cref="PlatformWindow.Close"/> or by <see cref="Dispose"/>, from its content's own handlers, builders
     /// and cleanups too. However it closes, its content is disposed before the <see cref="PlatformWindow.Closed"/> handlers
-    /// the app adds are called.</para>
+    /// the app adds are called. One still open after <see cref="Platform.Quit"/> closes as <see cref="Platform.Run"/> returns.</para>
     /// <para>If <paramref name="app"/> throws, the window closes again and the error goes on.</para>
     /// <para>To draw in a window some other way, make a <see cref="PlatformWindow"/>, <see cref="Mount"/> the content in it, and
     /// pass its events on.</para>
@@ -570,6 +570,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
         host.Closed += () =>
         {
             closed = true;
+            Platform.Emptied(host);
             try { content?.Dispose(); }
             catch (Exception error) when (Diagnostics.Handled(error)) { }
         };
@@ -586,6 +587,7 @@ public sealed partial class SignalWindow : IDisposable, IWindowContent
             return content;
         }
 
+        Platform.Filled(host);
         host.Input += e => content.Dispatch(e);
         host.Frame += () => content.Draw();
         return content;

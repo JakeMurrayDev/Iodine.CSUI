@@ -8,9 +8,12 @@ public static partial class Mac
 {
     /// <summary>Builds two panes side by side, or one over the other, with a thin divider between them that sizes one by a drag, as AppKit's split view does.</summary>
     /// <remarks>
-    /// Each pane fills its side, and the one not sized takes the room left. Where there is too little for both, it gives way
+    /// <para>Each pane fills its side, and the one not sized takes the room left. Where there is too little for both, it gives way
     /// down to <paramref name="leastOther"/>, then the sized one down to <paramref name="least"/>. The divider takes focus: the
-    /// arrow keys move it by 10 points, Home and End go to the limits, and a double click goes back to <paramref name="usual"/>.
+    /// arrow keys move it by 10 points, Home and End go to the limits, and a double click goes back to <paramref name="usual"/>.</para>
+    /// <para>A pane may hold another of these, which this one knows nothing of. So the least of that pane has to cover the leasts of both
+    /// panes in it and the divider between them, which is 1 point wide: <paramref name="least"/> if it is the sized one, otherwise
+    /// <paramref name="leastOther"/>, whose default doesn't. With less, what is in it runs out of it at the end and is cut off.</para>
     /// </remarks>
     /// <param name="first">The pane at the start, or at the top.</param>
     /// <param name="second">The pane at the end, or at the bottom.</param>

@@ -37,9 +37,10 @@ Platform.Run();
 
 - **What it does.** The window's input goes to the content, the content draws as the window's frames come, and it is disposed as the window closes, before the `Closed` handlers the app adds. `page.PlatformWindow` is the window. A second one shares the fonts of the one used last unless it is given others.
 - **Either end closes both.** `window.Close()`, the window's own button and `page.Dispose()` come to the same. Each may be called from the content's own handlers, builders, effects and cleanups: the window goes at the end of the pass. A builder may even dispose the window at once. A builder that throws closes the window again, and its error goes on.
-- **Which are open.** `Platform.Windows` lists them in the order they opened. `Platform.ActiveWindow` is the one the keyboard goes to or, while another app has it, the one it went to last: the owner for a dialog, or where a command of the app's menu acts.
+- **After `Platform.Quit()`,** the windows opened this way that are still open close as `Platform.Run` returns, the newest first, so their cleanups run and their `Closed` is raised: a placement saved there is saved however the app ends. They aren't asked through `CloseRequested`, as quitting asks no one. A `PlatformWindow` the app made stays its own, for its `using` to dispose. An error in one keeps none of the others open and comes out of `Run` at the end.
+- **Which are open.** `Platform.Windows` lists them in the order they opened, the window of [DevTools](tools.md#tools-accessibility-testing-the-inspector-and-idle-memory) among them, which is opened this way too. `Platform.ActiveWindow` is the one the keyboard goes to or, while another app has it, the one it went to last: the owner for a dialog, or where a command of the app's menu acts.
 - **By hand,** make a `PlatformWindow`, `SignalWindow.Mount` the content in it, and pass its `Input` and `Frame` on, as an app does that draws in the window itself.
-- **Checked** by `OpenedWindowTests`, which closes a stand-in for the window in three ways from six places, and compares what is alive before and after. In real windows on macOS it was tried by hand, off the screen.
+- **Checked** by `OpenedWindowTests`, which closes a stand-in for the window in three ways from six places and as the loop ends, and compares what is alive before and after. In real windows on macOS it was tried by hand, off the screen.
 
 **Closing and quitting.** A window's close button raises its `CloseRequested`: without a handler the window closes, and with one the handler decides, so an unsaved-changes prompt can keep it open. That holds for the last window too: SDL's quit when the last window closes is turned off, and `Platform.Run` returns once no window is left.
 - **Quitting asks.** The user's ways to quit raise `Platform.QuitRequested`: ⌘Q and the app menu's Quit, the Dock's Quit, the tray's Quit, the Exit item on Windows, and logging out. Without a handler, every window is asked as its close button would ask it, and the app ends when the last one has closed. With one, the handler decides, and `Platform.Quit()` ends the app at once, asking no one.
@@ -133,12 +134,13 @@ iOS starts the app, sleeps in its own loop, says when a frame may begin and when
 
 ### A click with Control on a Mac
 
-On a Mac a click with Control held is a right click: it opens the context menu, and selects and presses nothing. The platform's conventions decide (`PlatformConventions.Current`), so an app that takes Windows's before its first window keeps Ctrl+click for adding to a selection, on a Mac too.
+On a Mac a click with Control held is a right click: it opens the context menu, and selects and presses nothing. The platform's conventions decide (`PlatformConventions.Current`), so an app that takes Windows's has Ctrl+click for adding to a selection, on a Mac too, from the moment it takes them.
 
-- **In a window** SDL turns the press into a right one (`SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK`), by the keys AppKit gives with the click itself. That is right for a click that brings an app forward too, when no window heard Control go down.
-- **In every other host,** such as a test's, `SignalWindow` does it. The button stays a right one until it comes up, whether or not Control is still held.
+- **In a Mac's window** SDL turns the mouse's press into a right one (`SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK`), by the keys AppKit gives with the click itself. That is right for a click that brings an app forward too, when no window heard Control go down. SDL looks the hint up at each click, so it is set again as the conventions change.
+- **For a pen, and in every other host,** such as a test's or an iPad's window, `SignalWindow` does it. The button stays a right one until it comes up, whether or not Control is still held.
+- **Never both.** An event comes with the keys held as it is handled. Judged by those a second time, a click with ⌃A pressed right after it became a right click.
 - **A finger and a pen on glass** press as they always do.
-- **Checked** by `ControlClickTests`, and by hand in a real window off the screen, with clicks posted to AppKit.
+- **Checked** by `ControlClickTests`, and by hand in a real window off the screen, with clicks and keys posted to AppKit, and the conventions changed between them.
 
 ### What the system covers
 
@@ -232,10 +234,12 @@ On iOS they show [the Files screen](ios.md#files-sharing-and-photos). To open a 
 **Links and files.** `Platform.OpenUrl(url)` opens a web page in the person's browser, or a letter in their mail app. `Platform.Reveal(path)` shows a file chosen in Finder, Explorer or the desktop's file manager.
 
 - **No shell.** Both hand the system one value through its own API, so nothing in a path or an address can be taken for a command or an option.
-- **Which schemes.** `http`, `https` and `mailto`. An address out of a message, a page or a repository can be given to it as it came: another scheme can start any app there is, so it returns `false`. An app that means another one names it: `Platform.OpenUrl("ms-settings:privacy", "ms-settings")`. `file` can't be named, as opening a file can run it. Addresses go out escaped and in ASCII, a host's other letters as Punycode.
-- **macOS** opens through `NSWorkspace`: SDL's `SDL_OpenURL`, and `activateFileViewerSelectingURLs:`. **Windows** opens with `ShellExecute`, by way of SDL, and shows a file with `SHOpenFolderAndSelectItems`, on a thread of its own, as Explorer may take seconds. **Linux** has SDL start `xdg-open` with the address as its one argument, and asks the file manager over D-Bus (`org.freedesktop.FileManager1.ShowItems`), also on a thread of its own; where none answers, the folder opens.
+- **Which schemes.** `http`, `https` and `mailto`. An address out of a message, a page or a repository can be given to it as it came: another scheme can start any app there is, so it returns `false`, as it does for what can't be read as an address at all. An app that means another one names it: `Platform.OpenUrl("ms-settings:privacy", "ms-settings")`. `file` can't be named, as opening a file can run it. Addresses go out escaped and in ASCII, a host's other letters as Punycode.
+- **Which paths.** `Reveal` is for what the app itself opened or saved. On Windows a path can name a server (`\\server\share\report.txt`), and looking there signs in to it with the person's name and a proof of their password, so a path out of someone else's text can have been put there to get them. Files on a share are shown all the same. Device paths (`\\?\`, `\\.\`) are refused.
+- **Nothing is waited for.** Whether something is at the path is looked up on a thread of its own, on every platform, since a server or a sleeping disk may take its time. So `Reveal` returns `true` once it is asked, and shows nothing if nothing is there.
+- **macOS** opens through `NSWorkspace`: SDL's `SDL_OpenURL`, and `activateFileViewerSelectingURLs:`. **Windows** opens with `ShellExecute`, by way of SDL, and shows a file with `SHOpenFolderAndSelectItems`, on that other thread too, as Explorer may take seconds. **Linux** has SDL start `xdg-open` with the address as its one argument, and asks the file manager over D-Bus (`org.freedesktop.FileManager1.ShowItems`), on that thread as well; where none answers, the folder opens.
 - **iOS and Android** open addresses. An app there can't ask for a file to be shown, and `Reveal` returns `false`.
-- **Tests open nothing:** before `Platform.Run` or the first window both return `false`, so a test that presses a link leaves the browser alone.
+- **Tests open nothing:** before `Platform.Run` or the first window both return `false`, so a test that presses a link leaves the browser alone. That the platform has started isn't enough, as reading `Platform.Theme` starts it.
 - **Checked** by `PlatformOpenTests`, which looks at what would be handed over and hands over nothing. Neither has been tried for real on Windows or Linux.
 
 **Clipboard.** Besides text, the clipboard holds data by MIME type, several kinds of one thing at once, so an app pasting takes the kind it reads best:
@@ -305,9 +309,15 @@ table.Rows.Value = rows;                           // back on the UI thread
 > - *Chosen: the list of windows follows them, over a copy each time.* It allocates nothing to read. A window told to close stays in it until the pass ends, so a loop that closes them all is safe.
 > - *Chosen: Control and click is a right click by SDL's hint in windows, and by our own code elsewhere.*
 >   - *Rejected: the hint alone.* Test windows and other hosts would not do what windows do.
->   - *Rejected: our own code alone.* SDL tells of a click without the keys held, and what it says of the keyboard as the click is handled can be old, or miss a key pressed while another app was in front.
+>   - *Rejected: our own code alone.* SDL tells of a click without the keys held, and what it says of the keyboard as the click is handled can be newer than the click, or miss a key pressed while another app was in front.
+>   - *Fixed: both in one window.* Our code judged a Mac's clicks again after SDL, by the newer keys.
+>   - *Rejected: comparing the conventions at each pass of the loop.* Setting them is what changes the hint, so an app that never does pays nothing.
 > - *Chosen: three schemes, and others by name at each call.* *Rejected: any scheme the system knows,* as a link in someone else's text could then start any app. *Rejected: a list set once for the app,* which would open them for links that come from outside too.
 >   - *Rejected: an error for a scheme that isn't allowed.* The address is often someone else's text, and a press on a bad link shouldn't end an app.
+> - *Chosen: a file on a server is shown, and the docs say what a path can do.* A repository or a project on a share is an everyday case at work, and an app that shows such a file has read it, and so signed in there, already. Refusing would fail only at those people's desks, with nothing to see. It wouldn't be a fence either: a mapped drive leads to a server under a plain letter.
+>   - *Rejected: naming it at the call, as for a scheme.* A scheme is the app's to know. Where a person keeps their files isn't.
+>   - *Chosen: whether the file is there isn't said.* *Rejected: looking before returning,* which waits for the server on the UI thread, for as long as Windows tries. An app that wants to say that a file is gone asks for it with its other work on files.
+> - *Chosen: what is still open closes as `Run` returns, for windows opened with their content.* Nobody else holds them, so nobody else would close them. *Rejected: closing every window,* as an app that made one itself disposes it in its own order, often with things around it that it still uses. *Rejected: closing them when `Run` throws,* where cleanups that fail in turn would hide the first error.
 > - *Chosen: files shown over the system's API.* *Rejected: `open -R` and `explorer /select,`.* The second reads its one argument as a list with commas of its own, and a path may have a comma in it.
 > - *Chosen: context menus from the menu bar's items.* One model has labels, checks, submenus and actions for the bar, the tray and a node, so an app writes a command once.
 > - *Chosen: a promised file's name is cleaned, over refusing it.* "Q3: what next?" is a fine title on a Mac or a phone. Refusing it would throw while someone drags, in an app whose author never tried such a title. Browsers clean the names of downloads the same way. Only a name with nothing left in it is refused.

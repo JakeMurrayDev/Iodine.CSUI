@@ -325,7 +325,11 @@ public sealed record PlatformConventions
     public static PlatformConventions Default
     {
         get => s_default ??= Detect();
-        set => s_default = value;
+        set
+        {
+            s_default = value;
+            CSUI.Platform.ConventionsChanged();
+        }
     }
 
     /// <summary>Gets or sets the conventions controls follow on the calling thread.</summary>
@@ -333,7 +337,11 @@ public sealed record PlatformConventions
     public static PlatformConventions Current
     {
         get => t_current ?? Default;
-        set => t_current = value;
+        set
+        {
+            t_current = value;
+            CSUI.Platform.ConventionsChanged();
+        }
     }
 
     /// <summary>Returns the preset of a platform.</summary>

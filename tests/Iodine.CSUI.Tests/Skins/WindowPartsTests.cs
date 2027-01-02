@@ -132,6 +132,24 @@ public class WindowPartsTests
     });
 
     [Theory]
+    [InlineData("Mac", 1)]
+    [InlineData("Win", 8)]
+    public void An_outer_panes_least_has_to_cover_the_dividers_inside_it_as_the_docs_say(string skin, float divider) => TestWindow.Run(() =>
+    {
+        float PastTheEnd(float? least)
+        {
+            Node last = default;
+            using var w = Window(skin, () => Panes(skin, Div(), Panes(skin, Div(), last = Div().Bg(Rgba.White), Signal(200f), null, leastOther: 300), Signal(2000f), null, leastOther: least),
+                new Size(700, 300));
+            w.Draw();
+            return last.WindowPosition.X + last.Layout.Width - 700;
+        }
+
+        PastTheEnd(120 + divider + 300).Should().Be(0);
+        PastTheEnd(null).Should().Be(300 + divider, "the outer one leaves 120, and the inner one needs 420 and its divider");
+    });
+
+    [Theory]
     [InlineData("Mac")]
     [InlineData("Win")]
     public void The_other_pane_keeps_what_it_is_given_and_a_most_still_holds(string skin) => TestWindow.Run(() =>

@@ -75,8 +75,9 @@ public sealed partial class SignalWindow
 
     /// <summary>
     /// A press as it is meant: with Control held, the left button is the secondary one on Apple's platforms, so the press opens
-    /// a menu and neither clicks, selects nor moves the focus. AppKit leaves this to each view. SDL is told to do it too
-    /// (<see cref="Platform.SetHints"/>), as it knows the keys from the click itself; this is for every other host.
+    /// a menu and neither clicks, selects nor moves the focus. AppKit leaves this to each view. For the mouse in a Mac's window
+    /// SDL has done it (<see cref="IOpenWindow.JudgesClicks"/>), and a left button there is one: judged again by the keys held now,
+    /// a click followed at once by a shortcut with Control would turn into a right click. This is for a pen, and every other host.
     /// </summary>
     MouseDownEvent Meant(in MouseDownEvent d)
     {
@@ -86,7 +87,8 @@ public sealed partial class SignalWindow
         }
 
         var conventions = PlatformConventions.Current;
-        if ((d.Modifiers & Modifiers.Control) == 0 || !conventions.Platform.IsApple() || conventions.Touches(d.Pointer))
+        if ((d.Modifiers & Modifiers.Control) == 0 || !conventions.Platform.IsApple() || conventions.Touches(d.Pointer)
+            || (d.Pointer == PointerKind.Mouse && _host is IOpenWindow { JudgesClicks: true }))
         {
             _secondary = _secondary == d.PointerId ? NoPointer : _secondary;
             return d;

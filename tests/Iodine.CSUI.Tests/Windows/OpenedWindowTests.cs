@@ -17,9 +17,11 @@ public class OpenedWindowTests
     static readonly TextSystem Fonts = TextSystem.CreateDefault();
 
     /// <summary>A window as the platform runs one, without the system's: it closes at the end of a pass, or at once if disposed.</summary>
-    sealed class Stand : IOpenWindow, IWindowHost
+    internal sealed class Stand : IOpenWindow, IWindowHost
     {
         bool _closing;
+
+        public bool JudgesClicks { get; init; }
 
         public event Action<InputEvent>? Input;
         public event Action? Frame;
@@ -272,6 +274,86 @@ public class OpenedWindowTests
         finally { Diagnostics.UnhandledError -= Hear; }
 
         (told, heard is not null).Should().Be((true, true));
+        Counts().Should().Be(before);
+    });
+
+    [Fact]
+    public void What_is_still_open_as_the_loop_ends_closes_the_newest_first_and_an_error_keeps_none_open() => TestWindow.Run(() =>
+    {
+        var before = Counts();
+        var heard = new List<string>();
+        Stand Open(string name, Action? closed = null)
+        {
+            var host = new Stand();
+            _ = SignalWindow.Fill(host, () =>
+            {
+                OnCleanup(() => heard.Add(name + " cleaned"));
+                return Div();
+            });
+            host.Closed += () =>
+            {
+                heard.Add(name + " closed");
+                closed?.Invoke();
+            };
+            return host;
+        }
+
+        Stand first = Open("first"), gone = Open("gone"), second = Open("second", static () => throw new InvalidOperationException("no disk")), third = Open("third");
+        var own = new Stand();
+        var byHand = SignalWindow.Mount(own, static () => Div());
+        gone.Close();
+        gone.Pass();
+        heard.Clear();
+
+        FluentActions.Invoking(Platform.CloseFilled).Should().ThrowExactly<InvalidOperationException>().WithMessage("no disk");
+
+        heard.Should().Equal("third cleaned", "third closed", "second cleaned", "second closed", "first cleaned", "first closed");
+        (first.Closes, gone.Closes, second.Closes, third.Closes, own.Closes).Should().Be((1, 1, 1, 1, 0), "a window the app made itself is the app's");
+        Platform.CloseFilled();
+        first.Closes.Should().Be(1);
+        byHand.Dispose();
+        Counts().Should().Be(before);
+    });
+
+    [Fact]
+    public void One_that_closes_another_as_the_loop_ends_closes_each_once() => TestWindow.Run(() =>
+    {
+        Stand owner = new(), palette = new(), last = new();
+        var content = SignalWindow.Fill(owner, static () => Div());
+        var tools = SignalWindow.Fill(palette, static () => Div());
+        _ = SignalWindow.Fill(last, static () => Div());
+        last.Closed += () =>
+        {
+            tools.Dispose();
+            content.Dispose();
+        };
+        Platform.CloseFilled();
+        (owner.Closes, palette.Closes, last.Closes).Should().Be((1, 1, 1));
+    });
+
+    [Fact]
+    public void DevTools_goes_as_its_window_is_closed_from_outside_and_can_be_opened_again() => TestWindow.Run(() =>
+    {
+        var before = Counts();
+        Stand app = new(), tools = new(), again = new();
+        var content = SignalWindow.Fill(app, static () => Div().SizeFull());
+        app.Pass();
+        var dev = new DevTools(content, tools, tools);
+        content.DevTools.Should().BeSameAs(dev);
+        tools.Pass();
+
+        tools.Close();
+        tools.Pass();
+        content.DevTools.Should().BeNull("a DevTools without its window would answer the shortcut with nothing");
+        app.Pass();
+
+        content.DevTools.Should().BeNull();
+        dev = new DevTools(content, again, again);
+        again.Pass();
+        app.Close();
+        app.Pass();
+        again.Pass();
+        (tools.Closes, again.Closes, content.DevTools is null).Should().Be((1, 1, true), "it goes with the window it looks at");
         Counts().Should().Be(before);
     });
 

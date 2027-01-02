@@ -38,26 +38,25 @@ This opens it in a window. With both in a `static class Program` and the usings 
 [STAThread]
 static void Main()
 {
-    var text = TextSystem.CreateDefault();
-    using var window = new PlatformWindow("Counter", 480, 320, text);
-    using var ui = SignalWindow.Mount(window, Counter);
-
-    window.Input += e =>
-    {
-        // Esc quits, unless something in the UI took it.
-        if (!ui.Dispatch(e) && e is KeyDownEvent { Key: Key.Escape })
+    SignalWindow.Open(new WindowOptions { Title = "Counter", Size = new Size(480, 320) }, window => Counter()
+        // Esc closes the window, unless something in the UI took it.
+        .OnWindowKeyDown(e =>
         {
+            if (e.Key != Key.Escape)
+            {
+                return false;
+            }
+
             window.Close();
-        }
-    };
-    window.Frame += () => ui.Draw();
-    window.Run();
+            return true;
+        }));
+    Platform.Run();
 }
 ```
 
 ## Install
 
-You need the .NET 11 SDK and a Mac. Apps target `net10.0` or `net11.0`; the newer compiler is what matches input events with patterns, as above.
+You need the .NET 11 SDK and a Mac. Apps target `net10.0` or `net11.0`; the newer compiler is what matches input events with patterns.
 
 Install the project template from nuget.org:
 

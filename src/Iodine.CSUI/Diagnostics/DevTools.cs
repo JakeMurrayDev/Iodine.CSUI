@@ -36,7 +36,7 @@ public sealed class DevTools : IDisposable
     readonly SignalWindow _target;
     readonly UiStore _store;
     readonly Graph _graph;
-    readonly PlatformWindow? _ownHost, _targetHost;
+    readonly IOpenWindow? _targetHost;
     readonly SignalWindow _window;
 
     readonly Signal<int> _tick = new(0), _expandVersion = new(0), _editVersion = new(0), _tab = new(0);
@@ -53,13 +53,15 @@ public sealed class DevTools : IDisposable
     bool _refreshQueued, _disposed;
 
 
-    internal DevTools(SignalWindow target, IRenderHost host, PlatformWindow? ownHost)
+    /// <param name="target">The window to look at.</param>
+    /// <param name="host">What DevTools draws in, which the caller passes the input and frames of.</param>
+    /// <param name="own">The same, where it is a window opened for this: the two go together, and with the target's.</param>
+    internal DevTools(SignalWindow target, IRenderHost host, IOpenWindow? own)
     {
         _target = target;
         _store = target.Store;
         _graph = Graph.Current;
-        _ownHost = ownHost;
-        _targetHost = ownHost != null ? target.Host as PlatformWindow : null;
+        _targetHost = own != null ? target.Host as IOpenWindow : null;
         target._devtools = this;
         GraphNotes.Opened(_graph);
         var root = target.Root;
@@ -68,20 +70,24 @@ public sealed class DevTools : IDisposable
             _expanded.Add((root.Id, root.Gen));
             _selected.Value = root;
         }
-        _window = SignalWindow.Mount(host, Build);
+        _window = own != null ? SignalWindow.Fill(own, Build) : SignalWindow.Mount(host, Build);
         _window.InspectorShortcut = null;
+        if (own != null)
+        {
+            own.Closed += Dispose;
+        }
+
+        if (_targetHost != null)
+        {
+            _targetHost.Closed += Dispose;
+        }
     }
 
     /// <summary>DevTools in a platform window of its own, closed with the target's.</summary>
     internal static DevTools InPlatformWindow(SignalWindow target, PlatformWindow targetHost)
     {
         var host = new PlatformWindow("Iodine DevTools", 1080, 720, targetHost.Text, targetHost.Gpu);
-        var dev = new DevTools(target, host, host);
-        host.Input += e => dev._window.Dispatch(e);
-        host.Frame += () => dev._window.Draw();
-        host.CloseRequested += dev.Dispose;
-        targetHost.Closed += dev.Dispose;
-        return dev;
+        return new DevTools(target, host, host);
     }
 
     /// <summary>Gets the DevTools window.</summary>
@@ -190,7 +196,7 @@ public sealed class DevTools : IDisposable
     /// <remarks>
     /// Closes the DevTools window and stops picking in the target. The graph stops recording once no DevTools window
     /// is open on the thread, unless <c>IODINE_DEVTOOLS=1</c> was set. A platform window DevTools opened for itself
-    /// closes at the end of the loop's pass, and its GPU resources go at the next.
+    /// closes at the end of the loop's pass.
     /// </remarks>
     public void Dispose()
     {
@@ -221,11 +227,6 @@ public sealed class DevTools : IDisposable
         }
 
         _window.Dispose();
-        if (_ownHost is { } host)
-        {
-            host.Close();
-            Platform.Post(host.Dispose);
-        }
     }
 
     Node Build()
