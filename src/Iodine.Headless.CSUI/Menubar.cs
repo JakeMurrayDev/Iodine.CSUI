@@ -28,6 +28,7 @@ public sealed class Menubar
     readonly List<Menu> _menus = new();
     Orientation _orientation = Iodine.CSUI.Orientation.Horizontal;
     Node _root;
+    bool _switches, _nothing;
 
     /// <summary>Initializes a new instance of the <see cref="Menubar"/> class.</summary>
     /// <remarks>Make it where its triggers are made, so it reads the <see cref="UI.ReadingDirection"/> there.</remarks>
@@ -137,6 +138,28 @@ public sealed class Menubar
         OnCleanup(() => _menus.Remove(menu));
     }
 
+    /// <summary>What had focus before the bar and its menus took it, which the menus act on as a native bar's do; the default node if nothing had.</summary>
+    internal Node FocusBefore { get; private set; }
+
+    void NoteFocus(Node now)
+    {
+        if (_switches)
+        {
+            return;
+        }
+
+        if (now.IsAlive && !Holds(now))
+        {
+            FocusBefore = now;
+        }
+        else if ((_nothing || !now.IsAlive) && OpenMenu() is null)
+        {
+            FocusBefore = default;
+        }
+
+        _nothing = !now.IsAlive;
+    }
+
     Menu? OpenMenu()
     {
         foreach (var m in _menus)
@@ -165,15 +188,23 @@ public sealed class Menubar
 
     internal bool Switching(Menu to)
     {
-        foreach (var m in _menus)
+        _switches = true;
+        try
         {
-            if (m != to && m.IsOpenNow && !m.CloseFor(ChangeReason.SiblingOpen))
+            foreach (var m in _menus)
             {
-                return false;
+                if (m != to && m.IsOpenNow && !m.CloseFor(ChangeReason.SiblingOpen))
+                {
+                    return false;
+                }
             }
-        }
 
-        return true;
+            return true;
+        }
+        finally
+        {
+            _switches = false;
+        }
     }
 
     void SwitchTo(Menu m, ChangeReason reason, PointerKind pointer)
@@ -242,6 +273,7 @@ public sealed class Menubar
 
     void Focused(Node to)
     {
+        NoteFocus(to);
         if (!to.IsAlive || OpenMenu() is not { } open)
         {
             return;

@@ -111,6 +111,55 @@ public class NativeMenuItemsTests
         shown!.Keystrokes.Should().Equal(Keystroke.Parse("ctrl-j"));
     });
 
+    [Theory]
+    [InlineData("plain", false)]
+    [InlineData("plain", true)]
+    [InlineData("check", false)]
+    [InlineData("check", true)]
+    [InlineData("radio", false)]
+    [InlineData("radio", true)]
+    [InlineData("virtual", false)]
+    public void An_item_made_without_its_action_is_not_disabled_by_it(string now, bool whileOpen) => TestWindow.Run(() =>
+    {
+        var kind = Signal("action");
+        var on = Signal(false);
+        var chosen = Signal("");
+        int acted = 0;
+        ListCollection<string, string> items = new(static () => s_keys, static s => s, static s => s);
+        ContextMenu<string> menu = new(items) { OnAction = (_, _) => acted++ };
+        using var w = new TestWindow(() => Div().SizeFull().Children(
+            menu.Trigger(Box("Area")),
+            menu.Popover(() => whileOpen ? Div().W(120).For<string>(() => [kind.Value], Make) : Div().W(120).Child(Make(kind.Peek())))));
+
+        Node Make(string k) => k switch
+        {
+            "action" => menu.ActionItem(Row("Copy"), "Copy", new Copy()),
+            "check" => menu.CheckboxItem(Row("Copy"), "Copy", on, closeOnClick: true),
+            "radio" => Div().Child(menu.RadioGroup(chosen) is var group ? group.Root(Div()).Child(group.Item(Row("Copy"), "Copy", "Copy", closeOnClick: true)) : default),
+            "virtual" => Div().H(60).Child(VirtualList(static () => s_keys, 30, row => menu.Item(Div().H(30).Child(Text(() => row.Item)), row, static s => s)).H(60)),
+            _ => menu.Item(Row("Copy"), "Copy"),
+        };
+
+        w.Click(new Point(50, 30), MouseButton.Right);
+        Disabled(w, "Copy").Should().BeTrue("nothing handles it");
+        if (!whileOpen)
+        {
+            w.Key("escape").Advance(TimeSpan.FromSeconds(1));
+        }
+
+        kind.Value = now;
+        w.Draw();
+        if (!whileOpen)
+        {
+            w.Click(new Point(50, 30), MouseButton.Right).Draw();
+        }
+
+        var item = w.Get(now switch { "check" => Role.MenuItemCheckBox, "radio" => Role.MenuItemRadio, _ => Role.MenuItem }, "Copy");
+        item.States.Should().NotHaveFlag(AccessStates.Disabled);
+        w.Click(item);
+        (acted, on.Value, chosen.Value).Should().Be(now switch { "check" => (0, true, ""), "radio" => (0, false, "Copy"), _ => (1, false, "") });
+    });
+
     [Fact]
     public void A_drawn_menu_shows_the_items_of_a_native_one_without_needless_lines() => TestWindow.Run(() =>
     {
@@ -349,6 +398,41 @@ public class NativeMenuItemsTests
         Disabled(w, "Rename").Should().BeFalse();
         w.Click(w.Get(Role.MenuItem, "Rename"));
         log.Should().Equal("rename");
+    });
+
+    [Fact]
+    public void A_bars_menus_act_on_nothing_that_lost_focus() => TestWindow.Run(() =>
+    {
+        var log = new List<string>();
+        Node field = default, file = default;
+        var bar = new Menubar();
+        NativeMenuItems files = new(new NativeMenu("File", NativeMenuItem.For("Rename", new Rename())));
+        var menu = new Menu<NativeMenuItem>(files) { Bar = bar };
+        using var w = new TestWindow(() => Div().SizeFull().FlexCol().OnAction<Rename>(_ => log.Add("window")).Children(
+            bar.Root(Div().FlexRow()).Children(file = menu.Trigger(Box("File")), menu.Popover(() => Rows(menu, files))),
+            Div().OnAction<Rename>(_ => log.Add("field")).Child(field = Box("Field"))));
+
+        void Choose() => w.Click(file).Click(w.Get(Role.MenuItem, "Rename")).Draw();
+
+        field.Focus();
+        Choose();
+        Choose();
+        log.Should().Equal(["field", "field"], "the bar had focus between, and gives it to nobody else");
+        field.Focus();
+        w.Window.ClearFocus();
+        Choose();
+        log[^1].Should().Be("window");
+        field.Focus();
+        Choose();
+        log[^1].Should().Be("field");
+        w.Window.ClearFocus();
+        Choose();
+        log[^1].Should().Be("window", "the bar had focus and lost it");
+        field.Focus();
+        w.Click(file).Click(new Point(400, 300)).Draw();
+        w.Focused.IsAlive.Should().BeFalse();
+        Choose();
+        log[^1].Should().Be("window", "a press outside leaves focus nowhere");
     });
 
     [Fact]

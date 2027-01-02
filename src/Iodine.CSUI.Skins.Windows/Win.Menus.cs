@@ -101,7 +101,7 @@ public static partial class Win
     /// <returns>The item's node.</returns>
     public static Node MenuFlyoutItem<TKey>(HL.MenuBase<TKey> menu, TKey key, string? shortcut = null, SvgDocument? icon = null)
         where TKey : notnull =>
-        menu.Item(MenuRow(TitleOf(menu.Items, key), default, icon, Shortcut(menu.Items, key, shortcut)), key);
+        menu.Item(MenuRow(TitleOf(menu.Items, key), default, icon, Shortcut(menu, key, shortcut)), key);
 
     /// <summary>Builds a menu item that dispatches an action when chosen, and shows the keys that do the same.</summary>
     /// <remarks>
@@ -132,7 +132,7 @@ public static partial class Win
     public static Node ToggleMenuFlyoutItem<TKey>(HL.MenuBase<TKey> menu, TKey key, Signal<bool> isChecked, string? shortcut = null, SvgDocument? icon = null)
         where TKey : notnull =>
         menu.CheckboxItem(MenuRow(TitleOf(menu.Items, key), menu.Indicator(Div(), () => isChecked.Value, static () => Glyph(Glyphs.Check)), icon,
-            Shortcut(menu.Items, key, shortcut)), key, isChecked, closeOnClick: true);
+            Shortcut(menu, key, shortcut)), key, isChecked, closeOnClick: true);
 
     /// <summary>Builds one item of a group of which one is chosen, with a dot on the chosen one.</summary>
     /// <typeparam name="TKey">The type of the items' keys.</typeparam>
@@ -148,7 +148,7 @@ public static partial class Win
         SvgDocument? icon = null)
         where TKey : notnull =>
         group.Item(MenuRow(TitleOf(menu.Items, key), menu.Indicator(Div(), () => group.IsChosen(value), static () => Glyph(Glyphs.Dot)), icon,
-            Shortcut(menu.Items, key, shortcut)), key, value, closeOnClick: true);
+            Shortcut(menu, key, shortcut)), key, value, closeOnClick: true);
 
     /// <summary>Builds a menu item that opens a submenu beside it, with an arrow at its end.</summary>
     /// <remarks>The submenu opens as the pointer rests on the item, and with the right arrow; the left arrow or Escape closes it.</remarks>
@@ -219,7 +219,7 @@ public static partial class Win
         var mark = items.IsCheckable(index)
             ? menu.Indicator(Div(), () => items.IndexOf(item) is >= 0 and var at && items.IsChecked(at), static () => Glyph(Glyphs.Check))
             : default;
-        return menu.Item(MenuRow(TitleOf(items, item), mark, null, Shortcut(items, item, items.KeysAt(index))), item);
+        return menu.Item(MenuRow(TitleOf(items, item), mark, null, Shortcut(menu, item, items.KeysAt(index))), item);
     }
 
     /// <summary>Builds a bar of the same menus a window's native bar takes, drawn in the window.</summary>
@@ -338,7 +338,7 @@ public static partial class Win
     [ThreadStatic]
     static Dictionary<string, string>? s_shortcuts;
 
-    static Node Shortcut<TKey>(IKeyedCollection<TKey> items, TKey key, string? keys)
+    static Node Shortcut<TKey>(HL.MenuBase<TKey> menu, TKey key, string? keys)
         where TKey : notnull
     {
         if (keys is null)
@@ -353,17 +353,17 @@ public static partial class Win
             shortcuts.Add(keys, label);
         }
 
-        return KeysText(items, key, label);
+        return KeysText(menu, key, label);
     }
 
-    static Node Shortcut<TKey>(IKeyedCollection<TKey> items, TKey key, IReadOnlyList<Keystroke>? keys)
+    static Node Shortcut<TKey>(HL.MenuBase<TKey> menu, TKey key, IReadOnlyList<Keystroke>? keys)
         where TKey : notnull =>
-        keys is { Count: > 0 } ? KeysText(items, key, KeysOf(keys)) : default;
+        keys is { Count: > 0 } ? KeysText(menu, key, KeysOf(keys)) : default;
 
-    static Node KeysText<TKey>(IKeyedCollection<TKey> items, TKey key, string label)
+    static Node KeysText<TKey>(HL.MenuBase<TKey> menu, TKey key, string label)
         where TKey : notnull =>
         Text(label).TextSize(12).NoWrap().AccessibilityHidden()
-            .TextColor(t => items.IndexOf(key) is >= 0 and var i && items.IsDisabled(i) ? t.TextDisabled : t.TextMuted);
+            .TextColor(t => menu.IsItemDisabled(key) ? t.TextDisabled : t.TextMuted);
 
     /// <summary>The keys a binding has, as Windows writes them: one keystroke after another where it takes several.</summary>
     static string KeysOf(IReadOnlyList<Keystroke> strokes)

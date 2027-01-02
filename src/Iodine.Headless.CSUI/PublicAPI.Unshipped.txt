@@ -202,6 +202,7 @@ Iodine.Headless.CSUI.ListBox<TKey>.SelectionBox(Iodine.CSUI.Node node, TKey key)
 Iodine.Headless.CSUI.ListBox<TKey>.SelectionBox<T>(Iodine.CSUI.Node node, Iodine.CSUI.VirtualRow<T>! row, System.Func<T, TKey>! key) -> Iodine.CSUI.Node
 Iodine.Headless.CSUI.Menu.BindingFor(object! action) -> Iodine.CSUI.KeyBinding?
 Iodine.Headless.CSUI.MenuBase<TKey>.ActionItem<TAction>(Iodine.CSUI.Node node, TKey key, TAction! action, bool closeOnClick = true) -> Iodine.CSUI.Node
+Iodine.Headless.CSUI.MenuBase<TKey>.IsItemDisabled(TKey key) -> bool
 Iodine.Headless.CSUI.NumberFieldBase
 Iodine.Headless.CSUI.NumberFieldBase.AllowOutOfRange.get -> bool
 Iodine.Headless.CSUI.NumberFieldBase.AllowOutOfRange.init -> void
