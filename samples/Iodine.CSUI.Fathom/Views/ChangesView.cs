@@ -46,7 +46,7 @@ static class ChangesView
                     .. actions,
                     null,
                     new MenuAction("Copy Path", () => workspace.Copy(files.Chosen?.Path), null, () => files.Chosen is not null),
-                    new MenuAction("Show in Finder", () => Platform.Reveal(workspace.PathOf(files.Chosen!)), null, () => files.Chosen is { Kind: not ChangeKind.Deleted }),
+                    new MenuAction("Show in Finder", () => Platform.Reveal(workspace.PathOf(files.Chosen!)!), null, () => files.Chosen is { Kind: not ChangeKind.Deleted } file && workspace.PathOf(file) is not null),
                 ]),
             Look.Empty(empty).Hidden(() => files.Files.Count > 0)));
 
@@ -56,7 +56,7 @@ static class ChangesView
         var chosen = files.AllChosen;
         IReadOnlyList<FileChange> dragged = chosen.Contains(file) ? chosen : [file];
         return new DraggedFiles(
-            [.. dragged.Select(workspace.PathOf).Where(File.Exists)],
+            [.. dragged.Select(workspace.PathOf).OfType<string>().Where(File.Exists)],
             dragged.Count == 1 ? file.Name : $"{dragged.Count:N0} files");
     }
 

@@ -162,8 +162,8 @@ sealed class Workspace : IDisposable
         }
     });
 
-    /// <summary>Where a file is on disk.</summary>
-    public string PathOf(FileChange file) => Path.Combine(Repository.Root, file.Path);
+    /// <summary>Where a file is on disk, or <see langword="null"/> for a name that leads out of the repository.</summary>
+    public string? PathOf(FileChange file) => file.IsInside(OperatingSystem.IsWindows()) ? Path.Combine(Repository.Root, file.Path) : null;
 
     public void Copy(string? text)
     {
