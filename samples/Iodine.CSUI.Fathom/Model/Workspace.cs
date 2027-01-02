@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 using static Iodine.CSUI.UI;
 
 namespace Iodine.CSUI.Fathom;
@@ -146,6 +148,19 @@ sealed class Workspace : IDisposable
             }
         });
     }
+
+    /// <summary>Shows git's failure to load something. Anything else is a defect.</summary>
+    public void Report<T>(Resource<T> loaded) => Watch(() => loaded.Error, error =>
+    {
+        if (error is GitException)
+        {
+            Problem.Value = error.Message;
+        }
+        else if (error is not null)
+        {
+            ExceptionDispatchInfo.Throw(error);
+        }
+    });
 
     /// <summary>Where a file is on disk.</summary>
     public string PathOf(FileChange file) => Path.Combine(Repository.Root, file.Path);

@@ -121,7 +121,7 @@ public sealed class FathomTests
     {
         s.History.Read.Should().Be(int.Parse(s.Git("rev-list", "--count", "--all"), System.Globalization.CultureInfo.InvariantCulture));
         s.History.Selected.Should().Be(s.Git("rev-parse", "HEAD"));
-        s.History.Details.Value!.Message.Should().StartWith("Change every other line of a very long file");
+        s.History.Details!.Message.Should().StartWith("Change every other line of a very long file");
         s.History.Files.Files.Should().ContainSingle().Which.Path.Should().Be("src/Generated/Big.cs");
         s.History.Diff.Document!.Added.Should().Be(200);
         s.W.Get(Role.Grid, "Commits").Should().NotBeNull();
@@ -143,9 +143,9 @@ public sealed class FathomTests
             s.W.Key(Key.Down);
         }
 
-        s.History.Details.Value!.Hash.Should().Be(s.Git("rev-parse", "HEAD~1"), "a commit passed over isn't read");
+        s.History.Details!.Hash.Should().Be(s.Git("rev-parse", "HEAD~1"), "a commit passed over isn't read");
         s.Settle();
-        s.History.Details.Value!.Hash.Should().Be(s.History.Log.HashOf(10));
+        s.History.Details!.Hash.Should().Be(s.History.Log.HashOf(10));
     });
 
     [Fact]
@@ -219,6 +219,26 @@ public sealed class FathomTests
         lines.Should().HaveCount(3);
         s.Git("show", "HEAD:src/Generated/Big.cs").Should().Contain(lines[0]).And.Contain(lines[1]);
         lines[0].Should().StartWith("    int Value1 = ").And.NotContain("+");
+    });
+
+    [Fact]
+    public void Choosing_more_files_does_not_read_the_first_ones_diff_again() => Run(s =>
+    {
+        s.ShowChanges();
+        s.W.Click(s.File("modified "));
+        s.Settle();
+        var shown = s.Changes.Diff.Document;
+        // read again, the diff would have this line and be another one
+        File.AppendAllText(s.PathOf(s.Changes.Diff.File.Value!.Path), "one more line\n");
+        s.W.Key(Key.Down, Modifiers.Shift);
+        s.Settle();
+        s.Changes.Unstaged.AllChosen.Should().HaveCount(2);
+        s.Changes.Diff.Document.Should().BeSameAs(shown);
+
+        s.W.Key(Key.Up, Modifiers.Shift);
+        s.Settle();
+        s.Changes.Unstaged.AllChosen.Should().ContainSingle();
+        s.Changes.Diff.Document.Should().BeSameAs(shown);
     });
 
     [Fact]

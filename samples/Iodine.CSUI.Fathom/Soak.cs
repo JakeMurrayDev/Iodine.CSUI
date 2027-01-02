@@ -163,7 +163,7 @@ sealed class Soak
             history.PointAt(row);
             string? hash = history.Selected;
             history.Table.Layout!.ScrollToIndex(row, ScrollAlign.Center);
-            kept.Until("a commit's diff shows", () => history.Details.Peek()?.Hash == hash && (history.Files.Files.Count == 0 || history.Diff is { Read: > 0, Reading.Value: false }));
+            kept.Until("a commit's diff shows", () => history.Details?.Hash == hash && (history.Files.Files.Count == 0 || history.Diff is { Read: > 0, Reading.Value: false }));
         }
 
         history.Query.Value = round % 2 == 0 ? "frame timer" : "reyes";

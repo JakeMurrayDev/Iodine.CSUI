@@ -43,13 +43,19 @@ sealed class Changes
     public bool CanCommit => _copy.Value.Staged.Count > 0 && !string.IsNullOrWhiteSpace(Message.Value) && !Committing.Value;
 
     /// <summary>What follows the lists' selections. The view makes it, so that it ends with it.</summary>
-    public void Follow() => Effect(() =>
+    /// <remarks>
+    /// A change on disk makes another working copy of the same files, whose diffs may differ. Choosing more files leaves the
+    /// first one, whose diff shows, as it is.
+    /// </remarks>
+    public void Follow()
     {
-        var (source, file) = Staged.Chosen is { } staged ? (DiffSource.Staged, staged) : (DiffSource.Unstaged, Unstaged.Chosen);
-        // a change on disk makes another working copy of the same files, whose diffs may differ
-        _ = _copy.Value;
-        Untrack(() => Diff.Show(source, null, file));
-    });
+        var chosen = Memo(() => (Staged: Staged.Chosen, Unstaged: Unstaged.Chosen));
+        Watch(() => (Copy: _copy.Value, Chosen: chosen.Value), now =>
+        {
+            var (staged, unstaged) = now.Chosen;
+            Diff.Show(staged is null ? DiffSource.Unstaged : DiffSource.Staged, null, staged ?? unstaged);
+        });
+    }
 
     public void Take(WorkingCopy copy)
     {

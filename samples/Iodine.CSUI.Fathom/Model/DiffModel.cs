@@ -63,9 +63,9 @@ sealed class DiffModel
 
         _reading = _workspace.Run(async ctx =>
         {
-            var progress = new Progress(ctx.Dispatcher, read =>
+            var progress = ctx.Progress<int>(read =>
             {
-                if (!same && !ctx.CancellationToken.IsCancellationRequested)
+                if (!same)
                 {
                     Take(document, read);
                 }

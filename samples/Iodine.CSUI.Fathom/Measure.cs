@@ -93,7 +93,7 @@ sealed class Measure(App app, Opening opening, TimeSpan each)
                 long chosen = Stopwatch.GetTimestamp();
                 History.PointAt(row);
                 string? hash = History.Selected;
-                while (History.Details.Peek()?.Hash != hash || (History.Files.Files.Count > 0 && (History.Diff.Commit != hash || History.Diff.Read == 0)))
+                while (History.Details?.Hash != hash || (History.Files.Files.Count > 0 && (History.Diff.Commit != hash || History.Diff.Read == 0)))
                 {
                     yield return Soon();
                 }

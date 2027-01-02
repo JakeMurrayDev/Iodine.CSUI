@@ -169,7 +169,7 @@ static class HistoryView
         }
 
         var files = Mac.List(history.Files.List, () => history.Files.Files, static f => f.Path, 24, Look.File);
-        return Div().Flex1().MinH(0).FlexCol().ShowFollowing(() => history.Details.Value, About).Children(
+        return Div().Flex1().MinH(0).FlexCol().ShowFollowing(() => history.Details, About).Children(
             Look.Strip(Text(b =>
             {
                 int count = history.Files.Files.Count;
