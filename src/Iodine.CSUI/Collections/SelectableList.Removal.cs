@@ -14,8 +14,6 @@ public sealed partial class SelectableList<TKey>
         public FrameCallback? Waits;
         public int Frames;
 
-        /// <summary>What last asked for a menu in the list.</summary>
-        public PointerKind By;
         public bool SelectsOnRemoval;
 
         /// <summary>The first item selected that is in the list, and where it was, when <see cref="Noted"/>.</summary>

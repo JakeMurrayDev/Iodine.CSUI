@@ -55,6 +55,10 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
     /// <summary>What takes focus should the current item leave the list with what is selected, when <see cref="_hasHeir"/>.</summary>
     TKey _heir = default!;
     bool _hasFocused, _hasTab, _hasHeir, _pendingFocus, _stays, _following, _focusIn, _windowActive = true;
+
+    /// <summary>What last pressed something in the list.</summary>
+    PointerKind _pressedBy;
+
     /// <summary>The run of items around the current one that would go with what is selected, between two that stay or an end, and
     /// the <see cref="SelectedKeys{TKey}.Changes"/> it was found at.</summary>
     (int Changes, int From, int To) _run;
@@ -878,6 +882,7 @@ public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
 
     void PressedIn(MouseDownEvent e)
     {
+        _pressedBy = e.Pointer;
         TryTakeTouched(e.PointerId, out _);
         if (e.Button == MouseButton.Right && RowMenu is not null)
         {

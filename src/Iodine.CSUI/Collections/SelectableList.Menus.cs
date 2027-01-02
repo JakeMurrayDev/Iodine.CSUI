@@ -6,21 +6,22 @@ public sealed partial class SelectableList<TKey>
     /// Selects the row that a context menu is about to open for, unless it is selected, and gives it focus, as a secondary press
     /// does in the lists of macOS, Windows and GNOME.
     /// </summary>
-    /// <param name="by">What opens the menu: <see cref="PointerKind.Keyboard"/> for the item that has focus; anything else for
-    /// the row pressed, while a node in or around the list hears the press or its release.</param>
     /// <param name="key">The key of the row's item, to make the menu for. <see cref="CurrentRow"/> is its row.</param>
     /// <returns><see langword="true"/> if a menu is to open; <see langword="false"/> if no row was pressed or has focus, its
     /// item is disabled, or <see cref="SelectionModel{TKey}.OnChange"/> refused to select it.</returns>
     /// <remarks>
-    /// It is for a menu that the app or a skin draws over the whole list: call it as the menu opens, before building its items.
-    /// A list with a <see cref="RowMenu"/> does this by itself. A press on a control in a row is for the row here: the
-    /// control has no menu of its own.
+    /// <para>It is for a menu that the app or a skin draws over the whole list: call it as the menu opens, before building its
+    /// items, while the press, its release or the key that opens it is being handled.</para>
+    /// <para>After a press it is for the row under the pointer, also where that is on a control in the row: the control has no
+    /// menu of its own. After a key it is for the item that has focus. A list with a <see cref="RowMenu"/> does this by
+    /// itself.</para>
     /// </remarks>
-    public bool TrySelectForMenu(PointerKind by, out TKey key)
+    public bool TrySelectForMenu(out TKey key)
     {
         using (Reactive.UntrackScope())
         {
-            var row = by != PointerKind.Keyboard ? RowUnderPress() : TryGetEntry(CurrentRow, out var current) ? current : null;
+            var by = AskedBy;
+            var row = by == PointerKind.Keyboard ? RowWithFocus() : RowUnderPress();
             if (row is { } entry && SelectForMenu(entry, by, Modifiers.None))
             {
                 key = entry.Key;
@@ -70,13 +71,20 @@ public sealed partial class SelectableList<TKey>
     /// </summary>
     void HoldMenu(Node row) => row.NativeContextMenu(_extras!.Opens ??= MenuOfHandled);
 
+    /// <summary>What asks for a menu now: the key pressed last, or the pointer where nothing was typed since it pressed.</summary>
+    PointerKind AskedBy => _root.IsAlive && _root.Store.FindWindow(_root.Id)!.KeyCameLast ? PointerKind.Keyboard : _pressedBy;
+
+    /// <summary>The row of the focused item, where the list has the keyboard.</summary>
+    RowEntry? RowWithFocus() =>
+        FocusedPart(out var focused, out _) != RowPart.Apart && (UsesVirtualFocus || focused.IsAlive && _root.Contains(focused))
+            && TryGetEntry(CurrentRow, out var row) ? row : null;
+
     /// <summary>The row under a press or its release, also where that is on a control in the row.</summary>
     RowEntry? RowUnderPress() =>
         _root.IsAlive && PartOf(_root.Store.PressTargetIn(_root.Id), out var row) != RowPart.Apart ? row : null;
 
     void PressedForMenu(MouseDownEvent e)
     {
-        _extras!.By = e.Pointer;
         if (RowUnderPress() is not { } row)
         {
             return;
@@ -108,7 +116,7 @@ public sealed partial class SelectableList<TKey>
 
         using (Reactive.UntrackScope())
         {
-            return _root.Store.FindWindow(_root.Id)!.SystemAsksForMenus || SelectForMenu(row, _extras!.By, Modifiers.None) ? menu(row.Key) : null;
+            return _root.Store.FindWindow(_root.Id)!.SystemAsksForMenus || SelectForMenu(row, AskedBy, Modifiers.None) ? menu(row.Key) : null;
         }
     }
 
@@ -129,7 +137,6 @@ public sealed partial class SelectableList<TKey>
         }
 
         var x = _extras!;
-        x.By = PointerKind.Keyboard;
         var window = _root.Store.FindWindow(_root.Id)!;
         var row = CurrentRow;
         if (row.IsAlive && window.Sees(row))
@@ -167,6 +174,9 @@ public sealed partial class SignalWindow
 {
     /// <summary>Whether the system asks the window for a node's menu, and may without showing it.</summary>
     internal bool SystemAsksForMenus => _windowHost is { TakesHolds: true };
+
+    /// <summary>Whether the last input was a key rather than a pointer's press.</summary>
+    internal bool KeyCameLast => _focus.FromKeyboard;
 
     internal bool Sees(Node n) => Seen(n, out _, out _);
 

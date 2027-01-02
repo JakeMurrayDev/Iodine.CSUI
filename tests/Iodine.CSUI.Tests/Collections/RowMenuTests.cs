@@ -18,7 +18,7 @@ public sealed class RowMenuTests
         public bool Refuses;
 
         public Screen(PlatformKind platform = PlatformKind.Windows, bool virtualFocus = false, SelectionMode mode = SelectionMode.Multiple,
-            SelectionBehavior? behavior = null, bool menus = true, Action<int, ChangeDetails>? onChoose = null, int count = 200)
+            SelectionBehavior? behavior = null, bool menus = true, Action<int, ChangeDetails>? onChoose = null, int count = 200, Action<Screen>? built = null)
         {
             PlatformConventions.Current = PlatformConventions.For(platform);
             int[] keys = [.. Enumerable.Range(1, count)];
@@ -53,8 +53,10 @@ public sealed class RowMenuTests
                     return List.Row(Div().H(20).FlexRow().Children(Div().W(100).Child(Text(() => $"Row {row.Item}")), button), row, static k => k);
                 });
                 List.Layout = view;
-                return Div().FlexCol().NativeContextMenu(new NativeMenu("Page", NativeMenuItem.Run("Reload", static () => { }))).Children(
+                var page = Div().FlexCol().NativeContextMenu(new NativeMenu("Page", NativeMenuItem.Run("Reload", static () => { }))).Children(
                     Elsewhere = Div().H(20).Focusable(), Body = List.Root(view.Node.H(200).Label("Rows")));
+                built?.Invoke(this);
+                return page;
             });
             Window.Draw();
         }
@@ -272,31 +274,102 @@ public sealed class RowMenuTests
         s.List.RowOf(1).Store.MenuOf(s.List.RowOf(1).Id).Should().BeNull();
     });
 
-    [Fact]
-    public void A_menu_the_app_draws_over_the_list_asks_for_the_row_as_it_opens() => TestWindow.Run(() =>
+    /// <summary>A menu drawn over a list, as the skins draw one: as it opens it is told nothing of what opened it.</summary>
+    sealed class Drawn : IDisposable
     {
-        using var s = new Screen(menus: false);
-        var asked = new List<string>();
-        int pressed = 0;
-        s.Body.OnMouseDown(e =>
-        {
-            pressed += s.List.TryGetPressed(out int key, out _) && e.Button == MouseButton.Right ? key : 0;
-            if (e.Button == MouseButton.Right)
-            {
-                asked.Add(s.List.TrySelectForMenu(e.Pointer, out int row) ? $"{row} of {string.Join(",", s.List.Selected)}" : "none");
-            }
-        });
-        s.Window.Click(s.List.RowOf(3), MouseButton.Right);
-        pressed.Should().Be(3);
-        s.Window.Click(s.Buttons[4], MouseButton.Right);
-        s.Window.Click(s.List.RowOf(5), MouseButton.Right);
-        asked.Should().Equal("3 of 3", "4 of 4", "none");
+        public readonly Screen Of;
+        public readonly List<string> Asked = [];
+        readonly ContextMenu<string> _menu;
 
-        s.Window.Key(Key.Down, Modifiers.Control);
-        s.List.TrySelectForMenu(PointerKind.Keyboard, out int focused).Should().BeTrue();
-        focused.Should().Be(6);
-        s.List.CurrentRow.Should().Be(s.List.RowOf(6));
-        s.Selected.Should().Equal(6);
+        public Drawn(PlatformKind platform, bool virtualFocus = false, bool around = false)
+        {
+            _menu = new ContextMenu<string>(new ListCollection<string, string>(static () => ["Delete"], static k => k))
+            {
+                OnChange = (open, ref d) =>
+                {
+                    if (!open)
+                    {
+                        return;
+                    }
+
+                    bool opens = Of!.List.TrySelectForMenu(out int row);
+                    Asked.Add(opens ? $"{row} of {string.Join(",", Of.List.Selected)}" : "none");
+                    if (!opens)
+                    {
+                        d.Cancel();
+                    }
+                },
+            };
+            Of = new Screen(platform, menus: false, virtualFocus: virtualFocus, built: s =>
+            {
+                _menu.Trigger(around ? s.Body.Parent : s.Body);
+                s.Body.Parent.Child(_menu.Popover(() => _menu.Item(Div().W(80).H(20), "Delete")));
+            });
+        }
+
+        public bool Open => _menu.Open;
+
+        public void Close()
+        {
+            Of.Window.Key(Key.Escape);
+            Of.Window.Draw();
+            Open.Should().BeFalse();
+        }
+
+        public void Dispose() => Of.Dispose();
+    }
+
+    [Theory]
+    [InlineData(PlatformKind.Linux)]
+    [InlineData(PlatformKind.Windows)]
+    [InlineData(PlatformKind.MacOS)]
+    public void A_menu_drawn_over_the_list_finds_the_row_by_what_opened_it(PlatformKind platform) => TestWindow.Run(() =>
+    {
+        using var s = new Drawn(platform);
+        var (w, list) = (s.Of.Window, s.Of.List);
+        w.Click(list.RowOf(1)).Click(list.RowOf(3), MouseButton.Right);
+        s.Open.Should().BeTrue();
+        s.Close();
+        w.Click(s.Of.Buttons[4], MouseButton.Right);
+        s.Close();
+        w.Click(list.RowOf(5), MouseButton.Right);
+        s.Open.Should().BeFalse();
+
+        w.Hover(list.RowOf(8)).Key(Key.Down);
+        int focused = list.Collection.KeyAt(list.FocusedIndex);
+        focused.Should().NotBe(8);
+        w.Key(Key.F10, Modifiers.Shift);
+        s.Open.Should().BeTrue();
+        s.Asked.Should().Equal("3 of 3", "4 of 4", "none", $"{focused} of {focused}");
+        s.Of.Selected.Should().Equal(focused);
+        s.Close();
+
+        w.Click(list.RowOf(2), MouseButton.Right);
+        s.Asked[^1].Should().Be("2 of 2");
+        s.Of.Heard[^1].Should().Be((ChangeReason.TriggerPress, PointerKind.Mouse));
+    });
+
+    [Fact]
+    public void A_drawn_menus_row_takes_focus_so_that_its_actions_go_from_there() => TestWindow.Run(() =>
+    {
+        using var s = new Drawn(PlatformKind.Linux);
+        s.Of.Window.Click(s.Of.List.RowOf(3), MouseButton.Right);
+        s.Open.Should().BeTrue();
+        s.Close();
+        s.Of.Window.Focused.Should().Be(s.Of.List.RowOf(3));
+    });
+
+    [Theory]
+    [InlineData(false, "none")]
+    [InlineData(true, "1 of 1")]
+    public void The_menu_key_beside_the_list_is_for_a_row_only_if_the_list_lends_the_field_its_highlight(bool virtualFocus, string asked) => TestWindow.Run(() =>
+    {
+        using var s = new Drawn(PlatformKind.Linux, virtualFocus, around: true);
+        s.Of.List.SetCurrent(1);
+        s.Of.Elsewhere.Focus();
+        s.Of.Window.Draw();
+        s.Of.Window.Key(Key.Menu);
+        s.Asked.Should().Equal(asked);
     });
 
     [Fact]
