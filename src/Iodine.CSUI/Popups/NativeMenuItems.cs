@@ -54,7 +54,8 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
         _menu = menu;
     }
 
-    /// <summary>Initializes a new instance of the <see cref="NativeMenuItems"/> class with a menu made each time it opens.</summary>
+    /// <summary>Initializes a new instance of the <see cref="NativeMenuItems"/> class.</summary>
+    /// <remarks>The menu is made each time it opens.</remarks>
     /// <param name="menu">Makes the menu as it opens, or gives <see langword="null"/> for none now.</param>
     /// <exception cref="ArgumentNullException"><paramref name="menu"/> is <see langword="null"/>.</exception>
     public NativeMenuItems(Func<NativeMenu?> menu)
@@ -171,9 +172,8 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
         return -1;
     }
 
-    /// <summary>Returns an item's label.</summary>
-    /// <param name="index">The item's index.</param>
-    /// <returns>The label, which typing is matched against too.</returns>
+    /// <inheritdoc />
+    /// <remarks>It is the item's label, as it is now (<see cref="NativeMenuItem.Label"/>).</remarks>
     public string? TextAt(int index)
     {
         var made = _made.Value;
@@ -193,12 +193,9 @@ public sealed class NativeMenuItems : IKeyedCollection<NativeMenuItem>
         return state.Label;
     }
 
-    /// <summary>
-    /// Returns a value indicating whether an item can't be chosen: what it says of itself (<see cref="NativeMenuItem.Enabled"/>), or else
-    /// whether its action would find no handler.
-    /// </summary>
-    /// <param name="index">The item's index.</param>
-    /// <returns><see langword="true"/> if the item is disabled; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc />
+    /// <remarks>It is what the item says of itself (<see cref="NativeMenuItem.Enabled"/>), or else whether its action would find no
+    /// handler.</remarks>
     public bool IsDisabled(int index)
     {
         var made = _made.Value;
