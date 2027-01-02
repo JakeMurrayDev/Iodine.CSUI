@@ -17,6 +17,14 @@
 
 <p>Setting a text to the characters it already has changes nothing: no layout, no repaint.</p>
 
+<h3 id="many-colours">Text in many colours</h3>
+
+<p>Give <code>Append</code> a colour and those characters have it, for code, logs and diffs:</p>
+
+<snippet name="text-colours"/>
+
+<p>It stays one text. It wraps, is cut short, is selected, is copied and is read out as if it had no colours, and a change of colour alone repaints without laying out. For a link, a weight or a size among the words, make the text of <a href="#text-parts">parts</a> instead.</p>
+
 <h3>Styling text</h3>
 
 <p>Text styles are inherited. Set them on a box and every text inside takes them, unless something nearer sets its own. Changing a box's size, line height, letter spacing, font, weight, italics, wrapping or line clamp later, directly, through a binding or from a state style, shapes and measures the texts inside again; colour, alignment and underlines are applied when painting and reshape nothing.</p>

@@ -120,6 +120,18 @@
   </div>
   <div>
     <dt><code>most: 2000</code><br>on a split view, so that its first part can grow freely</dt>
-    <dd><code>leastOther: 400</code><br>The first part then grows until the other is at its least. See <a href="skins.html#a-windows-parts">A window's parts</a>.</dd>
+    <dd><code>most: null</code><br>The first part then grows until the other is at its least, which <code>leastOther</code> says. See <a href="skins.html#a-windows-parts">A window's parts</a>.</dd>
+  </div>
+  <div>
+    <dt><code>window.Input += e => ui.Dispatch(e);</code><br>and the same for <code>Frame</code> and <code>Closed</code>, for every window</dt>
+    <dd><code>SignalWindow.Open(options, window => …)</code><br>It opens the window with its content in it and disposes of both. See <a href="shell.html#windows">Windows</a>.</dd>
+  </div>
+  <div>
+    <dt><code>Process.Start(url)</code><br>to open a link, or to show a file in its folder</dt>
+    <dd><code>Platform.OpenUrl(url)</code> and <code>Platform.Reveal(path)</code><br>They work on every desktop, and a link can't run a program. See <a href="shell.html#links-and-files">Links and files</a>.</dd>
+  </div>
+  <div>
+    <dt><code>.MinW(longest * 7.2f)</code><br>so that lines of code have the width of the longest</dt>
+    <dd><code>.MinW(Length.Characters(longest))</code><br>It is worked out from the font in use, and follows it. See <a href="nodes.html#size">Size</a>.</dd>
   </div>
 </dl>

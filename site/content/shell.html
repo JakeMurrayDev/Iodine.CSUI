@@ -4,17 +4,19 @@
 
 <h2>Windows</h2>
 
-<p>A <code>WindowOptions</code> says how a window opens: its title, size and limits, a place or centred, resizable or not, above other apps' windows or not, and the state it opens in. Each can be changed later through the window's properties. <code>Placement</code> is what to save to open it in the same place next time.</p>
+<p><code>SignalWindow.Open</code> opens a window with its content, and disposes of both as the window closes. A <code>WindowOptions</code> says how it opens: its title, size and limits, a place or centred, resizable or not, above other apps' windows or not, and the state it opens in. Each can be changed later through the window's properties. <code>Placement</code> is what to save to open it in the same place next time.</p>
 
 <snippet name="window-options"/>
 
 <ul>
+  <li><strong>The window and its content.</strong> <code>Open</code> returns the content's <code>SignalWindow</code>, and its <code>PlatformWindow</code> is the window. Closing either, from any handler, closes both.</li>
+  <li><strong>Which windows are open.</strong> <code>Platform.Windows</code> lists them, and <code>Platform.ActiveWindow</code> is the one the keyboard is for, or was for last while another app is in front. Show a dialog over that one.</li>
   <li><strong>Bringing a window forward.</strong> <code>Activate()</code> puts a window in front of the app's others and gives it the keyboard, showing it again if it was minimized: for the document a second launch opens, or the window a notification belongs to. <code>IsActive</code> says whether it has the keyboard. Taking the keyboard from another app is the OS's call: macOS allows it, Windows flashes the taskbar button instead unless your app is in front.</li>
   <li><strong>Title bars.</strong> <code>Standard</code> is the OS's own. <code>Hidden</code> runs the content under it: on macOS the window's own buttons stay over its top-left corner, and <code>WindowControls</code> says where, so the content can leave room; elsewhere the window has no title bar and resizes from its edges. <code>None</code> is a window with no frame.</li>
   <li><strong>Backgrounds.</strong> <code>Opaque</code>; <code>Transparent</code>, where what is behind the window shows wherever the content draws nothing; and <code>Material</code>, the OS's blurred window material behind the content (vibrancy on macOS, Mica on Windows 11).</li>
 </ul>
 
-<p>A title bar of the app's own is a row that drags the window. <code>WindowDrag()</code> marks it: a press there drags the window, and a double click does what one on a title bar does, by the platform's settings. Buttons and fields in it, and overlays over it, keep their presses.</p>
+<p>A title bar of the app's own is a row that drags the window. <code>WindowDrag()</code> marks it: a press there drags the window, and a double click does what one on a title bar does, by the platform's settings. Buttons and fields in it, and overlays over it, keep their presses. The skins have one made: <code>Mac.TitleBar(window)</code>, <code>Win.TitleBar</code> and <code>Adw.HeaderBar</code>.</p>
 
 <snippet name="window-drag"/>
 
@@ -24,6 +26,7 @@
 
 <ul>
   <li><strong>Quitting asks too.</strong> ⌘Q, the Dock's Quit, a tray's Quit, the Exit item on Windows and logging out raise <code>Platform.QuitRequested</code>. Without a handler, every window is asked as its close button would ask it, so an app that handles only <code>CloseRequested</code> keeps its work through ⌘Q. With one, the handler decides, and <code>Platform.Quit()</code> ends the app at once.</li>
+  <li><strong>What is still open closes as the app quits.</strong> After <code>Platform.Quit()</code> the windows opened with <code>SignalWindow.Open</code> close as <code>Platform.Run</code> returns, the newest first, and their <code>Closed</code> handlers run, so a placement saved there is saved then too.</li>
   <li><strong>A closed window lets go of what it holds:</strong> its renderer, its surface and the OS's window, and secure keyboard entry if a password field had focus. Disposing it as well does no harm.</li>
   <li><strong>Handlers can open and close other windows.</strong> A document's <code>Closed</code> can dispose its palettes.</li>
 </ul>
@@ -40,6 +43,18 @@
   <li><strong>There is nothing to give back.</strong> It ends by itself once the node is gone or hidden, or another screen comes over it, and while its window is closed, minimized or wholly covered or the app is in the background.</li>
   <li><strong>For a whole window,</strong> put it on the root.</li>
   <li><strong>It costs battery,</strong> so give it a function that says when it is needed. The person can still lock the screen.</li>
+</ul>
+
+<h2 id="links-and-files">Links and files</h2>
+
+<p><code>Platform.OpenUrl</code> opens a page in the browser or a letter in the mail app. <code>Platform.Reveal</code> shows a file where it is:</p>
+
+<snippet name="links-and-files"/>
+
+<ul>
+  <li><strong>A link can be given as it came,</strong> out of a message or a page. Only <code>http</code>, <code>https</code> and <code>mailto</code> open unless you name another scheme, and a <code>file</code> address never does, as it could run a program. For anything else, and for what can't be read as an address, it returns <code>false</code>.</li>
+  <li><strong>Show only files your app opened or saved.</strong> On Windows a path can name a server, which Windows then signs in to, so a path out of someone else's text could send the person's sign-in there.</li>
+  <li><strong>Nothing waits.</strong> <code>Reveal</code> looks for the file on another thread and shows nothing if it isn't there. On a phone it returns <code>false</code>.</li>
 </ul>
 
 <h2>Menus</h2>
@@ -183,7 +198,7 @@
 
 <h3 id="several-windows-on-an-ipad">Several windows on an iPad</h3>
 
-<p>An iPad shows several windows of an app, opened with <code>new PlatformWindow</code> as on a desktop. The person can open them from the system too, and the system brings back the ones an app had after it has ended. Then it asks the app what to show, through <code>Platform.WindowRequested</code>:</p>
+<p>An iPad shows several windows of an app, opened with <code>SignalWindow.Open</code> as on a desktop. The person can open them from the system too, and the system brings back the ones an app had after it has ended. Then it asks the app what to show, through <code>Platform.WindowRequested</code>:</p>
 
 <snippet name="several-windows"/>
 

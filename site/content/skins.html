@@ -69,9 +69,10 @@
 <snippet name="mac-window"/>
 
 <ul>
-  <li><strong><code>SplitView</code></strong> keeps its first part's width in your signal, so save it with the window's placement. A drag changes it between <code>least</code> and <code>most</code>; with focus on the divider, so do the arrow keys, <kbd>Home</kbd> and <kbd>End</kbd>. As the window narrows, the other part gives way first, down to <code>leastOther</code>, and then the first down to <code>least</code>. Set <code>leastOther</code> also where the first part may grow as it likes: a large <code>most</code> alone lets a drag take all of the other part's room.</li>
-  <li><strong><code>Sidebar</code></strong> takes a headless <a href="building-blocks.html#list-boxes-trees-and-tables">tree</a> and a function for what a row shows. A root with children is a heading over them. It makes rows only for the items in view.</li>
-  <li><strong><code>Toolbar</code></strong> is 52 points high and drags the window. Under a hidden title bar the window's own buttons lie over its top-left corner: leave them room, as <a href="shell.html#windows"><code>WindowControls</code></a> says.</li>
+  <li><strong><code>SplitView</code></strong> keeps its first part's width in your signal, so save it with the window's placement. A drag changes it between <code>least</code> and <code>most</code>; with focus on the divider, so do the arrow keys, <kbd>Home</kbd> and <kbd>End</kbd>. As the window narrows, the other part gives way first, down to <code>leastOther</code>, and then the first down to <code>least</code>. Without a <code>leastOther</code>, the other part keeps as much as <code>least</code>. Give <code>most: null</code> where the first part may grow until then. Where a part holds another split view, its least has to cover both parts in there and the point between them, or they run out of the window.</li>
+  <li><strong><code>Sidebar</code></strong> takes a headless <a href="building-blocks.html#list-boxes-trees-and-tables">tree</a> and a function for what a row shows. A root with children is a heading over them. It makes rows only for the items in view. <code>icon: item => …</code> gives each its drawing, in the row's colour.</li>
+  <li><strong><code>Toolbar</code></strong> is 52 points high and drags the window.</li>
+  <li><strong><code>TitleBar</code></strong> goes where the window's own buttons are, under a hidden title bar: <code>Mac.TitleBar(window)</code> over the sidebar, or across the window with a title and a toolbar in it. It is as high as the toolbar, drags the window too, and keeps what it holds clear of the buttons, also in full screen, where they go away.</li>
 </ul>
 
 <h3>A sidebar that picks the page</h3>

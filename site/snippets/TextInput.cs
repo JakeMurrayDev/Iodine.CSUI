@@ -23,6 +23,14 @@ static class Texts
 
     static Node Styles()
     {
+        #region text-colours
+        Text(t =>
+        {
+            var theme = Themes.Current;                     // the colours follow light and dark
+            t.Append("return", theme.Accent).Append(" count; ").Append("// so far", theme.TextMuted);
+        }).FontMono();
+        #endregion
+
         #region text-style
         return Div().TextSm().TextColor(Muted).Children(            // set here, inherited below
             Text("Release notes").TextXl().Bold(),                  // its own size and weight win
