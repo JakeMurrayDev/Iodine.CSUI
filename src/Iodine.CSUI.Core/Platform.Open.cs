@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 using static SDL.SDL3;
@@ -136,11 +137,35 @@ public static unsafe partial class Platform
             }
         }
 
+        if (!IsWellFormed(url))
+        {
+            return null;
+        }
+
         try { return Uri.TryCreate(url, UriKind.Absolute, out var uri) && !uri.IsFile && Allowed(uri.Scheme, schemes) ? InAscii(uri) : null; }
         catch (Exception e) when (e is FormatException or ArgumentException or IndexOutOfRangeException or InvalidOperationException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Whether every surrogate has its other half. .NET 11 writes another character for one that hasn't, also in a host's name,
+    /// and so would open another address than the one given; .NET 10 refuses it there.
+    /// </summary>
+    static bool IsWellFormed(ReadOnlySpan<char> text)
+    {
+        while (text.IndexOfAnyInRange('\uD800', '\uDFFF') is >= 0 and var at)
+        {
+            if (Rune.DecodeFromUtf16(text[at..], out _, out int used) != OperationStatus.Done)
+            {
+                return false;
+            }
+
+            text = text[(at + used)..];
+        }
+
+        return true;
     }
 
     static bool Allowed(string scheme, ReadOnlySpan<string> named)
