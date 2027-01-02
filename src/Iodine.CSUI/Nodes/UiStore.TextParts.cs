@@ -151,6 +151,7 @@ internal sealed partial class UiStore
         var natural = _contents[id].Natural;
         float aroundX = st.Padding.Horizontal + st.BorderWidths.Horizontal, aroundY = st.Padding.Vertical + st.BorderWidths.Vertical;
         float shape = !float.IsNaN(st.AspectRatio) && st.AspectRatio > 0 ? st.AspectRatio : natural.Height > 0 ? natural.Width / natural.Height : float.NaN;
+        Tree.MeasureCharacter(id);
         float w = st.Width.Resolve(Tree, id, float.NaN), h = st.Height.Resolve(Tree, id, float.NaN);
         if (float.IsNaN(w))
         {

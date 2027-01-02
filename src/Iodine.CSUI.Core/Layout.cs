@@ -300,27 +300,55 @@ internal sealed class LayoutTree
         return true;
     }
 
-    bool _measuresCharacters;
+    /// <summary>How wide a character is for each node that has a length in them, by its id. Empty until some node has one.</summary>
+    float[] _characters = [];
 
-    /// <summary>Gets how wide a character is in a node's own font, and notes that some layout now depends on a font no text is in.</summary>
-    /// <param name="id">The node's id.</param>
-    /// <returns>The width, or NaN for a tree with no fonts.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal float CharacterWidth(int id)
-    {
-        _measuresCharacters = true;
-        return Measurer?.CharacterWidth(id) ?? float.NaN;
-    }
+    /// <summary>Whether a length may be in characters, as it was when this layout started.</summary>
+    internal bool CountsCharacters;
 
     /// <summary>
-    /// The font a node has or inherits changed: one with a length in characters is laid out again. Until the first such length
-    /// was laid out, no node is asked.
+    /// Gets how wide a character is for a node with a length in them. Its container measured it, so that a length only reads a
+    /// number: a call there, though never made, kept the numbers around it out of registers and took 6% of a flex layout.
     /// </summary>
+    /// <param name="id">The node's id.</param>
+    /// <returns>The width, or NaN where there are no fonts.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal float CharacterOf(int id) => (uint)id < (uint)_characters.Length ? _characters[id] : float.NaN;
+
+    /// <summary>Measures a character for the nodes in a container that have a length in them, before their lengths are read.</summary>
+    /// <param name="id">The container's id.</param>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void MeasureCharactersIn(int id)
+    {
+        for (int c = Nodes[id].FirstChild; c != 0; c = Nodes[c].NextSibling)
+        {
+            MeasureCharacter(c);
+        }
+    }
+
+    /// <summary>Measures a character for one node, if it has a length in them.</summary>
+    /// <param name="id">The node's id.</param>
+    internal void MeasureCharacter(int id)
+    {
+        if (!StyleOf(id).InCharacters)
+        {
+            return;
+        }
+
+        if (id >= _characters.Length)
+        {
+            Array.Resize(ref _characters, Math.Max(Capacity, id + 1));
+        }
+
+        _characters[id] = Measurer?.CharacterWidth(id) ?? float.NaN;
+    }
+
+    /// <summary>The font a node has or inherits changed: one with a length in characters is laid out again.</summary>
     /// <param name="id">The node's id.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void FontChanged(int id)
     {
-        if (_measuresCharacters && StyleOf(id).InCharacters)
+        if (Length.CountsCharacters && StyleOf(id).InCharacters)
         {
             MarkDirty(id);
         }
@@ -1569,6 +1597,12 @@ internal static class FlexLayout
     public static void Compute(LayoutTree tree, int root, Size size)
     {
         tree.SetViewport(root, size);
+        tree.CountsCharacters = Length.CountsCharacters;
+        if (tree.CountsCharacters)
+        {
+            tree.MeasureCharacter(root);
+        }
+
         var (w, h) = Layout(tree, root, size.Width, size.Height, size.Width, size.Height, perform: true);
         Place(tree, tree.Nodes, root, 0, 0, w, h);
     }
@@ -1911,6 +1945,10 @@ internal static class FlexLayout
         bool row = st.Direction == FlexDirection.Row;
         bool wrap = st.Wrap != FlexWrap.NoWrap;
         bool rtl = (nodes[id].Flags & LayoutTree.RecordFlags.RightToLeft) != 0;
+        if (t.CountsCharacters)
+        {
+            t.MeasureCharactersIn(id);
+        }
 
         OwnSize(t, id, st, kw, kh, aw, ah, useRatio, out float w, out float h);
         if (useRatio && st.AspectRatio > 0 && float.IsNaN(w) && float.IsNaN(h))

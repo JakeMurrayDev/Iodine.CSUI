@@ -139,6 +139,22 @@ public enum AlignContent : byte
 /// <param name="Value">The number of logical pixels or of characters, or the fraction of the parent's inner size; unused for auto.</param>
 public readonly record struct Length(LengthKind Kind, float Value)
 {
+    /// <summary>Gets the kind of length.</summary>
+    public LengthKind Kind { get; init => field = Noted(value); } = Noted(Kind);
+
+    /// <summary>Whether any length was ever counted in characters. Until one is, layout asks no node for its font.</summary>
+    internal static bool CountsCharacters;
+
+    static LengthKind Noted(LengthKind kind)
+    {
+        if (kind == LengthKind.Characters)
+        {
+            CountsCharacters = true;
+        }
+
+        return kind;
+    }
+
     /// <summary>Represents an automatic length, which layout works out.</summary>
     public static readonly Length Auto = new(LengthKind.Auto, 0);
 
@@ -204,19 +220,16 @@ public readonly record struct Length(LengthKind Kind, float Value)
 
     /// <summary>
     /// Resolves the length of a node as its tree lays out. The tree's text scale is read only by a length that grows with
-    /// text, and the node's font only by one in characters.
+    /// text, and how wide a character is for the node only by one in characters.
     /// </summary>
     internal float Resolve(LayoutTree tree, float parent) => Resolve(tree, 0, parent);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal float Resolve(LayoutTree tree, int node, float parent) => Kind switch
-    {
-        LengthKind.Px => Value,
-        LengthKind.Fraction => float.IsFinite(parent) ? parent * Value : float.NaN,
-        LengthKind.Text => Value * tree.TextScale,
-        LengthKind.Characters => Value * tree.CharacterWidth(node),
-        _ => float.NaN,
-    };
+    internal float Resolve(LayoutTree tree, int node, float parent) =>
+        Kind == LengthKind.Auto ? float.NaN
+        : Kind == LengthKind.Px ? Value
+        : Kind == LengthKind.Fraction ? float.IsFinite(parent) ? parent * Value : float.NaN
+        : Value * (Kind == LengthKind.Text ? tree.TextScale : tree.CharacterOf(node));
 }
 
 /// <summary>Specifies the kind of a <see cref="Length"/>.</summary>
@@ -510,8 +523,7 @@ public record struct Style
 
     /// <summary>Whether one of the box's sizes is in characters, so that it depends on the font the box has or inherits.</summary>
     internal readonly bool InCharacters =>
-        Width.Kind == LengthKind.Characters || Height.Kind == LengthKind.Characters || MinWidth.Kind == LengthKind.Characters || MinHeight.Kind == LengthKind.Characters
-        || MaxWidth.Kind == LengthKind.Characters || MaxHeight.Kind == LengthKind.Characters || FlexBasis.Kind == LengthKind.Characters;
+        ((Width.Kind | Height.Kind | MinWidth.Kind | MinHeight.Kind | MaxWidth.Kind | MaxHeight.Kind | FlexBasis.Kind) & LengthKind.Characters) != 0;
 
     /// <summary>Represents the width of the border box over its height, used to work out one size from the other; 0 for none.</summary>
     public float AspectRatio;
