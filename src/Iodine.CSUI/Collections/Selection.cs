@@ -20,6 +20,12 @@ public enum SelectionMode : byte
 /// from. A binding that asks whether one key is selected runs again only when that key comes in or goes out. Every
 /// change asks <see cref="OnChange"/> first, which can refuse it.
 /// </summary>
+/// <remarks>
+/// An app changes the selection with the methods that take no <see cref="ChangeDetails"/>. <see cref="OnChange"/> hears
+/// <see cref="ChangeReason.ImperativeAction"/> for those, and another reason for each change a person makes:
+/// <c>OnChange = (keys, ref d) => { if (d.Reason != ChangeReason.ImperativeAction) Picked(); }</c>. The others are for a control
+/// that passes on what caused the change.
+/// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 public sealed class SelectionModel<TKey>
     where TKey : notnull
@@ -115,6 +121,16 @@ public sealed class SelectionModel<TKey>
         return Commit(ref details, key, anchor: true);
     }
 
+    /// <summary>Selects one item and nothing else, as the app's own change.</summary>
+    /// <param name="key">The item's key.</param>
+    /// <returns><see langword="true"/> when the selection changed.</returns>
+    /// <remarks><see cref="OnChange"/> is asked, with <see cref="ChangeReason.ImperativeAction"/>.</remarks>
+    public bool Replace(TKey key)
+    {
+        var details = new ChangeDetails(ChangeReason.ImperativeAction);
+        return Replace(key, ref details);
+    }
+
     /// <summary>Selects an item that isn't selected, or deselects one that is.</summary>
     /// <param name="key">The item's key.</param>
     /// <param name="details">What caused the change.</param>
@@ -150,6 +166,16 @@ public sealed class SelectionModel<TKey>
         }
 
         return Commit(ref details, key, anchor: true);
+    }
+
+    /// <summary>Selects an item that isn't selected, or deselects one that is, as the app's own change.</summary>
+    /// <param name="key">The item's key.</param>
+    /// <returns><see langword="true"/> when the selection changed.</returns>
+    /// <remarks><see cref="OnChange"/> is asked, with <see cref="ChangeReason.ImperativeAction"/>.</remarks>
+    public bool Toggle(TKey key)
+    {
+        var details = new ChangeDetails(ChangeReason.ImperativeAction);
+        return Toggle(key, ref details);
     }
 
     /// <summary>
@@ -273,6 +299,16 @@ public sealed class SelectionModel<TKey>
         return Commit(ref details, default!, anchor: false);
     }
 
+    /// <summary>Selects every item that isn't disabled, as the app's own change.</summary>
+    /// <param name="collection">The items.</param>
+    /// <returns><see langword="true"/> when the selection changed.</returns>
+    /// <remarks><see cref="OnChange"/> is asked, with <see cref="ChangeReason.ImperativeAction"/>.</remarks>
+    public bool SelectAll(IKeyedCollection<TKey> collection)
+    {
+        var details = new ChangeDetails(ChangeReason.ImperativeAction);
+        return SelectAll(collection, ref details);
+    }
+
     /// <summary>Selects every item of a collection that isn't disabled, or deselects all it holds. Keys that aren't in it stay as they are.</summary>
     /// <param name="collection">The items.</param>
     /// <param name="selected">Whether to select them.</param>
@@ -326,6 +362,15 @@ public sealed class SelectionModel<TKey>
         return Commit(ref details, default!, anchor: false);
     }
 
+    /// <summary>Deselects everything, unless <see cref="DisallowEmpty"/> says not to, as the app's own change.</summary>
+    /// <returns><see langword="true"/> when the selection changed.</returns>
+    /// <remarks><see cref="OnChange"/> is asked, with <see cref="ChangeReason.ImperativeAction"/>.</remarks>
+    public bool Clear()
+    {
+        var details = new ChangeDetails(ChangeReason.ImperativeAction);
+        return Clear(ref details);
+    }
+
     /// <summary>Makes the selection hold the given keys, as code or the app's own state says.</summary>
     /// <param name="keys">The keys; in single selection, the first.</param>
     /// <param name="details">What caused the change.</param>
@@ -346,6 +391,16 @@ public sealed class SelectionModel<TKey>
         }
 
         return Commit(ref details, keys.Length > 0 ? keys[0] : default!, anchor: keys.Length > 0);
+    }
+
+    /// <summary>Makes the selection hold the given keys, as the app's own change.</summary>
+    /// <param name="keys">The keys; in single selection, the first.</param>
+    /// <returns><see langword="true"/> when the selection changed.</returns>
+    /// <remarks><see cref="OnChange"/> is asked, with <see cref="ChangeReason.ImperativeAction"/>.</remarks>
+    public bool Set(ReadOnlySpan<TKey> keys)
+    {
+        var details = new ChangeDetails(ChangeReason.ImperativeAction);
+        return Set(keys, ref details);
     }
 
     /// <summary>Returns the selected keys, in the order selected.</summary>

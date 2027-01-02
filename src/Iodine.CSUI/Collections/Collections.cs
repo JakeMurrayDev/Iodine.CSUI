@@ -567,6 +567,8 @@ internal interface ITreeRows<TKey>
 {
     int LevelAt(int index);
 
+    int ParentAt(int index);
+
     bool HasChildrenAt(int index);
 
     bool IsExpanded(TKey key);

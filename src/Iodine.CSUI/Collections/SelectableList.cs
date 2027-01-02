@@ -22,14 +22,14 @@ namespace Iodine.CSUI;
 /// Nothing has to be set for it. A virtual list says how many columns it has, and other rows are read as they lie.
 /// </para>
 /// </remarks>
-public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
+public sealed partial class SelectableList<TKey> : IKeyedSource, IRowHolder
     where TKey : notnull
 {
     static readonly EqualityComparer<TKey> Eq = EqualityComparer<TKey>.Default;
     readonly KeyedNodes<TKey> _focusKeys = new();
     readonly Dictionary<TKey, Node> _rows = new();
     readonly Dictionary<Node, RowEntry> _entries = new();
-    Action<string?>? _clicked, _boxClicked;
+    Action<string?>? _clicked;
     Action<bool>? _hovered;
     Action<ClickEvent>? _released;
     readonly Signal<int> _focusVersion = new(0);
@@ -47,6 +47,7 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     Func<Node>? _activeRow;
     readonly Owner _under;
     SelectedKeys<TKey>? _selected;
+    Extras? _extras;
     readonly Stack<RowEntry> _spareEntries = new();
     readonly Typeahead _typeahead;
     TKey _focused = default!;
@@ -158,6 +159,32 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     public bool? SelectOnFocus { get; init; }
 
     /// <summary>
+    /// Gets or initializes a value indicating whether another item is selected once all that were have been removed from
+    /// the list, as in a mail or file list after a delete.
+    /// </summary>
+    /// <value><see langword="true"/> to select the item that takes focus then: the one now in their place, or the last if they
+    /// were at the end; otherwise, <see langword="false"/>, the default, and the selection keeps the keys that went.</value>
+    /// <remarks>
+    /// <para><see cref="SelectionModel{TKey}.OnChange"/> is asked, with <see cref="ChangeReason.Missing"/>. When no item is left,
+    /// nothing is selected. While some of the selected items stay, the selection is left as it is, and
+    /// <see cref="Selected"/> holds those.</para>
+    /// <para>An item that a <see cref="FilteredCollection{TKey}"/> hides, or that is in a branch now collapsed, hasn't been
+    /// removed. Nor does it count as a removal where a virtual list starts over (<see cref="IListLayout.StartOver"/>). Give a
+    /// list whose items are loaded again the new ones in one change, not an empty list first.</para>
+    /// </remarks>
+    public bool SelectOnRemoval
+    {
+        get => _extras is { SelectsOnRemoval: true };
+        init
+        {
+            if (value || _extras is not null)
+            {
+                (_extras ??= new Extras()).SelectsOnRemoval = value;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets or initializes a value indicating whether the pointer over a row moves the highlight, under virtual focus.
     /// </summary>
     /// <value><see langword="true"/>, the default, if the pointer moves the highlight; otherwise,
@@ -184,6 +211,34 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     /// </summary>
     /// <value>The handler, given the item's key, or <see langword="null"/> for none.</value>
     public Action<TKey>? OnAction { get; init; }
+
+    /// <summary>Gets or initializes the context menu of a row, which the system draws: one function for the whole list.</summary>
+    /// <value>Makes the menu as it opens, given the key of the row's item, or gives <see langword="null"/> for none now; or
+    /// <see langword="null"/>, the default, for rows with no menu.</value>
+    /// <remarks>
+    /// <para>A secondary press on a row that isn't selected selects it alone, and gives it focus, as the press goes down. One on
+    /// a selected row leaves the selection, so that the menu acts on all of it. Then the menu opens, by the function, which
+    /// finds the selection as the menu is to act on it. The menu key and Shift+F10 open the one of the item that has focus, at its
+    /// row, which is scrolled into view first.</para>
+    /// <para><see cref="SelectionModel{TKey}.OnChange"/> is asked, with <see cref="ChangeReason.TriggerPress"/>, and where it
+    /// refuses, no menu opens. Nothing is selected where the list selects nothing (<see cref="SelectionMode.None"/>, or
+    /// <see cref="OnChoose"/>), nor on iOS, where the system asks for a menu before it is sure to show it: act on the key
+    /// there. A disabled row has no menu, nor does the space around the rows; one of a node around the list
+    /// opens there.</para>
+    /// <para>It is as <see cref="NodeExtensions.NativeContextMenu(Node, Func{NativeMenu?})"/> on each row, and so opens where that
+    /// does. For a menu that the app draws, ask <see cref="TrySelectForMenu"/> as it opens.</para>
+    /// </remarks>
+    public Func<TKey, NativeMenu?>? RowMenu
+    {
+        get => _extras?.RowMenu;
+        init
+        {
+            if (value is not null || _extras is not null)
+            {
+                (_extras ??= new Extras()).RowMenu = value;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets or initializes what choosing an item does in place of selecting it, as a menu's items act and a picker's
@@ -414,6 +469,17 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
         }
 
         node.OnWindowActive(_onWindowActive ??= WindowActive);
+        if ((!UsesVirtualFocus || SelectOnRemoval) && (!_following || _followTab.IsDisposed))
+        {
+            _following = true;
+            _followTab = Reactive.Effect(FollowTabKey);
+        }
+
+        if (RowMenu is not null)
+        {
+            ReadyMenus();
+        }
+
         if (UsesVirtualFocus)
         {
             node.ActiveDescendant(_activeRow ??= ActiveRow);
@@ -421,12 +487,6 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
         }
         else
         {
-            if (!_following || _followTab.IsDisposed)
-            {
-                _following = true;
-                _followTab = Reactive.Effect(FollowTabKey);
-            }
-
             if (!RootHoldsFocus)
             {
                 node.OnFocus(_onRootFocus ??= f =>
@@ -525,7 +585,7 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     Node MakeBox(Node node)
     {
         node.Role(Role.CheckBox).DefaultLabel("Select").Focusable(false).TabStop(false)
-            .OnAccessAction(AccessAction.Click, _boxClicked ??= ClickedBox);
+            .OnAccessAction(AccessAction.Click, _clicked ??= Clicked);
         node.Store.InputRef(node).RowPart = RowPart.Box;
         return node;
     }
@@ -621,6 +681,11 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
 
     bool RootKey(KeyDownEvent k)
     {
+        if (RowMenu is not null && k is { Key: Key.Menu, Modifiers: Modifiers.None } or { Key: Key.F10, Modifiers: Modifiers.Shift })
+        {
+            return OpensMenu();
+        }
+
         if (k.Key == Key.Space && (k.Modifiers & ~(Modifiers.Shift | PlatformConventions.Current.ToggleModifier)) == 0
             && FocusedPart(out var box, out var row) == RowPart.Box && row is not null)
         {
@@ -789,7 +854,12 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
             node.OnClick(_released ??= ReleasedRow);
         }
 
-        node.OnAccessAction(AccessAction.Click, _clicked ??= ClickedRow);
+        node.OnAccessAction(AccessAction.Click, _clicked ??= Clicked);
+        if (RowMenu is not null)
+        {
+            node.NativeContextMenu(_extras!.Opens ??= MenuOfHandled);
+        }
+
         return node;
     }
 
@@ -809,6 +879,12 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     void PressedIn(MouseDownEvent e)
     {
         TryTakeTouched(e.PointerId, out _);
+        if (e.Button == MouseButton.Right && RowMenu is not null)
+        {
+            PressedForMenu(e);
+            return;
+        }
+
         if (e.Button != MouseButton.Left || PressedRow(out bool box) is not { } entry)
         {
             return;
@@ -854,7 +930,11 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     /// <param name="key">The item's key, when there is one.</param>
     /// <param name="pressed">The innermost node pressed, in the item's row.</param>
     /// <returns><see langword="true"/> if the press is an enabled item's; otherwise, <see langword="false"/>.</returns>
-    /// <remarks>Ask it in a handler of the container's own, such as one that does something with a double press on a cell.</remarks>
+    /// <remarks>
+    /// Ask it in a handler of the container's own, such as one that does something with a double press on a cell. It answers
+    /// for a press of any button, a secondary one too, which selects nothing by itself: <see cref="RowMenu"/> opens a menu for
+    /// that, and <see cref="TrySelectForMenu"/> selects the row for one that the app draws.
+    /// </remarks>
     public bool TryGetPressed(out TKey key, out Node pressed)
     {
         if (PressedRow(out bool box) is { } row && !box && !KeyDisabled(row.Key))
@@ -983,10 +1063,15 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
         _emphasis.Value = _focusIn && active;
     }
 
-    void ClickedRow(string? value) => HandledRow()?.Clicked(value);
-
-    void ClickedBox(string? value)
+    /// <summary>Assistive technology presses a row, or a box in one.</summary>
+    void Clicked(string? value)
     {
+        if (HandledRow() is { } pressed)
+        {
+            pressed.Clicked(value);
+            return;
+        }
+
         var box = _root.IsAlive ? _root.Store.HandlerNodeIn(_root.Id) : default;
         if (box.IsAlive && PartOf(box, out var row) == RowPart.Box && row is not null)
         {
@@ -1050,18 +1135,19 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
     void FollowTabKey()
     {
         _ = _tabVersion.Value;
-        if (Selection.Mode == SelectionMode.Multiple)
+        if (Selection.Mode == SelectionMode.Multiple || SelectOnRemoval)
         {
             _ = Selection.Count;
         }
 
         var c = Collection;
         int count = c.Count, at = CurrentIndex(c);
-        bool has = at >= 0;
+        bool has = at >= 0, went = false;
         var next = has ? c.KeyAt(at) : default!;
         if (has && _hasFocused)
         {
-            if (Eq.Equals(next, _focused))
+            went = !Eq.Equals(next, _focused);
+            if (!went)
             {
                 _focusedAt = at;
                 FindHeir(at, anew: true);
@@ -1069,12 +1155,23 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
             else
             {
                 var held = _root.IsAlive ? _root.FocusedInWindow() : default;
-                MakeCurrent(next, at, reveal: held.IsAlive && _root.Contains(held));
+                MakeCurrent(next, at, reveal: !StartedOver && (held.IsAlive && _root.Contains(held) || UsesVirtualFocus && _focusIn));
             }
         }
 
-        MoveTab(next, has, has ? RowOf(next) : default);
+        if (!UsesVirtualFocus)
+        {
+            MoveTab(next, has, has ? RowOf(next) : default);
+        }
+
+        if (SelectOnRemoval)
+        {
+            FollowRemoval(c, went ? at : -1);
+        }
     }
+
+    /// <summary>Whether the rows lie in a list that has just gone back to its start to show another thing: nothing in it is in the place of what was.</summary>
+    bool StartedOver => Layout is IVirtualList { StartedOver: true };
 
     /// <summary>The item Tab comes to: the current one, or the one now in its place, else the first selected, else the first enabled; or -1.</summary>
     int CurrentIndex(IKeyedCollection<TKey> c)
@@ -1085,6 +1182,11 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
             if (at >= 0)
             {
                 return at;
+            }
+
+            if (StartedOver)
+            {
+                return StartOf(c);
             }
 
             if (_hasHeir && c.IndexOf(_heir) is var heir and >= 0 && !c.IsDisabled(heir) && !OthersStay(c))
@@ -1098,6 +1200,12 @@ public sealed class SelectableList<TKey> : IKeyedSource, IRowHolder
             }
         }
 
+        return StartOf(c);
+    }
+
+    /// <summary>The first item selected, else the first enabled; or -1.</summary>
+    int StartOf(IKeyedCollection<TKey> c)
+    {
         for (int s = 0; s < Selection.Count; s++)
         {
             if (c.IndexOf(Selection.Keys.KeyAt(s)) is var selected and >= 0)
