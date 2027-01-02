@@ -50,7 +50,7 @@ public static unsafe partial class Platform
     /// <returns>The thread that looks and calls, or null for a path that isn't to be looked for.</returns>
     internal static Thread? RevealWith(string path, Action<string> show)
     {
-        if (Showable(path) is not { } whole || !MayShow || IsPhone)
+        if (Showable(path) is not { } asked || !MayShow || IsPhone)
         {
             return null;
         }
@@ -59,11 +59,12 @@ public static unsafe partial class Platform
         {
             try
             {
-                if (Path.Exists(whole))
+                if (Found(asked) is { } whole)
                 {
                     show(whole);
                 }
             }
+            catch (Exception e) when (e is IOException or NotSupportedException) { }
             catch (Exception e) { Fail(e); }
         }) { IsBackground = true, Name = "Iodine file manager" };
         if (OperatingSystem.IsWindows())
@@ -93,19 +94,31 @@ public static unsafe partial class Platform
         }
     }
 
-    /// <summary>The whole path to look for, or null for what can't be one or isn't to be shown. It asks neither the disk nor a server.</summary>
+    /// <summary>
+    /// The path to look for, or null for what can't be one or isn't to be shown, by its letters alone: nobody is asked, as even
+    /// <see cref="Path.GetFullPath(string)"/> asks the disk or the server on Windows, for the long name of a part with a <c>~</c> in it.
+    /// It is called only for a path that starts in the folder the app is in, which has to be taken now.
+    /// </summary>
     internal static string? Showable(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        try
+        if (path.Length == 0 || path.Contains('\0') || (OperatingSystem.IsWindows() && WinFiles.IsDevice(path)))
         {
-            string whole = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-            return OperatingSystem.IsWindows() && WinFiles.IsDevice(whole) ? null : whole;
+            return null;
         }
+
+        try { return Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path); }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException)
         {
             return null;
         }
+    }
+
+    /// <summary>The path written out, if something is there and it isn't a device by another name, such as <c>CON</c>; otherwise, null. It may take its time.</summary>
+    static string? Found(string path)
+    {
+        string whole = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        return !(OperatingSystem.IsWindows() && WinFiles.IsDevice(whole)) && Path.Exists(whole) ? whole : null;
     }
 
     /// <summary>
