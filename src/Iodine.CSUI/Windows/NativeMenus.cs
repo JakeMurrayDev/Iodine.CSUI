@@ -76,8 +76,9 @@ internal static class StandardItems
 /// The macOS menu bar: an NSMenu built from the model, whose items call one target object of a class of our own.
 /// Its <c>validateMenuItem:</c> reads each item's state as the menu opens; its action dispatches the item's action in
 /// the window whose bar it is. A key equivalent that fires is delivered as the key press it is, so the keymap decides
-/// what it does, once. The same object is the delegate of each submenu made as it opens. It tells AppKit that none of them
-/// has a key equivalent, as AppKit may otherwise have a menu made to look for one when a key is pressed.
+/// what it does, once. The same object is the delegate of each submenu made as it opens. AppKit asks it about each of them
+/// when a key is pressed. It says that none has a key equivalent, as AppKit may otherwise have a menu made to look for one.
+/// AppKit then still looks at the items it has, from when it was last open, so the keys of a menu that has closed are taken from it there.
 /// </summary>
 internal static unsafe class MacMenus
 {
@@ -395,6 +396,8 @@ internal static unsafe class MacMenus
             ObjC.AddMethod(c, "iodineInvoke:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Invoke, "v@:@");
             ObjC.AddMethod(c, "validateMenuItem:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, byte>)&Validate, "c@:@");
             ObjC.AddMethod(c, "menuNeedsUpdate:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Opens, "v@:@");
+            ObjC.AddMethod(c, "menuWillOpen:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Opened, "v@:@");
+            ObjC.AddMethod(c, "menuDidClose:", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, void>)&Closed, "v@:@");
             ObjC.AddMethod(c, "menuHasKeyEquivalent:forEvent:target:action:",
                 (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, byte>)&HasKeyEquivalent, "c@:@@^@^:");
         });
@@ -423,13 +426,55 @@ internal static unsafe class MacMenus
             {
                 IntPtr windowsMenu = 0, servicesMenu = 0;
                 Fill(menu, made, window.Keymap, menu, ref windowsMenu, ref servicesMenu);
+                s_items.Filled(menu);
             }
         }
         catch (Exception e) { Platform.Fail(e); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static byte HasKeyEquivalent(IntPtr self, IntPtr cmd, IntPtr menu, IntPtr pressed, IntPtr target, IntPtr action) => 0;
+    static void Opened(IntPtr self, IntPtr cmd, IntPtr menu)
+    {
+        try { s_items.Shows(menu, open: true); }
+        catch (Exception e) { Platform.Fail(e); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Closed(IntPtr self, IntPtr cmd, IntPtr menu)
+    {
+        try { s_items.Shows(menu, open: false); }
+        catch (Exception e) { Platform.Fail(e); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static byte HasKeyEquivalent(IntPtr self, IntPtr cmd, IntPtr menu, IntPtr pressed, IntPtr target, IntPtr action)
+    {
+        try
+        {
+            if (s_items.LosesKeys(menu))
+            {
+                var none = ObjC.NewString("");
+                TakeKeys(menu, none);
+                ObjC.Release(none);
+            }
+        }
+        catch (Exception e) { Platform.Fail(e); }
+        return 0;
+    }
+
+    static void TakeKeys(IntPtr menu, IntPtr none)
+    {
+        nint count = ObjC.GetInt(menu, Sel("numberOfItems"));
+        for (nint i = 0; i < count; i++)
+        {
+            var item = ObjC.SendInt(menu, Sel("itemAtIndex:"), i);
+            ObjC.Send(item, Sel("setKeyEquivalent:"), none);
+            if (ObjC.Send(item, Sel("submenu")) is not 0 and var submenu)
+            {
+                TakeKeys(submenu, none);
+            }
+        }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Invoke(IntPtr self, IntPtr cmd, IntPtr sender)
@@ -665,14 +710,16 @@ internal static unsafe partial class WinMenus
 
     static int IdOf(int number) => FirstId + number - 1;
 
-    /// <summary>A popup menu that is filled as it opens. Until then it has an item, as Windows need not open one that has none.</summary>
+    /// <summary>A popup menu that is filled as it opens. While it has nothing else it has an empty item, as Windows need not open one that has none.</summary>
     static IntPtr NewOpening(Bar bar, NativeMenuItem item, IntPtr outer)
     {
         var popup = CreatePopupMenu();
-        AppendMenuW(popup, MF_STRING | MF_GRAYED, 0, "");
+        HoldOpen(popup);
         bar.Items.Keep(popup, outer, item);
         return popup;
     }
+
+    static void HoldOpen(IntPtr popup) => AppendMenuW(popup, MF_STRING | MF_GRAYED, 0, "");
 
     /// <summary>Makes the submenu that is opening: what it held goes, with the menus inside it.</summary>
     static void Remake(Bar bar, IntPtr popup, NativeMenuItem item)
@@ -688,9 +735,9 @@ internal static unsafe partial class WinMenus
         }
 
         bar.Items.Empty(popup);
-        if (made != null)
+        if (made == null || !Fill(bar, popup, made, bar.Window.Keymap))
         {
-            Fill(bar, popup, made, bar.Window.Keymap);
+            HoldOpen(popup);
         }
     }
 

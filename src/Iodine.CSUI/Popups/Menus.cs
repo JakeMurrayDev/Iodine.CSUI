@@ -99,7 +99,7 @@ public sealed class NativeMenuItem
     /// menu (<see cref="NodeExtensions.NativeContextMenu(Node, Func{NativeMenu})"/>) as that menu opens. A tray's menu opens without
     /// telling the app, so there it is read as a signal: it is called at once, and again when a signal it reads changes.</para>
     /// <para>The keys its items show are those of the window's keymap, which act whether or not the submenu has been opened. Keys set with
-    /// <see cref="Shortcut"/> are only shown, on macOS too.</para>
+    /// <see cref="Shortcut"/> are only shown, on macOS too, where they act while the submenu is open and not otherwise.</para>
     /// </remarks>
     /// <param name="title">The title, which labels the item.</param>
     /// <param name="submenu">Makes the submenu, whose own title isn't shown, or gives <see langword="null"/> for an empty one.</param>

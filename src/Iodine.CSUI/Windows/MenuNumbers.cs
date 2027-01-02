@@ -16,6 +16,7 @@ internal sealed class MenuNumbers
         public readonly NativeMenuItem? Made = made;
         public readonly List<int> Numbers = new();
         public List<IntPtr>? Inner;
+        public bool Open, HasKeys;
     }
 
     /// <summary>The item with a number, or null if none has it now.</summary>
@@ -67,6 +68,36 @@ internal sealed class MenuNumbers
 
     /// <summary>The item whose submenu a menu is, if that is made as it opens.</summary>
     public NativeMenuItem? MadeBy(IntPtr menu) => _menus.TryGetValue(menu, out var held) ? held.Made : null;
+
+    /// <summary>Notes that a menu made as it opens has been filled, with items whose keys the system would act on.</summary>
+    public void Filled(IntPtr menu)
+    {
+        if (_menus.TryGetValue(menu, out var held))
+        {
+            held.HasKeys = true;
+        }
+    }
+
+    /// <summary>Notes that a menu made as it opens shows, or no longer does.</summary>
+    public void Shows(IntPtr menu, bool open)
+    {
+        if (_menus.TryGetValue(menu, out var held))
+        {
+            held.Open = open;
+        }
+    }
+
+    /// <summary>Whether a menu that doesn't show has items with keys from when it did. They are to be taken from it: the next time it says no.</summary>
+    public bool LosesKeys(IntPtr menu)
+    {
+        if (!_menus.TryGetValue(menu, out var held) || held.Open || !held.HasKeys)
+        {
+            return false;
+        }
+
+        held.HasKeys = false;
+        return true;
+    }
 
     /// <summary>The numbers of the items in a menu kept apart.</summary>
     public ReadOnlySpan<int> In(IntPtr menu) =>

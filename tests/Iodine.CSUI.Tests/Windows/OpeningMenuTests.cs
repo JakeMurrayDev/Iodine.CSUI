@@ -120,6 +120,64 @@ public partial class OpeningMenuTests
     });
 
     [Fact]
+    public void Keys_in_a_macOS_submenu_act_only_while_it_shows() => TestWindow.Run(() =>
+    {
+        if (!OperatingSystem.IsMacOS() || !ObjC.LoadAppKit())
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("NSMenu is macOS's");
+        }
+
+        int made = 0;
+        static NativeMenuItem Item(string name, string keys) => NativeMenuItem.Run(name, static () => { }).Shortcut(keys);
+        using var w = new TestWindow(() => Div().SizeFull());
+        var pool = ObjC.PoolPush();
+        var main = MacMenus.Build(w.Window, new NativeMenuBar(new NativeMenu("File",
+            Item("Always", "cmd-l"),
+            NativeMenuItem.Of("Open Recent", () => new NativeMenu("", Item("Repo " + ++made, "cmd-j"), NativeMenuItem.Of(new NativeMenu("More", Item("Inside", "cmd-k"))))))), out _, out _);
+        try
+        {
+            var recent = ObjC.Send(At(ObjC.Send(At(main, 0), "submenu"), 1), "submenu");
+            var target = ObjC.Send(recent, "delegate");
+            void Tell(string what) => ObjC.Send(target, ObjC.Selector(what), recent);
+            Press('j').Should().BeFalse();
+            Press('l').Should().BeTrue();
+            for (int i = 1; i <= 2; i++)
+            {
+                Tell("menuNeedsUpdate:");
+                Tell("menuWillOpen:");
+                Press('j').Should().BeTrue("AppKit would run it in a menu that shows");
+                Keys(At(recent, 0)).Should().Be("j");
+                Tell("menuDidClose:");
+                foreach (char key in "jkjk")
+                {
+                    Press(key).Should().BeFalse("its items are those of the last time it opened");
+                }
+
+                Press('l').Should().BeTrue("a menu that isn't made as it opens keeps its keys");
+                made.Should().Be(i);
+            }
+        }
+        finally
+        {
+            MacMenus.Forget(w.Window);
+            ObjC.Release(main);
+            ObjC.PoolPop(pool);
+        }
+
+        bool Press(char key)
+        {
+            var text = ObjC.NewString(key.ToString());
+            var pressed = KeyEvent(ObjC.Class("NSEvent"), ObjC.Selector("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
+                10, 0, 0, 1 << 20, 0, 0, 0, text, text, 0, 0);
+            ObjC.Release(text);
+            return PerformKey(main, ObjC.Selector("performKeyEquivalent:"), pressed) != 0;
+        }
+
+        static IntPtr At(IntPtr menu, nint i) => ObjC.SendInt(menu, ObjC.Selector("itemAtIndex:"), i);
+        static string Keys(IntPtr item) => Marshal.PtrToStringUTF8(ObjC.Send(ObjC.Send(item, "keyEquivalent"), "UTF8String"))!;
+    });
+
+    [Fact]
     public void A_Windows_bar_makes_it_as_it_opens() => TestWindow.Run(() =>
     {
         if (!OperatingSystem.IsWindows())
@@ -137,7 +195,7 @@ public partial class OpeningMenuTests
         {
             WinMenus.Set(w.Window, hwnd, null, new NativeMenuBar(new NativeMenu("File",
                 NativeMenuItem.Run("First", () => opened.Add("first")),
-                NativeMenuItem.Of("Open Recent", () => ++made == 3 ? null : new NativeMenu("", NativeMenuItem.For("Repo " + made, new Open("repo " + made)),
+                NativeMenuItem.Of("Open Recent", () => ++made is 3 ? null : made is 4 ? new NativeMenu("", NativeMenuItem.Separator()) : new NativeMenu("", NativeMenuItem.For("Repo " + made, new Open("repo " + made)),
                     NativeMenuItem.Of(new NativeMenu("More", NativeMenuItem.Run("Inside", () => opened.Add("inside"))))))),
                 new NativeMenu("Edit", NativeMenuItem.Run("Last", () => opened.Add("last")))));
             var file = GetSubMenu(WinMenus.MenuOf(hwnd), 0);
@@ -153,7 +211,12 @@ public partial class OpeningMenuTests
             }
 
             SendMessage(hwnd, InitMenuPopup, recent, 1);
-            GetMenuItemCount(recent).Should().Be(0);
+            (made, GetMenuItemCount(recent), GetMenuItemID(recent, 0)).Should().Be((3, 1, 0u), "a menu with no items need not open again");
+            SendMessage(hwnd, InitMenuPopup, recent, 1);
+            (made, GetMenuItemCount(recent)).Should().Be((4, 1));
+            GetMenuItemID(recent, 0).Should().Be(0, "a menu that holds only a line has no items either");
+            SendMessage(hwnd, InitMenuPopup, recent, 1);
+            (made, GetMenuItemCount(recent)).Should().Be((5, 2));
             SendMessage(hwnd, Command, (nint)GetMenuItemID(file, 0), 0);
             SendMessage(hwnd, Command, (nint)GetMenuItemID(GetSubMenu(WinMenus.MenuOf(hwnd), 1), 0), 0);
             opened.Should().Equal("repo 1", "inside", "repo 2", "inside", "first", "last");
@@ -167,6 +230,13 @@ public partial class OpeningMenuTests
 
     [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static partial byte HasKeyEquivalent(IntPtr self, IntPtr selector, IntPtr menu, IntPtr pressed, IntPtr target, IntPtr action);
+
+    [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static partial byte PerformKey(IntPtr self, IntPtr selector, IntPtr pressed);
+
+    [LibraryImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static partial IntPtr KeyEvent(IntPtr self, IntPtr selector, nuint type, double x, double y, nuint modifiers, double time, nint window, IntPtr context,
+        IntPtr text, IntPtr plain, byte repeated, ushort code);
 
     [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial IntPtr CreateWindow(uint extended, string type, string title, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr module, IntPtr data);
