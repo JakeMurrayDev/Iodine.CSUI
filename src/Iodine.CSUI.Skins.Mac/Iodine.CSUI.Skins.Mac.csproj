@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Iodine.CSUI.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Iodine.Headless.CSUI\Iodine.Headless.CSUI.csproj" />
   </ItemGroup>
 

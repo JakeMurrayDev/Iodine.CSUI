@@ -533,6 +533,26 @@ internal sealed partial class UiStore
 
         var before = c.Natural;
         c.Image = image;
+        ContentChanged(id, c, before);
+    }
+
+    internal void SetSvg(Node n, SvgDocument? svg)
+    {
+        int id = Check(n);
+        var c = ContentOf(id)!;
+        if (ReferenceEquals(c.Svg, svg))
+        {
+            return;
+        }
+
+        var before = c.Natural;
+        c.Svg = svg;
+        ContentChanged(id, c, before);
+    }
+
+    /// <summary>A node shows something else: it is drawn again, and laid out again if its natural size is another.</summary>
+    void ContentChanged(int id, NodeContent c, Size before)
+    {
         if (c.Natural != before)
         {
             Tree.MarkDirty(id);
@@ -982,6 +1002,20 @@ public static partial class UI
     /// <param name="markup">The SVG markup.</param>
     /// <returns>The new node.</returns>
     public static Node Svg(string markup) => Svg(SvgDocument.Parse(markup));
+
+    /// <summary>Makes a node that shows an SVG drawing bound to a computation, such as the icon of a list's row.</summary>
+    /// <remarks>
+    /// A drawing of another size lays the node out again unless the style sizes it; one of the same size only draws it
+    /// again. Parse each drawing once and keep it: the computation then picks one, and allocates nothing.
+    /// </remarks>
+    /// <param name="svg">Computes the drawing, read as a signal; <see langword="null"/> shows nothing.</param>
+    /// <returns>The new node.</returns>
+    public static Node Svg(Func<SvgDocument?> svg)
+    {
+        var n = UiStore.Current.NewContent(new NodeContent { Kind = ContentKind.Svg });
+        Reactive.Bind(n, svg, static (node, v) => node.Store.SetSvg(node, v));
+        return n;
+    }
 
     /// <summary>Makes a box that a function draws into whenever the window repaints.</summary>
     /// <remarks>

@@ -65,6 +65,8 @@ public class MacMirrorTests
             var icon = SvgDocument.Parse("<svg viewBox='0 0 16 16'><path d='M3 8 L13 8' stroke='currentColor'/></svg>");
             return Div().W(400).Child(Mac.Toolbar(bar, Text("Notes"), Div().Flex1(), Mac.ToolbarButton(bar, icon, "Add", static () => { }), Mac.ToolbarButton(bar, icon, "Delete", static () => { }, static () => true)));
         }),
+        new(nameof(Mac.TitleBar), static () => Div().W(400).FlexCol().Children(
+            Mac.TitleBar(null, Text("Notes")), Mac.Lit(Mac.Lights(static () => { }, static () => { }, static () => { }), [Text("Notes")]))),
         new(nameof(Mac.Sidebar), static () =>
         {
             string[] folders = ["Inbox", "Folders"], inside = ["Work", "Home"], deeper = ["Taxes"];

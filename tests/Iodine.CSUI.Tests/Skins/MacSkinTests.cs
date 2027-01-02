@@ -814,7 +814,7 @@ public class MacSkinTests
     {
         var width = Signal(300f);
         Node files = default;
-        using var w = Window(() => Div().W(250).H(100).Child(Mac.SplitView(Text("Folders"), files = Text("Files"), width, 100, 300, "Folders' width")));
+        using var w = Window(() => Div().W(250).H(100).Child(Mac.SplitView(Text("Folders"), files = Text("Files"), width, 100, 300, "Folders' width", leastOther: 0)));
         width.Value.Should().Be(300);
         DragBy(w, w.Get(Role.Separator), new Point(-50, 0));
         width.Value.Should().BeInRange(195, 200);

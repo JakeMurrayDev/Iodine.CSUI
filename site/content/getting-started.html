@@ -29,7 +29,7 @@ dotnet test
 
 <p>The template makes a solution of two projects:</p>
 <ul>
-  <li><code>src/Counter</code>, the app. It references the <code>Iodine.CSUI</code> package, which brings <code>Iodine.CSUI.Core</code>: the platform layer, the renderer, layout and text. <code>LangVersion</code> <code>latest</code> lets the compiler match input events with patterns, as the next section does, and <code>PublishAot</code> is on, since the framework uses no reflection and generates no code at run time.</li>
+  <li><code>src/Counter</code>, the app. It references the <code>Iodine.CSUI</code> package, which brings <code>Iodine.CSUI.Core</code>: the platform layer, the renderer, layout and text. <code>LangVersion</code> <code>latest</code> lets the compiler match input events with patterns, and <code>PublishAot</code> is on, since the framework uses no reflection and generates no code at run time.</li>
   <li><code>tests/Counter.Tests</code>, a test that clicks the button twice in a window with no GPU and checks the text. <code>--tests false</code> leaves it out.</li>
 </ul>
 
@@ -60,15 +60,13 @@ dotnet new iodine-app -n Counter --feed ~/iodine-packages
 <h3>Opening the window</h3>
 <ul>
   <li><code>[STAThread]</code> puts the thread that runs <code>Main</code>, the UI thread, in a single-threaded apartment. Windows needs one for drag and drop between apps and for input methods, and statements at the top of a file run in a multithreaded one, which can't be changed once they run; so the program declares its <code>Main</code>. Elsewhere it does nothing.</li>
-  <li><code>TextSystem.CreateDefault()</code> loads the system's fonts and the shaper. Every window on the thread can share it.</li>
-  <li><code>new PlatformWindow(…)</code> opens an operating-system window with a GPU surface.</li>
-  <li><code>SignalWindow.Mount(window, Counter)</code> calls <code>Counter</code> once and keeps the tree it returns. From here on, the window updates that tree in place.</li>
-  <li><code>window.Input</code> receives every input event. <code>ui.Dispatch(e)</code> routes it through hit testing, focus and key handling, and returns whether anything in the interface handled it. Here an <kbd>Esc</kbd> that nothing took closes the window.</li>
-  <li><code>window.Frame</code> is raised when the loop has a frame to draw. <code>ui.Draw()</code> lays out and paints only what changed, and returns at once when nothing did.</li>
-  <li><code>window.Run()</code> is the event loop. It sleeps until there is input, a timer falls due, work is posted from another thread or a frame is asked for. An idle window uses no CPU.</li>
+  <li><code>SignalWindow.Open(…)</code> opens an operating-system window with a GPU surface, and calls the function once for what goes in it. From here on, the window updates the tree that <code>Counter</code> returned in place. Input goes to it by hit testing, focus and key handling, each frame lays out and paints only what changed, and it is disposed as the window closes.</li>
+  <li>The function is given the window, here to close it. <code>.OnWindowKeyDown(…)</code> hears the keys that nothing in the interface took, and returns whether it took this one.</li>
+  <li>The fonts are the system's. Every window on the thread shares them, unless one is given others: <code>Open</code> takes a <code>TextSystem</code> as its last argument.</li>
+  <li><code>Platform.Run()</code> is the event loop, which returns once every window has closed. It sleeps until there is input, a timer falls due, work is posted from another thread or a frame is asked for. An idle window uses no CPU.</li>
 </ul>
 
-<p>The pattern <code>e is KeyDownEvent { Key: Key.Escape }</code> matches on <code>InputEvent</code>, a union of every event type that is a struct, so events are never boxed. Matching a union this way needs the C# 15 compiler. On an older one, ask for the case directly:</p>
+<p>An app that draws in the window itself makes a <code>PlatformWindow</code>, mounts its content with <code>SignalWindow.Mount</code>, and passes the window's <code>Input</code> and <code>Frame</code> on. There the pattern <code>e is KeyDownEvent { Key: Key.Escape }</code> matches on <code>InputEvent</code>, a union of every event type that is a struct, so events are never boxed. Matching a union this way needs the C# 15 compiler. On an older one, ask for the case directly:</p>
 
 <snippet name="program-trygetvalue"/>
 

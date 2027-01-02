@@ -46,6 +46,15 @@ public sealed partial class TrackerApp : IDisposable
     ImmutableArray<int> _deleting = [];
 
     public TrackerApp(IRenderHost host, IssueStore store, Action close, Func<TrackerApp, int, IIssueWindow>? openWindow = null)
+        : this(root => SignalWindow.Mount(host, root), store, close, openWindow)
+    {
+    }
+
+    /// <param name="show">Shows what the function given to it builds, in a window or a host of the caller's.</param>
+    /// <param name="store">The issues.</param>
+    /// <param name="close">Ends the app.</param>
+    /// <param name="openWindow">Opens an issue in a window of its own, if the host can.</param>
+    public TrackerApp(Func<Func<Node>, SignalWindow> show, IssueStore store, Action close, Func<TrackerApp, int, IIssueWindow>? openWindow)
     {
         Store = store;
         _close = close;
@@ -54,7 +63,7 @@ public sealed partial class TrackerApp : IDisposable
         _confirmDelete = new AlertDialog();
         _newIssue = new Dialog();
         Selection = new SelectionModel<int>(SelectionMode.Multiple);
-        Window = SignalWindow.Mount(host, Root);
+        Window = show(Root);
         Window.Keymap = Keys(new Keymap())
             .Bind("secondary-n", new NewIssue())
             .Bind("secondary-shift-o", new OpenInWindow())

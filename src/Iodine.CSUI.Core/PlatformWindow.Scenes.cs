@@ -36,6 +36,9 @@ public sealed unsafe partial class PlatformWindow
     /// <summary>Whether the person can see the window: it is shown, on iOS its scene is too, and on Android it has a surface.</summary>
     bool Showing => _visible && !_away && _surface != null;
 
+    /// <summary>Whether the system has the window's scene put away, or hasn't made one for it yet (iOS).</summary>
+    internal bool IsAway => _away;
+
     /// <summary>Whether the person can press things in the window: not on a display that only shows it (iOS).</summary>
     internal bool TakesInput { get; private set; } = true;
 
