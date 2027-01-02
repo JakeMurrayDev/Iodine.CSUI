@@ -36,6 +36,7 @@ static partial class MacPage
         var italic = Signal(false);
         var textSize = Signal("normal");
         var city = Signal("");
+        var pinned = Signal(false);
         var said = Signal("Nothing chosen yet");
         Node Share()
         {
@@ -88,10 +89,15 @@ static partial class MacPage
                 ]);
         }, onAction: (k, _) => said.Value = "Board › " + k);
 
+        Node Note() => Mac.ContextMenu(Div().H(60).Rounded(10).Border(1).BorderColor(static t => t.Border).FlexRow().ItemsCenter().JustifyCenter()
+            .Label("Note").Focusable().Child(Text(() => pinned.Value ? "Right-click the pinned note" : "Right-click the note").TextColor(static t => t.TextMuted)),
+            () => NoteMenu.Of(pinned, said));
+
         return Kit.Section("Pop-up buttons, menus and combo boxes",
             "A pop-up button opens its menu over itself, the chosen title over the button's; press, move to an item and " +
             "let go to choose in one gesture. The pull-down's menu has shortcuts, a check box, a group of which one is " +
-            "chosen, a section, a submenu and a disabled item. Right-click the board for its context menu.",
+            "chosen, a section, a submenu and a disabled item. Right-click the board for its context menu. " +
+            "The note's menu is a NativeMenu, as the menu bar takes: its keys come from the keymap.",
             Both(() =>
             {
                 var sizes = Titled(Sizes);
@@ -107,6 +113,7 @@ static partial class MacPage
                         Edit(),
                         Mac.ComboBox(Titled(Cities), city, "City")),
                     Board(),
+                    Note(),
                     Text(() => $"{said.Value} · bold {(bold.Value ? "on" : "off")} · italic {(italic.Value ? "on" : "off")} · size {textSize.Value} · city “{city.Value}”")
                         .TextColor(static t => t.TextMuted));
             }));
