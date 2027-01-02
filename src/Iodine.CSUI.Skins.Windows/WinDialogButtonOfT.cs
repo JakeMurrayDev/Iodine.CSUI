@@ -12,6 +12,7 @@ public sealed record WinDialogButton<T>(string Title, Action<T>? Pressed = null,
     /// A function given the value that returns <see langword="true"/> to go on, or <see langword="false"/> to keep the
     /// dialog open; or <see langword="null"/> to always go on.
     /// </value>
-    /// <remarks>It can wait, as <see cref="WinDialogButton.Closing"/> does.</remarks>
+    /// <remarks>It can wait, as <see cref="WinDialogButton.Closing"/> does. <see cref="Pressed"/> is then given the same value, even if
+    /// the dialog has another by that time, and the dialog stays open with the other one.</remarks>
     public Func<T, CancellationToken, ValueTask<bool>>? Closing { get; init; }
 }

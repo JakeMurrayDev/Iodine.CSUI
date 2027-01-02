@@ -92,6 +92,28 @@ public class PopupSubjectTests
     });
 
     [Fact]
+    public void An_answer_about_an_earlier_value_leaves_the_one_there_now() => TestWindow.Run(() =>
+    {
+        var value = Signal<string?>("One");
+        PopupSubject<string> about = null!;
+        using var w = new TestWindow(() => { about = PopupSubject.Of(value); return Div(); });
+        var told = new List<string>();
+        var asked = about.Value;
+        value.Value = "Two";
+        about.Answer(asked, told.Add).Should().BeFalse();
+        told.Should().Equal("One");
+        (about.Open.Value, value.Value).Should().Be((true, "Two"));
+
+        FluentActions.Invoking(() => about.Answer(asked, _ => { value.Value = null; throw new InvalidOperationException("Broken"); })).Should().Throw<InvalidOperationException>();
+        value.Value.Should().BeNull("the value put back is one that the answer cleared, and it was about another");
+
+        value.Value = "Two";
+        about.Answer("Two", told.Add).Should().BeTrue();
+        told.Should().Equal("One", "Two");
+        value.Value.Should().BeNull();
+    });
+
+    [Fact]
     public void A_dialog_of_the_apps_own_opens_from_a_value() => TestWindow.Run(() =>
     {
         var value = Signal<string?>(null);

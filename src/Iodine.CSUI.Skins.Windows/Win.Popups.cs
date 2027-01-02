@@ -181,7 +181,10 @@ public static partial class Win
             answers[i] = new(button.Title, IsDefault: button.IsDefault)
             {
                 Closing = button is { Closing: null, Pressed: null } ? null : async stop =>
-                    (button.Closing is not { } closing || await closing(about.Value, stop) && !stop.IsCancellationRequested) && about.Answer(button.Pressed),
+                {
+                    var asked = about.Value;
+                    return (button.Closing is not { } closing || await closing(asked, stop) && !stop.IsCancellationRequested) && about.Answer(asked, button.Pressed);
+                },
             };
         }
 

@@ -274,6 +274,29 @@ public class SkinAlertTests
     });
 
     [Fact]
+    public void A_Windows_button_that_waits_acts_on_what_the_user_was_asked_about() => TestWindow.Run(() =>
+    {
+        var about = Signal<string?>("a.txt");
+        var ready = new TaskCompletionSource<bool>();
+        var deleted = new List<string>();
+        using var w = Window(() => Win.ContentDialog(about, static file => $"Delete {file}?", static _ => "You can't undo this.", [
+            new("Delete", deleted.Add, IsDefault: true) { Closing = async (_, _) => await ready.Task },
+            new("Cancel")]));
+        w.Draw().Advance(s_settled);
+        w.Click(w.Get(Role.Button, "Delete")).Draw();
+        about.Value = "b.txt";
+        w.Draw();
+        ready.SetResult(true);
+        w.Draw().Draw().Advance(s_settled).Draw();
+        deleted.Should().Equal("a.txt");
+        about.Value.Should().Be("b.txt", "nobody has answered for it");
+        Shows(w, "Delete b.txt?").Should().BeTrue();
+        w.Click(w.Get(Role.Button, "Delete")).Draw().Draw().Advance(s_settled).Draw();
+        deleted.Should().Equal("a.txt", "b.txt");
+        about.Value.Should().BeNull();
+    });
+
+    [Fact]
     public void A_Windows_button_can_wait_or_refuse_with_the_value_and_keep_what_comes_of_it() => TestWindow.Run(() =>
     {
         var about = Signal<Trouble?>(new("First", "It failed."));

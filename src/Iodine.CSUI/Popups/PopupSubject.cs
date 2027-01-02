@@ -14,7 +14,7 @@ namespace Iodine.CSUI;
 /// </code>
 /// <para>What is in the popup reads <see cref="Value"/>, which keeps the last value while the popup closes. A new value set
 /// by what closes the popup, as by a button that tries again and fails again, leaves it open with that value. Where that can
-/// equal the value before, the button goes through <see cref="Answer"/>.</para>
+/// equal the value before, the button goes through <see cref="Answer(Action{T})"/>.</para>
 /// </remarks>
 public abstract class PopupSubject<T>
     where T : notnull
@@ -51,26 +51,55 @@ public abstract class PopupSubject<T>
     /// <para>Use it in a button that closes the popup, so that one that tries again and fails in the same way shows the error again:</para>
     /// <code>
     /// dialog.Close(Button("Try Again").OnClick(_ =&gt; about.Answer(Retry)))
-    /// dialog.Answer(Button("Save"), async stop =&gt; await store.Save(stop) &amp;&amp; about.Answer(null))
     /// </code>
-    /// <para>If <paramref name="answer"/> throws, the value is put back, for as long as the popup stays open.</para>
+    /// <para>If <paramref name="answer"/> throws, the value is put back, for as long as the popup stays open. A button that waits
+    /// before it answers uses <see cref="Answer(T, Action{T})"/>, as the value can change meanwhile.</para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">There has been no value yet.</exception>
     public bool Answer(Action<T>? answer)
     {
         using var untracked = UI.UntrackScope();
-        var asked = Value;
+        return Answer(Value, answer);
+    }
+
+    /// <summary>
+    /// Does what a button of the popup does with the value the user was asked about, which may not be the one there now: a button that
+    /// waits keeps the value it was pressed with.
+    /// </summary>
+    /// <param name="asked">The value as the button was pressed.</param>
+    /// <param name="answer">What the button does, given <paramref name="asked"/>, or <see langword="null"/> for nothing.</param>
+    /// <returns><see langword="true"/> if the popup is to close; <see langword="false"/> if there is another value, which came meanwhile or
+    /// which <paramref name="answer"/> set, for the popup to stay open with.</returns>
+    /// <remarks>
+    /// <code>
+    /// dialog.Answer(Button("Delete"), async stop =&gt;
+    /// {
+    ///     var asked = about.Value;
+    ///     return await store.CanDelete(asked, stop) &amp;&amp; about.Answer(asked, store.Delete);
+    /// })
+    /// </code>
+    /// <para>A value that came meanwhile is neither given to <paramref name="answer"/> nor cleared, as the user hasn't answered it. It is
+    /// otherwise as <see cref="Answer(Action{T})"/>.</para>
+    /// </remarks>
+    public bool Answer(T asked, Action<T>? answer)
+    {
+        using var untracked = UI.UntrackScope();
+        bool clears = TryRead(out var now) && EqualityComparer<T>.Default.Equals(now, asked);
         _answering = true;
         try
         {
             using var batch = UI.BatchScope();
-            _has = false;
-            Set(asked, there: false);
+            if (clears)
+            {
+                _has = false;
+                Set(asked, there: false);
+            }
+
             try
             {
                 answer?.Invoke(asked);
             }
-            catch when (!TryRead(out _))
+            catch when (clears && !TryRead(out _))
             {
                 _has = true;
                 Set(asked, there: true);
