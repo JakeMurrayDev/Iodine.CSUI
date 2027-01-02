@@ -12,7 +12,7 @@
 - `.TextAlign(…)`, `.TextCenter()`, `.TextEnd()`
 - `.NoWrap()`, `.LineClamp(n)` (n lines, then "…"), `.Truncate()` (one line ending in "…")
 
-A change to a box's size, line height, letter spacing, family, weight, italics, font features, wrapping or line clamp, set directly, bound or from a state style, shapes and measures the texts under it again. Colour, alignment and the two lines are applied when painting, so changing them reshapes nothing.
+A change to a box's size, line height, letter spacing, family, weight, italics, font features, wrapping or line clamp, set directly, bound or from a state style, shapes and measures the texts under it again, and lays out the boxes there whose length is counted in characters. Colour, alignment and the two lines are applied when painting, so changing them reshapes nothing.
 
 **Shaping.** HarfBuzz 15, called through `LibraryImport`; its calls are blittable, so Native AOT needs nothing generated at run time.
 - **Words.** Text is cut into words at line-break opportunities and wherever the font, script or direction changes. Each word is shaped once, at the font's design size, and cached by its characters, font, script and direction. A paragraph of known words costs a hash lookup and a copy per word.

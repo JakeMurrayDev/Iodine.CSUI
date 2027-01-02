@@ -225,6 +225,25 @@ public class CharacterLengthTests
         box.Layout.Width.Should().BeApproximately(ten * 2, 0.01f);
     });
 
+    /// <summary>A diff's rows: what stays at the side, the code, and room after it. The longest line need not show.</summary>
+    [Fact]
+    public void Rows_of_code_scroll_across_as_far_as_the_longest_line_whichever_show() => TestWindow.Run(() =>
+    {
+        string[] lines = [.. Enumerable.Range(0, 500).Select(static i => new string('x', i == 400 ? 300 : 1 + i % 50))];
+        VirtualList<string> list = null!;
+        Node one = default;
+        using var w = new TestWindow(() => Div().SizeFull().FontMono().TextSize(12).Children(
+            one = Text("0").Absolute(),
+            (list = VirtualList(() => lines, 20, row => Div().H(20).Pr(24).FlexRow().Children(
+                Div().W(100).FlexNone(),
+                Text(() => row.Item).MinW(Length.Characters(300)).NoWrap().Flex1()))).W(400).H(200).OverflowScroll()), new Size(400, 200));
+        w.Draw();
+        Node view = list;
+        view.ScrollOffset = new Point(1e6f, 0);
+        w.Draw();
+        view.ScrollOffset.X.Should().BeApproximately(100 + one.Layout.Width * 300 + 24 - 400, 1);
+    });
+
     [Fact]
     public void It_is_not_a_length_until_a_font_is_known()
     {
