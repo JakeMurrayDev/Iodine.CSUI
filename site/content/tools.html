@@ -142,9 +142,11 @@
 
 <p>The selected node's path, position and size, states and handlers, and its style: 29 properties, each a text field showing what the node draws with now. Type a value and press Enter, or step it with <kbd>↑</kbd> and <kbd>↓</kbd> (<kbd>Shift</kbd> for 10, <kbd>Alt</kbd> for 0.1), or drag the property's name sideways; the window lays out and paints again with it. Lengths take <code>auto</code>, <code>120</code> or <code>50%</code>, edges one to four numbers as in CSS, colours <code>#rrggbb</code> or <code>#rrggbbaa</code>, and choices their name. Edited properties are marked, and Revert puts them back. <strong>Copy as code</strong> puts the builder calls that make the edits on the clipboard, one per line:</p>
 
-<pre><code class="language-csharp">.W(200)
+<codeblock lang="csharp">
+.W(200)
 .Px(8).Py(4)
-.Bg(Rgba.Hex(0xFF0000))</code></pre>
+.Bg(Rgba.Hex(0xFF0000))
+</codeblock>
 
 <figure>
   <img src="assets/devtools-signals.png" width="1350" height="900" loading="lazy" alt="DevTools in dark grey. On the left, the services page's tree with a card's text row highlighted; on the right, the text's path, position and size, and its style as a column of text fields from width to background.">

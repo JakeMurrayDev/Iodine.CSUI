@@ -4,11 +4,12 @@
     python3 -I site/build.py
 
 Reads the page fragments in site/content, the template, styles and script in site/theme, and the C# in
-site/snippets, and writes a static site to site/public. Standard library only.
+site/snippets, and writes a static site to site/public. Standard library only. The examples that tests run are
+in tests/Iodine.CSUI.Tests/Samples/GuideExamples.cs; site/snippets compiles that file too.
 
 A page fragment shows code with placeholders:
 
-    <snippet name="counter"/>                  a #region from site/snippets/*.cs, dedented
+    <snippet name="counter"/>                  a #region from the C# files above, dedented
     <snippet name="usings program counter"/>   several regions, one after another, as one block
     <snippet name="program" title="Program.cs"/>
     <codeblock lang="xml" title="Counter.csproj">...</codeblock>   code that is not C# (xml, shell)
@@ -33,6 +34,7 @@ ROOT = SITE.parent
 CONTENT = SITE / "content"
 THEME = SITE / "theme"
 SNIPPETS = SITE / "snippets"
+TESTED = ROOT / "tests" / "Iodine.CSUI.Tests" / "Samples" / "GuideExamples.cs"
 OUT = SITE / "public"
 ASSETS = OUT / "assets"
 DOCS = ROOT / "docs"
@@ -51,6 +53,8 @@ PAGES = [
      "Flex rows and columns, wrapping, grids, aspect ratios, positioning and scrolling."),
     ("lists", "Lists and conditionals", "Core",
      "Keyed lists with For, conditional content with Show, and virtual lists for any number of rows."),
+    ("if-you-are-about-to-write", "If you are about to write…", "Core",
+     "Timers, events, flags and other code an app doesn't need, each beside the framework's own way."),
     ("text-input", "Text and input", "Interface",
      "Text styles and fonts, wrapping and truncation, text fields, focus and keys, actions and keymaps, drag and drop."),
     ("drawing", "Drawing", "Interface",
@@ -134,9 +138,9 @@ def dedent(lines: list[str]) -> str:
 
 
 def load_snippets() -> dict[str, tuple[str, str]]:
-    """Every #region in site/snippets/*.cs, by name: (code, file name)."""
+    """Every #region in site/snippets/*.cs and the tested examples, by name: (code, file name)."""
     snippets: dict[str, tuple[str, str]] = {}
-    for path in sorted(SNIPPETS.glob("*.cs")):
+    for path in [*sorted(SNIPPETS.glob("*.cs")), TESTED]:
         lines = path.read_text(encoding="utf-8").splitlines()
         stack: list[tuple[str, int]] = []
         for i, line in enumerate(lines):

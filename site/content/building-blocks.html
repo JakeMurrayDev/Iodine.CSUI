@@ -54,6 +54,60 @@
   <li>When the focused item is deleted or filtered out, focus goes to the item now in its place. When all that is selected goes with it, focus goes to the first after them.</li>
 </ul>
 
+<h3>The selected items</h3>
+
+<p>A selection holds keys. For the items they stand for, ask the collection once, and keep what it returns:</p>
+
+<snippet name="selected-items"/>
+
+<p><code>Selected</code> gives the items in the list's order, and follows both the selection and the list. Read in a binding, its <code>Count</code> does too. It looks for the items again only after one of the two has changed, and finding a few costs by the few, not by the length of the list. <code>All</code> says whether every item is selected: <code>true</code>, <code>false</code> for none, or <code>null</code> for some.</p>
+
+<p>The selection itself keeps the key of an item that has gone, as it may come back. So count with <code>Selected</code>, not with the selection, where items can go.</p>
+
+<h3>Lists that share a selection</h3>
+
+<p>Two lists can take the same selection, such as the staged and the other files of a commit. Choosing in one then clears the other, since there is only one selection to replace. Put the list in the key, so that an item in both lists is two keys:</p>
+
+<snippet name="shared-selection"/>
+
+<p>The platform's modifier adds a row from either list. Selecting all takes the list that has focus.</p>
+
+<h3>Who changed it</h3>
+
+<p><code>OnChange</code> hears a person's changes and the app's own. The <code>Reason</code> in the details tells them apart:</p>
+
+<table>
+  <thead><tr><th>Reason</th><th>Who, and how</th></tr></thead>
+  <tbody>
+    <tr><td><code>ItemPress</code></td><td>A person pressed a row or its check box, or had assistive technology press it</td></tr>
+    <tr><td><code>Keyboard</code></td><td>A person used the arrow keys, <kbd>Space</kbd>, typing or select all</td></tr>
+    <tr><td><code>EscapeKey</code></td><td>A person cleared the selection with <kbd>Escape</kbd></td></tr>
+    <tr><td><code>ImperativeAction</code></td><td>The app. Its code passes this reason with the change</td></tr>
+    <tr><td><code>Initial</code></td><td>Nobody yet: <a href="components.html">tabs</a> settled on the tab they start with</td></tr>
+  </tbody>
+</table>
+
+<p>A history of the pages visited notes what a person chose, and not its own steps back:</p>
+
+<snippet name="change-reason"/>
+
+<p>Other controls pass the details too, with <code>None</code> where a press on the control is the change itself, as on a check box. So look for <code>ImperativeAction</code> rather than for each of a person's reasons. This takes the place of a flag raised around the app's own changes.</p>
+
+<h3>A menu on a row</h3>
+
+<p>Put one menu on the list, not one on each row. The list knows which row was pressed. In a handler on the list's container, <code>TryGetPressed</code> gives the row's key and the node pressed, for any mouse button. Here a right click on a row that isn't selected selects it first. On one that is, it leaves the selection alone, and the menu is for all of it:</p>
+
+<snippet name="row-menu"/>
+
+<ul>
+  <li><strong>The cost is the same for any number of rows:</strong> one handler and one menu, made once.</li>
+  <li><strong>Some presses have no row.</strong> <code>TryGetPressed</code> returns <code>false</code> for a press on a button or a field in the row, which is that control's, and for a disabled item.</li>
+  <li><strong>List boxes, tables and trees</strong> have it on their <code>List</code>.</li>
+  <li><strong>The items carry actions,</strong> which go out from the list to whatever handles them. <a href="shell.html#a-command-that-cant-always-run">A condition on the handler</a> turns its item off.</li>
+  <li><strong>For a menu about one item,</strong> whatever is selected, give the row a function: <code>.NativeContextMenu(() => MenuFor(row.Item))</code>. It is called as the menu opens.</li>
+  <li><strong>Linux has no such menus.</strong> An app that runs there draws its own: see <a href="shell.html#context-menus">A node's own menu</a>.</li>
+</ul>
+
 <h2>List boxes, trees and tables</h2>
 
 <p>The <a href="components.html">headless primitives</a> make the three common lists from the parts above, and their selects, combo boxes, autocompletes and menus take their options the same way.</p>

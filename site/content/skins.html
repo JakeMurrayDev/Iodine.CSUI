@@ -24,6 +24,7 @@
     <tr><td>Groups and lists</td><td><code>Segmented</code>, <code>TabView</code>, <code>Disclosure</code>, <code>List</code>, <code>Table</code></td></tr>
     <tr><td>Menus and pickers</td><td><code>PopUpButton</code>, <code>PullDownButton</code>, <code>ContextMenu</code>, <code>ComboBox</code>; in a menu, <code>MenuItem</code>, <code>MenuCheckboxItem</code>, <code>MenuRadioItem</code>, <code>MenuSeparator</code>, <code>MenuSection</code> and <code>Submenu</code></td></tr>
     <tr><td>Popups</td><td><code>Tooltip</code>, <code>Popover</code>, <code>Alert</code></td></tr>
+    <tr><td>A window's parts</td><td><code>SplitView</code>, <code>Sidebar</code>, <code>Toolbar</code>, <code>ToolbarButton</code></td></tr>
   </tbody>
 </table>
 
@@ -60,6 +61,26 @@
 <p>A tooltip and a popover return the node they are given, so size it and place it as you would without them; an alert opens while its signal holds. Pressing any of an alert's buttons runs what it does and closes the alert. Two buttons sit side by side, the default one on the right; more stack, as AppKit lays them out.</p>
 
 <snippet name="mac-popups"/>
+
+<h2 id="a-windows-parts">A window's parts</h2>
+
+<p>A split view puts a sidebar beside a page, with a divider one point wide between them. A toolbar goes over the page:</p>
+
+<snippet name="mac-window"/>
+
+<ul>
+  <li><strong><code>SplitView</code></strong> keeps its first part's width in your signal, so save it with the window's placement. A drag changes it between <code>least</code> and <code>most</code>; with focus on the divider, so do the arrow keys, <kbd>Home</kbd> and <kbd>End</kbd>. As the window narrows, the other part gives way first, down to <code>leastOther</code>, and then the first down to <code>least</code>. Set <code>leastOther</code> also where the first part may grow as it likes: a large <code>most</code> alone lets a drag take all of the other part's room.</li>
+  <li><strong><code>Sidebar</code></strong> takes a headless <a href="building-blocks.html#list-boxes-trees-and-tables">tree</a> and a function for what a row shows. A root with children is a heading over them. It makes rows only for the items in view.</li>
+  <li><strong><code>Toolbar</code></strong> is 52 points high and drags the window. Under a hidden title bar the window's own buttons lie over its top-left corner: leave them room, as <a href="shell.html#windows"><code>WindowControls</code></a> says.</li>
+</ul>
+
+<h3>A sidebar that picks the page</h3>
+
+<p>The sidebar's selection is the page. Keep it in the one <code>SelectionModel</code> and read it where a page shows, and there is no second signal to keep the same as it:</p>
+
+<snippet name="sidebar-page"/>
+
+<p>A command that goes to a page changes the selection, and the sidebar follows. <code>DisallowEmpty</code> keeps a page showing. Each page is built once here and keeps its state while hidden; use <a href="lists.html#conditional-content-with-show"><code>Show</code></a> for one that should start fresh.</p>
 
 <h2>Sizes and colours</h2>
 

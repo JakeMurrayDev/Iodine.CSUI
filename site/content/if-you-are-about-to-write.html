@@ -1,0 +1,117 @@
+<h1>If you are about to write…</h1>
+
+<p class="lead">An app needs no timer to make focus land, no event to keep the screen in step with a model, and no flag to tell its own changes from a person's. The framework does these jobs. Here is code you may be about to write, each piece with what to write in its place and a link to the page that explains it.</p>
+
+<h2>Focus and scrolling</h2>
+
+<div class="swaps-head" aria-hidden="true"><span>You are about to write</span><span>Write this</span></div>
+<dl class="swaps">
+  <div>
+    <dt><code>After(TimeSpan.Zero, () => field.Focus())</code><br>to wait until the field shows</dt>
+    <dd><code>field.Focus()</code><br>A node that is about to show takes focus on the frame that shows it. See <a href="text-input.html#focus-and-keys">Focus and keys</a>.</dd>
+  </div>
+  <div>
+    <dt><code>After(TimeSpan.Zero, () => list.ScrollToIndex(i))</code><br>to wait until the list has its new rows</dt>
+    <dd><code>list.ScrollToIndex(i)</code><br>The list scrolls on the next frame, when it has them. See <a href="lists.html#placing-and-moving-the-list">Placing and moving the list</a>.</dd>
+  </div>
+</dl>
+
+<h2>Signals and models</h2>
+
+<div class="swaps-head" aria-hidden="true"><span>You are about to write</span><span>Write this</span></div>
+<dl class="swaps">
+  <div>
+    <dt><code>Untrack(() => count.Value)</code><br>in a click or key handler</dt>
+    <dd><code>count.Value</code><br>A handler follows nothing it reads. <code>Untrack</code> is for effects, memos and bindings. See <a href="signals.html#reading-without-subscribing">Reading without subscribing</a>.</dd>
+  </div>
+  <div>
+    <dt><code>event Action? Changed</code><br>on a model, for the screen to hear</dt>
+    <dd>A <code>Signal</code> in the model, and properties that read it. Whatever reads the property follows it, and there is nothing to unsubscribe. See <a href="signals.html#through-a-property">Reading through a property</a>.</dd>
+  </div>
+  <div>
+    <dt><code>_ = model.Version.Value;</code><br>in a binding, only to depend on it</dt>
+    <dd>Only what the binding shows. If that reads a signal, the binding follows it. If it doesn't, the value belongs in a signal. See <a href="signals.html#through-a-property">Reading through a property</a>.</dd>
+  </div>
+  <div>
+    <dt><code>version.Value++</code><br>to say that an array or a list was changed in place</dt>
+    <dd><code>items.Mutate(…)</code>, or <code>items.Notify()</code> after the change<br>The signal that holds the value tells its own readers. See <a href="signals.html#signals">Signals</a>.</dd>
+  </div>
+</dl>
+
+<h2>What may not be there</h2>
+
+<div class="swaps-head" aria-hidden="true"><span>You are about to write</span><span>Write this</span></div>
+<dl class="swaps">
+  <div>
+    <dt><code>.Hidden(() => file.Value is null)</code><br>with <code>file.Value?.Name ?? ""</code> in everything inside</dt>
+    <dd><code>.ShowFollowing(() => file.Value, file => …)</code><br>The content is built once there is a value and never sees <code>null</code>. <code>Show</code> builds it anew for each value. See <a href="lists.html#conditional-content-with-show">Conditional content</a>.</dd>
+  </div>
+</dl>
+
+<h2>Lists and selection</h2>
+
+<div class="swaps-head" aria-hidden="true"><span>You are about to write</span><span>Write this</span></div>
+<dl class="swaps">
+  <div>
+    <dt><code>files.Where(f => chosen.IsSelected(f.Path))</code><br>to get the selected items</dt>
+    <dd><code>files.Selected(chosen)</code>, kept in a variable<br>On the collection, it gives the items in order with a count, and looks again only after a change. See <a href="building-blocks.html#the-selected-items">The selected items</a>.</dd>
+  </div>
+  <div>
+    <dt><code>_changing = true;</code><br>around the app's own change, so that <code>OnChange</code> skips it</dt>
+    <dd><code>ChangeReason.ImperativeAction</code><br>Pass it in the details of the change, and look at <code>details.Reason</code> in the handler. See <a href="building-blocks.html#who-changed-it">Who changed it</a>.</dd>
+  </div>
+  <div>
+    <dt><code>other.Clear(…)</code><br>in the <code>OnChange</code> of each of two lists</dt>
+    <dd>One <code>SelectionModel</code> for both. Choosing in one replaces what was chosen in the other. See <a href="building-blocks.html#lists-that-share-a-selection">Lists that share a selection</a>.</dd>
+  </div>
+  <div>
+    <dt><code>(int)((e.Position.Y - top) / rowHeight)</code><br>to find the row that was pressed</dt>
+    <dd><code>list.TryGetPressed(out var key, out _)</code><br>The list knows, for any mouse button. See <a href="building-blocks.html#a-menu-on-a-row">A menu on a row</a>.</dd>
+  </div>
+  <div>
+    <dt><code>.NativeContextMenu(…)</code><br>on every row, with the same items</dt>
+    <dd>One <code>.NativeContextMenu(menu)</code> on the list. It costs the same for any number of rows. See <a href="building-blocks.html#a-menu-on-a-row">A menu on a row</a>.</dd>
+  </div>
+</dl>
+
+<h2>Commands and keys</h2>
+
+<div class="swaps-head" aria-hidden="true"><span>You are about to write</span><span>Write this</span></div>
+<dl class="swaps">
+  <div>
+    <dt><code>.Enabled(() => chosen.Count == 1)</code><br>on each menu item of a command, and the same test in the command</dt>
+    <dd><code>.OnAction&lt;RenameFile>(rename, when: () => chosen.Count == 1)</code><br>Every item that carries the action is off while the condition is false. See <a href="shell.html#a-command-that-cant-always-run">A command that can't always run</a>.</dd>
+  </div>
+  <div>
+    <dt><code>.Bind("secondary-c", new Edit.Copy())</code><br>so that text can be copied</dt>
+    <dd>Nothing. <code>.Selectable()</code> text and a <code>LineSelection</code> take the platform's copy and select all keys themselves. See <a href="text-input.html#selecting-across-lines">Selecting across lines</a>.</dd>
+  </div>
+</dl>
+
+<h2>Waiting</h2>
+
+<div class="swaps-head" aria-hidden="true"><span>You are about to write</span><span>Write this</span></div>
+<dl class="swaps">
+  <div>
+    <dt><code>_cancel?.Cancel(); _cancel = new();</code><br>and <code>Task.Delay</code>, to search once typing pauses</dt>
+    <dd><code>Resource(() => query.Value, load)</code>, with the delay first in <code>load</code><br>A newer load cancels the last, and an answer that comes late is dropped. See <a href="animation.html#debounce">Waiting for a pause</a>.</dd>
+  </div>
+</dl>
+
+<h2>Layout and windows</h2>
+
+<div class="swaps-head" aria-hidden="true"><span>You are about to write</span><span>Write this</span></div>
+<dl class="swaps">
+  <div>
+    <dt><code>.NoWrap().Truncate().MinW(0)</code><br>for one line that ends in an ellipsis</dt>
+    <dd><code>.Truncate()</code><br>It keeps the text on one line and lets its box shrink. See <a href="text-input.html#wrapping-and-truncating">Wrapping and truncating</a>.</dd>
+  </div>
+  <div>
+    <dt><code>Signal(Page.Inbox)</code><br>copied to and from the sidebar's selection</dt>
+    <dd>The sidebar's <code>SelectionModel</code> alone. The selection is the page. See <a href="skins.html#a-sidebar-that-picks-the-page">A sidebar that picks the page</a>.</dd>
+  </div>
+  <div>
+    <dt><code>most: 2000</code><br>on a split view, so that its first part can grow freely</dt>
+    <dd><code>leastOther: 400</code><br>The first part then grows until the other is at its least. See <a href="skins.html#a-windows-parts">A window's parts</a>.</dd>
+  </div>
+</dl>

@@ -116,6 +116,16 @@
   <li><strong>Lifetime.</strong> Freeing the resource's owner cancels any load in progress.</li>
 </ul>
 
+<h3 id="debounce">Waiting for a pause: debounce</h3>
+
+<p>A search that asks a server should wait until the person stops typing. Wait first in the loader, and pass the token on. Each key cancels the load before it, so only the last one gets past the wait:</p>
+
+<snippet name="debounce"/>
+
+<p>That is all a debounce needs: no timer to restart, no cancellation source to keep and no check that an answer is still wanted. <code>Latest</code> keeps the last results on screen meanwhile. Each key starts a small task, so wait this way for work that costs more than that, and filter a list in memory with a <a href="signals.html#memos">memo</a> instead. Return <code>null</code> from the first function to load nothing, as for an empty field.</p>
+
+<h3>Loading again, and setting by hand</h3>
+
 <p><code>Refetch()</code> loads again with the same source. <code>Mutate</code> sets the value by hand, to show an edit before the server has confirmed it:</p>
 
 <snippet name="resource-mutate"/>
